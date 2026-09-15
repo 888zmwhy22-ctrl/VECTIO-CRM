@@ -1,0 +1,64 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+# ...mais le MODÈLE de configuration, lui, doit être partagé avec l'équipe :
+!.env.example
+
+# --- VECTIO CRM -------------------------------------------------------------
+
+# Base de données locale. Elle contient des données personnelles réelles :
+# elle ne doit JAMAIS partir sur un dépôt Git (obligation RGPD).
+#
+# ⚠️ Règle volontairement LARGE (tout le dépôt, pas seulement /prisma).
+# Prisma 7 résout « file:./dev.db » depuis la RACINE du projet et non depuis le
+# dossier du schéma : une règle limitée à /prisma/ laisserait passer le fichier.
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Fichiers Excel déposés en attente d'import, également porteurs de données
+# personnelles. Ils sont supprimés automatiquement une fois l'import terminé.
+/.donnees-import/
+
+# Client Prisma : code généré à partir de `schema.prisma`.
+# On ne le versionne pas — `npm run db:generate` le reconstruit à l'identique.
+/src/generated/
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts

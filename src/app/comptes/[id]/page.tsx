@@ -1,0 +1,487 @@
+/**
+ * =============================================================================
+ *  Fiche compte
+ * =============================================================================
+ *  Deux cartographies y sont présentées :
+ *    1. la structure du GROUPE (maison-mère, entité courante, filiales) ;
+ *    2. la structure HUMAINE (contacts, regroupés par ligne hiérarchique).
+ * =============================================================================
+ */
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import {
+  Globe,
+  MapPin,
+  Users,
+  Network,
+  Building2,
+  CornerDownRight,
+  ShieldOff,
+} from "lucide-react";
+import { db } from "@/lib/db";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import {
+  Carte,
+  EnTeteCarte,
+  Avatar,
+  BoutonLien,
+  LigneInfo,
+  Vide,
+  EtatVide,
+} from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { IconeLinkedin } from "@/components/ui/icone-linkedin";
+import {
+  STATUTS_COMPTE,
+  TYPES_COMPTE,
+  STATUTS_CONTACT,
+  SENIORITES,
+  lireReferentiel,
+} from "@/lib/referentiels";
+import {
+  cn,
+  domaineLisible,
+  formaterDateHeure,
+  formaterNombre,
+  initiales,
+  nomComplet,
+} from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const compte = await db.compte.findUnique({ where: { id }, select: { nom: true } });
+  return { title: compte?.nom ?? "Compte introuvable" };
+}
+
+export default async function FicheCompte({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  const compte = await db.compte.findUnique({
+    where: { id },
+    include: {
+      compteParent: { select: { id: true, nom: true, statut: true } },
+      filiales: {
+        select: { id: true, nom: true, statut: true, ville: true, _count: { select: { contacts: true } } },
+        orderBy: { nom: "asc" },
+      },
+      proprietaire: { select: { prenom: true, nom: true } },
+      tags: { include: { tag: true } },
+      contacts: {
+        orderBy: [{ seniorite: "asc" }, { nom: "asc" }],
+        select: {
+          id: true,
+          prenom: true,
+          nom: true,
+          intitulePoste: true,
+          seniorite: true,
+          statut: true,
+          email: true,
+          optOut: true,
+          managerId: true,
+        },
+      },
+    },
+  });
+
+  if (!compte) notFound();
+
+  const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
+  const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
+
+  /**
+   * Sépare les contacts en deux groupes : ceux dont le manager n'est pas
+   * lui-même dans ce compte (les « racines »), et les autres. Cela permet
+   * d'afficher un arbre à deux niveaux sans requête supplémentaire.
+   */
+  const identifiantsInternes = new Set(compte.contacts.map((c) => c.id));
+  const racines = compte.contacts.filter(
+    (c) => !c.managerId || !identifiantsInternes.has(c.managerId),
+  );
+  const subordonnesPar = new Map<string, typeof compte.contacts>();
+  for (const contact of compte.contacts) {
+    if (contact.managerId && identifiantsInternes.has(contact.managerId)) {
+      const existants = subordonnesPar.get(contact.managerId) ?? [];
+      existants.push(contact);
+      subordonnesPar.set(contact.managerId, existants);
+    }
+  }
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: compte.nom }]}
+        titre={
+          <span className="flex items-center gap-3">
+            <Avatar texte={compte.nom.slice(0, 2).toUpperCase()} taille="lg" />
+            {compte.nom}
+          </span>
+        }
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge ton={statut.ton} petit title={statut.aide}>
+              {statut.libelle}
+            </Badge>
+            <Badge ton={type.ton} petit title={type.aide}>
+              {type.libelle}
+            </Badge>
+            {compte.secteur ? <span>{compte.secteur}</span> : null}
+          </span>
+        }
+        actions={
+          <>
+            <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
+              Ajouter un contact
+            </BoutonLien>
+            <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
+              Modifier
+            </BoutonLien>
+          </>
+        }
+      />
+
+      <div className="grid gap-6 p-8 lg:grid-cols-3">
+        {/* ------------------------------------------------------------------ */}
+        {/*  Colonne principale                                                 */}
+        {/* ------------------------------------------------------------------ */}
+        <div className="space-y-6 lg:col-span-2">
+          {/* --- Cartographie des interlocuteurs --- */}
+          <Carte>
+            <EnTeteCarte
+              titre="Interlocuteurs"
+              sousTitre={`${formaterNombre(compte.contacts.length)} contact${compte.contacts.length > 1 ? "s" : ""} identifié${compte.contacts.length > 1 ? "s" : ""}, organisés par ligne hiérarchique`}
+              action={
+                compte.contacts.length > 0 ? (
+                  <Link
+                    href={`/contacts?compte=${compte.id}`}
+                    className="text-xs text-bleu-300 transition-colors hover:text-bleu-100"
+                  >
+                    Vue tableau
+                  </Link>
+                ) : null
+              }
+            />
+            <div className="p-5">
+              {compte.contacts.length === 0 ? (
+                <EtatVide
+                  icone={<Users className="size-5" />}
+                  titre="Aucun contact identifié"
+                  description="Ajoutez les interlocuteurs de cette entreprise pour construire la cartographie de décision."
+                  action={
+                    <BoutonLien
+                      href={`/contacts/nouveau?compte=${compte.id}`}
+                      variante="principal"
+                      taille="sm"
+                    >
+                      Ajouter un contact
+                    </BoutonLien>
+                  }
+                />
+              ) : (
+                <ul className="space-y-1.5">
+                  {racines.map((contact) => (
+                    <li key={contact.id}>
+                      <CarteContact contact={contact} />
+                      {/* Un seul niveau d'imbrication est affiché : au-delà, la
+                          lecture devient illisible dans une colonne étroite. */}
+                      {(subordonnesPar.get(contact.id) ?? []).length > 0 ? (
+                        <ul className="mt-1.5 space-y-1.5 pl-6">
+                          {subordonnesPar.get(contact.id)!.map((subordonne) => (
+                            <li key={subordonne.id} className="flex items-start gap-1.5">
+                              <CornerDownRight className="mt-3.5 size-3.5 shrink-0 text-texte-faible" />
+                              <div className="min-w-0 flex-1">
+                                <CarteContact contact={subordonne} />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Carte>
+
+          {/* --- Notes --- */}
+          <Carte>
+            <EnTeteCarte titre="Notes" />
+            <div className="p-5">
+              {compte.notes ? (
+                <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">
+                  {compte.notes}
+                </p>
+              ) : (
+                <p className="text-sm text-texte-faible">Aucune note pour l&apos;instant.</p>
+              )}
+            </div>
+          </Carte>
+        </div>
+
+        {/* ------------------------------------------------------------------ */}
+        {/*  Colonne latérale                                                   */}
+        {/* ------------------------------------------------------------------ */}
+        <div className="space-y-6">
+          {/* --- Structure du groupe --- */}
+          {compte.compteParent || compte.filiales.length > 0 ? (
+            <Carte>
+              <EnTeteCarte
+                titre="Structure du groupe"
+                sousTitre="Maison-mère et filiales rattachées"
+              />
+              <div className="space-y-1.5 p-5">
+                {compte.compteParent ? (
+                  <NoeudCompte
+                    id={compte.compteParent.id}
+                    nom={compte.compteParent.nom}
+                    statut={compte.compteParent.statut}
+                    role="Maison-mère"
+                  />
+                ) : null}
+
+                <div style={{ paddingLeft: compte.compteParent ? "20px" : "0" }}>
+                  <NoeudCompte nom={compte.nom} statut={compte.statut} role="Ici" courant />
+                </div>
+
+                {compte.filiales.map((filiale) => (
+                  <div
+                    key={filiale.id}
+                    style={{ paddingLeft: compte.compteParent ? "40px" : "20px" }}
+                  >
+                    <NoeudCompte
+                      id={filiale.id}
+                      nom={filiale.nom}
+                      statut={filiale.statut}
+                      role={`${filiale._count.contacts} contact${filiale._count.contacts > 1 ? "s" : ""}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </Carte>
+          ) : (
+            <Carte>
+              <EnTeteCarte titre="Structure du groupe" />
+              <EtatVide
+                icone={<Network className="size-5" />}
+                titre="Entité indépendante"
+                description="Renseignez une maison-mère, ou rattachez d'autres entreprises à celle-ci, pour construire l'organigramme du groupe."
+              />
+            </Carte>
+          )}
+
+          {/* --- Informations --- */}
+          <Carte>
+            <EnTeteCarte titre="Informations" />
+            <div className="divide-y divide-bordure px-5 py-1">
+              <LigneInfo libelle="Site web">
+                {compte.siteWeb ? (
+                  <a
+                    href={compte.siteWeb}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-bleu-300 transition-colors hover:text-bleu-100"
+                  >
+                    <Globe className="size-3.5" />
+                    {domaineLisible(compte.siteWeb)}
+                  </a>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="LinkedIn">
+                {compte.linkedinUrl ? (
+                  <a
+                    href={compte.linkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-bleu-300 transition-colors hover:text-bleu-100"
+                  >
+                    <IconeLinkedin className="size-3.5" />
+                    Page entreprise
+                  </a>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="SIREN">{compte.siren ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Effectif">
+                {compte.effectif ? `${compte.effectif} salariés` : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Chiffre d'affaires">
+                {compte.chiffreAffaires ?? <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Adresse">
+                {compte.adresse || compte.ville ? (
+                  <span className="inline-flex items-start gap-1.5">
+                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-texte-faible" />
+                    <span>
+                      {compte.adresse ? (
+                        <>
+                          {compte.adresse}
+                          <br />
+                        </>
+                      ) : null}
+                      {[compte.codePostal, compte.ville].filter(Boolean).join(" ")}
+                      {compte.pays ? `, ${compte.pays}` : ""}
+                    </span>
+                  </span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Propriétaire">
+                {compte.proprietaire
+                  ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom)
+                  : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Modifié le">
+                {formaterDateHeure(compte.modifieLe)}
+              </LigneInfo>
+            </div>
+          </Carte>
+
+          {/* --- Étiquettes --- */}
+          {compte.tags.length > 0 ? (
+            <Carte>
+              <EnTeteCarte titre="Étiquettes" />
+              <div className="flex flex-wrap gap-1.5 p-5">
+                {compte.tags.map(({ tag }) => (
+                  <span
+                    key={tag.id}
+                    className="inline-flex items-center rounded-full border px-2.5 py-1 text-xs"
+                    style={{
+                      borderColor: `${tag.couleur}55`,
+                      backgroundColor: `${tag.couleur}1a`,
+                      color: tag.couleur,
+                    }}
+                  >
+                    {tag.nom}
+                  </span>
+                ))}
+              </div>
+            </Carte>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Composants locaux
+// -----------------------------------------------------------------------------
+
+type ContactResume = {
+  id: string;
+  prenom: string;
+  nom: string;
+  intitulePoste: string | null;
+  seniorite: string | null;
+  statut: string;
+  email: string | null;
+  optOut: boolean;
+};
+
+function CarteContact({ contact }: { contact: ContactResume }) {
+  const statut = lireReferentiel(STATUTS_CONTACT, contact.statut);
+  const seniorite = lireReferentiel(SENIORITES, contact.seniorite);
+
+  return (
+    <Link
+      href={`/contacts/${contact.id}`}
+      className="group flex items-center gap-3 rounded-lg border border-bordure bg-surface-haute px-3 py-2.5 transition-colors hover:border-bordure-forte"
+    >
+      <Avatar texte={initiales(contact.prenom, contact.nom)} />
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            "truncate text-sm font-medium transition-colors group-hover:text-bleu-300",
+            contact.optOut ? "text-texte-faible line-through" : "text-texte",
+          )}
+        >
+          {nomComplet(contact.prenom, contact.nom)}
+        </p>
+        <p className="truncate text-xs text-texte-doux">
+          {contact.intitulePoste ?? "Poste non renseigné"}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {contact.optOut ? (
+          <span title="Opposition au démarchage (RGPD)">
+            <ShieldOff className="size-3.5 text-danger" />
+          </span>
+        ) : null}
+        {contact.seniorite ? (
+          <Badge ton={seniorite.ton} petit className="hidden sm:inline-flex">
+            {seniorite.libelle}
+          </Badge>
+        ) : null}
+        <Badge ton={statut.ton} petit title={statut.aide}>
+          {statut.libelle}
+        </Badge>
+      </div>
+    </Link>
+  );
+}
+
+function NoeudCompte({
+  id,
+  nom,
+  statut,
+  role,
+  courant,
+}: {
+  id?: string;
+  nom: string;
+  statut: string;
+  role: string;
+  courant?: boolean;
+}) {
+  const entree = lireReferentiel(STATUTS_COMPTE, statut);
+
+  const contenu = (
+    <div
+      className={cn(
+        "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors",
+        courant
+          ? "border-bleu/35 bg-bleu/10"
+          : "border-bordure bg-surface-haute hover:border-bordure-forte",
+      )}
+    >
+      <Building2 className="size-4 shrink-0 text-texte-doux" />
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            "truncate text-sm",
+            courant ? "font-semibold text-texte" : "text-texte",
+          )}
+        >
+          {nom}
+        </p>
+        <p className="truncate text-[11px] text-texte-doux">{role}</p>
+      </div>
+      <Badge ton={entree.ton} petit>
+        {entree.libelle}
+      </Badge>
+    </div>
+  );
+
+  return id ? (
+    <Link href={`/comptes/${id}`} className="block">
+      {contenu}
+    </Link>
+  ) : (
+    contenu
+  );
+}

@@ -1,0 +1,178 @@
+/**
+ * =============================================================================
+ *  Lecture des fichiers Excel et CSV
+ * =============================================================================
+ *  Ce module ne connaît rien au CRM : il transforme un fichier en tableau de
+ *  chaînes de caractères, et c'est tout. Cette séparation permet de le tester
+ *  isolément et de le réutiliser pour d'autres imports plus tard (consultants,
+ *  offres d'emploi…).
+ *
+ *  ⚠️ Ce fichier ne s'exécute QUE côté serveur : ExcelJS lit le disque.
+ * =============================================================================
+ */
+
+import path from "node:path";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
+import ExcelJS from "exceljs";
+
+/** Dossier de stockage temporaire des fichiers déposés. */
+const DOSSIER_IMPORTS = path.join(process.cwd(), ".donnees-import");
+
+/** Taille maximale acceptée (15 Mo) — largement au-dessus d'un export Evaboot. */
+export const TAILLE_MAX_OCTETS = 15 * 1024 * 1024;
+
+export const EXTENSIONS_ACCEPTEES = [".xlsx", ".xlsm", ".csv"] as const;
+
+export type FeuilleLue = {
+  enTetes: string[];
+  /** Les lignes de données, hors ligne d'en-tête. */
+  lignes: string[][];
+};
+
+/**
+ * ExcelJS ne renvoie pas toujours une chaîne : une cellule peut contenir une
+ * date, un nombre, une formule, un lien hypertexte ou du texte enrichi. Cette
+ * fonction ramène tous ces cas à du texte simple et propre.
+ */
+function valeurCellule(valeur: ExcelJS.CellValue): string {
+  if (valeur === null || valeur === undefined) return "";
+
+  if (typeof valeur === "string") return valeur.trim();
+  if (typeof valeur === "number" || typeof valeur === "boolean") return String(valeur);
+  if (valeur instanceof Date) return valeur.toISOString().slice(0, 10);
+
+  if (typeof valeur === "object") {
+    // Lien hypertexte : on garde le texte affiché, plus parlant que l'URL.
+    if ("text" in valeur && typeof valeur.text === "string") return valeur.text.trim();
+    // Formule : on veut le résultat calculé, pas la formule elle-même.
+    if ("result" in valeur && valeur.result !== undefined) {
+      return valeurCellule(valeur.result as ExcelJS.CellValue);
+    }
+    // Texte enrichi : on concatène les fragments en perdant la mise en forme.
+    if ("richText" in valeur && Array.isArray(valeur.richText)) {
+      return valeur.richText.map((fragment) => fragment.text).join("").trim();
+    }
+  }
+
+  return String(valeur).trim();
+}
+
+/** Enregistre le fichier déposé sur le disque et renvoie son chemin. */
+export async function enregistrerFichierDepose(
+  identifiant: string,
+  nomOriginal: string,
+  contenu: ArrayBuffer,
+): Promise<string> {
+  await mkdir(DOSSIER_IMPORTS, { recursive: true });
+
+  // On reconstruit le nom à partir de l'identifiant interne, JAMAIS du nom
+  // fourni par l'utilisateur : un nom de fichier contenant « ../ » permettrait
+  // sinon d'écrire n'importe où sur le disque.
+  const extension = path.extname(nomOriginal).toLowerCase();
+  const chemin = path.join(DOSSIER_IMPORTS, `${identifiant}${extension}`);
+
+  await writeFile(chemin, Buffer.from(contenu));
+  return chemin;
+}
+
+/** Supprime le fichier temporaire. Sans effet s'il a déjà disparu. */
+export async function supprimerFichierDepose(chemin: string): Promise<void> {
+  try {
+    await unlink(chemin);
+  } catch {
+    // Absence de fichier = objectif déjà atteint, rien à signaler.
+  }
+}
+
+/** Reconstruit le chemin d'un fichier à partir de l'identifiant et du nom d'origine. */
+export function cheminFichierImport(identifiant: string, nomOriginal: string): string {
+  return path.join(DOSSIER_IMPORTS, `${identifiant}${path.extname(nomOriginal).toLowerCase()}`);
+}
+
+/**
+ * Lit la première feuille d'un fichier et en extrait les en-têtes et les lignes.
+ *
+ * @param limiteLignes  Pour l'aperçu, on ne lit que les premières lignes ;
+ *                      omettre ce paramètre lit le fichier entier.
+ */
+export async function lireFichier(
+  chemin: string,
+  limiteLignes?: number,
+): Promise<FeuilleLue> {
+  const extension = path.extname(chemin).toLowerCase();
+  const classeur = new ExcelJS.Workbook();
+
+  if (extension === ".csv") {
+    await classeur.csv.readFile(chemin);
+  } else {
+    await classeur.xlsx.readFile(chemin);
+  }
+
+  const feuille = classeur.worksheets[0];
+  if (!feuille) {
+    throw new Error("Le fichier ne contient aucune feuille de calcul.");
+  }
+
+  // ExcelJS numérote les colonnes à partir de 1 (et non 0) : `row.values` est
+  // un tableau dont la case 0 est toujours vide. D'où le `.slice(1)`.
+  const lignesBrutes: string[][] = [];
+  let nombreColonnes = 0;
+
+  feuille.eachRow({ includeEmpty: false }, (ligne) => {
+    if (limiteLignes !== undefined && lignesBrutes.length > limiteLignes) return;
+
+    const valeurs = Array.isArray(ligne.values) ? ligne.values.slice(1) : [];
+    const cellules = valeurs.map((valeur) => valeurCellule(valeur as ExcelJS.CellValue));
+    nombreColonnes = Math.max(nombreColonnes, cellules.length);
+    lignesBrutes.push(cellules);
+  });
+
+  if (lignesBrutes.length === 0) {
+    throw new Error("Le fichier est vide.");
+  }
+
+  // Toutes les lignes sont normalisées à la même largeur : sans cela, une ligne
+  // dont les dernières cellules sont vides serait plus courte et décalerait
+  // l'affichage de l'aperçu.
+  const normaliserLargeur = (ligne: string[]) =>
+    Array.from({ length: nombreColonnes }, (_, index) => ligne[index] ?? "");
+
+  const [enTetesBruts, ...lignesDonnees] = lignesBrutes;
+
+  return {
+    enTetes: normaliserLargeur(enTetesBruts).map((enTete, index) =>
+      // Une colonne sans intitulé reçoit un nom de repli, pour rester
+      // sélectionnable dans l'écran de correspondance.
+      enTete.trim() === "" ? `Colonne ${index + 1}` : enTete.trim(),
+    ),
+    lignes: lignesDonnees.map(normaliserLargeur),
+  };
+}
+
+/** Contrôle qu'un fichier déposé est acceptable, avant tout traitement. */
+export function verifierFichier(
+  nomFichier: string,
+  tailleOctets: number,
+): { valide: true } | { valide: false; message: string } {
+  const extension = path.extname(nomFichier).toLowerCase();
+
+  if (!EXTENSIONS_ACCEPTEES.includes(extension as (typeof EXTENSIONS_ACCEPTEES)[number])) {
+    return {
+      valide: false,
+      message: `Format non pris en charge (${extension || "inconnu"}). Formats acceptés : ${EXTENSIONS_ACCEPTEES.join(", ")}.`,
+    };
+  }
+
+  if (tailleOctets === 0) {
+    return { valide: false, message: "Le fichier est vide." };
+  }
+
+  if (tailleOctets > TAILLE_MAX_OCTETS) {
+    return {
+      valide: false,
+      message: `Fichier trop volumineux (${Math.round(tailleOctets / 1024 / 1024)} Mo). Maximum : 15 Mo.`,
+    };
+  }
+
+  return { valide: true };
+}

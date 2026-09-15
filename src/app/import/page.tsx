@@ -1,0 +1,106 @@
+/**
+ * Écran d'import : l'assistant en haut, l'historique en dessous.
+ *
+ * L'historique n'est pas décoratif : il répond à « d'où vient ce contact ? »,
+ * une question que le RGPD impose de pouvoir traiter.
+ */
+
+import Link from "next/link";
+import type { Metadata } from "next";
+import { FileSpreadsheet } from "lucide-react";
+import { db } from "@/lib/db";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { AssistantImport } from "@/app/import/assistant-import";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
+import { formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
+
+export const metadata: Metadata = { title: "Import" };
+export const dynamic = "force-dynamic";
+
+export default async function PageImport() {
+  const [utilisateurs, listesBrutes, historique] = await Promise.all([
+    listerOptionsUtilisateurs(),
+    db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } }),
+    db.importBatch.findMany({
+      where: { statut: { not: "EN_COURS" } },
+      orderBy: { creeLe: "desc" },
+      take: 15,
+      include: { realisePar: { select: { prenom: true, nom: true } } },
+    }),
+  ]);
+
+  const listes = listesBrutes.map((liste) => ({ id: liste.id, libelle: liste.nom }));
+
+  return (
+    <>
+      <EnTetePage
+        titre="Import de fichiers"
+        sousTitre="Versez vos exports Evaboot, FullEnrich ou tout fichier Excel dans le CRM."
+      />
+
+      <div className="max-w-5xl space-y-6 p-8">
+        <AssistantImport utilisateurs={utilisateurs} listes={listes} />
+
+        <Carte>
+          <EnTeteCarte
+            titre="Historique des imports"
+            sousTitre="Conservé pour retracer l'origine de chaque donnée personnelle"
+          />
+          {historique.length === 0 ? (
+            <EtatVide
+              icone={<FileSpreadsheet className="size-5" />}
+              titre="Aucun import réalisé"
+              description="Vos imports passés apparaîtront ici, avec leur bilan détaillé."
+            />
+          ) : (
+            <ul className="divide-y divide-bordure">
+              {historique.map((batch) => {
+                const statut = lireReferentiel(STATUTS_IMPORT, batch.statut);
+                return (
+                  <li key={batch.id}>
+                    <Link
+                      href={`/import/${batch.id}`}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                    >
+                      <FileSpreadsheet className="size-4 shrink-0 text-texte-faible" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-texte">
+                          {batch.nomFichier}
+                        </p>
+                        <p className="text-xs text-texte-doux">
+                          {formaterDateHeure(batch.creeLe)}
+                          {batch.realisePar
+                            ? ` · ${nomComplet(batch.realisePar.prenom, batch.realisePar.nom)}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-4 text-xs tabular-nums">
+                        <span className="text-succes">
+                          +{formaterNombre(batch.contactsCrees)} créés
+                        </span>
+                        <span className="hidden text-bleu-300 sm:inline">
+                          {formaterNombre(batch.contactsMaj)} complétés
+                        </span>
+                        {batch.lignesIgnorees > 0 ? (
+                          <span className="text-attention">
+                            {formaterNombre(batch.lignesIgnorees)} ignorées
+                          </span>
+                        ) : null}
+                      </div>
+                      <Badge ton={statut.ton} petit>
+                        {statut.libelle}
+                      </Badge>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Carte>
+      </div>
+    </>
+  );
+}

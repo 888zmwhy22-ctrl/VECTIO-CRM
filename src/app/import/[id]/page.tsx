@@ -1,0 +1,251 @@
+/**
+ * Détail d'un import : bilan chiffré, correspondance utilisée, lignes en
+ * erreur, et contacts effectivement créés.
+ */
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { AlertTriangle, Users } from "lucide-react";
+import { db } from "@/lib/db";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import {
+  Carte,
+  EnTeteCarte,
+  Avatar,
+  EtatVide,
+  LigneInfo,
+  Vide,
+} from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { CHAMPS_IMPORTABLES } from "@/lib/import/champs-importables";
+import { STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
+import {
+  formaterDateHeure,
+  formaterNombre,
+  initiales,
+  nomComplet,
+} from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const batch = await db.importBatch.findUnique({
+    where: { id },
+    select: { nomFichier: true },
+  });
+  return { title: batch ? `Import — ${batch.nomFichier}` : "Import introuvable" };
+}
+
+/**
+ * Le JSON est stocké en base sous forme de texte (contrainte de portabilité
+ * SQLite/PostgreSQL). Cette lecture protégée évite qu'une donnée corrompue ne
+ * fasse tomber la page entière.
+ */
+function lireJson<T>(texte: string | null): T | null {
+  if (!texte) return null;
+  try {
+    return JSON.parse(texte) as T;
+  } catch {
+    return null;
+  }
+}
+
+export default async function DetailImport({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  const batch = await db.importBatch.findUnique({
+    where: { id },
+    include: {
+      realisePar: { select: { prenom: true, nom: true } },
+      contacts: {
+        take: 50,
+        orderBy: { nom: "asc" },
+        include: { compte: { select: { id: true, nom: true } } },
+      },
+      _count: { select: { contacts: true } },
+    },
+  });
+
+  if (!batch) notFound();
+
+  const statut = lireReferentiel(STATUTS_IMPORT, batch.statut);
+  const correspondance = lireJson<Record<string, string>>(batch.mappingJson);
+  const erreurs = lireJson<{ ligne: number; motif: string }[]>(batch.erreursJson);
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Import", href: "/import" }, { libelle: batch.nomFichier }]}
+        titre={batch.nomFichier}
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge ton={statut.ton} petit>{statut.libelle}</Badge>
+            <span>{formaterDateHeure(batch.creeLe)}</span>
+            {batch.realisePar ? (
+              <span>par {nomComplet(batch.realisePar.prenom, batch.realisePar.nom)}</span>
+            ) : null}
+          </span>
+        }
+      />
+
+      <div className="space-y-6 p-8">
+        {/* --- Bilan --- */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <TuileBilan libelle="Lignes du fichier" valeur={batch.lignesTotal} />
+          <TuileBilan libelle="Contacts créés" valeur={batch.contactsCrees} ton="succes" />
+          <TuileBilan libelle="Contacts complétés" valeur={batch.contactsMaj} ton="info" />
+          <TuileBilan libelle="Entreprises créées" valeur={batch.comptesCrees} ton="violet" />
+          <TuileBilan
+            libelle="Lignes ignorées"
+            valeur={batch.lignesIgnorees}
+            ton={batch.lignesIgnorees > 0 ? "attention" : undefined}
+          />
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* --- Contacts issus de cet import --- */}
+          <Carte className="lg:col-span-2">
+            <EnTeteCarte
+              titre="Contacts créés par cet import"
+              sousTitre={
+                batch._count.contacts > 50
+                  ? `50 premiers sur ${formaterNombre(batch._count.contacts)}`
+                  : undefined
+              }
+            />
+            {batch.contacts.length === 0 ? (
+              <EtatVide
+                icone={<Users className="size-5" />}
+                titre="Aucun contact rattaché"
+                description="Cet import n'a créé aucune fiche, ou les contacts créés ont depuis été supprimés."
+              />
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {batch.contacts.map((contact) => (
+                  <li key={contact.id}>
+                    <Link
+                      href={`/contacts/${contact.id}`}
+                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.03]"
+                    >
+                      <Avatar texte={initiales(contact.prenom, contact.nom)} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-texte">
+                          {nomComplet(contact.prenom, contact.nom)}
+                        </p>
+                        <p className="truncate text-xs text-texte-doux">
+                          {contact.intitulePoste ?? "Poste non renseigné"}
+                          {contact.compte ? ` · ${contact.compte.nom}` : ""}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Carte>
+
+          <div className="space-y-6">
+            {/* --- Correspondance utilisée --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="Correspondance appliquée"
+                sousTitre="Colonne du fichier → champ du CRM"
+              />
+              <div className="divide-y divide-bordure px-5 py-1">
+                {correspondance && Object.keys(correspondance).length > 0 ? (
+                  Object.entries(correspondance).map(([indexColonne, cleChamp]) => {
+                    const champ = CHAMPS_IMPORTABLES.find((c) => c.cle === cleChamp);
+                    return (
+                      <LigneInfo key={indexColonne} libelle={`Colonne ${Number(indexColonne) + 1}`}>
+                        {champ ? (
+                          <span className="flex items-center gap-2">
+                            {champ.libelle}
+                            <Badge
+                              ton={champ.groupe === "Entreprise" ? "violet" : "info"}
+                              petit
+                            >
+                              {champ.groupe}
+                            </Badge>
+                          </span>
+                        ) : (
+                          <Vide />
+                        )}
+                      </LigneInfo>
+                    );
+                  })
+                ) : (
+                  <p className="py-4 text-sm text-texte-faible">
+                    Correspondance non enregistrée.
+                  </p>
+                )}
+              </div>
+            </Carte>
+
+            {/* --- Lignes en erreur --- */}
+            {erreurs && erreurs.length > 0 ? (
+              <Carte>
+                <EnTeteCarte
+                  titre={
+                    <span className="flex items-center gap-2">
+                      <AlertTriangle className="size-4 text-attention" />
+                      Lignes non importées
+                    </span>
+                  }
+                  sousTitre="Corrigez ces lignes dans le fichier source, puis réimportez-le : les contacts déjà créés ne seront pas dupliqués."
+                />
+                <ul className="max-h-80 divide-y divide-bordure overflow-y-auto">
+                  {erreurs.map((erreur, index) => (
+                    <li key={index} className="flex gap-3 px-5 py-2.5 text-xs">
+                      <span className="shrink-0 font-mono text-texte-faible">
+                        L.{erreur.ligne}
+                      </span>
+                      <span className="text-texte-doux">{erreur.motif}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Carte>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TuileBilan({
+  libelle,
+  valeur,
+  ton,
+}: {
+  libelle: string;
+  valeur: number;
+  ton?: "succes" | "info" | "violet" | "attention";
+}) {
+  const TONS = {
+    succes: "text-succes",
+    info: "text-bleu-300",
+    violet: "text-violet",
+    attention: "text-attention",
+  };
+
+  return (
+    <div className="rounded-xl border border-bordure bg-surface p-5">
+      <p className="label-vectio">{libelle}</p>
+      <p
+        className={`mt-2.5 text-3xl font-bold tracking-tight tabular-nums ${ton ? TONS[ton] : "text-texte"}`}
+      >
+        {formaterNombre(valeur)}
+      </p>
+    </div>
+  );
+}

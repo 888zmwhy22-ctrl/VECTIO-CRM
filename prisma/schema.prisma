@@ -1,0 +1,322 @@
+// =============================================================================
+//  VECTIO CRM — Schéma de base de données
+// =============================================================================
+//
+//  RÈGLE DE PORTABILITÉ IMPORTANTE
+//  --------------------------------
+//  On démarre en SQLite (fichier local, zéro installation) mais l'objectif est
+//  de basculer vers PostgreSQL quand l'équipe se connectera. Pour que cette
+//  bascule soit indolore, ce schéma n'utilise QUE des types supportés par les
+//  deux moteurs :
+//    - PAS d'`enum` Prisma  -> on utilise `String`, et les valeurs autorisées
+//      sont définies + validées côté TypeScript dans `src/lib/referentiels.ts`.
+//    - PAS de tableaux (`String[]`) -> on passe par des tables de liaison.
+//    - PAS de type `Json` natif -> on stocke du JSON sérialisé en `String`.
+//  Le jour de la migration, seul le bloc `datasource` ci-dessous change.
+//
+// =============================================================================
+
+// Générateur "prisma-client" : depuis Prisma 7, c'est le générateur recommandé
+// (l'ancien `prisma-client-js` est déprécié). Il produit du TypeScript lisible
+// dans `src/generated/prisma`, que l'on importe via l'alias `@/generated/prisma`.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// Depuis Prisma 7, le schéma ne déclare plus que le MOTEUR utilisé.
+// L'URL de connexion vit dans `prisma.config.ts` (pour les migrations) et
+// dans `src/lib/db.ts` (pour l'application). Cette séparation est volontaire :
+// le schéma devient un fichier public, sans aucun secret.
+datasource db {
+  provider = "sqlite" // ← passera à "postgresql" lors du déploiement cloud
+}
+
+// =============================================================================
+//  UTILISATEURS & DROITS
+// =============================================================================
+
+/// Un collaborateur VECTIO qui utilise le CRM.
+/// L'authentification n'est pas encore branchée (lot 1 = socle prospection),
+/// mais le modèle existe déjà pour que chaque donnée ait un propriétaire dès
+/// maintenant : rajouter le login plus tard ne demandera aucune migration.
+model Utilisateur {
+  id     String @id @default(cuid())
+  email  String @unique
+  prenom String
+  nom    String
+
+  /// Voir ROLES dans src/lib/referentiels.ts
+  /// ADMIN | MANAGER | COMMERCIAL | RECRUTEUR | SUPPORT
+  role String @default("COMMERCIAL")
+
+  actif Boolean @default(true)
+
+  creeLe     DateTime @default(now())
+  modifieLe  DateTime @updatedAt
+
+  // Ce que cet utilisateur possède / a créé
+  comptesPossedes  Compte[]        @relation("ProprietaireCompte")
+  contactsPossedes Contact[]       @relation("ProprietaireContact")
+  importsRealises  ImportBatch[]
+  listesCreees     Liste[]
+
+  @@index([actif])
+  @@map("utilisateurs")
+}
+
+// =============================================================================
+//  COMPTES (les entreprises : prospects, clients, partenaires)
+// =============================================================================
+
+/// Une entreprise. C'est le pivot du CRM : les contacts, et plus tard les
+/// opportunités, les missions et les factures s'y rattachent.
+model Compte {
+  id  String @id @default(cuid())
+  nom String
+
+  // --- Identité ---
+  siteWeb     String?
+  linkedinUrl String?
+  /// Numéro SIREN (9 chiffres). Sert de clé de dédoublonnage fiable pour les
+  /// sociétés françaises, bien plus sûre que le nom commercial.
+  siren       String?
+  /// Identifiant interne LinkedIn de l'entreprise, présent dans les exports
+  /// Evaboot. Deuxième clé de dédoublonnage utile.
+  linkedinId  String?
+
+  // --- Qualification ---
+  /// PROSPECT | PROSPECT_QUALIFIE | CLIENT | CLIENT_INACTIF | EXCLU
+  statut      String  @default("PROSPECT")
+  /// CLIENT_FINAL | ESN_CONCURRENT | PARTENAIRE | CABINET_CONSEIL | AUTRE
+  typeCompte  String  @default("CLIENT_FINAL")
+  secteur     String?
+  /// Tranche d'effectif, ex. "201-500". Texte libre car les sources
+  /// (LinkedIn, INSEE, saisie) n'utilisent pas les mêmes tranches.
+  effectif    String?
+  chiffreAffaires String?
+
+  // --- Localisation ---
+  adresse    String?
+  codePostal String?
+  ville      String?
+  pays       String? @default("France")
+
+  // --- Structure de groupe (organigramme entreprise) ---
+  // Auto-relation : une filiale pointe vers sa maison-mère. Permet de
+  // reconstituer l'arborescence d'un groupe (ex. BNP > BNP Personal Finance).
+  compteParentId String?
+  compteParent   Compte?  @relation("HierarchieCompte", fields: [compteParentId], references: [id], onDelete: SetNull)
+  filiales       Compte[] @relation("HierarchieCompte")
+
+  // --- Suivi commercial ---
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireCompte", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  notes          String?
+
+  // --- Traçabilité ---
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  contacts Contact[]
+  tags     TagSurCompte[]
+
+  @@index([statut])
+  @@index([nom])
+  @@index([siren])
+  @@index([proprietaireId])
+  @@map("comptes")
+}
+
+// =============================================================================
+//  CONTACTS (les personnes)
+// =============================================================================
+
+/// Une personne physique : prospect, interlocuteur client, décideur...
+///
+/// ⚠️ RGPD — Ce modèle contient des données à caractère personnel. Trois champs
+/// sont là spécifiquement pour la conformité et ne doivent jamais être retirés :
+///   - `source` / `dateCollecte` : d'où vient la donnée et depuis quand
+///     (obligation de transparence, art. 14 RGPD).
+///   - `optOut` : la personne a demandé à ne plus être démarchée. Aucune
+///     campagne ne doit jamais inclure un contact `optOut = true`.
+model Contact {
+  id     String @id @default(cuid())
+  prenom String
+  nom    String
+
+  // --- Coordonnées ---
+  /// Email professionnel (celui enrichi par FullEnrich en général).
+  email       String?
+  emailPerso  String?
+  telephone   String?
+  mobile      String?
+  linkedinUrl String?
+
+  // --- Poste ---
+  intitulePoste String?
+  departement   String?
+  /// C_LEVEL | DIRECTEUR | MANAGER | SENIOR | CONFIRME | JUNIOR | AUTRE
+  seniorite     String?
+
+  // --- Rattachement entreprise ---
+  compteId String?
+  compte   Compte? @relation(fields: [compteId], references: [id], onDelete: SetNull)
+
+  // --- Organigramme hiérarchique (qui reporte à qui) ---
+  // Auto-relation : permet de cartographier la ligne de décision chez un client.
+  managerId String?
+  manager   Contact?  @relation("HierarchieContact", fields: [managerId], references: [id], onDelete: SetNull)
+  equipe    Contact[] @relation("HierarchieContact")
+
+  // --- Suivi commercial ---
+  /// A_CONTACTER | CONTACTE | EN_DISCUSSION | INTERESSE | PAS_INTERESSE | NRP | INJOIGNABLE
+  statut         String  @default("A_CONTACTER")
+  /// Score de correspondance avec le profil client idéal, de 0 à 100.
+  scoreIcp       Int?
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireContact", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  notes          String?
+
+  // --- RGPD & traçabilité ---
+  /// IMPORT_EXCEL | LINKEDIN | REFERENCE | SALON | SITE_WEB | SAISIE_MANUELLE
+  source       String    @default("SAISIE_MANUELLE")
+  dateCollecte DateTime  @default(now())
+  optOut       Boolean   @default(false)
+  optOutLe     DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Origine de l'import (si le contact vient d'un fichier) ---
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  tags   TagSurContact[]
+  listes ContactDansListe[]
+
+  // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
+  // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
+  @@unique([email])
+  @@index([statut])
+  @@index([nom])
+  @@index([compteId])
+  @@index([proprietaireId])
+  @@index([optOut])
+  @@map("contacts")
+}
+
+// =============================================================================
+//  LISTES DE PROSPECTION
+// =============================================================================
+
+/// Une liste de travail : « Directeurs Data CAC40 », « Salon Big Data 2026 »...
+/// Un contact peut appartenir à plusieurs listes en même temps.
+model Liste {
+  id          String  @id @default(cuid())
+  nom         String
+  description String?
+  /// Couleur d'affichage (hexadécimal), pour repérer la liste d'un coup d'œil.
+  couleur     String  @default("#1E5EFF")
+
+  creeParId String?
+  creePar   Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  membres ContactDansListe[]
+
+  @@map("listes")
+}
+
+/// Table de liaison contact <-> liste.
+model ContactDansListe {
+  contactId String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  listeId   String
+  liste     Liste   @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  ajouteLe  DateTime @default(now())
+
+  @@id([contactId, listeId])
+  @@map("contacts_listes")
+}
+
+// =============================================================================
+//  TAGS (étiquettes libres)
+// =============================================================================
+
+/// Étiquette transverse, applicable aux contacts comme aux comptes.
+/// Ex. « Grand compte », « Secteur public », « Priorité Q4 ».
+model Tag {
+  id      String @id @default(cuid())
+  nom     String @unique
+  couleur String @default("#1E5EFF")
+
+  creeLe DateTime @default(now())
+
+  contacts TagSurContact[]
+  comptes  TagSurCompte[]
+
+  @@map("tags")
+}
+
+model TagSurContact {
+  tagId     String
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([tagId, contactId])
+  @@map("tags_contacts")
+}
+
+model TagSurCompte {
+  tagId    String
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  compteId String
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Cascade)
+
+  @@id([tagId, compteId])
+  @@map("tags_comptes")
+}
+
+// =============================================================================
+//  IMPORTS DE FICHIERS
+// =============================================================================
+
+/// Trace d'un import Excel/CSV. Chaque import est historisé pour pouvoir
+/// répondre à « d'où vient ce contact ? » et, le cas échéant, annuler un import
+/// qui s'est mal passé.
+model ImportBatch {
+  id          String @id @default(cuid())
+  nomFichier  String
+  /// Taille du fichier en octets.
+  tailleOctets Int
+
+  // --- Résultats du traitement ---
+  lignesTotal   Int @default(0)
+  contactsCrees Int @default(0)
+  contactsMaj   Int @default(0)
+  comptesCrees  Int @default(0)
+  lignesIgnorees Int @default(0)
+
+  /// Correspondance colonne du fichier -> champ du CRM, sérialisée en JSON.
+  /// Permet de rejouer le même mapping sur le prochain fichier de même format.
+  mappingJson String?
+  /// Erreurs rencontrées ligne par ligne, sérialisées en JSON.
+  erreursJson String?
+
+  /// EN_COURS | TERMINE | ECHOUE
+  statut String @default("EN_COURS")
+
+  realiseParId String?
+  realisePar   Utilisateur? @relation(fields: [realiseParId], references: [id], onDelete: SetNull)
+
+  creeLe DateTime @default(now())
+
+  contacts Contact[]
+
+  @@index([creeLe])
+  @@map("imports")
+}

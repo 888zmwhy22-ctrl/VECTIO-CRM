@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+/* =============================================================================
+   VECTIO CRM — Système de design
+   =============================================================================
+
+   Tout le vocabulaire visuel de l'application est déclaré ici, une seule fois.
+   Les composants n'écrivent JAMAIS une couleur en dur : ils utilisent les
+   classes générées à partir de ces jetons (`bg-surface`, `text-doux`,
+   `border-bordure`…).
+
+   Conséquence pratique : le jour où la charte évolue, vous modifiez ce fichier
+   et toute l'application suit.
+   ========================================================================== */
+
+@theme {
+  /* --- Fonds ------------------------------------------------------------- */
+  /* Navy très sombre, légèrement bleuté : la base des slides « Parlons-en ». */
+  --color-fond: #070d1a;
+  /* Surface des cartes et panneaux, posée sur le fond. */
+  --color-surface: #0c1526;
+  /* Surface surélevée : lignes survolées, menus, champs de saisie. */
+  --color-surface-haute: #121e34;
+  /* Surface enfoncée : en-têtes de tableau, zones inertes. */
+  --color-surface-basse: #09101f;
+
+  /* --- Bordures ---------------------------------------------------------- */
+  --color-bordure: #1b2942;
+  --color-bordure-forte: #2a3d5c;
+
+  /* --- Texte ------------------------------------------------------------- */
+  --color-texte: #e9eff9;
+  --color-texte-doux: #8fa1bd;
+  --color-texte-faible: #5d708e;
+
+  /* --- Bleu VECTIO (couleur du logo) ------------------------------------- */
+  --color-bleu-50: #eaf1ff;
+  --color-bleu-100: #cfdfff;
+  --color-bleu-300: #7ea3ff;
+  --color-bleu-400: #4f7dff;
+  --color-bleu: #1e5eff;
+  --color-bleu-600: #1549d6;
+  --color-bleu-700: #0f37a6;
+  --color-bleu-900: #0a1f5c;
+
+  /* --- Accents secondaires de la charte ---------------------------------- */
+  --color-cyan: #22d3ee;
+  --color-violet: #7c5ce6;
+
+  /* --- Couleurs sémantiques (statuts) ------------------------------------ */
+  --color-succes: #2bd98a;
+  --color-attention: #f5a524;
+  --color-danger: #f5455c;
+
+  /* --- Typographie ------------------------------------------------------- */
+  --font-sans: var(--police-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
+
+  /* --- Rayons ------------------------------------------------------------ */
+  /* Rayons assez marqués : c'est ce qui donne le côté « capsule » du motif. */
+  --radius-vectio: 0.75rem;
+
+  /* --- Animations -------------------------------------------------------- */
+  --animate-apparition: apparition 0.35s ease-out both;
+  --animate-pulsation-douce: pulsation-douce 2.4s ease-in-out infinite;
+}
+
+@keyframes apparition {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulsation-douce {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* =============================================================================
+   Réglages de base du document
+   ========================================================================== */
+
+html {
+  /* L'application est conçue en thème sombre. On l'annonce au navigateur pour
+     que les barres de défilement et les champs natifs suivent. */
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-fond);
+  color: var(--color-texte);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Barres de défilement discrètes, dans la teinte de la charte. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-bordure);
+  border-radius: 9999px;
+  border: 2px solid var(--color-fond);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-bordure-forte);
+}
+
+/* Anneau de focus homogène et visible : exigence d'accessibilité, et ça évite
+   les contours bleus par défaut du navigateur qui cassent la charte. */
+:focus-visible {
+  outline: 2px solid var(--color-bleu-400);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* =============================================================================
+   Utilitaires propres à la charte VECTIO
+   ========================================================================== */
+
+@utility label-vectio {
+  /* Les petites capitales très espacées des slides (« SIX EXPERTISES »). */
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-texte-doux);
+}
+
+@utility texte-degrade {
+  /* Dégradé bleu → cyan du trait sous « Parlons-en. » */
+  background-image: linear-gradient(
+    100deg,
+    var(--color-bleu-300),
+    var(--color-cyan)
+  );
+  background-clip: text;
+  color: transparent;
+}
+
+@utility carte-vectio {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-bordure);
+  border-radius: var(--radius-vectio);
+}
+
+/**
+ * Motif signature : capsules diagonales à 45°, reprises du fond de vos slides.
+ * Réalisé en gradients CSS (aucune image à charger) et volontairement très
+ * discret pour ne jamais gêner la lecture des données.
+ */
+@utility motif-vectio {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--color-bleu) 7%, transparent) 0px,
+    color-mix(in oklab, var(--color-bleu) 7%, transparent) 14px,
+    transparent 14px,
+    transparent 46px
+  );
+}
+
+/** Halo lumineux bleu/violet, comme la lueur en haut à gauche de vos slides. */
+@utility halo-vectio {
+  background-image:
+    radial-gradient(
+      60rem 30rem at 12% -10%,
+      color-mix(in oklab, var(--color-bleu) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45rem 28rem at 92% 8%,
+      color-mix(in oklab, var(--color-violet) 16%, transparent),
+      transparent 70%
+    );
+}
