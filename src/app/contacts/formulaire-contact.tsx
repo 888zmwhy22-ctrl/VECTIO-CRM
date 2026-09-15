@@ -81,6 +81,19 @@ export function FormulaireContact({
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
 
   /**
+   * Saisie renvoyée par le serveur après un échec de validation.
+   * React 19 vide un formulaire non contrôlé dès qu'une action se termine,
+   * même en erreur : sans ce renvoi, l'utilisateur perdrait tout à la moindre
+   * faute de frappe sur un champ.
+   */
+  const saisie = etat?.succes === false ? etat.valeurs : undefined;
+
+  /** Valeur à afficher : la saisie précédente d'abord, la fiche ensuite. */
+  function v(champ: string, valeurFiche?: string | number | null): string {
+    return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+  }
+
+  /**
    * Après un enregistrement réussi, on redirige vers la fiche. La redirection
    * est faite ici plutôt que dans l'action serveur pour que l'action reste
    * réutilisable ailleurs (import, API future) sans effet de bord de navigation.
@@ -106,7 +119,7 @@ export function FormulaireContact({
             <Champ
               id="prenom"
               name="prenom"
-              defaultValue={contact?.prenom ?? ""}
+              defaultValue={v("prenom", contact?.prenom)}
               aria-invalid={Boolean(erreurs?.prenom)}
               required
               autoComplete="off"
@@ -117,7 +130,7 @@ export function FormulaireContact({
             <Champ
               id="nom"
               name="nom"
-              defaultValue={contact?.nom ?? ""}
+              defaultValue={v("nom", contact?.nom)}
               aria-invalid={Boolean(erreurs?.nom)}
               required
               autoComplete="off"
@@ -132,7 +145,7 @@ export function FormulaireContact({
             <Champ
               id="intitulePoste"
               name="intitulePoste"
-              defaultValue={contact?.intitulePoste ?? ""}
+              defaultValue={v("intitulePoste", contact?.intitulePoste)}
               placeholder="Directrice Data & IA"
             />
           </ChampFormulaire>
@@ -141,7 +154,7 @@ export function FormulaireContact({
             <Champ
               id="departement"
               name="departement"
-              defaultValue={contact?.departement ?? ""}
+              defaultValue={v("departement", contact?.departement)}
               placeholder="Data, DSI, Achats…"
             />
           </ChampFormulaire>
@@ -152,7 +165,7 @@ export function FormulaireContact({
             aide="Sert à cibler les campagnes par niveau de décision."
             erreurs={erreurs?.seniorite}
           >
-            <Selecteur id="seniorite" name="seniorite" defaultValue={contact?.seniorite ?? ""}>
+            <Selecteur id="seniorite" name="seniorite" defaultValue={v("seniorite", contact?.seniorite)}>
               <option value="">Non renseignée</option>
               {SENIORITES.map((entree) => (
                 <option key={entree.valeur} value={entree.valeur}>
@@ -170,7 +183,7 @@ export function FormulaireContact({
             <Champ
               id="linkedinUrl"
               name="linkedinUrl"
-              defaultValue={contact?.linkedinUrl ?? ""}
+              defaultValue={v("linkedinUrl", contact?.linkedinUrl)}
               placeholder="linkedin.com/in/…"
               aria-invalid={Boolean(erreurs?.linkedinUrl)}
             />
@@ -192,7 +205,7 @@ export function FormulaireContact({
               id="email"
               name="email"
               type="email"
-              defaultValue={contact?.email ?? ""}
+              defaultValue={v("email", contact?.email)}
               placeholder="prenom.nom@entreprise.com"
               aria-invalid={Boolean(erreurs?.email)}
             />
@@ -203,7 +216,7 @@ export function FormulaireContact({
               id="emailPerso"
               name="emailPerso"
               type="email"
-              defaultValue={contact?.emailPerso ?? ""}
+              defaultValue={v("emailPerso", contact?.emailPerso)}
               aria-invalid={Boolean(erreurs?.emailPerso)}
             />
           </ChampFormulaire>
@@ -213,7 +226,7 @@ export function FormulaireContact({
               id="telephone"
               name="telephone"
               type="tel"
-              defaultValue={contact?.telephone ?? ""}
+              defaultValue={v("telephone", contact?.telephone)}
               placeholder="+33 1 23 45 67 89"
             />
           </ChampFormulaire>
@@ -223,7 +236,7 @@ export function FormulaireContact({
               id="mobile"
               name="mobile"
               type="tel"
-              defaultValue={contact?.mobile ?? ""}
+              defaultValue={v("mobile", contact?.mobile)}
               placeholder="+33 6 12 34 56 78"
             />
           </ChampFormulaire>
@@ -238,7 +251,7 @@ export function FormulaireContact({
             <Selecteur
               id="compteId"
               name="compteId"
-              defaultValue={contact?.compteId ?? compteParDefaut ?? ""}
+              defaultValue={v("compteId", contact?.compteId) || compteParDefaut || ""}
             >
               <option value="">Non rattaché</option>
               {comptes.map((compte) => (
@@ -255,7 +268,7 @@ export function FormulaireContact({
             aide="Permet de reconstituer la ligne hiérarchique chez le client."
             erreurs={erreurs?.managerId}
           >
-            <Selecteur id="managerId" name="managerId" defaultValue={contact?.managerId ?? ""}>
+            <Selecteur id="managerId" name="managerId" defaultValue={v("managerId", contact?.managerId)}>
               <option value="">Non renseigné</option>
               {managersPossibles.map((personne) => (
                 <option key={personne.id} value={personne.id}>
@@ -275,7 +288,7 @@ export function FormulaireContact({
             <Selecteur
               id="statut"
               name="statut"
-              defaultValue={contact?.statut ?? "A_CONTACTER"}
+              defaultValue={v("statut", contact?.statut) || "A_CONTACTER"}
               required
             >
               {STATUTS_CONTACT.map((entree) => (
@@ -298,7 +311,7 @@ export function FormulaireContact({
               type="number"
               min={0}
               max={100}
-              defaultValue={contact?.scoreIcp ?? ""}
+              defaultValue={v("scoreIcp", contact?.scoreIcp)}
               aria-invalid={Boolean(erreurs?.scoreIcp)}
             />
           </ChampFormulaire>
@@ -307,7 +320,7 @@ export function FormulaireContact({
             <Selecteur
               id="proprietaireId"
               name="proprietaireId"
-              defaultValue={contact?.proprietaireId ?? ""}
+              defaultValue={v("proprietaireId", contact?.proprietaireId)}
             >
               <option value="">Non attribué</option>
               {utilisateurs.map((utilisateur) => (
@@ -328,7 +341,7 @@ export function FormulaireContact({
             <Selecteur
               id="source"
               name="source"
-              defaultValue={contact?.source ?? "SAISIE_MANUELLE"}
+              defaultValue={v("source", contact?.source) || "SAISIE_MANUELLE"}
               required
             >
               {SOURCES_CONTACT.map((entree) => (
@@ -344,7 +357,7 @@ export function FormulaireContact({
               id="notes"
               name="notes"
               rows={4}
-              defaultValue={contact?.notes ?? ""}
+              defaultValue={v("notes", contact?.notes)}
               placeholder="Contexte, besoins exprimés, historique des échanges…"
             />
           </ChampFormulaire>
@@ -362,7 +375,11 @@ export function FormulaireContact({
               id="optOut"
               name="optOut"
               type="checkbox"
-              defaultChecked={contact?.optOut ?? false}
+              // Une case non cochée n'apparaît pas dans le FormData : après une
+              // erreur, son état se relit donc par la PRÉSENCE de la clé.
+              defaultChecked={
+                saisie ? saisie.optOut === "on" : (contact?.optOut ?? false)
+              }
               className="mt-0.5 size-4 shrink-0 cursor-pointer accent-danger"
             />
             <span>

@@ -21,12 +21,25 @@ import { db } from "@/lib/db";
 import {
   schemaCompte,
   erreursParChamp,
+  valeursSoumises,
   type ResultatAction,
 } from "@/lib/validations";
 
 /** Convertit un FormData en objet simple exploitable par Zod. */
 function lireFormulaire(donnees: FormData): Record<string, unknown> {
   return Object.fromEntries(donnees.entries());
+}
+
+/**
+ * Fabrique une réponse d'échec en y joignant systématiquement la saisie, pour
+ * que le formulaire puisse la réafficher au lieu de se vider.
+ */
+function echec(
+  message: string,
+  donnees: FormData,
+  erreurs?: Record<string, string[]>,
+): ResultatAction {
+  return { succes: false, message, erreurs, valeurs: valeursSoumises(donnees) };
 }
 
 export async function creerCompte(
@@ -36,11 +49,11 @@ export async function creerCompte(
   const analyse = schemaCompte.safeParse(lireFormulaire(donnees));
 
   if (!analyse.success) {
-    return {
-      succes: false,
-      message: "Certains champs sont invalides.",
-      erreurs: erreursParChamp(analyse.error),
-    };
+    return echec(
+      "Certains champs sont invalides.",
+      donnees,
+      erreursParChamp(analyse.error),
+    );
   }
 
   try {
@@ -54,10 +67,7 @@ export async function creerCompte(
     return { succes: true, id: compte.id };
   } catch (erreur) {
     console.error("Échec de création du compte :", erreur);
-    return {
-      succes: false,
-      message: "Le compte n'a pas pu être enregistré. Réessayez.",
-    };
+    return echec("Le compte n'a pas pu être enregistré. Réessayez.", donnees);
   }
 }
 
@@ -69,21 +79,19 @@ export async function modifierCompte(
   const analyse = schemaCompte.safeParse(lireFormulaire(donnees));
 
   if (!analyse.success) {
-    return {
-      succes: false,
-      message: "Certains champs sont invalides.",
-      erreurs: erreursParChamp(analyse.error),
-    };
+    return echec(
+      "Certains champs sont invalides.",
+      donnees,
+      erreursParChamp(analyse.error),
+    );
   }
 
   // Garde-fou : un compte ne peut pas être sa propre maison-mère. Sans ce test,
   // on créerait un cycle qui ferait boucler l'affichage de l'organigramme.
   if (analyse.data.compteParentId === id) {
-    return {
-      succes: false,
-      message: "Un compte ne peut pas être sa propre maison-mère.",
-      erreurs: { compteParentId: ["Choisissez une autre entreprise."] },
-    };
+    return echec("Un compte ne peut pas être sa propre maison-mère.", donnees, {
+      compteParentId: ["Choisissez une autre entreprise."],
+    });
   }
 
   try {
@@ -96,10 +104,7 @@ export async function modifierCompte(
     return { succes: true, id };
   } catch (erreur) {
     console.error("Échec de modification du compte :", erreur);
-    return {
-      succes: false,
-      message: "Les modifications n'ont pas pu être enregistrées.",
-    };
+    return echec("Les modifications n'ont pas pu être enregistrées.", donnees);
   }
 }
 

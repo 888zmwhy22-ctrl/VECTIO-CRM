@@ -11,8 +11,21 @@ import { db } from "@/lib/db";
 import {
   schemaContact,
   erreursParChamp,
+  valeursSoumises,
   type ResultatAction,
 } from "@/lib/validations";
+
+/**
+ * Fabrique une réponse d'échec en y joignant systématiquement la saisie, pour
+ * que le formulaire puisse la réafficher au lieu de se vider.
+ */
+function echec(
+  message: string,
+  donnees: FormData,
+  erreurs?: Record<string, string[]>,
+): ResultatAction {
+  return { succes: false, message, erreurs, valeurs: valeursSoumises(donnees) };
+}
 
 function lireFormulaire(donnees: FormData): Record<string, unknown> {
   const objet = Object.fromEntries(donnees.entries());
@@ -45,11 +58,11 @@ export async function creerContact(
   const analyse = schemaContact.safeParse(lireFormulaire(donnees));
 
   if (!analyse.success) {
-    return {
-      succes: false,
-      message: "Certains champs sont invalides.",
-      erreurs: erreursParChamp(analyse.error),
-    };
+    return echec(
+      "Certains champs sont invalides.",
+      donnees,
+      erreursParChamp(analyse.error),
+    );
   }
 
   const { optOut, ...reste } = analyse.data;
@@ -62,11 +75,11 @@ export async function creerContact(
       select: { id: true, prenom: true, nom: true },
     });
     if (existant) {
-      return {
-        succes: false,
-        message: `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`,
-        erreurs: { email: ["Adresse déjà présente dans la base."] },
-      };
+      return echec(
+        `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`,
+        donnees,
+        { email: ["Adresse déjà présente dans la base."] },
+      );
     }
   }
 
@@ -86,10 +99,7 @@ export async function creerContact(
     return { succes: true, id: contact.id };
   } catch (erreur) {
     console.error("Échec de création du contact :", erreur);
-    return {
-      succes: false,
-      message: "Le contact n'a pas pu être enregistré. Réessayez.",
-    };
+    return echec("Le contact n'a pas pu être enregistré. Réessayez.", donnees);
   }
 }
 
@@ -101,19 +111,17 @@ export async function modifierContact(
   const analyse = schemaContact.safeParse(lireFormulaire(donnees));
 
   if (!analyse.success) {
-    return {
-      succes: false,
-      message: "Certains champs sont invalides.",
-      erreurs: erreursParChamp(analyse.error),
-    };
+    return echec(
+      "Certains champs sont invalides.",
+      donnees,
+      erreursParChamp(analyse.error),
+    );
   }
 
   if (analyse.data.managerId === id) {
-    return {
-      succes: false,
-      message: "Un contact ne peut pas être son propre manager.",
-      erreurs: { managerId: ["Choisissez une autre personne."] },
-    };
+    return echec("Un contact ne peut pas être son propre manager.", donnees, {
+      managerId: ["Choisissez une autre personne."],
+    });
   }
 
   const actuel = await db.contact.findUnique({
@@ -122,7 +130,7 @@ export async function modifierContact(
   });
 
   if (!actuel) {
-    return { succes: false, message: "Ce contact n'existe plus." };
+    return echec("Ce contact n'existe plus.", donnees);
   }
 
   const { optOut, ...reste } = analyse.data;
@@ -133,11 +141,11 @@ export async function modifierContact(
       select: { id: true, prenom: true, nom: true },
     });
     if (existant && existant.id !== id) {
-      return {
-        succes: false,
-        message: `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`,
-        erreurs: { email: ["Adresse déjà présente dans la base."] },
-      };
+      return echec(
+        `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`,
+        donnees,
+        { email: ["Adresse déjà présente dans la base."] },
+      );
     }
   }
 
@@ -160,10 +168,7 @@ export async function modifierContact(
     return { succes: true, id };
   } catch (erreur) {
     console.error("Échec de modification du contact :", erreur);
-    return {
-      succes: false,
-      message: "Les modifications n'ont pas pu être enregistrées.",
-    };
+    return echec("Les modifications n'ont pas pu être enregistrées.", donnees);
   }
 }
 

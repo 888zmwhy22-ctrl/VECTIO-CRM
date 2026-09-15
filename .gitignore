@@ -52,6 +52,10 @@ yarn-error.log*
 # personnelles. Ils sont supprimés automatiquement une fois l'import terminé.
 /.donnees-import/
 
+# Brouillon de message de commit. Passer par un fichier évite les problèmes de
+# guillemets et d'accents de PowerShell 5.1 sur les messages multilignes.
+/.message-commit.txt
+
 # Client Prisma : code généré à partir de `schema.prisma`.
 # On ne le versionne pas — `npm run db:generate` le reconstruit à l'identique.
 /src/generated/

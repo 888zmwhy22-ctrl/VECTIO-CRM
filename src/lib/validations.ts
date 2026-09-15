@@ -36,6 +36,24 @@ const texteOptionnel = z
   .transform((valeur) => (valeur === "" ? null : valeur))
   .nullable();
 
+/**
+ * Liste de valeurs OPTIONNELLE.
+ *
+ * ⚠️ Piège coûteux : un `<select>` dont l'option « Non renseigné » porte
+ * `value=""` envoie la chaîne vide, PAS `null`. Un `z.enum(...).nullable()`
+ * la refuse alors — ce qui faisait échouer silencieusement la création de tout
+ * contact dont on n'avait pas choisi la séniorité.
+ *
+ * `preprocess` convertit donc la chaîne vide en `null` AVANT la vérification.
+ * À réutiliser pour toute nouvelle liste déroulante facultative.
+ */
+function enumOptionnel<T extends string>(valeurs: [T, ...T[]]) {
+  return z.preprocess(
+    (valeur) => (valeur === "" || valeur === undefined ? null : valeur),
+    z.enum(valeurs).nullable(),
+  );
+}
+
 /** Email optionnel : vide accepté, mais s'il est rempli il doit être valide. */
 const emailOptionnel = z
   .string()
@@ -121,7 +139,7 @@ export const schemaContact = z.object({
 
   intitulePoste: texteOptionnel,
   departement: texteOptionnel,
-  seniorite: z.enum(valeursAutorisees(SENIORITES)).nullable(),
+  seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
 
   compteId: texteOptionnel,
   managerId: texteOptionnel,
@@ -184,7 +202,32 @@ export type DonneesListe = z.infer<typeof schemaListe>;
  */
 export type ResultatAction =
   | { succes: true; id?: string }
-  | { succes: false; message: string; erreurs?: Record<string, string[]> };
+  | {
+      succes: false;
+      message: string;
+      erreurs?: Record<string, string[]>;
+      /**
+       * Valeurs telles qu'elles ont été saisies, renvoyées au formulaire.
+       *
+       * POURQUOI : React 19 réinitialise un formulaire non contrôlé dès qu'une
+       * action se termine, y compris en cas d'ÉCHEC. Sans ce renvoi,
+       * l'utilisateur perdrait toute sa saisie à la moindre erreur de
+       * validation — inacceptable sur une fiche à vingt champs.
+       */
+      valeurs?: Record<string, string>;
+    };
+
+/**
+ * Convertit un FormData en dictionnaire de chaînes, pour pouvoir réafficher la
+ * saisie en cas d'erreur. Les fichiers sont ignorés (non réaffichables).
+ */
+export function valeursSoumises(donnees: FormData): Record<string, string> {
+  const resultat: Record<string, string> = {};
+  for (const [cle, valeur] of donnees.entries()) {
+    if (typeof valeur === "string") resultat[cle] = valeur;
+  }
+  return resultat;
+}
 
 /** Traduit une erreur Zod en dictionnaire « champ → messages ». */
 export function erreursParChamp(erreur: z.ZodError): Record<string, string[]> {

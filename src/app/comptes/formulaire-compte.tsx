@@ -82,6 +82,19 @@ export function FormulaireCompte({
   const enModification = Boolean(compte);
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
 
+  /**
+   * Saisie renvoyée par le serveur après un échec de validation.
+   * React 19 vide un formulaire non contrôlé dès qu'une action se termine,
+   * même en erreur : sans ce renvoi, l'utilisateur perdrait tout à la moindre
+   * faute de frappe sur un champ.
+   */
+  const saisie = etat?.succes === false ? etat.valeurs : undefined;
+
+  /** Valeur à afficher : la saisie précédente d'abord, la fiche ensuite. */
+  function v(champ: string, valeurFiche?: string | number | null): string {
+    return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+  }
+
   useEffect(() => {
     if (etat?.succes && etat.id) {
       router.push(`/comptes/${etat.id}`);
@@ -108,7 +121,7 @@ export function FormulaireCompte({
             <Champ
               id="nom"
               name="nom"
-              defaultValue={compte?.nom ?? ""}
+              defaultValue={v("nom", compte?.nom)}
               required
               aria-invalid={Boolean(erreurs?.nom)}
               placeholder="Groupe Méridien"
@@ -119,7 +132,7 @@ export function FormulaireCompte({
             <Champ
               id="siteWeb"
               name="siteWeb"
-              defaultValue={compte?.siteWeb ?? ""}
+              defaultValue={v("siteWeb", compte?.siteWeb)}
               placeholder="entreprise.com"
               aria-invalid={Boolean(erreurs?.siteWeb)}
             />
@@ -133,7 +146,7 @@ export function FormulaireCompte({
             <Champ
               id="linkedinUrl"
               name="linkedinUrl"
-              defaultValue={compte?.linkedinUrl ?? ""}
+              defaultValue={v("linkedinUrl", compte?.linkedinUrl)}
               placeholder="linkedin.com/company/…"
               aria-invalid={Boolean(erreurs?.linkedinUrl)}
             />
@@ -149,7 +162,7 @@ export function FormulaireCompte({
               id="siren"
               name="siren"
               inputMode="numeric"
-              defaultValue={compte?.siren ?? ""}
+              defaultValue={v("siren", compte?.siren)}
               placeholder="123456789"
               aria-invalid={Boolean(erreurs?.siren)}
             />
@@ -159,13 +172,13 @@ export function FormulaireCompte({
             <Champ
               id="secteur"
               name="secteur"
-              defaultValue={compte?.secteur ?? ""}
+              defaultValue={v("secteur", compte?.secteur)}
               placeholder="Banque & Assurance"
             />
           </ChampFormulaire>
 
           <ChampFormulaire id="effectif" libelle="Effectif" erreurs={erreurs?.effectif}>
-            <Selecteur id="effectif" name="effectif" defaultValue={compte?.effectif ?? ""}>
+            <Selecteur id="effectif" name="effectif" defaultValue={v("effectif", compte?.effectif)}>
               <option value="">Non renseigné</option>
               {TRANCHES_EFFECTIF.map((tranche) => (
                 <option key={tranche} value={tranche}>
@@ -183,7 +196,7 @@ export function FormulaireCompte({
             <Champ
               id="chiffreAffaires"
               name="chiffreAffaires"
-              defaultValue={compte?.chiffreAffaires ?? ""}
+              defaultValue={v("chiffreAffaires", compte?.chiffreAffaires)}
               placeholder="> 1 Md€"
             />
           </ChampFormulaire>
@@ -196,14 +209,14 @@ export function FormulaireCompte({
             className="sm:col-span-2"
             erreurs={erreurs?.adresse}
           >
-            <Champ id="adresse" name="adresse" defaultValue={compte?.adresse ?? ""} />
+            <Champ id="adresse" name="adresse" defaultValue={v("adresse", compte?.adresse)} />
           </ChampFormulaire>
 
           <ChampFormulaire id="codePostal" libelle="Code postal" erreurs={erreurs?.codePostal}>
             <Champ
               id="codePostal"
               name="codePostal"
-              defaultValue={compte?.codePostal ?? ""}
+              defaultValue={v("codePostal", compte?.codePostal)}
               placeholder="92130"
             />
           </ChampFormulaire>
@@ -212,13 +225,13 @@ export function FormulaireCompte({
             <Champ
               id="ville"
               name="ville"
-              defaultValue={compte?.ville ?? ""}
+              defaultValue={v("ville", compte?.ville)}
               placeholder="Issy-les-Moulineaux"
             />
           </ChampFormulaire>
 
           <ChampFormulaire id="pays" libelle="Pays" erreurs={erreurs?.pays}>
-            <Champ id="pays" name="pays" defaultValue={compte?.pays ?? "France"} />
+            <Champ id="pays" name="pays" defaultValue={v("pays", compte?.pays) || "France"} />
           </ChampFormulaire>
         </SectionFormulaire>
 
@@ -230,7 +243,7 @@ export function FormulaireCompte({
             <Selecteur
               id="statut"
               name="statut"
-              defaultValue={compte?.statut ?? "PROSPECT"}
+              defaultValue={v("statut", compte?.statut) || "PROSPECT"}
               required
             >
               {STATUTS_COMPTE.map((entree) => (
@@ -250,7 +263,7 @@ export function FormulaireCompte({
             <Selecteur
               id="typeCompte"
               name="typeCompte"
-              defaultValue={compte?.typeCompte ?? "CLIENT_FINAL"}
+              defaultValue={v("typeCompte", compte?.typeCompte) || "CLIENT_FINAL"}
               required
             >
               {TYPES_COMPTE.map((entree) => (
@@ -270,7 +283,7 @@ export function FormulaireCompte({
             <Selecteur
               id="compteParentId"
               name="compteParentId"
-              defaultValue={compte?.compteParentId ?? ""}
+              defaultValue={v("compteParentId", compte?.compteParentId)}
             >
               <option value="">Aucune (entité indépendante)</option>
               {comptesParents.map((parent) => (
@@ -289,7 +302,7 @@ export function FormulaireCompte({
             <Selecteur
               id="proprietaireId"
               name="proprietaireId"
-              defaultValue={compte?.proprietaireId ?? ""}
+              defaultValue={v("proprietaireId", compte?.proprietaireId)}
             >
               <option value="">Non attribué</option>
               {utilisateurs.map((utilisateur) => (
@@ -310,7 +323,7 @@ export function FormulaireCompte({
               id="notes"
               name="notes"
               rows={4}
-              defaultValue={compte?.notes ?? ""}
+              defaultValue={v("notes", compte?.notes)}
               placeholder="Contexte du compte, référencement, historique commercial…"
             />
           </ChampFormulaire>
