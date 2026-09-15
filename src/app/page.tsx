@@ -201,7 +201,7 @@ export default async function TableauDeBord() {
               action={
                 <Link
                   href="/contacts"
-                  className="flex items-center gap-1 text-xs text-bleu-300 transition-colors hover:text-bleu-100"
+                  className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
                 >
                   Tout voir <ArrowRight className="size-3" />
                 </Link>
@@ -260,7 +260,7 @@ export default async function TableauDeBord() {
             action={
               <Link
                 href="/comptes"
-                className="flex items-center gap-1 text-xs text-bleu-300 transition-colors hover:text-bleu-100"
+                className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
               >
                 Tout voir <ArrowRight className="size-3" />
               </Link>
@@ -317,8 +317,8 @@ export default async function TableauDeBord() {
 
 const BARRES_PAR_TON: Record<string, string> = {
   neutre: "bg-texte-faible",
-  info: "bg-bleu-400",
-  accent: "bg-bleu",
+  info: "bg-marque-400",
+  accent: "bg-marque",
   succes: "bg-succes",
   attention: "bg-attention",
   danger: "bg-danger",
@@ -326,7 +326,7 @@ const BARRES_PAR_TON: Record<string, string> = {
 };
 
 const TONS_INDICATEUR = {
-  bleu: "text-bleu-300 bg-bleu/10 border-bleu/25",
+  bleu: "text-marque-300 bg-marque/10 border-marque/25",
   violet: "text-violet bg-violet/10 border-violet/25",
   succes: "text-succes bg-succes/10 border-succes/25",
   danger: "text-danger bg-danger/10 border-danger/25",

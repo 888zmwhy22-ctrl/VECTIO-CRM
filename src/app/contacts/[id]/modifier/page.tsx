@@ -12,7 +12,9 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
-import { modifierContact } from "@/app/contacts/actions";
+import { modifierContact, supprimerContact } from "@/app/contacts/actions";
+import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { BoutonSuppression } from "@/components/ui/bouton-suppression";
 import {
   listerOptionsComptes,
   listerOptionsManagers,
@@ -63,7 +65,7 @@ export default async function PageModifierContact({
         ]}
         titre={`Modifier ${nomComplet(contact.prenom, contact.nom)}`}
       />
-      <div className="max-w-4xl p-8">
+      <div className="max-w-4xl space-y-6 p-8">
         <FormulaireContact
           action={modifierContact.bind(null, id)}
           contact={contact}
@@ -71,6 +73,31 @@ export default async function PageModifierContact({
           managersPossibles={managersPossibles}
           utilisateurs={utilisateurs}
         />
+
+        {/* Zone de danger, volontairement séparée du formulaire pour qu'aucune
+            suppression ne puisse résulter d'un clic mal placé. */}
+        <Carte className="border-danger/25">
+          <EnTeteCarte
+            titre="Supprimer ce contact"
+            sousTitre="Action irréversible."
+            className="border-danger/20"
+            action={
+              <BoutonSuppression
+                action={supprimerContact.bind(null, id)}
+                titre={`Supprimer ${nomComplet(contact.prenom, contact.nom)} ?`}
+                description="Cette fiche et tout son historique seront définitivement effacés."
+                consequences={[
+                  "Le contact disparaît de toutes les listes de prospection.",
+                  "L'entreprise rattachée et les autres contacts ne sont pas touchés.",
+                  contact.optOut
+                    ? "⚠️ Ce contact s'est opposé au démarchage : le supprimer efface la preuve de son opposition, et un futur import pourrait le réintroduire. Mieux vaut le conserver."
+                    : "Si ce contact figure dans un fichier que vous réimporterez, il sera recréé.",
+                ]}
+                redirectionApres="/contacts"
+              />
+            }
+          />
+        </Carte>
       </div>
     </>
   );

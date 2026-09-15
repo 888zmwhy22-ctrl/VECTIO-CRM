@@ -179,7 +179,7 @@ export default async function PageContacts({
                             <div className="min-w-0">
                               <p
                                 className={cn(
-                                  "truncate font-medium transition-colors group-hover:text-bleu-300",
+                                  "truncate font-medium transition-colors group-hover:text-marque-300",
                                   // Un contact en opposition RGPD est barré :
                                   // le signal doit être impossible à manquer.
                                   contact.optOut
@@ -208,7 +208,7 @@ export default async function PageContacts({
                           {contact.compte ? (
                             <Link
                               href={`/comptes/${contact.compte.id}`}
-                              className="text-texte-doux transition-colors hover:text-bleu-300"
+                              className="text-texte-doux transition-colors hover:text-marque-300"
                             >
                               {contact.compte.nom}
                             </Link>
@@ -343,7 +343,7 @@ function LienContact({
       rel={externe ? "noopener noreferrer" : undefined}
       className={cn(
         classes,
-        "text-texte-doux hover:border-bordure hover:bg-surface-haute hover:text-bleu-300",
+        "text-texte-doux hover:border-bordure hover:bg-surface-haute hover:text-marque-300",
       )}
     >
       {children}

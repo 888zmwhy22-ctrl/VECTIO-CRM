@@ -10,7 +10,9 @@
 
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { cookies } from "next/headers";
 import { Navigation } from "@/components/layout/navigation";
+import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
 import "./globals.css";
 
 /**
@@ -40,14 +42,19 @@ export const viewport: Viewport = {
   themeColor: "#070d1a",
 };
 
-export default function GabaritRacine({
+export default async function GabaritRacine({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // L'entité est lue côté SERVEUR pour que `data-entite` soit déjà présent dans
+  // le HTML envoyé au navigateur. Sans cela, la page s'afficherait en bleu puis
+  // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
+  const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+
   return (
-    <html lang="fr" className={policeSans.variable}>
+    <html lang="fr" data-entite={entite} className={policeSans.variable}>
       <body className="font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
-          <Navigation />
+          <Navigation entite={entite} />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone. */}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">

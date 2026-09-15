@@ -96,10 +96,10 @@ export function BarreFiltres({
           onChange={(evenement) => setRecherche(evenement.target.value)}
           placeholder={placeholderRecherche}
           aria-label={placeholderRecherche}
-          className="h-9 w-full rounded-lg border border-bordure bg-surface-basse pr-9 pl-9 text-sm text-texte transition-colors placeholder:text-texte-faible hover:border-bordure-forte focus:border-bleu focus:outline-none"
+          className="h-9 w-full rounded-lg border border-bordure bg-surface-basse pr-9 pl-9 text-sm text-texte transition-colors placeholder:text-texte-faible hover:border-bordure-forte focus:border-marque focus:outline-none"
         />
         {enCours ? (
-          <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-bleu-300" />
+          <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-marque-300" />
         ) : null}
       </div>
 

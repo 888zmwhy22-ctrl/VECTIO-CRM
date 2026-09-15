@@ -17,8 +17,8 @@ import type { TonBadge } from "@/lib/referentiels";
  */
 const TONS: Record<TonBadge, string> = {
   neutre: "bg-white/5 text-texte-doux border-bordure",
-  info: "bg-bleu/10 text-bleu-300 border-bleu/30",
-  accent: "bg-bleu/15 text-bleu-300 border-bleu/40",
+  info: "bg-marque/10 text-marque-300 border-marque/30",
+  accent: "bg-marque/15 text-marque-300 border-marque/40",
   succes: "bg-succes/10 text-succes border-succes/30",
   attention: "bg-attention/10 text-attention border-attention/30",
   danger: "bg-danger/10 text-danger border-danger/30",
@@ -68,8 +68,8 @@ export function BadgePoint({
 }: Omit<BadgeProps, "petit">) {
   const COULEURS: Record<TonBadge, string> = {
     neutre: "bg-texte-faible",
-    info: "bg-bleu-400",
-    accent: "bg-bleu",
+    info: "bg-marque-400",
+    accent: "bg-marque",
     succes: "bg-succes",
     attention: "bg-attention",
     danger: "bg-danger",

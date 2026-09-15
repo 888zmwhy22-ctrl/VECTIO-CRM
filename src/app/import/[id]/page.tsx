@@ -233,7 +233,7 @@ function TuileBilan({
 }) {
   const TONS = {
     succes: "text-succes",
-    info: "text-bleu-300",
+    info: "text-marque-300",
     violet: "text-violet",
     attention: "text-attention",
   };

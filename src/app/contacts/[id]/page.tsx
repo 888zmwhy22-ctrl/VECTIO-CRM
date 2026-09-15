@@ -113,7 +113,7 @@ export default async function FicheContact({
                 <span className="text-texte-faible">·</span>
                 <Link
                   href={`/comptes/${contact.compte.id}`}
-                  className="text-bleu-300 transition-colors hover:text-bleu-100"
+                  className="text-marque-300 transition-colors hover:text-marque-100"
                 >
                   {contact.compte.nom}
                 </Link>
@@ -284,7 +284,7 @@ export default async function FicheContact({
                   >
                     <Avatar texte={contact.compte.nom.slice(0, 2).toUpperCase()} />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-bleu-300">
+                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-marque-300">
                         {contact.compte.nom}
                       </p>
                       <p className="truncate text-xs text-texte-doux">
@@ -376,7 +376,7 @@ export default async function FicheContact({
                           <li key={liste.id}>
                             <Link
                               href={`/listes/${liste.id}`}
-                              className="flex items-center gap-2 text-sm text-texte-doux transition-colors hover:text-bleu-300"
+                              className="flex items-center gap-2 text-sm text-texte-doux transition-colors hover:text-marque-300"
                             >
                               <span
                                 className="size-2 shrink-0 rounded-full"
@@ -412,7 +412,7 @@ export default async function FicheContact({
                   <LigneInfo libelle="Fichier d'origine">
                     <Link
                       href={`/import/${contact.importBatch.id}`}
-                      className="text-bleu-300 transition-colors hover:text-bleu-100"
+                      className="text-marque-300 transition-colors hover:text-marque-100"
                     >
                       {contact.importBatch.nomFichier}
                     </Link>
@@ -516,7 +516,7 @@ function NoeudOrganigramme({
     <div
       className={
         courant
-          ? "flex items-center gap-3 rounded-lg border border-bleu/35 bg-bleu/10 px-3 py-2.5"
+          ? "flex items-center gap-3 rounded-lg border border-marque/35 bg-marque/10 px-3 py-2.5"
           : "flex items-center gap-3 rounded-lg border border-bordure bg-surface-haute px-3 py-2.5 transition-colors hover:border-bordure-forte"
       }
     >

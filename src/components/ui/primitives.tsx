@@ -76,7 +76,7 @@ type TailleBouton = "sm" | "md";
 const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
   // Le bleu VECTIO plein, réservé à l'action principale d'un écran.
   principal:
-    "bg-bleu text-white hover:bg-bleu-600 border border-bleu shadow-[0_0_24px_-6px] shadow-bleu/60",
+    "bg-marque text-white hover:bg-marque-600 border border-marque shadow-[0_0_24px_-6px] shadow-marque/60",
   secondaire:
     "bg-surface-haute text-texte hover:bg-bordure border border-bordure",
   fantome:
@@ -146,7 +146,7 @@ export function BoutonLien({
 const BASE_CHAMP =
   "w-full rounded-lg border border-bordure bg-surface-basse px-3 text-sm text-texte " +
   "placeholder:text-texte-faible transition-colors " +
-  "hover:border-bordure-forte focus:border-bleu focus:outline-none " +
+  "hover:border-bordure-forte focus:border-marque focus:outline-none " +
   "disabled:opacity-50";
 
 export function Champ({ className, ...reste }: ComponentProps<"input">) {
@@ -215,7 +215,7 @@ export function Avatar({
   className?: string;
 }) {
   const TEINTES = [
-    "bg-bleu/20 text-bleu-300 border-bleu/30",
+    "bg-marque/20 text-marque-300 border-marque/30",
     "bg-violet/20 text-violet border-violet/30",
     "bg-cyan/15 text-cyan border-cyan/30",
     "bg-succes/15 text-succes border-succes/30",

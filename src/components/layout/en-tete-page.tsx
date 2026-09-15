@@ -45,7 +45,7 @@ export function EnTetePage({
                 {miette.href ? (
                   <Link
                     href={miette.href}
-                    className="text-texte-doux transition-colors hover:text-bleu-300"
+                    className="text-texte-doux transition-colors hover:text-marque-300"
                   >
                     {miette.libelle}
                   </Link>

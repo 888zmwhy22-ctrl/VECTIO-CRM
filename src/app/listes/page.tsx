@@ -36,9 +36,12 @@ export default async function PageListes() {
         titre="Listes de prospection"
         sousTitre="Regroupez vos contacts par campagne, par cible ou par événement."
         actions={
-          <BoutonLien href="/import" variante="principal">
-            Créer une liste par import
-          </BoutonLien>
+          <>
+            <BoutonLien href="/import">Alimenter par import</BoutonLien>
+            <BoutonLien href="/listes/nouveau" variante="principal">
+              Nouvelle liste
+            </BoutonLien>
+          </>
         }
       />
 
@@ -48,10 +51,10 @@ export default async function PageListes() {
             <EtatVide
               icone={<ListChecks className="size-5" />}
               titre="Aucune liste pour l'instant"
-              description="Une liste se crée au moment d'un import : choisissez-la dans les options de l'assistant, et tous les contacts du fichier y seront versés."
+              description="Créez une liste, puis alimentez-la contact par contact depuis leur fiche, ou en bloc lors d'un import."
               action={
-                <BoutonLien href="/import" variante="principal" taille="sm">
-                  Aller à l&apos;import
+                <BoutonLien href="/listes/nouveau" variante="principal" taille="sm">
+                  Créer une liste
                 </BoutonLien>
               }
             />
@@ -75,7 +78,7 @@ export default async function PageListes() {
                       style={{ backgroundColor: liste.couleur }}
                     />
                     <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-bleu-300">
+                      <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-marque-300">
                         {liste.nom}
                       </h2>
                       {liste.description ? (

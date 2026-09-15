@@ -165,7 +165,7 @@ export default async function FicheCompte({
                 compte.contacts.length > 0 ? (
                   <Link
                     href={`/contacts?compte=${compte.id}`}
-                    className="text-xs text-bleu-300 transition-colors hover:text-bleu-100"
+                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
                   >
                     Vue tableau
                   </Link>
@@ -290,7 +290,7 @@ export default async function FicheCompte({
                     href={compte.siteWeb}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-bleu-300 transition-colors hover:text-bleu-100"
+                    className="inline-flex items-center gap-1.5 text-marque-300 transition-colors hover:text-marque-100"
                   >
                     <Globe className="size-3.5" />
                     {domaineLisible(compte.siteWeb)}
@@ -305,7 +305,7 @@ export default async function FicheCompte({
                     href={compte.linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-bleu-300 transition-colors hover:text-bleu-100"
+                    className="inline-flex items-center gap-1.5 text-marque-300 transition-colors hover:text-marque-100"
                   >
                     <IconeLinkedin className="size-3.5" />
                     Page entreprise
@@ -406,7 +406,7 @@ function CarteContact({ contact }: { contact: ContactResume }) {
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            "truncate text-sm font-medium transition-colors group-hover:text-bleu-300",
+            "truncate text-sm font-medium transition-colors group-hover:text-marque-300",
             contact.optOut ? "text-texte-faible line-through" : "text-texte",
           )}
         >
@@ -455,7 +455,7 @@ function NoeudCompte({
       className={cn(
         "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors",
         courant
-          ? "border-bleu/35 bg-bleu/10"
+          ? "border-marque/35 bg-marque/10"
           : "border-bordure bg-surface-haute hover:border-bordure-forte",
       )}
     >

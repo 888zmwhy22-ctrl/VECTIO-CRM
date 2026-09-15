@@ -81,7 +81,7 @@ export default async function PageImport() {
                         <span className="text-succes">
                           +{formaterNombre(batch.contactsCrees)} créés
                         </span>
-                        <span className="hidden text-bleu-300 sm:inline">
+                        <span className="hidden text-marque-300 sm:inline">
                           {formaterNombre(batch.contactsMaj)} complétés
                         </span>
                         {batch.lignesIgnorees > 0 ? (

@@ -192,7 +192,7 @@ export function AssistantImport({
           <EnTeteCarte
             titre={
               <span className="flex items-center gap-2">
-                <FileSpreadsheet className="size-4 text-bleu-300" />
+                <FileSpreadsheet className="size-4 text-marque-300" />
                 {analyse.nomFichier}
               </span>
             }
@@ -205,9 +205,9 @@ export function AssistantImport({
             }
           />
 
-          <div className="border-b border-bordure bg-bleu/[0.06] px-5 py-3.5">
+          <div className="border-b border-bordure bg-marque/[0.06] px-5 py-3.5">
             <p className="text-xs leading-relaxed text-texte-doux">
-              <span className="font-semibold text-bleu-300">
+              <span className="font-semibold text-marque-300">
                 {nbColonnesImportees} colonne{nbColonnesImportees > 1 ? "s" : ""} sur{" "}
                 {analyse.enTetes.length}
               </span>{" "}
@@ -473,13 +473,13 @@ function ZoneDepot() {
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors",
           pending
-            ? "border-bleu/40 bg-bleu/5"
-            : "border-bordure bg-surface-basse hover:border-bleu/50 hover:bg-bleu/[0.04]",
+            ? "border-marque/40 bg-marque/5"
+            : "border-bordure bg-surface-basse hover:border-marque/50 hover:bg-marque/[0.04]",
         )}
       >
         <span className="mb-4 flex size-12 items-center justify-center rounded-xl border border-bordure bg-surface-haute">
           {pending ? (
-            <Loader2 className="size-5 animate-spin text-bleu-300" />
+            <Loader2 className="size-5 animate-spin text-marque-300" />
           ) : (
             <Upload className="size-5 text-texte-doux" />
           )}
@@ -546,7 +546,7 @@ function TuileResultat({
 }) {
   const TONS = {
     succes: "text-succes border-succes/25 bg-succes/[0.07]",
-    info: "text-bleu-300 border-bleu/25 bg-bleu/[0.07]",
+    info: "text-marque-300 border-marque/25 bg-marque/[0.07]",
     violet: "text-violet border-violet/25 bg-violet/[0.07]",
     attention: "text-attention border-attention/25 bg-attention/[0.07]",
     neutre: "text-texte-doux border-bordure bg-surface-haute",

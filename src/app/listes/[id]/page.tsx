@@ -142,7 +142,7 @@ export default async function DetailListe({
                           <div className="min-w-0">
                             <p
                               className={cn(
-                                "truncate font-medium transition-colors group-hover:text-bleu-300",
+                                "truncate font-medium transition-colors group-hover:text-marque-300",
                                 contact.optOut
                                   ? "text-texte-faible line-through"
                                   : "text-texte",
@@ -167,7 +167,7 @@ export default async function DetailListe({
                         {contact.compte ? (
                           <Link
                             href={`/comptes/${contact.compte.id}`}
-                            className="text-texte-doux transition-colors hover:text-bleu-300"
+                            className="text-texte-doux transition-colors hover:text-marque-300"
                           >
                             {contact.compte.nom}
                           </Link>

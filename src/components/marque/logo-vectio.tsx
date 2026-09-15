@@ -2,73 +2,108 @@
  * =============================================================================
  *  Marque VECTIO
  * =============================================================================
- *  Interprétation vectorielle du logo : un motif d'empreinte formé d'arcs
- *  concentriques, dont les inférieurs se fragmentent en pointillés.
+ *  Reconstitution vectorielle de l'empreinte VECTIO : des arcs concentriques,
+ *  pleins sur le haut et la droite, qui se fragmentent en capsules vers le bas
+ *  à gauche — de plus en plus courtes à mesure qu'on s'éloigne du centre.
  *
- *  ⚠️ Il s'agit d'une reconstitution fidèle à l'esprit de la charte, pas du
- *  fichier officiel. Quand vous aurez le SVG de votre graphiste, il suffira de
- *  remplacer le contenu de <svg> ci-dessous : aucun autre fichier n'y touche.
+ *  Le symbole prend la couleur du texte (`currentColor`), ce qui lui fait
+ *  suivre automatiquement le thème actif : bleu pour MISTRAL, vert pour
+ *  CONSULTING. Aucune couleur n'est écrite en dur ici.
+ *
+ *  ⚠️ Reconstitution fidèle à l'esprit de la charte, pas le fichier officiel.
+ *  Quand vous aurez le SVG de votre graphiste, remplacez le contenu de <svg> :
+ *  aucun autre fichier de l'application n'a besoin d'être touché.
  * =============================================================================
  */
 
 import { cn } from "@/lib/utils";
+import { infosEntite, type Entite } from "@/lib/entite";
+
+/**
+ * Les quatre anneaux de l'empreinte.
+ *
+ * Chacun est coupé en deux : un arc PLEIN qui couvre le haut et la droite
+ * (de 160° à −80°, dans le sens horaire), et un arc POINTILLÉ qui referme le
+ * bas à gauche. Les coordonnées sont pré-calculées sur un cercle de centre
+ * (32, 31) — les recalculer à l'exécution n'apporterait rien.
+ */
+const ANNEAUX = [
+  {
+    plein: "M24.95 28.43 A7.5 7.5 0 1 1 33.30 38.39",
+    fragmente: "M33.30 38.39 A7.5 7.5 0 0 1 24.95 28.43",
+    tirets: "2.6 4.4",
+  },
+  {
+    plein: "M19.31 26.38 A13.5 13.5 0 1 1 34.34 44.29",
+    fragmente: "M34.34 44.29 A13.5 13.5 0 0 1 19.31 26.38",
+    tirets: "4 5",
+  },
+  {
+    plein: "M13.68 24.33 A19.5 19.5 0 1 1 35.39 50.20",
+    fragmente: "M35.39 50.20 A19.5 19.5 0 0 1 13.68 24.33",
+    tirets: "5.5 5.5",
+  },
+  {
+    plein: "M8.04 22.28 A25.5 25.5 0 1 1 36.43 56.11",
+    fragmente: "M36.43 56.11 A25.5 25.5 0 0 1 8.04 22.28",
+    tirets: "7 6",
+  },
+] as const;
 
 /** Le symbole seul (empreinte), sans le mot « VECTIO ». */
 export function MarqueVectio({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 48 48"
+      viewBox="0 0 64 64"
       fill="none"
       aria-hidden="true"
       className={cn("size-8", className)}
     >
       <g
         stroke="currentColor"
-        strokeWidth="2.6"
+        strokeWidth="4.2"
         strokeLinecap="round"
         fill="none"
       >
-        {/* Arcs pleins : le cœur de l'empreinte */}
-        <path d="M24 6c9.94 0 18 8.06 18 18" />
-        <path d="M24 12c6.63 0 12 5.37 12 12" />
-        <path d="M24 18c3.31 0 6 2.69 6 6" />
+        {ANNEAUX.map((anneau, index) => (
+          <g key={index}>
+            <path d={anneau.plein} />
+            <path d={anneau.fragmente} strokeDasharray={anneau.tirets} />
+          </g>
+        ))}
 
-        {/* Arcs symétriques à gauche */}
-        <path d="M6 24c0-9.94 8.06-18 18-18" opacity="0.85" />
-        <path d="M12 24c0-6.63 5.37-12 12-12" opacity="0.85" />
-        <path d="M18 24c0-3.31 2.69-6 6-6" opacity="0.85" />
-
-        {/* Partie basse fragmentée : la signature graphique du logo */}
-        <path d="M42 24a18 18 0 0 1-5.27 12.73" strokeDasharray="3 5.5" />
-        <path d="M36 24a12 12 0 0 1-3.51 8.49" strokeDasharray="3 5" />
-        <path d="M11.27 36.73A18 18 0 0 1 6 24" strokeDasharray="3 5.5" />
-        <path d="M15.51 32.49A12 12 0 0 1 12 24" strokeDasharray="3 5" />
-        <path d="M30 24a6 6 0 0 1-1.76 4.24" strokeDasharray="2.5 4" />
-        <path d="M19.76 28.24A6 6 0 0 1 18 24" strokeDasharray="2.5 4" />
+        {/* Le crochet central, cœur de l'empreinte. */}
+        <path d="M28.6 33.4 A3.6 3.6 0 0 1 34.8 30.4" strokeWidth="3.8" />
       </g>
     </svg>
   );
 }
 
-/** Le symbole accompagné du mot-symbole, en capitales très espacées. */
+/**
+ * Le symbole accompagné du mot-symbole et de la baseline de l'entité
+ * (« MISTRAL » ou « CONSULTING »).
+ */
 export function LogoVectio({
+  entite,
   className,
-  baseline,
+  avecBaseline = true,
 }: {
+  entite: Entite;
   className?: string;
-  /** Petit texte sous le nom, ex. « CRM ». */
-  baseline?: string;
+  avecBaseline?: boolean;
 }) {
+  const infos = infosEntite(entite);
+
   return (
     <span className={cn("inline-flex items-center gap-3", className)}>
-      <MarqueVectio className="size-8 text-bleu" />
+      <MarqueVectio className="size-9 text-marque" />
       <span className="flex flex-col leading-none">
         <span className="text-[17px] font-bold tracking-[0.26em] text-texte">
-          VECTIO
+          {infos.nom}
         </span>
-        {baseline ? (
-          <span className="mt-1 text-[9px] font-bold tracking-[0.3em] text-texte-faible">
-            {baseline}
+        {avecBaseline ? (
+          <span className="mt-1.5 text-[9px] font-bold tracking-[0.28em] text-marque-300">
+            {infos.baseline}
           </span>
         ) : null}
       </span>

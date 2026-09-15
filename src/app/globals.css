@@ -33,17 +33,26 @@
   --color-texte-doux: #8fa1bd;
   --color-texte-faible: #5d708e;
 
-  /* --- Bleu VECTIO (couleur du logo) ------------------------------------- */
-  --color-bleu-50: #eaf1ff;
-  --color-bleu-100: #cfdfff;
-  --color-bleu-300: #7ea3ff;
-  --color-bleu-400: #4f7dff;
-  --color-bleu: #1e5eff;
-  --color-bleu-600: #1549d6;
-  --color-bleu-700: #0f37a6;
-  --color-bleu-900: #0a1f5c;
+  /* --- Couleur de marque ------------------------------------------------- */
+  /*
+     Ces valeurs sont celles de VECTIO MISTRAL (bleu), le thème par défaut.
+     Elles sont redéfinies plus bas pour VECTIO CONSULTING (vert).
 
-  /* --- Accents secondaires de la charte ---------------------------------- */
+     Le jeton s'appelle « marque » et non « bleu » : c'est précisément parce
+     qu'il change de teinte selon l'entité. Un composant qui écrirait
+     `text-bleu-300` mentirait dès qu'on bascule sur le thème vert.
+  */
+  --color-marque-50: #eaf1ff;
+  --color-marque-100: #cfdfff;
+  --color-marque-300: #7ea3ff;
+  --color-marque-400: #4f7dff;
+  --color-marque: #1e5eff;
+  --color-marque-600: #1549d6;
+  --color-marque-700: #0f37a6;
+  --color-marque-900: #0a1f5c;
+
+  /* --- Accents secondaires ----------------------------------------------- */
+  /* Eux aussi suivent l'entité : cyan/violet en bleu, émeraude/teal en vert. */
   --color-cyan: #22d3ee;
   --color-violet: #7c5ce6;
 
@@ -63,6 +72,36 @@
   /* --- Animations -------------------------------------------------------- */
   --animate-apparition: apparition 0.35s ease-out both;
   --animate-pulsation-douce: pulsation-douce 2.4s ease-in-out infinite;
+}
+
+/* =============================================================================
+   Les deux entités : VECTIO MISTRAL (bleu) et VECTIO CONSULTING (vert)
+   =============================================================================
+
+   COMMENT ÇA MARCHE
+   Tailwind 4 compile `bg-marque` en `background-color: var(--color-marque)`.
+   Les utilitaires pointent donc vers une VARIABLE, pas vers une valeur figée :
+   il suffit de redéfinir cette variable dans un sélecteur plus spécifique pour
+   que toute l'application change de couleur, sans recompilation et sans qu'un
+   seul composant ait à savoir quelle entité est active.
+
+   L'attribut `data-entite` est posé sur <html> par le serveur, à partir d'un
+   cookie — ce qui évite le clignotement bleu→vert au chargement de la page.
+   ========================================================================== */
+
+:root[data-entite="consulting"] {
+  --color-marque-50: #e8fbef;
+  --color-marque-100: #c4f3d6;
+  --color-marque-300: #6ee49c;
+  --color-marque-400: #35d074;
+  --color-marque: #16b356;
+  --color-marque-600: #109247;
+  --color-marque-700: #0b6f36;
+  --color-marque-900: #05401f;
+
+  /* Accents réaccordés : un violet froid jurerait sur une base verte. */
+  --color-cyan: #2dd4bf;
+  --color-violet: #3fae7a;
 }
 
 @keyframes apparition {
@@ -123,7 +162,7 @@ body {
 /* Anneau de focus homogène et visible : exigence d'accessibilité, et ça évite
    les contours bleus par défaut du navigateur qui cassent la charte. */
 :focus-visible {
-  outline: 2px solid var(--color-bleu-400);
+  outline: 2px solid var(--color-marque-400);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -145,7 +184,7 @@ body {
   /* Dégradé bleu → cyan du trait sous « Parlons-en. » */
   background-image: linear-gradient(
     100deg,
-    var(--color-bleu-300),
+    var(--color-marque-300),
     var(--color-cyan)
   );
   background-clip: text;
@@ -166,8 +205,8 @@ body {
 @utility motif-vectio {
   background-image: repeating-linear-gradient(
     45deg,
-    color-mix(in oklab, var(--color-bleu) 7%, transparent) 0px,
-    color-mix(in oklab, var(--color-bleu) 7%, transparent) 14px,
+    color-mix(in oklab, var(--color-marque) 7%, transparent) 0px,
+    color-mix(in oklab, var(--color-marque) 7%, transparent) 14px,
     transparent 14px,
     transparent 46px
   );
@@ -178,7 +217,7 @@ body {
   background-image:
     radial-gradient(
       60rem 30rem at 12% -10%,
-      color-mix(in oklab, var(--color-bleu) 22%, transparent),
+      color-mix(in oklab, var(--color-marque) 22%, transparent),
       transparent 70%
     ),
     radial-gradient(
