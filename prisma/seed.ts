@@ -366,7 +366,14 @@ async function main() {
   // ---------------------------------------------------------------------------
   //  Listes de prospection
   // ---------------------------------------------------------------------------
-  const tousLesContacts = await db.contact.findMany({ select: { id: true, seniorite: true } });
+  // `optOut: false` est INDISPENSABLE ici : une personne opposée au démarchage
+  // ne doit jamais entrer dans une liste de campagne. Les garde-fous de l'import
+  // et de la fiche contact appliquent déjà cette règle, mais ce script écrit
+  // directement en base et les contourne — il doit donc la porter lui-même.
+  const contactsDemarchables = await db.contact.findMany({
+    where: { optOut: false },
+    select: { id: true, seniorite: true },
+  });
 
   await db.liste.create({
     data: {
@@ -376,7 +383,7 @@ async function main() {
       couleur: "#1E5EFF",
       creeParId: louis.id,
       membres: {
-        create: tousLesContacts
+        create: contactsDemarchables
           .filter((c) => c.seniorite === "C_LEVEL" || c.seniorite === "DIRECTEUR")
           .map((c) => ({ contactId: c.id })),
       },
