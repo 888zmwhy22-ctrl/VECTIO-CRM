@@ -12,8 +12,8 @@ import Link from "next/link";
 import {
   Building2,
   Users,
-  Flame,
-  ShieldOff,
+  Target,
+  AlertTriangle,
   ArrowRight,
   type LucideIcon,
 } from "lucide-react";
@@ -21,9 +21,12 @@ import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { ListeTaches } from "@/components/activite/liste-taches";
 import {
   STATUTS_CONTACT,
   STATUTS_COMPTE,
+  STATUTS_BESOIN,
+  STATUTS_BESOIN_ACTIFS,
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, formaterNombre, initiales, nomComplet } from "@/lib/utils";
@@ -35,23 +38,31 @@ export const dynamic = "force-dynamic";
 export default async function TableauDeBord() {
   // `Promise.all` lance toutes les requêtes en parallèle plutôt qu'en file
   // indienne : sur une dizaine de compteurs, la différence est très nette.
+  const maintenant = new Date();
+  const finDeJournee = new Date();
+  finDeJournee.setHours(23, 59, 59, 999);
+
   const [
     nbComptes,
     nbClients,
     nbContacts,
     nbAContacter,
-    nbEnDiscussion,
-    nbOptOut,
+    nbBesoinsActifs,
+    nbTachesEnRetard,
     repartitionContacts,
     contactsRecents,
     comptesActifs,
+    tachesDuJour,
+    besoinsPrioritaires,
   ] = await Promise.all([
     db.compte.count(),
     db.compte.count({ where: { statut: "CLIENT" } }),
     db.contact.count(),
     db.contact.count({ where: { statut: "A_CONTACTER", optOut: false } }),
-    db.contact.count({ where: { statut: { in: ["EN_DISCUSSION", "INTERESSE"] } } }),
-    db.contact.count({ where: { optOut: true } }),
+    db.besoin.count({ where: { statut: { in: STATUTS_BESOIN_ACTIFS } } }),
+    db.tache.count({
+      where: { statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+    }),
 
     // `groupBy` calcule la répartition en une seule requête SQL, au lieu d'une
     // requête par statut.
@@ -71,6 +82,27 @@ export default async function TableauDeBord() {
       where: { statut: { in: ["CLIENT", "PROSPECT_QUALIFIE"] } },
       orderBy: { modifieLe: "desc" },
       include: { _count: { select: { contacts: true } } },
+    }),
+
+    // Tout ce qui est dû aujourd'hui ou en retard : c'est la première chose
+    // qu'un commercial doit voir en ouvrant l'application.
+    db.tache.findMany({
+      where: { statut: "A_FAIRE", echeanceLe: { lte: finDeJournee } },
+      orderBy: { echeanceLe: "asc" },
+      take: 8,
+      include: {
+        contact: { select: { id: true, prenom: true, nom: true } },
+        compte: { select: { id: true, nom: true } },
+        besoin: { select: { id: true, titre: true } },
+        assigneA: { select: { prenom: true, nom: true } },
+      },
+    }),
+
+    db.besoin.findMany({
+      where: { statut: { in: STATUTS_BESOIN_ACTIFS } },
+      orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
+      take: 5,
+      include: { compte: { select: { id: true, nom: true } } },
     }),
   ]);
 
@@ -113,21 +145,97 @@ export default async function TableauDeBord() {
             ton="violet"
           />
           <Indicateur
-            icone={Flame}
-            libelle="Pistes chaudes"
-            valeur={nbEnDiscussion}
-            precision="en discussion ou intéressés"
-            href="/contacts?statut=EN_DISCUSSION"
+            icone={Target}
+            libelle="Besoins actifs"
+            valeur={nbBesoinsActifs}
+            precision="ouverts, qualifiés ou en proposition"
+            href="/besoins"
             ton="succes"
           />
           <Indicateur
-            icone={ShieldOff}
-            libelle="Oppositions RGPD"
-            valeur={nbOptOut}
-            precision="exclus de toute campagne"
-            href="/contacts?optOut=1"
-            ton="danger"
+            icone={AlertTriangle}
+            libelle="Tâches en retard"
+            valeur={nbTachesEnRetard}
+            precision={nbTachesEnRetard === 0 ? "tout est à jour" : "à traiter en priorité"}
+            href="/taches"
+            ton={nbTachesEnRetard > 0 ? "danger" : "neutre"}
           />
+        </div>
+
+        {/* ------------------------------------------------------------------ */}
+        {/*  À faire — placé en haut parce que c'est ce qui appelle une action  */}
+        {/* ------------------------------------------------------------------ */}
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Carte className="xl:col-span-2">
+            <EnTeteCarte
+              titre="À faire aujourd'hui"
+              sousTitre="Échéances du jour et retards"
+              action={
+                <Link
+                  href="/taches"
+                  className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
+                >
+                  Tout voir <ArrowRight className="size-3" />
+                </Link>
+              }
+            />
+            <ListeTaches
+              taches={tachesDuJour}
+              messageVide="Rien à traiter aujourd'hui"
+            />
+          </Carte>
+
+          <Carte>
+            <EnTeteCarte
+              titre="Besoins prioritaires"
+              action={
+                <Link
+                  href="/besoins"
+                  className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
+                >
+                  Pipeline <ArrowRight className="size-3" />
+                </Link>
+              }
+            />
+            {besoinsPrioritaires.length === 0 ? (
+              <EtatVide
+                icone={<Target className="size-5" />}
+                titre="Aucun besoin actif"
+                description="Enregistrez les recherches de profils de vos clients."
+                action={
+                  <BoutonLien href="/besoins/nouveau" variante="principal" taille="sm">
+                    Créer un besoin
+                  </BoutonLien>
+                }
+              />
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {besoinsPrioritaires.map((besoin) => {
+                  const statutBesoin = lireReferentiel(STATUTS_BESOIN, besoin.statut);
+                  return (
+                    <li key={besoin.id}>
+                      <Link
+                        href={`/besoins/${besoin.id}`}
+                        className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.03]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-texte">
+                            {besoin.titre}
+                          </p>
+                          <p className="truncate text-xs text-texte-doux">
+                            {besoin.compte.nom}
+                          </p>
+                        </div>
+                        <Badge ton={statutBesoin.ton} petit>
+                          {statutBesoin.libelle}
+                        </Badge>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Carte>
         </div>
 
         <div className="grid gap-6 xl:grid-cols-3">
@@ -330,6 +438,7 @@ const TONS_INDICATEUR = {
   violet: "text-violet bg-violet/10 border-violet/25",
   succes: "text-succes bg-succes/10 border-succes/25",
   danger: "text-danger bg-danger/10 border-danger/25",
+  neutre: "text-texte-doux bg-white/5 border-bordure",
 } as const;
 
 /** Tuile de statistique cliquable du haut de page. */

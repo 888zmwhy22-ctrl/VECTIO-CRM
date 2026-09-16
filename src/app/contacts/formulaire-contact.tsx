@@ -42,6 +42,7 @@ export type ContactModifiable = {
   linkedinUrl: string | null;
   intitulePoste: string | null;
   departement: string | null;
+  localisation: string | null;
   seniorite: string | null;
   compteId: string | null;
   managerId: string | null;
@@ -108,7 +109,7 @@ export function FormulaireContact({
   return (
     <form action={envoyer}>
       <Carte className="overflow-hidden">
-        {etat?.succes === false ? <AlerteFormulaire message={etat.message} /> : null}
+        {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
 
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire
@@ -156,6 +157,20 @@ export function FormulaireContact({
               name="departement"
               defaultValue={v("departement", contact?.departement)}
               placeholder="Data, DSI, Achats…"
+            />
+          </ChampFormulaire>
+
+          <ChampFormulaire
+            id="localisation"
+            libelle="Localisation"
+            aide="Là où se trouve la personne, qui n'est pas forcément le siège de son entreprise."
+            erreurs={erreurs?.localisation}
+          >
+            <Champ
+              id="localisation"
+              name="localisation"
+              defaultValue={v("localisation", contact?.localisation)}
+              placeholder="Paris et périphérie, France"
             />
           </ChampFormulaire>
 

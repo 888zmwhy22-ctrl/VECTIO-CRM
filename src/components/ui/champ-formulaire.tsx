@@ -101,15 +101,108 @@ export function SectionFormulaire({
   );
 }
 
-/** Bandeau d'erreur globale, en tête de formulaire. */
-export function AlerteFormulaire({ message }: { message: string }) {
+/**
+ * Bandeau d'erreur en tête de formulaire.
+ *
+ * Il récapitule TOUS les messages de validation, y compris ceux qui portent sur
+ * un champ caché ou situé hors de l'écran. Sans ce récapitulatif, une erreur sur
+ * un champ invisible laisse l'utilisateur devant un « certains champs sont
+ * invalides » sans aucun moyen de savoir lequel — exactement le genre de blocage
+ * qui fait abandonner un outil.
+ */
+export function AlerteFormulaire({
+  message,
+  erreurs,
+}: {
+  message: string;
+  erreurs?: Record<string, string[]>;
+}) {
+  const details = erreurs
+    ? Object.entries(erreurs).flatMap(([champ, messages]) =>
+        messages.map((texte) => ({ champ, texte })),
+      )
+    : [];
+
   return (
     <div
       role="alert"
-      className="mx-6 mt-6 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+      className="mx-6 mt-6 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
     >
-      <AlertCircle className="mt-0.5 size-4 shrink-0" />
-      <span>{message}</span>
+      <p className="flex items-start gap-2.5">
+        <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <span>{message}</span>
+      </p>
+
+      {details.length > 0 ? (
+        <ul className="mt-2 ml-6.5 space-y-0.5">
+          {details.map(({ champ, texte }, index) => (
+            <li key={`${champ}-${index}`} className="text-xs">
+              <span className="opacity-70">{LIBELLES_CHAMPS[champ] ?? champ} :</span>{" "}
+              {texte}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
+
+/**
+ * Traduction des noms techniques de champs en libellés lisibles, pour le
+ * récapitulatif ci-dessus. Un champ absent de cette table s'affiche tel quel :
+ * l'oubli dégrade la lisibilité, il ne casse rien.
+ */
+const LIBELLES_CHAMPS: Record<string, string> = {
+  _global: "Formulaire",
+  prenom: "Prénom",
+  nom: "Nom",
+  email: "Email professionnel",
+  emailPerso: "Email secondaire",
+  telephone: "Téléphone",
+  mobile: "Mobile",
+  linkedinUrl: "LinkedIn",
+  intitulePoste: "Intitulé de poste",
+  departement: "Département",
+  localisation: "Localisation",
+  seniorite: "Séniorité",
+  compteId: "Entreprise",
+  contactId: "Contact",
+  besoinId: "Besoin",
+  managerId: "Manager",
+  statut: "Statut",
+  priorite: "Priorité",
+  source: "Source",
+  scoreIcp: "Score ICP",
+  proprietaireId: "Propriétaire",
+  notes: "Notes",
+  siteWeb: "Site web",
+  siren: "SIREN",
+  secteur: "Secteur",
+  effectif: "Effectif",
+  chiffreAffaires: "Chiffre d'affaires",
+  adresse: "Adresse",
+  codePostal: "Code postal",
+  ville: "Ville",
+  pays: "Pays",
+  compteParentId: "Maison-mère",
+  titre: "Titre",
+  description: "Description",
+  couleur: "Couleur",
+  competences: "Compétences",
+  tjmMin: "TJM minimum",
+  tjmMax: "TJM maximum",
+  nbPostes: "Nombre de postes",
+  dateDebut: "Date de démarrage",
+  dureeMois: "Durée",
+  lieu: "Lieu",
+  teletravail: "Télétravail",
+  motifPerte: "Motif de la perte",
+  sujet: "Objet",
+  compteRendu: "Compte rendu",
+  dateActivite: "Date de l'échange",
+  auteurId: "Auteur",
+  type: "Type",
+  sens: "Sens",
+  echeanceLe: "Échéance",
+  assigneAId: "Assignée à",
+};

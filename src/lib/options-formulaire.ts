@@ -68,6 +68,33 @@ export async function listerOptionsManagers(
   }));
 }
 
+/**
+ * Contacts proposables comme demandeur d'un besoin.
+ * `compteId` restreint la liste aux interlocuteurs de l'entreprise concernée,
+ * ce qui évite de désigner par erreur quelqu'un d'une autre société.
+ */
+export async function listerOptionsContacts(
+  compteId?: string | null,
+): Promise<OptionSimple[]> {
+  const contacts = await db.contact.findMany({
+    where: compteId ? { compteId } : undefined,
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      compte: { select: { nom: true } },
+    },
+  });
+
+  return contacts.map((contact) => ({
+    id: contact.id,
+    libelle: contact.compte
+      ? `${nomComplet(contact.prenom, contact.nom)} — ${contact.compte.nom}`
+      : nomComplet(contact.prenom, contact.nom),
+  }));
+}
+
 /** Entreprises pouvant être désignées comme maison-mère. */
 export async function listerOptionsComptesParents(
   exclureId?: string,

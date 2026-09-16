@@ -19,6 +19,7 @@ import {
   Building2,
   CornerDownRight,
   ShieldOff,
+  Target,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -33,11 +34,16 @@ import {
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
+import { JournalActivite } from "@/components/activite/journal-activite";
+import { ListeTaches } from "@/components/activite/liste-taches";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
   STATUTS_CONTACT,
+  STATUTS_BESOIN,
   SENIORITES,
+  PRIORITES,
   lireReferentiel,
 } from "@/lib/referentiels";
 import {
@@ -68,9 +74,40 @@ export default async function FicheCompte({
 }) {
   const { id } = await params;
 
-  const compte = await db.compte.findUnique({
+  const [compte, utilisateurs] = await Promise.all([
+    db.compte.findUnique({
     where: { id },
     include: {
+      besoins: {
+        orderBy: [{ statut: "asc" }, { modifieLe: "desc" }],
+        select: {
+          id: true,
+          titre: true,
+          statut: true,
+          priorite: true,
+          nbPostes: true,
+          tjmMin: true,
+          tjmMax: true,
+        },
+      },
+      activites: {
+        orderBy: { dateActivite: "desc" },
+        take: 30,
+        include: {
+          auteur: { select: { prenom: true, nom: true } },
+          contact: { select: { id: true, prenom: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+        },
+      },
+      taches: {
+        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+        include: {
+          contact: { select: { id: true, prenom: true, nom: true } },
+          compte: { select: { id: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+          assigneA: { select: { prenom: true, nom: true } },
+        },
+      },
       compteParent: { select: { id: true, nom: true, statut: true } },
       filiales: {
         select: { id: true, nom: true, statut: true, ville: true, _count: { select: { contacts: true } } },
@@ -93,7 +130,9 @@ export default async function FicheCompte({
         },
       },
     },
-  });
+    }),
+    listerOptionsUtilisateurs(),
+  ]);
 
   if (!compte) notFound();
 
@@ -141,6 +180,9 @@ export default async function FicheCompte({
         }
         actions={
           <>
+            <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
+              Nouveau besoin
+            </BoutonLien>
             <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
               Ajouter un contact
             </BoutonLien>
@@ -214,6 +256,72 @@ export default async function FicheCompte({
             </div>
           </Carte>
 
+          {/* --- Besoins du compte --- */}
+          <Carte>
+            <EnTeteCarte
+              titre="Besoins en cours"
+              sousTitre="Les recherches de profils exprimées par ce client"
+              action={
+                <Link
+                  href={`/besoins/nouveau?compte=${compte.id}`}
+                  className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                >
+                  Ajouter
+                </Link>
+              }
+            />
+            {compte.besoins.length === 0 ? (
+              <EtatVide
+                icone={<Target className="size-5" />}
+                titre="Aucun besoin enregistré"
+                description="Dès qu'un interlocuteur évoque une recherche de profil, enregistrez-la : c'est le point de départ d'une mission."
+              />
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {compte.besoins.map((besoin) => {
+                  const statutBesoin = lireReferentiel(STATUTS_BESOIN, besoin.statut);
+                  const prioriteBesoin = lireReferentiel(PRIORITES, besoin.priorite);
+                  return (
+                    <li key={besoin.id}>
+                      <Link
+                        href={`/besoins/${besoin.id}`}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-texte">
+                            {besoin.titre}
+                          </p>
+                          <p className="text-xs text-texte-doux tabular-nums">
+                            {besoin.nbPostes > 1 ? `${besoin.nbPostes} postes · ` : ""}
+                            {besoin.tjmMin || besoin.tjmMax
+                              ? `${besoin.tjmMin ?? "?"}–${besoin.tjmMax ?? "?"} €/j`
+                              : "TJM non précisé"}
+                          </p>
+                        </div>
+                        {besoin.priorite !== "NORMALE" ? (
+                          <Badge ton={prioriteBesoin.ton} petit>
+                            {prioriteBesoin.libelle}
+                          </Badge>
+                        ) : null}
+                        <Badge ton={statutBesoin.ton} petit title={statutBesoin.aide}>
+                          {statutBesoin.libelle}
+                        </Badge>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Carte>
+
+          {/* --- Journal des échanges --- */}
+          <JournalActivite
+            activites={compte.activites}
+            rattachements={{ compteId: compte.id }}
+            utilisateurs={utilisateurs}
+            titre="Historique des échanges du compte"
+          />
+
           {/* --- Notes --- */}
           <Carte>
             <EnTeteCarte titre="Notes" />
@@ -233,6 +341,15 @@ export default async function FicheCompte({
         {/*  Colonne latérale                                                   */}
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6">
+          {/* --- Tâches --- */}
+          <Carte>
+            <EnTeteCarte titre="À faire sur ce compte" />
+            <ListeTaches
+              taches={compte.taches}
+              messageVide="Aucune tâche en cours"
+            />
+          </Carte>
+
           {/* --- Structure du groupe --- */}
           {compte.compteParent || compte.filiales.length > 0 ? (
             <Carte>

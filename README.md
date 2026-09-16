@@ -22,21 +22,25 @@ L'application est alors disponible sur <http://localhost:3000>.
 
 ---
 
-## Ce que fait le lot 1
+## Ce que fait l'application
 
 | Fonction | Détail |
 |---|---|
 | **Comptes** | Entreprises prospects, clients et partenaires. Hiérarchie maison-mère → filiales. |
 | **Contacts** | Personnes rattachées à un compte. Hiérarchie « reporte à » pour cartographier la ligne de décision. |
+| **Besoins** | Recherches de profils exprimées par les clients, en vue pipeline (Ouvert → Qualifié → Proposition → Gagné). TJM, séniorité, durée, télétravail. |
+| **Suivi d'activité** | Journal des appels, emails, messages LinkedIn, rendez-vous — sur une fiche contact, compte ou besoin. |
+| **À faire** | Tâches et relances, groupées par urgence (en retard / aujourd'hui / à venir). Se cochent en un clic. |
 | **Import Excel/CSV** | Détection automatique des colonnes Evaboot / FullEnrich / Sales Navigator, aperçu avant écriture, dédoublonnage. |
 | **Listes** | Regroupements de contacts par campagne ou par cible. |
+| **Double thème** | VECTIO MISTRAL (bleu) et VECTIO CONSULTING (vert) : un clic sur le logo bascule. |
 | **Recherche & filtres** | Stockés dans l'URL : toute vue filtrée est partageable par simple copier-coller du lien. |
 | **RGPD** | Source et date de collecte sur chaque contact, opposition au démarchage bloquante. |
 
-### Volontairement absent de ce lot
+### Volontairement absent pour l'instant
 
-Authentification, opportunités commerciales, consultants, CRA, facturation.
-Les rubriques correspondantes sont visibles en grisé dans la navigation.
+Authentification, consultants, CRA (Payfit), facturation (Qonto). Les rubriques
+correspondantes sont visibles en grisé dans la navigation.
 
 ---
 

@@ -31,6 +31,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurStatut } from "@/app/contacts/[id]/selecteur-statut";
+import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
+import { JournalActivite } from "@/components/activite/journal-activite";
+import { ListeTaches } from "@/components/activite/liste-taches";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import {
   SENIORITES,
   SOURCES_CONTACT,
@@ -58,6 +62,23 @@ async function chargerContact(id: string) {
       importBatch: { select: { id: true, nomFichier: true, creeLe: true } },
       tags: { include: { tag: true } },
       listes: { include: { liste: { select: { id: true, nom: true, couleur: true } } } },
+      activites: {
+        orderBy: { dateActivite: "desc" },
+        include: {
+          auteur: { select: { prenom: true, nom: true } },
+          contact: { select: { id: true, prenom: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+        },
+      },
+      taches: {
+        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+        include: {
+          contact: { select: { id: true, prenom: true, nom: true } },
+          compte: { select: { id: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+          assigneA: { select: { prenom: true, nom: true } },
+        },
+      },
     },
   });
 }
@@ -81,7 +102,15 @@ export default async function FicheContact({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const contact = await chargerContact(id);
+
+  const [contact, toutesLesListes, utilisateurs] = await Promise.all([
+    chargerContact(id),
+    db.liste.findMany({
+      orderBy: { nom: "asc" },
+      select: { id: true, nom: true, couleur: true },
+    }),
+    listerOptionsUtilisateurs(),
+  ]);
 
   // `notFound()` affiche la page 404 de Next.js. Indispensable : sans lui, un
   // identifiant erroné provoquerait un plantage sur `contact.prenom`.
@@ -252,6 +281,16 @@ export default async function FicheContact({
               </div>
             </Carte>
 
+            {/* --- Journal des échanges --- */}
+            <JournalActivite
+              activites={contact.activites}
+              rattachements={{
+                contactId: contact.id,
+                compteId: contact.compte?.id,
+              }}
+              utilisateurs={utilisateurs}
+            />
+
             {/* --- Notes --- */}
             <Carte>
               <EnTeteCarte titre="Notes" />
@@ -273,6 +312,19 @@ export default async function FicheContact({
           {/*  Colonne latérale                                                */}
           {/* ---------------------------------------------------------------- */}
           <div className="space-y-6">
+            {/* --- Tâches --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="À faire"
+                sousTitre="Programmez une relance en consignant un échange."
+              />
+              <ListeTaches
+                taches={contact.taches}
+                masquerRattachement
+                messageVide="Aucune relance programmée"
+              />
+            </Carte>
+
             {/* --- Entreprise --- */}
             <Carte>
               <EnTeteCarte titre="Entreprise" />
@@ -339,10 +391,10 @@ export default async function FicheContact({
               </div>
             </Carte>
 
-            {/* --- Étiquettes et listes --- */}
-            {contact.tags.length > 0 || contact.listes.length > 0 ? (
+            {/* --- Étiquettes --- */}
+            {contact.tags.length > 0 ? (
               <Carte>
-                <EnTeteCarte titre="Étiquettes & listes" />
+                <EnTeteCarte titre="Étiquettes" />
                 <div className="space-y-4 p-5">
                   {contact.tags.length > 0 ? (
                     <div>
@@ -368,30 +420,35 @@ export default async function FicheContact({
                     </div>
                   ) : null}
 
-                  {contact.listes.length > 0 ? (
-                    <div>
-                      <p className="label-vectio mb-2">Listes de prospection</p>
-                      <ul className="space-y-1.5">
-                        {contact.listes.map(({ liste }) => (
-                          <li key={liste.id}>
-                            <Link
-                              href={`/listes/${liste.id}`}
-                              className="flex items-center gap-2 text-sm text-texte-doux transition-colors hover:text-marque-300"
-                            >
-                              <span
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: liste.couleur }}
-                              />
-                              {liste.nom}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
                 </div>
               </Carte>
             ) : null}
+
+            {/* --- Listes de prospection, modifiables directement --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="Listes de prospection"
+                sousTitre="Cochez pour ajouter ou retirer ce contact."
+                action={
+                  <Link
+                    href="/listes/nouveau"
+                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                  >
+                    Nouvelle liste
+                  </Link>
+                }
+              />
+              <div className="p-5">
+                <GestionListes
+                  contactId={contact.id}
+                  optOut={contact.optOut}
+                  listes={toutesLesListes.map((liste) => ({
+                    ...liste,
+                    present: contact.listes.some((l) => l.listeId === liste.id),
+                  }))}
+                />
+              </div>
+            </Carte>
 
             {/* --- Traçabilité RGPD --- */}
             <Carte>

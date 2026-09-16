@@ -34,6 +34,9 @@ async function main() {
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
+  await db.tache.deleteMany();
+  await db.activite.deleteMany();
+  await db.besoin.deleteMany();
   await db.contact.deleteMany();
   await db.liste.deleteMany();
   await db.tag.deleteMany();
@@ -390,15 +393,249 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
+  //  Besoins clients
+  // ---------------------------------------------------------------------------
+
+  /** Décalage en jours par rapport à maintenant, pour des dates toujours crédibles. */
+  function dansNJours(jours: number, heure = 9): Date {
+    const date = new Date();
+    date.setDate(date.getDate() + jours);
+    date.setHours(heure, 0, 0, 0);
+    return date;
+  }
+
+  const besoinLakehouse = await db.besoin.create({
+    data: {
+      titre: "2 Data Engineers senior — migration lakehouse",
+      description:
+        "Migration de l'entrepôt historique vers une architecture lakehouse. " +
+        "Équipe de 6 personnes déjà en place, renfort nécessaire sur l'ingestion.",
+      compteId: meridienTech.id,
+      contactId: dirData.id,
+      seniorite: "SENIOR",
+      competences: "Spark, Databricks, Python, dbt, Airflow",
+      tjmMin: 550,
+      tjmMax: 680,
+      nbPostes: 2,
+      dateDebut: dansNJours(45),
+      dureeMois: 12,
+      lieu: "Issy-les-Moulineaux",
+      teletravail: "HYBRIDE",
+      statut: "QUALIFIE",
+      priorite: "HAUTE",
+      proprietaireId: louis.id,
+      notes: "Budget validé. Sarah souhaite des profils disponibles sous 6 semaines.",
+    },
+  });
+
+  const besoinArchitecte = await db.besoin.create({
+    data: {
+      titre: "Architecte Cloud AWS",
+      description: "Refonte de la plateforme e-commerce, migration on-premise vers AWS.",
+      compteId: novaRetail.id,
+      contactId: ctoNova.id,
+      seniorite: "DIRECTEUR",
+      competences: "AWS, Terraform, Kubernetes, FinOps",
+      tjmMin: 750,
+      tjmMax: 900,
+      nbPostes: 1,
+      dateDebut: dansNJours(90),
+      dureeMois: 9,
+      lieu: "Lille",
+      teletravail: "PARTIEL",
+      statut: "OUVERT",
+      priorite: "NORMALE",
+      proprietaireId: commercial.id,
+      notes: "Budget 2027 en cours d'arbitrage. À relancer en novembre.",
+    },
+  });
+
+  await db.besoin.create({
+    data: {
+      titre: "Data Analyst — pilotage de la performance",
+      compteId: meridienAssurance.id,
+      contactId: null,
+      seniorite: "CONFIRME",
+      competences: "Power BI, SQL, DAX",
+      tjmMin: 450,
+      tjmMax: 520,
+      nbPostes: 1,
+      dureeMois: 6,
+      lieu: "Paris",
+      teletravail: "HYBRIDE",
+      statut: "PROPOSITION",
+      priorite: "HAUTE",
+      proprietaireId: commercial.id,
+      notes: "Deux profils présentés le mois dernier. En attente de retour.",
+    },
+  });
+
+  await db.besoin.create({
+    data: {
+      titre: "Chef de projet transformation numérique",
+      compteId: helioEnergie.id,
+      seniorite: "MANAGER",
+      tjmMin: 600,
+      tjmMax: 700,
+      nbPostes: 1,
+      statut: "PERDU",
+      priorite: "NORMALE",
+      motifPerte: "TJM jugé trop élevé, prestataire déjà référencé retenu.",
+      proprietaireId: commercial.id,
+    },
+  });
+
+  // ---------------------------------------------------------------------------
+  //  Historique d'échanges
+  // ---------------------------------------------------------------------------
+  await db.activite.createMany({
+    data: [
+      {
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Cadrage du besoin Data Engineer",
+        compteRendu:
+          "Rendez-vous d'une heure avec Sarah Benali. Périmètre confirmé : 2 profils senior " +
+          "sur 12 mois. Le budget est validé côté DSI. Elle veut des CV avant fin de mois.",
+        dateActivite: dansNJours(-12, 14),
+        contactId: dirData.id,
+        compteId: meridienTech.id,
+        besoinId: besoinLakehouse.id,
+        auteurId: louis.id,
+      },
+      {
+        type: "EMAIL",
+        sens: "SORTANT",
+        sujet: "Envoi de deux profils Data Engineer",
+        compteRendu: "Deux CV transmis, anonymisés. Relance prévue sous une semaine.",
+        dateActivite: dansNJours(-5, 10),
+        contactId: dirData.id,
+        compteId: meridienTech.id,
+        besoinId: besoinLakehouse.id,
+        auteurId: louis.id,
+      },
+      {
+        type: "APPEL",
+        sens: "ENTRANT",
+        sujet: "Question sur la disponibilité des profils",
+        compteRendu:
+          "Marc Lefèvre rappelle pour savoir si les profils sont toujours disponibles. " +
+          "Signal positif : il prépare les entretiens techniques.",
+        dateActivite: dansNJours(-2, 16),
+        contactId: dirData.id,
+        compteId: meridienTech.id,
+        besoinId: besoinLakehouse.id,
+        auteurId: louis.id,
+      },
+      {
+        type: "LINKEDIN",
+        sens: "SORTANT",
+        sujet: "Prise de contact après le salon Big Data",
+        compteRendu: "Message de suite au salon. Réponse positive, un créneau à caler.",
+        dateActivite: dansNJours(-20, 11),
+        contactId: ctoNova.id,
+        compteId: novaRetail.id,
+        auteurId: commercial.id,
+      },
+      {
+        type: "VISIO",
+        sens: "SORTANT",
+        sujet: "Présentation de VECTIO",
+        compteRendu:
+          "45 minutes de présentation. Claire Fontaine évoque un besoin d'architecte AWS " +
+          "pour la refonte e-commerce. Budget pas encore arbitré.",
+        dateActivite: dansNJours(-9, 15),
+        contactId: ctoNova.id,
+        compteId: novaRetail.id,
+        besoinId: besoinArchitecte.id,
+        auteurId: commercial.id,
+      },
+      {
+        type: "NOTE",
+        sujet: "Référencement fournisseur à renouveler",
+        compteRendu:
+          "Le référencement cadre arrive à échéance en 2028. Anticiper le dossier " +
+          "dès le premier trimestre 2027.",
+        dateActivite: dansNJours(-30, 9),
+        compteId: groupeMeridien.id,
+        auteurId: louis.id,
+      },
+    ],
+  });
+
+  // ---------------------------------------------------------------------------
+  //  Tâches — dont une volontairement en retard, pour montrer l'alerte
+  // ---------------------------------------------------------------------------
+  await db.tache.createMany({
+    data: [
+      {
+        titre: "Relancer Sarah Benali sur les deux CV envoyés",
+        description: "Sans retour depuis 5 jours. Proposer un créneau d'entretien.",
+        echeanceLe: dansNJours(-1, 9),
+        statut: "A_FAIRE",
+        priorite: "HAUTE",
+        contactId: dirData.id,
+        compteId: meridienTech.id,
+        besoinId: besoinLakehouse.id,
+        assigneAId: louis.id,
+      },
+      {
+        titre: "Préparer la proposition commerciale Nova Retail",
+        echeanceLe: dansNJours(0, 17),
+        statut: "A_FAIRE",
+        priorite: "NORMALE",
+        contactId: ctoNova.id,
+        compteId: novaRetail.id,
+        besoinId: besoinArchitecte.id,
+        assigneAId: commercial.id,
+      },
+      {
+        titre: "Appeler Julien Perrot (CDO Méridien Assurances)",
+        description: "Premier contact. Entrée possible via Étienne Vasseur.",
+        echeanceLe: dansNJours(2, 10),
+        statut: "A_FAIRE",
+        priorite: "NORMALE",
+        compteId: meridienAssurance.id,
+        assigneAId: commercial.id,
+      },
+      {
+        titre: "Relancer Nadia Chevalier",
+        description: "3 tentatives sans réponse. Dernier essai avant mise en veille.",
+        echeanceLe: dansNJours(14, 9),
+        statut: "A_FAIRE",
+        priorite: "BASSE",
+        compteId: helioEnergie.id,
+        assigneAId: commercial.id,
+      },
+      {
+        titre: "Envoyer le dossier de référencement à Atlas Conseil",
+        echeanceLe: dansNJours(-6, 9),
+        statut: "FAITE",
+        priorite: "NORMALE",
+        termineeLe: dansNJours(-6, 16),
+        compteId: atlasConseil.id,
+        assigneAId: louis.id,
+      },
+    ],
+  });
+
+  // ---------------------------------------------------------------------------
   //  Récapitulatif
   // ---------------------------------------------------------------------------
-  const [nbComptes, nbContacts, nbListes] = await Promise.all([
-    db.compte.count(),
-    db.contact.count(),
-    db.liste.count(),
-  ]);
+  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches] =
+    await Promise.all([
+      db.compte.count(),
+      db.contact.count(),
+      db.liste.count(),
+      db.besoin.count(),
+      db.activite.count(),
+      db.tache.count(),
+    ]);
 
-  console.log(`✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes.`);
+  console.log(
+    `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
+      `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches.`,
+  );
 }
 
 main()

@@ -105,7 +105,7 @@ export function FormulaireCompte({
   return (
     <form action={envoyer}>
       <Carte className="overflow-hidden">
-        {etat?.succes === false ? <AlerteFormulaire message={etat.message} /> : null}
+        {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
 
         <SectionFormulaire
           titre="Identité de l'entreprise"

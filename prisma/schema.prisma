@@ -60,6 +60,9 @@ model Utilisateur {
   contactsPossedes Contact[]       @relation("ProprietaireContact")
   importsRealises  ImportBatch[]
   listesCreees     Liste[]
+  besoinsPilotes   Besoin[]        @relation("ProprietaireBesoin")
+  activitesSaisies Activite[]
+  tachesAssignees  Tache[]         @relation("AssigneTache")
 
   @@index([actif])
   @@map("utilisateurs")
@@ -118,8 +121,11 @@ model Compte {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  contacts Contact[]
-  tags     TagSurCompte[]
+  contacts  Contact[]
+  tags      TagSurCompte[]
+  besoins   Besoin[]
+  activites Activite[]
+  taches    Tache[]
 
   @@index([statut])
   @@index([nom])
@@ -159,6 +165,11 @@ model Contact {
   /// C_LEVEL | DIRECTEUR | MANAGER | SENIOR | CONFIRME | JUNIOR | AUTRE
   seniorite     String?
 
+  /// Localisation de la PERSONNE, distincte du siège de son entreprise.
+  /// Les exports LinkedIn fournissent ce champ ; il compte pour le staffing,
+  /// un décideur basé à Lyon ne se rencontre pas comme un décideur à Paris.
+  localisation String?
+
   // --- Rattachement entreprise ---
   compteId String?
   compte   Compte? @relation(fields: [compteId], references: [id], onDelete: SetNull)
@@ -194,6 +205,10 @@ model Contact {
 
   tags   TagSurContact[]
   listes ContactDansListe[]
+
+  activites       Activite[]
+  taches          Tache[]
+  besoinsDemandes Besoin[]   @relation("DemandeurDuBesoin")
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -279,6 +294,156 @@ model TagSurCompte {
 
   @@id([tagId, compteId])
   @@map("tags_comptes")
+}
+
+// =============================================================================
+//  BESOINS CLIENTS
+// =============================================================================
+
+/// Un besoin exprimé par un client : « 2 Data Engineers senior pour la
+/// migration vers un lakehouse ».
+///
+/// C'est l'objet central du métier d'une ESN — l'équivalent de l'« opportunité »
+/// d'un CRM généraliste, mais nommé comme vous le nommez. Tout s'y raccroche :
+/// les échanges commerciaux, les relances, et plus tard les consultants
+/// positionnés et la facturation.
+model Besoin {
+  id          String  @id @default(cuid())
+  titre       String
+  description String?
+
+  // --- Chez qui ---
+  compteId String
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Cascade)
+
+  /// La personne qui exprime le besoin. Facultatif : un besoin peut remonter
+  /// d'un appel d'offres sans interlocuteur identifié.
+  contactId String?
+  contact   Contact? @relation("DemandeurDuBesoin", fields: [contactId], references: [id], onDelete: SetNull)
+
+  // --- Profil recherché ---
+  /// Voir SENIORITES : C_LEVEL | DIRECTEUR | MANAGER | SENIOR | CONFIRME | JUNIOR
+  seniorite   String?
+  /// Compétences attendues, en texte libre (ex. « Spark, Databricks, Python »).
+  competences String?
+
+  // --- Conditions ---
+  /// Fourchette de TJM en euros. Deux entiers plutôt qu'un texte : c'est ce qui
+  /// permettra plus tard de calculer une marge.
+  tjmMin    Int?
+  tjmMax    Int?
+  nbPostes  Int       @default(1)
+  dateDebut DateTime?
+  dureeMois Int?
+  lieu      String?
+  /// AUCUN | PARTIEL | HYBRIDE | TOTAL
+  teletravail String?
+
+  // --- Pilotage ---
+  /// OUVERT | QUALIFIE | PROPOSITION | GAGNE | PERDU | ANNULE
+  statut   String @default("OUVERT")
+  /// BASSE | NORMALE | HAUTE | CRITIQUE
+  priorite String @default("NORMALE")
+
+  /// Renseigné quand le besoin est perdu : sert à analyser les échecs.
+  motifPerte String?
+
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireBesoin", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  notes          String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  activites Activite[]
+  taches    Tache[]
+
+  @@index([statut])
+  @@index([compteId])
+  @@index([proprietaireId])
+  @@map("besoins")
+}
+
+// =============================================================================
+//  SUIVI D'ACTIVITÉ
+// =============================================================================
+
+/// Une interaction qui a EU LIEU : appel passé, email envoyé, rendez-vous tenu.
+///
+/// Distinction volontaire avec `Tache` : une activité appartient au passé et
+/// ne se « termine » pas ; une tâche appartient au futur et attend d'être
+/// faite. Les mélanger dans un seul modèle rend impossible la question
+/// « qu'est-ce que je dois faire aujourd'hui ? », qui est la plus utile des deux.
+model Activite {
+  id String @id @default(cuid())
+
+  /// APPEL | EMAIL | LINKEDIN | RDV | VISIO | NOTE | AUTRE
+  type String
+  /// ENTRANT | SORTANT — qui a pris l'initiative. Null pour une simple note.
+  sens String?
+
+  sujet       String
+  compteRendu String?
+
+  /// Date de l'échange lui-même, qui n'est pas celle de la saisie : on note
+  /// souvent le lundi un appel passé le vendredi.
+  dateActivite DateTime @default(now())
+
+  // --- Rattachements (tous facultatifs, au moins un attendu) ---
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  compteId  String?
+  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  besoinId  String?
+  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Cascade)
+
+  auteurId String?
+  auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([dateActivite])
+  @@index([contactId])
+  @@index([compteId])
+  @@index([besoinId])
+  @@map("activites")
+}
+
+/// Une action À FAIRE, avec une échéance : rappeler, relancer, envoyer une
+/// proposition. C'est ce qui alimente le « à faire aujourd'hui » du tableau
+/// de bord, et ce qui évite qu'une piste chaude refroidisse par oubli.
+model Tache {
+  id          String  @id @default(cuid())
+  titre       String
+  description String?
+
+  echeanceLe DateTime
+  /// A_FAIRE | FAITE | ANNULEE
+  statut     String    @default("A_FAIRE")
+  /// BASSE | NORMALE | HAUTE | CRITIQUE
+  priorite   String    @default("NORMALE")
+  termineeLe DateTime?
+
+  // --- Rattachements ---
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  compteId  String?
+  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  besoinId  String?
+  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Cascade)
+
+  assigneAId String?
+  assigneA   Utilisateur? @relation("AssigneTache", fields: [assigneAId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([statut, echeanceLe])
+  @@index([contactId])
+  @@index([compteId])
+  @@index([besoinId])
+  @@map("taches")
 }
 
 // =============================================================================

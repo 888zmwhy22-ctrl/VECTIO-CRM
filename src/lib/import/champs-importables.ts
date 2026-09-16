@@ -84,13 +84,28 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     cle: "telephone",
     libelle: "Téléphone fixe",
     groupe: "Contact",
-    alias: ["phone", "telephone", "tel", "direct phone", "work phone", "office phone", "phone number", "numero de telephone"],
+    alias: ["phone", "telephone", "tel", "direct phone", "work phone", "office phone", "landline", "numero de telephone", "standard"],
   },
   {
     cle: "mobile",
     libelle: "Mobile",
     groupe: "Contact",
-    alias: ["mobile", "mobile phone", "cell", "cell phone", "portable", "telephone mobile"],
+    // Les alias longs sont indispensables ici : une colonne nommée « ALL MOBILE
+    // PHONE NUMBERS (FULLENRICH) » contient aussi « phone number », alias du
+    // téléphone fixe. C'est l'alias le plus long qui l'emporte, donc il faut
+    // que celui du mobile soit au moins aussi précis.
+    alias: [
+      "mobile",
+      "mobile phone",
+      "mobile phone number",
+      "all mobile phone numbers",
+      "mobile numbers",
+      "cell",
+      "cell phone",
+      "portable",
+      "telephone mobile",
+      "numero de portable",
+    ],
   },
   {
     cle: "linkedinUrl",
@@ -111,7 +126,43 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     cle: "intitulePoste",
     libelle: "Intitulé de poste",
     groupe: "Contact",
-    alias: ["title", "job title", "poste", "fonction", "intitule de poste", "position", "current title", "headline"],
+    alias: [
+      "title",
+      "job title",
+      "current job",
+      "current position",
+      "current title",
+      "job",
+      "poste",
+      "fonction",
+      "intitule de poste",
+      "position",
+      "headline",
+    ],
+  },
+  {
+    cle: "localisation",
+    libelle: "Localisation du contact",
+    groupe: "Contact",
+    aide: "Là où se trouve la PERSONNE, à ne pas confondre avec le siège de son entreprise.",
+    // « Location » seul désigne la personne dans les exports LinkedIn et
+    // Evaboot. Le siège social, lui, s'annonce toujours explicitement
+    // (« Company Location »), et ses alias sont donc préfixés.
+    alias: ["localisation", "location", "city", "ville", "region", "contact location", "geo", "pays du contact"],
+  },
+  {
+    cle: "notes",
+    libelle: "Notes / informations",
+    groupe: "Contact",
+    aide: "Texte libre versé dans les notes de la fiche.",
+    alias: ["information", "informations", "note", "notes", "commentaire", "commentaires", "comment", "remarque", "contexte", "details"],
+  },
+  {
+    cle: "proprietaire",
+    libelle: "Propriétaire (Business Manager)",
+    groupe: "Contact",
+    aide: "Le collaborateur VECTIO à qui attribuer la fiche. Rapproché par nom ou par email ; sans correspondance, la fiche reste non attribuée.",
+    alias: ["bm", "business manager", "owner", "proprietaire", "account owner", "responsable", "commercial", "charge d affaires"],
   },
   {
     cle: "departement",
@@ -169,9 +220,12 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
   },
   {
     cle: "compte.ville",
-    libelle: "Ville",
+    libelle: "Ville du siège",
     groupe: "Entreprise",
-    alias: ["city", "ville", "company city", "location", "localisation", "company location"],
+    aide: "Siège de l'entreprise. La localisation de la personne a son propre champ.",
+    // Uniquement des alias EXPLICITEMENT liés à l'entreprise : « Location »
+    // tout court revient au contact, conformément aux exports LinkedIn.
+    alias: ["company city", "company location", "company headquarters", "headquarters", "hq location", "ville du siege", "siege social"],
   },
   {
     cle: "compte.codePostal",
@@ -227,6 +281,12 @@ export function proposerCorrespondance(
           });
           continue;
         }
+
+        // Un alias très court (« bm », « tel ») ne vaut QU'EN correspondance
+        // exacte. Le comparer en « contient » ferait matcher n'importe quelle
+        // colonne le contenant par hasard — un excellent moyen de déverser une
+        // colonne au mauvais endroit sans que personne ne le remarque.
+        if (aliasNormalise.length <= 3) continue;
 
         // Correspondance partielle : l'intitulé CONTIENT l'alias. Le score suit
         // la longueur de l'alias, ce qui fait gagner le plus spécifique.

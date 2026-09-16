@@ -36,6 +36,11 @@ export type ResultatImport = {
   comptesCrees: number;
   lignesIgnorees: number;
   erreurs: { ligne: number; motif: string }[];
+  /**
+   * Anomalies non bloquantes : l'import a réussi, mais quelque chose mérite
+   * d'être signalé (un Business Manager inconnu, par exemple).
+   */
+  avertissements: string[];
 };
 
 /** Valeur d'une colonne pour une ligne donnée, ou null si vide. */
@@ -103,6 +108,7 @@ export async function executerImport({
     comptesCrees: 0,
     lignesIgnorees: 0,
     erreurs: [],
+    avertissements: [],
   };
 
   /**
@@ -165,6 +171,36 @@ export async function executerImport({
     }
 
     return index.get(normaliser(`${prenomCible} ${nomCible}`)) ?? null;
+  }
+
+  /**
+   * Index des collaborateurs, pour rattacher la colonne « BM » au bon
+   * propriétaire. On accepte trois écritures : « Louis Dubarry »,
+   * « Dubarry Louis », et l'adresse email.
+   *
+   * Aucun utilisateur n'est jamais créé à l'import : un nom inconnu laisse
+   * simplement la fiche non attribuée. Créer des comptes utilisateurs à partir
+   * d'un fichier Excel serait une porte ouverte aux fautes de frappe.
+   */
+  const utilisateurs = await db.utilisateur.findMany({
+    select: { id: true, prenom: true, nom: true, email: true },
+  });
+  const indexUtilisateurs = new Map<string, string>();
+  for (const u of utilisateurs) {
+    indexUtilisateurs.set(normaliser(`${u.prenom} ${u.nom}`), u.id);
+    indexUtilisateurs.set(normaliser(`${u.nom} ${u.prenom}`), u.id);
+    indexUtilisateurs.set(normaliser(u.email), u.id);
+  }
+
+  /** Noms de BM rencontrés sans correspondance, signalés en fin d'import. */
+  const bmInconnus = new Set<string>();
+
+  function resoudreProprietaire(valeur: string | null): string | null {
+    if (!valeur) return proprietaireId ?? null;
+    const trouve = indexUtilisateurs.get(normaliser(valeur));
+    if (trouve) return trouve;
+    bmInconnus.add(valeur);
+    return proprietaireId ?? null;
   }
 
   for (const [index, ligne] of lignes.entries()) {
@@ -242,6 +278,8 @@ export async function executerImport({
         linkedinUrl: normaliserUrl(valeurChamp(ligne, correspondance, "linkedinUrl")),
         intitulePoste: valeurChamp(ligne, correspondance, "intitulePoste"),
         departement: valeurChamp(ligne, correspondance, "departement"),
+        localisation: valeurChamp(ligne, correspondance, "localisation"),
+        notes: valeurChamp(ligne, correspondance, "notes"),
         seniorite:
           devinerSeniorite(valeurChamp(ligne, correspondance, "seniorite")) ??
           // Faute de colonne dédiée, on déduit la séniorité de l'intitulé de
@@ -249,6 +287,12 @@ export async function executerImport({
           devinerSeniorite(valeurChamp(ligne, correspondance, "intitulePoste")),
         compteId,
       };
+
+      // Propriétaire : la colonne « BM » du fichier prime sur le choix global
+      // fait dans les options de l'assistant.
+      const proprietaireLigne = resoudreProprietaire(
+        valeurChamp(ligne, correspondance, "proprietaire"),
+      );
 
       // Recherche d'un contact déjà présent, par ordre de fiabilité
       // décroissante : l'email d'abord, le couple nom/entreprise ensuite.
@@ -307,7 +351,7 @@ export async function executerImport({
             statut: "A_CONTACTER",
             source: "IMPORT_EXCEL",
             dateCollecte: new Date(),
-            proprietaireId: proprietaireId ?? null,
+            proprietaireId: proprietaireLigne,
             importBatchId: batchId,
           },
           select: { id: true },
@@ -338,6 +382,14 @@ export async function executerImport({
         motif: erreur instanceof Error ? erreur.message : "Erreur inconnue.",
       });
     }
+  }
+
+  if (bmInconnus.size > 0) {
+    resultat.avertissements.push(
+      `Business Manager non reconnu(s) : ${[...bmInconnus].join(", ")}. ` +
+        "Les fiches concernées n'ont pas été attribuées. Créez ces collaborateurs, " +
+        "puis réimportez le fichier pour compléter l'attribution.",
+    );
   }
 
   return resultat;

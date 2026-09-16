@@ -21,6 +21,7 @@ import {
   ListChecks,
   Upload,
   LayoutDashboard,
+  CheckSquare,
   Target,
   UserSearch,
   Receipt,
@@ -41,14 +42,15 @@ type Rubrique = {
 
 const RUBRIQUES_PROSPECTION: Rubrique[] = [
   { libelle: "Tableau de bord", href: "/", icone: LayoutDashboard },
+  { libelle: "À faire", href: "/taches", icone: CheckSquare },
   { libelle: "Comptes", href: "/comptes", icone: Building2 },
   { libelle: "Contacts", href: "/contacts", icone: Users },
+  { libelle: "Besoins", href: "/besoins", icone: Target },
   { libelle: "Listes", href: "/listes", icone: ListChecks },
   { libelle: "Import", href: "/import", icone: Upload },
 ];
 
 const RUBRIQUES_A_VENIR: Rubrique[] = [
-  { libelle: "Opportunités", href: "#", icone: Target, aVenir: true },
   { libelle: "Consultants", href: "#", icone: UserSearch, aVenir: true },
   { libelle: "CRA (Payfit)", href: "#", icone: CalendarClock, aVenir: true },
   { libelle: "Facturation (Qonto)", href: "#", icone: Receipt, aVenir: true },

@@ -22,62 +22,86 @@ import {
   STATUTS_CONTACT,
   SENIORITES,
   SOURCES_CONTACT,
+  STATUTS_BESOIN,
+  PRIORITES,
+  TELETRAVAIL,
+  TYPES_ACTIVITE,
+  SENS_ACTIVITE,
+  STATUTS_TACHE,
   valeursAutorisees,
 } from "@/lib/referentiels";
 
 /**
- * Un `<input>` vide envoie `""`, pas `null`. Sans traitement, on remplirait la
- * base de chaînes vides — qui ne sont ni « absentes » ni « renseignées », et
- * qui faussent tous les comptages. Ce helper les convertit en `null`.
+ * =============================================================================
+ *  DEUX PIÈGES À CONNAÎTRE AVANT D'ÉCRIRE UN CHAMP FACULTATIF
+ * =============================================================================
+ *
+ *  1. VIDE N'EST PAS NUL. Un `<input>` laissé vide envoie `""`, et un `<select>`
+ *     dont l'option « Non renseigné » porte `value=""` aussi. Sans traitement,
+ *     la base se remplirait de chaînes vides — ni absentes ni renseignées — qui
+ *     faussent tous les comptages.
+ *
+ *  2. ABSENT N'EST PAS VIDE. Un champ qui n'existe pas dans le formulaire
+ *     (une entrée cachée conditionnelle, par exemple) n'apparaît PAS DU TOUT
+ *     dans le FormData : Zod reçoit `undefined`, et `.nullable()` le refuse.
+ *     Ce cas a fait échouer tout enregistrement d'activité non rattachée à un
+ *     besoin — avec un message d'erreur invisible, puisqu'il portait sur un
+ *     champ caché.
+ *
+ *  `normaliserVide` traite les deux cas d'un coup, et TOUS les helpers ci-dessous
+ *  s'appuient dessus. Utilisez-les plutôt que d'écrire un schéma à la main.
+ * =============================================================================
  */
-const texteOptionnel = z
-  .string()
-  .trim()
-  .transform((valeur) => (valeur === "" ? null : valeur))
-  .nullable();
 
-/**
- * Liste de valeurs OPTIONNELLE.
- *
- * ⚠️ Piège coûteux : un `<select>` dont l'option « Non renseigné » porte
- * `value=""` envoie la chaîne vide, PAS `null`. Un `z.enum(...).nullable()`
- * la refuse alors — ce qui faisait échouer silencieusement la création de tout
- * contact dont on n'avait pas choisi la séniorité.
- *
- * `preprocess` convertit donc la chaîne vide en `null` AVANT la vérification.
- * À réutiliser pour toute nouvelle liste déroulante facultative.
- */
+/** Ramène `undefined` et `null` à la chaîne vide, avant toute vérification. */
+function normaliserVide(valeur: unknown): unknown {
+  return valeur === undefined || valeur === null ? "" : valeur;
+}
+
+/** Texte facultatif : vide ou absent devient `null` en base. */
+const texteOptionnel = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .transform((valeur) => (valeur === "" ? null : valeur)),
+);
+
+/** Liste de valeurs facultative (un `<select>` avec une option « aucun »). */
 function enumOptionnel<T extends string>(valeurs: [T, ...T[]]) {
   return z.preprocess(
-    (valeur) => (valeur === "" || valeur === undefined ? null : valeur),
+    (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
     z.enum(valeurs).nullable(),
   );
 }
 
-/** Email optionnel : vide accepté, mais s'il est rempli il doit être valide. */
-const emailOptionnel = z
-  .string()
-  .trim()
-  .transform((valeur) => (valeur === "" ? null : valeur.toLowerCase()))
-  .nullable()
-  .refine(
-    (valeur) => valeur === null || z.email().safeParse(valeur).success,
-    { message: "Adresse email invalide." },
-  );
+/** Email facultatif : vide accepté, mais s'il est rempli il doit être valide. */
+const emailOptionnel = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .transform((valeur) => (valeur === "" ? null : valeur.toLowerCase()))
+    .refine(
+      (valeur) => valeur === null || z.email().safeParse(valeur).success,
+      { message: "Adresse email invalide." },
+    ),
+);
 
-/** URL optionnelle, avec ajout automatique de « https:// » si absent. */
-const urlOptionnelle = z
-  .string()
-  .trim()
-  .transform((valeur) => {
-    if (valeur === "") return null;
-    return /^https?:\/\//i.test(valeur) ? valeur : `https://${valeur}`;
-  })
-  .nullable()
-  .refine(
-    (valeur) => valeur === null || URL.canParse(valeur),
-    { message: "Adresse web invalide." },
-  );
+/** URL facultative, avec ajout automatique de « https:// » si le protocole manque. */
+const urlOptionnelle = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .transform((valeur) => {
+      if (valeur === "") return null;
+      return /^https?:\/\//i.test(valeur) ? valeur : `https://${valeur}`;
+    })
+    .refine((valeur) => valeur === null || URL.canParse(valeur), {
+      message: "Adresse web invalide.",
+    }),
+);
 
 // -----------------------------------------------------------------------------
 //  Compte
@@ -139,6 +163,7 @@ export const schemaContact = z.object({
 
   intitulePoste: texteOptionnel,
   departement: texteOptionnel,
+  localisation: texteOptionnel,
   seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
 
   compteId: texteOptionnel,
@@ -163,11 +188,14 @@ export const schemaContact = z.object({
   notes: texteOptionnel,
 
   /** Opposition RGPD au démarchage. */
-  optOut: z
-    .union([z.boolean(), z.string()])
-    .transform((valeur) =>
-      typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true",
-    ),
+  optOut: z.preprocess(
+    normaliserVide,
+    z
+      .union([z.boolean(), z.string()])
+      .transform((valeur) =>
+        typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true",
+      ),
+  ),
 });
 
 export type DonneesContact = z.infer<typeof schemaContact>;
@@ -187,6 +215,161 @@ export const schemaListe = z.object({
 });
 
 export type DonneesListe = z.infer<typeof schemaListe>;
+
+// -----------------------------------------------------------------------------
+//  Besoin client
+// -----------------------------------------------------------------------------
+
+/** Entier facultatif et positif (TJM, durée, nombre de postes). */
+function entierOptionnel(maximum: number, libelle: string) {
+  return z.preprocess(
+    normaliserVide,
+    z
+      .union([z.string(), z.number()])
+      .transform((valeur) => {
+        if (valeur === "") return null;
+        const nombre = Number(valeur);
+        return Number.isFinite(nombre) ? Math.round(nombre) : null;
+      })
+      .refine((valeur) => valeur === null || (valeur >= 0 && valeur <= maximum), {
+        message: `${libelle} doit être compris entre 0 et ${maximum}.`,
+      }),
+  );
+}
+
+/** Date facultative envoyée par un `<input type="date">` (format AAAA-MM-JJ). */
+const dateOptionnelle = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    // On force minuit LOCAL : sans l'heure, « 2026-10-30 » serait interprété en
+    // UTC et basculerait au 29 octobre pour un utilisateur français.
+    .transform((valeur) => (valeur === "" ? null : new Date(`${valeur}T00:00:00`)))
+    .refine((valeur) => valeur === null || !Number.isNaN(valeur.getTime()), {
+      message: "Date invalide.",
+    }),
+);
+
+export const schemaBesoin = z.object({
+  titre: z
+    .string()
+    .trim()
+    .min(1, "Le titre du besoin est obligatoire.")
+    .max(200, "200 caractères maximum."),
+  description: texteOptionnel,
+
+  compteId: z.string().trim().min(1, "Un besoin doit être rattaché à une entreprise."),
+  contactId: texteOptionnel,
+
+  seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
+  competences: texteOptionnel,
+
+  tjmMin: entierOptionnel(5000, "Le TJM"),
+  tjmMax: entierOptionnel(5000, "Le TJM"),
+  nbPostes: z.preprocess(
+    normaliserVide,
+    z.union([z.string(), z.number()]).transform((valeur) => {
+      const nombre = Number(valeur);
+      return Number.isFinite(nombre) && nombre > 0 ? Math.round(nombre) : 1;
+    }),
+  ),
+  dateDebut: dateOptionnelle,
+  dureeMois: entierOptionnel(120, "La durée"),
+  lieu: texteOptionnel,
+  teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
+
+  statut: z.enum(valeursAutorisees(STATUTS_BESOIN)),
+  priorite: z.enum(valeursAutorisees(PRIORITES)),
+  motifPerte: texteOptionnel,
+
+  proprietaireId: texteOptionnel,
+  notes: texteOptionnel,
+})
+  // Contrôle inter-champs : une fourchette inversée passe chaque champ pris
+  // isolément, mais n'a aucun sens. On le vérifie donc au niveau de l'objet.
+  .refine(
+    (donnees) =>
+      donnees.tjmMin === null ||
+      donnees.tjmMax === null ||
+      donnees.tjmMin <= donnees.tjmMax,
+    { message: "Le TJM minimum dépasse le maximum.", path: ["tjmMin"] },
+  );
+
+export type DonneesBesoin = z.infer<typeof schemaBesoin>;
+
+// -----------------------------------------------------------------------------
+//  Activité (ce qui a eu lieu)
+// -----------------------------------------------------------------------------
+
+/** Date-heure envoyée par un <input type="datetime-local">. */
+const dateHeureObligatoire = z
+  .string()
+  .trim()
+  .min(1, "La date est obligatoire.")
+  .transform((valeur) => new Date(valeur))
+  .refine((valeur) => !Number.isNaN(valeur.getTime()), {
+    message: "Date invalide.",
+  });
+
+export const schemaActivite = z
+  .object({
+    type: z.enum(valeursAutorisees(TYPES_ACTIVITE)),
+    sens: enumOptionnel(valeursAutorisees(SENS_ACTIVITE)),
+    sujet: z
+      .string()
+      .trim()
+      .min(1, "Décrivez l'échange en quelques mots.")
+      .max(200, "200 caractères maximum."),
+    compteRendu: texteOptionnel,
+    dateActivite: dateHeureObligatoire,
+
+    contactId: texteOptionnel,
+    compteId: texteOptionnel,
+    besoinId: texteOptionnel,
+    auteurId: texteOptionnel,
+  })
+  // Une activité rattachée à rien serait introuvable : elle n'apparaîtrait sur
+  // aucune fiche et n'aurait donc aucune utilité.
+  .refine(
+    (donnees) => Boolean(donnees.contactId || donnees.compteId || donnees.besoinId),
+    {
+      message: "Rattachez l'activité à un contact, une entreprise ou un besoin.",
+      path: ["contactId"],
+    },
+  );
+
+export type DonneesActivite = z.infer<typeof schemaActivite>;
+
+// -----------------------------------------------------------------------------
+//  Tâche (ce qui reste à faire)
+// -----------------------------------------------------------------------------
+
+export const schemaTache = z.object({
+  titre: z
+    .string()
+    .trim()
+    .min(1, "Indiquez ce qu'il y a à faire.")
+    .max(200, "200 caractères maximum."),
+  description: texteOptionnel,
+
+  echeanceLe: z
+    .string()
+    .trim()
+    .min(1, "Une tâche sans échéance ne remonte jamais : renseignez une date.")
+    .transform((valeur) => new Date(valeur))
+    .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
+
+  statut: z.enum(valeursAutorisees(STATUTS_TACHE)),
+  priorite: z.enum(valeursAutorisees(PRIORITES)),
+
+  contactId: texteOptionnel,
+  compteId: texteOptionnel,
+  besoinId: texteOptionnel,
+  assigneAId: texteOptionnel,
+});
+
+export type DonneesTache = z.infer<typeof schemaTache>;
 
 // -----------------------------------------------------------------------------
 //  Résultat d'une action serveur

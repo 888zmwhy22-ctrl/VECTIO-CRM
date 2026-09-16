@@ -238,6 +238,128 @@ export const SOURCES_CONTACT = [
 export type SourceContact = (typeof SOURCES_CONTACT)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Besoins clients
+// -----------------------------------------------------------------------------
+
+export const STATUTS_BESOIN = [
+  {
+    valeur: "OUVERT",
+    libelle: "Ouvert",
+    ton: "info",
+    aide: "Besoin exprimé, pas encore qualifié en détail.",
+  },
+  {
+    valeur: "QUALIFIE",
+    libelle: "Qualifié",
+    ton: "accent",
+    aide: "Profil, budget et délai connus. On peut sourcer.",
+  },
+  {
+    valeur: "PROPOSITION",
+    libelle: "Proposition envoyée",
+    ton: "violet",
+    aide: "Un ou plusieurs profils ont été présentés au client.",
+  },
+  {
+    valeur: "GAGNE",
+    libelle: "Gagné",
+    ton: "succes",
+    aide: "Consultant retenu, mission démarrée ou à démarrer.",
+  },
+  {
+    valeur: "PERDU",
+    libelle: "Perdu",
+    ton: "danger",
+    aide: "Le client a retenu un concurrent ou n'a pas donné suite.",
+  },
+  {
+    valeur: "ANNULE",
+    libelle: "Annulé",
+    ton: "neutre",
+    aide: "Le besoin n'existe plus (projet reporté, budget coupé).",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutBesoin = (typeof STATUTS_BESOIN)[number]["valeur"];
+
+/** Statuts considérés comme encore actifs dans le pipeline. */
+export const STATUTS_BESOIN_ACTIFS = ["OUVERT", "QUALIFIE", "PROPOSITION"];
+
+export const PRIORITES = [
+  { valeur: "BASSE", libelle: "Basse", ton: "neutre" },
+  { valeur: "NORMALE", libelle: "Normale", ton: "info" },
+  { valeur: "HAUTE", libelle: "Haute", ton: "attention" },
+  {
+    valeur: "CRITIQUE",
+    libelle: "Critique",
+    ton: "danger",
+    aide: "À traiter avant tout le reste.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Priorite = (typeof PRIORITES)[number]["valeur"];
+
+export const TELETRAVAIL = [
+  { valeur: "AUCUN", libelle: "100 % sur site", ton: "attention" },
+  { valeur: "PARTIEL", libelle: "1 à 2 jours / semaine", ton: "info" },
+  { valeur: "HYBRIDE", libelle: "3 jours / semaine", ton: "accent" },
+  { valeur: "TOTAL", libelle: "100 % à distance", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Teletravail = (typeof TELETRAVAIL)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Suivi d'activité
+// -----------------------------------------------------------------------------
+
+export const TYPES_ACTIVITE = [
+  { valeur: "APPEL", libelle: "Appel", ton: "info" },
+  { valeur: "EMAIL", libelle: "Email", ton: "accent" },
+  { valeur: "LINKEDIN", libelle: "Message LinkedIn", ton: "violet" },
+  { valeur: "RDV", libelle: "Rendez-vous", ton: "succes" },
+  { valeur: "VISIO", libelle: "Visioconférence", ton: "succes" },
+  {
+    valeur: "NOTE",
+    libelle: "Note",
+    ton: "neutre",
+    aide: "Information à consigner sans échange avec le contact.",
+  },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeActivite = (typeof TYPES_ACTIVITE)[number]["valeur"];
+
+export const SENS_ACTIVITE = [
+  {
+    valeur: "SORTANT",
+    libelle: "Sortant",
+    ton: "info",
+    aide: "C'est vous qui avez pris l'initiative.",
+  },
+  {
+    valeur: "ENTRANT",
+    libelle: "Entrant",
+    ton: "succes",
+    aide: "C'est le contact qui vous a sollicité — signal fort.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type SensActivite = (typeof SENS_ACTIVITE)[number]["valeur"];
+
+export const STATUTS_TACHE = [
+  { valeur: "A_FAIRE", libelle: "À faire", ton: "info" },
+  { valeur: "FAITE", libelle: "Faite", ton: "succes" },
+  {
+    valeur: "ANNULEE",
+    libelle: "Annulée",
+    ton: "neutre",
+    aide: "Sans objet : le contexte a changé.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutTache = (typeof STATUTS_TACHE)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Imports
 // -----------------------------------------------------------------------------
 
