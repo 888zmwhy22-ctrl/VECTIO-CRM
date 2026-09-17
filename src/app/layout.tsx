@@ -38,9 +38,15 @@ export const metadata: Metadata = {
     "CRM de VECTIO — prospection, comptes clients et pilotage commercial.",
 };
 
-export const viewport: Viewport = {
-  themeColor: "#070d1a",
-};
+/**
+ * La couleur de la barre du navigateur suit l’entité active : noir bleuté pour
+ * MISTRAL, noir verdi pour CONSULTING. Une barre bleue au-dessus d’une
+ * application verte trahirait immédiatement le raccourci.
+ */
+export async function generateViewport(): Promise<Viewport> {
+  const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+  return { themeColor: entite === "consulting" ? "#03110a" : "#050a16" };
+}
 
 export default async function GabaritRacine({
   children,
@@ -52,7 +58,7 @@ export default async function GabaritRacine({
 
   return (
     <html lang="fr" data-entite={entite} className={policeSans.variable}>
-      <body className="font-sans antialiased">
+      <body className="fond-vectio font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
           <Navigation entite={entite} />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait

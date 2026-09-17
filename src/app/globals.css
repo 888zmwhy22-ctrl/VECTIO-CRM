@@ -4,60 +4,71 @@
    VECTIO CRM — Système de design
    =============================================================================
 
-   Tout le vocabulaire visuel de l'application est déclaré ici, une seule fois.
-   Les composants n'écrivent JAMAIS une couleur en dur : ils utilisent les
-   classes générées à partir de ces jetons (`bg-surface`, `text-doux`,
-   `border-bordure`…).
+   DEUX MARQUES, DEUX MONDES CHROMATIQUES COMPLETS
 
-   Conséquence pratique : le jour où la charte évolue, vous modifiez ce fichier
-   et toute l'application suit.
+   VECTIO MISTRAL vit dans un monde bleu ; VECTIO CONSULTING dans un monde vert.
+   Et « monde » se prend au pied de la lettre : ce ne sont pas deux couleurs
+   d'accent posées sur un fond commun, mais deux palettes entières — fonds,
+   surfaces, bordures, textes et accents compris.
+
+   La raison est simple : un fond bleu marine surmonté de boutons verts reste un
+   site bleu. Pour que le thème CONSULTING soit réellement vert, le noir lui-même
+   doit tirer sur le vert.
+
+   RÈGLE ABSOLUE : aucun vert dans MISTRAL, aucun bleu dans CONSULTING.
+   Deux exceptions, fonctionnelles et non décoratives : l'ambre de
+   l'avertissement et le rouge du danger. Un signal d'alerte qui adopterait la
+   couleur de la marque cesserait d'être un signal.
+
+   COMMENT ÇA MARCHE
+   Tailwind 4 compile `bg-marque` en `background-color: var(--color-marque)`.
+   Les utilitaires pointent vers des VARIABLES : redéfinir ces variables sous
+   `:root[data-entite="consulting"]` repeint donc toute l'application, sans
+   recompilation et sans qu'un seul composant sache quelle entité est active.
    ========================================================================== */
 
 @theme {
-  /* --- Fonds ------------------------------------------------------------- */
-  /* Navy très sombre, légèrement bleuté : la base des slides « Parlons-en ». */
-  --color-fond: #070d1a;
-  /* Surface des cartes et panneaux, posée sur le fond. */
-  --color-surface: #0c1526;
-  /* Surface surélevée : lignes survolées, menus, champs de saisie. */
-  --color-surface-haute: #121e34;
-  /* Surface enfoncée : en-têtes de tableau, zones inertes. */
-  --color-surface-basse: #09101f;
+  /* ===========================================================================
+     VECTIO MISTRAL — le monde bleu (valeurs par défaut)
+     ======================================================================== */
+
+  /* --- Fonds : un noir bleuté, jamais un gris neutre --------------------- */
+  --color-fond: #050a16;
+  --color-surface-basse: #070e1d;
+  --color-surface: #0b1426;
+  --color-surface-haute: #111e38;
 
   /* --- Bordures ---------------------------------------------------------- */
-  --color-bordure: #1b2942;
-  --color-bordure-forte: #2a3d5c;
+  --color-bordure: #1c2b4a;
+  --color-bordure-forte: #2b3f66;
 
-  /* --- Texte ------------------------------------------------------------- */
-  --color-texte: #e9eff9;
-  --color-texte-doux: #8fa1bd;
-  --color-texte-faible: #5d708e;
+  /* --- Texte : teinté lui aussi, pour éviter le gris « inhabité » -------- */
+  --color-texte: #eaf0fc;
+  --color-texte-doux: #95a7c8;
+  --color-texte-faible: #61749a;
 
-  /* --- Couleur de marque ------------------------------------------------- */
-  /*
-     Ces valeurs sont celles de VECTIO MISTRAL (bleu), le thème par défaut.
-     Elles sont redéfinies plus bas pour VECTIO CONSULTING (vert).
-
-     Le jeton s'appelle « marque » et non « bleu » : c'est précisément parce
-     qu'il change de teinte selon l'entité. Un composant qui écrirait
-     `text-bleu-300` mentirait dès qu'on bascule sur le thème vert.
-  */
-  --color-marque-50: #eaf1ff;
-  --color-marque-100: #cfdfff;
-  --color-marque-300: #7ea3ff;
-  --color-marque-400: #4f7dff;
+  /* --- Gamme de marque, du plus clair au plus profond -------------------- */
+  /* Les tons clairs (50 à 300) portent les textes d'accent et les nuances sur
+     fond sombre ; les tons profonds (600 à 900) les halos et les ombres. */
+  --color-marque-50: #eff5ff;
+  --color-marque-100: #dce8ff;
+  --color-marque-200: #bcd2ff;
+  --color-marque-300: #8eb2ff;
+  --color-marque-400: #5a8cff;
   --color-marque: #1e5eff;
-  --color-marque-600: #1549d6;
-  --color-marque-700: #0f37a6;
-  --color-marque-900: #0a1f5c;
+  --color-marque-600: #1547d8;
+  --color-marque-700: #1035a4;
+  --color-marque-800: #0c2670;
+  --color-marque-900: #081844;
 
-  /* --- Accents secondaires ----------------------------------------------- */
-  /* Eux aussi suivent l'entité : cyan/violet en bleu, émeraude/teal en vert. */
-  --color-cyan: #22d3ee;
-  --color-violet: #7c5ce6;
+  /* --- Accents secondaires, dans la même famille ------------------------- */
+  --color-accent-vif: #38d9f5;
+  --color-accent-profond: #6366f1;
 
-  /* --- Couleurs sémantiques (statuts) ------------------------------------ */
-  --color-succes: #2bd98a;
+  /* --- Sémantique -------------------------------------------------------- */
+  /* Le succès prend le ton le plus lumineux de la famille, pas un vert : la
+     hiérarchie se lit alors à la clarté plutôt qu'au changement de teinte. */
+  --color-succes: #38bdf8;
   --color-attention: #f5a524;
   --color-danger: #f5455c;
 
@@ -66,7 +77,6 @@
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
 
   /* --- Rayons ------------------------------------------------------------ */
-  /* Rayons assez marqués : c'est ce qui donne le côté « capsule » du motif. */
   --radius-vectio: 0.75rem;
 
   /* --- Animations -------------------------------------------------------- */
@@ -75,33 +85,49 @@
 }
 
 /* =============================================================================
-   Les deux entités : VECTIO MISTRAL (bleu) et VECTIO CONSULTING (vert)
+   VECTIO CONSULTING — le monde vert
    =============================================================================
-
-   COMMENT ÇA MARCHE
-   Tailwind 4 compile `bg-marque` en `background-color: var(--color-marque)`.
-   Les utilitaires pointent donc vers une VARIABLE, pas vers une valeur figée :
-   il suffit de redéfinir cette variable dans un sélecteur plus spécifique pour
-   que toute l'application change de couleur, sans recompilation et sans qu'un
-   seul composant ait à savoir quelle entité est active.
-
-   L'attribut `data-entite` est posé sur <html> par le serveur, à partir d'un
-   cookie — ce qui évite le clignotement bleu→vert au chargement de la page.
+   Toute la palette bascule, fonds compris. L'attribut `data-entite` est posé
+   sur <html> par le serveur à partir d'un cookie, ce qui évite le clignotement
+   bleu vers vert au chargement de la page.
    ========================================================================== */
 
 :root[data-entite="consulting"] {
-  --color-marque-50: #e8fbef;
-  --color-marque-100: #c4f3d6;
-  --color-marque-300: #6ee49c;
-  --color-marque-400: #35d074;
-  --color-marque: #16b356;
-  --color-marque-600: #109247;
-  --color-marque-700: #0b6f36;
-  --color-marque-900: #05401f;
+  /* --- Fonds : un noir verdi, pendant exact du noir bleuté --------------- */
+  --color-fond: #03110a;
+  --color-surface-basse: #05170e;
+  --color-surface: #082015;
+  --color-surface-haute: #0d3020;
 
-  /* Accents réaccordés : un violet froid jurerait sur une base verte. */
-  --color-cyan: #2dd4bf;
-  --color-violet: #3fae7a;
+  --color-bordure: #17462d;
+  --color-bordure-forte: #235f40;
+
+  --color-texte: #e9f8ee;
+  --color-texte-doux: #93c3a4;
+  --color-texte-faible: #5e9072;
+
+  /* --- Gamme de marque : l'émeraude du logo ------------------------------ */
+  --color-marque-50: #ecfdf2;
+  --color-marque-100: #d3fae0;
+  --color-marque-200: #a8f4c3;
+  --color-marque-300: #6fe79e;
+  --color-marque-400: #34d877;
+  --color-marque: #14b85a;
+  --color-marque-600: #0f9447;
+  --color-marque-700: #0a7035;
+  --color-marque-800: #075026;
+  --color-marque-900: #043017;
+
+  /* Le vif tire vers le citron, le profond vers le jade : de la variété sans
+     jamais sortir de la famille verte. */
+  --color-accent-vif: #7fe86a;
+  --color-accent-profond: #0ea47a;
+
+  --color-succes: #4ade80;
+  /* Ambre et rouge réchauffés : sur fond vert, les valeurs du thème bleu
+     paraîtraient criardes par contraste complémentaire. */
+  --color-attention: #f2b01e;
+  --color-danger: #f4626f;
 }
 
 @keyframes apparition {
@@ -130,8 +156,6 @@
    ========================================================================== */
 
 html {
-  /* L'application est conçue en thème sombre. On l'annonce au navigateur pour
-     que les barres de défilement et les champs natifs suivent. */
   color-scheme: dark;
 }
 
@@ -142,7 +166,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Barres de défilement discrètes, dans la teinte de la charte. */
+/* La sélection de texte suit la marque. Un détail, mais c'est ce genre de
+   détail qui sépare une interface soignée d'une interface seulement correcte. */
+::selection {
+  background-color: color-mix(in oklab, var(--color-marque) 35%, transparent);
+  color: var(--color-texte);
+}
+
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -159,8 +189,6 @@ body {
   background: var(--color-bordure-forte);
 }
 
-/* Anneau de focus homogène et visible : exigence d'accessibilité, et ça évite
-   les contours bleus par défaut du navigateur qui cassent la charte. */
 :focus-visible {
   outline: 2px solid var(--color-marque-400);
   outline-offset: 2px;
@@ -172,7 +200,6 @@ body {
    ========================================================================== */
 
 @utility label-vectio {
-  /* Les petites capitales très espacées des slides (« SIX EXPERTISES »). */
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -181,11 +208,10 @@ body {
 }
 
 @utility texte-degrade {
-  /* Dégradé bleu → cyan du trait sous « Parlons-en. » */
   background-image: linear-gradient(
     100deg,
-    var(--color-marque-300),
-    var(--color-cyan)
+    var(--color-marque-200),
+    var(--color-accent-vif)
   );
   background-clip: text;
   color: transparent;
@@ -198,9 +224,18 @@ body {
 }
 
 /**
- * Motif signature : capsules diagonales à 45°, reprises du fond de vos slides.
- * Réalisé en gradients CSS (aucune image à charger) et volontairement très
- * discret pour ne jamais gêner la lecture des données.
+ * Liseré clair sur l'arête haute d'une surface.
+ *
+ * C'est le procédé du matériel haut de gamme : une arête qui capte la lumière
+ * donne du relief sans ajouter ni ombre portée ni bordure lourde.
+ */
+@utility arete-lumineuse {
+  box-shadow: inset 0 1px 0 0 color-mix(in oklab, var(--color-marque-100) 8%, transparent);
+}
+
+/**
+ * Motif signature : capsules diagonales à 45°, reprises du fond des supports
+ * VECTIO. Volontairement très discret, pour ne jamais gêner la lecture.
  */
 @utility motif-vectio {
   background-image: repeating-linear-gradient(
@@ -212,17 +247,40 @@ body {
   );
 }
 
-/** Halo lumineux bleu/violet, comme la lueur en haut à gauche de vos slides. */
+/**
+ * Halo lumineux des en-têtes. Trois sources superposées plutôt que deux : la
+ * troisième, très large et très diffuse, rattrape la coupure nette que
+ * laisseraient deux dégradés radiaux isolés.
+ */
 @utility halo-vectio {
   background-image:
     radial-gradient(
-      60rem 30rem at 12% -10%,
-      color-mix(in oklab, var(--color-marque) 22%, transparent),
+      52rem 26rem at 10% -18%,
+      color-mix(in oklab, var(--color-marque) 26%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      38rem 24rem at 88% 4%,
+      color-mix(in oklab, var(--color-accent-profond) 20%, transparent),
       transparent 70%
     ),
     radial-gradient(
-      45rem 28rem at 92% 8%,
-      color-mix(in oklab, var(--color-violet) 16%, transparent),
-      transparent 70%
+      70rem 40rem at 50% -30%,
+      color-mix(in oklab, var(--color-marque-700) 24%, transparent),
+      transparent 75%
     );
+}
+
+/**
+ * Fond général de l'application : le noir de la charte, très légèrement
+ * éclairci vers le haut par la teinte de la marque. Sans cela, une grande
+ * surface sombre paraît plate.
+ */
+@utility fond-vectio {
+  background-color: var(--color-fond);
+  background-image: radial-gradient(
+    90rem 50rem at 50% -25%,
+    color-mix(in oklab, var(--color-marque) 9%, transparent),
+    transparent 70%
+  );
 }

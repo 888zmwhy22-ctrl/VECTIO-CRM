@@ -30,7 +30,7 @@ export const ENTITES = [
     valeur: "consulting",
     nom: "VECTIO",
     baseline: "CONSULTING",
-    couleur: "#16B356",
+    couleur: "#14B85A",
   },
 ] as const;
 

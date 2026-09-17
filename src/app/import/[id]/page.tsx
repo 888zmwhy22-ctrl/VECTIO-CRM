@@ -104,7 +104,7 @@ export default async function DetailImport({
           <TuileBilan libelle="Lignes du fichier" valeur={batch.lignesTotal} />
           <TuileBilan libelle="Contacts créés" valeur={batch.contactsCrees} ton="succes" />
           <TuileBilan libelle="Contacts complétés" valeur={batch.contactsMaj} ton="info" />
-          <TuileBilan libelle="Entreprises créées" valeur={batch.comptesCrees} ton="violet" />
+          <TuileBilan libelle="Entreprises créées" valeur={batch.comptesCrees} ton="premium" />
           <TuileBilan
             libelle="Lignes ignorées"
             valeur={batch.lignesIgnorees}
@@ -171,7 +171,7 @@ export default async function DetailImport({
                           <span className="flex items-center gap-2">
                             {champ.libelle}
                             <Badge
-                              ton={champ.groupe === "Entreprise" ? "violet" : "info"}
+                              ton={champ.groupe === "Entreprise" ? "premium" : "info"}
                               petit
                             >
                               {champ.groupe}
@@ -229,12 +229,12 @@ function TuileBilan({
 }: {
   libelle: string;
   valeur: number;
-  ton?: "succes" | "info" | "violet" | "attention";
+  ton?: "succes" | "info" | "premium" | "attention";
 }) {
   const TONS = {
     succes: "text-succes",
     info: "text-marque-300",
-    violet: "text-violet",
+    premium: "text-accent-profond",
     attention: "text-attention",
   };
 

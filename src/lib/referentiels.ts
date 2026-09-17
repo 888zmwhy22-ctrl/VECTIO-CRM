@@ -44,7 +44,7 @@ export type TonBadge =
   | "succes"
   | "attention"
   | "danger"
-  | "violet";
+  | "premium";
 
 // -----------------------------------------------------------------------------
 //  Rôles utilisateurs
@@ -54,7 +54,7 @@ export const ROLES = [
   {
     valeur: "ADMIN",
     libelle: "Administrateur",
-    ton: "violet",
+    ton: "premium",
     aide: "Accès complet, y compris la configuration et les utilisateurs.",
   },
   {
@@ -140,7 +140,7 @@ export const TYPES_COMPTE = [
   {
     valeur: "CABINET_CONSEIL",
     libelle: "Cabinet de conseil",
-    ton: "violet",
+    ton: "premium",
     aide: "Conseil en stratégie ou en management, souvent prescripteur.",
   },
   {
@@ -206,7 +206,7 @@ export const STATUTS_CONTACT = [
 export type StatutContact = (typeof STATUTS_CONTACT)[number]["valeur"];
 
 export const SENIORITES = [
-  { valeur: "C_LEVEL", libelle: "C-Level", ton: "violet", aide: "CEO, CTO, CDO, DSI…" },
+  { valeur: "C_LEVEL", libelle: "C-Level", ton: "premium", aide: "CEO, CTO, CDO, DSI…" },
   { valeur: "DIRECTEUR", libelle: "Directeur", ton: "accent" },
   { valeur: "MANAGER", libelle: "Manager", ton: "info" },
   { valeur: "SENIOR", libelle: "Senior", ton: "succes" },
@@ -230,7 +230,7 @@ export const SOURCES_CONTACT = [
   },
   { valeur: "LINKEDIN", libelle: "LinkedIn", ton: "accent", aide: "Saisi depuis un profil LinkedIn." },
   { valeur: "REFERENCE", libelle: "Recommandation", ton: "succes", aide: "Mis en relation par un tiers." },
-  { valeur: "SALON", libelle: "Salon / événement", ton: "violet" },
+  { valeur: "SALON", libelle: "Salon / événement", ton: "premium" },
   { valeur: "SITE_WEB", libelle: "Site web", ton: "succes", aide: "Formulaire de contact entrant." },
   { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
@@ -257,7 +257,7 @@ export const STATUTS_BESOIN = [
   {
     valeur: "PROPOSITION",
     libelle: "Proposition envoyée",
-    ton: "violet",
+    ton: "premium",
     aide: "Un ou plusieurs profils ont été présentés au client.",
   },
   {
@@ -315,7 +315,7 @@ export type Teletravail = (typeof TELETRAVAIL)[number]["valeur"];
 export const TYPES_ACTIVITE = [
   { valeur: "APPEL", libelle: "Appel", ton: "info" },
   { valeur: "EMAIL", libelle: "Email", ton: "accent" },
-  { valeur: "LINKEDIN", libelle: "Message LinkedIn", ton: "violet" },
+  { valeur: "LINKEDIN", libelle: "Message LinkedIn", ton: "premium" },
   { valeur: "RDV", libelle: "Rendez-vous", ton: "succes" },
   { valeur: "VISIO", libelle: "Visioconférence", ton: "succes" },
   {

@@ -27,7 +27,10 @@ export function Carte({
   return (
     <div
       className={cn(
-        "rounded-xl border border-bordure bg-surface",
+        // Un liseré clair sur le bord supérieur : le relief vient de la
+        // lumière captée par l'arête, pas d'une ombre portée. C'est le
+        // procédé du matériel haut de gamme.
+        "arete-lumineuse rounded-xl border border-bordure bg-surface",
         className,
       )}
       {...reste}
@@ -216,8 +219,8 @@ export function Avatar({
 }) {
   const TEINTES = [
     "bg-marque/20 text-marque-300 border-marque/30",
-    "bg-violet/20 text-violet border-violet/30",
-    "bg-cyan/15 text-cyan border-cyan/30",
+    "bg-accent-profond/20 text-accent-profond border-accent-profond/30",
+    "bg-accent-vif/15 text-accent-vif border-accent-vif/30",
     "bg-succes/15 text-succes border-succes/30",
     "bg-attention/15 text-attention border-attention/30",
   ];

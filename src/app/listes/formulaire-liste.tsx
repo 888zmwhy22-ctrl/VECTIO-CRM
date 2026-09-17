@@ -29,12 +29,12 @@ export type ListeModifiable = {
 
 /** Teintes proposées, reprises des accents de la charte VECTIO. */
 const COULEURS = [
-  { valeur: "#1E5EFF", nom: "Bleu" },
-  { valeur: "#16B356", nom: "Vert" },
-  { valeur: "#7C5CE6", nom: "Violet" },
-  { valeur: "#22D3EE", nom: "Cyan" },
+  { valeur: "#5A8CFF", nom: "Azur" },
+  { valeur: "#34D877", nom: "Émeraude" },
+  { valeur: "#38D9F5", nom: "Turquoise" },
+  { valeur: "#A78BFA", nom: "Lavande" },
   { valeur: "#F5A524", nom: "Ambre" },
-  { valeur: "#F5455C", nom: "Rouge" },
+  { valeur: "#F5455C", nom: "Grenat" },
 ];
 
 export function FormulaireListe({
@@ -127,7 +127,7 @@ export function FormulaireListe({
                     name="couleur"
                     value={couleur.valeur}
                     defaultChecked={
-                      v("couleur", liste?.couleur ?? "#1E5EFF") === couleur.valeur
+                      v("couleur", liste?.couleur ?? "#5A8CFF") === couleur.valeur
                     }
                     className="peer sr-only"
                   />

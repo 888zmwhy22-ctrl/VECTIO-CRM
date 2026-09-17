@@ -154,7 +154,7 @@ export function AssistantImport({
           <div className="mt-8 grid w-full max-w-lg grid-cols-2 gap-3 sm:grid-cols-4">
             <TuileResultat libelle="Contacts créés" valeur={confirmation.contactsCrees} ton="succes" />
             <TuileResultat libelle="Contacts complétés" valeur={confirmation.contactsMaj} ton="info" />
-            <TuileResultat libelle="Entreprises créées" valeur={confirmation.comptesCrees} ton="violet" />
+            <TuileResultat libelle="Entreprises créées" valeur={confirmation.comptesCrees} ton="premium" />
             <TuileResultat
               libelle="Lignes ignorées"
               valeur={confirmation.lignesIgnorees}
@@ -435,7 +435,7 @@ export function AssistantImport({
                 </span>
               </li>
               <li className="flex gap-2">
-                <Badge ton="violet" petit>FullEnrich</Badge>
+                <Badge ton="premium" petit>FullEnrich</Badge>
                 <span>
                   Fichier enrichi en emails et téléphones. Les colonnes
                   d&apos;enrichissement sont associées automatiquement.
@@ -542,12 +542,12 @@ function TuileResultat({
 }: {
   libelle: string;
   valeur: number;
-  ton: "succes" | "info" | "violet" | "attention" | "neutre";
+  ton: "succes" | "info" | "premium" | "attention" | "neutre";
 }) {
   const TONS = {
     succes: "text-succes border-succes/25 bg-succes/[0.07]",
     info: "text-marque-300 border-marque/25 bg-marque/[0.07]",
-    violet: "text-violet border-violet/25 bg-violet/[0.07]",
+    premium: "text-accent-profond border-accent-profond/25 bg-accent-profond/[0.07]",
     attention: "text-attention border-attention/25 bg-attention/[0.07]",
     neutre: "text-texte-doux border-bordure bg-surface-haute",
   };

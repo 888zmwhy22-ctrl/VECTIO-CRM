@@ -22,7 +22,7 @@ const TONS: Record<TonBadge, string> = {
   succes: "bg-succes/10 text-succes border-succes/30",
   attention: "bg-attention/10 text-attention border-attention/30",
   danger: "bg-danger/10 text-danger border-danger/30",
-  violet: "bg-violet/15 text-violet border-violet/35",
+  premium: "bg-accent-profond/15 text-accent-profond border-accent-profond/35",
 };
 
 type BadgeProps = {
@@ -73,7 +73,7 @@ export function BadgePoint({
     succes: "bg-succes",
     attention: "bg-attention",
     danger: "bg-danger",
-    violet: "bg-violet",
+    premium: "bg-accent-profond",
   };
 
   return (

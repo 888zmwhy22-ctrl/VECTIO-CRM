@@ -70,10 +70,10 @@ async function main() {
   // ---------------------------------------------------------------------------
   const [tagGrandCompte, tagPrioriteQ4, tagSecteurBanque, tagDataIa] =
     await Promise.all([
-      db.tag.create({ data: { nom: "Grand compte", couleur: "#7C5CE6" } }),
+      db.tag.create({ data: { nom: "Grand compte", couleur: "#A78BFA" } }),
       db.tag.create({ data: { nom: "Priorité Q4", couleur: "#F5A524" } }),
-      db.tag.create({ data: { nom: "Banque / Assurance", couleur: "#22D3EE" } }),
-      db.tag.create({ data: { nom: "Besoin Data & IA", couleur: "#2BD98A" } }),
+      db.tag.create({ data: { nom: "Banque / Assurance", couleur: "#38D9F5" } }),
+      db.tag.create({ data: { nom: "Besoin Data & IA", couleur: "#34D877" } }),
     ]);
 
   // ---------------------------------------------------------------------------
@@ -380,7 +380,7 @@ async function main() {
       nom: "Décideurs Data — Q4 2026",
       description:
         "Directeurs et C-Level Data sur les comptes prioritaires du 4e trimestre.",
-      couleur: "#1E5EFF",
+      couleur: "#5A8CFF",
       creeParId: louis.id,
       membres: {
         create: contactsDemarchables
@@ -394,7 +394,7 @@ async function main() {
     data: {
       nom: "Groupe Méridien — cartographie",
       description: "Tous les interlocuteurs identifiés au sein du groupe.",
-      couleur: "#7C5CE6",
+      couleur: "#A78BFA",
       creeParId: louis.id,
     },
   });

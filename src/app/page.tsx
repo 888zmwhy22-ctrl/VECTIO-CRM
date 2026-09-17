@@ -134,7 +134,7 @@ export default async function TableauDeBord() {
             valeur={nbComptes}
             precision={`dont ${formaterNombre(nbClients)} client${nbClients > 1 ? "s" : ""}`}
             href="/comptes"
-            ton="bleu"
+            ton="marque"
           />
           <Indicateur
             icone={Users}
@@ -142,7 +142,7 @@ export default async function TableauDeBord() {
             valeur={nbContacts}
             precision={`${formaterNombre(nbAContacter)} à contacter`}
             href="/contacts"
-            ton="violet"
+            ton="premium"
           />
           <Indicateur
             icone={Target}
@@ -430,12 +430,12 @@ const BARRES_PAR_TON: Record<string, string> = {
   succes: "bg-succes",
   attention: "bg-attention",
   danger: "bg-danger",
-  violet: "bg-violet",
+  premium: "bg-accent-profond",
 };
 
 const TONS_INDICATEUR = {
-  bleu: "text-marque-300 bg-marque/10 border-marque/25",
-  violet: "text-violet bg-violet/10 border-violet/25",
+  marque: "text-marque-300 bg-marque/10 border-marque/25",
+  premium: "text-accent-profond bg-accent-profond/10 border-accent-profond/25",
   succes: "text-succes bg-succes/10 border-succes/25",
   danger: "text-danger bg-danger/10 border-danger/25",
   neutre: "text-texte-doux bg-white/5 border-bordure",

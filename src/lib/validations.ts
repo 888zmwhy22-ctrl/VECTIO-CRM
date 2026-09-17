@@ -210,8 +210,8 @@ export const schemaListe = z.object({
   couleur: z
     .string()
     .trim()
-    .regex(/^#[0-9a-fA-F]{6}$/, "Couleur hexadécimale attendue, ex. #1E5EFF.")
-    .default("#1E5EFF"),
+    .regex(/^#[0-9a-fA-F]{6}$/, "Couleur hexadécimale attendue, ex. #5A8CFF.")
+    .default("#5A8CFF"),
 });
 
 export type DonneesListe = z.infer<typeof schemaListe>;

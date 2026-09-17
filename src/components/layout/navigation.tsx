@@ -70,7 +70,7 @@ export function Navigation({ entite }: { entite: Entite }) {
   }
 
   return (
-    <aside className="flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-surface-basse">
+    <aside className="flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-surface-basse/85 backdrop-blur-sm">
       {/* --- Marque : cliquer bascule entre MISTRAL et CONSULTING --- */}
       <div className="flex h-16 items-center border-b border-bordure px-4">
         <BasculeEntite entiteInitiale={entite} />
@@ -153,7 +153,7 @@ function LienRubrique({
           : "text-texte-doux hover:bg-white/5 hover:text-texte",
       )}
     >
-      {/* Liseré bleu à gauche de la rubrique active : repère visuel immédiat. */}
+      {/* Liseré aux couleurs de la marque : repère visuel immédiat. */}
       {active ? (
         <span className="absolute top-1/2 -left-3 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-marque" />
       ) : null}
