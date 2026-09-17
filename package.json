@@ -14,7 +14,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
     "db:vider": "tsx scripts/vider-base.ts",
-    "test:import": "tsx scripts/tester-import.ts"
+    "test:import": "tsx scripts/tester-import.ts",
+    "marque": "tsx scripts/preparer-logo.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "7.10.0",
@@ -32,11 +33,13 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pngjs": "6.0.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "17.2.3",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
+    "pngjs": "7.0.0",
     "prisma": "7.10.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
