@@ -60,6 +60,9 @@ export async function creerTache(
     const creee = await transaction.tache.create({
       data: {
         ...analyse.data,
+        // Une relance programmée sans destinataire revient à celui qui la
+        // programme : une tâche assignée à personne ne serait faite par personne.
+        assigneAId: analyse.data.assigneAId ?? contexte.utilisateurId,
         termineeLe: calculerDateTerminee(analyse.data.statut, null, null),
       },
     });

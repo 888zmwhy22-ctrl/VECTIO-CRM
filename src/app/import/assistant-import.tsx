@@ -338,7 +338,9 @@ export function AssistantImport({
                 value={proprietaireId}
                 onChange={(evenement) => setProprietaireId(evenement.target.value)}
               >
-                <option value="">Ne pas attribuer</option>
+                {/* Laissé vide : la colonne « BM » du fichier si elle existe,
+                    sinon la personne qui importe. */}
+                <option value="">Vous-même, sauf colonne BM du fichier</option>
                 {utilisateurs.map((utilisateur) => (
                   <option key={utilisateur.id} value={utilisateur.id}>
                     {utilisateur.libelle}

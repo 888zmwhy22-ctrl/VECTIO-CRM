@@ -166,6 +166,26 @@ s'affiche en bas des fiches compte, contact et besoin.
 Non journalisé pour l'instant : l'ajout ou le retrait d'un contact dans une
 liste de prospection, et les listes elles-mêmes.
 
+### L'utilisateur courant (en attendant la connexion)
+
+En bas de la navigation, un menu « Vous êtes » permet à chacun d'indiquer qui
+il est. Ce choix est mémorisé dans un cookie et sert :
+
+- d'auteur au journal des modifications ;
+- de propriétaire par défaut à tout compte, contact ou besoin créé, d'auteur à
+  tout échange consigné, d'assigné à toute tâche, de créateur aux listes, et
+  de responsable aux imports. Choisir explicitement quelqu'un d'autre dans un
+  formulaire reste possible ; laisser vide signifie « moi ».
+
+⚠️ **Ce n'est pas une authentification** : rien n'empêche de se déclarer
+comme un collègue, et le journal ne vaut donc pas preuve avant le lot 3. Un
+utilisateur désactivé ne peut plus être choisi, et un cookie qui le désigne
+encore retombe sur le premier administrateur actif.
+
+Au lot 3, la connexion Microsoft Entra ID remplacera ce menu. Seul
+`src/lib/utilisateur-courant.ts` changera : le reste de l'application reçoit
+l'utilisateur sans savoir d'où il vient.
+
 ### Choix techniques
 
 | Brique | Version | Pourquoi |

@@ -3,48 +3,42 @@
  *  Utilisateur courant et contexte d'écriture
  * =============================================================================
  *  Point UNIQUE où l'application décide « qui est en train d'agir ». Toutes les
- *  actions serveur passent par `contexteCourant()` avant d'appeler un service.
+ *  actions serveur passent par `contexteCourant()` avant d'appeler un service,
+ *  et la navigation affiche `utilisateurCourant()`.
  *
- *  ⚠️ CE N'EST PAS UNE AUTHENTIFICATION. Tant que la connexion Microsoft
- *  Entra ID n'est pas branchée (lot 3), l'identité est une simple déclaration.
- *  Au lot 3, SEUL CE FICHIER changera : le reste du code reçoit un `Contexte`
- *  et ignore d'où il vient.
+ *  ⚠️ CE N'EST PAS UNE AUTHENTIFICATION. En attendant la connexion Microsoft
+ *  Entra ID (lot 3), chacun choisit qui il est dans un menu, et ce choix est
+ *  mémorisé dans un cookie. Rien n'empêche de se déclarer comme un collègue :
+ *  jusqu'au lot 3, le journal des modifications vaut ce que vaut l'honnêteté
+ *  de l'équipe.
  *
- *  ÉTAT PROVISOIRE : le premier administrateur actif est retenu d'office. Le
- *  choix d'un utilisateur par cookie arrive à l'étape suivante du lot 2.
+ *  AU LOT 3, SEUL CE FICHIER CHANGERA : `utilisateurCourant()` lira l'identité
+ *  prouvée par Entra ID au lieu du cookie. Le reste du code reçoit un
+ *  `Contexte` et ignore d'où il vient.
  * =============================================================================
  */
 
 import { cookies } from "next/headers";
-import { db } from "@/lib/db";
 import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
+import { resoudreUtilisateur, type UtilisateurCourant } from "@/lib/services/utilisateurs";
 
-export type UtilisateurCourant = {
-  id: string;
-  prenom: string;
-  nom: string;
-  role: string;
-};
+export type { UtilisateurCourant };
 
-const CHAMPS_UTILISATEUR = { id: true, prenom: true, nom: true, role: true } as const;
+/** Cookie qui mémorise l'utilisateur choisi dans la navigation. */
+export const COOKIE_UTILISATEUR = "vectio-utilisateur";
 
+/** Durée de vie du cookie : un an, renouvelé à chaque changement. */
+export const DUREE_COOKIE_UTILISATEUR_SECONDES = 60 * 60 * 24 * 365;
+
+/**
+ * Utilisateur courant. Le cookie est une donnée non fiable : son contenu est
+ * revalidé à chaque lecture (voir `resoudreUtilisateur`).
+ */
 export async function utilisateurCourant(): Promise<UtilisateurCourant | null> {
-  // Un administrateur d'abord : c'est le profil le moins surprenant à voir
-  // apparaître comme auteur tant que personne ne peut encore se déclarer.
-  const administrateur = await db.utilisateur.findFirst({
-    where: { actif: true, role: "ADMIN" },
-    orderBy: { creeLe: "asc" },
-    select: CHAMPS_UTILISATEUR,
-  });
-  if (administrateur) return administrateur;
-
-  return db.utilisateur.findFirst({
-    where: { actif: true },
-    orderBy: { creeLe: "asc" },
-    select: CHAMPS_UTILISATEUR,
-  });
+  const magasinCookies = await cookies();
+  return resoudreUtilisateur(magasinCookies.get(COOKIE_UTILISATEUR)?.value);
 }
 
 /** Contexte à transmettre aux services depuis une action de l'interface. */

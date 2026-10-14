@@ -30,7 +30,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
+import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur";
 import type { Entite } from "@/lib/entite";
+import type { OptionSimple } from "@/lib/options-formulaire";
 
 type Rubrique = {
   libelle: string;
@@ -56,7 +58,15 @@ const RUBRIQUES_A_VENIR: Rubrique[] = [
   { libelle: "Facturation (Qonto)", href: "#", icone: Receipt, aVenir: true },
 ];
 
-export function Navigation({ entite }: { entite: Entite }) {
+export function Navigation({
+  entite,
+  utilisateurs,
+  utilisateurCourantId,
+}: {
+  entite: Entite;
+  utilisateurs: OptionSimple[];
+  utilisateurCourantId: string | null;
+}) {
   const chemin = usePathname();
 
   /**
@@ -96,6 +106,14 @@ export function Navigation({ entite }: { entite: Entite }) {
           ))}
         </ul>
       </nav>
+
+      {/* --- Qui agit : renseigne l'auteur de chaque modification --- */}
+      <div className="border-t border-bordure px-4 py-3.5">
+        <SelecteurUtilisateur
+          utilisateurs={utilisateurs}
+          utilisateurCourantId={utilisateurCourantId}
+        />
+      </div>
 
       {/* --- Pied : rappel RGPD, volontairement toujours visible --- */}
       <div className="border-t border-bordure px-5 py-4">

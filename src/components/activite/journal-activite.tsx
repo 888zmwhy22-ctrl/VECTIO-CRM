@@ -458,7 +458,8 @@ function FormulaireActivite({
 
         <ChampFormulaire id="auteurId" libelle="Saisi par" erreurs={erreurs?.auteurId}>
           <Selecteur id="auteurId" name="auteurId" defaultValue="">
-            <option value="">Non précisé</option>
+            {/* Laissé vide, l'auteur est la personne qui consigne l'échange. */}
+            <option value="">Vous-même (par défaut)</option>
             {utilisateurs.map((utilisateur) => (
               <option key={utilisateur.id} value={utilisateur.id}>
                 {utilisateur.libelle}

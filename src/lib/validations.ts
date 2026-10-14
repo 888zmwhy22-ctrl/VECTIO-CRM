@@ -401,6 +401,11 @@ export const schemaAppartenanceListe = z.object({
   present: z.boolean(),
 });
 
+/** Choix de l'utilisateur courant dans le menu de la navigation. */
+export const schemaChoixUtilisateur = z.object({
+  utilisateurId: z.string().trim().min(1, "Choisissez un utilisateur."),
+});
+
 // -----------------------------------------------------------------------------
 //  Confirmation d'un import
 // -----------------------------------------------------------------------------

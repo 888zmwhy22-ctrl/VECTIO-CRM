@@ -38,7 +38,14 @@ export async function creerCompte(
   if (refus) return refus;
 
   const compte = await db.$transaction(async (transaction) => {
-    const cree = await transaction.compte.create({ data: analyse.data });
+    // Toute création a un propriétaire : à défaut de choix explicite, c'est la
+    // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
+    const cree = await transaction.compte.create({
+      data: {
+        ...analyse.data,
+        proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
+      },
+    });
     await journaliserCreation(transaction, "COMPTE", cree.id, contexte);
     return cree;
   });

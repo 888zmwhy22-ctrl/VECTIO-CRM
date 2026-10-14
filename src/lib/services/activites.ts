@@ -49,7 +49,10 @@ export async function creerActivite(
   // Les écritures vont ensemble : un appel consigné sur un contact resté
   // « à contacter » laisserait une fiche qui se contredit.
   const activite = await db.$transaction(async (transaction) => {
-    const creee = await transaction.activite.create({ data: donnees });
+    // L'auteur d'un échange est, à défaut de précision, celui qui le consigne.
+    const creee = await transaction.activite.create({
+      data: { ...donnees, auteurId: donnees.auteurId ?? contexte.utilisateurId },
+    });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
 
     // Si l'activité concerne un contact encore « à contacter », son statut

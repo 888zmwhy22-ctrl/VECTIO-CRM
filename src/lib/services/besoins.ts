@@ -42,7 +42,14 @@ export async function creerBesoin(
   if (refus) return refus;
 
   const besoin = await db.$transaction(async (transaction) => {
-    const cree = await transaction.besoin.create({ data: analyse.data });
+    // Toute création a un propriétaire : à défaut de choix explicite, c'est la
+    // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
+    const cree = await transaction.besoin.create({
+      data: {
+        ...analyse.data,
+        proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
+      },
+    });
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
     return cree;
   });

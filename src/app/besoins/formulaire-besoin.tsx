@@ -353,7 +353,10 @@ export function FormulaireBesoin({
               name="proprietaireId"
               defaultValue={v("proprietaireId", besoin?.proprietaireId)}
             >
-              <option value="">Non attribué</option>
+              {/* À la création, laisser vide revient à s'attribuer la fiche (voir
+                  le service) : l'option le dit plutôt que de laisser croire à
+                  une fiche « non attribuée ». */}
+              <option value="">{besoin ? "Non attribué" : "Vous-même (par défaut)"}</option>
               {utilisateurs.map((utilisateur) => (
                 <option key={utilisateur.id} value={utilisateur.id}>
                   {utilisateur.libelle}

@@ -17,12 +17,14 @@ import type { Liste } from "@/generated/prisma/client";
 
 export async function creerListe(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Liste>> {
   const analyse = schemaListe.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const liste = await db.liste.create({ data: analyse.data });
+  const liste = await db.liste.create({
+    data: { ...analyse.data, creeParId: contexte.utilisateurId },
+  });
   return reussite(liste);
 }
 

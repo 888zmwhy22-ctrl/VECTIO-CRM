@@ -13,6 +13,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { Navigation } from "@/components/layout/navigation";
 import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
+import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
 
 /**
@@ -55,12 +57,20 @@ export default async function GabaritRacine({
   // le HTML envoyé au navigateur. Sans cela, la page s'afficherait en bleu puis
   // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
   const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+  const [utilisateur, utilisateurs] = await Promise.all([
+    utilisateurCourant(),
+    listerOptionsUtilisateurs(),
+  ]);
 
   return (
     <html lang="fr" data-entite={entite} className={policeSans.variable}>
       <body className="fond-vectio font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
-          <Navigation entite={entite} />
+          <Navigation
+            entite={entite}
+            utilisateurs={utilisateurs}
+            utilisateurCourantId={utilisateur?.id ?? null}
+          />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone. */}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">

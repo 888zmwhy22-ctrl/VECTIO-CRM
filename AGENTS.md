@@ -69,6 +69,13 @@ décision, pas paraphraser le *quoi* du code.
    champ au schéma d'un objet journalisé = l'ajouter à `CHAMPS_SUIVIS`
    (`src/lib/journal.ts`), sinon ses changements ne laissent aucune trace.
 
+10. **« Qui agit » ne se décide qu'à un endroit** : `contexteCourant()` et
+    `utilisateurCourant()` dans `src/lib/utilisateur-courant.ts`. Jusqu'au
+    lot 3, c'est un simple choix mémorisé dans un cookie, PAS une
+    authentification. Au lot 3, seul ce fichier changera (Entra ID). Toute
+    création renseigne son propriétaire, son auteur ou son assigné avec
+    `contexte.utilisateurId` quand la saisie le laisse vide.
+
 ## Avant de livrer
 
 ```bash

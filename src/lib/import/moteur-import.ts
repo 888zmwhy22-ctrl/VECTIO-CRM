@@ -229,12 +229,18 @@ export async function executerImport({
   /** Noms de BM rencontrés sans correspondance, signalés en fin d'import. */
   const bmInconnus = new Set<string>();
 
+  /**
+   * Propriétaire par défaut des fiches créées : le choix fait dans l'assistant,
+   * à défaut la personne qui importe. Toute création a un propriétaire.
+   */
+  const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
+
   function resoudreProprietaire(valeur: string | null): string | null {
-    if (!valeur) return proprietaireId ?? null;
+    if (!valeur) return proprietaireParDefaut;
     const trouve = indexUtilisateurs.get(normaliser(valeur));
     if (trouve) return trouve;
     bmInconnus.add(valeur);
-    return proprietaireId ?? null;
+    return proprietaireParDefaut;
   }
 
   for (const [index, ligne] of lignes.entries()) {
@@ -305,7 +311,7 @@ export async function executerImport({
                 pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
                 statut: "PROSPECT",
                 typeCompte: "CLIENT_FINAL",
-                proprietaireId: proprietaireId ?? null,
+                proprietaireId: proprietaireParDefaut,
               },
               select: { id: true },
             });
@@ -502,8 +508,8 @@ export async function executerImport({
   if (bmInconnus.size > 0) {
     resultat.avertissements.push(
       `Business Manager non reconnu(s) : ${[...bmInconnus].join(", ")}. ` +
-        "Les fiches concernées n'ont pas été attribuées. Créez ces collaborateurs, " +
-        "puis réimportez le fichier pour compléter l'attribution.",
+        "Les fiches concernées ont été attribuées par défaut. Créez ces collaborateurs, " +
+        "puis corrigez l'attribution des fiches concernées.",
     );
   }
 

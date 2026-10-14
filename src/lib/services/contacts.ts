@@ -100,8 +100,15 @@ export async function creerContact(
   if (refus) return refus;
 
   const contact = await db.$transaction(async (transaction) => {
+    // Toute création a un propriétaire : à défaut de choix explicite, c'est la
+    // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
-      data: { ...reste, optOut, optOutLe: optOut ? new Date() : null },
+      data: {
+        ...reste,
+        proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
+        optOut,
+        optOutLe: optOut ? new Date() : null,
+      },
     });
     await journaliserCreation(transaction, "CONTACT", cree.id, contexte);
     return cree;

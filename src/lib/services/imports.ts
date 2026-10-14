@@ -76,7 +76,7 @@ function messageErreur(erreur: unknown): string {
 
 export async function analyserFichier(
   fichier: FichierDepose,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<AnalyseFichier>> {
   if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
 
@@ -91,6 +91,9 @@ export async function analyserFichier(
       nomFichier: fichier.nom,
       tailleOctets: fichier.tailleOctets,
       statut: "EN_COURS",
+      // « Qui a importé ce fichier ? » est la première question qu'on se pose
+      // devant un import raté.
+      realiseParId: contexte.utilisateurId,
     },
     select: { id: true },
   });
