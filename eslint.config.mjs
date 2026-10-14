@@ -53,6 +53,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Copies de travail (worktrees) que Claude Code crée DANS le dépôt pour
+    // ses sessions parallèles : chacune a son propre code, ses propres
+    // dépendances et son propre build, qui ne concernent pas ce dossier-ci.
+    ".claude/**",
   ]),
 ]);
 

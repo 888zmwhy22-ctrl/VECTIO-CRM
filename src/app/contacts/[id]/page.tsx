@@ -35,6 +35,10 @@ import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { LienArchives } from "@/components/archivage/lien-archives";
+import { restaurerContact } from "@/app/contacts/actions";
+import { ACTIF } from "@/lib/archivage";
 import {
   SENIORITES,
   SOURCES_CONTACT,
@@ -45,16 +49,29 @@ import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/ut
 
 export const dynamic = "force-dynamic";
 
-/** Récupération centralisée : la page et ses métadonnées lisent la même source. */
-async function chargerContact(id: string) {
+/**
+ * Chargement de la fiche. Les échanges et tâches archivés ne sont inclus que
+ * sur demande (`?archives=tous`) ; l'équipe ne montre que les personnes
+ * actives — un collaborateur archivé se retrouve dans la liste des contacts,
+ * filtre « Archives ».
+ */
+async function chargerContact(id: string, afficherArchives: boolean) {
+  const filtreHistorique = afficherArchives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } };
+
   return db.contact.findUnique({
     where: { id },
     include: {
+      archivePar: { select: { prenom: true, nom: true } },
+      _count: {
+        select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
+      },
       compte: { select: { id: true, nom: true, statut: true, secteur: true, ville: true } },
       manager: {
         select: { id: true, prenom: true, nom: true, intitulePoste: true },
       },
       equipe: {
+        where: ACTIF,
         select: { id: true, prenom: true, nom: true, intitulePoste: true },
         orderBy: { nom: "asc" },
       },
@@ -63,6 +80,7 @@ async function chargerContact(id: string) {
       tags: { include: { tag: true } },
       listes: { include: { liste: { select: { id: true, nom: true, couleur: true } } } },
       activites: {
+        where: filtreHistorique,
         orderBy: { dateActivite: "desc" },
         include: {
           auteur: { select: { prenom: true, nom: true } },
@@ -71,6 +89,7 @@ async function chargerContact(id: string) {
         },
       },
       taches: {
+        where: filtreHistorique,
         orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
         include: {
           contact: { select: { id: true, prenom: true, nom: true } },
@@ -98,13 +117,16 @@ export async function generateMetadata({
 
 export default async function FicheContact({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ archives?: string }>;
 }) {
   const { id } = await params;
+  const afficherArchives = (await searchParams).archives === "tous";
 
   const [contact, toutesLesListes, utilisateurs] = await Promise.all([
-    chargerContact(id),
+    chargerContact(id, afficherArchives),
     db.liste.findMany({
       orderBy: { nom: "asc" },
       select: { id: true, nom: true, couleur: true },
@@ -151,16 +173,28 @@ export default async function FicheContact({
           </span>
         }
         actions={
-          <>
-            <SelecteurStatut contactId={contact.id} statutInitial={contact.statut} />
-            <BoutonLien href={`/contacts/${contact.id}/modifier`} variante="principal">
-              Modifier
-            </BoutonLien>
-          </>
+          // Une fiche archivée est en lecture seule : aucune action d'écriture.
+          contact.archiveLe ? undefined : (
+            <>
+              <SelecteurStatut contactId={contact.id} statutInitial={contact.statut} />
+              <BoutonLien href={`/contacts/${contact.id}/modifier`} variante="principal">
+                Modifier
+              </BoutonLien>
+            </>
+          )
         }
       />
 
       <div className="p-8">
+        {contact.archiveLe ? (
+          <BandeauArchive
+            className="mb-6"
+            archiveLe={contact.archiveLe}
+            archivePar={contact.archivePar}
+            restaurer={restaurerContact.bind(null, contact.id)}
+          />
+        ) : null}
+
         {/* ------------------------------------------------------------------ */}
         {/*  Avertissement RGPD, en tête et impossible à manquer                */}
         {/* ------------------------------------------------------------------ */}
@@ -289,6 +323,8 @@ export default async function FicheContact({
                 compteId: contact.compte?.id,
               }}
               utilisateurs={utilisateurs}
+              nombreArchives={contact._count.activites}
+              lectureSeule={contact.archiveLe !== null}
             />
 
             {/* --- Notes --- */}
@@ -317,6 +353,7 @@ export default async function FicheContact({
               <EnTeteCarte
                 titre="À faire"
                 sousTitre="Programmez une relance en consignant un échange."
+                action={<LienArchives nombre={contact._count.taches} />}
               />
               <ListeTaches
                 taches={contact.taches}
@@ -442,6 +479,7 @@ export default async function FicheContact({
                 <GestionListes
                   contactId={contact.id}
                   optOut={contact.optOut}
+                  archive={contact.archiveLe !== null}
                   listes={toutesLesListes.map((liste) => ({
                     ...liste,
                     present: contact.listes.some((l) => l.listeId === liste.id),

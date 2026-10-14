@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/tableau";
 import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiels";
 import { domaineLisible, formaterNombre } from "@/lib/utils";
+import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Comptes" };
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ type ParametresRecherche = {
   q?: string;
   statut?: string;
   type?: string;
+  archives?: string;
   page?: string;
 };
 
@@ -45,7 +47,9 @@ export default async function PageComptes({
   const parametres = await searchParams;
   const page = Math.max(1, Number(parametres.page) || 1);
 
-  const filtre: Prisma.CompteWhereInput = {};
+  // Sans filtre explicite, seules les fiches actives sont listées.
+  const vue = lireVueArchives(parametres.archives);
+  const filtre: Prisma.CompteWhereInput = { ...filtreArchives(vue) };
 
   if (parametres.q) {
     filtre.OR = [
@@ -66,7 +70,11 @@ export default async function PageComptes({
       skip: (page - 1) * PAR_PAGE,
       take: PAR_PAGE,
       include: {
-        _count: { select: { contacts: true, filiales: true } },
+        // Les compteurs ne comptent que l'actif : une entreprise dont tous les
+        // contacts sont archivés ne doit pas afficher « 12 contacts ».
+        _count: {
+          select: { contacts: { where: ACTIF }, filiales: { where: ACTIF } },
+        },
         compteParent: { select: { id: true, nom: true } },
       },
     }),
@@ -90,6 +98,7 @@ export default async function PageComptes({
           filtres={[
             { parametre: "statut", libelle: "Statut", options: STATUTS_COMPTE },
             { parametre: "type", libelle: "Type", options: TYPES_COMPTE },
+            FILTRE_ARCHIVES,
           ]}
         />
       </EnTetePage>
@@ -101,7 +110,7 @@ export default async function PageComptes({
               icone={<Building2 className="size-5" />}
               titre="Aucun compte ne correspond"
               description={
-                total === 0 && !parametres.q
+                total === 0 && !parametres.q && vue === "actifs"
                   ? "Créez votre premier compte, ou importez un fichier : les entreprises y sont créées automatiquement."
                   : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
@@ -197,9 +206,16 @@ export default async function PageComptes({
                         </Td>
 
                         <Td>
-                          <Badge ton={statut.ton} petit title={statut.aide}>
-                            {statut.libelle}
-                          </Badge>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <Badge ton={statut.ton} petit title={statut.aide}>
+                              {statut.libelle}
+                            </Badge>
+                            {compte.archiveLe ? (
+                              <Badge ton="attention" petit>
+                                Archivé
+                              </Badge>
+                            ) : null}
+                          </span>
                         </Td>
 
                         <Td className="text-right">

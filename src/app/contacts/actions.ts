@@ -88,14 +88,33 @@ export async function changerStatutContact(
   return { succes: true, id };
 }
 
-export async function supprimerContact(id: string): Promise<ResultatAction> {
+export async function archiverContact(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceContacts.supprimerContact(id, await contexteCourant()),
-    "Le contact n'a pas pu être supprimé.",
+    async () => serviceContacts.archiverContact(id, await contexteCourant()),
+    "Le contact n'a pas pu être archivé.",
   );
   if (!resultat.succes) return resultat;
 
+  rafraichirContact(id, resultat.donnees.compteId);
+  return { succes: true, id };
+}
+
+export async function restaurerContact(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceContacts.restaurerContact(id, await contexteCourant()),
+    "Le contact n'a pas pu être restauré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirContact(id, resultat.donnees.compteId);
+  return { succes: true, id };
+}
+
+/** Un contact archivé ou restauré apparaît ou disparaît aussi des listes. */
+function rafraichirContact(id: string, compteId: string | null) {
   revalidatePath("/contacts");
+  revalidatePath(`/contacts/${id}`);
+  revalidatePath("/listes");
   revalidatePath("/");
-  return { succes: true };
+  if (compteId) revalidatePath(`/comptes/${compteId}`);
 }

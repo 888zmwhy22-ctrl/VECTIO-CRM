@@ -2,6 +2,10 @@
  * =============================================================================
  *  Service — Tâches (ce qui reste à faire)
  * =============================================================================
+ *  Une tâche ne se supprime jamais : elle s'archive (voir `archivage.ts`).
+ *  Une tâche sans objet a son propre statut, « Annulée » ; l'archivage sert à
+ *  retirer des vues une tâche saisie par erreur.
+ * =============================================================================
  */
 
 import { db } from "@/lib/db";
@@ -13,6 +17,12 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import {
+  changerArchivage,
+  echecFicheArchivee,
+  referencesDUnSuivi,
+  verifierReferencesActives,
+} from "@/lib/services/archivage";
 import type { Rattachements } from "@/lib/services/activites";
 import type { Tache } from "@/generated/prisma/client";
 
@@ -38,6 +48,9 @@ export async function creerTache(
 ): Promise<ResultatService<Tache>> {
   const analyse = schemaTache.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data));
+  if (refus) return refus;
 
   const tache = await db.tache.create({
     data: {
@@ -69,9 +82,18 @@ export async function modifierTache(
       contactId: true,
       compteId: true,
       besoinId: true,
+      archiveLe: true,
     },
   });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
+  if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
+
+  const { contactId, compteId, besoinId } = actuelle;
+  const refus = await verifierReferencesActives(
+    referencesDUnSuivi(analyse.data),
+    { contactId, compteId, besoinId },
+  );
+  if (refus) return refus;
 
   const tache = await db.tache.update({
     where: { id },
@@ -85,7 +107,6 @@ export async function modifierTache(
     },
   });
 
-  const { contactId, compteId, besoinId } = actuelle;
   return reussite({ tache, rattachementsPrecedents: { contactId, compteId, besoinId } });
 }
 
@@ -100,9 +121,10 @@ export async function basculerTache(
 
   const actuelle = await db.tache.findUnique({
     where: { id },
-    select: { statut: true, termineeLe: true },
+    select: { statut: true, termineeLe: true, archiveLe: true },
   });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
+  if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
   const statut = analyse.data.faite ? "FAITE" : "A_FAIRE";
   const tache = await db.tache.update({
@@ -115,16 +137,32 @@ export async function basculerTache(
   return reussite(tache);
 }
 
-export async function supprimerTache(
+export async function archiverTache(
   id: string,
-  _contexte: Contexte,
-): Promise<ResultatService<Rattachements>> {
-  const actuelle = await db.tache.findUnique({
-    where: { id },
-    select: { contactId: true, compteId: true, besoinId: true },
-  });
-  if (!actuelle) return echec("Cette tâche n'existe plus.");
+  contexte: Contexte,
+): Promise<ResultatService<Tache>> {
+  return changerArchivage(
+    "archiver",
+    {
+      lire: () => db.tache.findUnique({ where: { id } }),
+      ecrire: (data) => db.tache.update({ where: { id }, data }),
+    },
+    contexte,
+    "Cette tâche n'existe plus.",
+  );
+}
 
-  await db.tache.delete({ where: { id } });
-  return reussite(actuelle);
+export async function restaurerTache(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Tache>> {
+  return changerArchivage(
+    "restaurer",
+    {
+      lire: () => db.tache.findUnique({ where: { id } }),
+      ecrire: (data) => db.tache.update({ where: { id }, data }),
+    },
+    contexte,
+    "Cette tâche n'existe plus.",
+  );
 }

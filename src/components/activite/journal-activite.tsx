@@ -29,7 +29,8 @@ import {
   MessageSquare,
   Plus,
   Loader2,
-  Trash2,
+  Archive,
+  RotateCcw,
   ArrowDownLeft,
   ArrowUpRight,
   type LucideIcon,
@@ -50,7 +51,13 @@ import {
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
 import { TYPES_ACTIVITE, SENS_ACTIVITE, lireReferentiel } from "@/lib/referentiels";
-import { creerActivite, creerTache, supprimerActivite } from "@/app/activites/actions";
+import {
+  archiverActivite,
+  creerActivite,
+  creerTache,
+  restaurerActivite,
+} from "@/app/activites/actions";
+import { LienArchives } from "@/components/archivage/lien-archives";
 import { cn, formaterDateHeure, nomComplet } from "@/lib/utils";
 
 export type ActiviteAffichee = {
@@ -60,6 +67,8 @@ export type ActiviteAffichee = {
   sujet: string;
   compteRendu: string | null;
   dateActivite: Date;
+  /** Renseignée si l'échange est archivé : il s'affiche alors grisé. */
+  archiveLe: Date | null;
   auteur: { prenom: string; nom: string } | null;
   contact: { id: string; prenom: string; nom: string } | null;
   besoin: { id: string; titre: string } | null;
@@ -104,38 +113,52 @@ export function JournalActivite({
   rattachements,
   utilisateurs,
   titre = "Historique des échanges",
+  nombreArchives = 0,
+  lectureSeule = false,
 }: {
   activites: ActiviteAffichee[];
   rattachements: Rattachements;
   utilisateurs: { id: string; libelle: string }[];
   titre?: string;
+  /** Échanges archivés de la fiche, pour le lien « Afficher les archives ». */
+  nombreArchives?: number;
+  /** Fiche archivée : on consulte l'historique, on n'y ajoute rien. */
+  lectureSeule?: boolean;
 }) {
   const [formulaireOuvert, setFormulaireOuvert] = useState(false);
+  // Le compteur ne parle que des échanges actifs : les archives affichées à
+  // la demande ne doivent pas gonfler le chiffre.
+  const nombreActifs = activites.filter((activite) => !activite.archiveLe).length;
 
   return (
     <Carte>
       <EnTeteCarte
         titre={titre}
         sousTitre={
-          activites.length > 0
-            ? `${activites.length} échange${activites.length > 1 ? "s" : ""} consigné${activites.length > 1 ? "s" : ""}`
+          nombreActifs > 0
+            ? `${nombreActifs} échange${nombreActifs > 1 ? "s" : ""} consigné${nombreActifs > 1 ? "s" : ""}`
             : undefined
         }
         action={
-          <Bouton
-            taille="sm"
-            variante={formulaireOuvert ? "fantome" : "principal"}
-            onClick={() => setFormulaireOuvert((o) => !o)}
-          >
-            {formulaireOuvert ? (
-              "Annuler"
-            ) : (
-              <>
-                <Plus className="size-3.5" />
-                Consigner un échange
-              </>
+          <div className="flex items-center gap-3">
+            <LienArchives nombre={nombreArchives} />
+            {lectureSeule ? null : (
+              <Bouton
+                taille="sm"
+                variante={formulaireOuvert ? "fantome" : "principal"}
+                onClick={() => setFormulaireOuvert((o) => !o)}
+              >
+                {formulaireOuvert ? (
+                  "Annuler"
+                ) : (
+                  <>
+                    <Plus className="size-3.5" />
+                    Consigner un échange
+                  </>
+                )}
+              </Bouton>
             )}
-          </Bouton>
+          </div>
         }
       />
 
@@ -176,15 +199,23 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
   const Icone =
     activite.type === "LINKEDIN" ? null : (ICONES[activite.type] ?? MessageSquare);
 
-  function supprimer() {
+  const archivee = activite.archiveLe !== null;
+
+  function basculerArchivage() {
     demarrerTransition(async () => {
-      await supprimerActivite(activite.id);
+      await (archivee ? restaurerActivite(activite.id) : archiverActivite(activite.id));
       router.refresh();
     });
   }
 
   return (
-    <li className={cn("group flex gap-3.5 px-5 py-4", enCours && "opacity-50")}>
+    <li
+      className={cn(
+        "group flex gap-3.5 px-5 py-4",
+        archivee && "opacity-60",
+        enCours && "opacity-50",
+      )}
+    >
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-bordure bg-surface-haute text-texte-doux">
         {Icone ? <Icone className="size-4" /> : <IconeLinkedin className="size-3.5" />}
       </span>
@@ -195,6 +226,11 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           <Badge ton={type.ton} petit>
             {type.libelle}
           </Badge>
+          {archivee ? (
+            <Badge ton="attention" petit>
+              Archivé
+            </Badge>
+          ) : null}
           {activite.sens ? (
             <span
               title={lireReferentiel(SENS_ACTIVITE, activite.sens).aide}
@@ -243,17 +279,26 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
         </p>
       </div>
 
+      {/* Archiver un échange se fait d'un clic, sans confirmation : l'action
+          est réversible, et un échange archivé reste à un clic de revenir. */}
       <button
         type="button"
-        onClick={supprimer}
+        onClick={basculerArchivage}
         disabled={enCours}
-        title="Supprimer cet échange"
-        className="mt-0.5 size-7 shrink-0 rounded-md text-texte-faible opacity-0 transition-all group-hover:opacity-100 hover:bg-danger/10 hover:text-danger focus-visible:opacity-100"
+        title={archivee ? "Restaurer cet échange" : "Archiver cet échange"}
+        className={cn(
+          "mt-0.5 size-7 shrink-0 rounded-md text-texte-faible transition-all hover:bg-attention/10 hover:text-attention focus-visible:opacity-100",
+          // Un échange archivé montre toujours son bouton : c'est le seul
+          // geste utile sur lui. Un échange actif ne le montre qu'au survol.
+          archivee ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+        )}
       >
         {enCours ? (
           <Loader2 className="mx-auto size-3.5 animate-spin" />
+        ) : archivee ? (
+          <RotateCcw className="mx-auto size-3.5" />
         ) : (
-          <Trash2 className="mx-auto size-3.5" />
+          <Archive className="mx-auto size-3.5" />
         )}
       </button>
     </li>

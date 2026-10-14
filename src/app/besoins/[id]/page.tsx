@@ -20,6 +20,10 @@ import { Badge } from "@/components/ui/badge";
 import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { LienArchives } from "@/components/archivage/lien-archives";
+import { restaurerBesoin } from "@/app/besoins/actions";
+import { ACTIF } from "@/lib/archivage";
 import {
   STATUTS_BESOIN,
   PRIORITES,
@@ -49,19 +53,31 @@ export async function generateMetadata({
 
 export default async function FicheBesoin({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ archives?: string }>;
 }) {
   const { id } = await params;
+
+  // Échanges et tâches archivés : masqués, sauf demande explicite (?archives=tous).
+  const afficherArchives = (await searchParams).archives === "tous";
+  const filtreHistorique = afficherArchives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } };
 
   const [besoin, utilisateurs] = await Promise.all([
     db.besoin.findUnique({
       where: { id },
       include: {
+        archivePar: { select: { prenom: true, nom: true } },
+        _count: {
+          select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
+        },
         compte: { select: { id: true, nom: true, secteur: true, ville: true } },
         contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
         proprietaire: { select: { prenom: true, nom: true } },
         activites: {
+          where: filtreHistorique,
           orderBy: { dateActivite: "desc" },
           include: {
             auteur: { select: { prenom: true, nom: true } },
@@ -70,6 +86,7 @@ export default async function FicheBesoin({
           },
         },
         taches: {
+          where: filtreHistorique,
           orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
           include: {
             contact: { select: { id: true, prenom: true, nom: true } },
@@ -90,7 +107,9 @@ export default async function FicheBesoin({
   const seniorite = lireReferentiel(SENIORITES, besoin.seniorite);
   const teletravail = lireReferentiel(TELETRAVAIL, besoin.teletravail);
 
-  const tachesOuvertes = besoin.taches.filter((t) => t.statut === "A_FAIRE");
+  const tachesOuvertes = besoin.taches.filter(
+    (t) => t.statut === "A_FAIRE" && t.archiveLe === null,
+  );
 
   return (
     <>
@@ -119,11 +138,24 @@ export default async function FicheBesoin({
           </span>
         }
         actions={
-          <BoutonLien href={`/besoins/${besoin.id}/modifier`} variante="principal">
-            Modifier
-          </BoutonLien>
+          // Une fiche archivée est en lecture seule : aucune action d'écriture.
+          besoin.archiveLe ? undefined : (
+            <BoutonLien href={`/besoins/${besoin.id}/modifier`} variante="principal">
+              Modifier
+            </BoutonLien>
+          )
         }
       />
+
+      {besoin.archiveLe ? (
+        <div className="px-8 pt-8">
+          <BandeauArchive
+            archiveLe={besoin.archiveLe}
+            archivePar={besoin.archivePar}
+            restaurer={restaurerBesoin.bind(null, besoin.id)}
+          />
+        </div>
+      ) : null}
 
       <div className="grid gap-6 p-8 lg:grid-cols-3">
         {/* ------------------------------------------------------------------ */}
@@ -143,6 +175,8 @@ export default async function FicheBesoin({
             activites={besoin.activites}
             rattachements={{ besoinId: besoin.id, compteId: besoin.compte.id }}
             utilisateurs={utilisateurs}
+            nombreArchives={besoin._count.activites}
+            lectureSeule={besoin.archiveLe !== null}
           />
 
           {besoin.notes ? (
@@ -168,6 +202,7 @@ export default async function FicheBesoin({
                   ? `${tachesOuvertes.length} tâche${tachesOuvertes.length > 1 ? "s" : ""} en cours`
                   : undefined
               }
+              action={<LienArchives nombre={besoin._count.taches} />}
             />
             <ListeTaches
               taches={besoin.taches}

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { ACTIF } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Listes" };
 export const dynamic = "force-dynamic";
@@ -16,7 +17,9 @@ export default async function PageListes() {
     orderBy: { modifieLe: "desc" },
     include: {
       creePar: { select: { prenom: true, nom: true } },
-      _count: { select: { membres: true } },
+      // Un contact archivé reste rattaché (il retrouvera ses listes s'il est
+      // restauré) mais ne compte plus : il n'est plus une cible.
+      _count: { select: { membres: { where: { contact: { is: ACTIF } } } } },
     },
   });
 
@@ -25,7 +28,7 @@ export default async function PageListes() {
   const effectifsDemarchables = await Promise.all(
     listes.map((liste) =>
       db.contactDansListe.count({
-        where: { listeId: liste.id, contact: { is: { optOut: false } } },
+        where: { listeId: liste.id, contact: { is: { ...ACTIF, optOut: false } } },
       }),
     ),
   );

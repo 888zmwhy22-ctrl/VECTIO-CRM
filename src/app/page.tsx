@@ -30,6 +30,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, formaterNombre, initiales, nomComplet } from "@/lib/utils";
+import { ACTIF } from "@/lib/archivage";
 
 // Les données évoluent à chaque saisie : on désactive la mise en cache pour que
 // le tableau de bord reflète toujours l'état réel de la base.
@@ -55,39 +56,43 @@ export default async function TableauDeBord() {
     tachesDuJour,
     besoinsPrioritaires,
   ] = await Promise.all([
-    db.compte.count(),
-    db.compte.count({ where: { statut: "CLIENT" } }),
-    db.contact.count(),
-    db.contact.count({ where: { statut: "A_CONTACTER", optOut: false } }),
-    db.besoin.count({ where: { statut: { in: STATUTS_BESOIN_ACTIFS } } }),
+    // Aucune fiche archivée n'entre dans un indicateur : un tableau de bord
+    // qui compterait les archives afficherait une activité qui n'existe plus.
+    db.compte.count({ where: ACTIF }),
+    db.compte.count({ where: { ...ACTIF, statut: "CLIENT" } }),
+    db.contact.count({ where: ACTIF }),
+    db.contact.count({ where: { ...ACTIF, statut: "A_CONTACTER", optOut: false } }),
+    db.besoin.count({ where: { ...ACTIF, statut: { in: STATUTS_BESOIN_ACTIFS } } }),
     db.tache.count({
-      where: { statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
     }),
 
     // `groupBy` calcule la répartition en une seule requête SQL, au lieu d'une
     // requête par statut.
     db.contact.groupBy({
       by: ["statut"],
+      where: ACTIF,
       _count: { _all: true },
     }),
 
     db.contact.findMany({
       take: 6,
+      where: ACTIF,
       orderBy: { creeLe: "desc" },
       include: { compte: { select: { id: true, nom: true } } },
     }),
 
     db.compte.findMany({
       take: 5,
-      where: { statut: { in: ["CLIENT", "PROSPECT_QUALIFIE"] } },
+      where: { ...ACTIF, statut: { in: ["CLIENT", "PROSPECT_QUALIFIE"] } },
       orderBy: { modifieLe: "desc" },
-      include: { _count: { select: { contacts: true } } },
+      include: { _count: { select: { contacts: { where: ACTIF } } } },
     }),
 
     // Tout ce qui est dû aujourd'hui ou en retard : c'est la première chose
     // qu'un commercial doit voir en ouvrant l'application.
     db.tache.findMany({
-      where: { statut: "A_FAIRE", echeanceLe: { lte: finDeJournee } },
+      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lte: finDeJournee } },
       orderBy: { echeanceLe: "asc" },
       take: 8,
       include: {
@@ -99,7 +104,7 @@ export default async function TableauDeBord() {
     }),
 
     db.besoin.findMany({
-      where: { statut: { in: STATUTS_BESOIN_ACTIFS } },
+      where: { ...ACTIF, statut: { in: STATUTS_BESOIN_ACTIFS } },
       orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
       take: 5,
       include: { compte: { select: { id: true, nom: true } } },

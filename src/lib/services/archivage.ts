@@ -1,0 +1,146 @@
+/**
+ * =============================================================================
+ *  Archivage — règles communes à tous les services
+ * =============================================================================
+ *  Trois règles, appliquées de la même façon aux comptes, contacts, besoins,
+ *  activités et tâches :
+ *
+ *    1. ARCHIVER N'EFFACE RIEN. La fiche reçoit une date et un auteur
+ *       d'archivage ; elle disparaît des vues courantes et peut être restaurée.
+ *       Archiver deux fois (double clic) ne change ni la date ni l'auteur.
+ *
+ *    2. UNE FICHE ARCHIVÉE EST EN LECTURE SEULE. Pour la corriger, on la
+ *       restaure d'abord. Sans cette règle, on pourrait modifier une fiche que
+ *       personne ne voit plus, et l'historique deviendrait incompréhensible.
+ *
+ *    3. ON NE RATTACHE RIEN DE NOUVEAU À UNE FICHE ARCHIVÉE. Un besoin ne se
+ *       crée pas chez une entreprise archivée, un échange ne se consigne pas
+ *       sur un contact archivé. Un rattachement EXISTANT, lui, est conservé
+ *       tel quel : on doit pouvoir corriger un contact dont l'entreprise a été
+ *       archivée après coup sans être obligé d'en changer.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import {
+  echec,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+
+// -----------------------------------------------------------------------------
+//  1. Archiver et restaurer
+// -----------------------------------------------------------------------------
+
+type ChampsArchivage = { archiveLe: Date | null; archiveParId: string | null };
+
+/**
+ * Archive ou restaure une fiche. Les deux fonctions reçues isolent ce
+ * mécanisme commun du modèle Prisma concerné.
+ */
+export async function changerArchivage<T extends { archiveLe: Date | null }>(
+  operation: "archiver" | "restaurer",
+  acces: {
+    lire: () => Promise<T | null>;
+    ecrire: (donnees: ChampsArchivage) => Promise<T>;
+  },
+  contexte: Contexte,
+  messageIntrouvable: string,
+): Promise<ResultatService<T>> {
+  const actuelle = await acces.lire();
+  if (!actuelle) return echec(messageIntrouvable);
+
+  const dejaDansLEtatVoulu =
+    operation === "archiver" ? actuelle.archiveLe !== null : actuelle.archiveLe === null;
+  if (dejaDansLEtatVoulu) return reussite(actuelle);
+
+  const fiche = await acces.ecrire(
+    operation === "archiver"
+      ? { archiveLe: new Date(), archiveParId: contexte.utilisateurId }
+      : { archiveLe: null, archiveParId: null },
+  );
+  return reussite(fiche);
+}
+
+// -----------------------------------------------------------------------------
+//  2. Lecture seule
+// -----------------------------------------------------------------------------
+
+/** Refus d'écrire sur une fiche archivée, ex. « Ce compte est archivé ». */
+export function echecFicheArchivee(constat: string): EchecService {
+  return echec(`${constat} : restaurez la fiche avant toute modification.`);
+}
+
+// -----------------------------------------------------------------------------
+//  3. Rattachements
+// -----------------------------------------------------------------------------
+
+type ChampReference = "compteId" | "compteParentId" | "contactId" | "managerId" | "besoinId";
+
+export type References = Partial<Record<ChampReference, string | null>>;
+
+const MESSAGES_REFERENCE: Record<ChampReference, string> = {
+  compteId: "Cette entreprise est archivée : restaurez-la ou choisissez-en une autre.",
+  compteParentId: "Cette maison-mère est archivée : restaurez-la ou choisissez-en une autre.",
+  contactId: "Ce contact est archivé : restaurez-le ou choisissez-en un autre.",
+  managerId: "Ce manager est archivé : restaurez-le ou choisissez-en un autre.",
+  besoinId: "Ce besoin est archivé : restaurez-le ou choisissez-en un autre.",
+};
+
+async function estArchive(champ: ChampReference, id: string): Promise<boolean> {
+  const requete = { where: { id }, select: { archiveLe: true } } as const;
+  const fiche =
+    champ === "compteId" || champ === "compteParentId"
+      ? await db.compte.findUnique(requete)
+      : champ === "besoinId"
+        ? await db.besoin.findUnique(requete)
+        : await db.contact.findUnique(requete);
+  return Boolean(fiche?.archiveLe);
+}
+
+/**
+ * Rattachements à contrôler pour un échange ou une tâche.
+ *
+ * Consigné depuis la fiche d'un contact ou d'un besoin, un échange reçoit
+ * aussi l'entreprise de ce contact ou de ce besoin, à titre de CONTEXTE. Si
+ * cette entreprise a été archivée alors que le contact ou le besoin reste
+ * actif — situation voulue, l'archivage d'un compte n'emporte rien avec
+ * lui —, refuser l'échange bloquerait le suivi d'une affaire vivante.
+ * L'entreprise n'est donc contrôlée que lorsqu'elle est le SEUL rattachement.
+ */
+export function referencesDUnSuivi(liens: {
+  contactId: string | null;
+  compteId: string | null;
+  besoinId: string | null;
+}): References {
+  const { contactId, compteId, besoinId } = liens;
+  return contactId || besoinId ? { contactId, besoinId } : { compteId };
+}
+
+/**
+ * Vérifie qu'aucun NOUVEAU rattachement ne pointe vers une fiche archivée.
+ * `actuelles` contient les rattachements avant modification : ceux qui ne
+ * changent pas sont acceptés, même s'ils désignent une fiche archivée.
+ */
+export async function verifierReferencesActives(
+  nouvelles: References,
+  actuelles: References = {},
+): Promise<EchecService | null> {
+  const erreurs: Record<string, string[]> = {};
+
+  for (const [champ, id] of Object.entries(nouvelles) as [ChampReference, string | null][]) {
+    if (!id || id === actuelles[champ]) continue;
+    if (await estArchive(champ, id)) erreurs[champ] = [MESSAGES_REFERENCE[champ]];
+  }
+
+  const messages = Object.values(erreurs).flat();
+  if (messages.length === 0) return null;
+
+  // Le message principal reprend le premier problème : certains de ces champs
+  // sont cachés dans le formulaire (le contact d'un échange consigné depuis sa
+  // fiche, par exemple), et une erreur rangée sous un champ invisible ne
+  // serait jamais lue.
+  return echec(messages[0], erreurs);
+}

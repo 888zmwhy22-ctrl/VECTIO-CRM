@@ -372,6 +372,26 @@ export const STATUTS_IMPORT = [
 export type StatutImport = (typeof STATUTS_IMPORT)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Archivage
+// -----------------------------------------------------------------------------
+
+/**
+ * Vues proposées par le filtre « archives » des listes. La vue par défaut —
+ * fiches actives seulement — n'y figure pas : c'est l'absence de filtre.
+ */
+export const VUES_ARCHIVES = [
+  {
+    valeur: "archives",
+    libelle: "Archivés seulement",
+    ton: "attention",
+    aide: "Les fiches retirées des vues courantes, restaurables à tout moment.",
+  },
+  { valeur: "tous", libelle: "Actifs et archivés", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type VueArchives = "actifs" | (typeof VUES_ARCHIVES)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Origine d'une écriture
 // -----------------------------------------------------------------------------
 

@@ -62,6 +62,11 @@ export type BilanImport = {
   contactsMaj: number;
   comptesCrees: number;
   lignesIgnorees: number;
+  /**
+   * Anomalies non bloquantes à montrer à l'utilisateur : collaborateur
+   * inconnu, fiches archivées restaurées par l'import…
+   */
+  avertissements: string[];
 };
 
 /** Message d'une exception, sans jamais laisser fuiter autre chose qu'un texte. */
@@ -190,6 +195,7 @@ export async function confirmerImport(
       contactsMaj: resultat.contactsMaj,
       comptesCrees: resultat.comptesCrees,
       lignesIgnorees: resultat.lignesIgnorees,
+      avertissements: resultat.avertissements,
     });
   } catch (erreur) {
     console.error("Échec de l'import :", erreur);

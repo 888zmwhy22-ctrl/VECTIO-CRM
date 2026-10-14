@@ -126,15 +126,36 @@ export async function executerImport({
    */
   const cacheComptes = new Map<string, string>();
 
+  /**
+   * Entreprises archivées présentes dans l'index, avec leur nom.
+   *
+   * Elles sont indexées comme les autres : sinon, réimporter un contact d'une
+   * entreprise archivée créerait un doublon de cette entreprise. Si une ligne
+   * du fichier y rattache un contact, l'entreprise est RESTAURÉE — on ne
+   * prospecte pas chez une société qu'on considère comme close — et
+   * l'utilisateur en est averti en fin d'import.
+   */
+  const comptesArchives = new Map<string, string>();
+  const comptesRestaures: string[] = [];
+
   const comptesExistants = await db.compte.findMany({
-    select: { id: true, nom: true },
+    select: { id: true, nom: true, archiveLe: true },
+    // Les fiches actives d'abord : face à deux homonymes, l'une active et
+    // l'autre archivée, c'est l'active qui doit être retenue.
+    orderBy: { archiveLe: { sort: "asc", nulls: "first" } },
   });
   for (const compte of comptesExistants) {
     const cle = normaliser(compte.nom);
     // En cas de doublon déjà présent en base, on retient le premier rencontré
     // plutôt que d'en créer un troisième.
-    if (!cacheComptes.has(cle)) cacheComptes.set(cle, compte.id);
+    if (!cacheComptes.has(cle)) {
+      cacheComptes.set(cle, compte.id);
+      if (compte.archiveLe) comptesArchives.set(compte.id, compte.nom);
+    }
   }
+
+  /** Contacts archivés restaurés par cet import, signalés en fin d'import. */
+  let contactsRestaures = 0;
 
   /**
    * Index de repli « identifiant d'entreprise → (nom normalisé → contact) ».
@@ -232,6 +253,16 @@ export async function executerImport({
 
         if (depuisIndex) {
           compteId = depuisIndex;
+
+          const nomArchive = comptesArchives.get(compteId);
+          if (nomArchive !== undefined) {
+            await db.compte.update({
+              where: { id: compteId },
+              data: { archiveLe: null, archiveParId: null },
+            });
+            comptesArchives.delete(compteId);
+            comptesRestaures.push(nomArchive);
+          }
         } else {
           // Absente de l'index : cette entreprise n'existe nulle part, on la crée.
           const cree = await db.compte.create({
@@ -296,11 +327,9 @@ export async function executerImport({
 
       // Recherche d'un contact déjà présent, par ordre de fiabilité
       // décroissante : l'email d'abord, le couple nom/entreprise ensuite.
+      const champsExistant = { id: true, optOut: true, archiveLe: true } as const;
       let existant = email
-        ? await db.contact.findUnique({
-            where: { email },
-            select: { id: true, optOut: true },
-          })
+        ? await db.contact.findUnique({ where: { email }, select: champsExistant })
         : null;
 
       if (!existant && !email && compteId) {
@@ -308,9 +337,21 @@ export async function executerImport({
         if (idParNom) {
           existant = await db.contact.findUnique({
             where: { id: idParNom },
-            select: { id: true, optOut: true },
+            select: champsExistant,
           });
         }
+      }
+
+      // RÈGLE RGPD : un contact archivé ET opposé au démarchage n'est jamais
+      // réactivé par un import. Sa fiche n'est pas touchée du tout.
+      if (existant?.archiveLe && existant.optOut) {
+        resultat.lignesIgnorees++;
+        resultat.erreurs.push({
+          ligne: numeroLigne,
+          motif:
+            "Contact archivé et opposé au démarchage : il n'est pas réactivé par l'import.",
+        });
+        continue;
       }
 
       if (existant) {
@@ -325,6 +366,15 @@ export async function executerImport({
           if (actuel[cle as keyof typeof actuel] === null || actuel[cle as keyof typeof actuel] === "") {
             aCompleter[cle] = valeur;
           }
+        }
+
+        // Un contact archivé présent dans le fichier redevient actif : le
+        // fichier atteste qu'il est de nouveau une cible de prospection.
+        // (Le cas d'un contact archivé ET opposé a été écarté plus haut.)
+        if (existant.archiveLe) {
+          aCompleter.archiveLe = null;
+          aCompleter.archiveParId = null;
+          contactsRestaures++;
         }
 
         if (Object.keys(aCompleter).length > 0) {
@@ -382,6 +432,18 @@ export async function executerImport({
         motif: erreur instanceof Error ? erreur.message : "Erreur inconnue.",
       });
     }
+  }
+
+  if (comptesRestaures.length > 0) {
+    resultat.avertissements.push(
+      `Entreprise(s) archivée(s) restaurée(s) parce que le fichier y rattache des contacts : ${comptesRestaures.join(", ")}.`,
+    );
+  }
+
+  if (contactsRestaures > 0) {
+    resultat.avertissements.push(
+      `${contactsRestaures} contact(s) archivé(s) restauré(s) parce qu'ils figurent dans le fichier.`,
+    );
   }
 
   if (bmInconnus.size > 0) {

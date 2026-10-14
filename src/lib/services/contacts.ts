@@ -5,6 +5,10 @@
  *  ⚠️ RGPD — Ce service manipule des données personnelles. L'opposition au
  *  démarchage (`optOut`) et sa date ont une valeur probatoire : elles ne sont
  *  écrites qu'ici, selon les règles ci-dessous.
+ *
+ *  Un contact ne se supprime jamais : il s'archive (voir `archivage.ts`). C'est
+ *  aussi ce qui conserve la PREUVE d'une opposition : supprimer la fiche d'une
+ *  personne opposée permettrait à un futur import de la réintroduire.
  * =============================================================================
  */
 
@@ -18,6 +22,11 @@ import {
   type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
+import {
+  changerArchivage,
+  echecFicheArchivee,
+  verifierReferencesActives,
+} from "@/lib/services/archivage";
 import type { Contact } from "@/generated/prisma/client";
 
 /**
@@ -39,6 +48,10 @@ export function calculerDateOptOut(
 /**
  * Contrôle d'unicité explicite AVANT l'écriture, pour rendre un message
  * compréhensible. Sans lui, l'utilisateur recevrait une erreur SQL brute.
+ *
+ * Le cas d'un email porté par un contact ARCHIVÉ a son propre message : la
+ * fiche existe, mais l'utilisateur ne la voit plus dans les listes. Lui dire
+ * « déjà utilisé » sans préciser où le laisserait chercher en vain.
  */
 async function verifierEmailLibre(
   email: string | null,
@@ -48,9 +61,16 @@ async function verifierEmailLibre(
 
   const existant = await db.contact.findUnique({
     where: { email },
-    select: { id: true, prenom: true, nom: true },
+    select: { id: true, prenom: true, nom: true, archiveLe: true },
   });
   if (!existant || existant.id === idExclu) return null;
+
+  if (existant.archiveLe) {
+    return echec(
+      `Cet email appartient à ${existant.prenom} ${existant.nom}, dont la fiche est archivée : restaurez-la plutôt que d'en créer une nouvelle.`,
+      { email: ["Adresse d'un contact archivé."] },
+    );
+  }
 
   return echec(`Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`, {
     email: ["Adresse déjà présente dans la base."],
@@ -68,6 +88,12 @@ export async function creerContact(
 
   const conflit = await verifierEmailLibre(reste.email);
   if (conflit) return conflit;
+
+  const refus = await verifierReferencesActives({
+    compteId: reste.compteId,
+    managerId: reste.managerId,
+  });
+  if (refus) return refus;
 
   const contact = await db.contact.create({
     data: { ...reste, optOut, optOutLe: optOut ? new Date() : null },
@@ -96,14 +122,27 @@ export async function modifierContact(
 
   const actuel = await db.contact.findUnique({
     where: { id },
-    select: { optOut: true, optOutLe: true, compteId: true },
+    select: {
+      optOut: true,
+      optOutLe: true,
+      compteId: true,
+      managerId: true,
+      archiveLe: true,
+    },
   });
   if (!actuel) return echec("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
   const { optOut, ...reste } = analyse.data;
 
   const conflit = await verifierEmailLibre(reste.email, id);
   if (conflit) return conflit;
+
+  const refus = await verifierReferencesActives(
+    { compteId: reste.compteId, managerId: reste.managerId },
+    { compteId: actuel.compteId, managerId: actuel.managerId },
+  );
+  if (refus) return refus;
 
   const contact = await db.contact.update({
     where: { id },
@@ -129,8 +168,9 @@ export async function changerStatutContact(
   const analyse = schemaStatutContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.contact.findUnique({ where: { id }, select: { id: true } });
+  const actuel = await db.contact.findUnique({ where: { id }, select: { archiveLe: true } });
   if (!actuel) return echec("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
   const contact = await db.contact.update({
     where: { id },
@@ -139,13 +179,41 @@ export async function changerStatutContact(
   return reussite(contact);
 }
 
-export async function supprimerContact(
+/**
+ * Archive un contact. Ses appartenances aux listes sont CONSERVÉES mais
+ * neutralisées : un contact archivé n'apparaît dans aucune liste ni campagne.
+ * Les conserver permet de le retrouver dans ses listes s'il est restauré.
+ */
+export async function archiverContact(
   id: string,
-  _contexte: Contexte,
-): Promise<ResultatService<{ id: string }>> {
-  const actuel = await db.contact.findUnique({ where: { id }, select: { id: true } });
-  if (!actuel) return echec("Ce contact n'existe plus.");
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  return changerArchivage(
+    "archiver",
+    {
+      lire: () => db.contact.findUnique({ where: { id } }),
+      ecrire: (data) => db.contact.update({ where: { id }, data }),
+    },
+    contexte,
+    "Ce contact n'existe plus.",
+  );
+}
 
-  await db.contact.delete({ where: { id } });
-  return reussite({ id });
+/**
+ * Restaure un contact. Son opposition éventuelle au démarchage est conservée
+ * telle quelle : restaurer une fiche ne vaut jamais levée d'opposition.
+ */
+export async function restaurerContact(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  return changerArchivage(
+    "restaurer",
+    {
+      lire: () => db.contact.findUnique({ where: { id } }),
+      ecrire: (data) => db.contact.update({ where: { id }, data }),
+    },
+    contexte,
+    "Ce contact n'existe plus.",
+  );
 }

@@ -162,6 +162,23 @@ export function AssistantImport({
             />
           </div>
 
+          {/* Ce que l'import a fait sans qu'on le lui demande explicitement
+              (fiches archivées restaurées, collaborateur inconnu) : cela doit
+              se lire ici, pas se découvrir trois semaines plus tard. */}
+          {confirmation.avertissements.length > 0 ? (
+            <ul className="mt-6 w-full max-w-lg space-y-1.5 rounded-lg border border-attention/30 bg-attention/10 px-4 py-3 text-left">
+              {confirmation.avertissements.map((avertissement) => (
+                <li
+                  key={avertissement}
+                  className="flex gap-2 text-xs leading-relaxed text-texte-doux"
+                >
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-attention" />
+                  <span>{avertissement}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
             <BoutonLien href="/contacts" variante="principal">
               Voir les contacts

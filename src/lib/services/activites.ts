@@ -2,17 +2,25 @@
  * =============================================================================
  *  Service — Activités (ce qui a eu lieu)
  * =============================================================================
+ *  Une activité ne se supprime jamais : elle s'archive (voir `archivage.ts`).
+ *  Un compte rendu d'échange est une pièce d'historique ; le faire disparaître
+ *  sans trace serait réécrire le passé.
+ * =============================================================================
  */
 
 import { db } from "@/lib/db";
 import { schemaActivite } from "@/lib/validations";
 import {
-  echec,
   echecValidation,
   reussite,
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import {
+  changerArchivage,
+  referencesDUnSuivi,
+  verifierReferencesActives,
+} from "@/lib/services/archivage";
 import type { Activite } from "@/generated/prisma/client";
 
 /** Fiches sur lesquelles un élément apparaît, à rafraîchir après écriture. */
@@ -30,6 +38,9 @@ export async function creerActivite(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const donnees = analyse.data;
+
+  const refus = await verifierReferencesActives(referencesDUnSuivi(donnees));
+  if (refus) return refus;
 
   // Les deux écritures vont ensemble : un appel consigné sur un contact resté
   // « à contacter » laisserait une fiche qui se contredit.
@@ -53,16 +64,32 @@ export async function creerActivite(
   return reussite(activite);
 }
 
-export async function supprimerActivite(
+export async function archiverActivite(
   id: string,
-  _contexte: Contexte,
-): Promise<ResultatService<Rattachements>> {
-  const actuelle = await db.activite.findUnique({
-    where: { id },
-    select: { contactId: true, compteId: true, besoinId: true },
-  });
-  if (!actuelle) return echec("Cette activité n'existe plus.");
+  contexte: Contexte,
+): Promise<ResultatService<Activite>> {
+  return changerArchivage(
+    "archiver",
+    {
+      lire: () => db.activite.findUnique({ where: { id } }),
+      ecrire: (data) => db.activite.update({ where: { id }, data }),
+    },
+    contexte,
+    "Cette activité n'existe plus.",
+  );
+}
 
-  await db.activite.delete({ where: { id } });
-  return reussite(actuelle);
+export async function restaurerActivite(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Activite>> {
+  return changerArchivage(
+    "restaurer",
+    {
+      lire: () => db.activite.findUnique({ where: { id } }),
+      ecrire: (data) => db.activite.update({ where: { id }, data }),
+    },
+    contexte,
+    "Cette activité n'existe plus.",
+  );
 }

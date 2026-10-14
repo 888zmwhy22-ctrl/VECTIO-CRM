@@ -1,13 +1,14 @@
-/** Modification d'une entreprise. */
+/** Modification et archivage d'une entreprise. */
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCompte } from "@/app/comptes/formulaire-compte";
-import { modifierCompte, supprimerCompte } from "@/app/comptes/actions";
+import { archiverCompte, modifierCompte } from "@/app/comptes/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { BoutonSuppression } from "@/components/ui/bouton-suppression";
+import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
+import { ACTIF } from "@/lib/archivage";
 import { formaterNombre } from "@/lib/utils";
 import {
   listerOptionsComptesParents,
@@ -33,18 +34,30 @@ export default async function PageModifierCompte({
 }) {
   const { id } = await params;
 
-  const [compte, comptesParents, utilisateurs] = await Promise.all([
-    db.compte.findUnique({
-      where: { id },
-      include: { _count: { select: { contacts: true, filiales: true } } },
-    }),
-    // On exclut le compte lui-même de la liste des maisons-mères possibles :
-    // une entreprise ne peut pas être sa propre filiale.
-    listerOptionsComptesParents(id),
-    listerOptionsUtilisateurs(),
-  ]);
+  const compte = await db.compte.findUnique({
+    where: { id },
+    include: {
+      _count: {
+        select: {
+          contacts: { where: ACTIF },
+          filiales: { where: ACTIF },
+          besoins: { where: ACTIF },
+        },
+      },
+    },
+  });
 
   if (!compte) notFound();
+
+  // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
+  if (compte.archiveLe) redirect(`/comptes/${id}`);
+
+  const [comptesParents, utilisateurs] = await Promise.all([
+    // On exclut le compte lui-même de la liste des maisons-mères possibles :
+    // une entreprise ne peut pas être sa propre filiale.
+    listerOptionsComptesParents(id, [compte.compteParentId]),
+    listerOptionsUtilisateurs(),
+  ]);
 
   return (
     <>
@@ -64,25 +77,28 @@ export default async function PageModifierCompte({
           utilisateurs={utilisateurs}
         />
 
-        {/* Zone de danger, volontairement séparée du formulaire. */}
-        <Carte className="border-danger/25">
+        {/* Zone d'archivage, volontairement séparée du formulaire. */}
+        <Carte className="border-attention/25">
           <EnTeteCarte
-            titre="Supprimer ce compte"
-            sousTitre="Action irréversible."
-            className="border-danger/20"
+            titre="Archiver ce compte"
+            sousTitre="Retire l'entreprise des vues courantes. Réversible à tout moment."
+            className="border-attention/20"
             action={
-              <BoutonSuppression
-                action={supprimerCompte.bind(null, id)}
-                titre={`Supprimer ${compte.nom} ?`}
-                description="La fiche entreprise sera définitivement effacée."
+              <BoutonArchivage
+                action={archiverCompte.bind(null, id)}
+                titre={`Archiver ${compte.nom} ?`}
+                description="L'entreprise disparaît des listes, des compteurs et des menus. Rien n'est effacé : la fiche reste consultable via le filtre « Archives » et peut être restaurée."
                 consequences={[
                   compte._count.contacts > 0
-                    ? `Les ${formaterNombre(compte._count.contacts)} contact(s) rattaché(s) sont CONSERVÉS, mais deviennent « non rattachés ».`
-                    : "Aucun contact n'est rattaché à ce compte.",
+                    ? `Ses ${formaterNombre(compte._count.contacts)} contact(s) restent actifs et rattachés à elle.`
+                    : "Aucun contact actif n'y est rattaché.",
+                  compte._count.besoins > 0
+                    ? `Ses ${formaterNombre(compte._count.besoins)} besoin(s) restent actifs : archivez-les à part si nécessaire.`
+                    : "Aucun besoin actif n'y est rattaché.",
                   compte._count.filiales > 0
-                    ? `Les ${formaterNombre(compte._count.filiales)} filiale(s) sont conservées et deviennent des entités indépendantes.`
-                    : "Aucune filiale n'est rattachée.",
-                  "L'historique des imports n'est pas modifié.",
+                    ? `Ses ${formaterNombre(compte._count.filiales)} filiale(s) restent actives et rattachées.`
+                    : "Aucune filiale active n'y est rattachée.",
+                  "Un import citant cette entreprise la restaurera automatiquement.",
                 ]}
                 redirectionApres="/comptes"
               />

@@ -24,11 +24,16 @@ export function GestionListes({
   contactId,
   listes,
   optOut,
+  archive = false,
 }: {
   contactId: string;
   listes: ListeCochable[];
   optOut: boolean;
+  /** Contact archivé : ses listes restent visibles mais ne se modifient plus. */
+  archive?: boolean;
 }) {
+  // Opposé ou archivé : dans les deux cas, plus aucun ajout à une liste.
+  const bloque = optOut || archive;
   const router = useRouter();
   const [etats, setEtats] = useState(listes);
   const [enCours, demarrerTransition] = useTransition();
@@ -72,6 +77,11 @@ export function GestionListes({
           Ce contact s&apos;est opposé au démarchage : il ne peut être ajouté à
           aucune liste.
         </p>
+      ) : archive ? (
+        <p className="mb-3 text-[11px] leading-relaxed text-texte-doux">
+          Fiche archivée : ses listes sont conservées mais ne se modifient plus.
+          Restaurez la fiche pour la remettre en campagne.
+        </p>
       ) : null}
 
       <ul className="space-y-1">
@@ -79,7 +89,7 @@ export function GestionListes({
           <li key={liste.id}>
             <label
               className={
-                optOut
+                bloque
                   ? "flex cursor-not-allowed items-center gap-2.5 rounded-md px-2 py-1.5 opacity-50"
                   : "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-white/[0.04]"
               }
@@ -87,7 +97,7 @@ export function GestionListes({
               <input
                 type="checkbox"
                 checked={liste.present}
-                disabled={optOut || enCours}
+                disabled={bloque || enCours}
                 onChange={(evenement) => basculer(liste.id, evenement.target.checked)}
                 className="size-3.5 shrink-0 cursor-pointer accent-marque"
               />

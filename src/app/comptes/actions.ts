@@ -57,15 +57,33 @@ export async function modifierCompte(
   return { succes: true, id };
 }
 
-export async function supprimerCompte(id: string): Promise<ResultatAction> {
+export async function archiverCompte(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceComptes.supprimerCompte(id, await contexteCourant()),
-    "Le compte n'a pas pu être supprimé.",
+    async () => serviceComptes.archiverCompte(id, await contexteCourant()),
+    "Le compte n'a pas pu être archivé.",
   );
   if (!resultat.succes) return resultat;
 
+  rafraichirCompte(id);
+  return { succes: true, id };
+}
+
+export async function restaurerCompte(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.restaurerCompte(id, await contexteCourant()),
+    "Le compte n'a pas pu être restauré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirCompte(id);
+  return { succes: true, id };
+}
+
+/** Un compte archivé ou restauré change les listes ET les menus déroulants. */
+function rafraichirCompte(id: string) {
   revalidatePath("/comptes");
+  revalidatePath(`/comptes/${id}`);
   revalidatePath("/contacts");
+  revalidatePath("/besoins");
   revalidatePath("/");
-  return { succes: true };
 }

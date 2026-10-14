@@ -33,6 +33,23 @@ datasource db {
 }
 
 // =============================================================================
+//  ARCHIVAGE — RIEN NE SE SUPPRIME
+// =============================================================================
+//
+//  Comptes, contacts, besoins, activités et tâches ne sont JAMAIS supprimés par
+//  l'application : ils sont archivés (`archiveLe` + `archiveParId`). Une fiche
+//  archivée disparaît des vues par défaut mais reste consultable et
+//  restaurable. C'est une exigence de traçabilité (ISO 9001) autant qu'une
+//  protection contre les erreurs de manipulation.
+//
+//  Les relations entre ces objets sont en `onDelete: Restrict` : la base
+//  elle-même refuse de supprimer une fiche à laquelle un historique se
+//  rattache. Une suppression physique reste possible pour un administrateur
+//  de la base (purge RGPD par exemple), mais jamais par accident.
+//
+// =============================================================================
+
+// =============================================================================
 //  UTILISATEURS & DROITS
 // =============================================================================
 
@@ -52,17 +69,24 @@ model Utilisateur {
 
   actif Boolean @default(true)
 
-  creeLe     DateTime @default(now())
-  modifieLe  DateTime @updatedAt
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
 
   // Ce que cet utilisateur possède / a créé
-  comptesPossedes  Compte[]        @relation("ProprietaireCompte")
-  contactsPossedes Contact[]       @relation("ProprietaireContact")
+  comptesPossedes  Compte[]      @relation("ProprietaireCompte")
+  contactsPossedes Contact[]     @relation("ProprietaireContact")
   importsRealises  ImportBatch[]
   listesCreees     Liste[]
-  besoinsPilotes   Besoin[]        @relation("ProprietaireBesoin")
+  besoinsPilotes   Besoin[]      @relation("ProprietaireBesoin")
   activitesSaisies Activite[]
-  tachesAssignees  Tache[]         @relation("AssigneTache")
+  tachesAssignees  Tache[]       @relation("AssigneTache")
+
+  // Ce que cet utilisateur a archivé (voir la section ARCHIVAGE plus bas)
+  comptesArchives    Compte[]   @relation("ArchivageCompte")
+  contactsArchives   Contact[]  @relation("ArchivageContact")
+  besoinsArchives    Besoin[]   @relation("ArchivageBesoin")
+  activitesArchivees Activite[] @relation("ArchivageActivite")
+  tachesArchivees    Tache[]    @relation("ArchivageTache")
 
   @@index([actif])
   @@map("utilisateurs")
@@ -90,13 +114,13 @@ model Compte {
 
   // --- Qualification ---
   /// PROSPECT | PROSPECT_QUALIFIE | CLIENT | CLIENT_INACTIF | EXCLU
-  statut      String  @default("PROSPECT")
+  statut          String  @default("PROSPECT")
   /// CLIENT_FINAL | ESN_CONCURRENT | PARTENAIRE | CABINET_CONSEIL | AUTRE
-  typeCompte  String  @default("CLIENT_FINAL")
-  secteur     String?
+  typeCompte      String  @default("CLIENT_FINAL")
+  secteur         String?
   /// Tranche d'effectif, ex. "201-500". Texte libre car les sources
   /// (LinkedIn, INSEE, saisie) n'utilisent pas les mêmes tranches.
-  effectif    String?
+  effectif        String?
   chiffreAffaires String?
 
   // --- Localisation ---
@@ -121,6 +145,11 @@ model Compte {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageCompte", fields: [archiveParId], references: [id], onDelete: SetNull)
+
   contacts  Contact[]
   tags      TagSurCompte[]
   besoins   Besoin[]
@@ -131,6 +160,7 @@ model Compte {
   @@index([nom])
   @@index([siren])
   @@index([proprietaireId])
+  @@index([archiveLe])
   @@map("comptes")
 }
 
@@ -182,7 +212,7 @@ model Contact {
 
   // --- Suivi commercial ---
   /// A_CONTACTER | CONTACTE | EN_DISCUSSION | INTERESSE | PAS_INTERESSE | NRP | INJOIGNABLE
-  statut         String  @default("A_CONTACTER")
+  statut         String       @default("A_CONTACTER")
   /// Score de correspondance avec le profil client idéal, de 0 à 100.
   scoreIcp       Int?
   proprietaireId String?
@@ -198,6 +228,13 @@ model Contact {
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  /// Un contact archivé est exclu des listes et du démarchage, exactement
+  /// comme un contact opposé : son opposition éventuelle reste conservée.
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageContact", fields: [archiveParId], references: [id], onDelete: SetNull)
 
   // --- Origine de l'import (si le contact vient d'un fichier) ---
   importBatchId String?
@@ -218,6 +255,7 @@ model Contact {
   @@index([compteId])
   @@index([proprietaireId])
   @@index([optOut])
+  @@index([archiveLe])
   @@map("contacts")
 }
 
@@ -248,9 +286,9 @@ model Liste {
 /// Table de liaison contact <-> liste.
 model ContactDansListe {
   contactId String
-  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
   listeId   String
-  liste     Liste   @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  liste     Liste    @relation(fields: [listeId], references: [id], onDelete: Cascade)
   ajouteLe  DateTime @default(now())
 
   @@id([contactId, listeId])
@@ -314,7 +352,7 @@ model Besoin {
 
   // --- Chez qui ---
   compteId String
-  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Restrict)
 
   /// La personne qui exprime le besoin. Facultatif : un besoin peut remonter
   /// d'un appel d'offres sans interlocuteur identifié.
@@ -330,12 +368,12 @@ model Besoin {
   // --- Conditions ---
   /// Fourchette de TJM en euros. Deux entiers plutôt qu'un texte : c'est ce qui
   /// permettra plus tard de calculer une marge.
-  tjmMin    Int?
-  tjmMax    Int?
-  nbPostes  Int       @default(1)
-  dateDebut DateTime?
-  dureeMois Int?
-  lieu      String?
+  tjmMin      Int?
+  tjmMax      Int?
+  nbPostes    Int       @default(1)
+  dateDebut   DateTime?
+  dureeMois   Int?
+  lieu        String?
   /// AUCUN | PARTIEL | HYBRIDE | TOTAL
   teletravail String?
 
@@ -355,12 +393,18 @@ model Besoin {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageBesoin", fields: [archiveParId], references: [id], onDelete: SetNull)
+
   activites Activite[]
   taches    Tache[]
 
   @@index([statut])
   @@index([compteId])
   @@index([proprietaireId])
+  @@index([archiveLe])
   @@map("besoins")
 }
 
@@ -391,11 +435,11 @@ model Activite {
 
   // --- Rattachements (tous facultatifs, au moins un attendu) ---
   contactId String?
-  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
   compteId  String?
-  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Restrict)
   besoinId  String?
-  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Cascade)
+  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Restrict)
 
   auteurId String?
   auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
@@ -403,10 +447,16 @@ model Activite {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageActivite", fields: [archiveParId], references: [id], onDelete: SetNull)
+
   @@index([dateActivite])
   @@index([contactId])
   @@index([compteId])
   @@index([besoinId])
+  @@index([archiveLe])
   @@map("activites")
 }
 
@@ -427,11 +477,11 @@ model Tache {
 
   // --- Rattachements ---
   contactId String?
-  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
   compteId  String?
-  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Restrict)
   besoinId  String?
-  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Cascade)
+  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Restrict)
 
   assigneAId String?
   assigneA   Utilisateur? @relation("AssigneTache", fields: [assigneAId], references: [id], onDelete: SetNull)
@@ -439,10 +489,16 @@ model Tache {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageTache", fields: [archiveParId], references: [id], onDelete: SetNull)
+
   @@index([statut, echeanceLe])
   @@index([contactId])
   @@index([compteId])
   @@index([besoinId])
+  @@index([archiveLe])
   @@map("taches")
 }
 
@@ -454,16 +510,16 @@ model Tache {
 /// répondre à « d'où vient ce contact ? » et, le cas échéant, annuler un import
 /// qui s'est mal passé.
 model ImportBatch {
-  id          String @id @default(cuid())
-  nomFichier  String
+  id           String @id @default(cuid())
+  nomFichier   String
   /// Taille du fichier en octets.
   tailleOctets Int
 
   // --- Résultats du traitement ---
-  lignesTotal   Int @default(0)
-  contactsCrees Int @default(0)
-  contactsMaj   Int @default(0)
-  comptesCrees  Int @default(0)
+  lignesTotal    Int @default(0)
+  contactsCrees  Int @default(0)
+  contactsMaj    Int @default(0)
+  comptesCrees   Int @default(0)
   lignesIgnorees Int @default(0)
 
   /// Correspondance colonne du fichier -> champ du CRM, sérialisée en JSON.

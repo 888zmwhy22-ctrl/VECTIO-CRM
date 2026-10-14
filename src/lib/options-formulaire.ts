@@ -7,6 +7,12 @@
  *
  *  Elles ne remontent que `id` + libellé : inutile de charger des fiches
  *  entières pour remplir un `<select>`.
+ *
+ *  FICHES ARCHIVÉES : elles ne sont jamais proposées… sauf celle déjà
+ *  sélectionnée sur la fiche en cours de modification (paramètre `conserver`).
+ *  Sans cette exception, un contact dont l'entreprise a été archivée verrait
+ *  son menu « Entreprise » revenir à vide, et la simple correction d'une
+ *  faute de frappe le détacherait silencieusement de sa société.
  * =============================================================================
  */
 
@@ -15,13 +21,34 @@ import { nomComplet } from "@/lib/utils";
 
 export type OptionSimple = { id: string; libelle: string };
 
-/** Toutes les entreprises, par ordre alphabétique. */
-export async function listerOptionsComptes(): Promise<OptionSimple[]> {
+type Identifiant = string | null | undefined;
+
+/** Fiches actives, plus celles explicitement conservées. */
+function activesOuConservees(conserver: Identifiant[]) {
+  const ids = conserver.filter((id): id is string => Boolean(id));
+  return {
+    OR: [{ archiveLe: null }, ...(ids.length > 0 ? [{ id: { in: ids } }] : [])],
+  };
+}
+
+/** Suffixe signalant une option archivée conservée dans un menu. */
+function libelleArchive(libelle: string, archiveLe: Date | null): string {
+  return archiveLe ? `${libelle} (archivé)` : libelle;
+}
+
+/** Les entreprises actives, par ordre alphabétique. */
+export async function listerOptionsComptes(
+  conserver: Identifiant[] = [],
+): Promise<OptionSimple[]> {
   const comptes = await db.compte.findMany({
+    where: activesOuConservees(conserver),
     orderBy: { nom: "asc" },
-    select: { id: true, nom: true },
+    select: { id: true, nom: true, archiveLe: true },
   });
-  return comptes.map((compte) => ({ id: compte.id, libelle: compte.nom }));
+  return comptes.map((compte) => ({
+    id: compte.id,
+    libelle: libelleArchive(compte.nom, compte.archiveLe),
+  }));
 }
 
 /** Tous les collaborateurs actifs, pour l'attribution d'un portefeuille. */
@@ -37,6 +64,29 @@ export async function listerOptionsUtilisateurs(): Promise<OptionSimple[]> {
   }));
 }
 
+/** Libellé d'un contact suffixé de son entreprise. */
+function libelleContact(contact: {
+  prenom: string;
+  nom: string;
+  archiveLe: Date | null;
+  compte: { nom: string } | null;
+}): string {
+  // On suffixe par l'entreprise : dans une base de plusieurs milliers de
+  // lignes, « Marc Lefèvre » tout seul ne permet pas de choisir.
+  const libelle = contact.compte
+    ? `${nomComplet(contact.prenom, contact.nom)} — ${contact.compte.nom}`
+    : nomComplet(contact.prenom, contact.nom);
+  return libelleArchive(libelle, contact.archiveLe);
+}
+
+const CHAMPS_CONTACT = {
+  id: true,
+  prenom: true,
+  nom: true,
+  archiveLe: true,
+  compte: { select: { nom: true } },
+} as const;
+
 /**
  * Personnes pouvant être désignées comme manager.
  *
@@ -46,26 +96,19 @@ export async function listerOptionsUtilisateurs(): Promise<OptionSimple[]> {
  */
 export async function listerOptionsManagers(
   exclureId?: string,
+  conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
   const contacts = await db.contact.findMany({
-    where: exclureId ? { id: { not: exclureId } } : undefined,
-    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
-    select: {
-      id: true,
-      prenom: true,
-      nom: true,
-      compte: { select: { nom: true } },
+    where: {
+      AND: [
+        activesOuConservees(conserver),
+        exclureId ? { id: { not: exclureId } } : {},
+      ],
     },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: CHAMPS_CONTACT,
   });
-
-  return contacts.map((contact) => ({
-    id: contact.id,
-    // On suffixe par l'entreprise : dans une base de plusieurs milliers de
-    // lignes, « Marc Lefèvre » tout seul ne permet pas de choisir.
-    libelle: contact.compte
-      ? `${nomComplet(contact.prenom, contact.nom)} — ${contact.compte.nom}`
-      : nomComplet(contact.prenom, contact.nom),
-  }));
+  return contacts.map((contact) => ({ id: contact.id, libelle: libelleContact(contact) }));
 }
 
 /**
@@ -75,34 +118,35 @@ export async function listerOptionsManagers(
  */
 export async function listerOptionsContacts(
   compteId?: string | null,
+  conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
   const contacts = await db.contact.findMany({
-    where: compteId ? { compteId } : undefined,
-    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
-    select: {
-      id: true,
-      prenom: true,
-      nom: true,
-      compte: { select: { nom: true } },
+    where: {
+      AND: [activesOuConservees(conserver), compteId ? { compteId } : {}],
     },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: CHAMPS_CONTACT,
   });
-
-  return contacts.map((contact) => ({
-    id: contact.id,
-    libelle: contact.compte
-      ? `${nomComplet(contact.prenom, contact.nom)} — ${contact.compte.nom}`
-      : nomComplet(contact.prenom, contact.nom),
-  }));
+  return contacts.map((contact) => ({ id: contact.id, libelle: libelleContact(contact) }));
 }
 
 /** Entreprises pouvant être désignées comme maison-mère. */
 export async function listerOptionsComptesParents(
   exclureId?: string,
+  conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
   const comptes = await db.compte.findMany({
-    where: exclureId ? { id: { not: exclureId } } : undefined,
+    where: {
+      AND: [
+        activesOuConservees(conserver),
+        exclureId ? { id: { not: exclureId } } : {},
+      ],
+    },
     orderBy: { nom: "asc" },
-    select: { id: true, nom: true },
+    select: { id: true, nom: true, archiveLe: true },
   });
-  return comptes.map((compte) => ({ id: compte.id, libelle: compte.nom }));
+  return comptes.map((compte) => ({
+    id: compte.id,
+    libelle: libelleArchive(compte.nom, compte.archiveLe),
+  }));
 }

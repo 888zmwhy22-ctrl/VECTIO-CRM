@@ -59,7 +59,7 @@ correspondantes sont visibles en grisé dans la navigation.
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
 | `npm run db:seed` | (Re)charge le jeu de démonstration. |
 | `npm run db:studio` | Ouvre une interface web pour inspecter la base. |
-| `npm run db:vider` | **Vide toutes les données** (confirmation demandée), structure conservée. |
+| `npm run db:vider` | **Vide toutes les données**, archives comprises (confirmation demandée), structure conservée. Seul moyen de supprimer une donnée métier. |
 | `npm run db:reset` | **Efface tout**, rejoue les migrations, puis recharge le jeu de démonstration. |
 
 ### Passer en conditions réelles
@@ -120,6 +120,28 @@ Pourquoi : au lot 6, l'API et le serveur MCP appelleront ces mêmes services.
 Une règle codée dans un formulaire ne protégerait que le formulaire. Pour que
 cela reste vrai, ESLint refuse qu'un service importe Next.js : un service doit
 pouvoir tourner hors de toute page web — dans un test, par exemple.
+
+### Rien ne se supprime : l'archivage
+
+Comptes, contacts, besoins, échanges et tâches ne sont jamais supprimés par
+l'application. « Archiver » retire une fiche de toutes les vues courantes
+(listes, compteurs, menus déroulants, tableau de bord) sans rien effacer :
+
+- chaque liste propose un filtre **Archives** (« Archivés seulement », « Actifs
+  et archivés ») ;
+- une fiche archivée affiche qui l'a archivée et quand, est en **lecture
+  seule**, et se **restaure** d'un clic ;
+- sur une fiche, les échanges et tâches archivés réapparaissent avec le lien
+  « Afficher les archives » ;
+- on ne rattache rien de nouveau à une fiche archivée (un besoin chez une
+  entreprise archivée, par exemple) ;
+- archiver une entreprise n'archive ni ses contacts, ni ses besoins : chacun
+  garde sa vie propre ;
+- un import qui retrouve une fiche archivée la restaure (sauf un contact opposé
+  au démarchage), et le signale en fin d'import.
+
+La base elle-même refuse de supprimer une fiche qui porte un historique
+(relations en `Restrict`). Seul `npm run db:vider` supprime, à la main.
 
 ### Choix techniques
 
@@ -183,6 +205,12 @@ intégrés au modèle et ne doivent pas être retirés :
   être réimporté) mais apparaît barré, ses boutons de contact sont désactivés et
   il est exclu de toutes les listes.
 - **Historique des imports** — permet de répondre à « d'où vient ce contact ? ».
+  Un import qui a déjà créé des contacts ne peut plus être annulé : sa trace
+  documente leur provenance.
+- **Archivage plutôt que suppression** — un contact archivé est exclu des
+  listes et du démarchage, mais sa fiche, et la preuve de son opposition
+  éventuelle, sont conservées. Un import ne réactive jamais un contact archivé
+  ET opposé.
 
 Les fichiers Excel déposés sont supprimés du disque dès l'import terminé.
 La base locale (`prisma/dev.db`) et le dossier `.donnees-import/` sont exclus de

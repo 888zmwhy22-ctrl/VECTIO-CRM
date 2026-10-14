@@ -37,6 +37,10 @@ import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { LienArchives } from "@/components/archivage/lien-archives";
+import { restaurerCompte } from "@/app/comptes/actions";
+import { ACTIF } from "@/lib/archivage";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
@@ -69,16 +73,30 @@ export async function generateMetadata({
 
 export default async function FicheCompte({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ archives?: string }>;
 }) {
   const { id } = await params;
+
+  // Échanges et tâches archivés : masqués, sauf demande explicite (?archives=tous).
+  // Contacts, besoins et filiales archivés restent masqués ici : on les
+  // retrouve dans leurs listes respectives, filtre « Archives ».
+  const afficherArchives = (await searchParams).archives === "tous";
+  const filtreHistorique = afficherArchives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } };
 
   const [compte, utilisateurs] = await Promise.all([
     db.compte.findUnique({
     where: { id },
     include: {
+      archivePar: { select: { prenom: true, nom: true } },
+      _count: {
+        select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
+      },
       besoins: {
+        where: ACTIF,
         orderBy: [{ statut: "asc" }, { modifieLe: "desc" }],
         select: {
           id: true,
@@ -91,6 +109,7 @@ export default async function FicheCompte({
         },
       },
       activites: {
+        where: filtreHistorique,
         orderBy: { dateActivite: "desc" },
         take: 30,
         include: {
@@ -100,6 +119,7 @@ export default async function FicheCompte({
         },
       },
       taches: {
+        where: filtreHistorique,
         orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
         include: {
           contact: { select: { id: true, prenom: true, nom: true } },
@@ -110,12 +130,20 @@ export default async function FicheCompte({
       },
       compteParent: { select: { id: true, nom: true, statut: true } },
       filiales: {
-        select: { id: true, nom: true, statut: true, ville: true, _count: { select: { contacts: true } } },
+        where: ACTIF,
+        select: {
+          id: true,
+          nom: true,
+          statut: true,
+          ville: true,
+          _count: { select: { contacts: { where: ACTIF } } },
+        },
         orderBy: { nom: "asc" },
       },
       proprietaire: { select: { prenom: true, nom: true } },
       tags: { include: { tag: true } },
       contacts: {
+        where: ACTIF,
         orderBy: [{ seniorite: "asc" }, { nom: "asc" }],
         select: {
           id: true,
@@ -179,19 +207,32 @@ export default async function FicheCompte({
           </span>
         }
         actions={
-          <>
-            <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
-              Nouveau besoin
-            </BoutonLien>
-            <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
-              Ajouter un contact
-            </BoutonLien>
-            <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
-              Modifier
-            </BoutonLien>
-          </>
+          // Une fiche archivée est en lecture seule : aucune action d'écriture.
+          compte.archiveLe ? undefined : (
+            <>
+              <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
+                Nouveau besoin
+              </BoutonLien>
+              <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
+                Ajouter un contact
+              </BoutonLien>
+              <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
+                Modifier
+              </BoutonLien>
+            </>
+          )
         }
       />
+
+      {compte.archiveLe ? (
+        <div className="px-8 pt-8">
+          <BandeauArchive
+            archiveLe={compte.archiveLe}
+            archivePar={compte.archivePar}
+            restaurer={restaurerCompte.bind(null, compte.id)}
+          />
+        </div>
+      ) : null}
 
       <div className="grid gap-6 p-8 lg:grid-cols-3">
         {/* ------------------------------------------------------------------ */}
@@ -221,13 +262,15 @@ export default async function FicheCompte({
                   titre="Aucun contact identifié"
                   description="Ajoutez les interlocuteurs de cette entreprise pour construire la cartographie de décision."
                   action={
-                    <BoutonLien
-                      href={`/contacts/nouveau?compte=${compte.id}`}
-                      variante="principal"
-                      taille="sm"
-                    >
-                      Ajouter un contact
-                    </BoutonLien>
+                    compte.archiveLe ? undefined : (
+                      <BoutonLien
+                        href={`/contacts/nouveau?compte=${compte.id}`}
+                        variante="principal"
+                        taille="sm"
+                      >
+                        Ajouter un contact
+                      </BoutonLien>
+                    )
                   }
                 />
               ) : (
@@ -262,12 +305,14 @@ export default async function FicheCompte({
               titre="Besoins en cours"
               sousTitre="Les recherches de profils exprimées par ce client"
               action={
-                <Link
-                  href={`/besoins/nouveau?compte=${compte.id}`}
-                  className="text-xs text-marque-300 transition-colors hover:text-marque-100"
-                >
-                  Ajouter
-                </Link>
+                compte.archiveLe ? undefined : (
+                  <Link
+                    href={`/besoins/nouveau?compte=${compte.id}`}
+                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                  >
+                    Ajouter
+                  </Link>
+                )
               }
             />
             {compte.besoins.length === 0 ? (
@@ -320,6 +365,8 @@ export default async function FicheCompte({
             rattachements={{ compteId: compte.id }}
             utilisateurs={utilisateurs}
             titre="Historique des échanges du compte"
+            nombreArchives={compte._count.activites}
+            lectureSeule={compte.archiveLe !== null}
           />
 
           {/* --- Notes --- */}
@@ -343,7 +390,10 @@ export default async function FicheCompte({
         <div className="space-y-6">
           {/* --- Tâches --- */}
           <Carte>
-            <EnTeteCarte titre="À faire sur ce compte" />
+            <EnTeteCarte
+              titre="À faire sur ce compte"
+              action={<LienArchives nombre={compte._count.taches} />}
+            />
             <ListeTaches
               taches={compte.taches}
               messageVide="Aucune tâche en cours"

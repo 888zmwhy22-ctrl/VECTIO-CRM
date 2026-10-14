@@ -34,6 +34,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, initiales, nomComplet } from "@/lib/utils";
+import { FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Contacts" };
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ type ParametresRecherche = {
   source?: string;
   compte?: string;
   optOut?: string;
+  archives?: string;
   page?: string;
 };
 
@@ -63,7 +65,9 @@ export default async function PageContacts({
   // ---------------------------------------------------------------------------
   //  Construction du filtre SQL
   // ---------------------------------------------------------------------------
-  const filtre: Prisma.ContactWhereInput = {};
+  // Sans filtre explicite, seules les fiches actives sont listées.
+  const vue = lireVueArchives(parametres.archives);
+  const filtre: Prisma.ContactWhereInput = { ...filtreArchives(vue) };
 
   if (parametres.q) {
     // NOTE SQLITE → POSTGRESQL : sous SQLite, `contains` s'appuie sur LIKE, qui
@@ -130,6 +134,7 @@ export default async function PageContacts({
             { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
+            FILTRE_ARCHIVES,
           ]}
         />
       </EnTetePage>
@@ -141,7 +146,7 @@ export default async function PageContacts({
               icone={<Users className="size-5" />}
               titre="Aucun contact ne correspond"
               description={
-                total === 0 && !parametres.q
+                total === 0 && !parametres.q && vue === "actifs"
                   ? "Votre base est vide. Importez un fichier Evaboot ou FullEnrich pour démarrer."
                   : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
@@ -226,9 +231,16 @@ export default async function PageContacts({
 
                         {/* --- Statut --- */}
                         <Td>
-                          <Badge ton={statut.ton} petit title={statut.aide}>
-                            {statut.libelle}
-                          </Badge>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <Badge ton={statut.ton} petit title={statut.aide}>
+                              {statut.libelle}
+                            </Badge>
+                            {contact.archiveLe ? (
+                              <Badge ton="attention" petit>
+                                Archivé
+                              </Badge>
+                            ) : null}
+                          </span>
                         </Td>
 
                         {/* --- Score ICP --- */}

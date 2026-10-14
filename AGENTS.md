@@ -53,6 +53,14 @@ décision, pas paraphraser le *quoi* du code.
    formulaire, appeler le service et rafraîchir les écrans (`revalidatePath`).
    L'API et le serveur MCP du lot 6 appelleront les mêmes services.
 
+8. **Aucune suppression des données métier.** Comptes, contacts, besoins,
+   activités et tâches s'archivent (`archiveLe`, `archiveParId`) et se
+   restaurent ; aucun service n'appelle `delete` sur eux, et leurs relations
+   sont en `onDelete: Restrict`. Toute nouvelle lecture filtre les archives par
+   défaut avec `ACTIF` (`src/lib/archivage.ts`), compteurs `_count` compris.
+   Une fiche archivée est en lecture seule, et rien de nouveau ne s'y
+   rattache. Seul `npm run db:vider`, outil d'administration, supprime.
+
 ## Avant de livrer
 
 ```bash
@@ -74,3 +82,10 @@ vide.
   `src/components/ui/icone-linkedin.tsx`.
 - SQLite compare les chaînes ASCII sans tenir compte de la casse, PostgreSQL
   non. Les endroits concernés portent un commentaire `NOTE SQLITE → POSTGRESQL`.
+- Les sessions parallèles de Claude Code créent leurs copies de travail dans
+  `.claude/worktrees/`, À L'INTÉRIEUR du dépôt. ESLint et `tsconfig.json`
+  excluent `.claude/` : sans cela, le lint analyse le build des autres copies
+  et remonte des milliers d'erreurs qui ne sont pas les nôtres.
+- Un menu déroulant de modification doit conserver la valeur actuelle même si
+  elle est archivée (paramètre `conserver` de `src/lib/options-formulaire.ts`),
+  sinon enregistrer la fiche la détache silencieusement.

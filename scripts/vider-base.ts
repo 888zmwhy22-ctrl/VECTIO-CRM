@@ -10,6 +10,10 @@
  *
  *  ⚠️ Action irréversible. Une confirmation est demandée, sauf si l'on passe
  *     l'option `--force`.
+ *
+ *  C'est le SEUL endroit où des données métier sont supprimées physiquement :
+ *  l'application, elle, ne fait qu'archiver. Ce script est un outil
+ *  d'administration, lancé à la main, jamais une fonction de l'interface.
  * =============================================================================
  */
 
@@ -23,20 +27,30 @@ const db = new PrismaClient({
 });
 
 async function main() {
-  const [nbComptes, nbContacts, nbListes, nbImports] = await Promise.all([
-    db.compte.count(),
-    db.contact.count(),
-    db.liste.count(),
-    db.importBatch.count(),
-  ]);
+  const [nbComptes, nbContacts, nbBesoins, nbActivites, nbTaches, nbListes, nbImports] =
+    await Promise.all([
+      db.compte.count(),
+      db.contact.count(),
+      db.besoin.count(),
+      db.activite.count(),
+      db.tache.count(),
+      db.liste.count(),
+      db.importBatch.count(),
+    ]);
 
-  console.log("\nContenu actuel de la base :");
+  // Les fiches archivées sont comptées aussi : elles seront supprimées comme
+  // les autres, et l'utilisateur doit le savoir avant de confirmer.
+  console.log("\nContenu actuel de la base (fiches archivées comprises) :");
   console.log(`  ${nbContacts} contact(s)`);
   console.log(`  ${nbComptes} compte(s)`);
+  console.log(`  ${nbBesoins} besoin(s)`);
+  console.log(`  ${nbActivites} échange(s) et ${nbTaches} tâche(s)`);
   console.log(`  ${nbListes} liste(s)`);
   console.log(`  ${nbImports} import(s) historisé(s)`);
 
-  if (nbComptes + nbContacts + nbListes + nbImports === 0) {
+  const total =
+    nbComptes + nbContacts + nbBesoins + nbActivites + nbTaches + nbListes + nbImports;
+  if (total === 0) {
     console.log("\n✅ La base est déjà vide. Rien à faire.\n");
     return;
   }
@@ -55,7 +69,12 @@ async function main() {
   }
 
   // L'ordre respecte les contraintes de clés étrangères : les tables de liaison
-  // d'abord, les tables pivots ensuite.
+  // d'abord, les tables pivots ensuite. Échanges, tâches et besoins partent
+  // AVANT les contacts et les comptes : leurs relations sont en `Restrict`, et
+  // la base refuse de supprimer une fiche qui porte encore un historique.
+  await db.tache.deleteMany();
+  await db.activite.deleteMany();
+  await db.besoin.deleteMany();
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();

@@ -17,6 +17,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { formaterNombre } from "@/lib/utils";
+import { ACTIF } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "À faire" };
 export const dynamic = "force-dynamic";
@@ -41,12 +42,13 @@ export default async function PageTaches() {
 
   const [enRetard, aujourdhui, aVenir, faitesRecemment] = await Promise.all([
     db.tache.findMany({
-      where: { statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
       orderBy: { echeanceLe: "asc" },
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
       where: {
+        ...ACTIF,
         statut: "A_FAIRE",
         echeanceLe: { gte: maintenant, lte: ceSoir },
       },
@@ -54,13 +56,13 @@ export default async function PageTaches() {
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
-      where: { statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
+      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
       orderBy: { echeanceLe: "asc" },
       take: 50,
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
-      where: { statut: "FAITE" },
+      where: { ...ACTIF, statut: "FAITE" },
       orderBy: { termineeLe: "desc" },
       take: 10,
       include: RATTACHEMENTS,

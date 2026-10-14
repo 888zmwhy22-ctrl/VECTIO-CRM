@@ -16,11 +16,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Trash2, AlertTriangle, CalendarClock } from "lucide-react";
+import { Loader2, Archive, RotateCcw, AlertTriangle, CalendarClock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EtatVide } from "@/components/ui/primitives";
 import { PRIORITES, lireReferentiel } from "@/lib/referentiels";
-import { basculerTache, supprimerTache } from "@/app/activites/actions";
+import { archiverTache, basculerTache, restaurerTache } from "@/app/activites/actions";
 import { cn, formaterDateHeure } from "@/lib/utils";
 
 export type TacheAffichee = {
@@ -30,6 +30,8 @@ export type TacheAffichee = {
   echeanceLe: Date;
   statut: string;
   priorite: string;
+  /** Renseignée si la tâche est archivée : elle s'affiche alors grisée. */
+  archiveLe: Date | null;
   contact: { id: string; prenom: string; nom: string } | null;
   compte: { id: string; nom: string } | null;
   besoin: { id: string; titre: string } | null;
@@ -42,7 +44,11 @@ export type TacheAffichee = {
  * retard à 9 h 01, ce qui est le comportement attendu d'un rappel.
  */
 function enRetard(tache: TacheAffichee): boolean {
-  return tache.statut === "A_FAIRE" && tache.echeanceLe.getTime() < Date.now();
+  return (
+    tache.statut === "A_FAIRE" &&
+    tache.archiveLe === null &&
+    tache.echeanceLe.getTime() < Date.now()
+  );
 }
 
 export function ListeTaches({
@@ -104,19 +110,28 @@ function LigneTache({
     });
   }
 
-  function supprimer() {
+  const archivee = tache.archiveLe !== null;
+
+  function basculerArchivage() {
     demarrerTransition(async () => {
-      await supprimerTache(tache.id);
+      await (archivee ? restaurerTache(tache.id) : archiverTache(tache.id));
       router.refresh();
     });
   }
 
   return (
-    <li className={cn("group flex items-start gap-3 px-5 py-3.5", enCours && "opacity-60")}>
+    <li
+      className={cn(
+        "group flex items-start gap-3 px-5 py-3.5",
+        archivee && "opacity-60",
+        enCours && "opacity-60",
+      )}
+    >
+      {/* Une tâche archivée est en lecture seule : on la restaure d'abord. */}
       <input
         type="checkbox"
         checked={faite}
-        disabled={enCours}
+        disabled={enCours || archivee}
         onChange={(evenement) => basculer(evenement.target.checked)}
         aria-label={`Marquer « ${tache.titre} » comme ${faite ? "à faire" : "faite"}`}
         className="mt-0.5 size-4 shrink-0 cursor-pointer accent-marque"
@@ -149,6 +164,12 @@ function LigneTache({
             {retard ? "En retard — " : ""}
             {formaterDateHeure(tache.echeanceLe)}
           </span>
+
+          {archivee ? (
+            <Badge ton="attention" petit>
+              Archivée
+            </Badge>
+          ) : null}
 
           {tache.priorite !== "NORMALE" ? (
             <Badge ton={priorite.ton} petit>
@@ -187,17 +208,25 @@ function LigneTache({
         </div>
       </div>
 
+      {/* Archiver se fait d'un clic, sans confirmation : c'est réversible.
+          Pour une tâche devenue sans objet, le statut « Annulée » reste le
+          bon geste ; l'archivage sert à retirer une saisie faite par erreur. */}
       <button
         type="button"
-        onClick={supprimer}
+        onClick={basculerArchivage}
         disabled={enCours}
-        title="Supprimer cette tâche"
-        className="size-7 shrink-0 rounded-md text-texte-faible opacity-0 transition-all group-hover:opacity-100 hover:bg-danger/10 hover:text-danger focus-visible:opacity-100"
+        title={archivee ? "Restaurer cette tâche" : "Archiver cette tâche"}
+        className={cn(
+          "size-7 shrink-0 rounded-md text-texte-faible transition-all hover:bg-attention/10 hover:text-attention focus-visible:opacity-100",
+          archivee ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+        )}
       >
         {enCours ? (
           <Loader2 className="mx-auto size-3.5 animate-spin" />
+        ) : archivee ? (
+          <RotateCcw className="mx-auto size-3.5" />
         ) : (
-          <Trash2 className="mx-auto size-3.5" />
+          <Archive className="mx-auto size-3.5" />
         )}
       </button>
     </li>

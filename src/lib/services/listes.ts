@@ -76,7 +76,10 @@ export async function basculerContactDansListe(
   }
 
   const [contact, liste] = await Promise.all([
-    db.contact.findUnique({ where: { id: contactId }, select: { optOut: true } }),
+    db.contact.findUnique({
+      where: { id: contactId },
+      select: { optOut: true, archiveLe: true },
+    }),
     db.liste.findUnique({ where: { id: listeId }, select: { id: true } }),
   ]);
   if (!contact) return echec("Ce contact n'existe plus.");
@@ -88,6 +91,12 @@ export async function basculerContactDansListe(
     return echec(
       "Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste.",
     );
+  }
+
+  // Un contact archivé est hors du démarchage au même titre : on ne prospecte
+  // pas une fiche que plus personne ne suit.
+  if (contact.archiveLe) {
+    return echec("Ce contact est archivé : il ne peut pas être ajouté à une liste.");
   }
 
   await db.contactDansListe.upsert({

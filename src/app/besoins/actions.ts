@@ -67,14 +67,24 @@ export async function changerStatutBesoin(
   return { succes: true, id };
 }
 
-export async function supprimerBesoin(id: string): Promise<ResultatAction> {
+export async function archiverBesoin(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceBesoins.supprimerBesoin(id, await contexteCourant()),
-    "Le besoin n'a pas pu être supprimé.",
+    async () => serviceBesoins.archiverBesoin(id, await contexteCourant()),
+    "Le besoin n'a pas pu être archivé.",
   );
   if (!resultat.succes) return resultat;
 
-  rafraichir(null, resultat.donnees.compteId);
-  revalidatePath("/taches");
-  return { succes: true };
+  rafraichir(id, resultat.donnees.compteId);
+  return { succes: true, id };
+}
+
+export async function restaurerBesoin(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceBesoins.restaurerBesoin(id, await contexteCourant()),
+    "Le besoin n'a pas pu être restauré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(id, resultat.donnees.compteId);
+  return { succes: true, id };
 }

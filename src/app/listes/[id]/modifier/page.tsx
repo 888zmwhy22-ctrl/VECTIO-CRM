@@ -9,6 +9,7 @@ import { modifierListe, supprimerListe } from "@/app/listes/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { BoutonSuppression } from "@/components/ui/bouton-suppression";
 import { formaterNombre } from "@/lib/utils";
+import { ACTIF } from "@/lib/archivage";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function PageModifierListe({
 
   const liste = await db.liste.findUnique({
     where: { id },
-    include: { _count: { select: { membres: true } } },
+    include: { _count: { select: { membres: { where: { contact: { is: ACTIF } } } } } },
   });
 
   if (!liste) notFound();

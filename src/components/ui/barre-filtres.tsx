@@ -24,6 +24,12 @@ export type DefinitionFiltre = {
   /** Nom du paramètre dans l'URL, ex. « statut ». */
   parametre: string;
   libelle: string;
+  /**
+   * Libellé de l'option « sans filtre ». Par défaut « Statut : tous » ; à
+   * préciser quand l'absence de filtre n'est PAS « tout » — sans filtre, la
+   * vue Archives montre les fiches actives seulement, pas toutes les fiches.
+   */
+  libelleVide?: string;
   options: readonly EntreeReferentiel<string>[];
 };
 
@@ -114,7 +120,9 @@ export function BarreFiltres({
           }
           className="w-auto min-w-[160px]"
         >
-          <option value="">{filtre.libelle} : tous</option>
+          <option value="">
+            {filtre.libelleVide ?? `${filtre.libelle} : tous`}
+          </option>
           {filtre.options.map((option) => (
             <option key={option.valeur} value={option.valeur}>
               {option.libelle}

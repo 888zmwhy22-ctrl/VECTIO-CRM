@@ -1,13 +1,14 @@
-/** Modification et suppression d'un besoin client. */
+/** Modification et archivage d'un besoin client. */
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
-import { modifierBesoin, supprimerBesoin } from "@/app/besoins/actions";
+import { archiverBesoin, modifierBesoin } from "@/app/besoins/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { BoutonSuppression } from "@/components/ui/bouton-suppression";
+import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
+import { ACTIF } from "@/lib/archivage";
 import {
   listerOptionsComptes,
   listerOptionsContacts,
@@ -36,14 +37,19 @@ export default async function PageModifierBesoin({
 
   const besoin = await db.besoin.findUnique({
     where: { id },
-    include: { _count: { select: { activites: true, taches: true } } },
+    include: {
+      _count: { select: { activites: { where: ACTIF }, taches: { where: ACTIF } } },
+    },
   });
 
   if (!besoin) notFound();
 
+  // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
+  if (besoin.archiveLe) redirect(`/besoins/${id}`);
+
   const [comptes, contacts, utilisateurs] = await Promise.all([
-    listerOptionsComptes(),
-    listerOptionsContacts(),
+    listerOptionsComptes([besoin.compteId]),
+    listerOptionsContacts(null, [besoin.contactId]),
     listerOptionsUtilisateurs(),
   ]);
 
@@ -66,25 +72,24 @@ export default async function PageModifierBesoin({
           utilisateurs={utilisateurs}
         />
 
-        <Carte className="border-danger/25">
+        <Carte className="border-attention/25">
           <EnTeteCarte
-            titre="Supprimer ce besoin"
-            sousTitre="Action irréversible."
-            className="border-danger/20"
+            titre="Archiver ce besoin"
+            sousTitre="Retire le besoin du pipeline. Réversible à tout moment."
+            className="border-attention/20"
             action={
-              <BoutonSuppression
-                action={supprimerBesoin.bind(null, id)}
-                titre={`Supprimer « ${besoin.titre} » ?`}
-                description="Le besoin et tout son suivi seront définitivement effacés."
+              <BoutonArchivage
+                action={archiverBesoin.bind(null, id)}
+                titre={`Archiver « ${besoin.titre} » ?`}
+                description="Le besoin disparaît du pipeline, des compteurs et des menus. Rien n'est effacé : il reste consultable via le filtre « Archives » et peut être restauré."
                 consequences={[
                   besoin._count.activites > 0
-                    ? `Les ${formaterNombre(besoin._count.activites)} échange(s) consigné(s) sur ce besoin disparaissent avec lui.`
+                    ? `Ses ${formaterNombre(besoin._count.activites)} échange(s) consigné(s) sont conservés.`
                     : "Aucun échange n'est rattaché à ce besoin.",
                   besoin._count.taches > 0
-                    ? `Les ${formaterNombre(besoin._count.taches)} tâche(s) liée(s) sont supprimées.`
+                    ? `Ses ${formaterNombre(besoin._count.taches)} tâche(s) restent actives : archivez-les à part si nécessaire.`
                     : "Aucune tâche n'est rattachée.",
-                  "L'entreprise et les contacts ne sont pas touchés.",
-                  "Si ce besoin a été perdu, préférez le statut « Perdu » à la suppression : c'est ce qui vous permettra d'analyser vos échecs.",
+                  "Si ce besoin a été perdu, préférez le statut « Perdu » : il le garde dans l'analyse de vos échecs, ce que l'archivage ne fait pas.",
                 ]}
                 redirectionApres="/besoins"
               />

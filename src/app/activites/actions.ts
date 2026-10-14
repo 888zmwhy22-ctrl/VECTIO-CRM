@@ -55,15 +55,26 @@ export async function creerActivite(
   return { succes: true, id: resultat.donnees.id };
 }
 
-export async function supprimerActivite(id: string): Promise<ResultatAction> {
+export async function archiverActivite(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceActivites.supprimerActivite(id, await contexteCourant()),
-    "L'activité n'a pas pu être supprimée.",
+    async () => serviceActivites.archiverActivite(id, await contexteCourant()),
+    "L'activité n'a pas pu être archivée.",
   );
   if (!resultat.succes) return resultat;
 
   rafraichirRattachements(resultat.donnees);
-  return { succes: true };
+  return { succes: true, id };
+}
+
+export async function restaurerActivite(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceActivites.restaurerActivite(id, await contexteCourant()),
+    "L'activité n'a pas pu être restaurée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true, id };
 }
 
 // -----------------------------------------------------------------------------
@@ -115,13 +126,24 @@ export async function basculerTache(
   return { succes: true, id };
 }
 
-export async function supprimerTache(id: string): Promise<ResultatAction> {
+export async function archiverTache(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceTaches.supprimerTache(id, await contexteCourant()),
-    "La tâche n'a pas pu être supprimée.",
+    async () => serviceTaches.archiverTache(id, await contexteCourant()),
+    "La tâche n'a pas pu être archivée.",
   );
   if (!resultat.succes) return resultat;
 
   rafraichirRattachements(resultat.donnees);
-  return { succes: true };
+  return { succes: true, id };
+}
+
+export async function restaurerTache(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceTaches.restaurerTache(id, await contexteCourant()),
+    "La tâche n'a pas pu être restaurée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true, id };
 }

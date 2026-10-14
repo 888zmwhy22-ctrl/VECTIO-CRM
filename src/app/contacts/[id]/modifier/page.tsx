@@ -1,5 +1,5 @@
 /**
- * Modification d'un contact.
+ * Modification et archivage d'un contact.
  *
  * L'identifiant est « attaché » à l'action serveur via `.bind()`. C'est la
  * méthode recommandée par React : elle transmet l'identifiant sans le faire
@@ -7,14 +7,14 @@
  * falsifier depuis le navigateur.
  */
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
-import { modifierContact, supprimerContact } from "@/app/contacts/actions";
+import { archiverContact, modifierContact } from "@/app/contacts/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { BoutonSuppression } from "@/components/ui/bouton-suppression";
+import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
 import {
   listerOptionsComptes,
   listerOptionsManagers,
@@ -46,14 +46,18 @@ export default async function PageModifierContact({
 }) {
   const { id } = await params;
 
-  const [contact, comptes, managersPossibles, utilisateurs] = await Promise.all([
-    db.contact.findUnique({ where: { id } }),
-    listerOptionsComptes(),
-    listerOptionsManagers(id),
-    listerOptionsUtilisateurs(),
-  ]);
+  const contact = await db.contact.findUnique({ where: { id } });
 
   if (!contact) notFound();
+
+  // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
+  if (contact.archiveLe) redirect(`/contacts/${id}`);
+
+  const [comptes, managersPossibles, utilisateurs] = await Promise.all([
+    listerOptionsComptes([contact.compteId]),
+    listerOptionsManagers(id, [contact.managerId]),
+    listerOptionsUtilisateurs(),
+  ]);
 
   return (
     <>
@@ -74,24 +78,24 @@ export default async function PageModifierContact({
           utilisateurs={utilisateurs}
         />
 
-        {/* Zone de danger, volontairement séparée du formulaire pour qu'aucune
-            suppression ne puisse résulter d'un clic mal placé. */}
-        <Carte className="border-danger/25">
+        {/* Zone d'archivage, volontairement séparée du formulaire pour
+            qu'aucun archivage ne puisse résulter d'un clic mal placé. */}
+        <Carte className="border-attention/25">
           <EnTeteCarte
-            titre="Supprimer ce contact"
-            sousTitre="Action irréversible."
-            className="border-danger/20"
+            titre="Archiver ce contact"
+            sousTitre="Retire la personne des vues courantes et du démarchage. Réversible à tout moment."
+            className="border-attention/20"
             action={
-              <BoutonSuppression
-                action={supprimerContact.bind(null, id)}
-                titre={`Supprimer ${nomComplet(contact.prenom, contact.nom)} ?`}
-                description="Cette fiche et tout son historique seront définitivement effacés."
+              <BoutonArchivage
+                action={archiverContact.bind(null, id)}
+                titre={`Archiver ${nomComplet(contact.prenom, contact.nom)} ?`}
+                description="La fiche disparaît des listes, des compteurs et des menus. Rien n'est effacé : elle reste consultable via le filtre « Archives » et peut être restaurée, avec tout son historique."
                 consequences={[
-                  "Le contact disparaît de toutes les listes de prospection.",
+                  "Le contact est retiré de toutes les campagnes ; ses appartenances aux listes reviendront s'il est restauré.",
                   "L'entreprise rattachée et les autres contacts ne sont pas touchés.",
                   contact.optOut
-                    ? "⚠️ Ce contact s'est opposé au démarchage : le supprimer efface la preuve de son opposition, et un futur import pourrait le réintroduire. Mieux vaut le conserver."
-                    : "Si ce contact figure dans un fichier que vous réimporterez, il sera recréé.",
+                    ? "Son opposition au démarchage est conservée, avec sa date : un futur import ne pourra pas le réactiver."
+                    : "S'il figure dans un fichier que vous réimporterez, il sera restauré automatiquement.",
                 ]}
                 redirectionApres="/contacts"
               />

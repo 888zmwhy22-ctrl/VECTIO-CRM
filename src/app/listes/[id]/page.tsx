@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/tableau";
 import { STATUTS_CONTACT, lireReferentiel } from "@/lib/referentiels";
 import { cn, formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
+import { ACTIF } from "@/lib/archivage";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,10 @@ export default async function DetailListe({
     where: { id },
     include: {
       creePar: { select: { prenom: true, nom: true } },
+      // Les contacts archivés sont masqués : ils ne sont plus des cibles.
+      // Leur rattachement est conservé pour le jour où ils seraient restaurés.
       membres: {
+        where: { contact: { is: ACTIF } },
         orderBy: { ajouteLe: "desc" },
         include: {
           contact: {

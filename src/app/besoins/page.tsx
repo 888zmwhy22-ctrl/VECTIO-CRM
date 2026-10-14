@@ -24,6 +24,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, formaterDate, formaterNombre } from "@/lib/utils";
+import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Besoins" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ type ParametresRecherche = {
   statut?: string;
   priorite?: string;
   seniorite?: string;
+  archives?: string;
 };
 
 export default async function PageBesoins({
@@ -42,7 +44,9 @@ export default async function PageBesoins({
 }) {
   const parametres = await searchParams;
 
-  const filtre: Prisma.BesoinWhereInput = {};
+  // Sans filtre explicite, seuls les besoins actifs alimentent le pipeline.
+  const vue = lireVueArchives(parametres.archives);
+  const filtre: Prisma.BesoinWhereInput = { ...filtreArchives(vue) };
 
   if (parametres.q) {
     filtre.OR = [
@@ -62,7 +66,7 @@ export default async function PageBesoins({
     include: {
       compte: { select: { id: true, nom: true } },
       contact: { select: { id: true, prenom: true, nom: true } },
-      _count: { select: { taches: true, activites: true } },
+      _count: { select: { taches: { where: ACTIF }, activites: { where: ACTIF } } },
     },
   });
 
@@ -83,6 +87,7 @@ export default async function PageBesoins({
             { parametre: "statut", libelle: "Statut", options: STATUTS_BESOIN },
             { parametre: "priorite", libelle: "Priorité", options: PRIORITES },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
+            FILTRE_ARCHIVES,
           ]}
         />
       </EnTetePage>
@@ -92,7 +97,7 @@ export default async function PageBesoins({
           <Carte>
             <EtatVide
               icone={<Target className="size-5" />}
-              titre="Aucun besoin enregistré"
+              titre={vue === "archives" ? "Aucun besoin archivé" : "Aucun besoin enregistré"}
               description="Dès qu'un client exprime une recherche de profil, enregistrez-la ici : c'est ce qui relie votre prospection à votre recrutement."
               action={
                 <BoutonLien href="/besoins/nouveau" variante="principal" taille="sm">
@@ -159,6 +164,11 @@ export default async function PageBesoins({
                             <p className="text-sm font-medium text-texte">
                               {besoin.titre}
                             </p>
+                            {besoin.archiveLe ? (
+                              <Badge ton="attention" petit className="mt-1">
+                                Archivé
+                              </Badge>
+                            ) : null}
                             <p className="mt-1 truncate text-xs text-texte-doux">
                               {besoin.compte.nom}
                             </p>
