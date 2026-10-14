@@ -30,6 +30,7 @@ import {
   STATUTS_TACHE,
   valeursAutorisees,
 } from "@/lib/referentiels";
+import { CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 
 /**
  * =============================================================================
@@ -117,17 +118,19 @@ export const schemaCompte = z.object({
   siteWeb: urlOptionnelle,
   linkedinUrl: urlOptionnelle,
 
-  siren: z
-    .string()
-    .trim()
-    // Les exports contiennent souvent « 123 456 789 » : on retire les espaces
-    // avant de contrôler, sinon on rejetterait des SIREN parfaitement valides.
-    .transform((valeur) => valeur.replace(/\s/g, ""))
-    .transform((valeur) => (valeur === "" ? null : valeur))
-    .nullable()
-    .refine((valeur) => valeur === null || /^\d{9}$/.test(valeur), {
-      message: "Le SIREN doit comporter exactement 9 chiffres.",
-    }),
+  siren: z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .trim()
+      // Les exports contiennent souvent « 123 456 789 » : on retire les espaces
+      // avant de contrôler, sinon on rejetterait des SIREN parfaitement valides.
+      .transform((valeur) => valeur.replace(/\s/g, ""))
+      .transform((valeur) => (valeur === "" ? null : valeur))
+      .refine((valeur) => valeur === null || /^\d{9}$/.test(valeur), {
+        message: "Le SIREN doit comporter exactement 9 chiffres.",
+      }),
+  ),
 
   statut: z.enum(valeursAutorisees(STATUTS_COMPTE)),
   typeCompte: z.enum(valeursAutorisees(TYPES_COMPTE)),
@@ -172,17 +175,19 @@ export const schemaContact = z.object({
   statut: z.enum(valeursAutorisees(STATUTS_CONTACT)),
   source: z.enum(valeursAutorisees(SOURCES_CONTACT)),
 
-  scoreIcp: z
-    .union([z.string(), z.number()])
-    .transform((valeur) => {
-      if (valeur === "" || valeur === null) return null;
-      const nombre = Number(valeur);
-      return Number.isFinite(nombre) ? Math.round(nombre) : null;
-    })
-    .nullable()
-    .refine((valeur) => valeur === null || (valeur >= 0 && valeur <= 100), {
-      message: "Le score doit être compris entre 0 et 100.",
-    }),
+  scoreIcp: z.preprocess(
+    normaliserVide,
+    z
+      .union([z.string(), z.number()])
+      .transform((valeur) => {
+        if (valeur === "") return null;
+        const nombre = Number(valeur);
+        return Number.isFinite(nombre) ? Math.round(nombre) : null;
+      })
+      .refine((valeur) => valeur === null || (valeur >= 0 && valeur <= 100), {
+        message: "Le score doit être compris entre 0 et 100.",
+      }),
+  ),
 
   proprietaireId: texteOptionnel,
   notes: texteOptionnel,
@@ -370,6 +375,57 @@ export const schemaTache = z.object({
 });
 
 export type DonneesTache = z.infer<typeof schemaTache>;
+
+// -----------------------------------------------------------------------------
+//  Changements rapides (menus de statut, cases à cocher)
+// -----------------------------------------------------------------------------
+//  Ces actions ne passent pas par un formulaire complet, mais leurs données
+//  viennent tout autant du navigateur : elles sont donc validées comme les
+//  autres. Sans cela, n'importe quelle chaîne pourrait atterrir dans un statut.
+
+export const schemaStatutContact = z.object({
+  statut: z.enum(valeursAutorisees(STATUTS_CONTACT)),
+});
+
+export const schemaStatutBesoin = z.object({
+  statut: z.enum(valeursAutorisees(STATUTS_BESOIN)),
+});
+
+export const schemaBasculeTache = z.object({
+  faite: z.boolean(),
+});
+
+export const schemaAppartenanceListe = z.object({
+  contactId: z.string().trim().min(1),
+  listeId: z.string().trim().min(1),
+  present: z.boolean(),
+});
+
+// -----------------------------------------------------------------------------
+//  Confirmation d'un import
+// -----------------------------------------------------------------------------
+
+const CLES_IMPORTABLES = new Set<string>([
+  COLONNE_IGNOREE,
+  ...CHAMPS_IMPORTABLES.map((champ) => champ.cle),
+]);
+
+export const schemaConfirmationImport = z.object({
+  batchId: z.string().trim().min(1),
+  /**
+   * Numéro de colonne du fichier → champ du CRM. Contrôlé contre la liste des
+   * champs importables : la correspondance arrive du navigateur, et un nom de
+   * champ arbitraire ne doit jamais pouvoir être écrit en base.
+   */
+  correspondance: z.record(
+    z.string().regex(/^\d+$/, "Numéro de colonne invalide."),
+    z.string().refine((cle) => CLES_IMPORTABLES.has(cle), {
+      message: "Champ de destination inconnu.",
+    }),
+  ),
+  proprietaireId: texteOptionnel,
+  listeId: texteOptionnel,
+});
 
 // -----------------------------------------------------------------------------
 //  Résultat d'une action serveur

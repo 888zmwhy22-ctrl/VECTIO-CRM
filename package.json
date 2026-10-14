@@ -14,6 +14,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
     "db:vider": "tsx scripts/vider-base.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:import": "tsx scripts/tester-import.ts",
     "marque": "tsx scripts/preparer-logo.ts"
   },
@@ -43,7 +45,8 @@
     "prisma": "7.10.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "4.1.11"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true,

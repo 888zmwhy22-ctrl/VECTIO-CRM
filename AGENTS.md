@@ -10,6 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # VECTIO CRM — conventions du projet
 
+> **Avant tout travail, lire `docs/VISION.md`** : vision produit, glossaire
+> métier, feuille de route et hébergement cible. Les prompts de chaque lot sont
+> dans `docs/PROMPTS-LOTS.md`.
+
 ## Langue
 
 Code, commentaires, noms de variables, messages d'interface et de commit :
@@ -42,11 +46,23 @@ décision, pas paraphraser le *quoi* du code.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur
    une *release candidate* 8.0 avec une CLI entièrement différente.
 
+7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
+   objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
+   (qui agit, quelle entité, quel canal) en paramètre, et n'importe jamais
+   `next/*` — ESLint le refuse. Une action serveur ne fait que lire le
+   formulaire, appeler le service et rafraîchir les écrans (`revalidatePath`).
+   L'API et le serveur MCP du lot 6 appelleront les mêmes services.
+
 ## Avant de livrer
 
 ```bash
-npm run typecheck && npm run lint && npm run test:import && npm run build
+npm run typecheck && npm run lint && npm test && npm run test:import && npm run build
 ```
+
+`npm test` lance Vitest sur une base SQLite jetable (`.test/`), jamais sur
+`dev.db`. Les entrées de test sont minimales, comme le seront les appels de
+l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
+vide.
 
 ## Pièges connus
 

@@ -53,6 +53,8 @@ correspondantes sont visibles en grisé dans la navigation.
 | `npm run start` | Sert le build de production. |
 | `npm run typecheck` | Vérifie les types TypeScript sans compiler. |
 | `npm run lint` | Analyse statique du code. |
+| `npm test` | Tests Vitest de la couche de services, sur une base de test jetable. |
+| `npm run test:watch` | Idem, relancés à chaque sauvegarde. |
 | `npm run test:import` | Test de bout en bout du moteur d'import (9 contrôles). |
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
 | `npm run db:seed` | (Re)charge le jeu de démonstration. |
@@ -92,15 +94,32 @@ src/
     marque/            Logo VECTIO
     ui/                Briques réutilisables (boutons, champs, tableaux…)
   lib/
+    services/          TOUTE la logique métier, un fichier par objet
+    actions-serveur.ts Passerelle actions serveur → services
+    utilisateur-courant.ts  Qui agit (seul fichier modifié par la connexion, lot 3)
     db.ts              Connexion à la base
     referentiels.ts    Vocabulaire métier (statuts, séniorités…)
     validations.ts     Schémas Zod
     utils.ts           Fonctions utilitaires
-    import/            Moteur d'import
+    import/            Moteur d'import (dédoublonnage, non-écrasement)
   generated/prisma/    Code généré — ne pas modifier, ne pas versionner
+tests/
+  services/            Tests Vitest de la couche de services
 scripts/
   tester-import.ts     Test du moteur d'import
 ```
+
+### La couche de services
+
+Une action serveur (ce qu'appelle un formulaire) ne contient aucune règle :
+elle lit la saisie, appelle un service de `src/lib/services/`, puis rafraîchit
+les écrans. Le service, lui, valide, applique les garde-fous (RGPD, doublons,
+organigrammes sans cycle) et écrit en base.
+
+Pourquoi : au lot 6, l'API et le serveur MCP appelleront ces mêmes services.
+Une règle codée dans un formulaire ne protégerait que le formulaire. Pour que
+cela reste vrai, ESLint refuse qu'un service importe Next.js : un service doit
+pouvoir tourner hors de toute page web — dans un test, par exemple.
 
 ### Choix techniques
 
@@ -113,6 +132,7 @@ scripts/
 | Tailwind CSS | 4 | Charte VECTIO déclarée en jetons dans `src/app/globals.css`. |
 | Zod | 4 | Validation des données entrantes, côté serveur. |
 | ExcelJS | 4.4 | Lecture `.xlsx` et `.csv`. |
+| Vitest | 4.1.11 (figée) | Tests des services contre une vraie base SQLite. La 5.x exige des types Node ≥ 22 ; le projet est en `@types/node` 20. |
 
 ---
 

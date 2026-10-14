@@ -56,6 +56,9 @@ yarn-error.log*
 # guillemets et d'accents de PowerShell 5.1 sur les messages multilignes.
 /.message-commit.txt
 
+# Base de test jetable, recréée à chaque lancement de `npm test`.
+/.test/
+
 # Client Prisma : code généré à partir de `schema.prisma`.
 # On ne le versionne pas — `npm run db:generate` le reconstruit à l'identique.
 /src/generated/

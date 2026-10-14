@@ -4,43 +4,32 @@
  * =============================================================================
  *  Actions serveur — Activités et tâches
  * =============================================================================
- *  Ces deux objets partagent un fichier parce qu'ils sont toujours manipulés
- *  ensemble : on consigne un appel (activité) et, dans la foulée, on programme
- *  la relance (tâche).
+ *  Ces deux objets partagent un fichier d'actions parce qu'ils sont toujours
+ *  manipulés ensemble à l'écran : on consigne un appel (activité) et, dans la
+ *  foulée, on programme la relance (tâche). Leurs règles, elles, vivent dans
+ *  deux services distincts : `activites.ts` et `taches.ts`.
  * =============================================================================
  */
 
 import { revalidatePath } from "next/cache";
-import { db } from "@/lib/db";
-import {
-  schemaActivite,
-  schemaTache,
-  erreursParChamp,
-  valeursSoumises,
-  type ResultatAction,
-} from "@/lib/validations";
-
-function echec(
-  message: string,
-  donnees: FormData,
-  erreurs?: Record<string, string[]>,
-): ResultatAction {
-  return { succes: false, message, erreurs, valeurs: valeursSoumises(donnees) };
-}
+import * as serviceActivites from "@/lib/services/activites";
+import * as serviceTaches from "@/lib/services/taches";
+import type { Rattachements } from "@/lib/services/activites";
+import { contexteCourant } from "@/lib/utilisateur-courant";
+import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
+import type { ResultatAction } from "@/lib/validations";
 
 /**
  * Rafraîchit toutes les fiches où l'élément apparaît. Une activité peut être
  * visible sur trois écrans à la fois (contact, entreprise, besoin) : les
  * oublier laisserait l'utilisateur devant une page qui ment.
  */
-function rafraichirRattachements(liens: {
-  contactId?: string | null;
-  compteId?: string | null;
-  besoinId?: string | null;
-}) {
-  if (liens.contactId) revalidatePath(`/contacts/${liens.contactId}`);
-  if (liens.compteId) revalidatePath(`/comptes/${liens.compteId}`);
-  if (liens.besoinId) revalidatePath(`/besoins/${liens.besoinId}`);
+function rafraichirRattachements(...listes: Rattachements[]) {
+  for (const liens of listes) {
+    if (liens.contactId) revalidatePath(`/contacts/${liens.contactId}`);
+    if (liens.compteId) revalidatePath(`/comptes/${liens.compteId}`);
+    if (liens.besoinId) revalidatePath(`/besoins/${liens.besoinId}`);
+  }
   revalidatePath("/taches");
   revalidatePath("/");
 }
@@ -53,54 +42,28 @@ export async function creerActivite(
   _etatPrecedent: ResultatAction | null,
   donnees: FormData,
 ): Promise<ResultatAction> {
-  const analyse = schemaActivite.safeParse(Object.fromEntries(donnees.entries()));
+  const resultat = await appelerService(
+    async () =>
+      serviceActivites.creerActivite(lireFormulaire(donnees), await contexteCourant()),
+    "L'activité n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  if (!analyse.success) {
-    return echec(
-      "Certains champs sont invalides.",
-      donnees,
-      erreursParChamp(analyse.error),
-    );
-  }
-
-  try {
-    const activite = await db.activite.create({ data: analyse.data });
-
-    // Si l'activité concerne un contact encore « à contacter », son statut
-    // n'est plus vrai : on le fait avancer automatiquement. Consigner un appel
-    // et devoir ensuite changer le statut à la main serait une corvée inutile.
-    if (analyse.data.contactId && analyse.data.type !== "NOTE") {
-      await db.contact.updateMany({
-        where: { id: analyse.data.contactId, statut: "A_CONTACTER" },
-        data: { statut: "CONTACTE" },
-      });
-    }
-
-    rafraichirRattachements(analyse.data);
-    revalidatePath("/contacts");
-
-    return { succes: true, id: activite.id };
-  } catch (erreur) {
-    console.error("Échec de création de l'activité :", erreur);
-    return echec("L'activité n'a pas pu être enregistrée.", donnees);
-  }
+  rafraichirRattachements(resultat.donnees);
+  // Le statut du contact a pu avancer automatiquement : la liste le montre.
+  revalidatePath("/contacts");
+  return { succes: true, id: resultat.donnees.id };
 }
 
 export async function supprimerActivite(id: string): Promise<ResultatAction> {
-  try {
-    const activite = await db.activite.findUnique({
-      where: { id },
-      select: { contactId: true, compteId: true, besoinId: true },
-    });
+  const resultat = await appelerService(
+    async () => serviceActivites.supprimerActivite(id, await contexteCourant()),
+    "L'activité n'a pas pu être supprimée.",
+  );
+  if (!resultat.succes) return resultat;
 
-    await db.activite.delete({ where: { id } });
-    if (activite) rafraichirRattachements(activite);
-
-    return { succes: true };
-  } catch (erreur) {
-    console.error("Échec de suppression de l'activité :", erreur);
-    return { succes: false, message: "L'activité n'a pas pu être supprimée." };
-  }
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true };
 }
 
 // -----------------------------------------------------------------------------
@@ -111,24 +74,14 @@ export async function creerTache(
   _etatPrecedent: ResultatAction | null,
   donnees: FormData,
 ): Promise<ResultatAction> {
-  const analyse = schemaTache.safeParse(Object.fromEntries(donnees.entries()));
+  const resultat = await appelerService(
+    async () => serviceTaches.creerTache(lireFormulaire(donnees), await contexteCourant()),
+    "La tâche n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  if (!analyse.success) {
-    return echec(
-      "Certains champs sont invalides.",
-      donnees,
-      erreursParChamp(analyse.error),
-    );
-  }
-
-  try {
-    const tache = await db.tache.create({ data: analyse.data });
-    rafraichirRattachements(analyse.data);
-    return { succes: true, id: tache.id };
-  } catch (erreur) {
-    console.error("Échec de création de la tâche :", erreur);
-    return echec("La tâche n'a pas pu être enregistrée.", donnees);
-  }
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true, id: resultat.donnees.id };
 }
 
 export async function modifierTache(
@@ -136,32 +89,15 @@ export async function modifierTache(
   _etatPrecedent: ResultatAction | null,
   donnees: FormData,
 ): Promise<ResultatAction> {
-  const analyse = schemaTache.safeParse(Object.fromEntries(donnees.entries()));
+  const resultat = await appelerService(
+    async () =>
+      serviceTaches.modifierTache(id, lireFormulaire(donnees), await contexteCourant()),
+    "Les modifications n'ont pas pu être enregistrées.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  if (!analyse.success) {
-    return echec(
-      "Certains champs sont invalides.",
-      donnees,
-      erreursParChamp(analyse.error),
-    );
-  }
-
-  try {
-    await db.tache.update({
-      where: { id },
-      data: {
-        ...analyse.data,
-        // La date de réalisation suit le statut : elle se pose quand la tâche
-        // passe à « faite », et s'efface si on la rouvre.
-        termineeLe: analyse.data.statut === "FAITE" ? new Date() : null,
-      },
-    });
-    rafraichirRattachements(analyse.data);
-    return { succes: true, id };
-  } catch (erreur) {
-    console.error("Échec de modification de la tâche :", erreur);
-    return echec("Les modifications n'ont pas pu être enregistrées.", donnees);
-  }
+  rafraichirRattachements(resultat.donnees.tache, resultat.donnees.rattachementsPrecedents);
+  return { succes: true, id };
 }
 
 /** Coche ou décoche une tâche depuis une liste, sans ouvrir de formulaire. */
@@ -169,36 +105,23 @@ export async function basculerTache(
   id: string,
   faite: boolean,
 ): Promise<ResultatAction> {
-  try {
-    const tache = await db.tache.update({
-      where: { id },
-      data: {
-        statut: faite ? "FAITE" : "A_FAIRE",
-        termineeLe: faite ? new Date() : null,
-      },
-      select: { contactId: true, compteId: true, besoinId: true },
-    });
-    rafraichirRattachements(tache);
-    return { succes: true, id };
-  } catch (erreur) {
-    console.error("Échec du changement d'état de la tâche :", erreur);
-    return { succes: false, message: "La tâche n'a pas pu être mise à jour." };
-  }
+  const resultat = await appelerService(
+    async () => serviceTaches.basculerTache(id, { faite }, await contexteCourant()),
+    "La tâche n'a pas pu être mise à jour.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true, id };
 }
 
 export async function supprimerTache(id: string): Promise<ResultatAction> {
-  try {
-    const tache = await db.tache.findUnique({
-      where: { id },
-      select: { contactId: true, compteId: true, besoinId: true },
-    });
+  const resultat = await appelerService(
+    async () => serviceTaches.supprimerTache(id, await contexteCourant()),
+    "La tâche n'a pas pu être supprimée.",
+  );
+  if (!resultat.succes) return resultat;
 
-    await db.tache.delete({ where: { id } });
-    if (tache) rafraichirRattachements(tache);
-
-    return { succes: true };
-  } catch (erreur) {
-    console.error("Échec de suppression de la tâche :", erreur);
-    return { succes: false, message: "La tâche n'a pas pu être supprimée." };
-  }
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true };
 }

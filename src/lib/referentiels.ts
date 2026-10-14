@@ -372,6 +372,29 @@ export const STATUTS_IMPORT = [
 export type StatutImport = (typeof STATUTS_IMPORT)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Origine d'une écriture
+// -----------------------------------------------------------------------------
+
+/**
+ * Par quel canal une donnée a été créée ou modifiée. Chaque appel à la couche
+ * de services le précise : c'est ce qui permettra, au lot 6, de distinguer une
+ * saisie humaine d'une action déclenchée par l'API ou par un assistant IA.
+ */
+export const ORIGINES_ECRITURE = [
+  { valeur: "INTERFACE", libelle: "Interface", ton: "neutre", aide: "Saisie dans l'application." },
+  { valeur: "IMPORT", libelle: "Import de fichier", ton: "info" },
+  { valeur: "API", libelle: "API", ton: "accent", aide: "Appel d'un outil connecté au CRM." },
+  {
+    valeur: "MCP",
+    libelle: "Assistant IA",
+    ton: "premium",
+    aide: "Action d'un assistant IA passée par le serveur MCP.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type OrigineEcriture = (typeof ORIGINES_ECRITURE)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Utilitaires de lecture
 // -----------------------------------------------------------------------------
 
