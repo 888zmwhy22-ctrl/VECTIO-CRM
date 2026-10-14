@@ -240,7 +240,7 @@ dépasse 90 % des lignes (`npm run test:couverture`).
 
 | Brique | Version | Pourquoi |
 |---|---|---|
-| Next.js | 16.3.5 | Composants serveur : les requêtes SQL s'écrivent directement dans les pages, sans API REST à maintenir. |
+| Next.js | 16.3.8 (figée) | Composants serveur : les requêtes SQL s'écrivent directement dans les pages, sans API REST à maintenir. `eslint-config-next` suit la même version. |
 | React | 19.2 | Actions serveur pour les formulaires. |
 | Prisma | 7.10.0 (figée) | ORM typé. Version **stable** : `latest` pointait sur une *release candidate* 8.0, écartée volontairement. |
 | SQLite | — | Aucun serveur à installer. Conçu pour basculer vers PostgreSQL (voir plus bas). |
@@ -337,18 +337,51 @@ Aucune autre ligne de code applicatif n'est à modifier.
 
 ## À propos de `npm audit`
 
-`npm audit` remonte 6 vulnérabilités. Aucune n'est exposée en production :
+État au 14/10/2026 : `npm audit` remonte **11 vulnérabilités (9 hautes,
+2 moyennes), aucune critique**. Aucune n'est exposée en production : elles se
+répartissent en trois chaînes, dont deux ne sont jamais déployées.
 
 | Paquet | Gravité | Origine | Analyse |
 |---|---|---|---|
-| `deepmerge-ts` | haute | `prisma` (CLI) | Dépendance de **développement**, jamais déployée. |
-| `mysql2` (×2) | haute / moyenne | `prisma` (CLI) | Dépendance de développement, et le pilote MySQL n'est jamais chargé (SQLite/PostgreSQL). |
-| `uuid` | moyenne | `exceljs` | La faille exige de passer un paramètre `buf` à uuid v3/v5/v6 ; ExcelJS utilise v4 sans ce paramètre. |
+| `braces`, `micromatch`, `fast-glob`, `@next/eslint-plugin-next`, `eslint-config-next` (×5, une seule faille) | haute | `eslint-config-next` (ESLint) | Dépendance de **développement**, jamais déployée. La faille (déni de service par motifs `{…}` imbriqués) exige un motif de recherche malveillant ; ici les motifs viennent de notre propre configuration ESLint. Aucune version de `braces` ne la corrige encore. |
+| `deepmerge-ts`, `@prisma/config`, `prisma` | haute | `prisma` (CLI) | Dépendance de développement, jamais déployée. La faille exige de fusionner des objets qui se référencent eux-mêmes ; la CLI ne fusionne que notre `prisma.config.ts`. |
+| `mysql2` (2 failles) | haute / moyenne | `prisma` (CLI) | Dépendance de développement, et le pilote MySQL n'est jamais chargé (SQLite aujourd'hui, PostgreSQL demain). |
+| `uuid`, `exceljs` | moyenne | `exceljs` | **Seule chaîne déployée.** La faille exige de passer un paramètre `buf` à uuid v3/v5/v6 ; ExcelJS utilise v4 sans ce paramètre. |
 
-`npm audit fix --force` n'a **pas** été appliqué : forcer une autre version
-d'`uuid` dans ExcelJS risquerait de casser la lecture des fichiers Excel, la
-fonction la plus critique de l'application. À réévaluer à chaque montée de
-version d'ExcelJS.
+**Ce que propose `npm audit fix --force`, et pourquoi on le refuse.** Ses
+« correctifs » sont tous des **retours en arrière** de version majeure :
+`eslint-config-next` 14, `prisma` 6.19, `exceljs` 3.4. Ils casseraient
+respectivement le lint, toute la couche base de données, et la lecture des
+fichiers Excel — la fonction la plus critique de l'application. Prisma n'a
+publié aucune 7.x après la 7.10.0 : la version reste figée (règle 6
+d'`AGENTS.md`). À réévaluer à chaque nouvelle version de Prisma 7, d'ExcelJS
+ou de `braces`.
+
+### Corrigé le 14/10/2026 : `next` 16.3.5 → 16.3.8
+
+L'audit remontait alors 13 vulnérabilités, dont une **critique** sur `next`.
+La plus petite version corrective, 16.3.8, est une version de correctifs
+sans changement fonctionnel (notes de version 16.3.6 à 16.3.8). Elle corrige
+tous les avis `next` d'un coup ; `eslint-config-next` a été aligné sur elle.
+Avant même la montée de version, le projet n'était exposé qu'à très peu
+d'entre eux :
+
+| Avis | Gravité | Exposition du projet avant correctif |
+|---|---|---|
+| RCE dans `ImageResponse` de `next/og` | critique | Aucune : `next/og` n'est utilisé nulle part. |
+| SSRF dans l'optimisation d'images | haute | Aucune : aucun `images.remotePatterns` ; `next/image` ne sert que les PNG du logo, locaux. |
+| Fuite du Draft Mode via `use cache` | moyenne | Aucune : ni `use cache`, ni Cache Components, ni Draft Mode. |
+| Empoisonnement du cache SSG / ISR (×2) | moyenne | Aucune : toutes les pages sont dynamiques (`force-dynamic`), pas de Pages Router ni de *catch-all* racine. |
+| Routes d'images de métadonnées et `dynamicParams` | moyenne | Aucune : pas de route `opengraph-image` ni `twitter-image`. |
+| Point d'accès MCP du serveur de développement | basse | **Réelle, en local seulement** : un site malveillant ouvert pendant `npm run dev` pouvait lire des informations du projet. Jamais en production. |
+
+Dans la même opération, `sharp` (dépendance de `next` pour l'optimisation
+d'images) est passé de 0.35.4 à 0.35.5 : la faille de sa bibliothèque SVG
+`librsvg` ne concernait que le décodage d'images SVG, que le projet ne fait
+pas — le logo est en PNG.
+
+**Règle** : `next` et `eslint-config-next` restent épinglés à la même version
+exacte, et montent ensemble.
 
 ---
 
