@@ -33,5 +33,13 @@ export default defineConfig({
     // SQLite n'accepte qu'un écrivain à la fois : les fichiers de test
     // s'exécutent les uns après les autres, sur la même base.
     fileParallelism: false,
+    // `npm run test:couverture` : part du code de `src/lib` exécutée par les
+    // tests. Le client Prisma généré n'est pas le nôtre : il est exclu.
+    coverage: {
+      provider: "v8",
+      include: ["src/lib/**"],
+      exclude: ["src/generated/**"],
+      reporter: ["text-summary", "text"],
+    },
   },
 });

@@ -72,7 +72,7 @@ Chaîne de valeur : **Compte → Besoin → Positionnement → Mission → CRA �
 | Lot | Contenu | État |
 |---|---|---|
 | 1 · Socle prospection | Comptes, contacts, besoins, activités, tâches, listes, import Excel | Fait |
-| 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | À faire |
+| 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Fait |
 | 3 · Mise en ligne | Azure France Central, PostgreSQL, connexion Microsoft Entra ID, rôles, environnements prod/test, sauvegardes, déploiement automatique | À faire |
 | 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents dans SharePoint, RGPD candidats | À faire |
 | 5 · Missions | Missions, marge, alertes de fin, intercontrat, tableau de bord dirigeant | À faire |

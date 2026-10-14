@@ -90,7 +90,8 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 ```
 
 `npm test` lance Vitest sur une base SQLite jetable (`.test/`), jamais sur
-`dev.db`. Les entrées de test sont minimales, comme le seront les appels de
+`dev.db`. `tests/architecture.test.ts` vérifie mécaniquement les règles 7, 8
+et 9 : s'il échoue, ce n'est pas le test qu'il faut corriger. Les entrées de test sont minimales, comme le seront les appels de
 l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
 vide.
 

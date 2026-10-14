@@ -1,7 +1,14 @@
 # VECTIO CRM
 
-CRM interne de VECTIO. **Lot 1 — socle prospection** : comptes, contacts,
-organigrammes, listes et import de fichiers Excel.
+CRM interne du groupe VECTIO (VECTIO MISTRAL et VECTIO CONSULTING).
+
+- **Lot 1 — socle prospection** : comptes, contacts, organigrammes, besoins,
+  suivi d'activité, listes et import de fichiers Excel.
+- **Lot 2 — fondations** : couche de services, archivage au lieu de la
+  suppression, journal des modifications, utilisateur courant, entité
+  porteuse, tests automatisés.
+
+La feuille de route complète est dans `docs/VISION.md`.
 
 ---
 
@@ -36,10 +43,14 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Double thème** | VECTIO MISTRAL (bleu) et VECTIO CONSULTING (vert) : un clic sur le logo bascule. |
 | **Recherche & filtres** | Stockés dans l'URL : toute vue filtrée est partageable par simple copier-coller du lien. |
 | **RGPD** | Source et date de collecte sur chaque contact, opposition au démarchage bloquante. |
+| **Archivage** | Rien ne se supprime : fiches archivées, filtre « Archives », restauration en un clic. |
+| **Journal des modifications** | Qui a créé, modifié, archivé, restauré quoi, et quand, avec avant / après — en bas de chaque fiche. |
+| **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
 
 ### Volontairement absent pour l'instant
 
-Authentification, consultants, CRA (Payfit), facturation (Qonto). Les rubriques
+Authentification (lot 3 : en attendant, chacun se déclare dans le menu « Vous
+êtes »), consultants, CRA (Payfit), facturation (Qonto). Les rubriques
 correspondantes sont visibles en grisé dans la navigation.
 
 ---
@@ -55,6 +66,7 @@ correspondantes sont visibles en grisé dans la navigation.
 | `npm run lint` | Analyse statique du code. |
 | `npm test` | Tests Vitest de la couche de services, sur une base de test jetable. |
 | `npm run test:watch` | Idem, relancés à chaque sauvegarde. |
+| `npm run test:couverture` | Idem, avec la part du code de `src/lib` exécutée par les tests. |
 | `npm run test:import` | Test de bout en bout du moteur d'import (9 contrôles). |
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
 | `npm run db:seed` | (Re)charge le jeu de démonstration. |
@@ -204,6 +216,25 @@ navigation bascule de l'une à l'autre (l'« entité active »).
   que soit l'entité, pour qu'aucune relance ne se perde.
 - Sur une fiche entreprise, chaque besoin affiche son entité : une même
   entreprise peut être cliente des deux.
+
+### Les tests
+
+`npm test` lance environ 110 tests, contre une base SQLite jetable recréée à
+chaque lancement (`.test/`), migrations comprises — jamais contre `dev.db`.
+
+| Fichier | Ce qu'il garantit |
+|---|---|
+| `tests/architecture.test.ts` | Les règles 7, 8 et 9 d'AGENTS.md : aucune écriture hors des services, aucune suppression de donnée métier, aucun champ oublié par le journal. |
+| `tests/services/archivage.test.ts` | Archiver, restaurer, lecture seule, rattachements, protection de la base. |
+| `tests/services/journal.test.ts` | Ce qui est consigné, et qu'une écriture sans trace est impossible. |
+| `tests/services/utilisateurs.test.ts` | Qui est l'utilisateur courant ; propriétaire et auteur de chaque création. |
+| `tests/services/entite.test.ts` | Entité porteuse et filtrage par portée. |
+| `tests/services/imports.test.ts`, `import-rgpd.test.ts` | Cycle de vie d'un import ; règles RGPD et non-écrasement. |
+| Les autres fichiers de `tests/services/` | Validations et garde-fous de chaque service. |
+
+Les entrées des tests sont minimales, comme le seront les appels de l'API :
+un champ facultatif absent doit être accepté. La couverture des services
+dépasse 90 % des lignes (`npm run test:couverture`).
 
 ### Choix techniques
 
