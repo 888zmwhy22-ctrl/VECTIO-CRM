@@ -5,6 +5,9 @@
  *  Une activité ne se supprime jamais : elle s'archive (voir `archivage.ts`).
  *  Un compte rendu d'échange est une pièce d'historique ; le faire disparaître
  *  sans trace serait réécrire le passé.
+ *
+ *  Chaque écriture est consignée au journal des modifications, dans la même
+ *  transaction (voir `journal.ts`).
  * =============================================================================
  */
 
@@ -21,6 +24,7 @@ import {
   referencesDUnSuivi,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Activite } from "@/generated/prisma/client";
 
 /** Fiches sur lesquelles un élément apparaît, à rafraîchir après écriture. */
@@ -32,7 +36,7 @@ export type Rattachements = {
 
 export async function creerActivite(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Activite>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -42,20 +46,37 @@ export async function creerActivite(
   const refus = await verifierReferencesActives(referencesDUnSuivi(donnees));
   if (refus) return refus;
 
-  // Les deux écritures vont ensemble : un appel consigné sur un contact resté
+  // Les écritures vont ensemble : un appel consigné sur un contact resté
   // « à contacter » laisserait une fiche qui se contredit.
   const activite = await db.$transaction(async (transaction) => {
     const creee = await transaction.activite.create({ data: donnees });
+    await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
 
     // Si l'activité concerne un contact encore « à contacter », son statut
     // n'est plus vrai : on le fait avancer automatiquement. Consigner un appel
     // et devoir ensuite changer le statut à la main serait une corvée inutile.
     // Une simple note, elle, n'est pas un échange avec la personne.
     if (donnees.contactId && donnees.type !== "NOTE") {
-      await transaction.contact.updateMany({
-        where: { id: donnees.contactId, statut: "A_CONTACTER" },
-        data: { statut: "CONTACTE" },
+      const contact = await transaction.contact.findUnique({
+        where: { id: donnees.contactId },
       });
+      if (contact?.statut === "A_CONTACTER") {
+        const avance = await transaction.contact.update({
+          where: { id: contact.id },
+          data: { statut: "CONTACTE" },
+        });
+        // Ce changement de statut n'a pas été saisi à la main : il doit
+        // d'autant plus figurer au journal du contact, sinon personne ne
+        // comprendrait d'où il vient.
+        await journaliserModification(
+          transaction,
+          "CONTACT",
+          contact.id,
+          contact,
+          avance,
+          contexte,
+        );
+      }
     }
 
     return creee;
@@ -70,9 +91,10 @@ export async function archiverActivite(
 ): Promise<ResultatService<Activite>> {
   return changerArchivage(
     "archiver",
+    "ACTIVITE",
     {
       lire: () => db.activite.findUnique({ where: { id } }),
-      ecrire: (data) => db.activite.update({ where: { id }, data }),
+      ecrire: (client, data) => client.activite.update({ where: { id }, data }),
     },
     contexte,
     "Cette activité n'existe plus.",
@@ -85,9 +107,10 @@ export async function restaurerActivite(
 ): Promise<ResultatService<Activite>> {
   return changerArchivage(
     "restaurer",
+    "ACTIVITE",
     {
       lire: () => db.activite.findUnique({ where: { id } }),
-      ecrire: (data) => db.activite.update({ where: { id }, data }),
+      ecrire: (client, data) => client.activite.update({ where: { id }, data }),
     },
     contexte,
     "Cette activité n'existe plus.",

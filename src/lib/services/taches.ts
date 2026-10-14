@@ -5,6 +5,9 @@
  *  Une tâche ne se supprime jamais : elle s'archive (voir `archivage.ts`).
  *  Une tâche sans objet a son propre statut, « Annulée » ; l'archivage sert à
  *  retirer des vues une tâche saisie par erreur.
+ *
+ *  Chaque écriture est consignée au journal des modifications, dans la même
+ *  transaction (voir `journal.ts`).
  * =============================================================================
  */
 
@@ -23,6 +26,7 @@ import {
   referencesDUnSuivi,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Rattachements } from "@/lib/services/activites";
 import type { Tache } from "@/generated/prisma/client";
 
@@ -44,7 +48,7 @@ export function calculerDateTerminee(
 
 export async function creerTache(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Tache>> {
   const analyse = schemaTache.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -52,11 +56,15 @@ export async function creerTache(
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data));
   if (refus) return refus;
 
-  const tache = await db.tache.create({
-    data: {
-      ...analyse.data,
-      termineeLe: calculerDateTerminee(analyse.data.statut, null, null),
-    },
+  const tache = await db.$transaction(async (transaction) => {
+    const creee = await transaction.tache.create({
+      data: {
+        ...analyse.data,
+        termineeLe: calculerDateTerminee(analyse.data.statut, null, null),
+      },
+    });
+    await journaliserCreation(transaction, "TACHE", creee.id, contexte);
+    return creee;
   });
   return reussite(tache);
 }
@@ -69,42 +77,38 @@ export async function creerTache(
 export async function modifierTache(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<{ tache: Tache; rattachementsPrecedents: Rattachements }>> {
   const analyse = schemaTache.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuelle = await db.tache.findUnique({
-    where: { id },
-    select: {
-      statut: true,
-      termineeLe: true,
-      contactId: true,
-      compteId: true,
-      besoinId: true,
-      archiveLe: true,
-    },
-  });
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuelle = await db.tache.findUnique({ where: { id } });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
   const { contactId, compteId, besoinId } = actuelle;
-  const refus = await verifierReferencesActives(
-    referencesDUnSuivi(analyse.data),
-    { contactId, compteId, besoinId },
-  );
+  const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data), {
+    contactId,
+    compteId,
+    besoinId,
+  });
   if (refus) return refus;
 
-  const tache = await db.tache.update({
-    where: { id },
-    data: {
-      ...analyse.data,
-      termineeLe: calculerDateTerminee(
-        analyse.data.statut,
-        actuelle.statut,
-        actuelle.termineeLe,
-      ),
-    },
+  const tache = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.tache.update({
+      where: { id },
+      data: {
+        ...analyse.data,
+        termineeLe: calculerDateTerminee(
+          analyse.data.statut,
+          actuelle.statut,
+          actuelle.termineeLe,
+        ),
+      },
+    });
+    await journaliserModification(transaction, "TACHE", id, actuelle, modifiee, contexte);
+    return modifiee;
   });
 
   return reussite({ tache, rattachementsPrecedents: { contactId, compteId, besoinId } });
@@ -114,25 +118,26 @@ export async function modifierTache(
 export async function basculerTache(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Tache>> {
   const analyse = schemaBasculeTache.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuelle = await db.tache.findUnique({
-    where: { id },
-    select: { statut: true, termineeLe: true, archiveLe: true },
-  });
+  const actuelle = await db.tache.findUnique({ where: { id } });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
   const statut = analyse.data.faite ? "FAITE" : "A_FAIRE";
-  const tache = await db.tache.update({
-    where: { id },
-    data: {
-      statut,
-      termineeLe: calculerDateTerminee(statut, actuelle.statut, actuelle.termineeLe),
-    },
+  const tache = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.tache.update({
+      where: { id },
+      data: {
+        statut,
+        termineeLe: calculerDateTerminee(statut, actuelle.statut, actuelle.termineeLe),
+      },
+    });
+    await journaliserModification(transaction, "TACHE", id, actuelle, modifiee, contexte);
+    return modifiee;
   });
   return reussite(tache);
 }
@@ -143,9 +148,10 @@ export async function archiverTache(
 ): Promise<ResultatService<Tache>> {
   return changerArchivage(
     "archiver",
+    "TACHE",
     {
       lire: () => db.tache.findUnique({ where: { id } }),
-      ecrire: (data) => db.tache.update({ where: { id }, data }),
+      ecrire: (client, data) => client.tache.update({ where: { id }, data }),
     },
     contexte,
     "Cette tâche n'existe plus.",
@@ -158,9 +164,10 @@ export async function restaurerTache(
 ): Promise<ResultatService<Tache>> {
   return changerArchivage(
     "restaurer",
+    "TACHE",
     {
       lire: () => db.tache.findUnique({ where: { id } }),
-      ecrire: (data) => db.tache.update({ where: { id }, data }),
+      ecrire: (client, data) => client.tache.update({ where: { id }, data }),
     },
     contexte,
     "Cette tâche n'existe plus.",

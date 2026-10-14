@@ -143,6 +143,29 @@ l'application. « Archiver » retire une fiche de toutes les vues courantes
 La base elle-même refuse de supprimer une fiche qui porte un historique
 (relations en `Restrict`). Seul `npm run db:vider` supprime, à la main.
 
+### Le journal des modifications
+
+Chaque création, modification, archivage et restauration d'un compte, d'un
+contact, d'un besoin, d'un échange ou d'une tâche est consigné : qui, quand,
+par quel canal (interface, import, et demain API ou assistant IA), et pour une
+modification l'ancienne et la nouvelle valeur de chaque champ. Le journal
+s'affiche en bas des fiches compte, contact et besoin.
+
+- Il est écrit par la couche de services, dans la même transaction que la
+  modification : une écriture ne peut pas réussir sans sa trace.
+- Une ligne par champ modifié, regroupées par événement : on peut répondre en
+  une requête à « qui a changé le TJM de ce besoin, et quand ? ».
+- Les changements automatiques sont tracés aussi : le passage d'un contact en
+  « Contacté » après un appel, les compléments et restaurations d'un import.
+- Les textes longs (notes, comptes rendus) sont tronqués à 500 caractères.
+- Les noms des fiches liées (entreprise, manager…) sont affichés avec leur nom
+  actuel, résolu à la lecture.
+- Le jeu de démonstration, écrit directement en base, n'a pas d'historique :
+  ses fiches affichent un journal vide jusqu'à leur première modification.
+
+Non journalisé pour l'instant : l'ajout ou le retrait d'un contact dans une
+liste de prospection, et les listes elles-mêmes.
+
 ### Choix techniques
 
 | Brique | Version | Pourquoi |
@@ -211,6 +234,10 @@ intégrés au modèle et ne doivent pas être retirés :
   listes et du démarchage, mais sa fiche, et la preuve de son opposition
   éventuelle, sont conservées. Un import ne réactive jamais un contact archivé
   ET opposé.
+- **Journal des modifications** — il trace aussi la pose et la levée d'une
+  opposition, avec leur date. ⚠️ Il contient des données personnelles (un
+  ancien email, par exemple) : la future purge RGPD des prospects inactifs
+  devra anonymiser aussi les lignes de journal du contact purgé.
 
 Les fichiers Excel déposés sont supprimés du disque dès l'import terminé.
 La base locale (`prisma/dev.db`) et le dossier `.donnees-import/` sont exclus de

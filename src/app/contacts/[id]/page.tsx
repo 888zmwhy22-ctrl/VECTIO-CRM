@@ -39,6 +39,8 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerContact } from "@/app/contacts/actions";
 import { ACTIF } from "@/lib/archivage";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { lireJournal } from "@/lib/services/journal";
 import {
   SENIORITES,
   SOURCES_CONTACT,
@@ -125,13 +127,14 @@ export default async function FicheContact({
   const { id } = await params;
   const afficherArchives = (await searchParams).archives === "tous";
 
-  const [contact, toutesLesListes, utilisateurs] = await Promise.all([
+  const [contact, toutesLesListes, utilisateurs, journal] = await Promise.all([
     chargerContact(id, afficherArchives),
     db.liste.findMany({
       orderBy: { nom: "asc" },
       select: { id: true, nom: true, couleur: true },
     }),
     listerOptionsUtilisateurs(),
+    lireJournal("CONTACT", id),
   ]);
 
   // `notFound()` affiche la page 404 de Next.js. Indispensable : sans lui, un
@@ -342,6 +345,9 @@ export default async function FicheContact({
                 )}
               </div>
             </Carte>
+
+            {/* --- Journal des modifications --- */}
+            <JournalModifications evenements={journal.evenements} total={journal.total} />
           </div>
 
           {/* ---------------------------------------------------------------- */}

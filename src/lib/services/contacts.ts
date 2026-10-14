@@ -9,6 +9,9 @@
  *  Un contact ne se supprime jamais : il s'archive (voir `archivage.ts`). C'est
  *  aussi ce qui conserve la PREUVE d'une opposition : supprimer la fiche d'une
  *  personne opposée permettrait à un futur import de la réintroduire.
+ *
+ *  Chaque écriture est consignée au journal des modifications, dans la même
+ *  transaction — y compris la pose et la levée d'une opposition, avec leur date.
  * =============================================================================
  */
 
@@ -27,6 +30,7 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Contact } from "@/generated/prisma/client";
 
 /**
@@ -79,7 +83,7 @@ async function verifierEmailLibre(
 
 export async function creerContact(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
   const analyse = schemaContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -95,8 +99,12 @@ export async function creerContact(
   });
   if (refus) return refus;
 
-  const contact = await db.contact.create({
-    data: { ...reste, optOut, optOutLe: optOut ? new Date() : null },
+  const contact = await db.$transaction(async (transaction) => {
+    const cree = await transaction.contact.create({
+      data: { ...reste, optOut, optOutLe: optOut ? new Date() : null },
+    });
+    await journaliserCreation(transaction, "CONTACT", cree.id, contexte);
+    return cree;
   });
   return reussite(contact);
 }
@@ -109,7 +117,7 @@ export async function creerContact(
 export async function modifierContact(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<{ contact: Contact; compteIdPrecedent: string | null }>> {
   const analyse = schemaContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -120,16 +128,8 @@ export async function modifierContact(
     });
   }
 
-  const actuel = await db.contact.findUnique({
-    where: { id },
-    select: {
-      optOut: true,
-      optOutLe: true,
-      compteId: true,
-      managerId: true,
-      archiveLe: true,
-    },
-  });
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuel = await db.contact.findUnique({ where: { id } });
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -144,13 +144,17 @@ export async function modifierContact(
   );
   if (refus) return refus;
 
-  const contact = await db.contact.update({
-    where: { id },
-    data: {
-      ...reste,
-      optOut,
-      optOutLe: calculerDateOptOut(optOut, actuel.optOut, actuel.optOutLe),
-    },
+  const contact = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.contact.update({
+      where: { id },
+      data: {
+        ...reste,
+        optOut,
+        optOutLe: calculerDateOptOut(optOut, actuel.optOut, actuel.optOutLe),
+      },
+    });
+    await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
+    return modifie;
   });
   return reussite({ contact, compteIdPrecedent: actuel.compteId });
 }
@@ -163,18 +167,22 @@ export async function modifierContact(
 export async function changerStatutContact(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
   const analyse = schemaStatutContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.contact.findUnique({ where: { id }, select: { archiveLe: true } });
+  const actuel = await db.contact.findUnique({ where: { id } });
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
-  const contact = await db.contact.update({
-    where: { id },
-    data: { statut: analyse.data.statut },
+  const contact = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.contact.update({
+      where: { id },
+      data: { statut: analyse.data.statut },
+    });
+    await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
+    return modifie;
   });
   return reussite(contact);
 }
@@ -190,9 +198,10 @@ export async function archiverContact(
 ): Promise<ResultatService<Contact>> {
   return changerArchivage(
     "archiver",
+    "CONTACT",
     {
       lire: () => db.contact.findUnique({ where: { id } }),
-      ecrire: (data) => db.contact.update({ where: { id }, data }),
+      ecrire: (client, data) => client.contact.update({ where: { id }, data }),
     },
     contexte,
     "Ce contact n'existe plus.",
@@ -209,9 +218,10 @@ export async function restaurerContact(
 ): Promise<ResultatService<Contact>> {
   return changerArchivage(
     "restaurer",
+    "CONTACT",
     {
       lire: () => db.contact.findUnique({ where: { id } }),
-      ecrire: (data) => db.contact.update({ where: { id }, data }),
+      ecrire: (client, data) => client.contact.update({ where: { id }, data }),
     },
     contexte,
     "Ce contact n'existe plus.",

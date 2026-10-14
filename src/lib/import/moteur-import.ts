@@ -26,6 +26,12 @@
 import { db } from "@/lib/db";
 import { normaliser } from "@/lib/utils";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
+import type { Contexte } from "@/lib/services/contexte";
+import {
+  journaliserArchivage,
+  journaliserCreation,
+  journaliserModification,
+} from "@/lib/services/journal";
 
 export type Correspondance = Record<number, string>;
 
@@ -92,6 +98,7 @@ export async function executerImport({
   correspondance,
   proprietaireId,
   listeId,
+  contexte,
 }: {
   batchId: string;
   lignes: string[][];
@@ -100,6 +107,12 @@ export async function executerImport({
   proprietaireId?: string | null;
   /** Liste de prospection dans laquelle verser les contacts importés. */
   listeId?: string | null;
+  /**
+   * Qui lance l'import. Chaque fiche créée, complétée ou restaurée est
+   * consignée au journal des modifications avec l'origine « Import », dans la
+   * même transaction que son écriture.
+   */
+  contexte: Contexte;
 }): Promise<ResultatImport> {
   const resultat: ResultatImport = {
     lignesTotal: lignes.length,
@@ -256,34 +269,48 @@ export async function executerImport({
 
           const nomArchive = comptesArchives.get(compteId);
           if (nomArchive !== undefined) {
-            await db.compte.update({
-              where: { id: compteId },
-              data: { archiveLe: null, archiveParId: null },
+            const idRestaure = compteId;
+            await db.$transaction(async (transaction) => {
+              await transaction.compte.update({
+                where: { id: idRestaure },
+                data: { archiveLe: null, archiveParId: null },
+              });
+              await journaliserArchivage(
+                transaction,
+                "COMPTE",
+                idRestaure,
+                "RESTAURATION",
+                contexte,
+              );
             });
             comptesArchives.delete(compteId);
             comptesRestaures.push(nomArchive);
           }
         } else {
           // Absente de l'index : cette entreprise n'existe nulle part, on la crée.
-          const cree = await db.compte.create({
-            data: {
-              nom: nomEntreprise,
-              siteWeb: normaliserUrl(valeurChamp(ligne, correspondance, "compte.siteWeb")),
-              linkedinUrl: normaliserUrl(
-                valeurChamp(ligne, correspondance, "compte.linkedinUrl"),
-              ),
-              secteur: valeurChamp(ligne, correspondance, "compte.secteur"),
-              effectif: valeurChamp(ligne, correspondance, "compte.effectif"),
-              siren:
-                valeurChamp(ligne, correspondance, "compte.siren")?.replace(/\s/g, "") ?? null,
-              ville: valeurChamp(ligne, correspondance, "compte.ville"),
-              codePostal: valeurChamp(ligne, correspondance, "compte.codePostal"),
-              pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
-              statut: "PROSPECT",
-              typeCompte: "CLIENT_FINAL",
-              proprietaireId: proprietaireId ?? null,
-            },
-            select: { id: true },
+          const cree = await db.$transaction(async (transaction) => {
+            const compte = await transaction.compte.create({
+              data: {
+                nom: nomEntreprise,
+                siteWeb: normaliserUrl(valeurChamp(ligne, correspondance, "compte.siteWeb")),
+                linkedinUrl: normaliserUrl(
+                  valeurChamp(ligne, correspondance, "compte.linkedinUrl"),
+                ),
+                secteur: valeurChamp(ligne, correspondance, "compte.secteur"),
+                effectif: valeurChamp(ligne, correspondance, "compte.effectif"),
+                siren:
+                  valeurChamp(ligne, correspondance, "compte.siren")?.replace(/\s/g, "") ?? null,
+                ville: valeurChamp(ligne, correspondance, "compte.ville"),
+                codePostal: valeurChamp(ligne, correspondance, "compte.codePostal"),
+                pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
+                statut: "PROSPECT",
+                typeCompte: "CLIENT_FINAL",
+                proprietaireId: proprietaireId ?? null,
+              },
+              select: { id: true },
+            });
+            await journaliserCreation(transaction, "COMPTE", compte.id, contexte);
+            return compte;
           });
 
           compteId = cree.id;
@@ -371,17 +398,39 @@ export async function executerImport({
         // Un contact archivé présent dans le fichier redevient actif : le
         // fichier atteste qu'il est de nouveau une cible de prospection.
         // (Le cas d'un contact archivé ET opposé a été écarté plus haut.)
-        if (existant.archiveLe) {
+        const restaure = existant.archiveLe !== null;
+        if (restaure) {
           aCompleter.archiveLe = null;
           aCompleter.archiveParId = null;
-          contactsRestaures++;
         }
 
         if (Object.keys(aCompleter).length > 0) {
-          await db.contact.update({
-            where: { id: existant.id },
-            data: aCompleter,
+          await db.$transaction(async (transaction) => {
+            const complete = await transaction.contact.update({
+              where: { id: actuel.id },
+              data: aCompleter,
+            });
+            // Deux événements distincts au journal : la restauration, puis
+            // les champs complétés (l'archivage n'est pas un champ suivi).
+            if (restaure) {
+              await journaliserArchivage(
+                transaction,
+                "CONTACT",
+                actuel.id,
+                "RESTAURATION",
+                contexte,
+              );
+            }
+            await journaliserModification(
+              transaction,
+              "CONTACT",
+              actuel.id,
+              actuel,
+              complete,
+              contexte,
+            );
           });
+          if (restaure) contactsRestaures++;
         }
         resultat.contactsMaj++;
 
@@ -395,16 +444,20 @@ export async function executerImport({
         }
       } else {
         // --- Création ---
-        const cree = await db.contact.create({
-          data: {
-            ...donneesContact,
-            statut: "A_CONTACTER",
-            source: "IMPORT_EXCEL",
-            dateCollecte: new Date(),
-            proprietaireId: proprietaireLigne,
-            importBatchId: batchId,
-          },
-          select: { id: true },
+        const cree = await db.$transaction(async (transaction) => {
+          const contact = await transaction.contact.create({
+            data: {
+              ...donneesContact,
+              statut: "A_CONTACTER",
+              source: "IMPORT_EXCEL",
+              dateCollecte: new Date(),
+              proprietaireId: proprietaireLigne,
+              importBatchId: batchId,
+            },
+            select: { id: true },
+          });
+          await journaliserCreation(transaction, "CONTACT", contact.id, contexte);
+          return contact;
         });
         resultat.contactsCrees++;
 

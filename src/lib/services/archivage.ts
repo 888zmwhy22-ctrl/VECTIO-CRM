@@ -8,6 +8,8 @@
  *    1. ARCHIVER N'EFFACE RIEN. La fiche reçoit une date et un auteur
  *       d'archivage ; elle disparaît des vues courantes et peut être restaurée.
  *       Archiver deux fois (double clic) ne change ni la date ni l'auteur.
+ *       Chaque archivage et chaque restauration est consigné au journal, dans
+ *       la même transaction que l'écriture.
  *
  *    2. UNE FICHE ARCHIVÉE EST EN LECTURE SEULE. Pour la corriger, on la
  *       restaure d'abord. Sans cette règle, on pourrait modifier une fiche que
@@ -29,6 +31,8 @@ import {
   type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { journaliserArchivage, type ClientTransaction } from "@/lib/services/journal";
+import type { ObjetJournalise } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
 //  1. Archiver et restaurer
@@ -37,14 +41,17 @@ import {
 type ChampsArchivage = { archiveLe: Date | null; archiveParId: string | null };
 
 /**
- * Archive ou restaure une fiche. Les deux fonctions reçues isolent ce
- * mécanisme commun du modèle Prisma concerné.
+ * Archive ou restaure une fiche, et le consigne au journal. Les deux fonctions
+ * reçues isolent ce mécanisme commun du modèle Prisma concerné ; `ecrire`
+ * reçoit le client de la transaction, pour que la fiche et sa trace soient
+ * écrites ensemble ou pas du tout.
  */
-export async function changerArchivage<T extends { archiveLe: Date | null }>(
+export async function changerArchivage<T extends { id: string; archiveLe: Date | null }>(
   operation: "archiver" | "restaurer",
+  objet: ObjetJournalise,
   acces: {
     lire: () => Promise<T | null>;
-    ecrire: (donnees: ChampsArchivage) => Promise<T>;
+    ecrire: (client: ClientTransaction, donnees: ChampsArchivage) => Promise<T>;
   },
   contexte: Contexte,
   messageIntrouvable: string,
@@ -52,15 +59,28 @@ export async function changerArchivage<T extends { archiveLe: Date | null }>(
   const actuelle = await acces.lire();
   if (!actuelle) return echec(messageIntrouvable);
 
+  // Rien à faire, donc rien à journaliser : un double clic ne doit pas
+  // laisser deux lignes « archivé » dans l'historique.
   const dejaDansLEtatVoulu =
     operation === "archiver" ? actuelle.archiveLe !== null : actuelle.archiveLe === null;
   if (dejaDansLEtatVoulu) return reussite(actuelle);
 
-  const fiche = await acces.ecrire(
-    operation === "archiver"
-      ? { archiveLe: new Date(), archiveParId: contexte.utilisateurId }
-      : { archiveLe: null, archiveParId: null },
-  );
+  const fiche = await db.$transaction(async (transaction) => {
+    const ecrite = await acces.ecrire(
+      transaction,
+      operation === "archiver"
+        ? { archiveLe: new Date(), archiveParId: contexte.utilisateurId }
+        : { archiveLe: null, archiveParId: null },
+    );
+    await journaliserArchivage(
+      transaction,
+      objet,
+      ecrite.id,
+      operation === "archiver" ? "ARCHIVAGE" : "RESTAURATION",
+      contexte,
+    );
+    return ecrite;
+  });
   return reussite(fiche);
 }
 

@@ -61,6 +61,14 @@ décision, pas paraphraser le *quoi* du code.
    Une fiche archivée est en lecture seule, et rien de nouveau ne s'y
    rattache. Seul `npm run db:vider`, outil d'administration, supprime.
 
+9. **Toute écriture d'une donnée métier est journalisée**, dans la MÊME
+   transaction (`db.$transaction`) que l'écriture elle-même, via
+   `journaliserCreation`, `journaliserModification` ou `journaliserArchivage`
+   (`src/lib/services/journal.ts`). Pour une modification, relire la fiche
+   COMPLÈTE avant d'écrire : c'est elle que le journal compare. Ajouter un
+   champ au schéma d'un objet journalisé = l'ajouter à `CHAMPS_SUIVIS`
+   (`src/lib/journal.ts`), sinon ses changements ne laissent aucune trace.
+
 ## Avant de livrer
 
 ```bash

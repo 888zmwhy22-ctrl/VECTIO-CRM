@@ -5,6 +5,9 @@
  *  Un besoin ne se supprime jamais : il s'archive (voir `archivage.ts`). Un
  *  besoin perdu, lui, n'a pas à être archivé : le statut « Perdu » le garde
  *  dans les analyses d'échec, ce qui est précisément son intérêt.
+ *
+ *  Chaque écriture est consignée au journal des modifications, dans la même
+ *  transaction (voir `journal.ts`).
  * =============================================================================
  */
 
@@ -22,11 +25,12 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Besoin } from "@/generated/prisma/client";
 
 export async function creerBesoin(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Besoin>> {
   const analyse = schemaBesoin.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -37,7 +41,11 @@ export async function creerBesoin(
   });
   if (refus) return refus;
 
-  const besoin = await db.besoin.create({ data: analyse.data });
+  const besoin = await db.$transaction(async (transaction) => {
+    const cree = await transaction.besoin.create({ data: analyse.data });
+    await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
+    return cree;
+  });
   return reussite(besoin);
 }
 
@@ -45,15 +53,13 @@ export async function creerBesoin(
 export async function modifierBesoin(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Besoin>> {
   const analyse = schemaBesoin.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.besoin.findUnique({
-    where: { id },
-    select: { archiveLe: true, compteId: true, contactId: true },
-  });
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuel = await db.besoin.findUnique({ where: { id } });
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
@@ -63,7 +69,11 @@ export async function modifierBesoin(
   );
   if (refus) return refus;
 
-  const besoin = await db.besoin.update({ where: { id }, data: analyse.data });
+  const besoin = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.besoin.update({ where: { id }, data: analyse.data });
+    await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
+    return modifie;
+  });
   return reussite(besoin);
 }
 
@@ -74,18 +84,22 @@ export async function modifierBesoin(
 export async function changerStatutBesoin(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Besoin>> {
   const analyse = schemaStatutBesoin.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.besoin.findUnique({ where: { id }, select: { archiveLe: true } });
+  const actuel = await db.besoin.findUnique({ where: { id } });
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
-  const besoin = await db.besoin.update({
-    where: { id },
-    data: { statut: analyse.data.statut },
+  const besoin = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.besoin.update({
+      where: { id },
+      data: { statut: analyse.data.statut },
+    });
+    await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
+    return modifie;
   });
   return reussite(besoin);
 }
@@ -97,9 +111,10 @@ export async function archiverBesoin(
 ): Promise<ResultatService<Besoin>> {
   return changerArchivage(
     "archiver",
+    "BESOIN",
     {
       lire: () => db.besoin.findUnique({ where: { id } }),
-      ecrire: (data) => db.besoin.update({ where: { id }, data }),
+      ecrire: (client, data) => client.besoin.update({ where: { id }, data }),
     },
     contexte,
     "Ce besoin n'existe plus.",
@@ -112,9 +127,10 @@ export async function restaurerBesoin(
 ): Promise<ResultatService<Besoin>> {
   return changerArchivage(
     "restaurer",
+    "BESOIN",
     {
       lire: () => db.besoin.findUnique({ where: { id } }),
-      ecrire: (data) => db.besoin.update({ where: { id }, data }),
+      ecrire: (client, data) => client.besoin.update({ where: { id }, data }),
     },
     contexte,
     "Ce besoin n'existe plus.",

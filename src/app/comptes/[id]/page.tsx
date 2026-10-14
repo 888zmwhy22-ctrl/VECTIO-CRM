@@ -41,6 +41,8 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerCompte } from "@/app/comptes/actions";
 import { ACTIF } from "@/lib/archivage";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { lireJournal } from "@/lib/services/journal";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
@@ -87,7 +89,7 @@ export default async function FicheCompte({
   const filtreHistorique = afficherArchives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } };
 
-  const [compte, utilisateurs] = await Promise.all([
+  const [compte, utilisateurs, journal] = await Promise.all([
     db.compte.findUnique({
     where: { id },
     include: {
@@ -160,6 +162,7 @@ export default async function FicheCompte({
     },
     }),
     listerOptionsUtilisateurs(),
+    lireJournal("COMPTE", id),
   ]);
 
   if (!compte) notFound();
@@ -382,6 +385,9 @@ export default async function FicheCompte({
               )}
             </div>
           </Carte>
+
+          {/* --- Journal des modifications --- */}
+          <JournalModifications evenements={journal.evenements} total={journal.total} />
         </div>
 
         {/* ------------------------------------------------------------------ */}

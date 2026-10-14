@@ -16,7 +16,7 @@
 
 import path from "node:path";
 import { defineConfig } from "vitest/config";
-import { URL_BASE_TEST } from "./tests/base-de-test";
+import { URL_BASE_TEST } from "./tests/base-de-test.mjs";
 
 export default defineConfig({
   resolve: {

@@ -3,6 +3,8 @@
  *  Service — Comptes (entreprises)
  * =============================================================================
  *  Un compte ne se supprime jamais : il s'archive (voir `archivage.ts`).
+ *  Chaque écriture est consignée au journal des modifications, dans la même
+ *  transaction (voir `journal.ts`).
  * =============================================================================
  */
 
@@ -20,11 +22,12 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Compte } from "@/generated/prisma/client";
 
 export async function creerCompte(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
   const analyse = schemaCompte.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -34,7 +37,11 @@ export async function creerCompte(
   });
   if (refus) return refus;
 
-  const compte = await db.compte.create({ data: analyse.data });
+  const compte = await db.$transaction(async (transaction) => {
+    const cree = await transaction.compte.create({ data: analyse.data });
+    await journaliserCreation(transaction, "COMPTE", cree.id, contexte);
+    return cree;
+  });
   return reussite(compte);
 }
 
@@ -42,7 +49,7 @@ export async function creerCompte(
 export async function modifierCompte(
   id: string,
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
   const analyse = schemaCompte.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -55,10 +62,8 @@ export async function modifierCompte(
     });
   }
 
-  const actuel = await db.compte.findUnique({
-    where: { id },
-    select: { archiveLe: true, compteParentId: true },
-  });
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuel = await db.compte.findUnique({ where: { id } });
   if (!actuel) return echec("Ce compte n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
 
@@ -68,7 +73,11 @@ export async function modifierCompte(
   );
   if (refus) return refus;
 
-  const compte = await db.compte.update({ where: { id }, data: analyse.data });
+  const compte = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.compte.update({ where: { id }, data: analyse.data });
+    await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
+    return modifie;
+  });
   return reussite(compte);
 }
 
@@ -83,9 +92,10 @@ export async function archiverCompte(
 ): Promise<ResultatService<Compte>> {
   return changerArchivage(
     "archiver",
+    "COMPTE",
     {
       lire: () => db.compte.findUnique({ where: { id } }),
-      ecrire: (data) => db.compte.update({ where: { id }, data }),
+      ecrire: (client, data) => client.compte.update({ where: { id }, data }),
     },
     contexte,
     "Ce compte n'existe plus.",
@@ -98,9 +108,10 @@ export async function restaurerCompte(
 ): Promise<ResultatService<Compte>> {
   return changerArchivage(
     "restaurer",
+    "COMPTE",
     {
       lire: () => db.compte.findUnique({ where: { id } }),
-      ecrire: (data) => db.compte.update({ where: { id }, data }),
+      ecrire: (client, data) => client.compte.update({ where: { id }, data }),
     },
     contexte,
     "Ce compte n'existe plus.",

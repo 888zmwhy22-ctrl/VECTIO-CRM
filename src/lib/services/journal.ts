@@ -1,0 +1,247 @@
+/**
+ * =============================================================================
+ *  Service — Journal des modifications
+ * =============================================================================
+ *  Qui a fait quoi, quand, par quel canal, et pour une modification l'ancienne
+ *  et la nouvelle valeur de chaque champ.
+ *
+ *  RÈGLE D'ÉCRITURE : les fonctions `journaliser…` reçoivent le client de la
+ *  TRANSACTION dans laquelle la fiche est écrite. Si l'écriture du journal
+ *  échoue, la modification est annulée avec elle. Une modification sans trace
+ *  serait pire qu'une modification refusée : personne ne saurait qu'elle a eu
+ *  lieu.
+ *
+ *  Seule la couche de services écrit ici. Une page qui écrirait elle-même en
+ *  base contournerait le journal — c'est l'une des raisons de la règle 7
+ *  d'AGENTS.md.
+ * =============================================================================
+ */
+
+import { randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import {
+  CHAMPS_SUIVIS,
+  decrireChamp,
+  formaterValeurJournal,
+  serialiserValeur,
+  tronquer,
+  type CibleLien,
+} from "@/lib/journal";
+import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
+import type { Contexte } from "@/lib/services/contexte";
+import type { Prisma } from "@/generated/prisma/client";
+import { nomComplet } from "@/lib/utils";
+
+/** Client Prisma d'une transaction en cours. */
+export type ClientTransaction = Prisma.TransactionClient;
+
+// -----------------------------------------------------------------------------
+//  Écriture
+// -----------------------------------------------------------------------------
+
+function ligneEvenement(
+  evenementId: string,
+  objet: ObjetJournalise,
+  objetId: string,
+  action: ActionJournal,
+  contexte: Contexte,
+) {
+  return {
+    evenementId,
+    objet,
+    objetId,
+    action,
+    origine: contexte.origine,
+    auteurId: contexte.utilisateurId,
+  };
+}
+
+/** Une fiche vient d'être créée : une ligne, sans détail de champ. */
+export async function journaliserCreation(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: ligneEvenement(randomUUID(), objet, objetId, "CREATION", contexte),
+  });
+}
+
+/** Une fiche vient d'être archivée ou restaurée : une ligne, sans détail. */
+export async function journaliserArchivage(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  action: "ARCHIVAGE" | "RESTAURATION",
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: ligneEvenement(randomUUID(), objet, objetId, action, contexte),
+  });
+}
+
+/**
+ * Compare la fiche avant et après écriture, et consigne une ligne par champ
+ * suivi dont la valeur a réellement changé. Renvoie le nombre de champs
+ * modifiés : 0 si la sauvegarde n'a rien changé, auquel cas rien n'est écrit
+ * — un « Louis a modifié 0 champ » ne ferait que noyer l'historique utile.
+ */
+export async function journaliserModification(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  avant: Record<string, unknown>,
+  apres: Record<string, unknown>,
+  contexte: Contexte,
+): Promise<number> {
+  const evenementId = randomUUID();
+  const lignes = [];
+
+  for (const champ of Object.keys(CHAMPS_SUIVIS[objet])) {
+    // La comparaison se fait sur les valeurs COMPLÈTES : deux comptes rendus
+    // qui ne diffèrent qu'après le 500e caractère sont bien deux versions.
+    const ancienne = serialiserValeur(avant[champ]);
+    const nouvelle = serialiserValeur(apres[champ]);
+    if (ancienne === nouvelle) continue;
+
+    lignes.push({
+      ...ligneEvenement(evenementId, objet, objetId, "MODIFICATION", contexte),
+      champ,
+      ancienneValeur: tronquer(ancienne),
+      nouvelleValeur: tronquer(nouvelle),
+    });
+  }
+
+  if (lignes.length > 0) {
+    await client.journalModification.createMany({ data: lignes });
+  }
+  return lignes.length;
+}
+
+// -----------------------------------------------------------------------------
+//  Lecture, pour l'affichage en bas de fiche
+// -----------------------------------------------------------------------------
+
+export type ChangementAffiche = {
+  champ: string;
+  libelle: string;
+  avant: string;
+  apres: string;
+};
+
+export type EvenementAffiche = {
+  evenementId: string;
+  action: string;
+  origine: string;
+  date: Date;
+  auteur: string | null;
+  changements: ChangementAffiche[];
+};
+
+/**
+ * Derniers événements d'une fiche, du plus récent au plus ancien, avec des
+ * valeurs prêtes à afficher (libellés de référentiel, noms des fiches liées).
+ *
+ * Les noms des fiches liées sont ceux d'AUJOURD'HUI : si l'entreprise
+ * « Méridien » a été renommée depuis, l'historique affiche son nom actuel.
+ * C'est ce qui permet de reconnaître la fiche ; l'identifiant, lui, ne change
+ * jamais.
+ */
+export async function lireJournal(
+  objet: ObjetJournalise,
+  objetId: string,
+  limite = 20,
+): Promise<{ evenements: EvenementAffiche[]; total: number }> {
+  const filtre = { objet, objetId };
+
+  const [groupes, recents] = await Promise.all([
+    db.journalModification.groupBy({ by: ["evenementId"], where: filtre }),
+    db.journalModification.groupBy({
+      by: ["evenementId"],
+      where: filtre,
+      _max: { creeLe: true },
+      orderBy: { _max: { creeLe: "desc" } },
+      take: limite,
+    }),
+  ]);
+
+  const lignes = await db.journalModification.findMany({
+    where: { evenementId: { in: recents.map((groupe) => groupe.evenementId) } },
+    orderBy: [{ creeLe: "desc" }, { champ: "asc" }],
+    include: { auteur: { select: { prenom: true, nom: true } } },
+  });
+
+  const noms = await resoudreNoms(objet, lignes);
+
+  const parEvenement = new Map<string, EvenementAffiche>();
+  for (const ligne of lignes) {
+    let evenement = parEvenement.get(ligne.evenementId);
+    if (!evenement) {
+      evenement = {
+        evenementId: ligne.evenementId,
+        action: ligne.action,
+        origine: ligne.origine,
+        date: ligne.creeLe,
+        auteur: ligne.auteur ? nomComplet(ligne.auteur.prenom, ligne.auteur.nom) : null,
+        changements: [],
+      };
+      parEvenement.set(ligne.evenementId, evenement);
+    }
+
+    if (ligne.champ) {
+      const description = decrireChamp(objet, ligne.champ);
+      evenement.changements.push({
+        champ: ligne.champ,
+        libelle: description.libelle,
+        avant: formaterValeurJournal(description, ligne.ancienneValeur, noms),
+        apres: formaterValeurJournal(description, ligne.nouvelleValeur, noms),
+      });
+    }
+  }
+
+  return { evenements: [...parEvenement.values()], total: groupes.length };
+}
+
+/**
+ * Traduit en noms tous les identifiants de fiches liées présents dans les
+ * lignes, en une requête par type de fiche plutôt qu'une par valeur.
+ */
+async function resoudreNoms(
+  objet: ObjetJournalise,
+  lignes: { champ: string | null; ancienneValeur: string | null; nouvelleValeur: string | null }[],
+): Promise<Map<string, string>> {
+  const aResoudre: Record<CibleLien, Set<string>> = {
+    compte: new Set(),
+    contact: new Set(),
+    besoin: new Set(),
+    utilisateur: new Set(),
+  };
+
+  for (const ligne of lignes) {
+    if (!ligne.champ) continue;
+    const description = decrireChamp(objet, ligne.champ);
+    if (description.genre !== "lien") continue;
+    for (const valeur of [ligne.ancienneValeur, ligne.nouvelleValeur]) {
+      if (valeur) aResoudre[description.vers].add(valeur);
+    }
+  }
+
+  const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
+  const [comptes, contacts, besoins, utilisateurs] = await Promise.all([
+    db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
+    db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
+    db.besoin.findMany({ where: ids("besoin"), select: { id: true, titre: true } }),
+    db.utilisateur.findMany({
+      where: ids("utilisateur"),
+      select: { id: true, prenom: true, nom: true },
+    }),
+  ]);
+
+  return new Map<string, string>([
+    ...comptes.map((c) => [c.id, c.nom] as const),
+    ...contacts.map((c) => [c.id, nomComplet(c.prenom, c.nom)] as const),
+    ...besoins.map((b) => [b.id, b.titre] as const),
+    ...utilisateurs.map((u) => [u.id, nomComplet(u.prenom, u.nom)] as const),
+  ]);
+}

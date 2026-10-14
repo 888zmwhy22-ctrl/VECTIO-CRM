@@ -23,6 +23,7 @@ beforeEach(async () => {
   // Ordre imposé par les clés étrangères : les liaisons d'abord, les objets
   // auxquels tout se rattache (comptes, utilisateurs) en dernier.
   await db.$transaction([
+    db.journalModification.deleteMany(),
     db.contactDansListe.deleteMany(),
     db.tagSurContact.deleteMany(),
     db.tagSurCompte.deleteMany(),

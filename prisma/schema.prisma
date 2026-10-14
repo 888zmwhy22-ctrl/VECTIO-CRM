@@ -88,6 +88,9 @@ model Utilisateur {
   activitesArchivees Activite[] @relation("ArchivageActivite")
   tachesArchivees    Tache[]    @relation("ArchivageTache")
 
+  // Ce que cet utilisateur a fait, d'après le journal des modifications
+  modificationsJournalisees JournalModification[] @relation("AuteurJournal")
+
   @@index([actif])
   @@map("utilisateurs")
 }
@@ -500,6 +503,61 @@ model Tache {
   @@index([besoinId])
   @@index([archiveLe])
   @@map("taches")
+}
+
+// =============================================================================
+//  JOURNAL DES MODIFICATIONS
+// =============================================================================
+
+/// Trace de chaque création, modification, archivage et restauration d'une
+/// fiche métier : qui, quoi, quand, par quel canal, et pour une modification
+/// l'ancienne et la nouvelle valeur. C'est la mémoire exigée par la
+/// traçabilité ISO 9001.
+///
+/// Écrit UNIQUEMENT par la couche de services, dans la MÊME transaction que
+/// la modification qu'il décrit : une écriture ne peut pas réussir sans sa
+/// trace. L'application ne modifie ni ne supprime jamais une ligne du journal.
+///
+/// UNE LIGNE PAR CHAMP MODIFIÉ, regroupées par `evenementId`. Ce découpage
+/// permet de répondre en une requête à « qui a changé le TJM de ce besoin ? »,
+/// ce qu'un diff sérialisé en JSON rendrait impossible sans tout relire.
+/// Création, archivage et restauration tiennent en une seule ligne, sans champ.
+model JournalModification {
+  id          String @id @default(cuid())
+  /// Identifiant commun aux lignes écrites par une même opération (une
+  /// sauvegarde de formulaire modifiant trois champs = trois lignes, un événement).
+  evenementId String
+
+  /// COMPTE | CONTACT | BESOIN | ACTIVITE | TACHE — voir OBJETS_JOURNALISES.
+  objet   String
+  /// Identifiant de la fiche concernée. Volontairement SANS clé étrangère :
+  /// une même colonne désigne cinq tables différentes, et le journal ne doit
+  /// pas pouvoir bloquer une purge administrative.
+  objetId String
+
+  /// CREATION | MODIFICATION | ARCHIVAGE | RESTAURATION — voir ACTIONS_JOURNAL.
+  action String
+
+  /// Nom technique du champ modifié (MODIFICATION uniquement).
+  champ          String?
+  /// Valeurs sérialisées en texte. ⚠️ RGPD : elles peuvent contenir des
+  /// données personnelles (un ancien email, par exemple) : toute purge ou
+  /// anonymisation d'un contact devra aussi traiter ses lignes de journal.
+  ancienneValeur String?
+  nouvelleValeur String?
+
+  /// INTERFACE | IMPORT | API | MCP — voir ORIGINES_ECRITURE.
+  origine String @default("INTERFACE")
+
+  auteurId String?
+  auteur   Utilisateur? @relation("AuteurJournal", fields: [auteurId], references: [id], onDelete: SetNull)
+
+  creeLe DateTime @default(now())
+
+  @@index([objet, objetId, creeLe])
+  @@index([evenementId])
+  @@index([auteurId])
+  @@map("journal_modifications")
 }
 
 // =============================================================================

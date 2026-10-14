@@ -392,6 +392,30 @@ export const VUES_ARCHIVES = [
 export type VueArchives = "actifs" | (typeof VUES_ARCHIVES)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Journal des modifications
+// -----------------------------------------------------------------------------
+
+/** Objets dont chaque écriture est consignée au journal. */
+export const OBJETS_JOURNALISES = [
+  { valeur: "COMPTE", libelle: "Compte", ton: "accent" },
+  { valeur: "CONTACT", libelle: "Contact", ton: "info" },
+  { valeur: "BESOIN", libelle: "Besoin", ton: "premium" },
+  { valeur: "ACTIVITE", libelle: "Échange", ton: "neutre" },
+  { valeur: "TACHE", libelle: "Tâche", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
+
+export const ACTIONS_JOURNAL = [
+  { valeur: "CREATION", libelle: "Création", ton: "succes" },
+  { valeur: "MODIFICATION", libelle: "Modification", ton: "info" },
+  { valeur: "ARCHIVAGE", libelle: "Archivage", ton: "attention" },
+  { valeur: "RESTAURATION", libelle: "Restauration", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Origine d'une écriture
 // -----------------------------------------------------------------------------
 

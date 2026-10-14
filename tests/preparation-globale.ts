@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { URL_BASE_TEST } from "./base-de-test";
+import { URL_BASE_TEST } from "./base-de-test.mjs";
 
 const DOSSIER_TEST = path.resolve(".test");
 

@@ -288,7 +288,12 @@ describe("l'import face aux fiches archivées", () => {
     const batch = await db.importBatch.create({
       data: { nomFichier: "essai.xlsx", tailleOctets: 1 },
     });
-    return executerImport({ batchId: batch.id, lignes, correspondance });
+    return executerImport({
+      batchId: batch.id,
+      lignes,
+      correspondance,
+      contexte: contexteDe(null, { origine: "IMPORT" }),
+    });
   }
 
   it("restaure et complète un contact archivé présent dans le fichier", async () => {

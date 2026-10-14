@@ -33,6 +33,13 @@ const db = new PrismaClient({
   adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }),
 });
 
+/**
+ * Contexte d'écriture du test : aucun auteur (le test ne se connecte pas),
+ * origine « Import » comme un vrai import. Les lignes de journal qu'il produit
+ * sont effacées au nettoyage, avec les fiches qu'il a créées.
+ */
+const CONTEXTE_TEST = { utilisateurId: null, entite: "mistral", origine: "IMPORT" } as const;
+
 const DOSSIER_TEST = path.join(process.cwd(), ".test-import");
 const CHEMIN_FICHIER = path.join(DOSSIER_TEST, "evaboot-demo.xlsx");
 
@@ -118,6 +125,7 @@ async function main() {
     batchId: batch.id,
     lignes: feuille.lignes,
     correspondance,
+    contexte: CONTEXTE_TEST,
   });
 
   console.log(`  Lignes lues          : ${resultat.lignesTotal}`);
@@ -149,6 +157,7 @@ async function main() {
     batchId: batch2.id,
     lignes: feuille.lignes,
     correspondance,
+    contexte: CONTEXTE_TEST,
   });
 
   console.log(`  Contacts créés       : ${resultat2.contactsCrees}  (attendu : 0)`);
@@ -255,13 +264,23 @@ async function main() {
   // ---------------------------------------------------------------------------
   //  5. Nettoyage : on retire tout ce que ce test a introduit
   // ---------------------------------------------------------------------------
-  await db.contact.deleteMany({
-    where: { importBatchId: { in: [batch.id, batch2.id] } },
+  const filtreContactsTest = { importBatchId: { in: [batch.id, batch2.id] } };
+  const filtreComptesTest = {
+    nom: { in: ["Société Générale", "SOCIETE GENERALE", "Decathlon", "Michelin"] },
+  };
+  const [contactsTest, comptesTest] = await Promise.all([
+    db.contact.findMany({ where: filtreContactsTest, select: { id: true } }),
+    db.compte.findMany({ where: filtreComptesTest, select: { id: true } }),
+  ]);
+
+  // Les lignes de journal de ces fiches de test partent avec elles : sinon,
+  // chaque lancement laisserait des traces orphelines dans la base.
+  await db.journalModification.deleteMany({
+    where: { objetId: { in: [...contactsTest, ...comptesTest].map((fiche) => fiche.id) } },
   });
+  await db.contact.deleteMany({ where: filtreContactsTest });
   await db.importBatch.deleteMany({ where: { id: { in: [batch.id, batch2.id] } } });
-  await db.compte.deleteMany({
-    where: { nom: { in: ["Société Générale", "SOCIETE GENERALE", "Decathlon", "Michelin"] } },
-  });
+  await db.compte.deleteMany({ where: filtreComptesTest });
   await rm(DOSSIER_TEST, { recursive: true, force: true });
 
   console.log(

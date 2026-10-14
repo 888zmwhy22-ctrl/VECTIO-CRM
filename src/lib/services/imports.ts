@@ -135,7 +135,7 @@ export async function analyserFichier(
 
 export async function confirmerImport(
   entree: unknown,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<BilanImport>> {
   const analyse = schemaConfirmationImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -166,6 +166,7 @@ export async function confirmerImport(
       correspondance,
       proprietaireId,
       listeId,
+      contexte,
     });
 
     await db.importBatch.update({

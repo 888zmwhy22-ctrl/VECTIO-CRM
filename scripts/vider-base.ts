@@ -72,6 +72,8 @@ async function main() {
   // d'abord, les tables pivots ensuite. Échanges, tâches et besoins partent
   // AVANT les contacts et les comptes : leurs relations sont en `Restrict`, et
   // la base refuse de supprimer une fiche qui porte encore un historique.
+  // Le journal décrit des fiches qui vont disparaître : il part avec elles.
+  await db.journalModification.deleteMany();
   await db.tache.deleteMany();
   await db.activite.deleteMany();
   await db.besoin.deleteMany();

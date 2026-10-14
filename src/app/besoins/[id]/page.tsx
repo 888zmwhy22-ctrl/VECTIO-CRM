@@ -24,6 +24,8 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerBesoin } from "@/app/besoins/actions";
 import { ACTIF } from "@/lib/archivage";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { lireJournal } from "@/lib/services/journal";
 import {
   STATUTS_BESOIN,
   PRIORITES,
@@ -65,7 +67,7 @@ export default async function FicheBesoin({
   const filtreHistorique = afficherArchives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } };
 
-  const [besoin, utilisateurs] = await Promise.all([
+  const [besoin, utilisateurs, journal] = await Promise.all([
     db.besoin.findUnique({
       where: { id },
       include: {
@@ -98,6 +100,7 @@ export default async function FicheBesoin({
       },
     }),
     listerOptionsUtilisateurs(),
+    lireJournal("BESOIN", id),
   ]);
 
   if (!besoin) notFound();
@@ -189,6 +192,9 @@ export default async function FicheBesoin({
               </div>
             </Carte>
           ) : null}
+
+          {/* --- Journal des modifications --- */}
+          <JournalModifications evenements={journal.evenements} total={journal.total} />
         </div>
 
         {/* ------------------------------------------------------------------ */}

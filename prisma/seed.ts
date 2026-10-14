@@ -30,7 +30,11 @@ async function main() {
   // ---------------------------------------------------------------------------
   // On repart d'une base propre. L'ordre de suppression respecte les contraintes
   // de clés étrangères : les tables de liaison d'abord, les tables pivots après.
+  // Le journal part aussi : il décrirait des fiches qui n'existent plus. Le
+  // jeu de démonstration, écrit directement en base, n'y laisse aucune ligne :
+  // ses fiches affichent un journal vide jusqu'à leur première modification.
   // ---------------------------------------------------------------------------
+  await db.journalModification.deleteMany();
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
