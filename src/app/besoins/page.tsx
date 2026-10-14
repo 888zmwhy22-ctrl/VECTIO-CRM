@@ -25,6 +25,17 @@ import {
 } from "@/lib/referentiels";
 import { cn, formaterDate, formaterNombre } from "@/lib/utils";
 import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
+import {
+  PARAMETRE_PORTEE,
+  PORTEES,
+  PORTEE_GROUPE,
+  filtreBesoinsParPortee,
+  infosEntite,
+  libellePortee,
+  lirePortee,
+  lireEntite,
+} from "@/lib/entite";
+import { entiteActive } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Besoins" };
 export const dynamic = "force-dynamic";
@@ -35,6 +46,7 @@ type ParametresRecherche = {
   priorite?: string;
   seniorite?: string;
   archives?: string;
+  portee?: string;
 };
 
 export default async function PageBesoins({
@@ -46,7 +58,13 @@ export default async function PageBesoins({
 
   // Sans filtre explicite, seuls les besoins actifs alimentent le pipeline.
   const vue = lireVueArchives(parametres.archives);
-  const filtre: Prisma.BesoinWhereInput = { ...filtreArchives(vue) };
+  // Sans portée explicite, seuls les besoins de l'entité active sont listés.
+  const entite = await entiteActive();
+  const portee = lirePortee(parametres.portee, entite);
+  const filtre: Prisma.BesoinWhereInput = {
+    ...filtreArchives(vue),
+    ...filtreBesoinsParPortee(portee),
+  };
 
   if (parametres.q) {
     filtre.OR = [
@@ -74,7 +92,7 @@ export default async function PageBesoins({
     <>
       <EnTetePage
         titre="Besoins clients"
-        sousTitre="Ce que vos clients cherchent, et où en est chaque dossier."
+        sousTitre={`Ce que vos clients cherchent, et où en est chaque dossier — ${libellePortee(portee)}.`}
         actions={
           <BoutonLien href="/besoins/nouveau" variante="principal">
             Nouveau besoin
@@ -87,6 +105,12 @@ export default async function PageBesoins({
             { parametre: "statut", libelle: "Statut", options: STATUTS_BESOIN },
             { parametre: "priorite", libelle: "Priorité", options: PRIORITES },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
+            {
+              parametre: PARAMETRE_PORTEE,
+              libelle: "Portée",
+              libelleVide: `${infosEntite(entite).libelle} (entité active)`,
+              options: PORTEES,
+            },
             FILTRE_ARCHIVES,
           ]}
         />
@@ -164,6 +188,18 @@ export default async function PageBesoins({
                             <p className="text-sm font-medium text-texte">
                               {besoin.titre}
                             </p>
+                            {/* En vue groupe, chaque carte dit à quelle entité
+                                elle appartient : c'est toute l'information
+                                que cette vue ajoute. */}
+                            {portee === PORTEE_GROUPE ? (
+                              <Badge
+                                ton={infosEntite(lireEntite(besoin.entite)).ton}
+                                petit
+                                className="mt-1 mr-1"
+                              >
+                                {infosEntite(lireEntite(besoin.entite)).baseline}
+                              </Badge>
+                            ) : null}
                             {besoin.archiveLe ? (
                               <Badge ton="attention" petit className="mt-1">
                                 Archivé

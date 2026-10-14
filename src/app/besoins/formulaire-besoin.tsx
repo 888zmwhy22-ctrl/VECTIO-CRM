@@ -25,6 +25,7 @@ import {
   SENIORITES,
   TELETRAVAIL,
 } from "@/lib/referentiels";
+import { ENTITES, type Entite } from "@/lib/entite";
 import type { ResultatAction } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -43,6 +44,7 @@ export type BesoinModifiable = {
   dureeMois: number | null;
   lieu: string | null;
   teletravail: string | null;
+  entite: string;
   statut: string;
   priorite: string;
   motifPerte: string | null;
@@ -64,6 +66,7 @@ export function FormulaireBesoin({
   contacts,
   utilisateurs,
   compteParDefaut,
+  entiteActive,
 }: {
   action: (
     etatPrecedent: ResultatAction | null,
@@ -74,6 +77,8 @@ export function FormulaireBesoin({
   contacts: OptionSimple[];
   utilisateurs: OptionSimple[];
   compteParDefaut?: string;
+  /** Entité active : valeur proposée pour un nouveau besoin. */
+  entiteActive: Entite;
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
@@ -312,6 +317,27 @@ export function FormulaireBesoin({
         </SectionFormulaire>
 
         <SectionFormulaire titre="Pilotage">
+          <ChampFormulaire
+            id="entite"
+            libelle="Entité porteuse"
+            obligatoire
+            aide="L'entité du groupe qui répond à ce besoin. Proposée d'après l'entité active."
+            erreurs={erreurs?.entite}
+          >
+            <Selecteur
+              id="entite"
+              name="entite"
+              required
+              defaultValue={v("entite", besoin?.entite) || entiteActive}
+            >
+              {ENTITES.map((entree) => (
+                <option key={entree.valeur} value={entree.valeur}>
+                  {entree.libelle}
+                </option>
+              ))}
+            </Selecteur>
+          </ChampFormulaire>
+
           <ChampFormulaire id="statut" libelle="Statut" obligatoire erreurs={erreurs?.statut}>
             <Selecteur
               id="statut"

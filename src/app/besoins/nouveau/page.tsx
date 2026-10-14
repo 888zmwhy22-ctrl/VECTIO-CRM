@@ -9,6 +9,7 @@ import {
   listerOptionsContacts,
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
+import { entiteActive } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Nouveau besoin" };
 export const dynamic = "force-dynamic";
@@ -20,10 +21,11 @@ export default async function PageNouveauBesoin({
 }) {
   const parametres = await searchParams;
 
-  const [comptes, contacts, utilisateurs] = await Promise.all([
+  const [comptes, contacts, utilisateurs, entite] = await Promise.all([
     listerOptionsComptes(),
     listerOptionsContacts(),
     listerOptionsUtilisateurs(),
+    entiteActive(),
   ]);
 
   return (
@@ -40,6 +42,7 @@ export default async function PageNouveauBesoin({
           contacts={contacts}
           utilisateurs={utilisateurs}
           compteParDefaut={parametres.compte}
+          entiteActive={entite}
         />
       </div>
     </>

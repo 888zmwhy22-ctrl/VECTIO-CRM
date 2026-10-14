@@ -19,7 +19,7 @@
  */
 
 import { cookies } from "next/headers";
-import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
+import { COOKIE_ENTITE, lireEntite, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { resoudreUtilisateur, type UtilisateurCourant } from "@/lib/services/utilisateurs";
@@ -41,18 +41,19 @@ export async function utilisateurCourant(): Promise<UtilisateurCourant | null> {
   return resoudreUtilisateur(magasinCookies.get(COOKIE_UTILISATEUR)?.value);
 }
 
+/**
+ * Entité active (VECTIO MISTRAL ou CONSULTING), choisie en cliquant le logo.
+ * Elle pré-remplit l'entité porteuse et fixe la portée par défaut des listes.
+ */
+export async function entiteActive(): Promise<Entite> {
+  return lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+}
+
 /** Contexte à transmettre aux services depuis une action de l'interface. */
 export async function contexteCourant(
   origine: OrigineEcriture = "INTERFACE",
 ): Promise<Contexte> {
-  const [utilisateur, magasinCookies] = await Promise.all([
-    utilisateurCourant(),
-    cookies(),
-  ]);
+  const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
 
-  return {
-    utilisateurId: utilisateur?.id ?? null,
-    entite: lireEntite(magasinCookies.get(COOKIE_ENTITE)?.value),
-    origine,
-  };
+  return { utilisateurId: utilisateur?.id ?? null, entite, origine };
 }

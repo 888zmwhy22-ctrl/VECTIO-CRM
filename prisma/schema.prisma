@@ -381,6 +381,11 @@ model Besoin {
   teletravail String?
 
   // --- Pilotage ---
+  /// Entité du groupe qui porte le besoin : mistral | consulting — voir
+  /// ENTITES dans src/lib/entite.ts. Comptes et contacts sont partagés par
+  /// les deux entités ; un besoin, lui, appartient à l'une d'elles, comme
+  /// demain la mission et la facture qui en découleront.
+  entite   String @default("mistral")
   /// OUVERT | QUALIFIE | PROPOSITION | GAGNE | PERDU | ANNULE
   statut   String @default("OUVERT")
   /// BASSE | NORMALE | HAUTE | CRITIQUE
@@ -408,6 +413,7 @@ model Besoin {
   @@index([compteId])
   @@index([proprietaireId])
   @@index([archiveLe])
+  @@index([entite])
   @@map("besoins")
 }
 

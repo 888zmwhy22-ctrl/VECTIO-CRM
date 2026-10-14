@@ -24,6 +24,7 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerBesoin } from "@/app/besoins/actions";
 import { ACTIF } from "@/lib/archivage";
+import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
 import {
@@ -109,6 +110,7 @@ export default async function FicheBesoin({
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);
   const seniorite = lireReferentiel(SENIORITES, besoin.seniorite);
   const teletravail = lireReferentiel(TELETRAVAIL, besoin.teletravail);
+  const entiteDuBesoin = infosEntite(lireEntite(besoin.entite));
 
   const tachesOuvertes = besoin.taches.filter(
     (t) => t.statut === "A_FAIRE" && t.archiveLe === null,
@@ -123,6 +125,9 @@ export default async function FicheBesoin({
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Badge ton={statut.ton} petit title={statut.aide}>
               {statut.libelle}
+            </Badge>
+            <Badge ton={entiteDuBesoin.ton} petit title="Entité porteuse">
+              {entiteDuBesoin.libelle}
             </Badge>
             {besoin.priorite !== "NORMALE" ? (
               <Badge ton={priorite.ton} petit>

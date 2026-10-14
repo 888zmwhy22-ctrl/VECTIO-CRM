@@ -31,12 +31,36 @@ import {
 } from "@/lib/referentiels";
 import { cn, formaterNombre, initiales, nomComplet } from "@/lib/utils";
 import { ACTIF } from "@/lib/archivage";
+import { SelecteurPortee } from "@/components/layout/selecteur-portee";
+import { entiteActive } from "@/lib/utilisateur-courant";
+import {
+  PARAMETRE_PORTEE,
+  filtreBesoinsParPortee,
+  filtreTachesParPortee,
+  libellePortee,
+  lirePortee,
+} from "@/lib/entite";
 
 // Les données évoluent à chaque saisie : on désactive la mise en cache pour que
 // le tableau de bord reflète toujours l'état réel de la base.
 export const dynamic = "force-dynamic";
 
-export default async function TableauDeBord() {
+export default async function TableauDeBord({
+  searchParams,
+}: {
+  searchParams: Promise<{ portee?: string }>;
+}) {
+  // Besoins et tâches suivent la portée : l'entité active par défaut, ou le
+  // groupe. Comptes et contacts sont communs aux deux entités : leurs
+  // compteurs ne changent pas avec la portée.
+  const entite = await entiteActive();
+  const parametrePortee = (await searchParams).portee;
+  const portee = lirePortee(parametrePortee, entite);
+  const besoinsDeLaPortee = filtreBesoinsParPortee(portee);
+  const tachesDeLaPortee = filtreTachesParPortee(portee);
+  // Les liens vers les listes conservent la portée choisie ici.
+  const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
+
   // `Promise.all` lance toutes les requêtes en parallèle plutôt qu'en file
   // indienne : sur une dizaine de compteurs, la différence est très nette.
   const maintenant = new Date();
@@ -62,9 +86,16 @@ export default async function TableauDeBord() {
     db.compte.count({ where: { ...ACTIF, statut: "CLIENT" } }),
     db.contact.count({ where: ACTIF }),
     db.contact.count({ where: { ...ACTIF, statut: "A_CONTACTER", optOut: false } }),
-    db.besoin.count({ where: { ...ACTIF, statut: { in: STATUTS_BESOIN_ACTIFS } } }),
+    db.besoin.count({
+      where: { ...ACTIF, ...besoinsDeLaPortee, statut: { in: STATUTS_BESOIN_ACTIFS } },
+    }),
     db.tache.count({
-      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+      where: {
+        ...ACTIF,
+        ...tachesDeLaPortee,
+        statut: "A_FAIRE",
+        echeanceLe: { lt: maintenant },
+      },
     }),
 
     // `groupBy` calcule la répartition en une seule requête SQL, au lieu d'une
@@ -92,7 +123,12 @@ export default async function TableauDeBord() {
     // Tout ce qui est dû aujourd'hui ou en retard : c'est la première chose
     // qu'un commercial doit voir en ouvrant l'application.
     db.tache.findMany({
-      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lte: finDeJournee } },
+      where: {
+        ...ACTIF,
+        ...tachesDeLaPortee,
+        statut: "A_FAIRE",
+        echeanceLe: { lte: finDeJournee },
+      },
       orderBy: { echeanceLe: "asc" },
       take: 8,
       include: {
@@ -104,7 +140,7 @@ export default async function TableauDeBord() {
     }),
 
     db.besoin.findMany({
-      where: { ...ACTIF, statut: { in: STATUTS_BESOIN_ACTIFS } },
+      where: { ...ACTIF, ...besoinsDeLaPortee, statut: { in: STATUTS_BESOIN_ACTIFS } },
       orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
       take: 5,
       include: { compte: { select: { id: true, nom: true } } },
@@ -120,11 +156,14 @@ export default async function TableauDeBord() {
     <>
       <EnTetePage
         titre="Tableau de bord"
-        sousTitre="Vue d'ensemble de l'activité de prospection."
+        sousTitre={`Besoins et tâches : ${libellePortee(portee)}. Comptes et contacts sont communs au groupe.`}
         actions={
-          <BoutonLien href="/import" variante="principal">
-            Importer un fichier
-          </BoutonLien>
+          <>
+            <SelecteurPortee portee={portee} entiteActive={entite} />
+            <BoutonLien href="/import" variante="principal">
+              Importer un fichier
+            </BoutonLien>
+          </>
         }
       />
 
@@ -154,7 +193,7 @@ export default async function TableauDeBord() {
             libelle="Besoins actifs"
             valeur={nbBesoinsActifs}
             precision="ouverts, qualifiés ou en proposition"
-            href="/besoins"
+            href={`/besoins${suffixePortee}`}
             ton="succes"
           />
           <Indicateur
@@ -162,7 +201,7 @@ export default async function TableauDeBord() {
             libelle="Tâches en retard"
             valeur={nbTachesEnRetard}
             precision={nbTachesEnRetard === 0 ? "tout est à jour" : "à traiter en priorité"}
-            href="/taches"
+            href={`/taches${suffixePortee}`}
             ton={nbTachesEnRetard > 0 ? "danger" : "neutre"}
           />
         </div>
@@ -177,7 +216,7 @@ export default async function TableauDeBord() {
               sousTitre="Échéances du jour et retards"
               action={
                 <Link
-                  href="/taches"
+                  href={`/taches${suffixePortee}`}
                   className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
                 >
                   Tout voir <ArrowRight className="size-3" />
@@ -195,7 +234,7 @@ export default async function TableauDeBord() {
               titre="Besoins prioritaires"
               action={
                 <Link
-                  href="/besoins"
+                  href={`/besoins${suffixePortee}`}
                   className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
                 >
                   Pipeline <ArrowRight className="size-3" />

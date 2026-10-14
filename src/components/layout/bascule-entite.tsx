@@ -14,10 +14,14 @@
  *    2. On écrit le cookie, pour que le SERVEUR rende déjà la bonne entité au
  *       prochain chargement — sinon la page repartirait en bleu puis
  *       basculerait au vert, avec un clignotement visible.
+ *    3. On redemande la page au serveur : les besoins, les tâches et le
+ *       tableau de bord sont filtrés sur l'entité active, et les chiffres
+ *       affichés doivent suivre la couleur.
  * =============================================================================
  */
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { LogoVectio } from "@/components/marque/logo-vectio";
 import {
   COOKIE_ENTITE,
@@ -28,6 +32,7 @@ import {
 } from "@/lib/entite";
 
 export function BasculeEntite({ entiteInitiale }: { entiteInitiale: Entite }) {
+  const router = useRouter();
   const [entite, setEntite] = useState<Entite>(entiteInitiale);
 
   const suivante = entiteSuivante(entite);
@@ -43,6 +48,9 @@ export function BasculeEntite({ entiteInitiale }: { entiteInitiale: Entite }) {
     //    `SameSite=Lax` suffit : ce cookie ne porte aucune donnée sensible et
     //    n'a pas à voyager sur des requêtes venues d'autres sites.
     document.cookie = `${COOKIE_ENTITE}=${suivante}; path=/; max-age=${DUREE_COOKIE_SECONDES}; SameSite=Lax`;
+
+    // 3. Données de la nouvelle entité.
+    router.refresh();
   }
 
   return (

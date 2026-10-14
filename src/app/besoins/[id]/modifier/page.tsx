@@ -14,6 +14,7 @@ import {
   listerOptionsContacts,
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
+import { entiteActive } from "@/lib/utilisateur-courant";
 import { formaterNombre } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -47,10 +48,11 @@ export default async function PageModifierBesoin({
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (besoin.archiveLe) redirect(`/besoins/${id}`);
 
-  const [comptes, contacts, utilisateurs] = await Promise.all([
+  const [comptes, contacts, utilisateurs, entite] = await Promise.all([
     listerOptionsComptes([besoin.compteId]),
     listerOptionsContacts(null, [besoin.contactId]),
     listerOptionsUtilisateurs(),
+    entiteActive(),
   ]);
 
   return (
@@ -70,6 +72,7 @@ export default async function PageModifierBesoin({
           comptes={comptes}
           contacts={contacts}
           utilisateurs={utilisateurs}
+          entiteActive={entite}
         />
 
         <Carte className="border-attention/25">

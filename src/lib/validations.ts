@@ -31,6 +31,7 @@ import {
   valeursAutorisees,
 } from "@/lib/referentiels";
 import { CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
+import { ENTITES } from "@/lib/entite";
 
 /**
  * =============================================================================
@@ -283,6 +284,16 @@ export const schemaBesoin = z.object({
   dureeMois: entierOptionnel(120, "La durée"),
   lieu: texteOptionnel,
   teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
+
+  /**
+   * Entité porteuse. Facultative ici : absente (appel d'API, par exemple), le
+   * service applique l'entité active à la création et conserve l'entité
+   * actuelle en modification. Présente, elle doit être une entité connue.
+   */
+  entite: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    z.enum(valeursAutorisees(ENTITES)).optional(),
+  ),
 
   statut: z.enum(valeursAutorisees(STATUTS_BESOIN)),
   priorite: z.enum(valeursAutorisees(PRIORITES)),

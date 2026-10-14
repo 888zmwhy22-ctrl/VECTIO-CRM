@@ -48,6 +48,9 @@ export async function creerBesoin(
       data: {
         ...analyse.data,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
+        // Un besoin saisi « depuis » VECTIO CONSULTING lui appartient, sauf
+        // choix contraire explicite.
+        entite: analyse.data.entite ?? contexte.entite,
       },
     });
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
@@ -77,7 +80,12 @@ export async function modifierBesoin(
   if (refus) return refus;
 
   const besoin = await db.$transaction(async (transaction) => {
-    const modifie = await transaction.besoin.update({ where: { id }, data: analyse.data });
+    const modifie = await transaction.besoin.update({
+      where: { id },
+      // Sans entité précisée, le besoin garde la sienne : un changement
+      // d'entité porteuse doit toujours être explicite.
+      data: { ...analyse.data, entite: analyse.data.entite ?? actuel.entite },
+    });
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;
   });

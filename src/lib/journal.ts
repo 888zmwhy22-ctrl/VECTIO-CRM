@@ -37,6 +37,7 @@ import {
   type ObjetJournalise,
 } from "@/lib/referentiels";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
+import { ENTITES } from "@/lib/entite";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
 export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur";
@@ -116,6 +117,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dureeMois: nombre("Durée (mois)"),
     lieu: texte("Lieu"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),
+    entite: referentiel("Entité porteuse", ENTITES),
     statut: referentiel("Statut", STATUTS_BESOIN),
     priorite: referentiel("Priorité", PRIORITES),
     motifPerte: texte("Motif de perte"),

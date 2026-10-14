@@ -41,6 +41,7 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerCompte } from "@/app/comptes/actions";
 import { ACTIF } from "@/lib/archivage";
+import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
 import {
@@ -108,6 +109,7 @@ export default async function FicheCompte({
           nbPostes: true,
           tjmMin: true,
           tjmMax: true,
+          entite: true,
         },
       },
       activites: {
@@ -346,6 +348,11 @@ export default async function FicheCompte({
                               : "TJM non précisé"}
                           </p>
                         </div>
+                        {/* Un compte est partagé par le groupe : ses besoins
+                            peuvent relever de l'une ou l'autre entité. */}
+                        <Badge ton={infosEntite(lireEntite(besoin.entite)).ton} petit>
+                          {infosEntite(lireEntite(besoin.entite)).baseline}
+                        </Badge>
                         {besoin.priorite !== "NORMALE" ? (
                           <Badge ton={prioriteBesoin.ton} petit>
                             {prioriteBesoin.libelle}

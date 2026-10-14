@@ -186,6 +186,25 @@ Au lot 3, la connexion Microsoft Entra ID remplacera ce menu. Seul
 `src/lib/utilisateur-courant.ts` changera : le reste de l'application reçoit
 l'utilisateur sans savoir d'où il vient.
 
+### L'entité porteuse et la portée
+
+Le groupe a deux entités, VECTIO MISTRAL et VECTIO CONSULTING ; le logo de la
+navigation bascule de l'une à l'autre (l'« entité active »).
+
+- **Comptes et contacts sont partagés** par le groupe : ils ne changent pas
+  avec l'entité.
+- **Chaque besoin appartient à une entité** (champ « Entité porteuse »),
+  pré-remplie avec l'entité active. Les besoins existants avant cette
+  fonctionnalité ont été rattachés à VECTIO MISTRAL : à corriger si besoin.
+- **Le pipeline des besoins, l'écran « À faire » et le tableau de bord**
+  montrent l'entité active. Le menu « Portée » (ou `?portee=groupe` dans
+  l'adresse) élargit au groupe entier ou bascule sur l'autre entité.
+- **Une tâche** suit l'entité de son besoin. Une tâche rattachée seulement à
+  un compte ou à un contact est de niveau groupe : elle reste visible quelle
+  que soit l'entité, pour qu'aucune relance ne se perde.
+- Sur une fiche entreprise, chaque besoin affiche son entité : une même
+  entreprise peut être cliente des deux.
+
 ### Choix techniques
 
 | Brique | Version | Pourquoi |

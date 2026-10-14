@@ -76,6 +76,13 @@ décision, pas paraphraser le *quoi* du code.
     création renseigne son propriétaire, son auteur ou son assigné avec
     `contexte.utilisateurId` quand la saisie le laisse vide.
 
+11. **Multi-société** : un besoin (demain une mission, une facture) porte une
+    `entite` (mistral | consulting, `ENTITES` dans `src/lib/entite.ts`) ;
+    comptes et contacts sont partagés. Toute liste ou tout indicateur portant
+    sur ces objets filtre par portée (`lirePortee`, `filtreBesoinsParPortee`,
+    `filtreTachesParPortee`) : entité active par défaut, « groupe » sur
+    demande via `?portee=groupe`.
+
 ## Avant de livrer
 
 ```bash
@@ -101,6 +108,11 @@ vide.
   `.claude/worktrees/`, À L'INTÉRIEUR du dépôt. ESLint et `tsconfig.json`
   excluent `.claude/` : sans cela, le lint analyse le build des autres copies
   et remonte des milliers d'erreurs qui ne sont pas les nôtres.
+- Les tons de badge suivent la palette du thème actif. Ne jamais colorer un
+  badge d'entité : « MISTRAL » s'afficherait en vert dans le thème CONSULTING.
+  Les entités ont le ton « neutre », le libellé porte l'information.
+- Le clic sur le logo change d'entité ET rafraîchit les données
+  (`router.refresh()`) : les listes filtrées par portée doivent suivre.
 - Un menu déroulant de modification doit conserver la valeur actuelle même si
   elle est archivée (paramètre `conserver` de `src/lib/options-formulaire.ts`),
   sinon enregistrer la fiche la détache silencieusement.

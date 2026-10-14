@@ -18,6 +18,9 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { formaterNombre } from "@/lib/utils";
 import { ACTIF } from "@/lib/archivage";
+import { SelecteurPortee } from "@/components/layout/selecteur-portee";
+import { entiteActive } from "@/lib/utilisateur-courant";
+import { filtreTachesParPortee, libellePortee, lirePortee } from "@/lib/entite";
 
 export const metadata: Metadata = { title: "À faire" };
 export const dynamic = "force-dynamic";
@@ -36,19 +39,29 @@ const RATTACHEMENTS = {
   assigneA: { select: { prenom: true, nom: true } },
 } as const;
 
-export default async function PageTaches() {
+export default async function PageTaches({
+  searchParams,
+}: {
+  searchParams: Promise<{ portee?: string }>;
+}) {
   const maintenant = new Date();
   const ceSoir = finDeJournee();
 
+  // Les tâches d'un besoin suivent l'entité de ce besoin ; les autres (sur un
+  // compte ou un contact, partagés) restent visibles quelle que soit la portée.
+  const entite = await entiteActive();
+  const portee = lirePortee((await searchParams).portee, entite);
+  const DE_LA_PORTEE = { ...ACTIF, ...filtreTachesParPortee(portee) };
+
   const [enRetard, aujourdhui, aVenir, faitesRecemment] = await Promise.all([
     db.tache.findMany({
-      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+      where: { ...DE_LA_PORTEE, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
       orderBy: { echeanceLe: "asc" },
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
       where: {
-        ...ACTIF,
+        ...DE_LA_PORTEE,
         statut: "A_FAIRE",
         echeanceLe: { gte: maintenant, lte: ceSoir },
       },
@@ -56,13 +69,13 @@ export default async function PageTaches() {
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
-      where: { ...ACTIF, statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
+      where: { ...DE_LA_PORTEE, statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
       orderBy: { echeanceLe: "asc" },
       take: 50,
       include: RATTACHEMENTS,
     }),
     db.tache.findMany({
-      where: { ...ACTIF, statut: "FAITE" },
+      where: { ...DE_LA_PORTEE, statut: "FAITE" },
       orderBy: { termineeLe: "desc" },
       take: 10,
       include: RATTACHEMENTS,
@@ -75,7 +88,8 @@ export default async function PageTaches() {
     <>
       <EnTetePage
         titre="À faire"
-        sousTitre={
+        actions={<SelecteurPortee portee={portee} entiteActive={entite} />}
+        sousTitre={`${
           total === 0
             ? "Rien en attente. Tout est à jour."
             : `${formaterNombre(total)} tâche${total > 1 ? "s" : ""} en cours${
@@ -83,7 +97,7 @@ export default async function PageTaches() {
                   ? `, dont ${formaterNombre(enRetard.length)} en retard`
                   : ""
               }.`
-        }
+        } Portée : ${libellePortee(portee)}.`}
       />
 
       <div className="max-w-4xl space-y-6 p-8">
