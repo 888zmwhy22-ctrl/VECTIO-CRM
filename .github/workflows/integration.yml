@@ -1,0 +1,94 @@
+# =============================================================================
+#  Intégration continue — la checklist d'AGENTS.md, exécutée par la machine
+# =============================================================================
+#  Rejoue à chaque poussée et à chaque demande de fusion exactement ce que
+#  « Avant de livrer » demande de lancer à la main. Le but n'est pas de
+#  remplacer cette habitude, mais d'empêcher qu'un oubli arrive sur `main`.
+#
+#  Gratuit, et sans aucun lien avec Azure : ce fichier tourne dès aujourd'hui.
+# =============================================================================
+
+name: Intégration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Permet de le relancer à la main depuis l'onglet Actions.
+  workflow_dispatch:
+
+jobs:
+  verifier:
+    name: Types, lint, tests, build
+    runs-on: ubuntu-latest
+
+    services:
+      # Les tests tournent contre une VRAIE base PostgreSQL, comme en local :
+      # un simulacre ne vérifierait ni les contraintes d'unicité, ni les clés
+      # étrangères, qui sont précisément ce que le schéma garantit.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: vectio
+          POSTGRES_PASSWORD: vectio
+          POSTGRES_DB: vectio_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U vectio -d vectio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # Même adresse qu'en local (voir `tests/base-de-test.mjs`) : le garde-fou
+      # des tests exige une base locale dont le nom finit par `_test`.
+      DATABASE_URL: postgresql://vectio:vectio@localhost:5433/vectio_test
+      DATABASE_URL_TEST: postgresql://vectio:vectio@localhost:5433/vectio_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Générer le client Prisma
+        # `src/generated/` n'est pas versionné : sans cette étape, ni les types
+        # ni le build ne trouveraient le client.
+        run: npm run db:generate
+
+      - name: Vérifier les types
+        run: npm run typecheck
+
+      - name: Analyser le code
+        run: npm run lint
+
+      - name: Tests des services
+        run: npm test
+
+      - name: Test de bout en bout de l'import
+        run: npm run test:import
+
+      - name: Build de production
+        run: npm run build
+
+  infrastructure:
+    name: Infrastructure (compilation seule)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Compile les fichiers Bicep sans rien déployer et sans toucher à Azure :
+      # une faute de frappe dans l'infrastructure se voit ici, pas le jour J.
+      - name: Compiler les fichiers Bicep
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --outfile /tmp/main.json
+          az bicep build-params --file infra/parametres/test.bicepparam --outfile /tmp/test.json
+          az bicep build-params --file infra/parametres/prod.bicepparam --outfile /tmp/prod.json

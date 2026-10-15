@@ -23,6 +23,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { exigerDroit } from "@/lib/services/droits";
 import type { Compte } from "@/generated/prisma/client";
 
 export async function creerCompte(
@@ -31,6 +32,9 @@ export async function creerCompte(
 ): Promise<ResultatService<Compte>> {
   const analyse = schemaCompte.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
+  if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives({
     compteParentId: analyse.data.compteParentId,
@@ -73,6 +77,9 @@ export async function modifierCompte(
   const actuel = await db.compte.findUnique({ where: { id } });
   if (!actuel) return echec("Ce compte n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "COMPTE", actuel);
+  if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives(
     { compteParentId: analyse.data.compteParentId },

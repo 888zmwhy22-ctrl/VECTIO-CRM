@@ -17,12 +17,14 @@
  */
 
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { creerClientPrisma } from "../src/lib/client-prisma";
+import { exigerBaseLocale } from "../src/lib/garde-base-locale";
 
-const db = new PrismaClient({
-  adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }),
-});
+// Des fiches fictives n'ont rien à faire dans une base en ligne : la commande
+// refuse de s'exécuter ailleurs que sur le poste (voir `garde-base-locale.ts`).
+exigerBaseLocale("npm run db:seed");
+
+const db = creerClientPrisma();
 
 async function main() {
   console.log("🌱 Initialisation du jeu de démonstration VECTIO CRM…");

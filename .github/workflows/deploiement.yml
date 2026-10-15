@@ -1,0 +1,207 @@
+# =============================================================================
+#  Déploiement — test, puis production après validation humaine
+# =============================================================================
+#  ⚠️ CE WORKFLOW NE FAIT RIEN AVANT LE LOT 3b. Il attend trois variables
+#  d'environnement GitHub (AZURE_CLIENT_ID, AZURE_TENANT_ID,
+#  AZURE_SUBSCRIPTION_ID) qui n'existeront qu'une fois les ressources Azure
+#  créées. Tant qu'elles sont absentes, la première étape s'arrête d'elle-même
+#  avec un message clair.
+#
+#  COMMENT LA PRODUCTION EST PROTÉGÉE : le job `production` est rattaché à
+#  l'environnement GitHub du même nom, configuré avec un relecteur obligatoire.
+#  GitHub met le déploiement en attente et n'exécute rien avant un clic humain.
+#  C'est la traduction technique de « Claude Code ne touche jamais la
+#  production » (docs/VISION.md).
+#
+#  POURQUOI LES MIGRATIONS AVANT LE CODE : une migration de ce projet n'ajoute
+#  que des colonnes et des tables. L'ancienne version du code continue donc de
+#  fonctionner sur la nouvelle structure, le temps que le déploiement finisse.
+#  L'inverse — du code neuf sur une structure ancienne — casserait à la
+#  première requête.
+# =============================================================================
+
+name: Déploiement
+
+on:
+  workflow_run:
+    workflows: [Intégration]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Un seul déploiement à la fois : deux livraisons simultanées se marcheraient
+# sur les pieds, en base comme sur la machine.
+concurrency:
+  group: deploiement
+  cancel-in-progress: false
+
+permissions:
+  # Exigé par la connexion sans mot de passe à Azure (OIDC).
+  id-token: write
+  contents: read
+
+jobs:
+  test:
+    name: Environnement de test
+    runs-on: ubuntu-latest
+    environment: test
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Vérifier que l'hébergement existe
+        run: |
+          if [ -z "${{ vars.AZURE_CLIENT_ID }}" ]; then
+            echo "::notice::Aucune ressource Azure configurée : le lot 3b n'a pas encore été déclenché."
+            echo "Rien à déployer. Voir docs/EXPLOITATION.md, section « Le jour J »."
+            exit 0
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Construire l'application
+        run: |
+          npm ci
+          npm run db:generate
+          npm run build
+
+      - name: Préparer le paquet à déployer
+        # Le dossier `standalone` ne contient pas les fichiers servis tels
+        # quels : il faut les lui ajouter, sinon le site démarre sans style
+        # ni logo.
+        run: |
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+
+      - name: Se connecter à Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Appliquer les migrations
+        # La base n'est joignable que par une liste d'adresses connues. On
+        # ouvre donc le pare-feu pour cette machine, le temps des migrations,
+        # et on le referme ensuite — y compris si l'étape échoue.
+        run: |
+          IP=$(curl -s https://api.ipify.org)
+          az postgres flexible-server firewall-rule create \
+            --resource-group rg-vectio-crm-test \
+            --name psql-vectio-crm-test \
+            --rule-name deploiement-github \
+            --start-ip-address "$IP" --end-ip-address "$IP"
+
+          set +e
+          DATABASE_URL="$(az keyvault secret show --vault-name kv-vectio-crm-test --name url-base-de-donnees --query value -o tsv)" \
+            npx prisma migrate deploy
+          CODE=$?
+          set -e
+
+          az postgres flexible-server firewall-rule delete \
+            --resource-group rg-vectio-crm-test \
+            --name psql-vectio-crm-test \
+            --rule-name deploiement-github --yes
+
+          exit $CODE
+
+      - name: Déployer
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: vectio-crm-test
+          package: .next/standalone
+
+      - name: Vérifier que le site répond
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "https://vectio-crm-test.azurewebsites.net/sante" | grep -q '"ok"'; then
+              echo "Le site de test répond."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::/sante ne répond pas : le déploiement est à vérifier."
+          exit 1
+
+  production:
+    name: Production (validation manuelle)
+    needs: test
+    runs-on: ubuntu-latest
+    # L'environnement `production` porte le relecteur obligatoire : GitHub
+    # attend ici, et n'exécute la suite qu'après approbation.
+    environment: production
+
+    steps:
+      - name: Vérifier que l'hébergement existe
+        run: |
+          if [ -z "${{ vars.AZURE_CLIENT_ID }}" ]; then
+            echo "::notice::Aucune ressource Azure configurée : rien à déployer."
+            exit 0
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Construire l'application
+        run: |
+          npm ci
+          npm run db:generate
+          npm run build
+
+      - name: Préparer le paquet à déployer
+        run: |
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+
+      - name: Se connecter à Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Appliquer les migrations
+        run: |
+          IP=$(curl -s https://api.ipify.org)
+          az postgres flexible-server firewall-rule create \
+            --resource-group rg-vectio-crm-prod \
+            --name psql-vectio-crm-prod \
+            --rule-name deploiement-github \
+            --start-ip-address "$IP" --end-ip-address "$IP"
+
+          set +e
+          DATABASE_URL="$(az keyvault secret show --vault-name kv-vectio-crm-prod --name url-base-de-donnees --query value -o tsv)" \
+            npx prisma migrate deploy
+          CODE=$?
+          set -e
+
+          az postgres flexible-server firewall-rule delete \
+            --resource-group rg-vectio-crm-prod \
+            --name psql-vectio-crm-prod \
+            --rule-name deploiement-github --yes
+
+          exit $CODE
+
+      - name: Déployer
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: vectio-crm-prod
+          package: .next/standalone
+
+      - name: Vérifier que le site répond
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "https://vectio-crm-prod.azurewebsites.net/sante" | grep -q '"ok"'; then
+              echo "La production répond."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::/sante ne répond pas : revenir à la version précédente (voir docs/EXPLOITATION.md)."
+          exit 1

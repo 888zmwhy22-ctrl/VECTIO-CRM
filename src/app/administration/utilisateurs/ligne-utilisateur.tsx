@@ -1,0 +1,124 @@
+"use client";
+
+/**
+ * =============================================================================
+ *  Une ligne modifiable de l'écran d'administration
+ * =============================================================================
+ *  Chaque ligne est son propre formulaire : on change un rôle et on
+ *  enregistre, sans toucher aux autres. Un formulaire unique pour toute la
+ *  liste obligerait à relire dix lignes pour comprendre ce qu'on a modifié.
+ * =============================================================================
+ */
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Loader2 } from "lucide-react";
+import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Td, LigneTableau } from "@/components/ui/tableau";
+import { ROLES } from "@/lib/referentiels";
+import { formaterDateHeure } from "@/lib/utils";
+import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
+
+export type UtilisateurAffiche = {
+  id: string;
+  email: string;
+  prenom: string;
+  nom: string;
+  role: string;
+  actif: boolean;
+  derniereConnexionLe: string | null;
+};
+
+export function LigneUtilisateur({
+  utilisateur,
+  estMoi,
+}: {
+  utilisateur: UtilisateurAffiche;
+  estMoi: boolean;
+}) {
+  const router = useRouter();
+  const [enCours, demarrerTransition] = useTransition();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enregistre, setEnregistre] = useState(false);
+
+  function soumettre(donnees: FormData) {
+    setErreur(null);
+    setEnregistre(false);
+
+    demarrerTransition(async () => {
+      const resultat = await enregistrerUtilisateur(utilisateur.id, donnees);
+      if (!resultat.succes) {
+        setErreur(resultat.message);
+        return;
+      }
+      setEnregistre(true);
+      router.refresh();
+    });
+  }
+
+  return (
+    <LigneTableau className={utilisateur.actif ? undefined : "opacity-60"}>
+      <Td>
+        <p className="font-medium">{utilisateur.email}</p>
+        {estMoi ? <p className="text-[11px] text-texte-faible">C&apos;est vous</p> : null}
+        {erreur ? (
+          <p role="alert" className="mt-1 text-[11px] text-danger">
+            {erreur}
+          </p>
+        ) : null}
+      </Td>
+      <Td>
+        <form action={soumettre} className="flex flex-wrap items-center gap-2">
+          <Champ
+            name="prenom"
+            defaultValue={utilisateur.prenom}
+            aria-label="Prénom"
+            className="h-8 w-28 text-xs"
+            required
+          />
+          <Champ
+            name="nom"
+            defaultValue={utilisateur.nom}
+            aria-label="Nom"
+            className="h-8 w-32 text-xs"
+            required
+          />
+          <Selecteur
+            name="role"
+            defaultValue={utilisateur.role}
+            aria-label="Rôle"
+            className="h-8 w-44 text-xs"
+          >
+            {ROLES.map((role) => (
+              <option key={role.valeur} value={role.valeur}>
+                {role.libelle}
+              </option>
+            ))}
+          </Selecteur>
+          <label className="flex items-center gap-1.5 text-xs text-texte-doux">
+            <input
+              type="checkbox"
+              name="actif"
+              defaultChecked={utilisateur.actif}
+              className="size-3.5 accent-marque"
+            />
+            Actif
+          </label>
+          <Bouton type="submit" disabled={enCours} className="h-8 px-3 text-xs">
+            {enCours ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : enregistre ? (
+              <Check className="size-3" />
+            ) : null}
+            Enregistrer
+          </Bouton>
+        </form>
+      </Td>
+      <Td className="whitespace-nowrap text-xs text-texte-doux">
+        {utilisateur.derniereConnexionLe
+          ? formaterDateHeure(utilisateur.derniereConnexionLe)
+          : "Jamais"}
+      </Td>
+    </LigneTableau>
+  );
+}

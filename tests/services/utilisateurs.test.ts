@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { resoudreUtilisateur, verifierChoixUtilisateur } from "@/lib/services/utilisateurs";
+import {
+  resoudreUtilisateurConnecte,
+  verifierChoixUtilisateur,
+} from "@/lib/services/utilisateurs";
+import { decoderPrincipal, encoderPrincipal } from "@/lib/principal-client";
 import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
 import * as besoins from "@/lib/services/besoins";
@@ -17,46 +21,101 @@ import {
   creerUtilisateur,
 } from "../outils";
 
-describe("qui est l'utilisateur courant ?", () => {
-  it("celui qui s'est déclaré, s'il est actif", async () => {
-    await creerUtilisateur("ADMIN");
-    const commercial = await creerUtilisateur("COMMERCIAL");
+/**
+ * Identité telle qu'App Service la transmettrait. On passe volontairement par
+ * l'encodeur puis le décodeur : c'est le chemin exact qu'emprunte une vraie
+ * connexion, et le même en local.
+ */
+function identiteDe(email: string, oid = `oid-${email}`) {
+  return decoderPrincipal(
+    encoderPrincipal({ oid, email, prenom: "Camille", nom: "Rivière" }),
+  );
+}
 
-    expect((await resoudreUtilisateur(commercial.id))?.id).toBe(commercial.id);
+describe("l'identité prouvée, au format Easy Auth", () => {
+  it("se relit exactement comme elle a été écrite, accents compris", () => {
+    const origine = {
+      oid: "oid-123",
+      email: "camille.riviere@vectio.fr",
+      prenom: "Camille",
+      nom: "Rivière",
+    };
+
+    expect(decoderPrincipal(encoderPrincipal(origine))).toEqual(origine);
   });
 
-  it("l'administrateur, si le déclaré a été désactivé depuis", async () => {
-    const administrateur = await creerUtilisateur("ADMIN");
-    const parti = await creerUtilisateur("COMMERCIAL");
-    await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
+  it("refuse un en-tête absent, illisible, ou sans adresse e-mail", () => {
+    expect(decoderPrincipal(null)).toBeNull();
+    expect(decoderPrincipal("pas-du-base64-du-tout!!")).toBeNull();
+    expect(decoderPrincipal(encoderPrincipal({ oid: "x", email: "", prenom: "", nom: "" }))).toBeNull();
+  });
+});
 
-    expect((await resoudreUtilisateur(parti.id))?.id).toBe(administrateur.id);
+describe("première connexion", () => {
+  it("crée la fiche avec le rôle COMMERCIAL", async () => {
+    const utilisateur = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe("nouvelle@vectio.fr")),
+    );
+
+    expect(utilisateur.role).toBe("COMMERCIAL");
+    expect(utilisateur.email).toBe("nouvelle@vectio.fr");
+
+    // La création est journalisée, avec l'origine CONNEXION : personne ne l'a
+    // décidée, et il faut pouvoir le constater.
+    const ligne = await db.journalModification.findFirstOrThrow({
+      where: { objet: "UTILISATEUR", objetId: utilisateur.id },
+    });
+    expect([ligne.action, ligne.origine]).toEqual(["CREATION", "CONNEXION"]);
   });
 
-  it("l'administrateur, si le cookie contient n'importe quoi", async () => {
-    const administrateur = await creerUtilisateur("ADMIN");
+  it("donne ADMIN aux adresses déclarées comme administrateurs de départ", async () => {
+    const utilisateur = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe("patron@vectio.fr"), ["patron@vectio.fr"]),
+    );
 
-    expect((await resoudreUtilisateur("valeur-forgée"))?.id).toBe(administrateur.id);
-    expect((await resoudreUtilisateur(undefined))?.id).toBe(administrateur.id);
+    expect(utilisateur.role).toBe("ADMIN");
   });
 
-  it("le premier utilisateur actif, s'il n'y a aucun administrateur", async () => {
-    const premier = await creerUtilisateur("COMMERCIAL");
-    await creerUtilisateur("RECRUTEUR");
-    // Dates fixées : deux créations dans la même milliseconde rendraient
-    // « le premier » ambigu, et le test instable.
-    await db.utilisateur.update({
-      where: { id: premier.id },
-      data: { creeLe: new Date("2026-01-01T00:00:00Z") },
+  it("reprend une fiche saisie à la main, et la rattache au compte Microsoft", async () => {
+    const saisi = await db.utilisateur.create({
+      data: { email: "deja@vectio.fr", prenom: "Alex", nom: "Martin", role: "MANAGER" },
     });
 
-    expect((await resoudreUtilisateur(undefined))?.id).toBe(premier.id);
+    const utilisateur = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe("deja@vectio.fr", "oid-microsoft")),
+    );
+
+    // Même fiche, même rôle : la connexion ne dégrade pas des droits existants.
+    expect([utilisateur.id, utilisateur.role]).toEqual([saisi.id, "MANAGER"]);
+    const relu = await db.utilisateur.findUniqueOrThrow({ where: { id: saisi.id } });
+    expect(relu.entraOid).toBe("oid-microsoft");
   });
 
-  it("personne, sur une base sans utilisateur actif", async () => {
-    expect(await resoudreUtilisateur(undefined)).toBeNull();
+  it("retrouve la personne par son compte Microsoft, même si son adresse a changé", async () => {
+    const ancienne = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe("marie.dupont@vectio.fr", "oid-stable")),
+    );
+
+    const apresMariage = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe("marie.martin@vectio.fr", "oid-stable")),
+    );
+
+    expect(apresMariage.id).toBe(ancienne.id);
   });
 
+  it("refuse un compte désactivé, même si Microsoft laisse entrer", async () => {
+    const parti = await creerUtilisateur();
+    await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
+
+    attendreEchec(await resoudreUtilisateurConnecte(identiteDe(parti.email)));
+  });
+
+  it("refuse une identité sans adresse e-mail exploitable", async () => {
+    attendreEchec(await resoudreUtilisateurConnecte({ email: "pas-une-adresse" }));
+  });
+});
+
+describe("le menu « Vous êtes » du développement", () => {
   it("refuse de mémoriser un utilisateur inactif ou inconnu", async () => {
     const parti = await creerUtilisateur();
     await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });

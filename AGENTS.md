@@ -29,8 +29,11 @@ décision, pas paraphraser le *quoi* du code.
    étiquette ou une liste, appliquées en style en ligne.
 
 2. **Aucun `enum` Prisma, aucun tableau, aucun `Json` natif** dans le schéma.
-   La base doit rester portable SQLite → PostgreSQL. Les listes de valeurs vont
-   dans `src/lib/referentiels.ts`.
+   La base tourne sur PostgreSQL depuis le lot 3, mais elle doit rester
+   portable : c'est cette discipline qui a réduit la bascule à une ligne. Les
+   listes de valeurs vont dans `src/lib/referentiels.ts`. Une recherche
+   textuelle passe par `contientTexte()` (`src/lib/utils.ts`), jamais par un
+   `{ contains }` écrit à la main : PostgreSQL tient compte de la casse.
 
 3. **Toute donnée entrante est revalidée côté serveur** via Zod
    (`src/lib/validations.ts`), qu'elle vienne d'un formulaire ou d'un fichier.
@@ -83,15 +86,51 @@ décision, pas paraphraser le *quoi* du code.
     `filtreTachesParPortee`) : entité active par défaut, « groupe » sur
     demande via `?portee=groupe`.
 
+12. **Aucun secret en clair, aucune commande destructrice hors du poste.** Les
+    secrets de production vivent dans Azure Key Vault et sont lus par l'identité
+    managée de l'application ; aucun mot de passe ne figure dans le dépôt, dans
+    un `.env` versionné ni dans GitHub. `db:vider`, `db:reset` et `db:seed`
+    appellent `exigerBaseLocale()` (`src/lib/garde-base-locale.ts`) et refusent
+    de s'exécuter sur une base distante. Toute nouvelle commande qui détruit des
+    données fait de même.
+
+13. **Local d'abord, payer ensuite** (principe 10 de `docs/VISION.md`). Tout se
+    développe et se teste sur le poste, avec les mêmes réglages qu'en ligne.
+    **Aucune ressource payante n'est créée sans accord explicite du
+    propriétaire du projet** : `infra/` décrit l'hébergement, personne ne le
+    déploie de sa propre initiative. Le code ne doit jamais savoir s'il tourne
+    en local ou sur Azure, sauf à UN endroit par sujet — la connexion
+    (`src/lib/utilisateur-courant.ts`), la base (`src/lib/client-prisma.ts`),
+    les secrets (`.env` ou Key Vault). Le jour de la mise en ligne, on change
+    la configuration, pas le code.
+
+14. **Le vocabulaire appartient au métier** (principe 11). Les libellés
+    affichés vivent dans `src/lib/referentiels.ts` et `src/lib/entite.ts`.
+    Renommer une étape, c'est changer son `libelle` — **jamais** sa `valeur` :
+    celle-ci est stockée en base, recopiée dans le journal des modifications et
+    reconnue par le moteur d'import. La changer imposerait une migration de
+    données et fausserait l'historique.
+
+15. **Les droits se vérifient dans les services, pas dans l'interface.** Toute
+    fonction de service qui écrit appelle `exigerDroit`
+    (`src/lib/services/droits.ts`), après la relecture de la fiche et avant
+    l'écriture. La matrice des rôles vit dans ce seul fichier ; un service ne
+    décide jamais par lui-même. Cacher un bouton ne protège rien : une action
+    de formulaire est une simple requête POST, et au lot 6 l'API et le serveur
+    MCP appelleront les mêmes services. `tests/architecture.test.ts` le
+    vérifie mécaniquement.
+
 ## Avant de livrer
 
 ```bash
 npm run typecheck && npm run lint && npm test && npm run test:import && npm run build
 ```
 
-`npm test` lance Vitest sur une base SQLite jetable (`.test/`), jamais sur
-`dev.db`. `tests/architecture.test.ts` vérifie mécaniquement les règles 7, 8
-et 9 : s'il échoue, ce n'est pas le test qu'il faut corriger. Les entrées de test sont minimales, comme le seront les appels de
+Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
+tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
+jamais sur la base de développement. `tests/architecture.test.ts` vérifie
+mécaniquement les règles 7, 8 et 9 : s'il échoue, ce n'est pas le test qu'il
+faut corriger. Les entrées de test sont minimales, comme le seront les appels de
 l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
 vide.
 
@@ -99,12 +138,18 @@ vide.
 
 - Un enfant direct du conteneur flex de `layout.tsx` a besoin de `shrink-0`,
   sinon il est écrasé quand le contenu dépasse la hauteur de l'écran.
-- Prisma 7 résout `file:./dev.db` depuis la **racine** du projet, pas depuis
-  `prisma/`. Le `.gitignore` doit rester large (`*.db`).
+- La base de développement tourne dans Docker : sans `npm run db:local`, toute
+  commande Prisma échoue sur un refus de connexion, ce qui ressemble à tort à
+  un problème de configuration.
 - Lucide v1 ne fournit plus les logos de marque : voir
   `src/components/ui/icone-linkedin.tsx`.
-- SQLite compare les chaînes ASCII sans tenir compte de la casse, PostgreSQL
-  non. Les endroits concernés portent un commentaire `NOTE SQLITE → POSTGRESQL`.
+- PostgreSQL tient compte de la casse là où SQLite l'ignorait : une recherche
+  écrite `{ contains: q }` ne retrouve plus « SOCIETE GENERALE ». Passer par
+  `contientTexte()`.
+- Un tri `orderBy: { nom: "asc" }` dépend de la collation de la base. Le
+  conteneur local utilise la même qu'Azure (`en_US.utf8`) : ne pas remplacer
+  l'image Debian du `docker-compose.yml` par une variante Alpine, qui trierait
+  en ordre binaire.
 - Les sessions parallèles de Claude Code créent leurs copies de travail dans
   `.claude/worktrees/`, À L'INTÉRIEUR du dépôt. ESLint et `tsconfig.json`
   excluent `.claude/` : sans cela, le lint analyse le build des autres copies

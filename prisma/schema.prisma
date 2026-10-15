@@ -4,15 +4,16 @@
 //
 //  RÈGLE DE PORTABILITÉ IMPORTANTE
 //  --------------------------------
-//  On démarre en SQLite (fichier local, zéro installation) mais l'objectif est
-//  de basculer vers PostgreSQL quand l'équipe se connectera. Pour que cette
-//  bascule soit indolore, ce schéma n'utilise QUE des types supportés par les
-//  deux moteurs :
+//  Le projet a démarré en SQLite (fichier local, zéro installation) et tourne
+//  depuis le lot 3 sur PostgreSQL. La bascule n'a coûté qu'une ligne — celle du
+//  `provider` ci-dessous — parce que ce schéma n'utilise QUE des types
+//  supportés par les deux moteurs. La règle reste en vigueur : elle garantit
+//  qu'un test peut tourner sur une base jetable, et qu'un changement
+//  d'hébergeur ne réécrit pas le modèle.
 //    - PAS d'`enum` Prisma  -> on utilise `String`, et les valeurs autorisées
 //      sont définies + validées côté TypeScript dans `src/lib/referentiels.ts`.
 //    - PAS de tableaux (`String[]`) -> on passe par des tables de liaison.
 //    - PAS de type `Json` natif -> on stocke du JSON sérialisé en `String`.
-//  Le jour de la migration, seul le bloc `datasource` ci-dessous change.
 //
 // =============================================================================
 
@@ -29,7 +30,7 @@ generator client {
 // dans `src/lib/db.ts` (pour l'application). Cette séparation est volontaire :
 // le schéma devient un fichier public, sans aucun secret.
 datasource db {
-  provider = "sqlite" // ← passera à "postgresql" lors du déploiement cloud
+  provider = "postgresql"
 }
 
 // =============================================================================
@@ -53,10 +54,10 @@ datasource db {
 //  UTILISATEURS & DROITS
 // =============================================================================
 
-/// Un collaborateur VECTIO qui utilise le CRM.
-/// L'authentification n'est pas encore branchée (lot 1 = socle prospection),
-/// mais le modèle existe déjà pour que chaque donnée ait un propriétaire dès
-/// maintenant : rajouter le login plus tard ne demandera aucune migration.
+/// Un collaborateur VECTIO qui utilise le CRM. La fiche est créée toute seule
+/// à la première connexion (rôle COMMERCIAL par défaut) : personne n'a à
+/// inscrire ses collègues à la main. Un ADMIN ajuste ensuite le rôle dans
+/// l'écran d'administration.
 model Utilisateur {
   id     String @id @default(cuid())
   email  String @unique
@@ -68,6 +69,15 @@ model Utilisateur {
   role String @default("COMMERCIAL")
 
   actif Boolean @default(true)
+
+  /// Identifiant du compte Microsoft (revendication `oid` d'Entra ID), rempli
+  /// à la première connexion. On s'y rattache en priorité plutôt qu'à l'email :
+  /// il ne change jamais, alors qu'une adresse change avec un nom de famille.
+  entraOid String? @unique
+
+  /// Dernière connexion observée. Écrite une fois par jour au plus : à chaque
+  /// affichage de page, ce serait une écriture en base par clic.
+  derniereConnexionLe DateTime?
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt

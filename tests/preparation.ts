@@ -10,12 +10,32 @@
 
 import { afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
+import { estBaseLocale, hoteDe } from "@/lib/garde-base-locale";
+
+/** Nom de la base désigné par une URL de connexion (`…/vectio_test` → `vectio_test`). */
+function nomDeLaBase(url: string | undefined): string {
+  try {
+    return new URL(url!).pathname.replace(/^\//, "");
+  } catch {
+    return "";
+  }
+}
 
 // Second verrou (le premier est dans `vitest.config.mts`) : on ne vide JAMAIS
-// une base qui ne serait pas la base de test.
-if (!process.env.DATABASE_URL?.includes("/.test/")) {
+// une base qui ne serait pas la base de test. Du temps de SQLite, il suffisait
+// de vérifier que le CHEMIN du fichier contenait `.test/` ; une base PostgreSQL
+// n'a pas de chemin. Deux conditions la remplacent, et aucune n'est
+// contournable par mégarde : la base tourne sur le poste (ou sur la machine de
+// build), et son nom se termine par `_test`.
+if (!estBaseLocale() || !nomDeLaBase(process.env.DATABASE_URL).endsWith("_test")) {
   throw new Error(
-    `Tests interrompus : DATABASE_URL (${process.env.DATABASE_URL}) ne désigne pas la base de test.`,
+    [
+      "Tests interrompus : la base visée n'est pas une base de test.",
+      `  base visée : ${hoteDe(process.env.DATABASE_URL)}/${nomDeLaBase(process.env.DATABASE_URL)}`,
+      "  attendu    : une base locale dont le nom se termine par « _test »",
+      "",
+      "Démarrez la base locale avec `npm run db:local`.",
+    ].join("\n"),
   );
 }
 

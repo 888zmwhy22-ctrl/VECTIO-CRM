@@ -65,6 +65,44 @@ describe("règle 8 — aucune suppression des données métier", () => {
   });
 });
 
+describe("règle 15 — les droits sont vérifiés dans la couche de services", () => {
+  /**
+   * Fichiers de `src/lib/services/` qui écrivent sans vérifier de droit, pour
+   * une raison précise :
+   *   - `droits.ts` EST la vérification ;
+   *   - `journal.ts` n'écrit que des traces, toujours dans la transaction d'une
+   *     écriture déjà autorisée ;
+   *   - `contexte.ts` ne contient aucune requête.
+   * `archivage.ts` et `utilisateurs.ts`, eux, appellent bien `exigerDroit` :
+   * le premier pour les cinq objets archivables, le second pour
+   * l'administration — sa seule écriture non contrôlée est la création de
+   * fiche à la première connexion, qu'Entra ID a déjà autorisée.
+   */
+  const SANS_DROITS = new Set(["droits.ts", "journal.ts", "contexte.ts"]);
+
+  const SERVICES = fichiersSource("src/lib/services");
+
+  for (const fichier of SERVICES) {
+    const nom = path.basename(fichier);
+    if (SANS_DROITS.has(nom)) continue;
+
+    it(`${nom} : vérifie un droit avant d'écrire`, () => {
+      const contenu = readFileSync(fichier, "utf8");
+
+      // Un service qui n'écrit rien n'a pas de droit à vérifier.
+      const ecrit = /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/.test(
+        contenu,
+      );
+      if (!ecrit) return;
+
+      // Volontairement grossier : on vérifie la PRÉSENCE du garde-fou dans le
+      // fichier, pas sa place exacte. C'est ce qui attrape l'erreur la plus
+      // probable — un nouveau service écrit sans penser aux droits.
+      expect(contenu).toContain("exigerDroit");
+    });
+  }
+});
+
 describe("règle 9 — tout champ d'un objet journalisé est suivi par le journal", () => {
   /**
    * Champs volontairement absents du journal : identifiant, dates techniques,
@@ -78,6 +116,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "archiveLe",
     "archiveParId",
     "importBatchId",
+    // Horodatage de connexion : il change tout seul, sans que personne ne
+    // décide rien. Le journaliser remplirait l'historique de bruit.
+    "derniereConnexionLe",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -86,6 +127,7 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     BESOIN: Prisma.BesoinScalarFieldEnum,
     ACTIVITE: Prisma.ActiviteScalarFieldEnum,
     TACHE: Prisma.TacheScalarFieldEnum,
+    UTILISATEUR: Prisma.UtilisateurScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

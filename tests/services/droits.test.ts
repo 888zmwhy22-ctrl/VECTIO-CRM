@@ -1,0 +1,241 @@
+/**
+ * =============================================================================
+ *  Droits — ce que chaque rôle peut faire
+ * =============================================================================
+ *  Ces tests passent par les SERVICES, pas par la fonction `peut` : c'est le
+ *  service qui doit refuser, puisque c'est lui que l'API et l'assistant IA
+ *  appelleront au lot 6. Vérifier la matrice sans vérifier son branchement
+ *  laisserait passer exactement l'erreur qu'on craint.
+ * =============================================================================
+ */
+
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import * as comptes from "@/lib/services/comptes";
+import * as contacts from "@/lib/services/contacts";
+import * as besoins from "@/lib/services/besoins";
+import * as listes from "@/lib/services/listes";
+import * as utilisateurs from "@/lib/services/utilisateurs";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDe,
+  creerCompte,
+  creerUtilisateur,
+} from "../outils";
+
+const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
+
+describe("lecture : personne n'est cloisonné", () => {
+  it("un commercial voit les fiches d'un collègue", async () => {
+    const [moi, collegue] = await Promise.all([creerUtilisateur("COMMERCIAL"), creerUtilisateur()]);
+    const compte = attendreReussite(
+      await comptes.creerCompte(
+        { ...compteMinimal, proprietaireId: collegue.id },
+        contexteDe(collegue.id),
+      ),
+    );
+
+    // La lecture n'est pas filtrée par propriétaire : c'est ce qui permet au
+    // dédoublonnage de signaler « déjà contacté par un collègue ».
+    const vu = await db.compte.findUnique({ where: { id: compte.id } });
+    expect(vu?.id).toBe(compte.id);
+    expect(moi.id).not.toBe(collegue.id);
+  });
+});
+
+describe("écriture : chacun sur ses fiches", () => {
+  it("un commercial modifie sa fiche, pas celle d'un collègue", async () => {
+    const [moi, collegue] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const contexteMoi = contexteDe(moi.id, { role: "COMMERCIAL" });
+
+    const mienne = attendreReussite(await comptes.creerCompte(compteMinimal, contexteMoi));
+    const sienne = attendreReussite(
+      await comptes.creerCompte(
+        { ...compteMinimal, nom: "Autre Entreprise", proprietaireId: collegue.id },
+        contexteDe(collegue.id, { role: "COMMERCIAL" }),
+      ),
+    );
+
+    attendreReussite(
+      await comptes.modifierCompte(mienne.id, { ...compteMinimal, nom: "Renommée" }, contexteMoi),
+    );
+    const refus = attendreEchec(
+      await comptes.modifierCompte(
+        sienne.id,
+        { ...compteMinimal, nom: "Détournée" },
+        contexteMoi,
+      ),
+    );
+    expect(refus.message).toContain("appartient à un autre collaborateur");
+  });
+
+  it("un manager modifie la fiche de n'importe qui", async () => {
+    const [manager, commercial] = await Promise.all([
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const sienne = attendreReussite(
+      await comptes.creerCompte(compteMinimal, contexteDe(commercial.id, { role: "COMMERCIAL" })),
+    );
+
+    attendreReussite(
+      await comptes.modifierCompte(
+        sienne.id,
+        { ...compteMinimal, nom: "Reprise par le manager" },
+        contexteDe(manager.id, { role: "MANAGER" }),
+      ),
+    );
+  });
+
+  it("un commercial ne peut pas archiver la fiche d'un collègue", async () => {
+    const [moi, collegue] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const sienne = attendreReussite(
+      await comptes.creerCompte(compteMinimal, contexteDe(collegue.id, { role: "COMMERCIAL" })),
+    );
+
+    attendreEchec(
+      await comptes.archiverCompte(sienne.id, contexteDe(moi.id, { role: "COMMERCIAL" })),
+    );
+  });
+});
+
+describe("rôles sans écriture", () => {
+  it("la fonction support ne crée rien, et ne modifie rien", async () => {
+    const support = await creerUtilisateur("SUPPORT");
+    const contexte = contexteDe(support.id, { role: "SUPPORT" });
+    const compte = await creerCompte();
+
+    const refus = attendreEchec(await comptes.creerCompte(compteMinimal, contexte));
+    expect(refus.message).toContain("Fonction support");
+
+    attendreEchec(
+      await contacts.creerContact(
+        { prenom: "Léa", nom: "Fontaine", statut: "A_CONTACTER", source: "SAISIE_MANUELLE" },
+        contexte,
+      ),
+    );
+    attendreEchec(await comptes.archiverCompte(compte.id, contexte));
+  });
+
+  it("un recruteur crée un besoin mais pas une entreprise", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const contexte = contexteDe(recruteur.id, { role: "RECRUTEUR" });
+    const compte = await creerCompte();
+
+    attendreReussite(
+      await besoins.creerBesoin(
+        { titre: "Data Engineer", compteId: compte.id, statut: "OUVERT", priorite: "NORMALE" },
+        contexte,
+      ),
+    );
+    attendreEchec(await comptes.creerCompte(compteMinimal, contexte));
+    attendreEchec(
+      await contacts.creerContact(
+        { prenom: "Léa", nom: "Fontaine", statut: "A_CONTACTER", source: "SAISIE_MANUELLE" },
+        contexte,
+      ),
+    );
+  });
+
+  it("une liste ne se modifie ni ne se supprime par un autre commercial", async () => {
+    const [moi, collegue] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const sienne = attendreReussite(
+      await listes.creerListe(
+        { nom: "Salon Big Data", couleur: "#1E5EFF" },
+        contexteDe(collegue.id, { role: "COMMERCIAL" }),
+      ),
+    );
+    const contexteMoi = contexteDe(moi.id, { role: "COMMERCIAL" });
+
+    attendreEchec(await listes.modifierListe(sienne.id, { nom: "Détournée" }, contexteMoi));
+    attendreEchec(await listes.supprimerListe(sienne.id, contexteMoi));
+  });
+});
+
+describe("administration des utilisateurs", () => {
+  it("seul un ADMIN liste et modifie les utilisateurs", async () => {
+    const [admin, manager] = await Promise.all([
+      creerUtilisateur("ADMIN"),
+      creerUtilisateur("MANAGER"),
+    ]);
+
+    attendreReussite(await utilisateurs.listerUtilisateurs(contexteDe(admin.id)));
+    attendreEchec(
+      await utilisateurs.listerUtilisateurs(contexteDe(manager.id, { role: "MANAGER" })),
+    );
+
+    attendreReussite(
+      await utilisateurs.modifierUtilisateur(
+        manager.id,
+        { prenom: "Alex", nom: "Martin", role: "RECRUTEUR", actif: true },
+        contexteDe(admin.id),
+      ),
+    );
+  });
+
+  it("un changement de rôle est journalisé", async () => {
+    const [admin, cible] = await Promise.all([
+      creerUtilisateur("ADMIN"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+
+    attendreReussite(
+      await utilisateurs.modifierUtilisateur(
+        cible.id,
+        { prenom: cible.prenom, nom: cible.nom, role: "MANAGER", actif: true },
+        contexteDe(admin.id),
+      ),
+    );
+
+    const ligne = await db.journalModification.findFirstOrThrow({
+      where: { objet: "UTILISATEUR", objetId: cible.id, champ: "role" },
+    });
+    expect([ligne.ancienneValeur, ligne.nouvelleValeur, ligne.auteurId]).toEqual([
+      "COMMERCIAL",
+      "MANAGER",
+      admin.id,
+    ]);
+  });
+
+  it("on ne se retire pas ses propres droits, et il reste toujours un ADMIN", async () => {
+    const seul = await creerUtilisateur("ADMIN");
+    const autre = await creerUtilisateur("ADMIN");
+
+    // Se dégrader soi-même : refusé, quitte à demander à un collègue.
+    attendreEchec(
+      await utilisateurs.modifierUtilisateur(
+        seul.id,
+        { prenom: "Alex", nom: "Martin", role: "COMMERCIAL", actif: true },
+        contexteDe(seul.id),
+      ),
+    );
+
+    // Dégrader le dernier autre administrateur est possible…
+    attendreReussite(
+      await utilisateurs.modifierUtilisateur(
+        autre.id,
+        { prenom: "Alex", nom: "Martin", role: "COMMERCIAL", actif: true },
+        contexteDe(seul.id),
+      ),
+    );
+
+    // …mais plus personne ne peut alors retirer le dernier.
+    attendreEchec(
+      await utilisateurs.modifierUtilisateur(
+        seul.id,
+        { prenom: "Alex", nom: "Martin", role: "COMMERCIAL", actif: true },
+        contexteDe(autre.id),
+      ),
+    );
+  });
+});

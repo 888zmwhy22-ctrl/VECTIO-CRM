@@ -13,6 +13,9 @@
  * =============================================================================
  */
 
+import { headers } from "next/headers";
+import { cadenceAcceptable } from "@/lib/limitation";
+import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 import type { EchecService, ResultatService } from "@/lib/services/contexte";
 import { valeursSoumises, type ResultatAction } from "@/lib/validations";
 
@@ -24,11 +27,24 @@ export function lireFormulaire(donnees: FormData): Record<string, unknown> {
 /**
  * Exécute un appel de service en transformant une panne en message lisible.
  * Le détail technique part dans les journaux du serveur, jamais à l'écran.
+ *
+ * C'est aussi le point de passage de TOUTES les actions de l'interface : la
+ * limitation de cadence s'y branche une fois, plutôt que dans chacune des
+ * trente actions du projet.
  */
 export async function appelerService<T>(
   appel: () => Promise<ResultatService<T>>,
   messagePanne: string,
 ): Promise<ResultatService<T>> {
+  const identite = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
+
+  if (!cadenceAcceptable(`ecriture:${identite?.email ?? "inconnu"}`)) {
+    return {
+      succes: false,
+      message: "Trop d'enregistrements en peu de temps. Patientez une minute et réessayez.",
+    };
+  }
+
   try {
     return await appel();
   } catch (erreur) {

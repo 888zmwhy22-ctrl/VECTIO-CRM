@@ -13,7 +13,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { Navigation } from "@/components/layout/navigation";
 import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
-import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import { authentificationLocale, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
 
@@ -57,9 +57,12 @@ export default async function GabaritRacine({
   // le HTML envoyé au navigateur. Sans cela, la page s'afficherait en bleu puis
   // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
   const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+  const connexionLocale = authentificationLocale();
   const [utilisateur, utilisateurs] = await Promise.all([
     utilisateurCourant(),
-    listerOptionsUtilisateurs(),
+    // La liste ne sert qu'au menu « Vous êtes » du développement : inutile
+    // d'interroger la base pour elle quand la connexion Microsoft est active.
+    connexionLocale ? listerOptionsUtilisateurs() : Promise.resolve([]),
   ]);
 
   return (
@@ -69,7 +72,8 @@ export default async function GabaritRacine({
           <Navigation
             entite={entite}
             utilisateurs={utilisateurs}
-            utilisateurCourantId={utilisateur?.id ?? null}
+            utilisateur={utilisateur}
+            connexionLocale={connexionLocale}
           />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone. */}

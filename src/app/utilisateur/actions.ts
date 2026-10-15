@@ -2,14 +2,16 @@
 
 /**
  * =============================================================================
- *  Actions serveur — Choix de l'utilisateur courant
+ *  Actions serveur — Qui suis-je, en développement
  * =============================================================================
- *  Mémorise dans un cookie l'utilisateur choisi dans la navigation. Provisoire
- *  jusqu'à la connexion Microsoft Entra ID (lot 3), qui rendra ce menu inutile.
+ *  Le menu « Vous êtes » de la navigation fabrique ici une identité au format
+ *  EXACT d'Azure App Service, et la dépose dans un cookie que le middleware
+ *  replace en en-tête à chaque requête (voir `src/middleware.ts`).
  *
- *  Le cookie est écrit par le SERVEUR, et non par le navigateur comme celui de
- *  l'entité : on vérifie d'abord que l'utilisateur existe et est actif, et le
- *  cookie est marqué `httpOnly`, donc illisible par un script de la page.
+ *  ⚠️ CE N'EST PAS UNE AUTHENTIFICATION : rien n'empêche de se déclarer comme
+ *  un collègue. C'est un outil de développement, et il refuse de s'exécuter
+ *  dès que l'application tourne derrière la vraie connexion Microsoft — où
+ *  cette même identité vient d'Entra ID, après MFA.
  * =============================================================================
  */
 
@@ -17,30 +19,50 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { verifierChoixUtilisateur } from "@/lib/services/utilisateurs";
 import {
-  COOKIE_UTILISATEUR,
-  DUREE_COOKIE_UTILISATEUR_SECONDES,
-} from "@/lib/utilisateur-courant";
+  COOKIE_PRINCIPAL,
+  DUREE_COOKIE_PRINCIPAL_SECONDES,
+  encoderPrincipal,
+} from "@/lib/principal-client";
+import { authentificationLocale } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
 
 export async function choisirUtilisateur(utilisateurId: string): Promise<ResultatAction> {
+  if (!authentificationLocale()) {
+    return {
+      succes: false,
+      message: "La connexion est assurée par Microsoft : ce menu n'est pas utilisable ici.",
+    };
+  }
+
   const resultat = await appelerService(
     () => verifierChoixUtilisateur({ utilisateurId }),
     "L'utilisateur n'a pas pu être changé.",
   );
   if (!resultat.succes) return resultat;
 
-  (await cookies()).set(COOKIE_UTILISATEUR, resultat.donnees.id, {
+  const { id, email, prenom, nom } = resultat.donnees;
+
+  const principal = encoderPrincipal({
+    // Identifiant « Microsoft » stable et reconnaissable : en développement,
+    // il permet au rattachement par `entraOid` d'être exercé comme en ligne.
+    oid: `local-${id}`,
+    email,
+    prenom,
+    nom,
+  });
+
+  (await cookies()).set(COOKIE_PRINCIPAL, principal, {
     path: "/",
-    maxAge: DUREE_COOKIE_UTILISATEUR_SECONDES,
+    maxAge: DUREE_COOKIE_PRINCIPAL_SECONDES,
+    // Illisible par un script de la page, comme la session d'App Service.
     httpOnly: true,
     sameSite: "lax",
-    // En production (HTTPS), le cookie ne doit jamais circuler en clair.
     secure: process.env.NODE_ENV === "production",
   });
 
-  // Tout l'écran dépend de l'utilisateur : la navigation, et demain les
-  // tableaux de bord personnels.
+  // Tout l'écran dépend de l'utilisateur : la navigation, les droits affichés,
+  // et demain les tableaux de bord personnels.
   revalidatePath("/", "layout");
-  return { succes: true, id: resultat.donnees.id };
+  return { succes: true, id };
 }

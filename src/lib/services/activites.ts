@@ -25,6 +25,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { exigerDroit } from "@/lib/services/droits";
 import type { Activite } from "@/generated/prisma/client";
 
 /** Fiches sur lesquelles un élément apparaît, à rafraîchir après écriture. */
@@ -40,6 +41,9 @@ export async function creerActivite(
 ): Promise<ResultatService<Activite>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "ACTIVITE");
+  if (refusDroit) return refusDroit;
 
   const donnees = analyse.data;
 

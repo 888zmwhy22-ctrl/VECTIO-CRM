@@ -31,10 +31,10 @@
 
 import type { z } from "zod";
 import type { Entite } from "@/lib/entite";
-import type { OrigineEcriture } from "@/lib/referentiels";
+import type { OrigineEcriture, Role } from "@/lib/referentiels";
 import { erreursParChamp } from "@/lib/validations";
 
-/** Qui agit, pour quelle entité, et par quel canal. */
+/** Qui agit, avec quels droits, pour quelle entité, et par quel canal. */
 export type Contexte = {
   /**
    * Collaborateur à l'origine de l'écriture. `null` uniquement sur une base
@@ -42,6 +42,15 @@ export type Contexte = {
    * auteur plutôt que de bloquer la saisie.
    */
   utilisateurId: string | null;
+  /**
+   * Rôle de ce collaborateur, d'où découlent ses droits (voir `droits.ts`).
+   *
+   * POURQUOI LE RÔLE VOYAGE DANS LE CONTEXTE : un service n'a pas le droit de
+   * lire la session (règle 7 : aucun import de `next/*`), et c'est heureux —
+   * l'API et le serveur MCP du lot 6 n'auront pas de session du tout. Le rôle
+   * est donc établi UNE fois, par l'appelant qui sait qui parle, et transmis.
+   */
+  role: Role;
   /** Entité active, qui sert de valeur par défaut pour l'entité porteuse. */
   entite: Entite;
   origine: OrigineEcriture;

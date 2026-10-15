@@ -45,36 +45,11 @@ avec typecheck, lint, tests et build à chaque étape.
 
 ---
 
-## Lot 3 · Mise en ligne
+## Lot 3a · Prêt pour la mise en ligne (en local)
 
-```
-Lot 3 — Mise en ligne. Lis docs/VISION.md (section 6, Hébergement cible) et
-AGENTS.md. Ne code rien et ne crée aucune ressource Azure avant que j'aie
-validé ton plan. Explique-moi chaque étape que je dois faire moi-même dans le
-portail Azure ou Microsoft Entra.
-
-Objectifs :
-1. Bascule SQLite → PostgreSQL en suivant la procédure du README (adaptateur,
-   mode insensitive aux endroits NOTE SQLITE → POSTGRESQL). Garder une base
-   PostgreSQL locale (Docker) pour le développement.
-2. Infrastructure Azure, région France Central, décrite en code (Bicep) :
-   application, Azure Database for PostgreSQL, Key Vault, Application Insights.
-   Deux environnements : test et prod. Me donner une estimation du coût mensuel.
-3. Connexion Microsoft Entra ID (comptes M365 du groupe, MFA). Remplacer
-   utilisateurCourant() par l'utilisateur connecté. Création automatique de la
-   fiche Utilisateur à la première connexion, rôle COMMERCIAL par défaut.
-4. Rôles et droits appliqués dans la couche de services (pas seulement dans
-   l'interface) : ADMIN, MANAGER, COMMERCIAL, RECRUTEUR, SUPPORT. Écran
-   d'administration des utilisateurs pour l'ADMIN.
-5. Déploiement automatique via GitHub Actions : tests → test → validation
-   manuelle → prod. Migrations Prisma appliquées au déploiement.
-6. Sauvegardes : vérifier la rétention, documenter et tester une restauration.
-7. Nom de domaine en HTTPS, en-têtes de sécurité, limitation des tentatives.
-
-Livrable en plus du code : docs/EXPLOITATION.md (déployer, restaurer, ajouter
-un utilisateur, que faire si le site est en panne), écrit pour quelqu'un qui
-ne code pas.
-```
+Déjà lancé. Rappel de la règle : tout en local, aucune ressource Azure créée.
+Infrastructure décrite en Bicep mais non déployée, connexion simulée au format
+Easy Auth, rôles et droits, protections de db:vider / db:reset / db:seed.
 
 ---
 
@@ -98,9 +73,11 @@ Objectifs :
    alerte visible à la saisie : « déjà contacté le JJ/MM/AAAA par X ».
 5. Journal d'échanges candidat (appels, entretiens) réutilisant Activite et
    Tache : c'est la traçabilité ISO 9001 du recrutement.
-6. Documents (CV, dossier de compétences) stockés dans SharePoint via
-   Microsoft Graph ; le CRM garde le lien et le rattachement. Un dossier
-   SharePoint par candidat, créé automatiquement.
+6. Documents (CV, dossier de compétences) derrière une interface de
+   stockage unique : dossier local .documents/ en développement, SharePoint
+   via Microsoft Graph en ligne (un dossier par candidat). Le reste du code
+   ne sait pas lequel est utilisé. Coder et tester l'adaptateur local
+   maintenant ; l'adaptateur SharePoint est écrit mais activé au lot 3b.
 7. Import Excel de candidats (même moteur que les contacts, mêmes règles non
    destructives) pour reprendre mon fichier de suivi existant.
 8. RGPD candidats : purge ou anonymisation automatique 2 ans après le dernier
@@ -166,6 +143,10 @@ Objectifs :
 6. Préparation de rendez-vous : une fiche synthèse générée à la demande
    (historique, besoins, positionnements, dernières actualités).
 
+Tout doit fonctionner en local : l'accès à Teams, Outlook et SharePoint
+passe par un enregistrement d'application (gratuit) dans notre tenant
+Microsoft 365, dont tu me guides la création pas à pas.
+
 Contraintes : aucune donnée envoyée à un service d'IA sans que je l'aie
 autorisé dans la configuration ; consentement et information RGPD des
 participants pour les transcriptions. Tests sur les droits de l'API et du MCP.
@@ -195,5 +176,43 @@ Objectifs :
    entité, BM et client — sur un seul écran.
 5. Exports comptables simples (CSV) pour l'expert-comptable.
 
+Tout se teste avec le mode bac à sable (sandbox) de l'outil choisi :
+aucune vraie facture émise avant la mise en ligne.
+
 Tests sur les calculs de CA, de marge et de prévisionnel.
 ```
+
+---
+
+## Lot 3b · Mise en ligne (payant, quand je le décide)
+
+```
+Lot 3b — Mise en ligne. Lis docs/VISION.md (sections 5 bis et 6) et
+docs/EXPLOITATION.md. Ne crée aucune ressource avant que j'aie validé ton
+plan et le coût mensuel estimé.
+
+Déroule la checklist « Le jour J » de docs/VISION.md : abonnement et alerte
+de budget, déploiement des fichiers Bicep, Easy Auth, autorisation des
+utilisateurs, secrets dans Key Vault, activation des adaptateurs en ligne
+(SharePoint, identité managée), déploiement automatique depuis GitHub,
+vérification sur test, mise en production, import des vrais fichiers
+FullEnrich, test de restauration d'une sauvegarde.
+
+Pour chaque étape que je dois faire moi-même dans le portail Azure ou
+Microsoft 365, guide-moi clic par clic. Aucun changement de code métier
+n'est attendu : si tu en as besoin, arrête-toi et explique pourquoi.
+```
+
+---
+
+## À tout moment · Renommer avec mon jargon
+
+```
+Renomme dans l'interface : « <ancien libellé> » → « <nouveau libellé> »
+(et ainsi de suite). Ne change que les libellés dans src/lib/referentiels.ts
+ou entite.ts, jamais les valeurs stockées en base. Vérifie qu'aucun texte
+d'écran, infobulle ou test ne garde l'ancien nom.
+```
+
+Exemple : « Proposition envoyée » → « Profil envoyé », « Ouvert » → « Besoin
+remonté ».

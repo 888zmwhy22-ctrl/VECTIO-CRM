@@ -26,11 +26,25 @@ export async function creerUtilisateur(role = "COMMERCIAL") {
   });
 }
 
+/**
+ * Contexte d'appel d'un service.
+ *
+ * Le rôle par défaut est ADMIN, volontairement : les tests de règles métier
+ * (archivage, journal, RGPD, doublons) ne doivent pas échouer pour une
+ * question de droits, qui n'est pas leur sujet. Les droits ont leurs propres
+ * tests, où le rôle est toujours explicite — voir `tests/services/droits.test.ts`.
+ */
 export function contexteDe(
   utilisateurId: string | null,
   surcharge: Partial<Contexte> = {},
 ): Contexte {
-  return { utilisateurId, entite: "mistral", origine: "INTERFACE", ...surcharge };
+  return {
+    utilisateurId,
+    role: "ADMIN",
+    entite: "mistral",
+    origine: "INTERFACE",
+    ...surcharge,
+  };
 }
 
 export async function creerCompte(nom = "Banque Exemple") {

@@ -6,54 +6,108 @@
  *  actions serveur passent par `contexteCourant()` avant d'appeler un service,
  *  et la navigation affiche `utilisateurCourant()`.
  *
- *  ⚠️ CE N'EST PAS UNE AUTHENTIFICATION. En attendant la connexion Microsoft
- *  Entra ID (lot 3), chacun choisit qui il est dans un menu, et ce choix est
- *  mémorisé dans un cookie. Rien n'empêche de se déclarer comme un collègue :
- *  jusqu'au lot 3, le journal des modifications vaut ce que vaut l'honnêteté
- *  de l'équipe.
+ *  L'identité est TOUJOURS lue dans l'en-tête `X-MS-CLIENT-PRINCIPAL`, celui
+ *  d'Azure App Service :
  *
- *  AU LOT 3, SEUL CE FICHIER CHANGERA : `utilisateurCourant()` lira l'identité
- *  prouvée par Entra ID au lieu du cookie. Le reste du code reçoit un
- *  `Contexte` et ignore d'où il vient.
+ *    - EN LIGNE, c'est la plate-forme qui le pose, après avoir authentifié la
+ *      personne auprès de Microsoft Entra ID (avec MFA). Un appelant ne peut
+ *      pas le falsifier : App Service remplace celui qu'on lui enverrait.
+ *    - EN LOCAL, le menu « Vous êtes » fabrique le même en-tête, à partir de la
+ *      fiche choisie, et le middleware le replace dans la requête.
+ *
+ *  POURQUOI CE DÉTOUR EN LOCAL plutôt qu'un cookie lu directement : le code de
+ *  connexion est alors IDENTIQUE dans les deux cas, et c'est celui qui tournera
+ *  en production qui est exercé tous les jours en développement. Le jour de la
+ *  mise en ligne, il n'y a pas de chemin inédit à découvrir : seule la source
+ *  de l'en-tête change.
  * =============================================================================
  */
 
-import { cookies } from "next/headers";
+import { cache } from "react";
+import { cookies, headers } from "next/headers";
 import { COOKIE_ENTITE, lireEntite, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
+import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 import type { Contexte } from "@/lib/services/contexte";
-import { resoudreUtilisateur, type UtilisateurCourant } from "@/lib/services/utilisateurs";
+import {
+  resoudreUtilisateurConnecte,
+  type UtilisateurCourant,
+} from "@/lib/services/utilisateurs";
 
 export type { UtilisateurCourant };
 
-/** Cookie qui mémorise l'utilisateur choisi dans la navigation. */
-export const COOKIE_UTILISATEUR = "vectio-utilisateur";
-
-/** Durée de vie du cookie : un an, renouvelé à chaque changement. */
-export const DUREE_COOKIE_UTILISATEUR_SECONDES = 60 * 60 * 24 * 365;
+/**
+ * Vrai quand l'identité est fabriquée en local. La variable est posée à
+ * `azure` par l'infrastructure (voir `infra/main.bicep`) : en ligne, le menu
+ * « Vous êtes » disparaît et l'action qui l'alimente refuse de s'exécuter.
+ */
+export function authentificationLocale(): boolean {
+  return process.env.AUTHENTIFICATION !== "azure";
+}
 
 /**
- * Utilisateur courant. Le cookie est une donnée non fiable : son contenu est
- * revalidé à chaque lecture (voir `resoudreUtilisateur`).
+ * Adresses qui reçoivent le rôle ADMIN à leur première connexion. Sans elles,
+ * sur une base neuve, personne ne pourrait ouvrir l'écran d'administration.
  */
-export async function utilisateurCourant(): Promise<UtilisateurCourant | null> {
-  const magasinCookies = await cookies();
-  return resoudreUtilisateur(magasinCookies.get(COOKIE_UTILISATEUR)?.value);
+function administrateursInitiaux(): string[] {
+  return (process.env.ADMINISTRATEURS_INITIAUX ?? "")
+    .split(",")
+    .map((adresse) => adresse.trim().toLowerCase())
+    .filter(Boolean);
 }
+
+/**
+ * Utilisateur connecté, ou `null` si la requête ne porte aucune identité
+ * exploitable (en local : personne ne s'est encore déclaré ; en ligne : cas
+ * impossible, App Service aurait renvoyé vers Microsoft).
+ *
+ * `cache` de React mémorise le résultat POUR LA DURÉE D'UNE REQUÊTE : la
+ * navigation, la page et chaque action l'appellent, sans pour autant relire la
+ * base plusieurs fois.
+ */
+export const utilisateurCourant = cache(async (): Promise<UtilisateurCourant | null> => {
+  const principal = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
+  if (!principal) return null;
+
+  const resultat = await resoudreUtilisateurConnecte(principal, administrateursInitiaux());
+
+  // Un compte désactivé ou une identité inexploitable ne donne pas d'erreur
+  // ici : l'écran affiche « non connecté », ce qui est exactement l'état des
+  // droits de la personne.
+  return resultat.succes ? resultat.donnees : null;
+});
 
 /**
  * Entité active (VECTIO MISTRAL ou CONSULTING), choisie en cliquant le logo.
  * Elle pré-remplit l'entité porteuse et fixe la portée par défaut des listes.
+ * Ce n'est pas une notion de sécurité : les deux entités sont visibles de tous.
  */
 export async function entiteActive(): Promise<Entite> {
   return lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
 }
 
-/** Contexte à transmettre aux services depuis une action de l'interface. */
+/**
+ * Contexte à transmettre aux services depuis une action de l'interface.
+ *
+ * Lève une exception si personne n'est connecté : une écriture sans auteur
+ * identifié n'a pas à aboutir, et les actions serveur transforment déjà une
+ * exception en message lisible (voir `appelerService`).
+ */
 export async function contexteCourant(
   origine: OrigineEcriture = "INTERFACE",
 ): Promise<Contexte> {
   const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
 
-  return { utilisateurId: utilisateur?.id ?? null, entite, origine };
+  if (!utilisateur) {
+    throw new Error(
+      "Aucune identité : la requête n'est pas authentifiée (en local, choisissez qui vous êtes dans la navigation).",
+    );
+  }
+
+  return {
+    utilisateurId: utilisateur.id,
+    role: utilisateur.role,
+    entite,
+    origine,
+  };
 }

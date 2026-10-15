@@ -1,0 +1,76 @@
+# =============================================================================
+#  Infrastructure — créer ou mettre à jour l'hébergement Azure
+# =============================================================================
+#  ⚠️ CE WORKFLOW CRÉE DES RESSOURCES PAYANTES. Il ne se déclenche QUE à la
+#  main, environnement par environnement, et la production exige en plus
+#  l'approbation d'un relecteur (principe 10 de docs/VISION.md : aucune
+#  ressource payante sans accord explicite).
+#
+#  `operation: apercu` montre ce qui SERAIT créé ou modifié, sans rien
+#  toucher. C'est le mode à utiliser d'abord, toujours.
+# =============================================================================
+
+name: Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      environnement:
+        description: Environnement à déployer
+        required: true
+        type: choice
+        options: [test, prod]
+      operation:
+        description: apercu (ne touche à rien) ou deployer
+        required: true
+        default: apercu
+        type: choice
+        options: [apercu, deployer]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  infrastructure:
+    name: ${{ inputs.operation }} — ${{ inputs.environnement }}
+    runs-on: ubuntu-latest
+    # `prod` passe par l'environnement `production` et son relecteur obligatoire.
+    environment: ${{ inputs.environnement == 'prod' && 'production' || 'test' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Se connecter à Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Aperçu des changements
+        if: inputs.operation == 'apercu'
+        env:
+          MOT_DE_PASSE_POSTGRES: ${{ secrets.MOT_DE_PASSE_POSTGRES }}
+          IDENTIFIANT_CLIENT_ENTRA: ${{ vars.IDENTIFIANT_CLIENT_ENTRA }}
+          SECRET_CLIENT_ENTRA: ${{ secrets.SECRET_CLIENT_ENTRA }}
+          ADMINISTRATEURS_INITIAUX: ${{ vars.ADMINISTRATEURS_INITIAUX }}
+          IP_ADMINISTRATEUR: ${{ vars.IP_ADMINISTRATEUR }}
+        run: |
+          az deployment group what-if \
+            --resource-group rg-vectio-crm-${{ inputs.environnement }} \
+            --parameters infra/parametres/${{ inputs.environnement }}.bicepparam
+
+      - name: Déployer l'infrastructure
+        if: inputs.operation == 'deployer'
+        env:
+          MOT_DE_PASSE_POSTGRES: ${{ secrets.MOT_DE_PASSE_POSTGRES }}
+          IDENTIFIANT_CLIENT_ENTRA: ${{ vars.IDENTIFIANT_CLIENT_ENTRA }}
+          SECRET_CLIENT_ENTRA: ${{ secrets.SECRET_CLIENT_ENTRA }}
+          ADMINISTRATEURS_INITIAUX: ${{ vars.ADMINISTRATEURS_INITIAUX }}
+          IP_ADMINISTRATEUR: ${{ vars.IP_ADMINISTRATEUR }}
+        run: |
+          az deployment group create \
+            --resource-group rg-vectio-crm-${{ inputs.environnement }} \
+            --parameters infra/parametres/${{ inputs.environnement }}.bicepparam \
+            --query "properties.outputs"

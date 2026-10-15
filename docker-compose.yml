@@ -1,0 +1,46 @@
+# =============================================================================
+#  Base PostgreSQL de développement
+# =============================================================================
+#  Démarrage :  npm run db:local
+#  Arrêt     :  npm run db:local:arret
+#
+#  POURQUOI DOCKER plutôt qu'un PostgreSQL installé sur le poste : la version,
+#  le mot de passe et les bases sont décrits ici, donc identiques d'un poste à
+#  l'autre, et jetables en une commande. Rien à désinstaller ensuite.
+#
+#  POURQUOI L'IMAGE DEBIAN (`postgres:17`) ET NON `alpine` : Debian initialise
+#  la base en `en_US.utf8`, comme Azure Database for PostgreSQL. Les variantes
+#  Alpine trient en ordre binaire, où « Zoé » passerait avant « Zoe » : les
+#  listes triées par nom n'auraient pas le même ordre en local et en ligne.
+#
+#  POURQUOI LE PORT 5433 ET NON 5432 : un PostgreSQL déjà installé sur le poste
+#  occuperait 5432, et le conflit se révélerait au pire moment.
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: vectio-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: vectio
+      # Mot de passe volontairement trivial : cette base n'écoute que sur le
+      # poste et ne contient que des données de démonstration. Le mot de passe
+      # de production vit dans Key Vault, jamais dans un fichier versionné.
+      POSTGRES_PASSWORD: vectio
+      POSTGRES_DB: vectio_dev
+    volumes:
+      - donnees-postgres:/var/lib/postgresql/data
+      - ./scripts/postgres-init.sql:/docker-entrypoint-initdb.d/10-bases.sql:ro
+    healthcheck:
+      # `npm run db:local` attend ce signal : la commande ne rend la main que
+      # lorsque la base accepte réellement les connexions.
+      test: ["CMD-SHELL", "pg_isready -U vectio -d vectio_dev"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  donnees-postgres:

@@ -23,22 +23,31 @@ import "dotenv/config";
 import path from "node:path";
 import { mkdir, rm } from "node:fs/promises";
 import ExcelJS from "exceljs";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { creerClientPrisma } from "../src/lib/client-prisma";
+import { exigerBaseLocale } from "../src/lib/garde-base-locale";
 import { proposerCorrespondance } from "../src/lib/import/champs-importables";
 import { lireFichier } from "../src/lib/import/lecteur-fichier";
 import { executerImport } from "../src/lib/import/moteur-import";
 
-const db = new PrismaClient({
-  adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }),
-});
+// Le test écrit de vraies fiches avant de les reprendre : il reste cantonné à
+// une base locale, pour ne jamais semer de contacts de test en ligne.
+exigerBaseLocale("npm run test:import");
+
+const db = creerClientPrisma();
 
 /**
  * Contexte d'écriture du test : aucun auteur (le test ne se connecte pas),
  * origine « Import » comme un vrai import. Les lignes de journal qu'il produit
  * sont effacées au nettoyage, avec les fiches qu'il a créées.
  */
-const CONTEXTE_TEST = { utilisateurId: null, entite: "mistral", origine: "IMPORT" } as const;
+// `role: "ADMIN"` : le test exerce le moteur d'import, pas les droits. Les
+// droits ont leurs propres tests (`tests/services/droits.test.ts`).
+const CONTEXTE_TEST = {
+  utilisateurId: null,
+  role: "ADMIN",
+  entite: "mistral",
+  origine: "IMPORT",
+} as const;
 
 const DOSSIER_TEST = path.join(process.cwd(), ".test-import");
 const CHEMIN_FICHIER = path.join(DOSSIER_TEST, "evaboot-demo.xlsx");

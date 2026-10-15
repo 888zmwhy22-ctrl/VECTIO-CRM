@@ -23,7 +23,7 @@ import {
   SENIORITES,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { cn, formaterDate, formaterNombre } from "@/lib/utils";
+import { cn, contientTexte, formaterDate, formaterNombre } from "@/lib/utils";
 import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 import {
   PARAMETRE_PORTEE,
@@ -68,10 +68,10 @@ export default async function PageBesoins({
 
   if (parametres.q) {
     filtre.OR = [
-      { titre: { contains: parametres.q } },
-      { competences: { contains: parametres.q } },
-      { description: { contains: parametres.q } },
-      { compte: { is: { nom: { contains: parametres.q } } } },
+      { titre: contientTexte(parametres.q) },
+      { competences: contientTexte(parametres.q) },
+      { description: contientTexte(parametres.q) },
+      { compte: { is: { nom: contientTexte(parametres.q) } } },
     ];
   }
   if (parametres.statut) filtre.statut = parametres.statut;

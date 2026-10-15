@@ -27,6 +27,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { exigerDroit } from "@/lib/services/droits";
 import type { Rattachements } from "@/lib/services/activites";
 import type { Tache } from "@/generated/prisma/client";
 
@@ -52,6 +53,9 @@ export async function creerTache(
 ): Promise<ResultatService<Tache>> {
   const analyse = schemaTache.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "TACHE");
+  if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data));
   if (refus) return refus;
@@ -89,6 +93,9 @@ export async function modifierTache(
   const actuelle = await db.tache.findUnique({ where: { id } });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "TACHE", actuelle);
+  if (refusDroit) return refusDroit;
 
   const { contactId, compteId, besoinId } = actuelle;
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data), {
@@ -129,6 +136,9 @@ export async function basculerTache(
   const actuelle = await db.tache.findUnique({ where: { id } });
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "TACHE", actuelle);
+  if (refusDroit) return refusDroit;
 
   const statut = analyse.data.faite ? "FAITE" : "A_FAIRE";
   const tache = await db.$transaction(async (transaction) => {

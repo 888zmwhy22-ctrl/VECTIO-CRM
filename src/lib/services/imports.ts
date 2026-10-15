@@ -37,6 +37,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { exigerDroit } from "@/lib/services/droits";
 
 /** Nombre de lignes affichées dans l'aperçu avant validation. */
 const LIGNES_APERCU = 5;
@@ -78,6 +79,11 @@ export async function analyserFichier(
   fichier: FichierDepose,
   contexte: Contexte,
 ): Promise<ResultatService<AnalyseFichier>> {
+  // Le droit se vérifie avant même de lire le fichier : importer, c'est créer
+  // des centaines de fiches d'un coup, et déposer des données personnelles.
+  const refusDroit = exigerDroit(contexte, "creer", "IMPORT");
+  if (refusDroit) return refusDroit;
+
   if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
 
   const verification = verifierFichier(fichier.nom, fichier.tailleOctets);
@@ -142,6 +148,9 @@ export async function confirmerImport(
 ): Promise<ResultatService<BilanImport>> {
   const analyse = schemaConfirmationImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "IMPORT");
+  if (refusDroit) return refusDroit;
 
   const { batchId, correspondance, proprietaireId, listeId } = analyse.data;
 
@@ -214,8 +223,11 @@ export async function confirmerImport(
 /** Abandonne un import en cours et nettoie le fichier déposé. */
 export async function annulerImport(
   batchId: string,
-  _contexte: Contexte,
+  contexte: Contexte,
 ): Promise<ResultatService<{ batchId: string }>> {
+  const refusDroit = exigerDroit(contexte, "creer", "IMPORT");
+  if (refusDroit) return refusDroit;
+
   const batch = await db.importBatch.findUnique({ where: { id: batchId } });
   if (!batch) return reussite({ batchId });
 

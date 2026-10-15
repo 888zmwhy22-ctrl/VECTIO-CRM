@@ -33,7 +33,7 @@ import {
   SOURCES_CONTACT,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { cn, initiales, nomComplet } from "@/lib/utils";
+import { cn, contientTexte, initiales, nomComplet } from "@/lib/utils";
 import { FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Contacts" };
@@ -70,16 +70,14 @@ export default async function PageContacts({
   const filtre: Prisma.ContactWhereInput = { ...filtreArchives(vue) };
 
   if (parametres.q) {
-    // NOTE SQLITE → POSTGRESQL : sous SQLite, `contains` s'appuie sur LIKE, qui
-    // est déjà insensible à la casse pour les caractères ASCII. Lors de la
-    // migration vers PostgreSQL, il faudra ajouter `mode: "insensitive"` à
-    // chacune de ces clauses pour conserver le même comportement.
+    // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL :
+    // chercher « durand » doit retrouver « DURAND » (voir `src/lib/utils.ts`).
     filtre.OR = [
-      { prenom: { contains: parametres.q } },
-      { nom: { contains: parametres.q } },
-      { email: { contains: parametres.q } },
-      { intitulePoste: { contains: parametres.q } },
-      { compte: { is: { nom: { contains: parametres.q } } } },
+      { prenom: contientTexte(parametres.q) },
+      { nom: contientTexte(parametres.q) },
+      { email: contientTexte(parametres.q) },
+      { intitulePoste: contientTexte(parametres.q) },
+      { compte: { is: { nom: contientTexte(parametres.q) } } },
     ];
   }
 

@@ -101,3 +101,18 @@ export function domaineLisible(url: string | null | undefined): string | null {
     return url;
   }
 }
+
+/**
+ * Clause de recherche « contient ce texte », insensible à la casse.
+ *
+ * POURQUOI PASSER PAR CETTE FONCTION plutôt qu'écrire `{ contains: q }` :
+ * SQLite comparait les chaînes ASCII sans tenir compte de la casse, PostgreSQL
+ * non. Chercher « societe generale » ne retrouvait plus « SOCIETE GENERALE ».
+ * Le remède, `mode: "insensitive"`, devait être répété sur chaque champ de
+ * chaque page de liste : treize endroits, dont huit n'étaient signalés par
+ * aucun commentaire. Centralisé ici, un champ de recherche ajouté demain
+ * héritera du bon comportement sans que personne n'ait à y penser.
+ */
+export function contientTexte(valeur: string) {
+  return { contains: valeur, mode: "insensitive" } as const;
+}

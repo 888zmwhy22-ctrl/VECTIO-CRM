@@ -26,13 +26,16 @@ import {
   UserSearch,
   Receipt,
   CalendarClock,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
 import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur";
+import { IdentiteConnectee } from "@/components/layout/identite-connectee";
 import type { Entite } from "@/lib/entite";
 import type { OptionSimple } from "@/lib/options-formulaire";
+import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 type Rubrique = {
   libelle: string;
@@ -52,6 +55,12 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   { libelle: "Import", href: "/import", icone: Upload },
 ];
 
+const RUBRIQUE_UTILISATEURS: Rubrique = {
+  libelle: "Utilisateurs",
+  href: "/administration/utilisateurs",
+  icone: ShieldCheck,
+};
+
 const RUBRIQUES_A_VENIR: Rubrique[] = [
   { libelle: "Consultants", href: "#", icone: UserSearch, aVenir: true },
   { libelle: "CRA (Payfit)", href: "#", icone: CalendarClock, aVenir: true },
@@ -61,11 +70,14 @@ const RUBRIQUES_A_VENIR: Rubrique[] = [
 export function Navigation({
   entite,
   utilisateurs,
-  utilisateurCourantId,
+  utilisateur,
+  connexionLocale,
 }: {
   entite: Entite;
+  /** Pour le menu « Vous êtes » du développement local, inutile en ligne. */
   utilisateurs: OptionSimple[];
-  utilisateurCourantId: string | null;
+  utilisateur: UtilisateurCourant | null;
+  connexionLocale: boolean;
 }) {
   const chemin = usePathname();
 
@@ -97,6 +109,23 @@ export function Navigation({
           ))}
         </ul>
 
+        {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
+            protection — elle est dans les services (règle 15) — mais une page
+            inaccessible n'a pas à encombrer la navigation des autres. */}
+        {utilisateur?.role === "ADMIN" ? (
+          <>
+            <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
+            <ul className="space-y-0.5">
+              <li>
+                <LienRubrique
+                  rubrique={RUBRIQUE_UTILISATEURS}
+                  active={estActive(RUBRIQUE_UTILISATEURS.href)}
+                />
+              </li>
+            </ul>
+          </>
+        ) : null}
+
         <p className="label-vectio mt-7 mb-2 px-2">Prochains lots</p>
         <ul className="space-y-0.5">
           {RUBRIQUES_A_VENIR.map((rubrique) => (
@@ -109,10 +138,16 @@ export function Navigation({
 
       {/* --- Qui agit : renseigne l'auteur de chaque modification --- */}
       <div className="border-t border-bordure px-4 py-3.5">
-        <SelecteurUtilisateur
-          utilisateurs={utilisateurs}
-          utilisateurCourantId={utilisateurCourantId}
-        />
+        {connexionLocale ? (
+          <SelecteurUtilisateur
+            utilisateurs={utilisateurs}
+            utilisateurCourantId={utilisateur?.id ?? null}
+          />
+        ) : utilisateur ? (
+          <IdentiteConnectee utilisateur={utilisateur} />
+        ) : (
+          <p className="text-[11px] text-texte-faible">Session expirée : rechargez la page.</p>
+        )}
       </div>
 
       {/* --- Pied : rappel RGPD, volontairement toujours visible --- */}

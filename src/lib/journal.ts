@@ -22,6 +22,7 @@
 
 import {
   PRIORITES,
+  ROLES,
   SENIORITES,
   SENS_ACTIVITE,
   SOURCES_CONTACT,
@@ -146,6 +147,16 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     compteId: lien("Entreprise", "compte"),
     besoinId: lien("Besoin", "besoin"),
     assigneAId: lien("Assignée à", "utilisateur"),
+  },
+  UTILISATEUR: {
+    email: texte("Adresse e-mail"),
+    prenom: texte("Prénom"),
+    nom: texte("Nom"),
+    // Le champ le plus sensible du CRM : il décide de ce que la personne peut
+    // faire. Un changement de rôle doit être attribuable.
+    role: referentiel("Rôle", ROLES),
+    actif: { libelle: "Compte actif", genre: "booleen" },
+    entraOid: texte("Compte Microsoft"),
   },
 };
 

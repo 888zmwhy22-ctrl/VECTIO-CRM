@@ -38,6 +38,16 @@ utilisé.
 9. **On ne code pas ce qui existe déjà bien** : la comptabilité et l'émission
    des factures électroniques passent par un outil agréé (Qonto, Pennylane…),
    connecté au CRM. Le CRM pilote, il ne tient pas la comptabilité.
+10. **Local d'abord, payer ensuite.** Tout se développe et se teste sur le
+    poste (PostgreSQL en Docker, mêmes réglages qu'en ligne). Aucune ressource
+    payante n'est créée sans accord explicite. Le code ne doit jamais savoir
+    s'il tourne en local ou sur Azure, sauf à un seul endroit par sujet
+    (connexion, stockage des documents, secrets) : le jour de la mise en
+    ligne, on change la configuration, pas le code.
+11. **Le vocabulaire appartient au métier.** Les noms des statuts, étapes et
+    objets affichés à l'écran vivent dans `src/lib/referentiels.ts` (et
+    `entite.ts`). Renommer une étape = changer son `libelle`, jamais sa
+    `valeur` stockée en base : aucune migration, aucune donnée touchée.
 
 ## 3. Glossaire métier
 
@@ -69,17 +79,52 @@ Chaîne de valeur : **Compte → Besoin → Positionnement → Mission → CRA �
 
 ## 5. Feuille de route
 
-| Lot | Contenu | État |
-|---|---|---|
-| 1 · Socle prospection | Comptes, contacts, besoins, activités, tâches, listes, import Excel | Fait |
-| 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Fait |
-| 3 · Mise en ligne | Azure France Central, PostgreSQL, connexion Microsoft Entra ID, rôles, environnements prod/test, sauvegardes, déploiement automatique | À faire |
-| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents dans SharePoint, RGPD candidats | À faire |
-| 5 · Missions | Missions, marge, alertes de fin, intercontrat, tableau de bord dirigeant | À faire |
-| 6 · IA et API | API, serveur MCP, comptes-rendus Teams → activité + prochaine action, Outlook, Radar → comptes | À faire |
-| 7 · Pilotage financier | CRA, CA prévisionnel, connexion à l'outil de facturation / comptabilité | À faire |
+Tout est développé **en local et gratuitement** jusqu'au lot 3b, qui est la
+seule étape payante : on la déclenche quand l'outil est prêt.
 
-## 6. Hébergement cible (lot 3)
+| Lot | Contenu | Où | État |
+|---|---|---|---|
+| 1 · Socle prospection | Comptes, contacts, besoins, activités, tâches, listes, import Excel | Local | Fait |
+| 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Local | Fait |
+| 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
+| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | À faire |
+| 5 · Missions | Missions, marge, alertes de fin, intercontrat, tableau de bord dirigeant | Local | À faire |
+| 6 · IA et API | API, serveur MCP, comptes-rendus Teams, Outlook, Radar → comptes | Local + tenant Microsoft (gratuit) | À faire |
+| 7 · Pilotage financier | CRA, CA prévisionnel, connexion à l'outil de facturation (mode bac à sable) | Local | À faire |
+| 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
+
+Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
+être déclenché à n'importe quel moment après le 3a.
+
+### Ce qui se teste en local, et comment
+
+| Sujet | En local | En ligne (3b) |
+|---|---|---|
+| Base de données | PostgreSQL en Docker | Azure Database for PostgreSQL |
+| Connexion | Menu « Vous êtes » qui fabrique la même identité qu'Easy Auth (en-tête `X-MS-CLIENT-PRINCIPAL`) | Easy Auth + Microsoft Entra ID |
+| Documents (CV, DC, OM) | Dossier local `.documents/` derrière une interface de stockage unique | SharePoint via Microsoft Graph |
+| Secrets | Fichier `.env` (jamais versionné) | Azure Key Vault |
+| Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Même enregistrement, identité managée |
+| Facturation | Mode bac à sable de l'outil choisi | Compte réel |
+| Erreurs | Console | Application Insights |
+
+## 5 bis. Le jour J (lot 3b)
+
+Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
+
+1. Créer l'abonnement Azure et l'alerte de budget.
+2. Lancer le déploiement de l'infrastructure (fichiers Bicep déjà prêts).
+3. Activer Easy Auth et autoriser les utilisateurs (groupe Entra si licence
+   P1, sinon utilisateur par utilisateur).
+4. Renseigner les secrets dans Key Vault.
+5. Brancher le déploiement automatique depuis GitHub.
+6. Déployer sur `test`, vérifier la vraie connexion, importer un fichier Excel
+   de contrôle.
+7. Déployer sur `prod`, importer les vrais fichiers FullEnrich, du plus ancien
+   au plus récent.
+8. Tester une restauration de sauvegarde.
+
+## 6. Hébergement cible (lot 3b)
 
 - **Azure, région France Central** : application (App Service ou Container
   Apps), base **Azure Database for PostgreSQL**, secrets dans **Key Vault**.

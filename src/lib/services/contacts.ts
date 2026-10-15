@@ -31,6 +31,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { exigerDroit } from "@/lib/services/droits";
 import type { Contact } from "@/generated/prisma/client";
 
 /**
@@ -88,6 +89,9 @@ export async function creerContact(
   const analyse = schemaContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
+  const refusDroit = exigerDroit(contexte, "creer", "CONTACT");
+  if (refusDroit) return refusDroit;
+
   const { optOut, ...reste } = analyse.data;
 
   const conflit = await verifierEmailLibre(reste.email);
@@ -140,6 +144,9 @@ export async function modifierContact(
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
+  const refusDroit = exigerDroit(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+
   const { optOut, ...reste } = analyse.data;
 
   const conflit = await verifierEmailLibre(reste.email, id);
@@ -182,6 +189,9 @@ export async function changerStatutContact(
   const actuel = await db.contact.findUnique({ where: { id } });
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
 
   const contact = await db.$transaction(async (transaction) => {
     const modifie = await transaction.contact.update({

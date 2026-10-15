@@ -1,0 +1,95 @@
+/**
+ * =============================================================================
+ *  Middleware — l'identité, et la politique de sécurité du contenu
+ * =============================================================================
+ *  S'exécute avant chaque page et chaque action. Deux tâches, et deux
+ *  seulement — l'authentification, elle, est assurée en amont par Azure.
+ *
+ *  1. L'IDENTITÉ EN DÉVELOPPEMENT. Le menu « Vous êtes » dépose dans un cookie
+ *     un en-tête `X-MS-CLIENT-PRINCIPAL` tout fait ; on le replace dans la
+ *     requête, exactement là où App Service le mettrait en production. Le code
+ *     qui lit l'identité est ainsi le même dans les deux cas
+ *     (voir `src/lib/utilisateur-courant.ts`).
+ *
+ *     ⚠️ L'en-tête reçu est TOUJOURS effacé avant d'être reconstruit depuis le
+ *     cookie : sans cela, n'importe qui pourrait se déclarer administrateur en
+ *     ajoutant un en-tête à la main. En ligne, c'est la plate-forme qui le
+ *     remplace, et on n'y touche pas.
+ *
+ *  2. LA POLITIQUE DE SÉCURITÉ DU CONTENU (CSP). Elle interdit au navigateur
+ *     d'exécuter un script qui ne vient pas de nous — la dernière barrière si
+ *     une faille permettait d'injecter du code dans une fiche. Elle doit être
+ *     posée ici parce qu'elle contient un jeton (`nonce`) différent à chaque
+ *     requête, ce qu'un fichier de configuration ne peut pas faire.
+ * =============================================================================
+ */
+
+import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_PRINCIPAL, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
+
+/**
+ * Jeton à usage unique. Le navigateur n'exécutera que les scripts qui le
+ * portent ; Next.js le lit dans l'en-tête et le recopie sur les siens.
+ */
+function jetonUnique(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+function politiqueSecurite(nonce: string, enDeveloppement: boolean): string {
+  return [
+    "default-src 'self'",
+    // `strict-dynamic` autorise un script porteur du jeton à charger les
+    // autres : c'est ce qui permet à Next de découper son code en morceaux.
+    // En développement, le rechargement à chaud a besoin de `eval` — et lui
+    // seul : la production n'y a pas droit.
+    enDeveloppement
+      ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    // Les styles restent en ligne : Tailwind et Next injectent des styles
+    // calculés, et leur interdire casserait l'affichage. Le risque est sans
+    // commune mesure avec celui d'un script.
+    "style-src 'self' 'unsafe-inline'",
+    // `data:` sert aux images intégrées des avatars et du logo.
+    "img-src 'self' data:",
+    // Les polices sont servies par notre domaine : `next/font` les télécharge
+    // au moment du build. Aucun domaine externe à autoriser.
+    "font-src 'self'",
+    "connect-src 'self'",
+    // Un formulaire ne peut envoyer ses données qu'à nous.
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "object-src 'none'",
+  ].join("; ");
+}
+
+export function middleware(requete: NextRequest) {
+  const enTetes = new Headers(requete.headers);
+  const enDeveloppement = process.env.NODE_ENV !== "production";
+
+  if (process.env.AUTHENTIFICATION !== "azure") {
+    enTetes.delete(EN_TETE_PRINCIPAL);
+    const principal = requete.cookies.get(COOKIE_PRINCIPAL)?.value;
+    if (principal) enTetes.set(EN_TETE_PRINCIPAL, principal);
+  }
+
+  const nonce = jetonUnique();
+  const politique = politiqueSecurite(nonce, enDeveloppement);
+
+  // Posée sur la REQUÊTE pour que Next y lise le jeton, et sur la RÉPONSE
+  // pour que le navigateur l'applique.
+  enTetes.set("content-security-policy", politique);
+
+  const reponse = NextResponse.next({ request: { headers: enTetes } });
+  reponse.headers.set("content-security-policy", politique);
+  return reponse;
+}
+
+export const config = {
+  /**
+   * Tout sauf les fichiers servis tels quels : les images de la marque et les
+   * ressources de Next n'ont pas d'identité à porter, et les faire passer ici
+   * ralentirait chaque chargement de page.
+   */
+  matcher: ["/((?!_next/static|_next/image|marque/|favicon.ico).*)"],
+};

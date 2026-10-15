@@ -32,6 +32,11 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { journaliserArchivage, type ClientTransaction } from "@/lib/services/journal";
+import {
+  exigerDroit,
+  type FicheProtegee,
+  type ObjetProtege,
+} from "@/lib/services/droits";
 import type { ObjetJournalise } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
@@ -46,7 +51,9 @@ type ChampsArchivage = { archiveLe: Date | null; archiveParId: string | null };
  * reçoit le client de la transaction, pour que la fiche et sa trace soient
  * écrites ensemble ou pas du tout.
  */
-export async function changerArchivage<T extends { id: string; archiveLe: Date | null }>(
+export async function changerArchivage<
+  T extends { id: string; archiveLe: Date | null } & FicheProtegee,
+>(
   operation: "archiver" | "restaurer",
   objet: ObjetJournalise,
   acces: {
@@ -58,6 +65,11 @@ export async function changerArchivage<T extends { id: string; archiveLe: Date |
 ): Promise<ResultatService<T>> {
   const actuelle = await acces.lire();
   if (!actuelle) return echec(messageIntrouvable);
+
+  // Archiver, c'est modifier : le contrôle des droits se fait ici, une fois
+  // pour les cinq objets, plutôt que recopié dans dix fonctions de service.
+  const refusDroit = exigerDroit(contexte, "modifier", objet as ObjetProtege, actuelle);
+  if (refusDroit) return refusDroit;
 
   // Rien à faire, donc rien à journaliser : un double clic ne doit pas
   // laisser deux lignes « archivé » dans l'historique.

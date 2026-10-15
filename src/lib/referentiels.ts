@@ -402,6 +402,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "BESOIN", libelle: "Besoin", ton: "premium" },
   { valeur: "ACTIVITE", libelle: "Échange", ton: "neutre" },
   { valeur: "TACHE", libelle: "Tâche", ton: "neutre" },
+  // Depuis le lot 3a : une fiche utilisateur se crée toute seule à la
+  // première connexion, et son rôle décide de ce qu'elle peut faire. Qui a
+  // nommé qui administrateur, et quand, doit laisser une trace.
+  { valeur: "UTILISATEUR", libelle: "Utilisateur", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -433,6 +437,12 @@ export const ORIGINES_ECRITURE = [
     libelle: "Assistant IA",
     ton: "premium",
     aide: "Action d'un assistant IA passée par le serveur MCP.",
+  },
+  {
+    valeur: "CONNEXION",
+    libelle: "Connexion",
+    ton: "neutre",
+    aide: "Fiche utilisateur créée automatiquement à la première connexion.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 

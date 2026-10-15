@@ -8,11 +8,14 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "db:local": "docker compose up -d --wait",
+    "db:local:arret": "docker compose stop",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
-    "db:reset": "prisma migrate reset",
+    "db:apercu": "tsx scripts/coup-oeil.ts",
+    "db:reset": "tsx scripts/reinitialiser-base.ts",
     "db:vider": "tsx scripts/vider-base.ts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,7 +24,7 @@
     "marque": "tsx scripts/preparer-logo.ts"
   },
   "dependencies": {
-    "@prisma/adapter-better-sqlite3": "7.10.0",
+    "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
@@ -51,7 +54,6 @@
     "vitest": "4.1.11"
   },
   "allowScripts": {
-    "better-sqlite3@12.11.1": true,
     "prisma@7.10.0": true,
     "@prisma/engines@7.10.0": true,
     "esbuild@0.28.2": true,

@@ -26,6 +26,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { exigerDroit } from "@/lib/services/droits";
 import type { Besoin } from "@/generated/prisma/client";
 
 export async function creerBesoin(
@@ -34,6 +35,9 @@ export async function creerBesoin(
 ): Promise<ResultatService<Besoin>> {
   const analyse = schemaBesoin.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "BESOIN");
+  if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives({
     compteId: analyse.data.compteId,
@@ -73,6 +77,9 @@ export async function modifierBesoin(
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
+  const refusDroit = exigerDroit(contexte, "modifier", "BESOIN", actuel);
+  if (refusDroit) return refusDroit;
+
   const refus = await verifierReferencesActives(
     { compteId: analyse.data.compteId, contactId: analyse.data.contactId },
     { compteId: actuel.compteId, contactId: actuel.contactId },
@@ -107,6 +114,9 @@ export async function changerStatutBesoin(
   const actuel = await db.besoin.findUnique({ where: { id } });
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "BESOIN", actuel);
+  if (refusDroit) return refusDroit;
 
   const besoin = await db.$transaction(async (transaction) => {
     const modifie = await transaction.besoin.update({

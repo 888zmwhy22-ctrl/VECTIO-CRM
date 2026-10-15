@@ -28,6 +28,7 @@ import {
   TYPES_ACTIVITE,
   SENS_ACTIVITE,
   STATUTS_TACHE,
+  ROLES,
   valeursAutorisees,
 } from "@/lib/referentiels";
 import { CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
@@ -415,6 +416,38 @@ export const schemaAppartenanceListe = z.object({
 /** Choix de l'utilisateur courant dans le menu de la navigation. */
 export const schemaChoixUtilisateur = z.object({
   utilisateurId: z.string().trim().min(1, "Choisissez un utilisateur."),
+});
+
+/**
+ * Identité d'une personne connectée, telle qu'elle arrive de l'en-tête signé
+ * par App Service. Revalidée comme toute donnée entrante : l'en-tête est de
+ * confiance, mais c'est la règle 3, et une adresse e-mail illisible doit
+ * échouer ici plutôt que de créer une fiche inexploitable.
+ */
+export const schemaIdentiteConnectee = z.object({
+  oid: z.string().trim().max(200).default(""),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((valeur) => z.email().safeParse(valeur).success, {
+      message: "Adresse email invalide.",
+    }),
+  prenom: z.string().trim().max(100).default(""),
+  nom: z.string().trim().max(100).default(""),
+});
+
+/**
+ * Modification d'une fiche utilisateur par un administrateur. L'adresse e-mail
+ * n'est pas modifiable : c'est la clé de rattachement au compte Microsoft, et
+ * la changer à la main reviendrait à détacher silencieusement quelqu'un de son
+ * historique.
+ */
+export const schemaUtilisateur = z.object({
+  prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
+  nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+  role: z.enum(valeursAutorisees(ROLES)),
+  actif: z.boolean(),
 });
 
 // -----------------------------------------------------------------------------

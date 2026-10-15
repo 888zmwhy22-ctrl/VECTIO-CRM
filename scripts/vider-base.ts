@@ -19,12 +19,15 @@
 
 import "dotenv/config";
 import { createInterface } from "node:readline/promises";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { creerClientPrisma } from "../src/lib/client-prisma";
+import { exigerBaseLocale } from "../src/lib/garde-base-locale";
 
-const db = new PrismaClient({
-  adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }),
-});
+// Seule commande qui supprime des données métier : elle s'arrête net si la base
+// visée n'est pas sur le poste. La confirmation à taper ne protège que d'un
+// geste distrait, pas d'un `.env` qui désigne la production.
+exigerBaseLocale("npm run db:vider");
+
+const db = creerClientPrisma();
 
 async function main() {
   const [nbComptes, nbContacts, nbBesoins, nbActivites, nbTaches, nbListes, nbImports] =

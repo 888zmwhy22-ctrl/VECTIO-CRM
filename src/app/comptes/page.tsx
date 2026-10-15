@@ -23,7 +23,7 @@ import {
   Td,
 } from "@/components/ui/tableau";
 import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiels";
-import { domaineLisible, formaterNombre } from "@/lib/utils";
+import { contientTexte, domaineLisible, formaterNombre } from "@/lib/utils";
 import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Comptes" };
@@ -53,10 +53,10 @@ export default async function PageComptes({
 
   if (parametres.q) {
     filtre.OR = [
-      { nom: { contains: parametres.q } },
-      { secteur: { contains: parametres.q } },
-      { ville: { contains: parametres.q } },
-      { siren: { contains: parametres.q } },
+      { nom: contientTexte(parametres.q) },
+      { secteur: contientTexte(parametres.q) },
+      { ville: contientTexte(parametres.q) },
+      { siren: contientTexte(parametres.q) },
     ];
   }
   if (parametres.statut) filtre.statut = parametres.statut;

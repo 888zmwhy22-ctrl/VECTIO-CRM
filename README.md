@@ -7,6 +7,11 @@ CRM interne du groupe VECTIO (VECTIO MISTRAL et VECTIO CONSULTING).
 - **Lot 2 — fondations** : couche de services, archivage au lieu de la
   suppression, journal des modifications, utilisateur courant, entité
   porteuse, tests automatisés.
+- **Lot 3a — prêt pour la mise en ligne** : PostgreSQL (Docker en local),
+  connexion au format Microsoft Entra ID simulée en local, rôles et droits
+  appliqués dans les services, écran d'administration, infrastructure Azure
+  décrite en Bicep mais **non déployée**, en-têtes de sécurité.
+  L'hébergement, lui, est le lot 3b : voir `docs/EXPLOITATION.md`.
 
 La feuille de route complète est dans `docs/VISION.md`.
 
@@ -16,10 +21,16 @@ La feuille de route complète est dans `docs/VISION.md`.
 
 ```bash
 npm install
+npm run db:local
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
+
+> `npm run db:local` démarre la base PostgreSQL de développement dans Docker
+> (Docker Desktop doit être installé et lancé). Rien à installer d'autre : la
+> version, le mot de passe et les deux bases — développement et test — sont
+> décrits dans `docker-compose.yml`.
 
 L'application est alors disponible sur <http://localhost:3000>.
 
@@ -46,12 +57,16 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Archivage** | Rien ne se supprime : fiches archivées, filtre « Archives », restauration en un clic. |
 | **Journal des modifications** | Qui a créé, modifié, archivé, restauré quoi, et quand, avec avant / après — en bas de chaque fiche. |
 | **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
+| **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par le menu « Vous êtes ». La fiche se crée à la première connexion. |
+| **Rôles et droits** | Cinq rôles appliqués dans la couche de services, et un écran d'administration des utilisateurs. |
 
 ### Volontairement absent pour l'instant
 
-Authentification (lot 3 : en attendant, chacun se déclare dans le menu « Vous
-êtes »), consultants, CRA (Payfit), facturation (Qonto). Les rubriques
-correspondantes sont visibles en grisé dans la navigation.
+L'hébergement en ligne (lot 3b : l'infrastructure est décrite dans `infra/`,
+mais aucune ressource Azure n'est créée — en local, le menu « Vous êtes »
+remplace la connexion Microsoft), les consultants, le CRA (Payfit) et la
+facturation (Qonto). Les rubriques correspondantes sont visibles en grisé dans
+la navigation.
 
 ---
 
@@ -68,11 +83,19 @@ correspondantes sont visibles en grisé dans la navigation.
 | `npm run test:watch` | Idem, relancés à chaque sauvegarde. |
 | `npm run test:couverture` | Idem, avec la part du code de `src/lib` exécutée par les tests. |
 | `npm run test:import` | Test de bout en bout du moteur d'import (9 contrôles). |
+| `npm run db:local` | Démarre la base PostgreSQL de développement (Docker). |
+| `npm run db:local:arret` | L'arrête, sans perdre les données. |
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
 | `npm run db:seed` | (Re)charge le jeu de démonstration. |
 | `npm run db:studio` | Ouvre une interface web pour inspecter la base. |
+| `npm run db:apercu` | Affiche en une ligne le contenu de la base (diagnostic). |
 | `npm run db:vider` | **Vide toutes les données**, archives comprises (confirmation demandée), structure conservée. Seul moyen de supprimer une donnée métier. |
 | `npm run db:reset` | **Efface tout**, rejoue les migrations, puis recharge le jeu de démonstration. |
+
+> Les trois commandes destructrices — `db:vider`, `db:reset` et `db:seed` —
+> refusent de s'exécuter si `DATABASE_URL` ne désigne pas une base **locale**.
+> Un `.env` mal rempli ne peut donc pas effacer la base du groupe. Le détail de
+> la règle est dans `src/lib/garde-base-locale.ts`.
 
 ### Passer en conditions réelles
 
@@ -109,7 +132,9 @@ src/
     services/          TOUTE la logique métier, un fichier par objet
     actions-serveur.ts Passerelle actions serveur → services
     utilisateur-courant.ts  Qui agit (seul fichier modifié par la connexion, lot 3)
-    db.ts              Connexion à la base
+    db.ts              Connexion à la base (l'application)
+    client-prisma.ts   Réglage du client Prisma (moteur, pool, TLS) — un seul endroit
+    garde-base-locale.ts  Interdit les commandes destructrices hors du poste
     referentiels.ts    Vocabulaire métier (statuts, séniorités…)
     validations.ts     Schémas Zod
     utils.ts           Fonctions utilitaires
@@ -119,6 +144,10 @@ tests/
   services/            Tests Vitest de la couche de services
 scripts/
   tester-import.ts     Test du moteur d'import
+docker-compose.yml     Base PostgreSQL de développement
+infra/                 Hébergement Azure décrit en Bicep (non déployé, lot 3b)
+.github/workflows/     Intégration continue et déploiement
+docs/EXPLOITATION.md   Guide d'exploitation, pour qui ne code pas
 ```
 
 ### La couche de services
@@ -178,25 +207,64 @@ s'affiche en bas des fiches compte, contact et besoin.
 Non journalisé pour l'instant : l'ajout ou le retrait d'un contact dans une
 liste de prospection, et les listes elles-mêmes.
 
-### L'utilisateur courant (en attendant la connexion)
+### La connexion, et qui agit
 
-En bas de la navigation, un menu « Vous êtes » permet à chacun d'indiquer qui
-il est. Ce choix est mémorisé dans un cookie et sert :
+L'identité est **toujours** lue dans l'en-tête `X-MS-CLIENT-PRINCIPAL`, celui
+d'Azure App Service :
 
-- d'auteur au journal des modifications ;
-- de propriétaire par défaut à tout compte, contact ou besoin créé, d'auteur à
-  tout échange consigné, d'assigné à toute tâche, de créateur aux listes, et
-  de responsable aux imports. Choisir explicitement quelqu'un d'autre dans un
-  formulaire reste possible ; laisser vide signifie « moi ».
+- **en ligne**, c'est la plate-forme qui le pose, après avoir authentifié la
+  personne auprès de Microsoft Entra ID, avec MFA. Un appelant ne peut pas le
+  falsifier ;
+- **en local**, le menu « Vous êtes » fabrique **le même en-tête** à partir de
+  la fiche choisie, et `src/middleware.ts` le replace dans la requête.
 
-⚠️ **Ce n'est pas une authentification** : rien n'empêche de se déclarer
-comme un collègue, et le journal ne vaut donc pas preuve avant le lot 3. Un
-utilisateur désactivé ne peut plus être choisi, et un cookie qui le désigne
-encore retombe sur le premier administrateur actif.
+C'est le point important : le code qui lit l'identité
+(`src/lib/utilisateur-courant.ts`) est identique dans les deux cas. Celui qui
+tournera en production est donc exercé tous les jours en développement — il n'y
+a pas de chemin inédit à découvrir le jour de la mise en ligne. Seule la source
+de l'en-tête change.
 
-Au lot 3, la connexion Microsoft Entra ID remplacera ce menu. Seul
-`src/lib/utilisateur-courant.ts` changera : le reste de l'application reçoit
-l'utilisateur sans savoir d'où il vient.
+⚠️ **En local, ce n'est pas une authentification** : rien n'empêche de se
+déclarer comme un collègue. Le menu disparaît, et l'action qui l'alimente
+refuse de s'exécuter, dès que `AUTHENTIFICATION=azure`.
+
+La fiche Utilisateur se crée **toute seule à la première connexion**, avec le
+rôle Commercial — personne n'a à inscrire ses collègues. Le rattachement se
+fait sur l'identifiant Microsoft (`entraOid`), qui survit à un changement
+d'adresse, et à défaut sur l'adresse e-mail, ce qui permet de reprendre une
+fiche saisie à la main. Un compte désactivé est refusé, même si Microsoft, lui,
+laisse encore entrer.
+
+L'utilisateur courant sert d'auteur au journal des modifications, et de
+propriétaire par défaut à tout compte, contact ou besoin créé, d'auteur à tout
+échange, d'assigné à toute tâche, de créateur aux listes et de responsable aux
+imports. Choisir explicitement quelqu'un d'autre dans un formulaire reste
+possible ; laisser vide signifie « moi ».
+
+### Les rôles et les droits
+
+Cinq rôles (`src/lib/referentiels.ts`), et une règle simple : **tout le monde
+lit tout, chacun écrit sur ses fiches.**
+
+| Rôle | Écriture |
+|---|---|
+| **Administrateur** | Tout, plus la gestion des utilisateurs et des rôles. |
+| **Manager** | Les fiches de tout le monde. Pas les utilisateurs. |
+| **Commercial** | Ses propres fiches (propriétaire, auteur ou assigné). Import de fichiers. |
+| **Recruteur** | Besoins, échanges, tâches, listes. Ni entreprises, ni contacts. |
+| **Fonction support** | Rien : lecture seule. |
+
+La lecture n'est volontairement **pas** cloisonnée : le dédoublonnage et
+l'alerte « ce contact a déjà été appelé le 12/09 par Camille » (lot 4) supposent
+de voir le portefeuille des autres. Un CRM qui cache les contacts des collègues
+fabrique des doublons et des appels en double chez le client.
+
+Les droits sont vérifiés **dans la couche de services**, pas dans l'interface
+(`src/lib/services/droits.ts`) : cacher un bouton ne protège rien, une action
+de formulaire étant une simple requête POST. `tests/architecture.test.ts`
+vérifie mécaniquement qu'aucun service n'écrit sans contrôler. L'écran
+*Administration → Utilisateurs*, réservé à un administrateur, permet de changer
+un rôle ou de désactiver un compte ; les deux sont journalisés.
 
 ### L'entité porteuse et la portée
 
@@ -219,8 +287,11 @@ navigation bascule de l'une à l'autre (l'« entité active »).
 
 ### Les tests
 
-`npm test` lance environ 110 tests, contre une base SQLite jetable recréée à
-chaque lancement (`.test/`), migrations comprises — jamais contre `dev.db`.
+`npm test` lance environ 110 tests contre la base `vectio_test` du conteneur
+Docker, dont la structure est recréée à chaque lancement, migrations comprises
+— jamais contre la base de développement. Deux verrous l'interdisent : Vitest
+impose lui-même `DATABASE_URL`, et `tests/preparation.ts` refuse de vider une
+base qui ne serait pas locale et nommée `…_test`.
 
 | Fichier | Ce qu'il garantit |
 |---|---|
@@ -243,11 +314,11 @@ dépasse 90 % des lignes (`npm run test:couverture`).
 | Next.js | 16.3.8 (figée) | Composants serveur : les requêtes SQL s'écrivent directement dans les pages, sans API REST à maintenir. `eslint-config-next` suit la même version. |
 | React | 19.2 | Actions serveur pour les formulaires. |
 | Prisma | 7.10.0 (figée) | ORM typé. Version **stable** : `latest` pointait sur une *release candidate* 8.0, écartée volontairement. |
-| SQLite | — | Aucun serveur à installer. Conçu pour basculer vers PostgreSQL (voir plus bas). |
+| PostgreSQL | 17 | Même moteur en développement (Docker) et en ligne (Azure). Le projet a démarré en SQLite ; la bascule du lot 3 n'a coûté qu'une ligne de schéma. |
 | Tailwind CSS | 4 | Charte VECTIO déclarée en jetons dans `src/app/globals.css`. |
 | Zod | 4 | Validation des données entrantes, côté serveur. |
 | ExcelJS | 4.4 | Lecture `.xlsx` et `.csv`. |
-| Vitest | 4.1.11 (figée) | Tests des services contre une vraie base SQLite. La 5.x exige des types Node ≥ 22 ; le projet est en `@types/node` 20. |
+| Vitest | 4.1.11 (figée) | Tests des services contre une vraie base PostgreSQL. La 5.x exige des types Node ≥ 22 ; le projet est en `@types/node` 20. |
 
 ---
 
@@ -258,7 +329,8 @@ Toute la charte vit dans `src/app/globals.css`. Un composant écrit
 `bg-surface`, jamais `#0c1526`. Faire évoluer la charte ne touche qu'un fichier.
 
 **2. Le vocabulaire métier est centralisé.**
-SQLite ne gère pas les `enum`. Les statuts, séniorités et sources sont donc
+Le schéma n'emploie aucun `enum` de base de données, pour rester portable d'un
+moteur à l'autre. Les statuts, séniorités et sources sont donc
 déclarés dans `src/lib/referentiels.ts`, qui produit à la fois les types
 TypeScript, les libellés affichés, les couleurs et les menus déroulants.
 Ajouter un statut = ajouter une ligne dans ce fichier.
@@ -310,28 +382,67 @@ intégrés au modèle et ne doivent pas être retirés :
   devra anonymiser aussi les lignes de journal du contact purgé.
 
 Les fichiers Excel déposés sont supprimés du disque dès l'import terminé.
-La base locale (`prisma/dev.db`) et le dossier `.donnees-import/` sont exclus de
+Les données de la base locale restent dans le volume Docker, jamais dans le
+dépôt ; le dossier `.donnees-import/` et toute sauvegarde `.db` sont exclus de
 Git : **ils ne doivent jamais être versionnés ni envoyés par email.**
 
 ---
 
-## Passer à PostgreSQL
+## La base de données
 
-Prévu dès la conception. Le schéma n'utilise que des types supportés par les
-deux moteurs (pas d'`enum`, pas de tableaux, pas de `Json` natif).
+Le projet tourne sur **PostgreSQL**, en développement comme en ligne. Avoir le
+même moteur partout est le seul moyen d'être sûr qu'une requête qui marche sur
+le poste marchera en production.
 
-1. Créer une base PostgreSQL hébergée dans l'UE (Neon, Supabase, OVH…).
-2. `prisma/schema.prisma` → `provider = "postgresql"`.
-3. `.env` → `DATABASE_URL="postgresql://…"`.
-4. `npm install @prisma/adapter-pg` puis, dans `src/lib/db.ts` et
-   `prisma/seed.ts`, remplacer `PrismaBetterSqlite3` par `PrismaPg`.
-5. Ajouter `mode: "insensitive"` aux clauses `contains` des pages liste
-   (`src/app/contacts/page.tsx`, `src/app/comptes/page.tsx`) — PostgreSQL est
-   sensible à la casse là où SQLite ne l'est pas. Ces endroits sont signalés par
-   un commentaire `NOTE SQLITE → POSTGRESQL`.
-6. `npm run db:migrate`.
+| Où | Base |
+|---|---|
+| Développement | Conteneur Docker, `npm run db:local` → `vectio_dev` sur le port 5433 |
+| Tests | Même conteneur, base `vectio_test`, structure recréée à chaque `npm test` |
+| Test et production | Azure Database for PostgreSQL, France Central (voir `docs/EXPLOITATION.md`) |
 
-Aucune autre ligne de code applicatif n'est à modifier.
+Trois points à connaître :
+
+- **Un seul endroit crée le client Prisma** : `src/lib/client-prisma.ts`
+  (moteur, taille du pool, TLS). L'application passe par `src/lib/db.ts`, les
+  scripts d'administration par la même fabrique.
+- **Les commandes destructrices exigent une base locale**
+  (`src/lib/garde-base-locale.ts`). Les migrations en ligne passent par
+  `prisma migrate deploy`, qui ajoute sans rien effacer.
+- **Les recherches passent par `contientTexte()`** (`src/lib/utils.ts`), qui
+  porte le `mode: "insensitive"` exigé par PostgreSQL. SQLite ignorait la casse
+  des caractères ASCII sans qu'on ait à le demander ; PostgreSQL non, et
+  chercher « societe generale » ne retrouvait plus « SOCIETE GENERALE ».
+
+Le schéma reste volontairement portable (pas d'`enum`, pas de tableaux, pas de
+`Json` natif) : c'est ce qui a permis à la bascule de ne coûter qu'une ligne de
+`schema.prisma`, et ce qui garde la porte ouverte.
+
+### Sans Docker
+
+Docker Desktop exige WSL, donc des droits administrateur et un redémarrage. À
+défaut, PostgreSQL se lance très bien **sans rien installer** : téléchargez
+l'archive officielle « Windows x86-64 binaries » depuis
+<https://www.enterprisedb.com/download-postgresql-binaries>, dépliez-la dans
+`%USERPROFILE%\.vectio-postgres`, puis :
+
+```bash
+"$USERPROFILE/.vectio-postgres/pgsql/bin/pg_ctl.exe" -D "$USERPROFILE/.vectio-postgres/donnees" -o "-p 5433 -c listen_addresses=127.0.0.1" -l "$USERPROFILE/.vectio-postgres/journal.log" start
+```
+
+La base s'arrête avec la même commande terminée par `stop`. Le cluster
+s'initialise une seule fois, avec `initdb --username=vectio --encoding=UTF8
+--locale-provider=icu --icu-locale=en-US`, puis les deux bases `vectio_dev` et
+`vectio_test` se créent avec `createdb`. Aucun service Windows, aucune écriture
+dans le registre : supprimer le dossier suffit à revenir en arrière.
+
+### Historique des migrations
+
+Les cinq migrations SQLite du socle ont été remplacées par une migration
+initiale PostgreSQL unique, au lot 3. Trois d'entre elles utilisaient des
+instructions `PRAGMA` propres à SQLite, impossibles à rejouer sur PostgreSQL.
+Rien n'a été perdu : elles ne décrivaient que de la structure, et aucune base
+n'était encore en service. Voir l'en-tête de
+`prisma/migrations/20261015090000_socle_postgresql/migration.sql`.
 
 ---
 
@@ -345,7 +456,7 @@ répartissent en trois chaînes, dont deux ne sont jamais déployées.
 |---|---|---|---|
 | `braces`, `micromatch`, `fast-glob`, `@next/eslint-plugin-next`, `eslint-config-next` (×5, une seule faille) | haute | `eslint-config-next` (ESLint) | Dépendance de **développement**, jamais déployée. La faille (déni de service par motifs `{…}` imbriqués) exige un motif de recherche malveillant ; ici les motifs viennent de notre propre configuration ESLint. Aucune version de `braces` ne la corrige encore. |
 | `deepmerge-ts`, `@prisma/config`, `prisma` | haute | `prisma` (CLI) | Dépendance de développement, jamais déployée. La faille exige de fusionner des objets qui se référencent eux-mêmes ; la CLI ne fusionne que notre `prisma.config.ts`. |
-| `mysql2` (2 failles) | haute / moyenne | `prisma` (CLI) | Dépendance de développement, et le pilote MySQL n'est jamais chargé (SQLite aujourd'hui, PostgreSQL demain). |
+| `mysql2` (2 failles) | haute / moyenne | `prisma` (CLI) | Dépendance de développement, et le pilote MySQL n'est jamais chargé : le projet est en PostgreSQL. |
 | `uuid`, `exceljs` | moyenne | `exceljs` | **Seule chaîne déployée.** La faille exige de passer un paramètre `buf` à uuid v3/v5/v6 ; ExcelJS utilise v4 sans ce paramètre. |
 
 **Ce que propose `npm audit fix --force`, et pourquoi on le refuse.** Ses
@@ -387,8 +498,11 @@ exacte, et montent ensemble.
 
 ## Sécurité : scripts d'installation
 
-npm bloque par défaut les scripts d'installation des paquets. Cinq d'entre eux
+npm bloque par défaut les scripts d'installation des paquets. Quatre d'entre eux
 sont explicitement autorisés dans la section `allowScripts` de `package.json`
-(`better-sqlite3`, `prisma`, `@prisma/engines`, `esbuild`, `unrs-resolver`) :
-tous compilent ou téléchargent un binaire natif indispensable. Toute nouvelle
-demande d'autorisation doit être examinée avant d'être accordée.
+(`prisma`, `@prisma/engines`, `esbuild`, `unrs-resolver`) : tous compilent ou
+téléchargent un binaire natif indispensable. Toute nouvelle demande
+d'autorisation doit être examinée avant d'être accordée.
+
+`better-sqlite3` en faisait partie jusqu'au lot 3 ; le pilote PostgreSQL, lui,
+est du JavaScript pur et ne demande aucune autorisation.

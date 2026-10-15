@@ -37,12 +37,13 @@ yarn-error.log*
 
 # --- VECTIO CRM -------------------------------------------------------------
 
-# Base de données locale. Elle contient des données personnelles réelles :
-# elle ne doit JAMAIS partir sur un dépôt Git (obligation RGPD).
+# Anciennes bases SQLite. Le projet tourne sur PostgreSQL depuis le lot 3, mais
+# `prisma/dev.db` reste sur les postes de l'équipe, avec des données
+# personnelles réelles : il ne doit JAMAIS partir sur un dépôt Git (RGPD).
 #
-# ⚠️ Règle volontairement LARGE (tout le dépôt, pas seulement /prisma).
-# Prisma 7 résout « file:./dev.db » depuis la RACINE du projet et non depuis le
-# dossier du schéma : une règle limitée à /prisma/ laisserait passer le fichier.
+# ⚠️ Règle volontairement LARGE (tout le dépôt, pas seulement /prisma), et
+# conservée telle quelle : un export ou une sauvegarde `.db` déposé n'importe où
+# doit rester hors de Git.
 *.db
 *.db-journal
 *.db-shm
@@ -56,8 +57,8 @@ yarn-error.log*
 # guillemets et d'accents de PowerShell 5.1 sur les messages multilignes.
 /.message-commit.txt
 
-# Base de test jetable, recréée à chaque lancement de `npm test`.
-/.test/
+# Exports et sauvegardes de la base faits à la main : données réelles.
+/.sauvegardes/
 
 # Client Prisma : code généré à partir de `schema.prisma`.
 # On ne le versionne pas — `npm run db:generate` le reconstruit à l'identique.

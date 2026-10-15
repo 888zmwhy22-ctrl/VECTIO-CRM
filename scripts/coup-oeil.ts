@@ -4,12 +4,9 @@
  */
 
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { creerClientPrisma } from "../src/lib/client-prisma";
 
-const db = new PrismaClient({
-  adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! }),
-});
+const db = creerClientPrisma();
 
 async function main() {
   const [contacts, comptes, listes, imports] = await Promise.all([
