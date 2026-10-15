@@ -24,6 +24,7 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import type { Compte } from "@/generated/prisma/client";
 
 export async function creerCompte(
@@ -78,7 +79,7 @@ export async function modifierCompte(
   if (!actuel) return echec("Ce compte n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "COMPTE", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);
   if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives(

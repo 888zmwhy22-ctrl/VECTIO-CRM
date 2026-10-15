@@ -45,6 +45,9 @@ export type UtilisateurAdministre = UtilisateurCourant & {
   actif: boolean;
   derniereConnexionLe: Date | null;
   creeLe: Date;
+  /** Place dans la pyramide (lot 5) : le vide est normal pour la direction. */
+  responsableId: string | null;
+  agenceId: string | null;
 };
 
 const CHAMPS_UTILISATEUR = {
@@ -60,6 +63,8 @@ const CHAMPS_ADMINISTRATION = {
   actif: true,
   derniereConnexionLe: true,
   creeLe: true,
+  responsableId: true,
+  agenceId: true,
 } as const;
 
 /**

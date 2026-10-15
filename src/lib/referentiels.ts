@@ -57,17 +57,28 @@ export const ROLES = [
     ton: "premium",
     aide: "Accès complet, y compris la configuration et les utilisateurs.",
   },
+  // Depuis le lot 5, la lecture des besoins, positionnements et missions est
+  // cloisonnée par périmètre (règle 17). La direction est le seul rôle
+  // métier — ADMIN étant un rôle technique — qui voit l'ensemble du groupe.
+  {
+    valeur: "DIRECTION",
+    libelle: "Direction",
+    ton: "premium",
+    aide: "Voit tout le groupe, les deux entités, sans restriction de périmètre.",
+  },
   {
     valeur: "MANAGER",
-    libelle: "Manager",
+    // Le libellé a changé au lot 5 avec l'organisation en pyramide ; la
+    // valeur stockée, elle, ne change JAMAIS (règle 14).
+    libelle: "Responsable d'agence",
     ton: "accent",
-    aide: "Voit l'ensemble du portefeuille de son équipe.",
+    aide: "Voit et modifie les fiches de toute son équipe, à n'importe quelle profondeur.",
   },
   {
     valeur: "COMMERCIAL",
-    libelle: "Commercial",
+    libelle: "Ingénieur d'affaires",
     ton: "info",
-    aide: "Gère son propre portefeuille de comptes et de contacts.",
+    aide: "Gère son propre portefeuille, et celui des personnes qu'il encadre.",
   },
   {
     valeur: "RECRUTEUR",
@@ -79,7 +90,7 @@ export const ROLES = [
     valeur: "SUPPORT",
     libelle: "Fonction support",
     ton: "neutre",
-    aide: "Administratif, facturation, RH.",
+    aide: "Administratif, facturation, RH. Consulte sans démarcher.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
@@ -647,6 +658,9 @@ export const OBJETS_JOURNALISES = [
   // première connexion, et son rôle décide de ce qu'elle peut faire. Qui a
   // nommé qui administrateur, et quand, doit laisser une trace.
   { valeur: "UTILISATEUR", libelle: "Utilisateur", ton: "neutre" },
+  // L'organigramme décide de qui voit quoi (règle 17) : un rattachement
+  // changé en silence rendrait un cloisonnement inexplicable.
+  { valeur: "AGENCE", libelle: "Agence", ton: "neutre" },
   { valeur: "CANDIDAT", libelle: "Candidat", ton: "accent" },
   { valeur: "POSITIONNEMENT", libelle: "Positionnement", ton: "premium" },
   { valeur: "DOCUMENT", libelle: "Document", ton: "neutre" },

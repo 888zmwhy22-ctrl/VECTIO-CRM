@@ -112,13 +112,14 @@ décision, pas paraphraser le *quoi* du code.
     données et fausserait l'historique.
 
 15. **Les droits se vérifient dans les services, pas dans l'interface.** Toute
-    fonction de service qui écrit appelle `exigerDroit`
-    (`src/lib/services/droits.ts`), après la relecture de la fiche et avant
-    l'écriture. La matrice des rôles vit dans ce seul fichier ; un service ne
-    décide jamais par lui-même. Cacher un bouton ne protège rien : une action
-    de formulaire est une simple requête POST, et au lot 6 l'API et le serveur
-    MCP appelleront les mêmes services. `tests/architecture.test.ts` le
-    vérifie mécaniquement.
+    fonction de service qui écrit appelle `exigerDroitSurFiche`
+    (`src/lib/services/perimetre.ts`, qui calcule le périmètre puis délègue à
+    `exigerDroit`), après la relecture de la fiche et avant l'écriture. La
+    matrice des rôles vit dans le seul `src/lib/services/droits.ts` ; un
+    service ne décide jamais par lui-même. Cacher un bouton ne protège rien :
+    une action de formulaire est une simple requête POST, et au lot 6 l'API et
+    le serveur MCP appelleront les mêmes services. `tests/architecture.test.ts`
+    le vérifie mécaniquement.
 
 16. **Aucune anonymisation ni suppression automatique.** Décision du
     propriétaire : l'outil calcule et signale les échéances de conservation
@@ -131,6 +132,35 @@ décision, pas paraphraser le *quoi* du code.
     pour les statistiques. Jamais de colonne « nationalité » : seule compte
     l'autorisation de travailler en France. `tests/architecture.test.ts` le
     vérifie mécaniquement.
+
+17. **Le périmètre cloisonne les affaires, pas les personnes** (lot 5,
+    section 3 ter de `docs/VISION.md`). L'organisation est une pyramide :
+    chaque utilisateur a un `responsableId` (vide pour la direction) et une
+    `agenceId`. Le **périmètre** de quelqu'un, c'est lui plus tous ceux qui
+    sont sous lui, à n'importe quelle profondeur — calculé par
+    `perimetreDe()` (`src/lib/services/perimetre.ts`), jamais stocké.
+
+    - **CLOISONNÉS** (`OBJETS_CLOISONNES` dans `droits.ts`) : besoins,
+      positionnements, et demain missions, CA et marges. Leur **lecture** vit
+      dans les services (`listerBesoins`, `lireFicheBesoin`,
+      `listerPositionnements`…), qui appliquent `filtrePerimetre`
+      (`src/lib/perimetre.ts`). **Aucune page ne lit `db.besoin` ni
+      `db.positionnement` en direct** : au lot 6, l'API et le serveur MCP
+      n'auront pas d'écran, et un cloisonnement posé dans une page ne vaudrait
+      que pour cette page. `tests/architecture.test.ts` le vérifie.
+    - **PARTAGÉS en lecture par tous** : comptes, contacts, candidats. Les
+      cloisonner fabriquerait des doublons et des appels en double chez le
+      client (principe 6). Chaque fiche affiche qui la suit.
+    - L'**écriture** suit le périmètre pour tous les objets. Conséquence :
+      depuis le lot 5, un MANAGER n'écrit plus partout mais dans son équipe.
+    - Le filtre se construit TOUJOURS comme un ensemble à inclure
+      (`proprietaireId: { in: … }`), jamais comme une négation : `NOT (… IN …)`
+      vaut NULL sur une fiche sans propriétaire, qui disparaîtrait au lieu
+      d'être exclue. Une fiche sans porteur n'est visible que de la direction,
+      qui la réattribue (`/administration/organigramme`).
+    - Un **cycle** dans l'organigramme donnerait à deux personnes le périmètre
+      l'une de l'autre : `verifierResponsable` le refuse, et seul ce chemin
+      écrit un rattachement.
 
 ## Avant de livrer
 

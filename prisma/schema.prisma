@@ -51,6 +51,66 @@ datasource db {
 // =============================================================================
 
 // =============================================================================
+//  ORGANISATION — LA PYRAMIDE
+// =============================================================================
+//
+//  L'organisation commerciale est une pyramide (docs/VISION.md, section 3 ter) :
+//  chaque collaborateur a UN responsable — sauf la direction, qui n'en a pas —
+//  et appartient à UNE agence.
+//
+//    Direction                → voit tout, les deux entités
+//     └─ Responsable d'agence → son équipe entière
+//         └─ Ingénieur d'affaires → ses propres fiches
+//
+//  Le PÉRIMÈTRE d'une personne, c'est elle plus tout le monde en dessous
+//  d'elle, à n'importe quelle profondeur. Il n'est PAS stocké : il se calcule
+//  en descendant `responsableId` (voir src/lib/services/perimetre.ts). Ajouter
+//  un niveau — un directeur régional entre l'agence et la direction — ne
+//  demande donc aucun code : on renseigne un responsable, et c'est tout.
+//
+//  POURQUOI DEUX CHAMPS ET NON UN SEUL. L'agence sert à REGROUPER (comparer
+//  deux agences, filtrer un tableau de bord) ; le responsable sert à
+//  CLOISONNER (qui voit quoi). Les deux ne se déduisent pas l'un de l'autre :
+//  deux personnes de la même agence ne se voient pas pour autant, et un
+//  responsable peut encadrer quelqu'un rattaché ailleurs le temps d'un
+//  remplacement.
+//
+// =============================================================================
+
+/// Une agence du groupe, rattachée à UNE entité. Comme un utilisateur, une
+/// agence ne s'archive pas : elle se désactive (`actif`). Ce n'est pas une
+/// donnée métier au sens de la règle 8, mais une donnée d'organisation — et
+/// une agence fermée doit rester lisible sur les missions qu'elle a portées.
+model Agence {
+  id  String @id @default(cuid())
+  nom String
+
+  /// Voir ENTITES dans src/lib/entite.ts — mistral | consulting.
+  /// Une agence appartient à une seule marque : c'est elle qui facture.
+  entite String @default("mistral")
+
+  /// Le responsable de l'agence. Facultatif, et c'est voulu : une agence peut
+  /// être créée avant que quiconque soit nommé à sa tête, et un départ ne doit
+  /// pas empêcher d'enregistrer les missions en cours.
+  responsableId String?
+  responsable   Utilisateur? @relation("ResponsableAgence", fields: [responsableId], references: [id], onDelete: SetNull)
+
+  actif Boolean @default(true)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  membres Utilisateur[] @relation("AgenceUtilisateur")
+
+  /// Deux agences du même nom dans la même entité seraient
+  /// indiscernables dans tous les filtres. Le même nom dans les DEUX entités
+  /// reste permis : « Lyon » existe chez MISTRAL comme chez CONSULTING.
+  @@unique([nom, entite])
+  @@index([actif])
+  @@map("agences")
+}
+
+// =============================================================================
 //  UTILISATEURS & DROITS
 // =============================================================================
 
@@ -65,10 +125,25 @@ model Utilisateur {
   nom    String
 
   /// Voir ROLES dans src/lib/referentiels.ts
-  /// ADMIN | MANAGER | COMMERCIAL | RECRUTEUR | SUPPORT
+  /// ADMIN | DIRECTION | MANAGER | COMMERCIAL | RECRUTEUR | SUPPORT
   role String @default("COMMERCIAL")
 
   actif Boolean @default(true)
+
+  /// Responsable hiérarchique. VIDE pour la direction : c'est ce qui ferme la
+  /// pyramide par le haut, et une fiche sans responsable n'est donc pas une
+  /// anomalie. Un cycle (A responsable de B, B responsable de A) est refusé
+  /// par le service, pas par la base : PostgreSQL ne sait pas l'exprimer.
+  responsableId String?
+  responsable   Utilisateur?  @relation("HierarchieUtilisateur", fields: [responsableId], references: [id], onDelete: SetNull)
+  equipe        Utilisateur[] @relation("HierarchieUtilisateur")
+
+  /// Agence d'appartenance.
+  agenceId String?
+  agence   Agence? @relation("AgenceUtilisateur", fields: [agenceId], references: [id], onDelete: SetNull)
+
+  /// Les agences dont cette personne est responsable (en général une seule).
+  agencesDirigees Agence[] @relation("ResponsableAgence")
 
   /// Identifiant du compte Microsoft (revendication `oid` d'Entra ID), rempli
   /// à la première connexion. On s'y rattache en priorité plutôt qu'à l'email :
@@ -113,6 +188,10 @@ model Utilisateur {
   modificationsJournalisees JournalModification[] @relation("AuteurJournal")
 
   @@index([actif])
+  /// Le calcul du périmètre descend la pyramide niveau par niveau : une
+  /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
+  @@index([responsableId])
+  @@index([agenceId])
   @@map("utilisateurs")
 }
 

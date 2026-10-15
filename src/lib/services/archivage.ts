@@ -32,11 +32,8 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { journaliserArchivage, type ClientTransaction } from "@/lib/services/journal";
-import {
-  exigerDroit,
-  type FicheProtegee,
-  type ObjetProtege,
-} from "@/lib/services/droits";
+import { type FicheProtegee, type ObjetProtege } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import type { ObjetJournalise } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
@@ -67,8 +64,10 @@ export async function changerArchivage<
   if (!actuelle) return echec(messageIntrouvable);
 
   // Archiver, c'est modifier : le contrôle des droits se fait ici, une fois
-  // pour les cinq objets, plutôt que recopié dans dix fonctions de service.
-  const refusDroit = exigerDroit(contexte, "modifier", objet as ObjetProtege, actuelle);
+  // pour tous les objets archivables, plutôt que recopié dans vingt fonctions
+  // de service. Le périmètre compte aussi (règle 17) : on n'archive pas
+  // l'affaire d'une autre équipe.
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", objet as ObjetProtege, actuelle);
   if (refusDroit) return refusDroit;
 
   // Rien à faire, donc rien à journaliser : un double clic ne doit pas

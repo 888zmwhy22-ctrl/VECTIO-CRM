@@ -48,6 +48,7 @@ import {
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { Prisma, type Candidat } from "@/generated/prisma/client";
 
@@ -305,7 +306,7 @@ export async function modifierCandidat(
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "CANDIDAT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
 
   const { optOut, statut, source, leviers, ...reste } = analyse.data;
@@ -370,7 +371,7 @@ export async function changerStatutCandidat(
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "CANDIDAT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
 
   const candidat = await db.$transaction(async (transaction) => {

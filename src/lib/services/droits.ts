@@ -8,20 +8,34 @@
  *  sans passer par un seul écran. Un droit vérifié ici vaut pour tous les
  *  canaux ; un droit vérifié dans une page ne protège que cette page.
  *
- *  LE MODÈLE RETENU : tout le monde LIT tout, chacun ÉCRIT sur ses fiches.
- *    - La lecture n'est pas cloisonnée, et c'est voulu : le dédoublonnage et
- *      l'alerte « ce contact a déjà été appelé le 12/09 par Camille »
- *      (principe 6 de la vision) supposent de voir le portefeuille des
- *      autres. Un CRM qui cache les contacts des collègues fabrique des
- *      doublons et des appels en double chez le client.
- *    - L'écriture est limitée à ses propres fiches, sauf pour MANAGER et
- *      ADMIN. Le journal des modifications reste le garde-fou a posteriori.
+ *  LE MODÈLE RETENU, DEPUIS LE LOT 5 : la lecture dépend de l'OBJET, et
+ *  l'écriture du PÉRIMÈTRE.
  *
- *  Ce fichier ne contient aucune requête : il décide à partir du contexte et
- *  de la fiche déjà lue. Il est donc testable sans base de données.
+ *    - OBJETS PARTAGÉS (comptes, contacts, candidats) : lisibles de tous, et
+ *      c'est voulu. Le dédoublonnage et l'alerte « ce contact a déjà été
+ *      appelé le 12/09 par Camille » (principe 6 de la vision) supposent de
+ *      voir le portefeuille des autres. Un CRM qui cache les contacts des
+ *      collègues fabrique des doublons et des appels en double chez le client.
+ *      Chaque fiche affiche donc qui la suit.
+ *    - OBJETS CLOISONNÉS (besoins, positionnements, missions, et les
+ *      indicateurs qui en découlent — CA, marges, tableaux de bord) : lisibles
+ *      dans le PÉRIMÈTRE seulement. Voir `src/lib/perimetre.ts` et la règle 17
+ *      d'AGENTS.md.
+ *    - L'ÉCRITURE suit le périmètre pour TOUS les objets : ses propres fiches,
+ *      plus celles des personnes que l'on encadre. Le journal des
+ *      modifications reste le garde-fou a posteriori.
+ *
+ *  CE QUI A CHANGÉ AU LOT 5 : MANAGER n'écrit plus partout mais dans son
+ *  périmètre, et le rôle DIRECTION apparaît pour la vue groupe. ADMIN reste
+ *  sans limite — c'est un rôle technique, celui qui répare.
+ *
+ *  Ce fichier ne contient aucune requête : il décide à partir du contexte, de
+ *  la fiche déjà lue et du périmètre déjà calculé. Il est donc testable sans
+ *  base de données.
  * =============================================================================
  */
 
+import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetre";
 import { libelle, ROLES, type Role } from "@/lib/referentiels";
 import { echec, type Contexte, type EchecService } from "@/lib/services/contexte";
 
@@ -39,7 +53,8 @@ export type ObjetProtege =
   | "ENTRETIEN"
   | "IMPORT_CONTACTS"
   | "IMPORT_CANDIDATS"
-  | "UTILISATEUR";
+  | "UTILISATEUR"
+  | "AGENCE";
 
 /**
  * - `creer`   : ajouter une fiche (aucune notion de propriétaire encore) ;
@@ -70,15 +85,57 @@ export type FicheProtegee = {
   responsableBesoinId?: string | null;
 };
 
+/**
+ * Jusqu'où va le rôle :
+ *   - `TOTALE`    : tout le groupe, sans calcul de périmètre (DIRECTION, ADMIN) ;
+ *   - `PERIMETRE` : ses fiches, et celles des personnes qu'il encadre ;
+ *   - `SIENNES`   : ses fiches seulement.
+ *
+ * `PERIMETRE` et `SIENNES` se confondent pour qui n'encadre personne — c'est
+ * le cas de la plupart des ingénieurs d'affaires. Les distinguer tout de même
+ * a un intérêt : le jour où l'on glisse quelqu'un sous un ingénieur
+ * d'affaires, il hérite de son portefeuille sans qu'on touche à ce fichier.
+ */
+type PorteeEcriture = "TOTALE" | "PERIMETRE" | "SIENNES";
+
 type Pouvoirs = {
-  /** Peut écrire sur les fiches de tout le monde. */
-  ecritureTotale: boolean;
+  /** Jusqu'où ce rôle écrit. */
+  portee: PorteeEcriture;
+  /**
+   * Voit les objets cloisonnés de tout le groupe, sans calcul de périmètre.
+   * Séparé de `portee` à dessein : SUPPORT (facturation, RH) lit largement
+   * sans rien écrire, et l'inverse — écrire plus qu'on ne lit — n'a aucun sens.
+   */
+  lectureTotale: boolean;
   /** Objets sur lesquels ce rôle peut écrire. */
   objets: readonly ObjetProtege[];
   /** Fichiers que ce rôle peut importer. */
   importer: readonly ("IMPORT_CONTACTS" | "IMPORT_CANDIDATS")[];
-  /** Peut administrer les utilisateurs et leurs rôles. */
+  /**
+   * Peut administrer les COMPTES : rôles, activation. Réservé à l'ADMIN, parce
+   * que c'est le seul droit qui permet de s'octroyer tous les autres.
+   */
   administrer: boolean;
+  /**
+   * Peut dessiner l'ORGANISATION : agences, et place de chacun dans la
+   * pyramide. Séparé du précédent : la direction organise ses équipes sans
+   * pour autant distribuer les rôles techniques.
+   */
+  organiser: boolean;
+  /**
+   * Peut transférer le portefeuille d'un collaborateur à un autre, au sein de
+   * son périmètre. Un droit à part, parce qu'il ne se déduit d'aucun autre :
+   * il ne modifie pas une fiche mais le PORTEFEUILLE de quelqu'un, et il
+   * appartient à la hiérarchie — pas à qui écrit le plus.
+   */
+  reattribuer: boolean;
+  /**
+   * Voit la rémunération d'un consultant. Décision du propriétaire (lot 5) :
+   * la direction, et la fonction support pour les besoins RH et la paie. Un
+   * ingénieur d'affaires voit le TJM et la marge de ses missions, jamais le
+   * salaire de la personne.
+   */
+  voirSalaire: boolean;
 };
 
 const TOUS_LES_OBJETS: readonly ObjetProtege[] = [
@@ -114,48 +171,128 @@ const TOUS_LES_IMPORTS = ["IMPORT_CONTACTS", "IMPORT_CANDIDATS"] as const;
  */
 const POUVOIRS: Record<Role, Pouvoirs> = {
   ADMIN: {
-    ecritureTotale: true,
+    portee: "TOTALE",
+    lectureTotale: true,
     objets: TOUS_LES_OBJETS,
     importer: TOUS_LES_IMPORTS,
     administrer: true,
+    organiser: true,
+    reattribuer: true,
+    voirSalaire: true,
   },
-  MANAGER: {
-    ecritureTotale: true,
+  DIRECTION: {
+    portee: "TOTALE",
+    lectureTotale: true,
     objets: TOUS_LES_OBJETS,
     importer: TOUS_LES_IMPORTS,
-    // Changer le rôle d'un collègue reste réservé à l'ADMIN : c'est le seul
-    // droit qui permet de s'octroyer tous les autres.
+    // La direction pilote ; elle ne distribue pas les rôles techniques.
+    // Changer un rôle, c'est pouvoir s'octroyer tous les autres droits.
     administrer: false,
+    organiser: true,
+    reattribuer: true,
+    voirSalaire: true,
+  },
+  MANAGER: {
+    // CHANGEMENT DU LOT 5 : le responsable d'agence écrivait partout, il
+    // écrit désormais dans son périmètre. Son équipe, c'est la pyramide sous
+    // lui — pas son agence : un remplacement temporaire se fait en changeant
+    // un responsable, sans toucher aux rattachements.
+    portee: "PERIMETRE",
+    lectureTotale: false,
+    objets: TOUS_LES_OBJETS,
+    importer: TOUS_LES_IMPORTS,
+    administrer: false,
+    // Un responsable d'agence redistribue son équipe, mais ne redessine pas
+    // l'organigramme du groupe.
+    organiser: false,
+    reattribuer: true,
+    voirSalaire: false,
   },
   COMMERCIAL: {
-    ecritureTotale: false,
+    portee: "PERIMETRE",
+    lectureTotale: false,
     // Dans une ESN, le commercial staffe lui-même ses besoins : il crée des
     // candidats et les positionne, comme un recruteur.
     objets: TOUS_LES_OBJETS,
     importer: TOUS_LES_IMPORTS,
     administrer: false,
+    organiser: false,
+    // Un ingénieur d'affaires ne redistribue pas les portefeuilles : c'est
+    // une décision de sa hiérarchie.
+    reattribuer: false,
+    voirSalaire: false,
   },
   RECRUTEUR: {
-    ecritureTotale: false,
+    portee: "PERIMETRE",
+    lectureTotale: false,
     objets: OBJETS_RECRUTEMENT,
     // Un recruteur reprend son vivier de candidats, pas des listes de
     // prospection.
     importer: ["IMPORT_CANDIDATS"],
     administrer: false,
+    organiser: false,
+    reattribuer: false,
+    voirSalaire: false,
   },
   SUPPORT: {
     // Lecture seule : la fonction support consulte, elle ne démarche pas.
-    ecritureTotale: false,
+    portee: "SIENNES",
+    // Elle facture et tient la paie : lui cacher les missions d'une agence
+    // l'empêcherait de faire son travail.
+    lectureTotale: true,
     objets: [],
     importer: [],
     administrer: false,
+    organiser: false,
+    reattribuer: false,
+    voirSalaire: true,
   },
 };
 
-/** Vrai si la fiche appartient à la personne qui agit. */
-export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined): boolean {
-  if (!fiche || !contexte.utilisateurId) return false;
+/**
+ * Objets dont la LECTURE est cloisonnée par périmètre (règle 17). Les autres
+ * — comptes, contacts, candidats — restent lisibles de tous.
+ *
+ * Cette liste est la source unique : une lecture de service qui porte sur l'un
+ * de ces objets applique `filtrePerimetre`, et `tests/architecture.test.ts`
+ * vérifie qu'aucune page ne les lit directement en base.
+ */
+export const OBJETS_CLOISONNES: readonly ObjetProtege[] = [
+  "BESOIN",
+  "POSITIONNEMENT",
+];
 
+export function estCloisonne(objet: ObjetProtege): boolean {
+  return OBJETS_CLOISONNES.includes(objet);
+}
+
+/** Vrai si le rôle lit tout le groupe sans qu'un périmètre soit calculé. */
+export function aLectureTotale(role: Role): boolean {
+  return POUVOIRS[role]?.lectureTotale ?? false;
+}
+
+/** Vrai si le rôle écrit sans limite de périmètre. */
+export function aEcritureTotale(role: Role): boolean {
+  return POUVOIRS[role]?.portee === "TOTALE";
+}
+
+/** Vrai si le rôle peut transférer un portefeuille au sein de son périmètre. */
+export function peutReattribuer(role: Role): boolean {
+  return POUVOIRS[role]?.reattribuer ?? false;
+}
+
+/** Vrai si le rôle voit la rémunération d'un consultant. */
+export function peutVoirSalaire(role: Role): boolean {
+  return POUVOIRS[role]?.voirSalaire ?? false;
+}
+
+/**
+ * Les personnes qui « portent » la fiche, quel que soit le champ qui le dit.
+ * C'est par là qu'une fiche entre dans un portefeuille, et donc dans un
+ * périmètre.
+ */
+export function porteursDe(fiche: FicheProtegee | undefined): (string | null | undefined)[] {
+  if (!fiche) return [];
   return [
     fiche.proprietaireId,
     fiche.auteurId,
@@ -164,32 +301,57 @@ export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined):
     fiche.deposeParId,
     fiche.intervieweurId,
     fiche.responsableBesoinId,
-  ].includes(contexte.utilisateurId);
+  ];
+}
+
+/** Vrai si la fiche appartient à la personne qui agit. */
+export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined): boolean {
+  if (!fiche || !contexte.utilisateurId) return false;
+  return porteursDe(fiche).includes(contexte.utilisateurId);
+}
+
+/** Vrai si la fiche est portée par quelqu'un du périmètre. */
+export function estDansSonPerimetre(perimetre: Perimetre, fiche: FicheProtegee | undefined): boolean {
+  if (perimetre.total) return true;
+  return porteursDe(fiche).some((porteurId) => estDansPerimetre(perimetre, porteurId));
 }
 
 /**
  * Décide si l'action est permise. `fiche` n'est utile que pour `modifier` :
  * c'est elle qui dit à qui la donnée appartient.
+ *
+ * `perimetre` est le périmètre de qui agit, déjà calculé par l'appelant (voir
+ * `src/lib/services/perimetre.ts`) — ce fichier ne fait aucune requête. Sans
+ * lui, on retombe sur « ses propres fiches », donc sur le droit le plus
+ * restreint : un oubli d'appelant REFUSE au lieu d'ouvrir.
  */
 export function peut(
   contexte: Contexte,
   action: ActionProtegee,
   objet: ObjetProtege,
   fiche?: FicheProtegee,
+  perimetre: Perimetre = PERIMETRE_VIDE,
 ): boolean {
   const pouvoirs = POUVOIRS[contexte.role];
   if (!pouvoirs) return false;
 
   if (objet === "UTILISATEUR") return pouvoirs.administrer;
+  // L'organigramme : agences et rattachements. Un objet protégé à part, parce
+  // qu'il décide de QUI VOIT QUOI sans être une fiche métier.
+  if (objet === "AGENCE") return pouvoirs.organiser;
   if (objet === "IMPORT_CONTACTS" || objet === "IMPORT_CANDIDATS") {
     return pouvoirs.importer.includes(objet);
   }
   if (action === "gerer") return pouvoirs.administrer;
 
   if (!pouvoirs.objets.includes(objet)) return false;
+  // Créer : aucune fiche existante, donc aucun périmètre à vérifier. Le
+  // propriétaire sera la personne qui saisit (voir chaque service).
   if (action === "creer") return true;
 
-  return pouvoirs.ecritureTotale || estSienne(contexte, fiche);
+  if (pouvoirs.portee === "TOTALE") return true;
+  if (estSienne(contexte, fiche)) return true;
+  return pouvoirs.portee === "PERIMETRE" && estDansSonPerimetre(perimetre, fiche);
 }
 
 const NOMS_OBJETS: Record<ObjetProtege, string> = {
@@ -206,6 +368,7 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   IMPORT_CONTACTS: "un fichier de contacts",
   IMPORT_CANDIDATS: "un fichier de candidats",
   UTILISATEUR: "les utilisateurs",
+  AGENCE: "l'organigramme",
 };
 
 const VERBES: Record<ActionProtegee, string> = {
@@ -229,17 +392,42 @@ export function exigerDroit(
   action: ActionProtegee,
   objet: ObjetProtege,
   fiche?: FicheProtegee,
+  perimetre: Perimetre = PERIMETRE_VIDE,
 ): EchecService | null {
-  if (peut(contexte, action, objet, fiche)) return null;
+  if (peut(contexte, action, objet, fiche, perimetre)) return null;
 
   const nomDuRole = libelle(ROLES, contexte.role);
 
-  // Le rôle autorise l'objet, mais la fiche est à quelqu'un d'autre.
+  // Le rôle autorise l'objet, mais la fiche est hors du périmètre.
   if (action === "modifier" && peut(contexte, "creer", objet)) {
     return echec(
-      `Cette fiche appartient à un autre collaborateur. Son propriétaire, un manager ou un administrateur peut la modifier.`,
+      "Cette fiche est suivie par un collaborateur qui n'est pas dans votre périmètre. Son responsable ou la direction peut la modifier.",
     );
   }
 
   return echec(`Votre rôle (${nomDuRole}) ne permet pas de ${VERBES[action]} ${NOMS_OBJETS[objet]}.`);
+}
+
+/**
+ * Refus de LIRE une fiche cloisonnée hors du périmètre, ou `null` si la
+ * lecture est permise.
+ *
+ * Pourquoi un refus et non une liste filtrée : sur une fiche désignée par son
+ * identifiant (l'URL d'un besoin, un appel de l'API), il n'y a rien à filtrer.
+ * Le message ne dit PAS qui suit la fiche — ce serait déjà une information sur
+ * l'affaire d'un collègue — mais il dit à qui s'adresser.
+ */
+export function exigerLecture(
+  contexte: Contexte,
+  objet: ObjetProtege,
+  fiche: FicheProtegee | undefined,
+  perimetre: Perimetre,
+): EchecService | null {
+  if (!estCloisonne(objet)) return null;
+  if (aLectureTotale(contexte.role)) return null;
+  if (estDansSonPerimetre(perimetre, fiche)) return null;
+
+  return echec(
+    `Cette fiche ne fait pas partie de votre périmètre : seuls son responsable, sa hiérarchie et la direction y ont accès.`,
+  );
 }

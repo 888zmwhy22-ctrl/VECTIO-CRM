@@ -45,6 +45,7 @@ import {
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import type { Candidat, Entretien } from "@/generated/prisma/client";
 
@@ -238,7 +239,7 @@ export async function changerEtapeCandidat(
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "CANDIDAT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
 
   const cible = analyse.data.etape;

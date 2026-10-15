@@ -60,7 +60,11 @@ beforeEach(async () => {
     db.tag.deleteMany(),
     db.importBatch.deleteMany(),
     db.compte.deleteMany(),
+    // Les utilisateurs avant les agences : un utilisateur pointe vers son
+    // agence, et une agence vers son responsable. On coupe d'abord le lien
+    // qui part des personnes.
     db.utilisateur.deleteMany(),
+    db.agence.deleteMany(),
   ]);
 });
 

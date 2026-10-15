@@ -8,15 +8,15 @@
  *  restent consultables par le filtre « Étape ».
  *
  *  Comme tout écran portant sur des besoins, il suit la portée d'entité
- *  (règle 11) : l'entité active par défaut, le groupe sur demande.
+ *  (règle 11) : l'entité active par défaut, le groupe sur demande. Et depuis
+ *  le lot 5, « toute l'équipe » veut dire SON PÉRIMÈTRE (règle 17), pas tout
+ *  le groupe : le service s'en charge.
  * =============================================================================
  */
 
 import Link from "next/link";
 import type { Metadata } from "next";
 import { GitPullRequestArrow } from "lucide-react";
-import { db } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Carte, EnTeteCarte, EtatVide, BoutonLien } from "@/components/ui/primitives";
@@ -30,17 +30,18 @@ import {
   Th,
   Td,
 } from "@/components/ui/tableau";
-import { ACTIF } from "@/lib/archivage";
-import { filtreBesoinsParPortee, lirePortee } from "@/lib/entite";
+import { lirePortee } from "@/lib/entite";
+import { listerPositionnements } from "@/lib/services/positionnements";
 import { ETAPES_POSITIONNEMENT, type EntreeReferentiel } from "@/lib/referentiels";
-import { entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Positionnements" };
 export const dynamic = "force-dynamic";
 
 const RESPONSABLES = [
-  { valeur: "tous", libelle: "Toute l'équipe", ton: "neutre" },
+  // « Toute l'équipe » = tout le périmètre de la personne, pas tout le groupe.
+  { valeur: "tous", libelle: "Toute mon équipe", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export default async function PagePositionnements({
@@ -49,29 +50,14 @@ export default async function PagePositionnements({
   searchParams: Promise<{ responsable?: string; etape?: string; portee?: string }>;
 }) {
   const parametres = await searchParams;
-  const [moi, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
+  const [contexte, entite] = await Promise.all([contexteCourant(), entiteActive()]);
   const portee = lirePortee(parametres.portee, entite);
   const tous = parametres.responsable === "tous";
 
-  const conditions: Prisma.PositionnementWhereInput[] = [
-    ACTIF,
-    // Par défaut, les RT qui attendent la réponse du client.
-    { etape: parametres.etape || "RT" },
-    { besoin: { is: { ...ACTIF, ...filtreBesoinsParPortee(portee) } } },
-  ];
-  if (!tous && moi) {
-    conditions.push({ OR: [{ proprietaireId: moi.id }, { besoin: { is: { proprietaireId: moi.id } } }] });
-  }
-
-  const positionnements = await db.positionnement.findMany({
-    where: { AND: conditions },
-    orderBy: { modifieLe: "desc" },
-    include: {
-      candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
-      besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
-      proprietaire: { select: { prenom: true, nom: true } },
-    },
-  });
+  const positionnements = await listerPositionnements(
+    { portee, etape: parametres.etape, toutLePerimetre: tous },
+    contexte,
+  );
 
   return (
     <>
@@ -79,7 +65,7 @@ export default async function PagePositionnements({
         titre={tous ? "RT en cours" : "Mes RT en cours"}
         sousTitre={
           tous
-            ? "Les candidats présentés sur les besoins de la portée choisie, en attente du client."
+            ? "Les candidats présentés sur les besoins de votre équipe, en attente du client."
             : "Les candidats que vous avez présentés, et ceux présentés sur vos besoins."
         }
         actions={<SelecteurPortee portee={portee} entiteActive={entite} />}

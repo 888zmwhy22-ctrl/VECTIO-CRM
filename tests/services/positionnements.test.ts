@@ -194,7 +194,7 @@ describe("suggestion de candidats", () => {
       ),
     );
 
-    const suggestions = attendreReussite(await positionnements.suggererCandidats(besoin.id));
+    const suggestions = attendreReussite(await positionnements.suggererCandidats(besoin.id, contexteDe(null)));
     const ids = suggestions.map((suggestion) => suggestion.candidat.id);
 
     expect(ids[0]).toBe(complet.id);

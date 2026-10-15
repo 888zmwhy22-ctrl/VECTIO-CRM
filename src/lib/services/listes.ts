@@ -14,6 +14,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import type { Liste } from "@/generated/prisma/client";
 
 /** Champs nécessaires au contrôle des droits : qui a créé la liste. */
@@ -46,7 +47,7 @@ export async function modifierListe(
   const actuelle = await db.liste.findUnique({ where: { id }, select: CHAMPS_DROITS });
   if (!actuelle) return echec("Cette liste n'existe plus.");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "LISTE", actuelle);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", actuelle);
   if (refusDroit) return refusDroit;
 
   const liste = await db.liste.update({ where: { id }, data: analyse.data });
@@ -60,7 +61,7 @@ export async function supprimerListe(
   const actuelle = await db.liste.findUnique({ where: { id }, select: CHAMPS_DROITS });
   if (!actuelle) return echec("Cette liste n'existe plus.");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "LISTE", actuelle);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", actuelle);
   if (refusDroit) return refusDroit;
 
   // La table de liaison est en `onDelete: Cascade` : seuls les rattachements
@@ -90,7 +91,7 @@ export async function basculerContactDansListe(
   const listeVisee = await db.liste.findUnique({ where: { id: listeId }, select: CHAMPS_DROITS });
   if (!listeVisee) return echec("Cette liste n'existe plus.");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "LISTE", listeVisee);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", listeVisee);
   if (refusDroit) return refusDroit;
 
   if (!present) {

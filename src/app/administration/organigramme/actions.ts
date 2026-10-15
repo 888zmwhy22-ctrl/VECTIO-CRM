@@ -1,0 +1,84 @@
+"use server";
+
+/**
+ * =============================================================================
+ *  Actions serveur — Organigramme
+ * =============================================================================
+ *  Comme partout : lire le formulaire, appeler le service, rafraîchir l'écran.
+ *  Aucun contrôle de droit ici — il est dans les services (règle 15), parce
+ *  qu'une action serveur est une simple requête POST, atteignable sans passer
+ *  par l'écran.
+ *
+ *  POURQUOI `revalidatePath("/", "layout")` APRÈS CHAQUE ÉCRITURE : déplacer
+ *  quelqu'un dans la pyramide change le périmètre de toute une branche, donc
+ *  le contenu de presque tous les écrans. Ne rafraîchir que cette page
+ *  laisserait les listes de besoins afficher un périmètre périmé.
+ * =============================================================================
+ */
+
+import { revalidatePath } from "next/cache";
+import { creerAgence, modifierAgence, rattacherUtilisateur } from "@/lib/services/agences";
+import { reattribuerPortefeuille } from "@/lib/services/perimetre";
+import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
+import { contexteCourant } from "@/lib/utilisateur-courant";
+import type { ResultatAction } from "@/lib/validations";
+
+/** Toute écriture d'organigramme change ce que chacun voit : on rafraîchit tout. */
+function rafraichirPartout(): void {
+  revalidatePath("/administration/organigramme");
+  revalidatePath("/", "layout");
+}
+
+export async function enregistrerAgence(
+  id: string | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const entree = {
+    ...lireFormulaire(donnees),
+    // Une case à cocher absente du FormData signifie « décochée ».
+    actif: donnees.get("actif") === "on",
+  };
+
+  const resultat = await appelerService(
+    async () =>
+      id
+        ? modifierAgence(id, entree, await contexteCourant())
+        : creerAgence(entree, await contexteCourant()),
+    "Cette agence n'a pas pu être enregistrée.",
+  );
+
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirPartout();
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function enregistrerRattachement(
+  id: string,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => rattacherUtilisateur(id, lireFormulaire(donnees), await contexteCourant()),
+    "Ce rattachement n'a pas pu être enregistré.",
+  );
+
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirPartout();
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function reattribuer(donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => reattribuerPortefeuille(lireFormulaire(donnees), await contexteCourant()),
+    "Les fiches n'ont pas pu être réattribuées.",
+  );
+
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirPartout();
+  // Le récapitulatif chiffré est utile à l'écran : « 12 comptes, 3 besoins
+  // transférés » est la seule preuve visible qu'il s'est passé quelque chose.
+  const total = Object.values(resultat.donnees).reduce((somme, nombre) => somme + nombre, 0);
+  return { succes: true, id: String(total) };
+}

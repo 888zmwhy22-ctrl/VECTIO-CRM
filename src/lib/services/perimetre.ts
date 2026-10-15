@@ -1,0 +1,365 @@
+/**
+ * =============================================================================
+ *  Service — Périmètre : le calcul de la pyramide
+ * =============================================================================
+ *  `src/lib/perimetre.ts` dit CE QU'EST un périmètre et comment le traduire en
+ *  filtre ; ce fichier-ci le CALCULE, et garde l'organigramme cohérent.
+ *
+ *  POURQUOI DANS LA COUCHE DE SERVICES, et non dans une page : le périmètre
+ *  doit valoir pour l'interface, pour l'API et pour l'assistant IA du lot 6.
+ *  Calculé une fois ici, il s'applique aux trois.
+ *
+ *  POURQUOI UNE DESCENTE NIVEAU PAR NIVEAU et non une requête récursive :
+ *  PostgreSQL sait le faire (`WITH RECURSIVE`), SQLite aussi, mais chacun à sa
+ *  façon, et Prisma ne l'exprime pas. Il faudrait du SQL écrit à la main, donc
+ *  attaché à un moteur — exactement ce que la règle 2 de portabilité interdit.
+ *  Une requête par niveau coûte trois requêtes pour trois niveaux : sur une
+ *  organisation de quelques dizaines de personnes, c'est sans effet mesurable.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import {
+  PERIMETRE_TOTAL,
+  PERIMETRE_VIDE,
+  PROFONDEUR_MAX_PYRAMIDE,
+  perimetreDesUtilisateurs,
+  type Perimetre,
+} from "@/lib/perimetre";
+import { libelle, ROLES } from "@/lib/referentiels";
+import { nomComplet } from "@/lib/utils";
+import { schemaReattribution } from "@/lib/validations";
+import {
+  echec,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import {
+  aEcritureTotale,
+  aLectureTotale,
+  exigerDroit,
+  exigerLecture,
+  peutReattribuer,
+  type ActionProtegee,
+  type FicheProtegee,
+  type ObjetProtege,
+} from "@/lib/services/droits";
+import { journaliserModification, type ClientTransaction } from "@/lib/services/journal";
+
+// -----------------------------------------------------------------------------
+//  Calculer un périmètre
+// -----------------------------------------------------------------------------
+
+/**
+ * Tous les identifiants sous une personne, elle comprise.
+ *
+ * Les comptes DÉSACTIVÉS sont inclus volontairement : après un départ, les
+ * fiches de la personne doivent rester visibles de son responsable — c'est
+ * même la condition pour les réattribuer.
+ */
+export async function descendanceDe(utilisateurId: string): Promise<string[]> {
+  const vus = new Set<string>([utilisateurId]);
+  let niveau: string[] = [utilisateurId];
+
+  for (
+    let profondeur = 0;
+    profondeur < PROFONDEUR_MAX_PYRAMIDE && niveau.length > 0;
+    profondeur += 1
+  ) {
+    const enfants = await db.utilisateur.findMany({
+      where: { responsableId: { in: niveau } },
+      select: { id: true },
+    });
+
+    // Filtrer sur « déjà vu » n'est pas une optimisation mais un garde-fou :
+    // si un cycle avait été introduit directement en base, en contournant
+    // `verifierResponsable`, la descente s'arrêterait au lieu de tourner sans
+    // fin.
+    niveau = enfants.map((enfant) => enfant.id).filter((id) => !vus.has(id));
+    for (const id of niveau) vus.add(id);
+  }
+
+  return [...vus];
+}
+
+/**
+ * Périmètre de lecture et d'écriture de la personne qui agit.
+ *
+ * À appeler dans chaque service qui touche un objet cloisonné, puis à passer
+ * à `exigerDroit`, `exigerLecture` ou `filtrePerimetre`.
+ */
+export async function perimetreDe(contexte: Contexte): Promise<Perimetre> {
+  if (aLectureTotale(contexte.role) || aEcritureTotale(contexte.role)) return PERIMETRE_TOTAL;
+  // Aucune identité établie : rien n'est visible. Une base vide n'ouvre pas
+  // tout, elle ne montre rien.
+  if (!contexte.utilisateurId) return PERIMETRE_VIDE;
+
+  return perimetreDesUtilisateurs(await descendanceDe(contexte.utilisateurId));
+}
+
+// -----------------------------------------------------------------------------
+//  Les deux garde-fous que les services appellent
+// -----------------------------------------------------------------------------
+//
+//  `droits.ts` ne fait aucune requête, et c'est ce qui le rend testable sans
+//  base : il reçoit le périmètre déjà calculé. Ces deux fonctions font la
+//  jonction — elles calculent, puis délèguent la décision. Les services
+//  appellent celles-ci ; la matrice reste l'unique endroit qui décide.
+//
+
+/**
+ * Refuse une ÉCRITURE hors du périmètre. À appeler APRÈS la relecture de la
+ * fiche (le journal l'exige de toute façon) et AVANT l'écriture.
+ */
+export async function exigerDroitSurFiche(
+  contexte: Contexte,
+  action: ActionProtegee,
+  objet: ObjetProtege,
+  fiche?: FicheProtegee,
+): Promise<EchecService | null> {
+  return exigerDroit(contexte, action, objet, fiche, await perimetreDe(contexte));
+}
+
+/** Refuse une LECTURE hors du périmètre, pour les objets cloisonnés. */
+export async function exigerLectureDansPerimetre(
+  contexte: Contexte,
+  objet: ObjetProtege,
+  fiche: FicheProtegee | undefined,
+): Promise<EchecService | null> {
+  return exigerLecture(contexte, objet, fiche, await perimetreDe(contexte));
+}
+
+/**
+ * Les collaborateurs du périmètre, pour les menus déroulants (« filtrer par
+ * ingénieur d'affaires ») et l'écran de réattribution. Triés comme partout
+ * ailleurs : nom, puis prénom.
+ */
+export async function listerPerimetre(contexte: Contexte) {
+  const perimetre = await perimetreDe(contexte);
+
+  return db.utilisateur.findMany({
+    where: perimetre.total ? {} : { id: { in: [...perimetre.utilisateurIds] } },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      role: true,
+      actif: true,
+      responsableId: true,
+      agence: { select: { id: true, nom: true, entite: true } },
+    },
+  });
+}
+
+// -----------------------------------------------------------------------------
+//  Garder l'organigramme cohérent
+// -----------------------------------------------------------------------------
+
+/**
+ * Vérifie qu'un rattachement ne referme pas la pyramide sur elle-même.
+ *
+ * Un cycle (A responsable de B, B responsable de A) ne rendrait pas seulement
+ * l'organigramme faux : il donnerait à chacun le périmètre de l'autre, donc à
+ * deux ingénieurs d'affaires la vue de tout ce qui est au-dessus d'eux. C'est
+ * un trou de cloisonnement, pas une coquetterie de modélisation — d'où le
+ * refus, et non une simple alerte.
+ */
+export async function verifierResponsable(
+  utilisateurId: string,
+  responsableId: string | null,
+): Promise<EchecService | null> {
+  if (!responsableId) return null;
+
+  if (responsableId === utilisateurId) {
+    return echec("Personne ne peut être son propre responsable.", {
+      responsableId: ["Choisissez quelqu'un d'autre."],
+    });
+  }
+
+  // Le responsable désigné ne doit pas se trouver SOUS la personne : sinon
+  // chacun finirait dans le périmètre de l'autre.
+  const sousLui = await descendanceDe(utilisateurId);
+  if (!sousLui.includes(responsableId)) return null;
+
+  const [personne, responsable] = await Promise.all([
+    db.utilisateur.findUnique({ where: { id: utilisateurId }, select: { prenom: true, nom: true } }),
+    db.utilisateur.findUnique({ where: { id: responsableId }, select: { prenom: true, nom: true } }),
+  ]);
+
+  const nomPersonne = personne ? nomComplet(personne.prenom, personne.nom) : "cette personne";
+  const nomResponsable = responsable ? nomComplet(responsable.prenom, responsable.nom) : "ce responsable";
+
+  return echec(
+    `${nomResponsable} est déjà sous ${nomPersonne} dans l'organigramme : ce rattachement créerait une boucle.`,
+    { responsableId: [`${nomResponsable} dépend déjà de ${nomPersonne}.`] },
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Réattribuer un portefeuille
+// -----------------------------------------------------------------------------
+
+/** Objets qu'une réattribution déplace, dans l'ordre d'affichage du récapitulatif. */
+export const OBJETS_REATTRIBUABLES = [
+  "COMPTE",
+  "CONTACT",
+  "BESOIN",
+  "CANDIDAT",
+  "POSITIONNEMENT",
+] as const;
+
+export type ObjetReattribuable = (typeof OBJETS_REATTRIBUABLES)[number];
+
+export type Reattribution = Record<ObjetReattribuable, number>;
+
+/** Ce que porte un collaborateur, sans rien écrire : à montrer avant de confirmer. */
+export async function compterPortefeuille(utilisateurId: string): Promise<Reattribution> {
+  const [comptes, contacts, besoins, candidats, positionnements] = await Promise.all([
+    db.compte.count({ where: { proprietaireId: utilisateurId } }),
+    db.contact.count({ where: { proprietaireId: utilisateurId } }),
+    db.besoin.count({ where: { proprietaireId: utilisateurId } }),
+    db.candidat.count({ where: { proprietaireId: utilisateurId } }),
+    db.positionnement.count({ where: { proprietaireId: utilisateurId } }),
+  ]);
+
+  return { COMPTE: comptes, CONTACT: contacts, BESOIN: besoins, CANDIDAT: candidats, POSITIONNEMENT: positionnements };
+}
+
+/**
+ * Transfère tout le portefeuille d'un collaborateur vers un autre : départ,
+ * congé, rééquilibrage.
+ *
+ * TROIS CHOSES IMPORTANTES ICI.
+ *
+ *  1. LES DEUX PERSONNES DOIVENT ÊTRE DANS LE PÉRIMÈTRE de qui réattribue. Un
+ *     responsable d'agence redistribue son équipe ; il ne se sert pas dans
+ *     celle du voisin, et il n'envoie pas un portefeuille ailleurs.
+ *  2. CHAQUE FICHE EST JOURNALISÉE séparément. Une seule ligne « 120 fiches
+ *     réattribuées » ne dirait pas, trois mois plus tard, qui suivait tel
+ *     compte le jour où il a été perdu. Le journal des modifications est
+ *     précisément là pour cette question (section 3 ter de la vision).
+ *  3. TOUT EN UNE TRANSACTION : un transfert à moitié fait laisserait un
+ *     portefeuille coupé en deux, sans moyen de savoir où il s'est arrêté.
+ *
+ *  Les fiches ARCHIVÉES sont déplacées comme les autres : elles appartiennent
+ *  au portefeuille, et une restauration future doit retomber sur quelqu'un de
+ *  présent.
+ */
+export async function reattribuerPortefeuille(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Reattribution>> {
+  const analyse = schemaReattribution.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const { deId, versId } = analyse.data;
+  if (deId === versId) {
+    return echec("Le collaborateur de départ et celui d'arrivée sont les mêmes.");
+  }
+
+  // Le droit vient de la matrice, jamais d'un raisonnement local (règle 15) :
+  // un responsable d'agence n'administre pas les utilisateurs, et doit
+  // pourtant pouvoir redistribuer son équipe.
+  if (!peutReattribuer(contexte.role)) {
+    return echec(
+      `Votre rôle (${libelle(ROLES, contexte.role)}) ne permet pas de réattribuer un portefeuille.`,
+    );
+  }
+
+  // Les DEUX collaborateurs doivent être dans le périmètre : on redistribue à
+  // l'intérieur de son équipe, on ne se sert pas dans celle du voisin et on
+  // n'envoie rien ailleurs.
+  const perimetre = await perimetreDe(contexte);
+  const dansLePerimetre = (id: string) => perimetre.total || perimetre.utilisateurIds.includes(id);
+
+  if (!dansLePerimetre(deId) || !dansLePerimetre(versId)) {
+    return echec(
+      "Vous ne pouvez réattribuer des fiches qu'entre deux collaborateurs de votre périmètre.",
+    );
+  }
+
+  const [de, vers] = await Promise.all([
+    db.utilisateur.findUnique({ where: { id: deId }, select: { id: true, prenom: true, nom: true } }),
+    db.utilisateur.findUnique({ where: { id: versId }, select: { id: true, prenom: true, nom: true, actif: true } }),
+  ]);
+
+  if (!de) return echec("Le collaborateur de départ n'existe plus.");
+  if (!vers) return echec("Le collaborateur d'arrivée n'existe plus.");
+  if (!vers.actif) {
+    return echec(
+      `${nomComplet(vers.prenom, vers.nom)} est désactivé : choisissez quelqu'un en poste.`,
+    );
+  }
+
+  const deplacees = await db.$transaction(async (transaction) => {
+    const compte: Reattribution = {
+      COMPTE: 0,
+      CONTACT: 0,
+      BESOIN: 0,
+      CANDIDAT: 0,
+      POSITIONNEMENT: 0,
+    };
+
+    for (const objet of OBJETS_REATTRIBUABLES) {
+      // Chaque fiche est relue COMPLÈTE avant d'être écrite : c'est ce que le
+      // journal compare (règle 9).
+      const fiches = await lireFichesAReattribuer(transaction, objet, deId);
+
+      for (const fiche of fiches) {
+        const modifiee = await ecrireProprietaire(transaction, objet, fiche.id, versId);
+        await journaliserModification(transaction, objet, fiche.id, fiche, modifiee, contexte);
+        compte[objet] += 1;
+      }
+    }
+
+    return compte;
+  });
+
+  return reussite(deplacees);
+}
+
+/** Les fiches d'un type porté par quelqu'un, relues en entier. */
+async function lireFichesAReattribuer(
+  client: ClientTransaction,
+  objet: ObjetReattribuable,
+  proprietaireId: string,
+) {
+  const ou = { where: { proprietaireId } };
+  switch (objet) {
+    case "COMPTE":
+      return client.compte.findMany(ou);
+    case "CONTACT":
+      return client.contact.findMany(ou);
+    case "BESOIN":
+      return client.besoin.findMany(ou);
+    case "CANDIDAT":
+      return client.candidat.findMany(ou);
+    case "POSITIONNEMENT":
+      return client.positionnement.findMany(ou);
+  }
+}
+
+async function ecrireProprietaire(
+  client: ClientTransaction,
+  objet: ObjetReattribuable,
+  id: string,
+  proprietaireId: string,
+) {
+  const ecriture = { where: { id }, data: { proprietaireId } };
+  switch (objet) {
+    case "COMPTE":
+      return client.compte.update(ecriture);
+    case "CONTACT":
+      return client.contact.update(ecriture);
+    case "BESOIN":
+      return client.besoin.update(ecriture);
+    case "CANDIDAT":
+      return client.candidat.update(ecriture);
+    case "POSITIONNEMENT":
+      return client.positionnement.update(ecriture);
+  }
+}

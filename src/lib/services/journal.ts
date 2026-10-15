@@ -233,6 +233,7 @@ async function resoudreNoms(
     besoin: new Set(),
     utilisateur: new Set(),
     candidat: new Set(),
+    agence: new Set(),
   };
 
   for (const ligne of lignes) {
@@ -245,7 +246,7 @@ async function resoudreNoms(
   }
 
   const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
-  const [comptes, contacts, besoins, utilisateurs, candidats] = await Promise.all([
+  const [comptes, contacts, besoins, utilisateurs, candidats, agences] = await Promise.all([
     db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
     db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
     db.besoin.findMany({ where: ids("besoin"), select: { id: true, titre: true } }),
@@ -256,6 +257,7 @@ async function resoudreNoms(
     // Un candidat anonymisé s'affiche « Candidat anonymisé » : son nom est
     // résolu à la lecture, il n'a donc jamais été recopié dans le journal.
     db.candidat.findMany({ where: ids("candidat"), select: { id: true, prenom: true, nom: true } }),
+    db.agence.findMany({ where: ids("agence"), select: { id: true, nom: true } }),
   ]);
 
   return new Map<string, string>([
@@ -264,5 +266,6 @@ async function resoudreNoms(
     ...besoins.map((b) => [b.id, b.titre] as const),
     ...utilisateurs.map((u) => [u.id, nomComplet(u.prenom, u.nom)] as const),
     ...candidats.map((c) => [c.id, nomComplet(c.prenom, c.nom)] as const),
+    ...agences.map((a) => [a.id, a.nom] as const),
   ]);
 }

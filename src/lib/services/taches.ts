@@ -28,6 +28,7 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import type { Rattachements } from "@/lib/services/activites";
 import type { Tache } from "@/generated/prisma/client";
 
@@ -107,7 +108,7 @@ export async function modifierTache(
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "TACHE", actuelle);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "TACHE", actuelle);
   if (refusDroit) return refusDroit;
 
   const { contactId, compteId, besoinId, candidatId } = actuelle;
@@ -154,7 +155,7 @@ export async function basculerTache(
   if (!actuelle) return echec("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "TACHE", actuelle);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "TACHE", actuelle);
   if (refusDroit) return refusDroit;
 
   const statut = analyse.data.faite ? "FAITE" : "A_FAIRE";

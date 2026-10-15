@@ -58,16 +58,54 @@ async function main() {
   await db.importBatch.deleteMany();
   await db.compte.deleteMany();
   await db.utilisateur.deleteMany();
+  await db.agence.deleteMany();
 
   // ---------------------------------------------------------------------------
-  //  Utilisateurs
+  //  Utilisateurs et organisation en pyramide
+  // ---------------------------------------------------------------------------
+  //  L'ORDRE COMPTE, et il est contraint : une agence désigne son responsable,
+  //  un utilisateur désigne son agence. On crée donc les personnes d'abord
+  //  (sans agence), puis les agences, puis on rattache. C'est exactement ce
+  //  que fait l'écran d'organigramme, dans le même ordre.
+  //
+  //  La pyramide obtenue, sur trois niveaux — de quoi vérifier que le
+  //  périmètre descend bien au-delà du niveau immédiat (règle 17) :
+  //
+  //    Louis (direction, aucun responsable)
+  //     ├─ Thomas — responsable de l'agence MISTRAL Paris
+  //     │   ├─ Camille  (ingénieure d'affaires)
+  //     │   └─ Inès     (recruteuse)
+  //     └─ Sofia  — responsable de l'agence CONSULTING Lyon
+  //         └─ Marc     (ingénieur d'affaires)
   // ---------------------------------------------------------------------------
   const louis = await db.utilisateur.create({
     data: {
       email: "louis.dubarry@vectio-consulting.com",
       prenom: "Louis",
       nom: "Dubarry",
+      // ADMIN parce que c'est lui qui administre l'outil ; son périmètre est
+      // total, comme celui de la direction.
       role: "ADMIN",
+    },
+  });
+
+  const directionParis = await db.utilisateur.create({
+    data: {
+      email: "thomas.vidal@vectio-mistral.com",
+      prenom: "Thomas",
+      nom: "Vidal",
+      role: "MANAGER",
+      responsableId: louis.id,
+    },
+  });
+
+  const directionLyon = await db.utilisateur.create({
+    data: {
+      email: "sofia.benali@vectio-consulting.com",
+      prenom: "Sofia",
+      nom: "Benali",
+      role: "MANAGER",
+      responsableId: louis.id,
     },
   });
 
@@ -77,6 +115,7 @@ async function main() {
       prenom: "Camille",
       nom: "Moreau",
       role: "COMMERCIAL",
+      responsableId: directionParis.id,
     },
   });
 
@@ -86,8 +125,49 @@ async function main() {
       prenom: "Inès",
       nom: "Garnier",
       role: "RECRUTEUR",
+      responsableId: directionParis.id,
     },
   });
+
+  // Dans l'autre agence, et dans l'autre entité : c'est ce collaborateur qui
+  // rend le cloisonnement visible à l'écran. Camille ne doit pas voir ses
+  // besoins, et réciproquement.
+  const commercialLyon = await db.utilisateur.create({
+    data: {
+      email: "marc.lefevre@vectio-consulting.com",
+      prenom: "Marc",
+      nom: "Lefèvre",
+      role: "COMMERCIAL",
+      responsableId: directionLyon.id,
+    },
+  });
+
+  const [agenceParis, agenceLyon] = await Promise.all([
+    db.agence.create({
+      data: { nom: "Paris", entite: "mistral", responsableId: directionParis.id },
+    }),
+    db.agence.create({
+      data: { nom: "Lyon", entite: "consulting", responsableId: directionLyon.id },
+    }),
+  ]);
+
+  await Promise.all([
+    db.utilisateur.update({ where: { id: louis.id }, data: { agenceId: agenceParis.id } }),
+    db.utilisateur.update({
+      where: { id: directionParis.id },
+      data: { agenceId: agenceParis.id },
+    }),
+    db.utilisateur.update({ where: { id: commercial.id }, data: { agenceId: agenceParis.id } }),
+    db.utilisateur.update({ where: { id: recruteuse.id }, data: { agenceId: agenceParis.id } }),
+    db.utilisateur.update({
+      where: { id: directionLyon.id },
+      data: { agenceId: agenceLyon.id },
+    }),
+    db.utilisateur.update({
+      where: { id: commercialLyon.id },
+      data: { agenceId: agenceLyon.id },
+    }),
+  ]);
 
   // ---------------------------------------------------------------------------
   //  Tags
@@ -513,6 +593,33 @@ async function main() {
       priorite: "NORMALE",
       motifPerte: "TJM jugé trop élevé, prestataire déjà référencé retenu.",
       proprietaireId: commercial.id,
+    },
+  });
+
+  // Le besoin de l'AUTRE agence, dans l'AUTRE entité. Il est là pour rendre le
+  // cloisonnement visible dès l'ouverture de l'application : connecté en
+  // Camille, on ne le voit pas ; en Sofia (sa responsable) ou en Louis, oui.
+  await db.besoin.create({
+    data: {
+      titre: "Ingénieur DevOps — plateforme de paiement",
+      description:
+        "Industrialisation des déploiements. Mission portée par l'agence de Lyon, " +
+        "entité VECTIO CONSULTING.",
+      compteId: novaRetail.id,
+      seniorite: "CONFIRME",
+      competences: "GitLab CI, Terraform, Kubernetes, Go",
+      tjmMin: 520,
+      tjmMax: 600,
+      nbPostes: 1,
+      dateDebut: dansNJours(60),
+      dureeMois: 12,
+      lieu: "Lyon",
+      teletravail: "HYBRIDE",
+      entite: "consulting",
+      statut: "QUALIFIE",
+      priorite: "HAUTE",
+      proprietaireId: commercialLyon.id,
+      notes: "Besoin remonté par l'agence de Lyon. Camille ne doit pas le voir.",
     },
   });
 

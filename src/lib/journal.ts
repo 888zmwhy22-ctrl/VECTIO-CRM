@@ -52,7 +52,7 @@ import { formaterDate, formaterDateHeure } from "@/lib/utils";
 import { ENTITES } from "@/lib/entite";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
-export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur" | "candidat";
+export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur" | "candidat" | "agence";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -170,6 +170,17 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     role: referentiel("Rôle", ROLES),
     actif: { libelle: "Compte actif", genre: "booleen" },
     entraOid: texte("Compte Microsoft"),
+    // Depuis le lot 5, ces deux champs décident de QUI VOIT QUOI (règle 17) :
+    // déplacer quelqu'un dans la pyramide change le périmètre de toute une
+    // branche. Sans trace, un cloisonnement deviendrait inexplicable.
+    responsableId: lien("Responsable", "utilisateur"),
+    agenceId: lien("Agence", "agence"),
+  },
+  AGENCE: {
+    nom: texte("Nom"),
+    entite: referentiel("Entité", ENTITES),
+    responsableId: lien("Responsable", "utilisateur"),
+    actif: { libelle: "Agence active", genre: "booleen" },
   },
   CANDIDAT: {
     prenom: texte("Prénom"),

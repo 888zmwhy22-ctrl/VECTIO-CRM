@@ -207,7 +207,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Local | Fait |
 | 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
 | 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
-| 5 · Missions | Missions, marge, alertes de fin, intercontrat, tableau de bord dirigeant | Local | À faire |
+| 5 · Missions | Organisation en pyramide et périmètres (fait), missions, marge, alertes de fin, intercontrat, tableaux de bord | Local | En cours |
 | 6 · IA et API | API, serveur MCP, comptes-rendus Teams, Outlook, Radar → comptes | Local + tenant Microsoft (gratuit) | À faire |
 | 7 · Pilotage financier | CRA, CA prévisionnel, connexion à l'outil de facturation (mode bac à sable) | Local | À faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |

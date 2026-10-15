@@ -48,6 +48,7 @@ import {
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserAnonymisation, journaliserModification } from "@/lib/services/journal";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
 
@@ -161,7 +162,7 @@ async function lireCandidatModifiable(id: string, contexte: Contexte) {
   if (actuel.archiveLe) {
     return { refus: echecFicheArchivee("Ce candidat est archivé") };
   }
-  const refus = exigerDroit(contexte, "modifier", "CANDIDAT", actuel);
+  const refus = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refus) return { refus };
   return { actuel };
 }

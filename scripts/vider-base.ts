@@ -115,6 +115,7 @@ async function main() {
   await db.importBatch.deleteMany();
   await db.compte.deleteMany();
   await db.utilisateur.deleteMany();
+  await db.agence.deleteMany();
 
   console.log("\n✅ Base vidée. Vous pouvez importer vos fichiers de prospection.\n");
 }

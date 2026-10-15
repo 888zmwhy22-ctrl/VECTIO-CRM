@@ -1,0 +1,240 @@
+/**
+ * =============================================================================
+ *  Administration — L'organigramme
+ * =============================================================================
+ *  Trois blocs, dans l'ordre où l'on s'en sert :
+ *
+ *    1. LES AGENCES — une par entité, avec son responsable.
+ *    2. LES RATTACHEMENTS — qui dépend de qui, qui est où. C'est l'écran le
+ *       plus lourd de conséquences du CRM : changer un responsable déplace le
+ *       périmètre de toute une branche (règle 17).
+ *    3. LA RÉATTRIBUTION — transférer un portefeuille entier d'une personne à
+ *       une autre, pour un départ ou un rééquilibrage.
+ *
+ *  Comme l'écran des utilisateurs, la page demande tout au service, qui refuse
+ *  si le rôle ne le permet pas : la barrière est là, pas ici. Le `notFound()`
+ *  n'est qu'une politesse.
+ * =============================================================================
+ */
+
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Network } from "lucide-react";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import {
+  CorpsTableau,
+  EnTeteTableau,
+  LigneTableau,
+  Tableau,
+  Th,
+  Td,
+} from "@/components/ui/tableau";
+import { lireOrganigramme } from "@/lib/services/agences";
+import { ENTITES } from "@/lib/entite";
+import { ROLES, lireReferentiel } from "@/lib/referentiels";
+import { nomComplet } from "@/lib/utils";
+import { contexteCourant } from "@/lib/utilisateur-courant";
+import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
+import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
+import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
+
+export const metadata: Metadata = { title: "Organigramme" };
+export const dynamic = "force-dynamic";
+
+export default async function PageOrganigramme() {
+  const resultat = await lireOrganigramme(await contexteCourant());
+
+  // Le service a refusé : la personne n'organise pas les équipes. L'existence
+  // de cet écran n'intéresse que ceux qui y ont droit.
+  if (!resultat.succes) notFound();
+
+  const { agences, collaborateurs } = resultat.donnees;
+
+  // Les listes déroulantes de responsable et d'agence ne proposent que des
+  // personnes et des agences en poste : rattacher quelqu'un à une agence
+  // fermée serait accepté par le formulaire puis refusé par le service.
+  const responsablesPossibles = collaborateurs
+    .filter((collaborateur) => collaborateur.actif)
+    .map((collaborateur) => ({
+      id: collaborateur.id,
+      libelle: `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${lireReferentiel(ROLES, collaborateur.role).libelle}`,
+    }));
+
+  const agencesOuvertes = agences
+    .filter((agence) => agence.actif)
+    .map((agence) => ({
+      id: agence.id,
+      libelle: `${agence.nom} — ${lireReferentiel(ENTITES, agence.entite).libelle}`,
+    }));
+
+  const nomsParId = new Map(
+    collaborateurs.map((collaborateur) => [
+      collaborateur.id,
+      nomComplet(collaborateur.prenom, collaborateur.nom),
+    ]),
+  );
+  const sansResponsable = collaborateurs.filter(
+    (collaborateur) => collaborateur.actif && !collaborateur.responsableId,
+  );
+
+  return (
+    <>
+      <EnTetePage
+        titre={
+          <span className="flex items-center gap-2">
+            <Network className="size-5 text-texte-doux" />
+            Organigramme
+          </span>
+        }
+        sousTitre="Les agences, et la place de chacun dans la pyramide. C'est ce qui décide de qui voit quelles affaires."
+      />
+
+      <div className="space-y-6 px-8 py-6">
+        {/* ------------------------------------------------------------------ */}
+        {/*  1. Les agences                                                     */}
+        {/* ------------------------------------------------------------------ */}
+        <Carte>
+          <EnTeteCarte
+            titre="Agences"
+            sousTitre="Une agence appartient à une seule entité : c'est elle qui facturera ses missions."
+          />
+          <div className="space-y-3 p-5">
+            {agences.length === 0 ? (
+              <EtatVide
+                titre="Aucune agence"
+                description="Créez-en une par entité pour commencer : les missions et les tableaux de bord s'y rattacheront."
+              />
+            ) : (
+              <Tableau>
+                <EnTeteTableau>
+                  <LigneTableau>
+                    <Th>Agence</Th>
+                    <Th>Effectif</Th>
+                  </LigneTableau>
+                </EnTeteTableau>
+                <CorpsTableau>
+                  {agences.map((agence) => (
+                    <LigneTableau key={agence.id} className={agence.actif ? undefined : "opacity-60"}>
+                      <Td>
+                        <FormulaireAgence
+                          agence={{
+                            id: agence.id,
+                            nom: agence.nom,
+                            entite: agence.entite,
+                            responsableId: agence.responsableId,
+                            actif: agence.actif,
+                          }}
+                          responsables={responsablesPossibles}
+                        />
+                      </Td>
+                      <Td className="whitespace-nowrap text-xs text-texte-doux tabular-nums">
+                        {agence._count.membres} en poste
+                      </Td>
+                    </LigneTableau>
+                  ))}
+                </CorpsTableau>
+              </Tableau>
+            )}
+
+            <div className="border-t border-bordure pt-4">
+              <p className="mb-2 text-xs font-medium text-texte-doux">Ajouter une agence</p>
+              <FormulaireAgence responsables={responsablesPossibles} />
+            </div>
+          </div>
+        </Carte>
+
+        {/* ------------------------------------------------------------------ */}
+        {/*  2. Les rattachements                                               */}
+        {/* ------------------------------------------------------------------ */}
+        <Carte>
+          <EnTeteCarte
+            titre="Rattachements"
+            sousTitre="Le périmètre de chacun, c'est lui plus tout le monde en dessous de lui, à n'importe quelle profondeur."
+          />
+          <Tableau>
+            <EnTeteTableau>
+              <LigneTableau>
+                <Th>Collaborateur</Th>
+                <Th>Responsable et agence</Th>
+                <Th>Équipe</Th>
+              </LigneTableau>
+            </EnTeteTableau>
+            <CorpsTableau>
+              {collaborateurs.map((collaborateur) => {
+                const role = lireReferentiel(ROLES, collaborateur.role);
+                return (
+                  <LigneTableau
+                    key={collaborateur.id}
+                    className={collaborateur.actif ? undefined : "opacity-60"}
+                  >
+                    <Td>
+                      <p className="font-medium">
+                        {nomComplet(collaborateur.prenom, collaborateur.nom)}
+                      </p>
+                      <p className="mt-0.5">
+                        <Badge ton={role.ton} petit title={role.aide}>
+                          {role.libelle}
+                        </Badge>
+                      </p>
+                    </Td>
+                    <Td>
+                      <LigneRattachement
+                        collaborateur={{
+                          id: collaborateur.id,
+                          responsableId: collaborateur.responsableId,
+                          agenceId: collaborateur.agenceId,
+                        }}
+                        // On ne se propose pas soi-même comme son propre
+                        // responsable : le service le refuserait de toute façon,
+                        // autant ne pas l'offrir.
+                        responsables={responsablesPossibles.filter(
+                          (candidat) => candidat.id !== collaborateur.id,
+                        )}
+                        agences={agencesOuvertes}
+                      />
+                    </Td>
+                    <Td className="whitespace-nowrap text-xs text-texte-doux tabular-nums">
+                      {collaborateur._count.equipe > 0
+                        ? `${collaborateur._count.equipe} personne(s)`
+                        : "—"}
+                    </Td>
+                  </LigneTableau>
+                );
+              })}
+            </CorpsTableau>
+          </Tableau>
+
+          {sansResponsable.length > 0 ? (
+            <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
+              Sans responsable : {sansResponsable.map((c) => nomsParId.get(c.id)).join(", ")}. C&apos;est
+              l&apos;état normal de la direction, qui ferme la pyramide par le haut — mais pour
+              quelqu&apos;un d&apos;autre, cela veut dire que ses affaires n&apos;apparaissent dans aucun
+              périmètre au-dessus de lui.
+            </p>
+          ) : null}
+        </Carte>
+
+        {/* ------------------------------------------------------------------ */}
+        {/*  3. La réattribution                                                */}
+        {/* ------------------------------------------------------------------ */}
+        <Carte>
+          <EnTeteCarte
+            titre="Réattribuer un portefeuille"
+            sousTitre="Transfère comptes, contacts, besoins, candidats et positionnements d'une personne à une autre."
+          />
+          <div className="p-5">
+            <FormulaireReattribution collaborateurs={responsablesPossibles} />
+            <p className="mt-4 max-w-2xl text-xs leading-relaxed text-texte-faible">
+              Chaque fiche transférée laisse une ligne dans son journal des modifications :
+              trois mois plus tard, on sait encore qui suivait tel compte le jour où il a été
+              gagné. Les fiches archivées suivent le mouvement, pour qu&apos;une restauration
+              retombe sur quelqu&apos;un en poste.
+            </p>
+          </div>
+        </Carte>
+      </div>
+    </>
+  );
+}

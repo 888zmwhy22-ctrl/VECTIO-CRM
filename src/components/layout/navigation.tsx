@@ -32,6 +32,7 @@ import {
   Columns3,
   GitPullRequestArrow,
   Gauge,
+  Network,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,9 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
 
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   { libelle: "Utilisateurs", href: "/administration/utilisateurs", icone: ShieldCheck },
+  // Agences et rattachements : c'est ce qui décide de qui voit quelles
+  // affaires (règle 17).
+  { libelle: "Organigramme", href: "/administration/organigramme", icone: Network },
   // Rien n'y est automatique : c'est là qu'un ADMIN décide, à la main, du
   // sort des candidats dont la conservation arrive à échéance.
   { libelle: "Conservation RGPD", href: "/administration/rgpd", icone: ShieldAlert },

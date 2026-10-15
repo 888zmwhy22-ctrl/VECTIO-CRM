@@ -18,11 +18,18 @@
  *
  *  Droits : un positionnement appartient à qui le suit ET au responsable du
  *  besoin — le recruteur présente, le commercial obtient la réponse du client.
+ *
+ *  LECTURE CLOISONNÉE depuis le lot 5 (règle 17) : un positionnement n'est
+ *  visible que dans le périmètre de qui le demande, par l'un OU l'autre de ses
+ *  deux porteurs. Les pages ne lisent donc plus `db.positionnement`
+ *  elles-mêmes — `tests/architecture.test.ts` le vérifie.
  * =============================================================================
  */
 
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
+import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
+import { filtrePerimetrePositionnement } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, SENIORITES, lireReferentiel } from "@/lib/referentiels";
 import { contientTexte, formaterDate, formaterNombre, normaliser } from "@/lib/utils";
 import {
@@ -44,11 +51,16 @@ import {
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import {
+  exigerDroitSurFiche,
+  exigerLectureDansPerimetre,
+  perimetreDe,
+} from "@/lib/services/perimetre";
+import {
   journaliserCreation,
   journaliserModification,
   type ClientTransaction,
 } from "@/lib/services/journal";
-import type { Positionnement } from "@/generated/prisma/client";
+import type { Positionnement, Prisma } from "@/generated/prisma/client";
 
 /** Positionnement relu avec le responsable de son besoin, pour les droits. */
 async function lirePositionnement(id: string) {
@@ -61,6 +73,66 @@ async function lirePositionnement(id: string) {
   const { besoin, ...fiche } = positionnement;
   return { ...fiche, responsableBesoinId: besoin.proprietaireId };
 }
+
+// -----------------------------------------------------------------------------
+//  Lectures cloisonnées
+// -----------------------------------------------------------------------------
+
+export type FiltresPositionnements = {
+  portee: Portee;
+  /** Étape affichée ; par défaut le RT, celui qui attend une réponse. */
+  etape?: string | null;
+  /**
+   * `false` restreint aux positionnements de la personne elle-même ; `true`
+   * montre tout son périmètre. Dans les deux cas, le périmètre borne la vue :
+   * « toute l'équipe » n'a jamais voulu dire « tout le groupe ».
+   */
+  toutLePerimetre?: boolean;
+};
+
+/**
+ * Les positionnements visibles, par étape.
+ *
+ * DEUX PORTEURS, DONC DEUX CHEMINS D'ACCÈS : celui qui suit le positionnement,
+ * et le responsable du besoin. `filtrePerimetrePositionnement` couvre les
+ * deux ; sans cela, un commercial ne verrait pas les candidats qu'un recruteur
+ * a présentés sur SON besoin.
+ */
+export async function listerPositionnements(
+  filtres: FiltresPositionnements,
+  contexte: Contexte,
+) {
+  const perimetre = await perimetreDe(contexte);
+
+  const conditions: Prisma.PositionnementWhereInput[] = [
+    ACTIF,
+    { etape: filtres.etape || "RT" },
+    { besoin: { is: { ...ACTIF, ...filtreBesoinsParPortee(filtres.portee) } } },
+    filtrePerimetrePositionnement(perimetre),
+  ];
+
+  // « Les miens » : ce que je suis, et ce qui est posé sur mes besoins.
+  if (!filtres.toutLePerimetre && contexte.utilisateurId) {
+    conditions.push({
+      OR: [
+        { proprietaireId: contexte.utilisateurId },
+        { besoin: { is: { proprietaireId: contexte.utilisateurId } } },
+      ],
+    });
+  }
+
+  return db.positionnement.findMany({
+    where: { AND: conditions },
+    orderBy: { modifieLe: "desc" },
+    include: {
+      candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
+      besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
+  });
+}
+
+export type PositionnementListe = Awaited<ReturnType<typeof listerPositionnements>>[number];
 
 // -----------------------------------------------------------------------------
 //  Écritures
@@ -146,7 +218,7 @@ export async function changerEtapePositionnement(
   if (!actuel) return echec("Ce positionnement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "POSITIONNEMENT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "POSITIONNEMENT", actuel);
   if (refusDroit) return refusDroit;
 
   const { etape, motifRefus, commentaireRefus } = analyse.data;
@@ -200,7 +272,7 @@ export async function modifierPositionnement(
   if (!actuel) return echec("Ce positionnement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "POSITIONNEMENT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "POSITIONNEMENT", actuel);
   if (refusDroit) return refusDroit;
 
   const positionnement = await db.$transaction(async (transaction) => {
@@ -322,7 +394,10 @@ const PRESELECTION_MAX = 300;
  * mots, disponibilité, séniorité, tarif) se fait ensuite en mémoire, sur ce
  * sous-ensemble. Pas de moteur de recherche à installer, et la logique se lit.
  */
-export async function suggererCandidats(besoinId: string): Promise<ResultatService<Suggestion[]>> {
+export async function suggererCandidats(
+  besoinId: string,
+  contexte: Contexte,
+): Promise<ResultatService<Suggestion[]>> {
   const besoin = await db.besoin.findUnique({
     where: { id: besoinId },
     select: {
@@ -332,9 +407,15 @@ export async function suggererCandidats(besoinId: string): Promise<ResultatServi
       dateDebut: true,
       tjmMin: true,
       tjmMax: true,
+      // Le besoin est cloisonné : suggérer des candidats pour l'affaire d'une
+      // autre équipe en dirait déjà long sur elle.
+      proprietaireId: true,
     },
   });
   if (!besoin) return echec("Ce besoin n'existe plus.");
+
+  const refusLecture = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
+  if (refusLecture) return refusLecture;
 
   // Sans compétences renseignées, l'intitulé du besoin sert de repli : mieux
   // vaut des suggestions approximatives qu'aucune.

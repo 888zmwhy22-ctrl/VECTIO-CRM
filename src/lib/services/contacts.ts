@@ -32,6 +32,7 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import type { Contact } from "@/generated/prisma/client";
 
 /**
@@ -144,7 +145,7 @@ export async function modifierContact(
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "CONTACT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
   if (refusDroit) return refusDroit;
 
   const { optOut, ...reste } = analyse.data;
@@ -190,7 +191,7 @@ export async function changerStatutContact(
   if (!actuel) return echec("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "CONTACT", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
   if (refusDroit) return refusDroit;
 
   const contact = await db.$transaction(async (transaction) => {

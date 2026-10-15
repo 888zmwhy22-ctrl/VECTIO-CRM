@@ -26,7 +26,12 @@ import {
 
 const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
 
-describe("lecture : personne n'est cloisonné", () => {
+describe("lecture des objets PARTAGÉS : personne n'est cloisonné", () => {
+  // Comptes, contacts et candidats restent lisibles par tous, même après le
+  // cloisonnement du lot 5 : sans cela, le dédoublonnage et l'alerte
+  // « déjà contacté par un collègue » ne pourraient plus rien signaler
+  // (principe 6 de la vision). Le cloisonnement des besoins, des
+  // positionnements et des missions est testé dans `perimetre.test.ts`.
   it("un commercial voit les fiches d'un collègue", async () => {
     const [moi, collegue] = await Promise.all([creerUtilisateur("COMMERCIAL"), creerUtilisateur()]);
     const compte = attendreReussite(
@@ -70,14 +75,16 @@ describe("écriture : chacun sur ses fiches", () => {
         contexteMoi,
       ),
     );
-    expect(refus.message).toContain("appartient à un autre collaborateur");
+    expect(refus.message).toContain("n'est pas dans votre périmètre");
   });
 
-  it("un manager modifie la fiche de n'importe qui", async () => {
-    const [manager, commercial] = await Promise.all([
-      creerUtilisateur("MANAGER"),
-      creerUtilisateur("COMMERCIAL"),
-    ]);
+  // CE QUI A CHANGÉ AU LOT 5 : un responsable d'agence écrivait partout ; il
+  // écrit maintenant dans son périmètre — son équipe, pas le groupe. Le détail
+  // du calcul du périmètre est testé dans `perimetre.test.ts` ; ici, on
+  // vérifie seulement que les droits en tiennent compte.
+  it("un responsable modifie la fiche de quelqu'un de son équipe", async () => {
+    const responsable = await creerUtilisateur("MANAGER");
+    const commercial = await creerUtilisateur("COMMERCIAL", { responsableId: responsable.id });
     const sienne = attendreReussite(
       await comptes.creerCompte(compteMinimal, contexteDe(commercial.id, { role: "COMMERCIAL" })),
     );
@@ -85,10 +92,29 @@ describe("écriture : chacun sur ses fiches", () => {
     attendreReussite(
       await comptes.modifierCompte(
         sienne.id,
-        { ...compteMinimal, nom: "Reprise par le manager" },
-        contexteDe(manager.id, { role: "MANAGER" }),
+        { ...compteMinimal, nom: "Reprise par le responsable" },
+        contexteDe(responsable.id, { role: "MANAGER" }),
       ),
     );
+  });
+
+  it("un responsable ne modifie pas la fiche d'une autre équipe", async () => {
+    const [responsable, ailleurs] = await Promise.all([
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const sienne = attendreReussite(
+      await comptes.creerCompte(compteMinimal, contexteDe(ailleurs.id, { role: "COMMERCIAL" })),
+    );
+
+    const refus = attendreEchec(
+      await comptes.modifierCompte(
+        sienne.id,
+        { ...compteMinimal, nom: "Reprise indue" },
+        contexteDe(responsable.id, { role: "MANAGER" }),
+      ),
+    );
+    expect(refus.message).toContain("périmètre");
   });
 
   it("un commercial ne peut pas archiver la fiche d'un collègue", async () => {

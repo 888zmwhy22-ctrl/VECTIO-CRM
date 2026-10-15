@@ -8,10 +8,23 @@
  *
  *  Chaque écriture est consignée au journal des modifications, dans la même
  *  transaction (voir `journal.ts`).
+ *
+ *  DEPUIS LE LOT 5, LES LECTURES SONT ICI AUSSI (règle 17). Un besoin est un
+ *  objet CLOISONNÉ : il n'est visible que dans le périmètre de qui le demande.
+ *  Les pages ne lisent donc plus `db.besoin` elles-mêmes — c'est vérifié
+ *  mécaniquement par `tests/architecture.test.ts`. La raison est la même que
+ *  pour les écritures : au lot 6, l'API et l'assistant IA liront des besoins
+ *  sans passer par un écran. Un cloisonnement posé dans une page ne vaudrait
+ *  que pour cette page.
  * =============================================================================
  */
 
 import { db } from "@/lib/db";
+import { ACTIF, filtreArchives } from "@/lib/archivage";
+import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
+import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
+import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
+import { contientTexte } from "@/lib/utils";
 import { schemaBesoin, schemaStatutBesoin } from "@/lib/validations";
 import {
   echec,
@@ -27,7 +40,226 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
-import type { Besoin } from "@/generated/prisma/client";
+import { exigerDroitSurFiche, exigerLectureDansPerimetre, perimetreDe } from "@/lib/services/perimetre";
+import type { Besoin, Prisma } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Lectures cloisonnées
+// -----------------------------------------------------------------------------
+
+/** Filtres de la liste des besoins, tels qu'ils arrivent de l'URL ou de l'API. */
+export type FiltresBesoins = {
+  portee: Portee;
+  vue?: VueArchives;
+  recherche?: string | null;
+  statut?: string | null;
+  priorite?: string | null;
+  seniorite?: string | null;
+  /** Restreint à un porteur précis, à l'intérieur du périmètre. */
+  proprietaireId?: string | null;
+};
+
+/**
+ * Construit la clause Prisma d'une liste de besoins : archives, portée
+ * d'entité, périmètre, puis les filtres de l'écran.
+ *
+ * Le périmètre et la portée sont DEUX choses différentes, qu'on confond
+ * facilement : la portée dit de quelle MARQUE on parle (MISTRAL, CONSULTING ou
+ * les deux), le périmètre dit de QUI. Les deux s'appliquent ensemble.
+ */
+function clauseBesoins(filtres: FiltresBesoins, perimetre: Perimetre): Prisma.BesoinWhereInput {
+  const clause: Prisma.BesoinWhereInput = {
+    ...filtreArchives(filtres.vue ?? "actifs"),
+    ...filtreBesoinsParPortee(filtres.portee),
+    ...filtrePerimetre(perimetre),
+  };
+
+  if (filtres.recherche) {
+    clause.OR = [
+      { titre: contientTexte(filtres.recherche) },
+      { competences: contientTexte(filtres.recherche) },
+      { description: contientTexte(filtres.recherche) },
+      { compte: { is: { nom: contientTexte(filtres.recherche) } } },
+    ];
+  }
+  if (filtres.statut) clause.statut = filtres.statut;
+  if (filtres.priorite) clause.priorite = filtres.priorite;
+  if (filtres.seniorite) clause.seniorite = filtres.seniorite;
+  // Un filtre « par ingénieur d'affaires » ne doit pas élargir le périmètre :
+  // il le restreint. La clause de périmètre posée plus haut reste donc en
+  // place, et celle-ci s'y ajoute.
+  if (filtres.proprietaireId) clause.proprietaireId = filtres.proprietaireId;
+
+  return clause;
+}
+
+/** Le pipeline des besoins, cloisonné par périmètre. */
+export async function listerBesoins(filtres: FiltresBesoins, contexte: Contexte) {
+  const perimetre = await perimetreDe(contexte);
+
+  return db.besoin.findMany({
+    where: clauseBesoins(filtres, perimetre),
+    orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
+    include: {
+      compte: { select: { id: true, nom: true } },
+      contact: { select: { id: true, prenom: true, nom: true } },
+      proprietaire: { select: { id: true, prenom: true, nom: true } },
+      _count: { select: { taches: { where: ACTIF }, activites: { where: ACTIF } } },
+    },
+  });
+}
+
+export type BesoinListe = Awaited<ReturnType<typeof listerBesoins>>[number];
+
+/** Combien de besoins actifs dans le périmètre : pour les indicateurs d'accueil. */
+export async function compterBesoinsActifs(
+  filtres: FiltresBesoins,
+  contexte: Contexte,
+): Promise<number> {
+  const perimetre = await perimetreDe(contexte);
+
+  return db.besoin.count({
+    where: {
+      ...clauseBesoins({ ...filtres, vue: "actifs" }, perimetre),
+      statut: { in: STATUTS_BESOIN_ACTIFS },
+    },
+  });
+}
+
+/** Les besoins actifs les plus urgents du périmètre, pour l'écran d'accueil. */
+export async function listerBesoinsPrioritaires(
+  filtres: FiltresBesoins,
+  contexte: Contexte,
+  limite = 5,
+) {
+  const perimetre = await perimetreDe(contexte);
+
+  return db.besoin.findMany({
+    where: {
+      ...clauseBesoins({ ...filtres, vue: "actifs" }, perimetre),
+      statut: { in: STATUTS_BESOIN_ACTIFS },
+    },
+    orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
+    take: limite,
+    include: { compte: { select: { id: true, nom: true } } },
+  });
+}
+
+/**
+ * Vérifie qu'un besoin désigné par son identifiant est lisible, et le renvoie
+ * sommairement. Sert aux écrans et aux métadonnées de page.
+ *
+ * Renvoie un échec DISTINCT selon le cas — inexistant ou hors périmètre —
+ * parce que les deux n'appellent pas la même réaction. L'appelant, lui, peut
+ * afficher « page introuvable » dans les deux cas : l'existence d'un besoin
+ * qu'on n'a pas le droit de voir n'est pas une information à donner.
+ */
+export async function lireBesoin(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string; titre: string; archiveLe: Date | null }>> {
+  const besoin = await db.besoin.findUnique({
+    where: { id },
+    select: { id: true, titre: true, archiveLe: true, proprietaireId: true },
+  });
+  if (!besoin) return echec("Ce besoin n'existe plus.");
+
+  const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
+  if (refus) return refus;
+
+  const { proprietaireId: _ignore, ...resume } = besoin;
+  return reussite(resume);
+}
+
+/**
+ * La fiche complète d'un besoin : conditions, positionnements, échanges,
+ * tâches. Une seule requête, parce que tout s'affiche sur le même écran.
+ *
+ * `archives` montre aussi les échanges et les tâches archivés du besoin, sur
+ * demande explicite de l'écran.
+ */
+export async function lireFicheBesoin(
+  id: string,
+  { archives = false }: { archives?: boolean },
+  contexte: Contexte,
+) {
+  const historique = archives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } } as const;
+
+  const besoin = await db.besoin.findUnique({
+    where: { id },
+    include: {
+      archivePar: { select: { prenom: true, nom: true } },
+      _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
+      compte: { select: { id: true, nom: true, secteur: true, ville: true } },
+      contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
+      proprietaire: { select: { prenom: true, nom: true } },
+      positionnements: {
+        where: ACTIF,
+        orderBy: { modifieLe: "desc" },
+        select: {
+          id: true,
+          etape: true,
+          motifRefus: true,
+          tjmVendu: true,
+          demarragePrevuLe: true,
+          candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
+        },
+      },
+      activites: {
+        where: historique,
+        orderBy: { dateActivite: "desc" },
+        include: {
+          auteur: { select: { prenom: true, nom: true } },
+          contact: { select: { id: true, prenom: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+        },
+      },
+      taches: {
+        where: historique,
+        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+        include: {
+          contact: { select: { id: true, prenom: true, nom: true } },
+          compte: { select: { id: true, nom: true } },
+          besoin: { select: { id: true, titre: true } },
+          assigneA: { select: { prenom: true, nom: true } },
+        },
+      },
+    },
+  });
+
+  if (!besoin) return echec("Ce besoin n'existe plus.");
+
+  const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
+  if (refus) return refus;
+
+  return reussite(besoin);
+}
+
+export type FicheBesoin = Extract<
+  Awaited<ReturnType<typeof lireFicheBesoin>>,
+  { succes: true }
+>["donnees"];
+
+/** Le besoin tel que l'écran de modification en a besoin. */
+export async function lireBesoinAModifier(id: string, contexte: Contexte) {
+  const besoin = await db.besoin.findUnique({
+    where: { id },
+    include: {
+      _count: { select: { activites: { where: ACTIF }, taches: { where: ACTIF } } },
+    },
+  });
+  if (!besoin) return echec("Ce besoin n'existe plus.");
+
+  const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
+  if (refus) return refus;
+
+  return reussite(besoin);
+}
+
+// -----------------------------------------------------------------------------
+//  Écritures
+// -----------------------------------------------------------------------------
 
 export async function creerBesoin(
   entree: unknown,
@@ -77,7 +309,7 @@ export async function modifierBesoin(
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "BESOIN", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);
   if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives(
@@ -115,7 +347,7 @@ export async function changerStatutBesoin(
   if (!actuel) return echec("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
-  const refusDroit = exigerDroit(contexte, "modifier", "BESOIN", actuel);
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);
   if (refusDroit) return refusDroit;
 
   const besoin = await db.$transaction(async (transaction) => {

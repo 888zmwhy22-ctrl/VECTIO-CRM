@@ -99,6 +99,36 @@ describe("règle 16 — aucune anonymisation ni suppression automatique", () => 
   });
 });
 
+describe("règle 17 — la lecture des objets cloisonnés passe par les services", () => {
+  it("aucune page ni aucun composant ne lit un besoin ou un positionnement en base", () => {
+    // Un `db.besoin.findMany` écrit dans une page échapperait au périmètre :
+    // l'écran montrerait les affaires des autres équipes. Et au lot 6, l'API
+    // et l'assistant IA n'ayant pas d'écran, la règle doit vivre dans les
+    // services pour valoir pour eux aussi.
+    //
+    // Comptes, contacts et candidats ne sont PAS dans cette liste : ils sont
+    // partagés en lecture par tout le monde, et c'est voulu (principe 6).
+    const lectures = occurrences(
+      INTERFACE,
+      /db\.(besoin|positionnement)\./,
+    );
+
+    expect(lectures).toEqual([]);
+  });
+
+  it("le filtre de périmètre ne s'écrit jamais avec une négation", () => {
+    // `NOT (proprietaireId IN …)` vaut NULL — donc faux — sur une fiche sans
+    // propriétaire : les fiches orphelines disparaîtraient au lieu d'être
+    // exclues proprement. On construit TOUJOURS l'ensemble à inclure.
+    const negations = occurrences(
+      [...BIBLIOTHEQUE, ...INTERFACE],
+      /notIn:\s*(\[\.\.\.)?perimetre|NOT:.*proprietaireId/,
+    );
+
+    expect(negations).toEqual([]);
+  });
+});
+
 describe("règle 15 — les droits sont vérifiés dans la couche de services", () => {
   /**
    * Fichiers de `src/lib/services/` qui écrivent sans vérifier de droit, pour
@@ -182,6 +212,7 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     ACTIVITE: Prisma.ActiviteScalarFieldEnum,
     TACHE: Prisma.TacheScalarFieldEnum,
     UTILISATEUR: Prisma.UtilisateurScalarFieldEnum,
+    AGENCE: Prisma.AgenceScalarFieldEnum,
     CANDIDAT: Prisma.CandidatScalarFieldEnum,
     POSITIONNEMENT: Prisma.PositionnementScalarFieldEnum,
     DOCUMENT: Prisma.DocumentScalarFieldEnum,

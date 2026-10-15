@@ -464,6 +464,40 @@ export const schemaUtilisateur = z.object({
   actif: z.boolean(),
 });
 
+/**
+ * Place d'un collaborateur dans la pyramide (lot 5), SÉPARÉE de sa fiche.
+ *
+ * Deux schémas et deux formulaires plutôt qu'un seul, pour une raison
+ * concrète : un champ facultatif ABSENT vaut `null` (voir les deux pièges en
+ * haut de ce fichier). Fondus dans `schemaUtilisateur`, ces deux champs
+ * seraient effacés à chaque changement de rôle envoyé par un formulaire — ou
+ * par l'API — qui ne les porte pas.
+ *
+ * Les deux sont facultatifs : la direction n'a pas de responsable, et un
+ * nouvel arrivant existe dès sa première connexion, avant tout rattachement.
+ */
+export const schemaRattachement = z.object({
+  responsableId: texteOptionnel,
+  agenceId: texteOptionnel,
+});
+
+/**
+ * Une agence du groupe. L'entité est obligatoire : c'est elle qui facture, et
+ * une agence sans marque ne peut porter aucune mission.
+ */
+export const schemaAgence = z.object({
+  nom: z.string().trim().min(1, "Le nom de l'agence est obligatoire.").max(100),
+  entite: z.enum(valeursAutorisees(ENTITES)),
+  responsableId: texteOptionnel,
+  actif: z.boolean(),
+});
+
+/** Transfert du portefeuille d'un collaborateur vers un autre. */
+export const schemaReattribution = z.object({
+  deId: z.string().trim().min(1, "Choisissez le collaborateur dont les fiches changent de main."),
+  versId: z.string().trim().min(1, "Choisissez le collaborateur qui les reprend."),
+});
+
 // -----------------------------------------------------------------------------
 //  Recrutement
 // -----------------------------------------------------------------------------

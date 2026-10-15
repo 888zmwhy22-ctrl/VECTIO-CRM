@@ -21,9 +21,55 @@ function unique(): string {
   return `${Date.now()}-${compteur}`;
 }
 
-export async function creerUtilisateur(role = "COMMERCIAL") {
+export async function creerUtilisateur(
+  role = "COMMERCIAL",
+  /** Place dans la pyramide (lot 5) : vide = personne au-dessus. */
+  organisation: { responsableId?: string; agenceId?: string; prenom?: string } = {},
+) {
+  const { prenom = "Alex", ...pyramide } = organisation;
   return db.utilisateur.create({
-    data: { email: `bm-${unique()}@vectio.test`, prenom: "Alex", nom: "Martin", role },
+    data: {
+      email: `bm-${unique()}@vectio.test`,
+      prenom,
+      nom: "Martin",
+      role,
+      ...pyramide,
+    },
+  });
+}
+
+/** Une agence, pour les tests d'organigramme. */
+export async function creerAgenceEnBase(
+  donnees: { nom?: string; entite?: string; responsableId?: string } = {},
+) {
+  return db.agence.create({
+    data: {
+      nom: donnees.nom ?? `Agence-${unique()}`,
+      entite: donnees.entite ?? "mistral",
+      responsableId: donnees.responsableId,
+    },
+  });
+}
+
+/**
+ * Un besoin écrit directement en base, comme le ferait un import : sert à
+ * préparer une situation de périmètre, pas à tester le service de création.
+ */
+export async function creerBesoinEnBase(donnees: {
+  compteId: string;
+  proprietaireId?: string | null;
+  titre?: string;
+  entite?: string;
+  statut?: string;
+}) {
+  return db.besoin.create({
+    data: {
+      titre: donnees.titre ?? `Data Engineer ${unique()}`,
+      compteId: donnees.compteId,
+      proprietaireId: donnees.proprietaireId ?? null,
+      entite: donnees.entite ?? "mistral",
+      statut: donnees.statut ?? "QUALIFIE",
+    },
   });
 }
 

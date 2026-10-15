@@ -100,45 +100,101 @@ positionnement et la purge RGPD.
 
 ---
 
-## Lot 5 · Missions et tableau de bord dirigeant
+## Lot 5 · Missions, organisation et tableaux de bord
 
 ```
-Lot 5 — Missions. Lis docs/VISION.md (glossaire ; section 3 bis, « Cycle de
-vie d'une mission » ; section 3 ter, organisation et visibilité ; section 4,
-indicateurs) et AGENTS.md. Ne code rien avant que j'aie validé ton plan.
+Lot 5 — Missions, organisation et tableaux de bord. Lis docs/VISION.md
+(glossaire ; 3 bis : processus business et « Cycle de vie d'une mission » ;
+3 ter : organisation et visibilité ; 4 : indicateurs), AGENTS.md et
+src/lib/services/droits.ts. Ne code rien avant que j'aie validé ton plan.
 
-Objectifs :
-0. Organisation en pyramide (section 3 ter) : responsable sur chaque
-   utilisateur, modèle Agence (nom, entité, responsable), calcul du
-   périmètre (soi + tous les niveaux en dessous) dans la couche de services.
-   Besoins, positionnements, missions, CA, marges et tableaux de bord
-   filtrés par périmètre ; comptes, contacts et candidats restent lisibles
-   par tous. Écran d'administration de l'organigramme, réattribution en
-   masse journalisée. Tests sur 3 niveaux de profondeur.
-1. Modèle Mission : consultant, compte, contact client, besoin d'origine,
-   entité porteuse, TJM vendu, coût journalier, dates de début et de fin
-   prévue, statut, renouvellements (historique des avenants).
-2. Cycle de vie (section 3 bis) : R+ crée automatiquement la mission
-   « À démarrer » ; D+ la passe « En cours » ; « Annulée avant démarrage »
-   avec motif rouvre le besoin. D+ sans ressaisie, avec les conditions de la section 3 bis (ordre de mission en
-   pièce jointe, candidat en RH+). Le besoin passe à « Gagné », le candidat
-   devient consultant, le compte devient client (calculé, jamais saisi).
-2 bis. Processus business Cold call → P+ → RDV → RT → R+ → D+ : P+ ou RDV
-   déterminé automatiquement selon que le compte est prospect ou client ;
-   compte-rendu et prochaine action obligatoires sur P+ / RDV.
-3. Fiche consultant : missions passées et en cours, période d'intercontrat.
-   Coût et salaire visibles uniquement par ADMIN et MANAGER.
-4. Alertes automatiques à 90, 60 et 30 jours de la fin d'une mission :
-   tâche de renouvellement pour le BM, alerte intercontrat.
-5. Tableau de bord dirigeant sur un seul écran, filtrable par entité, BM et
-   période : CA et marge en cours, missions actives, fins de mission à
-   30/60/90 jours, taux d'intercontrat, pipeline pondéré des besoins, et
-   l'entonnoir Cold calls → P+ → RDV → RT → R+ → D+ par BM et par semaine.
-6. Accueil par rôle : le BM arrive sur ses actions du jour, le dirigeant sur
-   son tableau de bord.
+ATTENTION, changement de règle : droits.ts applique aujourd'hui « tout le
+monde lit tout ». Cette règle reste vraie pour les comptes, contacts et
+candidats, mais plus pour les besoins, positionnements, missions, CA,
+marges et tableaux de bord, qui deviennent cloisonnés par périmètre.
 
-Tests sur le calcul de marge, les alertes de fin et les droits d'accès aux
-coûts.
+Objectifs, dans cet ordre :
+
+1. Organisation en pyramide.
+   - Champ responsable sur chaque utilisateur (la direction n'en a pas).
+   - Modèle Agence : nom, entité (mistral | consulting), responsable.
+     Chaque utilisateur appartient à une agence.
+   - Rôle DIRECTION : périmètre total, deux entités, vue « groupe ».
+   - Périmètre d'un utilisateur = lui + toutes les personnes sous lui, à
+     n'importe quelle profondeur. Calculé dans la couche de services, donc
+     valable pour l'interface, l'API et l'IA. Refuser un cycle (A responsable
+     de B responsable de A).
+   - Besoins, positionnements, missions, CA, marges et tableaux de bord :
+     lecture et écriture limitées au périmètre. Comptes, contacts et
+     candidats : lisibles par tous, avec « suivi par X » bien visible.
+   - Écran d'administration de l'organigramme (agences, responsables), et
+     réattribution en masse des fiches d'un utilisateur vers un autre, au
+     sein de son périmètre, journalisée.
+
+2. Modèle Mission : consultant, compte, contact client, besoin d'origine,
+   entité, agence, ingénieur d'affaires porteur, TJM vendu, coût journalier,
+   date de démarrage prévue, date de démarrage réelle, date de fin prévue,
+   statut, ordre de mission en pièce jointe, renouvellements (historique
+   des avenants avec dates et TJM).
+
+3. Cycle de vie (section 3 bis), sans aucune ressaisie :
+   - une mission naît toujours d'un besoin, jamais d'une saisie à part ;
+   - R+ : crée automatiquement la mission « À démarrer » (exige TJM vendu
+     et date de démarrage prévue) ;
+   - D+ : date réelle + ordre de mission + candidat en RH+ (ou contrat
+     freelance signé) → mission « En cours », besoin « Gagné », le candidat
+     devient consultant, le compte devient client (calculé, jamais saisi) ;
+   - « Annulée avant démarrage » avec motif : rouvre le besoin ;
+   - « Terminée » à la fin, avec motif (fin de projet, non-renouvellement,
+     départ du consultant…).
+
+4. Processus business Cold call → P+ → RDV → RT → R+ → D+ :
+   - le BM saisit « rendez-vous », l'outil compte P+ si le compte est
+     prospect, RDV s'il est client ;
+   - compte-rendu et prochaine action datée obligatoires sur P+ / RDV ;
+   - chaque étape est datée pour alimenter les entonnoirs.
+
+5. Fiche consultant : missions passées, en cours et à venir, périodes
+   d'intercontrat. Droits sur les données sensibles : un ingénieur
+   d'affaires voit le TJM et la marge des missions de son périmètre ; le
+   salaire n'est visible que par DIRECTION (et SUPPORT pour les RH).
+
+6. Alertes automatiques : tâche de renouvellement pour le porteur à 90, 60
+   et 30 jours de la fin d'une mission ; alerte intercontrat ; alerte si une
+   mission « À démarrer » dépasse sa date prévue sans D+.
+
+7. Tableaux de bord, chacun sur un seul écran, filtrés par périmètre,
+   entité, agence, BM et période :
+   - ingénieur d'affaires : ses actions du jour, ses RT en cours, ses
+     missions, son entonnoir de la semaine ;
+   - responsable d'agence : les mêmes chiffres pour son équipe, avec le
+     détail par ingénieur d'affaires ;
+   - direction : CA et marge en cours, missions actives et à démarrer, fins
+     de mission à 30/60/90 jours, taux d'intercontrat, pipeline pondéré,
+     comparaison des agences et des deux entités.
+   - l'entonnoir Cold calls → P+ → RDV → RT → R+ → D+ par semaine, avec le
+     taux de transformation entre chaque étape.
+
+8. Accueil par rôle : l'ingénieur d'affaires arrive sur ses actions du
+   jour, le responsable d'agence et la direction sur leur tableau de bord.
+
+9. Jeu de démonstration mis à jour : une direction, deux agences (une par
+   entité), un responsable et deux ingénieurs d'affaires par agence, des
+   missions à tous les statuts.
+
+Tests, au minimum :
+- un ingénieur d'affaires ne voit PAS les besoins ni les missions d'un
+  collègue de la même agence ;
+- un responsable voit ceux de toute son équipe, sur 3 niveaux de
+  profondeur ; la direction voit tout ;
+- l'API de service refuse aussi (pas seulement l'interface) ;
+- cycle R+ → À démarrer → D+ → En cours, et refus du D+ sans RH+ ;
+- calcul de marge, alertes de fin, P+ / RDV selon prospect ou client ;
+- un ingénieur d'affaires ne voit jamais un salaire.
+
+Livrer en étapes commitables dans l'ordre 1 → 9, avec typecheck, lint,
+tests et build à chaque étape. Mettre à jour README, AGENTS.md (nouvelle
+règle de périmètre) et l'état du lot dans docs/VISION.md.
 ```
 
 ---

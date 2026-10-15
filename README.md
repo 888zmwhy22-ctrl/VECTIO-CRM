@@ -250,21 +250,16 @@ possible ; laisser vide signifie « moi ».
 
 ### Les rôles et les droits
 
-Cinq rôles (`src/lib/referentiels.ts`), et une règle simple : **tout le monde
-lit tout, chacun écrit sur ses fiches.**
+Six rôles (`src/lib/referentiels.ts`) :
 
-| Rôle | Écriture |
+| Rôle | Périmètre d'écriture |
 |---|---|
 | **Administrateur** | Tout, plus la gestion des utilisateurs et des rôles. |
-| **Manager** | Les fiches de tout le monde. Pas les utilisateurs. |
-| **Commercial** | Ses propres fiches (propriétaire, auteur ou assigné). Import de fichiers. |
-| **Recruteur** | Besoins, échanges, tâches, listes. Ni entreprises, ni contacts. |
-| **Fonction support** | Rien : lecture seule. |
-
-La lecture n'est volontairement **pas** cloisonnée : le dédoublonnage et
-l'alerte « ce contact a déjà été appelé le 12/09 par Camille » (lot 4) supposent
-de voir le portefeuille des autres. Un CRM qui cache les contacts des collègues
-fabrique des doublons et des appels en double chez le client.
+| **Direction** | Tout le groupe, les deux entités. Pas les rôles. |
+| **Responsable d'agence** | Les fiches de son équipe, à n'importe quelle profondeur. |
+| **Ingénieur d'affaires** | Ses propres fiches, et celles des personnes qu'il encadre. Import de fichiers. |
+| **Recruteur** | Besoins, échanges, tâches, listes, candidats. Ni entreprises, ni contacts. |
+| **Fonction support** | Rien en écriture ; lecture large, pour la facturation et la paie. |
 
 Les droits sont vérifiés **dans la couche de services**, pas dans l'interface
 (`src/lib/services/droits.ts`) : cacher un bouton ne protège rien, une action
@@ -272,6 +267,45 @@ de formulaire étant une simple requête POST. `tests/architecture.test.ts`
 vérifie mécaniquement qu'aucun service n'écrit sans contrôler. L'écran
 *Administration → Utilisateurs*, réservé à un administrateur, permet de changer
 un rôle ou de désactiver un compte ; les deux sont journalisés.
+
+### L'organisation en pyramide, et qui voit quoi
+
+Depuis le lot 5, l'organisation commerciale est une **pyramide** : chaque
+collaborateur a un **responsable** — sauf la direction — et appartient à une
+**agence**, elle-même rattachée à une entité. Le **périmètre** de quelqu'un,
+c'est lui plus tous ceux qui sont sous lui, **à n'importe quelle profondeur**.
+Ajouter un niveau (directeur régional, par exemple) ne demande aucun code : on
+renseigne un responsable, dans *Administration → Organigramme*.
+
+Ce qui en découle :
+
+- **Cloisonnés par périmètre** — besoins et positionnements (et demain
+  missions, CA, marges, tableaux de bord). Un ingénieur d'affaires ne voit pas
+  les affaires d'un collègue, **même de sa propre agence** ; son responsable
+  voit celles de toute son équipe ; la direction voit tout.
+- **Partagés en lecture par tout le monde** — comptes, contacts, candidats.
+  C'est volontaire : le dédoublonnage et l'alerte « ce contact a déjà été
+  appelé le 12/09 par Camille » supposent de voir le portefeuille des autres.
+  Un CRM qui cache les contacts des collègues fabrique des doublons et des
+  appels en double chez le client. Chaque fiche affiche qui la suit.
+- **L'écriture** suit le même périmètre. Un responsable d'agence écrivait
+  partout jusqu'au lot 4 ; il écrit désormais dans son équipe.
+- Le cloisonnement vit **dans les services**, pas dans les écrans : au lot 6,
+  l'API et le serveur MCP appelleront les mêmes fonctions, sans écran. Aucune
+  page ne lit un besoin directement en base, et un test d'architecture
+  l'interdit.
+- Une fiche **sans porteur** (départ d'un collaborateur) n'apparaît dans aucun
+  périmètre restreint : seule la direction la voit, et la réattribue.
+- Un **cycle** dans l'organigramme est refusé : il donnerait à deux personnes
+  le périmètre l'une de l'autre, ce qui est un trou de cloisonnement et non
+  une simple incohérence d'affichage.
+
+*Administration → Organigramme* réunit les trois opérations : créer et nommer
+les agences, rattacher chacun à son responsable, et **réattribuer un
+portefeuille entier** d'une personne à une autre (départ, congé,
+rééquilibrage). Chaque fiche transférée laisse une ligne dans son journal :
+trois mois plus tard, on sait encore qui suivait tel compte le jour où il a été
+gagné.
 
 ### L'entité porteuse et la portée
 

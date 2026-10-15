@@ -2,19 +2,18 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
 import { archiverBesoin, modifierBesoin } from "@/app/besoins/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
-import { ACTIF } from "@/lib/archivage";
+import { lireBesoin, lireBesoinAModifier } from "@/lib/services/besoins";
 import {
   listerOptionsComptes,
   listerOptionsContacts,
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
-import { entiteActive } from "@/lib/utilisateur-courant";
+import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
 import { formaterNombre } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +24,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const besoin = await db.besoin.findUnique({ where: { id }, select: { titre: true } });
-  return { title: besoin ? `Modifier ${besoin.titre}` : "Besoin introuvable" };
+  const resultat = await lireBesoin(id, await contexteCourant());
+  return {
+    title: resultat.succes ? `Modifier ${resultat.donnees.titre}` : "Besoin introuvable",
+  };
 }
 
 export default async function PageModifierBesoin({
@@ -36,14 +37,11 @@ export default async function PageModifierBesoin({
 }) {
   const { id } = await params;
 
-  const besoin = await db.besoin.findUnique({
-    where: { id },
-    include: {
-      _count: { select: { activites: { where: ACTIF }, taches: { where: ACTIF } } },
-    },
-  });
-
-  if (!besoin) notFound();
+  // Le service refuse un besoin hors périmètre (règle 17) : inutile de
+  // distinguer « inexistant » de « pas à vous » à l'écran.
+  const resultat = await lireBesoinAModifier(id, await contexteCourant());
+  if (!resultat.succes) notFound();
+  const besoin = resultat.donnees;
 
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (besoin.archiveLe) redirect(`/besoins/${id}`);

@@ -6,7 +6,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Building2, UserRound, Plus } from "lucide-react";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import {
   Carte,
@@ -23,11 +22,12 @@ import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerBesoin } from "@/app/besoins/actions";
-import { ACTIF } from "@/lib/archivage";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
+import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
+import { contexteCourant } from "@/lib/utilisateur-courant";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import {
   STATUTS_BESOIN,
@@ -53,8 +53,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const besoin = await db.besoin.findUnique({ where: { id }, select: { titre: true } });
-  return { title: besoin?.titre ?? "Besoin introuvable" };
+  // Le titre passe par le service : hors périmètre, même le titre d'un besoin
+  // en dit trop sur l'affaire d'une autre équipe.
+  const resultat = await lireBesoin(id, await contexteCourant());
+  return { title: resultat.succes ? resultat.donnees.titre : "Besoin introuvable" };
 }
 
 export default async function FicheBesoin({
@@ -68,59 +70,21 @@ export default async function FicheBesoin({
 
   // Échanges et tâches archivés : masqués, sauf demande explicite (?archives=tous).
   const afficherArchives = (await searchParams).archives === "tous";
-  const filtreHistorique = afficherArchives ? {} : ACTIF;
-  const ARCHIVES = { archiveLe: { not: null } };
+  const contexte = await contexteCourant();
 
-  const [besoin, utilisateurs, journal, suggestions] = await Promise.all([
-    db.besoin.findUnique({
-      where: { id },
-      include: {
-        archivePar: { select: { prenom: true, nom: true } },
-        _count: {
-          select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
-        },
-        compte: { select: { id: true, nom: true, secteur: true, ville: true } },
-        contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
-        proprietaire: { select: { prenom: true, nom: true } },
-        positionnements: {
-          where: ACTIF,
-          orderBy: { modifieLe: "desc" },
-          select: {
-            id: true,
-            etape: true,
-            motifRefus: true,
-            tjmVendu: true,
-            demarragePrevuLe: true,
-            candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
-          },
-        },
-        activites: {
-          where: filtreHistorique,
-          orderBy: { dateActivite: "desc" },
-          include: {
-            auteur: { select: { prenom: true, nom: true } },
-            contact: { select: { id: true, prenom: true, nom: true } },
-            besoin: { select: { id: true, titre: true } },
-          },
-        },
-        taches: {
-          where: filtreHistorique,
-          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
-          include: {
-            contact: { select: { id: true, prenom: true, nom: true } },
-            compte: { select: { id: true, nom: true } },
-            besoin: { select: { id: true, titre: true } },
-            assigneA: { select: { prenom: true, nom: true } },
-          },
-        },
-      },
-    }),
+  // La fiche vient du service, qui refuse un besoin hors périmètre (règle 17).
+  const [fiche, utilisateurs, journal, suggestions] = await Promise.all([
+    lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("BESOIN", id),
-    suggererCandidats(id),
+    suggererCandidats(id, contexte),
   ]);
 
-  if (!besoin) notFound();
+  // Inexistant ou hors périmètre : la même réponse dans les deux cas.
+  // Confirmer l'existence d'un besoin qu'on n'a pas le droit de voir serait
+  // déjà une information sur l'affaire d'un collègue.
+  if (!fiche.succes) notFound();
+  const besoin = fiche.donnees;
 
   const statut = lireReferentiel(STATUTS_BESOIN, besoin.statut);
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);

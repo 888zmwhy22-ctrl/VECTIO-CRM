@@ -25,17 +25,16 @@ import {
   STATUTS_CONTACT,
   STATUTS_COMPTE,
   STATUTS_BESOIN,
-  STATUTS_BESOIN_ACTIFS,
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, formaterNombre, initiales, nomComplet } from "@/lib/utils";
 import { ACTIF } from "@/lib/archivage";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Indicateur } from "@/components/ui/indicateur";
-import { entiteActive } from "@/lib/utilisateur-courant";
+import { compterBesoinsActifs, listerBesoinsPrioritaires } from "@/lib/services/besoins";
+import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
 import {
   PARAMETRE_PORTEE,
-  filtreBesoinsParPortee,
   filtreTachesParPortee,
   libellePortee,
   lirePortee,
@@ -53,10 +52,9 @@ export default async function TableauDeBord({
   // Besoins et tâches suivent la portée : l'entité active par défaut, ou le
   // groupe. Comptes et contacts sont communs aux deux entités : leurs
   // compteurs ne changent pas avec la portée.
-  const entite = await entiteActive();
+  const [entite, contexte] = await Promise.all([entiteActive(), contexteCourant()]);
   const parametrePortee = (await searchParams).portee;
   const portee = lirePortee(parametrePortee, entite);
-  const besoinsDeLaPortee = filtreBesoinsParPortee(portee);
   const tachesDeLaPortee = filtreTachesParPortee(portee);
   // Les liens vers les listes conservent la portée choisie ici.
   const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
@@ -86,9 +84,9 @@ export default async function TableauDeBord({
     db.compte.count({ where: { ...ACTIF, statut: "CLIENT" } }),
     db.contact.count({ where: ACTIF }),
     db.contact.count({ where: { ...ACTIF, statut: "A_CONTACTER", optOut: false } }),
-    db.besoin.count({
-      where: { ...ACTIF, ...besoinsDeLaPortee, statut: { in: STATUTS_BESOIN_ACTIFS } },
-    }),
+    // Besoins : par le service, donc cloisonnés par périmètre (règle 17). Les
+    // comptes et les contacts, partagés, restent comptés ici.
+    compterBesoinsActifs({ portee }, contexte),
     db.tache.count({
       where: {
         ...ACTIF,
@@ -139,12 +137,7 @@ export default async function TableauDeBord({
       },
     }),
 
-    db.besoin.findMany({
-      where: { ...ACTIF, ...besoinsDeLaPortee, statut: { in: STATUTS_BESOIN_ACTIFS } },
-      orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
-      take: 5,
-      include: { compte: { select: { id: true, nom: true } } },
-    }),
+    listerBesoinsPrioritaires({ portee }, contexte),
   ]);
 
   const totalRepartition = repartitionContacts.reduce(

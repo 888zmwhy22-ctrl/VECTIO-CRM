@@ -11,8 +11,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Target, Users, MapPin, CalendarDays } from "lucide-react";
-import { db } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -23,19 +21,19 @@ import {
   SENIORITES,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { cn, contientTexte, formaterDate, formaterNombre } from "@/lib/utils";
-import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
+import { cn, formaterDate, formaterNombre } from "@/lib/utils";
+import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { listerBesoins } from "@/lib/services/besoins";
 import {
   PARAMETRE_PORTEE,
   PORTEES,
   PORTEE_GROUPE,
-  filtreBesoinsParPortee,
   infosEntite,
   libellePortee,
   lirePortee,
   lireEntite,
 } from "@/lib/entite";
-import { entiteActive } from "@/lib/utilisateur-courant";
+import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Besoins" };
 export const dynamic = "force-dynamic";
@@ -61,32 +59,21 @@ export default async function PageBesoins({
   // Sans portée explicite, seuls les besoins de l'entité active sont listés.
   const entite = await entiteActive();
   const portee = lirePortee(parametres.portee, entite);
-  const filtre: Prisma.BesoinWhereInput = {
-    ...filtreArchives(vue),
-    ...filtreBesoinsParPortee(portee),
-  };
 
-  if (parametres.q) {
-    filtre.OR = [
-      { titre: contientTexte(parametres.q) },
-      { competences: contientTexte(parametres.q) },
-      { description: contientTexte(parametres.q) },
-      { compte: { is: { nom: contientTexte(parametres.q) } } },
-    ];
-  }
-  if (parametres.statut) filtre.statut = parametres.statut;
-  if (parametres.priorite) filtre.priorite = parametres.priorite;
-  if (parametres.seniorite) filtre.seniorite = parametres.seniorite;
-
-  const besoins = await db.besoin.findMany({
-    where: filtre,
-    orderBy: [{ priorite: "desc" }, { modifieLe: "desc" }],
-    include: {
-      compte: { select: { id: true, nom: true } },
-      contact: { select: { id: true, prenom: true, nom: true } },
-      _count: { select: { taches: { where: ACTIF }, activites: { where: ACTIF } } },
+  // La liste vient du SERVICE, pas d'une requête écrite ici : c'est lui qui
+  // applique le périmètre (règle 17). Un besoin suivi par une autre équipe
+  // n'apparaît donc pas, et la même règle vaudra pour l'API du lot 6.
+  const besoins = await listerBesoins(
+    {
+      portee,
+      vue,
+      recherche: parametres.q,
+      statut: parametres.statut,
+      priorite: parametres.priorite,
+      seniorite: parametres.seniorite,
     },
-  });
+    await contexteCourant(),
+  );
 
   return (
     <>
