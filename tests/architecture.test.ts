@@ -55,13 +55,47 @@ describe("règle 7 — les écritures passent par la couche de services", () => 
 });
 
 describe("règle 8 — aucune suppression des données métier", () => {
-  it("aucun code applicatif ne supprime un compte, un contact, un besoin, un échange ou une tâche", () => {
+  it("aucun code applicatif ne supprime une fiche métier", () => {
     const suppressions = occurrences(
       [...BIBLIOTHEQUE, ...INTERFACE],
-      /\.(compte|contact|besoin|activite|tache)\.(delete|deleteMany)\(/,
+      /\.(compte|contact|besoin|activite|tache|candidat|positionnement|document|entretien)\.(delete|deleteMany)\(/,
     );
 
     expect(suppressions).toEqual([]);
+  });
+});
+
+describe("règle 16 — aucune anonymisation ni suppression automatique", () => {
+  const RGPD = path.join("src", "lib", "services", "rgpd-candidats.ts");
+
+  it("seule l'anonymisation manuelle anonymise une fiche", () => {
+    const anonymisations = occurrences(
+      [...BIBLIOTHEQUE, ...INTERFACE],
+      // Une affectation (`anonymiseLe: maintenant`), pas un filtre ni un type.
+      /anonymiseLe:\s*(?!(null|true|Date)\b)\w/,
+    ).filter((ligne) => !ligne.startsWith(RGPD));
+
+    expect(anonymisations).toEqual([]);
+  });
+
+  it("seule l'anonymisation manuelle efface un fichier de document", () => {
+    // Exception unique : `documents.ts` retire le fichier qu'il vient de
+    // déposer quand l'écriture en base échoue — un fichier orphelin, que
+    // personne n'a jamais vu, et non une donnée effacée.
+    const DEPOT = path.join("src", "lib", "services", "documents.ts");
+    const effacements = occurrences([...BIBLIOTHEQUE, ...INTERFACE], /\.effacer(Dossier)?\(/).filter(
+      (ligne) => !ligne.startsWith(RGPD) && !ligne.startsWith(DEPOT),
+    );
+
+    expect(effacements).toEqual([]);
+  });
+
+  it("aucune tâche planifiée ne tourne dans l'application", () => {
+    // Un minuteur ou une tâche planifiée serait la porte d'entrée d'un
+    // traitement automatique : le propriétaire a choisi de garder la main.
+    const minuteries = occurrences([...BIBLIOTHEQUE, ...INTERFACE], /\bsetInterval\(|\bcron\b|node-schedule/i);
+
+    expect(minuteries).toEqual([]);
   });
 });
 
@@ -119,6 +153,26 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // Horodatage de connexion : il change tout seul, sans que personne ne
     // décide rien. Le journaliser remplirait l'historique de bruit.
     "derniereConnexionLe",
+    // Clés de dédoublonnage : recalculées depuis l'email, le téléphone et le
+    // nom, déjà journalisés eux-mêmes.
+    "cleTelephone",
+    "cleLinkedin",
+    "cleNom",
+    // Date du dernier échange : mise à jour par chaque échange consigné,
+    // lui-même journalisé. La recopier ferait une ligne de plus par appel.
+    "dernierContactLe",
+    // Anonymisation : elle a sa propre action au journal (ANONYMISATION).
+    "anonymiseLe",
+    "anonymiseParId",
+    "fichierEffaceLe",
+    // Horodatages d'étape : posés automatiquement au changement d'étape, que
+    // le journal trace déjà.
+    "propositionLe",
+    "rhPlusLe",
+    "rPlusLe",
+    "refuseLe",
+    // Identifiant interne du fichier dans le stockage : jamais montré.
+    "cleStockage",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -128,6 +182,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     ACTIVITE: Prisma.ActiviteScalarFieldEnum,
     TACHE: Prisma.TacheScalarFieldEnum,
     UTILISATEUR: Prisma.UtilisateurScalarFieldEnum,
+    CANDIDAT: Prisma.CandidatScalarFieldEnum,
+    POSITIONNEMENT: Prisma.PositionnementScalarFieldEnum,
+    DOCUMENT: Prisma.DocumentScalarFieldEnum,
+    ENTRETIEN: Prisma.EntretienScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

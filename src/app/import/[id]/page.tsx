@@ -18,8 +18,8 @@ import {
   Vide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
-import { CHAMPS_IMPORTABLES } from "@/lib/import/champs-importables";
-import { STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
+import { champsDeLObjet } from "@/lib/import/champs-importables";
+import { OBJETS_IMPORT, STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
 import {
   formaterDateHeure,
   formaterNombre,
@@ -72,13 +72,39 @@ export default async function DetailImport({
         orderBy: { nom: "asc" },
         include: { compte: { select: { id: true, nom: true } } },
       },
-      _count: { select: { contacts: true } },
+      candidats: {
+        take: 50,
+        orderBy: { nom: "asc" },
+        select: { id: true, prenom: true, nom: true, titre: true, competences: true },
+      },
+      _count: { select: { contacts: true, candidats: true } },
     },
   });
 
   if (!batch) notFound();
 
   const statut = lireReferentiel(STATUTS_IMPORT, batch.statut);
+  const objet = lireReferentiel(OBJETS_IMPORT, batch.objet);
+  const pourCandidats = batch.objet === "CANDIDAT";
+  const champs = champsDeLObjet(batch.objet);
+  // Une seule liste à montrer : celle des fiches que CE lot a créées.
+  const fiches = pourCandidats
+    ? batch.candidats.map((candidat) => ({
+        id: candidat.id,
+        href: `/candidats/${candidat.id}`,
+        prenom: candidat.prenom,
+        nom: candidat.nom,
+        detail: candidat.titre ?? candidat.competences ?? "Poste non renseigné",
+      }))
+    : batch.contacts.map((contact) => ({
+        id: contact.id,
+        href: `/contacts/${contact.id}`,
+        prenom: contact.prenom,
+        nom: contact.nom,
+        detail: `${contact.intitulePoste ?? "Poste non renseigné"}${contact.compte ? ` · ${contact.compte.nom}` : ""}`,
+      }));
+  const nombreFiches = pourCandidats ? batch._count.candidats : batch._count.contacts;
+  const motFiches = pourCandidats ? "Candidats" : "Contacts";
   const correspondance = lireJson<Record<string, string>>(batch.mappingJson);
   const erreurs = lireJson<{ ligne: number; motif: string }[]>(batch.erreursJson);
 
@@ -90,6 +116,7 @@ export default async function DetailImport({
         sousTitre={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Badge ton={statut.ton} petit>{statut.libelle}</Badge>
+            <Badge ton={objet.ton} petit>{objet.libelle}</Badge>
             <span>{formaterDateHeure(batch.creeLe)}</span>
             {batch.realisePar ? (
               <span>par {nomComplet(batch.realisePar.prenom, batch.realisePar.nom)}</span>
@@ -102,8 +129,8 @@ export default async function DetailImport({
         {/* --- Bilan --- */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <TuileBilan libelle="Lignes du fichier" valeur={batch.lignesTotal} />
-          <TuileBilan libelle="Contacts créés" valeur={batch.contactsCrees} ton="succes" />
-          <TuileBilan libelle="Contacts complétés" valeur={batch.contactsMaj} ton="info" />
+          <TuileBilan libelle={`${motFiches} créés`} valeur={batch.fichesCreees} ton="succes" />
+          <TuileBilan libelle={`${motFiches} complétés`} valeur={batch.fichesCompletees} ton="info" />
           <TuileBilan libelle="Entreprises créées" valeur={batch.comptesCrees} ton="premium" />
           <TuileBilan
             libelle="Lignes ignorées"
@@ -116,36 +143,31 @@ export default async function DetailImport({
           {/* --- Contacts issus de cet import --- */}
           <Carte className="lg:col-span-2">
             <EnTeteCarte
-              titre="Contacts créés par cet import"
+              titre={`${motFiches} créés par cet import`}
               sousTitre={
-                batch._count.contacts > 50
-                  ? `50 premiers sur ${formaterNombre(batch._count.contacts)}`
-                  : undefined
+                nombreFiches > 50 ? `50 premiers sur ${formaterNombre(nombreFiches)}` : undefined
               }
             />
-            {batch.contacts.length === 0 ? (
+            {fiches.length === 0 ? (
               <EtatVide
                 icone={<Users className="size-5" />}
-                titre="Aucun contact rattaché"
-                description="Cet import n'a créé aucune fiche, ou les contacts créés ont depuis été supprimés."
+                titre="Aucune fiche rattachée"
+                description="Cet import n'a créé aucune fiche : il a pu seulement compléter des fiches existantes."
               />
             ) : (
               <ul className="divide-y divide-bordure">
-                {batch.contacts.map((contact) => (
-                  <li key={contact.id}>
+                {fiches.map((fiche) => (
+                  <li key={fiche.id}>
                     <Link
-                      href={`/contacts/${contact.id}`}
+                      href={fiche.href}
                       className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.03]"
                     >
-                      <Avatar texte={initiales(contact.prenom, contact.nom)} />
+                      <Avatar texte={initiales(fiche.prenom, fiche.nom)} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-texte">
-                          {nomComplet(contact.prenom, contact.nom)}
+                          {nomComplet(fiche.prenom, fiche.nom)}
                         </p>
-                        <p className="truncate text-xs text-texte-doux">
-                          {contact.intitulePoste ?? "Poste non renseigné"}
-                          {contact.compte ? ` · ${contact.compte.nom}` : ""}
-                        </p>
+                        <p className="truncate text-xs text-texte-doux">{fiche.detail}</p>
                       </div>
                     </Link>
                   </li>
@@ -164,16 +186,13 @@ export default async function DetailImport({
               <div className="divide-y divide-bordure px-5 py-1">
                 {correspondance && Object.keys(correspondance).length > 0 ? (
                   Object.entries(correspondance).map(([indexColonne, cleChamp]) => {
-                    const champ = CHAMPS_IMPORTABLES.find((c) => c.cle === cleChamp);
+                    const champ = champs.find((c) => c.cle === cleChamp);
                     return (
                       <LigneInfo key={indexColonne} libelle={`Colonne ${Number(indexColonne) + 1}`}>
                         {champ ? (
                           <span className="flex items-center gap-2">
                             {champ.libelle}
-                            <Badge
-                              ton={champ.groupe === "Entreprise" ? "premium" : "info"}
-                              petit
-                            >
+                            <Badge ton={champ.groupe === "Entreprise" ? "premium" : "info"} petit>
                               {champ.groupe}
                             </Badge>
                           </span>

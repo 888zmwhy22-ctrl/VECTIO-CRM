@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- *  Inspection d'un fichier de prospection
+ *  Inspection d'un fichier à importer (prospection ou suivi des candidats)
  * =============================================================================
  *  Affiche les colonnes d'un fichier et la correspondance que le CRM en
  *  déduirait, SANS exposer les données personnelles qu'il contient.
@@ -9,6 +9,10 @@
  *  masquées : on n'en montre que la forme, suffisante pour valider le mapping.
  *
  *  Lancement :  npm run fichier:analyser -- "C:\chemin\vers\fichier.xlsx"
+ *  Candidats :  npm run fichier:analyser -- "C:\chemin\suivi.xlsx" --candidats
+ *
+ *  Une colonne mal reconnue ? Ajoutez son intitulé aux `alias` du champ dans
+ *  `src/lib/import/champs-importables.ts`, puis relancez : c'est fait pour.
  * =============================================================================
  */
 
@@ -16,7 +20,7 @@ import "dotenv/config";
 import { lireFichier } from "../src/lib/import/lecteur-fichier";
 import {
   proposerCorrespondance,
-  CHAMPS_IMPORTABLES,
+  champsDeLObjet,
 } from "../src/lib/import/champs-importables";
 import { normaliser } from "../src/lib/utils";
 
@@ -24,6 +28,9 @@ import { normaliser } from "../src/lib/utils";
 const MOTS_SENSIBLES = [
   "name", "nom", "prenom", "first", "last", "email", "mail",
   "phone", "tel", "mobile", "linkedin", "profile", "url",
+  // Un fichier de suivi des candidats en dit plus long sur la personne.
+  "portable", "telephone", "salaire", "pretention", "tjm", "remuneration",
+  "commentaire", "note", "remarque", "observation", "sejour", "autorisation",
 ];
 
 function estSensible(enTete: string): boolean {
@@ -41,16 +48,20 @@ function masquer(valeur: string): string {
 }
 
 async function main() {
-  const chemin = process.argv[2];
+  const arguments_ = process.argv.slice(2);
+  const objet = arguments_.includes("--candidats") ? "CANDIDAT" : "CONTACT";
+  const chemin = arguments_.find((argument) => !argument.startsWith("--"));
   if (!chemin) {
-    console.error('Usage : npm run fichier:analyser -- "chemin\\du\\fichier.xlsx"');
+    console.error('Usage : npm run fichier:analyser -- "chemin\\du\\fichier.xlsx" [--candidats]');
     process.exit(1);
   }
 
+  const champs = champsDeLObjet(objet);
   const feuille = await lireFichier(chemin);
-  const correspondance = proposerCorrespondance(feuille.enTetes);
+  const correspondance = proposerCorrespondance(feuille.enTetes, champs);
 
   console.log(`\nFichier      : ${chemin}`);
+  console.log(`Import de    : ${objet === "CANDIDAT" ? "candidats" : "contacts"}`);
   console.log(`Colonnes     : ${feuille.enTetes.length}`);
   console.log(`Lignes       : ${feuille.lignes.length}\n`);
   console.log("─".repeat(100));
@@ -63,7 +74,7 @@ async function main() {
 
   feuille.enTetes.forEach((enTete, index) => {
     const cle = correspondance[index];
-    const champ = CHAMPS_IMPORTABLES.find((c) => c.cle === cle);
+    const champ = champs.find((c) => c.cle === cle);
     if (cle) reconnues++;
 
     // Premier exemple non vide de la colonne.

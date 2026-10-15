@@ -1,0 +1,295 @@
+/**
+ * Processus de recrutement : chaque règle de passage de docs/VISION.md,
+ * section 3 bis, et la façon dont le refus dit ce qui manque.
+ *
+ * Méthode : partir d'un candidat qui remplit TOUTES les conditions, retirer
+ * UNE condition, et vérifier que le passage est refusé en la nommant.
+ */
+
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import * as recrutement from "@/lib/services/recrutement";
+import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
+import {
+  attendreEchec,
+  attendreReussite,
+  candidatPretPourEc1,
+  contexteDe,
+  creerCandidatEnBase,
+  creerUtilisateur,
+  joindreDocument,
+} from "../outils";
+
+const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
+  recrutement.changerEtapeCandidat(id, { etape, ...extra }, contexteDe(null));
+
+async function entretien(candidatId: string, niveau: number, avis: "GO" | "NO_GO") {
+  const intervieweur = await creerUtilisateur();
+  return recrutement.enregistrerEntretien(
+    candidatId,
+    {
+      niveau,
+      dateEntretien: "2026-10-20T10:00",
+      intervieweurId: intervieweur.id,
+      compteRendu: "Échange approfondi sur les projets récents.",
+      avis,
+      motifNoGo: avis === "NO_GO" ? "TECHNIQUE" : undefined,
+    },
+    contexteDe(null),
+  );
+}
+
+describe("passage en EC1", () => {
+  it("est permis quand tout est réuni, et journalisé", async () => {
+    const candidat = await candidatPretPourEc1();
+
+    const avance = attendreReussite(await passer(candidat.id, "EC1"));
+
+    expect(avance.etape).toBe("EC1");
+    const ligne = await db.journalModification.findFirstOrThrow({
+      where: { objet: "CANDIDAT", objetId: candidat.id, champ: "etape" },
+    });
+    expect([ligne.ancienneValeur, ligne.nouvelleValeur]).toEqual(["SOURCING", "EC1"]);
+  });
+
+  it("énumère TOUT ce qui manque sur une fiche vide", async () => {
+    const candidat = await creerCandidatEnBase();
+
+    const refus = attendreEchec(await passer(candidat.id, "EC1"));
+
+    for (const manque of [
+      "le CV en pièce jointe",
+      "la date de disponibilité",
+      "l'autorisation de travail en France",
+      "le statut recherché",
+      "au moins un levier",
+      "la localisation",
+    ]) {
+      expect(refus.message).toContain(manque);
+    }
+  });
+
+  it("exige le CV", async () => {
+    const candidat = await candidatPretPourEc1();
+    await db.document.updateMany({ where: { candidatId: candidat.id }, data: { archiveLe: new Date() } });
+
+    const refus = attendreEchec(await passer(candidat.id, "EC1"));
+    expect(refus.message).toBe("Pour passer en EC1, il manque : le CV en pièce jointe.");
+  });
+
+  it("exige la disponibilité", async () => {
+    const candidat = await candidatPretPourEc1();
+    await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("la date de disponibilité");
+  });
+
+  it("refuse une autorisation de travail encore « à vérifier »", async () => {
+    const candidat = await candidatPretPourEc1({ autorisationTravail: "A_VERIFIER" });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("encore « à vérifier »");
+  });
+
+  it("refuse un titre de séjour expiré", async () => {
+    const candidat = await candidatPretPourEc1({
+      autorisationTravail: "TITRE_SEJOUR",
+      titreSejourJusquau: new Date("2020-01-01T00:00:00"),
+    });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("a expiré le");
+  });
+
+  it("accepte un titre de séjour en cours de validité", async () => {
+    const candidat = await candidatPretPourEc1({
+      autorisationTravail: "TITRE_SEJOUR",
+      titreSejourJusquau: new Date("2030-01-01T00:00:00"),
+    });
+
+    attendreReussite(await passer(candidat.id, "EC1"));
+  });
+
+  it("exige la prétention qui correspond au statut recherché", async () => {
+    const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaire: undefined });
+    await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaire: null, pretentionTjm: 600 } });
+    // Un TJM ne remplace pas une prétention salariale pour un salarié.
+    expect(attendreEchec(await passer(salarie.id, "EC1")).message).toContain("la prétention salariale");
+
+    const freelance = await candidatPretPourEc1({ typeContrat: "FREELANCE" });
+    expect(attendreEchec(await passer(freelance.id, "EC1")).message).toContain("la prétention en TJM");
+
+    // Ouvert aux deux : l'une ou l'autre suffit.
+    const ouvert = await candidatPretPourEc1({ typeContrat: "LES_DEUX" });
+    attendreReussite(await passer(ouvert.id, "EC1"));
+  });
+
+  it("exige au moins un levier", async () => {
+    const candidat = await candidatPretPourEc1();
+    await db.levierCandidat.deleteMany({ where: { candidatId: candidat.id } });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("au moins un levier");
+  });
+
+  it("exige la localisation", async () => {
+    const candidat = await candidatPretPourEc1();
+    await db.candidat.update({ where: { id: candidat.id }, data: { localisation: null } });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("la localisation");
+  });
+});
+
+describe("ordre des étapes", () => {
+  it("on avance d'une étape à la fois", async () => {
+    const candidat = await candidatPretPourEc1();
+
+    const refus = attendreEchec(await passer(candidat.id, "EC2"));
+    expect(refus.message).toContain("une étape à la fois");
+  });
+
+  it("revenir en arrière est permis, sans condition", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC2" });
+
+    expect(attendreReussite(await passer(candidat.id, "SOURCING")).etape).toBe("SOURCING");
+  });
+
+  it(`EC3 n'existe pas tant que le processus compte ${NIVEAUX_ENTRETIEN} niveaux`, async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC2" });
+    await entretien(candidat.id, 2, "GO");
+
+    expect(attendreEchec(await passer(candidat.id, "EC3")).message).toContain("n'est pas utilisée");
+  });
+
+  it("un candidat opposé au démarchage n'avance plus", async () => {
+    const candidat = await candidatPretPourEc1({ optOut: true });
+
+    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("opposé au démarchage");
+  });
+});
+
+describe("entretiens et passage à l'EC suivant", () => {
+  it("l'EC suivant exige un « go » à l'EC précédent", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+
+    // Sans entretien enregistré.
+    expect(attendreEchec(await passer(candidat.id, "EC2")).message).toContain("l'EC1");
+
+    attendreReussite(await entretien(candidat.id, 1, "GO"));
+    expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
+  });
+
+  it("un no go écarte le candidat, à l'étape de l'entretien, et bloque la suite", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+
+    attendreReussite(await entretien(candidat.id, 1, "NO_GO"));
+
+    const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+    expect([relu.etape, relu.statut]).toEqual(["EC1", "ECARTE"]);
+    expect(attendreEchec(await passer(candidat.id, "EC2")).message).toContain("plus en process");
+  });
+
+  it("un no go sans motif est refusé", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+    const intervieweur = await creerUtilisateur();
+
+    const refus = attendreEchec(
+      await recrutement.enregistrerEntretien(
+        candidat.id,
+        {
+          niveau: 1,
+          dateEntretien: "2026-10-20T10:00",
+          intervieweurId: intervieweur.id,
+          compteRendu: "Pas convaincant.",
+          avis: "NO_GO",
+        },
+        contexteDe(null),
+      ),
+    );
+    expect(refus.erreurs?.motifNoGo).toBeDefined();
+  });
+
+  it("on ne note pas l'EC2 d'un candidat qui n'est pas encore en EC2", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+
+    expect(attendreEchec(await entretien(candidat.id, 2, "GO")).message).toContain("Passez d'abord le candidat en EC2");
+  });
+
+  it("un entretien compte comme un contact pour la conservation RGPD", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+
+    attendreReussite(await entretien(candidat.id, 1, "GO"));
+
+    const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+    expect(relu.dernierContactLe?.toISOString()).toBe(new Date("2026-10-20T10:00").toISOString());
+  });
+});
+
+describe("Propal et RH+", () => {
+  async function candidatEnDernierEc() {
+    const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
+    attendreReussite(await entretien(candidat.id, NIVEAUX_ENTRETIEN, "GO"));
+    return candidat;
+  }
+
+  it("la Propal exige le statut et le montant proposés", async () => {
+    const candidat = await candidatEnDernierEc();
+
+    const refus = attendreEchec(await passer(candidat.id, "PROPAL"));
+    expect(refus.message).toContain("le statut proposé");
+    expect(refus.message).toContain("le montant proposé");
+
+    const propal = attendreReussite(
+      await passer(candidat.id, "PROPAL", { propositionContrat: "SALARIE", propositionMontant: 58 }),
+    );
+    expect([propal.etape, propal.propositionMontant]).toEqual(["PROPAL", 58]);
+    expect(propal.propositionLe).not.toBeNull();
+  });
+
+  it("la Propal exige un « go » au dernier entretien", async () => {
+    const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
+
+    const refus = attendreEchec(
+      await passer(candidat.id, "PROPAL", { propositionContrat: "FREELANCE", propositionMontant: 600 }),
+    );
+    expect(refus.message).toContain(`l'EC${NIVEAUX_ENTRETIEN}`);
+  });
+
+  it("RH+ exige le contrat signé", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "UE" });
+
+    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toBe(
+      "Pour passer en RH+, il manque : le contrat signé en pièce jointe.",
+    );
+
+    await joindreDocument(candidat.id, "CONTRAT");
+    const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
+    expect(signe.rhPlusLe).not.toBeNull();
+  });
+
+  it("RH+ exige aussi la copie du titre de séjour quand l'autorisation en dépend", async () => {
+    const candidat = await creerCandidatEnBase({
+      etape: "PROPAL",
+      autorisationTravail: "TITRE_SEJOUR",
+      titreSejourJusquau: new Date("2030-01-01T00:00:00"),
+    });
+    await joindreDocument(candidat.id, "CONTRAT");
+
+    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain(
+      "la copie du titre de séjour",
+    );
+
+    await joindreDocument(candidat.id, "TITRE_SEJOUR");
+    attendreReussite(await passer(candidat.id, "RH_PLUS"));
+  });
+});
+
+describe("ce que l'écran annonce avant de cliquer", () => {
+  it("dit l'étape suivante et ce qui manque, sans rien écrire", async () => {
+    const candidat = await creerCandidatEnBase();
+
+    const resultat = attendreReussite(await recrutement.verifierPassage(candidat.id));
+
+    expect(resultat.etapeSuivante).toBe("EC1");
+    expect(resultat.manques).toContain("le CV en pièce jointe");
+    const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+    expect(relu.etape).toBe("SOURCING");
+  });
+});

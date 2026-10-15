@@ -31,3 +31,7 @@ param administrateursInitiaux = readEnvironmentVariable('ADMINISTRATEURS_INITIAU
 // Adresse IP publique du poste depuis lequel on administre et restaure la
 // base. À relever sur https://ifconfig.me et à mettre à jour si elle change.
 param adresseIpAdministrateur = readEnvironmentVariable('IP_ADMINISTRATEUR', '')
+
+// Bibliothèque SharePoint des documents candidats : vide tant qu'elle n'est
+// pas créée et autorisée (docs/EXPLOITATION.md, « Documents des candidats »).
+param idBibliothequeSharePoint = readEnvironmentVariable('ID_BIBLIOTHEQUE_SHAREPOINT', '')

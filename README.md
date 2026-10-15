@@ -59,6 +59,12 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
 | **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par le menu « Vous êtes ». La fiche se crée à la première connexion. |
 | **Rôles et droits** | Cinq rôles appliqués dans la couche de services, et un écran d'administration des utilisateurs. |
+| **Candidats** | Le vivier : profil, conditions (disponibilité, autorisation de travail en France, prétention selon le statut salarié / freelance, leviers, mobilité), source et RGPD. Alerte « déjà contacté le … par … » dès la saisie. |
+| **Processus de recrutement** | Sourcing / Préqual → EC1 → EC2 (→ EC3) → Propal → RH+, avec les règles de passage de `docs/VISION.md` § 3 bis appliquées par le service, qui dit ce qui manque. Entretiens avec intervieweur, compte rendu et avis go / no go. Vue pipeline. |
+| **Positionnements** | Un candidat présenté sur un besoin : RT, puis R+ (TJM vendu, date de démarrage) ou refus motivé. Suggestions de candidats sur chaque besoin, « Mes RT en cours ». |
+| **Documents** | CV, dossiers de compétences, contrats, titres de séjour : stockage local en développement, SharePoint en ligne, toujours téléchargés à travers le CRM. |
+| **Tableau de bord recrutement** | Entonnoir et taux de passage, motifs de no go, disponibles sous 30 jours, besoins sans candidat, relances, titres de séjour qui expirent. |
+| **Conservation RGPD** | Échéances calculées et signalées ; l'administrateur renouvelle, prolonge avec un motif ou anonymise — jamais automatiquement. |
 
 ### Volontairement absent pour l'instant
 
@@ -66,7 +72,8 @@ L'hébergement en ligne (lot 3b : l'infrastructure est décrite dans `infra/`,
 mais aucune ressource Azure n'est créée — en local, le menu « Vous êtes »
 remplace la connexion Microsoft), les consultants, le CRA (Payfit) et la
 facturation (Qonto). Les rubriques correspondantes sont visibles en grisé dans
-la navigation.
+la navigation. Les documents des candidats restent en local tant que SharePoint
+n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du jour J).
 
 ---
 
@@ -357,12 +364,34 @@ recoupent d'une recherche à l'autre.
 
 Ces règles sont couvertes par `npm run test:import`.
 
+### Candidats
+
+L'assistant d'import propose « Des contacts à prospecter » ou « Des
+candidats » (lien direct depuis la liste des candidats). Pour un fichier de
+suivi du recrutement :
+
+| Cas | Règle |
+|---|---|
+| **Rapprochement** | Par l'email, puis le profil LinkedIn (quelle que soit la forme de l'adresse), puis le téléphone (06…, +33 6…). La fiche retrouvée est complétée, jamais dupliquée. |
+| **Nom seul** | **Ne fusionne jamais** : deux homonymes sont deux personnes. La ligne crée une fiche, et le bilan signale l'homonyme possible. |
+| **Étape du fichier** | Non appliquée : chacun entre en Sourcing / Préqual, car les règles de passage (CV, disponibilité…) ne se contournent pas. Elle est recopiée dans les notes. |
+| **Statut** | « En veille » par défaut : le vivier importé n'encombre pas le pipeline. Jamais « Consultant ». |
+| **RGPD** | Les colonnes « date de collecte » et « dernier contact » rendent l'échéance de conservation juste dès l'import. Un import peut poser une opposition, jamais la lever ; un candidat archivé et opposé n'est jamais réactivé. |
+| **Valeurs libres** | « CDI », « Indépendant », « 55k », « 15/03/2026 », « ASAP » sont compris ; ce qui ne l'est pas est laissé vide et compté dans le bilan, jamais inventé. |
+
+Pour vérifier qu'un fichier sera bien compris AVANT de l'importer (données
+personnelles masquées) :
+
+```bash
+npm run fichier:analyser -- "C:\chemin\suivi.xlsx" --candidats
+```
+
 ---
 
 ## RGPD
 
-Le CRM stocke des données personnelles de prospects. Trois dispositifs sont
-intégrés au modèle et ne doivent pas être retirés :
+Le CRM stocke des données personnelles de prospects et de candidats. Ces
+dispositifs sont intégrés au modèle et ne doivent pas être retirés :
 
 - **`source` + `dateCollecte`** sur chaque contact — obligation de transparence
   sur l'origine de la donnée (art. 14 RGPD).
@@ -380,6 +409,16 @@ intégrés au modèle et ne doivent pas être retirés :
   opposition, avec leur date. ⚠️ Il contient des données personnelles (un
   ancien email, par exemple) : la future purge RGPD des prospects inactifs
   devra anonymiser aussi les lignes de journal du contact purgé.
+
+- **Conservation des candidats, à la main** — l'échéance (24 mois après le
+  dernier contact, ou après un consentement renouvelé) est calculée et
+  signalée ; un administrateur décide, dans *Administration → Conservation
+  RGPD*, de renouveler, de prolonger avec un motif, ou d'anonymiser. **Rien
+  n'est automatique** (règle 16 d'`AGENTS.md`). L'anonymisation efface
+  l'identité, les textes libres, les fichiers et les valeurs du journal, et
+  garde ce qui fait les statistiques.
+- **Jamais de nationalité** — seule l'autorisation de travailler en France est
+  collectée ; la copie du titre de séjour n'est demandée qu'au passage en RH+.
 
 Les fichiers Excel déposés sont supprimés du disque dès l'import terminé.
 Les données de la base locale restent dans le volume Docker, jamais dans le

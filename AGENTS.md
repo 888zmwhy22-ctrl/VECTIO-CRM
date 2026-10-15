@@ -120,6 +120,18 @@ décision, pas paraphraser le *quoi* du code.
     MCP appelleront les mêmes services. `tests/architecture.test.ts` le
     vérifie mécaniquement.
 
+16. **Aucune anonymisation ni suppression automatique.** Décision du
+    propriétaire : l'outil calcule et signale les échéances de conservation
+    (`src/lib/conservation.ts`), un ADMIN décide. Ni tâche planifiée, ni
+    minuteur, ni route appelée par un robot. L'anonymisation ne vit que dans
+    `src/lib/services/rgpd-candidats.ts` ; c'est aussi le seul endroit qui
+    efface un fichier de document (hors retrait d'un fichier orphelin quand
+    son dépôt échoue). Elle n'efface aucune ligne : elle vide l'identité, les
+    textes libres, les fichiers et les valeurs du journal, et garde le reste
+    pour les statistiques. Jamais de colonne « nationalité » : seule compte
+    l'autorisation de travailler en France. `tests/architecture.test.ts` le
+    vérifie mécaniquement.
+
 ## Avant de livrer
 
 ```bash
@@ -129,7 +141,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8 et 9 : s'il échoue, ce n'est pas le test qu'il
+mécaniquement les règles 7, 8, 9, 15 et 16 : s'il échoue, ce n'est pas le test qu'il
 faut corriger. Les entrées de test sont minimales, comme le seront les appels de
 l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
 vide.
@@ -159,6 +171,17 @@ vide.
   Les entités ont le ton « neutre », le libellé porte l'information.
 - Le clic sur le logo change d'entité ET rafraîchit les données
   (`router.refresh()`) : les listes filtrées par portée doivent suivre.
+- Après un `prisma generate` (nouveau modèle, nouveau champ), **redémarrer**
+  `npm run dev` : le client Prisma est gardé en mémoire entre deux
+  rechargements, et l'ancien ignore les nouveaux modèles (`db.candidat` vaut
+  `undefined`).
+- En SQL, `NOT (condition)` sur une colonne vide vaut NULL, pas VRAI : un
+  `NOT: { … }` Prisma qui touche une date facultative fait disparaître les
+  lignes où elle est vide. Calculer l'ensemble à exclure, puis l'écarter
+  (`id: { notIn: … }` ou un filtre en mémoire) — voir `listerConservation`.
+- Une action serveur refuse par défaut tout envoi de plus d'1 Mo :
+  `experimental.serverActions.bodySizeLimit` de `next.config.ts` est relevé à
+  16 Mo pour les imports (15 Mo) et les CV (10 Mo). Un test le vérifie.
 - Un menu déroulant de modification doit conserver la valeur actuelle même si
   elle est archivée (paramètre `conserver` de `src/lib/options-formulaire.ts`),
   sinon enregistrer la fiche la détache silencieusement.

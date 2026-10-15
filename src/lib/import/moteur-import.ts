@@ -26,6 +26,15 @@
 import { db } from "@/lib/db";
 import { normaliser } from "@/lib/utils";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
+import {
+  champsNonVides,
+  emailPlausible,
+  normaliserUrl,
+  preparerResolutionResponsable,
+  valeurChamp,
+  type Correspondance,
+  type LigneEnErreur,
+} from "@/lib/import/noyau-import";
 import type { Contexte } from "@/lib/services/contexte";
 import {
   journaliserArchivage,
@@ -33,7 +42,7 @@ import {
   journaliserModification,
 } from "@/lib/services/journal";
 
-export type Correspondance = Record<number, string>;
+export type { Correspondance } from "@/lib/import/noyau-import";
 
 export type ResultatImport = {
   lignesTotal: number;
@@ -41,56 +50,13 @@ export type ResultatImport = {
   contactsMaj: number;
   comptesCrees: number;
   lignesIgnorees: number;
-  erreurs: { ligne: number; motif: string }[];
+  erreurs: LigneEnErreur[];
   /**
    * Anomalies non bloquantes : l'import a réussi, mais quelque chose mérite
    * d'être signalé (un Business Manager inconnu, par exemple).
    */
   avertissements: string[];
 };
-
-/** Valeur d'une colonne pour une ligne donnée, ou null si vide. */
-function valeurChamp(
-  ligne: string[],
-  correspondance: Correspondance,
-  cleChamp: string,
-): string | null {
-  for (const [indexColonne, cle] of Object.entries(correspondance)) {
-    if (cle === cleChamp) {
-      const valeur = ligne[Number(indexColonne)]?.trim();
-      return valeur ? valeur : null;
-    }
-  }
-  return null;
-}
-
-/** Ajoute « https:// » si le protocole manque. */
-function normaliserUrl(valeur: string | null): string | null {
-  if (!valeur) return null;
-  return /^https?:\/\//i.test(valeur) ? valeur : `https://${valeur}`;
-}
-
-/** Vérification d'email volontairement permissive : on écarte l'aberrant, pas le rare. */
-function emailPlausible(valeur: string | null): string | null {
-  if (!valeur) return null;
-  const nettoye = valeur.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nettoye) ? nettoye : null;
-}
-
-/**
- * Ne conserve que les champs réellement renseignés.
- * Sans ce filtre, une mise à jour écraserait des données existantes avec des
- * `null` venus de colonnes vides du fichier — le pire scénario d'un import.
- */
-function champsNonVides<T extends Record<string, unknown>>(objet: T): Partial<T> {
-  const resultat: Record<string, unknown> = {};
-  for (const [cle, valeur] of Object.entries(objet)) {
-    if (valeur !== null && valeur !== undefined && valeur !== "") {
-      resultat[cle] = valeur;
-    }
-  }
-  return resultat as Partial<T>;
-}
 
 export async function executerImport({
   batchId,
@@ -208,40 +174,14 @@ export async function executerImport({
   }
 
   /**
-   * Index des collaborateurs, pour rattacher la colonne « BM » au bon
-   * propriétaire. On accepte trois écritures : « Louis Dubarry »,
-   * « Dubarry Louis », et l'adresse email.
-   *
-   * Aucun utilisateur n'est jamais créé à l'import : un nom inconnu laisse
-   * simplement la fiche non attribuée. Créer des comptes utilisateurs à partir
-   * d'un fichier Excel serait une porte ouverte aux fautes de frappe.
-   */
-  const utilisateurs = await db.utilisateur.findMany({
-    select: { id: true, prenom: true, nom: true, email: true },
-  });
-  const indexUtilisateurs = new Map<string, string>();
-  for (const u of utilisateurs) {
-    indexUtilisateurs.set(normaliser(`${u.prenom} ${u.nom}`), u.id);
-    indexUtilisateurs.set(normaliser(`${u.nom} ${u.prenom}`), u.id);
-    indexUtilisateurs.set(normaliser(u.email), u.id);
-  }
-
-  /** Noms de BM rencontrés sans correspondance, signalés en fin d'import. */
-  const bmInconnus = new Set<string>();
-
-  /**
    * Propriétaire par défaut des fiches créées : le choix fait dans l'assistant,
-   * à défaut la personne qui importe. Toute création a un propriétaire.
+   * à défaut la personne qui importe. Toute création a un propriétaire. La
+   * colonne « BM » du fichier, quand elle nomme un collaborateur connu, prime.
    */
+  const proprietaires = await preparerResolutionResponsable(
+    proprietaireId ?? contexte.utilisateurId,
+  );
   const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
-
-  function resoudreProprietaire(valeur: string | null): string | null {
-    if (!valeur) return proprietaireParDefaut;
-    const trouve = indexUtilisateurs.get(normaliser(valeur));
-    if (trouve) return trouve;
-    bmInconnus.add(valeur);
-    return proprietaireParDefaut;
-  }
 
   for (const [index, ligne] of lignes.entries()) {
     // +2 : l'utilisateur compte à partir de 1, et la ligne 1 est l'en-tête.
@@ -354,7 +294,7 @@ export async function executerImport({
 
       // Propriétaire : la colonne « BM » du fichier prime sur le choix global
       // fait dans les options de l'assistant.
-      const proprietaireLigne = resoudreProprietaire(
+      const proprietaireLigne = proprietaires.resoudre(
         valeurChamp(ligne, correspondance, "proprietaire"),
       );
 
@@ -505,9 +445,9 @@ export async function executerImport({
     );
   }
 
-  if (bmInconnus.size > 0) {
+  if (proprietaires.inconnus.size > 0) {
     resultat.avertissements.push(
-      `Business Manager non reconnu(s) : ${[...bmInconnus].join(", ")}. ` +
+      `Business Manager non reconnu(s) : ${[...proprietaires.inconnus].join(", ")}. ` +
         "Les fiches concernées ont été attribuées par défaut. Créez ces collaborateurs, " +
         "puis corrigez l'attribution des fiches concernées.",
     );

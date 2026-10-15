@@ -52,6 +52,9 @@ param administrateursInitiaux string = ''
 @description('Adresse IP publique du poste administrateur, pour le pare-feu de la base.')
 param adresseIpAdministrateur string = ''
 
+@description('Identifiant (drive id) de la bibliotheque SharePoint des documents candidats. Vide : documents sur le disque persistant de l application.')
+param idBibliothequeSharePoint string = ''
+
 // -----------------------------------------------------------------------------
 //  Noms et valeurs dérivés
 // -----------------------------------------------------------------------------
@@ -147,6 +150,23 @@ var reglagesCommuns = {
   ENVIRONNEMENT: environnement
 }
 
+// Documents des candidats (CV, contrats, titres de séjour). Tant que la
+// bibliothèque SharePoint n'est pas créée et autorisée (docs/EXPLOITATION.md,
+// jour J), ils vont sur le disque PERSISTANT d'App Service (/home), qui
+// survit aux redéploiements. Renseigner `idBibliothequeSharePoint` bascule
+// sur SharePoint, sans changer une ligne de code : le choix se fait dans
+// `src/lib/documents/stockage.ts`, à partir de ces réglages.
+var reglagesDocuments = empty(idBibliothequeSharePoint)
+  ? {
+      STOCKAGE_DOCUMENTS: 'local'
+      DOSSIER_DOCUMENTS: '/home/documents-candidats'
+    }
+  : {
+      STOCKAGE_DOCUMENTS: 'sharepoint'
+      SHAREPOINT_DRIVE_ID: idBibliothequeSharePoint
+      SHAREPOINT_DOSSIER_RACINE: 'Candidats'
+    }
+
 var reglageSecretEntra = empty(secretClientEntra)
   ? {}
   : {
@@ -156,7 +176,7 @@ var reglageSecretEntra = empty(secretClientEntra)
 resource reglagesApplication 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: siteExistant
   name: 'appsettings'
-  properties: union(reglagesCommuns, reglageSecretEntra)
+  properties: union(reglagesCommuns, reglagesDocuments, reglageSecretEntra)
   dependsOn: [
     coffre
     baseDeDonnees

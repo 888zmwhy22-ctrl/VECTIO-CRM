@@ -1,0 +1,393 @@
+"use client";
+
+/**
+ * =============================================================================
+ *  Candidats présentés sur un besoin — RT, R+, refus
+ * =============================================================================
+ *  Trois colonnes : présentés (RT), retenus (R+), refusés. Chaque carte porte
+ *  la réponse du client sur place :
+ *    - R+ demande le TJM vendu et la date de démarrage prévue (ce qu'il
+ *      faudra au lot 5 pour créer la mission) ;
+ *    - un refus demande son motif.
+ *  Le service vérifie les mêmes règles : l'écran ne fait que les annoncer.
+ *
+ *  Sous les colonnes, deux façons de faire un RT : chercher un candidat, ou
+ *  piocher dans les suggestions calculées pour ce besoin.
+ * =============================================================================
+ */
+
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Plus, Search, Sparkles, X } from "lucide-react";
+import { Bouton, Carte, Champ, EnTeteCarte, Selecteur } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { ETAPES_POSITIONNEMENT, MOTIFS_REFUS, lireReferentiel } from "@/lib/referentiels";
+import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import {
+  changerEtapePositionnement,
+  positionnerCandidat,
+  rechercherCandidatsPositionnables,
+  type CandidatTrouve,
+} from "@/app/positionnements/actions";
+
+export type PositionnementAffiche = {
+  id: string;
+  etape: string;
+  motifRefus: string | null;
+  tjmVendu: number | null;
+  demarragePrevuLe: Date | null;
+  candidat: { id: string; prenom: string; nom: string; titre: string | null };
+};
+
+export type SuggestionAffichee = {
+  candidat: { id: string; prenom: string; nom: string; titre: string | null };
+  aUnCv: boolean;
+  raisons: string[];
+};
+
+export function CandidatsPositionnes({
+  besoinId,
+  positionnements,
+  suggestions,
+  lectureSeule,
+}: {
+  besoinId: string;
+  positionnements: PositionnementAffiche[];
+  suggestions: SuggestionAffichee[];
+  lectureSeule: boolean;
+}) {
+  const router = useRouter();
+  const [enCours, demarrer] = useTransition();
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  function presenter(candidatId: string) {
+    setErreur(null);
+    demarrer(async () => {
+      const resultat = await positionnerCandidat(besoinId, candidatId);
+      if (!resultat.succes) {
+        setErreur(resultat.message);
+        return;
+      }
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <Carte>
+        <EnTeteCarte
+          titre="Candidats présentés"
+          sousTitre={
+            positionnements.length > 0
+              ? // Le total compte tous les candidats présentés, quelle que soit
+                // leur issue : « 1 RT » resterait faux une fois le R+ obtenu.
+                `${positionnements.length} candidat${positionnements.length > 1 ? "s" : ""} présenté${positionnements.length > 1 ? "s" : ""} au client`
+              : "Aucun RT pour l'instant"
+          }
+        />
+
+        {erreur ? (
+          <p role="alert" className="border-b border-bordure px-5 py-2.5 text-xs text-danger">
+            {erreur}
+          </p>
+        ) : null}
+
+        {positionnements.length > 0 ? (
+          <div className="grid gap-3 p-4 sm:grid-cols-3">
+            {ETAPES_POSITIONNEMENT.map((etape) => {
+              const dansEtape = positionnements.filter((p) => p.etape === etape.valeur);
+              return (
+                <section key={etape.valeur} className="flex min-w-0 flex-col gap-2">
+                  <header className="flex items-center justify-between px-1">
+                    <Badge ton={etape.ton} petit title={etape.aide}>
+                      {etape.libelle}
+                    </Badge>
+                    <span className="text-xs text-texte-faible tabular-nums">{dansEtape.length}</span>
+                  </header>
+                  {dansEtape.map((positionnement) => (
+                    <CartePositionnement
+                      key={positionnement.id}
+                      positionnement={positionnement}
+                      lectureSeule={lectureSeule}
+                    />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {lectureSeule ? null : (
+          <RechercheCandidat besoinId={besoinId} onChoisir={presenter} enCours={enCours} />
+        )}
+      </Carte>
+
+      {lectureSeule || suggestions.length === 0 ? null : (
+        <Carte>
+          <EnTeteCarte
+            titre={
+              <span className="flex items-center gap-2">
+                <Sparkles className="size-4 text-marque-300" />
+                Candidats suggérés
+              </span>
+            }
+            sousTitre="Rapprochés par les compétences du besoin, puis la disponibilité, la séniorité et le tarif."
+          />
+          <ul className="divide-y divide-bordure">
+            {suggestions.map((suggestion) => (
+              <li key={suggestion.candidat.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <Link
+                    href={`/candidats/${suggestion.candidat.id}`}
+                    className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                  >
+                    {nomComplet(suggestion.candidat.prenom, suggestion.candidat.nom)}
+                  </Link>
+                  {suggestion.candidat.titre ? (
+                    <span className="text-xs text-texte-doux"> · {suggestion.candidat.titre}</span>
+                  ) : null}
+                  <p className="mt-0.5 text-[11px] text-texte-doux">{suggestion.raisons.join(" · ")}</p>
+                </div>
+                <Bouton
+                  type="button"
+                  taille="sm"
+                  disabled={enCours || !suggestion.aUnCv}
+                  title={suggestion.aUnCv ? undefined : "Joignez d'abord son CV : pas de RT sans CV."}
+                  onClick={() => presenter(suggestion.candidat.id)}
+                >
+                  <Plus className="size-3.5" />
+                  Présenter (RT)
+                </Bouton>
+              </li>
+            ))}
+          </ul>
+        </Carte>
+      )}
+    </>
+  );
+}
+
+// -----------------------------------------------------------------------------
+
+type Saisie = "R_PLUS" | "REFUSE" | null;
+
+function CartePositionnement({
+  positionnement,
+  lectureSeule,
+}: {
+  positionnement: PositionnementAffiche;
+  lectureSeule: boolean;
+}) {
+  const router = useRouter();
+  const [enCours, demarrer] = useTransition();
+  const [saisie, setSaisie] = useState<Saisie>(null);
+  const [tjm, setTjm] = useState(positionnement.tjmVendu ? String(positionnement.tjmVendu) : "");
+  const [demarrage, setDemarrage] = useState("");
+  const [motif, setMotif] = useState("");
+  const [commentaire, setCommentaire] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  function enregistrer(etape: string, details: Parameters<typeof changerEtapePositionnement>[2] = {}) {
+    setErreur(null);
+    demarrer(async () => {
+      const resultat = await changerEtapePositionnement(positionnement.id, etape, details);
+      if (!resultat.succes) {
+        setErreur(resultat.message);
+        return;
+      }
+      setSaisie(null);
+      router.refresh();
+    });
+  }
+
+  const motifAffiche = positionnement.motifRefus
+    ? lireReferentiel(MOTIFS_REFUS, positionnement.motifRefus).libelle
+    : null;
+
+  return (
+    <article className="rounded-lg border border-bordure bg-surface-haute p-2.5">
+      <Link
+        href={`/candidats/${positionnement.candidat.id}`}
+        className="block truncate text-sm font-medium text-texte transition-colors hover:text-marque-300"
+      >
+        {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
+      </Link>
+      {positionnement.candidat.titre ? (
+        <p className="truncate text-[11px] text-texte-doux">{positionnement.candidat.titre}</p>
+      ) : null}
+      {positionnement.etape === "R_PLUS" ? (
+        <p className="text-[11px] text-succes tabular-nums">
+          {positionnement.tjmVendu ? `${formaterNombre(positionnement.tjmVendu)} € / jour` : null}
+          {positionnement.demarragePrevuLe ? ` · démarrage le ${formaterDate(positionnement.demarragePrevuLe)}` : null}
+        </p>
+      ) : null}
+      {motifAffiche ? <p className="mt-1 text-[11px] text-danger">{motifAffiche}</p> : null}
+
+      {lectureSeule ? null : (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+          {positionnement.etape === "RT" ? (
+            <>
+              <button type="button" onClick={() => setSaisie("R_PLUS")} className="rounded border border-succes/30 px-1.5 py-0.5 text-succes hover:bg-succes/10">
+                R+
+              </button>
+              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger/10">
+                Refus
+              </button>
+            </>
+          ) : (
+            <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-bordure px-1.5 py-0.5 text-texte-doux hover:text-texte">
+              Revenir au RT
+            </button>
+          )}
+          {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-300" /> : null}
+        </div>
+      )}
+
+      {saisie === "R_PLUS" ? (
+        <div className="mt-2 space-y-1.5 rounded-md border border-succes/25 bg-succes/[0.05] p-2">
+          <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM vendu (€)" className="h-7 text-xs" />
+          <Champ aria-label="Démarrage prévu" type="date" value={demarrage} onChange={(e) => setDemarrage(e.target.value)} className="h-7 text-xs" />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setSaisie(null)} className="text-[11px] text-texte-doux hover:text-texte">Annuler</button>
+            <Bouton
+              type="button"
+              taille="sm"
+              disabled={enCours}
+              onClick={() => enregistrer("R_PLUS", { tjmVendu: tjm, demarragePrevuLe: demarrage })}
+              className="h-7 px-2 text-xs"
+            >
+              Valider le R+
+            </Bouton>
+          </div>
+        </div>
+      ) : null}
+
+      {saisie === "REFUSE" ? (
+        <div className="mt-2 space-y-1.5 rounded-md border border-danger/25 bg-danger/[0.05] p-2">
+          <Selecteur aria-label="Motif du refus" value={motif} onChange={(e) => setMotif(e.target.value)} className="h-7 text-xs">
+            <option value="">Motif du refus…</option>
+            {MOTIFS_REFUS.map((entree) => (
+              <option key={entree.valeur} value={entree.valeur}>
+                {entree.libelle}
+              </option>
+            ))}
+          </Selecteur>
+          <Champ aria-label="Commentaire" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} placeholder="Précision (facultatif)" className="h-7 text-xs" />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setSaisie(null)} className="text-[11px] text-texte-doux hover:text-texte">Annuler</button>
+            <Bouton
+              type="button"
+              taille="sm"
+              disabled={!motif || enCours}
+              onClick={() => enregistrer("REFUSE", { motifRefus: motif, commentaireRefus: commentaire || undefined })}
+              className="h-7 px-2 text-xs"
+            >
+              Enregistrer le refus
+            </Bouton>
+          </div>
+        </div>
+      ) : null}
+
+      {erreur ? (
+        <p role="alert" className="mt-1.5 text-[11px] text-danger">
+          {erreur}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+// -----------------------------------------------------------------------------
+
+function RechercheCandidat({
+  besoinId,
+  onChoisir,
+  enCours,
+}: {
+  besoinId: string;
+  onChoisir: (candidatId: string) => void;
+  enCours: boolean;
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const [recherche, setRecherche] = useState("");
+  const [resultats, setResultats] = useState<CandidatTrouve[]>([]);
+
+  // Recherche différée : on interroge le serveur quand la frappe marque une
+  // pause, pas à chaque lettre.
+  useEffect(() => {
+    if (!ouvert) return;
+    const minuterie = setTimeout(async () => {
+      setResultats(await rechercherCandidatsPositionnables(besoinId, recherche));
+    }, 300);
+    return () => clearTimeout(minuterie);
+  }, [besoinId, recherche, ouvert]);
+
+  if (!ouvert) {
+    return (
+      <div className="border-t border-bordure px-5 py-3">
+        <button
+          type="button"
+          onClick={() => setOuvert(true)}
+          className="flex items-center gap-1.5 text-xs text-marque-300 transition-colors hover:text-marque-100"
+        >
+          <Plus className="size-3.5" />
+          Présenter un candidat (RT)
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-bordure px-5 py-3">
+      <div className="flex items-center gap-2">
+        <Search className="size-4 shrink-0 text-texte-doux" />
+        <Champ
+          autoFocus
+          value={recherche}
+          onChange={(evenement) => setRecherche(evenement.target.value)}
+          placeholder="Nom, poste ou compétence…"
+          aria-label="Rechercher un candidat à présenter"
+          className="h-8 text-sm"
+        />
+        <button
+          type="button"
+          aria-label="Fermer la recherche"
+          onClick={() => {
+            setOuvert(false);
+            setRecherche("");
+            setResultats([]);
+          }}
+          className="text-texte-doux hover:text-texte"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+
+      {recherche.trim().length >= 2 ? (
+        resultats.length === 0 ? (
+          <p className="mt-2 text-xs text-texte-faible">
+            Aucun candidat présentable ne correspond.{" "}
+            <Link href="/candidats/nouveau" className="text-marque-300 hover:text-marque-100">
+              Le créer
+            </Link>
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-bordure rounded-lg border border-bordure">
+            {resultats.map((candidat) => (
+              <li key={candidat.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 truncate text-sm">
+                  {candidat.libelle}
+                  {candidat.detail ? <span className="text-xs text-texte-doux"> · {candidat.detail}</span> : null}
+                </span>
+                <Bouton type="button" taille="sm" disabled={enCours} onClick={() => onChoisir(candidat.id)}>
+                  Présenter
+                </Bouton>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+    </div>
+  );
+}

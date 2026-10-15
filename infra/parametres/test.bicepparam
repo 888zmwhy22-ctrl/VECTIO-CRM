@@ -22,3 +22,7 @@ param secretClientEntra = readEnvironmentVariable('SECRET_CLIENT_ENTRA', '')
 param administrateursInitiaux = readEnvironmentVariable('ADMINISTRATEURS_INITIAUX', '')
 
 param adresseIpAdministrateur = readEnvironmentVariable('IP_ADMINISTRATEUR', '')
+
+// Bibliothèque SharePoint des documents candidats : vide tant qu'elle n'est
+// pas créée et autorisée (docs/EXPLOITATION.md, « Documents des candidats »).
+param idBibliothequeSharePoint = readEnvironmentVariable('ID_BIBLIOTHEQUE_SHAREPOINT', '')

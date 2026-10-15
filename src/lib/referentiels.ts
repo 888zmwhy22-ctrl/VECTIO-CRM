@@ -309,6 +309,223 @@ export const TELETRAVAIL = [
 export type Teletravail = (typeof TELETRAVAIL)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Recrutement (docs/VISION.md, section 3 bis)
+// -----------------------------------------------------------------------------
+
+/**
+ * NOMBRE DE NIVEAUX D'ENTRETIEN INTERNE (EC1, EC2, EC3).
+ *
+ * Paramètre du processus : 2 aujourd'hui (EC1 puis EC2, puis Propal), 3 le
+ * jour où un niveau de validation s'ajoute. Changer ce chiffre suffit : les
+ * colonnes du pipeline, les règles de passage et le tableau de bord le
+ * suivent. Les entretiens déjà enregistrés ne sont pas touchés.
+ */
+export const NIVEAUX_ENTRETIEN: 2 | 3 = 2;
+
+/**
+ * Étapes du recrutement, dans l'ordre du pipeline. Renommer une étape =
+ * changer son `libelle` (principe 11) ; la `valeur` est stockée en base.
+ * Les conditions pour ENTRER dans chaque étape sont dans
+ * src/lib/services/recrutement.ts.
+ */
+export const ETAPES_RECRUTEMENT = [
+  {
+    valeur: "SOURCING",
+    libelle: "Sourcing / Préqual",
+    ton: "neutre",
+    aide: "CV identifié ou candidat appelé, pas encore vu en entretien.",
+  },
+  { valeur: "EC1", libelle: "EC1", ton: "info", aide: "Premier entretien interne." },
+  { valeur: "EC2", libelle: "EC2", ton: "accent", aide: "Deuxième entretien interne." },
+  { valeur: "EC3", libelle: "EC3", ton: "accent", aide: "Troisième entretien interne." },
+  { valeur: "PROPAL", libelle: "Propal", ton: "premium", aide: "Proposition faite au candidat." },
+  { valeur: "RH_PLUS", libelle: "RH+", ton: "succes", aide: "Contrat signé." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapeRecrutement = (typeof ETAPES_RECRUTEMENT)[number]["valeur"];
+
+/** Valeur de l'étape d'entretien de niveau n (1 → « EC1 »). */
+export function etapeEntretien(niveau: number): EtapeRecrutement {
+  return `EC${niveau}` as EtapeRecrutement;
+}
+
+/**
+ * Étapes EN USAGE, selon le nombre de niveaux d'entretien : avec 2 niveaux,
+ * EC3 n'apparaît nulle part et l'on passe d'EC2 à Propal.
+ */
+export const ETAPES_RECRUTEMENT_EN_USAGE = ETAPES_RECRUTEMENT.filter(
+  (etape) => etape.valeur !== "EC3" || NIVEAUX_ENTRETIEN >= 3,
+);
+
+/**
+ * Où le candidat en est par rapport au processus. L'ÉTAPE dit jusqu'où il
+ * est allé ; le STATUT dit s'il y est encore. Un no go en EC2 laisse la
+ * fiche à l'étape EC2, au statut « Écarté » : on sait où le processus s'est
+ * arrêté.
+ */
+export const STATUTS_CANDIDAT = [
+  {
+    valeur: "EN_PROCESS",
+    libelle: "En process",
+    ton: "info",
+    aide: "Le recrutement suit son cours.",
+  },
+  {
+    valeur: "EN_VEILLE",
+    libelle: "En veille",
+    ton: "neutre",
+    aide: "Pas disponible pour l'instant : à recontacter plus tard.",
+  },
+  {
+    valeur: "ECARTE",
+    libelle: "Écarté (no go)",
+    ton: "danger",
+    aide: "Un entretien a conclu à un no go.",
+  },
+  {
+    valeur: "DESISTE",
+    libelle: "Désisté",
+    ton: "attention",
+    aide: "Le candidat s'est retiré du processus.",
+  },
+  {
+    valeur: "CONSULTANT",
+    libelle: "Consultant",
+    ton: "succes",
+    aide: "En mission chez un client (premier D+, lot 5).",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
+
+/**
+ * Autorisation de travailler en France. On ne collecte JAMAIS la nationalité :
+ * seul compte le droit de travailler, et la loi interdit de discriminer sur
+ * l'origine. La copie du titre n'est demandée qu'au passage en RH+.
+ */
+export const AUTORISATIONS_TRAVAIL = [
+  { valeur: "UE", libelle: "Oui — UE / EEE / Suisse", ton: "succes" },
+  {
+    valeur: "TITRE_SEJOUR",
+    libelle: "Oui — titre de séjour",
+    ton: "info",
+    aide: "Valide jusqu'à une date à renseigner : l'outil alerte avant l'échéance.",
+  },
+  { valeur: "A_VERIFIER", libelle: "À vérifier", ton: "attention" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type AutorisationTravail = (typeof AUTORISATIONS_TRAVAIL)[number]["valeur"];
+
+export const TYPES_CONTRAT = [
+  { valeur: "SALARIE", libelle: "Salarié", ton: "info", aide: "Prétention en salaire annuel brut." },
+  { valeur: "FREELANCE", libelle: "Freelance", ton: "accent", aide: "Prétention en TJM." },
+  { valeur: "LES_DEUX", libelle: "Ouvert aux deux", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeContrat = (typeof TYPES_CONTRAT)[number]["valeur"];
+
+/** Ce qui ferait bouger le candidat : plusieurs choix possibles. */
+export const LEVIERS = [
+  { valeur: "SALAIRE", libelle: "Salaire", ton: "info" },
+  { valeur: "PROJET", libelle: "Projet / technique", ton: "accent" },
+  { valeur: "HUMAIN", libelle: "Humain / équipe", ton: "succes" },
+  { valeur: "TELETRAVAIL", libelle: "Télétravail", ton: "info" },
+  { valeur: "LOCALISATION", libelle: "Localisation", ton: "neutre" },
+  { valeur: "EVOLUTION", libelle: "Évolution", ton: "premium" },
+  { valeur: "STABILITE", libelle: "Stabilité", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Levier = (typeof LEVIERS)[number]["valeur"];
+
+export const MOBILITES = [
+  { valeur: "VILLE", libelle: "Sa ville uniquement", ton: "neutre" },
+  { valeur: "RAYON", libelle: "Dans un rayon", ton: "info", aide: "Préciser le rayon." },
+  { valeur: "REGIONS", libelle: "Certaines régions", ton: "info", aide: "Préciser lesquelles." },
+  { valeur: "NATIONALE", libelle: "Toute la France", ton: "accent" },
+  { valeur: "INTERNATIONALE", libelle: "International", ton: "premium" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Mobilite = (typeof MOBILITES)[number]["valeur"];
+
+export const SOURCES_CANDIDAT = [
+  { valeur: "LINKEDIN", libelle: "LinkedIn", ton: "accent" },
+  { valeur: "JOBBOARD", libelle: "Job board", ton: "info", aide: "Welcome to the Jungle, Indeed, Malt…" },
+  { valeur: "COOPTATION", libelle: "Cooptation", ton: "succes", aide: "Recommandé par un consultant ou un collègue." },
+  { valeur: "CANDIDATURE", libelle: "Candidature spontanée", ton: "premium" },
+  { valeur: "RESEAU", libelle: "Réseau personnel", ton: "succes" },
+  { valeur: "SALON", libelle: "Salon / école", ton: "premium" },
+  { valeur: "IMPORT_EXCEL", libelle: "Import Excel", ton: "info", aide: "Repris d'un fichier de suivi." },
+  { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type SourceCandidat = (typeof SOURCES_CANDIDAT)[number]["valeur"];
+
+export const AVIS_ENTRETIEN = [
+  { valeur: "GO", libelle: "Go", ton: "succes" },
+  { valeur: "NO_GO", libelle: "No go", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type AvisEntretien = (typeof AVIS_ENTRETIEN)[number]["valeur"];
+
+/** Pourquoi un entretien conclut à un no go : alimente le tableau de bord. */
+export const MOTIFS_NO_GO = [
+  { valeur: "TECHNIQUE", libelle: "Niveau technique", ton: "danger" },
+  { valeur: "SAVOIR_ETRE", libelle: "Savoir-être", ton: "danger" },
+  { valeur: "PRETENTION", libelle: "Prétention trop élevée", ton: "attention" },
+  { valeur: "DISPONIBILITE", libelle: "Disponibilité", ton: "attention" },
+  { valeur: "AUTORISATION", libelle: "Autorisation de travail", ton: "attention" },
+  { valeur: "MOTIVATION", libelle: "Motivation", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type MotifNoGo = (typeof MOTIFS_NO_GO)[number]["valeur"];
+
+/**
+ * Positionnement sur un besoin client (section 3 bis, « Business ») : le RT
+ * présente le candidat, le client le retient (R+) ou le refuse.
+ */
+export const ETAPES_POSITIONNEMENT = [
+  { valeur: "RT", libelle: "RT", ton: "accent", aide: "Candidat présenté au client sur ce besoin." },
+  { valeur: "R_PLUS", libelle: "R+", ton: "succes", aide: "Le client retient le candidat." },
+  { valeur: "REFUSE", libelle: "Refusé", ton: "danger", aide: "Le client écarte le candidat — motif exigé." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapePositionnement = (typeof ETAPES_POSITIONNEMENT)[number]["valeur"];
+
+export const MOTIFS_REFUS = [
+  { valeur: "PROFIL_CLIENT", libelle: "Profil écarté par le client", ton: "danger" },
+  { valeur: "TARIF", libelle: "Tarif", ton: "attention" },
+  { valeur: "AUTRE_RETENU", libelle: "Un autre candidat retenu", ton: "neutre" },
+  { valeur: "DESISTEMENT", libelle: "Désistement du candidat", ton: "attention" },
+  { valeur: "DISPONIBILITE", libelle: "Disponibilité incompatible", ton: "attention" },
+  { valeur: "BESOIN_CLOS", libelle: "Besoin perdu ou annulé", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type MotifRefus = (typeof MOTIFS_REFUS)[number]["valeur"];
+
+export const TYPES_DOCUMENT = [
+  { valeur: "CV", libelle: "CV", ton: "info", aide: "Exigé pour valider la fiche, et pour tout RT." },
+  {
+    valeur: "DOSSIER_COMPETENCES",
+    libelle: "Dossier de compétences",
+    ton: "accent",
+    aide: "Le CV mis en forme VECTIO, envoyé au client.",
+  },
+  { valeur: "CONTRAT", libelle: "Contrat signé", ton: "succes", aide: "Exigé pour passer en RH+." },
+  {
+    valeur: "TITRE_SEJOUR",
+    libelle: "Titre de séjour",
+    ton: "attention",
+    aide: "Demandé à RH+ seulement, quand l'autorisation de travail en dépend.",
+  },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Suivi d'activité
 // -----------------------------------------------------------------------------
 
@@ -318,6 +535,12 @@ export const TYPES_ACTIVITE = [
   { valeur: "LINKEDIN", libelle: "Message LinkedIn", ton: "premium" },
   { valeur: "RDV", libelle: "Rendez-vous", ton: "succes" },
   { valeur: "VISIO", libelle: "Visioconférence", ton: "succes" },
+  {
+    valeur: "ENTRETIEN",
+    libelle: "Entretien",
+    ton: "premium",
+    aide: "Entretien de qualification avec un candidat, ou entretien client.",
+  },
   {
     valeur: "NOTE",
     libelle: "Note",
@@ -371,6 +594,24 @@ export const STATUTS_IMPORT = [
 
 export type StatutImport = (typeof STATUTS_IMPORT)[number]["valeur"];
 
+/** Ce qu'alimente un fichier importé : il décide des champs et des règles. */
+export const OBJETS_IMPORT = [
+  {
+    valeur: "CONTACT",
+    libelle: "Contacts",
+    ton: "info",
+    aide: "Exports Evaboot, FullEnrich ou Sales Navigator : des prospects et leurs entreprises.",
+  },
+  {
+    valeur: "CANDIDAT",
+    libelle: "Candidats",
+    ton: "accent",
+    aide: "Un fichier de suivi du recrutement : le vivier de candidats.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type ObjetImport = (typeof OBJETS_IMPORT)[number]["valeur"];
+
 // -----------------------------------------------------------------------------
 //  Archivage
 // -----------------------------------------------------------------------------
@@ -406,6 +647,10 @@ export const OBJETS_JOURNALISES = [
   // première connexion, et son rôle décide de ce qu'elle peut faire. Qui a
   // nommé qui administrateur, et quand, doit laisser une trace.
   { valeur: "UTILISATEUR", libelle: "Utilisateur", ton: "neutre" },
+  { valeur: "CANDIDAT", libelle: "Candidat", ton: "accent" },
+  { valeur: "POSITIONNEMENT", libelle: "Positionnement", ton: "premium" },
+  { valeur: "DOCUMENT", libelle: "Document", ton: "neutre" },
+  { valeur: "ENTRETIEN", libelle: "Entretien", ton: "premium" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -415,6 +660,9 @@ export const ACTIONS_JOURNAL = [
   { valeur: "MODIFICATION", libelle: "Modification", ton: "info" },
   { valeur: "ARCHIVAGE", libelle: "Archivage", ton: "attention" },
   { valeur: "RESTAURATION", libelle: "Restauration", ton: "accent" },
+  // Une seule ligne, sans valeur : la trace qu'une anonymisation a eu lieu,
+  // par qui et quand — sans rien conserver de ce qu'elle a effacé.
+  { valeur: "ANONYMISATION", libelle: "Anonymisation", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

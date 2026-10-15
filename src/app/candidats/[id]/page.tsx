@@ -1,0 +1,553 @@
+/**
+ * Fiche d'un candidat : processus de recrutement et ce qu'il manque pour
+ * avancer, entretiens, documents, RT, échanges et relances, conservation
+ * RGPD, et journal des modifications.
+ */
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { addDays } from "date-fns";
+import { AlertTriangle, Mail, Phone, ShieldOff, UserX } from "lucide-react";
+import { db } from "@/lib/db";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Carte, EnTeteCarte, BoutonLien, LigneInfo, Vide } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { IconeLinkedin } from "@/components/ui/icone-linkedin";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { JournalActivite } from "@/components/activite/journal-activite";
+import { ListeTaches } from "@/components/activite/liste-taches";
+import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { LienArchives } from "@/components/archivage/lien-archives";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { changerStatutCandidat, restaurerCandidat } from "@/app/candidats/actions";
+import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
+import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
+import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
+import { ACTIF } from "@/lib/archivage";
+import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { lireJournal } from "@/lib/services/journal";
+import { verifierPassage } from "@/lib/services/recrutement";
+import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import {
+  AUTORISATIONS_TRAVAIL,
+  ETAPES_POSITIONNEMENT,
+  ETAPES_RECRUTEMENT,
+  LEVIERS,
+  MOBILITES,
+  SENIORITES,
+  SOURCES_CANDIDAT,
+  STATUTS_CANDIDAT,
+  TELETRAVAIL,
+  TYPES_CONTRAT,
+  libelle,
+  lireReferentiel,
+} from "@/lib/referentiels";
+import { formaterDate, formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const candidat = await db.candidat.findUnique({
+    where: { id },
+    select: { prenom: true, nom: true },
+  });
+  return { title: candidat ? nomComplet(candidat.prenom, candidat.nom) : "Candidat introuvable" };
+}
+
+const TONS_CONSERVATION = {
+  SANS_OBJET: { ton: "neutre", libelle: "Sans objet" },
+  EN_COURS: { ton: "succes", libelle: "En cours" },
+  BIENTOT: { ton: "attention", libelle: "Échéance proche" },
+  ECHUE: { ton: "danger", libelle: "Échue — à traiter" },
+} as const;
+
+export default async function FicheCandidat({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ archives?: string }>;
+}) {
+  const { id } = await params;
+
+  const afficherArchives = (await searchParams).archives === "tous";
+  const filtreHistorique = afficherArchives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } };
+
+  const [candidat, utilisateurs, journal, passage, moi] = await Promise.all([
+    db.candidat.findUnique({
+      where: { id },
+      include: {
+        archivePar: { select: { prenom: true, nom: true } },
+        anonymisePar: { select: { prenom: true, nom: true } },
+        proprietaire: { select: { prenom: true, nom: true } },
+        leviers: { select: { levier: true } },
+        _count: {
+          select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
+        },
+        entretiens: {
+          where: ACTIF,
+          orderBy: { dateEntretien: "desc" },
+          include: { intervieweur: { select: { prenom: true, nom: true } } },
+        },
+        documents: { where: ACTIF, orderBy: { creeLe: "desc" } },
+        positionnements: {
+          where: ACTIF,
+          orderBy: { creeLe: "desc" },
+          include: {
+            besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+          },
+        },
+        activites: {
+          where: filtreHistorique,
+          orderBy: { dateActivite: "desc" },
+          include: {
+            auteur: { select: { prenom: true, nom: true } },
+            contact: { select: { id: true, prenom: true, nom: true } },
+            besoin: { select: { id: true, titre: true } },
+          },
+        },
+        taches: {
+          where: filtreHistorique,
+          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+          include: {
+            contact: { select: { id: true, prenom: true, nom: true } },
+            compte: { select: { id: true, nom: true } },
+            besoin: { select: { id: true, titre: true } },
+            assigneA: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    }),
+    listerOptionsUtilisateurs(),
+    lireJournal("CANDIDAT", id),
+    verifierPassage(id),
+    utilisateurCourant(),
+  ]);
+
+  if (!candidat) notFound();
+
+  const nom = nomComplet(candidat.prenom, candidat.nom);
+  const lectureSeule = candidat.archiveLe !== null || candidat.anonymiseLe !== null;
+  const seniorite = lireReferentiel(SENIORITES, candidat.seniorite);
+  const fin = finDeConservation(candidat);
+  const conservation = TONS_CONSERVATION[etatConservation(candidat)];
+  const tachesOuvertes = candidat.taches.filter(
+    (tache) => tache.statut === "A_FAIRE" && tache.archiveLe === null,
+  );
+  // Niveau d'entretien de l'étape courante : 1 en EC1, 0 avant (Sourcing).
+  const niveauCourant = /^EC(\d)$/.exec(candidat.etape)?.[1];
+  const niveauParDefaut = niveauCourant
+    ? Number(niveauCourant)
+    : ["PROPAL", "RH_PLUS"].includes(candidat.etape)
+      ? 2
+      : 0;
+
+  // Alerte titre de séjour : expiré, ou expirant dans le préavis RGPD.
+  const titreProche =
+    candidat.autorisationTravail === "TITRE_SEJOUR" &&
+    candidat.titreSejourJusquau &&
+    candidat.titreSejourJusquau <= addDays(new Date(), PREAVIS_CONSERVATION_JOURS);
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Candidats", href: "/candidats" }, { libelle: nom }]}
+        titre={nom}
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge ton={lireReferentiel(ETAPES_RECRUTEMENT, candidat.etape).ton} petit>
+              {libelle(ETAPES_RECRUTEMENT, candidat.etape)}
+            </Badge>
+            {candidat.titre ? <span className="text-texte-doux">{candidat.titre}</span> : null}
+            {candidat.seniorite ? (
+              <Badge ton={seniorite.ton} petit>
+                {seniorite.libelle}
+              </Badge>
+            ) : null}
+            {candidat.optOut ? (
+              <Badge ton="danger" petit>
+                Opposé au démarchage
+              </Badge>
+            ) : null}
+            {conservation === TONS_CONSERVATION.ECHUE ? (
+              <Badge ton="danger" petit>
+                Conservation échue
+              </Badge>
+            ) : null}
+          </span>
+        }
+        actions={
+          lectureSeule ? undefined : (
+            <div className="flex items-start gap-3">
+              <SelecteurRapide
+                valeurInitiale={candidat.statut}
+                options={STATUTS_CANDIDAT}
+                libelle="Statut du candidat"
+                enregistrer={changerStatutCandidat.bind(null, candidat.id)}
+              />
+              <BoutonLien href={`/candidats/${candidat.id}/modifier`} variante="principal">
+                Modifier
+              </BoutonLien>
+            </div>
+          )
+        }
+      />
+
+      {candidat.anonymiseLe ? (
+        <div className="px-8 pt-8">
+          <div className="flex items-start gap-3 rounded-lg border border-bordure bg-surface-haute p-4">
+            <UserX className="mt-0.5 size-4 shrink-0 text-texte-doux" />
+            <p className="text-sm leading-relaxed text-texte-doux">
+              Fiche anonymisée le {formaterDate(candidat.anonymiseLe)}
+              {candidat.anonymisePar
+                ? ` par ${nomComplet(candidat.anonymisePar.prenom, candidat.anonymisePar.nom)}`
+                : ""}
+              . Ses données personnelles et ses documents ont été effacés ; ses entretiens et
+              positionnements restent, sans rien de personnel, pour que les statistiques restent
+              justes.
+            </p>
+          </div>
+        </div>
+      ) : candidat.archiveLe ? (
+        <div className="px-8 pt-8">
+          <BandeauArchive
+            archiveLe={candidat.archiveLe}
+            archivePar={candidat.archivePar}
+            restaurer={restaurerCandidat.bind(null, candidat.id)}
+          />
+        </div>
+      ) : null}
+
+      {titreProche && candidat.titreSejourJusquau ? (
+        <div className="px-8 pt-8">
+          <p className="flex items-center gap-2 rounded-lg border border-attention/30 bg-attention/[0.06] p-3 text-sm text-attention">
+            <AlertTriangle className="size-4 shrink-0" />
+            Titre de séjour {candidat.titreSejourJusquau < new Date() ? "expiré depuis le" : "valide jusqu'au"}{" "}
+            {formaterDate(candidat.titreSejourJusquau)} : vérifiez son renouvellement.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="grid gap-6 p-8 lg:grid-cols-3">
+        {/* ------------------------------------------------------------------ */}
+        <div className="space-y-6 lg:col-span-2">
+          <ProcessusCandidat
+            candidatId={candidat.id}
+            etape={candidat.etape}
+            statut={candidat.statut}
+            etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
+            manques={passage.succes ? passage.donnees.manques : []}
+            lectureSeule={lectureSeule}
+          />
+
+          <EntretiensCandidat
+            candidatId={candidat.id}
+            entretiens={candidat.entretiens.map((entretien) => ({
+              id: entretien.id,
+              niveau: entretien.niveau,
+              dateEntretien: entretien.dateEntretien,
+              compteRendu: entretien.compteRendu,
+              avis: entretien.avis,
+              motifNoGo: entretien.motifNoGo,
+              intervieweur: entretien.intervieweur
+                ? nomComplet(entretien.intervieweur.prenom, entretien.intervieweur.nom)
+                : null,
+            }))}
+            utilisateurs={utilisateurs}
+            niveauParDefaut={niveauParDefaut}
+            utilisateurCourantId={moi?.id ?? null}
+            lectureSeule={lectureSeule}
+          />
+
+          <Carte>
+            <EnTeteCarte
+              titre="Présentations aux clients (RT)"
+              sousTitre={candidat.positionnements.length > 0 ? `${candidat.positionnements.length} besoin(s)` : undefined}
+            />
+            {candidat.positionnements.length === 0 ? (
+              <p className="p-5 text-sm text-texte-faible">
+                Présenté sur aucun besoin. Depuis la fiche d&apos;un besoin, les « Candidats
+                suggérés » le proposeront si ses compétences correspondent.
+              </p>
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {candidat.positionnements.map((positionnement) => {
+                  const etape = lireReferentiel(ETAPES_POSITIONNEMENT, positionnement.etape);
+                  return (
+                    <li key={positionnement.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                      <Link href={`/besoins/${positionnement.besoin.id}`} className="min-w-0 transition-colors hover:text-marque-300">
+                        <p className="truncate text-sm text-texte">{positionnement.besoin.titre}</p>
+                        <p className="truncate text-[11px] text-texte-doux">
+                          {positionnement.besoin.compte.nom} · présenté le {formaterDate(positionnement.creeLe)}
+                        </p>
+                      </Link>
+                      <Badge ton={etape.ton} petit title={etape.aide}>
+                        {etape.libelle}
+                      </Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Carte>
+
+          <JournalActivite
+            activites={candidat.activites}
+            rattachements={{ candidatId: candidat.id }}
+            utilisateurs={utilisateurs}
+            titre="Échanges avec le candidat"
+            nombreArchives={candidat._count.activites}
+            lectureSeule={lectureSeule}
+          />
+
+          {candidat.notes ? (
+            <Carte>
+              <EnTeteCarte titre="Notes" />
+              <div className="p-5">
+                <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">{candidat.notes}</p>
+              </div>
+            </Carte>
+          ) : null}
+
+          <JournalModifications evenements={journal.evenements} total={journal.total} />
+        </div>
+
+        {/* ------------------------------------------------------------------ */}
+        <div className="space-y-6">
+          <DocumentsCandidat
+            candidatId={candidat.id}
+            documents={candidat.documents.map((document) => ({
+              id: document.id,
+              type: document.type,
+              nomFichier: document.nomFichier,
+              tailleOctets: document.tailleOctets,
+              creeLe: document.creeLe,
+              fichierEffaceLe: document.fichierEffaceLe,
+            }))}
+            lectureSeule={lectureSeule}
+          />
+
+          <Carte>
+            <EnTeteCarte
+              titre="À faire"
+              sousTitre={
+                tachesOuvertes.length > 0
+                  ? `${tachesOuvertes.length} tâche${tachesOuvertes.length > 1 ? "s" : ""} en cours`
+                  : undefined
+              }
+              action={<LienArchives nombre={candidat._count.taches} />}
+            />
+            <ListeTaches taches={candidat.taches} masquerRattachement messageVide="Aucune relance programmée" />
+          </Carte>
+
+          <Carte>
+            <EnTeteCarte titre="Coordonnées" />
+            <div className="space-y-2 p-5">
+              {candidat.optOut ? (
+                <p className="mb-2 flex items-start gap-2 text-xs leading-relaxed text-danger">
+                  <ShieldOff className="mt-0.5 size-3.5 shrink-0" />
+                  Opposé au démarchage : ne pas le solliciter.
+                </p>
+              ) : null}
+              <Coordonnee icone={<Mail className="size-4" />} valeur={candidat.email} lien={candidat.optOut || !candidat.email ? null : `mailto:${candidat.email}`} />
+              <Coordonnee icone={<Phone className="size-4" />} valeur={candidat.telephone} lien={candidat.optOut || !candidat.telephone ? null : `tel:${candidat.telephone.replace(/\s/g, "")}`} />
+              <Coordonnee icone={<IconeLinkedin className="size-4" />} valeur={candidat.linkedinUrl ? "Profil LinkedIn" : null} lien={candidat.linkedinUrl} externe />
+            </div>
+          </Carte>
+
+          {/* Ce qui sert à le rapprocher d'un besoin : les suggestions lisent
+              les compétences mot par mot, il faut pouvoir les relire ici. */}
+          <Carte>
+            <EnTeteCarte titre="Profil" />
+            <div className="divide-y divide-bordure px-5 py-1">
+              <LigneInfo libelle="Compétences">
+                {candidat.competences ? (
+                  <span className="text-right whitespace-pre-wrap">{candidat.competences}</span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Expérience">
+                {candidat.anneesExperience !== null ? `${candidat.anneesExperience} an(s)` : <Vide />}
+              </LigneInfo>
+            </div>
+          </Carte>
+
+          <Carte>
+            <EnTeteCarte titre="Pour passer en EC1" />
+            <div className="divide-y divide-bordure px-5 py-1">
+              <LigneInfo libelle="Disponible le">{candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : <Vide />}</LigneInfo>
+              <LigneInfo libelle="Autorisation de travail">
+                {candidat.autorisationTravail ? (
+                  <span className="text-right">
+                    {libelle(AUTORISATIONS_TRAVAIL, candidat.autorisationTravail)}
+                    {candidat.titreSejourJusquau ? (
+                      <span className="block text-[11px] text-texte-doux">jusqu&apos;au {formaterDate(candidat.titreSejourJusquau)}</span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Statut recherché">{candidat.typeContrat ? libelle(TYPES_CONTRAT, candidat.typeContrat) : <Vide />}</LigneInfo>
+              <LigneInfo libelle="Prétention">
+                {candidat.pretentionSalaire || candidat.pretentionTjm ? (
+                  <span className="text-right tabular-nums">
+                    {candidat.pretentionSalaire ? <span className="block">{formaterNombre(candidat.pretentionSalaire)} k€ / an</span> : null}
+                    {candidat.pretentionTjm ? <span className="block">{formaterNombre(candidat.pretentionTjm)} € / jour</span> : null}
+                  </span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Leviers">
+                {candidat.leviers.length > 0 ? (
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {candidat.leviers.map((ligne) => (
+                      <Badge key={ligne.levier} ton="neutre" petit>
+                        {libelle(LEVIERS, ligne.levier)}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              {candidat.levierCommentaire ? (
+                <p className="py-2 text-xs leading-relaxed text-texte-doux">{candidat.levierCommentaire}</p>
+              ) : null}
+              <LigneInfo libelle="Localisation">{candidat.localisation ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Mobilité">
+                {candidat.mobilite ? (
+                  <span className="text-right">
+                    {libelle(MOBILITES, candidat.mobilite)}
+                    {candidat.mobiliteDetail ? <span className="block text-[11px] text-texte-doux">{candidat.mobiliteDetail}</span> : null}
+                  </span>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Télétravail">{candidat.teletravail ? libelle(TELETRAVAIL, candidat.teletravail) : <Vide />}</LigneInfo>
+            </div>
+          </Carte>
+
+          {candidat.propositionMontant ? (
+            <Carte>
+              <EnTeteCarte titre="Propal" />
+              <div className="divide-y divide-bordure px-5 py-1">
+                <LigneInfo libelle="Statut proposé">{candidat.propositionContrat ? libelle(TYPES_CONTRAT, candidat.propositionContrat) : <Vide />}</LigneInfo>
+                <LigneInfo libelle="Montant">
+                  {candidat.propositionContrat === "FREELANCE"
+                    ? `${formaterNombre(candidat.propositionMontant)} € / jour`
+                    : `${formaterNombre(candidat.propositionMontant)} k€ / an`}
+                </LigneInfo>
+                {candidat.propositionLe ? <LigneInfo libelle="Faite le">{formaterDate(candidat.propositionLe)}</LigneInfo> : null}
+                {candidat.rhPlusLe ? <LigneInfo libelle="RH+ le">{formaterDate(candidat.rhPlusLe)}</LigneInfo> : null}
+              </div>
+            </Carte>
+          ) : null}
+
+          <Carte>
+            <EnTeteCarte titre="Données personnelles" sousTitre="RGPD — conservation 2 ans après le dernier contact" />
+            <div className="divide-y divide-bordure px-5 py-1">
+              <LigneInfo libelle="Source">{libelle(SOURCES_CANDIDAT, candidat.source)}</LigneInfo>
+              <LigneInfo libelle="Collecté le">{formaterDate(candidat.dateCollecte)}</LigneInfo>
+              <LigneInfo libelle="Dernier contact">{candidat.dernierContactLe ? formaterDate(candidat.dernierContactLe) : "Jamais"}</LigneInfo>
+              <LigneInfo libelle="Consentement">
+                {candidat.consentementLe
+                  ? `${formaterDate(candidat.consentementLe)}${candidat.consentementMoyen ? ` · ${candidat.consentementMoyen}` : ""}`
+                  : <Vide />}
+              </LigneInfo>
+              {candidat.conservationJusquau ? (
+                <LigneInfo libelle="Prolongé jusqu'au">
+                  <span className="text-right">
+                    {formaterDate(candidat.conservationJusquau)}
+                    {candidat.conservationMotif ? <span className="block text-[11px] text-texte-doux">{candidat.conservationMotif}</span> : null}
+                  </span>
+                </LigneInfo>
+              ) : null}
+              <LigneInfo libelle="Fin de conservation">
+                <span className="flex flex-col items-end gap-1">
+                  {fin ? formaterDate(fin) : "—"}
+                  <Badge ton={conservation.ton} petit>
+                    {conservation.libelle}
+                  </Badge>
+                </span>
+              </LigneInfo>
+              {candidat.optOut && candidat.optOutLe ? (
+                <LigneInfo libelle="Opposition depuis">{formaterDate(candidat.optOutLe)}</LigneInfo>
+              ) : null}
+            </div>
+            {/* La décision se prend à un seul endroit, réservé à l'ADMIN :
+                rien ne s'anonymise tout seul, ni depuis la fiche. */}
+            {moi?.role === "ADMIN" &&
+            !candidat.anonymiseLe &&
+            (conservation === TONS_CONSERVATION.ECHUE || conservation === TONS_CONSERVATION.BIENTOT) ? (
+              <div className="border-t border-bordure px-5 py-3">
+                <BoutonLien href="/administration/rgpd" taille="sm">
+                  Décider : renouveler, prolonger ou anonymiser
+                </BoutonLien>
+              </div>
+            ) : null}
+          </Carte>
+
+          <Carte>
+            <EnTeteCarte titre="Suivi" />
+            <div className="divide-y divide-bordure px-5 py-1">
+              <LigneInfo libelle="Suivi par">
+                {candidat.proprietaire ? nomComplet(candidat.proprietaire.prenom, candidat.proprietaire.nom) : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Créé le">{formaterDateHeure(candidat.creeLe)}</LigneInfo>
+              <LigneInfo libelle="Modifié le">{formaterDateHeure(candidat.modifieLe)}</LigneInfo>
+            </div>
+          </Carte>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Coordonnee({
+  icone,
+  valeur,
+  lien,
+  externe = false,
+}: {
+  icone: React.ReactNode;
+  valeur: string | null;
+  lien: string | null;
+  externe?: boolean;
+}) {
+  if (!valeur) {
+    return (
+      <p className="flex items-center gap-2.5 text-sm text-texte-faible">
+        {icone}
+        <span>Non renseigné</span>
+      </p>
+    );
+  }
+
+  return lien ? (
+    <a
+      href={lien}
+      {...(externe ? { target: "_blank", rel: "noreferrer" } : {})}
+      className="flex items-center gap-2.5 text-sm text-texte transition-colors hover:text-marque-300"
+    >
+      <span className="text-texte-doux">{icone}</span>
+      <span className="truncate">{valeur}</span>
+    </a>
+  ) : (
+    <p className="flex items-center gap-2.5 text-sm text-texte-faible">
+      {icone}
+      <span className="truncate">{valeur}</span>
+    </p>
+  );
+}

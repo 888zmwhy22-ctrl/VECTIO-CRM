@@ -1,0 +1,419 @@
+/**
+ * =============================================================================
+ *  Service — Positionnements (besoin ↔ candidat)
+ * =============================================================================
+ *  La partie « Business » du processus (docs/VISION.md, section 3 bis) :
+ *
+ *    RT  — un candidat est présenté au client sur un besoin. Créer le
+ *          positionnement, c'est faire le RT.
+ *    R+  — le client retient le candidat.
+ *    Refus — le client l'écarte, avec un motif.
+ *
+ *  RÈGLES DE PASSAGE, appliquées ici pour tous les canaux :
+ *    - RT : besoin actif, et candidat dont la fiche est validée (CV joint) ;
+ *    - R+ : TJM vendu et date de démarrage prévue — ce qu'il faudra au lot 5
+ *      pour créer la mission ;
+ *    - Refus : un motif.
+ *  Un candidat n'est présenté qu'une fois sur un même besoin.
+ *
+ *  Droits : un positionnement appartient à qui le suit ET au responsable du
+ *  besoin — le recruteur présente, le commercial obtient la réponse du client.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { STATUTS_BESOIN_ACTIFS, SENIORITES, lireReferentiel } from "@/lib/referentiels";
+import { contientTexte, formaterDate, formaterNombre, normaliser } from "@/lib/utils";
+import {
+  schemaEtapePositionnement,
+  schemaModificationPositionnement,
+  schemaPositionnement,
+} from "@/lib/validations";
+import {
+  echec,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import {
+  changerArchivage,
+  echecFicheArchivee,
+  verifierReferencesActives,
+} from "@/lib/services/archivage";
+import { exigerDroit } from "@/lib/services/droits";
+import {
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
+import type { Positionnement } from "@/generated/prisma/client";
+
+/** Positionnement relu avec le responsable de son besoin, pour les droits. */
+async function lirePositionnement(id: string) {
+  const positionnement = await db.positionnement.findUnique({
+    where: { id },
+    include: { besoin: { select: { proprietaireId: true } } },
+  });
+  if (!positionnement) return null;
+
+  const { besoin, ...fiche } = positionnement;
+  return { ...fiche, responsableBesoinId: besoin.proprietaireId };
+}
+
+// -----------------------------------------------------------------------------
+//  Écritures
+// -----------------------------------------------------------------------------
+
+/** Le RT : présenter un candidat sur un besoin. */
+export async function positionnerCandidat(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Positionnement>> {
+  const analyse = schemaPositionnement.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "POSITIONNEMENT");
+  if (refusDroit) return refusDroit;
+
+  const { besoinId, candidatId } = analyse.data;
+
+  const refusArchives = await verifierReferencesActives({ besoinId, candidatId });
+  if (refusArchives) return refusArchives;
+
+  const [besoin, candidat, cv, existant] = await Promise.all([
+    db.besoin.findUnique({ where: { id: besoinId }, select: { statut: true } }),
+    db.candidat.findUnique({
+      where: { id: candidatId },
+      select: { anonymiseLe: true, optOut: true },
+    }),
+    db.document.count({
+      where: { candidatId, type: "CV", ...ACTIF, fichierEffaceLe: null },
+    }),
+    db.positionnement.findUnique({
+      where: { besoinId_candidatId: { besoinId, candidatId } },
+      select: { archiveLe: true },
+    }),
+  ]);
+
+  if (!besoin) return echec("Ce besoin n'existe plus.");
+  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (!STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) {
+    return echec("Ce besoin n'est plus actif (gagné, perdu ou annulé) : on n'y présente plus personne.");
+  }
+  if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : il ne peut plus être présenté.");
+  if (candidat.optOut) {
+    return echec("Ce candidat s'est opposé au démarchage : il ne peut pas être présenté.");
+  }
+  if (cv === 0) {
+    return echec(
+      "Pour le RT, il manque : le CV du candidat. Une fiche sans CV n'est pas validée, et on ne présente pas un candidat sans son CV.",
+    );
+  }
+  if (existant) {
+    return echec(
+      existant.archiveLe
+        ? "Ce candidat a déjà été présenté sur ce besoin, puis le positionnement a été archivé : restaurez-le plutôt que d'en créer un second."
+        : "Ce candidat est déjà présenté sur ce besoin.",
+    );
+  }
+
+  const positionnement = await db.$transaction(async (transaction) => {
+    const cree = await transaction.positionnement.create({
+      data: {
+        ...analyse.data,
+        proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
+      },
+    });
+    await journaliserCreation(transaction, "POSITIONNEMENT", cree.id, contexte);
+    return cree;
+  });
+
+  return reussite(positionnement);
+}
+
+/** Réponse du client : R+ ou refus — ou retour au RT pour corriger une erreur. */
+export async function changerEtapePositionnement(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Positionnement>> {
+  const analyse = schemaEtapePositionnement.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await lirePositionnement(id);
+  if (!actuel) return echec("Ce positionnement n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "POSITIONNEMENT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const { etape, motifRefus, commentaireRefus } = analyse.data;
+  // Les conditions du R+ peuvent arriver avec la demande ou être déjà saisies.
+  const tjmVendu = analyse.data.tjmVendu ?? actuel.tjmVendu;
+  const demarragePrevuLe = analyse.data.demarragePrevuLe ?? actuel.demarragePrevuLe;
+
+  if (etape === "R_PLUS") {
+    const manques = [
+      ...(tjmVendu ? [] : ["le TJM vendu"]),
+      ...(demarragePrevuLe ? [] : ["la date de démarrage prévue"]),
+    ];
+    if (manques.length > 0) return echec(`Pour le R+, il manque : ${manques.join(" ; ")}.`);
+  }
+
+  const maintenant = new Date();
+  const refuse = etape === "REFUSE";
+
+  const positionnement = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.positionnement.update({
+      where: { id },
+      data: {
+        etape,
+        tjmVendu,
+        demarragePrevuLe,
+        // Revenir sur un refus efface son motif : il ne décrit plus la situation.
+        motifRefus: refuse ? motifRefus : null,
+        commentaireRefus: refuse ? commentaireRefus : null,
+        // Les dates de R+ et de refus restent, même après un retour en arrière :
+        // elles disent ce qui a eu lieu, et les indicateurs s'en servent.
+        rPlusLe: actuel.rPlusLe ?? (etape === "R_PLUS" ? maintenant : null),
+        refuseLe: actuel.refuseLe ?? (refuse ? maintenant : null),
+      },
+    });
+    await journaliserModification(transaction, "POSITIONNEMENT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+
+  return reussite(positionnement);
+}
+
+export async function modifierPositionnement(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Positionnement>> {
+  const analyse = schemaModificationPositionnement.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await lirePositionnement(id);
+  if (!actuel) return echec("Ce positionnement n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
+
+  const refusDroit = exigerDroit(contexte, "modifier", "POSITIONNEMENT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const positionnement = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.positionnement.update({
+      where: { id },
+      data: analyse.data,
+    });
+    await journaliserModification(transaction, "POSITIONNEMENT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+
+  return reussite(positionnement);
+}
+
+function accesArchivage(id: string) {
+  return {
+    lire: () => lirePositionnement(id),
+    ecrire: async (
+      client: ClientTransaction,
+      data: { archiveLe: Date | null; archiveParId: string | null },
+    ) => {
+      const ecrit = await client.positionnement.update({
+        where: { id },
+        data,
+        include: { besoin: { select: { proprietaireId: true } } },
+      });
+      const { besoin, ...fiche } = ecrit;
+      return { ...fiche, responsableBesoinId: besoin.proprietaireId };
+    },
+  };
+}
+
+export async function archiverPositionnement(id: string, contexte: Contexte) {
+  return changerArchivage(
+    "archiver",
+    "POSITIONNEMENT",
+    accesArchivage(id),
+    contexte,
+    "Ce positionnement n'existe plus.",
+  );
+}
+
+export async function restaurerPositionnement(id: string, contexte: Contexte) {
+  return changerArchivage(
+    "restaurer",
+    "POSITIONNEMENT",
+    accesArchivage(id),
+    contexte,
+    "Ce positionnement n'existe plus.",
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Suggestion de candidats pour un besoin
+// -----------------------------------------------------------------------------
+
+/**
+ * Mots trop courants pour signifier une compétence. Sans eux, « Expérience
+ * en Spark et Python » ne rapprocherait que sur « Spark » et « Python ».
+ */
+const MOTS_VIDES = new Set(
+  [
+    "et", "ou", "de", "du", "des", "la", "le", "les", "en", "avec", "sur", "pour",
+    "a", "au", "aux", "un", "une", "bonne", "bon", "connaissance", "connaissances",
+    "maitrise", "experience", "ans", "an", "minimum", "souhaite", "souhaitee",
+    "obligatoire", "apprecie", "appreciee", "etc",
+  ].map(normaliser),
+);
+
+/**
+ * Découpe un texte de compétences en mots-clés. Les éléments séparés par une
+ * virgule restent entiers (« Azure Data Factory » est UNE compétence) ; une
+ * phrase longue est découpée en mots.
+ */
+export function motsCles(texte: string | null | undefined): string[] {
+  if (!texte) return [];
+  const mots = new Set<string>();
+
+  for (const morceau of texte.split(/[,;/|\n•·+]+/)) {
+    const propre = normaliser(morceau.replace(/[()]/g, " "));
+    if (!propre) continue;
+
+    const decoupe = propre.split(" ").length > 3 ? propre.split(" ") : [propre];
+    for (const mot of decoupe) {
+      if (mot.length >= 2 && !MOTS_VIDES.has(mot)) mots.add(mot);
+    }
+  }
+
+  return [...mots];
+}
+
+export type Suggestion = {
+  candidat: {
+    id: string;
+    prenom: string;
+    nom: string;
+    titre: string | null;
+    seniorite: string | null;
+    disponibleLe: Date | null;
+    pretentionTjm: number | null;
+  };
+  /** Sans CV, le RT sera refusé : l'écran le signale avant. */
+  aUnCv: boolean;
+  score: number;
+  /** Ce qui justifie la suggestion, en clair : « 4 compétences sur 5 ». */
+  raisons: string[];
+};
+
+/** Nombre de suggestions affichées : au-delà, la liste ne fait plus gagner de temps. */
+const SUGGESTIONS_MAX = 8;
+/** Plafond de la présélection en base, avant le classement en mémoire. */
+const PRESELECTION_MAX = 300;
+
+/**
+ * Candidats existants qui correspondent au besoin, classés.
+ *
+ * En deux temps : la base présélectionne ceux dont les compétences ou le poste
+ * contiennent au moins un mot-clé du besoin ; le classement fin (combien de
+ * mots, disponibilité, séniorité, tarif) se fait ensuite en mémoire, sur ce
+ * sous-ensemble. Pas de moteur de recherche à installer, et la logique se lit.
+ */
+export async function suggererCandidats(besoinId: string): Promise<ResultatService<Suggestion[]>> {
+  const besoin = await db.besoin.findUnique({
+    where: { id: besoinId },
+    select: {
+      titre: true,
+      competences: true,
+      seniorite: true,
+      dateDebut: true,
+      tjmMin: true,
+      tjmMax: true,
+    },
+  });
+  if (!besoin) return echec("Ce besoin n'existe plus.");
+
+  // Sans compétences renseignées, l'intitulé du besoin sert de repli : mieux
+  // vaut des suggestions approximatives qu'aucune.
+  const mots = motsCles(besoin.competences).length > 0 ? motsCles(besoin.competences) : motsCles(besoin.titre);
+  if (mots.length === 0) return reussite([]);
+
+  const candidats = await db.candidat.findMany({
+    where: {
+      ...ACTIF,
+      anonymiseLe: null,
+      optOut: false,
+      // En process ou en veille : un candidat écarté ou désisté n'est pas
+      // suggéré, un consultant est déjà en mission.
+      statut: { in: ["EN_PROCESS", "EN_VEILLE"] },
+      positionnements: { none: { besoinId } },
+      OR: mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]),
+    },
+    take: PRESELECTION_MAX,
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      titre: true,
+      competences: true,
+      seniorite: true,
+      disponibleLe: true,
+      pretentionTjm: true,
+      _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
+    },
+  });
+
+  // Disponible « à temps » : avant le démarrage du besoin, ou sous 30 jours
+  // si le besoin n'a pas de date.
+  const limiteDispo = besoin.dateDebut ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const suggestions = candidats
+    .map((candidat): Suggestion => {
+      const texte = normaliser(`${candidat.competences ?? ""} ${candidat.titre ?? ""}`);
+      const trouves = mots.filter((mot) => texte.includes(mot)).length;
+
+      const raisons = [`${trouves} compétence${trouves > 1 ? "s" : ""} sur ${mots.length}`];
+      let score = trouves * 10;
+
+      if (candidat.disponibleLe && candidat.disponibleLe <= limiteDispo) {
+        score += 5;
+        raisons.push(
+          candidat.disponibleLe <= new Date() ? "disponible" : `disponible le ${formaterDate(candidat.disponibleLe)}`,
+        );
+      }
+      if (besoin.seniorite && candidat.seniorite === besoin.seniorite) {
+        score += 4;
+        raisons.push(lireReferentiel(SENIORITES, candidat.seniorite).libelle);
+      }
+      if (candidat.pretentionTjm && besoin.tjmMax && candidat.pretentionTjm <= besoin.tjmMax) {
+        score += 3;
+        raisons.push(`TJM ${formaterNombre(candidat.pretentionTjm)} € dans la fourchette`);
+      }
+      // Pas de RT sans CV : le dire tout de suite évite un clic pour rien.
+      const aUnCv = candidat._count.documents > 0;
+      if (!aUnCv) raisons.push("CV à joindre avant le RT");
+
+      return {
+        candidat: {
+          id: candidat.id,
+          prenom: candidat.prenom,
+          nom: candidat.nom,
+          titre: candidat.titre,
+          seniorite: candidat.seniorite,
+          disponibleLe: candidat.disponibleLe,
+          pretentionTjm: candidat.pretentionTjm,
+        },
+        aUnCv,
+        score,
+        raisons,
+      };
+    })
+    .filter((suggestion) => suggestion.score >= 10)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SUGGESTIONS_MAX);
+
+  return reussite(suggestions);
+}

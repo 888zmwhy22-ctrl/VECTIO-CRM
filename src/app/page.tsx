@@ -15,7 +15,6 @@ import {
   Target,
   AlertTriangle,
   ArrowRight,
-  type LucideIcon,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -32,6 +31,7 @@ import {
 import { cn, formaterNombre, initiales, nomComplet } from "@/lib/utils";
 import { ACTIF } from "@/lib/archivage";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
+import { Indicateur } from "@/components/ui/indicateur";
 import { entiteActive } from "@/lib/utilisateur-courant";
 import {
   PARAMETRE_PORTEE,
@@ -477,51 +477,3 @@ const BARRES_PAR_TON: Record<string, string> = {
   premium: "bg-accent-profond",
 };
 
-const TONS_INDICATEUR = {
-  marque: "text-marque-300 bg-marque/10 border-marque/25",
-  premium: "text-accent-profond bg-accent-profond/10 border-accent-profond/25",
-  succes: "text-succes bg-succes/10 border-succes/25",
-  danger: "text-danger bg-danger/10 border-danger/25",
-  neutre: "text-texte-doux bg-white/5 border-bordure",
-} as const;
-
-/** Tuile de statistique cliquable du haut de page. */
-function Indicateur({
-  icone: Icone,
-  libelle,
-  valeur,
-  precision,
-  href,
-  ton,
-}: {
-  icone: LucideIcon;
-  libelle: string;
-  valeur: number;
-  precision: string;
-  href: string;
-  ton: keyof typeof TONS_INDICATEUR;
-}) {
-  return (
-    <Link
-      href={href}
-      className="group rounded-xl border border-bordure bg-surface p-5 transition-colors hover:border-bordure-forte hover:bg-surface-haute"
-    >
-      <div className="flex items-start justify-between">
-        <p className="label-vectio">{libelle}</p>
-        <span
-          className={cn(
-            "flex size-8 items-center justify-center rounded-lg border",
-            TONS_INDICATEUR[ton],
-          )}
-        >
-          <Icone className="size-4" strokeWidth={2} />
-        </span>
-      </div>
-      {/* `tabular-nums` aligne les chiffres verticalement d'une tuile à l'autre. */}
-      <p className="mt-3 text-3xl font-bold tracking-tight text-texte tabular-nums">
-        {formaterNombre(valeur)}
-      </p>
-      <p className="mt-1 text-xs text-texte-doux">{precision}</p>
-    </Link>
-  );
-}

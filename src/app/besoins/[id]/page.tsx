@@ -27,8 +27,11 @@ import { ACTIF } from "@/lib/archivage";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
+import { suggererCandidats } from "@/lib/services/positionnements";
+import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import {
   STATUTS_BESOIN,
+  STATUTS_BESOIN_ACTIFS,
   PRIORITES,
   SENIORITES,
   TELETRAVAIL,
@@ -68,7 +71,7 @@ export default async function FicheBesoin({
   const filtreHistorique = afficherArchives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } };
 
-  const [besoin, utilisateurs, journal] = await Promise.all([
+  const [besoin, utilisateurs, journal, suggestions] = await Promise.all([
     db.besoin.findUnique({
       where: { id },
       include: {
@@ -79,6 +82,18 @@ export default async function FicheBesoin({
         compte: { select: { id: true, nom: true, secteur: true, ville: true } },
         contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
         proprietaire: { select: { prenom: true, nom: true } },
+        positionnements: {
+          where: ACTIF,
+          orderBy: { modifieLe: "desc" },
+          select: {
+            id: true,
+            etape: true,
+            motifRefus: true,
+            tjmVendu: true,
+            demarragePrevuLe: true,
+            candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
+          },
+        },
         activites: {
           where: filtreHistorique,
           orderBy: { dateActivite: "desc" },
@@ -102,6 +117,7 @@ export default async function FicheBesoin({
     }),
     listerOptionsUtilisateurs(),
     lireJournal("BESOIN", id),
+    suggererCandidats(id),
   ]);
 
   if (!besoin) notFound();
@@ -178,6 +194,14 @@ export default async function FicheBesoin({
               </div>
             </Carte>
           ) : null}
+
+          <CandidatsPositionnes
+            besoinId={besoin.id}
+            positionnements={besoin.positionnements}
+            suggestions={suggestions.succes ? suggestions.donnees : []}
+            // On ne staffe ni un besoin archivé, ni un besoin terminé.
+            lectureSeule={besoin.archiveLe !== null || !STATUTS_BESOIN_ACTIFS.includes(besoin.statut)}
+          />
 
           <JournalActivite
             activites={besoin.activites}

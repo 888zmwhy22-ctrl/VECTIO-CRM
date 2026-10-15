@@ -13,7 +13,7 @@
 import { revalidatePath } from "next/cache";
 import * as serviceImports from "@/lib/services/imports";
 import type { AnalyseFichier, BilanImport } from "@/lib/services/imports";
-import type { Correspondance } from "@/lib/import/moteur-import";
+import type { Correspondance } from "@/lib/import/noyau-import";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -31,6 +31,8 @@ export async function analyserFichier(
   donnees: FormData,
 ): Promise<ResultatAnalyse> {
   const fichier = donnees.get("fichier");
+  // L'objet est revalidé par le service : toute autre valeur vaut « contacts ».
+  const objet = donnees.get("objet") === "CANDIDAT" ? "CANDIDAT" : "CONTACT";
 
   if (!(fichier instanceof File) || fichier.size === 0) {
     return { succes: false, message: "Aucun fichier sélectionné." };
@@ -39,7 +41,12 @@ export async function analyserFichier(
   const resultat = await appelerService(
     async () =>
       serviceImports.analyserFichier(
-        { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() },
+        {
+          nom: fichier.name,
+          tailleOctets: fichier.size,
+          contenu: await fichier.arrayBuffer(),
+          objet,
+        },
         await contexteCourant("IMPORT"),
       ),
     "Le fichier n'a pas pu être lu.",
@@ -68,6 +75,7 @@ export async function confirmerImport(
   revalidatePath("/import");
   revalidatePath("/contacts");
   revalidatePath("/comptes");
+  revalidatePath("/candidats");
   revalidatePath("/");
   return { succes: true, ...resultat.donnees };
 }

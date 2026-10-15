@@ -33,6 +33,7 @@ export type Rattachements = {
   contactId: string | null;
   compteId: string | null;
   besoinId: string | null;
+  candidatId: string | null;
 };
 
 export async function creerActivite(
@@ -83,6 +84,24 @@ export async function creerActivite(
           avance,
           contexte,
         );
+      }
+    }
+
+    // Un échange avec un candidat repousse son échéance de conservation RGPD :
+    // c'est la date du DERNIER contact qui compte, et l'oublier ferait signaler
+    // à tort un candidat que l'on suit activement. Une note n'est pas un
+    // échange avec la personne, et une date antérieure (un appel de la semaine
+    // dernière noté aujourd'hui) ne doit pas faire reculer une date plus récente.
+    if (donnees.candidatId && donnees.type !== "NOTE") {
+      const candidat = await transaction.candidat.findUnique({
+        where: { id: donnees.candidatId },
+        select: { dernierContactLe: true },
+      });
+      if (candidat && (!candidat.dernierContactLe || candidat.dernierContactLe < donnees.dateActivite)) {
+        await transaction.candidat.update({
+          where: { id: donnees.candidatId },
+          data: { dernierContactLe: donnees.dateActivite },
+        });
       }
     }
 

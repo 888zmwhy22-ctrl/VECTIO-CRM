@@ -1,0 +1,560 @@
+/**
+ * =============================================================================
+ *  Moteur d'import — candidats
+ * =============================================================================
+ *  Reprend un fichier de suivi du recrutement dans le vivier.
+ *
+ *  RAPPROCHEMENT D'UNE LIGNE AVEC UNE FICHE EXISTANTE, dans cet ordre :
+ *    1. l'email ;
+ *    2. le profil LinkedIn (quelle que soit la forme de l'adresse) ;
+ *    3. le téléphone (quelle que soit l'écriture : 06…, +33 6…).
+ *  Ces trois clés n'appartiennent qu'à une personne. Le NOM SEUL NE FUSIONNE
+ *  JAMAIS : deux homonymes sont deux personnes. La ligne crée une fiche, et le
+ *  bilan signale l'homonyme possible pour qu'un humain tranche.
+ *
+ *  MISE À JOUR NON DESTRUCTIVE (règle 5) : une fiche retrouvée n'est que
+ *  COMPLÉTÉE — seuls ses champs vides reçoivent la valeur du fichier. Rien de
+ *  ce qui a été saisi à la main n'est écrasé.
+ *
+ *  RGPD (règle 4) : un candidat archivé ET opposé au démarchage n'est jamais
+ *  réactivé. Un import peut POSER une opposition (colonne « opposition »),
+ *  jamais la lever.
+ *
+ *  ÉTAPES : un candidat importé entre en Sourcing / Préqual, quelle que soit
+ *  l'étape écrite dans le fichier. Les règles de passage (CV, disponibilité,
+ *  autorisation de travail…) ne se contournent pas par un import ; l'étape du
+ *  fichier est recopiée dans les notes pour ne rien perdre.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { normaliser } from "@/lib/utils";
+import { cleLinkedin, cleNom, cleTelephone, clesDeDedoublonnage } from "@/lib/dedoublonnage";
+import { devinerSeniorite } from "@/lib/import/champs-importables";
+import {
+  champsACompleter,
+  emailPlausible,
+  lireDate,
+  lireNombre,
+  lireReferentielLibre,
+  normaliserUrl,
+  preparerResolutionResponsable,
+  valeurChamp,
+  type Correspondance,
+  type LigneEnErreur,
+} from "@/lib/import/noyau-import";
+import {
+  AUTORISATIONS_TRAVAIL,
+  LEVIERS,
+  SOURCES_CANDIDAT,
+  STATUTS_CANDIDAT,
+  TYPES_CONTRAT,
+  type Levier,
+} from "@/lib/referentiels";
+import { texteLeviers } from "@/lib/services/candidats";
+import type { Contexte } from "@/lib/services/contexte";
+import {
+  journaliserArchivage,
+  journaliserCreation,
+  journaliserModification,
+} from "@/lib/services/journal";
+import { Prisma } from "@/generated/prisma/client";
+
+export type ResultatImportCandidats = {
+  lignesTotal: number;
+  candidatsCrees: number;
+  /** Fiches retrouvées par email, LinkedIn ou téléphone, et complétées. */
+  candidatsCompletes: number;
+  lignesIgnorees: number;
+  erreurs: LigneEnErreur[];
+  avertissements: string[];
+};
+
+// -----------------------------------------------------------------------------
+//  Lecture des valeurs libres d'un fichier de suivi
+// -----------------------------------------------------------------------------
+
+/** « Salarié / Freelance », « CDI ou freelance » : ouvert aux deux. */
+export function lireTypeContrat(valeur: string | null): string | null {
+  if (!valeur) return null;
+  const exact = lireReferentielLibre(valeur, TYPES_CONTRAT);
+  if (exact) return exact;
+
+  const texte = normaliser(valeur);
+  const salarie = /salari|cdi|cdd|interne/.test(texte);
+  const freelance = /free|independant|portage|auto.?entrepreneur|sasu|eurl/.test(texte);
+  if ((salarie && freelance) || /deux|indifferent|ouvert/.test(texte)) return "LES_DEUX";
+  if (salarie) return "SALARIE";
+  if (freelance) return "FREELANCE";
+  return null;
+}
+
+/**
+ * Autorisation de travail. Une valeur non reconnue devient « À vérifier » :
+ * c'est exactement ce qu'elle est. Le texte du fichier n'est jamais recopié —
+ * il pourrait contenir une nationalité, que le CRM ne collecte pas.
+ */
+export function lireAutorisationTravail(valeur: string | null): string | null {
+  if (!valeur) return null;
+  const exact = lireReferentielLibre(valeur, AUTORISATIONS_TRAVAIL);
+  if (exact) return exact;
+
+  const texte = normaliser(valeur);
+  if (/sejour|titre|visa|permis|passeport talent|carte/.test(texte)) return "TITRE_SEJOUR";
+  if (/\b(ue|eee|europe|europeen|europeenne|suisse)\b/.test(texte)) return "UE";
+  return "A_VERIFIER";
+}
+
+/** « Immédiate », « ASAP » : disponible dès aujourd'hui. */
+function lireDisponibilite(valeur: string | null, maintenant: Date): Date | null {
+  if (!valeur) return null;
+  if (/^(imm|asap|tout de suite|des que possible|dispo)/.test(normaliser(valeur))) {
+    return new Date(Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()));
+  }
+  return lireDate(valeur);
+}
+
+const SYNONYMES_LEVIERS: Record<string, Levier> = {
+  remuneration: "SALAIRE",
+  argent: "SALAIRE",
+  package: "SALAIRE",
+  techn: "PROJET",
+  mission: "PROJET",
+  challenge: "PROJET",
+  equipe: "HUMAIN",
+  management: "HUMAIN",
+  ambiance: "HUMAIN",
+  humain: "HUMAIN",
+  remote: "TELETRAVAIL",
+  distance: "TELETRAVAIL",
+  trajet: "LOCALISATION",
+  proximite: "LOCALISATION",
+  geograph: "LOCALISATION",
+  carriere: "EVOLUTION",
+  progression: "EVOLUTION",
+  securite: "STABILITE",
+};
+
+/**
+ * « Salaire, télétravail ; ambiance » → [SALAIRE, TELETRAVAIL, HUMAIN]. Ce qui
+ * n'est pas reconnu n'est pas perdu : il part dans le commentaire.
+ */
+export function lireLeviers(valeur: string | null): { leviers: Levier[]; nonReconnus: string[] } {
+  const leviers = new Set<Levier>();
+  const nonReconnus: string[] = [];
+  if (!valeur) return { leviers: [], nonReconnus };
+
+  for (const morceau of valeur.split(/[,;/+\n|]|\bet\b/i)) {
+    const texte = morceau.trim();
+    if (!texte) continue;
+    const levier = lireReferentielLibre(texte, LEVIERS, SYNONYMES_LEVIERS);
+    if (levier) leviers.add(levier);
+    else nonReconnus.push(texte);
+  }
+  return { leviers: [...leviers], nonReconnus };
+}
+
+/** Un import ne fait jamais entrer un candidat comme consultant : c'est le lot 5. */
+const STATUTS_IMPORTABLES = STATUTS_CANDIDAT.filter((statut) => statut.valeur !== "CONSULTANT");
+
+const SYNONYMES_STATUTS: Record<string, string> = {
+  process: "EN_PROCESS",
+  "en cours": "EN_PROCESS",
+  actif: "EN_PROCESS",
+  veille: "EN_VEILLE",
+  vivier: "EN_VEILLE",
+  "plus tard": "EN_VEILLE",
+  ecart: "ECARTE",
+  "no go": "ECARTE",
+  refus: "ECARTE",
+  ko: "ECARTE",
+  desist: "DESISTE",
+  abandon: "DESISTE",
+  "pas interesse": "DESISTE",
+};
+
+const SYNONYMES_SOURCES: Record<string, string> = {
+  linkedin: "LINKEDIN",
+  welcome: "JOBBOARD",
+  wttj: "JOBBOARD",
+  indeed: "JOBBOARD",
+  malt: "JOBBOARD",
+  apec: "JOBBOARD",
+  "job board": "JOBBOARD",
+  jobboard: "JOBBOARD",
+  coopt: "COOPTATION",
+  recommand: "COOPTATION",
+  spontan: "CANDIDATURE",
+  candidature: "CANDIDATURE",
+  reseau: "RESEAU",
+  salon: "SALON",
+  ecole: "SALON",
+  forum: "SALON",
+};
+
+/** « Oui », « X », « 1 », « vrai » : l'opposition est exprimée. */
+function lireOui(valeur: string | null): boolean {
+  if (!valeur) return false;
+  return /^(oui|o|x|1|yes|y|true|vrai|opt.?out|oppose)/.test(normaliser(valeur));
+}
+
+/** Les étapes d'un fichier qui ne disent rien de plus que « au début ». */
+function estDebutDeProcess(etape: string): boolean {
+  return /^(sourc|preq|qualif|a qualifier|identifi|nouveau|a contacter)/.test(normaliser(etape));
+}
+
+// -----------------------------------------------------------------------------
+//  Moteur
+// -----------------------------------------------------------------------------
+
+export async function executerImportCandidats({
+  batchId,
+  lignes,
+  correspondance,
+  proprietaireId,
+  contexte,
+  maintenant = new Date(),
+}: {
+  batchId: string;
+  lignes: string[][];
+  correspondance: Correspondance;
+  /** Recruteur à qui attribuer les fiches créées, sauf colonne du fichier. */
+  proprietaireId?: string | null;
+  /** Qui lance l'import : chaque écriture est journalisée en son nom. */
+  contexte: Contexte;
+  maintenant?: Date;
+}): Promise<ResultatImportCandidats> {
+  const resultat: ResultatImportCandidats = {
+    lignesTotal: lignes.length,
+    candidatsCrees: 0,
+    candidatsCompletes: 0,
+    lignesIgnorees: 0,
+    erreurs: [],
+    avertissements: [],
+  };
+
+  const responsables = await preparerResolutionResponsable(proprietaireId ?? contexte.utilisateurId);
+
+  /** Valeurs lues mais non comprises, par colonne : signalées, jamais inventées. */
+  const incomprises = new Map<string, { nombre: number; exemple: string }>();
+  function signalerIncomprise(champ: string, valeur: string) {
+    const deja = incomprises.get(champ);
+    if (deja) deja.nombre++;
+    else incomprises.set(champ, { nombre: 1, exemple: valeur.slice(0, 40) });
+  }
+
+  /** Lit une colonne de référentiel ; une valeur non reconnue est signalée. */
+  function referentielOuSignale(
+    libelleChamp: string,
+    valeur: string | null,
+    lire: (valeur: string | null) => string | null,
+  ): string | null {
+    if (!valeur) return null;
+    const lu = lire(valeur);
+    if (!lu) signalerIncomprise(libelleChamp, valeur);
+    return lu;
+  }
+
+  /** Une date passée ou du jour, jamais future : on ne collecte pas demain. */
+  function datePasseeOuSignale(libelleChamp: string, valeur: string | null): Date | null {
+    if (!valeur) return null;
+    const date = lireDate(valeur);
+    if (!date || date > maintenant) {
+      signalerIncomprise(libelleChamp, valeur);
+      return null;
+    }
+    return date;
+  }
+
+  const homonymes: string[] = [];
+  const etapesAvancees = new Set<string>();
+  let lignesEtapeAvancee = 0;
+  let candidatsRestaures = 0;
+  const clesEnConflit: string[] = [];
+
+  for (const [index, ligne] of lignes.entries()) {
+    const numeroLigne = index + 2;
+    const champ = (cle: string) => valeurChamp(ligne, correspondance, cle);
+
+    try {
+      const prenom = champ("prenom");
+      const nom = champ("nom");
+      if (!prenom && !nom) {
+        resultat.lignesIgnorees++;
+        resultat.erreurs.push({ ligne: numeroLigne, motif: "Ni prénom ni nom : ligne ignorée." });
+        continue;
+      }
+
+      // --- Lecture de la ligne -------------------------------------------------
+      const email = emailPlausible(champ("email"));
+      if (champ("email") && !email) signalerIncomprise("Email", champ("email") ?? "");
+
+      const titre = champ("titre");
+      const { leviers, nonReconnus } = lireLeviers(champ("leviers"));
+      const commentaireLeviers = [
+        champ("levierCommentaire"),
+        nonReconnus.length > 0 ? `Leviers notés dans le fichier : ${nonReconnus.join(", ")}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const etapeFichier = champ("etapeFichier");
+      if (etapeFichier && !estDebutDeProcess(etapeFichier)) {
+        lignesEtapeAvancee++;
+        etapesAvancees.add(etapeFichier);
+      }
+      const notes = [
+        champ("notes"),
+        etapeFichier ? `Étape dans le fichier de suivi : ${etapeFichier}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const titreSejourJusquau = lireDate(champ("titreSejourJusquau"));
+      if (champ("titreSejourJusquau") && !titreSejourJusquau) {
+        signalerIncomprise("Titre de séjour valide jusqu'au", champ("titreSejourJusquau") ?? "");
+      }
+
+      const disponibleLe = lireDisponibilite(champ("disponibleLe"), maintenant);
+      if (champ("disponibleLe") && !disponibleLe) {
+        signalerIncomprise("Disponible le", champ("disponibleLe") ?? "");
+      }
+
+      const donnees = {
+        email,
+        telephone: champ("telephone"),
+        linkedinUrl: normaliserUrl(champ("linkedinUrl")),
+        titre,
+        competences: champ("competences"),
+        seniorite: devinerSeniorite(champ("seniorite")) ?? devinerSeniorite(titre),
+        anneesExperience: lireNombre(champ("anneesExperience")),
+        disponibleLe,
+        // Une date de fin de titre suffit à dire de quelle autorisation il s'agit.
+        autorisationTravail:
+          lireAutorisationTravail(champ("autorisationTravail")) ??
+          (titreSejourJusquau ? "TITRE_SEJOUR" : null),
+        titreSejourJusquau,
+        typeContrat: referentielOuSignale("Statut (salarié / freelance)", champ("typeContrat"), lireTypeContrat),
+        pretentionSalaire: lireNombre(champ("pretentionSalaire"), true),
+        pretentionTjm: lireNombre(champ("pretentionTjm")),
+        levierCommentaire: commentaireLeviers || null,
+        localisation: champ("localisation"),
+        mobiliteDetail: champ("mobiliteDetail"),
+        notes: notes || null,
+      };
+
+      const statut =
+        referentielOuSignale("Statut du candidat", champ("statutCandidat"), (valeur) =>
+          lireReferentielLibre(valeur, STATUTS_IMPORTABLES, SYNONYMES_STATUTS),
+        ) ?? "EN_VEILLE";
+      const source =
+        referentielOuSignale("Source", champ("source"), (valeur) =>
+          lireReferentielLibre(valeur, SOURCES_CANDIDAT, SYNONYMES_SOURCES),
+        ) ?? "IMPORT_EXCEL";
+      const dateCollecte = datePasseeOuSignale("Date de collecte", champ("dateCollecte"));
+      const dernierContactLe = datePasseeOuSignale("Dernier contact", champ("dernierContactLe"));
+      const opposition = lireOui(champ("optOut"));
+      const responsable = responsables.resoudre(champ("proprietaire"));
+
+      const cles = {
+        cleTelephone: cleTelephone(donnees.telephone),
+        cleLinkedin: cleLinkedin(donnees.linkedinUrl),
+      };
+
+      // --- Rapprochement : email, puis LinkedIn, puis téléphone ---------------
+      const select = { id: true } as const;
+      const existant =
+        (email ? await db.candidat.findUnique({ where: { email }, select }) : null) ??
+        (cles.cleLinkedin
+          ? await db.candidat.findUnique({ where: { cleLinkedin: cles.cleLinkedin }, select })
+          : null) ??
+        (cles.cleTelephone
+          ? await db.candidat.findUnique({ where: { cleTelephone: cles.cleTelephone }, select })
+          : null);
+
+      if (existant) {
+        const lu = await db.candidat.findUniqueOrThrow({
+          where: { id: existant.id },
+          include: { leviers: { select: { levier: true } } },
+        });
+        const { leviers: leviersActuels, ...actuel } = lu;
+
+        if (actuel.anonymiseLe) {
+          // Impossible en principe : l'anonymisation efface les clés. Garde-fou.
+          resultat.lignesIgnorees++;
+          resultat.erreurs.push({ ligne: numeroLigne, motif: "Fiche anonymisée : elle n'est pas complétée." });
+          continue;
+        }
+        if (actuel.archiveLe && actuel.optOut) {
+          resultat.lignesIgnorees++;
+          resultat.erreurs.push({
+            ligne: numeroLigne,
+            motif: "Candidat archivé et opposé au démarchage : il n'est pas réactivé par l'import.",
+          });
+          continue;
+        }
+
+        const aCompleter = champsACompleter(actuel, {
+          ...donnees,
+          // Le responsable ne se complète que s'il n'y en a aucun.
+          proprietaireId: responsable,
+        });
+
+        // Une clé unique ne se recopie que si personne d'autre ne la porte :
+        // sinon, deux fiches de la base désignent la même personne, et c'est
+        // à un humain de les rapprocher.
+        for (const [champCle, cleCalculee, cleBase] of [
+          ["email", email, "email"],
+          ["telephone", cles.cleTelephone, "cleTelephone"],
+          ["linkedinUrl", cles.cleLinkedin, "cleLinkedin"],
+        ] as const) {
+          if (!(champCle in aCompleter) || !cleCalculee) continue;
+          const autre = await db.candidat.findFirst({
+            where: { [cleBase]: cleCalculee, id: { not: actuel.id } },
+            select: { prenom: true, nom: true },
+          });
+          if (autre) {
+            delete aCompleter[champCle];
+            clesEnConflit.push(`ligne ${numeroLigne} (${autre.prenom} ${autre.nom})`);
+          } else if (cleBase !== "email") {
+            aCompleter[cleBase] = cleCalculee;
+          }
+        }
+
+        // Le dernier contact suit le plus récent : c'est un fait, pas une saisie.
+        if (dernierContactLe && (!actuel.dernierContactLe || dernierContactLe > actuel.dernierContactLe)) {
+          aCompleter.dernierContactLe = dernierContactLe;
+        }
+        // Une opposition se pose, ne se lève jamais par un import.
+        if (opposition && !actuel.optOut) {
+          aCompleter.optOut = true;
+          aCompleter.optOutLe = maintenant;
+        }
+        const leviersAjoutes = leviersActuels.length === 0 && leviers.length > 0;
+        const restaure = actuel.archiveLe !== null;
+        if (restaure) {
+          aCompleter.archiveLe = null;
+          aCompleter.archiveParId = null;
+        }
+
+        if (Object.keys(aCompleter).length > 0 || leviersAjoutes) {
+          const avantLeviers = texteLeviers(leviersActuels.map((ligneLevier) => ligneLevier.levier));
+          await db.$transaction(async (transaction) => {
+            const complete = await transaction.candidat.update({
+              where: { id: actuel.id },
+              data: aCompleter,
+            });
+            if (leviersAjoutes) {
+              await transaction.levierCandidat.createMany({
+                data: leviers.map((levier) => ({ candidatId: actuel.id, levier })),
+              });
+            }
+            if (restaure) {
+              await journaliserArchivage(transaction, "CANDIDAT", actuel.id, "RESTAURATION", contexte);
+            }
+            await journaliserModification(
+              transaction,
+              "CANDIDAT",
+              actuel.id,
+              { ...actuel, leviers: avantLeviers },
+              { ...complete, leviers: leviersAjoutes ? texteLeviers(leviers) : avantLeviers },
+              contexte,
+            );
+          });
+          if (restaure) candidatsRestaures++;
+        }
+        resultat.candidatsCompletes++;
+        continue;
+      }
+
+      // --- Création ---------------------------------------------------------
+      const prenomFiche = prenom ?? "";
+      const nomFiche = nom ?? "";
+
+      // Le nom seul ne fusionne jamais, mais il se signale : un humain tranche.
+      const memeNom = await db.candidat.findFirst({
+        where: { cleNom: cleNom(prenomFiche, nomFiche), anonymiseLe: null },
+        select: { id: true },
+      });
+      if (memeNom) homonymes.push(`${prenomFiche} ${nomFiche}`.trim());
+
+      await db.$transaction(async (transaction) => {
+        const cree = await transaction.candidat.create({
+          data: {
+            prenom: prenomFiche,
+            nom: nomFiche,
+            ...donnees,
+            ...clesDeDedoublonnage({ prenom: prenomFiche, nom: nomFiche, ...donnees }),
+            leviers: { create: leviers.map((levier) => ({ levier })) },
+            etape: "SOURCING",
+            statut,
+            source,
+            proprietaireId: responsable,
+            dateCollecte: dateCollecte ?? maintenant,
+            dernierContactLe,
+            optOut: opposition,
+            optOutLe: opposition ? maintenant : null,
+            importBatchId: batchId,
+          },
+          select: { id: true },
+        });
+        await journaliserCreation(transaction, "CANDIDAT", cree.id, contexte);
+      });
+      resultat.candidatsCrees++;
+    } catch (erreur) {
+      // Une ligne fautive n'interrompt jamais l'import des autres.
+      resultat.lignesIgnorees++;
+      resultat.erreurs.push({
+        ligne: numeroLigne,
+        motif:
+          erreur instanceof Prisma.PrismaClientKnownRequestError && erreur.code === "P2002"
+            ? "Un autre candidat porte déjà cet email, ce profil LinkedIn ou ce téléphone."
+            : erreur instanceof Error
+              ? erreur.message
+              : "Erreur inconnue.",
+      });
+    }
+  }
+
+  // --- Bilan : tout ce que l'import a décidé seul se lit ici -----------------
+  if (lignesEtapeAvancee > 0) {
+    resultat.avertissements.push(
+      `${lignesEtapeAvancee} candidat(s) étaient plus avancés dans le fichier (${[...etapesAvancees]
+        .slice(0, 6)
+        .join(", ")}). Ils entrent en Sourcing / Préqual : les règles de passage exigent notamment un CV, ` +
+        "qu'un import n'apporte pas. L'étape du fichier est recopiée dans leurs notes.",
+    );
+  }
+  if (homonymes.length > 0) {
+    resultat.avertissements.push(
+      `Homonyme(s) possible(s), créés quand même car le nom seul ne prouve rien : ${homonymes
+        .slice(0, 10)
+        .join(", ")}${homonymes.length > 10 ? ` et ${homonymes.length - 10} autre(s)` : ""}. Vérifiez qu'il ne s'agit pas des mêmes personnes.`,
+    );
+  }
+  if (clesEnConflit.length > 0) {
+    resultat.avertissements.push(
+      `Email, téléphone ou LinkedIn non recopiés car déjà portés par une autre fiche : ${clesEnConflit
+        .slice(0, 10)
+        .join(", ")}. Deux fiches désignent peut-être la même personne.`,
+    );
+  }
+  if (candidatsRestaures > 0) {
+    resultat.avertissements.push(
+      `${candidatsRestaures} candidat(s) archivé(s) restauré(s) parce qu'ils figurent dans le fichier.`,
+    );
+  }
+  for (const [champ, { nombre, exemple }] of incomprises) {
+    resultat.avertissements.push(
+      `${champ} : ${nombre} valeur(s) non reconnue(s), par exemple « ${exemple} ». Laissées vides.`,
+    );
+  }
+  if (responsables.inconnus.size > 0) {
+    resultat.avertissements.push(
+      `Recruteur(s) non reconnu(s) : ${[...responsables.inconnus].join(", ")}. ` +
+        "Les fiches concernées ont été attribuées par défaut.",
+    );
+  }
+
+  return resultat;
+}

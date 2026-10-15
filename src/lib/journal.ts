@@ -21,9 +21,20 @@
  */
 
 import {
+  AUTORISATIONS_TRAVAIL,
+  AVIS_ENTRETIEN,
+  ETAPES_POSITIONNEMENT,
+  ETAPES_RECRUTEMENT,
+  MOTIFS_NO_GO,
+  MOBILITES,
+  MOTIFS_REFUS,
   PRIORITES,
   ROLES,
   SENIORITES,
+  SOURCES_CANDIDAT,
+  STATUTS_CANDIDAT,
+  TYPES_CONTRAT,
+  TYPES_DOCUMENT,
   SENS_ACTIVITE,
   SOURCES_CONTACT,
   STATUTS_BESOIN,
@@ -41,7 +52,7 @@ import { formaterDate, formaterDateHeure } from "@/lib/utils";
 import { ENTITES } from "@/lib/entite";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
-export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur";
+export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur" | "candidat";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -134,6 +145,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     contactId: lien("Contact", "contact"),
     compteId: lien("Entreprise", "compte"),
     besoinId: lien("Besoin", "besoin"),
+    candidatId: lien("Candidat", "candidat"),
     auteurId: lien("Auteur", "utilisateur"),
   },
   TACHE: {
@@ -146,6 +158,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     contactId: lien("Contact", "contact"),
     compteId: lien("Entreprise", "compte"),
     besoinId: lien("Besoin", "besoin"),
+    candidatId: lien("Candidat", "candidat"),
     assigneAId: lien("Assignée à", "utilisateur"),
   },
   UTILISATEUR: {
@@ -157,6 +170,75 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     role: referentiel("Rôle", ROLES),
     actif: { libelle: "Compte actif", genre: "booleen" },
     entraOid: texte("Compte Microsoft"),
+  },
+  CANDIDAT: {
+    prenom: texte("Prénom"),
+    nom: texte("Nom"),
+    email: texte("Email"),
+    telephone: texte("Téléphone"),
+    linkedinUrl: texte("LinkedIn"),
+    titre: texte("Poste"),
+    competences: texte("Compétences"),
+    seniorite: referentiel("Séniorité", SENIORITES),
+    anneesExperience: nombre("Années d'expérience"),
+    disponibleLe: { libelle: "Disponible le", genre: "date" },
+    autorisationTravail: referentiel("Autorisation de travail", AUTORISATIONS_TRAVAIL),
+    titreSejourJusquau: { libelle: "Titre de séjour valide jusqu'au", genre: "date" },
+    typeContrat: referentiel("Type de contrat", TYPES_CONTRAT),
+    pretentionSalaire: nombre("Prétention salariale (k€)"),
+    pretentionTjm: nombre("Prétention TJM (€)"),
+    // Les leviers vivent dans une table de liaison : le service les passe ici
+    // sous forme de texte (« Salaire, Télétravail ») pour que leurs
+    // changements laissent une trace comme n'importe quel autre champ.
+    leviers: texte("Leviers"),
+    levierCommentaire: texte("Commentaire sur les leviers"),
+    localisation: texte("Localisation"),
+    mobilite: referentiel("Mobilité", MOBILITES),
+    mobiliteDetail: texte("Précision de mobilité"),
+    teletravail: referentiel("Télétravail", TELETRAVAIL),
+    etape: referentiel("Étape", ETAPES_RECRUTEMENT),
+    statut: referentiel("Statut", STATUTS_CANDIDAT),
+    source: referentiel("Source", SOURCES_CANDIDAT),
+    propositionContrat: referentiel("Contrat proposé", TYPES_CONTRAT),
+    propositionMontant: nombre("Montant proposé"),
+    proprietaireId: lien("Responsable", "utilisateur"),
+    notes: texte("Notes"),
+    dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },
+    optOut: { libelle: "Opposition au démarchage", genre: "booleen" },
+    optOutLe: { libelle: "Date d'opposition", genre: "dateHeure" },
+    consentementLe: { libelle: "Consentement recueilli le", genre: "date" },
+    consentementMoyen: texte("Moyen du consentement"),
+    conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
+    conservationMotif: texte("Motif de la prolongation"),
+    consultantDepuisLe: { libelle: "Consultant depuis le", genre: "date" },
+  },
+  ENTRETIEN: {
+    candidatId: lien("Candidat", "candidat"),
+    niveau: nombre("Niveau (EC)"),
+    dateEntretien: { libelle: "Date de l'entretien", genre: "dateHeure" },
+    intervieweurId: lien("Mené par", "utilisateur"),
+    compteRendu: texte("Compte rendu"),
+    avis: referentiel("Avis", AVIS_ENTRETIEN),
+    motifNoGo: referentiel("Motif du no go", MOTIFS_NO_GO),
+  },
+  POSITIONNEMENT: {
+    besoinId: lien("Besoin", "besoin"),
+    candidatId: lien("Candidat", "candidat"),
+    etape: referentiel("Étape", ETAPES_POSITIONNEMENT),
+    tjmVendu: nombre("TJM vendu"),
+    demarragePrevuLe: { libelle: "Démarrage prévu le", genre: "date" },
+    motifRefus: referentiel("Motif de refus", MOTIFS_REFUS),
+    commentaireRefus: texte("Commentaire de refus"),
+    proprietaireId: lien("Responsable", "utilisateur"),
+    notes: texte("Notes"),
+  },
+  DOCUMENT: {
+    candidatId: lien("Candidat", "candidat"),
+    type: referentiel("Type", TYPES_DOCUMENT),
+    nomFichier: texte("Fichier"),
+    typeMime: texte("Format"),
+    tailleOctets: nombre("Taille (octets)"),
+    deposeParId: lien("Déposé par", "utilisateur"),
   },
 };
 

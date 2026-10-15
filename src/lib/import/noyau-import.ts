@@ -1,0 +1,209 @@
+/**
+ * =============================================================================
+ *  Noyau commun des imports
+ * =============================================================================
+ *  Ce que les imports de contacts et de candidats font de la même façon :
+ *  lire une valeur de colonne, nettoyer un email, une date ou un nombre, ne
+ *  garder que les champs renseignés, rattacher un responsable par son nom.
+ *
+ *  Les règles propres à chaque objet (avec quoi l'on rapproche une ligne
+ *  d'une fiche existante, ce qu'on crée à côté) restent dans leur moteur :
+ *  `moteur-import.ts` pour les contacts, `moteur-import-candidats.ts` pour les
+ *  candidats. Mettre ces outils en commun garantit qu'une règle de nettoyage
+ *  corrigée ici l'est pour les deux.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { normaliser } from "@/lib/utils";
+
+/** Numéro de colonne du fichier → champ du CRM. */
+export type Correspondance = Record<number, string>;
+
+/** Une ligne écartée et sa raison, montrée dans le bilan de l'import. */
+export type LigneEnErreur = { ligne: number; motif: string };
+
+/** Valeur d'une colonne pour une ligne donnée, ou null si vide. */
+export function valeurChamp(
+  ligne: string[],
+  correspondance: Correspondance,
+  cleChamp: string,
+): string | null {
+  for (const [indexColonne, cle] of Object.entries(correspondance)) {
+    if (cle === cleChamp) {
+      const valeur = ligne[Number(indexColonne)]?.trim();
+      return valeur ? valeur : null;
+    }
+  }
+  return null;
+}
+
+/** Ajoute « https:// » si le protocole manque. */
+export function normaliserUrl(valeur: string | null): string | null {
+  if (!valeur) return null;
+  return /^https?:\/\//i.test(valeur) ? valeur : `https://${valeur}`;
+}
+
+/** Vérification d'email volontairement permissive : on écarte l'aberrant, pas le rare. */
+export function emailPlausible(valeur: string | null): string | null {
+  if (!valeur) return null;
+  const nettoye = valeur.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nettoye) ? nettoye : null;
+}
+
+/**
+ * Ne conserve que les champs réellement renseignés.
+ * Sans ce filtre, une mise à jour écraserait des données existantes avec des
+ * `null` venus de colonnes vides du fichier — le pire scénario d'un import.
+ */
+export function champsNonVides<T extends Record<string, unknown>>(objet: T): Partial<T> {
+  const resultat: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(objet)) {
+    if (valeur !== null && valeur !== undefined && valeur !== "") {
+      resultat[cle] = valeur;
+    }
+  }
+  return resultat as Partial<T>;
+}
+
+/**
+ * Ce qu'une mise à jour par import a le droit d'écrire : uniquement les
+ * champs VIDES aujourd'hui sur la fiche (règle 5 d'AGENTS.md). Une saisie
+ * manuelle n'est jamais écrasée par un fichier.
+ */
+export function champsACompleter(
+  actuel: Record<string, unknown>,
+  depuisFichier: Record<string, unknown>,
+): Record<string, unknown> {
+  const aCompleter: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(champsNonVides(depuisFichier))) {
+    if (actuel[cle] === null || actuel[cle] === undefined || actuel[cle] === "") {
+      aCompleter[cle] = valeur;
+    }
+  }
+  return aCompleter;
+}
+
+/** Date Excel : nombre de jours écoulés depuis le 30/12/1899. */
+const ORIGINE_EXCEL = Date.UTC(1899, 11, 30);
+
+/**
+ * Lit une date telle qu'on la trouve dans un fichier de suivi : « 2026-03-15 »
+ * (cellule date d'Excel, déjà convertie par le lecteur), « 15/03/2026 »,
+ * « 15-03-26 », « 15.03.2026 », ou le numéro de série qu'Excel affiche quand
+ * la cellule a perdu son format.
+ *
+ * Toujours lue au format français jour/mois : « 03/04/2026 » est le 3 avril.
+ * Une valeur illisible renvoie null — la colonne reste vide plutôt que de
+ * recevoir une date inventée.
+ */
+export function lireDate(valeur: string | null): Date | null {
+  if (!valeur) return null;
+  const texte = valeur.trim();
+
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(texte);
+  if (iso) return dateValide(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+
+  const francaise = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(texte);
+  if (francaise) {
+    const annee = Number(francaise[3]);
+    return dateValide(annee < 100 ? 2000 + annee : annee, Number(francaise[2]), Number(francaise[1]));
+  }
+
+  // Numéro de série : on se limite aux années 1955 à 2119, pour ne jamais
+  // prendre un TJM ou un code postal égaré pour une date.
+  if (/^\d{5}$/.test(texte) && Number(texte) >= 20_000 && Number(texte) <= 80_000) {
+    const date = new Date(ORIGINE_EXCEL + Number(texte) * 86_400_000);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  return null;
+}
+
+/** Refuse le 31/02 : `Date.UTC` le transformerait silencieusement en 3 mars. */
+function dateValide(annee: number, mois: number, jour: number): Date | null {
+  const date = new Date(Date.UTC(annee, mois - 1, jour));
+  if (date.getUTCFullYear() !== annee || date.getUTCMonth() !== mois - 1 || date.getUTCDate() !== jour) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * Lit un nombre écrit à la française ou à l'anglaise : « 650 », « 650 € »,
+ * « 1 200,50 », « 55k », « 55 K€ ». Le suffixe « k » multiplie par mille,
+ * sauf si `enMilliers` : une prétention salariale se compte en k€, donc
+ * « 55k » et « 55 » valent tous deux 55.
+ */
+export function lireNombre(valeur: string | null, enMilliers = false): number | null {
+  if (!valeur) return null;
+  const texte = valeur.toLowerCase().replace(/[\s  €$]/g, "");
+  const correspondance = /^(-?\d+(?:[.,]\d+)?)(k)?/.exec(texte);
+  if (!correspondance) return null;
+
+  let nombre = Number(correspondance[1].replace(",", "."));
+  if (Number.isNaN(nombre)) return null;
+
+  if (enMilliers) {
+    // « 55000 » dans une colonne en k€ : l'auteur a écrit des euros.
+    if (!correspondance[2] && nombre >= 1000) nombre = nombre / 1000;
+  } else if (correspondance[2]) {
+    nombre = nombre * 1000;
+  }
+  return Math.round(nombre);
+}
+
+/**
+ * Trouve une valeur de référentiel à partir de ce qu'un humain a tapé :
+ * « Freelance », « freelance », « FREELANCE » ou le libellé exact. Les
+ * `synonymes` couvrent les écritures courantes d'un fichier de suivi.
+ */
+export function lireReferentielLibre<V extends string>(
+  valeur: string | null,
+  referentiel: readonly { valeur: V; libelle: string }[],
+  synonymes: Record<string, V> = {},
+): V | null {
+  if (!valeur) return null;
+  const cle = normaliser(valeur);
+  for (const entree of referentiel) {
+    if (normaliser(entree.valeur) === cle || normaliser(entree.libelle) === cle) return entree.valeur;
+  }
+  for (const [synonyme, cible] of Object.entries(synonymes)) {
+    if (cle.includes(normaliser(synonyme))) return cible;
+  }
+  return null;
+}
+
+/**
+ * Rattache la colonne « responsable » d'un fichier à un collaborateur. Trois
+ * écritures sont reconnues : « Louis Dubarry », « Dubarry Louis », et
+ * l'adresse email.
+ *
+ * Aucun utilisateur n'est jamais créé à l'import : un nom inconnu laisse la
+ * fiche au responsable par défaut, et le bilan le signale. Créer des comptes
+ * à partir d'un fichier Excel serait une porte ouverte aux fautes de frappe.
+ */
+export async function preparerResolutionResponsable(parDefaut: string | null) {
+  const utilisateurs = await db.utilisateur.findMany({
+    select: { id: true, prenom: true, nom: true, email: true },
+  });
+  const index = new Map<string, string>();
+  for (const u of utilisateurs) {
+    index.set(normaliser(`${u.prenom} ${u.nom}`), u.id);
+    index.set(normaliser(`${u.nom} ${u.prenom}`), u.id);
+    index.set(normaliser(u.email), u.id);
+  }
+
+  const inconnus = new Set<string>();
+
+  return {
+    inconnus,
+    resoudre(valeur: string | null): string | null {
+      if (!valeur) return parDefaut;
+      const trouve = index.get(normaliser(valeur));
+      if (trouve) return trouve;
+      inconnus.add(valeur);
+      return parDefaut;
+    },
+  };
+}

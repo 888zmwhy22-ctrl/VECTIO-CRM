@@ -53,6 +53,10 @@ yarn-error.log*
 # personnelles. Ils sont supprimés automatiquement une fois l'import terminé.
 /.donnees-import/
 
+# Documents des candidats (CV, contrats, titres de séjour) rangés par le
+# stockage local de développement. Données personnelles : jamais dans Git.
+/.documents/
+
 # Brouillon de message de commit. Passer par un fichier évite les problèmes de
 # guillemets et d'accents de PowerShell 5.1 sur les messages multilignes.
 /.message-commit.txt

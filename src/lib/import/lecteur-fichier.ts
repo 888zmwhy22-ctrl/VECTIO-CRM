@@ -16,7 +16,9 @@ import { mkdir, writeFile, unlink } from "node:fs/promises";
 import ExcelJS from "exceljs";
 
 /** Dossier de stockage temporaire des fichiers déposés. */
-const DOSSIER_IMPORTS = path.join(process.cwd(), ".donnees-import");
+// `turbopackIgnore` : sans lui, le build recopie ce dossier — et les fichiers
+// en attente qu'il contient sur le poste — dans l'application déployée.
+const DOSSIER_IMPORTS = path.join(/*turbopackIgnore: true*/ process.cwd(), ".donnees-import");
 
 /** Taille maximale acceptée (15 Mo) — largement au-dessus d'un export Evaboot. */
 export const TAILLE_MAX_OCTETS = 15 * 1024 * 1024;

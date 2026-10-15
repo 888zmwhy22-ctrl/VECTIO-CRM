@@ -29,9 +29,20 @@ import {
   SENS_ACTIVITE,
   STATUTS_TACHE,
   ROLES,
+  STATUTS_CANDIDAT,
+  SOURCES_CANDIDAT,
+  TYPES_CONTRAT,
+  MOBILITES,
+  ETAPES_POSITIONNEMENT,
+  MOTIFS_REFUS,
+  ETAPES_RECRUTEMENT,
+  AUTORISATIONS_TRAVAIL,
+  LEVIERS,
+  AVIS_ENTRETIEN,
+  MOTIFS_NO_GO,
   valeursAutorisees,
 } from "@/lib/referentiels";
-import { CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
+import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import { ENTITES } from "@/lib/entite";
 
 /**
@@ -344,14 +355,16 @@ export const schemaActivite = z
     contactId: texteOptionnel,
     compteId: texteOptionnel,
     besoinId: texteOptionnel,
+    candidatId: texteOptionnel,
     auteurId: texteOptionnel,
   })
   // Une activité rattachée à rien serait introuvable : elle n'apparaîtrait sur
   // aucune fiche et n'aurait donc aucune utilité.
   .refine(
-    (donnees) => Boolean(donnees.contactId || donnees.compteId || donnees.besoinId),
+    (donnees) =>
+      Boolean(donnees.contactId || donnees.compteId || donnees.besoinId || donnees.candidatId),
     {
-      message: "Rattachez l'activité à un contact, une entreprise ou un besoin.",
+      message: "Rattachez l'activité à un contact, une entreprise, un besoin ou un candidat.",
       path: ["contactId"],
     },
   );
@@ -383,6 +396,7 @@ export const schemaTache = z.object({
   contactId: texteOptionnel,
   compteId: texteOptionnel,
   besoinId: texteOptionnel,
+  candidatId: texteOptionnel,
   assigneAId: texteOptionnel,
 });
 
@@ -451,12 +465,230 @@ export const schemaUtilisateur = z.object({
 });
 
 // -----------------------------------------------------------------------------
+//  Recrutement
+// -----------------------------------------------------------------------------
+//  Ces schémas vérifient la FORME de la saisie. Les RÈGLES DE PASSAGE d'une
+//  étape à l'autre (CV joint, avis go…) ne sont pas ici : elles dépendent de
+//  l'état de la fiche en base, et vivent dans src/lib/services/recrutement.ts.
+
+/** Case à cocher : absente du formulaire = décochée. */
+const caseACocher = z.preprocess(
+  normaliserVide,
+  z
+    .union([z.boolean(), z.string()])
+    .transform((valeur) =>
+      typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true",
+    ),
+);
+
+/**
+ * Liste de leviers. Un formulaire envoie une valeur par case cochée ; une API
+ * enverra un tableau. Absent signifie « aucun ».
+ */
+const leviers = z.preprocess(
+  (valeur) => {
+    if (valeur === undefined || valeur === null || valeur === "") return [];
+    return Array.isArray(valeur) ? valeur : [valeur];
+  },
+  z.array(z.enum(valeursAutorisees(LEVIERS))).transform((liste) => [...new Set(liste)]),
+);
+
+export const schemaCandidat = z
+  .object({
+    prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
+    nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+
+    email: emailOptionnel,
+    telephone: texteOptionnel,
+    linkedinUrl: urlOptionnelle,
+
+    titre: texteOptionnel,
+    competences: texteOptionnel,
+    seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
+    anneesExperience: entierOptionnel(60, "Le nombre d'années"),
+
+    disponibleLe: dateOptionnelle,
+    autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
+    titreSejourJusquau: dateOptionnelle,
+    typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
+    pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+    pretentionTjm: entierOptionnel(5000, "Le TJM"),
+    leviers,
+    levierCommentaire: texteOptionnel,
+    localisation: texteOptionnel,
+    mobilite: enumOptionnel(valeursAutorisees(MOBILITES)),
+    mobiliteDetail: texteOptionnel,
+    teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
+
+    // Facultatifs, comme tout ce que l'API du lot 6 pourra omettre : absents,
+    // le service garde la valeur actuelle (ou celle par défaut du modèle).
+    statut: z.preprocess(
+      (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+      z.enum(valeursAutorisees(STATUTS_CANDIDAT)).optional(),
+    ),
+    source: z.preprocess(
+      (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+      z.enum(valeursAutorisees(SOURCES_CANDIDAT)).optional(),
+    ),
+
+    proprietaireId: texteOptionnel,
+    notes: texteOptionnel,
+
+    /** Opposition au démarchage : bloque RT et relances. */
+    optOut: caseACocher,
+  })
+  // Un titre de séjour sans date d'échéance ne permettrait aucune alerte : la
+  // date est exigée dès que l'autorisation de travail en dépend.
+  .refine(
+    (donnees) => donnees.autorisationTravail !== "TITRE_SEJOUR" || donnees.titreSejourJusquau !== null,
+    {
+      message: "Indiquez jusqu'à quelle date le titre de séjour est valide.",
+      path: ["titreSejourJusquau"],
+    },
+  );
+
+/**
+ * Demande de passage à une étape du recrutement. Pour la Propal, le contrat
+ * et le montant proposés font partie de la demande : c'est le moment où on
+ * les fixe.
+ */
+export const schemaPassageEtape = z.object({
+  etape: z.enum(valeursAutorisees(ETAPES_RECRUTEMENT)),
+  propositionContrat: enumOptionnel(["SALARIE", "FREELANCE"]),
+  propositionMontant: entierOptionnel(5000, "Le montant"),
+});
+
+/** Changement de statut (mise en veille, désistement, reprise du processus). */
+export const schemaStatutCandidat = z.object({
+  statut: z.enum(valeursAutorisees(STATUTS_CANDIDAT)),
+});
+
+/** Date obligatoire envoyée par un `<input type="date">`, à minuit local. */
+const dateObligatoire = (message: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, message)
+    .transform((valeur) => new Date(`${valeur}T00:00:00`))
+    .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." });
+
+/**
+ * Consentement renouvelé : la date et le moyen sont la preuve à produire
+ * devant la CNIL (« email du candidat du 3 février »). L'un sans l'autre ne
+ * prouve rien.
+ */
+export const schemaConsentement = z.object({
+  consentementLe: dateObligatoire("Indiquez la date du consentement.").refine(
+    (date) => date <= new Date(),
+    { message: "Un consentement ne se recueille pas dans le futur." },
+  ),
+  consentementMoyen: z.string().trim().min(3, "Indiquez comment le consentement a été recueilli."),
+});
+
+/**
+ * Prolongation de la conservation au-delà des 24 mois. Le motif est
+ * obligatoire et circonstancié : c'est la trace de la décision.
+ */
+export const schemaProlongation = z.object({
+  conservationJusquau: dateObligatoire("Indiquez jusqu'à quand conserver.").refine(
+    (date) => date > new Date(),
+    { message: "La date de prolongation doit être dans le futur." },
+  ),
+  conservationMotif: z
+    .string()
+    .trim()
+    .min(10, "Expliquez en une phrase pourquoi la conservation est prolongée."),
+});
+
+/** Anonymisation d'une sélection : jamais plus d'une page d'écran à la fois. */
+export const schemaSelectionCandidats = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1, "Aucun candidat sélectionné.").max(200),
+});
+
+export const schemaEntretien = z
+  .object({
+    niveau: z.preprocess(
+      (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
+      z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
+    ),
+    dateEntretien: z
+      .string()
+      .trim()
+      .min(1, "La date de l'entretien est obligatoire.")
+      .transform((valeur) => new Date(valeur))
+      .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
+    intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
+    compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
+    avis: z.enum(valeursAutorisees(AVIS_ENTRETIEN)),
+    motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
+  })
+  // Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
+  // des candidats sur la technique ou sur la prétention.
+  .refine((donnees) => donnees.avis !== "NO_GO" || donnees.motifNoGo !== null, {
+    message: "Indiquez le motif du no go.",
+    path: ["motifNoGo"],
+  });
+
+/**
+ * Ce que le formulaire envoie pour vérifier, pendant la saisie, qu'aucune
+ * fiche ne ressemble déjà à celle qu'on remplit. Tout est facultatif : on
+ * vérifie avec ce qui est déjà tapé.
+ */
+export const schemaRechercheDoublons = z.object({
+  email: emailOptionnel,
+  telephone: texteOptionnel,
+  linkedinUrl: texteOptionnel,
+  prenom: texteOptionnel,
+  nom: texteOptionnel,
+  /** La fiche en cours de modification, qui ne doit pas se signaler elle-même. */
+  idExclu: texteOptionnel,
+});
+
+/** Le RT : présenter un candidat sur un besoin. */
+export const schemaPositionnement = z.object({
+  besoinId: z.string().trim().min(1, "Choisissez un besoin."),
+  candidatId: z.string().trim().min(1, "Choisissez un candidat."),
+  proprietaireId: texteOptionnel,
+  notes: texteOptionnel,
+});
+
+/** Ce qui se modifie sur un positionnement existant : jamais son besoin ni son candidat. */
+export const schemaModificationPositionnement = z.object({
+  tjmVendu: entierOptionnel(5000, "Le TJM"),
+  demarragePrevuLe: dateOptionnelle,
+  proprietaireId: texteOptionnel,
+  notes: texteOptionnel,
+});
+
+/**
+ * Réponse du client : R+ ou refus. La forme est vérifiée ici ; les
+ * conditions du R+ (TJM vendu, date de démarrage) le sont par le service,
+ * qui peut les trouver déjà renseignées sur le positionnement.
+ */
+export const schemaEtapePositionnement = z
+  .object({
+    etape: z.enum(valeursAutorisees(ETAPES_POSITIONNEMENT)),
+    tjmVendu: entierOptionnel(5000, "Le TJM"),
+    demarragePrevuLe: dateOptionnelle,
+    motifRefus: enumOptionnel(valeursAutorisees(MOTIFS_REFUS)),
+    commentaireRefus: texteOptionnel,
+  })
+  // Un refus sans motif ne sert à rien : c'est le motif qui dit, dans trois
+  // mois, si l'on perd sur le tarif ou sur le profil.
+  .refine((donnees) => donnees.etape !== "REFUSE" || donnees.motifRefus !== null, {
+    message: "Indiquez le motif du refus.",
+    path: ["motifRefus"],
+  });
+
+// -----------------------------------------------------------------------------
 //  Confirmation d'un import
 // -----------------------------------------------------------------------------
 
 const CLES_IMPORTABLES = new Set<string>([
   COLONNE_IGNOREE,
   ...CHAMPS_IMPORTABLES.map((champ) => champ.cle),
+  // Le service vérifie en plus que le champ appartient bien à l'objet du lot.
+  ...CHAMPS_CANDIDATS.map((champ) => champ.cle),
 ]);
 
 export const schemaConfirmationImport = z.object({

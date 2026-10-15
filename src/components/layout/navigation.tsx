@@ -27,6 +27,11 @@ import {
   Receipt,
   CalendarClock,
   ShieldCheck,
+  ShieldAlert,
+  Contact,
+  Columns3,
+  GitPullRequestArrow,
+  Gauge,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -55,11 +60,30 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   { libelle: "Import", href: "/import", icone: Upload },
 ];
 
-const RUBRIQUE_UTILISATEURS: Rubrique = {
-  libelle: "Utilisateurs",
-  href: "/administration/utilisateurs",
-  icone: ShieldCheck,
-};
+/**
+ * Le recrutement a sa section : c'est un autre métier que la prospection, et
+ * le recruteur y trouve tout ce qui le concerne sans chercher.
+ */
+const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
+  { libelle: "Tableau de bord", href: "/recrutement", icone: Gauge },
+  { libelle: "Pipeline", href: "/candidats/pipeline", icone: Columns3 },
+  { libelle: "Candidats", href: "/candidats", icone: Contact },
+  { libelle: "Mes RT", href: "/positionnements", icone: GitPullRequestArrow },
+];
+
+const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
+  { libelle: "Utilisateurs", href: "/administration/utilisateurs", icone: ShieldCheck },
+  // Rien n'y est automatique : c'est là qu'un ADMIN décide, à la main, du
+  // sort des candidats dont la conservation arrive à échéance.
+  { libelle: "Conservation RGPD", href: "/administration/rgpd", icone: ShieldAlert },
+];
+
+/** Pour départager deux rubriques qui correspondent à la même adresse. */
+const TOUTES_LES_RUBRIQUES: Rubrique[] = [
+  ...RUBRIQUES_PROSPECTION,
+  ...RUBRIQUES_RECRUTEMENT,
+  ...RUBRIQUES_ADMINISTRATION,
+];
 
 const RUBRIQUES_A_VENIR: Rubrique[] = [
   { libelle: "Consultants", href: "#", icone: UserSearch, aVenir: true },
@@ -86,9 +110,18 @@ export function Navigation({
    * elle en est une sous-page (`/comptes/abc` active bien « Comptes »).
    * L'accueil « / » est traité à part, sans quoi il resterait toujours actif.
    */
-  function estActive(href: string) {
+  function correspond(href: string) {
     if (href === "/") return chemin === "/";
     return chemin === href || chemin.startsWith(`${href}/`);
+  }
+
+  function estActive(href: string) {
+    if (!correspond(href)) return false;
+    // La rubrique la plus précise l'emporte : sur /candidats/pipeline, c'est
+    // « Pipeline » qui s'allume, pas aussi « Candidats ».
+    return !TOUTES_LES_RUBRIQUES.some(
+      (rubrique) => rubrique.href.length > href.length && correspond(rubrique.href),
+    );
   }
 
   return (
@@ -109,6 +142,15 @@ export function Navigation({
           ))}
         </ul>
 
+        <p className="label-vectio mt-7 mb-2 px-2">Recrutement</p>
+        <ul className="space-y-0.5">
+          {RUBRIQUES_RECRUTEMENT.map((rubrique) => (
+            <li key={rubrique.href}>
+              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+            </li>
+          ))}
+        </ul>
+
         {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
             protection — elle est dans les services (règle 15) — mais une page
             inaccessible n'a pas à encombrer la navigation des autres. */}
@@ -116,12 +158,11 @@ export function Navigation({
           <>
             <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
             <ul className="space-y-0.5">
-              <li>
-                <LienRubrique
-                  rubrique={RUBRIQUE_UTILISATEURS}
-                  active={estActive(RUBRIQUE_UTILISATEURS.href)}
-                />
-              </li>
+              {RUBRIQUES_ADMINISTRATION.map((rubrique) => (
+                <li key={rubrique.href}>
+                  <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+                </li>
+              ))}
             </ul>
           </>
         ) : null}

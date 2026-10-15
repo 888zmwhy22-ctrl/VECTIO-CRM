@@ -82,6 +82,22 @@ export async function journaliserArchivage(
 }
 
 /**
+ * Une fiche vient d'être anonymisée : une ligne, VOLONTAIREMENT sans détail.
+ * Consigner les champs effacés recopierait au journal les données
+ * personnelles que l'anonymisation fait disparaître.
+ */
+export async function journaliserAnonymisation(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: ligneEvenement(randomUUID(), objet, objetId, "ANONYMISATION", contexte),
+  });
+}
+
+/**
  * Compare la fiche avant et après écriture, et consigne une ligne par champ
  * suivi dont la valeur a réellement changé. Renvoie le nombre de champs
  * modifiés : 0 si la sauvegarde n'a rien changé, auquel cas rien n'est écrit
@@ -216,6 +232,7 @@ async function resoudreNoms(
     contact: new Set(),
     besoin: new Set(),
     utilisateur: new Set(),
+    candidat: new Set(),
   };
 
   for (const ligne of lignes) {
@@ -228,7 +245,7 @@ async function resoudreNoms(
   }
 
   const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
-  const [comptes, contacts, besoins, utilisateurs] = await Promise.all([
+  const [comptes, contacts, besoins, utilisateurs, candidats] = await Promise.all([
     db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
     db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
     db.besoin.findMany({ where: ids("besoin"), select: { id: true, titre: true } }),
@@ -236,6 +253,9 @@ async function resoudreNoms(
       where: ids("utilisateur"),
       select: { id: true, prenom: true, nom: true },
     }),
+    // Un candidat anonymisé s'affiche « Candidat anonymisé » : son nom est
+    // résolu à la lecture, il n'a donc jamais été recopié dans le journal.
+    db.candidat.findMany({ where: ids("candidat"), select: { id: true, prenom: true, nom: true } }),
   ]);
 
   return new Map<string, string>([
@@ -243,5 +263,6 @@ async function resoudreNoms(
     ...contacts.map((c) => [c.id, nomComplet(c.prenom, c.nom)] as const),
     ...besoins.map((b) => [b.id, b.titre] as const),
     ...utilisateurs.map((u) => [u.id, nomComplet(u.prenom, u.nom)] as const),
+    ...candidats.map((c) => [c.id, nomComplet(c.prenom, c.nom)] as const),
   ]);
 }

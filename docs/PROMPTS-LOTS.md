@@ -56,18 +56,25 @@ Easy Auth, rôles et droits, protections de db:vider / db:reset / db:seed.
 ## Lot 4 · Recrutement
 
 ```
-Lot 4 — Recrutement. Lis docs/VISION.md (glossaire : Candidat, Positionnement)
-et AGENTS.md. Ne code rien avant que j'aie validé ton plan.
+Lot 4 — Recrutement. Lis docs/VISION.md (glossaire, et surtout la section
+3 bis « Processus métier et règles de passage ») et AGENTS.md. Ne code rien
+avant que j'aie validé ton plan.
 
 Objectifs :
-1. Modèle Candidat : identité, coordonnées, compétences, séniorité, TJM ou
-   salaire souhaité, disponibilité, mobilité, statut, source, RGPD (source,
-   dateCollecte, optOut, date de dernier contact). Devient consultant quand
-   une mission démarre (lot 5) : prévoir le champ, pas le module.
-2. Modèle Positionnement (besoin ↔ candidat) avec ses étapes : identifié,
-   qualifié, proposé au client, entretien client, retenu, refusé (motif).
-   Vue pipeline par besoin, et liste « mes positionnements en cours ».
-3. Sur la fiche besoin : candidats positionnés, et suggestion de candidats
+1. Modèle Candidat avec les champs de la section 3 bis (disponibilité,
+   autorisation de travail — jamais la nationalité —, prétention selon le
+   statut salarié/freelance, levier en choix multiples, localisation et
+   mobilité), compétences, séniorité, source, RGPD (source, dateCollecte,
+   optOut, date de dernier contact). Devient consultant au premier D+
+   (lot 5) : prévoir le champ, pas le module.
+2. Processus de recrutement Sourcing/Préqual → EC1 → EC2 → EC3 → Propal →
+   RH+, avec les règles de passage de la section 3 bis appliquées dans la
+   couche de services (message clair indiquant ce qui manque). Nombre de
+   niveaux d'EC paramétrable (2 par défaut). Chaque EC : intervieweur,
+   compte-rendu, avis go / no go. Vue pipeline (colonnes par étape).
+3. Positionnement (besoin ↔ candidat) : RT, puis R+ ou refus (motif), avec
+   les règles de passage de la section 3 bis. Liste « mes RT en cours ».
+3 bis. Sur la fiche besoin : candidats positionnés, et suggestion de candidats
    existants par compétences et disponibilité.
 4. Dédoublonnage automatique (email, téléphone, LinkedIn, nom + prénom) avec
    alerte visible à la saisie : « déjà contacté le JJ/MM/AAAA par X ».
@@ -82,9 +89,13 @@ Objectifs :
    destructives) pour reprendre mon fichier de suivi existant.
 8. RGPD candidats : purge ou anonymisation automatique 2 ans après le dernier
    contact, sauf consentement renouvelé ; écran de suivi des purges.
-9. Tableau de bord recrutement sur un seul écran.
+9. Tableau de bord recrutement sur un seul écran : entonnoir
+   Sourcing/Préqual → EC → Propal → RH+, taux de passage, motifs de no go,
+   candidats disponibles sous 30 jours.
+10. Alerte avant l'expiration d'un titre de séjour.
 
-Tests sur le dédoublonnage, les étapes de positionnement et la purge RGPD.
+Tests sur chaque règle de passage, le dédoublonnage, les étapes de
+positionnement et la purge RGPD.
 ```
 
 ---
@@ -92,24 +103,37 @@ Tests sur le dédoublonnage, les étapes de positionnement et la purge RGPD.
 ## Lot 5 · Missions et tableau de bord dirigeant
 
 ```
-Lot 5 — Missions. Lis docs/VISION.md (glossaire : Mission, Marge, Intercontrat;
-section 4, indicateurs) et AGENTS.md. Ne code rien avant que j'aie validé ton
-plan.
+Lot 5 — Missions. Lis docs/VISION.md (glossaire ; section 3 bis, « Cycle de
+vie d'une mission » ; section 3 ter, organisation et visibilité ; section 4,
+indicateurs) et AGENTS.md. Ne code rien avant que j'aie validé ton plan.
 
 Objectifs :
+0. Organisation en pyramide (section 3 ter) : responsable sur chaque
+   utilisateur, modèle Agence (nom, entité, responsable), calcul du
+   périmètre (soi + tous les niveaux en dessous) dans la couche de services.
+   Besoins, positionnements, missions, CA, marges et tableaux de bord
+   filtrés par périmètre ; comptes, contacts et candidats restent lisibles
+   par tous. Écran d'administration de l'organigramme, réattribution en
+   masse journalisée. Tests sur 3 niveaux de profondeur.
 1. Modèle Mission : consultant, compte, contact client, besoin d'origine,
    entité porteuse, TJM vendu, coût journalier, dates de début et de fin
    prévue, statut, renouvellements (historique des avenants).
-2. Passage d'un positionnement « retenu » à une mission en un clic, sans
-   ressaisie ; le besoin passe à « Gagné », le candidat devient consultant.
+2. Cycle de vie (section 3 bis) : R+ crée automatiquement la mission
+   « À démarrer » ; D+ la passe « En cours » ; « Annulée avant démarrage »
+   avec motif rouvre le besoin. D+ sans ressaisie, avec les conditions de la section 3 bis (ordre de mission en
+   pièce jointe, candidat en RH+). Le besoin passe à « Gagné », le candidat
+   devient consultant, le compte devient client (calculé, jamais saisi).
+2 bis. Processus business Cold call → P+ → RDV → RT → R+ → D+ : P+ ou RDV
+   déterminé automatiquement selon que le compte est prospect ou client ;
+   compte-rendu et prochaine action obligatoires sur P+ / RDV.
 3. Fiche consultant : missions passées et en cours, période d'intercontrat.
    Coût et salaire visibles uniquement par ADMIN et MANAGER.
 4. Alertes automatiques à 90, 60 et 30 jours de la fin d'une mission :
    tâche de renouvellement pour le BM, alerte intercontrat.
 5. Tableau de bord dirigeant sur un seul écran, filtrable par entité, BM et
    période : CA et marge en cours, missions actives, fins de mission à
-   30/60/90 jours, taux d'intercontrat, pipeline pondéré des besoins,
-   transformation positionnement → mission.
+   30/60/90 jours, taux d'intercontrat, pipeline pondéré des besoins, et
+   l'entonnoir Cold calls → P+ → RDV → RT → R+ → D+ par BM et par semaine.
 6. Accueil par rôle : le BM arrive sur ses actions du jour, le dirigeant sur
    son tableau de bord.
 

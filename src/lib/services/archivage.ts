@@ -109,7 +109,13 @@ export function echecFicheArchivee(constat: string): EchecService {
 //  3. Rattachements
 // -----------------------------------------------------------------------------
 
-type ChampReference = "compteId" | "compteParentId" | "contactId" | "managerId" | "besoinId";
+type ChampReference =
+  | "compteId"
+  | "compteParentId"
+  | "contactId"
+  | "managerId"
+  | "besoinId"
+  | "candidatId";
 
 export type References = Partial<Record<ChampReference, string | null>>;
 
@@ -119,6 +125,7 @@ const MESSAGES_REFERENCE: Record<ChampReference, string> = {
   contactId: "Ce contact est archivé : restaurez-le ou choisissez-en un autre.",
   managerId: "Ce manager est archivé : restaurez-le ou choisissez-en un autre.",
   besoinId: "Ce besoin est archivé : restaurez-le ou choisissez-en un autre.",
+  candidatId: "Ce candidat est archivé : restaurez-le ou choisissez-en un autre.",
 };
 
 async function estArchive(champ: ChampReference, id: string): Promise<boolean> {
@@ -128,7 +135,9 @@ async function estArchive(champ: ChampReference, id: string): Promise<boolean> {
       ? await db.compte.findUnique(requete)
       : champ === "besoinId"
         ? await db.besoin.findUnique(requete)
-        : await db.contact.findUnique(requete);
+        : champ === "candidatId"
+          ? await db.candidat.findUnique(requete)
+          : await db.contact.findUnique(requete);
   return Boolean(fiche?.archiveLe);
 }
 
@@ -146,9 +155,12 @@ export function referencesDUnSuivi(liens: {
   contactId: string | null;
   compteId: string | null;
   besoinId: string | null;
+  candidatId?: string | null;
 }): References {
-  const { contactId, compteId, besoinId } = liens;
-  return contactId || besoinId ? { contactId, besoinId } : { compteId };
+  const { contactId, compteId, besoinId, candidatId = null } = liens;
+  return contactId || besoinId || candidatId
+    ? { contactId, besoinId, candidatId }
+    : { compteId };
 }
 
 /**

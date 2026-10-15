@@ -56,8 +56,9 @@ utilisé.
 | **Compte** | Une entreprise : prospect, client, partenaire. Hiérarchie groupe → filiales. |
 | **Contact** | Une personne chez un compte. Hiérarchie « reporte à ». |
 | **Besoin** | Une recherche de profil exprimée par un client (« 2 Data Engineers senior »). Objet central de la vente. |
-| **Candidat** | Une personne sourcée pour un ou plusieurs besoins. Devient **consultant** quand elle est en mission. |
-| **Positionnement** | Le lien entre un besoin et un candidat : proposé, présenté au client, entretien, retenu, refusé. |
+| **Candidat** | Une personne sourcée par Vectio. Suit le processus de recrutement (Sourcing/Préqual → EC → Propal → RH+). Devient **consultant** à son premier D+. |
+| **Prospect / Client** | Calculé, jamais saisi : un compte devient **client** à son premier D+ et le reste. Avant, c'est un **prospect**. |
+| **Positionnement** | Le lien entre un besoin et un candidat. Commence au **RT**, se conclut en **R+** (retenu) ou refus, puis **D+** au démarrage. |
 | **Mission** | Un consultant placé chez un client : TJM vendu, coût journalier, dates, entité porteuse. Source de la marge. |
 | **Marge** | TJM vendu − coût journalier complet du consultant. |
 | **Intercontrat** | Consultant salarié sans mission. |
@@ -67,11 +68,129 @@ utilisé.
 
 Chaîne de valeur : **Compte → Besoin → Positionnement → Mission → CRA → Facture.**
 
+## 3 bis. Processus métier et règles de passage
+
+Le jargon ci-dessous est celui du groupe. Les **libellés** sont modifiables à
+tout moment (principe 11) ; les **règles de passage** sont appliquées par la
+couche de services : l'outil refuse d'avancer si une condition manque, et dit
+précisément laquelle.
+
+### Recrutement (candidat ↔ Vectio)
+
+**Sourcing / Préqual → EC1 → EC2 → EC3 → Propal → RH+**
+
+- **Sourcing / Préqual** : une seule étape. CV identifié et/ou candidat
+  appelé, pas encore vu en entretien.
+- **EC1, EC2, EC3** : entretiens internes successifs, par niveau de
+  validation (ex. EC1 = alternant ou chargé de recrutement, EC2 = Louis).
+  Le **nombre de niveaux est un paramètre** (2 aujourd'hui, 3 plus tard) :
+  quand il vaut 2, on passe d'EC2 à Propal. Chaque EC enregistre qui l'a
+  mené, un compte-rendu et un avis (go / no go).
+- **Propal** : proposition faite au candidat (salarié ou freelance).
+- **RH+** : contrat signé.
+
+| Pour passer à | Conditions |
+|---|---|
+| Fiche validée | CV en pièce jointe (une fiche sans CV reste « incomplète ») |
+| **EC1** | CV + disponibilité (date) + autorisation de travail + prétention + levier + localisation |
+| EC suivant | EC précédent avec avis « go » |
+| **Propal** | Dernier EC « go » + statut (salarié / freelance) + montant proposé |
+| **RH+** | Contrat signé en pièce jointe + copie du titre de séjour si autorisation de travail = titre de séjour |
+
+Précisions sur les champs :
+- **Autorisation de travail en France** (jamais la nationalité, qui ne doit
+  pas être collectée) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
+  jusqu'au JJ/MM/AAAA* | *À vérifier*. Alerte avant l'expiration d'un titre
+  pendant une mission. La copie du titre n'est demandée qu'à RH+.
+- **Prétention** : salaire brut annuel si salarié, TJM si freelance.
+- **Levier** : choix multiples (salaire, projet / technique, humain / équipe,
+  télétravail, localisation, évolution, stabilité, autre) + commentaire.
+- **Localisation** : ville + mobilité acceptée (rayon, régions, télétravail).
+
+### Business (compte ↔ Vectio)
+
+**Cold call → P+ → RDV → RT → R+ → D+**
+
+- **Cold call** : appel de prospection.
+- **P+** : 1er rendez-vous avec un **prospect**.
+- **RDV** : rendez-vous avec un **client**. P+ ou RDV est déterminé
+  automatiquement selon le statut du compte : le BM saisit « rendez-vous ».
+- **RT** : présentation d'un candidat ou consultant sur un besoin.
+- **R+** : le client retient le consultant.
+- **D+** : démarrage effectif du consultant en mission.
+
+| Étape | Rattachée à | Conditions |
+|---|---|---|
+| Cold call | Contact | Aucune (saisie en 2 clics) |
+| P+ / RDV | Contact + compte | Compte-rendu (même court) + prochaine action datée |
+| **RT** | Besoin + candidat | Besoin existant + candidat avec CV et fiche validée |
+| **R+** | Besoin + candidat | TJM vendu + date de démarrage prévue |
+| **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) |
+
+Règle de jonction : **pas de D+ sans RH+.** Le premier D+ d'un compte le fait
+passer client ; le premier D+ d'un candidat en fait un consultant.
+
+À décider : une étape « Besoin » entre RDV et RT, pour compter les besoins
+remontés par BM.
+
+### Cycle de vie d'une mission
+
+**Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**
+
+- Une mission naît **toujours d'un besoin**, jamais d'une saisie à part.
+- Au **R+**, la mission est créée automatiquement au statut **« À démarrer »**
+  (consultant, compte, besoin, entité, BM, TJM vendu, date de démarrage
+  prévue repris sans ressaisie).
+- Au **D+**, on confirme la date réelle de démarrage et on joint l'ordre de
+  mission : la mission passe **« En cours »**. C'est le D+ qui fait du compte
+  un client et du candidat un consultant.
+- Si le consultant ne démarre pas (désistement, projet gelé) : la mission
+  passe **« Annulée avant démarrage »** avec un motif, et le besoin est rouvert.
+- Les indicateurs comptent le R+ à sa date et le D+ à sa date ; le CA
+  prévisionnel inclut les missions « À démarrer ».
+
+## 3 ter. Organisation et visibilité (pyramide)
+
+L'organisation commerciale est une **pyramide** : chaque utilisateur a un
+**responsable** (sauf la direction), et appartient à une **agence**.
+
+```
+Direction (Louis…)            → voit tout, Mistral et Consulting
+ └─ Responsable d'agence       → ses missions + celles de toute son équipe
+     └─ Ingénieur d'affaires   → ses propres missions
+```
+
+- **Périmètre d'un utilisateur** = ses propres fiches + celles de toutes les
+  personnes situées sous lui, à n'importe quelle profondeur. Ajouter un
+  niveau (directeur régional, etc.) ne demande aucun code : on renseigne
+  simplement le responsable.
+- **Cloisonné par périmètre** (lecture et écriture) : besoins,
+  positionnements, missions, CA, marges, tableaux de bord.
+- **Partagé en lecture par tous** : comptes, contacts, candidats — sinon on
+  fabrique des doublons et des appels en double chez le client. Chaque fiche
+  affiche qui la suit (« compte suivi par X »).
+- **Direction** : périmètre total, deux entités, bascule « groupe ».
+- **Réattribution** : un responsable peut réattribuer les fiches de son
+  périmètre (départ, congé, rééquilibrage), en masse si besoin ; le journal
+  garde l'historique de qui suivait quoi.
+- **Données sensibles** (réglages par défaut, à confirmer) : un ingénieur
+  d'affaires voit le TJM et la marge de ses missions ; le salaire d'un
+  consultant n'est visible que par la direction (et la fonction RH).
+- Le périmètre est appliqué dans la couche de services : il vaut pour
+  l'interface, l'API et l'assistant IA.
+
 ## 4. Indicateurs visés
+
+- **Entonnoir business** par BM et par semaine : Cold calls → P+ → RDV →
+  RT → R+ → D+, avec le taux de transformation entre chaque étape.
+- **Entonnoir recrutement** : Sourcing/Préqual → EC1 → EC2 (→ EC3) → Propal
+  → RH+, avec les taux de passage et les motifs de no go.
 
 - **BM** : actions du jour, besoins actifs, positionnements en cours, taux de
   transformation positionnement → mission.
-- **Dirigeant** : CA et marge par entité / BM / client, missions en cours,
+- **Responsable d'agence** : les mêmes indicateurs que le dirigeant, limités
+  à son périmètre, avec le détail par ingénieur d'affaires.
+- **Dirigeant** : CA et marge par entité / agence / BM / client, missions en cours,
   fins de mission à 30/60/90 jours, taux d'intercontrat, pipeline pondéré,
   CA prévisionnel.
 - **Recrutement** : candidats sourcés, présentés, retenus ; délai moyen de
@@ -87,7 +206,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 1 · Socle prospection | Comptes, contacts, besoins, activités, tâches, listes, import Excel | Local | Fait |
 | 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Local | Fait |
 | 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
-| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | À faire |
+| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
 | 5 · Missions | Missions, marge, alertes de fin, intercontrat, tableau de bord dirigeant | Local | À faire |
 | 6 · IA et API | API, serveur MCP, comptes-rendus Teams, Outlook, Radar → comptes | Local + tenant Microsoft (gratuit) | À faire |
 | 7 · Pilotage financier | CRA, CA prévisionnel, connexion à l'outil de facturation (mode bac à sable) | Local | À faire |
@@ -141,8 +260,11 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
 ## 7. RGPD
 
 - Registre des traitements : prospection et recrutement.
-- Durées de conservation avec purge ou anonymisation automatique (repères CNIL
-  à valider : prospects 3 ans après le dernier contact, candidats non retenus
-  2 ans).
+- Durées de conservation calculées et signalées par l'outil (repères CNIL à
+  valider : prospects 3 ans après le dernier contact, candidats non retenus
+  2 ans). **Aucune purge ni anonymisation automatique** : à l'échéance,
+  l'administrateur décide lui-même, candidat par candidat ou par sélection
+  confirmée — renouveler le consentement, prolonger avec un motif écrit, ou
+  anonymiser (écran *Administration → Conservation RGPD*).
 - Source, date de collecte et opposition conservées sur chaque personne.
 - Données hébergées dans l'UE ; DPA signé avec l'hébergeur.

@@ -72,6 +72,8 @@ export type ActiviteAffichee = {
   auteur: { prenom: string; nom: string } | null;
   contact: { id: string; prenom: string; nom: string } | null;
   besoin: { id: string; titre: string } | null;
+  /** Facultatif : seules les fiches du recrutement le chargent. */
+  candidat?: { id: string; prenom: string; nom: string } | null;
 };
 
 /** Rattachements de l'écran courant, transmis au formulaire. */
@@ -79,6 +81,7 @@ export type Rattachements = {
   contactId?: string;
   compteId?: string;
   besoinId?: string;
+  candidatId?: string;
 };
 
 const ICONES: Record<string, LucideIcon> = {
@@ -276,6 +279,14 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
               · {activite.besoin.titre}
             </Link>
           ) : null}
+          {activite.candidat ? (
+            <Link
+              href={`/candidats/${activite.candidat.id}`}
+              className="transition-colors hover:text-marque-300"
+            >
+              · {nomComplet(activite.candidat.prenom, activite.candidat.nom)}
+            </Link>
+          ) : null}
         </p>
       </div>
 
@@ -357,6 +368,7 @@ function FormulaireActivite({
         if (rattachements.contactId) donnees.set("contactId", rattachements.contactId);
         if (rattachements.compteId) donnees.set("compteId", rattachements.compteId);
         if (rattachements.besoinId) donnees.set("besoinId", rattachements.besoinId);
+        if (rattachements.candidatId) donnees.set("candidatId", rattachements.candidatId);
         await creerTache(null, donnees);
       }
       router.refresh();
@@ -386,6 +398,9 @@ function FormulaireActivite({
       ) : null}
       {rattachements.besoinId ? (
         <input type="hidden" name="besoinId" value={rattachements.besoinId} />
+      ) : null}
+      {rattachements.candidatId ? (
+        <input type="hidden" name="candidatId" value={rattachements.candidatId} />
       ) : null}
 
       <div className="grid gap-x-4 gap-y-3.5 p-5 sm:grid-cols-2">

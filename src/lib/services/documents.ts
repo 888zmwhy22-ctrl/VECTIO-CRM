@@ -1,0 +1,202 @@
+/**
+ * =============================================================================
+ *  Service — Documents des candidats
+ * =============================================================================
+ *  Dépôt, lecture, archivage. Le fichier va dans le stockage de documents
+ *  (local ou SharePoint, voir src/lib/documents/stockage.ts) ; la base garde
+ *  le rattachement, le type et l'identifiant opaque.
+ *
+ *  Un document ne se supprime pas : il s'archive, comme tout le reste. Seule
+ *  l'anonymisation d'un candidat, décidée par un administrateur, efface les
+ *  fichiers (voir `rgpd-candidats.ts`).
+ *
+ *  CONTRÔLE DU FORMAT : on ne croit ni l'extension seule, ni le type annoncé
+ *  par le navigateur. On lit les premiers octets du fichier — la « signature »
+ *  propre à chaque format. Un exécutable renommé en « cv.pdf » est refusé.
+ * =============================================================================
+ */
+
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { stockageDocuments } from "@/lib/documents/stockage";
+import { TYPES_DOCUMENT, valeursAutorisees } from "@/lib/referentiels";
+import { nomComplet } from "@/lib/utils";
+import {
+  echec,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { changerArchivage } from "@/lib/services/archivage";
+import { exigerDroit } from "@/lib/services/droits";
+import { journaliserCreation } from "@/lib/services/journal";
+import type { Document } from "@/generated/prisma/client";
+
+/** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
+export const TAILLE_MAX_DOCUMENT = 10 * 1024 * 1024;
+
+type Format = { mime: string; signature: number[] };
+
+/** Formats acceptés, et les premiers octets qui les identifient. */
+const FORMATS: Record<string, Format> = {
+  ".pdf": { mime: "application/pdf", signature: [0x25, 0x50, 0x44, 0x46] }, // %PDF
+  ".docx": {
+    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    signature: [0x50, 0x4b], // archive ZIP
+  },
+  ".odt": { mime: "application/vnd.oasis.opendocument.text", signature: [0x50, 0x4b] },
+  ".doc": { mime: "application/msword", signature: [0xd0, 0xcf, 0x11, 0xe0] },
+  ".jpg": { mime: "image/jpeg", signature: [0xff, 0xd8, 0xff] },
+  ".jpeg": { mime: "image/jpeg", signature: [0xff, 0xd8, 0xff] },
+  ".png": { mime: "image/png", signature: [0x89, 0x50, 0x4e, 0x47] },
+};
+
+export const EXTENSIONS_DOCUMENT = Object.keys(FORMATS);
+
+export type FichierRecu = {
+  nom: string;
+  tailleOctets: number;
+  contenu: ArrayBuffer | Uint8Array;
+};
+
+const schemaDepot = z.object({
+  candidatId: z.string().trim().min(1),
+  type: z.enum(valeursAutorisees(TYPES_DOCUMENT)),
+});
+
+function signatureCorrespond(octets: Uint8Array, signature: number[]): boolean {
+  return signature.every((octet, index) => octets[index] === octet);
+}
+
+export async function deposerDocument(
+  entree: unknown,
+  fichier: FichierRecu,
+  contexte: Contexte,
+): Promise<ResultatService<Document>> {
+  const analyse = schemaDepot.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "DOCUMENT");
+  if (refusDroit) return refusDroit;
+
+  if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
+  if (fichier.tailleOctets > TAILLE_MAX_DOCUMENT) return echec("Le fichier dépasse 10 Mo.");
+
+  const extension = path.extname(fichier.nom).toLowerCase();
+  const format = FORMATS[extension];
+  if (!format) {
+    return echec(`Format non accepté. Formats possibles : ${EXTENSIONS_DOCUMENT.join(", ")}.`);
+  }
+
+  const contenu = fichier.contenu instanceof Uint8Array ? fichier.contenu : new Uint8Array(fichier.contenu);
+  if (!signatureCorrespond(contenu, format.signature)) {
+    return echec(`Ce fichier n'est pas un vrai « ${extension} » : son contenu ne correspond pas à son extension.`);
+  }
+
+  const candidat = await db.candidat.findUnique({
+    where: { id: analyse.data.candidatId },
+    select: { id: true, prenom: true, nom: true, archiveLe: true, anonymiseLe: true },
+  });
+  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : on ne lui joint plus de document.");
+  if (candidat.archiveLe) return echec("Ce candidat est archivé : restaurez-le avant de lui joindre un document.");
+
+  // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
+  // si l'écriture en base échoue ensuite, on l'efface, et rien ne reste orphelin.
+  const documentId = randomUUID().replaceAll("-", "");
+  const stockage = stockageDocuments();
+  const cleStockage = await stockage.deposer({
+    candidatId: candidat.id,
+    documentId,
+    extension,
+    nomDossier: `${candidat.nom.toUpperCase()} ${candidat.prenom}`,
+    nomFichier: path.basename(fichier.nom),
+    typeMime: format.mime,
+    contenu,
+  });
+
+  try {
+    const document = await db.$transaction(async (transaction) => {
+      const cree = await transaction.document.create({
+        data: {
+          id: documentId,
+          candidatId: candidat.id,
+          type: analyse.data.type,
+          // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
+          // il ne sert jamais à construire un chemin.
+          nomFichier: path.basename(fichier.nom).slice(0, 200),
+          // Le type déduit du contenu, pas celui annoncé par le navigateur.
+          typeMime: format.mime,
+          tailleOctets: fichier.tailleOctets,
+          cleStockage,
+          deposeParId: contexte.utilisateurId,
+        },
+      });
+      await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);
+      return cree;
+    });
+    return reussite(document);
+  } catch (erreur) {
+    await stockage.effacer(cleStockage).catch(() => undefined);
+    throw erreur;
+  }
+}
+
+export type ContenuDocument = { nomFichier: string; typeMime: string; contenu: Uint8Array };
+
+/** Contenu d'un document, pour le téléchargement. */
+export async function lireDocument(id: string): Promise<ResultatService<ContenuDocument>> {
+  const document = await db.document.findUnique({ where: { id } });
+  if (!document) return echec("Ce document n'existe plus.");
+  if (document.fichierEffaceLe) {
+    return echec("Ce document a été effacé lors de l'anonymisation du candidat.");
+  }
+
+  const contenu = await stockageDocuments().lire(document.cleStockage);
+  return reussite({ nomFichier: document.nomFichier, typeMime: document.typeMime, contenu });
+}
+
+export async function archiverDocument(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Document>> {
+  return changerArchivage(
+    "archiver",
+    "DOCUMENT",
+    {
+      lire: () => db.document.findUnique({ where: { id } }),
+      ecrire: (client, data) => client.document.update({ where: { id }, data }),
+    },
+    contexte,
+    "Ce document n'existe plus.",
+  );
+}
+
+export async function restaurerDocument(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Document>> {
+  return changerArchivage(
+    "restaurer",
+    "DOCUMENT",
+    {
+      lire: () => db.document.findUnique({ where: { id } }),
+      ecrire: (client, data) => client.document.update({ where: { id }, data }),
+    },
+    contexte,
+    "Ce document n'existe plus.",
+  );
+}
+
+/** Nom affiché du dossier d'un candidat, partagé avec l'anonymisation. */
+export function nomDossierCandidat(candidat: { prenom: string; nom: string }): string {
+  return `${candidat.nom.toUpperCase()} ${candidat.prenom}`;
+}
+
+/** Libellé lisible d'un candidat pour les messages. */
+export function libelleCandidat(candidat: { prenom: string; nom: string }): string {
+  return nomComplet(candidat.prenom, candidat.nom);
+}

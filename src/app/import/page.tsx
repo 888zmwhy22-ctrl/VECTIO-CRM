@@ -14,13 +14,22 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { AssistantImport } from "@/app/import/assistant-import";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
-import { STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
+import { OBJETS_IMPORT, STATUTS_IMPORT, lireReferentiel, type ObjetImport } from "@/lib/referentiels";
 import { formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Import" };
 export const dynamic = "force-dynamic";
 
-export default async function PageImport() {
+export default async function PageImport({
+  searchParams,
+}: {
+  searchParams: Promise<{ objet?: string }>;
+}) {
+  // L'objet se choisit par l'adresse : « Importer » depuis la liste des
+  // candidats arrive directement sur le bon assistant.
+  const { objet: objetDemande } = await searchParams;
+  const objet: ObjetImport = objetDemande === "CANDIDAT" ? "CANDIDAT" : "CONTACT";
+
   const [utilisateurs, listesBrutes, historique] = await Promise.all([
     listerOptionsUtilisateurs(),
     db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } }),
@@ -38,11 +47,12 @@ export default async function PageImport() {
     <>
       <EnTetePage
         titre="Import de fichiers"
-        sousTitre="Versez vos exports Evaboot, FullEnrich ou tout fichier Excel dans le CRM."
+        sousTitre="Versez vos exports de prospection ou votre fichier de suivi des candidats dans le CRM."
       />
 
       <div className="max-w-5xl space-y-6 p-8">
-        <AssistantImport utilisateurs={utilisateurs} listes={listes} />
+        {/* La clé force un assistant neuf quand on change d'objet. */}
+        <AssistantImport key={objet} objet={objet} utilisateurs={utilisateurs} listes={listes} />
 
         <Carte>
           <EnTeteCarte
@@ -59,6 +69,7 @@ export default async function PageImport() {
             <ul className="divide-y divide-bordure">
               {historique.map((batch) => {
                 const statut = lireReferentiel(STATUTS_IMPORT, batch.statut);
+                const objetLot = lireReferentiel(OBJETS_IMPORT, batch.objet);
                 return (
                   <li key={batch.id}>
                     <Link
@@ -78,11 +89,14 @@ export default async function PageImport() {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-4 text-xs tabular-nums">
+                        <Badge ton={objetLot.ton} petit>
+                          {objetLot.libelle}
+                        </Badge>
                         <span className="text-succes">
-                          +{formaterNombre(batch.contactsCrees)} créés
+                          +{formaterNombre(batch.fichesCreees)} créés
                         </span>
                         <span className="hidden text-marque-300 sm:inline">
-                          {formaterNombre(batch.contactsMaj)} complétés
+                          {formaterNombre(batch.fichesCompletees)} complétés
                         </span>
                         {batch.lignesIgnorees > 0 ? (
                           <span className="text-attention">

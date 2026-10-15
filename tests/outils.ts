@@ -9,6 +9,7 @@
  */
 
 import { db } from "@/lib/db";
+import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
 import type { ResultatService } from "@/lib/services/contexte";
 
@@ -55,6 +56,89 @@ export async function creerContact(donnees: { email?: string; optOut?: boolean }
   return db.contact.create({
     data: { prenom: "Camille", nom: "Rivière", ...donnees },
   });
+}
+
+/**
+ * Candidat écrit directement en base, comme le ferait un import : sert à
+ * préparer une situation, pas à tester le service.
+ */
+export async function creerCandidatEnBase(
+  donnees: {
+    prenom?: string;
+    nom?: string;
+    email?: string;
+    telephone?: string;
+    linkedinUrl?: string;
+    optOut?: boolean;
+    competences?: string;
+    disponibleLe?: Date;
+    seniorite?: string;
+    proprietaireId?: string;
+    etape?: string;
+    statut?: string;
+    autorisationTravail?: string;
+    titreSejourJusquau?: Date;
+    typeContrat?: string;
+    pretentionSalaire?: number;
+    pretentionTjm?: number;
+    localisation?: string;
+  } = {},
+) {
+  const prenom = donnees.prenom ?? "Hugo";
+  const nom = donnees.nom ?? `Lemoine-${unique()}`;
+  return db.candidat.create({
+    data: {
+      ...donnees,
+      prenom,
+      nom,
+      ...clesDeDedoublonnage({
+        prenom,
+        nom,
+        telephone: donnees.telephone,
+        linkedinUrl: donnees.linkedinUrl,
+      }),
+    },
+  });
+}
+
+/**
+ * Pièce jointe déclarée en base, sans fichier réel : les règles de passage ne
+ * regardent que le type des documents présents. Le dépôt réel d'un fichier a
+ * ses propres tests (`documents.test.ts`).
+ */
+export async function joindreDocument(candidatId: string, type: string) {
+  return db.document.create({
+    data: {
+      candidatId,
+      type,
+      nomFichier: `${type.toLowerCase()}.pdf`,
+      typeMime: "application/pdf",
+      tailleOctets: 1,
+      cleStockage: `${candidatId}/${unique().replace(/\D/g, "")}.pdf`,
+    },
+  });
+}
+
+/**
+ * Candidat qui remplit toutes les conditions d'entrée en EC1 : CV joint,
+ * disponibilité, autorisation de travail, prétention, levier, localisation.
+ * Chaque test de règle retire UNE de ces conditions pour vérifier qu'elle
+ * bloque, et qu'elle est bien nommée dans le message.
+ */
+export async function candidatPretPourEc1(
+  surcharge: Parameters<typeof creerCandidatEnBase>[0] = {},
+) {
+  const candidat = await creerCandidatEnBase({
+    disponibleLe: new Date("2026-11-01T00:00:00"),
+    autorisationTravail: "UE",
+    typeContrat: "SALARIE",
+    pretentionSalaire: 55,
+    localisation: "Lyon",
+    ...surcharge,
+  });
+  await db.levierCandidat.create({ data: { candidatId: candidat.id, levier: "PROJET" } });
+  await joindreDocument(candidat.id, "CV");
+  return candidat;
 }
 
 /**

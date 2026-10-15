@@ -33,7 +33,12 @@ export type ObjetProtege =
   | "ACTIVITE"
   | "TACHE"
   | "LISTE"
-  | "IMPORT"
+  | "CANDIDAT"
+  | "POSITIONNEMENT"
+  | "DOCUMENT"
+  | "ENTRETIEN"
+  | "IMPORT_CONTACTS"
+  | "IMPORT_CANDIDATS"
   | "UTILISATEUR";
 
 /**
@@ -54,6 +59,15 @@ export type FicheProtegee = {
   auteurId?: string | null;
   assigneAId?: string | null;
   creeParId?: string | null;
+  deposeParId?: string | null;
+  /** Qui a mené un entretien : c'est son compte rendu, il peut le corriger. */
+  intervieweurId?: string | null;
+  /**
+   * Responsable du besoin, pour un positionnement : le recruteur identifie un
+   * candidat, mais c'est souvent le commercial du besoin qui le propose au
+   * client. Les deux doivent pouvoir faire avancer le même positionnement.
+   */
+  responsableBesoinId?: string | null;
 };
 
 type Pouvoirs = {
@@ -61,8 +75,8 @@ type Pouvoirs = {
   ecritureTotale: boolean;
   /** Objets sur lesquels ce rôle peut écrire. */
   objets: readonly ObjetProtege[];
-  /** Peut importer un fichier de prospection. */
-  importer: boolean;
+  /** Fichiers que ce rôle peut importer. */
+  importer: readonly ("IMPORT_CONTACTS" | "IMPORT_CANDIDATS")[];
   /** Peut administrer les utilisateurs et leurs rôles. */
   administrer: boolean;
 };
@@ -74,10 +88,25 @@ const TOUS_LES_OBJETS: readonly ObjetProtege[] = [
   "ACTIVITE",
   "TACHE",
   "LISTE",
+  "CANDIDAT",
+  "POSITIONNEMENT",
+  "DOCUMENT",
+  "ENTRETIEN",
 ];
 
-/** Objets du recrutement, seuls ouverts en écriture à un RECRUTEUR. */
-const OBJETS_RECRUTEMENT: readonly ObjetProtege[] = ["BESOIN", "ACTIVITE", "TACHE", "LISTE"];
+/** Objets ouverts en écriture à un RECRUTEUR : tout sauf la prospection. */
+const OBJETS_RECRUTEMENT: readonly ObjetProtege[] = [
+  "BESOIN",
+  "ACTIVITE",
+  "TACHE",
+  "LISTE",
+  "CANDIDAT",
+  "POSITIONNEMENT",
+  "DOCUMENT",
+  "ENTRETIEN",
+];
+
+const TOUS_LES_IMPORTS = ["IMPORT_CONTACTS", "IMPORT_CANDIDATS"] as const;
 
 /**
  * La matrice des droits, en un seul endroit. L'ajouter ici est le seul moyen
@@ -87,34 +116,38 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
   ADMIN: {
     ecritureTotale: true,
     objets: TOUS_LES_OBJETS,
-    importer: true,
+    importer: TOUS_LES_IMPORTS,
     administrer: true,
   },
   MANAGER: {
     ecritureTotale: true,
     objets: TOUS_LES_OBJETS,
-    importer: true,
+    importer: TOUS_LES_IMPORTS,
     // Changer le rôle d'un collègue reste réservé à l'ADMIN : c'est le seul
     // droit qui permet de s'octroyer tous les autres.
     administrer: false,
   },
   COMMERCIAL: {
     ecritureTotale: false,
+    // Dans une ESN, le commercial staffe lui-même ses besoins : il crée des
+    // candidats et les positionne, comme un recruteur.
     objets: TOUS_LES_OBJETS,
-    importer: true,
+    importer: TOUS_LES_IMPORTS,
     administrer: false,
   },
   RECRUTEUR: {
     ecritureTotale: false,
     objets: OBJETS_RECRUTEMENT,
-    importer: false,
+    // Un recruteur reprend son vivier de candidats, pas des listes de
+    // prospection.
+    importer: ["IMPORT_CANDIDATS"],
     administrer: false,
   },
   SUPPORT: {
     // Lecture seule : la fonction support consulte, elle ne démarche pas.
     ecritureTotale: false,
     objets: [],
-    importer: false,
+    importer: [],
     administrer: false,
   },
 };
@@ -123,9 +156,15 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
 export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined): boolean {
   if (!fiche || !contexte.utilisateurId) return false;
 
-  return [fiche.proprietaireId, fiche.auteurId, fiche.assigneAId, fiche.creeParId].includes(
-    contexte.utilisateurId,
-  );
+  return [
+    fiche.proprietaireId,
+    fiche.auteurId,
+    fiche.assigneAId,
+    fiche.creeParId,
+    fiche.deposeParId,
+    fiche.intervieweurId,
+    fiche.responsableBesoinId,
+  ].includes(contexte.utilisateurId);
 }
 
 /**
@@ -142,7 +181,9 @@ export function peut(
   if (!pouvoirs) return false;
 
   if (objet === "UTILISATEUR") return pouvoirs.administrer;
-  if (objet === "IMPORT") return pouvoirs.importer;
+  if (objet === "IMPORT_CONTACTS" || objet === "IMPORT_CANDIDATS") {
+    return pouvoirs.importer.includes(objet);
+  }
   if (action === "gerer") return pouvoirs.administrer;
 
   if (!pouvoirs.objets.includes(objet)) return false;
@@ -158,7 +199,12 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   ACTIVITE: "un échange",
   TACHE: "une tâche",
   LISTE: "une liste",
-  IMPORT: "un import de fichier",
+  CANDIDAT: "un candidat",
+  POSITIONNEMENT: "un positionnement",
+  DOCUMENT: "un document",
+  ENTRETIEN: "un entretien",
+  IMPORT_CONTACTS: "un fichier de contacts",
+  IMPORT_CANDIDATS: "un fichier de candidats",
   UTILISATEUR: "les utilisateurs",
 };
 

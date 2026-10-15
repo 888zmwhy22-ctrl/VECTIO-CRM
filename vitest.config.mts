@@ -16,6 +16,7 @@
  * =============================================================================
  */
 
+import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 import { URL_BASE_TEST } from "./tests/base-de-test.mjs";
@@ -29,7 +30,13 @@ export default defineConfig({
     // Les services ne touchent pas au DOM : inutile de simuler un navigateur.
     environment: "node",
     include: ["tests/**/*.test.ts"],
-    env: { DATABASE_URL: URL_BASE_TEST },
+    env: {
+      DATABASE_URL: URL_BASE_TEST,
+      // Les documents déposés par les tests vont dans un dossier temporaire,
+      // jamais dans le `.documents/` du développement.
+      DOSSIER_DOCUMENTS: path.join(os.tmpdir(), "vectio-crm-tests-documents"),
+      STOCKAGE_DOCUMENTS: "local",
+    },
     globalSetup: ["tests/preparation-globale.ts"],
     setupFiles: ["tests/preparation.ts"],
     // Les fichiers de test s'exécutent les uns après les autres : ils

@@ -30,7 +30,17 @@ exigerBaseLocale("npm run db:vider");
 const db = creerClientPrisma();
 
 async function main() {
-  const [nbComptes, nbContacts, nbBesoins, nbActivites, nbTaches, nbListes, nbImports] =
+  const [
+    nbComptes,
+    nbContacts,
+    nbBesoins,
+    nbActivites,
+    nbTaches,
+    nbListes,
+    nbImports,
+    nbCandidats,
+    nbPositionnements,
+  ] =
     await Promise.all([
       db.compte.count(),
       db.contact.count(),
@@ -39,6 +49,8 @@ async function main() {
       db.tache.count(),
       db.liste.count(),
       db.importBatch.count(),
+      db.candidat.count(),
+      db.positionnement.count(),
     ]);
 
   // Les fiches archivées sont comptées aussi : elles seront supprimées comme
@@ -50,9 +62,18 @@ async function main() {
   console.log(`  ${nbActivites} échange(s) et ${nbTaches} tâche(s)`);
   console.log(`  ${nbListes} liste(s)`);
   console.log(`  ${nbImports} import(s) historisé(s)`);
+  console.log(`  ${nbCandidats} candidat(s) et ${nbPositionnements} positionnement(s)`);
 
   const total =
-    nbComptes + nbContacts + nbBesoins + nbActivites + nbTaches + nbListes + nbImports;
+    nbComptes +
+    nbContacts +
+    nbBesoins +
+    nbActivites +
+    nbTaches +
+    nbListes +
+    nbImports +
+    nbCandidats +
+    nbPositionnements;
   if (total === 0) {
     console.log("\n✅ La base est déjà vide. Rien à faire.\n");
     return;
@@ -79,7 +100,12 @@ async function main() {
   await db.journalModification.deleteMany();
   await db.tache.deleteMany();
   await db.activite.deleteMany();
+  await db.positionnement.deleteMany();
+  await db.document.deleteMany();
+  await db.entretien.deleteMany();
+  await db.levierCandidat.deleteMany();
   await db.besoin.deleteMany();
+  await db.candidat.deleteMany();
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();

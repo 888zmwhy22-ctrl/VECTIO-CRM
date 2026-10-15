@@ -29,7 +29,7 @@ export type ChampImportable = {
   cle: string;
   libelle: string;
   /** Regroupement affiché dans le menu de correspondance. */
-  groupe: "Contact" | "Entreprise";
+  groupe: string;
   /** Intitulés de colonne reconnus automatiquement (comparés sans accent ni casse). */
   alias: string[];
   /** Champ sans lequel l'import n'a pas de sens. */
@@ -241,6 +241,219 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
   },
 ];
 
+// -----------------------------------------------------------------------------
+//  Candidats — reprise d'un fichier de suivi du recrutement
+// -----------------------------------------------------------------------------
+
+/**
+ * Les champs d'un candidat. Les intitulés sont ceux qu'on trouve dans un
+ * fichier de suivi tenu à la main, en français comme en anglais.
+ *
+ * Deux choix délibérés :
+ *  - l'ÉTAPE du fichier (EC1, EC2…) n'est pas appliquée : un candidat
+ *    n'avance que si les règles de passage sont remplies (CV, disponibilité…),
+ *    et un import n'apporte pas de CV. Elle est recopiée dans les notes.
+ *  - aucune colonne de NATIONALITÉ n'est proposée, et aucune ne le sera : seule
+ *    compte l'autorisation de travailler en France.
+ */
+export const CHAMPS_CANDIDATS: ChampImportable[] = [
+  // --- Identité ---
+  {
+    cle: "prenom",
+    libelle: "Prénom",
+    groupe: "Identité",
+    requis: true,
+    alias: ["prenom", "first name", "firstname", "first_name", "given name"],
+  },
+  {
+    cle: "nom",
+    libelle: "Nom",
+    groupe: "Identité",
+    requis: true,
+    alias: ["nom", "nom de famille", "last name", "lastname", "last_name", "surname"],
+  },
+  {
+    cle: "email",
+    libelle: "Email",
+    groupe: "Identité",
+    aide: "Première clé de rapprochement : une ligne dont l'email existe déjà complète la fiche au lieu d'en créer une seconde.",
+    alias: ["email", "e-mail", "mail", "adresse email", "adresse mail", "courriel", "email perso", "personal email"],
+  },
+  {
+    cle: "telephone",
+    libelle: "Téléphone",
+    groupe: "Identité",
+    aide: "Troisième clé de rapprochement, quelle que soit l'écriture (06…, +33 6…).",
+    alias: ["telephone", "tel", "phone", "mobile", "portable", "numero", "numero de telephone", "gsm", "mobile phone"],
+  },
+  {
+    cle: "linkedinUrl",
+    libelle: "Profil LinkedIn",
+    groupe: "Identité",
+    aide: "Deuxième clé de rapprochement, quelle que soit la forme de l'adresse.",
+    alias: ["linkedin", "linkedin url", "lien linkedin", "profil linkedin", "url linkedin", "profile url"],
+  },
+  {
+    cle: "localisation",
+    libelle: "Localisation",
+    groupe: "Identité",
+    alias: ["localisation", "ville", "location", "city", "lieu", "region", "lieu de residence"],
+  },
+
+  // --- Profil ---
+  {
+    cle: "titre",
+    libelle: "Poste / métier",
+    groupe: "Profil",
+    alias: ["poste", "titre", "intitule", "intitule de poste", "metier", "fonction", "job title", "title", "profil recherche"],
+  },
+  {
+    cle: "competences",
+    libelle: "Compétences",
+    groupe: "Profil",
+    aide: "Texte libre, rapproché des besoins mot par mot.",
+    alias: ["competences", "competence", "skills", "stack", "technos", "technologies", "mots cles", "expertise"],
+  },
+  {
+    cle: "seniorite",
+    libelle: "Séniorité",
+    groupe: "Profil",
+    aide: "Les valeurs libres (« Senior », « Lead ») sont converties vers le référentiel.",
+    alias: ["seniorite", "seniority", "niveau", "level"],
+  },
+  {
+    cle: "anneesExperience",
+    libelle: "Années d'expérience",
+    groupe: "Profil",
+    alias: ["annees d experience", "annees experience", "experience", "nb annees", "annees xp", "xp"],
+  },
+
+  // --- Conditions vérifiées pour l'EC1 ---
+  {
+    cle: "disponibleLe",
+    libelle: "Disponible le",
+    groupe: "Conditions",
+    aide: "Date au format jour/mois/année, ou cellule date d'Excel.",
+    alias: ["disponibilite", "disponible le", "date de disponibilite", "dispo", "availability", "date dispo"],
+  },
+  {
+    cle: "autorisationTravail",
+    libelle: "Autorisation de travail en France",
+    groupe: "Conditions",
+    aide: "« UE », « Titre de séjour » ou « À vérifier ». Jamais de nationalité.",
+    alias: ["autorisation de travail", "autorisation travail", "permis de travail", "work permit", "droit au travail"],
+  },
+  {
+    cle: "titreSejourJusquau",
+    libelle: "Titre de séjour valide jusqu'au",
+    groupe: "Conditions",
+    alias: ["titre de sejour jusqu au", "fin titre de sejour", "expiration titre de sejour", "validite titre de sejour", "fin de titre de sejour"],
+  },
+  {
+    cle: "typeContrat",
+    libelle: "Statut (salarié / freelance)",
+    groupe: "Conditions",
+    aide: "« Salarié », « CDI », « Freelance », « Indépendant », « Les deux ».",
+    alias: ["statut", "type de contrat", "contrat", "salarie freelance", "freelance salarie", "salarie / freelance"],
+  },
+  {
+    cle: "pretentionSalaire",
+    libelle: "Prétention salariale (k€ brut annuel)",
+    groupe: "Conditions",
+    aide: "« 55 », « 55k » ou « 55 000 » donnent tous 55 k€.",
+    alias: ["pretention salariale", "pretentions salariales", "salaire", "salaire souhaite", "pretention", "pretentions", "package", "remuneration", "brut annuel"],
+  },
+  {
+    cle: "pretentionTjm",
+    libelle: "Prétention TJM (€)",
+    groupe: "Conditions",
+    alias: ["tjm", "pretention tjm", "tjm souhaite", "taux journalier", "daily rate"],
+  },
+  {
+    cle: "leviers",
+    libelle: "Leviers",
+    groupe: "Conditions",
+    aide: "Plusieurs valeurs séparées par des virgules. Ce qui n'est pas reconnu va dans le commentaire sur les leviers.",
+    alias: ["leviers", "levier", "motivations", "motivation", "moteurs", "drivers"],
+  },
+  {
+    cle: "levierCommentaire",
+    libelle: "Commentaire sur les leviers",
+    groupe: "Conditions",
+    alias: ["commentaire leviers", "commentaire levier", "precision leviers"],
+  },
+  {
+    cle: "mobiliteDetail",
+    libelle: "Mobilité",
+    groupe: "Conditions",
+    aide: "Recopiée telle quelle dans la précision de mobilité.",
+    alias: ["mobilite", "mobility", "zone de mobilite", "mobilite geographique"],
+  },
+
+  // --- Suivi ---
+  {
+    cle: "etapeFichier",
+    libelle: "Étape dans le fichier de suivi",
+    groupe: "Suivi",
+    aide: "Recopiée dans les notes, sans être appliquée : le candidat entre en Sourcing / Préqual et avance quand les règles de passage sont remplies.",
+    alias: ["etape", "avancement", "stade", "process", "etape du process", "pipeline"],
+  },
+  {
+    cle: "statutCandidat",
+    libelle: "Statut du candidat",
+    groupe: "Suivi",
+    aide: "En process, En veille, Écarté ou Désisté. Sans colonne, un candidat importé est « En veille » : il rejoint le vivier sans encombrer le pipeline.",
+    alias: ["statut candidat", "statut du candidat", "situation"],
+  },
+  {
+    cle: "source",
+    libelle: "Source",
+    groupe: "Suivi",
+    alias: ["source", "origine", "canal", "provenance", "sourcing"],
+  },
+  {
+    cle: "proprietaire",
+    libelle: "Suivi par (recruteur)",
+    groupe: "Suivi",
+    aide: "Le collaborateur VECTIO qui suit le candidat. Rapproché par nom ou par email ; sans correspondance, le responsable par défaut.",
+    alias: ["recruteur", "suivi par", "responsable", "charge de recrutement", "owner", "bm", "business manager"],
+  },
+  {
+    cle: "notes",
+    libelle: "Notes / commentaires",
+    groupe: "Suivi",
+    alias: ["notes", "note", "commentaire", "commentaires", "remarque", "remarques", "informations", "observations"],
+  },
+
+  // --- RGPD ---
+  {
+    cle: "dateCollecte",
+    libelle: "Date de collecte",
+    groupe: "RGPD",
+    aide: "Quand le candidat est entré dans le fichier. Sans colonne : la date de l'import.",
+    alias: ["date de collecte", "date d ajout", "ajoute le", "date de creation", "cree le", "date sourcing", "source le"],
+  },
+  {
+    cle: "dernierContactLe",
+    libelle: "Dernier contact",
+    groupe: "RGPD",
+    aide: "Point de départ des 24 mois de conservation : le renseigner rend l'échéance juste dès l'import.",
+    alias: ["dernier contact", "date dernier contact", "date du dernier contact", "derniere relance", "dernier echange", "last contact"],
+  },
+  {
+    cle: "optOut",
+    libelle: "Opposition au démarchage",
+    groupe: "RGPD",
+    aide: "« Oui », « X » ou « 1 » : le candidat ne sera jamais démarché. Un import peut poser une opposition, jamais la lever.",
+    alias: ["opposition", "opt out", "optout", "ne pas contacter", "ne plus contacter", "desinscrit"],
+  },
+];
+
+/** Les champs que propose l'assistant, selon ce que le fichier alimente. */
+export function champsDeLObjet(objet: string): ChampImportable[] {
+  return objet === "CANDIDAT" ? CHAMPS_CANDIDATS : CHAMPS_IMPORTABLES;
+}
+
 /** Valeur spéciale du menu de correspondance signifiant « ne pas importer ». */
 export const COLONNE_IGNOREE = "";
 
@@ -260,6 +473,7 @@ export const COLONNE_IGNOREE = "";
  */
 export function proposerCorrespondance(
   enTetes: string[],
+  champs: ChampImportable[] = CHAMPS_IMPORTABLES,
 ): Record<number, string> {
   type Candidat = { indexColonne: number; cleChamp: string; score: number };
   const candidats: Candidat[] = [];
@@ -268,7 +482,7 @@ export function proposerCorrespondance(
     const enTeteNormalise = normaliser(enTete);
     if (!enTeteNormalise) return;
 
-    for (const champ of CHAMPS_IMPORTABLES) {
+    for (const champ of champs) {
       for (const alias of champ.alias) {
         const aliasNormalise = normaliser(alias);
 

@@ -91,12 +91,23 @@ model Utilisateur {
   activitesSaisies Activite[]
   tachesAssignees  Tache[]       @relation("AssigneTache")
 
+  // Recrutement
+  candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
+  positionnementsSuivis Positionnement[] @relation("ProprietairePositionnement")
+  documentsDeposes      Document[]       @relation("DepotDocument")
+  candidatsAnonymises   Candidat[]       @relation("AnonymisationCandidat")
+  entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
+
   // Ce que cet utilisateur a archivé (voir la section ARCHIVAGE plus bas)
-  comptesArchives    Compte[]   @relation("ArchivageCompte")
-  contactsArchives   Contact[]  @relation("ArchivageContact")
-  besoinsArchives    Besoin[]   @relation("ArchivageBesoin")
-  activitesArchivees Activite[] @relation("ArchivageActivite")
-  tachesArchivees    Tache[]    @relation("ArchivageTache")
+  comptesArchives         Compte[]         @relation("ArchivageCompte")
+  contactsArchives        Contact[]        @relation("ArchivageContact")
+  besoinsArchives         Besoin[]         @relation("ArchivageBesoin")
+  activitesArchivees      Activite[]       @relation("ArchivageActivite")
+  tachesArchivees         Tache[]          @relation("ArchivageTache")
+  candidatsArchives       Candidat[]       @relation("ArchivageCandidat")
+  positionnementsArchives Positionnement[] @relation("ArchivagePositionnement")
+  documentsArchives       Document[]       @relation("ArchivageDocument")
+  entretiensArchives      Entretien[]      @relation("ArchivageEntretien")
 
   // Ce que cet utilisateur a fait, d'après le journal des modifications
   modificationsJournalisees JournalModification[] @relation("AuteurJournal")
@@ -416,8 +427,9 @@ model Besoin {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageBesoin", fields: [archiveParId], references: [id], onDelete: SetNull)
 
-  activites Activite[]
-  taches    Tache[]
+  activites       Activite[]
+  taches          Tache[]
+  positionnements Positionnement[]
 
   @@index([statut])
   @@index([compteId])
@@ -425,6 +437,306 @@ model Besoin {
   @@index([archiveLe])
   @@index([entite])
   @@map("besoins")
+}
+
+// =============================================================================
+//  RECRUTEMENT
+// =============================================================================
+//
+//  Le processus est celui du groupe (docs/VISION.md, section 3 bis) :
+//
+//    Sourcing / Préqual → EC1 → EC2 (→ EC3) → Propal → RH+
+//
+//  Les RÈGLES DE PASSAGE d'une étape à l'autre (CV joint, autorisation de
+//  travail, avis « go » de l'entretien précédent…) sont appliquées par
+//  src/lib/services/recrutement.ts : l'outil refuse d'avancer et dit
+//  précisément ce qui manque. Le schéma, lui, ne fait que tout stocker.
+//
+// =============================================================================
+
+/// Une personne sourcée pour un ou plusieurs besoins. Elle deviendra
+/// « consultant » au premier démarrage de mission (D+, lot 5).
+///
+/// Distincte de `Contact` — une personne CHEZ un client — parce que presque
+/// tout diffère : le cycle de vie, la durée de conservation RGPD (2 ans après
+/// le dernier contact pour un candidat, contre 3 pour un prospect), et les
+/// règles de dédoublonnage.
+model Candidat {
+  id String @id @default(cuid())
+
+  // --- Identité et coordonnées ---
+  prenom      String
+  nom         String
+  /// Toujours en minuscules. Clé de dédoublonnage : deux candidats ne
+  /// partagent jamais une adresse.
+  email       String?
+  telephone   String?
+  linkedinUrl String?
+
+  // --- Profil ---
+  /// Intitulé du poste occupé ou visé (« Data Engineer »).
+  titre            String?
+  /// Compétences en texte libre (« Python, Spark, Azure Data Factory ») :
+  /// c'est ce texte que la suggestion de candidats rapproche du besoin.
+  competences      String?
+  /// Voir SENIORITES.
+  seniorite        String?
+  anneesExperience Int?
+
+  // --- Ce qu'exige le passage en EC1 ---
+  disponibleLe        DateTime?
+  /// UE | TITRE_SEJOUR | A_VERIFIER — voir AUTORISATIONS_TRAVAIL.
+  /// On enregistre le DROIT de travailler en France, JAMAIS la nationalité :
+  /// celle-ci n'est pas nécessaire au recrutement, et sa collecte serait
+  /// une discrimination au sens du Code du travail.
+  autorisationTravail String?
+  /// Fin de validité du titre de séjour, quand l'autorisation en dépend.
+  /// L'outil alerte avant cette date.
+  titreSejourJusquau  DateTime?
+  /// SALARIE | FREELANCE | LES_DEUX — voir TYPES_CONTRAT. Dit quelle
+  /// prétention compte : salaire pour un salarié, TJM pour un indépendant.
+  typeContrat         String?
+  /// Prétention salariale, en milliers d'euros bruts annuels.
+  pretentionSalaire   Int?
+  /// Prétention en TJM, en euros par jour.
+  pretentionTjm       Int?
+  /// Ce qui le ferait bouger, en plus des choix de `leviers`.
+  levierCommentaire   String?
+  /// Ville où il vit.
+  localisation        String?
+  /// Voir MOBILITES.
+  mobilite            String?
+  /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).
+  mobiliteDetail      String?
+  /// AUCUN | PARTIEL | HYBRIDE | TOTAL
+  teletravail         String?
+
+  // --- Où il en est ---
+  /// Voir ETAPES_RECRUTEMENT : SOURCING | EC1 | EC2 | EC3 | PROPAL | RH_PLUS.
+  etape  String @default("SOURCING")
+  /// Voir STATUTS_CANDIDAT : en process, en veille, écarté, désisté, consultant.
+  /// L'étape dit JUSQU'OÙ il est allé, le statut s'il y est encore.
+  statut String @default("EN_PROCESS")
+  /// Voir SOURCES_CANDIDAT.
+  source String @default("SAISIE_MANUELLE")
+
+  // --- Propal (proposition faite au candidat) ---
+  /// SALARIE | FREELANCE : la nature de ce qui est proposé.
+  propositionContrat String?
+  /// Montant proposé : salaire en k€ bruts annuels, ou TJM en euros.
+  propositionMontant Int?
+  /// Horodatages d'étape, posés au premier passage : ils alimentent les
+  /// taux de passage du tableau de bord sans relire tout le journal.
+  propositionLe      DateTime?
+  rhPlusLe           DateTime?
+
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireCandidat", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  notes          String?
+
+  // --- RGPD ---
+  //  La conservation se calcule à partir de ces dates (voir
+  //  src/lib/conservation.ts). Rien n'est jamais effacé automatiquement :
+  //  l'outil signale l'échéance, un administrateur décide.
+  dateCollecte        DateTime     @default(now())
+  optOut              Boolean      @default(false)
+  optOutLe            DateTime?
+  /// Dernier échange réel (appel, email, entretien), mis à jour quand on en
+  /// consigne un. C'est le point de départ des 2 ans de conservation.
+  dernierContactLe    DateTime?
+  /// Consentement à la conservation, recueilli ou renouvelé.
+  consentementLe      DateTime?
+  /// Comment il a été recueilli (« email du 12/09 », « entretien »).
+  consentementMoyen   String?
+  /// Prolongation décidée par un administrateur, avec sa justification : la
+  /// trace qu'une conservation au-delà du délai a été pesée, pas oubliée.
+  conservationJusquau DateTime?
+  conservationMotif   String?
+  anonymiseLe         DateTime?
+  anonymiseParId      String?
+  anonymisePar        Utilisateur? @relation("AnonymisationCandidat", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+
+  /// Renseigné au premier D+ (lot 5). Un consultant n'est jamais concerné
+  /// par l'échéance de conservation d'un candidat : la relation de travail
+  /// relève d'une autre base légale.
+  consultantDepuisLe DateTime?
+
+  // --- Clés de dédoublonnage ---
+  //  Calculées par src/lib/dedoublonnage.ts à chaque écriture, jamais saisies.
+  //  Uniques en base : deux saisies simultanées ne peuvent pas créer le
+  //  doublon que le service refuse.
+  cleTelephone String?
+  cleLinkedin  String?
+  cleNom       String
+
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageCandidat", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  leviers         LevierCandidat[]
+  entretiens      Entretien[]
+  positionnements Positionnement[]
+  documents       Document[]
+  activites       Activite[]
+  taches          Tache[]
+
+  @@unique([email])
+  @@unique([cleTelephone])
+  @@unique([cleLinkedin])
+  @@index([cleNom])
+  @@index([etape, statut])
+  @@index([proprietaireId])
+  @@index([dernierContactLe])
+  @@index([titreSejourJusquau])
+  @@index([archiveLe])
+  @@map("candidats")
+}
+
+/// Ce qui ferait bouger un candidat : salaire, projet, télétravail… Plusieurs
+/// choix possibles, d'où une table de liaison — le schéma n'utilise pas de
+/// tableaux, pour rester portable d'une base à l'autre.
+model LevierCandidat {
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Cascade)
+  /// Voir LEVIERS.
+  levier     String
+
+  @@id([candidatId, levier])
+  @@map("leviers_candidats")
+}
+
+/// Un entretien interne (EC1, EC2, EC3) : qui l'a mené, ce qui s'est dit, et
+/// l'avis rendu. Un « go » ouvre l'étape suivante ; un « no go » arrête le
+/// processus, et son motif alimente le tableau de bord.
+model Entretien {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// 1, 2 ou 3 : EC1, EC2, EC3. Le nombre de niveaux en usage est un
+  /// paramètre (NIVEAUX_ENTRETIEN dans src/lib/referentiels.ts).
+  niveau        Int
+  dateEntretien DateTime
+
+  intervieweurId String?
+  intervieweur   Utilisateur? @relation("IntervieweurEntretien", fields: [intervieweurId], references: [id], onDelete: SetNull)
+
+  compteRendu String
+  /// GO | NO_GO — voir AVIS_ENTRETIEN.
+  avis        String
+  /// Voir MOTIFS_NO_GO. Obligatoire quand l'avis est « no go ».
+  motifNoGo   String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageEntretien", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([candidatId, niveau])
+  @@index([archiveLe])
+  @@map("entretiens")
+}
+
+/// RT, R+ ou refus : un candidat présenté sur un besoin client, et la réponse
+/// du client (docs/VISION.md, section 3 bis, « Business »).
+///
+/// Créer le positionnement, c'est faire le RT. Un candidat n'est présenté
+/// qu'une fois sur un même besoin.
+model Positionnement {
+  id String @id @default(cuid())
+
+  besoinId   String
+  besoin     Besoin   @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// RT | R_PLUS | REFUSE — voir ETAPES_POSITIONNEMENT.
+  etape            String    @default("RT")
+  /// Exigés pour le R+ : ce qui permettra au lot 5 de créer la mission.
+  tjmVendu         Int?
+  demarragePrevuLe DateTime?
+  /// Voir MOTIFS_REFUS. Obligatoire au refus.
+  motifRefus       String?
+  commentaireRefus String?
+
+  /// Horodatages posés au premier passage, pour les indicateurs (le RT est
+  /// la date de création).
+  rPlusLe  DateTime?
+  refuseLe DateTime?
+
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietairePositionnement", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  notes          String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivagePositionnement", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@unique([besoinId, candidatId])
+  @@index([etape])
+  @@index([candidatId])
+  @@index([proprietaireId])
+  @@index([archiveLe])
+  @@map("positionnements")
+}
+
+/// Un document rattaché à un candidat : CV, dossier de compétences, contrat,
+/// copie du titre de séjour.
+///
+/// Le fichier lui-même n'est PAS dans la base : il vit dans le stockage de
+/// documents (dossier local en développement, SharePoint en ligne — voir
+/// src/lib/documents/stockage.ts). La base garde le rattachement et
+/// l'identifiant opaque qui permet de le retrouver.
+model Document {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// Voir TYPES_DOCUMENT. Les règles de passage en dépendent : un CV pour
+  /// valider la fiche, un contrat signé pour RH+.
+  type         String @default("CV")
+  nomFichier   String
+  typeMime     String
+  tailleOctets Int
+  /// Identifiant dans le stockage : chemin relatif en local, identifiant
+  /// d'élément SharePoint en ligne. Jamais affiché, jamais construit à partir
+  /// du nom fourni par l'utilisateur.
+  cleStockage  String
+
+  deposeParId String?
+  deposePar   Utilisateur? @relation("DepotDocument", fields: [deposeParId], references: [id], onDelete: SetNull)
+
+  /// Posé quand l'anonymisation du candidat a effacé le fichier. La fiche
+  /// Document reste — l'historique dit qu'un CV a existé — sans son nom.
+  fichierEffaceLe DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([candidatId, type])
+  @@index([archiveLe])
+  @@map("documents")
 }
 
 // =============================================================================
@@ -453,12 +765,16 @@ model Activite {
   dateActivite DateTime @default(now())
 
   // --- Rattachements (tous facultatifs, au moins un attendu) ---
-  contactId String?
-  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  compteId  String?
-  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Restrict)
-  besoinId  String?
-  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  contactId  String?
+  contact    Contact?  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  compteId   String?
+  compte     Compte?   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  besoinId   String?
+  besoin     Besoin?   @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  /// Échange avec un candidat (appel, entretien) : la traçabilité du
+  /// recrutement, au même titre que celle de la prospection.
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
 
   auteurId String?
   auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
@@ -475,6 +791,7 @@ model Activite {
   @@index([contactId])
   @@index([compteId])
   @@index([besoinId])
+  @@index([candidatId])
   @@index([archiveLe])
   @@map("activites")
 }
@@ -495,12 +812,14 @@ model Tache {
   termineeLe DateTime?
 
   // --- Rattachements ---
-  contactId String?
-  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  compteId  String?
-  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Restrict)
-  besoinId  String?
-  besoin    Besoin?  @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  contactId  String?
+  contact    Contact?  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  compteId   String?
+  compte     Compte?   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  besoinId   String?
+  besoin     Besoin?   @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
 
   assigneAId String?
   assigneA   Utilisateur? @relation("AssigneTache", fields: [assigneAId], references: [id], onDelete: SetNull)
@@ -517,6 +836,7 @@ model Tache {
   @@index([contactId])
   @@index([compteId])
   @@index([besoinId])
+  @@index([candidatId])
   @@index([archiveLe])
   @@map("taches")
 }
@@ -589,12 +909,18 @@ model ImportBatch {
   /// Taille du fichier en octets.
   tailleOctets Int
 
+  /// Ce que le fichier alimente : CONTACT | CANDIDAT (`OBJETS_IMPORT`).
+  /// Il décide des champs proposés, des règles de rapprochement et du droit
+  /// exigé : un recruteur importe des candidats, pas des contacts.
+  objet String @default("CONTACT")
+
   // --- Résultats du traitement ---
-  lignesTotal    Int @default(0)
-  contactsCrees  Int @default(0)
-  contactsMaj    Int @default(0)
-  comptesCrees   Int @default(0)
-  lignesIgnorees Int @default(0)
+  // Les compteurs valent pour l'objet du lot : contacts ou candidats.
+  lignesTotal      Int @default(0)
+  fichesCreees     Int @default(0)
+  fichesCompletees Int @default(0)
+  comptesCrees     Int @default(0)
+  lignesIgnorees   Int @default(0)
 
   /// Correspondance colonne du fichier -> champ du CRM, sérialisée en JSON.
   /// Permet de rejouer le même mapping sur le prochain fichier de même format.
@@ -610,7 +936,8 @@ model ImportBatch {
 
   creeLe DateTime @default(now())
 
-  contacts Contact[]
+  contacts  Contact[]
+  candidats Candidat[]
 
   @@index([creeLe])
   @@map("imports")

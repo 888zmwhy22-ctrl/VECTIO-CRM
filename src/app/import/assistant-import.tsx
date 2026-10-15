@@ -14,6 +14,7 @@
  */
 
 import { useActionState, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import {
@@ -47,17 +48,30 @@ import {
   annulerImport,
   type ResultatConfirmation,
 } from "@/app/import/actions";
-import { CHAMPS_IMPORTABLES } from "@/lib/import/champs-importables";
+import { champsDeLObjet } from "@/lib/import/champs-importables";
+import { OBJETS_IMPORT, type ObjetImport } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
+/** Ce que l'écran dit des fiches, selon ce que le fichier alimente. */
+const MOTS: Record<ObjetImport, { fiches: string; lien: string; colonneResponsable: string }> = {
+  CONTACT: { fiches: "Contacts", lien: "/contacts", colonneResponsable: "BM" },
+  CANDIDAT: { fiches: "Candidats", lien: "/candidats", colonneResponsable: "recruteur" },
+};
+
 export function AssistantImport({
+  objet,
   utilisateurs,
   listes,
 }: {
+  objet: ObjetImport;
   utilisateurs: OptionSimple[];
   listes: OptionSimple[];
 }) {
+  const mots = MOTS[objet];
+  const champs = champsDeLObjet(objet);
+  // Les groupes du menu de correspondance, dans l'ordre de déclaration.
+  const groupes = [...new Set(champs.map((champ) => champ.groupe))];
   const router = useRouter();
   const [analyse, analyser] = useActionState(analyserFichier, null);
 
@@ -151,10 +165,21 @@ export function AssistantImport({
             Les données sont désormais disponibles dans le CRM.
           </p>
 
-          <div className="mt-8 grid w-full max-w-lg grid-cols-2 gap-3 sm:grid-cols-4">
-            <TuileResultat libelle="Contacts créés" valeur={confirmation.contactsCrees} ton="succes" />
-            <TuileResultat libelle="Contacts complétés" valeur={confirmation.contactsMaj} ton="info" />
-            <TuileResultat libelle="Entreprises créées" valeur={confirmation.comptesCrees} ton="premium" />
+          <div
+            className={cn(
+              "mt-8 grid w-full max-w-lg grid-cols-2 gap-3",
+              objet === "CONTACT" ? "sm:grid-cols-4" : "sm:grid-cols-3",
+            )}
+          >
+            <TuileResultat libelle={`${mots.fiches} créés`} valeur={confirmation.fichesCreees} ton="succes" />
+            <TuileResultat
+              libelle={`${mots.fiches} complétés`}
+              valeur={confirmation.fichesCompletees}
+              ton="info"
+            />
+            {objet === "CONTACT" ? (
+              <TuileResultat libelle="Entreprises créées" valeur={confirmation.comptesCrees} ton="premium" />
+            ) : null}
             <TuileResultat
               libelle="Lignes ignorées"
               valeur={confirmation.lignesIgnorees}
@@ -180,13 +205,13 @@ export function AssistantImport({
           ) : null}
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
-            <BoutonLien href="/contacts" variante="principal">
-              Voir les contacts
+            <BoutonLien href={mots.lien} variante="principal">
+              Voir les {mots.fiches.toLowerCase()}
             </BoutonLien>
             <BoutonLien href={`/import/${confirmation.batchId}`}>
               Détail de l&apos;import
             </BoutonLien>
-            <BoutonLien href="/import" variante="fantome">
+            <BoutonLien href={`/import?objet=${objet}`} variante="fantome">
               Importer un autre fichier
             </BoutonLien>
           </div>
@@ -291,25 +316,18 @@ export function AssistantImport({
                         className={cn(!affecte && "text-texte-faible")}
                       >
                         <option value="">— Ne pas importer —</option>
-                        <optgroup label="Contact">
-                          {CHAMPS_IMPORTABLES.filter((c) => c.groupe === "Contact").map(
-                            (champ) => (
-                              <option key={champ.cle} value={champ.cle}>
-                                {champ.libelle}
-                                {champ.requis ? " *" : ""}
-                              </option>
-                            ),
-                          )}
-                        </optgroup>
-                        <optgroup label="Entreprise">
-                          {CHAMPS_IMPORTABLES.filter((c) => c.groupe === "Entreprise").map(
-                            (champ) => (
-                              <option key={champ.cle} value={champ.cle}>
-                                {champ.libelle}
-                              </option>
-                            ),
-                          )}
-                        </optgroup>
+                        {groupes.map((groupe) => (
+                          <optgroup key={groupe} label={groupe}>
+                            {champs
+                              .filter((champ) => champ.groupe === groupe)
+                              .map((champ) => (
+                                <option key={champ.cle} value={champ.cle} title={champ.aide}>
+                                  {champ.libelle}
+                                  {champ.requis ? " *" : ""}
+                                </option>
+                              ))}
+                          </optgroup>
+                        ))}
                       </Selecteur>
                     </Td>
                   </LigneTableau>
@@ -338,9 +356,9 @@ export function AssistantImport({
                 value={proprietaireId}
                 onChange={(evenement) => setProprietaireId(evenement.target.value)}
               >
-                {/* Laissé vide : la colonne « BM » du fichier si elle existe,
-                    sinon la personne qui importe. */}
-                <option value="">Vous-même, sauf colonne BM du fichier</option>
+                {/* Laissé vide : la colonne du responsable dans le fichier si
+                    elle existe, sinon la personne qui importe. */}
+                <option value="">Vous-même, sauf colonne {mots.colonneResponsable} du fichier</option>
                 {utilisateurs.map((utilisateur) => (
                   <option key={utilisateur.id} value={utilisateur.id}>
                     {utilisateur.libelle}
@@ -349,29 +367,38 @@ export function AssistantImport({
               </Selecteur>
             </div>
 
-            <div>
-              <label
-                htmlFor="liste"
-                className="mb-1.5 block text-xs font-medium text-texte-doux"
-              >
-                Ajouter à la liste
-              </label>
-              <Selecteur
-                id="liste"
-                value={listeId}
-                onChange={(evenement) => setListeId(evenement.target.value)}
-              >
-                <option value="">Aucune liste</option>
-                {listes.map((liste) => (
-                  <option key={liste.id} value={liste.id}>
-                    {liste.libelle}
-                  </option>
-                ))}
-              </Selecteur>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-texte-faible">
-                Les contacts en opposition RGPD sont automatiquement exclus de la liste.
+            {objet === "CONTACT" ? (
+              <div>
+                <label
+                  htmlFor="liste"
+                  className="mb-1.5 block text-xs font-medium text-texte-doux"
+                >
+                  Ajouter à la liste
+                </label>
+                <Selecteur
+                  id="liste"
+                  value={listeId}
+                  onChange={(evenement) => setListeId(evenement.target.value)}
+                >
+                  <option value="">Aucune liste</option>
+                  {listes.map((liste) => (
+                    <option key={liste.id} value={liste.id}>
+                      {liste.libelle}
+                    </option>
+                  ))}
+                </Selecteur>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-texte-faible">
+                  Les contacts en opposition RGPD sont automatiquement exclus de la liste.
+                </p>
+              </div>
+            ) : (
+              <p className="self-end text-[11px] leading-relaxed text-texte-faible">
+                Les candidats importés entrent en Sourcing / Préqual, « En veille » sauf
+                colonne de statut : ils rejoignent le vivier sans encombrer le pipeline.
+                Les fiches retrouvées par email, LinkedIn ou téléphone sont complétées,
+                jamais écrasées.
               </p>
-            </div>
+            )}
           </div>
 
           {confirmation && !confirmation.succes ? (
@@ -430,7 +457,30 @@ export function AssistantImport({
   return (
     <Carte>
       <form action={analyser}>
+        <input type="hidden" name="objet" value={objet} />
         <div className="px-6 py-8">
+          <div className="mb-6">
+            <p className="label-vectio mb-2">Ce fichier contient</p>
+            <div className="inline-flex rounded-lg border border-bordure bg-surface-basse p-1">
+              {OBJETS_IMPORT.map((choix) => (
+                <Link
+                  key={choix.valeur}
+                  href={`/import?objet=${choix.valeur}`}
+                  aria-current={choix.valeur === objet ? "true" : undefined}
+                  title={choix.aide}
+                  className={cn(
+                    "rounded-md px-4 py-1.5 text-sm transition-colors",
+                    choix.valeur === objet
+                      ? "bg-marque/15 font-medium text-marque-300"
+                      : "text-texte-doux hover:text-texte",
+                  )}
+                >
+                  {choix.libelle === "Contacts" ? "Des contacts à prospecter" : "Des candidats"}
+                </Link>
+              ))}
+            </div>
+          </div>
+
           <ZoneDepot />
 
           {analyse && !analyse.succes ? (
@@ -443,35 +493,74 @@ export function AssistantImport({
             </div>
           ) : null}
 
-          <div className="mt-8 rounded-lg border border-bordure bg-surface-basse p-5">
-            <p className="label-vectio mb-3">Fichiers pris en charge</p>
-            <ul className="space-y-2 text-xs leading-relaxed text-texte-doux">
-              <li className="flex gap-2">
-                <Badge ton="info" petit>Evaboot</Badge>
-                <span>
-                  Export d&apos;une recherche LinkedIn Sales Navigator. Les colonnes
-                  anglaises sont reconnues automatiquement.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <Badge ton="premium" petit>FullEnrich</Badge>
-                <span>
-                  Fichier enrichi en emails et téléphones. Les colonnes
-                  d&apos;enrichissement sont associées automatiquement.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <Badge ton="neutre" petit>Autre</Badge>
-                <span>
-                  N&apos;importe quel .xlsx ou .csv : vous associerez les colonnes
-                  manuellement à l&apos;étape suivante.
-                </span>
-              </li>
-            </ul>
-          </div>
+          {objet === "CONTACT" ? <FichiersContacts /> : <FichiersCandidats />}
         </div>
       </form>
     </Carte>
+  );
+}
+
+function FichiersContacts() {
+  return (
+    <div className="mt-8 rounded-lg border border-bordure bg-surface-basse p-5">
+      <p className="label-vectio mb-3">Fichiers pris en charge</p>
+      <ul className="space-y-2 text-xs leading-relaxed text-texte-doux">
+        <li className="flex gap-2">
+          <Badge ton="info" petit>Evaboot</Badge>
+          <span>
+            Export d&apos;une recherche LinkedIn Sales Navigator. Les colonnes
+            anglaises sont reconnues automatiquement.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="premium" petit>FullEnrich</Badge>
+          <span>
+            Fichier enrichi en emails et téléphones. Les colonnes
+            d&apos;enrichissement sont associées automatiquement.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="neutre" petit>Autre</Badge>
+          <span>
+            N&apos;importe quel .xlsx ou .csv : vous associerez les colonnes
+            manuellement à l&apos;étape suivante.
+          </span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function FichiersCandidats() {
+  return (
+    <div className="mt-8 rounded-lg border border-bordure bg-surface-basse p-5">
+      <p className="label-vectio mb-3">Reprise de votre fichier de suivi</p>
+      <ul className="space-y-2 text-xs leading-relaxed text-texte-doux">
+        <li className="flex gap-2">
+          <Badge ton="info" petit>Doublons</Badge>
+          <span>
+            Un candidat déjà présent est retrouvé par son email, son profil LinkedIn ou
+            son téléphone, et seulement complété. Le nom seul ne fusionne jamais deux
+            fiches : un homonyme possible est signalé dans le bilan.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="accent" petit>Étapes</Badge>
+          <span>
+            Chacun entre en Sourcing / Préqual : les règles de passage (CV,
+            disponibilité, autorisation de travail…) ne se contournent pas. L&apos;étape
+            du fichier est recopiée dans les notes.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="succes" petit>RGPD</Badge>
+          <span>
+            Associez les colonnes « date de collecte » et « dernier contact » si vous les
+            avez : l&apos;échéance de conservation sera juste dès l&apos;import.
+          </span>
+        </li>
+      </ul>
+    </div>
   );
 }
 

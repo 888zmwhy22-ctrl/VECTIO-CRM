@@ -1,0 +1,122 @@
+"use server";
+
+/**
+ * =============================================================================
+ *  Actions serveur — Positionnements
+ * =============================================================================
+ *  Transport uniquement : unicité, motif de refus, horodatages et droits
+ *  vivent dans `src/lib/services/positionnements.ts`.
+ * =============================================================================
+ */
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import * as servicePositionnements from "@/lib/services/positionnements";
+import { contexteCourant } from "@/lib/utilisateur-courant";
+import { appelerService } from "@/lib/actions-serveur";
+import { contientTexte, nomComplet } from "@/lib/utils";
+import type { ResultatAction } from "@/lib/validations";
+
+/** Un positionnement s'affiche sur le besoin, sur le candidat, et dans les listes. */
+function rafraichir(liens: { besoinId: string; candidatId: string }) {
+  revalidatePath(`/besoins/${liens.besoinId}`);
+  revalidatePath(`/candidats/${liens.candidatId}`);
+  revalidatePath("/positionnements");
+  revalidatePath("/recrutement");
+  revalidatePath("/candidats");
+}
+
+export async function positionnerCandidat(
+  besoinId: string,
+  candidatId: string,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      servicePositionnements.positionnerCandidat({ besoinId, candidatId }, await contexteCourant()),
+    "Le candidat n'a pas pu être positionné.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(resultat.donnees);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+/** Réponse du client : R+ (avec TJM vendu et démarrage) ou refus (avec motif). */
+export async function changerEtapePositionnement(
+  id: string,
+  etape: string,
+  details: {
+    tjmVendu?: string;
+    demarragePrevuLe?: string;
+    motifRefus?: string;
+    commentaireRefus?: string;
+  } = {},
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      servicePositionnements.changerEtapePositionnement(
+        id,
+        { etape, ...details },
+        await contexteCourant(),
+      ),
+    "L'étape n'a pas pu être modifiée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(resultat.donnees);
+  return { succes: true, id };
+}
+
+export async function archiverPositionnement(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => servicePositionnements.archiverPositionnement(id, await contexteCourant()),
+    "Le positionnement n'a pas pu être archivé.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(resultat.donnees);
+  return { succes: true, id };
+}
+
+export type CandidatTrouve = { id: string; libelle: string; detail: string | null };
+
+/**
+ * Recherche d'un candidat à positionner, pendant la frappe. Seuls ceux qu'il
+ * est permis de positionner sont proposés : actifs, non opposés, pas déjà sur
+ * ce besoin — le service refuserait les autres de toute façon.
+ */
+export async function rechercherCandidatsPositionnables(
+  besoinId: string,
+  recherche: string,
+): Promise<CandidatTrouve[]> {
+  const texte = recherche.trim();
+  if (texte.length < 2) return [];
+
+  // Lecture seule : elle exige seulement d'être connecté, comme toute page.
+  await contexteCourant();
+
+  const candidats = await db.candidat.findMany({
+    where: {
+      ...ACTIF,
+      anonymiseLe: null,
+      optOut: false,
+      positionnements: { none: { besoinId } },
+      OR: [
+        { prenom: contientTexte(texte) },
+        { nom: contientTexte(texte) },
+        { titre: contientTexte(texte) },
+        { competences: contientTexte(texte) },
+      ],
+    },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    take: 10,
+    select: { id: true, prenom: true, nom: true, titre: true },
+  });
+
+  return candidats.map((candidat) => ({
+    id: candidat.id,
+    libelle: nomComplet(candidat.prenom, candidat.nom),
+    detail: candidat.titre,
+  }));
+}

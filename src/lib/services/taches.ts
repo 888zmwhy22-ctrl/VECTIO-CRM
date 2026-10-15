@@ -60,6 +60,19 @@ export async function creerTache(
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data));
   if (refus) return refus;
 
+  // Une relance programmée vers un candidat opposé au démarchage serait la
+  // première chose qu'un contrôle CNIL relèverait : on la refuse ici, pour
+  // que ni l'interface, ni l'API, ni l'assistant IA ne puissent la créer.
+  if (analyse.data.candidatId) {
+    const candidat = await db.candidat.findUnique({
+      where: { id: analyse.data.candidatId },
+      select: { optOut: true },
+    });
+    if (candidat?.optOut) {
+      return echec("Ce candidat s'est opposé au démarchage : aucune relance ne peut être programmée.");
+    }
+  }
+
   const tache = await db.$transaction(async (transaction) => {
     const creee = await transaction.tache.create({
       data: {
@@ -97,11 +110,12 @@ export async function modifierTache(
   const refusDroit = exigerDroit(contexte, "modifier", "TACHE", actuelle);
   if (refusDroit) return refusDroit;
 
-  const { contactId, compteId, besoinId } = actuelle;
+  const { contactId, compteId, besoinId, candidatId } = actuelle;
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data), {
     contactId,
     compteId,
     besoinId,
+    candidatId,
   });
   if (refus) return refus;
 
@@ -121,7 +135,10 @@ export async function modifierTache(
     return modifiee;
   });
 
-  return reussite({ tache, rattachementsPrecedents: { contactId, compteId, besoinId } });
+  return reussite({
+    tache,
+    rattachementsPrecedents: { contactId, compteId, besoinId, candidatId },
+  });
 }
 
 /** Coche ou décoche une tâche depuis une liste, sans ouvrir de formulaire. */

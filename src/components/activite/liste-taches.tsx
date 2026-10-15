@@ -35,6 +35,8 @@ export type TacheAffichee = {
   contact: { id: string; prenom: string; nom: string } | null;
   compte: { id: string; nom: string } | null;
   besoin: { id: string; titre: string } | null;
+  /** Facultatif : seules les fiches du recrutement le chargent. */
+  candidat?: { id: string; prenom: string; nom: string } | null;
   assigneA: { prenom: string; nom: string } | null;
 };
 
@@ -201,6 +203,14 @@ function LigneTache({
                   className="text-texte-doux transition-colors hover:text-marque-300"
                 >
                   {tache.besoin.titre}
+                </Link>
+              ) : null}
+              {tache.candidat ? (
+                <Link
+                  href={`/candidats/${tache.candidat.id}`}
+                  className="text-texte-doux transition-colors hover:text-marque-300"
+                >
+                  {tache.candidat.prenom} {tache.candidat.nom}
                 </Link>
               ) : null}
             </>

@@ -27,6 +27,25 @@ const nextConfig: NextConfig = {
     "/**": ["./src/generated/prisma/**"],
   },
 
+  // Second verrou, après les `turbopackIgnore` du code : les dossiers de
+  // travail local portent des données personnelles (CV, fichiers en attente
+  // d'import) et ne doivent JAMAIS partir avec l'application déployée.
+  outputFileTracingExcludes: {
+    "/**": ["./.documents/**", "./.donnees-import/**", "./.env*"],
+  },
+
+  experimental: {
+    serverActions: {
+      // Next refuse par défaut toute action serveur de plus d'1 Mo. Or deux
+      // écrans envoient des fichiers par ce chemin : l'import (jusqu'à 15 Mo,
+      // un export FullEnrich de quelques milliers de lignes dépasse vite le
+      // mégaoctet) et le dépôt de CV (jusqu'à 10 Mo). Sans ce réglage, ils
+      // échouaient au-delà d'1 Mo alors que l'écran annonçait 15. Chaque
+      // service revérifie de toute façon la taille de ce qu'il reçoit.
+      bodySizeLimit: "16mb",
+    },
+  },
+
   async headers() {
     return [
       {

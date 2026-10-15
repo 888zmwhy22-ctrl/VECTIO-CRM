@@ -29,6 +29,7 @@ function rafraichirRattachements(...listes: Rattachements[]) {
     if (liens.contactId) revalidatePath(`/contacts/${liens.contactId}`);
     if (liens.compteId) revalidatePath(`/comptes/${liens.compteId}`);
     if (liens.besoinId) revalidatePath(`/besoins/${liens.besoinId}`);
+    if (liens.candidatId) revalidatePath(`/candidats/${liens.candidatId}`);
   }
   revalidatePath("/taches");
   revalidatePath("/");

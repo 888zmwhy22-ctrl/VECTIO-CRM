@@ -56,7 +56,7 @@ describe("cycle de vie d'un import", () => {
       ),
     );
 
-    expect(bilan).toMatchObject({ contactsCrees: 2, comptesCrees: 1, lignesIgnorees: 0 });
+    expect(bilan).toMatchObject({ objet: "CONTACT", fichesCreees: 2, comptesCrees: 1, lignesIgnorees: 0 });
     expect((await db.importBatch.findUniqueOrThrow({ where: { id: analyse.batchId } })).statut).toBe(
       "TERMINE",
     );

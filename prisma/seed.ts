@@ -19,6 +19,7 @@
 import "dotenv/config";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseLocale } from "../src/lib/garde-base-locale";
+import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
 
 // Des fiches fictives n'ont rien à faire dans une base en ligne : la commande
 // refuse de s'exécuter ailleurs que sur le poste (voir `garde-base-locale.ts`).
@@ -42,6 +43,14 @@ async function main() {
   await db.tagSurCompte.deleteMany();
   await db.tache.deleteMany();
   await db.activite.deleteMany();
+  // Recrutement : ce qui se rattache à un candidat ou à un besoin d'abord.
+  // Les fichiers de `.documents/` ne sont pas touchés : ce sont des fichiers
+  // de démonstration orphelins, sans conséquence.
+  await db.entretien.deleteMany();
+  await db.positionnement.deleteMany();
+  await db.document.deleteMany();
+  await db.levierCandidat.deleteMany();
+  await db.candidat.deleteMany();
   await db.besoin.deleteMany();
   await db.contact.deleteMany();
   await db.liste.deleteMany();
@@ -68,6 +77,15 @@ async function main() {
       prenom: "Camille",
       nom: "Moreau",
       role: "COMMERCIAL",
+    },
+  });
+
+  const recruteuse = await db.utilisateur.create({
+    data: {
+      email: "recrutement.demo@vectio-consulting.com",
+      prenom: "Inès",
+      nom: "Garnier",
+      role: "RECRUTEUR",
     },
   });
 
@@ -633,9 +651,108 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
+  //  Candidats — un vivier qui montre chaque situation de l'outil
+  // ---------------------------------------------------------------------------
+  //  Tous en Sourcing / Préqual et SANS CV : les étapes suivantes s'obtiennent
+  //  dans l'application, en remplissant les conditions de passage — c'est ce
+  //  qu'il faut essayer. Écrits directement en base comme le reste du jeu,
+  //  donc sans ligne de journal.
+  function ilYAMois(mois: number): Date {
+    const date = new Date();
+    date.setMonth(date.getMonth() - mois);
+    return date;
+  }
+
+  const candidatsDemo = [
+    {
+      // Presque prête pour l'EC1 : il ne manque que le CV.
+      prenom: "Léa",
+      nom: "Fontaine",
+      email: "lea.fontaine@exemple.test",
+      telephone: "06 11 22 33 44",
+      titre: "Data Engineer",
+      competences: "Spark, Python, Databricks, Airflow, SQL",
+      seniorite: "SENIOR",
+      anneesExperience: 7,
+      disponibleLe: dansNJours(20),
+      autorisationTravail: "UE",
+      typeContrat: "SALARIE",
+      pretentionSalaire: 58,
+      localisation: "Lyon",
+      statut: "EN_PROCESS",
+      source: "LINKEDIN",
+      dateCollecte: ilYAMois(2),
+      dernierContactLe: dansNJours(-3),
+      leviers: ["PROJET", "TELETRAVAIL"],
+    },
+    {
+      // Titre de séjour qui expire bientôt : alerte sur sa fiche et au tableau de bord.
+      prenom: "Karim",
+      nom: "Benali",
+      email: "karim.benali@exemple.test",
+      linkedinUrl: "https://www.linkedin.com/in/karim-benali-demo",
+      titre: "Architecte cloud",
+      competences: "Azure, Terraform, Kubernetes, AKS",
+      seniorite: "SENIOR",
+      anneesExperience: 12,
+      disponibleLe: dansNJours(45),
+      autorisationTravail: "TITRE_SEJOUR",
+      titreSejourJusquau: dansNJours(40),
+      typeContrat: "FREELANCE",
+      pretentionTjm: 750,
+      localisation: "Paris",
+      statut: "EN_PROCESS",
+      source: "COOPTATION",
+      dateCollecte: ilYAMois(2),
+      dernierContactLe: dansNJours(-10),
+      leviers: ["PROJET"],
+    },
+    {
+      // Conservation échue : à traiter dans Administration → Conservation RGPD.
+      prenom: "Sophie",
+      nom: "Marchand",
+      email: "sophie.marchand@exemple.test",
+      titre: "Cheffe de projet Data",
+      competences: "Power BI, gouvernance des données, agilité",
+      seniorite: "CONFIRME",
+      localisation: "Nantes",
+      statut: "EN_VEILLE",
+      source: "JOBBOARD",
+      dateCollecte: ilYAMois(30),
+      dernierContactLe: ilYAMois(26),
+      leviers: [],
+    },
+    {
+      // Échéance de conservation dans moins de 60 jours.
+      prenom: "Thomas",
+      nom: "Leroy",
+      email: "thomas.leroy@exemple.test",
+      titre: "Data Analyst",
+      competences: "SQL, Python, Tableau",
+      seniorite: "JUNIOR",
+      localisation: "Bordeaux",
+      statut: "EN_VEILLE",
+      source: "CANDIDATURE",
+      dateCollecte: ilYAMois(23),
+      leviers: ["EVOLUTION"],
+    },
+  ];
+
+  for (const { leviers, ...candidat } of candidatsDemo) {
+    await db.candidat.create({
+      data: {
+        ...candidat,
+        ...clesDeDedoublonnage(candidat),
+        proprietaireId: recruteuse.id,
+        leviers: { create: leviers.map((levier) => ({ levier })) },
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   //  Récapitulatif
   // ---------------------------------------------------------------------------
-  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches] =
+  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches, nbCandidats] =
     await Promise.all([
       db.compte.count(),
       db.contact.count(),
@@ -643,11 +760,12 @@ async function main() {
       db.besoin.count(),
       db.activite.count(),
       db.tache.count(),
+      db.candidat.count(),
     ]);
 
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
-      `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches.`,
+      `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ${nbCandidats} candidats.`,
   );
 }
 
