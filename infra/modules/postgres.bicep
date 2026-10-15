@@ -58,7 +58,7 @@ resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       backupRetentionDays: retentionSauvegardeJours
       // La redondance géographique n'existe pas sur le niveau Burstable. La
       // compensation est documentée dans docs/EXPLOITATION.md : un export
-      // mensuel conservé hors d Azure.
+      // mensuel conservé hors d'Azure.
       geoRedundantBackup: 'Disabled'
     }
     highAvailability: {
@@ -86,8 +86,8 @@ resource base 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' =
 
 var ipsApplication = empty(ipsSortieApplication) ? [] : split(ipsSortieApplication, ',')
 
-// Une règle par adresse de sortie de l application. @batchSize(1) est
-// indispensable : PostgreSQL flexible server n accepte qu une modification de
+// Une règle par adresse de sortie de l'application. @batchSize(1) est
+// indispensable : PostgreSQL flexible server n'accepte qu'une modification de
 // pare-feu à la fois, et les créations simultanées échouent en conflit.
 @batchSize(1)
 resource reglesApplication 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = [
