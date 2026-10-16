@@ -956,6 +956,8 @@ model Mission {
   renouvellements Renouvellement[]
   /// L'ordre de mission, et les avenants signés.
   documents       Document[]
+  /// Les alertes de renouvellement posées au D+.
+  taches          Tache[]
 
   @@index([statut])
   @@index([candidatId])
@@ -1100,6 +1102,22 @@ model Tache {
   besoin     Besoin?   @relation(fields: [besoinId], references: [id], onDelete: Restrict)
   candidatId String?
   candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?  @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// Tâche POSÉE PAR L'OUTIL comme alerte de fin de mission : le nombre de
+  /// jours avant l'échéance (90, 60 ou 30).
+  ///
+  /// POURQUOI UN CHAMP PLUTÔT QU'UNE RECONNAISSANCE PAR LE TITRE : il rend
+  /// l'opération idempotente. Sans lui, déplacer la fin d'une mission
+  /// recréerait trois tâches de plus à chaque fois, et « À faire » se
+  /// remplirait de doublons. La contrainte d'unicité ci-dessous en fait une
+  /// garantie de la base, pas une promesse du code.
+  ///
+  /// RIEN D'AUTOMATIQUE AU SENS DE LA RÈGLE 16 : ces tâches naissent d'une
+  /// action humaine — le D+, une correction de dates, un avenant. Aucun
+  /// minuteur, aucune tâche planifiée.
+  alerteJours Int?
 
   assigneAId String?
   assigneA   Utilisateur? @relation("AssigneTache", fields: [assigneAId], references: [id], onDelete: SetNull)
@@ -1112,11 +1130,13 @@ model Tache {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageTache", fields: [archiveParId], references: [id], onDelete: SetNull)
 
+  @@unique([missionId, alerteJours])
   @@index([statut, echeanceLe])
   @@index([contactId])
   @@index([compteId])
   @@index([besoinId])
   @@index([candidatId])
+  @@index([missionId])
   @@index([archiveLe])
   @@map("taches")
 }

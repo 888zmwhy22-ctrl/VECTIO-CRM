@@ -25,9 +25,16 @@ import type { ResultatAction } from "@/lib/validations";
 
 type Action = "demarrer" | "annuler" | "terminer" | "renouveler";
 
-/** Date du jour au format d'un `<input type="date">`. */
+/**
+ * Date du jour au format d'un `<input type="date">`, EN HEURE LOCALE.
+ *
+ * `toISOString()` renverrait l'heure de Greenwich : à 1 h du matin en France,
+ * le champ proposerait la veille, et le D+ serait daté d'un jour trop tôt.
+ */
 function aujourdhui(): string {
-  return new Date().toISOString().slice(0, 10);
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
 }
 
 export function CycleMission({

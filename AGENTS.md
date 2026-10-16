@@ -211,6 +211,28 @@ décision, pas paraphraser le *quoi* du code.
       « à démarrer » occupe déjà, pour l'avenir. L'écran de staffing dit donc
       « disponible, puis pris le JJ/MM » — sans quoi il mentirait.
 
+20. **Les alertes signalent ; elles ne se réveillent pas.** Corollaire direct
+    de la règle 16 : aucune tâche planifiée, aucun minuteur. Deux mécanismes,
+    et pas un de plus.
+
+    - **Les trois tâches de renouvellement** (90, 60, 30 jours avant la fin)
+      sont ÉCRITES, mais toujours depuis une action humaine : le D+, une
+      correction de dates, un avenant signé — `synchroniserAlertesDeFin` dans
+      `missions.ts`. L'opération est IDEMPOTENTE, garantie par
+      `@@unique([missionId, alerteJours])` : sans cela, déplacer une fin de
+      trois semaines ajouterait trois tâches à chaque correction, et
+      « À faire » se remplirait de doublons. Un palier déjà passé n'est pas
+      créé ; une alerte déjà traitée n'est pas redatée ; à la clôture de la
+      mission, celles qui restent sont ARCHIVÉES, jamais supprimées.
+    - **Tout le reste se calcule à l'affichage** (`services/alertes.ts`) :
+      démarrage en retard, fin qui approche, intercontrat. Rien n'est stocké,
+      donc rien ne peut être périmé.
+
+    Le test de la règle 16 cherche les mots `setInterval`, `cron` et
+    `node-schedule` dans TOUT le code, commentaires compris : écrire « pas de
+    cron » dans un commentaire le fait échouer. C'est volontairement grossier
+    — on reformule le commentaire, on ne relâche pas le test.
+
 ## Avant de livrer
 
 ```bash

@@ -198,6 +198,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "archiveLe",
     "archiveParId",
     "importBatchId",
+    // Palier d'alerte d'une tâche de renouvellement (90, 60, 30) : il
+    // IDENTIFIE la tâche, il ne se modifie jamais. Le journaliser reviendrait
+    // à tracer un identifiant.
+    "alerteJours",
     // Horodatage de connexion : il change tout seul, sans que personne ne
     // décide rien. Le journaliser remplirait l'historique de bruit.
     "derniereConnexionLe",

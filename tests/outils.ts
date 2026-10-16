@@ -15,6 +15,19 @@ import type { ResultatService } from "@/lib/services/contexte";
 
 let compteur = 0;
 
+/**
+ * Une date au format d'un `<input type="date">`, EN HEURE LOCALE.
+ *
+ * `toISOString().slice(0, 10)` est un piège : il renvoie l'heure de
+ * Greenwich, donc la VEILLE pour un fuseau en avance sur UTC. Les schémas Zod
+ * du projet interprètent « AAAA-MM-JJ » à minuit LOCAL ; un test qui mélange
+ * les deux décale ses dates d'un jour et échoue pour une mauvaise raison.
+ */
+export function jourLocal(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
 /** Suffixe unique, pour que deux créations dans un même test ne se heurtent pas. */
 function unique(): string {
   compteur += 1;

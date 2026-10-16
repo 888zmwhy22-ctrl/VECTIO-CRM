@@ -31,6 +31,8 @@ import {
 import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
 import { cumulerMarges } from "@/lib/missions";
 import { listerMissions } from "@/lib/services/missions";
+import { lireAlertes } from "@/lib/services/alertes";
+import { BlocAlertes } from "@/components/mission/bloc-alertes";
 import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
 import { STATUTS_MISSION, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
@@ -55,15 +57,18 @@ export default async function PageMissions({
   const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
   const portee = lirePortee(parametres.portee, entite);
 
-  const missions = await listerMissions(
-    {
-      portee,
-      vue: lireVueArchives(parametres.archives),
-      recherche: parametres.q,
-      statut: parametres.statut,
-    },
-    contexte,
-  );
+  const [missions, alertes] = await Promise.all([
+    listerMissions(
+      {
+        portee,
+        vue: lireVueArchives(parametres.archives),
+        recherche: parametres.q,
+        statut: parametres.statut,
+      },
+      contexte,
+    ),
+    lireAlertes({ portee }, contexte),
+  ]);
 
   const enCours = missions.filter((mission) => mission.statut === "EN_COURS");
   const aDemarrer = missions.filter((mission) => mission.statut === "A_DEMARRER");
@@ -128,6 +133,8 @@ export default async function PageMissions({
             ton={cumul.sansCout > 0 ? "attention" : "premium"}
           />
         </div>
+
+        <BlocAlertes alertes={alertes} />
 
         <Carte className="overflow-hidden">
           <EnTeteCarte

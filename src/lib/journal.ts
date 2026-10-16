@@ -174,6 +174,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     compteId: lien("Entreprise", "compte"),
     besoinId: lien("Besoin", "besoin"),
     candidatId: lien("Candidat", "candidat"),
+    missionId: lien("Mission", "mission"),
     assigneAId: lien("Assignée à", "utilisateur"),
   },
   UTILISATEUR: {

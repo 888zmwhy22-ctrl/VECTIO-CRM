@@ -325,6 +325,24 @@ la seule source de la marge.
   l'alerte de fin de mission.
 - Comme les besoins, **les missions sont cloisonnées par périmètre**.
 
+### Les alertes, sans rien d'automatique
+
+L'outil **signale** ; il ne se réveille jamais tout seul. Aucune tâche
+planifiée, aucun minuteur — c'est la même décision que pour la conservation
+RGPD.
+
+- **Les trois tâches de renouvellement** (à 90, 60 et 30 jours de la fin)
+  sont créées au moment du **D+**, pour le porteur de la mission, et
+  apparaissent dans « À faire » comme n'importe quelle tâche. Elles se
+  redatent si la fin bouge — une correction, un avenant signé — sans jamais
+  se dupliquer, et sont archivées quand la mission se clôt.
+- **Le reste est calculé à l'affichage** : une mission « À démarrer » dont la
+  date est passée sans D+, une fin qui approche, un consultant en
+  intercontrat. Rien n'est stocké, donc rien ne peut être périmé. Le bloc
+  « Ce qui appelle une action » disparaît quand il n'y a rien à signaler :
+  un encart vide qu'on finit par ne plus regarder est pire qu'un encart
+  absent.
+
 ### Les consultants, et la seule donnée réservée
 
 Un consultant est un **candidat** qui a démarré au moins une mission : il ne

@@ -1010,6 +1010,30 @@ async function main() {
     },
   });
 
+  // Les alertes de renouvellement que le D+ aurait posées. Le jeu de
+  // démonstration écrit directement en base, sans passer par le cycle de vie :
+  // on les reproduit ici pour qu'elles apparaissent dans « À faire ».
+  // Le palier de 90 jours est déjà passé (la fin est à 75 jours), donc absent
+  // — exactement ce que ferait `synchroniserAlertesDeFin`.
+  await db.tache.createMany({
+    data: [60, 30].map((palier) => ({
+      titre: `Renouvellement de Nathan Perrin chez Méridien Tech Services — à ${palier} jours de la fin`,
+      description:
+        palier === 60
+          ? "Relancer : la décision se prend maintenant."
+          : "Sans renouvellement, chercher la mission suivante.",
+      echeanceLe: dansNJours(75 - palier),
+      statut: "A_FAIRE",
+      priorite: palier === 30 ? "HAUTE" : "NORMALE",
+      missionId: missionEnCours.id,
+      alerteJours: palier,
+      compteId: meridienTech.id,
+      besoinId: besoinGagne.id,
+      candidatId: nathan.id,
+      assigneAId: louis.id,
+    })),
+  });
+
   // 2. À DÉMARRER : le client a dit oui, le consultant n'a pas commencé.
   await db.mission.create({
     data: {

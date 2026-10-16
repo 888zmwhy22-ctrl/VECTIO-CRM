@@ -28,8 +28,10 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
   calculerMarge,
+  estActive,
   finQuiFaitFoi,
   libelleStatutMission,
+  PALIERS_ALERTE_FIN,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
 import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
@@ -54,7 +56,11 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserArchivage,
+  journaliserCreation,
+  journaliserModification,
+} from "@/lib/services/journal";
 import {
   exigerDroitSurFiche,
   exigerLectureDansPerimetre,
@@ -266,6 +272,21 @@ export async function modifierMission(
       },
     });
     await journaliserModification(transaction, "MISSION", id, actuelle, modifiee, contexte);
+
+    // La fin a pu bouger : les alertes suivent. L'opération est idempotente,
+    // elle ne crée pas de doublons.
+    const avenants = await transaction.renouvellement.findMany({
+      where: { missionId: id, archiveLe: null },
+      select: { finPrevueLe: true, signeLe: true },
+    });
+    await synchroniserAlertesDeFin(
+      transaction,
+      modifiee,
+      finQuiFaitFoi({ ...modifiee, renouvellements: avenants }),
+      contexte,
+      new Date(),
+    );
+
     return modifiee;
   });
 
@@ -437,6 +458,17 @@ export async function demarrerMission(
     );
     await faireDuCompteUnClient(transaction, mission.compteId, contexte);
 
+    // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
+    // dernière action humaine après laquelle la fin est connue. Aucune tâche
+    // planifiée ne viendra les poser plus tard (règle 16).
+    await synchroniserAlertesDeFin(
+      transaction,
+      modifiee,
+      finQuiFaitFoi({ ...modifiee, renouvellements: [] }),
+      contexte,
+      new Date(),
+    );
+
     return modifiee;
   });
 
@@ -487,6 +519,119 @@ async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
   }
 
   return manques;
+}
+
+// -----------------------------------------------------------------------------
+//  Les alertes de renouvellement
+// -----------------------------------------------------------------------------
+
+/**
+ * Pose (ou remet à jour) les trois tâches de renouvellement du porteur, à 90,
+ * 60 et 30 jours de la fin de la mission.
+ *
+ * POURQUOI ICI, ET PAS DANS UNE TÂCHE PLANIFIÉE. La règle 16 l'interdit, et
+ * c'est une décision du propriétaire : ni minuteur, ni tâche planifiée, ni route appelée
+ * par un robot. Ces tâches naissent donc d'une ACTION HUMAINE — le D+, une
+ * correction de dates, un avenant signé — et vivent ensuite comme n'importe
+ * quelle tâche, dans « À faire ». L'outil calcule et pose ; il ne se réveille
+ * jamais tout seul.
+ *
+ * IDEMPOTENTE : elle est rappelée à chaque fois que la date de fin bouge.
+ * `@@unique([missionId, alerteJours])` en fait une garantie de la base, et
+ * non une promesse du code — sans quoi déplacer une fin de trois semaines
+ * ajouterait trois tâches de plus à chaque correction.
+ *
+ * LES PALIERS DÉJÀ PASSÉS NE SONT PAS CRÉÉS : une mission qui démarre à deux
+ * mois de sa fin n'a pas besoin d'une alerte « à 90 jours » datée d'hier, qui
+ * arriverait d'emblée en retard. Ceux qui existent déjà, en revanche, sont
+ * simplement redatés : la personne les a peut-être déjà vus.
+ */
+async function synchroniserAlertesDeFin(
+  client: Prisma.TransactionClient,
+  mission: {
+    id: string;
+    statut: string;
+    proprietaireId: string | null;
+    candidatId: string;
+    compteId: string;
+    besoinId: string;
+  },
+  fin: Date | null,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<void> {
+  const existantes = await client.tache.findMany({
+    where: { missionId: mission.id, alerteJours: { not: null } },
+  });
+
+  // Mission close ou sans fin connue : plus rien à relancer. Les alertes
+  // ouvertes sont ARCHIVÉES, jamais supprimées (règle 8).
+  if (!fin || !estActive(mission.statut)) {
+    for (const tache of existantes) {
+      if (tache.archiveLe || tache.statut !== "A_FAIRE") continue;
+      const archivee = await client.tache.update({
+        where: { id: tache.id },
+        data: { archiveLe: maintenant, archiveParId: contexte.utilisateurId },
+      });
+      await journaliserArchivage(client, "TACHE", archivee.id, "ARCHIVAGE", contexte);
+    }
+    return;
+  }
+
+  const consultant = await client.candidat.findUnique({
+    where: { id: mission.candidatId },
+    select: { prenom: true, nom: true },
+  });
+  const compte = await client.compte.findUnique({
+    where: { id: mission.compteId },
+    select: { nom: true },
+  });
+  const qui = consultant ? `${consultant.prenom} ${consultant.nom}` : "ce consultant";
+  const ou = compte ? compte.nom : "ce client";
+
+  for (const palier of PALIERS_ALERTE_FIN) {
+    const echeance = new Date(fin.getTime() - palier * 24 * 60 * 60 * 1000);
+    const dejaPosee = existantes.find((tache) => tache.alerteJours === palier);
+
+    if (dejaPosee) {
+      // Redatée, et seulement si elle est encore ouverte : une alerte déjà
+      // traitée n'a pas à ressurgir parce qu'un avenant a bougé la fin.
+      if (dejaPosee.statut !== "A_FAIRE" || dejaPosee.archiveLe) continue;
+      if (dejaPosee.echeanceLe.getTime() === echeance.getTime()) continue;
+
+      const modifiee = await client.tache.update({
+        where: { id: dejaPosee.id },
+        data: { echeanceLe: echeance },
+      });
+      await journaliserModification(client, "TACHE", dejaPosee.id, dejaPosee, modifiee, contexte);
+      continue;
+    }
+
+    if (echeance < maintenant) continue;
+
+    const creee = await client.tache.create({
+      data: {
+        titre: `Renouvellement de ${qui} chez ${ou} — à ${palier} jours de la fin`,
+        description:
+          palier === 90
+            ? "Ouvrir la discussion avec le client."
+            : palier === 60
+              ? "Relancer : la décision se prend maintenant."
+              : "Sans renouvellement, chercher la mission suivante.",
+        echeanceLe: echeance,
+        statut: "A_FAIRE",
+        priorite: palier === 30 ? "HAUTE" : "NORMALE",
+        missionId: mission.id,
+        alerteJours: palier,
+        compteId: mission.compteId,
+        besoinId: mission.besoinId,
+        candidatId: mission.candidatId,
+        // Pour LE PORTEUR de la mission : c'est lui qui renégocie.
+        assigneAId: mission.proprietaireId,
+      },
+    });
+    await journaliserCreation(client, "TACHE", creee.id, contexte);
+  }
 }
 
 /**
@@ -607,6 +752,8 @@ export async function annulerMission(
     await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
 
     await rouvrirLeBesoin(transaction, mission.besoinId, contexte);
+    // Plus rien à renouveler : les alertes ouvertes sont archivées.
+    await synchroniserAlertesDeFin(transaction, modifiee, null, contexte, new Date());
     return modifiee;
   });
 
@@ -682,6 +829,8 @@ export async function terminerMission(
       },
     });
     await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
+    // La mission est close : les alertes de renouvellement n'ont plus d'objet.
+    await synchroniserAlertesDeFin(transaction, modifiee, null, contexte, new Date());
     return modifiee;
   });
 
@@ -736,6 +885,22 @@ export async function ajouterRenouvellement(
       data: { ...analyse.data, missionId },
     });
     await journaliserCreation(transaction, "RENOUVELLEMENT", cree.id, contexte);
+
+    // Un avenant SIGNÉ repousse l'échéance : les alertes se redatent sur la
+    // nouvelle fin. Un avenant non signé ne change rien, et c'est voulu — on
+    // ne fait pas taire une alerte sur une promesse.
+    const avenants = await transaction.renouvellement.findMany({
+      where: { missionId, archiveLe: null },
+      select: { finPrevueLe: true, signeLe: true },
+    });
+    await synchroniserAlertesDeFin(
+      transaction,
+      mission,
+      finQuiFaitFoi({ ...mission, renouvellements: avenants }),
+      contexte,
+      new Date(),
+    );
+
     return cree;
   });
 

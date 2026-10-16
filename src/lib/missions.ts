@@ -118,6 +118,46 @@ export function finQuiFaitFoi(mission: {
   return plusLointaine > mission.finPrevueLe ? plusLointaine : mission.finPrevueLe;
 }
 
+/** Un jour en millisecondes, pour compter les durées en jours. */
+const JOUR_MS = 24 * 60 * 60 * 1000;
+
+// -----------------------------------------------------------------------------
+//  Alertes de fin de mission
+// -----------------------------------------------------------------------------
+
+/**
+ * Les trois paliers d'alerte, en jours avant la fin (section 6 du lot 5).
+ *
+ * POURQUOI TROIS ET PAS UN : 90 jours, c'est le moment d'ouvrir la discussion
+ * avec le client ; 60, celui de la relancer ; 30, celui de chercher la mission
+ * suivante si elle n'aboutit pas. Une seule alerte obligerait à choisir entre
+ * prévenir trop tôt — on oublie — et trop tard — on subit.
+ */
+export const PALIERS_ALERTE_FIN: readonly number[] = [90, 60, 30];
+
+/** Dans combien de jours cette date tombe-t-elle, à partir d'aujourd'hui ? */
+export function joursAvant(date: Date, depuis: Date): number {
+  return Math.ceil((date.getTime() - depuis.getTime()) / JOUR_MS);
+}
+
+/**
+ * Une mission « À démarrer » dont la date prévue est passée sans D+.
+ *
+ * C'est l'alerte la plus utile des trois : un consultant que le client attend
+ * et qui n'a pas commencé, ou un D+ que personne n'a enregistré — dans les
+ * deux cas, c'est du chiffre d'affaires qui ne tourne pas.
+ */
+export function demarrageEnRetard(
+  mission: { statut: string; demarragePrevuLe: Date; demarrageReelLe: Date | null },
+  maintenant: Date,
+): boolean {
+  return (
+    mission.statut === "A_DEMARRER" &&
+    mission.demarrageReelLe === null &&
+    mission.demarragePrevuLe < maintenant
+  );
+}
+
 // -----------------------------------------------------------------------------
 //  Occupation d'un consultant, et intercontrat
 // -----------------------------------------------------------------------------
@@ -143,9 +183,6 @@ export type Intercontrat = {
   fin: Date | null;
   jours: number | null;
 };
-
-/** Un jour en millisecondes, pour compter les durées d'intercontrat. */
-const JOUR_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Les périodes d'intercontrat d'un consultant : les trous entre ses missions.
