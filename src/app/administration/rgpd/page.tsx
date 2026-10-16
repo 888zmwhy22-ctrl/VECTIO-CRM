@@ -28,7 +28,7 @@ import {
 } from "@/lib/services/rgpd-candidats";
 import { DUREE_CONSERVATION_MOIS, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { ETAPES_RECRUTEMENT, STATUTS_CANDIDAT, libelle } from "@/lib/referentiels";
-import { contexteCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterDateHeure, nomComplet } from "@/lib/utils";
 import {
   TableauConservation,
@@ -68,7 +68,7 @@ function versAffichage(ligne: LigneConservation): LigneConservationAffichee {
 }
 
 export default async function PageConservation() {
-  const resultat = await listerConservation(await contexteCourant());
+  const resultat = await listerConservation(await contexteLecture());
   if (!resultat.succes) notFound();
 
   const { echus, bientot, anonymises } = resultat.donnees;

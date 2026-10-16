@@ -35,7 +35,7 @@ import { lireOrganigramme } from "@/lib/services/agences";
 import { ENTITES } from "@/lib/entite";
 import { ROLES, lireReferentiel } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { contexteCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
@@ -44,7 +44,7 @@ export const metadata: Metadata = { title: "Organigramme" };
 export const dynamic = "force-dynamic";
 
 export default async function PageOrganigramme() {
-  const resultat = await lireOrganigramme(await contexteCourant());
+  const resultat = await lireOrganigramme(await contexteLecture());
 
   // Le service a refusé : la personne n'organise pas les équipes. L'existence
   // de cet écran n'intéresse que ceux qui y ont droit.

@@ -27,7 +27,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { lireJournal } from "@/lib/services/journal";
 import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
-import { contexteCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import {
   STATUTS_BESOIN,
@@ -55,7 +55,7 @@ export async function generateMetadata({
   const { id } = await params;
   // Le titre passe par le service : hors périmètre, même le titre d'un besoin
   // en dit trop sur l'affaire d'une autre équipe.
-  const resultat = await lireBesoin(id, await contexteCourant());
+  const resultat = await lireBesoin(id, await contexteLecture());
   return { title: resultat.succes ? resultat.donnees.titre : "Besoin introuvable" };
 }
 
@@ -70,7 +70,7 @@ export default async function FicheBesoin({
 
   // Échanges et tâches archivés : masqués, sauf demande explicite (?archives=tous).
   const afficherArchives = (await searchParams).archives === "tous";
-  const contexte = await contexteCourant();
+  const contexte = await contexteLecture();
 
   // La fiche vient du service, qui refuse un besoin hors périmètre (règle 17).
   const [fiche, utilisateurs, journal, suggestions] = await Promise.all([

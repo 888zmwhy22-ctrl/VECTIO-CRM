@@ -32,7 +32,7 @@ import { ACTIF } from "@/lib/archivage";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Indicateur } from "@/components/ui/indicateur";
 import { compterBesoinsActifs, listerBesoinsPrioritaires } from "@/lib/services/besoins";
-import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import {
   PARAMETRE_PORTEE,
   filtreTachesParPortee,
@@ -52,7 +52,7 @@ export default async function TableauDeBord({
   // Besoins et tâches suivent la portée : l'entité active par défaut, ou le
   // groupe. Comptes et contacts sont communs aux deux entités : leurs
   // compteurs ne changent pas avec la portée.
-  const [entite, contexte] = await Promise.all([entiteActive(), contexteCourant()]);
+  const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
   const parametrePortee = (await searchParams).portee;
   const portee = lirePortee(parametrePortee, entite);
   const tachesDeLaPortee = filtreTachesParPortee(portee);

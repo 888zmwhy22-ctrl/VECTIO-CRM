@@ -33,7 +33,7 @@ import {
   lirePortee,
   lireEntite,
 } from "@/lib/entite";
-import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Besoins" };
 export const dynamic = "force-dynamic";
@@ -72,7 +72,7 @@ export default async function PageBesoins({
       priorite: parametres.priorite,
       seniorite: parametres.seniorite,
     },
-    await contexteCourant(),
+    await contexteLecture(),
   );
 
   return (

@@ -13,7 +13,7 @@ import {
   listerOptionsContacts,
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
-import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { formaterNombre } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const resultat = await lireBesoin(id, await contexteCourant());
+  const resultat = await lireBesoin(id, await contexteLecture());
   return {
     title: resultat.succes ? `Modifier ${resultat.donnees.titre}` : "Besoin introuvable",
   };
@@ -39,7 +39,7 @@ export default async function PageModifierBesoin({
 
   // Le service refuse un besoin hors périmètre (règle 17) : inutile de
   // distinguer « inexistant » de « pas à vous » à l'écran.
-  const resultat = await lireBesoinAModifier(id, await contexteCourant());
+  const resultat = await lireBesoinAModifier(id, await contexteLecture());
   if (!resultat.succes) notFound();
   const besoin = resultat.donnees;
 

@@ -116,6 +116,24 @@ describe("règle 17 — la lecture des objets cloisonnés passe par les services
     expect(lectures).toEqual([]);
   });
 
+  it("aucune page n'appelle contexteCourant, qui lève sans identité", () => {
+    // `contexteCourant()` lève quand personne n'est connecté : c'est la bonne
+    // réponse pour une ÉCRITURE, que l'action serveur transforme en message
+    // lisible. Dans une PAGE, cela produit une erreur 500 au lieu de l'écran
+    // « non connecté ». Les pages utilisent `contexteLecture()`, qui renvoie
+    // un périmètre vide — donc aucune affaire visible.
+    // `path.join` produit des antislashs sous Windows : les deux séparateurs
+    // doivent être acceptés, sinon le test ne trouve aucune page et passe
+    // sans rien vérifier.
+    const pages = fichiersSource("src/app").filter((fichier) =>
+      /[\\/]page\.tsx$/.test(fichier),
+    );
+    expect(pages.length).toBeGreaterThan(10);
+    const appels = occurrences(pages, /contexteCourant\(/);
+
+    expect(appels).toEqual([]);
+  });
+
   it("le filtre de périmètre ne s'écrit jamais avec une négation", () => {
     // `NOT (proprietaireId IN …)` vaut NULL — donc faux — sur une fiche sans
     // propriétaire : les fiches orphelines disparaîtraient au lieu d'être

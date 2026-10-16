@@ -111,3 +111,31 @@ export async function contexteCourant(
     origine,
   };
 }
+
+/**
+ * Contexte pour une LECTURE d'écran. Même chose que `contexteCourant()`, à une
+ * différence près : il ne lève jamais.
+ *
+ * POURQUOI LES DEUX. Une ÉCRITURE sans auteur identifié n'a pas à aboutir, et
+ * l'exception est la bonne réponse : les actions serveur la transforment en
+ * message lisible (`appelerService`). Une PAGE, elle, doit pouvoir s'afficher
+ * — l'écran « non connecté » de la navigation est précisément ce qu'il faut
+ * montrer à quelqu'un qui ne s'est pas déclaré. Une exception y produirait une
+ * erreur 500 à la place.
+ *
+ * SANS IDENTITÉ, LE PROFIL EST LE MOINS DOTÉ QUI SOIT : aucun identifiant,
+ * donc un périmètre VIDE (voir `perimetreDe`), donc aucune affaire visible.
+ * Le rôle retenu est celui d'un ingénieur d'affaires, et non la fonction
+ * support : cette dernière lit tout le groupe, ce qui ouvrirait à un visiteur
+ * anonyme exactement ce que le lot 5 vient de cloisonner.
+ */
+export async function contexteLecture(): Promise<Contexte> {
+  const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
+
+  return {
+    utilisateurId: utilisateur?.id ?? null,
+    role: utilisateur?.role ?? "COMMERCIAL",
+    entite,
+    origine: "INTERFACE",
+  };
+}

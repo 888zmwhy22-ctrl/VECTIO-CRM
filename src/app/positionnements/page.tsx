@@ -33,7 +33,7 @@ import {
 import { lirePortee } from "@/lib/entite";
 import { listerPositionnements } from "@/lib/services/positionnements";
 import { ETAPES_POSITIONNEMENT, type EntreeReferentiel } from "@/lib/referentiels";
-import { contexteCourant, entiteActive } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Positionnements" };
@@ -50,7 +50,7 @@ export default async function PagePositionnements({
   searchParams: Promise<{ responsable?: string; etape?: string; portee?: string }>;
 }) {
   const parametres = await searchParams;
-  const [contexte, entite] = await Promise.all([contexteCourant(), entiteActive()]);
+  const [contexte, entite] = await Promise.all([contexteLecture(), entiteActive()]);
   const portee = lirePortee(parametres.portee, entite);
   const tous = parametres.responsable === "tous";
 

@@ -161,6 +161,12 @@ décision, pas paraphraser le *quoi* du code.
     - Un **cycle** dans l'organigramme donnerait à deux personnes le périmètre
       l'une de l'autre : `verifierResponsable` le refuse, et seul ce chemin
       écrit un rattachement.
+    - Une **page** prend son contexte avec `contexteLecture()`, jamais avec
+      `contexteCourant()` : ce dernier LÈVE quand personne n'est connecté, ce
+      qui est juste pour une écriture (l'action serveur en fait un message
+      lisible) mais produit une erreur 500 à la place de l'écran « non
+      connecté ». Sans identité, le périmètre est vide : aucune affaire n'est
+      visible. `tests/architecture.test.ts` le vérifie.
 
 ## Avant de livrer
 

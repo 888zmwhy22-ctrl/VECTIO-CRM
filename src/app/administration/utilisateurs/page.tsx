@@ -20,7 +20,7 @@ import {
   Th,
 } from "@/components/ui/tableau";
 import { listerUtilisateurs } from "@/lib/services/utilisateurs";
-import { contexteCourant, utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { LigneUtilisateur } from "@/app/administration/utilisateurs/ligne-utilisateur";
 
 export const metadata: Metadata = { title: "Utilisateurs" };
@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default async function PageUtilisateurs() {
   const [moi, resultat] = await Promise.all([
     utilisateurCourant(),
-    contexteCourant().then(listerUtilisateurs),
+    contexteLecture().then(listerUtilisateurs),
   ]);
 
   // Le service a refusé : la personne n'est pas administratrice. On renvoie un
