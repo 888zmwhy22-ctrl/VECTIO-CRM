@@ -53,7 +53,10 @@ type Rubrique = {
 };
 
 const RUBRIQUES_PROSPECTION: Rubrique[] = [
-  { libelle: "Tableau de bord", href: "/", icone: LayoutDashboard },
+  // « Accueil » et non « Tableau de bord » : depuis le lot 5, cette adresse
+  // mène chacun là où il agit — l'écran du jour pour un ingénieur d'affaires,
+  // le pilotage pour un responsable ou la direction.
+  { libelle: "Accueil", href: "/", icone: LayoutDashboard },
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
   { libelle: "Comptes", href: "/comptes", icone: Building2 },
   { libelle: "Contacts", href: "/contacts", icone: Users },

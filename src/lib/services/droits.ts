@@ -316,6 +316,38 @@ export function estChampSensible(champ: string | null | undefined): boolean {
 /** Ce qui s'affiche à la place d'une valeur masquée. */
 export const VALEUR_MASQUEE = "— réservé";
 
+// -----------------------------------------------------------------------------
+//  Où chacun arrive en ouvrant l'application
+// -----------------------------------------------------------------------------
+
+/**
+ * L'écran d'accueil d'un rôle (principe 4 de la vision) :
+ *
+ *   · `pilotage` pour qui commence sa journée en regardant l'activité —
+ *     responsable d'agence, direction, administrateur, et la fonction support
+ *     qui facture et tient la paie ;
+ *   · `jour` pour qui ouvre le CRM pour FAIRE quelque chose : l'ingénieur
+ *     d'affaires et le recruteur arrivent sur leurs tâches et leurs RT.
+ *
+ * ICI ET NULLE PART AILLEURS : l'accueil s'en sert pour orienter, le pilotage
+ * pour choisir sa vue par défaut. Deux listes de rôles finiraient par
+ * diverger, et quelqu'un arriverait sur un écran vide.
+ */
+export type AccueilDuRole = "pilotage" | "jour";
+
+export function accueilDuRole(role: Role | string | undefined): AccueilDuRole {
+  return role === "MANAGER" || role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT"
+    ? "pilotage"
+    : "jour";
+}
+
+/** Vue de pilotage proposée par défaut, selon le rôle. */
+export function vuePilotageParDefaut(role: Role | string | undefined): "affaires" | "equipe" | "direction" {
+  if (role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT") return "direction";
+  if (role === "MANAGER") return "equipe";
+  return "affaires";
+}
+
 /**
  * Les personnes qui « portent » la fiche, quel que soit le champ qui le dit.
  * C'est par là qu'une fiche entre dans un portefeuille, et donc dans un

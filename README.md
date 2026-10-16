@@ -325,6 +325,23 @@ la seule source de la marge.
   l'alerte de fin de mission.
 - Comme les besoins, **les missions sont cloisonnées par périmètre**.
 
+### L'accueil mène chacun là où il agit
+
+Principe 4 de la vision : un écran d'accueil par rôle. L'adresse `/` n'affiche
+donc pas la même chose pour tout le monde.
+
+- **Ingénieur d'affaires, recruteur** → leur **écran du jour** : « Bonjour
+  Camille », leurs tâches dues et en retard, leurs RT en attente de réponse,
+  leurs besoins prioritaires, puis la vue d'ensemble de la prospection. Ce
+  sont des gens qui ouvrent le CRM pour *faire* quelque chose.
+- **Responsable d'agence, direction, administrateur, fonction support** →
+  redirigés vers **leur tableau de bord**, dans la vue qui correspond à leur
+  rôle. Leur travail commence par regarder où en est l'activité.
+
+La règle vit dans `accueilDuRole()` et `vuePilotageParDefaut()`
+(`src/lib/services/droits.ts`), et nulle part ailleurs : deux listes de rôles
+finiraient par diverger, et quelqu'un arriverait sur un écran vide.
+
 ### Le pilotage : trois tableaux de bord, un seul calcul
 
 L'écran *Pilotage* propose trois vues, et la vue par défaut suit le rôle :

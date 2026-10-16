@@ -1,20 +1,35 @@
 /**
  * =============================================================================
- *  Tableau de bord
+ *  L'accueil, selon le rôle
  * =============================================================================
- *  Composant serveur : les requêtes en base s'exécutent côté serveur, et seul
- *  le HTML final part vers le navigateur. C'est ce qui permet d'écrire
- *  `await db.contact.count()` directement dans un composant React.
+ *  « Un écran d'accueil par rôle » (principe 4 de la vision) : chacun arrive
+ *  là où il AGIT, pas là où l'application a envie de l'emmener.
+ *
+ *    · Ingénieur d'affaires, recruteur → SON écran du jour : ses tâches, ses
+ *      RT en attente, ses besoins. Ce sont des gens qui ouvrent le CRM pour
+ *      faire quelque chose, pas pour contempler des chiffres.
+ *    · Responsable d'agence, direction, support → leur tableau de bord, parce
+ *      que leur travail commence par regarder où en est l'activité.
+ *
+ *  POURQUOI UNE REDIRECTION plutôt que deux rendus dans ce fichier : le
+ *  pilotage a déjà son écran, ses filtres et ses trois vues. Le recopier ici
+ *  créerait un second endroit où les chiffres se calculent — exactement ce que
+ *  la règle 21 interdit.
+ *
+ *  Composant serveur : les requêtes s'exécutent côté serveur, et seul le HTML
+ *  final part vers le navigateur.
  * =============================================================================
  */
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
   Building2,
   Users,
   Target,
   AlertTriangle,
   ArrowRight,
+  GitPullRequestArrow,
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -32,7 +47,9 @@ import { ACTIF } from "@/lib/archivage";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Indicateur } from "@/components/ui/indicateur";
 import { compterBesoinsActifs, listerBesoinsPrioritaires } from "@/lib/services/besoins";
-import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
+import { lireActionsDuJour } from "@/lib/services/pilotage";
+import { accueilDuRole } from "@/lib/services/droits";
+import { contexteLecture, entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
 import {
   PARAMETRE_PORTEE,
   filtreTachesParPortee,
@@ -52,12 +69,22 @@ export default async function TableauDeBord({
   // Besoins et tâches suivent la portée : l'entité active par défaut, ou le
   // groupe. Comptes et contacts sont communs aux deux entités : leurs
   // compteurs ne changent pas avec la portée.
-  const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
+  const [entite, contexte, moi] = await Promise.all([
+    entiteActive(),
+    contexteLecture(),
+    utilisateurCourant(),
+  ]);
   const parametrePortee = (await searchParams).portee;
   const portee = lirePortee(parametrePortee, entite);
   const tachesDeLaPortee = filtreTachesParPortee(portee);
   // Les liens vers les listes conservent la portée choisie ici.
   const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
+
+  // Ceux dont le métier commence par regarder l'activité vont directement à
+  // leur tableau de bord. Les autres restent ici, sur leur écran du jour.
+  if (moi && accueilDuRole(moi.role) === "pilotage") {
+    redirect(`/pilotage${suffixePortee}`);
+  }
 
   // `Promise.all` lance toutes les requêtes en parallèle plutôt qu'en file
   // indienne : sur une dizaine de compteurs, la différence est très nette.
@@ -75,7 +102,7 @@ export default async function TableauDeBord({
     repartitionContacts,
     contactsRecents,
     comptesActifs,
-    tachesDuJour,
+    actions,
     besoinsPrioritaires,
   ] = await Promise.all([
     // Aucune fiche archivée n'entre dans un indicateur : un tableau de bord
@@ -87,14 +114,19 @@ export default async function TableauDeBord({
     // Besoins : par le service, donc cloisonnés par périmètre (règle 17). Les
     // comptes et les contacts, partagés, restent comptés ici.
     compterBesoinsActifs({ portee }, contexte),
-    db.tache.count({
-      where: {
-        ...ACTIF,
-        ...tachesDeLaPortee,
-        statut: "A_FAIRE",
-        echeanceLe: { lt: maintenant },
-      },
-    }),
+    // MES tâches en retard, pas celles de tout le monde : c'est un écran
+    // d'action. Sans identité, le compteur reste à zéro.
+    moi
+      ? db.tache.count({
+          where: {
+            ...ACTIF,
+            ...tachesDeLaPortee,
+            assigneAId: moi.id,
+            statut: "A_FAIRE",
+            echeanceLe: { lt: maintenant },
+          },
+        })
+      : Promise.resolve(0),
 
     // `groupBy` calcule la répartition en une seule requête SQL, au lieu d'une
     // requête par statut.
@@ -118,24 +150,10 @@ export default async function TableauDeBord({
       include: { _count: { select: { contacts: { where: ACTIF } } } },
     }),
 
-    // Tout ce qui est dû aujourd'hui ou en retard : c'est la première chose
-    // qu'un commercial doit voir en ouvrant l'application.
-    db.tache.findMany({
-      where: {
-        ...ACTIF,
-        ...tachesDeLaPortee,
-        statut: "A_FAIRE",
-        echeanceLe: { lte: finDeJournee },
-      },
-      orderBy: { echeanceLe: "asc" },
-      take: 8,
-      include: {
-        contact: { select: { id: true, prenom: true, nom: true } },
-        compte: { select: { id: true, nom: true } },
-        besoin: { select: { id: true, titre: true } },
-        assigneA: { select: { prenom: true, nom: true } },
-      },
-    }),
+    // Ses tâches du jour et ses RT en attente, par le service du pilotage :
+    // c'est exactement ce que montre la vue « Mes affaires », et le calculer
+    // deux fois finirait par donner deux résultats (règle 21).
+    lireActionsDuJour({ portee }, contexte),
 
     listerBesoinsPrioritaires({ portee }, contexte),
   ]);
@@ -148,8 +166,12 @@ export default async function TableauDeBord({
   return (
     <>
       <EnTetePage
-        titre="Tableau de bord"
-        sousTitre={`Besoins et tâches : ${libellePortee(portee)}. Comptes et contacts sont communs au groupe.`}
+        titre={moi ? `Bonjour ${moi.prenom}` : "Accueil"}
+        sousTitre={
+          moi
+            ? `Ce qui vous attend aujourd'hui — ${libellePortee(portee)}.`
+            : "Choisissez qui vous êtes dans la navigation pour voir vos affaires."
+        }
         actions={
           <>
             <SelecteurPortee portee={portee} entiteActive={entite} />
@@ -191,7 +213,7 @@ export default async function TableauDeBord({
           />
           <Indicateur
             icone={AlertTriangle}
-            libelle="Tâches en retard"
+            libelle="Mes tâches en retard"
             valeur={nbTachesEnRetard}
             precision={nbTachesEnRetard === 0 ? "tout est à jour" : "à traiter en priorité"}
             href={`/taches${suffixePortee}`}
@@ -217,9 +239,46 @@ export default async function TableauDeBord({
               }
             />
             <ListeTaches
-              taches={tachesDuJour}
+              taches={actions.taches}
               messageVide="Rien à traiter aujourd'hui"
             />
+
+            {/* Les RT en attente sont dans la MÊME carte que les tâches : ce
+                sont deux formes de la même question — qu'est-ce qui attend
+                quelque chose de moi ? Les séparer en deux encarts ferait
+                regarder le premier et oublier le second. */}
+            {actions.rtEnAttente.length > 0 ? (
+              <div className="border-t border-bordure">
+                <p className="px-5 pt-4 pb-1 text-xs font-medium text-texte-doux">
+                  Vos RT en attente de réponse
+                </p>
+                <ul className="divide-y divide-bordure">
+                  {actions.rtEnAttente.map((positionnement) => (
+                    <li key={positionnement.id} className="flex items-center gap-3 px-5 py-3">
+                      <GitPullRequestArrow className="size-4 shrink-0 text-texte-faible" />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/candidats/${positionnement.candidat.id}`}
+                          className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                        >
+                          {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
+                        </Link>
+                        <p className="truncate text-xs text-texte-doux">
+                          {positionnement.besoin.titre} · {positionnement.besoin.compte.nom}
+                        </p>
+                      </div>
+                      <Badge
+                        ton={positionnement.joursDAttente > 14 ? "attention" : "neutre"}
+                        petit
+                        title="Depuis la présentation du candidat au client."
+                      >
+                        {positionnement.joursDAttente} j
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </Carte>
 
           <Carte>

@@ -54,7 +54,7 @@ import {
 } from "@/lib/services/pilotage";
 import { listerAgences } from "@/lib/services/agences";
 import { listerPerimetre } from "@/lib/services/perimetre";
-import { aLectureTotale } from "@/lib/services/droits";
+import { aLectureTotale, vuePilotageParDefaut } from "@/lib/services/droits";
 import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
 import { PALIERS_ALERTE_FIN } from "@/lib/missions";
 import { formaterNombre, nomComplet } from "@/lib/utils";
@@ -79,13 +79,6 @@ const PERIODES = [
   { valeur: "26", libelle: "Six mois", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
-/** La vue proposée par défaut, selon le rôle (section 8 du lot 5). */
-function vueParDefaut(role: string | undefined): Vue {
-  if (role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT") return "direction";
-  if (role === "MANAGER") return "equipe";
-  return "affaires";
-}
-
 export default async function PagePilotage({
   searchParams,
 }: {
@@ -106,7 +99,7 @@ export default async function PagePilotage({
   const portee = lirePortee(parametres.portee, contexte.entite);
   const vue: Vue = VUES.some((entree) => entree.valeur === parametres.vue)
     ? (parametres.vue as Vue)
-    : vueParDefaut(moi.role);
+    : vuePilotageParDefaut(moi.role);
 
   const filtres = {
     portee,

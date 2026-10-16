@@ -16,6 +16,7 @@ import * as contacts from "@/lib/services/contacts";
 import * as besoins from "@/lib/services/besoins";
 import * as listes from "@/lib/services/listes";
 import * as utilisateurs from "@/lib/services/utilisateurs";
+import { accueilDuRole, vuePilotageParDefaut } from "@/lib/services/droits";
 import {
   attendreEchec,
   attendreReussite,
@@ -129,6 +130,37 @@ describe("écriture : chacun sur ses fiches", () => {
     attendreEchec(
       await comptes.archiverCompte(sienne.id, contexteDe(moi.id, { role: "COMMERCIAL" })),
     );
+  });
+});
+
+describe("l'accueil mène chacun là où il agit", () => {
+  // Principe 4 de la vision. La règle vit dans `droits.ts` et nulle part
+  // ailleurs : l'accueil s'en sert pour orienter, le pilotage pour choisir sa
+  // vue par défaut. Deux listes de rôles finiraient par diverger, et
+  // quelqu'un arriverait sur un écran vide.
+  it("envoie l'ingénieur d'affaires et le recruteur sur leur écran du jour", () => {
+    expect(accueilDuRole("COMMERCIAL")).toBe("jour");
+    expect(accueilDuRole("RECRUTEUR")).toBe("jour");
+  });
+
+  it("envoie la hiérarchie et le support sur le pilotage", () => {
+    for (const role of ["MANAGER", "DIRECTION", "ADMIN", "SUPPORT"] as const) {
+      expect(accueilDuRole(role)).toBe("pilotage");
+    }
+  });
+
+  it("choisit la vue de pilotage qui correspond au rôle", () => {
+    expect(vuePilotageParDefaut("COMMERCIAL")).toBe("affaires");
+    expect(vuePilotageParDefaut("MANAGER")).toBe("equipe");
+    expect(vuePilotageParDefaut("DIRECTION")).toBe("direction");
+    expect(vuePilotageParDefaut("SUPPORT")).toBe("direction");
+  });
+
+  it("sans rôle connu, on ne montre que ses propres affaires", () => {
+    // En cas de doute, le moins doté : un rôle inconnu ne doit pas ouvrir la
+    // vue du groupe.
+    expect(accueilDuRole(undefined)).toBe("jour");
+    expect(vuePilotageParDefaut("INCONNU")).toBe("affaires");
   });
 });
 
