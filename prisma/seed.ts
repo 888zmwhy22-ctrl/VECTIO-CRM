@@ -517,6 +517,12 @@ async function main() {
     return date;
   }
 
+  function ilYAMois(mois: number): Date {
+    const date = new Date();
+    date.setMonth(date.getMonth() - mois);
+    return date;
+  }
+
   const besoinLakehouse = await db.besoin.create({
     data: {
       titre: "2 Data Engineers senior — migration lakehouse",
@@ -766,12 +772,6 @@ async function main() {
   //  dans l'application, en remplissant les conditions de passage — c'est ce
   //  qu'il faut essayer. Écrits directement en base comme le reste du jeu,
   //  donc sans ligne de journal.
-  function ilYAMois(mois: number): Date {
-    const date = new Date();
-    date.setMonth(date.getMonth() - mois);
-    return date;
-  }
-
   const candidatsDemo = [
     {
       // Presque prête pour l'EC1 : il ne manque que le CV.
@@ -859,9 +859,188 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
+  //  Consultants et missions — les quatre statuts du cycle de vie
+  // ---------------------------------------------------------------------------
+  //  Contrairement aux candidats ci-dessus, qui sont là pour qu'on EXERCE le
+  //  processus de recrutement, ces deux-là sont déjà passés par tout : ils sont
+  //  CONSULTANTS, et leurs missions montrent les quatre statuts d'un coup
+  //  d'œil — à démarrer, en cours, terminée, annulée.
+  //
+  //  Écrit directement en base, donc SANS passer par le cycle de vie : les
+  //  règles de passage (ordre de mission, RH+) ne s'appliquent pas ici. Pour
+  //  les voir à l'œuvre, il faut faire un R+ puis un D+ dans l'application.
+  // ---------------------------------------------------------------------------
+  const profilsConsultants = [
+    {
+      prenom: "Nathan",
+      nom: "Perrin",
+      email: "nathan.perrin@exemple.test",
+      titre: "Data Engineer senior",
+      competences: "Spark, Databricks, Python, dbt",
+      seniorite: "SENIOR",
+      typeContrat: "SALARIE",
+      pretentionSalaire: 56,
+      localisation: "Paris",
+    },
+    {
+      prenom: "Awa",
+      nom: "Diop",
+      email: "awa.diop@exemple.test",
+      titre: "Ingénieure DevOps",
+      competences: "Terraform, Kubernetes, GitLab CI, Go",
+      seniorite: "CONFIRME",
+      typeContrat: "FREELANCE",
+      pretentionTjm: 560,
+      localisation: "Lyon",
+    },
+  ];
+
+  const [nathan, awa] = await Promise.all(
+    profilsConsultants.map((consultant) =>
+      db.candidat.create({
+        data: {
+          ...consultant,
+          ...clesDeDedoublonnage(consultant),
+          etape: "RH_PLUS",
+          statut: "CONSULTANT",
+          autorisationTravail: "UE",
+          consultantDepuisLe: ilYAMois(14),
+          rhPlusLe: ilYAMois(15),
+          dateCollecte: ilYAMois(16),
+          dernierContactLe: dansNJours(-20),
+          proprietaireId: recruteuse.id,
+        },
+      }),
+    ),
+  );
+
+  // Une mission naît toujours d'un besoin, y compris dans le jeu de
+  // démonstration : ces deux besoins gagnés portent l'historique.
+  const besoinGagne = await db.besoin.create({
+    data: {
+      titre: "Data Engineer — socle de données clients",
+      compteId: meridienTech.id,
+      contactId: dirData.id,
+      seniorite: "SENIOR",
+      competences: "Spark, Databricks, Python",
+      tjmMin: 600,
+      tjmMax: 680,
+      nbPostes: 1,
+      dureeMois: 18,
+      lieu: "Issy-les-Moulineaux",
+      statut: "GAGNE",
+      priorite: "NORMALE",
+      proprietaireId: louis.id,
+    },
+  });
+
+  const besoinTermine = await db.besoin.create({
+    data: {
+      titre: "Data Engineer — reprise de l'historique",
+      compteId: groupeMeridien.id,
+      seniorite: "SENIOR",
+      tjmMin: 550,
+      tjmMax: 600,
+      nbPostes: 1,
+      statut: "GAGNE",
+      priorite: "NORMALE",
+      proprietaireId: louis.id,
+    },
+  });
+
+  // 1. EN COURS, prolongée une fois : la situation la plus fréquente.
+  const missionEnCours = await db.mission.create({
+    data: {
+      candidatId: nathan.id,
+      compteId: meridienTech.id,
+      contactId: dirData.id,
+      besoinId: besoinGagne.id,
+      entite: "mistral",
+      agenceId: agenceParis.id,
+      proprietaireId: louis.id,
+      tjmVendu: 640,
+      coutJournalier: 430,
+      demarragePrevuLe: ilYAMois(14),
+      demarrageReelLe: ilYAMois(14),
+      // Fin proche : de quoi voir se déclencher les alertes de renouvellement.
+      finPrevueLe: dansNJours(75),
+      statut: "EN_COURS",
+    },
+  });
+
+  await db.renouvellement.create({
+    data: {
+      missionId: missionEnCours.id,
+      prendEffetLe: ilYAMois(8),
+      finPrevueLe: dansNJours(75),
+      tjmVendu: 640,
+      signeLe: ilYAMois(9),
+      notes: "Prolongation de 12 mois, tarif inchangé.",
+    },
+  });
+
+  // 2. À DÉMARRER : le client a dit oui, le consultant n'a pas commencé.
+  await db.mission.create({
+    data: {
+      candidatId: awa.id,
+      compteId: novaRetail.id,
+      contactId: ctoNova.id,
+      besoinId: besoinLakehouse.id,
+      entite: "mistral",
+      agenceId: agenceParis.id,
+      proprietaireId: commercial.id,
+      tjmVendu: 600,
+      coutJournalier: 420,
+      demarragePrevuLe: dansNJours(20),
+      finPrevueLe: dansNJours(385),
+      statut: "A_DEMARRER",
+    },
+  });
+
+  // 3. TERMINÉE : l'historique, d'où sortiront les statistiques de fin.
+  await db.mission.create({
+    data: {
+      candidatId: nathan.id,
+      compteId: groupeMeridien.id,
+      besoinId: besoinTermine.id,
+      entite: "mistral",
+      agenceId: agenceParis.id,
+      proprietaireId: louis.id,
+      tjmVendu: 580,
+      coutJournalier: 410,
+      demarragePrevuLe: ilYAMois(26),
+      demarrageReelLe: ilYAMois(26),
+      finPrevueLe: ilYAMois(15),
+      finReelleLe: ilYAMois(15),
+      statut: "TERMINEE",
+      motifFin: "FIN_PROJET",
+      commentaireFin: "Projet livré. Le client reprend la maintenance en interne.",
+    },
+  });
+
+  // 4. ANNULÉE AVANT DÉMARRAGE : ce qui se perd entre le « oui » du client et
+  //    le premier jour du consultant, et qu'il faut pouvoir analyser.
+  await db.mission.create({
+    data: {
+      candidatId: awa.id,
+      compteId: helioEnergie.id,
+      besoinId: besoinTermine.id,
+      entite: "consulting",
+      agenceId: agenceLyon.id,
+      proprietaireId: commercialLyon.id,
+      tjmVendu: 560,
+      coutJournalier: 390,
+      demarragePrevuLe: ilYAMois(3),
+      statut: "ANNULEE_AVANT_DEMARRAGE",
+      motifAnnulation: "PROJET_GELE",
+      commentaireFin: "Projet reporté à l'exercice suivant, deux semaines avant le démarrage.",
+    },
+  });
+
+  // ---------------------------------------------------------------------------
   //  Récapitulatif
   // ---------------------------------------------------------------------------
-  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches, nbCandidats] =
+  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches, nbCandidats, nbMissions] =
     await Promise.all([
       db.compte.count(),
       db.contact.count(),
@@ -870,11 +1049,13 @@ async function main() {
       db.activite.count(),
       db.tache.count(),
       db.candidat.count(),
+      db.mission.count(),
     ]);
 
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
-      `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ${nbCandidats} candidats.`,
+      `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ` +
+      `${nbCandidats} candidats, ${nbMissions} missions.`,
   );
 }
 

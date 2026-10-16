@@ -50,6 +50,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
+import { creerMissionDuRPlus } from "@/lib/services/missions";
 import {
   exigerDroitSurFiche,
   exigerLectureDansPerimetre,
@@ -234,6 +235,22 @@ export async function changerEtapePositionnement(
     if (manques.length > 0) return echec(`Pour le R+, il manque : ${manques.join(" ; ")}.`);
   }
 
+  // QUITTER un R+ dont la mission existe déjà laisserait une mission sans
+  // R+ : un consultant « à démarrer » sur un besoin que plus rien ne retient.
+  // On demande donc d'annuler la mission d'abord, ce qui pose un motif et
+  // rouvre le besoin — exactement ce qu'il faut faire.
+  if (actuel.etape === "R_PLUS" && etape !== "R_PLUS") {
+    const mission = await db.mission.findUnique({
+      where: { positionnementId: id },
+      select: { statut: true },
+    });
+    if (mission && mission.statut !== "ANNULEE_AVANT_DEMARRAGE") {
+      return echec(
+        "Une mission est née de ce R+. Annulez-la d'abord (avec son motif) : cela rouvrira le besoin.",
+      );
+    }
+  }
+
   const maintenant = new Date();
   const refuse = etape === "REFUSE";
 
@@ -254,6 +271,15 @@ export async function changerEtapePositionnement(
       },
     });
     await journaliserModification(transaction, "POSITIONNEMENT", id, actuel, modifie, contexte);
+
+    // LA MISSION NAÎT ICI, dans la MÊME transaction que le R+ : les deux
+    // réussissent ou échouent ensemble. Un R+ enregistré sans sa mission
+    // laisserait un consultant retenu que personne ne suit (section 3 bis).
+    // Rien n'est ressaisi : tout vient du besoin et du positionnement.
+    if (etape === "R_PLUS") {
+      await creerMissionDuRPlus(transaction, { ...modifie, id }, contexte);
+    }
+
     return modifie;
   });
 

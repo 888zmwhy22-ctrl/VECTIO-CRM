@@ -35,6 +35,8 @@ import {
   MOBILITES,
   ETAPES_POSITIONNEMENT,
   MOTIFS_REFUS,
+  MOTIFS_ANNULATION_MISSION,
+  MOTIFS_FIN_MISSION,
   ETAPES_RECRUTEMENT,
   AUTORISATIONS_TRAVAIL,
   LEVIERS,
@@ -562,6 +564,36 @@ export const schemaMission = z.object({
   demarragePrevuLe: dateObligatoire("La date de démarrage prévue est obligatoire."),
   finPrevueLe: dateOptionnelle,
   notes: texteOptionnel,
+});
+
+/**
+ * Le D+ : le consultant démarre pour de bon.
+ *
+ * Seule la date est demandée. Les autres conditions — ordre de mission joint,
+ * candidat en RH+ — ne se vérifient pas sur un formulaire mais sur l'état de
+ * la base : elles vivent dans `src/lib/services/missions.ts`, comme les
+ * règles de passage du recrutement vivent dans `recrutement.ts`.
+ */
+export const schemaDemarrageMission = z.object({
+  demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
+});
+
+/**
+ * L'annulation avant démarrage. Le motif est OBLIGATOIRE : sans lui, on ne
+ * saurait jamais pourquoi des consultants retenus ne démarrent pas, alors que
+ * c'est exactement ce qui se perd entre le « oui » du client et le premier
+ * jour de mission.
+ */
+export const schemaAnnulationMission = z.object({
+  motifAnnulation: z.enum(valeursAutorisees(MOTIFS_ANNULATION_MISSION)),
+  commentaireFin: texteOptionnel,
+});
+
+/** La fin d'une mission. Motif obligatoire, pour la même raison. */
+export const schemaFinMission = z.object({
+  finReelleLe: dateObligatoire("La date de fin réelle est obligatoire."),
+  motifFin: z.enum(valeursAutorisees(MOTIFS_FIN_MISSION)),
+  commentaireFin: texteOptionnel,
 });
 
 /** Un avenant : la mission est prolongée, parfois à un nouveau tarif. */

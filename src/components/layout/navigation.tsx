@@ -31,6 +31,7 @@ import {
   Contact,
   Columns3,
   GitPullRequestArrow,
+  Briefcase,
   Gauge,
   Network,
   type LucideIcon,
@@ -72,6 +73,11 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
   { libelle: "Mes RT", href: "/positionnements", icone: GitPullRequestArrow },
 ];
 
+/** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
+const RUBRIQUES_MISSIONS: Rubrique[] = [
+  { libelle: "Missions", href: "/missions", icone: Briefcase },
+];
+
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   { libelle: "Utilisateurs", href: "/administration/utilisateurs", icone: ShieldCheck },
   // Agences et rattachements : c'est ce qui décide de qui voit quelles
@@ -86,6 +92,7 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
 const TOUTES_LES_RUBRIQUES: Rubrique[] = [
   ...RUBRIQUES_PROSPECTION,
   ...RUBRIQUES_RECRUTEMENT,
+  ...RUBRIQUES_MISSIONS,
   ...RUBRIQUES_ADMINISTRATION,
 ];
 
@@ -155,10 +162,19 @@ export function Navigation({
           ))}
         </ul>
 
+        <p className="label-vectio mt-7 mb-2 px-2">Placement</p>
+        <ul className="space-y-0.5">
+          {RUBRIQUES_MISSIONS.map((rubrique) => (
+            <li key={rubrique.href}>
+              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+            </li>
+          ))}
+        </ul>
+
         {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
             protection — elle est dans les services (règle 15) — mais une page
             inaccessible n'a pas à encombrer la navigation des autres. */}
-        {utilisateur?.role === "ADMIN" ? (
+        {utilisateur?.role === "ADMIN" || utilisateur?.role === "DIRECTION" ? (
           <>
             <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
             <ul className="space-y-0.5">

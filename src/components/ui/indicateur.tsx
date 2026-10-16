@@ -24,6 +24,7 @@ export function Indicateur({
   icone: Icone,
   libelle,
   valeur,
+  suffixe,
   precision,
   href,
   ton,
@@ -31,6 +32,12 @@ export function Indicateur({
   icone: LucideIcon;
   libelle: string;
   valeur: number;
+  /**
+   * Unité collée au chiffre (« € », « €/j », « % »). À part plutôt que dans
+   * `valeur` pour que le nombre garde son formatage par milliers et son
+   * alignement `tabular-nums` d'une tuile à l'autre.
+   */
+  suffixe?: string;
   precision: string;
   href: string;
   ton: TonIndicateur;
@@ -54,6 +61,9 @@ export function Indicateur({
       {/* `tabular-nums` aligne les chiffres verticalement d'une tuile à l'autre. */}
       <p className="mt-3 text-3xl font-bold tracking-tight text-texte tabular-nums">
         {formaterNombre(valeur)}
+        {suffixe ? (
+          <span className="ml-1 text-lg font-semibold text-texte-doux">{suffixe}</span>
+        ) : null}
       </p>
       <p className="mt-1 text-xs text-texte-doux">{precision}</p>
     </Link>

@@ -65,6 +65,16 @@ export type FichierRecu = {
 const schemaDepot = z.object({
   candidatId: z.string().trim().min(1),
   type: z.enum(valeursAutorisees(TYPES_DOCUMENT)),
+  /**
+   * Mission concernée, pour un ordre de mission ou un avenant. Le document
+   * reste rattaché au CANDIDAT — il vit dans son dossier, et l'anonymisation
+   * RGPD l'efface donc sans connaître les missions. `missionId` n'ajoute
+   * qu'un classement.
+   */
+  missionId: z.preprocess(
+    (valeur) => (valeur === undefined || valeur === null || valeur === "" ? null : valeur),
+    z.string().trim().min(1).nullable(),
+  ),
 });
 
 function signatureCorrespond(octets: Uint8Array, signature: number[]): boolean {
@@ -104,6 +114,20 @@ export async function deposerDocument(
   if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : on ne lui joint plus de document.");
   if (candidat.archiveLe) return echec("Ce candidat est archivé : restaurez-le avant de lui joindre un document.");
 
+  // Un ordre de mission rattaché à la mission d'un AUTRE consultant passerait
+  // inaperçu à l'écran, et validerait un D+ qui ne doit pas l'être.
+  if (analyse.data.missionId) {
+    const mission = await db.mission.findUnique({
+      where: { id: analyse.data.missionId },
+      select: { candidatId: true, archiveLe: true },
+    });
+    if (!mission) return echec("Cette mission n'existe plus.");
+    if (mission.archiveLe) return echec("Cette mission est archivée : restaurez-la d'abord.");
+    if (mission.candidatId !== candidat.id) {
+      return echec("Cette mission concerne un autre consultant.");
+    }
+  }
+
   // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
   // si l'écriture en base échoue ensuite, on l'efface, et rien ne reste orphelin.
   const documentId = randomUUID().replaceAll("-", "");
@@ -124,6 +148,7 @@ export async function deposerDocument(
         data: {
           id: documentId,
           candidatId: candidat.id,
+          missionId: analyse.data.missionId,
           type: analyse.data.type,
           // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
           // il ne sert jamais à construire un chemin.

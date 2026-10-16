@@ -1,0 +1,307 @@
+/**
+ * Fiche d'une mission : le consultant, le client, les conditions, le cycle de
+ * vie, les avenants et le journal des modifications.
+ */
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { Briefcase, Building2, Target, UserRound } from "lucide-react";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { lireJournal } from "@/lib/services/journal";
+import { lireFicheMission, lireMission, verifierDPlus } from "@/lib/services/missions";
+import { CycleMission } from "@/app/missions/[id]/cycle-mission";
+import { restaurer } from "@/app/missions/actions";
+import { infosEntite, lireEntite } from "@/lib/entite";
+import {
+  MOTIFS_ANNULATION_MISSION,
+  MOTIFS_FIN_MISSION,
+  STATUTS_MISSION,
+  libelle,
+  lireReferentiel,
+} from "@/lib/referentiels";
+import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const resultat = await lireMission(id, await contexteLecture());
+  return { title: resultat.succes ? resultat.donnees.intitule : "Mission introuvable" };
+}
+
+export default async function FicheMission({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const contexte = await contexteLecture();
+
+  const [fiche, journal, manques] = await Promise.all([
+    lireFicheMission(id, contexte),
+    lireJournal("MISSION", id),
+    verifierDPlus(id, contexte),
+  ]);
+
+  // Inexistante ou hors périmètre : la même réponse dans les deux cas.
+  if (!fiche.succes) notFound();
+  const mission = fiche.donnees;
+
+  const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
+  const entite = infosEntite(lireEntite(mission.entite));
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Missions", href: "/missions" }, { libelle: mission.candidat.nom }]}
+        titre={nomComplet(mission.candidat.prenom, mission.candidat.nom)}
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge ton={statut.ton} petit title={statut.aide}>
+              {statut.libelle}
+            </Badge>
+            <Badge ton={entite.ton} petit title="Entité porteuse">
+              {entite.libelle}
+            </Badge>
+            <span>chez {mission.compte.nom}</span>
+          </span>
+        }
+      />
+
+      <div className="space-y-6 p-8">
+        {mission.archiveLe ? (
+          <BandeauArchive
+            archiveLe={mission.archiveLe}
+            archivePar={mission.archivePar}
+            restaurer={restaurer.bind(null, mission.id)}
+          />
+        ) : null}
+
+        <div className="grid gap-6 xl:grid-cols-3">
+          {/* -------------------------------------------------------------- */}
+          {/*  Conditions et marge                                            */}
+          {/* -------------------------------------------------------------- */}
+          <Carte className="xl:col-span-2">
+            <EnTeteCarte titre="Conditions" sousTitre="Ce qui est vendu, ce que cela coûte." />
+            <div className="grid gap-x-8 gap-y-1 p-5 sm:grid-cols-2">
+              <LigneInfo libelle="TJM vendu">{formaterNombre(mission.tjmVendu)} €</LigneInfo>
+              <LigneInfo libelle="Coût journalier">
+                {mission.coutJournalier ? `${formaterNombre(mission.coutJournalier)} €` : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Marge">
+                {mission.marge.coutInconnu ? (
+                  <Vide />
+                ) : (
+                  `${formaterNombre(mission.marge.parJour ?? 0)} € par jour · ${mission.marge.pourcent} %`
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Démarrage prévu">
+                {formaterDate(mission.demarragePrevuLe)}
+              </LigneInfo>
+              <LigneInfo libelle="Démarrage réel">
+                {mission.demarrageReelLe ? formaterDate(mission.demarrageReelLe) : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Fin qui fait foi">
+                {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : <Vide />}
+              </LigneInfo>
+              {mission.finReelleLe ? (
+                <LigneInfo libelle="Fin réelle">{formaterDate(mission.finReelleLe)}</LigneInfo>
+              ) : null}
+              {mission.motifAnnulation ? (
+                <LigneInfo libelle="Motif d'annulation">
+                  {libelle(MOTIFS_ANNULATION_MISSION, mission.motifAnnulation)}
+                </LigneInfo>
+              ) : null}
+              {mission.motifFin ? (
+                <LigneInfo libelle="Motif de fin">
+                  {libelle(MOTIFS_FIN_MISSION, mission.motifFin)}
+                </LigneInfo>
+              ) : null}
+            </div>
+            {mission.commentaireFin ? (
+              <p className="border-t border-bordure px-5 py-3 text-sm text-texte-doux">
+                {mission.commentaireFin}
+              </p>
+            ) : null}
+          </Carte>
+
+          {/* -------------------------------------------------------------- */}
+          {/*  D'où vient cette mission                                       */}
+          {/* -------------------------------------------------------------- */}
+          <Carte>
+            <EnTeteCarte
+              titre="D'où elle vient"
+              sousTitre="Une mission naît toujours d'un besoin."
+            />
+            <div className="space-y-3 p-5">
+              <LienFiche
+                icone={<UserRound className="size-4" />}
+                href={`/candidats/${mission.candidat.id}`}
+                titre={nomComplet(mission.candidat.prenom, mission.candidat.nom)}
+                precision={mission.candidat.titre ?? "Consultant"}
+              />
+              <LienFiche
+                icone={<Building2 className="size-4" />}
+                href={`/comptes/${mission.compte.id}`}
+                titre={mission.compte.nom}
+                precision={
+                  mission.contact
+                    ? nomComplet(mission.contact.prenom, mission.contact.nom)
+                    : "Contact client non renseigné"
+                }
+              />
+              <LienFiche
+                icone={<Target className="size-4" />}
+                href={`/besoins/${mission.besoin.id}`}
+                titre={mission.besoin.titre}
+                precision={
+                  mission.positionnement?.rPlusLe
+                    ? `R+ du ${formaterDate(mission.positionnement.rPlusLe)}`
+                    : "Besoin d'origine"
+                }
+              />
+              <LigneInfo libelle="Portée par">
+                {mission.proprietaire ? (
+                  nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom)
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Agence">{mission.agence?.nom ?? <Vide />}</LigneInfo>
+            </div>
+          </Carte>
+        </div>
+
+        {/* ---------------------------------------------------------------- */}
+        {/*  Le cycle de vie                                                  */}
+        {/* ---------------------------------------------------------------- */}
+        {mission.archiveLe ? null : (
+          <Carte>
+            <EnTeteCarte
+              titre="Cycle de vie"
+              sousTitre="Ce que vous pouvez faire avancer depuis ici."
+            />
+            <CycleMission
+              missionId={mission.id}
+              statut={mission.statut}
+              manquesPourLeDPlus={manques.succes ? manques.donnees : []}
+            />
+          </Carte>
+        )}
+
+        {/* ---------------------------------------------------------------- */}
+        {/*  Avenants et pièces jointes                                       */}
+        {/* ---------------------------------------------------------------- */}
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Carte>
+            <EnTeteCarte
+              titre="Renouvellements"
+              sousTitre="Seul un avenant signé repousse l'échéance."
+            />
+            {mission.renouvellements.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-texte-doux">Aucun avenant pour l&apos;instant.</p>
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {mission.renouvellements.map((avenant) => (
+                  <li key={avenant.id} className="flex items-center gap-3 px-5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-texte">
+                        Jusqu&apos;au {formaterDate(avenant.finPrevueLe)}
+                        {avenant.tjmVendu ? ` · ${formaterNombre(avenant.tjmVendu)} €` : ""}
+                      </p>
+                      <p className="text-xs text-texte-doux">
+                        Prend effet le {formaterDate(avenant.prendEffetLe)}
+                      </p>
+                    </div>
+                    <Badge ton={avenant.signeLe ? "succes" : "attention"} petit>
+                      {avenant.signeLe ? `Signé le ${formaterDate(avenant.signeLe)}` : "Non signé"}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Carte>
+
+          <Carte>
+            <EnTeteCarte
+              titre="Pièces jointes"
+              sousTitre="L'ordre de mission se dépose depuis la fiche du consultant."
+              action={
+                <BoutonLien
+                  href={`/candidats/${mission.candidat.id}`}
+                  variante="fantome"
+                  taille="sm"
+                >
+                  Ouvrir sa fiche
+                </BoutonLien>
+              }
+            />
+            {mission.documents.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-texte-doux">
+                Aucune pièce rattachée à cette mission. L&apos;ordre de mission est exigé pour le D+.
+              </p>
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {mission.documents.map((document) => (
+                  <li key={document.id} className="flex items-center gap-3 px-5 py-3">
+                    <Briefcase className="size-4 shrink-0 text-texte-faible" />
+                    <Link
+                      href={`/documents/${document.id}`}
+                      className="min-w-0 flex-1 truncate text-sm text-texte transition-colors hover:text-marque-300"
+                    >
+                      {document.nomFichier}
+                    </Link>
+                    <span className="shrink-0 text-xs text-texte-doux">
+                      {formaterDate(document.creeLe)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Carte>
+        </div>
+
+        {mission.notes ? (
+          <Carte>
+            <EnTeteCarte titre="Notes" />
+            <p className="whitespace-pre-wrap px-5 py-4 text-sm text-texte-doux">{mission.notes}</p>
+          </Carte>
+        ) : null}
+
+        <JournalModifications evenements={journal.evenements} total={journal.total} />
+      </div>
+    </>
+  );
+}
+
+/** Une fiche liée, avec son icône : consultant, client, besoin. */
+function LienFiche({
+  icone,
+  href,
+  titre,
+  precision,
+}: {
+  icone: React.ReactNode;
+  href: string;
+  titre: string;
+  precision: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-3 rounded-lg border border-bordure px-3 py-2 transition-colors hover:border-bordure-forte hover:bg-white/[0.03]"
+    >
+      <span className="text-texte-faible">{icone}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-texte">{titre}</span>
+        <span className="block truncate text-xs text-texte-doux">{precision}</span>
+      </span>
+    </Link>
+  );
+}

@@ -152,10 +152,11 @@ export async function creerCandidatEnBase(
  * regardent que le type des documents présents. Le dépôt réel d'un fichier a
  * ses propres tests (`documents.test.ts`).
  */
-export async function joindreDocument(candidatId: string, type: string) {
+export async function joindreDocument(candidatId: string, type: string, missionId?: string) {
   return db.document.create({
     data: {
       candidatId,
+      missionId,
       type,
       nomFichier: `${type.toLowerCase()}.pdf`,
       typeMime: "application/pdf",

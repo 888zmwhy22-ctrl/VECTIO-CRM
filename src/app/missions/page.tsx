@@ -1,0 +1,227 @@
+/**
+ * =============================================================================
+ *  Les missions
+ * =============================================================================
+ *  Une liste plutôt qu'un pipeline en colonnes : une mission ne « progresse »
+ *  pas d'une étape à l'autre comme un besoin, elle dure. Ce qui compte, c'est
+ *  QUAND elle finit — d'où le tri par échéance et la colonne qui la signale.
+ *
+ *  Cloisonnée par périmètre (règle 17) : le service ne renvoie que les
+ *  missions de l'équipe de qui regarde.
+ * =============================================================================
+ */
+
+import Link from "next/link";
+import type { Metadata } from "next";
+import { Briefcase, Coins, TrendingUp } from "lucide-react";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { SelecteurPortee } from "@/components/layout/selecteur-portee";
+import { Carte, EnTeteCarte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { BarreFiltres } from "@/components/ui/barre-filtres";
+import { Indicateur } from "@/components/ui/indicateur";
+import {
+  CorpsTableau,
+  EnTeteTableau,
+  LigneTableau,
+  Tableau,
+  Td,
+  Th,
+} from "@/components/ui/tableau";
+import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { cumulerMarges } from "@/lib/missions";
+import { listerMissions } from "@/lib/services/missions";
+import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
+import { STATUTS_MISSION, lireReferentiel } from "@/lib/referentiels";
+import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
+
+export const metadata: Metadata = { title: "Missions" };
+export const dynamic = "force-dynamic";
+
+type ParametresRecherche = {
+  q?: string;
+  statut?: string;
+  archives?: string;
+  portee?: string;
+};
+
+export default async function PageMissions({
+  searchParams,
+}: {
+  searchParams: Promise<ParametresRecherche>;
+}) {
+  const parametres = await searchParams;
+  const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
+  const portee = lirePortee(parametres.portee, entite);
+
+  const missions = await listerMissions(
+    {
+      portee,
+      vue: lireVueArchives(parametres.archives),
+      recherche: parametres.q,
+      statut: parametres.statut,
+    },
+    contexte,
+  );
+
+  const enCours = missions.filter((mission) => mission.statut === "EN_COURS");
+  const aDemarrer = missions.filter((mission) => mission.statut === "A_DEMARRER");
+  const cumul = cumulerMarges(enCours);
+  // Les liens des tuiles gardent la portée choisie ici.
+  const suffixePortee = parametres.portee ? `&${PARAMETRE_PORTEE}=${portee}` : "";
+
+  return (
+    <>
+      <EnTetePage
+        titre="Missions"
+        sousTitre={`Vos consultants en mission et ceux qui démarrent — ${libellePortee(portee)}.`}
+        actions={<SelecteurPortee portee={portee} entiteActive={entite} />}
+      >
+        <BarreFiltres
+          placeholderRecherche="Rechercher un consultant, un client, un besoin…"
+          filtres={[
+            { parametre: "statut", libelle: "Statut", options: STATUTS_MISSION },
+            {
+              parametre: PARAMETRE_PORTEE,
+              libelle: "Portée",
+              libelleVide: `${infosEntite(entite).libelle} (entité active)`,
+              options: PORTEES,
+            },
+            FILTRE_ARCHIVES,
+          ]}
+        />
+      </EnTetePage>
+
+      <div className="space-y-6 p-8">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <Indicateur
+            icone={Briefcase}
+            libelle="Missions en cours"
+            valeur={enCours.length}
+            precision={`${formaterNombre(aDemarrer.length)} à démarrer`}
+            href={`/missions?statut=EN_COURS${suffixePortee}`}
+            ton="succes"
+          />
+          <Indicateur
+            icone={TrendingUp}
+            libelle="Chiffre d'affaires"
+            valeur={cumul.tjmVendu}
+            suffixe="€/j"
+            precision="somme des TJM vendus, missions en cours"
+            href={`/missions?statut=EN_COURS${suffixePortee}`}
+            ton="marque"
+          />
+          <Indicateur
+            icone={Coins}
+            libelle="Marge"
+            valeur={cumul.marge}
+            suffixe="€/j"
+            // Les missions au coût non renseigné sont COMPTÉES À PART, jamais
+            // à zéro : un total qui les inclurait serait flatteur et faux.
+            precision={
+              cumul.sansCout > 0
+                ? `${formaterNombre(cumul.sansCout)} mission(s) au coût non renseigné`
+                : "sur toutes les missions en cours"
+            }
+            href={`/missions?statut=EN_COURS${suffixePortee}`}
+            ton={cumul.sansCout > 0 ? "attention" : "premium"}
+          />
+        </div>
+
+        <Carte className="overflow-hidden">
+          <EnTeteCarte
+            titre="Toutes les missions"
+            sousTitre="De l'échéance la plus proche à la plus lointaine : c'est la fin qui appelle une action."
+          />
+          {missions.length === 0 ? (
+            <EtatVide
+              icone={<Briefcase className="size-5" />}
+              titre="Aucune mission"
+              description="Une mission naît d'un R+ sur un besoin : présentez un candidat, puis enregistrez la réponse du client."
+              action={
+                <BoutonLien href="/besoins" variante="principal" taille="sm">
+                  Voir les besoins
+                </BoutonLien>
+              }
+            />
+          ) : (
+            <Tableau>
+              <EnTeteTableau>
+                <LigneTableau>
+                  <Th>Consultant</Th>
+                  <Th>Client</Th>
+                  <Th>Statut</Th>
+                  <Th>TJM / marge</Th>
+                  <Th>Fin</Th>
+                  <Th>Porteur</Th>
+                </LigneTableau>
+              </EnTeteTableau>
+              <CorpsTableau>
+                {missions.map((mission) => {
+                  const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
+                  const entiteMission = infosEntite(
+                    mission.entite === "consulting" ? "consulting" : "mistral",
+                  );
+                  return (
+                    <LigneTableau
+                      key={mission.id}
+                      className={mission.archiveLe ? "opacity-60" : undefined}
+                    >
+                      <Td>
+                        <Link
+                          href={`/missions/${mission.id}`}
+                          className="font-medium text-texte transition-colors hover:text-marque-300"
+                        >
+                          {nomComplet(mission.candidat.prenom, mission.candidat.nom)}
+                        </Link>
+                        {mission.candidat.titre ? (
+                          <p className="text-xs text-texte-doux">{mission.candidat.titre}</p>
+                        ) : null}
+                      </Td>
+                      <Td>
+                        <Link
+                          href={`/comptes/${mission.compte.id}`}
+                          className="text-texte transition-colors hover:text-marque-300"
+                        >
+                          {mission.compte.nom}
+                        </Link>
+                        <p className="text-xs text-texte-faible">{entiteMission.libelle}</p>
+                      </Td>
+                      <Td>
+                        <Badge ton={statut.ton} petit title={statut.aide}>
+                          {statut.libelle}
+                        </Badge>
+                      </Td>
+                      <Td className="whitespace-nowrap tabular-nums">
+                        <span className="text-texte">{formaterNombre(mission.tjmVendu)} €</span>
+                        <p className="text-xs text-texte-doux">
+                          {mission.marge.coutInconnu
+                            ? "coût non renseigné"
+                            : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
+                        </p>
+                      </Td>
+                      <Td className="whitespace-nowrap text-texte-doux">
+                        {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : "—"}
+                        {mission.renouvellements.length > 0 ? (
+                          <p className="text-xs text-texte-faible">
+                            {mission.renouvellements.length} avenant(s)
+                          </p>
+                        ) : null}
+                      </Td>
+                      <Td className="text-texte-doux">
+                        {mission.proprietaire
+                          ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom)
+                          : "—"}
+                      </Td>
+                    </LigneTableau>
+                  );
+                })}
+              </CorpsTableau>
+            </Tableau>
+          )}
+        </Carte>
+      </div>
+    </>
+  );
+}

@@ -26,11 +26,22 @@
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { calculerMarge, finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
+import {
+  calculerMarge,
+  finQuiFaitFoi,
+  libelleStatutMission,
+  STATUTS_MISSION_ACTIFS,
+} from "@/lib/missions";
 import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
-import { type VueArchives } from "@/lib/referentiels";
+import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
-import { schemaMission, schemaRenouvellement } from "@/lib/validations";
+import {
+  schemaAnnulationMission,
+  schemaDemarrageMission,
+  schemaFinMission,
+  schemaMission,
+  schemaRenouvellement,
+} from "@/lib/validations";
 import {
   echec,
   echecValidation,
@@ -276,6 +287,405 @@ function verifierCoherenceDesDates(dates: {
     });
   }
   return null;
+}
+
+// -----------------------------------------------------------------------------
+//  Le cycle de vie : naissance, D+, annulation, fin
+// -----------------------------------------------------------------------------
+//
+//  Besoin → RT → R+ → « À démarrer » → D+ → « En cours » → « Terminée »
+//                                └→ « Annulée avant démarrage »
+//
+//  (docs/VISION.md, section 3 bis.)
+//
+
+/**
+ * Crée la mission d'un R+. APPELÉE UNIQUEMENT PAR `positionnements.ts`, dans
+ * SA transaction : la mission et le passage en R+ sont écrits ensemble, ou
+ * pas du tout. Une mission créée après coup, dans une seconde transaction,
+ * pourrait manquer si la première échouait — on aurait un R+ sans mission,
+ * donc un consultant retenu que personne ne suit.
+ *
+ * Tout est REPRIS, rien n'est ressaisi : client, contact, besoin, entité, TJM
+ * et date de démarrage viennent du besoin et du positionnement. L'agence est
+ * celle du porteur, parce que c'est elle qui facturera.
+ */
+export async function creerMissionDuRPlus(
+  client: Prisma.TransactionClient,
+  positionnement: {
+    id: string;
+    besoinId: string;
+    candidatId: string;
+    tjmVendu: number | null;
+    demarragePrevuLe: Date | null;
+    proprietaireId: string | null;
+  },
+  contexte: Contexte,
+): Promise<Mission | null> {
+  // Un R+ repris (retour au RT puis R+ de nouveau) ne crée pas une seconde
+  // mission : `Mission.positionnementId` est unique, et on le vérifie avant
+  // pour donner un comportement, pas une erreur de contrainte.
+  const dejaCreee = await client.mission.findUnique({
+    where: { positionnementId: positionnement.id },
+    select: { id: true },
+  });
+  if (dejaCreee) return null;
+
+  const besoin = await client.besoin.findUnique({
+    where: { id: positionnement.besoinId },
+    select: { compteId: true, contactId: true, entite: true, proprietaireId: true, dureeMois: true },
+  });
+  if (!besoin) return null;
+
+  // Le porteur de la mission est celui du besoin — le commercial qui a vendu —
+  // à défaut celui du positionnement. L'agence suit le porteur.
+  const porteurId = besoin.proprietaireId ?? positionnement.proprietaireId ?? contexte.utilisateurId;
+  const porteur = porteurId
+    ? await client.utilisateur.findUnique({ where: { id: porteurId }, select: { agenceId: true } })
+    : null;
+
+  const demarrage = positionnement.demarragePrevuLe!;
+
+  const mission = await client.mission.create({
+    data: {
+      candidatId: positionnement.candidatId,
+      compteId: besoin.compteId,
+      contactId: besoin.contactId,
+      besoinId: positionnement.besoinId,
+      positionnementId: positionnement.id,
+      entite: besoin.entite,
+      agenceId: porteur?.agenceId ?? null,
+      proprietaireId: porteurId,
+      tjmVendu: positionnement.tjmVendu!,
+      demarragePrevuLe: demarrage,
+      // La durée annoncée dans le besoin donne une première fin prévue, que
+      // l'on corrigera. Sans elle, aucune alerte de fin ne se déclencherait.
+      finPrevueLe: besoin.dureeMois ? ajouterMois(demarrage, besoin.dureeMois) : null,
+      statut: "A_DEMARRER",
+    },
+  });
+
+  await journaliserCreation(client, "MISSION", mission.id, contexte);
+  return mission;
+}
+
+/** Ajoute des mois à une date, sans dépendance supplémentaire. */
+function ajouterMois(date: Date, mois: number): Date {
+  const resultat = new Date(date);
+  resultat.setMonth(resultat.getMonth() + mois);
+  return resultat;
+}
+
+/**
+ * LE D+ : le consultant démarre. C'est le passage le plus lourd de
+ * conséquences du CRM, parce qu'il change QUATRE fiches d'un coup :
+ *
+ *   - la mission passe « En cours » ;
+ *   - le besoin passe « Gagné » ;
+ *   - le candidat devient CONSULTANT ;
+ *   - le compte devient CLIENT.
+ *
+ * Les trois derniers sont CALCULÉS, JAMAIS SAISIS (glossaire de la vision) :
+ * personne ne doit avoir à cocher « c'est un client maintenant ». Tout se fait
+ * dans une seule transaction, et chaque fiche est journalisée séparément —
+ * sans cela, on lirait trois mois plus tard un compte devenu client sans
+ * savoir pourquoi.
+ */
+export async function demarrerMission(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaDemarrageMission.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echec("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  if (mission.statut !== "A_DEMARRER") {
+    return echec(
+      `Seule une mission « À démarrer » peut faire l'objet d'un D+ ; celle-ci est « ${libelleStatutMission(mission.statut)} ».`,
+    );
+  }
+
+  const manques = await manquesPourLeDPlus(mission);
+  if (manques.length > 0) {
+    // Comme pour les passages d'étape du recrutement : on énumère TOUT ce qui
+    // manque, pas seulement le premier manque trouvé. « Passage refusé »
+    // oblige à chercher ; « il manque l'ordre de mission et le contrat » se
+    // règle en deux minutes.
+    return echec(`Pour le D+, il manque : ${manques.join(" ; ")}.`);
+  }
+
+  const demarree = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.mission.update({
+      where: { id },
+      data: { statut: "EN_COURS", demarrageReelLe: analyse.data.demarrageReelLe },
+    });
+    await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
+
+    await gagnerLeBesoin(transaction, mission.besoinId, contexte);
+    await faireDuCandidatUnConsultant(
+      transaction,
+      mission.candidatId,
+      analyse.data.demarrageReelLe,
+      contexte,
+    );
+    await faireDuCompteUnClient(transaction, mission.compteId, contexte);
+
+    return modifiee;
+  });
+
+  return reussite(demarree);
+}
+
+/**
+ * Ce qui manque pour le D+ (section 3 bis) : la date arrive avec la demande,
+ * le reste se lit en base.
+ *
+ * LA RÈGLE DE JONCTION : pas de D+ sans RH+. Un freelance, lui, n'a pas de
+ * parcours RH interne : son contrat signé en pièce jointe en tient lieu.
+ */
+async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
+  const [candidat, ordreDeMission, contrat] = await Promise.all([
+    db.candidat.findUnique({
+      where: { id: mission.candidatId },
+      select: { etape: true, typeContrat: true, anonymiseLe: true },
+    }),
+    db.document.count({
+      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+    }),
+    db.document.count({
+      where: { candidatId: mission.candidatId, type: "CONTRAT", ...ACTIF, fichierEffaceLe: null },
+    }),
+  ]);
+
+  const manques: string[] = [];
+
+  if (ordreDeMission === 0) manques.push("l'ordre de mission en pièce jointe");
+
+  if (!candidat) {
+    manques.push("un consultant (sa fiche a disparu)");
+    return manques;
+  }
+  if (candidat.anonymiseLe) {
+    manques.push("un consultant non anonymisé");
+    return manques;
+  }
+
+  const estFreelance = candidat.typeContrat === "FREELANCE";
+  if (candidat.etape !== "RH_PLUS" && !(estFreelance && contrat > 0)) {
+    manques.push(
+      estFreelance
+        ? "le contrat freelance signé en pièce jointe (ou le passage en RH+)"
+        : "le passage du candidat en RH+ (pas de D+ sans RH+)",
+    );
+  }
+
+  return manques;
+}
+
+/**
+ * Ce qu'il manque pour le D+, SANS RIEN ÉCRIRE. Sert à l'écran, qui annonce
+ * sur la fiche ce qu'il reste à faire — comme `verifierPassage` le fait pour
+ * le recrutement. Le bouton reste cliquable : c'est le refus du service qui
+ * NOMME ce qui manque, ce qu'un bouton grisé ne fait pas.
+ */
+export async function verifierDPlus(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<string[]>> {
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echec("Cette mission n'existe plus.");
+
+  const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
+  if (refus) return refus;
+
+  if (mission.statut !== "A_DEMARRER") return reussite([]);
+  return reussite(await manquesPourLeDPlus(mission));
+}
+
+/** Le besoin est gagné. Son statut est calculé, jamais saisi. */
+async function gagnerLeBesoin(
+  client: Prisma.TransactionClient,
+  besoinId: string,
+  contexte: Contexte,
+): Promise<void> {
+  const besoin = await client.besoin.findUnique({ where: { id: besoinId } });
+  if (!besoin || besoin.statut === "GAGNE") return;
+
+  const modifie = await client.besoin.update({
+    where: { id: besoinId },
+    data: { statut: "GAGNE" },
+  });
+  // Ce changement n'a été saisi par personne : il doit d'autant plus figurer
+  // au journal, sinon nul ne comprendrait d'où il vient.
+  await journaliserModification(client, "BESOIN", besoinId, besoin, modifie, contexte);
+}
+
+/**
+ * Le candidat devient consultant à son PREMIER D+, et le reste. La date de
+ * ce premier démarrage ne se réécrit jamais : c'est son ancienneté.
+ */
+async function faireDuCandidatUnConsultant(
+  client: Prisma.TransactionClient,
+  candidatId: string,
+  demarreLe: Date,
+  contexte: Contexte,
+): Promise<void> {
+  const candidat = await client.candidat.findUnique({ where: { id: candidatId } });
+  if (!candidat) return;
+  if (candidat.statut === "CONSULTANT" && candidat.consultantDepuisLe) return;
+
+  const modifie = await client.candidat.update({
+    where: { id: candidatId },
+    data: {
+      statut: "CONSULTANT",
+      consultantDepuisLe: candidat.consultantDepuisLe ?? demarreLe,
+    },
+  });
+  await journaliserModification(client, "CANDIDAT", candidatId, candidat, modifie, contexte);
+}
+
+/** Le compte devient client à son premier D+, et le reste (glossaire). */
+async function faireDuCompteUnClient(
+  client: Prisma.TransactionClient,
+  compteId: string,
+  contexte: Contexte,
+): Promise<void> {
+  const compte = await client.compte.findUnique({ where: { id: compteId } });
+  if (!compte || compte.statut === "CLIENT") return;
+
+  const modifie = await client.compte.update({ where: { id: compteId }, data: { statut: "CLIENT" } });
+  await journaliserModification(client, "COMPTE", compteId, compte, modifie, contexte);
+}
+
+/**
+ * Le consultant ne démarrera pas : désistement, projet gelé, budget coupé.
+ *
+ * LE BESOIN EST ROUVERT, et c'est le point important : sans cela, un besoin
+ * sur lequel un R+ a été annulé disparaîtrait du pipeline alors que le client
+ * cherche toujours quelqu'un. Le positionnement, lui, reste en R+ : il a eu
+ * lieu, et les entonnoirs comptent le R+ à sa date.
+ */
+export async function annulerMission(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaAnnulationMission.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echec("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  if (mission.statut !== "A_DEMARRER") {
+    return echec(
+      mission.statut === "EN_COURS"
+        ? "Cette mission a démarré : on ne l'annule plus, on la termine (avec un motif de fin)."
+        : `Cette mission est déjà « ${libelleStatutMission(mission.statut)} ».`,
+    );
+  }
+
+  const annulee = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.mission.update({
+      where: { id },
+      data: {
+        statut: "ANNULEE_AVANT_DEMARRAGE",
+        motifAnnulation: analyse.data.motifAnnulation,
+        commentaireFin: analyse.data.commentaireFin,
+      },
+    });
+    await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
+
+    await rouvrirLeBesoin(transaction, mission.besoinId, contexte);
+    return modifiee;
+  });
+
+  return reussite(annulee);
+}
+
+/**
+ * Remet un besoin dans le pipeline. Il repart en « Proposition envoyée » et
+ * non en « Ouvert » : des profils ONT été présentés, et l'effacer fausserait
+ * autant l'entonnoir que le délai moyen de staffing.
+ */
+async function rouvrirLeBesoin(
+  client: Prisma.TransactionClient,
+  besoinId: string,
+  contexte: Contexte,
+): Promise<void> {
+  const besoin = await client.besoin.findUnique({ where: { id: besoinId } });
+  if (!besoin) return;
+  if (STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) return;
+
+  const modifie = await client.besoin.update({
+    where: { id: besoinId },
+    data: { statut: "PROPOSITION", motifPerte: null },
+  });
+  await journaliserModification(client, "BESOIN", besoinId, besoin, modifie, contexte);
+}
+
+/**
+ * La mission s'arrête : fin de projet, non-renouvellement, départ du
+ * consultant. Le motif est exigé — c'est lui qui alimentera l'analyse des
+ * fins de mission, et il ne se retrouve jamais après coup.
+ *
+ * Le consultant redevient disponible : son INTERCONTRAT commence ici, et se
+ * calcule à la lecture (aucune écriture automatique, règle 16).
+ */
+export async function terminerMission(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaFinMission.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echec("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  if (mission.statut !== "EN_COURS") {
+    return echec(
+      mission.statut === "A_DEMARRER"
+        ? "Cette mission n'a jamais démarré : annulez-la plutôt (avec un motif d'annulation)."
+        : `Cette mission est déjà « ${libelleStatutMission(mission.statut)} ».`,
+    );
+  }
+
+  if (mission.demarrageReelLe && analyse.data.finReelleLe <= mission.demarrageReelLe) {
+    return echec("La fin ne peut pas précéder le démarrage réel.", {
+      finReelleLe: ["Cette date précède le démarrage du consultant."],
+    });
+  }
+
+  const terminee = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.mission.update({
+      where: { id },
+      data: {
+        statut: "TERMINEE",
+        finReelleLe: analyse.data.finReelleLe,
+        motifFin: analyse.data.motifFin,
+        commentaireFin: analyse.data.commentaireFin,
+      },
+    });
+    await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
+    return modifiee;
+  });
+
+  return reussite(terminee);
 }
 
 // -----------------------------------------------------------------------------
