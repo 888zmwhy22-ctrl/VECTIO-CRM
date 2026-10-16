@@ -233,6 +233,24 @@ décision, pas paraphraser le *quoi* du code.
     cron » dans un commentaire le fait échouer. C'est volontairement grossier
     — on reformule le commentaire, on ne relâche pas le test.
 
+21. **Un chiffre ne se calcule qu'à un endroit.** CA, marge, taux
+    d'intercontrat, pipeline pondéré, entonnoir : tout vient de
+    `src/lib/services/pilotage.ts` (et des fonctions pures de
+    `src/lib/missions.ts` et `src/lib/business.ts`). Trois écrans qui
+    recalculeraient chacun leur CA finiraient par en afficher trois
+    différents, et personne ne saurait lequel croire.
+
+    - Les **filtres de tableau de bord** (ingénieur d'affaires, agence,
+      période, portée) s'AJOUTENT au périmètre, ils ne l'élargissent jamais :
+      `perimetreRestreint` et `intersection` croisent, ils ne remplacent pas.
+    - L'**agence** se filtre de deux façons, et les confondre fausse la
+      comparaison : une mission porte son `agenceId` (c'est elle qui facture),
+      un besoin et un consultant en héritent par la personne qui les suit.
+    - L'**entonnoir business n'est pas cumulé** comme celui du recrutement :
+      chaque marche compte un objet différent sur une période. Le taux
+      rapproche deux volumes, ce n'est pas un suivi de cohorte, et il peut
+      dépasser 100 %.
+
 ## Avant de livrer
 
 ```bash

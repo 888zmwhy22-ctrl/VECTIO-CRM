@@ -75,6 +75,7 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
 
 /** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
 const RUBRIQUES_MISSIONS: Rubrique[] = [
+  { libelle: "Pilotage", href: "/pilotage", icone: Gauge },
   { libelle: "Missions", href: "/missions", icone: Briefcase },
   { libelle: "Consultants", href: "/consultants", icone: UserSearch },
 ];

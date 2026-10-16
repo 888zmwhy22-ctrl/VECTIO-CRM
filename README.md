@@ -325,6 +325,38 @@ la seule source de la marge.
   l'alerte de fin de mission.
 - Comme les besoins, **les missions sont cloisonnées par périmètre**.
 
+### Le pilotage : trois tableaux de bord, un seul calcul
+
+L'écran *Pilotage* propose trois vues, et la vue par défaut suit le rôle :
+
+| Vue | Pour qui | Ce qu'elle ajoute |
+|---|---|---|
+| **Mes affaires** | Ingénieur d'affaires | Ses actions du jour, ses RT en attente |
+| **Mon équipe** | Responsable d'agence | Les mêmes chiffres, par ingénieur d'affaires |
+| **Direction** | Direction, administrateur, support | La comparaison des agences et des deux entités |
+
+Les trois affichent les **mêmes indicateurs**, calculés une seule fois par
+`src/lib/services/pilotage.ts` : trois écrans qui recalculeraient chacun leur
+CA finiraient par en afficher trois différents. Chacun tient sur un seul écran
+(principe 4) ; ce qui n'y tient pas n'y a pas sa place.
+
+Les filtres — période, ingénieur d'affaires, agence, portée — **s'ajoutent au
+périmètre, ils ne l'élargissent jamais** : demander le tableau d'un collègue
+hors de son équipe ne montre rien, surtout pas tout.
+
+**L'entonnoir** Cold call → P+ → RDV → RT → R+ → D+ se lit par semaine, avec
+le taux entre chaque marche. Attention à son interprétation : chaque marche
+compte des objets différents (des appels, des positionnements, des
+démarrages), et le taux rapproche **deux volumes de la même période** — ce
+n'est pas un suivi de cohorte. Un R+ de cette semaine peut venir d'un cold
+call du trimestre dernier, et un taux supérieur à 100 % n'est donc pas une
+anomalie.
+
+Le **pipeline pondéré** applique une probabilité par statut de besoin (10 %
+ouvert, 30 % qualifié, 60 % proposition). C'est le seul chiffre du CRM qui
+soit une estimation : il vit dans `PONDERATIONS_PIPELINE`, à ajuster quand
+l'historique le permettra.
+
 ### Les alertes, sans rien d'automatique
 
 L'outil **signale** ; il ne se réveille jamais tout seul. Aucune tâche

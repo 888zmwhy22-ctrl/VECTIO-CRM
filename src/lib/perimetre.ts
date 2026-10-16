@@ -91,6 +91,16 @@ export function filtrePerimetre(
 }
 
 /**
+ * Clause Prisma pour un objet dont le porteur est son AUTEUR : un échange
+ * consigné appartient à qui l'a mené, et c'est par là qu'il entre dans un
+ * périmètre et dans un entonnoir.
+ */
+export function filtrePerimetreAuteur(perimetre: Perimetre): { auteurId?: { in: string[] } } {
+  if (perimetre.total) return {};
+  return { auteurId: { in: [...perimetre.utilisateurIds] } };
+}
+
+/**
  * Clause Prisma pour un positionnement, qui a DEUX porteurs possibles : celui
  * qui le suit, et le responsable du besoin. Le recruteur présente le candidat,
  * le commercial du besoin obtient la réponse du client : les deux doivent le
