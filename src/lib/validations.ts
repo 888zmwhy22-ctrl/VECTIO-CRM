@@ -379,6 +379,18 @@ const dateHeureObligatoire = z
     message: "Date invalide.",
   });
 
+/** Même chose, facultative : vide ou absente vaut `null`. */
+const dateHeureOptionnelle = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .transform((valeur) => (valeur === "" ? null : new Date(valeur)))
+    .refine((valeur) => valeur === null || !Number.isNaN(valeur.getTime()), {
+      message: "Date invalide.",
+    }),
+);
+
 export const schemaActivite = z
   .object({
     type: z.enum(valeursAutorisees(TYPES_ACTIVITE)),
@@ -396,6 +408,16 @@ export const schemaActivite = z
     besoinId: texteOptionnel,
     candidatId: texteOptionnel,
     auteurId: texteOptionnel,
+
+    /**
+     * La prochaine action, créée comme TÂCHE dans la même transaction que
+     * l'échange (principe 3 : une prochaine action datée sur tout compte
+     * actif). Elle devient OBLIGATOIRE sur un P+ ou un RDV — mais cette
+     * règle-là dépend du statut du compte, donc de la base : elle vit dans
+     * `src/lib/services/activites.ts`, pas ici.
+     */
+    prochaineActionTitre: texteOptionnel,
+    prochaineActionEcheanceLe: dateHeureOptionnelle,
   })
   // Une activité rattachée à rien serait introuvable : elle n'apparaîtrait sur
   // aucune fiche et n'aurait donc aucune utilité.

@@ -12,8 +12,11 @@
  */
 
 import { db } from "@/lib/db";
+import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
+import { ETAPES_BUSINESS, libelle } from "@/lib/referentiels";
 import { schemaActivite } from "@/lib/validations";
 import {
+  echec,
   echecValidation,
   reussite,
   type Contexte,
@@ -36,6 +39,46 @@ export type Rattachements = {
   candidatId: string | null;
 };
 
+/**
+ * Le statut du compte concerné, qui décide entre P+ et RDV.
+ *
+ * L'échange peut ne porter que sur un contact ou un besoin : on remonte
+ * jusqu'à l'entreprise, parce que c'est elle qui est prospect ou cliente. Un
+ * échange rattaché à rien de tout cela n'a pas de compte, et sera traité
+ * comme une prospection.
+ */
+async function lireStatutDuCompte(donnees: {
+  compteId: string | null;
+  contactId: string | null;
+  besoinId: string | null;
+}): Promise<string | null> {
+  if (donnees.compteId) {
+    const compte = await db.compte.findUnique({
+      where: { id: donnees.compteId },
+      select: { statut: true },
+    });
+    return compte?.statut ?? null;
+  }
+
+  if (donnees.contactId) {
+    const contact = await db.contact.findUnique({
+      where: { id: donnees.contactId },
+      select: { compte: { select: { statut: true } } },
+    });
+    return contact?.compte?.statut ?? null;
+  }
+
+  if (donnees.besoinId) {
+    const besoin = await db.besoin.findUnique({
+      where: { id: donnees.besoinId },
+      select: { compte: { select: { statut: true } } },
+    });
+    return besoin?.compte.statut ?? null;
+  }
+
+  return null;
+}
+
 export async function creerActivite(
   entree: unknown,
   contexte: Contexte,
@@ -46,19 +89,75 @@ export async function creerActivite(
   const refusDroit = exigerDroit(contexte, "creer", "ACTIVITE");
   if (refusDroit) return refusDroit;
 
-  const donnees = analyse.data;
+  const { prochaineActionTitre, prochaineActionEcheanceLe, ...donnees } = analyse.data;
 
   const refus = await verifierReferencesActives(referencesDUnSuivi(donnees));
   if (refus) return refus;
+
+  // ---------------------------------------------------------------------------
+  //  L'entonnoir business : quelle marche, et ce qu'elle exige
+  // ---------------------------------------------------------------------------
+  const statutCompte = await lireStatutDuCompte(donnees);
+  const etapeBusiness = etapeBusinessDe({
+    type: donnees.type,
+    sens: donnees.sens,
+    statutCompte,
+    surUnCandidat: Boolean(donnees.candidatId),
+  });
+
+  if (exigeCompteRenduEtAction(etapeBusiness)) {
+    const manques = [
+      ...(donnees.compteRendu?.trim() ? [] : ["un compte rendu, même court"]),
+      ...(prochaineActionTitre?.trim() ? [] : ["une prochaine action"]),
+      ...(prochaineActionEcheanceLe ? [] : ["une date pour cette action"]),
+    ];
+    if (manques.length > 0) {
+      // Le message dit QUELLE marche est en jeu : « il manque un compte
+      // rendu » sans contexte donne l'impression d'une exigence arbitraire.
+      return echec(
+        `Pour un ${libelle(ETAPES_BUSINESS, etapeBusiness)}, il manque : ${manques.join(" ; ")}. C'est ce qui rend le pilotage possible.`,
+        {
+          ...(donnees.compteRendu?.trim() ? {} : { compteRendu: ["Obligatoire sur un rendez-vous."] }),
+          ...(prochaineActionTitre?.trim()
+            ? {}
+            : { prochaineActionTitre: ["Qu'avez-vous prévu de faire ensuite ?"] }),
+          ...(prochaineActionEcheanceLe
+            ? {}
+            : { prochaineActionEcheanceLe: ["Une action sans date ne remonte jamais."] }),
+        },
+      );
+    }
+  }
 
   // Les écritures vont ensemble : un appel consigné sur un contact resté
   // « à contacter » laisserait une fiche qui se contredit.
   const activite = await db.$transaction(async (transaction) => {
     // L'auteur d'un échange est, à défaut de précision, celui qui le consigne.
     const creee = await transaction.activite.create({
-      data: { ...donnees, auteurId: donnees.auteurId ?? contexte.utilisateurId },
+      data: { ...donnees, etapeBusiness, auteurId: donnees.auteurId ?? contexte.utilisateurId },
     });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
+
+    // LA PROCHAINE ACTION EST CRÉÉE ICI, dans la MÊME transaction que
+    // l'échange. Jusqu'au lot 5, l'écran la créait après coup, par un second
+    // appel : une panne entre les deux laissait un P+ sans sa prochaine
+    // action, c'est-à-dire exactement ce que la règle interdit.
+    if (prochaineActionTitre?.trim() && prochaineActionEcheanceLe) {
+      const tache = await transaction.tache.create({
+        data: {
+          titre: prochaineActionTitre.trim(),
+          echeanceLe: prochaineActionEcheanceLe,
+          statut: "A_FAIRE",
+          priorite: "NORMALE",
+          contactId: donnees.contactId,
+          compteId: donnees.compteId,
+          besoinId: donnees.besoinId,
+          candidatId: donnees.candidatId,
+          assigneAId: donnees.auteurId ?? contexte.utilisateurId,
+        },
+      });
+      await journaliserCreation(transaction, "TACHE", tache.id, contexte);
+    }
 
     // Si l'activité concerne un contact encore « à contacter », son statut
     // n'est plus vrai : on le fait avancer automatiquement. Consigner un appel

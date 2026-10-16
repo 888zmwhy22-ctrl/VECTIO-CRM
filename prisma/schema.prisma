@@ -1015,8 +1015,18 @@ model Activite {
   compteRendu String?
 
   /// Date de l'échange lui-même, qui n'est pas celle de la saisie : on note
-  /// souvent le lundi un appel passé le vendredi.
+  /// souvent le lundi un appel passé le vendredi. C'est elle qui date l'étape
+  /// dans l'entonnoir business.
   dateActivite DateTime @default(now())
+
+  /// Marche de l'entonnoir business : COLD_CALL | P_PLUS | RDV, ou vide quand
+  /// l'échange n'en est pas une (un email, une note, un appel à un candidat).
+  ///
+  /// STOCKÉE, ET NON CALCULÉE À LA LECTURE, pour une raison de fond : elle
+  /// dépend du statut du compte AU MOMENT de l'échange. Un prospect devenu
+  /// client depuis réécrirait l'histoire de ses P+ si on recalculait, et
+  /// l'entonnoir des semaines passées changerait tout seul.
+  etapeBusiness String?
 
   // --- Rattachements (tous facultatifs, au moins un attendu) ---
   contactId  String?
@@ -1046,6 +1056,9 @@ model Activite {
   @@index([compteId])
   @@index([besoinId])
   @@index([candidatId])
+  /// L'entonnoir compte les marches par semaine : un index sur le couple
+  /// étape + date évite de balayer tout l'historique à chaque affichage.
+  @@index([etapeBusiness, dateActivite])
   @@index([archiveLe])
   @@map("activites")
 }

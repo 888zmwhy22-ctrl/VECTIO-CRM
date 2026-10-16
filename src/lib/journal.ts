@@ -23,6 +23,7 @@
 import {
   AUTORISATIONS_TRAVAIL,
   AVIS_ENTRETIEN,
+  ETAPES_BUSINESS,
   ETAPES_POSITIONNEMENT,
   ETAPES_RECRUTEMENT,
   MOTIFS_ANNULATION_MISSION,
@@ -149,6 +150,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   ACTIVITE: {
     type: referentiel("Type", TYPES_ACTIVITE),
     sens: referentiel("Sens", SENS_ACTIVITE),
+    // Posée par le service d'après le statut du compte au moment de
+    // l'échange : une correction manuelle doit se voir, puisqu'elle déplace
+    // une marche de l'entonnoir.
+    etapeBusiness: referentiel("Étape business", ETAPES_BUSINESS),
     sujet: texte("Sujet"),
     compteRendu: texte("Compte rendu"),
     dateActivite: { libelle: "Date de l'échange", genre: "dateHeure" },

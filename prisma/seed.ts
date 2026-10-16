@@ -416,7 +416,7 @@ async function main() {
     },
   });
 
-  await db.contact.create({
+  const respTransfo = await db.contact.create({
     data: {
       prenom: "Nadia",
       nom: "Chevalier",
@@ -648,6 +648,10 @@ async function main() {
         compteId: meridienTech.id,
         besoinId: besoinLakehouse.id,
         auteurId: louis.id,
+        // Méridien Tech est CLIENT : un rendez-vous chez lui compte RDV, pas
+        // P+. Le service le pose tout seul ; ici, on l'écrit à la main
+        // puisque le jeu de démonstration écrit directement en base.
+        etapeBusiness: "RDV",
       },
       {
         type: "EMAIL",
@@ -695,6 +699,29 @@ async function main() {
         compteId: novaRetail.id,
         besoinId: besoinArchitecte.id,
         auteurId: commercial.id,
+        // Nova Retail n'est encore que prospect qualifié : c'est un P+.
+        etapeBusiness: "P_PLUS",
+      },
+      {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Cold call — Hélio Énergie",
+        compteRendu: "Standard franchi, message laissé à la DSI.",
+        dateActivite: dansNJours(-16, 10),
+        contactId: respTransfo.id,
+        compteId: helioEnergie.id,
+        auteurId: commercial.id,
+        etapeBusiness: "COLD_CALL",
+      },
+      {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Cold call — Atlas Conseil",
+        compteRendu: "Échange court. À rappeler au premier trimestre.",
+        dateActivite: dansNJours(-11, 11),
+        compteId: atlasConseil.id,
+        auteurId: commercial.id,
+        etapeBusiness: "COLD_CALL",
       },
       {
         type: "NOTE",

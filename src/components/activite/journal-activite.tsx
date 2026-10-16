@@ -50,13 +50,13 @@ import {
   ChampFormulaire,
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
-import { TYPES_ACTIVITE, SENS_ACTIVITE, lireReferentiel } from "@/lib/referentiels";
 import {
-  archiverActivite,
-  creerActivite,
-  creerTache,
-  restaurerActivite,
-} from "@/app/activites/actions";
+  ETAPES_BUSINESS,
+  TYPES_ACTIVITE,
+  SENS_ACTIVITE,
+  lireReferentiel,
+} from "@/lib/referentiels";
+import { archiverActivite, creerActivite, restaurerActivite } from "@/app/activites/actions";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { cn, formaterDateHeure, nomComplet } from "@/lib/utils";
 
@@ -67,6 +67,8 @@ export type ActiviteAffichee = {
   sujet: string;
   compteRendu: string | null;
   dateActivite: Date;
+  /** Marche de l'entonnoir business, posée à la saisie. */
+  etapeBusiness?: string | null;
   /** Renseignée si l'échange est archivé : il s'affiche alors grisé. */
   archiveLe: Date | null;
   auteur: { prenom: string; nom: string } | null;
@@ -229,6 +231,18 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           <Badge ton={type.ton} petit>
             {type.libelle}
           </Badge>
+          {/* La marche de l'entonnoir : c'est elle qui compte dans les taux
+              de transformation, et la voir ici évite de se demander si
+              l'échange a bien été pris en compte. */}
+          {activite.etapeBusiness ? (
+            <Badge
+              ton={lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).ton}
+              petit
+              title={lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).aide}
+            >
+              {lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).libelle}
+            </Badge>
+          ) : null}
           {archivee ? (
             <Badge ton="attention" petit>
               Archivé
@@ -331,58 +345,37 @@ function FormulaireActivite({
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(creerActivite, null);
-  const [relanceEnCours, demarrerTransition] = useTransition();
+  const [enAttente, demarrerTransition] = useTransition();
 
-  // Les champs de relance sont contrôlés : ils vivent hors du <form> de
-  // l'activité, et doivent survivre à la réinitialisation que React opère
-  // après l'envoi.
+  /**
+   * Le type choisi pilote l'affichage, parce qu'un RENDEZ-VOUS est une marche
+   * de l'entonnoir (P+ chez un prospect, RDV chez un client) et exige alors
+   * un compte rendu ET une prochaine action datée. L'écran l'annonce ; c'est
+   * le service qui l'impose (règle 15).
+   */
+  const [type, setType] = useState("APPEL");
+  const estUnRendezVous = type === "RDV" || type === "VISIO";
+
+  // La prochaine action fait maintenant partie du MÊME formulaire : elle est
+  // créée dans la même transaction que l'échange. Jusqu'au lot 5, un second
+  // appel la créait après coup, et une panne entre les deux laissait un P+
+  // sans sa prochaine action — exactement ce que la règle interdit.
   const [avecRelance, setAvecRelance] = useState(false);
-  const [relanceTitre, setRelanceTitre] = useState("Relancer");
-  const [relanceEcheance, setRelanceEcheance] = useState(dansUneSemainePourChamp);
+  const relanceVisible = avecRelance || estUnRendezVous;
 
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
 
-  /**
-   * Une fois l'activité enregistrée, on crée la relance si elle a été demandée.
-   *
-   * L'ordre compte : la tâche n'est créée QU'APRÈS le succès de l'activité,
-   * pour qu'un échec de validation ne laisse jamais une relance orpheline.
-   *
-   * Le garde `lotTraite` est une référence, pas un état : il empêche de
-   * rejouer l'enregistrement si le composant se rend à nouveau, sans
-   * provoquer lui-même un rendu supplémentaire.
-   */
   const lotTraite = useRef<string | null>(null);
 
   useEffect(() => {
     if (!etat?.succes || !etat.id || lotTraite.current === etat.id) return;
     lotTraite.current = etat.id;
 
-    demarrerTransition(async () => {
-      if (avecRelance && relanceTitre.trim()) {
-        const donnees = new FormData();
-        donnees.set("titre", relanceTitre);
-        donnees.set("echeanceLe", relanceEcheance);
-        donnees.set("statut", "A_FAIRE");
-        donnees.set("priorite", "NORMALE");
-        if (rattachements.contactId) donnees.set("contactId", rattachements.contactId);
-        if (rattachements.compteId) donnees.set("compteId", rattachements.compteId);
-        if (rattachements.besoinId) donnees.set("besoinId", rattachements.besoinId);
-        if (rattachements.candidatId) donnees.set("candidatId", rattachements.candidatId);
-        await creerTache(null, donnees);
-      }
+    demarrerTransition(() => {
       router.refresh();
       onTermine();
     });
-  }, [
-    etat,
-    avecRelance,
-    relanceTitre,
-    relanceEcheance,
-    rattachements,
-    router,
-    onTermine,
-  ]);
+  }, [etat, router, onTermine]);
 
   return (
     <form action={envoyer} className="border-b border-bordure bg-surface-basse">
@@ -405,7 +398,13 @@ function FormulaireActivite({
 
       <div className="grid gap-x-4 gap-y-3.5 p-5 sm:grid-cols-2">
         <ChampFormulaire id="type" libelle="Type d'échange" obligatoire erreurs={erreurs?.type}>
-          <Selecteur id="type" name="type" defaultValue="APPEL" required>
+          <Selecteur
+            id="type"
+            name="type"
+            value={type}
+            onChange={(evenement) => setType(evenement.target.value)}
+            required
+          >
             {TYPES_ACTIVITE.map((entree) => (
               <option key={entree.valeur} value={entree.valeur}>
                 {entree.libelle}
@@ -444,6 +443,12 @@ function FormulaireActivite({
         <ChampFormulaire
           id="compteRendu"
           libelle="Compte rendu"
+          obligatoire={estUnRendezVous}
+          aide={
+            estUnRendezVous
+              ? "Obligatoire sur un rendez-vous : c'est lui qui rend le pilotage possible."
+              : undefined
+          }
           className="sm:col-span-2"
           erreurs={erreurs?.compteRendu}
         >
@@ -451,6 +456,8 @@ function FormulaireActivite({
             id="compteRendu"
             name="compteRendu"
             rows={3}
+            required={estUnRendezVous}
+            aria-invalid={Boolean(erreurs?.compteRendu)}
             placeholder="Ce qui s'est dit, ce qui a été décidé, ce qu'il reste à faire…"
           />
         </ChampFormulaire>
@@ -484,43 +491,64 @@ function FormulaireActivite({
         </ChampFormulaire>
       </div>
 
-      {/* --- Relance programmée dans la foulée --- */}
+      {/* --- La prochaine action, dans le même enregistrement --- */}
       <div className="border-t border-bordure px-5 py-4">
-        <label className="flex cursor-pointer items-center gap-2.5">
-          <input
-            type="checkbox"
-            checked={avecRelance}
-            onChange={(evenement) => setAvecRelance(evenement.target.checked)}
-            className="size-4 cursor-pointer accent-marque"
-          />
-          <span className="text-sm font-medium text-texte">
-            Programmer une relance
-          </span>
-          <span className="text-xs text-texte-faible">
-            — la tâche apparaîtra dans « À faire »
-          </span>
-        </label>
+        {estUnRendezVous ? (
+          <p className="text-sm font-medium text-texte">
+            Prochaine action
+            <span className="ml-2 text-xs font-normal text-attention">
+              obligatoire sur un rendez-vous
+            </span>
+          </p>
+        ) : (
+          <label className="flex cursor-pointer items-center gap-2.5">
+            <input
+              type="checkbox"
+              checked={avecRelance}
+              onChange={(evenement) => setAvecRelance(evenement.target.checked)}
+              className="size-4 cursor-pointer accent-marque"
+            />
+            <span className="text-sm font-medium text-texte">Programmer une relance</span>
+            <span className="text-xs text-texte-faible">
+              — la tâche apparaîtra dans « À faire »
+            </span>
+          </label>
+        )}
 
-        {avecRelance ? (
+        {relanceVisible ? (
           <div className="mt-3.5 grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
-            <ChampFormulaire id="relanceTitre" libelle="À faire" obligatoire>
-              {/* Ces deux champs ne font PAS partie du formulaire d'activité :
-                  ils servent à créer une seconde entité, une fois la première
-                  enregistrée avec succès. */}
+            <ChampFormulaire
+              id="prochaineActionTitre"
+              libelle="À faire"
+              obligatoire
+              erreurs={erreurs?.prochaineActionTitre}
+            >
+              {/* Ces deux champs font partie du formulaire de l'échange : la
+                  tâche est créée dans la MÊME transaction, et ne peut donc
+                  pas manquer. */}
               <Champ
-                id="relanceTitre"
-                value={relanceTitre}
-                onChange={(evenement) => setRelanceTitre(evenement.target.value)}
+                id="prochaineActionTitre"
+                name="prochaineActionTitre"
+                defaultValue="Relancer"
+                required={estUnRendezVous}
+                aria-invalid={Boolean(erreurs?.prochaineActionTitre)}
                 placeholder="Rappeler pour la proposition"
               />
             </ChampFormulaire>
 
-            <ChampFormulaire id="relanceEcheance" libelle="Échéance" obligatoire>
+            <ChampFormulaire
+              id="prochaineActionEcheanceLe"
+              libelle="Échéance"
+              obligatoire
+              erreurs={erreurs?.prochaineActionEcheanceLe}
+            >
               <Champ
-                id="relanceEcheance"
+                id="prochaineActionEcheanceLe"
+                name="prochaineActionEcheanceLe"
                 type="datetime-local"
-                value={relanceEcheance}
-                onChange={(evenement) => setRelanceEcheance(evenement.target.value)}
+                defaultValue={dansUneSemainePourChamp()}
+                required={estUnRendezVous}
+                aria-invalid={Boolean(erreurs?.prochaineActionEcheanceLe)}
               />
             </ChampFormulaire>
           </div>
@@ -531,15 +559,15 @@ function FormulaireActivite({
         <Bouton type="button" variante="fantome" taille="sm" onClick={onTermine}>
           Annuler
         </Bouton>
-        <BoutonEnvoi enAttenteRelance={relanceEnCours} />
+        <BoutonEnvoi enAttenteRafraichissement={enAttente} />
       </div>
     </form>
   );
 }
 
-function BoutonEnvoi({ enAttenteRelance }: { enAttenteRelance: boolean }) {
+function BoutonEnvoi({ enAttenteRafraichissement }: { enAttenteRafraichissement: boolean }) {
   const { pending } = useFormStatus();
-  const occupe = pending || enAttenteRelance;
+  const occupe = pending || enAttenteRafraichissement;
 
   return (
     <Bouton type="submit" variante="principal" taille="sm" disabled={occupe}>

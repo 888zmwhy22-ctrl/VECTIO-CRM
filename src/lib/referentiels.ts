@@ -640,6 +640,45 @@ export const TYPES_ACTIVITE = [
 
 export type TypeActivite = (typeof TYPES_ACTIVITE)[number]["valeur"];
 
+/**
+ * L'entonnoir business du groupe (docs/VISION.md, section 3 bis) :
+ *
+ *   Cold call → P+ → RDV → RT → R+ → D+
+ *
+ * Les TROIS PREMIÈRES marches viennent des échanges consignés, et sont
+ * stockées sur l'activité. Les trois suivantes viennent des positionnements
+ * (RT, R+) et des missions (D+) : elles ne sont pas dans ce référentiel
+ * parce qu'elles ne se saisissent pas, elles se déduisent de l'état de ces
+ * fiches.
+ *
+ * LE BM NE CHOISIT PAS ENTRE P+ ET RDV : il saisit « rendez-vous », et
+ * l'outil tranche selon que le compte est prospect ou client. C'est tout
+ * l'intérêt — un BM qui devrait choisir lui-même se tromperait, et le jour
+ * où un prospect devient client, personne ne penserait à changer d'étiquette.
+ */
+export const ETAPES_BUSINESS = [
+  {
+    valeur: "COLD_CALL",
+    libelle: "Cold call",
+    ton: "neutre",
+    aide: "Appel de prospection sortant, chez un compte qui n'est pas encore client.",
+  },
+  {
+    valeur: "P_PLUS",
+    libelle: "P+",
+    ton: "accent",
+    aide: "Rendez-vous avec un PROSPECT.",
+  },
+  {
+    valeur: "RDV",
+    libelle: "RDV",
+    ton: "info",
+    aide: "Rendez-vous avec un CLIENT.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapeBusiness = (typeof ETAPES_BUSINESS)[number]["valeur"];
+
 export const SENS_ACTIVITE = [
   {
     valeur: "SORTANT",

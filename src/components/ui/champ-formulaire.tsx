@@ -205,4 +205,21 @@ const LIBELLES_CHAMPS: Record<string, string> = {
   sens: "Sens",
   echeanceLe: "Échéance",
   assigneAId: "Assignée à",
+  prochaineActionTitre: "Prochaine action",
+  prochaineActionEcheanceLe: "Échéance de la prochaine action",
+  // Missions (lot 5)
+  tjmVendu: "TJM vendu",
+  coutJournalier: "Coût journalier",
+  demarragePrevuLe: "Démarrage prévu",
+  demarrageReelLe: "Démarrage réel",
+  finPrevueLe: "Fin prévue",
+  finReelleLe: "Fin réelle",
+  motifAnnulation: "Motif d'annulation",
+  motifFin: "Motif de fin",
+  commentaireFin: "Précision",
+  prendEffetLe: "Prise d'effet",
+  signeLe: "Date de signature",
+  // Organisation (lot 5)
+  responsableId: "Responsable",
+  agenceId: "Agence",
 };
