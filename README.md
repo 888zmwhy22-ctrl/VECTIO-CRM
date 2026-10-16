@@ -77,6 +77,36 @@ n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du jour J).
 
 ---
 
+### Le jeu de démonstration
+
+`npm run db:seed` remplit la base de données fictives mais réalistes. Depuis
+le lot 5, il reproduit une organisation complète :
+
+```
+Louis (administrateur) · Sabine (direction) — aucun responsable, aucune agence
+ ├─ Thomas — responsable de l'agence MISTRAL Paris
+ │   ├─ Camille, Nour  (ingénieurs d'affaires)
+ │   └─ Inès           (recruteuse)
+ └─ Sofia  — responsable de l'agence CONSULTING Lyon
+     └─ Marc, Elsa     (ingénieurs d'affaires)
+```
+
+Deux personnes au sommet, et c'est voulu : Louis **administre** l'outil (seul
+rôle qui distribue les rôles), Sabine le **dirige**. Sans elle, le rôle
+DIRECTION ne serait jamais exercé.
+
+**Ni l'un ni l'autre ne porte de besoin ou de mission.** Ce n'est pas un détail
+d'habillage : un besoin porté par quelqu'un sans agence compte dans le total de
+son *entité* mais dans *aucune agence*, et la comparaison des agences ne
+retomberait plus sur le total du groupe.
+
+Le jeu contient cinq missions — une par statut, réparties sur les deux agences
+— trois consultants dont un en intercontrat, des positionnements étalés sur
+plusieurs semaines pour que l'entonnoir ait de la matière, et deux alertes de
+renouvellement dans « À faire ». Les **candidats**, eux, restent
+volontairement en Sourcing et sans CV : c'est en les faisant avancer qu'on
+exerce les règles de passage.
+
 ## Commandes
 
 | Commande | Rôle |

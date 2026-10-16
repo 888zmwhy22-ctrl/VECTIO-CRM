@@ -73,12 +73,29 @@ async function main() {
   //  La pyramide obtenue, sur trois niveaux — de quoi vérifier que le
   //  périmètre descend bien au-delà du niveau immédiat (règle 17) :
   //
-  //    Louis (direction, aucun responsable)
+  //    Louis (administrateur) · Sabine (direction) — aucun responsable
   //     ├─ Thomas — responsable de l'agence MISTRAL Paris
   //     │   ├─ Camille  (ingénieure d'affaires)
+  //     │   ├─ Nour     (ingénieur d'affaires)
   //     │   └─ Inès     (recruteuse)
   //     └─ Sofia  — responsable de l'agence CONSULTING Lyon
-  //         └─ Marc     (ingénieur d'affaires)
+  //         ├─ Marc     (ingénieur d'affaires)
+  //         └─ Elsa     (ingénieure d'affaires)
+  //
+  //  DEUX PERSONNES AU SOMMET, et c'est volontaire : Louis administre l'outil
+  //  (rôle ADMIN, le seul qui distribue les rôles), Sabine le dirige (rôle
+  //  DIRECTION). Sans elle, le rôle DIRECTION ne serait jamais exercé dans le
+  //  jeu de démonstration, et l'on ne pourrait pas vérifier qu'il voit tout
+  //  sans pour autant pouvoir nommer un administrateur.
+  //
+  //  NI L'UN NI L'AUTRE N'A D'AGENCE : la direction est au-dessus d'elles.
+  //
+  //  ET NI L'UN NI L'AUTRE NE PORTE DE BESOIN NI DE MISSION. Ce n'est pas un
+  //  détail d'habillage : un besoin porté par quelqu'un sans agence compte
+  //  dans le total de son ENTITÉ mais dans AUCUNE agence, et la comparaison
+  //  des agences du tableau de bord ne retombe alors pas sur le total du
+  //  groupe. Les comptes et les contacts, eux, peuvent rester à la direction :
+  //  ils ne sont pas cloisonnés.
   // ---------------------------------------------------------------------------
   const louis = await db.utilisateur.create({
     data: {
@@ -88,6 +105,20 @@ async function main() {
       // ADMIN parce que c'est lui qui administre l'outil ; son périmètre est
       // total, comme celui de la direction.
       role: "ADMIN",
+    },
+  });
+
+  // Créée mais jamais référencée ensuite : la direction ne porte ni besoin ni
+  // mission (voir plus haut). Elle existe pour qu'on puisse se connecter en
+  // DIRECTION depuis le menu « Vous êtes » et vérifier ce que ce rôle voit.
+  await db.utilisateur.create({
+    data: {
+      email: "sabine.roussel@vectio-consulting.com",
+      prenom: "Sabine",
+      nom: "Roussel",
+      // Périmètre total et vue groupe, mais aucun droit d'administration :
+      // changer un rôle reste réservé à l'ADMIN.
+      role: "DIRECTION",
     },
   });
 
@@ -131,14 +162,37 @@ async function main() {
     },
   });
 
-  // Dans l'autre agence, et dans l'autre entité : c'est ce collaborateur qui
-  // rend le cloisonnement visible à l'écran. Camille ne doit pas voir ses
-  // besoins, et réciproquement.
+  // Le second ingénieur d'affaires de Paris : c'est lui qui rend visible le
+  // cloisonnement À L'INTÉRIEUR d'une agence — Camille ne voit pas ses
+  // affaires, bien qu'ils dépendent du même responsable.
+  const commercialParis2 = await db.utilisateur.create({
+    data: {
+      email: "nour.belkacem@vectio-mistral.com",
+      prenom: "Nour",
+      nom: "Belkacem",
+      role: "COMMERCIAL",
+      responsableId: directionParis.id,
+    },
+  });
+
+  // Dans l'autre agence, et dans l'autre entité : ces deux-là rendent visible
+  // le cloisonnement entre agences, et alimentent la comparaison du tableau
+  // de bord de direction.
   const commercialLyon = await db.utilisateur.create({
     data: {
       email: "marc.lefevre@vectio-consulting.com",
       prenom: "Marc",
       nom: "Lefèvre",
+      role: "COMMERCIAL",
+      responsableId: directionLyon.id,
+    },
+  });
+
+  const commercialLyon2 = await db.utilisateur.create({
+    data: {
+      email: "elsa.fournier@vectio-consulting.com",
+      prenom: "Elsa",
+      nom: "Fournier",
       role: "COMMERCIAL",
       responsableId: directionLyon.id,
     },
@@ -153,20 +207,15 @@ async function main() {
     }),
   ]);
 
+  // Louis et Sabine restent SANS agence : la direction est au-dessus d'elles,
+  // et l'écran d'organigramme le signale comme un état normal.
   await Promise.all([
-    db.utilisateur.update({ where: { id: louis.id }, data: { agenceId: agenceParis.id } }),
-    db.utilisateur.update({
-      where: { id: directionParis.id },
+    db.utilisateur.updateMany({
+      where: { id: { in: [directionParis.id, commercial.id, commercialParis2.id, recruteuse.id] } },
       data: { agenceId: agenceParis.id },
     }),
-    db.utilisateur.update({ where: { id: commercial.id }, data: { agenceId: agenceParis.id } }),
-    db.utilisateur.update({ where: { id: recruteuse.id }, data: { agenceId: agenceParis.id } }),
-    db.utilisateur.update({
-      where: { id: directionLyon.id },
-      data: { agenceId: agenceLyon.id },
-    }),
-    db.utilisateur.update({
-      where: { id: commercialLyon.id },
+    db.utilisateur.updateMany({
+      where: { id: { in: [directionLyon.id, commercialLyon.id, commercialLyon2.id] } },
       data: { agenceId: agenceLyon.id },
     }),
   ]);
@@ -542,7 +591,7 @@ async function main() {
       teletravail: "HYBRIDE",
       statut: "QUALIFIE",
       priorite: "HAUTE",
-      proprietaireId: louis.id,
+      proprietaireId: commercial.id,
       notes: "Budget validé. Sarah souhaite des profils disponibles sous 6 semaines.",
     },
   });
@@ -924,9 +973,21 @@ async function main() {
       pretentionTjm: 560,
       localisation: "Lyon",
     },
+    {
+      prenom: "Yanis",
+      nom: "Dubreuil",
+      email: "yanis.dubreuil@exemple.test",
+      titre: "Développeur back-end",
+      competences: "Go, PostgreSQL, gRPC, Kafka",
+      seniorite: "CONFIRME",
+      typeContrat: "SALARIE",
+      pretentionSalaire: 48,
+      salaireAnnuel: 47,
+      localisation: "Lyon",
+    },
   ];
 
-  const [nathan, awa] = await Promise.all(
+  const [nathan, awa, yanis] = await Promise.all(
     profilsConsultants.map((consultant) =>
       db.candidat.create({
         data: {
@@ -961,7 +1022,27 @@ async function main() {
       lieu: "Issy-les-Moulineaux",
       statut: "GAGNE",
       priorite: "NORMALE",
-      proprietaireId: louis.id,
+      proprietaireId: commercial.id,
+    },
+  });
+
+  // Côté CONSULTING : sans mission en cours à Lyon, la comparaison des agences
+  // du tableau de bord de direction n'aurait qu'une colonne utile.
+  const besoinGagneLyon = await db.besoin.create({
+    data: {
+      titre: "Développeur back-end — plateforme de paiement",
+      compteId: novaRetail.id,
+      seniorite: "CONFIRME",
+      competences: "Go, PostgreSQL, Kafka",
+      tjmMin: 520,
+      tjmMax: 580,
+      nbPostes: 1,
+      dureeMois: 12,
+      lieu: "Lyon",
+      entite: "consulting",
+      statut: "GAGNE",
+      priorite: "NORMALE",
+      proprietaireId: commercialLyon.id,
     },
   });
 
@@ -975,7 +1056,7 @@ async function main() {
       nbPostes: 1,
       statut: "GAGNE",
       priorite: "NORMALE",
-      proprietaireId: louis.id,
+      proprietaireId: commercial.id,
     },
   });
 
@@ -988,7 +1069,9 @@ async function main() {
       besoinId: besoinGagne.id,
       entite: "mistral",
       agenceId: agenceParis.id,
-      proprietaireId: louis.id,
+      // Porté par une ingénieure d'affaires, et non par la direction : c'est
+      // ce qui donne de la matière au détail par personne du tableau de bord.
+      proprietaireId: commercial.id,
       tjmVendu: 640,
       coutJournalier: 430,
       demarragePrevuLe: ilYAMois(14),
@@ -1030,7 +1113,8 @@ async function main() {
       compteId: meridienTech.id,
       besoinId: besoinGagne.id,
       candidatId: nathan.id,
-      assigneAId: louis.id,
+      // Au PORTEUR de la mission, comme le ferait le D+.
+      assigneAId: commercial.id,
     })),
   });
 
@@ -1043,7 +1127,7 @@ async function main() {
       besoinId: besoinLakehouse.id,
       entite: "mistral",
       agenceId: agenceParis.id,
-      proprietaireId: commercial.id,
+      proprietaireId: commercialParis2.id,
       tjmVendu: 600,
       coutJournalier: 420,
       demarragePrevuLe: dansNJours(20),
@@ -1060,7 +1144,7 @@ async function main() {
       besoinId: besoinTermine.id,
       entite: "mistral",
       agenceId: agenceParis.id,
-      proprietaireId: louis.id,
+      proprietaireId: commercial.id,
       tjmVendu: 580,
       coutJournalier: 410,
       demarragePrevuLe: ilYAMois(26),
@@ -1073,6 +1157,26 @@ async function main() {
     },
   });
 
+  // 3 bis. EN COURS à Lyon, pour que les deux entités aient du chiffre.
+  await db.mission.create({
+    data: {
+      candidatId: yanis.id,
+      compteId: novaRetail.id,
+      besoinId: besoinGagneLyon.id,
+      entite: "consulting",
+      agenceId: agenceLyon.id,
+      proprietaireId: commercialLyon.id,
+      tjmVendu: 560,
+      coutJournalier: 395,
+      demarragePrevuLe: ilYAMois(5),
+      demarrageReelLe: ilYAMois(5),
+      // Fin plus lointaine : elle alimente le palier « 90 jours » sans
+      // encombrer le palier le plus urgent.
+      finPrevueLe: dansNJours(250),
+      statut: "EN_COURS",
+    },
+  });
+
   // 4. ANNULÉE AVANT DÉMARRAGE : ce qui se perd entre le « oui » du client et
   //    le premier jour du consultant, et qu'il faut pouvoir analyser.
   await db.mission.create({
@@ -1082,7 +1186,7 @@ async function main() {
       besoinId: besoinTermine.id,
       entite: "consulting",
       agenceId: agenceLyon.id,
-      proprietaireId: commercialLyon.id,
+      proprietaireId: commercialLyon2.id,
       tjmVendu: 560,
       coutJournalier: 390,
       demarragePrevuLe: ilYAMois(3),
@@ -1093,9 +1197,78 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
+  //  De quoi remplir l'entonnoir business
+  // ---------------------------------------------------------------------------
+  //  Les trois dernières marches — RT, R+, D+ — viennent des positionnements
+  //  et des missions. Sans quelques RT datés, l'entonnoir du tableau de bord
+  //  s'arrêterait aux rendez-vous, et l'on ne verrait jamais les taux de
+  //  transformation qui en font tout l'intérêt.
+  //
+  //  Les dates sont RÉPARTIES SUR PLUSIEURS SEMAINES, parce que l'entonnoir
+  //  se lit par semaine : tout concentrer sur un seul jour donnerait une
+  //  colonne et sept vides.
+  // ---------------------------------------------------------------------------
+  await db.positionnement.createMany({
+    data: [
+      {
+        // RT puis R+ : c'est ce positionnement qui a produit la mission en
+        // cours de Nathan.
+        besoinId: besoinGagne.id,
+        candidatId: nathan.id,
+        proprietaireId: recruteuse.id,
+        etape: "R_PLUS",
+        tjmVendu: 640,
+        demarragePrevuLe: ilYAMois(14),
+        creeLe: dansNJours(-38),
+        rPlusLe: dansNJours(-31),
+      },
+      {
+        besoinId: besoinGagneLyon.id,
+        candidatId: yanis.id,
+        proprietaireId: commercialLyon.id,
+        etape: "R_PLUS",
+        tjmVendu: 560,
+        demarragePrevuLe: ilYAMois(5),
+        creeLe: dansNJours(-24),
+        rPlusLe: dansNJours(-17),
+      },
+      {
+        // Un RT toujours en attente : il remonte dans « Mes RT » et sur
+        // l'écran du jour de Camille.
+        besoinId: besoinLakehouse.id,
+        candidatId: awa.id,
+        proprietaireId: commercial.id,
+        etape: "RT",
+        creeLe: dansNJours(-11),
+      },
+      {
+        // Un refus, pour que le pipeline ne soit pas qu'une suite de succès.
+        besoinId: besoinArchitecte.id,
+        candidatId: nathan.id,
+        proprietaireId: commercialParis2.id,
+        etape: "REFUSE",
+        motifRefus: "TARIF",
+        commentaireRefus: "Le client visait 150 € de moins par jour.",
+        creeLe: dansNJours(-18),
+        refuseLe: dansNJours(-9),
+      },
+    ],
+  });
+
+  // ---------------------------------------------------------------------------
   //  Récapitulatif
   // ---------------------------------------------------------------------------
-  const [nbComptes, nbContacts, nbListes, nbBesoins, nbActivites, nbTaches, nbCandidats, nbMissions] =
+  const [
+    nbComptes,
+    nbContacts,
+    nbListes,
+    nbBesoins,
+    nbActivites,
+    nbTaches,
+    nbCandidats,
+    nbMissions,
+    nbPositionnements,
+  ] =
     await Promise.all([
       db.compte.count(),
       db.contact.count(),
@@ -1105,12 +1278,13 @@ async function main() {
       db.tache.count(),
       db.candidat.count(),
       db.mission.count(),
+      db.positionnement.count(),
     ]);
 
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
       `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ` +
-      `${nbCandidats} candidats, ${nbMissions} missions.`,
+      `${nbCandidats} candidats, ${nbPositionnements} positionnements, ${nbMissions} missions.`,
   );
 }
 
