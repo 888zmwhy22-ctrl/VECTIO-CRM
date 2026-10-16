@@ -100,8 +100,10 @@ async function main() {
   await db.journalModification.deleteMany();
   await db.tache.deleteMany();
   await db.activite.deleteMany();
-  await db.positionnement.deleteMany();
+  await db.renouvellement.deleteMany();
   await db.document.deleteMany();
+  await db.mission.deleteMany();
+  await db.positionnement.deleteMany();
   await db.entretien.deleteMany();
   await db.levierCandidat.deleteMany();
   await db.besoin.deleteMany();

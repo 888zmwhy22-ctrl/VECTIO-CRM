@@ -25,6 +25,8 @@ import {
   AVIS_ENTRETIEN,
   ETAPES_POSITIONNEMENT,
   ETAPES_RECRUTEMENT,
+  MOTIFS_ANNULATION_MISSION,
+  MOTIFS_FIN_MISSION,
   MOTIFS_NO_GO,
   MOBILITES,
   MOTIFS_REFUS,
@@ -33,6 +35,7 @@ import {
   SENIORITES,
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
+  STATUTS_MISSION,
   TYPES_CONTRAT,
   TYPES_DOCUMENT,
   SENS_ACTIVITE,
@@ -52,7 +55,14 @@ import { formaterDate, formaterDateHeure } from "@/lib/utils";
 import { ENTITES } from "@/lib/entite";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
-export type CibleLien = "compte" | "contact" | "besoin" | "utilisateur" | "candidat" | "agence";
+export type CibleLien =
+  | "compte"
+  | "contact"
+  | "besoin"
+  | "utilisateur"
+  | "candidat"
+  | "agence"
+  | "mission";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -245,11 +255,44 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   DOCUMENT: {
     candidatId: lien("Candidat", "candidat"),
+    missionId: lien("Mission", "mission"),
     type: referentiel("Type", TYPES_DOCUMENT),
     nomFichier: texte("Fichier"),
     typeMime: texte("Format"),
     tailleOctets: nombre("Taille (octets)"),
     deposeParId: lien("Déposé par", "utilisateur"),
+  },
+  MISSION: {
+    candidatId: lien("Consultant", "candidat"),
+    compteId: lien("Client", "compte"),
+    contactId: lien("Contact client", "contact"),
+    besoinId: lien("Besoin d'origine", "besoin"),
+    positionnementId: texte("Positionnement d'origine"),
+    entite: referentiel("Entité porteuse", ENTITES),
+    agenceId: lien("Agence", "agence"),
+    proprietaireId: lien("Ingénieur d'affaires", "utilisateur"),
+    // Les deux champs qui font la marge : toute correction doit être
+    // attribuable, c'est le chiffre le plus regardé du CRM.
+    tjmVendu: nombre("TJM vendu (€)"),
+    coutJournalier: nombre("Coût journalier (€)"),
+    demarragePrevuLe: { libelle: "Démarrage prévu le", genre: "date" },
+    demarrageReelLe: { libelle: "Démarrage réel le", genre: "date" },
+    finPrevueLe: { libelle: "Fin prévue le", genre: "date" },
+    finReelleLe: { libelle: "Fin réelle le", genre: "date" },
+    statut: referentiel("Statut", STATUTS_MISSION),
+    motifAnnulation: referentiel("Motif d'annulation", MOTIFS_ANNULATION_MISSION),
+    motifFin: referentiel("Motif de fin", MOTIFS_FIN_MISSION),
+    commentaireFin: texte("Commentaire de fin"),
+    notes: texte("Notes"),
+  },
+  RENOUVELLEMENT: {
+    missionId: lien("Mission", "mission"),
+    prendEffetLe: { libelle: "Prend effet le", genre: "date" },
+    finPrevueLe: { libelle: "Nouvelle fin prévue", genre: "date" },
+    tjmVendu: nombre("TJM vendu (€)"),
+    coutJournalier: nombre("Coût journalier (€)"),
+    signeLe: { libelle: "Signé le", genre: "date" },
+    notes: texte("Notes"),
   },
 };
 

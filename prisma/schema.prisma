@@ -100,7 +100,8 @@ model Agence {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  membres Utilisateur[] @relation("AgenceUtilisateur")
+  membres  Utilisateur[] @relation("AgenceUtilisateur")
+  missions Mission[]
 
   /// Deux agences du même nom dans la même entité seraient
   /// indiscernables dans tous les filtres. Le même nom dans les DEUX entités
@@ -169,6 +170,7 @@ model Utilisateur {
   // Recrutement
   candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
   positionnementsSuivis Positionnement[] @relation("ProprietairePositionnement")
+  missionsPortees       Mission[]        @relation("PorteurMission")
   documentsDeposes      Document[]       @relation("DepotDocument")
   candidatsAnonymises   Candidat[]       @relation("AnonymisationCandidat")
   entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
@@ -183,6 +185,8 @@ model Utilisateur {
   positionnementsArchives Positionnement[] @relation("ArchivagePositionnement")
   documentsArchives       Document[]       @relation("ArchivageDocument")
   entretiensArchives      Entretien[]      @relation("ArchivageEntretien")
+  missionsArchivees       Mission[]        @relation("ArchivageMission")
+  renouvellementsArchives Renouvellement[] @relation("ArchivageRenouvellement")
 
   // Ce que cet utilisateur a fait, d'après le journal des modifications
   modificationsJournalisees JournalModification[] @relation("AuteurJournal")
@@ -258,6 +262,7 @@ model Compte {
   besoins   Besoin[]
   activites Activite[]
   taches    Tache[]
+  missions  Mission[]
 
   @@index([statut])
   @@index([nom])
@@ -349,6 +354,7 @@ model Contact {
   activites       Activite[]
   taches          Tache[]
   besoinsDemandes Besoin[]   @relation("DemandeurDuBesoin")
+  missionsSuivies Mission[]  @relation("ContactMission")
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -509,6 +515,7 @@ model Besoin {
   activites       Activite[]
   taches          Tache[]
   positionnements Positionnement[]
+  missions        Mission[]
 
   @@index([statut])
   @@index([compteId])
@@ -665,6 +672,7 @@ model Candidat {
   documents       Document[]
   activites       Activite[]
   taches          Tache[]
+  missions        Mission[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -766,6 +774,9 @@ model Positionnement {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivagePositionnement", fields: [archiveParId], references: [id], onDelete: SetNull)
 
+  /// La mission née de ce R+ (au plus une, voir `Mission.positionnementId`).
+  mission Mission?
+
   @@unique([besoinId, candidatId])
   @@index([etape])
   @@index([candidatId])
@@ -787,8 +798,17 @@ model Document {
   candidatId String
   candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
 
+  /// La mission concernée, pour un ordre de mission ou un avenant.
+  ///
+  /// LE DOCUMENT RESTE RATTACHÉ AU CANDIDAT, et c'est voulu : il vit dans SON
+  /// dossier de stockage, et l'anonymisation RGPD (règle 16) efface donc ses
+  /// fichiers sans avoir à connaître les missions. `missionId` n'ajoute qu'un
+  /// classement : « quel ordre de mission pour quelle mission ».
+  missionId String?
+  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: SetNull)
+
   /// Voir TYPES_DOCUMENT. Les règles de passage en dépendent : un CV pour
-  /// valider la fiche, un contrat signé pour RH+.
+  /// valider la fiche, un contrat signé pour RH+, un ordre de mission pour le D+.
   type         String @default("CV")
   nomFichier   String
   typeMime     String
@@ -814,8 +834,163 @@ model Document {
   archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
 
   @@index([candidatId, type])
+  @@index([missionId])
   @@index([archiveLe])
   @@map("documents")
+}
+
+// =============================================================================
+//  MISSIONS
+// =============================================================================
+//
+//  Une mission, c'est un consultant placé chez un client : le moment où la
+//  chaîne de valeur du CRM aboutit (Compte → Besoin → Positionnement →
+//  Mission → CRA → Facture). C'est aussi la seule source de la MARGE.
+//
+//  ELLE NAÎT TOUJOURS D'UN BESOIN, jamais d'une saisie à part — d'où
+//  `besoinId` et `candidatId` OBLIGATOIRES, et `positionnementId` qui garde le
+//  lien avec le R+ qui l'a produite. Le service de ce lot ne propose
+//  volontairement AUCUNE fonction de création : la mission apparaît au R+, et
+//  cette mécanique arrive à l'étape suivante du lot 5. Une mission saisie à la
+//  main serait une mission sans histoire, invisible des entonnoirs.
+//
+//  DEUX JEUX DE DATES, et la distinction compte pour les indicateurs : les
+//  dates PRÉVUES servent au prévisionnel (le CA à venir inclut les missions
+//  « À démarrer »), les dates RÉELLES constatent ce qui a eu lieu. Le D+ est
+//  précisément le passage de l'une à l'autre.
+//
+// =============================================================================
+
+/// Un consultant en mission chez un client.
+model Mission {
+  id String @id @default(cuid())
+
+  /// Le consultant. C'est une fiche Candidat : elle devient « consultant » à
+  /// son premier D+ (voir STATUTS_CANDIDAT), sans changer de table — son
+  /// historique de recrutement reste attaché.
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  compteId String
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  /// L'interlocuteur chez le client qui suit la mission. Facultatif : on sait
+  /// toujours chez QUI le consultant travaille, pas toujours sous la
+  /// responsabilité de qui.
+  contactId String?
+  contact   Contact? @relation("ContactMission", fields: [contactId], references: [id], onDelete: SetNull)
+
+  /// Le besoin d'origine. Obligatoire : c'est la règle du cycle de vie.
+  besoinId String
+  besoin   Besoin @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+
+  /// Le positionnement (R+) qui a produit cette mission. UNIQUE : un même R+
+  /// ne doit pas en engendrer deux, par exemple si l'on revient sur l'étape
+  /// puis qu'on la repose. Facultatif pour les missions reprises d'un import
+  /// ou d'un historique antérieur au CRM.
+  positionnementId String?         @unique
+  positionnement   Positionnement? @relation(fields: [positionnementId], references: [id], onDelete: SetNull)
+
+  /// Entité porteuse : c'est elle qui facture (règle 11).
+  entite String @default("mistral")
+
+  /// Agence porteuse, pour les comparaisons de tableau de bord. Facultative,
+  /// comme le rattachement d'un collaborateur.
+  agenceId String?
+  agence   Agence? @relation(fields: [agenceId], references: [id], onDelete: SetNull)
+
+  /// L'ingénieur d'affaires porteur. C'est par lui que la mission entre dans
+  /// un périmètre (règle 17).
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("PorteurMission", fields: [proprietaireId], references: [id], onDelete: SetNull)
+
+  /// Ce que le client paie, par jour. Exigé dès le R+.
+  tjmVendu Int
+
+  /// Ce que le consultant coûte, par jour, tout compris. La MARGE en découle
+  /// (`src/lib/missions.ts`). Facultatif : la mission existe avant que le coût
+  /// définitif soit arbitré, et un indicateur de marge sait dire « inconnue »
+  /// plutôt que de compter zéro.
+  coutJournalier Int?
+
+  /// Exigée dès le R+ : c'est elle qui alimente le CA prévisionnel.
+  demarragePrevuLe DateTime
+  /// Posée au D+, et c'est ce qui fait passer la mission « En cours ».
+  demarrageReelLe  DateTime?
+  finPrevueLe      DateTime?
+  finReelleLe      DateTime?
+
+  /// Voir STATUTS_MISSION : A_DEMARRER | EN_COURS | TERMINEE |
+  /// ANNULEE_AVANT_DEMARRAGE.
+  statut String @default("A_DEMARRER")
+
+  /// Pourquoi le consultant n'a jamais démarré (voir MOTIFS_ANNULATION_MISSION).
+  motifAnnulation String?
+  /// Pourquoi la mission s'est arrêtée (voir MOTIFS_FIN_MISSION).
+  motifFin        String?
+  commentaireFin  String?
+
+  notes String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageMission", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  renouvellements Renouvellement[]
+  /// L'ordre de mission, et les avenants signés.
+  documents       Document[]
+
+  @@index([statut])
+  @@index([candidatId])
+  @@index([compteId])
+  @@index([proprietaireId])
+  @@index([agenceId])
+  @@index([finPrevueLe])
+  @@index([archiveLe])
+  @@map("missions")
+}
+
+/// Un avenant : la mission est prolongée, parfois à un nouveau tarif.
+///
+/// POURQUOI UNE TABLE ET NON DEUX CHAMPS DE PLUS SUR LA MISSION : l'historique
+/// des renouvellements est une information en soi. « Prolongée trois fois, à
+/// chaque fois six mois » ne se lit pas sur une date de fin écrasée, et c'est
+/// pourtant ce qui dit la solidité d'un placement.
+model Renouvellement {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// À partir de quand l'avenant s'applique, et jusqu'à quand il prolonge.
+  prendEffetLe DateTime
+  finPrevueLe  DateTime
+
+  /// Nouveau tarif, s'il change. Vide = le tarif de la mission continue.
+  tjmVendu       Int?
+  coutJournalier Int?
+
+  /// Un avenant négocié n'est pas un avenant signé : les alertes de fin de
+  /// mission ne doivent pas se taire sur une promesse.
+  signeLe DateTime?
+
+  notes String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageRenouvellement", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([missionId])
+  @@index([archiveLe])
+  @@map("renouvellements")
 }
 
 // =============================================================================

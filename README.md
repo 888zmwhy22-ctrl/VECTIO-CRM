@@ -300,6 +300,31 @@ Ce qui en découle :
   le périmètre l'une de l'autre, ce qui est un trou de cloisonnement et non
   une simple incohérence d'affichage.
 
+### Les missions, et la marge
+
+Une mission, c'est un consultant placé chez un client : le bout de la chaîne
+de valeur (Compte → Besoin → Positionnement → **Mission** → CRA → Facture), et
+la seule source de la marge.
+
+- **Elle naît toujours d'un besoin**, au R+ — jamais d'une saisie à part. Le
+  service ne propose d'ailleurs aucune fonction de création : une mission sans
+  RT ni R+ serait invisible des entonnoirs.
+- **Deux jeux de dates** : les dates *prévues* alimentent le prévisionnel (le
+  CA à venir inclut les missions « À démarrer »), les dates *réelles*
+  constatent ce qui a eu lieu. Le D+ est le passage de l'une à l'autre.
+- **La marge** = TJM vendu − coût journalier complet. Elle est calculée à un
+  seul endroit (`src/lib/missions.ts`), pour que l'écran, l'API et
+  l'assistant IA annoncent le même chiffre. Un coût non renseigné est signalé
+  comme tel, jamais compté comme une marge nulle — cela donnerait un total
+  flatteur et faux. Une marge négative reste négative : cela arrive, et c'est
+  ce qu'un tableau de bord doit montrer.
+- **Les renouvellements s'empilent** au lieu d'écraser la date de fin :
+  « prolongée trois fois, six mois à chaque fois » dit la solidité d'un
+  placement, et une date écrasée l'efface. Seuls les avenants **signés**
+  repoussent l'échéance — un avenant en discussion ne doit pas faire taire
+  l'alerte de fin de mission.
+- Comme les besoins, **les missions sont cloisonnées par périmètre**.
+
 *Administration → Organigramme* réunit les trois opérations : créer et nommer
 les agences, rattacher chacun à son responsable, et **réattribuer un
 portefeuille entier** d'une personne à une autre (départ, congé,

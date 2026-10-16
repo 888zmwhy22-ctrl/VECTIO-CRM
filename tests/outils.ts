@@ -188,6 +188,45 @@ export async function candidatPretPourEc1(
 }
 
 /**
+ * Une mission écrite directement en base.
+ *
+ * Le service n'offre VOLONTAIREMENT aucune création : une mission naît d'un R+,
+ * et cette mécanique arrive à l'étape suivante du lot 5. Les tests du modèle
+ * préparent donc la situation eux-mêmes, comme ils le font pour un besoin.
+ */
+export async function creerMissionEnBase(donnees: {
+  candidatId: string;
+  compteId: string;
+  besoinId: string;
+  proprietaireId?: string | null;
+  tjmVendu?: number;
+  coutJournalier?: number | null;
+  demarragePrevuLe?: Date;
+  finPrevueLe?: Date | null;
+  statut?: string;
+  entite?: string;
+  agenceId?: string;
+  positionnementId?: string;
+}) {
+  return db.mission.create({
+    data: {
+      candidatId: donnees.candidatId,
+      compteId: donnees.compteId,
+      besoinId: donnees.besoinId,
+      proprietaireId: donnees.proprietaireId ?? null,
+      tjmVendu: donnees.tjmVendu ?? 600,
+      coutJournalier: donnees.coutJournalier === undefined ? 400 : donnees.coutJournalier,
+      demarragePrevuLe: donnees.demarragePrevuLe ?? new Date("2026-11-02T00:00:00"),
+      finPrevueLe: donnees.finPrevueLe === undefined ? new Date("2027-11-02T00:00:00") : donnees.finPrevueLe,
+      statut: donnees.statut ?? "EN_COURS",
+      entite: donnees.entite ?? "mistral",
+      agenceId: donnees.agenceId,
+      positionnementId: donnees.positionnementId,
+    },
+  });
+}
+
+/**
  * Extrait les données d'un résultat réussi, ou fait échouer le test avec le
  * message du service — bien plus parlant qu'un « undefined » trois lignes
  * plus loin.

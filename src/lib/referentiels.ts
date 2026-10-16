@@ -531,10 +531,87 @@ export const TYPES_DOCUMENT = [
     ton: "attention",
     aide: "Demandé à RH+ seulement, quand l'autorisation de travail en dépend.",
   },
+  {
+    valeur: "ORDRE_MISSION",
+    libelle: "Ordre de mission",
+    ton: "premium",
+    aide: "Exigé pour le D+ : sans lui, la mission ne démarre pas.",
+  },
+  { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Missions
+// -----------------------------------------------------------------------------
+
+/**
+ * Cycle de vie d'une mission (docs/VISION.md, section 3 bis).
+ *
+ *   Besoin → RT → R+ → « À démarrer » → D+ → « En cours » → « Terminée »
+ *                              └→ « Annulée avant démarrage »
+ *
+ * Les CONDITIONS de passage vivent dans `src/lib/services/missions.ts`, comme
+ * celles du recrutement vivent dans `recrutement.ts` : un référentiel dit les
+ * valeurs et leurs libellés, jamais les règles.
+ */
+export const STATUTS_MISSION = [
+  {
+    valeur: "A_DEMARRER",
+    libelle: "À démarrer",
+    ton: "info",
+    aide: "Créée au R+. Le consultant est retenu, il n'a pas encore commencé.",
+  },
+  {
+    valeur: "EN_COURS",
+    libelle: "En cours",
+    ton: "succes",
+    aide: "Le consultant a démarré (D+). C'est ce qui produit du chiffre d'affaires.",
+  },
+  {
+    valeur: "TERMINEE",
+    libelle: "Terminée",
+    ton: "neutre",
+    aide: "La mission est allée à son terme, ou s'est arrêtée — avec un motif.",
+  },
+  {
+    valeur: "ANNULEE_AVANT_DEMARRAGE",
+    libelle: "Annulée avant démarrage",
+    ton: "danger",
+    aide: "Le consultant n'a jamais commencé. Le besoin est rouvert.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutMission = (typeof STATUTS_MISSION)[number]["valeur"];
+
+/**
+ * Pourquoi un consultant retenu n'a jamais démarré. Exigé pour annuler : sans
+ * motif, l'analyse des R+ perdus entre le « oui » du client et le premier jour
+ * du consultant serait impossible.
+ */
+export const MOTIFS_ANNULATION_MISSION = [
+  { valeur: "DESISTEMENT_CONSULTANT", libelle: "Désistement du consultant", ton: "attention" },
+  { valeur: "PROJET_GELE", libelle: "Projet gelé ou reporté", ton: "neutre" },
+  { valeur: "BUDGET_ANNULE", libelle: "Budget annulé", ton: "danger" },
+  { valeur: "AUTRE_PRESTATAIRE", libelle: "Le client a retenu un autre prestataire", ton: "danger" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type MotifAnnulationMission = (typeof MOTIFS_ANNULATION_MISSION)[number]["valeur"];
+
+/** Pourquoi une mission s'est arrêtée. Exigé pour la terminer. */
+export const MOTIFS_FIN_MISSION = [
+  { valeur: "FIN_PROJET", libelle: "Fin du projet", ton: "succes", aide: "Terme normal : la mission est allée au bout." },
+  { valeur: "NON_RENOUVELLEMENT", libelle: "Non-renouvellement", ton: "attention" },
+  { valeur: "DEPART_CONSULTANT", libelle: "Départ du consultant", ton: "attention" },
+  { valeur: "INSATISFACTION_CLIENT", libelle: "Insatisfaction du client", ton: "danger" },
+  { valeur: "REINTERNALISATION", libelle: "Réinternalisation du poste", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type MotifFinMission = (typeof MOTIFS_FIN_MISSION)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Suivi d'activité
@@ -665,6 +742,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "POSITIONNEMENT", libelle: "Positionnement", ton: "premium" },
   { valeur: "DOCUMENT", libelle: "Document", ton: "neutre" },
   { valeur: "ENTRETIEN", libelle: "Entretien", ton: "premium" },
+  { valeur: "MISSION", libelle: "Mission", ton: "succes" },
+  { valeur: "RENOUVELLEMENT", libelle: "Renouvellement", ton: "accent" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];

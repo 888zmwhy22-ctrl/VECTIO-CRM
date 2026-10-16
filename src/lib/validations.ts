@@ -269,6 +269,43 @@ const dateOptionnelle = z.preprocess(
     }),
 );
 
+/**
+ * Entier OBLIGATOIRE et positif. Utilisé par les missions : un TJM vendu
+ * manquant n'est pas un TJM à zéro, c'est une saisie à compléter.
+ */
+function entierObligatoire(maximum: number, libelle: string) {
+  return z.preprocess(
+    normaliserVide,
+    z
+      .union([z.string(), z.number()])
+      .transform((valeur) => {
+        if (valeur === "") return null;
+        const nombre = Number(valeur);
+        return Number.isFinite(nombre) ? Math.round(nombre) : null;
+      })
+      .refine((valeur): valeur is number => valeur !== null, {
+        message: `${libelle} est obligatoire.`,
+      })
+      .refine((valeur) => valeur >= 0 && valeur <= maximum, {
+        message: `${libelle} doit être compris entre 0 et ${maximum}.`,
+      }),
+  );
+}
+
+/** Date OBLIGATOIRE envoyée par un `<input type="date">` (format AAAA-MM-JJ). */
+function dateObligatoire(message: string) {
+  return z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .trim()
+      .min(1, message)
+      // Minuit LOCAL, pour la même raison que `dateOptionnelle`.
+      .transform((valeur) => new Date(`${valeur}T00:00:00`))
+      .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
+  );
+}
+
 export const schemaBesoin = z.object({
   titre: z
     .string()
@@ -499,6 +536,50 @@ export const schemaReattribution = z.object({
 });
 
 // -----------------------------------------------------------------------------
+//  Missions
+// -----------------------------------------------------------------------------
+//  AUCUN SCHÉMA DE CRÉATION, et c'est volontaire : une mission naît d'un R+,
+//  pas d'un formulaire (docs/VISION.md, section 3 bis). Les schémas ci-dessous
+//  servent à la CORRIGER et à la faire avancer dans son cycle de vie.
+
+/**
+ * Correction d'une mission. Le consultant, le besoin d'origine et le
+ * positionnement n'y figurent pas : ce sont eux qui FONT la mission, les
+ * changer reviendrait à en créer une autre. Pour corriger une erreur de
+ * consultant, on annule et on repart du besoin.
+ */
+export const schemaMission = z.object({
+  compteId: z.string().trim().min(1, "L'entreprise est obligatoire."),
+  contactId: texteOptionnel,
+  agenceId: texteOptionnel,
+  proprietaireId: texteOptionnel,
+  entite: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    z.enum(valeursAutorisees(ENTITES)).optional(),
+  ),
+  tjmVendu: entierObligatoire(5000, "Le TJM vendu"),
+  coutJournalier: entierOptionnel(5000, "Le coût journalier"),
+  demarragePrevuLe: dateObligatoire("La date de démarrage prévue est obligatoire."),
+  finPrevueLe: dateOptionnelle,
+  notes: texteOptionnel,
+});
+
+/** Un avenant : la mission est prolongée, parfois à un nouveau tarif. */
+export const schemaRenouvellement = z
+  .object({
+    prendEffetLe: dateObligatoire("La date de prise d'effet est obligatoire."),
+    finPrevueLe: dateObligatoire("La nouvelle date de fin est obligatoire."),
+    tjmVendu: entierOptionnel(5000, "Le TJM vendu"),
+    coutJournalier: entierOptionnel(5000, "Le coût journalier"),
+    signeLe: dateOptionnelle,
+    notes: texteOptionnel,
+  })
+  .refine((avenant) => avenant.finPrevueLe > avenant.prendEffetLe, {
+    message: "La nouvelle date de fin doit être postérieure à la prise d'effet.",
+    path: ["finPrevueLe"],
+  });
+
+// -----------------------------------------------------------------------------
 //  Recrutement
 // -----------------------------------------------------------------------------
 //  Ces schémas vérifient la FORME de la saisie. Les RÈGLES DE PASSAGE d'une
@@ -596,15 +677,6 @@ export const schemaPassageEtape = z.object({
 export const schemaStatutCandidat = z.object({
   statut: z.enum(valeursAutorisees(STATUTS_CANDIDAT)),
 });
-
-/** Date obligatoire envoyée par un `<input type="date">`, à minuit local. */
-const dateObligatoire = (message: string) =>
-  z
-    .string()
-    .trim()
-    .min(1, message)
-    .transform((valeur) => new Date(`${valeur}T00:00:00`))
-    .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." });
 
 /**
  * Consentement renouvelé : la date et le moyen sont la preuve à produire

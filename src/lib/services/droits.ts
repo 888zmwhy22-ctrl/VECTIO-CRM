@@ -51,6 +51,8 @@ export type ObjetProtege =
   | "POSITIONNEMENT"
   | "DOCUMENT"
   | "ENTRETIEN"
+  | "MISSION"
+  | "RENOUVELLEMENT"
   | "IMPORT_CONTACTS"
   | "IMPORT_CANDIDATS"
   | "UTILISATEUR"
@@ -149,6 +151,8 @@ const TOUS_LES_OBJETS: readonly ObjetProtege[] = [
   "POSITIONNEMENT",
   "DOCUMENT",
   "ENTRETIEN",
+  "MISSION",
+  "RENOUVELLEMENT",
 ];
 
 /** Objets ouverts en écriture à un RECRUTEUR : tout sauf la prospection. */
@@ -161,6 +165,10 @@ const OBJETS_RECRUTEMENT: readonly ObjetProtege[] = [
   "POSITIONNEMENT",
   "DOCUMENT",
   "ENTRETIEN",
+  // Un recruteur suit le démarrage de ses candidats : il joint l'ordre de
+  // mission et constate le D+. Il ne renégocie pas un tarif, mais la frontière
+  // passe par les écrans, pas par l'objet.
+  "MISSION",
 ];
 
 const TOUS_LES_IMPORTS = ["IMPORT_CONTACTS", "IMPORT_CANDIDATS"] as const;
@@ -260,6 +268,8 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
 export const OBJETS_CLOISONNES: readonly ObjetProtege[] = [
   "BESOIN",
   "POSITIONNEMENT",
+  "MISSION",
+  "RENOUVELLEMENT",
 ];
 
 export function estCloisonne(objet: ObjetProtege): boolean {
@@ -365,6 +375,8 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   POSITIONNEMENT: "un positionnement",
   DOCUMENT: "un document",
   ENTRETIEN: "un entretien",
+  MISSION: "une mission",
+  RENOUVELLEMENT: "un renouvellement",
   IMPORT_CONTACTS: "un fichier de contacts",
   IMPORT_CANDIDATS: "un fichier de candidats",
   UTILISATEUR: "les utilisateurs",

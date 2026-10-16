@@ -49,8 +49,12 @@ beforeEach(async () => {
     db.tagSurCompte.deleteMany(),
     db.tache.deleteMany(),
     db.activite.deleteMany(),
-    db.positionnement.deleteMany(),
+    // Les renouvellements avant les missions, les missions avant tout ce à
+    // quoi elles se rattachent (besoin, candidat, compte, positionnement).
+    db.renouvellement.deleteMany(),
     db.document.deleteMany(),
+    db.mission.deleteMany(),
+    db.positionnement.deleteMany(),
     db.entretien.deleteMany(),
     db.levierCandidat.deleteMany(),
     db.besoin.deleteMany(),

@@ -141,7 +141,7 @@ décision, pas paraphraser le *quoi* du code.
     `perimetreDe()` (`src/lib/services/perimetre.ts`), jamais stocké.
 
     - **CLOISONNÉS** (`OBJETS_CLOISONNES` dans `droits.ts`) : besoins,
-      positionnements, et demain missions, CA et marges. Leur **lecture** vit
+      positionnements, missions, renouvellements, et demain CA et marges. Leur **lecture** vit
       dans les services (`listerBesoins`, `lireFicheBesoin`,
       `listerPositionnements`…), qui appliquent `filtrePerimetre`
       (`src/lib/perimetre.ts`). **Aucune page ne lit `db.besoin` ni
@@ -167,6 +167,26 @@ décision, pas paraphraser le *quoi* du code.
       lisible) mais produit une erreur 500 à la place de l'écran « non
       connecté ». Sans identité, le périmètre est vide : aucune affaire n'est
       visible. `tests/architecture.test.ts` le vérifie.
+
+18. **Une mission naît d'un besoin, jamais d'une saisie.** Le service
+    `src/lib/services/missions.ts` n'expose VOLONTAIREMENT aucune fonction de
+    création : la mission apparaît au R+ (`docs/VISION.md`, section 3 bis).
+    Une mission saisie à la main serait une mission sans RT ni R+, donc
+    invisible des entonnoirs et des taux de transformation.
+
+    - La **marge** se calcule dans `src/lib/missions.ts`, et nulle part
+      ailleurs : recalculée dans un composant, elle finirait par diverger d'un
+      arrondi, et personne ne saurait quel chiffre croire. Un coût INCONNU
+      n'est jamais compté comme une marge NULLE — l'un appelle une saisie,
+      l'autre une négociation.
+    - Le `coutJournalier` de la mission fait la marge et se voit dans le
+      périmètre ; la **rémunération de la personne** relève de la fiche
+      consultant et d'un droit à part (`peutVoirSalaire`).
+    - Un **renouvellement** ne réécrit pas la date de fin de la mission : il
+      s'empile. `finQuiFaitFoi()` retient la date la plus lointaine parmi les
+      avenants **signés** — un avenant encore en discussion ne doit pas faire
+      taire l'alerte de fin de mission, qui sert précisément à déclencher la
+      négociation.
 
 ## Avant de livrer
 

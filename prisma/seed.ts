@@ -47,8 +47,10 @@ async function main() {
   // Les fichiers de `.documents/` ne sont pas touchés : ce sont des fichiers
   // de démonstration orphelins, sans conséquence.
   await db.entretien.deleteMany();
-  await db.positionnement.deleteMany();
+  await db.renouvellement.deleteMany();
   await db.document.deleteMany();
+  await db.mission.deleteMany();
+  await db.positionnement.deleteMany();
   await db.levierCandidat.deleteMany();
   await db.candidat.deleteMany();
   await db.besoin.deleteMany();

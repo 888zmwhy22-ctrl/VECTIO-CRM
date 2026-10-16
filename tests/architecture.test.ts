@@ -58,7 +58,7 @@ describe("règle 8 — aucune suppression des données métier", () => {
   it("aucun code applicatif ne supprime une fiche métier", () => {
     const suppressions = occurrences(
       [...BIBLIOTHEQUE, ...INTERFACE],
-      /\.(compte|contact|besoin|activite|tache|candidat|positionnement|document|entretien)\.(delete|deleteMany)\(/,
+      /\.(compte|contact|besoin|activite|tache|candidat|positionnement|document|entretien|mission|renouvellement)\.(delete|deleteMany)\(/,
     );
 
     expect(suppressions).toEqual([]);
@@ -100,7 +100,7 @@ describe("règle 16 — aucune anonymisation ni suppression automatique", () => 
 });
 
 describe("règle 17 — la lecture des objets cloisonnés passe par les services", () => {
-  it("aucune page ni aucun composant ne lit un besoin ou un positionnement en base", () => {
+  it("aucune page ni aucun composant ne lit un objet cloisonné en base", () => {
     // Un `db.besoin.findMany` écrit dans une page échapperait au périmètre :
     // l'écran montrerait les affaires des autres équipes. Et au lot 6, l'API
     // et l'assistant IA n'ayant pas d'écran, la règle doit vivre dans les
@@ -110,7 +110,7 @@ describe("règle 17 — la lecture des objets cloisonnés passe par les services
     // partagés en lecture par tout le monde, et c'est voulu (principe 6).
     const lectures = occurrences(
       INTERFACE,
-      /db\.(besoin|positionnement)\./,
+      /\bdb\.(besoin|positionnement|mission|renouvellement)\./,
     );
 
     expect(lectures).toEqual([]);
@@ -129,7 +129,7 @@ describe("règle 17 — la lecture des objets cloisonnés passe par les services
       /[\\/]page\.tsx$/.test(fichier),
     );
     expect(pages.length).toBeGreaterThan(10);
-    const appels = occurrences(pages, /contexteCourant\(/);
+    const appels = occurrences(pages, /\bcontexteCourant\(/);
 
     expect(appels).toEqual([]);
   });
@@ -140,7 +140,7 @@ describe("règle 17 — la lecture des objets cloisonnés passe par les services
     // exclues proprement. On construit TOUJOURS l'ensemble à inclure.
     const negations = occurrences(
       [...BIBLIOTHEQUE, ...INTERFACE],
-      /notIn:\s*(\[\.\.\.)?perimetre|NOT:.*proprietaireId/,
+      /\bnotIn:\s*(\[\.\.\.)?perimetre|NOT:.*proprietaireId/,
     );
 
     expect(negations).toEqual([]);
