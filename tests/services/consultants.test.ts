@@ -1,0 +1,371 @@
+/**
+ * =============================================================================
+ *  Consultants — parcours, intercontrat, et la donnée réservée
+ * =============================================================================
+ *  DEUX CLOISONNEMENTS QUI NE SE RESSEMBLENT PAS, et c'est ce que vérifient
+ *  ces tests :
+ *
+ *    · L'OCCUPATION est partagée — savoir qu'un consultant est pris n'est pas
+ *      une information commerciale, c'est ce qui empêche de le proposer deux
+ *      fois ;
+ *    · le DÉTAIL COMMERCIAL (client, TJM, marge) suit le périmètre ;
+ *    · le SALAIRE n'est visible que de la direction et du support, à l'écran
+ *      ET dans le journal des modifications.
+ * =============================================================================
+ */
+
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { calculerIntercontrats, estOccupeLe } from "@/lib/missions";
+import * as consultants from "@/lib/services/consultants";
+import { lireJournal } from "@/lib/services/journal";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDe,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
+  creerCompte,
+  creerUtilisateur,
+} from "../outils";
+
+const LE = (texte: string) => new Date(`${texte}T00:00:00`);
+
+// -----------------------------------------------------------------------------
+//  Le calcul, sans base de données
+// -----------------------------------------------------------------------------
+
+describe("calcul de l'intercontrat", () => {
+  const aujourdhui = LE("2027-01-15");
+
+  it("trouve le trou entre deux missions", () => {
+    const trous = calculerIntercontrats(
+      [
+        { debut: LE("2026-01-05"), fin: LE("2026-06-30") },
+        { debut: LE("2026-09-01"), fin: LE("2027-06-30") },
+      ],
+      aujourdhui,
+    );
+
+    expect(trous).toHaveLength(1);
+    expect(trous[0].debut).toEqual(LE("2026-06-30"));
+    expect(trous[0].fin).toEqual(LE("2026-09-01"));
+    expect(trous[0].jours).toBe(63);
+  });
+
+  it("ne compte aucun trou entre deux missions qui se chevauchent", () => {
+    // Un consultant à mi-temps sur deux clients, ou qui démarre la suivante
+    // avant d'avoir fini : un intercontrat affiché ici serait inexplicable.
+    const trous = calculerIntercontrats(
+      [
+        { debut: LE("2026-01-05"), fin: LE("2026-09-30") },
+        { debut: LE("2026-06-01"), fin: LE("2027-06-30") },
+      ],
+      aujourdhui,
+    );
+
+    expect(trous).toEqual([]);
+  });
+
+  it("signale l'intercontrat EN COURS, sans date de fin", () => {
+    const trous = calculerIntercontrats([{ debut: LE("2026-01-05"), fin: LE("2026-12-31") }], aujourdhui);
+
+    expect(trous).toHaveLength(1);
+    expect(trous[0].fin).toBeNull();
+    expect(trous[0].jours).toBe(15);
+  });
+
+  it("ne voit aucun intercontrat quand la mission court toujours", () => {
+    expect(calculerIntercontrats([{ debut: LE("2026-01-05"), fin: null }], aujourdhui)).toEqual([]);
+  });
+
+  it("n'invente pas d'intercontrat avant la première mission", () => {
+    // Avant son premier placement, la personne n'était pas consultante : la
+    // compter en intercontrat gonflerait le taux de toute l'agence.
+    const trous = calculerIntercontrats([{ debut: LE("2026-06-01"), fin: null }], aujourdhui);
+
+    expect(trous).toEqual([]);
+  });
+
+  it("sait dire si quelqu'un est occupé à une date", () => {
+    const occupations = [{ debut: LE("2026-01-05"), fin: LE("2026-06-30") }];
+
+    expect(estOccupeLe(occupations, LE("2026-03-01"))).toBe(true);
+    expect(estOccupeLe(occupations, LE("2026-07-01"))).toBe(false);
+    // La date de fin libère : elle n'est pas un jour travaillé de plus.
+    expect(estOccupeLe(occupations, LE("2026-06-30"))).toBe(false);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Le service
+// -----------------------------------------------------------------------------
+
+/** Un consultant placé par `porteur`, avec une mission aux dates voulues. */
+async function consultantAvecMission(
+  porteur: { id: string },
+  dates: { demarrageReelLe?: Date; finReelleLe?: Date | null; finPrevueLe?: Date | null; statut?: string } = {},
+) {
+  const compte = await creerCompte();
+  const [candidat, besoin] = await Promise.all([
+    creerCandidatEnBase({ statut: "CONSULTANT" }),
+    creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteur.id }),
+  ]);
+  const mission = await db.mission.create({
+    data: {
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: porteur.id,
+      tjmVendu: 600,
+      coutJournalier: 400,
+      demarragePrevuLe: dates.demarrageReelLe ?? LE("2026-01-05"),
+      demarrageReelLe: dates.demarrageReelLe ?? LE("2026-01-05"),
+      finPrevueLe: dates.finPrevueLe === undefined ? LE("2026-06-30") : dates.finPrevueLe,
+      finReelleLe: dates.finReelleLe ?? null,
+      statut: dates.statut ?? "EN_COURS",
+    },
+  });
+  return { candidat, mission, compte, besoin };
+}
+
+function contexteDUn(utilisateur: { id: string; role: string }) {
+  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
+}
+
+describe("l'occupation est partagée, le détail commercial ne l'est pas", () => {
+  it("la liste montre un consultant placé par une autre équipe", async () => {
+    const [moi, autre] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
+
+    const liste = await consultants.listerConsultants({}, LE("2026-06-01"));
+
+    // Le cacher ferait proposer deux fois la même personne : exactement le
+    // défaut que la lecture partagée des candidats évite déjà.
+    expect(liste).toHaveLength(1);
+    expect(liste[0].occupe).toBe(true);
+    expect(moi.id).not.toBe(autre.id);
+  });
+
+  it("mais la fiche ne montre pas le détail de cette mission", async () => {
+    const [moi, autre] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const { candidat } = await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(moi), LE("2026-06-01")),
+    );
+
+    expect(fiche.missions.enCours).toEqual([]);
+    // Le nombre est annoncé : un trou inexpliqué dans un parcours est pire
+    // qu'une ligne « 1 mission hors de votre périmètre ».
+    expect(fiche.missionsHorsPerimetre).toBe(1);
+    // Et l'occupation reste juste.
+    expect(fiche.occupe).toBe(true);
+  });
+
+  it("le porteur, lui, voit tout le détail", async () => {
+    const porteur = await creerUtilisateur("COMMERCIAL");
+    const { candidat } = await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(porteur), LE("2026-06-01")),
+    );
+
+    expect(fiche.missions.enCours).toHaveLength(1);
+    expect(fiche.missions.enCours[0].marge.parJour).toBe(200);
+    expect(fiche.missionsHorsPerimetre).toBe(0);
+  });
+
+  it("l'intercontrat tient compte des missions qu'on ne voit pas", async () => {
+    const [moi, autre] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const { candidat } = await consultantAvecMission(autre, {
+      finReelleLe: LE("2026-06-30"),
+      statut: "TERMINEE",
+    });
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(moi), LE("2026-08-01")),
+    );
+
+    // Sinon le taux d'intercontrat dépendrait de qui regarde, ce qui n'a
+    // aucun sens pour une information RH.
+    expect(fiche.occupe).toBe(false);
+    expect(fiche.intercontrats).toHaveLength(1);
+    expect(fiche.intercontrats[0].jours).toBe(32);
+  });
+
+  it("une mission ANNULÉE n'a occupé personne", async () => {
+    const porteur = await creerUtilisateur("COMMERCIAL");
+    const { candidat } = await consultantAvecMission(porteur, {
+      statut: "ANNULEE_AVANT_DEMARRAGE",
+      finPrevueLe: LE("2027-12-31"),
+    });
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(porteur), LE("2026-06-01")),
+    );
+
+    // La compter inventerait une indisponibilité, et ferait disparaître un
+    // intercontrat qui a bien eu lieu.
+    expect(fiche.occupe).toBe(false);
+  });
+
+  it("une mission « à démarrer » occupe déjà pour l'avenir", async () => {
+    const porteur = await creerUtilisateur("COMMERCIAL");
+    const { candidat } = await consultantAvecMission(porteur, {
+      statut: "A_DEMARRER",
+      demarrageReelLe: LE("2026-03-01"),
+      finPrevueLe: LE("2027-03-01"),
+    });
+
+    const liste = await consultants.listerConsultants({}, LE("2026-06-01"));
+
+    // C'est bien pour cela qu'on ne le propose plus ailleurs.
+    expect(liste[0].occupe).toBe(true);
+    expect(candidat.id).toBe(liste[0].id);
+  });
+
+  it("le filtre « intercontrat » ne garde que les disponibles", async () => {
+    const porteur = await creerUtilisateur("COMMERCIAL");
+    await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
+    const { candidat: libre } = await consultantAvecMission(porteur, {
+      finReelleLe: LE("2026-02-28"),
+      statut: "TERMINEE",
+    });
+
+    const liste = await consultants.listerConsultants(
+      { intercontratSeulement: true },
+      LE("2026-06-01"),
+    );
+
+    expect(liste.map((consultant) => consultant.id)).toEqual([libre.id]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Le salaire : la seule donnée réservée
+// -----------------------------------------------------------------------------
+
+describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
+  async function consultantRemunere() {
+    const direction = await creerUtilisateur("DIRECTION");
+    const { candidat } = await consultantAvecMission(direction, { finPrevueLe: LE("2027-12-31") });
+    attendreReussite(
+      await consultants.renseignerSalaire(
+        candidat.id,
+        { salaireAnnuel: 52 },
+        contexteDUn(direction),
+      ),
+    );
+    return { candidat, direction };
+  }
+
+  it("la direction voit le montant", async () => {
+    const { candidat, direction } = await consultantRemunere();
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(direction)),
+    );
+
+    expect(fiche.salaireVisible).toBe(true);
+    expect(fiche.consultant.salaireAnnuel).toBe(52);
+  });
+
+  it("la fonction support aussi : c'est elle qui tient la paie", async () => {
+    const { candidat } = await consultantRemunere();
+    const support = await creerUtilisateur("SUPPORT");
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(support)),
+    );
+
+    expect(fiche.consultant.salaireAnnuel).toBe(52);
+  });
+
+  it("un ingénieur d'affaires ne le voit pas, MÊME sur sa propre mission", async () => {
+    const { candidat } = await consultantRemunere();
+    const commercial = await creerUtilisateur("COMMERCIAL");
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(commercial)),
+    );
+
+    // Le masque est posé dans le SERVICE : au lot 6, l'API et l'assistant IA
+    // liront la même fiche, sans passer par un écran.
+    expect(fiche.salaireVisible).toBe(false);
+    expect(fiche.consultant.salaireAnnuel).toBeNull();
+  });
+
+  it("un responsable d'agence non plus", async () => {
+    const { candidat } = await consultantRemunere();
+    const responsable = await creerUtilisateur("MANAGER");
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(responsable)),
+    );
+
+    expect(fiche.consultant.salaireAnnuel).toBeNull();
+  });
+
+  it("et il ne peut pas en écrire un", async () => {
+    const { candidat } = await consultantRemunere();
+    const commercial = await creerUtilisateur("COMMERCIAL");
+
+    const refus = attendreEchec(
+      await consultants.renseignerSalaire(
+        candidat.id,
+        { salaireAnnuel: 90 },
+        contexteDUn(commercial),
+      ),
+    );
+
+    expect(refus.message).toContain("réservée");
+  });
+
+  it("le JOURNAL masque les montants, sans cacher le changement", async () => {
+    const { candidat } = await consultantRemunere();
+    const commercial = await creerUtilisateur("COMMERCIAL");
+
+    const { evenements } = await lireJournal("CANDIDAT", candidat.id, contexteDUn(commercial));
+    const ligne = evenements
+      .flatMap((evenement) => evenement.changements)
+      .find((changement) => changement.champ === "salaireAnnuel");
+
+    // Sans ce masque, il suffirait d'ouvrir l'historique pour lire
+    // « Rémunération : vide → 52 », et le masque de la fiche ne protégerait rien.
+    expect(ligne).toBeDefined();
+    expect(ligne?.apres).not.toContain("52");
+    expect(ligne?.apres).toBe("— réservé");
+  });
+
+  it("la direction lit les montants dans le journal", async () => {
+    const { candidat, direction } = await consultantRemunere();
+
+    const { evenements } = await lireJournal("CANDIDAT", candidat.id, contexteDUn(direction));
+    const ligne = evenements
+      .flatMap((evenement) => evenement.changements)
+      .find((changement) => changement.champ === "salaireAnnuel");
+
+    expect(ligne?.apres).toBe("52");
+  });
+
+  it("sans contexte, le journal masque : en cas de doute, on n'accorde rien", async () => {
+    const { candidat } = await consultantRemunere();
+
+    const { evenements } = await lireJournal("CANDIDAT", candidat.id);
+    const ligne = evenements
+      .flatMap((evenement) => evenement.changements)
+      .find((changement) => changement.champ === "salaireAnnuel");
+
+    expect(ligne?.apres).toBe("— réservé");
+  });
+});

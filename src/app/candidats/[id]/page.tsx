@@ -29,7 +29,7 @@ import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from 
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournal } from "@/lib/services/journal";
 import { verifierPassage } from "@/lib/services/recrutement";
-import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import {
   AUTORISATIONS_TRAVAIL,
   ETAPES_POSITIONNEMENT,
@@ -81,6 +81,7 @@ export default async function FicheCandidat({
   const filtreHistorique = afficherArchives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } };
 
+  const contexte = await contexteLecture();
   const [candidat, utilisateurs, journal, passage, moi] = await Promise.all([
     db.candidat.findUnique({
       where: { id },
@@ -127,7 +128,7 @@ export default async function FicheCandidat({
       },
     }),
     listerOptionsUtilisateurs(),
-    lireJournal("CANDIDAT", id),
+    lireJournal("CANDIDAT", id, contexte),
     verifierPassage(id),
     utilisateurCourant(),
   ]);

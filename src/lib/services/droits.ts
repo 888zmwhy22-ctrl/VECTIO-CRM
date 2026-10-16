@@ -297,6 +297,26 @@ export function peutVoirSalaire(role: Role): boolean {
 }
 
 /**
+ * Champs dont la valeur ne s'affiche qu'avec le droit « voir le salaire ».
+ *
+ * LISTE UNIQUE, et c'est ce qui compte : elle sert à masquer la donnée sur la
+ * fiche ET dans le journal des modifications. Sans le second, il suffirait
+ * d'ouvrir l'historique d'un consultant pour lire « Salaire annuel :
+ * 48 → 52 » — le masque de la fiche ne protégerait rien.
+ *
+ * Les prétentions et le montant proposé n'y sont PAS : le recrutement en a
+ * besoin pour décider d'un passage en EC1 ou en Propal.
+ */
+export const CHAMPS_SENSIBLES: readonly string[] = ["salaireAnnuel"];
+
+export function estChampSensible(champ: string | null | undefined): boolean {
+  return champ !== null && champ !== undefined && CHAMPS_SENSIBLES.includes(champ);
+}
+
+/** Ce qui s'affiche à la place d'une valeur masquée. */
+export const VALEUR_MASQUEE = "— réservé";
+
+/**
  * Les personnes qui « portent » la fiche, quel que soit le champ qui le dit.
  * C'est par là qu'une fiche entre dans un portefeuille, et donc dans un
  * périmètre.

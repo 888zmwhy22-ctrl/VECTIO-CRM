@@ -118,6 +118,106 @@ export function finQuiFaitFoi(mission: {
   return plusLointaine > mission.finPrevueLe ? plusLointaine : mission.finPrevueLe;
 }
 
+// -----------------------------------------------------------------------------
+//  Occupation d'un consultant, et intercontrat
+// -----------------------------------------------------------------------------
+
+/**
+ * Période d'occupation d'un consultant : une mission, réduite à ses dates.
+ *
+ * POURQUOI SI PEU DE CHAMPS, et c'est le point important : savoir qu'un
+ * consultant est OCCUPÉ n'est pas une information commerciale. Un ingénieur
+ * d'affaires doit le savoir même quand la mission est portée par une autre
+ * équipe, sinon il proposera quelqu'un de déjà placé. Le client, le TJM et la
+ * marge, eux, restent cloisonnés (règle 17).
+ */
+export type Occupation = {
+  debut: Date;
+  /** `null` pour une mission sans fin connue : elle occupe jusqu'à nouvel ordre. */
+  fin: Date | null;
+};
+
+export type Intercontrat = {
+  debut: Date;
+  /** `null` quand rien ne suit : l'intercontrat court toujours. */
+  fin: Date | null;
+  jours: number | null;
+};
+
+/** Un jour en millisecondes, pour compter les durées d'intercontrat. */
+const JOUR_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Les périodes d'intercontrat d'un consultant : les trous entre ses missions.
+ *
+ * LES MISSIONS SONT D'ABORD FUSIONNÉES, parce qu'elles se chevauchent plus
+ * souvent qu'on ne croit — un consultant peut être à mi-temps sur deux
+ * clients, ou démarrer la suivante avant d'avoir fini la précédente. Compter
+ * un intercontrat entre deux missions qui se recouvrent serait une erreur
+ * d'affichage difficile à expliquer.
+ *
+ * Les missions ANNULÉES avant démarrage n'entrent jamais ici : elles n'ont
+ * occupé personne. C'est à l'appelant de ne pas les transmettre.
+ */
+export function calculerIntercontrats(
+  occupations: readonly Occupation[],
+  /** Au-delà de cette date, on ne regarde plus : en général aujourd'hui. */
+  jusquA: Date,
+): Intercontrat[] {
+  const triees = [...occupations].sort((a, b) => a.debut.getTime() - b.debut.getTime());
+  if (triees.length === 0) return [];
+
+  // 1. Fusionner ce qui se chevauche ou se touche.
+  const fusionnees: Occupation[] = [];
+  for (const occupation of triees) {
+    const derniere = fusionnees[fusionnees.length - 1];
+    if (derniere && (derniere.fin === null || derniere.fin >= occupation.debut)) {
+      // Une mission sans fin absorbe tout ce qui suit : on ne sait pas quand
+      // elle libère la personne.
+      if (derniere.fin !== null) {
+        derniere.fin =
+          occupation.fin === null || occupation.fin > derniere.fin ? occupation.fin : derniere.fin;
+      }
+      continue;
+    }
+    fusionnees.push({ debut: occupation.debut, fin: occupation.fin });
+  }
+
+  // 2. Les trous entre deux périodes consécutives.
+  const trous: Intercontrat[] = [];
+  for (let index = 0; index < fusionnees.length - 1; index += 1) {
+    const fin = fusionnees[index].fin;
+    if (fin === null) break;
+    const debutSuivante = fusionnees[index + 1].debut;
+    if (debutSuivante <= fin) continue;
+
+    trous.push({
+      debut: fin,
+      fin: debutSuivante,
+      jours: Math.round((debutSuivante.getTime() - fin.getTime()) / JOUR_MS),
+    });
+  }
+
+  // 3. L'intercontrat EN COURS : la dernière mission est finie, rien ne suit.
+  const derniere = fusionnees[fusionnees.length - 1];
+  if (derniere.fin !== null && derniere.fin < jusquA) {
+    trous.push({
+      debut: derniere.fin,
+      fin: null,
+      jours: Math.round((jusquA.getTime() - derniere.fin.getTime()) / JOUR_MS),
+    });
+  }
+
+  return trous;
+}
+
+/** Vrai si le consultant est occupé à cette date. */
+export function estOccupeLe(occupations: readonly Occupation[], date: Date): boolean {
+  return occupations.some(
+    (occupation) => occupation.debut <= date && (occupation.fin === null || occupation.fin > date),
+  );
+}
+
 /** Libellé court d'un statut, pour les messages de service. */
 export function libelleStatutMission(statut: StatutMission | string): string {
   return STATUTS_MISSION.find((entree) => entree.valeur === statut)?.libelle ?? statut;

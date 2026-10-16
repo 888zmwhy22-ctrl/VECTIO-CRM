@@ -618,6 +618,16 @@ export const schemaFinMission = z.object({
   commentaireFin: texteOptionnel,
 });
 
+/**
+ * La rémunération d'un consultant, en k€ bruts annuels.
+ *
+ * Facultative : on connaît un consultant freelance sans lui connaître de
+ * salaire, et un salarié peut être enregistré avant que la paie ait tranché.
+ */
+export const schemaSalaire = z.object({
+  salaireAnnuel: entierOptionnel(500, "La rémunération (en k€)"),
+});
+
 /** Un avenant : la mission est prolongée, parfois à un nouveau tarif. */
 export const schemaRenouvellement = z
   .object({

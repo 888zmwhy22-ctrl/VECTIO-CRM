@@ -29,6 +29,7 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
+import { estChampSensible, peutVoirSalaire, VALEUR_MASQUEE } from "@/lib/services/droits";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -167,8 +168,19 @@ export type EvenementAffiche = {
 export async function lireJournal(
   objet: ObjetJournalise,
   objetId: string,
+  /**
+   * Qui demande. Nécessaire parce que certains champs sont SENSIBLES : sans
+   * ce contrôle, il suffirait d'ouvrir l'historique d'un consultant pour y
+   * lire « Salaire annuel : 48 → 52 », et le masque posé sur la fiche ne
+   * protégerait plus rien.
+   *
+   * Facultatif pour les objets qui n'ont aucun champ sensible : l'absence de
+   * contexte masque alors par défaut, puisqu'en cas de doute on n'accorde rien.
+   */
+  contexte?: Contexte,
   limite = 20,
 ): Promise<{ evenements: EvenementAffiche[]; total: number }> {
+  const salaireVisible = contexte ? peutVoirSalaire(contexte.role) : false;
   const filtre = { objet, objetId };
 
   const [groupes, recents] = await Promise.all([
@@ -207,11 +219,14 @@ export async function lireJournal(
 
     if (ligne.champ) {
       const description = decrireChamp(objet, ligne.champ);
+      // Le CHANGEMENT reste visible — savoir qu'un salaire a été modifié, par
+      // qui et quand, relève de la traçabilité — mais pas les MONTANTS.
+      const masquer = estChampSensible(ligne.champ) && !salaireVisible;
       evenement.changements.push({
         champ: ligne.champ,
         libelle: description.libelle,
-        avant: formaterValeurJournal(description, ligne.ancienneValeur, noms),
-        apres: formaterValeurJournal(description, ligne.nouvelleValeur, noms),
+        avant: masquer ? VALEUR_MASQUEE : formaterValeurJournal(description, ligne.ancienneValeur, noms),
+        apres: masquer ? VALEUR_MASQUEE : formaterValeurJournal(description, ligne.nouvelleValeur, noms),
       });
     }
   }

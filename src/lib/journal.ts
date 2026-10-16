@@ -237,6 +237,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
     conservationMotif: texte("Motif de la prolongation"),
     consultantDepuisLe: { libelle: "Consultant depuis le", genre: "date" },
+    // Journalisée comme le reste — savoir QU'UN salaire a changé, par qui et
+    // quand, relève de la traçabilité. Les MONTANTS, eux, sont masqués à la
+    // lecture pour qui n'a pas le droit de les voir (`CHAMPS_SENSIBLES`).
+    salaireAnnuel: nombre("Rémunération annuelle (k€)"),
   },
   ENTRETIEN: {
     candidatId: lien("Candidat", "candidat"),

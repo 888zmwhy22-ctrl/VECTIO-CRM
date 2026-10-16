@@ -907,6 +907,10 @@ async function main() {
       seniorite: "SENIOR",
       typeContrat: "SALARIE",
       pretentionSalaire: 56,
+      // Rémunération contractuelle : visible de la direction et du support
+      // seulement. Un ingénieur d'affaires voit « — réservé », sur la fiche
+      // comme dans le journal.
+      salaireAnnuel: 54,
       localisation: "Paris",
     },
     {

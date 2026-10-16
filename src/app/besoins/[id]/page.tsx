@@ -76,7 +76,7 @@ export default async function FicheBesoin({
   const [fiche, utilisateurs, journal, suggestions] = await Promise.all([
     lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
-    lireJournal("BESOIN", id),
+    lireJournal("BESOIN", id, contexte),
     suggererCandidats(id, contexte),
   ]);
 

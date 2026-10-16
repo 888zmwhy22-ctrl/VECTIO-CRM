@@ -1,0 +1,338 @@
+/**
+ * =============================================================================
+ *  Service — Consultants
+ * =============================================================================
+ *  Un consultant est un CANDIDAT qui a démarré au moins une mission : il ne
+ *  change pas de table, pour que son historique de recrutement reste attaché
+ *  (glossaire de docs/VISION.md). Ce service regarde la même fiche sous un
+ *  autre angle : où est-il, jusqu'à quand, et quand a-t-il été disponible.
+ *
+ *  DEUX CLOISONNEMENTS QUI NE SE RESSEMBLENT PAS, et c'est tout l'intérêt de
+ *  ce fichier :
+ *
+ *    1. L'OCCUPATION est partagée. Savoir qu'un consultant est pris jusqu'en
+ *       mars n'est pas une information commerciale : c'est ce qui empêche de
+ *       le proposer deux fois. La cacher produirait exactement le défaut que
+ *       la lecture partagée des candidats évite déjà — deux équipes qui
+ *       promettent la même personne au même moment.
+ *    2. LE DÉTAIL COMMERCIAL est cloisonné (règle 17) : quel client, quel
+ *       TJM, quelle marge. Un ingénieur d'affaires ne voit que les missions
+ *       de son périmètre.
+ *
+ *  Et une donnée à part : LE SALAIRE, visible de la direction et de la
+ *  fonction support seulement (`peutVoirSalaire`). Le masque est posé ICI, pas
+ *  à l'écran : au lot 6, l'API et l'assistant IA liront les mêmes fiches.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import {
+  calculerIntercontrats,
+  calculerMarge,
+  estOccupeLe,
+  finQuiFaitFoi,
+  type Occupation,
+} from "@/lib/missions";
+import { filtrePerimetre } from "@/lib/perimetre";
+import { contientTexte } from "@/lib/utils";
+import { schemaSalaire } from "@/lib/validations";
+import {
+  echec,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { echecFicheArchivee } from "@/lib/services/archivage";
+import { peutVoirSalaire } from "@/lib/services/droits";
+import { journaliserModification } from "@/lib/services/journal";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import type { Candidat, Prisma } from "@/generated/prisma/client";
+
+/**
+ * Statuts de mission qui OCCUPENT réellement le consultant. Une mission
+ * annulée avant démarrage n'a occupé personne : la compter inventerait une
+ * indisponibilité, et ferait disparaître un intercontrat qui a bien eu lieu.
+ */
+const STATUTS_OCCUPANTS: readonly string[] = ["A_DEMARRER", "EN_COURS", "TERMINEE"];
+
+/**
+ * Dates d'occupation d'une mission.
+ *
+ * Le début est le démarrage RÉEL s'il existe, sinon le prévu : une mission
+ * « à démarrer » occupe déjà la personne pour l'avenir, c'est bien pour cela
+ * qu'on ne la propose plus ailleurs.
+ */
+function occupationDe(mission: {
+  demarragePrevuLe: Date;
+  demarrageReelLe: Date | null;
+  finPrevueLe: Date | null;
+  finReelleLe: Date | null;
+  renouvellements?: readonly { finPrevueLe: Date; signeLe: Date | null }[];
+}): Occupation {
+  return {
+    debut: mission.demarrageReelLe ?? mission.demarragePrevuLe,
+    fin: mission.finReelleLe ?? finQuiFaitFoi(mission),
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Liste
+// -----------------------------------------------------------------------------
+
+export type FiltresConsultants = {
+  recherche?: string | null;
+  /** `true` ne garde que ceux qui ne sont actuellement sur aucune mission. */
+  intercontratSeulement?: boolean;
+};
+
+/**
+ * Les consultants du groupe, avec leur occupation du jour.
+ *
+ * LISTE NON CLOISONNÉE, comme celle des candidats : c'est une liste de
+ * personnes, pas d'affaires. Le détail de leurs missions, lui, l'est.
+ */
+export async function listerConsultants(filtres: FiltresConsultants, maintenant = new Date()) {
+  const clause: Prisma.CandidatWhereInput = {
+    ...ACTIF,
+    anonymiseLe: null,
+    // Un consultant reste consultant, même entre deux missions : c'est le
+    // statut qui le dit, pas la présence d'une mission en cours.
+    OR: [{ statut: "CONSULTANT" }, { missions: { some: ACTIF } }],
+  };
+
+  if (filtres.recherche) {
+    clause.AND = [
+      {
+        OR: [
+          { nom: contientTexte(filtres.recherche) },
+          { prenom: contientTexte(filtres.recherche) },
+          { titre: contientTexte(filtres.recherche) },
+          { competences: contientTexte(filtres.recherche) },
+        ],
+      },
+    ];
+  }
+
+  const consultants = await db.candidat.findMany({
+    where: clause,
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      titre: true,
+      seniorite: true,
+      typeContrat: true,
+      localisation: true,
+      consultantDepuisLe: true,
+      missions: {
+        where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
+        select: {
+          demarragePrevuLe: true,
+          demarrageReelLe: true,
+          finPrevueLe: true,
+          finReelleLe: true,
+          renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+        },
+      },
+    },
+  });
+
+  const avecOccupation = consultants.map(({ missions, ...consultant }) => {
+    const occupations = missions.map(occupationDe);
+    const occupe = estOccupeLe(occupations, maintenant);
+    const intercontrats = calculerIntercontrats(occupations, maintenant);
+    const enCours = intercontrats.find((periode) => periode.fin === null) ?? null;
+
+    return {
+      ...consultant,
+      occupe,
+      /** Fin d'occupation la plus lointaine, pour savoir quand il se libère. */
+      libreLe: occupe ? finLaPlusLointaine(occupations) : null,
+      /**
+       * Prochain démarrage, pour quelqu'un qui n'est pas encore occupé.
+       *
+       * SANS CELA, L'ÉCRAN DE STAFFING MENT : un consultant dont la mission
+       * démarre dans trois semaines s'affiche « disponible », et on le
+       * promet une seconde fois. C'est précisément le double placement que
+       * cette liste doit empêcher.
+       */
+      prisLe: occupe ? null : prochainDebut(occupations, maintenant),
+      /** Intercontrat en cours, s'il y en a un. */
+      intercontrat: occupe ? null : enCours,
+      nbMissions: missions.length,
+    };
+  });
+
+  return filtres.intercontratSeulement
+    ? avecOccupation.filter((consultant) => !consultant.occupe)
+    : avecOccupation;
+}
+
+export type ConsultantListe = Awaited<ReturnType<typeof listerConsultants>>[number];
+
+/** La prochaine occupation à venir, s'il y en a une. */
+function prochainDebut(occupations: readonly Occupation[], apres: Date): Date | null {
+  let prochain: Date | null = null;
+  for (const occupation of occupations) {
+    if (occupation.debut <= apres) continue;
+    if (prochain === null || occupation.debut < prochain) prochain = occupation.debut;
+  }
+  return prochain;
+}
+
+/** `null` dès qu'une occupation n'a pas de fin connue. */
+function finLaPlusLointaine(occupations: readonly Occupation[]): Date | null {
+  let plusLointaine: Date | null = null;
+  for (const occupation of occupations) {
+    if (occupation.fin === null) return null;
+    if (plusLointaine === null || occupation.fin > plusLointaine) plusLointaine = occupation.fin;
+  }
+  return plusLointaine;
+}
+
+// -----------------------------------------------------------------------------
+//  Fiche
+// -----------------------------------------------------------------------------
+
+/**
+ * La fiche d'un consultant : ses missions passées, en cours et à venir, ses
+ * périodes d'intercontrat, et sa rémunération si l'on y a droit.
+ *
+ * LE DÉTAIL DES MISSIONS EST FILTRÉ PAR PÉRIMÈTRE, mais les PÉRIODES sont
+ * toutes comptées : l'intercontrat d'une personne doit être juste, même
+ * quand une partie de ses missions appartient à une autre équipe. Le nombre
+ * de missions non visibles est annoncé plutôt que passé sous silence.
+ */
+export async function lireFicheConsultant(id: string, contexte: Contexte, maintenant = new Date()) {
+  const consultant = await db.candidat.findUnique({
+    where: { id },
+    include: {
+      proprietaire: { select: { id: true, prenom: true, nom: true } },
+      leviers: { select: { levier: true } },
+    },
+  });
+  if (!consultant) return echec("Ce consultant n'existe plus.");
+  if (consultant.anonymiseLe) return echec("Cette fiche a été anonymisée.");
+
+  const perimetre = await perimetreDe(contexte);
+
+  const [toutes, visibles] = await Promise.all([
+    // TOUTES les missions, réduites à leurs dates : c'est ce qui rend le
+    // calcul d'intercontrat juste quel que soit le périmètre de qui regarde.
+    db.mission.findMany({
+      where: { candidatId: id, ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
+      select: {
+        id: true,
+        demarragePrevuLe: true,
+        demarrageReelLe: true,
+        finPrevueLe: true,
+        finReelleLe: true,
+        renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+      },
+    }),
+    db.mission.findMany({
+      where: { candidatId: id, ...ACTIF, ...filtrePerimetre(perimetre) },
+      orderBy: { demarragePrevuLe: "desc" },
+      include: {
+        compte: { select: { id: true, nom: true } },
+        besoin: { select: { id: true, titre: true } },
+        agence: { select: { id: true, nom: true } },
+        proprietaire: { select: { id: true, prenom: true, nom: true } },
+        renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+      },
+    }),
+  ]);
+
+  const occupations = toutes.map(occupationDe);
+  const visiblesIds = new Set(visibles.map((mission) => mission.id));
+
+  const missions = visibles.map((mission) => ({
+    ...mission,
+    marge: calculerMarge(mission),
+    finQuiFaitFoi: mission.finReelleLe ?? finQuiFaitFoi(mission),
+  }));
+
+  const salaireVisible = peutVoirSalaire(contexte.role);
+
+  return reussite({
+    consultant: {
+      ...consultant,
+      leviers: consultant.leviers.map((levier) => levier.levier),
+      // LE MASQUE EST POSÉ ICI, dans le service : l'API et l'assistant IA du
+      // lot 6 liront la même fiche, sans passer par un écran.
+      salaireAnnuel: salaireVisible ? consultant.salaireAnnuel : null,
+    },
+    salaireVisible,
+    occupe: estOccupeLe(occupations, maintenant),
+    intercontrats: calculerIntercontrats(occupations, maintenant),
+    /** Missions à venir, en cours et passées, dans le périmètre. */
+    missions: {
+      aVenir: missions.filter((mission) => mission.statut === "A_DEMARRER"),
+      enCours: missions.filter((mission) => mission.statut === "EN_COURS"),
+      passees: missions.filter(
+        (mission) => mission.statut === "TERMINEE" || mission.statut === "ANNULEE_AVANT_DEMARRAGE",
+      ),
+    },
+    /**
+     * Missions portées par une autre équipe. On annonce le NOMBRE plutôt que
+     * de faire comme si elles n'existaient pas : un trou inexpliqué dans un
+     * parcours est pire qu'une ligne « 2 missions hors de votre périmètre ».
+     */
+    missionsHorsPerimetre: toutes.filter((mission) => !visiblesIds.has(mission.id)).length,
+  });
+}
+
+export type FicheConsultant = Extract<
+  Awaited<ReturnType<typeof lireFicheConsultant>>,
+  { succes: true }
+>["donnees"];
+
+// -----------------------------------------------------------------------------
+//  Écriture — la rémunération
+// -----------------------------------------------------------------------------
+
+/**
+ * Renseigne la rémunération d'un consultant.
+ *
+ * Deux garde-fous : le droit de VOIR le salaire (on n'écrit pas ce qu'on ne
+ * peut pas lire), et le droit d'écrire sur la fiche. Journalisé comme tout le
+ * reste — les montants, eux, sont masqués à la lecture du journal pour qui n'y
+ * a pas droit.
+ */
+export async function renseignerSalaire(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Candidat>> {
+  const analyse = schemaSalaire.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  if (!peutVoirSalaire(contexte.role)) {
+    return echec(
+      "La rémunération des consultants est réservée à la direction et à la fonction support.",
+    );
+  }
+
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuel = await db.candidat.findUnique({ where: { id } });
+  if (!actuel) return echec("Ce consultant n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Cette fiche est archivée");
+  if (actuel.anonymiseLe) return echec("Cette fiche a été anonymisée.");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const consultant = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({
+      where: { id },
+      data: { salaireAnnuel: analyse.data.salaireAnnuel },
+    });
+    await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+
+  return reussite(consultant);
+}

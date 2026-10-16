@@ -1,0 +1,272 @@
+/**
+ * Fiche d'un consultant : son parcours de missions, ses périodes
+ * d'intercontrat, et sa rémunération pour qui y a droit.
+ */
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { Briefcase, Lock, UserMinus } from "lucide-react";
+import { db } from "@/lib/db";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
+import { JournalModifications } from "@/components/journal/journal-modifications";
+import { lireJournal } from "@/lib/services/journal";
+import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
+import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
+import {
+  SENIORITES,
+  STATUTS_MISSION,
+  TYPES_CONTRAT,
+  lireReferentiel,
+} from "@/lib/referentiels";
+import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  // Les consultants sont des personnes, partagées en lecture : le nom n'a pas
+  // à passer par le périmètre.
+  const consultant = await db.candidat.findUnique({
+    where: { id },
+    select: { prenom: true, nom: true, anonymiseLe: true },
+  });
+  if (!consultant || consultant.anonymiseLe) return { title: "Consultant introuvable" };
+  return { title: nomComplet(consultant.prenom, consultant.nom) };
+}
+
+export default async function FicheConsultantPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const contexte = await contexteLecture();
+
+  const [resultat, journal] = await Promise.all([
+    lireFicheConsultant(id, contexte),
+    lireJournal("CANDIDAT", id, contexte),
+  ]);
+
+  if (!resultat.succes) notFound();
+  const { consultant, salaireVisible, occupe, intercontrats, missions, missionsHorsPerimetre } =
+    resultat.donnees;
+
+  const seniorite = lireReferentiel(SENIORITES, consultant.seniorite);
+  const contrat = lireReferentiel(TYPES_CONTRAT, consultant.typeContrat);
+  const intercontratEnCours = intercontrats.find((periode) => periode.fin === null) ?? null;
+  const passes = intercontrats.filter((periode) => periode.fin !== null);
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[
+          { libelle: "Consultants", href: "/consultants" },
+          { libelle: nomComplet(consultant.prenom, consultant.nom) },
+        ]}
+        titre={nomComplet(consultant.prenom, consultant.nom)}
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {occupe ? (
+              <Badge ton="succes" petit>
+                En mission
+              </Badge>
+            ) : (
+              <Badge ton="attention" petit>
+                Intercontrat
+                {intercontratEnCours?.jours ? ` · ${intercontratEnCours.jours} jours` : ""}
+              </Badge>
+            )}
+            <span>{consultant.titre ?? "Poste non renseigné"}</span>
+          </span>
+        }
+        actions={
+          <BoutonLien href={`/candidats/${consultant.id}`} variante="secondaire">
+            Fiche de recrutement
+          </BoutonLien>
+        }
+      />
+
+      <div className="space-y-6 p-8">
+        <div className="grid gap-6 xl:grid-cols-3">
+          <Carte className="xl:col-span-2">
+            <EnTeteCarte titre="Le consultant" />
+            <div className="grid gap-x-8 gap-y-1 p-5 sm:grid-cols-2">
+              <LigneInfo libelle="Séniorité">
+                {consultant.seniorite ? seniorite.libelle : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Type de contrat">
+                {consultant.typeContrat ? contrat.libelle : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Localisation">
+                {consultant.localisation ?? <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Consultant depuis">
+                {consultant.consultantDepuisLe ? (
+                  formaterDate(consultant.consultantDepuisLe)
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Compétences" className="sm:col-span-2">
+                {consultant.competences ?? <Vide />}
+              </LigneInfo>
+            </div>
+          </Carte>
+
+          {/* ---------------------------------------------------------------- */}
+          {/*  Rémunération — la seule donnée réservée du CRM                   */}
+          {/* ---------------------------------------------------------------- */}
+          <Carte>
+            <EnTeteCarte
+              titre={
+                <span className="flex items-center gap-2">
+                  <Lock className="size-4 text-texte-faible" />
+                  Rémunération
+                </span>
+              }
+              sousTitre="Direction et fonction support uniquement."
+            />
+            <div className="p-5">
+              {salaireVisible ? (
+                <FormulaireSalaire
+                  consultantId={consultant.id}
+                  salaireAnnuel={consultant.salaireAnnuel}
+                />
+              ) : (
+                <p className="text-sm leading-relaxed text-texte-doux">
+                  La rémunération d&apos;un consultant n&apos;est pas visible depuis votre rôle.
+                  Le TJM vendu et la marge de vos missions, eux, le sont : ce sont eux qui
+                  pilotent votre activité.
+                </p>
+              )}
+            </div>
+          </Carte>
+        </div>
+
+        {/* ------------------------------------------------------------------ */}
+        {/*  Le parcours                                                        */}
+        {/* ------------------------------------------------------------------ */}
+        <div className="grid gap-6 xl:grid-cols-3">
+          <div className="space-y-6 xl:col-span-2">
+            <BlocMissions titre="Missions en cours" missions={missions.enCours} />
+            <BlocMissions titre="À venir" missions={missions.aVenir} />
+            <BlocMissions titre="Passées" missions={missions.passees} />
+
+            {missionsHorsPerimetre > 0 ? (
+              <p className="text-xs leading-relaxed text-texte-faible">
+                {missionsHorsPerimetre} mission(s) de ce consultant sont portées par une autre
+                équipe : ses périodes d&apos;occupation et d&apos;intercontrat en tiennent compte,
+                mais leur détail ne vous est pas accessible.
+              </p>
+            ) : null}
+          </div>
+
+          <Carte>
+            <EnTeteCarte
+              titre="Intercontrat"
+              sousTitre="Les périodes sans mission, toutes missions confondues."
+            />
+            {intercontrats.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-texte-doux">
+                Aucune période d&apos;intercontrat : ce consultant a enchaîné ses missions.
+              </p>
+            ) : (
+              <ul className="divide-y divide-bordure">
+                {intercontratEnCours ? (
+                  <li className="flex items-center gap-3 px-5 py-3">
+                    <UserMinus className="size-4 shrink-0 text-attention" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-texte">En cours</p>
+                      <p className="text-xs text-texte-doux">
+                        Depuis le {formaterDate(intercontratEnCours.debut)}
+                      </p>
+                    </div>
+                    <Badge ton="attention" petit>
+                      {intercontratEnCours.jours} j
+                    </Badge>
+                  </li>
+                ) : null}
+                {passes.map((periode) => (
+                  <li
+                    key={periode.debut.toISOString()}
+                    className="flex items-center gap-3 px-5 py-3"
+                  >
+                    <UserMinus className="size-4 shrink-0 text-texte-faible" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-texte">
+                        Du {formaterDate(periode.debut)} au {formaterDate(periode.fin!)}
+                      </p>
+                    </div>
+                    <Badge ton="neutre" petit>
+                      {periode.jours} j
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Carte>
+        </div>
+
+        <JournalModifications evenements={journal.evenements} total={journal.total} />
+      </div>
+    </>
+  );
+}
+
+/** Un groupe de missions du parcours : en cours, à venir, ou passées. */
+function BlocMissions({
+  titre,
+  missions,
+}: {
+  titre: string;
+  missions: FicheConsultant["missions"]["enCours"];
+}) {
+  if (missions.length === 0) return null;
+
+  return (
+    <Carte className="overflow-hidden">
+      <EnTeteCarte titre={titre} />
+      <ul className="divide-y divide-bordure">
+        {missions.map((mission) => {
+          const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
+          return (
+            <li key={mission.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+              <Briefcase className="size-4 shrink-0 text-texte-faible" />
+              <div className="min-w-0 flex-1">
+                <Link
+                  href={`/missions/${mission.id}`}
+                  className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                >
+                  {mission.compte.nom}
+                </Link>
+                <p className="truncate text-xs text-texte-doux">
+                  {mission.besoin.titre}
+                  {mission.agence ? ` · ${mission.agence.nom}` : ""}
+                </p>
+              </div>
+              <span className="whitespace-nowrap text-xs text-texte-doux tabular-nums">
+                {formaterDate(mission.demarrageReelLe ?? mission.demarragePrevuLe)}
+                {mission.finQuiFaitFoi ? ` → ${formaterDate(mission.finQuiFaitFoi)}` : ""}
+              </span>
+              <span className="whitespace-nowrap text-xs text-texte tabular-nums">
+                {formaterNombre(mission.tjmVendu)} €
+                {mission.marge.coutInconnu ? "" : ` · marge ${mission.marge.pourcent} %`}
+              </span>
+              <Badge ton={statut.ton} petit>
+                {statut.libelle}
+              </Badge>
+            </li>
+          );
+        })}
+      </ul>
+    </Carte>
+  );
+}

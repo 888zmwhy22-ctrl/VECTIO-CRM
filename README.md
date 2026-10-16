@@ -325,6 +325,26 @@ la seule source de la marge.
   l'alerte de fin de mission.
 - Comme les besoins, **les missions sont cloisonnées par périmètre**.
 
+### Les consultants, et la seule donnée réservée
+
+Un consultant est un **candidat** qui a démarré au moins une mission : il ne
+change pas de table, pour que son historique de recrutement reste attaché.
+L'écran *Consultants* répond à la question du staffing — qui est placé,
+jusqu'à quand, qui est libre — et affiche le **taux d'intercontrat**.
+
+- **L'occupation est partagée** : savoir qu'un consultant est pris n'est pas
+  une information commerciale, c'est ce qui empêche de le proposer deux fois.
+  Ses périodes d'intercontrat sont donc justes même quand une partie de ses
+  missions appartient à une autre équipe. Le **détail** de ces missions, lui,
+  suit le périmètre, et leur nombre est annoncé plutôt que caché.
+- Un consultant déjà réservé pour plus tard s'affiche « disponible, **puis
+  pris le** JJ/MM » : sans cela, l'écran de staffing mentirait.
+- **La rémunération est la seule donnée réservée du CRM** : direction,
+  administrateur et fonction support (paie, RH). Masquée sur la fiche **et
+  dans le journal des modifications** — sinon il suffirait d'ouvrir
+  l'historique pour la lire. Les prétentions et le montant proposé restent
+  visibles de tous : le recrutement en a besoin.
+
 *Administration → Organigramme* réunit les trois opérations : créer et nommer
 les agences, rattacher chacun à son responsable, et **réattribuer un
 portefeuille entier** d'une personne à une autre (départ, congé,

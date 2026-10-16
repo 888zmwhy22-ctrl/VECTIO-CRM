@@ -45,7 +45,7 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
 
   const [fiche, journal, manques] = await Promise.all([
     lireFicheMission(id, contexte),
-    lireJournal("MISSION", id),
+    lireJournal("MISSION", id, contexte),
     verifierDPlus(id, contexte),
   ]);
 

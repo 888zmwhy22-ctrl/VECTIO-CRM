@@ -188,6 +188,29 @@ décision, pas paraphraser le *quoi* du code.
       taire l'alerte de fin de mission, qui sert précisément à déclencher la
       négociation.
 
+19. **L'occupation d'un consultant est partagée ; sa rémunération ne l'est
+    pas.** Deux cloisonnements qui ne se ressemblent pas, et qu'il ne faut pas
+    confondre (`src/lib/services/consultants.ts`) :
+
+    - **Savoir qu'un consultant est pris n'est pas une information
+      commerciale** : c'est ce qui empêche de le proposer deux fois. Ses
+      périodes d'occupation et d'intercontrat sont donc calculées sur TOUTES
+      ses missions, quel que soit le périmètre de qui regarde — sinon le taux
+      d'intercontrat dépendrait du lecteur, ce qui n'a aucun sens pour une
+      information RH. Le DÉTAIL (client, TJM, marge) reste cloisonné, et le
+      nombre de missions non visibles est annoncé plutôt que passé sous
+      silence.
+    - **`salaireAnnuel` est la seule donnée réservée du CRM** : direction,
+      administrateur et fonction support (`peutVoirSalaire`). Le masque est
+      posé dans le SERVICE, et aussi dans `lireJournal` — sans quoi il
+      suffirait d'ouvrir l'historique pour lire « Rémunération : 48 → 52 ».
+      La liste des champs concernés est `CHAMPS_SENSIBLES`, dans `droits.ts`.
+      Les **prétentions** et le **montant proposé** n'en font pas partie : le
+      recrutement en a besoin pour décider d'un passage en EC1 ou en Propal.
+    - Une mission ANNULÉE avant démarrage n'a occupé personne ; une mission
+      « à démarrer » occupe déjà, pour l'avenir. L'écran de staffing dit donc
+      « disponible, puis pris le JJ/MM » — sans quoi il mentirait.
+
 ## Avant de livrer
 
 ```bash

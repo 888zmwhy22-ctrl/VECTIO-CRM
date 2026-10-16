@@ -250,7 +250,7 @@ describe("lecture du journal pour la fiche", () => {
       );
     }
 
-    const { evenements, total } = await lireJournal("COMPTE", compte.id, 2);
+    const { evenements, total } = await lireJournal("COMPTE", compte.id, contexteDe(null), 2);
 
     expect(total).toBe(3);
     expect(evenements).toHaveLength(2);

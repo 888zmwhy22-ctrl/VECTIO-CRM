@@ -647,6 +647,19 @@ model Candidat {
   /// relève d'une autre base légale.
   consultantDepuisLe DateTime?
 
+  /// Rémunération contractuelle annuelle, en k€ bruts, renseignée au RH+ pour
+  /// un salarié.
+  ///
+  /// SEULE DONNÉE SENSIBLE DU CRM : visible de la direction et de la fonction
+  /// support (paie, RH) seulement — voir `peutVoirSalaire` dans `droits.ts`.
+  /// Un ingénieur d'affaires voit le TJM vendu et la marge de ses missions,
+  /// jamais ce que gagne la personne.
+  ///
+  /// À NE PAS CONFONDRE avec `pretentionSalaire` (ce que le candidat demande)
+  /// ni avec `propositionMontant` (ce qu'on lui a proposé) : ces deux-là
+  /// restent visibles de tous, sans quoi le recrutement se bloquerait.
+  salaireAnnuel Int?
+
   // --- Clés de dédoublonnage ---
   //  Calculées par src/lib/dedoublonnage.ts à chaque écriture, jamais saisies.
   //  Uniques en base : deux saisies simultanées ne peuvent pas créer le

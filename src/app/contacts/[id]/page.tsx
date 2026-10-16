@@ -48,6 +48,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,7 @@ export default async function FicheContact({
   const { id } = await params;
   const afficherArchives = (await searchParams).archives === "tous";
 
+  const contexte = await contexteLecture();
   const [contact, toutesLesListes, utilisateurs, journal] = await Promise.all([
     chargerContact(id, afficherArchives),
     db.liste.findMany({
@@ -134,7 +136,7 @@ export default async function FicheContact({
       select: { id: true, nom: true, couleur: true },
     }),
     listerOptionsUtilisateurs(),
-    lireJournal("CONTACT", id),
+    lireJournal("CONTACT", id, contexte),
   ]);
 
   // `notFound()` affiche la page 404 de Next.js. Indispensable : sans lui, un

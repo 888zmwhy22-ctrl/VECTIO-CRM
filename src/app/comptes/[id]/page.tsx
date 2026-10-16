@@ -44,6 +44,7 @@ import { ACTIF } from "@/lib/archivage";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
@@ -90,6 +91,7 @@ export default async function FicheCompte({
   const filtreHistorique = afficherArchives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } };
 
+  const contexte = await contexteLecture();
   const [compte, utilisateurs, journal] = await Promise.all([
     db.compte.findUnique({
     where: { id },
@@ -164,7 +166,7 @@ export default async function FicheCompte({
     },
     }),
     listerOptionsUtilisateurs(),
-    lireJournal("COMPTE", id),
+    lireJournal("COMPTE", id, contexte),
   ]);
 
   if (!compte) notFound();

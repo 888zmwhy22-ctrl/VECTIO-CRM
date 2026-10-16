@@ -76,6 +76,7 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
 /** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
 const RUBRIQUES_MISSIONS: Rubrique[] = [
   { libelle: "Missions", href: "/missions", icone: Briefcase },
+  { libelle: "Consultants", href: "/consultants", icone: UserSearch },
 ];
 
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
@@ -97,7 +98,6 @@ const TOUTES_LES_RUBRIQUES: Rubrique[] = [
 ];
 
 const RUBRIQUES_A_VENIR: Rubrique[] = [
-  { libelle: "Consultants", href: "#", icone: UserSearch, aVenir: true },
   { libelle: "CRA (Payfit)", href: "#", icone: CalendarClock, aVenir: true },
   { libelle: "Facturation (Qonto)", href: "#", icone: Receipt, aVenir: true },
 ];
