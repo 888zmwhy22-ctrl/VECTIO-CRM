@@ -121,6 +121,20 @@ export function finQuiFaitFoi(mission: {
 /** Un jour en millisecondes, pour compter les durées en jours. */
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Nombre de jours ÉCOULÉS entre deux instants — donc arrondi vers le bas.
+ *
+ * POURQUOI PAS `Math.round` : la fin d'une mission est une date à minuit, mais
+ * « maintenant » est une heure de la journée. Avec un arrondi au plus proche,
+ * un intercontrat commencé il y a 20 jours s'affichait « 20 jours » le matin
+ * et « 21 jours » le soir — le même intercontrat, deux chiffres, selon
+ * l'heure à laquelle on ouvrait l'écran. Un nombre que l'on lit ne doit pas
+ * dépendre du moment où on le regarde (règle 21).
+ */
+function joursEcoules(depuis: Date, jusquA: Date): number {
+  return Math.floor((jusquA.getTime() - depuis.getTime()) / JOUR_MS);
+}
+
 // -----------------------------------------------------------------------------
 //  Alertes de fin de mission
 // -----------------------------------------------------------------------------
@@ -231,7 +245,7 @@ export function calculerIntercontrats(
     trous.push({
       debut: fin,
       fin: debutSuivante,
-      jours: Math.round((debutSuivante.getTime() - fin.getTime()) / JOUR_MS),
+      jours: joursEcoules(fin, debutSuivante),
     });
   }
 
@@ -241,7 +255,7 @@ export function calculerIntercontrats(
     trous.push({
       debut: derniere.fin,
       fin: null,
-      jours: Math.round((jusquA.getTime() - derniere.fin.getTime()) / JOUR_MS),
+      jours: joursEcoules(derniere.fin, jusquA),
     });
   }
 
