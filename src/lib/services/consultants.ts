@@ -39,6 +39,7 @@ import { contientTexte } from "@/lib/utils";
 import { schemaSalaire } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -214,7 +215,7 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       leviers: { select: { levier: true } },
     },
   });
-  if (!consultant) return echec("Ce consultant n'existe plus.");
+  if (!consultant) return echecIntrouvable("Ce consultant n'existe plus.");
   if (consultant.anonymiseLe) return echec("Cette fiche a été anonymisée.");
 
   const perimetre = await perimetreDe(contexte);
@@ -318,7 +319,7 @@ export async function renseignerSalaire(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.candidat.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce consultant n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce consultant n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Cette fiche est archivée");
   if (actuel.anonymiseLe) return echec("Cette fiche a été anonymisée.");
 

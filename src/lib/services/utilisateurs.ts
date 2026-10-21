@@ -24,6 +24,7 @@ import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
 import { schemaChoixUtilisateur, schemaIdentiteConnectee, schemaUtilisateur } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -233,7 +234,7 @@ export async function verifierChoixUtilisateur(
     where: { id: analyse.data.utilisateurId, actif: true },
     select: CHAMPS_UTILISATEUR,
   });
-  if (!utilisateur) return echec("Cet utilisateur n'existe pas ou n'est plus actif.");
+  if (!utilisateur) return echecIntrouvable("Cet utilisateur n'existe pas ou n'est plus actif.");
 
   return reussite(versUtilisateur(utilisateur));
 }
@@ -276,7 +277,7 @@ export async function modifierUtilisateur(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.utilisateur.findUnique({ where: { id } });
-  if (!actuel) return echec("Cet utilisateur n'existe plus.");
+  if (!actuel) return echecIntrouvable("Cet utilisateur n'existe plus.");
 
   const cesseDEtreAdmin = actuel.role === "ADMIN" && analyse.data.role !== "ADMIN";
   const estDesactive = actuel.actif && !analyse.data.actif;

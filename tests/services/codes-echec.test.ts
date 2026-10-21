@@ -1,0 +1,118 @@
+/**
+ * =============================================================================
+ *  Nature des refus — le `code` d'un échec de service
+ * =============================================================================
+ *  L'interface n'a besoin que du message : elle l'affiche, et c'est tout.
+ *  L'API du lot 6, elle, doit répondre 403 à un refus de droit et 404 à une
+ *  fiche disparue. Sans ce code, elle devrait deviner d'après le texte du
+ *  message — et se casserait au premier mot reformulé.
+ *
+ *  Ces tests passent donc par les SERVICES, comme `droits.test.ts` : ils
+ *  vérifient que le code est posé là où les refus naissent vraiment, pas que
+ *  les fabriques de `contexte.ts` savent construire un objet.
+ * =============================================================================
+ */
+
+import { describe, expect, it } from "vitest";
+import * as besoins from "@/lib/services/besoins";
+import * as comptes from "@/lib/services/comptes";
+import * as contacts from "@/lib/services/contacts";
+import * as recrutement from "@/lib/services/recrutement";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDe,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
+  creerCompte,
+  creerUtilisateur,
+} from "../outils";
+
+const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
+
+describe("chaque refus dit de quelle nature il est", () => {
+  it("une saisie invalide : VALIDATION, avec le détail par champ", async () => {
+    const refus = attendreEchec(
+      await comptes.creerCompte({ nom: "" }, contexteDe(null)),
+    );
+
+    expect(refus.code).toBe("VALIDATION");
+    expect(refus.erreurs?.nom).toBeDefined();
+  });
+
+  it("un rôle qui ne permet pas l'action : DROIT", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+
+    // Un recruteur n'a pas l'objet COMPTE dans ses pouvoirs.
+    const refus = attendreEchec(
+      await comptes.creerCompte(compteMinimal, contexteDe(recruteur.id, { role: "RECRUTEUR" })),
+    );
+
+    expect(refus.code).toBe("DROIT");
+  });
+
+  it("une fiche hors du périmètre : PERIMETRE, en écriture comme en lecture", async () => {
+    const [moi, autreEquipe] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const compte = await creerCompte();
+    const besoin = await creerBesoinEnBase({
+      compteId: compte.id,
+      proprietaireId: autreEquipe.id,
+    });
+    const contexte = contexteDe(moi.id, { role: "COMMERCIAL" });
+
+    const refusLecture = attendreEchec(await besoins.lireBesoin(besoin.id, contexte));
+    const refusEcriture = attendreEchec(
+      await besoins.changerStatutBesoin(besoin.id, { statut: "GAGNE" }, contexte),
+    );
+
+    expect(refusLecture.code).toBe("PERIMETRE");
+    expect(refusEcriture.code).toBe("PERIMETRE");
+  });
+
+  it("une fiche qui n'existe pas : INTROUVABLE", async () => {
+    const refus = attendreEchec(
+      await contacts.modifierContact("identifiant-inconnu", { prenom: "Camille", nom: "Rivière" }, contexteDe(null)),
+    );
+
+    expect(refus.code).toBe("INTROUVABLE");
+  });
+
+  it("une fiche archivée : ETAT, en modification comme en rattachement", async () => {
+    const administrateur = await creerUtilisateur("ADMIN");
+    const contexte = contexteDe(administrateur.id);
+    const compte = attendreReussite(await comptes.creerCompte(compteMinimal, contexte));
+    attendreReussite(await comptes.archiverCompte(compte.id, contexte));
+
+    const refusModification = attendreEchec(
+      await comptes.modifierCompte(compte.id, { ...compteMinimal, nom: "Autre nom" }, contexte),
+    );
+    // Rien de nouveau ne se rattache à une fiche archivée (règle 8).
+    const refusRattachement = attendreEchec(
+      await besoins.creerBesoin({ titre: "Data Engineer", compteId: compte.id }, contexte),
+    );
+
+    expect(refusModification.code).toBe("ETAT");
+    expect(refusRattachement.code).toBe("ETAT");
+  });
+
+  it("une règle métier non respectée : aucun code, et c'est le défaut voulu", async () => {
+    const administrateur = await creerUtilisateur("ADMIN");
+    const candidat = await creerCandidatEnBase();
+
+    // Il manque tout pour passer en EC1 : CV, disponibilité, autorisation de
+    // travail… C'est une condition métier, pas un droit ni une saisie fautive.
+    const refus = attendreEchec(
+      await recrutement.changerEtapeCandidat(
+        candidat.id,
+        { etape: "EC1" },
+        contexteDe(administrateur.id),
+      ),
+    );
+
+    expect(refus.code).toBeUndefined();
+    expect(refus.message.length).toBeGreaterThan(0);
+  });
+});

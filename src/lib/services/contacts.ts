@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import { schemaContact, schemaStatutContact } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -142,7 +143,7 @@ export async function modifierContact(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.contact.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce contact n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
@@ -188,7 +189,7 @@ export async function changerStatutContact(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuel = await db.contact.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce contact n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);

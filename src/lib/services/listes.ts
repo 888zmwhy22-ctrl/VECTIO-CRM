@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { schemaAppartenanceListe, schemaListe } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -45,7 +46,7 @@ export async function modifierListe(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuelle = await db.liste.findUnique({ where: { id }, select: CHAMPS_DROITS });
-  if (!actuelle) return echec("Cette liste n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette liste n'existe plus.");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", actuelle);
   if (refusDroit) return refusDroit;
@@ -59,7 +60,7 @@ export async function supprimerListe(
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
   const actuelle = await db.liste.findUnique({ where: { id }, select: CHAMPS_DROITS });
-  if (!actuelle) return echec("Cette liste n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette liste n'existe plus.");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", actuelle);
   if (refusDroit) return refusDroit;
@@ -89,7 +90,7 @@ export async function basculerContactDansListe(
   // La liste est relue dans les deux cas : ajouter comme retirer un contact,
   // c'est modifier la liste, et le droit se vérifie avant d'écrire.
   const listeVisee = await db.liste.findUnique({ where: { id: listeId }, select: CHAMPS_DROITS });
-  if (!listeVisee) return echec("Cette liste n'existe plus.");
+  if (!listeVisee) return echecIntrouvable("Cette liste n'existe plus.");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", listeVisee);
   if (refusDroit) return refusDroit;
@@ -103,7 +104,7 @@ export async function basculerContactDansListe(
     where: { id: contactId },
     select: { optOut: true, archiveLe: true },
   });
-  if (!contact) return echec("Ce contact n'existe plus.");
+  if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
 
   // Garde-fou RGPD : une personne opposée au démarchage ne doit jamais
   // pouvoir atterrir dans une liste de campagne, même manuellement.

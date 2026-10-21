@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { schemaBasculeTache, schemaTache } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -105,7 +106,7 @@ export async function modifierTache(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuelle = await db.tache.findUnique({ where: { id } });
-  if (!actuelle) return echec("Cette tâche n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "TACHE", actuelle);
@@ -152,7 +153,7 @@ export async function basculerTache(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuelle = await db.tache.findUnique({ where: { id } });
-  if (!actuelle) return echec("Cette tâche n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette tâche n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "TACHE", actuelle);

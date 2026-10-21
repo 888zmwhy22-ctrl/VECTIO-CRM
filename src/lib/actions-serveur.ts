@@ -16,8 +16,13 @@
 import { headers } from "next/headers";
 import { cadenceAcceptable } from "@/lib/limitation";
 import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
+import { echecCadence } from "@/lib/services/contexte";
 import type { EchecService, ResultatService } from "@/lib/services/contexte";
 import { valeursSoumises, type ResultatAction } from "@/lib/validations";
+
+/** Message unique du refus de cadence, partagé avec l'API et le serveur MCP. */
+export const MESSAGE_CADENCE =
+  "Trop d'enregistrements en peu de temps. Patientez une minute et réessayez.";
 
 /** Convertit un FormData en objet simple, que le service validera. */
 export function lireFormulaire(donnees: FormData): Record<string, unknown> {
@@ -39,10 +44,7 @@ export async function appelerService<T>(
   const identite = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
 
   if (!cadenceAcceptable(`ecriture:${identite?.email ?? "inconnu"}`)) {
-    return {
-      succes: false,
-      message: "Trop d'enregistrements en peu de temps. Patientez une minute et réessayez.",
-    };
+    return echecCadence(MESSAGE_CADENCE);
   }
 
   try {

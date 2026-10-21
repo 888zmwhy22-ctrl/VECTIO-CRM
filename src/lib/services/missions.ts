@@ -46,6 +46,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -170,7 +171,7 @@ export async function lireMission(
       compte: { select: { nom: true } },
     },
   });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
   if (refus) return refus;
@@ -204,7 +205,7 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
       },
     },
   });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
   if (refus) return refus;
@@ -243,7 +244,7 @@ export async function modifierMission(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuelle = await db.mission.findUnique({ where: { id } });
-  if (!actuelle) return echec("Cette mission n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette mission n'existe plus.");
   if (actuelle.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", actuelle);
@@ -421,7 +422,7 @@ export async function demarrerMission(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
   if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
@@ -645,7 +646,7 @@ export async function verifierDPlus(
   contexte: Contexte,
 ): Promise<ResultatService<string[]>> {
   const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
   if (refus) return refus;
@@ -726,7 +727,7 @@ export async function annulerMission(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
   if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
@@ -798,7 +799,7 @@ export async function terminerMission(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
   if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
@@ -859,7 +860,7 @@ export async function ajouterRenouvellement(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const mission = await db.mission.findUnique({ where: { id: missionId } });
-  if (!mission) return echec("Cette mission n'existe plus.");
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
   if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
@@ -920,7 +921,7 @@ export async function modifierRenouvellement(
     where: { id },
     include: { mission: { select: { proprietaireId: true, archiveLe: true } } },
   });
-  if (!actuel) return echec("Ce renouvellement n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce renouvellement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce renouvellement est archivé");
   if (actuel.mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
 

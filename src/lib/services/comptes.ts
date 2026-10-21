@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { schemaCompte } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -76,7 +77,7 @@ export async function modifierCompte(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.compte.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce compte n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce compte n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);

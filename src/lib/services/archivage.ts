@@ -25,7 +25,8 @@
 
 import { db } from "@/lib/db";
 import {
-  echec,
+  echecEtat,
+  echecIntrouvable,
   reussite,
   type Contexte,
   type EchecService,
@@ -61,7 +62,7 @@ export async function changerArchivage<
   messageIntrouvable: string,
 ): Promise<ResultatService<T>> {
   const actuelle = await acces.lire();
-  if (!actuelle) return echec(messageIntrouvable);
+  if (!actuelle) return echecIntrouvable(messageIntrouvable);
 
   // Archiver, c'est modifier : le contrôle des droits se fait ici, une fois
   // pour tous les objets archivables, plutôt que recopié dans vingt fonctions
@@ -101,7 +102,7 @@ export async function changerArchivage<
 
 /** Refus d'écrire sur une fiche archivée, ex. « Ce compte est archivé ». */
 export function echecFicheArchivee(constat: string): EchecService {
-  return echec(`${constat} : restaurez la fiche avant toute modification.`);
+  return echecEtat(`${constat} : restaurez la fiche avant toute modification.`);
 }
 
 // -----------------------------------------------------------------------------
@@ -185,5 +186,5 @@ export async function verifierReferencesActives(
   // sont cachés dans le formulaire (le contact d'un échange consigné depuis sa
   // fiche, par exemple), et une erreur rangée sous un champ invisible ne
   // serait jamais lue.
-  return echec(messages[0], erreurs);
+  return echecEtat(messages[0], erreurs);
 }

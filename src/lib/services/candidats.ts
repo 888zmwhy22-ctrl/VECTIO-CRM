@@ -39,6 +39,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -301,7 +302,7 @@ export async function modifierCandidat(
     where: { id },
     include: { leviers: { select: { levier: true } } },
   });
-  if (!lu) return echec("Ce candidat n'existe plus.");
+  if (!lu) return echecIntrouvable("Ce candidat n'existe plus.");
   const { leviers: leviersActuels, ...actuel } = lu;
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
@@ -367,7 +368,7 @@ export async function changerStatutCandidat(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuel = await db.candidat.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce candidat n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce candidat n'existe plus.");
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
 

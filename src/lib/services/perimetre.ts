@@ -31,6 +31,7 @@ import { nomComplet } from "@/lib/utils";
 import { schemaReattribution } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -287,8 +288,8 @@ export async function reattribuerPortefeuille(
     db.utilisateur.findUnique({ where: { id: versId }, select: { id: true, prenom: true, nom: true, actif: true } }),
   ]);
 
-  if (!de) return echec("Le collaborateur de départ n'existe plus.");
-  if (!vers) return echec("Le collaborateur d'arrivée n'existe plus.");
+  if (!de) return echecIntrouvable("Le collaborateur de départ n'existe plus.");
+  if (!vers) return echecIntrouvable("Le collaborateur d'arrivée n'existe plus.");
   if (!vers.actif) {
     return echec(
       `${nomComplet(vers.prenom, vers.nom)} est désactivé : choisissez quelqu'un en poste.`,

@@ -25,6 +25,7 @@ import { TYPES_DOCUMENT, valeursAutorisees } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -110,7 +111,7 @@ export async function deposerDocument(
     where: { id: analyse.data.candidatId },
     select: { id: true, prenom: true, nom: true, archiveLe: true, anonymiseLe: true },
   });
-  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : on ne lui joint plus de document.");
   if (candidat.archiveLe) return echec("Ce candidat est archivé : restaurez-le avant de lui joindre un document.");
 
@@ -121,7 +122,7 @@ export async function deposerDocument(
       where: { id: analyse.data.missionId },
       select: { candidatId: true, archiveLe: true },
     });
-    if (!mission) return echec("Cette mission n'existe plus.");
+    if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
     if (mission.archiveLe) return echec("Cette mission est archivée : restaurez-la d'abord.");
     if (mission.candidatId !== candidat.id) {
       return echec("Cette mission concerne un autre consultant.");
@@ -175,7 +176,7 @@ export type ContenuDocument = { nomFichier: string; typeMime: string; contenu: U
 /** Contenu d'un document, pour le téléchargement. */
 export async function lireDocument(id: string): Promise<ResultatService<ContenuDocument>> {
   const document = await db.document.findUnique({ where: { id } });
-  if (!document) return echec("Ce document n'existe plus.");
+  if (!document) return echecIntrouvable("Ce document n'existe plus.");
   if (document.fichierEffaceLe) {
     return echec("Ce document a été effacé lors de l'anonymisation du candidat.");
   }

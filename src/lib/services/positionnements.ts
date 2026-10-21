@@ -39,6 +39,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -170,8 +171,8 @@ export async function positionnerCandidat(
     }),
   ]);
 
-  if (!besoin) return echec("Ce besoin n'existe plus.");
-  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (!STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) {
     return echec("Ce besoin n'est plus actif (gagné, perdu ou annulé) : on n'y présente plus personne.");
   }
@@ -216,7 +217,7 @@ export async function changerEtapePositionnement(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuel = await lirePositionnement(id);
-  if (!actuel) return echec("Ce positionnement n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce positionnement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "POSITIONNEMENT", actuel);
@@ -295,7 +296,7 @@ export async function modifierPositionnement(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuel = await lirePositionnement(id);
-  if (!actuel) return echec("Ce positionnement n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce positionnement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce positionnement est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "POSITIONNEMENT", actuel);
@@ -438,7 +439,7 @@ export async function suggererCandidats(
       proprietaireId: true,
     },
   });
-  if (!besoin) return echec("Ce besoin n'existe plus.");
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refusLecture = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refusLecture) return refusLecture;

@@ -37,7 +37,7 @@
 
 import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetre";
 import { libelle, ROLES, type Role } from "@/lib/referentiels";
-import { echec, type Contexte, type EchecService } from "@/lib/services/contexte";
+import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 
 /** Objets sur lesquels un droit se vérifie. */
 export type ObjetProtege =
@@ -464,12 +464,15 @@ export function exigerDroit(
 
   // Le rôle autorise l'objet, mais la fiche est hors du périmètre.
   if (action === "modifier" && peut(contexte, "creer", objet)) {
-    return echec(
+    return echecDroit(
       "Cette fiche est suivie par un collaborateur qui n'est pas dans votre périmètre. Son responsable ou la direction peut la modifier.",
+      "PERIMETRE",
     );
   }
 
-  return echec(`Votre rôle (${nomDuRole}) ne permet pas de ${VERBES[action]} ${NOMS_OBJETS[objet]}.`);
+  return echecDroit(
+    `Votre rôle (${nomDuRole}) ne permet pas de ${VERBES[action]} ${NOMS_OBJETS[objet]}.`,
+  );
 }
 
 /**
@@ -491,7 +494,8 @@ export function exigerLecture(
   if (aLectureTotale(contexte.role)) return null;
   if (estDansSonPerimetre(perimetre, fiche)) return null;
 
-  return echec(
+  return echecDroit(
     `Cette fiche ne fait pas partie de votre périmètre : seuls son responsable, sa hiérarchie et la direction y ont accès.`,
+    "PERIMETRE",
   );
 }

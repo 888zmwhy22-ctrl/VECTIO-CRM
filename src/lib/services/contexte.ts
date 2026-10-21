@@ -26,6 +26,12 @@
  *  le service renvoie `{ succes: false }` avec un message lisible. Une
  *  exception, elle, signale une vraie panne (base injoignable, bug) et
  *  remonte telle quelle à l'appelant, qui décide comment l'afficher.
+ *
+ *  Un échec porte en plus un `code`, qui dit de quelle NATURE est le refus.
+ *  L'interface ne s'en sert pas — elle affiche le message, et c'est tout.
+ *  L'API du lot 6, elle, doit répondre 403 à un refus de droit et 404 à une
+ *  fiche disparue : sans ce code, elle devrait deviner d'après le texte du
+ *  message, et se casserait au premier mot reformulé.
  * =============================================================================
  */
 
@@ -56,9 +62,30 @@ export type Contexte = {
   origine: OrigineEcriture;
 };
 
+/**
+ * Nature d'un refus. L'absence de code vaut « règle métier » : c'est le cas le
+ * plus courant (il manque une condition pour avancer), et c'est pourquoi aucun
+ * service existant n'a eu à changer pour en poser un.
+ */
+export type CodeEchec =
+  /** Les données reçues ne passent pas le schéma Zod. */
+  | "VALIDATION"
+  /** Le rôle de la personne ne permet pas cette action. */
+  | "DROIT"
+  /** La fiche existe, mais hors du périmètre de la personne (règle 17). */
+  | "PERIMETRE"
+  /** La fiche demandée n'existe pas, ou plus. */
+  | "INTROUVABLE"
+  /** L'état de la fiche interdit l'opération (archivée, anonymisée, déjà faite). */
+  | "ETAT"
+  /** Trop d'appels en peu de temps (voir `src/lib/limitation.ts`). */
+  | "CADENCE";
+
 export type EchecService = {
   succes: false;
   message: string;
+  /** Nature du refus, pour les appelants qui doivent la traduire (API, MCP). */
+  code?: CodeEchec;
   /** Messages d'erreur par champ, pour un affichage sous chaque saisie. */
   erreurs?: Record<string, string[]>;
 };
@@ -69,6 +96,7 @@ export function reussite<T>(donnees: T): ResultatService<T> {
   return { succes: true, donnees };
 }
 
+/** Refus pour règle métier : il manque une condition pour avancer. */
 export function echec(
   message: string,
   erreurs?: Record<string, string[]>,
@@ -78,5 +106,36 @@ export function echec(
 
 /** Traduit un refus de Zod en échec lisible, champ par champ. */
 export function echecValidation(erreur: z.ZodError): EchecService {
-  return echec("Certains champs sont invalides.", erreursParChamp(erreur));
+  return {
+    succes: false,
+    code: "VALIDATION",
+    message: "Certains champs sont invalides.",
+    erreurs: erreursParChamp(erreur),
+  };
+}
+
+/** La fiche demandée n'existe pas, ou plus. */
+export function echecIntrouvable(message: string): EchecService {
+  return { succes: false, code: "INTROUVABLE", message };
+}
+
+/** Le rôle ne permet pas l'action, ou la fiche est hors du périmètre. */
+export function echecDroit(
+  message: string,
+  code: "DROIT" | "PERIMETRE" = "DROIT",
+): EchecService {
+  return { succes: false, code, message };
+}
+
+/** L'état de la fiche interdit l'opération. */
+export function echecEtat(
+  message: string,
+  erreurs?: Record<string, string[]>,
+): EchecService {
+  return { succes: false, code: "ETAT", message, erreurs };
+}
+
+/** Trop d'appels en peu de temps. */
+export function echecCadence(message: string): EchecService {
+  return { succes: false, code: "CADENCE", message };
 }

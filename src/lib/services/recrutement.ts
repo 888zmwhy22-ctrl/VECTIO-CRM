@@ -37,6 +37,7 @@ import { formaterDate } from "@/lib/utils";
 import { schemaEntretien, schemaPassageEtape } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -212,7 +213,7 @@ export async function verifierPassage(
   candidatId: string,
 ): Promise<ResultatService<{ etapeSuivante: EtapeRecrutement | null; manques: string[] }>> {
   const etat = await lireEtatRecrutement(candidatId);
-  if (!etat) return echec("Ce candidat n'existe plus.");
+  if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");
 
   const suivante = etapeSuivante(etat.candidat.etape);
   return reussite({
@@ -234,7 +235,7 @@ export async function changerEtapeCandidat(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const etat = await lireEtatRecrutement(id);
-  if (!etat) return echec("Ce candidat n'existe plus.");
+  if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");
   const actuel = etat.candidat;
   if (actuel.anonymiseLe) return echecFicheAnonymisee();
   if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
@@ -324,7 +325,7 @@ export async function enregistrerEntretien(
   }
 
   const candidat = await db.candidat.findUnique({ where: { id: candidatId } });
-  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (candidat.anonymiseLe) return echecFicheAnonymisee();
   if (candidat.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
 

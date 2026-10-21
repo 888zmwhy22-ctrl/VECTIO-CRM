@@ -27,7 +27,7 @@ import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
 import { schemaBesoin, schemaStatutBesoin } from "@/lib/validations";
 import {
-  echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -162,7 +162,7 @@ export async function lireBesoin(
     where: { id },
     select: { id: true, titre: true, archiveLe: true, proprietaireId: true },
   });
-  if (!besoin) return echec("Ce besoin n'existe plus.");
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refus) return refus;
@@ -228,7 +228,7 @@ export async function lireFicheBesoin(
     },
   });
 
-  if (!besoin) return echec("Ce besoin n'existe plus.");
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refus) return refus;
@@ -249,7 +249,7 @@ export async function lireBesoinAModifier(id: string, contexte: Contexte) {
       _count: { select: { activites: { where: ACTIF }, taches: { where: ACTIF } } },
     },
   });
-  if (!besoin) return echec("Ce besoin n'existe plus.");
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refus) return refus;
@@ -306,7 +306,7 @@ export async function modifierBesoin(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.besoin.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce besoin n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);
@@ -344,7 +344,7 @@ export async function changerStatutBesoin(
   if (!analyse.success) return echecValidation(analyse.error);
 
   const actuel = await db.besoin.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce besoin n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce besoin n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);

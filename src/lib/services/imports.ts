@@ -39,6 +39,7 @@ import type { ObjetImport } from "@/lib/referentiels";
 import { schemaConfirmationImport } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -177,7 +178,7 @@ export async function confirmerImport(
   const { batchId, correspondance, proprietaireId, listeId } = analyse.data;
 
   const batch = await db.importBatch.findUnique({ where: { id: batchId } });
-  if (!batch) return echec("Cet import n'existe plus.");
+  if (!batch) return echecIntrouvable("Cet import n'existe plus.");
 
   const refusDroit = exigerDroit(contexte, "creer", droitDImport(batch.objet));
   if (refusDroit) return refusDroit;

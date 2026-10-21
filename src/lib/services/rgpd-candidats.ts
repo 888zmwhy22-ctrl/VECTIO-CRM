@@ -40,6 +40,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -259,7 +260,7 @@ export async function anonymiserCandidat(
       positionnements: { select: { id: true } },
     },
   });
-  if (!candidat) return echec("Ce candidat n'existe plus.");
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (candidat.anonymiseLe) return reussite({ id, dejaAnonymise: true });
   if (candidat.consultantDepuisLe || candidat.statut === "CONSULTANT") {
     return echec(

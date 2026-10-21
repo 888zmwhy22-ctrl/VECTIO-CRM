@@ -27,6 +27,7 @@ import type { Entite } from "@/lib/entite";
 import { schemaAgence, schemaRattachement } from "@/lib/validations";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
@@ -145,7 +146,7 @@ export async function modifierAgence(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuelle = await db.agence.findUnique({ where: { id } });
-  if (!actuelle) return echec("Cette agence n'existe plus.");
+  if (!actuelle) return echecIntrouvable("Cette agence n'existe plus.");
 
   // Pas de fiche passée : l'organigramme ne « appartient » à personne, c'est
   // le droit d'organiser qui décide (voir la matrice de droits.ts).
@@ -235,7 +236,7 @@ export async function rattacherUtilisateur(
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.utilisateur.findUnique({ where: { id } });
-  if (!actuel) return echec("Ce collaborateur n'existe plus.");
+  if (!actuel) return echecIntrouvable("Ce collaborateur n'existe plus.");
 
   const { responsableId, agenceId } = analyse.data;
 
