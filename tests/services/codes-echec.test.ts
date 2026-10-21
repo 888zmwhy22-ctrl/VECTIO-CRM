@@ -29,6 +29,21 @@ import {
 } from "../outils";
 
 const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
+const contactMinimal = {
+  prenom: "Léa",
+  nom: "Fontaine",
+  statut: "A_CONTACTER",
+  source: "SAISIE_MANUELLE",
+};
+
+/**
+ * Les entrées de ces tests sont COMPLÈTES, pas minimales, et c'est le sujet :
+ * un service valide avant de lire la base. Une entrée incomplète donnerait
+ * VALIDATION et masquerait le refus que l'on cherche à vérifier.
+ */
+function besoinMinimal(compteId: string) {
+  return { titre: "2 Data Engineers senior", compteId, statut: "OUVERT", priorite: "NORMALE" };
+}
 
 describe("chaque refus dit de quelle nature il est", () => {
   it("une saisie invalide : VALIDATION, avec le détail par champ", async () => {
@@ -74,7 +89,7 @@ describe("chaque refus dit de quelle nature il est", () => {
 
   it("une fiche qui n'existe pas : INTROUVABLE", async () => {
     const refus = attendreEchec(
-      await contacts.modifierContact("identifiant-inconnu", { prenom: "Camille", nom: "Rivière" }, contexteDe(null)),
+      await contacts.modifierContact("identifiant-inconnu", contactMinimal, contexteDe(null)),
     );
 
     expect(refus.code).toBe("INTROUVABLE");
@@ -91,7 +106,7 @@ describe("chaque refus dit de quelle nature il est", () => {
     );
     // Rien de nouveau ne se rattache à une fiche archivée (règle 8).
     const refusRattachement = attendreEchec(
-      await besoins.creerBesoin({ titre: "Data Engineer", compteId: compte.id }, contexte),
+      await besoins.creerBesoin(besoinMinimal(compte.id), contexte),
     );
 
     expect(refusModification.code).toBe("ETAT");
