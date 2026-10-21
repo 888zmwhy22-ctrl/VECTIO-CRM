@@ -35,9 +35,13 @@ utilisé.
 8. **Prêt pour l'IA** : toute la logique métier vit dans `src/lib/services/`.
    L'interface, l'API et le serveur MCP appellent les mêmes services, avec les
    mêmes validations et le même journal.
-9. **On ne code pas ce qui existe déjà bien** : la comptabilité et l'émission
-   des factures électroniques passent par un outil agréé (Qonto, Pennylane…),
-   connecté au CRM. Le CRM pilote, il ne tient pas la comptabilité.
+9. **On ne code pas ce qui existe déjà bien.** Les CRA se saisissent dans
+   **Payfit**, la facturation se fait dans **Qonto** (demain peut-être
+   **Pennylane**, qui ferait compta + facturation). Le CRM ne ressaisit ni
+   CRA ni facture : il **lit** ces outils et **pilote** (visualisation,
+   rapprochement, alertes). Chaque outil est branché derrière un connecteur
+   interchangeable : remplacer Qonto par Pennylane = changer de connecteur,
+   pas de tableaux de bord.
 10. **Local d'abord, payer ensuite.** Tout se développe et se teste sur le
     poste (PostgreSQL en Docker, mêmes réglages qu'en ligne). Aucune ressource
     payante n'est créée sans accord explicite. Le code ne doit jamais savoir
@@ -207,9 +211,9 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Local | Fait |
 | 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
 | 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
-| 5 · Missions | Organisation en pyramide et périmètres (fait), modèle Mission et marge (fait), cycle de vie, alertes de fin, intercontrat, tableaux de bord | Local | En cours |
+| 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | Livré — à valider dans le navigateur |
 | 6 · IA et API | API, serveur MCP, comptes-rendus Teams, Outlook, Radar → comptes | Local + tenant Microsoft (gratuit) | À faire |
-| 7 · Pilotage financier | CRA, CA prévisionnel, connexion à l'outil de facturation (mode bac à sable) | Local | À faire |
+| 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, explorateur d'indicateurs et tableaux de bord financiers | Local (exports ou bac à sable) | À faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

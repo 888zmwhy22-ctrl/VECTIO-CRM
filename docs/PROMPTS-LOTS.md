@@ -237,29 +237,101 @@ participants pour les transcriptions. Tests sur les droits de l'API et du MCP.
 ## Lot 7 · Pilotage financier
 
 ```
-Lot 7 — Pilotage financier. Lis docs/VISION.md (principe 9 : on ne tient pas
-la comptabilité) et AGENTS.md. Ne code rien avant que j'aie validé ton plan.
-Commence par me proposer l'outil de facturation / comptabilité à connecter
-(Qonto, Pennylane ou autre), avec son API, et ce qu'il couvre pour la
-facturation électronique obligatoire.
+Lot 7 — Pilotage financier. Lis docs/VISION.md (principe 9, sections 3 ter
+et 4), AGENTS.md et les services missions et droits. Ne code rien avant que
+j'aie validé ton plan.
+
+Principe : le CRM ne saisit ni CRA ni facture. Les consultants remplissent
+leurs CRA dans Payfit ; les factures clients sont faites dans Qonto
+(peut-être Pennylane plus tard). Le CRM LIT ces outils, rapproche les
+données avec ses missions, et sert de tour de contrôle. Aucune écriture
+vers Payfit ou Qonto.
+
+Étape 0 — avant tout code, un état des lieux que je valide :
+- ce que les API Payfit, Qonto et Pennylane exposent réellement (CRA ou
+  temps, salaires / coûts, factures, lignes de facture, clients, paiements),
+  le mode d'accès (clé, OAuth, offre requise), l'existence d'un bac à sable ;
+- pour chaque donnée, le repli si l'API ne la fournit pas : import du
+  fichier d'export (CSV / Excel) mensuel, avec le même moteur non
+  destructif que l'import de contacts.
 
 Objectifs :
-1. CRA mensuel par mission : saisie simple (jours travaillés), validation
-   par le BM, export PDF signé par le client si besoin.
-2. Préparation des factures à partir des CRA validés (mission × jours × TJM),
-   envoyée à l'outil de facturation via son API. Le CRM ne génère pas la
-   facture légale.
-3. Retour du statut de paiement depuis l'outil (émise, payée, en retard) ;
-   alertes de relance sur les retards.
-4. Pilotage : CA facturé et prévisionnel sur 3, 6, 12 mois (missions en cours
-   et pipeline pondéré), marge réelle vs prévue, encours clients, DSO, par
-   entité, BM et client — sur un seul écran.
-5. Exports comptables simples (CSV) pour l'expert-comptable.
 
-Tout se teste avec le mode bac à sable (sandbox) de l'outil choisi :
-aucune vraie facture émise avant la mise en ligne.
+1. Connecteurs interchangeables. Une interface « source financière » dans
+   la couche de services, avec un connecteur par outil : Payfit (CRA, coûts),
+   Qonto (factures, paiements), Pennylane (prévu, non activé), et un
+   connecteur « import de fichier » pour chacun. Le reste du code ne sait
+   pas d'où viennent les données. Clés d'API dans .env en local, Key Vault
+   en ligne. Lecture seule.
 
-Tests sur les calculs de CA, de marge et de prévisionnel.
+2. Données synchronisées en lecture seule dans le CRM (tables dédiées) :
+   CRA mensuels (consultant, mois, jours travaillés), coûts consultant
+   (coût employeur mensuel, réservé à DIRECTION), factures (client, date,
+   montant HT/TTC, échéance, lignes), paiements (date, montant). Chaque
+   ligne garde sa source et sa date de synchronisation. Synchronisation
+   automatique chaque nuit + bouton « Synchroniser maintenant ». Rien n'est
+   modifiable à la main dans le CRM : la correction se fait dans l'outil
+   source.
+
+3. Rapprochement, avec un écran « À rapprocher » :
+   - client Qonto ↔ compte CRM, salarié Payfit ↔ consultant CRM ;
+   - facture / ligne de facture ↔ mission ;
+   - proposé automatiquement (nom, SIREN, email, référence de mission sur
+     la facture), confirmé en un clic, mémorisé pour les fois suivantes.
+   Une donnée non rapprochée apparaît dans les totaux en « Non affecté »,
+   jamais ignorée en silence.
+
+4. Contrôles automatiques (alertes sur le tableau de bord concerné) :
+   - CRA du mois non rempli ou non validé pour un consultant en mission ;
+   - CRA validé mais non facturé (jours × TJM sans facture correspondante) ;
+   - écart entre facture et CRA × TJM ;
+   - facture échue non payée (relance), avec l'âge de la créance ;
+   - mission en cours sans CRA depuis plus d'un mois.
+
+5. Indicateurs calculés (une seule définition, dans la couche de services,
+   documentée dans docs/VISION.md) :
+   - CA facturé, CA réalisé (CRA × TJM), CA prévisionnel (missions en cours
+     et à démarrer jusqu'à leur fin prévue, plus pipeline pondéré) ;
+   - marge théorique (TJM − coût journalier saisi) et marge réelle (CA − coût
+     Payfit réel), en euros et en % ;
+   - jours produits, nombre de consultants en mission, taux d'occupation,
+     intercontrat ;
+   - encours client, retards de paiement, DSO ;
+   - TJM moyen, durée moyenne de mission, taux de renouvellement.
+
+6. Explorateur d'indicateurs, sur un seul écran : je choisis
+   - un ou plusieurs indicateurs (liste du point 5),
+   - une dimension de découpage : entité, agence, BM, client, groupe client,
+     secteur, consultant, mois / trimestre / année,
+   - une période et une comparaison (vs période précédente, vs N-1),
+   - l'affichage : courbe, barres, tableau croisé.
+   Clic sur un chiffre = détail des lignes qui le composent. Vues
+   enregistrables et partageables par lien (filtres dans l'URL). Export
+   Excel. Le périmètre de la pyramide s'applique : chacun n'explore que ses
+   chiffres, la direction voit tout.
+
+7. Tableaux de bord financiers prêts à l'emploi, chacun sur un seul écran :
+   - direction : CA facturé / réalisé / prévisionnel du mois et de l'année,
+     marge réelle, top clients, comparaison des agences et des deux
+     entités, encours et retards, alertes du point 4 ;
+   - responsable d'agence : la même chose sur son agence, détail par BM ;
+   - ingénieur d'affaires : CA et marge de ses missions, CRA manquants et
+     factures en retard sur ses clients.
+
+8. Jeu de démonstration : CRA, factures et paiements fictifs cohérents avec
+   les missions de démonstration, pour tester tous les écrans sans aucun
+   compte Payfit ou Qonto.
+
+Tests : calcul de chaque indicateur sur un jeu de données connu ; données
+non rapprochées comptées en « Non affecté » ; alertes du point 4 ; périmètre
+de la pyramide appliqué à l'explorateur et aux exports ; aucun salaire ou
+coût réel visible hors DIRECTION ; le remplacement du connecteur Qonto par
+le connecteur fichier ne change aucun chiffre.
+
+Tout doit fonctionner en local avec le jeu de démonstration et les imports
+de fichiers ; les connecteurs API se testent en bac à sable s'il existe.
+Livrer en étapes commitables, avec typecheck, lint, tests et build à chaque
+étape. Mettre à jour README, AGENTS.md et l'état du lot dans docs/VISION.md.
 ```
 
 ---
