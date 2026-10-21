@@ -16,13 +16,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { differenceInDays } from "date-fns";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
-import { ACTIF } from "@/lib/archivage";
 import { ETAPES_RECRUTEMENT_EN_USAGE } from "@/lib/referentiels";
 import { formaterDate, nomComplet } from "@/lib/utils";
+import { listerPipelineCandidats } from "@/lib/services/candidats";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Pipeline du recrutement" };
 export const dynamic = "force-dynamic";
@@ -31,21 +31,7 @@ export const dynamic = "force-dynamic";
 const JOURS_SANS_MOUVEMENT = 14;
 
 export default async function PagePipeline() {
-  const candidats = await db.candidat.findMany({
-    where: { ...ACTIF, anonymiseLe: null, statut: "EN_PROCESS" },
-    orderBy: { modifieLe: "asc" },
-    select: {
-      id: true,
-      prenom: true,
-      nom: true,
-      titre: true,
-      etape: true,
-      disponibleLe: true,
-      modifieLe: true,
-      proprietaire: { select: { prenom: true, nom: true } },
-      _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
-    },
-  });
+  const candidats = await listerPipelineCandidats(await contexteLecture());
 
   const maintenant = new Date();
 

@@ -18,7 +18,10 @@
  */
 
 import { db } from "@/lib/db";
-import { ACTIF } from "@/lib/archivage";
+import { addDays } from "date-fns";
+import { ACTIF, filtreArchives } from "@/lib/archivage";
+import { filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
+import { etiquetteBesoin, filtrePerimetrePositionnement } from "@/lib/perimetre";
 import {
   cleNom,
   clesDeDedoublonnage,
@@ -30,8 +33,8 @@ import {
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
-import { nomComplet } from "@/lib/utils";
-import { LEVIERS, libelle } from "@/lib/referentiels";
+import { contientTexte, nomComplet } from "@/lib/utils";
+import { LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
   schemaRechercheDoublons,
@@ -48,10 +51,255 @@ import {
 } from "@/lib/services/contexte";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
-import { exigerDroit } from "@/lib/services/droits";
-import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { exigerDroit, peutVoirSalaire } from "@/lib/services/droits";
+import { bornesPage, liste } from "@/lib/services/liste";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { Prisma, type Candidat } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Lectures
+// -----------------------------------------------------------------------------
+
+export type FiltresCandidats = {
+  vue?: VueArchives;
+  recherche?: string | null;
+  etape?: string | null;
+  statut?: string | null;
+  seniorite?: string | null;
+  typeContrat?: string | null;
+  source?: string | null;
+  /** Disponible sous N jours (30 ou 90 à l'écran). */
+  disponibleSousJours?: number | null;
+  /** Échéance de conservation RGPD : déjà passée, ou qui approche. */
+  conservation?: "echue" | "bientot" | null;
+  page?: number | null;
+  parPage?: number | null;
+};
+
+function clauseCandidats(
+  filtres: FiltresCandidats,
+  maintenant: Date,
+): Prisma.CandidatWhereInput {
+  const conditions: Prisma.CandidatWhereInput[] = [filtreArchives(filtres.vue ?? "actifs")];
+
+  if (filtres.recherche) {
+    conditions.push({
+      OR: [
+        { prenom: contientTexte(filtres.recherche) },
+        { nom: contientTexte(filtres.recherche) },
+        { email: contientTexte(filtres.recherche) },
+        { titre: contientTexte(filtres.recherche) },
+        { competences: contientTexte(filtres.recherche) },
+      ],
+    });
+  }
+  if (filtres.etape) conditions.push({ etape: filtres.etape });
+  if (filtres.statut) conditions.push({ statut: filtres.statut });
+  if (filtres.seniorite) conditions.push({ seniorite: filtres.seniorite });
+  if (filtres.typeContrat) conditions.push({ typeContrat: filtres.typeContrat });
+  if (filtres.source) conditions.push({ source: filtres.source });
+  if (filtres.disponibleSousJours) {
+    // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
+    // remonter dans une recherche de disponibilités (règle 4).
+    conditions.push({
+      disponibleLe: { lte: addDays(maintenant, filtres.disponibleSousJours) },
+      optOut: false,
+    });
+  }
+  if (filtres.conservation === "echue") conditions.push(filtreEcheanceAvant(maintenant));
+  if (filtres.conservation === "bientot") {
+    conditions.push(filtreEcheanceAvant(addDays(maintenant, PREAVIS_CONSERVATION_JOURS)));
+  }
+
+  return { AND: conditions };
+}
+
+/**
+ * La liste du vivier. Les candidats sont PARTAGÉS en lecture par tous
+ * (règle 17) : c'est ce qui permet de signaler « déjà contacté le 12/09 par
+ * un collègue » au lieu de laisser appeler deux fois la même personne.
+ *
+ * LA RÉMUNÉRATION, ELLE, EST MASQUÉE ICI. `salaireAnnuel` est la seule donnée
+ * réservée du CRM (règle 19) : le masque est posé dans le service, pas dans
+ * l'écran, sans quoi l'API et l'assistant IA du lot 6 la liraient en clair.
+ */
+export async function listerCandidats(
+  filtres: FiltresCandidats,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+) {
+  const bornes = bornesPage(filtres);
+  const clause = clauseCandidats(filtres, maintenant);
+  const salaireVisible = peutVoirSalaire(contexte.role);
+
+  const [total, candidats] = await Promise.all([
+    db.candidat.count({ where: clause }),
+    db.candidat.findMany({
+      where: clause,
+      orderBy: [{ modifieLe: "desc" }],
+      skip: bornes.skip,
+      take: bornes.take,
+      include: { proprietaire: { select: { prenom: true, nom: true } } },
+    }),
+  ]);
+
+  return {
+    ...liste(
+      candidats.map((candidat) => ({
+        ...candidat,
+        salaireAnnuel: salaireVisible ? candidat.salaireAnnuel : null,
+      })),
+      total,
+      bornes,
+    ),
+    salaireVisible,
+  };
+}
+
+export type CandidatListe = Awaited<ReturnType<typeof listerCandidats>>["lignes"][number];
+
+/**
+ * La fiche complète d'un candidat.
+ *
+ * DEUX CLOISONNEMENTS, QUI NE SE RESSEMBLENT PAS (règle 19) :
+ *
+ *   - le CANDIDAT est partagé : tout le monde peut ouvrir sa fiche, voir où il
+ *     en est du recrutement, ses entretiens, ses documents. Sans cela, deux
+ *     recruteurs appelleraient la même personne la même semaine.
+ *   - ses POSITIONNEMENTS sont cloisonnés : savoir qu'il est présenté chez tel
+ *     client sur tel besoin est une information commerciale. Lus par la
+ *     relation `candidat.positionnements`, ils remontaient TOUS. Ils sont donc
+ *     lus à part, et ceux qu'on ne montre pas sont annoncés en nombre.
+ *
+ * Et `salaireAnnuel`, seule donnée réservée du CRM, est masqué ici — dans le
+ * service, pas dans l'écran, pour que l'API et l'assistant IA soient tenus par
+ * la même règle.
+ */
+export async function lireFicheCandidat(
+  id: string,
+  { archives = false }: { archives?: boolean },
+  contexte: Contexte,
+) {
+  const historique = archives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } } as const;
+
+  const [candidat, perimetre] = await Promise.all([
+    db.candidat.findUnique({
+      where: { id },
+      include: {
+        archivePar: { select: { prenom: true, nom: true } },
+        anonymisePar: { select: { prenom: true, nom: true } },
+        proprietaire: { select: { prenom: true, nom: true } },
+        leviers: { select: { levier: true } },
+        _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
+        entretiens: {
+          where: ACTIF,
+          orderBy: { dateEntretien: "desc" },
+          include: { intervieweur: { select: { prenom: true, nom: true } } },
+        },
+        documents: { where: ACTIF, orderBy: { creeLe: "desc" } },
+        activites: {
+          where: historique,
+          orderBy: { dateActivite: "desc" },
+          include: {
+            auteur: { select: { prenom: true, nom: true } },
+            contact: { select: { id: true, prenom: true, nom: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+          },
+        },
+        taches: {
+          where: historique,
+          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+          include: {
+            contact: { select: { id: true, prenom: true, nom: true } },
+            compte: { select: { id: true, nom: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            assigneA: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
+
+  // Comme pour les besoins d'un compte : le nombre caché se déduit du total,
+  // jamais d'une négation, qui perdrait les fiches sans porteur (règle 17).
+  const [positionnements, positionnementsDuCandidat] = await Promise.all([
+    db.positionnement.findMany({
+      where: { candidatId: id, ...ACTIF, ...filtrePerimetrePositionnement(perimetre) },
+      orderBy: { creeLe: "desc" },
+      include: {
+        besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+      },
+    }),
+    db.positionnement.count({ where: { candidatId: id, ...ACTIF } }),
+  ]);
+
+  return reussite({
+    ...candidat,
+    salaireAnnuel: peutVoirSalaire(contexte.role) ? candidat.salaireAnnuel : null,
+    salaireVisible: peutVoirSalaire(contexte.role),
+    positionnements,
+    positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
+    activites: candidat.activites.map((activite) => ({
+      ...activite,
+      besoin: etiquetteBesoin(perimetre, activite.besoin),
+    })),
+    taches: candidat.taches.map((tache) => ({
+      ...tache,
+      besoin: etiquetteBesoin(perimetre, tache.besoin),
+    })),
+  });
+}
+
+export type FicheCandidat = Extract<
+  Awaited<ReturnType<typeof lireFicheCandidat>>,
+  { succes: true }
+>["donnees"];
+
+/**
+ * Le pipeline du recrutement : les candidats EN PROCESS, de Sourcing à RH+.
+ *
+ * Pas de pagination ici, et c'est assumé : un pipeline se lit en entier ou il
+ * ne sert à rien — une colonne « EC2 » tronquée à la page 2 ne veut rien dire.
+ * Le vivier complet, lui, se parcourt par `listerCandidats`.
+ */
+export async function listerPipelineCandidats(_contexte: Contexte) {
+  return db.candidat.findMany({
+    where: { ...ACTIF, anonymiseLe: null, statut: "EN_PROCESS" },
+    orderBy: { modifieLe: "asc" },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      titre: true,
+      etape: true,
+      disponibleLe: true,
+      modifieLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+      _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
+    },
+  });
+}
+
+export type CandidatDuPipeline = Awaited<ReturnType<typeof listerPipelineCandidats>>[number];
+
+/** Le candidat tel que son formulaire de modification en a besoin. */
+export async function lireCandidatAModifier(id: string, contexte: Contexte) {
+  const candidat = await db.candidat.findUnique({
+    where: { id },
+    include: { leviers: { select: { levier: true } } },
+  });
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
+
+  return reussite({
+    ...candidat,
+    salaireAnnuel: peutVoirSalaire(contexte.role) ? candidat.salaireAnnuel : null,
+  });
+}
 
 /**
  * Les leviers, en texte : « Salaire, Télétravail ». C'est sous cette forme

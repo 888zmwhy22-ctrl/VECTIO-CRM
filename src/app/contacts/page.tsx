@@ -12,8 +12,6 @@ import Link from "next/link";
 import { Users, Mail, Phone, ShieldOff } from "lucide-react";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -33,8 +31,10 @@ import {
   SOURCES_CONTACT,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { cn, contientTexte, initiales, nomComplet } from "@/lib/utils";
-import { FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
+import { cn, initiales, nomComplet } from "@/lib/utils";
+import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { listerContacts } from "@/lib/services/contacts";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Contacts" };
 export const dynamic = "force-dynamic";
@@ -62,49 +62,29 @@ export default async function PageContacts({
   const parametres = await searchParams;
   const page = Math.max(1, Number(parametres.page) || 1);
 
-  // ---------------------------------------------------------------------------
-  //  Construction du filtre SQL
-  // ---------------------------------------------------------------------------
   // Sans filtre explicite, seules les fiches actives sont listées.
   const vue = lireVueArchives(parametres.archives);
-  const filtre: Prisma.ContactWhereInput = { ...filtreArchives(vue) };
 
-  if (parametres.q) {
-    // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL :
-    // chercher « durand » doit retrouver « DURAND » (voir `src/lib/utils.ts`).
-    filtre.OR = [
-      { prenom: contientTexte(parametres.q) },
-      { nom: contientTexte(parametres.q) },
-      { email: contientTexte(parametres.q) },
-      { intitulePoste: contientTexte(parametres.q) },
-      { compte: { is: { nom: contientTexte(parametres.q) } } },
-    ];
-  }
-
-  if (parametres.statut) filtre.statut = parametres.statut;
-  if (parametres.seniorite) filtre.seniorite = parametres.seniorite;
-  if (parametres.source) filtre.source = parametres.source;
-  if (parametres.compte) filtre.compteId = parametres.compte;
-  if (parametres.optOut === "1") filtre.optOut = true;
-
-  const [total, contacts, compteFiltre] = await Promise.all([
-    db.contact.count({ where: filtre }),
-    db.contact.findMany({
-      where: filtre,
-      // Tri : les pistes les plus récemment modifiées d'abord, car ce sont
-      // celles sur lesquelles il se passe quelque chose.
-      orderBy: [{ modifieLe: "desc" }],
-      skip: (page - 1) * PAR_PAGE,
-      take: PAR_PAGE,
-      include: { compte: { select: { id: true, nom: true } } },
-    }),
-    parametres.compte
-      ? db.compte.findUnique({
-          where: { id: parametres.compte },
-          select: { nom: true },
-        })
-      : null,
-  ]);
+  // La liste vient du SERVICE, avec ses filtres et son plafond de pagination :
+  // au lot 6, l'API et l'assistant IA demandent exactement la même.
+  const {
+    lignes: contacts,
+    total,
+    compteFiltre,
+  } = await listerContacts(
+    {
+      vue,
+      recherche: parametres.q,
+      statut: parametres.statut,
+      seniorite: parametres.seniorite,
+      source: parametres.source,
+      compteId: parametres.compte,
+      optOutSeulement: parametres.optOut === "1",
+      page,
+      parPage: PAR_PAGE,
+    },
+    await contexteLecture(),
+  );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 

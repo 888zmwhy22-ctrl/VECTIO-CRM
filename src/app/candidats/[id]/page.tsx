@@ -9,7 +9,6 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { addDays } from "date-fns";
 import { AlertTriangle, Mail, Phone, ShieldOff, UserX } from "lucide-react";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, BoutonLien, LigneInfo, Vide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -24,10 +23,10 @@ import { changerStatutCandidat, restaurerCandidat } from "@/app/candidats/action
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
-import { ACTIF } from "@/lib/archivage";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournal } from "@/lib/services/journal";
+import { lireFicheCandidat } from "@/lib/services/candidats";
 import { verifierPassage } from "@/lib/services/recrutement";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import {
@@ -54,11 +53,12 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const candidat = await db.candidat.findUnique({
-    where: { id },
-    select: { prenom: true, nom: true },
-  });
-  return { title: candidat ? nomComplet(candidat.prenom, candidat.nom) : "Candidat introuvable" };
+  const fiche = await lireFicheCandidat(id, {}, await contexteLecture());
+  return {
+    title: fiche.succes
+      ? nomComplet(fiche.donnees.prenom, fiche.donnees.nom)
+      : "Candidat introuvable",
+  };
 }
 
 const TONS_CONSERVATION = {
@@ -77,63 +77,22 @@ export default async function FicheCandidat({
 }) {
   const { id } = await params;
 
+  // Ce que « archives » recouvre est décidé par le service, pas ici.
   const afficherArchives = (await searchParams).archives === "tous";
-  const filtreHistorique = afficherArchives ? {} : ACTIF;
-  const ARCHIVES = { archiveLe: { not: null } };
 
   const contexte = await contexteLecture();
-  const [candidat, utilisateurs, journal, passage, moi] = await Promise.all([
-    db.candidat.findUnique({
-      where: { id },
-      include: {
-        archivePar: { select: { prenom: true, nom: true } },
-        anonymisePar: { select: { prenom: true, nom: true } },
-        proprietaire: { select: { prenom: true, nom: true } },
-        leviers: { select: { levier: true } },
-        _count: {
-          select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
-        },
-        entretiens: {
-          where: ACTIF,
-          orderBy: { dateEntretien: "desc" },
-          include: { intervieweur: { select: { prenom: true, nom: true } } },
-        },
-        documents: { where: ACTIF, orderBy: { creeLe: "desc" } },
-        positionnements: {
-          where: ACTIF,
-          orderBy: { creeLe: "desc" },
-          include: {
-            besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
-          },
-        },
-        activites: {
-          where: filtreHistorique,
-          orderBy: { dateActivite: "desc" },
-          include: {
-            auteur: { select: { prenom: true, nom: true } },
-            contact: { select: { id: true, prenom: true, nom: true } },
-            besoin: { select: { id: true, titre: true } },
-          },
-        },
-        taches: {
-          where: filtreHistorique,
-          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
-          include: {
-            contact: { select: { id: true, prenom: true, nom: true } },
-            compte: { select: { id: true, nom: true } },
-            besoin: { select: { id: true, titre: true } },
-            assigneA: { select: { prenom: true, nom: true } },
-          },
-        },
-      },
-    }),
+  const [fiche, utilisateurs, journal, passage, moi] = await Promise.all([
+    lireFicheCandidat(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("CANDIDAT", id, contexte),
     verifierPassage(id),
     utilisateurCourant(),
   ]);
 
-  if (!candidat) notFound();
+  // La barrière est dans le service ; `notFound()` est la politesse due au
+  // navigateur.
+  if (!fiche.succes) notFound();
+  const candidat = fiche.donnees;
 
   const nom = nomComplet(candidat.prenom, candidat.nom);
   const lectureSeule = candidat.archiveLe !== null || candidat.anonymiseLe !== null;
@@ -275,8 +234,9 @@ export default async function FicheCandidat({
             />
             {candidat.positionnements.length === 0 ? (
               <p className="p-5 text-sm text-texte-faible">
-                Présenté sur aucun besoin. Depuis la fiche d&apos;un besoin, les « Candidats
-                suggérés » le proposeront si ses compétences correspondent.
+                {candidat.positionnementsHorsPerimetre > 0
+                  ? "Ce candidat est présenté sur des besoins suivis par une autre équipe : chez qui, et sur quoi, ne vous est pas accessible. Vérifiez auprès de son responsable avant de le proposer."
+                  : "Présenté sur aucun besoin. Depuis la fiche d'un besoin, les « Candidats suggérés » le proposeront si ses compétences correspondent."}
               </p>
             ) : (
               <ul className="divide-y divide-bordure">
@@ -298,6 +258,14 @@ export default async function FicheCandidat({
                 })}
               </ul>
             )}
+            {/* Savoir qu'il est DÉJÀ pris ailleurs évite de le proposer deux
+                fois ; savoir chez qui est une information commerciale. */}
+            {candidat.positionnements.length > 0 && candidat.positionnementsHorsPerimetre > 0 ? (
+              <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
+                {candidat.positionnementsHorsPerimetre} autre(s) présentation(s) de ce candidat
+                sont suivies par une autre équipe.
+              </p>
+            ) : null}
           </Carte>
 
           <JournalActivite

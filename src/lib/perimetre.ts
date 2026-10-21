@@ -91,6 +91,25 @@ export function filtrePerimetre(
 }
 
 /**
+ * L'étiquette du besoin rattaché à un échange ou à une tâche — ou `null` si ce
+ * besoin n'est pas dans le périmètre de qui regarde.
+ *
+ * POURQUOI CE DÉTOUR : les échanges et les tâches sont PARTAGÉS, les besoins
+ * sont CLOISONNÉS. Rattacher les uns aux autres fait voyager le titre d'un
+ * besoin hors de son périmètre : la fiche d'un compte annonçait « ces besoins
+ * sont suivis par une autre équipe » trois lignes au-dessus d'un échange
+ * étiqueté « 2 Data Engineers senior ». Que le compte ait des affaires
+ * ailleurs est une information qu'on donne ; lesquelles, non.
+ */
+export function etiquetteBesoin(
+  perimetre: Perimetre,
+  besoin: { id: string; titre: string; proprietaireId: string | null } | null,
+): { id: string; titre: string } | null {
+  if (!besoin || !estDansPerimetre(perimetre, besoin.proprietaireId)) return null;
+  return { id: besoin.id, titre: besoin.titre };
+}
+
+/**
  * Clause Prisma pour un objet dont le porteur est son AUTEUR : un échange
  * consigné appartient à qui l'a mené, et c'est par là qu'il entre dans un
  * périmètre et dans un entonnoir.

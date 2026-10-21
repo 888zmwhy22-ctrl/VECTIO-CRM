@@ -21,7 +21,6 @@ import {
   ShieldOff,
   Target,
 } from "lucide-react";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import {
   Carte,
@@ -40,10 +39,10 @@ import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerCompte } from "@/app/comptes/actions";
-import { ACTIF } from "@/lib/archivage";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
+import { lireFicheCompte } from "@/lib/services/comptes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   STATUTS_COMPTE,
@@ -71,8 +70,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const compte = await db.compte.findUnique({ where: { id }, select: { nom: true } });
-  return { title: compte?.nom ?? "Compte introuvable" };
+  const fiche = await lireFicheCompte(id, {}, await contexteLecture());
+  return { title: fiche.succes ? fiche.donnees.nom : "Compte introuvable" };
 }
 
 export default async function FicheCompte({
@@ -84,92 +83,22 @@ export default async function FicheCompte({
 }) {
   const { id } = await params;
 
-  // Échanges et tâches archivés : masqués, sauf demande explicite (?archives=tous).
-  // Contacts, besoins et filiales archivés restent masqués ici : on les
-  // retrouve dans leurs listes respectives, filtre « Archives ».
+  // Échanges et tâches archivés : masqués, sauf demande explicite
+  // (?archives=tous). Ce que « archives » recouvre exactement est décidé par
+  // le service, pas ici.
   const afficherArchives = (await searchParams).archives === "tous";
-  const filtreHistorique = afficherArchives ? {} : ACTIF;
-  const ARCHIVES = { archiveLe: { not: null } };
 
   const contexte = await contexteLecture();
-  const [compte, utilisateurs, journal] = await Promise.all([
-    db.compte.findUnique({
-    where: { id },
-    include: {
-      archivePar: { select: { prenom: true, nom: true } },
-      _count: {
-        select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
-      },
-      besoins: {
-        where: ACTIF,
-        orderBy: [{ statut: "asc" }, { modifieLe: "desc" }],
-        select: {
-          id: true,
-          titre: true,
-          statut: true,
-          priorite: true,
-          nbPostes: true,
-          tjmMin: true,
-          tjmMax: true,
-          entite: true,
-        },
-      },
-      activites: {
-        where: filtreHistorique,
-        orderBy: { dateActivite: "desc" },
-        take: 30,
-        include: {
-          auteur: { select: { prenom: true, nom: true } },
-          contact: { select: { id: true, prenom: true, nom: true } },
-          besoin: { select: { id: true, titre: true } },
-        },
-      },
-      taches: {
-        where: filtreHistorique,
-        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
-        include: {
-          contact: { select: { id: true, prenom: true, nom: true } },
-          compte: { select: { id: true, nom: true } },
-          besoin: { select: { id: true, titre: true } },
-          assigneA: { select: { prenom: true, nom: true } },
-        },
-      },
-      compteParent: { select: { id: true, nom: true, statut: true } },
-      filiales: {
-        where: ACTIF,
-        select: {
-          id: true,
-          nom: true,
-          statut: true,
-          ville: true,
-          _count: { select: { contacts: { where: ACTIF } } },
-        },
-        orderBy: { nom: "asc" },
-      },
-      proprietaire: { select: { prenom: true, nom: true } },
-      tags: { include: { tag: true } },
-      contacts: {
-        where: ACTIF,
-        orderBy: [{ seniorite: "asc" }, { nom: "asc" }],
-        select: {
-          id: true,
-          prenom: true,
-          nom: true,
-          intitulePoste: true,
-          seniorite: true,
-          statut: true,
-          email: true,
-          optOut: true,
-          managerId: true,
-        },
-      },
-    },
-    }),
+  const [fiche, utilisateurs, journal] = await Promise.all([
+    lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("COMPTE", id, contexte),
   ]);
 
-  if (!compte) notFound();
+  // La barrière est dans le service ; le « page introuvable » n'est qu'une
+  // politesse pour le navigateur.
+  if (!fiche.succes) notFound();
+  const compte = fiche.donnees;
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
   const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
@@ -325,8 +254,16 @@ export default async function FicheCompte({
             {compte.besoins.length === 0 ? (
               <EtatVide
                 icone={<Target className="size-5" />}
-                titre="Aucun besoin enregistré"
-                description="Dès qu'un interlocuteur évoque une recherche de profil, enregistrez-la : c'est le point de départ d'une mission."
+                titre={
+                  compte.besoinsHorsPerimetre > 0
+                    ? "Aucun besoin dans votre périmètre"
+                    : "Aucun besoin enregistré"
+                }
+                description={
+                  compte.besoinsHorsPerimetre > 0
+                    ? "Ce compte a des besoins en cours, mais ils sont suivis par une autre équipe. Dire « aucun besoin » serait faux, et quelqu'un rappellerait ce client pour rien."
+                    : "Dès qu'un interlocuteur évoque une recherche de profil, enregistrez-la : c'est le point de départ d'une mission."
+                }
               />
             ) : (
               <ul className="divide-y divide-bordure">
@@ -369,6 +306,15 @@ export default async function FicheCompte({
                 })}
               </ul>
             )}
+            {/* Un compte est partagé, ses besoins sont cloisonnés : ce qui
+                n'est pas montré est annoncé, sinon la fiche mentirait par
+                omission. */}
+            {compte.besoins.length > 0 && compte.besoinsHorsPerimetre > 0 ? (
+              <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
+                {compte.besoinsHorsPerimetre} autre(s) besoin(s) de ce compte sont suivis par une
+                autre équipe : ils ne vous sont pas accessibles.
+              </p>
+            ) : null}
           </Carte>
 
           {/* --- Journal des échanges --- */}

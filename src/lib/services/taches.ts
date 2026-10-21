@@ -12,6 +12,10 @@
  */
 
 import { db } from "@/lib/db";
+import { filtreArchives } from "@/lib/archivage";
+import { filtreTachesParPortee, type Portee } from "@/lib/entite";
+import { etiquetteBesoin } from "@/lib/perimetre";
+import type { VueArchives } from "@/lib/referentiels";
 import { schemaBasculeTache, schemaTache } from "@/lib/validations";
 import {
   echec,
@@ -29,9 +33,140 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
-import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { bornesPage, liste } from "@/lib/services/liste";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Rattachements } from "@/lib/services/activites";
-import type { Tache } from "@/generated/prisma/client";
+import type { Prisma, Tache } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Lectures
+// -----------------------------------------------------------------------------
+
+/** Ce que porte une tâche à l'écran : son rattachement et son assigné. */
+const RATTACHEMENTS = {
+  contact: { select: { id: true, prenom: true, nom: true } },
+  compte: { select: { id: true, nom: true } },
+  besoin: { select: { id: true, titre: true, proprietaireId: true } },
+  assigneA: { select: { prenom: true, nom: true } },
+} as const;
+
+export type FiltresTaches = {
+  portee: Portee;
+  vue?: VueArchives;
+  statut?: string | null;
+  priorite?: string | null;
+  assigneAId?: string | null;
+  contactId?: string | null;
+  compteId?: string | null;
+  besoinId?: string | null;
+  candidatId?: string | null;
+  /** Échéance au plus tard à cette date : « ce qui est dû avant le … ». */
+  echeanceAvant?: Date | null;
+  page?: number | null;
+  parPage?: number | null;
+};
+
+function clauseTaches(filtres: FiltresTaches): Prisma.TacheWhereInput {
+  const clause: Prisma.TacheWhereInput = {
+    ...filtreArchives(filtres.vue ?? "actifs"),
+    ...filtreTachesParPortee(filtres.portee),
+  };
+
+  if (filtres.statut) clause.statut = filtres.statut;
+  if (filtres.priorite) clause.priorite = filtres.priorite;
+  if (filtres.assigneAId) clause.assigneAId = filtres.assigneAId;
+  if (filtres.contactId) clause.contactId = filtres.contactId;
+  if (filtres.compteId) clause.compteId = filtres.compteId;
+  if (filtres.besoinId) clause.besoinId = filtres.besoinId;
+  if (filtres.candidatId) clause.candidatId = filtres.candidatId;
+  if (filtres.echeanceAvant) clause.echeanceLe = { lte: filtres.echeanceAvant };
+
+  return clause;
+}
+
+/**
+ * La liste des tâches, paginée. Les tâches ne sont pas cloisonnées par
+ * périmètre — « À faire » montre le travail de l'équipe, et une tâche
+ * d'affaire suit l'entité de son besoin, ce dont `filtreTachesParPortee`
+ * s'occupe. Seule l'ÉTIQUETTE du besoin rattaché est filtrée : elle ferait
+ * sinon voyager le titre d'une affaire hors de son périmètre.
+ */
+export async function listerTaches(filtres: FiltresTaches, contexte: Contexte) {
+  const bornes = bornesPage(filtres);
+  const clause = clauseTaches(filtres);
+
+  const [total, taches, perimetre] = await Promise.all([
+    db.tache.count({ where: clause }),
+    db.tache.findMany({
+      where: clause,
+      orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+      skip: bornes.skip,
+      take: bornes.take,
+      include: RATTACHEMENTS,
+    }),
+    perimetreDe(contexte),
+  ]);
+
+  return liste(
+    taches.map((tache) => ({ ...tache, besoin: etiquetteBesoin(perimetre, tache.besoin) })),
+    total,
+    bornes,
+  );
+}
+
+export type TacheListee = Awaited<ReturnType<typeof listerTaches>>["lignes"][number];
+
+/**
+ * Les tâches de l'écran « À faire », groupées par URGENCE et non triées par
+ * date : c'est la frontière « en retard / pas en retard » qui dicte l'ordre de
+ * traitement, pas l'écart de quelques heures.
+ */
+export async function listerTachesDuJour(
+  { portee }: { portee: Portee },
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+) {
+  const ceSoir = new Date(maintenant);
+  ceSoir.setHours(23, 59, 59, 999);
+
+  const aFaire = { ...filtreArchives("actifs"), ...filtreTachesParPortee(portee) };
+  const commande = { orderBy: { echeanceLe: "asc" }, include: RATTACHEMENTS } as const;
+
+  const [enRetard, aujourdhui, aVenir, faitesRecemment, perimetre] = await Promise.all([
+    db.tache.findMany({
+      where: { ...aFaire, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
+      ...commande,
+    }),
+    db.tache.findMany({
+      where: { ...aFaire, statut: "A_FAIRE", echeanceLe: { gte: maintenant, lte: ceSoir } },
+      ...commande,
+    }),
+    db.tache.findMany({
+      where: { ...aFaire, statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
+      ...commande,
+      take: 50,
+    }),
+    db.tache.findMany({
+      where: { ...aFaire, statut: "FAITE" },
+      orderBy: { termineeLe: "desc" },
+      take: 10,
+      include: RATTACHEMENTS,
+    }),
+    perimetreDe(contexte),
+  ]);
+
+  const sansTitreHorsPerimetre = (taches: typeof enRetard) =>
+    taches.map((tache) => ({ ...tache, besoin: etiquetteBesoin(perimetre, tache.besoin) }));
+
+  return {
+    enRetard: sansTitreHorsPerimetre(enRetard),
+    aujourdhui: sansTitreHorsPerimetre(aujourdhui),
+    aVenir: sansTitreHorsPerimetre(aVenir),
+    faitesRecemment: sansTitreHorsPerimetre(faitesRecemment),
+  };
+}
+
+export type TachesDuJour = Awaited<ReturnType<typeof listerTachesDuJour>>;
 
 /**
  * La date de réalisation suit le statut : elle se pose quand la tâche passe à

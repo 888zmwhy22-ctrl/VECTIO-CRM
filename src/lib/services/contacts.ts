@@ -16,6 +16,10 @@
  */
 
 import { db } from "@/lib/db";
+import { ACTIF, filtreArchives } from "@/lib/archivage";
+import { etiquetteBesoin } from "@/lib/perimetre";
+import type { VueArchives } from "@/lib/referentiels";
+import { contientTexte } from "@/lib/utils";
 import { schemaContact, schemaStatutContact } from "@/lib/validations";
 import {
   echec,
@@ -33,8 +37,166 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
-import { exigerDroitSurFiche } from "@/lib/services/perimetre";
-import type { Contact } from "@/generated/prisma/client";
+import { bornesPage, liste } from "@/lib/services/liste";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import type { Contact, Prisma } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Lectures
+// -----------------------------------------------------------------------------
+
+export type FiltresContacts = {
+  vue?: VueArchives;
+  recherche?: string | null;
+  statut?: string | null;
+  seniorite?: string | null;
+  source?: string | null;
+  compteId?: string | null;
+  optOutSeulement?: boolean;
+  page?: number | null;
+  parPage?: number | null;
+};
+
+function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
+  const clause: Prisma.ContactWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
+
+  if (filtres.recherche) {
+    // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL :
+    // chercher « durand » doit retrouver « DURAND » (voir `src/lib/utils.ts`).
+    clause.OR = [
+      { prenom: contientTexte(filtres.recherche) },
+      { nom: contientTexte(filtres.recherche) },
+      { email: contientTexte(filtres.recherche) },
+      { intitulePoste: contientTexte(filtres.recherche) },
+      { compte: { is: { nom: contientTexte(filtres.recherche) } } },
+    ];
+  }
+  if (filtres.statut) clause.statut = filtres.statut;
+  if (filtres.seniorite) clause.seniorite = filtres.seniorite;
+  if (filtres.source) clause.source = filtres.source;
+  if (filtres.compteId) clause.compteId = filtres.compteId;
+  if (filtres.optOutSeulement) clause.optOut = true;
+
+  return clause;
+}
+
+/**
+ * La liste des contacts. Partagés en lecture par tous, comme les comptes
+ * (règle 17) : c'est ce qui permet au dédoublonnage de signaler « déjà
+ * contacté le 12/09 par un collègue » plutôt que de laisser appeler deux fois.
+ *
+ * `compteFiltre` accompagne la liste quand elle est filtrée sur une
+ * entreprise : l'écran en a besoin pour son sous-titre, et il ne peut pas
+ * aller le chercher lui-même sans relire la base en direct.
+ */
+export async function listerContacts(filtres: FiltresContacts, _contexte: Contexte) {
+  const bornes = bornesPage(filtres);
+  const clause = clauseContacts(filtres);
+
+  const [total, contacts, compteFiltre] = await Promise.all([
+    db.contact.count({ where: clause }),
+    db.contact.findMany({
+      where: clause,
+      // Les pistes les plus récemment modifiées d'abord : ce sont celles sur
+      // lesquelles il se passe quelque chose.
+      orderBy: [{ modifieLe: "desc" }],
+      skip: bornes.skip,
+      take: bornes.take,
+      include: { compte: { select: { id: true, nom: true } } },
+    }),
+    filtres.compteId
+      ? db.compte.findUnique({ where: { id: filtres.compteId }, select: { id: true, nom: true } })
+      : null,
+  ]);
+
+  return { ...liste(contacts, total, bornes), compteFiltre };
+}
+
+export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][number];
+
+/**
+ * La fiche complète d'un contact : son entreprise, sa ligne hiérarchique, ses
+ * listes de prospection, ses échanges et ses tâches.
+ *
+ * L'équipe ne montre que les personnes ACTIVES — un collaborateur archivé se
+ * retrouve dans la liste des contacts, filtre « Archives ».
+ */
+export async function lireFicheContact(
+  id: string,
+  { archives = false }: { archives?: boolean },
+  contexte: Contexte,
+) {
+  const historique = archives ? {} : ACTIF;
+  const ARCHIVES = { archiveLe: { not: null } } as const;
+
+  const [contact, perimetre] = await Promise.all([
+    db.contact.findUnique({
+      where: { id },
+      include: {
+        archivePar: { select: { prenom: true, nom: true } },
+        _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
+        compte: { select: { id: true, nom: true, statut: true, secteur: true, ville: true } },
+        manager: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
+        equipe: {
+          where: ACTIF,
+          select: { id: true, prenom: true, nom: true, intitulePoste: true },
+          orderBy: { nom: "asc" },
+        },
+        proprietaire: { select: { prenom: true, nom: true } },
+        importBatch: { select: { id: true, nomFichier: true, creeLe: true } },
+        tags: { include: { tag: true } },
+        listes: { include: { liste: { select: { id: true, nom: true, couleur: true } } } },
+        activites: {
+          where: historique,
+          orderBy: { dateActivite: "desc" },
+          include: {
+            auteur: { select: { prenom: true, nom: true } },
+            contact: { select: { id: true, prenom: true, nom: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+          },
+        },
+        taches: {
+          where: historique,
+          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+          include: {
+            contact: { select: { id: true, prenom: true, nom: true } },
+            compte: { select: { id: true, nom: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            assigneA: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+
+  if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
+
+  return reussite({
+    ...contact,
+    activites: contact.activites.map((activite) => ({
+      ...activite,
+      besoin: etiquetteBesoin(perimetre, activite.besoin),
+    })),
+    taches: contact.taches.map((tache) => ({
+      ...tache,
+      besoin: etiquetteBesoin(perimetre, tache.besoin),
+    })),
+  });
+}
+
+export type FicheContact = Extract<
+  Awaited<ReturnType<typeof lireFicheContact>>,
+  { succes: true }
+>["donnees"];
+
+/** Le contact tel que son formulaire de modification en a besoin. */
+export async function lireContactAModifier(id: string, _contexte: Contexte) {
+  const contact = await db.contact.findUnique({ where: { id } });
+  if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
+
+  return reussite(contact);
+}
 
 /**
  * Enregistre la date d'opposition quand la case vient d'être cochée, et

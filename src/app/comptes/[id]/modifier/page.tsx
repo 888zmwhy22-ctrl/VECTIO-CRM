@@ -2,14 +2,14 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCompte } from "@/app/comptes/formulaire-compte";
 import { archiverCompte, modifierCompte } from "@/app/comptes/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
-import { ACTIF } from "@/lib/archivage";
 import { formaterNombre } from "@/lib/utils";
+import { lireCompteAModifier } from "@/lib/services/comptes";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   listerOptionsComptesParents,
   listerOptionsUtilisateurs,
@@ -23,8 +23,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const compte = await db.compte.findUnique({ where: { id }, select: { nom: true } });
-  return { title: compte ? `Modifier ${compte.nom}` : "Compte introuvable" };
+  const lu = await lireCompteAModifier(id, await contexteLecture());
+  return { title: lu.succes ? `Modifier ${lu.donnees.nom}` : "Compte introuvable" };
 }
 
 export default async function PageModifierCompte({
@@ -34,20 +34,9 @@ export default async function PageModifierCompte({
 }) {
   const { id } = await params;
 
-  const compte = await db.compte.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: {
-          contacts: { where: ACTIF },
-          filiales: { where: ACTIF },
-          besoins: { where: ACTIF },
-        },
-      },
-    },
-  });
-
-  if (!compte) notFound();
+  const lu = await lireCompteAModifier(id, await contexteLecture());
+  if (!lu.succes) notFound();
+  const compte = lu.donnees;
 
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (compte.archiveLe) redirect(`/comptes/${id}`);

@@ -10,11 +10,8 @@
  */
 
 import Link from "next/link";
-import { addDays } from "date-fns";
 import { ShieldOff, UserSearch } from "lucide-react";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -39,9 +36,11 @@ import {
   lireReferentiel,
   type EntreeReferentiel,
 } from "@/lib/referentiels";
-import { etatConservation, filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
-import { cn, contientTexte, formaterDate, initiales, nomComplet } from "@/lib/utils";
-import { FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
+import { etatConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
+import { listerCandidats } from "@/lib/services/candidats";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
+import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
 
 export const metadata: Metadata = { title: "Candidats" };
 export const dynamic = "force-dynamic";
@@ -82,47 +81,30 @@ export default async function PageCandidats({
   const maintenant = new Date();
 
   const vue = lireVueArchives(parametres.archives);
-  const conditions: Prisma.CandidatWhereInput[] = [filtreArchives(vue)];
 
-  if (parametres.q) {
-    conditions.push({
-      OR: [
-        { prenom: contientTexte(parametres.q) },
-        { nom: contientTexte(parametres.q) },
-        { email: contientTexte(parametres.q) },
-        { titre: contientTexte(parametres.q) },
-        { competences: contientTexte(parametres.q) },
-      ],
-    });
-  }
-  if (parametres.etape) conditions.push({ etape: parametres.etape });
-  if (parametres.statut) conditions.push({ statut: parametres.statut });
-  if (parametres.seniorite) conditions.push({ seniorite: parametres.seniorite });
-  if (parametres.typeContrat) conditions.push({ typeContrat: parametres.typeContrat });
-  if (parametres.source) conditions.push({ source: parametres.source });
-  if (parametres.dispo === "30" || parametres.dispo === "90") {
-    conditions.push({
-      disponibleLe: { lte: addDays(maintenant, Number(parametres.dispo)) },
-      optOut: false,
-    });
-  }
-  if (parametres.conservation === "echue") conditions.push(filtreEcheanceAvant(maintenant));
-  if (parametres.conservation === "bientot") {
-    conditions.push(filtreEcheanceAvant(addDays(maintenant, PREAVIS_CONSERVATION_JOURS)));
-  }
-
-  const filtre: Prisma.CandidatWhereInput = { AND: conditions };
-
-  const [total, candidats] = await Promise.all([
-    db.candidat.count({ where: filtre }),
-    db.candidat.findMany({
-      where: filtre,
-      orderBy: [{ modifieLe: "desc" }],
-      skip: (page - 1) * PAR_PAGE,
-      take: PAR_PAGE,
-      include: { proprietaire: { select: { prenom: true, nom: true } } },
-    }),
-  ]);
+  // La liste vient du SERVICE : c'est lui qui porte les filtres, le plafond de
+  // pagination et le masque de la rémunération (règle 19).
+  const { lignes: candidats, total } = await listerCandidats(
+    {
+      vue,
+      recherche: parametres.q,
+      etape: parametres.etape,
+      statut: parametres.statut,
+      seniorite: parametres.seniorite,
+      typeContrat: parametres.typeContrat,
+      source: parametres.source,
+      disponibleSousJours:
+        parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
+      conservation:
+        parametres.conservation === "echue" || parametres.conservation === "bientot"
+          ? parametres.conservation
+          : null,
+      page,
+      parPage: PAR_PAGE,
+    },
+    await contexteLecture(),
+    maintenant,
+  );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 

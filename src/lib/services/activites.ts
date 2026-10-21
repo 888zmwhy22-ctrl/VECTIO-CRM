@@ -12,8 +12,10 @@
  */
 
 import { db } from "@/lib/db";
+import { filtreArchives } from "@/lib/archivage";
+import { etiquetteBesoin } from "@/lib/perimetre";
 import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
-import { ETAPES_BUSINESS, libelle } from "@/lib/referentiels";
+import { ETAPES_BUSINESS, libelle, type VueArchives } from "@/lib/referentiels";
 import { schemaActivite } from "@/lib/validations";
 import {
   echec,
@@ -29,7 +31,95 @@ import {
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
-import type { Activite } from "@/generated/prisma/client";
+import { bornesPage, liste } from "@/lib/services/liste";
+import { perimetreDe } from "@/lib/services/perimetre";
+import type { Activite, Prisma } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Lectures
+// -----------------------------------------------------------------------------
+
+export type FiltresActivites = {
+  vue?: VueArchives;
+  type?: string | null;
+  sens?: string | null;
+  etapeBusiness?: string | null;
+  contactId?: string | null;
+  compteId?: string | null;
+  besoinId?: string | null;
+  candidatId?: string | null;
+  auteurId?: string | null;
+  /** Échanges survenus à partir de cette date, et jusqu'à celle-là. */
+  depuis?: Date | null;
+  jusquA?: Date | null;
+  page?: number | null;
+  parPage?: number | null;
+};
+
+function clauseActivites(filtres: FiltresActivites): Prisma.ActiviteWhereInput {
+  const clause: Prisma.ActiviteWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
+
+  if (filtres.type) clause.type = filtres.type;
+  if (filtres.sens) clause.sens = filtres.sens;
+  if (filtres.etapeBusiness) clause.etapeBusiness = filtres.etapeBusiness;
+  if (filtres.contactId) clause.contactId = filtres.contactId;
+  if (filtres.compteId) clause.compteId = filtres.compteId;
+  if (filtres.besoinId) clause.besoinId = filtres.besoinId;
+  if (filtres.candidatId) clause.candidatId = filtres.candidatId;
+  if (filtres.auteurId) clause.auteurId = filtres.auteurId;
+  if (filtres.depuis || filtres.jusquA) {
+    clause.dateActivite = {
+      ...(filtres.depuis ? { gte: filtres.depuis } : {}),
+      ...(filtres.jusquA ? { lte: filtres.jusquA } : {}),
+    };
+  }
+
+  return clause;
+}
+
+/**
+ * La liste des échanges consignés, paginée.
+ *
+ * Triée par DATE DE L'ÉCHANGE, pas par date de saisie : un appel d'hier
+ * consigné ce matin appartient à hier. C'est aussi ce qui permettra à la
+ * remontée Outlook du lot 6 de s'insérer au bon endroit de l'historique.
+ *
+ * Les échanges sont partagés ; seule l'étiquette du besoin rattaché est
+ * filtrée par périmètre (voir `etiquetteBesoin`).
+ */
+export async function listerActivites(filtres: FiltresActivites, contexte: Contexte) {
+  const bornes = bornesPage(filtres);
+  const clause = clauseActivites(filtres);
+
+  const [total, activites, perimetre] = await Promise.all([
+    db.activite.count({ where: clause }),
+    db.activite.findMany({
+      where: clause,
+      orderBy: { dateActivite: "desc" },
+      skip: bornes.skip,
+      take: bornes.take,
+      include: {
+        auteur: { select: { prenom: true, nom: true } },
+        contact: { select: { id: true, prenom: true, nom: true } },
+        compte: { select: { id: true, nom: true } },
+        candidat: { select: { id: true, prenom: true, nom: true } },
+        besoin: { select: { id: true, titre: true, proprietaireId: true } },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+
+  return liste(
+    activites.map((activite) => ({
+      ...activite,
+      besoin: etiquetteBesoin(perimetre, activite.besoin),
+    })),
+    total,
+    bornes,
+  );
+}
+
+export type ActiviteListee = Awaited<ReturnType<typeof listerActivites>>["lignes"][number];
 
 /** Fiches sur lesquelles un élément apparaît, à rafraîchir après écriture. */
 export type Rattachements = {

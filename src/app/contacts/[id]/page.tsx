@@ -38,9 +38,9 @@ import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerContact } from "@/app/contacts/actions";
-import { ACTIF } from "@/lib/archivage";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
+import { lireFicheContact } from "@/lib/services/contacts";
 import {
   SENIORITES,
   SOURCES_CONTACT,
@@ -52,70 +52,18 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Chargement de la fiche. Les échanges et tâches archivés ne sont inclus que
- * sur demande (`?archives=tous`) ; l'équipe ne montre que les personnes
- * actives — un collaborateur archivé se retrouve dans la liste des contacts,
- * filtre « Archives ».
- */
-async function chargerContact(id: string, afficherArchives: boolean) {
-  const filtreHistorique = afficherArchives ? {} : ACTIF;
-  const ARCHIVES = { archiveLe: { not: null } };
-
-  return db.contact.findUnique({
-    where: { id },
-    include: {
-      archivePar: { select: { prenom: true, nom: true } },
-      _count: {
-        select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } },
-      },
-      compte: { select: { id: true, nom: true, statut: true, secteur: true, ville: true } },
-      manager: {
-        select: { id: true, prenom: true, nom: true, intitulePoste: true },
-      },
-      equipe: {
-        where: ACTIF,
-        select: { id: true, prenom: true, nom: true, intitulePoste: true },
-        orderBy: { nom: "asc" },
-      },
-      proprietaire: { select: { prenom: true, nom: true } },
-      importBatch: { select: { id: true, nomFichier: true, creeLe: true } },
-      tags: { include: { tag: true } },
-      listes: { include: { liste: { select: { id: true, nom: true, couleur: true } } } },
-      activites: {
-        where: filtreHistorique,
-        orderBy: { dateActivite: "desc" },
-        include: {
-          auteur: { select: { prenom: true, nom: true } },
-          contact: { select: { id: true, prenom: true, nom: true } },
-          besoin: { select: { id: true, titre: true } },
-        },
-      },
-      taches: {
-        where: filtreHistorique,
-        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
-        include: {
-          contact: { select: { id: true, prenom: true, nom: true } },
-          compte: { select: { id: true, nom: true } },
-          besoin: { select: { id: true, titre: true } },
-          assigneA: { select: { prenom: true, nom: true } },
-        },
-      },
-    },
-  });
-}
-
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const contact = await db.contact.findUnique({
-    where: { id },
-    select: { prenom: true, nom: true },
-  });
-  return { title: contact ? nomComplet(contact.prenom, contact.nom) : "Contact introuvable" };
+  const fiche = await lireFicheContact(id, {}, await contexteLecture());
+  return {
+    title: fiche.succes
+      ? nomComplet(fiche.donnees.prenom, fiche.donnees.nom)
+      : "Contact introuvable",
+  };
 }
 
 export default async function FicheContact({
@@ -129,8 +77,8 @@ export default async function FicheContact({
   const afficherArchives = (await searchParams).archives === "tous";
 
   const contexte = await contexteLecture();
-  const [contact, toutesLesListes, utilisateurs, journal] = await Promise.all([
-    chargerContact(id, afficherArchives),
+  const [fiche, toutesLesListes, utilisateurs, journal] = await Promise.all([
+    lireFicheContact(id, { archives: afficherArchives }, contexte),
     db.liste.findMany({
       orderBy: { nom: "asc" },
       select: { id: true, nom: true, couleur: true },
@@ -139,9 +87,10 @@ export default async function FicheContact({
     lireJournal("CONTACT", id, contexte),
   ]);
 
-  // `notFound()` affiche la page 404 de Next.js. Indispensable : sans lui, un
-  // identifiant erroné provoquerait un plantage sur `contact.prenom`.
-  if (!contact) notFound();
+  // La barrière est dans le service ; `notFound()` n'est que la politesse due
+  // au navigateur. Sans lui, un identifiant erroné planterait sur `prenom`.
+  if (!fiche.succes) notFound();
+  const contact = fiche.donnees;
 
   const seniorite = lireReferentiel(SENIORITES, contact.seniorite);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);

@@ -12,75 +12,34 @@
 
 import type { Metadata } from "next";
 import { AlertTriangle, CalendarClock, CalendarDays, CheckCircle2 } from "lucide-react";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { formaterNombre } from "@/lib/utils";
-import { ACTIF } from "@/lib/archivage";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
-import { entiteActive } from "@/lib/utilisateur-courant";
-import { filtreTachesParPortee, libellePortee, lirePortee } from "@/lib/entite";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
+import { listerTachesDuJour } from "@/lib/services/taches";
+import { libellePortee, lirePortee } from "@/lib/entite";
 
 export const metadata: Metadata = { title: "À faire" };
 export const dynamic = "force-dynamic";
-
-/** Minuit ce soir : la frontière entre « aujourd'hui » et « à venir ». */
-function finDeJournee(): Date {
-  const date = new Date();
-  date.setHours(23, 59, 59, 999);
-  return date;
-}
-
-const RATTACHEMENTS = {
-  contact: { select: { id: true, prenom: true, nom: true } },
-  compte: { select: { id: true, nom: true } },
-  besoin: { select: { id: true, titre: true } },
-  assigneA: { select: { prenom: true, nom: true } },
-} as const;
 
 export default async function PageTaches({
   searchParams,
 }: {
   searchParams: Promise<{ portee?: string }>;
 }) {
-  const maintenant = new Date();
-  const ceSoir = finDeJournee();
-
   // Les tâches d'un besoin suivent l'entité de ce besoin ; les autres (sur un
   // compte ou un contact, partagés) restent visibles quelle que soit la portée.
   const entite = await entiteActive();
   const portee = lirePortee((await searchParams).portee, entite);
-  const DE_LA_PORTEE = { ...ACTIF, ...filtreTachesParPortee(portee) };
 
-  const [enRetard, aujourdhui, aVenir, faitesRecemment] = await Promise.all([
-    db.tache.findMany({
-      where: { ...DE_LA_PORTEE, statut: "A_FAIRE", echeanceLe: { lt: maintenant } },
-      orderBy: { echeanceLe: "asc" },
-      include: RATTACHEMENTS,
-    }),
-    db.tache.findMany({
-      where: {
-        ...DE_LA_PORTEE,
-        statut: "A_FAIRE",
-        echeanceLe: { gte: maintenant, lte: ceSoir },
-      },
-      orderBy: { echeanceLe: "asc" },
-      include: RATTACHEMENTS,
-    }),
-    db.tache.findMany({
-      where: { ...DE_LA_PORTEE, statut: "A_FAIRE", echeanceLe: { gt: ceSoir } },
-      orderBy: { echeanceLe: "asc" },
-      take: 50,
-      include: RATTACHEMENTS,
-    }),
-    db.tache.findMany({
-      where: { ...DE_LA_PORTEE, statut: "FAITE" },
-      orderBy: { termineeLe: "desc" },
-      take: 10,
-      include: RATTACHEMENTS,
-    }),
-  ]);
+  // Les quatre groupes viennent du SERVICE : c'est lui qui décide où passe la
+  // frontière « en retard / aujourd'hui / à venir ».
+  const { enRetard, aujourdhui, aVenir, faitesRecemment } = await listerTachesDuJour(
+    { portee },
+    await contexteLecture(),
+  );
 
   const total = enRetard.length + aujourdhui.length + aVenir.length;
 

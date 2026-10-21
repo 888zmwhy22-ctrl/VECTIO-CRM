@@ -9,7 +9,6 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
 import { archiverContact, modifierContact } from "@/app/contacts/actions";
@@ -21,6 +20,8 @@ import {
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
 import { nomComplet } from "@/lib/utils";
+import { lireContactAModifier } from "@/lib/services/contacts";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +31,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const contact = await db.contact.findUnique({
-    where: { id },
-    select: { prenom: true, nom: true },
-  });
+  const lu = await lireContactAModifier(id, await contexteLecture());
   return {
-    title: contact ? `Modifier ${nomComplet(contact.prenom, contact.nom)}` : "Contact introuvable",
+    title: lu.succes
+      ? `Modifier ${nomComplet(lu.donnees.prenom, lu.donnees.nom)}`
+      : "Contact introuvable",
   };
 }
 
@@ -46,9 +46,9 @@ export default async function PageModifierContact({
 }) {
   const { id } = await params;
 
-  const contact = await db.contact.findUnique({ where: { id } });
-
-  if (!contact) notFound();
+  const lu = await lireContactAModifier(id, await contexteLecture());
+  if (!lu.succes) notFound();
+  const contact = lu.donnees;
 
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (contact.archiveLe) redirect(`/contacts/${id}`);

@@ -7,13 +7,14 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCandidat } from "@/app/candidats/formulaire-candidat";
 import { archiverCandidat, modifierCandidat } from "@/app/candidats/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { lireCandidatAModifier } from "@/lib/services/candidats";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { nomComplet } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -24,12 +25,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const candidat = await db.candidat.findUnique({
-    where: { id },
-    select: { prenom: true, nom: true },
-  });
+  const lu = await lireCandidatAModifier(id, await contexteLecture());
   return {
-    title: candidat ? `Modifier ${nomComplet(candidat.prenom, candidat.nom)}` : "Candidat introuvable",
+    title: lu.succes
+      ? `Modifier ${nomComplet(lu.donnees.prenom, lu.donnees.nom)}`
+      : "Candidat introuvable",
   };
 }
 
@@ -39,11 +39,9 @@ export default async function PageModifierCandidat({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const candidat = await db.candidat.findUnique({
-    where: { id },
-    include: { leviers: { select: { levier: true } } },
-  });
-  if (!candidat) notFound();
+  const lu = await lireCandidatAModifier(id, await contexteLecture());
+  if (!lu.succes) notFound();
+  const candidat = lu.donnees;
 
   // Archivée ou anonymisée, la fiche est en lecture seule.
   if (candidat.archiveLe || candidat.anonymiseLe) redirect(`/candidats/${id}`);

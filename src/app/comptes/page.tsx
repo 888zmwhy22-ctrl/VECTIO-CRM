@@ -7,8 +7,6 @@
 import Link from "next/link";
 import { Building2, Globe, Network } from "lucide-react";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +21,10 @@ import {
   Td,
 } from "@/components/ui/tableau";
 import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiels";
-import { contientTexte, domaineLisible, formaterNombre } from "@/lib/utils";
-import { ACTIF, FILTRE_ARCHIVES, filtreArchives, lireVueArchives } from "@/lib/archivage";
+import { domaineLisible, formaterNombre } from "@/lib/utils";
+import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { listerComptes } from "@/lib/services/comptes";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Comptes" };
 export const dynamic = "force-dynamic";
@@ -49,36 +49,21 @@ export default async function PageComptes({
 
   // Sans filtre explicite, seules les fiches actives sont listées.
   const vue = lireVueArchives(parametres.archives);
-  const filtre: Prisma.CompteWhereInput = { ...filtreArchives(vue) };
 
-  if (parametres.q) {
-    filtre.OR = [
-      { nom: contientTexte(parametres.q) },
-      { secteur: contientTexte(parametres.q) },
-      { ville: contientTexte(parametres.q) },
-      { siren: contientTexte(parametres.q) },
-    ];
-  }
-  if (parametres.statut) filtre.statut = parametres.statut;
-  if (parametres.type) filtre.typeCompte = parametres.type;
-
-  const [total, comptes] = await Promise.all([
-    db.compte.count({ where: filtre }),
-    db.compte.findMany({
-      where: filtre,
-      orderBy: [{ modifieLe: "desc" }],
-      skip: (page - 1) * PAR_PAGE,
-      take: PAR_PAGE,
-      include: {
-        // Les compteurs ne comptent que l'actif : une entreprise dont tous les
-        // contacts sont archivés ne doit pas afficher « 12 contacts ».
-        _count: {
-          select: { contacts: { where: ACTIF }, filiales: { where: ACTIF } },
-        },
-        compteParent: { select: { id: true, nom: true } },
-      },
-    }),
-  ]);
+  // La liste vient du SERVICE : au lot 6, l'API et l'assistant IA demandent la
+  // même liste, avec les mêmes filtres et le même plafond de pagination. Une
+  // requête écrite ici en serait une seconde définition.
+  const { lignes: comptes, total } = await listerComptes(
+    {
+      vue,
+      recherche: parametres.q,
+      statut: parametres.statut,
+      typeCompte: parametres.type,
+      page,
+      parPage: PAR_PAGE,
+    },
+    await contexteLecture(),
+  );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 
