@@ -12,7 +12,14 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { calculerMarge, cumulerMarges, estActive, finQuiFaitFoi } from "@/lib/missions";
+import {
+  calculerMarge,
+  cumulerMarges,
+  estActive,
+  finQuiFaitFoi,
+  joursAvant,
+  joursEntre,
+} from "@/lib/missions";
 import * as missions from "@/lib/services/missions";
 import {
   attendreEchec,
@@ -74,6 +81,47 @@ describe("calcul de la marge", () => {
   it("sait quels statuts comptent encore", () => {
     expect(["A_DEMARRER", "EN_COURS"].every(estActive)).toBe(true);
     expect(["TERMINEE", "ANNULEE_AVANT_DEMARRAGE"].some(estActive)).toBe(false);
+  });
+});
+
+describe("compter des jours : ni l'heure ni la saison ne doivent compter", () => {
+  // Deux défauts trouvés en vrai, à trois jours d'intervalle, par la suite de
+  // tests lancée à des heures différentes. Les deux venaient de la même
+  // facilité : soustraire deux dates et diviser par 24 heures.
+
+  it("le même écart donne le même nombre de jours, du matin au soir", () => {
+    const fin = new Date(2026, 10, 30);
+    const matin = new Date(2026, 9, 21, 8, 30);
+    const soir = new Date(2026, 9, 21, 23, 45);
+
+    // Sans quoi un intercontrat annonçait 20 jours le matin et 21 le soir.
+    expect(joursAvant(fin, matin)).toBe(joursAvant(fin, soir));
+  });
+
+  it("un jour de 25 heures ne crée pas un jour de plus", () => {
+    // Le dernier dimanche d'octobre, la France repasse à l'heure d'hiver :
+    // ce dimanche-là dure 25 heures. En millisecondes divisées par 24 h,
+    // « dans 40 jours » en annonçait 41 dès que l'intervalle l'enjambait.
+    const depart = new Date(2026, 9, 22);
+    const arrivee = new Date(2026, 11, 1);
+
+    expect(joursEntre(depart, arrivee)).toBe(40);
+  });
+
+  it("un jour de 23 heures non plus", () => {
+    // Le passage à l'heure d'été, le dernier dimanche de mars.
+    expect(joursEntre(new Date(2026, 2, 25), new Date(2026, 3, 4))).toBe(10);
+  });
+
+  it("compte en jours de calendrier, pas en tranches de 24 heures", () => {
+    // Une échéance à minuit, regardée à 23 h : c'est demain, pas dans 0 jour.
+    expect(joursAvant(new Date(2026, 9, 22), new Date(2026, 9, 21, 23, 0))).toBe(1);
+    // Et aujourd'hui, c'est aujourd'hui, à n'importe quelle heure.
+    expect(joursAvant(new Date(2026, 9, 21), new Date(2026, 9, 21, 23, 0))).toBe(0);
+  });
+
+  it("une date passée donne un nombre négatif, pour dire le retard", () => {
+    expect(joursAvant(new Date(2026, 9, 16), new Date(2026, 9, 21, 9, 0))).toBe(-5);
   });
 });
 

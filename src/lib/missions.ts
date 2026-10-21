@@ -121,18 +121,34 @@ export function finQuiFaitFoi(mission: {
 /** Un jour en millisecondes, pour compter les durées en jours. */
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
+/** Minuit local du jour d'une date. */
+function minuitLocal(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 /**
- * Nombre de jours ÉCOULÉS entre deux instants — donc arrondi vers le bas.
+ * Nombre de JOURS DE CALENDRIER entre deux dates, négatif si `jusquA` précède
+ * `depuis`. Tout le comptage de jours du CRM passe par ici.
  *
- * POURQUOI PAS `Math.round` : la fin d'une mission est une date à minuit, mais
- * « maintenant » est une heure de la journée. Avec un arrondi au plus proche,
- * un intercontrat commencé il y a 20 jours s'affichait « 20 jours » le matin
- * et « 21 jours » le soir — le même intercontrat, deux chiffres, selon
- * l'heure à laquelle on ouvrait l'écran. Un nombre que l'on lit ne doit pas
- * dépendre du moment où on le regarde (règle 21).
+ * POURQUOI PAS UNE SOUSTRACTION DIVISÉE PAR 24 HEURES : parce qu'un jour ne
+ * fait pas toujours 24 heures, et parce qu'une date n'est pas un instant. Les
+ * deux défauts se sont manifestés pour de vrai, à trois jours d'intervalle :
+ *
+ *   - « maintenant » est une heure de la journée, la fin d'une mission est une
+ *     date à minuit. En comparant les deux directement, le même intercontrat
+ *     annonçait 20 jours le matin et 21 le soir.
+ *   - deux fois par an, un jour fait 23 ou 25 heures. Le dernier dimanche
+ *     d'octobre, une fin de mission « dans 40 jours » en annonçait 41 dès que
+ *     l'intervalle enjambait le passage à l'heure d'hiver.
+ *
+ * Ramener les deux bornes à minuit laisse un écart entier à une heure près,
+ * que l'arrondi au plus proche rattrape. Un nombre que l'on lit ne doit
+ * dépendre ni de l'heure à laquelle on le regarde, ni de la saison.
  */
-function joursEcoules(depuis: Date, jusquA: Date): number {
-  return Math.floor((jusquA.getTime() - depuis.getTime()) / JOUR_MS);
+export function joursEntre(depuis: Date, jusquA: Date): number {
+  return Math.round(
+    (minuitLocal(jusquA).getTime() - minuitLocal(depuis).getTime()) / JOUR_MS,
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -151,7 +167,7 @@ export const PALIERS_ALERTE_FIN: readonly number[] = [90, 60, 30];
 
 /** Dans combien de jours cette date tombe-t-elle, à partir d'aujourd'hui ? */
 export function joursAvant(date: Date, depuis: Date): number {
-  return Math.ceil((date.getTime() - depuis.getTime()) / JOUR_MS);
+  return joursEntre(depuis, date);
 }
 
 /**
@@ -245,7 +261,7 @@ export function calculerIntercontrats(
     trous.push({
       debut: fin,
       fin: debutSuivante,
-      jours: joursEcoules(fin, debutSuivante),
+      jours: joursEntre(fin, debutSuivante),
     });
   }
 
@@ -255,7 +271,7 @@ export function calculerIntercontrats(
     trous.push({
       debut: derniere.fin,
       fin: null,
-      jours: joursEcoules(derniere.fin, jusquA),
+      jours: joursEntre(derniere.fin, jusquA),
     });
   }
 
