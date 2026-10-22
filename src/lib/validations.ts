@@ -43,6 +43,7 @@ import {
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
   valeursAutorisees,
+  type EntreeReferentiel,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import { ENTITES } from "@/lib/entite";
@@ -83,11 +84,33 @@ const texteOptionnel = z.preprocess(
     .transform((valeur) => (valeur === "" ? null : valeur)),
 );
 
+/**
+ * Valeur appartenant à un référentiel.
+ *
+ * POURQUOI PASSER PAR UN HELPER plutôt que `parmiReferentiel(X)` :
+ * pour le message. Celui de Zod est en anglais — « Invalid option: expected
+ * one of … » — et il est resté invisible tant qu'un menu déroulant empêchait
+ * de soumettre une mauvaise valeur. L'API du lot 6 le renvoie tel quel à qui
+ * l'appelle, et le français n'est pas négociable (règle de langue du projet).
+ * Le message énumère les valeurs admises : un appelant corrige sa requête
+ * sans ouvrir la documentation.
+ */
+export function parmiReferentiel<T extends string>(
+  referentiel: readonly EntreeReferentiel<T>[],
+) {
+  return parmiValeurs(valeursAutorisees(referentiel));
+}
+
+/** Même chose, pour une liste de valeurs qui n'a pas de référentiel dédié. */
+export function parmiValeurs<T extends string>(valeurs: [T, ...T[]]) {
+  return z.enum(valeurs, { error: () => `Valeur attendue parmi : ${valeurs.join(", ")}.` });
+}
+
 /** Liste de valeurs facultative (un `<select>` avec une option « aucun »). */
 function enumOptionnel<T extends string>(valeurs: [T, ...T[]]) {
   return z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
-    z.enum(valeurs).nullable(),
+    parmiValeurs(valeurs).nullable(),
   );
 }
 
@@ -147,8 +170,8 @@ export const schemaCompte = z.object({
       }),
   ),
 
-  statut: z.enum(valeursAutorisees(STATUTS_COMPTE)),
-  typeCompte: z.enum(valeursAutorisees(TYPES_COMPTE)),
+  statut: parmiReferentiel(STATUTS_COMPTE),
+  typeCompte: parmiReferentiel(TYPES_COMPTE),
 
   secteur: texteOptionnel,
   effectif: texteOptionnel,
@@ -187,8 +210,8 @@ export const schemaContact = z.object({
   compteId: texteOptionnel,
   managerId: texteOptionnel,
 
-  statut: z.enum(valeursAutorisees(STATUTS_CONTACT)),
-  source: z.enum(valeursAutorisees(SOURCES_CONTACT)),
+  statut: parmiReferentiel(STATUTS_CONTACT),
+  source: parmiReferentiel(SOURCES_CONTACT),
 
   scoreIcp: z.preprocess(
     normaliserVide,
@@ -343,11 +366,11 @@ export const schemaBesoin = z.object({
    */
   entite: z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-    z.enum(valeursAutorisees(ENTITES)).optional(),
+    parmiReferentiel(ENTITES).optional(),
   ),
 
-  statut: z.enum(valeursAutorisees(STATUTS_BESOIN)),
-  priorite: z.enum(valeursAutorisees(PRIORITES)),
+  statut: parmiReferentiel(STATUTS_BESOIN),
+  priorite: parmiReferentiel(PRIORITES),
   motifPerte: texteOptionnel,
 
   proprietaireId: texteOptionnel,
@@ -393,7 +416,7 @@ const dateHeureOptionnelle = z.preprocess(
 
 export const schemaActivite = z
   .object({
-    type: z.enum(valeursAutorisees(TYPES_ACTIVITE)),
+    type: parmiReferentiel(TYPES_ACTIVITE),
     sens: enumOptionnel(valeursAutorisees(SENS_ACTIVITE)),
     sujet: z
       .string()
@@ -451,8 +474,8 @@ export const schemaTache = z.object({
     .transform((valeur) => new Date(valeur))
     .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
 
-  statut: z.enum(valeursAutorisees(STATUTS_TACHE)),
-  priorite: z.enum(valeursAutorisees(PRIORITES)),
+  statut: parmiReferentiel(STATUTS_TACHE),
+  priorite: parmiReferentiel(PRIORITES),
 
   contactId: texteOptionnel,
   compteId: texteOptionnel,
@@ -471,11 +494,11 @@ export type DonneesTache = z.infer<typeof schemaTache>;
 //  autres. Sans cela, n'importe quelle chaîne pourrait atterrir dans un statut.
 
 export const schemaStatutContact = z.object({
-  statut: z.enum(valeursAutorisees(STATUTS_CONTACT)),
+  statut: parmiReferentiel(STATUTS_CONTACT),
 });
 
 export const schemaStatutBesoin = z.object({
-  statut: z.enum(valeursAutorisees(STATUTS_BESOIN)),
+  statut: parmiReferentiel(STATUTS_BESOIN),
 });
 
 export const schemaBasculeTache = z.object({
@@ -521,7 +544,7 @@ export const schemaIdentiteConnectee = z.object({
 export const schemaUtilisateur = z.object({
   prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
   nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
-  role: z.enum(valeursAutorisees(ROLES)),
+  role: parmiReferentiel(ROLES),
   actif: z.boolean(),
 });
 
@@ -548,7 +571,7 @@ export const schemaRattachement = z.object({
  */
 export const schemaAgence = z.object({
   nom: z.string().trim().min(1, "Le nom de l'agence est obligatoire.").max(100),
-  entite: z.enum(valeursAutorisees(ENTITES)),
+  entite: parmiReferentiel(ENTITES),
   responsableId: texteOptionnel,
   actif: z.boolean(),
 });
@@ -579,7 +602,7 @@ export const schemaMission = z.object({
   proprietaireId: texteOptionnel,
   entite: z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-    z.enum(valeursAutorisees(ENTITES)).optional(),
+    parmiReferentiel(ENTITES).optional(),
   ),
   tjmVendu: entierObligatoire(5000, "Le TJM vendu"),
   coutJournalier: entierOptionnel(5000, "Le coût journalier"),
@@ -607,14 +630,14 @@ export const schemaDemarrageMission = z.object({
  * jour de mission.
  */
 export const schemaAnnulationMission = z.object({
-  motifAnnulation: z.enum(valeursAutorisees(MOTIFS_ANNULATION_MISSION)),
+  motifAnnulation: parmiReferentiel(MOTIFS_ANNULATION_MISSION),
   commentaireFin: texteOptionnel,
 });
 
 /** La fin d'une mission. Motif obligatoire, pour la même raison. */
 export const schemaFinMission = z.object({
   finReelleLe: dateObligatoire("La date de fin réelle est obligatoire."),
-  motifFin: z.enum(valeursAutorisees(MOTIFS_FIN_MISSION)),
+  motifFin: parmiReferentiel(MOTIFS_FIN_MISSION),
   commentaireFin: texteOptionnel,
 });
 
@@ -669,7 +692,7 @@ const leviers = z.preprocess(
     if (valeur === undefined || valeur === null || valeur === "") return [];
     return Array.isArray(valeur) ? valeur : [valeur];
   },
-  z.array(z.enum(valeursAutorisees(LEVIERS))).transform((liste) => [...new Set(liste)]),
+  z.array(parmiReferentiel(LEVIERS)).transform((liste) => [...new Set(liste)]),
 );
 
 export const schemaCandidat = z
@@ -703,11 +726,11 @@ export const schemaCandidat = z
     // le service garde la valeur actuelle (ou celle par défaut du modèle).
     statut: z.preprocess(
       (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-      z.enum(valeursAutorisees(STATUTS_CANDIDAT)).optional(),
+      parmiReferentiel(STATUTS_CANDIDAT).optional(),
     ),
     source: z.preprocess(
       (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-      z.enum(valeursAutorisees(SOURCES_CANDIDAT)).optional(),
+      parmiReferentiel(SOURCES_CANDIDAT).optional(),
     ),
 
     proprietaireId: texteOptionnel,
@@ -732,14 +755,14 @@ export const schemaCandidat = z
  * les fixe.
  */
 export const schemaPassageEtape = z.object({
-  etape: z.enum(valeursAutorisees(ETAPES_RECRUTEMENT)),
+  etape: parmiReferentiel(ETAPES_RECRUTEMENT),
   propositionContrat: enumOptionnel(["SALARIE", "FREELANCE"]),
   propositionMontant: entierOptionnel(5000, "Le montant"),
 });
 
 /** Changement de statut (mise en veille, désistement, reprise du processus). */
 export const schemaStatutCandidat = z.object({
-  statut: z.enum(valeursAutorisees(STATUTS_CANDIDAT)),
+  statut: parmiReferentiel(STATUTS_CANDIDAT),
 });
 
 /**
@@ -789,7 +812,7 @@ export const schemaEntretien = z
       .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
     intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
     compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
-    avis: z.enum(valeursAutorisees(AVIS_ENTRETIEN)),
+    avis: parmiReferentiel(AVIS_ENTRETIEN),
     motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
   })
   // Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
@@ -837,7 +860,7 @@ export const schemaModificationPositionnement = z.object({
  */
 export const schemaEtapePositionnement = z
   .object({
-    etape: z.enum(valeursAutorisees(ETAPES_POSITIONNEMENT)),
+    etape: parmiReferentiel(ETAPES_POSITIONNEMENT),
     tjmVendu: entierOptionnel(5000, "Le TJM"),
     demarragePrevuLe: dateOptionnelle,
     motifRefus: enumOptionnel(valeursAutorisees(MOTIFS_REFUS)),
