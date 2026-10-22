@@ -18,8 +18,8 @@ import {
   Vide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
-import { champsDeLObjet } from "@/lib/import/champs-importables";
-import { OBJETS_IMPORT, STATUTS_IMPORT, lireReferentiel } from "@/lib/referentiels";
+import { champsDeLObjet, MOTS_IMPORT } from "@/lib/import/champs-importables";
+import { OBJETS_IMPORT, STATUTS_IMPORT, lireObjetImport, lireReferentiel } from "@/lib/referentiels";
 import {
   formaterDateHeure,
   formaterNombre,
@@ -104,7 +104,12 @@ export default async function DetailImport({
         detail: `${contact.intitulePoste ?? "Poste non renseigné"}${contact.compte ? ` · ${contact.compte.nom}` : ""}`,
       }));
   const nombreFiches = pourCandidats ? batch._count.candidats : batch._count.contacts;
-  const motFiches = pourCandidats ? "Candidats" : "Contacts";
+  const mots = MOTS_IMPORT[lireObjetImport(batch.objet)];
+  // Un import de signaux crée des tâches, mais la seule liste de FICHES qu'il
+  // laisse derrière lui, ce sont les interlocuteurs rencontrés dans le
+  // fichier : les tâches, elles, se lisent dans « À faire ».
+  const titreListe =
+    batch.objet === "SIGNAL" ? "Interlocuteurs créés par cet import" : `${mots.creees} par cet import`;
   const correspondance = lireJson<Record<string, string>>(batch.mappingJson);
   const erreurs = lireJson<{ ligne: number; motif: string }[]>(batch.erreursJson);
 
@@ -129,8 +134,8 @@ export default async function DetailImport({
         {/* --- Bilan --- */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <TuileBilan libelle="Lignes du fichier" valeur={batch.lignesTotal} />
-          <TuileBilan libelle={`${motFiches} créés`} valeur={batch.fichesCreees} ton="succes" />
-          <TuileBilan libelle={`${motFiches} complétés`} valeur={batch.fichesCompletees} ton="info" />
+          <TuileBilan libelle={mots.creees} valeur={batch.fichesCreees} ton="succes" />
+          <TuileBilan libelle={mots.completees} valeur={batch.fichesCompletees} ton="info" />
           <TuileBilan libelle="Entreprises créées" valeur={batch.comptesCrees} ton="premium" />
           <TuileBilan
             libelle="Lignes ignorées"
@@ -143,7 +148,7 @@ export default async function DetailImport({
           {/* --- Contacts issus de cet import --- */}
           <Carte className="lg:col-span-2">
             <EnTeteCarte
-              titre={`${motFiches} créés par cet import`}
+              titre={titreListe}
               sousTitre={
                 nombreFiches > 50 ? `50 premiers sur ${formaterNombre(nombreFiches)}` : undefined
               }

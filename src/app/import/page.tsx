@@ -14,7 +14,7 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { AssistantImport } from "@/app/import/assistant-import";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
-import { OBJETS_IMPORT, STATUTS_IMPORT, lireReferentiel, type ObjetImport } from "@/lib/referentiels";
+import { OBJETS_IMPORT, STATUTS_IMPORT, lireObjetImport, lireReferentiel } from "@/lib/referentiels";
 import { formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Import" };
@@ -28,7 +28,7 @@ export default async function PageImport({
   // L'objet se choisit par l'adresse : « Importer » depuis la liste des
   // candidats arrive directement sur le bon assistant.
   const { objet: objetDemande } = await searchParams;
-  const objet: ObjetImport = objetDemande === "CANDIDAT" ? "CANDIDAT" : "CONTACT";
+  const objet = lireObjetImport(objetDemande);
 
   const [utilisateurs, listesBrutes, historique] = await Promise.all([
     listerOptionsUtilisateurs(),
@@ -47,7 +47,7 @@ export default async function PageImport({
     <>
       <EnTetePage
         titre="Import de fichiers"
-        sousTitre="Versez vos exports de prospection ou votre fichier de suivi des candidats dans le CRM."
+        sousTitre="Versez vos exports de prospection, votre fichier de suivi des candidats ou les signaux de votre outil de veille."
       />
 
       <div className="max-w-5xl space-y-6 p-8">

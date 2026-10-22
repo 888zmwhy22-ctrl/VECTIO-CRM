@@ -34,8 +34,9 @@ import {
 import { champsDeLObjet, proposerCorrespondance } from "@/lib/import/champs-importables";
 import { executerImport } from "@/lib/import/moteur-import";
 import { executerImportCandidats } from "@/lib/import/moteur-import-candidats";
+import { executerImportSignaux } from "@/lib/import/moteur-import-signaux";
 import type { Correspondance } from "@/lib/import/noyau-import";
-import type { ObjetImport } from "@/lib/referentiels";
+import { lireObjetImport, type ObjetImport } from "@/lib/referentiels";
 import { schemaConfirmationImport } from "@/lib/validations";
 import {
   echec,
@@ -58,9 +59,37 @@ export type FichierDepose = {
   objet?: ObjetImport;
 };
 
-/** Le droit exigé suit l'objet : un recruteur importe des candidats, pas des contacts. */
+/**
+ * Le droit exigé suit l'objet : un recruteur importe des candidats, pas des
+ * contacts. Un fichier de signaux crée des entreprises, des contacts et des
+ * tâches de prospection : c'est le droit d'importer des contacts qui commande.
+ */
 function droitDImport(objet: string) {
   return objet === "CANDIDAT" ? "IMPORT_CANDIDATS" : "IMPORT_CONTACTS";
+}
+
+/**
+ * Les colonnes sans lesquelles l'import n'écrirait rien d'exploitable.
+ *
+ * Elles ne se déduisent pas du drapeau `requis` du catalogue de champs :
+ * sur un contact, le prénom OU le nom suffit, alors qu'un signal exige les
+ * deux colonnes qui l'identifient.
+ */
+function colonneManquante(objet: ObjetImport, affectes: Set<string>): string | null {
+  if (objet === "SIGNAL") {
+    if (!affectes.has("compte.nom")) {
+      return "Associez une colonne à l'entreprise : sans elle, un signal ne se rattache à rien.";
+    }
+    if (!affectes.has("signal.date")) {
+      return "Associez une colonne à la date du signal : c'est elle qui empêche un réimport de remonter deux fois le même fait.";
+    }
+    return null;
+  }
+
+  if (!affectes.has("prenom") && !affectes.has("nom")) {
+    return "Associez au moins une colonne au prénom ou au nom.";
+  }
+  return null;
 }
 
 export type AnalyseFichier = {
@@ -101,7 +130,7 @@ export async function analyserFichier(
 ): Promise<ResultatService<AnalyseFichier>> {
   // Le droit se vérifie avant même de lire le fichier : importer, c'est créer
   // des centaines de fiches d'un coup, et déposer des données personnelles.
-  const objet: ObjetImport = fichier.objet === "CANDIDAT" ? "CANDIDAT" : "CONTACT";
+  const objet = lireObjetImport(fichier.objet);
   const refusDroit = exigerDroit(contexte, "creer", droitDImport(objet));
   if (refusDroit) return refusDroit;
 
@@ -182,7 +211,7 @@ export async function confirmerImport(
 
   const refusDroit = exigerDroit(contexte, "creer", droitDImport(batch.objet));
   if (refusDroit) return refusDroit;
-  const objet: ObjetImport = batch.objet === "CANDIDAT" ? "CANDIDAT" : "CONTACT";
+  const objet = lireObjetImport(batch.objet);
 
   // Zod a vérifié que chaque champ existe ; il faut encore qu'il existe POUR
   // CET OBJET — un champ d'entreprise n'a pas de sens sur un candidat.
@@ -195,20 +224,32 @@ export async function confirmerImport(
   // importerait le fichier une seconde fois.
   if (batch.statut === "TERMINE") return echec("Ce fichier a déjà été importé.");
 
-  // Les deux champs d'identité sont indispensables : sans eux, on créerait des
-  // fiches anonymes inexploitables.
   const champsAffectes = new Set(Object.values(correspondance).filter(Boolean));
-  if (!champsAffectes.has("prenom") && !champsAffectes.has("nom")) {
-    return echec("Associez au moins une colonne au prénom ou au nom.");
-  }
+  const manquante = colonneManquante(objet, champsAffectes);
+  if (manquante) return echec(manquante);
 
   try {
     const chemin = cheminFichierImport(batchId, batch.nomFichier);
     const feuille = await lireFichier(chemin);
 
-    // Les deux moteurs rendent le même bilan, dans les mots de leur objet.
+    // Les trois moteurs rendent le même bilan, dans les mots de leur objet.
     const resultat =
-      objet === "CANDIDAT"
+      objet === "SIGNAL"
+        ? await executerImportSignaux({
+            batchId,
+            lignes: feuille.lignes,
+            correspondance,
+            proprietaireId,
+            contexte,
+          }).then((bilan) => ({
+            ...bilan,
+            // « Créés » : les tâches posées dans « À faire ». « Complétés » :
+            // les signaux qu'un import précédent avait déjà remontés, et que
+            // celui-ci n'a pas récrits.
+            fichesCreees: bilan.signauxRetenus,
+            fichesCompletees: bilan.signauxDejaConnus,
+          }))
+        : objet === "CANDIDAT"
         ? await executerImportCandidats({
             batchId,
             lignes: feuille.lignes,

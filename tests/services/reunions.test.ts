@@ -93,6 +93,11 @@ function fauxServiceIa() {
         },
       };
     },
+
+    // Ce fichier ne teste pas la recherche d'actualités : elle a la sienne.
+    async actualitesDuCompte() {
+      return { succes: false as const, message: "Hors sujet ici." };
+    },
   };
 
   return { service, recu };

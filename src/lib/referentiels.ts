@@ -735,9 +735,73 @@ export const OBJETS_IMPORT = [
     ton: "accent",
     aide: "Un fichier de suivi du recrutement : le vivier de candidats.",
   },
+  {
+    valeur: "SIGNAL",
+    libelle: "Signaux",
+    ton: "premium",
+    aide: "L'export d'un outil de veille : qui recrute, qui lève des fonds, et à quelle date. Chaque signal devient une entreprise et une tâche à faire.",
+  },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetImport = (typeof OBJETS_IMPORT)[number]["valeur"];
+
+/**
+ * Lit l'objet d'un import : celui d'un lot en base, ou celui que demande
+ * l'adresse (`/import?objet=SIGNAL`). Une valeur inconnue retombe sur les
+ * contacts plutôt que d'ouvrir un écran vide.
+ */
+export function lireObjetImport(valeur: string | null | undefined): ObjetImport {
+  const trouve = OBJETS_IMPORT.find((entree) => entree.valeur === valeur);
+  return trouve ? trouve.valeur : "CONTACT";
+}
+
+/**
+ * Ce qu'un signal de prospection annonce.
+ *
+ * Le type ne sert pas à classer pour classer : il fait le TITRE de la tâche
+ * (« Levée de fonds — 12 M€ série B »), donc ce que l'ingénieur d'affaires
+ * lit dans « À faire » sans ouvrir la fiche. Un fichier qui écrit autre chose
+ * tombe sur AUTRE plutôt que d'être refusé : un signal mal rangé reste un
+ * signal.
+ */
+export const TYPES_SIGNAL = [
+  {
+    valeur: "RECRUTEMENT",
+    libelle: "Recrutement",
+    ton: "premium",
+    aide: "L'entreprise publie des offres : c'est le signal le plus direct pour nous.",
+  },
+  { valeur: "LEVEE_DE_FONDS", libelle: "Levée de fonds", ton: "succes" },
+  {
+    valeur: "NOMINATION",
+    libelle: "Nomination",
+    ton: "accent",
+    aide: "Un nouvel arrivant à un poste de décision : une porte qui s'ouvre.",
+  },
+  { valeur: "CROISSANCE", libelle: "Croissance", ton: "info", aide: "Ouverture de site, acquisition, nouveau marché." },
+  { valeur: "APPEL_OFFRES", libelle: "Appel d'offres", ton: "attention" },
+  { valeur: "AUTRE", libelle: "Autre signal", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeSignal = (typeof TYPES_SIGNAL)[number]["valeur"];
+
+/**
+ * D'où vient une tâche que personne n'a saisie à la main.
+ *
+ * Même rôle que `SOURCES_ECHANGE` pour les échanges, et même raison de ne pas
+ * les confondre avec `ORIGINES_ECRITURE` : celle-ci dit de quel OUTIL vient
+ * l'information, l'autre par quel CANAL l'écriture est arrivée.
+ */
+export const SOURCES_TACHE = [
+  {
+    valeur: "RADAR",
+    libelle: "Radar de prospection",
+    ton: "premium",
+    aide: "Tâche née d'un signal importé, et non d'une décision prise devant l'écran.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type SourceTache = (typeof SOURCES_TACHE)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Archivage

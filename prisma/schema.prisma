@@ -1141,6 +1141,20 @@ model Tache {
   assigneAId String?
   assigneA   Utilisateur? @relation("AssigneTache", fields: [assigneAId], references: [id], onDelete: SetNull)
 
+  /// D'où vient cette tâche, quand elle n'a pas été décidée devant l'écran :
+  /// RADAR (`SOURCES_TACHE`), pour un signal de prospection importé.
+  sourceExterne String?
+  /// Identifiant du signal qui a produit la tâche. Quand le fichier n'en
+  /// porte pas, il est reconstruit à partir de l'entreprise, de la date et du
+  /// type du signal — la même ligne donne donc toujours la même clé.
+  ///
+  /// C'EST LUI QUI REND L'IMPORT IDEMPOTENT, et il est UNIQUE en base plutôt
+  /// que vérifié par le code : un outil de veille exporte des fenêtres qui se
+  /// recouvrent, et réimporter la semaine suivante ne doit pas remplir
+  /// « À faire » de doublons. Même raisonnement que `alerteJours` ci-dessus
+  /// et que `sourceExterneId` sur les échanges.
+  sourceExterneId String? @unique
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

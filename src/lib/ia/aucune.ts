@@ -16,7 +16,10 @@
  * =============================================================================
  */
 
-import type { ResultatIa, ServiceIa } from "@/lib/ia/extraction";
+import type { ResultatActualites, ResultatIa, ServiceIa } from "@/lib/ia/extraction";
+
+const REFUS =
+  "Aucun service d'IA n'est autorisé sur cette installation. Pour en autoriser un, renseignez IA_FOURNISSEUR dans la configuration — voir docs/EXPLOITATION.md. Tant qu'il est absent, aucune donnée ne quitte le CRM.";
 
 export function serviceIaAucun(): ServiceIa {
   return {
@@ -24,11 +27,11 @@ export function serviceIaAucun(): ServiceIa {
     modele: "aucun",
 
     async extraireDUneReunion(): Promise<ResultatIa> {
-      return {
-        succes: false,
-        message:
-          "Aucun service d'IA n'est autorisé sur cette installation. Pour en autoriser un, renseignez IA_FOURNISSEUR dans la configuration — voir docs/EXPLOITATION.md. Tant qu'il est absent, aucune donnée ne quitte le CRM.",
-      };
+      return { succes: false, message: REFUS };
+    },
+
+    async actualitesDuCompte(): Promise<ResultatActualites> {
+      return { succes: false, message: REFUS };
     },
   };
 }

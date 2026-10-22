@@ -226,6 +226,9 @@ export const schemaLectureFiche = z.object({
   archives: drapeau,
 });
 
+/** Une préparation de rendez-vous : la portée, et rien d'autre. */
+export const schemaPreparation = z.object({ portee });
+
 /** Les quatre groupes de l'écran « À faire ». */
 export const schemaTachesDuJour = z.object({ portee });
 

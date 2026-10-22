@@ -54,6 +54,7 @@ import {
   schemaFiltresPositionnements,
   schemaFiltresTaches,
   schemaLectureFiche,
+  schemaPreparation,
   schemaTachesDuJour,
 } from "@/lib/filtres";
 import {
@@ -82,6 +83,7 @@ import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
 import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
+import * as preparation from "@/lib/services/preparation";
 import * as recrutement from "@/lib/services/recrutement";
 import * as taches from "@/lib/services/taches";
 
@@ -169,6 +171,21 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaLectureFiche,
     appeler: ({ id, entree }, contexte) =>
       comptes.lireFicheCompte(id, lectureFiche(entree), contexte),
+  },
+  {
+    nom: "preparer_rendez_vous",
+    methode: "GET",
+    chemin: "/comptes/{id}/preparation",
+    resume:
+      "Assemble tout ce qu'il faut savoir avant un rendez-vous chez un client : interlocuteurs, besoins, candidats présentés, consultants en poste, derniers échanges et points d'attention.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaPreparation,
+    appeler: ({ id, entree }, contexte) =>
+      preparation.preparerRendezVous(
+        { compteId: id, portee: (entree as z.infer<typeof schemaPreparation>).portee },
+        contexte,
+      ),
   },
   {
     nom: "creer_compte",

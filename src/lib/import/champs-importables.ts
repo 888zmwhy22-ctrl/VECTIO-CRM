@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import type { ObjetImport } from "@/lib/referentiels";
 import { normaliser } from "@/lib/utils";
 
 /** Un champ du CRM que l'on peut alimenter depuis une colonne de fichier. */
@@ -449,9 +450,210 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
   },
 ];
 
+/**
+ * Colonnes d'un export d'outil de veille : « telle entreprise recrute, le
+ * 12/10 ».
+ *
+ * TROIS COLONNES FONT TOUT LE TRAVAIL — l'entreprise, la date et le type.
+ * L'entreprise rapproche ou crée la fiche, le type fait le titre de la tâche,
+ * et la DATE est ce qui rend l'import rejouable : c'est elle qui distingue
+ * deux signaux de la même entreprise. Un fichier qui n'en porte aucune
+ * obligerait à choisir entre créer des doublons à chaque export et écraser le
+ * précédent ; le moteur préfère écarter la ligne et le dire.
+ *
+ * L'interlocuteur est FACULTATIF : beaucoup d'outils annoncent un signal sans
+ * nommer personne, et c'est déjà une information suffisante pour appeler.
+ */
+export const CHAMPS_SIGNAUX: ChampImportable[] = [
+  // --- L'entreprise concernée ---
+  {
+    cle: "compte.nom",
+    libelle: "Entreprise",
+    groupe: "Entreprise",
+    requis: true,
+    aide: "Clé de rapprochement : « SOCIÉTÉ Générale » et « Societe Generale » désignent la même fiche, qui n'est donc jamais créée deux fois.",
+    alias: ["entreprise", "societe", "company", "company name", "nom de l entreprise", "raison sociale", "organisation", "account", "compte"],
+  },
+  {
+    cle: "compte.siteWeb",
+    libelle: "Site web",
+    groupe: "Entreprise",
+    alias: ["site web", "site", "website", "url entreprise", "domaine", "domain", "web"],
+  },
+  {
+    cle: "compte.linkedinUrl",
+    libelle: "LinkedIn de l'entreprise",
+    groupe: "Entreprise",
+    alias: ["linkedin entreprise", "company linkedin", "company linkedin url", "page linkedin", "linkedin societe"],
+  },
+  {
+    cle: "compte.secteur",
+    libelle: "Secteur",
+    groupe: "Entreprise",
+    alias: ["secteur", "secteur d activite", "industrie", "industry", "activite"],
+  },
+  {
+    cle: "compte.effectif",
+    libelle: "Effectif",
+    groupe: "Entreprise",
+    alias: ["effectif", "taille", "company size", "headcount", "employees", "nombre d employes"],
+  },
+  {
+    cle: "compte.ville",
+    libelle: "Ville",
+    groupe: "Entreprise",
+    alias: ["ville", "city", "localisation", "location", "siege", "lieu"],
+  },
+  {
+    cle: "compte.codePostal",
+    libelle: "Code postal",
+    groupe: "Entreprise",
+    alias: ["code postal", "cp", "postal code", "zip", "zip code"],
+  },
+  {
+    cle: "compte.pays",
+    libelle: "Pays",
+    groupe: "Entreprise",
+    alias: ["pays", "country"],
+  },
+  {
+    cle: "compte.siren",
+    libelle: "SIREN",
+    groupe: "Entreprise",
+    alias: ["siren", "siret", "numero siren", "identifiant entreprise"],
+  },
+
+  // --- Le signal lui-même ---
+  {
+    cle: "signal.date",
+    libelle: "Date du signal",
+    groupe: "Signal",
+    requis: true,
+    aide: "Quand le fait a été constaté. Avec l'entreprise et le type, elle identifie le signal : c'est ce qui permet de réimporter le même export sans créer de doublon.",
+    alias: ["date", "date du signal", "date de publication", "date de detection", "publie le", "detecte le", "published", "published at", "detected at", "date evenement"],
+  },
+  {
+    cle: "signal.type",
+    libelle: "Type de signal",
+    groupe: "Signal",
+    aide: "Recrutement, levée de fonds, nomination… Une valeur non reconnue devient « Autre signal » : un signal mal rangé reste un signal.",
+    alias: ["type", "type de signal", "categorie", "category", "nature", "type d evenement", "event type", "signal type"],
+  },
+  {
+    cle: "signal.titre",
+    libelle: "Intitulé du signal",
+    groupe: "Signal",
+    aide: "Ce que l'outil annonce, en une ligne : « recrute 5 data engineers », « lève 12 M€ ». C'est ce que vous lirez dans « À faire ».",
+    alias: ["signal", "intitule", "titre", "libelle", "headline", "titre du signal", "evenement", "resume court"],
+  },
+  {
+    cle: "signal.description",
+    libelle: "Détail",
+    groupe: "Signal",
+    alias: ["description", "detail", "details", "contenu", "resume", "commentaire", "notes", "extrait"],
+  },
+  {
+    cle: "signal.url",
+    libelle: "Lien source",
+    groupe: "Signal",
+    aide: "L'article ou l'offre d'où vient le signal : de quoi vérifier avant d'appeler.",
+    alias: ["lien", "url", "lien source", "source", "url source", "article", "link", "source url"],
+  },
+
+  // --- L'interlocuteur, quand l'outil en nomme un ---
+  {
+    cle: "prenom",
+    libelle: "Prénom de l'interlocuteur",
+    groupe: "Interlocuteur",
+    alias: ["prenom", "first name", "firstname", "first_name", "contact first name"],
+  },
+  {
+    cle: "nom",
+    libelle: "Nom de l'interlocuteur",
+    groupe: "Interlocuteur",
+    alias: ["nom", "last name", "lastname", "last_name", "contact last name", "surname"],
+  },
+  {
+    cle: "email",
+    libelle: "Email de l'interlocuteur",
+    groupe: "Interlocuteur",
+    aide: "Clé anti-doublon du contact : un email déjà connu complète la fiche au lieu d'en créer une seconde.",
+    alias: ["email", "e-mail", "mail", "email professionnel", "work email", "adresse email", "courriel"],
+  },
+  {
+    cle: "intitulePoste",
+    libelle: "Poste de l'interlocuteur",
+    groupe: "Interlocuteur",
+    alias: ["poste", "intitule de poste", "fonction", "title", "job title", "position", "role"],
+  },
+  {
+    cle: "linkedinUrl",
+    libelle: "LinkedIn de l'interlocuteur",
+    groupe: "Interlocuteur",
+    alias: ["linkedin", "linkedin url", "profil linkedin", "lien linkedin", "profile url"],
+  },
+
+  // --- Qui suit ---
+  {
+    cle: "proprietaire",
+    libelle: "Ingénieur d'affaires",
+    groupe: "Suivi",
+    aide: "À qui revient la tâche. Un nom inconnu ne crée jamais de collaborateur : la tâche revient à celui qui importe, et le bilan le signale.",
+    alias: ["bm", "business manager", "responsable", "ingenieur d affaires", "owner", "proprietaire", "assigne a", "assigned to"],
+  },
+];
+
+/**
+ * Les mots de chaque objet d'import, pour les deux écrans qui en parlent —
+ * l'assistant et le détail d'un lot.
+ *
+ * ICI ET PAS DANS LES COMPOSANTS (règle 14) : « Signaux complétés » serait
+ * faux, puisqu'un signal n'est jamais récrit ; ce qu'on compte, ce sont ceux
+ * qu'un import précédent avait DÉJÀ remontés. Deux écrans qui chercheraient
+ * chacun leur formule finiraient par n'en dire ni l'un ni l'autre la même
+ * chose.
+ */
+export const MOTS_IMPORT: Record<
+  ObjetImport,
+  {
+    /** Ce que l'import alimente, au pluriel. */
+    fiches: string;
+    creees: string;
+    completees: string;
+    /** Où aller voir le résultat. */
+    lien: string;
+    /** Colonne du fichier qui désigne un responsable. */
+    colonneResponsable: string;
+  }
+> = {
+  CONTACT: {
+    fiches: "Contacts",
+    creees: "Contacts créés",
+    completees: "Contacts complétés",
+    lien: "/contacts",
+    colonneResponsable: "BM",
+  },
+  CANDIDAT: {
+    fiches: "Candidats",
+    creees: "Candidats créés",
+    completees: "Candidats complétés",
+    lien: "/candidats",
+    colonneResponsable: "recruteur",
+  },
+  SIGNAL: {
+    fiches: "Tâches",
+    creees: "Signaux retenus",
+    completees: "Signaux déjà connus",
+    lien: "/taches",
+    colonneResponsable: "ingénieur d'affaires",
+  },
+};
+
 /** Les champs que propose l'assistant, selon ce que le fichier alimente. */
 export function champsDeLObjet(objet: string): ChampImportable[] {
-  return objet === "CANDIDAT" ? CHAMPS_CANDIDATS : CHAMPS_IMPORTABLES;
+  if (objet === "CANDIDAT") return CHAMPS_CANDIDATS;
+  if (objet === "SIGNAL") return CHAMPS_SIGNAUX;
+  return CHAMPS_IMPORTABLES;
 }
 
 /** Valeur spéciale du menu de correspondance signifiant « ne pas importer ». */

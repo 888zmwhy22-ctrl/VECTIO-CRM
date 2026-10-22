@@ -143,8 +143,14 @@ export default async function FicheCompte({
           </span>
         }
         actions={
-          // Une fiche archivée est en lecture seule : aucune action d'écriture.
-          compte.archiveLe ? undefined : (
+          <>
+            {/* La préparation est une LECTURE : elle reste offerte sur une
+                fiche archivée, où tout le reste est refusé. */}
+            <BoutonLien href={`/comptes/${compte.id}/preparation`}>
+              Préparer un rendez-vous
+            </BoutonLien>
+            {/* Une fiche archivée est en lecture seule : aucune action d'écriture. */}
+            {compte.archiveLe ? null : (
             <>
               <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
                 Nouveau besoin
@@ -156,7 +162,8 @@ export default async function FicheCompte({
                 Modifier
               </BoutonLien>
             </>
-          )
+            )}
+          </>
         }
       />
 

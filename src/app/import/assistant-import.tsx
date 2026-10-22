@@ -48,17 +48,12 @@ import {
   annulerImport,
   type ResultatConfirmation,
 } from "@/app/import/actions";
-import { champsDeLObjet } from "@/lib/import/champs-importables";
+import { champsDeLObjet, MOTS_IMPORT } from "@/lib/import/champs-importables";
 import { OBJETS_IMPORT, type ObjetImport } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
 /** Ce que l'écran dit des fiches, selon ce que le fichier alimente. */
-const MOTS: Record<ObjetImport, { fiches: string; lien: string; colonneResponsable: string }> = {
-  CONTACT: { fiches: "Contacts", lien: "/contacts", colonneResponsable: "BM" },
-  CANDIDAT: { fiches: "Candidats", lien: "/candidats", colonneResponsable: "recruteur" },
-};
-
 export function AssistantImport({
   objet,
   utilisateurs,
@@ -68,7 +63,7 @@ export function AssistantImport({
   utilisateurs: OptionSimple[];
   listes: OptionSimple[];
 }) {
-  const mots = MOTS[objet];
+  const mots = MOTS_IMPORT[objet];
   const champs = champsDeLObjet(objet);
   // Les groupes du menu de correspondance, dans l'ordre de déclaration.
   const groupes = [...new Set(champs.map((champ) => champ.groupe))];
@@ -168,16 +163,16 @@ export function AssistantImport({
           <div
             className={cn(
               "mt-8 grid w-full max-w-lg grid-cols-2 gap-3",
-              objet === "CONTACT" ? "sm:grid-cols-4" : "sm:grid-cols-3",
+              objet === "CANDIDAT" ? "sm:grid-cols-3" : "sm:grid-cols-4",
             )}
           >
-            <TuileResultat libelle={`${mots.fiches} créés`} valeur={confirmation.fichesCreees} ton="succes" />
+            <TuileResultat libelle={mots.creees} valeur={confirmation.fichesCreees} ton="succes" />
             <TuileResultat
-              libelle={`${mots.fiches} complétés`}
+              libelle={mots.completees}
               valeur={confirmation.fichesCompletees}
               ton="info"
             />
-            {objet === "CONTACT" ? (
+            {objet !== "CANDIDAT" ? (
               <TuileResultat libelle="Entreprises créées" valeur={confirmation.comptesCrees} ton="premium" />
             ) : null}
             <TuileResultat
@@ -475,7 +470,7 @@ export function AssistantImport({
                       : "text-texte-doux hover:text-texte",
                   )}
                 >
-                  {choix.libelle === "Contacts" ? "Des contacts à prospecter" : "Des candidats"}
+                  {choix.libelle}
                 </Link>
               ))}
             </div>
@@ -493,10 +488,43 @@ export function AssistantImport({
             </div>
           ) : null}
 
-          {objet === "CONTACT" ? <FichiersContacts /> : <FichiersCandidats />}
+          {objet === "CONTACT" ? <FichiersContacts /> : null}
+          {objet === "CANDIDAT" ? <FichiersCandidats /> : null}
+          {objet === "SIGNAL" ? <FichiersSignaux /> : null}
         </div>
       </form>
     </Carte>
+  );
+}
+
+function FichiersSignaux() {
+  return (
+    <div className="mt-8 rounded-lg border border-bordure bg-surface-basse p-5">
+      <p className="label-vectio mb-3">Ce qu&apos;attend le radar</p>
+      <ul className="space-y-2 text-xs leading-relaxed text-texte-doux">
+        <li className="flex gap-2">
+          <Badge ton="premium" petit>Entreprise</Badge>
+          <span>
+            Obligatoire. Elle rapproche ou crée la fiche : « SOCIÉTÉ Générale » et
+            « Societe Generale » n&apos;en font qu&apos;une.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="info" petit>Date</Badge>
+          <span>
+            Obligatoire. C&apos;est elle qui identifie le signal : réimporter l&apos;export
+            de la semaine dernière ne crée aucun doublon.
+          </span>
+        </li>
+        <li className="flex gap-2">
+          <Badge ton="neutre" petit>Le reste</Badge>
+          <span>
+            Type, intitulé, lien source et interlocuteur sont facultatifs. Chaque signal
+            retenu devient une tâche à faire chez l&apos;entreprise concernée.
+          </span>
+        </li>
+      </ul>
+    </div>
   );
 }
 

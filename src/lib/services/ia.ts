@@ -27,8 +27,16 @@ import {
   type DemandeExtraction,
   type Extraction,
   type ServiceIa,
+  type SourceActualite,
 } from "@/lib/ia/extraction";
-import { echec, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import {
+  echec,
+  echecDroit,
+  echecIntrouvable,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 
 /** Vrai si un service d'IA est autorisé sur cette installation. */
@@ -79,6 +87,68 @@ export async function analyserTranscription(
   });
 
   return resultat.succes ? reussite(resultat.extraction) : echec(resultat.message);
+}
+
+export type Actualites = { compte: string; texte: string; sources: SourceActualite[] };
+
+/**
+ * Cherche les dernières nouvelles publiques d'une entreprise, et consigne
+ * l'appel.
+ *
+ * LE SERVICE LIT LA FICHE LUI-MÊME : l'appelant ne fournit qu'un identifiant,
+ * et ne choisit donc pas ce qui sort du CRM. Ce qui part est le nom de
+ * l'entreprise, son site et son secteur — rien d'autre, et surtout aucun
+ * besoin, contact ni chiffre.
+ *
+ * MÊME PORTE, MÊME TRACE que l'analyse d'une réunion : la fonction est
+ * courte, mais la faire passer ailleurs reviendrait à ouvrir une seconde
+ * sortie du CRM, qu'il faudrait surveiller aussi.
+ */
+export async function chercherActualites(
+  entree: { compteId: string },
+  contexte: Contexte,
+  service?: ServiceIa,
+): Promise<ResultatService<Actualites>> {
+  // Une recherche sans demandeur ne pourrait être rattachée à personne dans le
+  // journal des appels : c'est précisément ce que ce journal sert à éviter.
+  if (!contexte.utilisateurId) {
+    return echecDroit("Déclarez qui vous êtes avant de lancer une recherche.");
+  }
+
+  const compte = await db.compte.findUnique({
+    where: { id: entree.compteId },
+    select: { nom: true, siteWeb: true, secteur: true },
+  });
+  if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
+
+  const outil = service ?? (await serviceIa());
+  const depart = Date.now();
+
+  const resultat = await outil.actualitesDuCompte({
+    compte: compte.nom,
+    siteWeb: compte.siteWeb,
+    secteur: compte.secteur,
+  });
+
+  await db.appelIa.create({
+    data: {
+      sujet: "Recherche d'actualités d'une entreprise",
+      objet: "COMPTE",
+      objetId: entree.compteId,
+      demandeParId: contexte.utilisateurId,
+      fournisseur: outil.fournisseur,
+      modele: outil.modele,
+      jetonsEntree: resultat.succes ? resultat.jetonsEntree : null,
+      jetonsSortie: resultat.succes ? resultat.jetonsSortie : null,
+      dureeMs: Date.now() - depart,
+      succes: resultat.succes,
+      message: resultat.succes ? null : resultat.message,
+    },
+  });
+
+  return resultat.succes
+    ? reussite({ compte: compte.nom, texte: resultat.texte, sources: resultat.sources })
+    : echec(resultat.message);
 }
 
 export type AppelIaListe = {

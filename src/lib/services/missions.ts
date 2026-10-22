@@ -82,6 +82,8 @@ export type FiltresMissions = {
   proprietaireId?: string | null;
   agenceId?: string | null;
   candidatId?: string | null;
+  /** Les missions chez un client précis : la préparation d'un rendez-vous. */
+  compteId?: string | null;
   /** `true` ne garde que « À démarrer » et « En cours ». */
   activesSeulement?: boolean;
 };
@@ -113,6 +115,7 @@ function clauseMissions(filtres: FiltresMissions, perimetre: Perimetre): Prisma.
   if (filtres.proprietaireId) clause.proprietaireId = filtres.proprietaireId;
   if (filtres.agenceId) clause.agenceId = filtres.agenceId;
   if (filtres.candidatId) clause.candidatId = filtres.candidatId;
+  if (filtres.compteId) clause.compteId = filtres.compteId;
 
   return clause;
 }

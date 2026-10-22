@@ -136,6 +136,35 @@ export async function listerPositionnements(
 
 export type PositionnementListe = Awaited<ReturnType<typeof listerPositionnements>>[number];
 
+/**
+ * Les positionnements en cours chez un client, toutes étapes confondues.
+ *
+ * SÉPARÉ DE `listerPositionnements`, qui regarde UNE étape à la fois — c'est
+ * ce dont l'écran du pipeline a besoin. Avant un rendez-vous, c'est l'inverse :
+ * on veut savoir tout ce qui est en jeu chez ce client, quelle que soit la
+ * marche. Même cloisonnement dans les deux cas (règle 17), posé dans le
+ * service : au lot 6, l'API et l'assistant IA passent par ici aussi.
+ */
+export async function listerPositionnementsDuCompte(compteId: string, contexte: Contexte) {
+  const perimetre = await perimetreDe(contexte);
+
+  return db.positionnement.findMany({
+    where: {
+      AND: [
+        ACTIF,
+        { besoin: { is: { compteId, ...ACTIF } } },
+        filtrePerimetrePositionnement(perimetre),
+      ],
+    },
+    orderBy: { modifieLe: "desc" },
+    include: {
+      candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
+      besoin: { select: { id: true, titre: true } },
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
+  });
+}
+
 // -----------------------------------------------------------------------------
 //  Écritures
 // -----------------------------------------------------------------------------
