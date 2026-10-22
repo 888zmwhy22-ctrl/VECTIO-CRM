@@ -191,6 +191,9 @@ model Utilisateur {
   // Ce que cet utilisateur a fait, d'après le journal des modifications
   modificationsJournalisees JournalModification[] @relation("AuteurJournal")
   connexionMicrosoft        ConnexionMicrosoft?
+  reunionsAnalysees         ReunionTeams[]        @relation("OrganisateurReunion")
+  propositionsDecidees      PropositionIA[]       @relation("DecideurProposition")
+  appelsIa                  AppelIa[]
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -271,6 +274,7 @@ model Compte {
   @@index([proprietaireId])
   @@index([archiveLe])
   @@map("comptes")
+  reunionsTeams ReunionTeams[]
 }
 
 // =============================================================================
@@ -367,6 +371,7 @@ model Contact {
   @@index([optOut])
   @@index([archiveLe])
   @@map("contacts")
+  reunionsTeams ReunionTeams[]
 }
 
 // =============================================================================
@@ -1302,4 +1307,150 @@ model ConnexionMicrosoft {
   modifieLe DateTime @updatedAt
 
   @@map("connexions_microsoft")
+}
+
+/// Une réunion Teams dont la transcription a été analysée (lot 6).
+///
+/// LA LIGNE NAÎT À L'ANALYSE, pas avant : tant que personne n'a demandé
+/// l'analyse, la réunion n'existe que dans l'agenda Microsoft, et le CRM n'en
+/// conserve rien.
+///
+/// LA TRANSCRIPTION N'EST PAS STOCKÉE. Elle est lue chez Microsoft, envoyée au
+/// service d'IA, et jetée. Le CRM garde le résumé et les propositions, c'est-
+/// à-dire le travail, pas la matière première. Microsoft conserve déjà la
+/// transcription ; en faire une seconde copie ajouterait une durée de
+/// conservation à justifier pour les paroles de personnes qui ne sont pas nos
+/// salariés, sans rien apporter.
+model ReunionTeams {
+  id String @id @default(cuid())
+
+  /// Identifiant de l'événement d'agenda chez Microsoft. UNIQUE : analyser
+  /// deux fois la même réunion ne crée pas deux comptes rendus.
+  graphEvenementId String @unique
+  /// Identifiant de la transcription utilisée, pour pouvoir dire laquelle.
+  graphTranscriptionId String?
+
+  sujet    String
+  debutLe  DateTime
+
+  /// Qui a demandé l'analyse, et au nom de qui la transcription a été lue.
+  organisateurId String
+  organisateur   Utilisateur @relation("OrganisateurReunion", fields: [organisateurId], references: [id], onDelete: Restrict)
+
+  /// Rapprochements faits à l'analyse, quand un participant est connu.
+  compteId  String?
+  compte    Compte?  @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  // --- Consentement des participants (RGPD) ---
+  /// Sans ces deux champs, le service REFUSE d'analyser. Une transcription
+  /// contient les paroles de personnes extérieures au groupe.
+  consentementLe    DateTime
+  consentementMoyen String
+
+  /// Résumé rendu par le service d'IA.
+  resume String?
+
+  /// A_TRAITER | TRAITEE | REJETEE (`STATUTS_REUNION`).
+  statut String @default("A_TRAITER")
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  propositions PropositionIA[]
+
+  @@index([organisateurId, debutLe])
+  @@index([statut])
+  @@map("reunions_teams")
+}
+
+/// Ce qu'une analyse propose d'écrire, et que personne n'a encore validé.
+///
+/// RIEN N'EST ÉCRIT SANS VALIDATION (objectif 3 du lot 6). Accepter une
+/// proposition appelle le service correspondant — `creerActivite`,
+/// `creerBesoin`, `creerTache` — avec ses validations, ses droits et son
+/// journal. L'IA n'a aucun chemin d'écriture à elle.
+///
+/// Comme `ImportBatch`, c'est de la matière de travail : ni archivée, ni
+/// journalisée. Son propre cycle de vie est porté par `statut`, `decideParId`
+/// et `decideLe`, qui disent qui a tranché et quand.
+model PropositionIA {
+  id String @id @default(cuid())
+
+  reunionId String
+  reunion   ReunionTeams @relation(fields: [reunionId], references: [id], onDelete: Restrict)
+
+  /// RESUME | BESOIN | TACHE (`TYPES_PROPOSITION`).
+  type String
+  /// Une ligne, lisible, qui dit ce qui est proposé.
+  libelle String
+  /// L'entrée du service, sérialisée en JSON (règle 2 : aucun `Json` natif).
+  /// Même procédé que `ImportBatch.mappingJson`.
+  donneesJson String
+
+  /// Confiance annoncée par le modèle, de 0 à 100. Affichée telle quelle, et
+  /// jamais utilisée comme seuil d'écriture automatique : c'est l'humain qui
+  /// décide, pas un nombre.
+  confiance Int?
+
+  /// EN_ATTENTE | ACCEPTEE | CORRIGEE | REJETEE (`STATUTS_PROPOSITION`).
+  statut String @default("EN_ATTENTE")
+
+  decideParId String?
+  decidePar   Utilisateur? @relation("DecideurProposition", fields: [decideParId], references: [id], onDelete: SetNull)
+  decideLe    DateTime?
+  /// Ce qui a été créé en acceptant : de quoi remonter de la proposition à la
+  /// fiche, et inversement.
+  objetCree   String?
+  objetCreeId String?
+  motifRejet  String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([reunionId, statut])
+  @@map("propositions_ia")
+}
+
+/// Trace de CHAQUE appel à un service d'IA, qu'il réussisse ou non.
+///
+/// C'EST LA PREUVE, pas un journal de confort : la contrainte du lot 6 est
+/// qu'aucune donnée ne parte vers un service d'IA sans autorisation explicite.
+/// Une autorisation qu'on ne peut pas vérifier ne vaut rien — cette table
+/// permet de répondre « voilà tout ce qui est parti, quand, pour quelle fiche
+/// et à la demande de qui ».
+///
+/// AUCUN CONTENU N'Y FIGURE : ni transcription, ni résumé. On enregistre ce
+/// qui est parti, pas ce qu'il y avait dedans.
+model AppelIa {
+  id String @id @default(cuid())
+
+  /// Ce que l'appel servait à faire, p. ex. « extraction de réunion ».
+  sujet String
+  /// Objet du CRM concerné, pour retrouver l'appel depuis une fiche.
+  objet   String?
+  objetId String?
+
+  /// Qui a déclenché l'appel. `null` seulement sur une base sans utilisateur.
+  demandeParId String?
+  demandePar   Utilisateur? @relation(fields: [demandeParId], references: [id], onDelete: SetNull)
+
+  /// Fournisseur et modèle effectivement appelés, tels que configurés.
+  fournisseur String
+  modele      String
+
+  jetonsEntree Int?
+  jetonsSortie Int?
+  dureeMs      Int?
+
+  succes  Boolean
+  /// Motif en cas d'échec, sans détail technique.
+  message String?
+
+  creeLe DateTime @default(now())
+
+  @@index([creeLe])
+  @@index([objet, objetId])
+  @@map("appels_ia")
 }

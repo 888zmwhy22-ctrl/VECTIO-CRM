@@ -49,6 +49,10 @@ beforeEach(async () => {
     db.tagSurCompte.deleteMany(),
     db.tache.deleteMany(),
     db.activite.deleteMany(),
+    // Les propositions avant leur réunion, la réunion avant le compte et le
+    // contact auxquels l'analyse l'a rapprochée (`onDelete: Restrict`).
+    db.propositionIA.deleteMany(),
+    db.reunionTeams.deleteMany(),
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
@@ -67,6 +71,7 @@ beforeEach(async () => {
     // Les connexions Microsoft avant les utilisateurs : une connexion pointe
     // vers la personne qui l'a ouverte, en `onDelete: Restrict`.
     db.connexionMicrosoft.deleteMany(),
+    db.appelIa.deleteMany(),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.

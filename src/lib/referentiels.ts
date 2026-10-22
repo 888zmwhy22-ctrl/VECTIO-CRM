@@ -809,6 +809,66 @@ export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];
  * saisie humaine d'une action déclenchée par l'API ou par un assistant IA.
  */
 /**
+ * Ce qu'une analyse de réunion peut proposer d'écrire.
+ *
+ * Chaque type correspond à un service du CRM, et rien d'autre : accepter une
+ * proposition appelle `creerActivite`, `creerBesoin` ou `creerTache`, avec
+ * leurs validations et leur journal. L'IA ne dispose d'aucun chemin d'écriture
+ * à elle.
+ */
+export const TYPES_PROPOSITION = [
+  {
+    valeur: "RESUME",
+    libelle: "Compte rendu",
+    ton: "accent",
+    aide: "L'échange lui-même, avec ce qui s'est dit.",
+  },
+  { valeur: "BESOIN", libelle: "Besoin détecté", ton: "premium" },
+  { valeur: "TACHE", libelle: "Prochaine action", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeProposition = (typeof TYPES_PROPOSITION)[number]["valeur"];
+
+/** Où en est une proposition : personne ne la laisse dans le vague. */
+export const STATUTS_PROPOSITION = [
+  { valeur: "EN_ATTENTE", libelle: "À valider", ton: "attention" },
+  { valeur: "ACCEPTEE", libelle: "Acceptée", ton: "succes" },
+  {
+    valeur: "CORRIGEE",
+    libelle: "Corrigée puis acceptée",
+    ton: "succes",
+    aide: "Acceptée après modification : ce n'est pas tout à fait ce que l'IA avait proposé.",
+  },
+  { valeur: "REJETEE", libelle: "Rejetée", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutProposition = (typeof STATUTS_PROPOSITION)[number]["valeur"];
+
+/**
+ * Comment le consentement des participants à l'analyse d'une transcription a
+ * été recueilli. Une transcription contient les paroles de personnes qui ne
+ * sont pas nos salariés : les informer n'est pas une formalité (RGPD, §7 de
+ * la vision).
+ */
+export const MOYENS_CONSENTEMENT_REUNION = [
+  {
+    valeur: "ANNONCE_EN_SEANCE",
+    libelle: "Annoncé en séance",
+    ton: "neutre",
+    aide: "Dit à voix haute au début de la réunion, avant la transcription.",
+  },
+  {
+    valeur: "MENTION_INVITATION",
+    libelle: "Mentionné dans l'invitation",
+    ton: "neutre",
+  },
+  { valeur: "ACCORD_ECRIT", libelle: "Accord écrit", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type MoyenConsentementReunion =
+  (typeof MOYENS_CONSENTEMENT_REUNION)[number]["valeur"];
+
+/**
  * D'où vient un échange que personne n'a saisi à la main.
  *
  * À NE PAS CONFONDRE AVEC `ORIGINES_ECRITURE`, qui dit par quel CANAL
@@ -828,6 +888,12 @@ export const ORIGINES_ECRITURE = [
   { valeur: "INTERFACE", libelle: "Interface", ton: "neutre", aide: "Saisie dans l'application." },
   { valeur: "IMPORT", libelle: "Import de fichier", ton: "info" },
   { valeur: "API", libelle: "API", ton: "accent", aide: "Appel d'un outil connecté au CRM." },
+  {
+    valeur: "ANALYSE_IA",
+    libelle: "Analyse de réunion",
+    ton: "premium",
+    aide: "Proposition issue d'une transcription, acceptée par une personne. Ce n'est pas l'IA qui a écrit : c'est elle qui a proposé.",
+  },
   {
     valeur: "MCP",
     libelle: "Assistant IA",

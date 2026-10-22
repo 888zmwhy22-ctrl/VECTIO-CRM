@@ -31,6 +31,7 @@ import {
   Plug,
   PlugZap,
   ShieldAlert,
+  Sparkles,
   Contact,
   Columns3,
   GitPullRequestArrow,
@@ -63,6 +64,8 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
   // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
   { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },
+  // Une transcription Teams devient un compte rendu — que l'on valide.
+  { libelle: "Réunions", href: "/reunions", icone: Sparkles },
   { libelle: "Comptes", href: "/comptes", icone: Building2 },
   { libelle: "Contacts", href: "/contacts", icone: Users },
   { libelle: "Besoins", href: "/besoins", icone: Target },
@@ -96,6 +99,8 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   // Rien n'y est automatique : c'est là qu'un ADMIN décide, à la main, du
   // sort des candidats dont la conservation arrive à échéance.
   { libelle: "Conservation RGPD", href: "/administration/rgpd", icone: ShieldAlert },
+  // La preuve de ce qui est sorti du CRM vers un service d'IA.
+  { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },
   // L'API est réservée à l'administration de l'outil : c'est là qu'on va
   // chercher ce qu'un script ou un assistant IA peut appeler, et avec quels
   // droits. Les opérations, elles, obéissent au rôle de qui présente le jeton.

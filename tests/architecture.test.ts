@@ -27,6 +27,21 @@ function fichiersSource(dossier: string): string[] {
   });
 }
 
+/**
+ * Le code d'un fichier, SANS ses commentaires.
+ *
+ * POURQUOI : ces tests cherchent des mots dans du texte, et un mot écrit dans
+ * un commentaire les satisfait aussi bien qu'un appel réel. Le piège s'est
+ * refermé pour de vrai au lot 6 — un service dont le commentaire mentionnait
+ * « exigerDroit » passait le test de la règle 15 sans jamais l'appeler. Un
+ * faux succès est bien pire qu'un faux échec : il endort.
+ */
+function codeSansCommentaires(chemin: string): string {
+  return readFileSync(chemin, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+}
+
 /** Lignes d'un ensemble de fichiers qui correspondent à un motif. */
 function occurrences(fichiers: string[], motif: RegExp): string[] {
   return fichiers.flatMap((fichier) =>
@@ -178,7 +193,8 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     if (SANS_DROITS.has(nom)) continue;
 
     it(`${nom} : vérifie un droit avant d'écrire`, () => {
-      const contenu = readFileSync(fichier, "utf8");
+      // Sans les commentaires : une mention ne vaut pas un appel.
+      const contenu = codeSansCommentaires(fichier);
 
       // Un service qui n'écrit rien n'a pas de droit à vérifier.
       const ecrit = /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/.test(
@@ -322,5 +338,57 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     const requetes = occurrences([CATALOGUE], /\bdb\.\w+\./);
 
     expect(requetes).toEqual([]);
+  });
+});
+
+describe("règle 23 — rien ne part vers un service d'IA par un chemin détourné", () => {
+  const DOSSIER_IA = path.join("src", "lib", "ia");
+
+  it("le SDK d'IA n'est importé que dans src/lib/ia/", () => {
+    // Une seule porte, donc un seul endroit où vérifier que l'autorisation a
+    // été donnée et que l'appel a laissé une trace. Un import ailleurs
+    // rouvrirait un chemin que `services/ia.ts` ne verrait pas passer.
+    const imports = occurrences(
+      [...BIBLIOTHEQUE, ...INTERFACE],
+      /from "@anthropic-ai\/sdk/,
+    ).filter((ligne) => !ligne.startsWith(DOSSIER_IA));
+
+    expect(imports).toEqual([]);
+  });
+
+  it("l'adaptateur par défaut refuse, et il est le défaut", () => {
+    // Le test lit le code plutôt que d'appeler la fabrique : c'est la valeur
+    // écrite dans le fichier qui décide, et une inversion de cette condition
+    // ferait partir des données sans que rien ne proteste.
+    const fabrique = codeSansCommentaires(path.join(DOSSIER_IA, "extraction.ts"));
+
+    expect(fabrique).toContain('process.env.IA_FOURNISSEUR === "claude"');
+    expect(fabrique).toContain("serviceIaAucun");
+  });
+
+  it("aucun appel d'IA ne contourne le journal des appels", () => {
+    // `services/ia.ts` est le seul à appeler un adaptateur : c'est lui qui
+    // écrit dans `appels_ia`. Un appel direct à `serviceIa()` ailleurs
+    // n'y laisserait aucune trace.
+    const appels = occurrences([...BIBLIOTHEQUE, ...INTERFACE], /\bserviceIa\(\)/).filter(
+      (ligne) =>
+        !ligne.startsWith(DOSSIER_IA) &&
+        !ligne.startsWith(path.join("src", "lib", "services", "ia.ts")),
+    );
+
+    expect(appels).toEqual([]);
+  });
+
+  it("la transcription n'a aucune colonne où être stockée", () => {
+    // Elle est lue chez Microsoft, envoyée au service d'IA, et jetée. Le jour
+    // où quelqu'un ajoute un champ pour « garder la source », ce test le dit :
+    // ce serait une seconde copie des paroles de tiers, à conserver et à
+    // justifier.
+    const champs = Object.values(Prisma.ReunionTeamsScalarFieldEnum) as string[];
+    const suspects = champs.filter(
+      (champ) => /transcript/i.test(champ) && champ !== "graphTranscriptionId",
+    );
+
+    expect(suspects).toEqual([]);
   });
 });

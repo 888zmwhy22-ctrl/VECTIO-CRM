@@ -60,7 +60,7 @@ export const JOURS_PAR_DEFAUT = 30;
 export const JOURS_MAX = 92;
 
 /** Un interlocuteur reconnu dans le CRM. */
-type ContactConnu = { id: string; prenom: string; nom: string; compteId: string | null };
+export type ContactConnu = { id: string; prenom: string; nom: string; compteId: string | null };
 
 export type EchangeARemonter = {
   /** Identifiant chez Microsoft, qui sert de clé d'idempotence. */
@@ -114,7 +114,7 @@ function messageGraph(echecGraph: EchecGraph): string {
  * sont interrogées — un interlocuteur écrit parfois de son adresse
  * personnelle.
  */
-async function contactsParAdresse(adresses: string[]): Promise<Map<string, ContactConnu>> {
+export async function contactsParAdresse(adresses: string[]): Promise<Map<string, ContactConnu>> {
   const uniques = [...new Set(adresses.map((adresse) => adresse.toLowerCase()))];
   if (uniques.length === 0) return new Map();
 
@@ -142,7 +142,7 @@ async function contactsParAdresse(adresses: string[]): Promise<Map<string, Conta
 }
 
 /** Le premier interlocuteur connu d'un échange, s'il y en a un. */
-function interlocuteur(
+export function interlocuteur(
   adresses: string[],
   table: Map<string, ContactConnu>,
 ): ContactConnu | null {
