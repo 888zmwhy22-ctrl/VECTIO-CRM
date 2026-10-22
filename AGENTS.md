@@ -366,6 +366,21 @@ décision, pas paraphraser le *quoi* du code.
       endpoint rend un total par contrat et par mois, sans projet ni mission.
       La ventilation d'un CRA par mission est donc un RAPPROCHEMENT fait dans
       le CRM, jamais une donnée qu'on prétendrait avoir reçue.
+    - **Les tables miroir sont des modèles TECHNIQUES**, comme `ImportBatch` et
+      `ConnexionMicrosoft` : ni archivées, ni journalisées. On ne range pas une
+      copie, on la resynchronise ; et les journaliser remplirait l'historique
+      du bruit d'une synchronisation — « jours travaillés : 20 → 20,5 », écrit
+      par personne. Seules les colonnes de rapprochement
+      (`candidatId`, `compteId`, `missionId`) sont des décisions du CRM, et
+      c'est le rapprochement qui porte le journal.
+    - **Une donnée qu'on ne sait pas rattacher EXISTE quand même** :
+      `candidatId`, `compteId` et `missionId` sont facultatifs, et une ligne
+      sans eux se compte en « Non affecté ». La refuser la perdrait, et un
+      total incomplet qui ne se signale pas est pire qu'une erreur visible.
+    - **Rien ne se supprime, là non plus** : une facture retirée chez le
+      fournisseur — Qonto permet d'effacer un brouillon — reçoit
+      `absenteDepuisLe` et sort des totaux. L'effacer ferait changer un
+      chiffre d'affaires passé sans que rien ne l'explique.
 
 27. **Un montant est un entier de CENTIMES, une quantité un entier de
     CENTIÈMES.** Extension de la règle 2 : aucun flottant dans la couche

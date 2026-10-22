@@ -511,7 +511,67 @@ describe("règle 26 — vers les outils financiers, on ne fait que lire", () => 
   });
 });
 
+describe("règle 26 bis — les tables miroir ne se modifient ni ne se suppriment", () => {
+  /** Les modèles Prisma qui copient ce qu'un outil extérieur sait. */
+  const MIROIRS = [
+    "craMensuel",
+    "coutConsultant",
+    "factureClient",
+    "ligneFactureClient",
+    "paiement",
+  ] as const;
+
+  it("rien dans l'application ne supprime une ligne de miroir", () => {
+    // Une facture retirée chez le fournisseur est marquée `absenteDepuisLe`,
+    // jamais supprimée : effacer la ligne ferait changer un chiffre d'affaires
+    // passé sans que rien ne l'explique. Seul `npm run db:vider`, outil
+    // d'administration hors de `src/`, les efface.
+    const motif = new RegExp(`\\.(${MIROIRS.join("|")})\\.(delete|deleteMany)\\(`);
+    const suppressions = occurrences([...BIBLIOTHEQUE, ...INTERFACE], motif);
+
+    expect(suppressions).toEqual([]);
+  });
+
+  it("une facture et une ligne peuvent être écartées sans être effacées", () => {
+    // La colonne porte la règle : sans elle, la seule façon de retirer une
+    // facture supprimée chez le fournisseur serait de la supprimer ici aussi.
+    expect(Object.values(Prisma.FactureClientScalarFieldEnum)).toContain("absenteDepuisLe");
+    expect(Object.values(Prisma.LigneFactureClientScalarFieldEnum)).toContain(
+      "absenteDepuisLe",
+    );
+  });
+
+  it("aucun miroir n'est archivable ni journalisé", () => {
+    // Ce sont des copies : on ne range pas une copie, on la resynchronise. Et
+    // les journaliser remplirait l'historique du bruit d'une synchronisation
+    // — « jours travaillés : 20 → 20,5 », écrit par personne.
+    const champs = [
+      ...Object.values(Prisma.CraMensuelScalarFieldEnum),
+      ...Object.values(Prisma.CoutConsultantScalarFieldEnum),
+      ...Object.values(Prisma.FactureClientScalarFieldEnum),
+      ...Object.values(Prisma.LigneFactureClientScalarFieldEnum),
+      ...Object.values(Prisma.PaiementScalarFieldEnum),
+    ] as string[];
+
+    expect(champs.filter((champ) => champ.startsWith("archive"))).toEqual([]);
+    expect(Object.keys(CHAMPS_SUIVIS)).not.toContain("FACTURE");
+  });
+});
+
 describe("règle 27 — un montant est un entier de centimes", () => {
+  it("aucune colonne financière n'est flottante", () => {
+    // `Float` et `Decimal` sont les deux façons de contourner la règle sans
+    // s'en apercevoir. Les noms des colonnes portent déjà la contrainte
+    // (`…Centimes`, `…Centiemes`) ; ce test vérifie le type sous le nom.
+    const schema = readFileSync(path.join("prisma", "schema.prisma"), "utf8");
+    const tablesFinancieres = schema.slice(schema.indexOf("model CraMensuel"));
+    const flottants = tablesFinancieres
+      .split("\n")
+      .filter((ligne) => /^\s+\w+\s+(Float|Decimal)\b/.test(ligne));
+
+    expect(flottants).toEqual([]);
+  });
+
   it("aucun flottant ne traverse la couche financière", () => {
     // Un chiffre que l'on additionne mille fois ne doit pas dépendre d'un
     // arrondi binaire : 0,1 + 0,2 ne fait pas 0,3 en flottant. Les noms

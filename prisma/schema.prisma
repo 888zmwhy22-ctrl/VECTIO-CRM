@@ -194,6 +194,7 @@ model Utilisateur {
   reunionsAnalysees         ReunionTeams[]        @relation("OrganisateurReunion")
   propositionsDecidees      PropositionIA[]       @relation("DecideurProposition")
   appelsIa                  AppelIa[]
+  synchrosFinancieres       SynchroFinanciere[]
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -267,6 +268,8 @@ model Compte {
   activites Activite[]
   taches    Tache[]
   missions  Mission[]
+  /// Factures rapprochées de ce compte (lot 7).
+  factures  FactureClient[]
 
   @@index([statut])
   @@index([nom])
@@ -692,6 +695,9 @@ model Candidat {
   activites       Activite[]
   taches          Tache[]
   missions        Mission[]
+  /// Miroirs de la paie (lot 7), rattachés par rapprochement.
+  cra             CraMensuel[]
+  couts           CoutConsultant[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -964,6 +970,11 @@ model Mission {
   documents       Document[]
   /// Les alertes de renouvellement posées au D+.
   taches          Tache[]
+  /// Ce qui a été facturé sur cette mission (lot 7), rapproché à l'un des deux
+  /// niveaux : la facture entière, ou ligne par ligne quand elle en regroupe
+  /// plusieurs.
+  factures        FactureClient[]
+  lignesFacturees LigneFactureClient[]
 
   @@index([statut])
   @@index([candidatId])
@@ -1467,4 +1478,353 @@ model AppelIa {
   @@index([creeLe])
   @@index([objet, objetId])
   @@map("appels_ia")
+}
+
+// =============================================================================
+//  PILOTAGE FINANCIER — LES TABLES MIROIR (lot 7)
+// =============================================================================
+//
+//  CES TABLES NE SONT PAS DES SAISIES : ce sont des COPIES de ce que Payfit et
+//  Qonto savent (principe 9 de docs/VISION.md). Le CRM ne ressaisit ni CRA ni
+//  facture — il les lit, les rapproche de ses missions, et pilote.
+//
+//  RIEN N'Y EST MODIFIABLE À LA MAIN, et c'est la règle 26 : une correction se
+//  fait dans l'outil source. Deux vérités sur un même montant, et c'est la
+//  comptabilité qui tranche contre nous. Seuls les RAPPROCHEMENTS — vers quel
+//  consultant, quel compte, quelle mission — sont des décisions du CRM, et ce
+//  sont les seules colonnes que quelqu'un renseigne ici.
+//
+//  MODÈLES TECHNIQUES, comme `ImportBatch` et `ConnexionMicrosoft` : ni
+//  archivés, ni journalisés. Les archiver n'aurait aucun sens — on ne range
+//  pas une copie, on la resynchronise. Les journaliser remplirait l'historique
+//  du bruit d'une synchronisation : « jours travaillés : 20 → 20,5 », écrit par
+//  personne. Le rapprochement, lui, est une décision humaine : il arrive avec
+//  son propre modèle et son journal, à l'étape suivante du lot.
+//
+//  TOUT EST ENTIER (règle 27) : les montants en CENTIMES, les quantités en
+//  CENTIÈMES. Un chiffre qu'on additionne mille fois ne doit pas dépendre d'un
+//  arrondi binaire, et la division n'arrive qu'à l'affichage.
+//
+//  `sourceExterneId` EST UNIQUE EN BASE (règle 25), partout. C'est la base qui
+//  rend une resynchronisation idempotente, pas une promesse du code : un
+//  tableau de bord rempli de doublons ne se répare pas, il se vide.
+//
+// =============================================================================
+
+/// Ce qu'une personne a travaillé sur un mois, tel que l'outil de paie le sait.
+///
+/// SANS MISSION, ET CE N'EST PAS UN OUBLI. L'endpoint de Payfit rend un total
+/// par contrat et par mois — aucun champ projet, client ou mission. La
+/// ventilation par mission est donc un RAPPROCHEMENT fait dans le CRM, et non
+/// une donnée qu'on prétendrait avoir reçue. Tant qu'elle n'est pas faite, les
+/// jours comptent en « non affecté », jamais à zéro : l'un appelle une
+/// décision, l'autre ferait croire que personne n'a travaillé.
+model CraMensuel {
+  id String @id @default(cuid())
+
+  /// Le consultant, une fois le rapprochement confirmé. Vide = « non affecté ».
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// Le salarié tel que l'outil de paie le désigne : le `contractId` de Payfit,
+  /// ou son nom normalisé quand l'export ne porte pas de matricule.
+  salarieExterneId String
+  /// Son nom tel qu'écrit par l'outil. C'est par là que le rapprochement
+  /// commence, et c'est ce qu'on affiche tant qu'il n'est pas fait.
+  salarieExterneNom String?
+
+  /// Le mois, écrit « AAAA-MM ».
+  ///
+  /// UNE CHAÎNE ET NON UNE DATE, délibérément : un CRA porte sur un mois, pas
+  /// sur un instant. « Septembre 2026 » n'a ni heure ni fuseau. Stocké en
+  /// `DateTime` au premier du mois, il se décalerait d'un jour — donc d'un
+  /// mois — dès qu'un fuseau ou un `toISOString()` s'en mêle. C'est le même
+  /// défaut que les jours civils de `src/lib/missions.ts` corrigent, et le
+  /// remède le plus simple est de ne jamais fabriquer d'instant.
+  mois String
+
+  /// Quantité travaillée, en CENTIÈMES de l'unité : 20,5 jours → 2050.
+  quantiteCentiemes Int
+  /// JOURS | HEURES (`UNITES_TEMPS`). Un temps en heures est gardé tel quel :
+  /// la conversion en jours demande une convention que le CRM n'invente pas.
+  unite String @default("JOURS")
+  /// SAISI | VALIDE (`STATUTS_CRA`). Validé = passé en paie, donc facturable.
+  statut String @default("SAISI")
+
+  /// PAYFIT | QONTO | PENNYLANE (`SOURCES_FINANCIERES`). Elle nomme l'OUTIL et
+  /// non le tuyau : un export CSV de Qonto porte la même source que son API.
+  sourceExterne String
+  /// Clé d'idempotence, construite par `cleCra` (`src/lib/finance/source.ts`).
+  sourceExterneId String   @unique
+  synchroniseLe   DateTime
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([mois])
+  @@index([candidatId])
+  @@map("cra_mensuels")
+}
+
+/// Le coût employeur d'une personne sur un mois.
+///
+/// LA SEULE AUTRE DONNÉE RÉSERVÉE DU CRM, après `salaireAnnuel` (règle 19) :
+/// direction, administrateur et fonction support. Le masque est posé dans le
+/// SERVICE, et la colonne rejoint `CHAMPS_SENSIBLES` — sans quoi il suffirait
+/// d'ouvrir un tableau de bord pour lire ce qu'un consultant coûte.
+///
+/// TABLE SÉPARÉE DU CRA, et non une colonne de plus : le coût n'a pas la même
+/// provenance (le journal de paie, pas le suivi des temps) ni les mêmes
+/// droits. Les mêler obligerait à masquer une colonne au milieu d'une table que
+/// tout le monde lit — le genre de masque qu'on oublie une fois.
+model CoutConsultant {
+  id String @id @default(cuid())
+
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  salarieExterneId  String
+  salarieExterneNom String?
+
+  /// « AAAA-MM », même raison que sur le CRA.
+  mois String
+
+  /// Coût employeur du mois, en CENTIMES : brut, charges patronales, avantages.
+  /// Chez Payfit, il se reconstitue en additionnant les débits des comptes de
+  /// charges de personnel du journal de paie.
+  coutCentimes Int
+
+  sourceExterne   String
+  sourceExterneId String   @unique
+  synchroniseLe   DateTime
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([mois])
+  @@index([candidatId])
+  @@map("couts_consultants")
+}
+
+/// Une facture client, telle que l'outil de facturation l'a émise.
+///
+/// LE MONTANT HORS TAXES EST STOCKÉ, PAS RECALCULÉ. Qonto ne donne aucun total
+/// HT au niveau de la facture : seulement le TTC, la TVA, et un sous-total par
+/// ligne. C'est le connecteur qui fait la somme, une fois, et c'est ce total-là
+/// que tout le monde lit ensuite (règle 21). Trois écrans qui refeaient la
+/// somme finiraient par en afficher trois différentes.
+model FactureClient {
+  id String @id @default(cuid())
+
+  /// Le compte du CRM, une fois le rapprochement confirmé. Vide = « non
+  /// affecté » : la facture apparaît dans les totaux sous ce nom, jamais
+  /// écartée en silence.
+  compteId String?
+  compte   Compte? @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  /// La mission facturée, quand la facture n'en concerne qu'une. Une facture
+  /// qui en regroupe plusieurs se rapproche LIGNE PAR LIGNE : c'est pour cela
+  /// que le lien existe aux deux niveaux.
+  missionId String?
+  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// Le client tel que l'outil le nomme, et son identifiant chez lui.
+  tiersExterneId  String?
+  tiersExterneNom String?
+
+  /// Numéro affiché. Vide sur un brouillon, que Qonto n'a pas encore numéroté.
+  numero String?
+
+  emiseLe DateTime
+  /// Sans elle, aucun retard de paiement ni DSO ne peut être calculé.
+  echeanceLe DateTime?
+
+  /// Période de prestation. C'est ELLE qui rattache une facture au bon mois de
+  /// CRA, et non la date d'émission : une prestation de septembre facturée le
+  /// 3 octobre reste une prestation de septembre.
+  prestationDu DateTime?
+  prestationAu DateTime?
+
+  /// En CENTIMES (règle 27).
+  montantHtCentimes  Int
+  montantTvaCentimes Int @default(0)
+  montantTtcCentimes Int
+
+  /// Code ISO, « EUR ». Gardé parce qu'un total de devises mélangées n'a aucun
+  /// sens : un tableau de bord doit pouvoir le dire plutôt qu'additionner des
+  /// euros et des francs suisses.
+  devise String @default("EUR")
+
+  /// BROUILLON | A_PAYER | PAYEE | ANNULEE (`STATUTS_FACTURE`).
+  statut String @default("A_PAYER")
+
+  payeeLe             DateTime?
+  montantPayeCentimes Int       @default(0)
+
+  /// Référence libre portée par la facture — le bon de commande. C'est là
+  /// qu'une référence de mission a une chance de se trouver, et le
+  /// rapprochement automatique la cherche.
+  reference String?
+
+  sourceExterne   String
+  sourceExterneId String   @unique
+  synchroniseLe   DateTime
+
+  /// Renseignée quand une synchronisation ne voit plus la facture chez le
+  /// fournisseur — Qonto permet de supprimer un brouillon.
+  ///
+  /// LA LIGNE RESTE, elle est seulement écartée des totaux. La supprimer
+  /// ferait changer un chiffre d'affaires passé sans que rien ne l'explique ;
+  /// la garder sans le dire ferait compter une facture qui n'existe plus.
+  absenteDepuisLe DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  lignes LigneFactureClient[]
+  /// Les encaissements rattachés, quand l'outil les relie à la facture.
+  paiements Paiement[]
+
+  @@index([emiseLe])
+  @@index([echeanceLe])
+  @@index([statut])
+  @@index([compteId])
+  @@index([missionId])
+  @@map("factures_clients")
+}
+
+/// Une ligne de facture : une prestation.
+///
+/// C'EST ICI QUE « JOURS × TJM » SE LIT, et c'est le seul endroit des trois API
+/// où la ventilation par mission soit à portée : une ligne désigne une
+/// prestation, donc une mission, là où le CRA de Payfit ne désigne qu'une
+/// personne.
+///
+/// ELLE A SA PROPRE CLÉ EXTERNE, construite depuis celle de la facture et du
+/// rang de la ligne. Sans elle, une resynchronisation devrait effacer les
+/// lignes et les récrire — et ferait perdre à chaque passage le rapprochement
+/// vers la mission, qui est une décision humaine.
+model LigneFactureClient {
+  id String @id @default(cuid())
+
+  factureId String
+  facture   FactureClient @relation(fields: [factureId], references: [id], onDelete: Restrict)
+
+  /// La mission facturée par cette ligne, une fois le rapprochement confirmé.
+  missionId String?
+  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// Rang dans la facture, à partir de 1 : il fait la clé externe de la ligne.
+  rang Int
+
+  intitule    String
+  description String?
+
+  /// Quantité en CENTIÈMES : 20,5 jours → 2050. Sur une facture de prestation,
+  /// c'est un nombre de jours.
+  quantiteCentiemes Int
+  /// « jour », « unité »… tel que l'outil l'écrit.
+  unite String?
+  /// Prix unitaire en CENTIMES. Sur une facture de prestation, c'est le TJM.
+  prixUnitaireCentimes Int
+  montantHtCentimes    Int
+  /// Taux de TVA en centièmes de point : 20 % → 2000.
+  tauxTvaCentiemes Int?
+
+  sourceExterne   String
+  sourceExterneId String   @unique
+  synchroniseLe   DateTime
+
+  /// Même rôle que sur la facture : une ligne retirée chez le fournisseur est
+  /// écartée des totaux, jamais supprimée.
+  absenteDepuisLe DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([factureId])
+  @@index([missionId])
+  @@map("lignes_factures_clients")
+}
+
+/// Un encaissement.
+///
+/// `factureId` EST FACULTATIF, ET C'EST UNE LIMITE DU FOURNISSEUR, pas une
+/// négligence : la documentation de Qonto ne prévoit AUCUN champ reliant une
+/// transaction à une facture. Le règlement se lit donc d'abord sur la facture
+/// (`statut`, `payeeLe`, `montantPayeCentimes`), et un encaissement qu'on ne
+/// sait pas rattacher reste visible en « non affecté » plutôt que jeté.
+model Paiement {
+  id String @id @default(cuid())
+
+  factureId String?
+  facture   FactureClient? @relation(fields: [factureId], references: [id], onDelete: Restrict)
+
+  /// La facture telle que l'outil la référence, même quand on ne l'a pas
+  /// retrouvée : c'est l'indice qui permettra le rapprochement plus tard.
+  factureExterneRef String?
+
+  recuLe          DateTime
+  montantCentimes Int
+  /// Libellé de l'encaissement : souvent le seul indice du payeur.
+  libelle String?
+
+  sourceExterne   String
+  sourceExterneId String   @unique
+  synchroniseLe   DateTime
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([recuLe])
+  @@index([factureId])
+  @@map("paiements")
+}
+
+/// Une synchronisation : ce qui est entré dans le CRM, quand, et à la demande
+/// de qui.
+///
+/// MÊME ESPRIT QUE `appels_ia` (règle 23) : la preuve de ce qui est passé. Sans
+/// elle, « le chiffre d'affaires de septembre est faux » n'a pas de réponse —
+/// on ne saurait dire ni quand la dernière lecture a eu lieu, ni ce qu'elle a
+/// écarté. C'est elle aussi qui permet d'afficher « synchro il y a deux
+/// heures » sur chaque écran financier, au lieu de laisser croire qu'un chiffre
+/// est à jour.
+///
+/// AUCUNE DONNÉE FINANCIÈRE N'Y FIGURE : des compteurs et un motif d'échec, pas
+/// les lignes elles-mêmes.
+model SynchroFinanciere {
+  id String @id @default(cuid())
+
+  /// PAYFIT | QONTO | PENNYLANE.
+  sourceExterne String
+  /// Par quel chemin : « fichier », ou le nom du connecteur d'API. Deux
+  /// synchronisations du même outil peuvent venir de deux chemins, et comparer
+  /// leurs résultats est précisément ce qui valide une bascule.
+  connecteur String
+  /// Ce qui a été lu : CRA | COUTS | TIERS | FACTURES | PAIEMENTS.
+  objet String
+
+  /// Qui l'a demandée. `null` seulement sur une base sans utilisateur.
+  demandeParId String?
+  demandePar   Utilisateur? @relation(fields: [demandeParId], references: [id], onDelete: SetNull)
+
+  debutLe DateTime  @default(now())
+  finLe   DateTime?
+
+  lignesLues       Int @default(0)
+  lignesEcrites    Int @default(0)
+  lignesInchangees Int @default(0)
+  /// Lignes que le connecteur n'a pas su lire. Comptées ET nommées à l'écran :
+  /// un connecteur qui rend « 47 lignes » sans dire qu'il en a jeté trois fait
+  /// croire à un chiffre complet.
+  lignesEcartees Int @default(0)
+
+  succes Boolean @default(false)
+  /// Motif du refus ou de l'échec, tel que le connecteur l'a formulé.
+  message String?
+
+  @@index([debutLe])
+  @@index([sourceExterne, objet])
+  @@map("synchros_financieres")
 }

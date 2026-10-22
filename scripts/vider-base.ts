@@ -98,6 +98,15 @@ async function main() {
   // la base refuse de supprimer une fiche qui porte encore un historique.
   // Le journal décrit des fiches qui vont disparaître : il part avec elles.
   await db.journalModification.deleteMany();
+  // Les miroirs financiers (lot 7) partent en TÊTE : ils pointent vers des
+  // missions, des comptes et des candidats en `Restrict`, et ce sont des
+  // copies — les vider ne perd rien qu'une synchronisation ne retrouve.
+  await db.paiement.deleteMany();
+  await db.ligneFactureClient.deleteMany();
+  await db.factureClient.deleteMany();
+  await db.craMensuel.deleteMany();
+  await db.coutConsultant.deleteMany();
+  await db.synchroFinanciere.deleteMany();
   await db.tache.deleteMany();
   await db.activite.deleteMany();
   await db.renouvellement.deleteMany();

@@ -53,6 +53,15 @@ beforeEach(async () => {
     // contact auxquels l'analyse l'a rapprochée (`onDelete: Restrict`).
     db.propositionIA.deleteMany(),
     db.reunionTeams.deleteMany(),
+    // Les miroirs financiers (lot 7) avant les missions, les comptes et les
+    // candidats vers lesquels leurs rapprochements pointent en `Restrict` :
+    // les paiements avant les factures, les lignes avant leur facture.
+    db.paiement.deleteMany(),
+    db.ligneFactureClient.deleteMany(),
+    db.factureClient.deleteMany(),
+    db.craMensuel.deleteMany(),
+    db.coutConsultant.deleteMany(),
+    db.synchroFinanciere.deleteMany(),
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
