@@ -24,6 +24,7 @@ import {
   CheckSquare,
   Target,
   UserSearch,
+  Link2,
   Receipt,
   CalendarClock,
   ShieldCheck,
@@ -46,6 +47,7 @@ import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur"
 import { IdentiteConnectee } from "@/components/layout/identite-connectee";
 import type { Entite } from "@/lib/entite";
 import type { OptionSimple } from "@/lib/options-formulaire";
+import { peutSynchroniserFinance } from "@/lib/services/droits";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 type Rubrique = {
@@ -91,6 +93,18 @@ const RUBRIQUES_MISSIONS: Rubrique[] = [
   { libelle: "Consultants", href: "/consultants", icone: UserSearch },
 ];
 
+/**
+ * Le pilotage financier (lot 7). Réservé à qui peut déclencher une lecture des
+ * outils financiers — direction, administrateur, fonction support : ce n'est
+ * pas l'écran d'un ingénieur d'affaires, et rapprocher demande de voir TOUTES
+ * les factures. Comme pour l'administration, ce filtrage n'est pas la
+ * protection — elle est dans les services (règle 15) — mais une page
+ * inaccessible n'a pas à encombrer la navigation des autres.
+ */
+const RUBRIQUES_FINANCE: Rubrique[] = [
+  { libelle: "À rapprocher", href: "/pilotage/rapprochement", icone: Link2 },
+];
+
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   { libelle: "Utilisateurs", href: "/administration/utilisateurs", icone: ShieldCheck },
   // Agences et rattachements : c'est ce qui décide de qui voit quelles
@@ -112,6 +126,7 @@ const TOUTES_LES_RUBRIQUES: Rubrique[] = [
   ...RUBRIQUES_PROSPECTION,
   ...RUBRIQUES_RECRUTEMENT,
   ...RUBRIQUES_MISSIONS,
+  ...RUBRIQUES_FINANCE,
   ...RUBRIQUES_ADMINISTRATION,
 ];
 
@@ -188,6 +203,19 @@ export function Navigation({
             </li>
           ))}
         </ul>
+
+        {utilisateur && peutSynchroniserFinance(utilisateur.role) ? (
+          <>
+            <p className="label-vectio mt-7 mb-2 px-2">Finance</p>
+            <ul className="space-y-0.5">
+              {RUBRIQUES_FINANCE.map((rubrique) => (
+                <li key={rubrique.href}>
+                  <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
 
         {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
             protection — elle est dans les services (règle 15) — mais une page

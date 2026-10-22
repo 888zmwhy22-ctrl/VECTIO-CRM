@@ -195,6 +195,7 @@ model Utilisateur {
   propositionsDecidees      PropositionIA[]       @relation("DecideurProposition")
   appelsIa                  AppelIa[]
   synchrosFinancieres       SynchroFinanciere[]
+  rapprochementsConfirmes   RapprochementFinancier[]
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -268,7 +269,8 @@ model Compte {
   activites Activite[]
   taches    Tache[]
   missions  Mission[]
-  /// Factures rapprochées de ce compte (lot 7).
+  /// Factures rapprochées de ce compte (lot 7), et les règles qui les y mènent.
+  rapprochements RapprochementFinancier[]
   factures  FactureClient[]
 
   @@index([statut])
@@ -696,6 +698,7 @@ model Candidat {
   taches          Tache[]
   missions        Mission[]
   /// Miroirs de la paie (lot 7), rattachés par rapprochement.
+  rapprochements  RapprochementFinancier[]
   cra             CraMensuel[]
   couts           CoutConsultant[]
 
@@ -975,6 +978,7 @@ model Mission {
   /// plusieurs.
   factures        FactureClient[]
   lignesFacturees LigneFactureClient[]
+  rapprochements  RapprochementFinancier[]
 
   @@index([statut])
   @@index([candidatId])
@@ -1632,6 +1636,19 @@ model FactureClient {
   tiersExterneId  String?
   tiersExterneNom String?
 
+  /// L'IDENTITÉ DU CLIENT, TELLE QUE LA FACTURE LA PORTE.
+  ///
+  /// Recopiée ici plutôt que dans une table de clients, et ce n'est pas de la
+  /// paresse : Qonto rend l'objet `client` DANS la réponse de chaque facture,
+  /// donc ces trois champs ne coûtent aucun appel de plus. Et sans eux, le
+  /// rapprochement d'un client ne pourrait se proposer que sur son nom
+  /// commercial — « bien moins sûr que le SIREN », dit déjà le commentaire de
+  /// `Compte.siren`. Le numéro de TVA français contient le SIREN
+  /// (`sirenDuNumeroTva`) : c'est notre seule clé forte.
+  tiersNumeroTva         String?
+  tiersIdentifiantFiscal String?
+  tiersEmail             String?
+
   /// Numéro affiché. Vide sur un brouillon, que Qonto n'a pas encore numéroté.
   numero String?
 
@@ -1829,4 +1846,71 @@ model SynchroFinanciere {
   @@index([debutLe])
   @@index([sourceExterne, objet])
   @@map("synchros_financieres")
+}
+
+/// Une correspondance confirmée entre ce qu'un outil extérieur nomme et ce que
+/// le CRM connaît : ce contrat Payfit EST ce consultant, ce client Qonto EST
+/// ce compte, cette référence de commande EST cette mission.
+///
+/// LA SEULE TABLE DU LOT 7 QUI PORTE UNE DÉCISION HUMAINE, et la seule qui
+/// soit journalisée. Les miroirs sont des copies — on les resynchronise ; un
+/// rapprochement, lui, se décide, et re-pointer une facture d'un compte vers
+/// un autre déplace du chiffre d'affaires. Qui l'a fait, et quand, doit se
+/// lire.
+///
+/// ELLE EST MÉMORISÉE, ET C'EST TOUT SON INTÉRÊT (point 3 du lot) : le mois
+/// suivant, le même contrat Payfit et le même client Qonto se rattachent
+/// d'eux-mêmes. Un rapprochement qu'il faudrait refaire chaque mois ne serait
+/// pas fait.
+///
+/// UNE RÈGLE PAR CLÉ, d'où l'unicité : deux règles contradictoires sur le même
+/// contrat feraient dépendre le résultat de l'ordre d'application, donc du
+/// hasard.
+model RapprochementFinancier {
+  id String @id @default(cuid())
+
+  /// CONSULTANT | CLIENT | MISSION (`TYPES_RAPPROCHEMENT`).
+  ///
+  /// Nommé `typeRapprochement` et non `type` : le test de la règle 9 tient une
+  /// liste GLOBALE de champs techniques, et y inscrire « type » dispenserait
+  /// de journal tous les champs « type » du schéma, présents et futurs.
+  typeRapprochement String
+
+  /// PAYFIT | QONTO | PENNYLANE. Une règle vaut pour UN outil : le même
+  /// identifiant peut désigner deux choses différentes chez deux
+  /// fournisseurs.
+  sourceExterne String
+
+  /// La clé chez l'outil, NORMALISÉE : un identifiant de contrat, un
+  /// identifiant client, une référence de bon de commande.
+  cleExterne String
+
+  /// Ce que l'outil écrit en face de cette clé — « Nathan Perrin »,
+  /// « Méridien Tech ». Rafraîchi à chaque confirmation, pour que l'écran
+  /// reste lisible sans aller rechercher la ligne d'origine.
+  libelleExterne String?
+
+  /// La cible, selon le type. Une seule des trois est renseignée.
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  compteId   String?
+  compte     Compte?   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?  @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// Qui a confirmé, et quand. Techniques au sens du journal : celui-ci
+  /// enregistre déjà l'auteur et la date de chaque événement.
+  confirmeParId String?
+  confirmePar   Utilisateur? @relation(fields: [confirmeParId], references: [id], onDelete: SetNull)
+  confirmeLe    DateTime     @default(now())
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([typeRapprochement, sourceExterne, cleExterne])
+  @@index([typeRapprochement])
+  @@index([candidatId])
+  @@index([compteId])
+  @@index([missionId])
+  @@map("rapprochements_financiers")
 }

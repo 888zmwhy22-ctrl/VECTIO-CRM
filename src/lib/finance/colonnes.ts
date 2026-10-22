@@ -300,6 +300,25 @@ export const COLONNES_FACTURES: ChampImportable[] = [
     alias: ["client", "nom du client", "raison sociale", "customer", "client name", "tiers"],
   },
   {
+    cle: "tiersNumeroTva",
+    libelle: "Numéro de TVA du client",
+    groupe: "Facture",
+    aide: "Pour la France, il contient le SIREN : c'est la clé qui permet de proposer le bon compte sans se tromper d'homonyme.",
+    alias: ["numero de tva", "numéro de tva", "tva intracommunautaire", "vatnumber", "vat number"],
+  },
+  {
+    cle: "tiersIdentifiantFiscal",
+    libelle: "SIREN du client",
+    groupe: "Facture",
+    alias: ["siren", "siret", "identifiant fiscal", "taxidentificationnumber", "tax identification number"],
+  },
+  {
+    cle: "tiersEmail",
+    libelle: "Email du client",
+    groupe: "Facture",
+    alias: ["email du client", "email client", "contact email", "contactemail"],
+  },
+  {
     cle: "emiseLe",
     libelle: "Date d'émission",
     groupe: "Facture",

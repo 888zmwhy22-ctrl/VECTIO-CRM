@@ -847,6 +847,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "ENTRETIEN", libelle: "Entretien", ton: "premium" },
   { valeur: "MISSION", libelle: "Mission", ton: "succes" },
   { valeur: "RENOUVELLEMENT", libelle: "Renouvellement", ton: "accent" },
+  // Lot 7 : la seule table financière journalisée. Les miroirs sont des
+  // copies — on les resynchronise ; un rapprochement se décide, et re-pointer
+  // une facture d'un compte vers un autre déplace du chiffre d'affaires.
+  { valeur: "RAPPROCHEMENT", libelle: "Rapprochement", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1117,6 +1121,44 @@ export const OBJETS_FINANCIERS = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetFinancier = (typeof OBJETS_FINANCIERS)[number]["valeur"];
+
+/**
+ * Ce qu'un rapprochement relie.
+ *
+ * TROIS TYPES, ET CHACUN A SA CLÉ — c'est ce qui décide de ce qui est
+ * mémorisable :
+ *
+ *   · CONSULTANT : la clé est l'identifiant du contrat chez l'outil de paie.
+ *     Stable d'un mois sur l'autre, donc mémorisable une fois pour toutes.
+ *   · CLIENT : l'identifiant du client chez l'outil de facturation. Stable
+ *     aussi : toutes ses factures suivront.
+ *   · MISSION : la RÉFÉRENCE portée par la facture (le bon de commande). Elle
+ *     revient d'un mois sur l'autre, donc elle se mémorise. Une facture sans
+ *     référence n'a aucune clé stable : sa mission se désigne alors sur la
+ *     facture elle-même, sans règle — il n'y aurait rien à retenir.
+ */
+export const TYPES_RAPPROCHEMENT = [
+  {
+    valeur: "CONSULTANT",
+    libelle: "Consultant",
+    ton: "info",
+    aide: "Un contrat de l'outil de paie, rattaché à un consultant du CRM.",
+  },
+  {
+    valeur: "CLIENT",
+    libelle: "Client",
+    ton: "accent",
+    aide: "Un client de l'outil de facturation, rattaché à une entreprise du CRM.",
+  },
+  {
+    valeur: "MISSION",
+    libelle: "Mission",
+    ton: "succes",
+    aide: "Une référence de commande portée par les factures, rattachée à une mission.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeRapprochement = (typeof TYPES_RAPPROCHEMENT)[number]["valeur"];
 
 /** Objets que l'outil de PAIE fournit : ils se demandent par mois. */
 export const OBJETS_FINANCIERS_DE_PAIE: readonly ObjetFinancier[] = ["CRA", "COUTS"];

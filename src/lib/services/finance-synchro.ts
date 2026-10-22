@@ -74,6 +74,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit, peutSynchroniserFinance } from "@/lib/services/droits";
+import { appliquerRapprochements } from "@/lib/services/rapprochements";
 
 /**
  * Au-delà de ce délai, les chiffres d'un écran financier sont dits PÉRIMÉS.
@@ -115,6 +116,11 @@ export type BilanSynchro = Compteurs & {
   lignesLues: number;
   /** Nommées, jamais seulement comptées. */
   ecartees: LigneEcartee[];
+  /**
+   * Lignes de miroir que les rapprochements déjà confirmés ont rattachées.
+   * C'est ce qui dit à l'écran « 14 lignes rattachées d'elles-mêmes ».
+   */
+  rattachees: number;
 };
 
 const AUCUN_COMPTEUR: Compteurs = { creees: 0, modifiees: 0, inchangees: 0, absentes: 0 };
@@ -255,6 +261,9 @@ async function ecrireFactures(
     const contenu = {
       tiersExterneId: facture.tiersExterneId,
       tiersExterneNom: facture.tiersExterneNom,
+      tiersNumeroTva: facture.tiersNumeroTva,
+      tiersIdentifiantFiscal: facture.tiersIdentifiantFiscal,
+      tiersEmail: facture.tiersEmail,
       numero: facture.numero,
       emiseLe: facture.emiseLe,
       echeanceLe: facture.echeanceLe,
@@ -551,6 +560,16 @@ export async function synchroniserFinance(
 
     const { compteurs, lignesLues, ecartees } = lecture;
 
+    /**
+     * LES RAPPROCHEMENTS DÉJÀ CONFIRMÉS S'APPLIQUENT AUX NOUVELLES LIGNES.
+     *
+     * Sans cet appel, le CRA d'octobre arriverait « non affecté » alors que
+     * celui de septembre a été rapproché la semaine dernière : il faudrait
+     * refaire le même geste douze fois par an, donc on ne le ferait pas. C'est
+     * ce qui transforme un rapprochement en décision durable.
+     */
+    const rattachees = await appliquerRapprochements();
+
     await db.synchroFinanciere.update({
       where: { id: trace.id },
       data: {
@@ -570,6 +589,7 @@ export async function synchroniserFinance(
       connecteur,
       lignesLues,
       ecartees,
+      rattachees,
       ...compteurs,
     });
   } catch (erreur) {

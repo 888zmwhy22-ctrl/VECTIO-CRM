@@ -158,6 +158,18 @@ export type LigneFacture = Provenance & {
   numero: string | null;
   tiersExterneId: string | null;
   tiersExterneNom: string | null;
+  /**
+   * L'identité du client, telle que la facture la porte.
+   *
+   * ELLE VIENT AVEC LA FACTURE, SANS APPEL DE PLUS : Qonto rend l'objet
+   * `client` dans la réponse de chaque facture. Sans ces trois champs, le
+   * rapprochement d'un client ne pourrait se proposer que sur son nom
+   * commercial — la clé que `Compte.siren` qualifie déjà de « bien moins
+   * sûre ». Le numéro de TVA français contient le SIREN.
+   */
+  tiersNumeroTva: string | null;
+  tiersIdentifiantFiscal: string | null;
+  tiersEmail: string | null;
   emiseLe: Date;
   echeanceLe: Date | null;
   /** Période de prestation, quand l'outil la donne : elle rattache au bon mois. */

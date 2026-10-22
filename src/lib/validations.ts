@@ -44,6 +44,8 @@ import {
   MOTIFS_NO_GO,
   MOYENS_CONSENTEMENT_REUNION,
   OBJETS_FINANCIERS,
+  SOURCES_FINANCIERES,
+  TYPES_RAPPROCHEMENT,
   estObjetDePaie,
   valeursAutorisees,
   type EntreeReferentiel,
@@ -982,6 +984,24 @@ export const schemaSynchroFinance = z
     message: "La date de fin doit suivre la date de début.",
     path: ["au"],
   });
+
+/**
+ * Confirmer une correspondance entre une clé extérieure et une fiche du CRM.
+ *
+ * `cibleId` EST VOLONTAIREMENT UN SEUL CHAMP, et non trois (`candidatId`,
+ * `compteId`, `missionId`) : le type dit déjà vers quoi l'on pointe, et trois
+ * champs dont deux doivent rester vides est une invitation à en remplir deux.
+ * Le service traduit, et vérifie au passage que la fiche existe.
+ */
+export const schemaRapprochement = z.object({
+  typeRapprochement: parmiReferentiel(TYPES_RAPPROCHEMENT),
+  sourceExterne: parmiReferentiel(SOURCES_FINANCIERES),
+  /** Identifiant de contrat, identifiant client, ou référence de commande. */
+  cleExterne: z.string().trim().min(1, "La clé extérieure est obligatoire.").max(200),
+  /** Ce que l'outil écrit en face, pour que l'écran reste lisible. */
+  libelleExterne: texteOptionnel,
+  cibleId: z.string().trim().min(1, "Choisissez la fiche à rapprocher."),
+});
 
 // -----------------------------------------------------------------------------
 //  Résultat d'une action serveur

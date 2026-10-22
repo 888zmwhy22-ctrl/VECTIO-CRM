@@ -304,6 +304,22 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     signeLe: { libelle: "Signé le", genre: "date" },
     notes: texte("Notes"),
   },
+  /**
+   * Un rapprochement financier (lot 7). TROIS CHAMPS SEULEMENT, et ce sont les
+   * trois qui comptent : vers QUOI la règle pointe.
+   *
+   * Le type, la source et la clé extérieure n'y sont pas : ils IDENTIFIENT la
+   * règle et ne changent jamais — les journaliser reviendrait à tracer un
+   * identifiant, comme `alerteJours` sur une tâche de renouvellement. Le
+   * libellé extérieur non plus : il est recopié de l'outil à chaque lecture,
+   * et son historique dirait seulement que le fournisseur a changé une
+   * orthographe.
+   */
+  RAPPROCHEMENT: {
+    candidatId: lien("Consultant", "candidat"),
+    compteId: lien("Entreprise", "compte"),
+    missionId: lien("Mission", "mission"),
+  },
 };
 
 // -----------------------------------------------------------------------------

@@ -56,6 +56,9 @@ beforeEach(async () => {
     // Les miroirs financiers (lot 7) avant les missions, les comptes et les
     // candidats vers lesquels leurs rapprochements pointent en `Restrict` :
     // les paiements avant les factures, les lignes avant leur facture.
+    // Les règles de rapprochement en tête : elles pointent vers des
+    // candidats, des comptes et des missions en `Restrict`.
+    db.rapprochementFinancier.deleteMany(),
     db.paiement.deleteMany(),
     db.ligneFactureClient.deleteMany(),
     db.factureClient.deleteMany(),

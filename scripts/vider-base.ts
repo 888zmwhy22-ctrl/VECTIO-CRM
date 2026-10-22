@@ -101,6 +101,7 @@ async function main() {
   // Les miroirs financiers (lot 7) partent en TÊTE : ils pointent vers des
   // missions, des comptes et des candidats en `Restrict`, et ce sont des
   // copies — les vider ne perd rien qu'une synchronisation ne retrouve.
+  await db.rapprochementFinancier.deleteMany();
   await db.paiement.deleteMany();
   await db.ligneFactureClient.deleteMany();
   await db.factureClient.deleteMany();

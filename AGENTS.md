@@ -403,6 +403,33 @@ décision, pas paraphraser le *quoi* du code.
       l'identifiant de la synchronisation — même protection que l'import de
       contacts. Un chemin accepté d'un appel d'API serait une lecture
       arbitraire du disque.
+    - **Le rapprochement PROPOSE, une personne confirme** (comme l'IA au lot 6,
+      règle 24). `src/lib/finance/rapprochement.ts` classe des propositions par
+      sûreté — SIREN, numéro de TVA, email, nom — et n'écrit rien. Aucun seuil
+      n'affecte tout seul : un rapprochement FAUX déplace du chiffre
+      d'affaires d'un client vers un autre et ne se voit qu'à la fin du
+      trimestre, tandis qu'un rapprochement MANQUANT se voit tout de suite — il
+      s'appelle « Non affecté ».
+    - **Une confirmation est une RÈGLE mémorisée**, pas un geste isolé
+      (`rapprochements_financiers`, la seule table financière journalisée).
+      Elle s'applique à tout ce qui porte sa clé, et aux lignes que les
+      synchronisations suivantes apporteront — `appliquerRapprochements` est
+      appelé après chaque lecture. Un rapprochement qu'il faudrait refaire
+      chaque mois ne serait pas fait.
+    - **Il n'y a pas de fonction pour SUPPRIMER une règle** : se tromper de
+      cible se répare en confirmant la bonne, ce qui re-pointe du même coup
+      tout ce qui était rattaché. Une règle supprimée laisserait des lignes
+      rattachées par une décision qui n'existe plus.
+    - **Ce qui n'a pas de clé stable ne se mémorise pas.** Une facture sans
+      référence de commande reçoit sa mission sur elle-même
+      (`affecterMissionAFacture`) : fabriquer une règle sur son numéro, qui
+      change à chaque facture, remplirait la table de règles mortes.
+    - **Une clé qui se replie sur un NOM se compare en mémoire.** Tous les
+      exports ne portent pas d'identifiant de client : la clé devient alors le
+      nom normalisé, et la normalisation du CRM (accents, espaces, forme
+      juridique) n'est pas celle de PostgreSQL. Un `where` écrit en SQL
+      enregistrait la règle sans rattacher une seule facture — l'écran
+      annonçait un succès et la ligne revenait.
 
 27. **Un montant est un entier de CENTIMES, une quantité un entier de
     CENTIÈMES.** Extension de la règle 2 : aucun flottant dans la couche
@@ -500,6 +527,17 @@ vide.
   TJM ou une prétention, destructeur pour une facture — « 1 200,50 € »
   devient 1 201, et la somme des lignes ne retombe plus sur le total. Un
   montant passe par `lireMontantCentimes` (`src/lib/finance/valeurs.ts`).
+- Un outil de facturation émet au nom LÉGAL — « MERIDIEN TECH SAS » — là où le
+  CRM porte le nom commercial, « Méridien Tech ». Sans retirer la forme
+  juridique finale (`nomCommercial`, `src/lib/finance/rapprochement.ts`),
+  aucune des deux ne contient l'autre et l'écran de rapprochement ne proposait
+  RIEN sur le cas le plus courant de tous.
+- Une fonction fléchée fabriquée dans un composant SERVEUR ne traverse pas la
+  frontière vers un composant client : React la refuse (« Functions cannot be
+  passed directly to Client Components »). Une action serveur se lie à sa
+  ligne par `.bind(null, …)` avec des arguments sérialisables — voir
+  `src/app/pilotage/rapprochement/`. Le typecheck ne l'attrape pas : seul
+  l'écran le dit.
 - `lireReferentielLibre` cherche ses synonymes en SOUS-CHAÎNE. C'est un piège
   pour les statuts de facture : « unpaid » contient « paid », donc une facture
   impayée se lirait payée, et du CA facturé deviendrait du CA encaissé. Les

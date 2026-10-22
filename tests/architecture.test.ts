@@ -258,6 +258,16 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // d'Outlook », déjà visible sur la fiche.
     "sourceExterne",
     "sourceExterneId",
+    // Lot 7, rapprochement financier : le type, la clé extérieure et la source
+    // IDENTIFIENT la règle et ne changent jamais — les journaliser
+    // reviendrait à tracer un identifiant. Le libellé extérieur est recopié de
+    // l'outil à chaque lecture. Qui a confirmé et quand, le journal
+    // l'enregistre déjà pour chaque événement.
+    "typeRapprochement",
+    "cleExterne",
+    "libelleExterne",
+    "confirmeParId",
+    "confirmeLe",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -272,6 +282,7 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     POSITIONNEMENT: Prisma.PositionnementScalarFieldEnum,
     DOCUMENT: Prisma.DocumentScalarFieldEnum,
     ENTRETIEN: Prisma.EntretienScalarFieldEnum,
+    RAPPROCHEMENT: Prisma.RapprochementFinancierScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {
@@ -311,6 +322,10 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     "descendanceDe",
     "compterPortefeuille",
     "listerAgences",
+    // Applique les rapprochements déjà confirmés à toutes les lignes de
+    // miroir, sans vérifier aucun droit : c'est une mécanique interne de la
+    // synchronisation, pas une opération qu'on offre à qui détient un jeton.
+    "appliquerRapprochements",
   ];
 
   for (const fonction of SANS_CONTEXTE) {
@@ -530,6 +545,20 @@ describe("règle 26 bis — les tables miroir ne se modifient ni ne se supprimen
     const suppressions = occurrences([...BIBLIOTHEQUE, ...INTERFACE], motif);
 
     expect(suppressions).toEqual([]);
+  });
+
+  it("aucune page ne lit un miroir financier en base", () => {
+    // Même raison que pour les objets cloisonnés (règle 17) : une facture
+    // porte du chiffre d'affaires, et le périmètre comme le masque du coût
+    // employeur vivent dans les services. Au lot 6, l'API et le serveur MCP
+    // n'ont pas d'écran — un filtre posé dans une page ne vaudrait que pour
+    // cette page.
+    const motif = new RegExp(
+      `\\bdb\\.(${[...MIROIRS, "rapprochementFinancier", "synchroFinanciere"].join("|")})\\.`,
+    );
+    const lectures = occurrences(INTERFACE, motif);
+
+    expect(lectures).toEqual([]);
   });
 
   it("une facture et une ligne peuvent être écartées sans être effacées", () => {
