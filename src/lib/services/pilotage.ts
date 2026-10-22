@@ -523,35 +523,26 @@ const CHAMPS_MISSION = {
  * personne ne sache lequel répond à sa question. Les fonctions
  * `bornesDuMoisDe` et `bornesDeLAnnee` donnent les deux fenêtres courantes.
  */
-export type FiltresFinanciers = FiltresPilotage & { du: Date; au: Date };
-
-/**
- * Le périmètre d'une FACTURE passe par sa mission.
- *
- * Une facture n'a pas de porteur à elle : elle en hérite de la mission à
- * laquelle on l'a rapprochée. Conséquence directe, et voulue : une facture NON
- * rapprochée n'entre dans aucun périmètre restreint — exactement la règle
- * d'une fiche sans propriétaire (règle 17). Seule la direction la voit, et
- * c'est elle qui la rapproche.
- *
- * Construit comme un ensemble à INCLURE, jamais comme une négation :
- * `mission: { is: … }` est faux quand il n'y a pas de mission, ce qui exclut
- * proprement au lieu de faire disparaître des lignes au hasard.
- */
-function filtreFacturesParPerimetre(
-  perimetre: Perimetre,
-  filtres: { portee: Portee; agenceId?: string | null },
-) {
-  const surLaMission = {
-    ...filtreBesoinsParPortee(filtres.portee),
-    ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
-    ...filtrePerimetre(perimetre),
-  };
-
-  // Rien à restreindre : la direction, sans filtre d'agence ni de portée.
-  if (Object.keys(surLaMission).length === 0) return {};
-  return { mission: { is: surLaMission } };
-}
+export type FiltresFinanciers = FiltresPilotage & {
+  du: Date;
+  au: Date;
+  /**
+   * Restreint aux affaires de ces comptes, et seulement à elles.
+   *
+   * UN SEUL MÉCANISME POUR QUATRE DIMENSIONS de l'explorateur — client, groupe
+   * client, secteur, et demain ce qu'on voudra. C'est l'appelant qui sait
+   * traduire « le groupe BNP » ou « le secteur banque » en une liste de
+   * comptes ; ce service ne connaît que des identifiants. Quatre filtres
+   * distincts auraient quadruplé la surface à relire à chaque ajout.
+   *
+   * COMME TOUS LES FILTRES, ILS RESTREIGNENT : un tableau vide ne rend rien,
+   * il n'ouvre pas tout (règle 21). C'est exactement ce qu'il faut quand une
+   * dimension n'a aucune valeur.
+   */
+  compteIds?: readonly string[] | null;
+  /** Même mécanisme, côté consultants. */
+  candidatIds?: readonly string[] | null;
+};
 
 export type ChiffresFinanciers = {
   periode: { du: Date; au: Date; joursOuvres: number };
@@ -629,19 +620,43 @@ export async function lireChiffresFinanciers(
 
   const surLaPeriode = { gte: filtres.du, lte: filtres.au };
   const moisDeLaPeriode = moisEntre(filtres.du, filtres.au);
+  // `compteIds` et `candidatIds` s'AJOUTENT au périmètre : ils le croisent,
+  // ils ne le remplacent pas (règle 21).
+  const surLesComptes = filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {};
+  const surLesConsultants = filtres.candidatIds
+    ? { candidatId: { in: [...filtres.candidatIds] } }
+    : {};
+
   const missionsDuPerimetre = {
     ...ACTIF,
     ...filtreBesoinsParPortee(filtres.portee),
     ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
     ...filtrePerimetre(perimetre),
+    ...surLesComptes,
+    ...surLesConsultants,
   };
 
   const [factures, nonAffectees, missions, consultants] = await Promise.all([
+    /**
+     * LE PÉRIMÈTRE D'UNE FACTURE PASSE PAR SA MISSION, et c'est le MÊME filtre
+     * que celui des missions — pas une clause reconstruite à côté.
+     *
+     * Les deux ont d'abord été écrits séparément, et la seconde version a
+     * oublié les restrictions par compte et par consultant : l'explorateur
+     * affichait alors le même chiffre d'affaires en face de chaque client. Un
+     * filtre dupliqué finit toujours par diverger ; celui-ci n'existe plus
+     * qu'une fois.
+     *
+     * Conséquence voulue : `mission: { is: … }` est FAUX quand il n'y a pas de
+     * mission, donc une facture non rapprochée n'entre dans aucun périmètre —
+     * exactement la règle d'une fiche sans propriétaire (règle 17). Elle est
+     * comptée à part, juste en dessous.
+     */
     db.factureClient.findMany({
       where: {
         absenteDepuisLe: null,
         emiseLe: surLaPeriode,
-        ...filtreFacturesParPerimetre(perimetre, filtres),
+        mission: { is: missionsDuPerimetre },
       },
       select: CHAMPS_FACTURE,
     }),
@@ -649,7 +664,17 @@ export async function lireChiffresFinanciers(
     // seulement pour qui a la lecture totale.
     voitTout
       ? db.factureClient.findMany({
-          where: { absenteDepuisLe: null, emiseLe: surLaPeriode, missionId: null },
+          where: {
+            absenteDepuisLe: null,
+            emiseLe: surLaPeriode,
+            missionId: null,
+            // Une facture non rapprochée n'a pas de mission, donc pas
+            // d'agence ni d'entité : seul le compte permet de la restreindre.
+            // Un découpage par consultant n'en montre donc aucune, et c'est
+            // juste — on ne sait pas qui l'a produite.
+            ...surLesComptes,
+            ...(filtres.candidatIds ? { id: { in: [] } } : {}),
+          },
           select: CHAMPS_FACTURE,
         })
       : Promise.resolve([]),
@@ -696,6 +721,10 @@ export async function lireChiffresFinanciers(
         ...ACTIF,
         ...filtreBesoinsParPortee(filtres.portee),
         ...filtrePerimetre(perimetre),
+        ...surLesComptes,
+        // Un besoin n'a pas de consultant : découper le pipeline par
+        // consultant n'a pas de sens, et rendre zéro est la bonne réponse.
+        ...(filtres.candidatIds ? { id: { in: [] } } : {}),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
       select: { statut: true, tjmMin: true, tjmMax: true, nbPostes: true },

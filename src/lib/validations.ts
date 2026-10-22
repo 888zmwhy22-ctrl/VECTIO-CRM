@@ -51,6 +51,13 @@ import {
   type EntreeReferentiel,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
+import {
+  COMPARAISONS,
+  DIMENSIONS_EXPLORABLES,
+  INDICATEURS_EXPLORABLES,
+  type Comparaison,
+  type Dimension,
+} from "@/lib/finance/explorateur";
 import { ENTITES } from "@/lib/entite";
 
 /**
@@ -993,6 +1000,125 @@ export const schemaSynchroFinance = z
  * champs dont deux doivent rester vides est une invitation à en remplir deux.
  * Le service traduit, et vérifie au passage que la fiche existe.
  */
+/**
+ * Les valeurs admises de l'explorateur, en ensembles : elles servent à
+ * ÉCARTER ce qu'on ne reconnaît pas plutôt qu'à refuser l'URL entière.
+ */
+const CLES_INDICATEURS = new Set(
+  INDICATEURS_EXPLORABLES.map((indicateur) => indicateur.valeur),
+);
+const CLES_DIMENSIONS = new Set<string>(
+  DIMENSIONS_EXPLORABLES.map((dimension) => dimension.valeur),
+);
+const CLES_COMPARAISONS = new Set<string>(COMPARAISONS.map((entree) => entree.valeur));
+
+/**
+ * Les dimensions et les comparaisons ne sont PAS des référentiels : elles ne
+ * s'affichent pas en badge et n'ont donc pas de `ton`. On en tire les valeurs
+ * à la main plutôt que de leur ajouter un champ dont personne ne se servirait.
+ */
+const VALEURS_DIMENSIONS = DIMENSIONS_EXPLORABLES.map((entree) => entree.valeur) as [
+  Dimension,
+  ...Dimension[],
+];
+const VALEURS_COMPARAISONS = COMPARAISONS.map((entree) => entree.valeur) as [
+  Comparaison,
+  ...Comparaison[],
+];
+
+/**
+ * Une exploration d'indicateurs. TOUT VIENT DE L'URL, donc tout est revalidé
+ * (règle 3) : c'est ce qui rend une vue partageable par lien — et c'est aussi
+ * pourquoi aucun de ces champs n'est digne de confiance.
+ *
+ * LES INDICATEURS ARRIVENT EN UNE SEULE CHAÎNE séparée par des virgules, pour
+ * que l'URL reste lisible et bookmarkable (`?indicateurs=CA_FACTURE,MARGE_REELLE`).
+ * Un tableau répété (`indicateurs=a&indicateurs=b`) se lit mal et se recopie
+ * mal dans un message.
+ *
+ * LES VALEURS INCONNUES SONT ÉCARTÉES, pas refusées : un lien partagé par
+ * quelqu'un qui avait accès à un indicateur réservé doit s'ouvrir quand même,
+ * en montrant ce que le lecteur a le droit de voir. Le service refuse
+ * seulement s'il ne reste rien.
+ */
+export const schemaExploration = z.object({
+  indicateurs: z.preprocess(
+    (valeur) => {
+      const brut = typeof valeur === "string" ? valeur : "";
+      const demandes = brut
+        .split(",")
+        .map((entree) => entree.trim().toUpperCase())
+        .filter((entree) => CLES_INDICATEURS.has(entree));
+      // À défaut, le chiffre d'affaires facturé : l'indicateur qu'on vient
+      // regarder en premier.
+      return demandes.length > 0 ? [...new Set(demandes)] : ["CA_FACTURE"];
+    },
+    z.array(z.string()).min(1),
+  ),
+
+  dimension: z.preprocess(
+    (valeur) => (CLES_DIMENSIONS.has(String(valeur)) ? valeur : "MOIS"),
+    parmiValeurs(VALEURS_DIMENSIONS),
+  ),
+
+  comparaison: z.preprocess(
+    (valeur) => (CLES_COMPARAISONS.has(String(valeur)) ? valeur : "AUCUNE"),
+    parmiValeurs(VALEURS_COMPARAISONS),
+  ),
+
+  portee: z.preprocess(
+    (valeur) => (valeur === "groupe" || valeur === "consulting" ? valeur : "mistral"),
+    z.enum(["mistral", "consulting", "groupe"]),
+  ),
+
+  du: dateObligatoire("La date de début"),
+  au: dateObligatoire("La date de fin"),
+
+  agenceId: texteOptionnel,
+  proprietaireId: texteOptionnel,
+});
+
+/**
+ * Le détail derrière un chiffre : le même filtrage que l'exploration, plus
+ * l'indicateur et la ligne cliquée.
+ *
+ * LES LISTES D'IDENTIFIANTS SONT BORNÉES. Elles viennent de l'URL, donc de
+ * n'importe qui : sans borne, un lien pourrait demander dix mille comptes et
+ * fabriquer une requête qui occupe la base. Cinq cents couvrent largement un
+ * groupe client ou un secteur.
+ */
+const LISTE_IDS_MAX = 500;
+
+const listeIdentifiants = z.preprocess(
+  (valeur) => {
+    if (valeur === undefined || valeur === null || valeur === "") return null;
+    const brut = Array.isArray(valeur) ? valeur.map(String) : String(valeur).split(",");
+    const nettoyes = brut.map((entree) => entree.trim()).filter((entree) => entree !== "");
+    return nettoyes.length === 0 ? null : nettoyes.slice(0, LISTE_IDS_MAX);
+  },
+  z.array(z.string().min(1).max(64)).nullable(),
+);
+
+export const schemaDetailIndicateur = z.object({
+  indicateur: z.string().trim().min(1, "Indicateur attendu.").max(64),
+  portee: z.preprocess(
+    (valeur) => (valeur === "groupe" || valeur === "consulting" ? valeur : "mistral"),
+    z.enum(["mistral", "consulting", "groupe"]),
+  ),
+  du: dateObligatoire("La date de début"),
+  au: dateObligatoire("La date de fin"),
+  agenceId: texteOptionnel,
+  proprietaireId: texteOptionnel,
+  compteIds: listeIdentifiants,
+  candidatIds: listeIdentifiants,
+});
+
+export const schemaVueFinanciere = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à cette vue.").max(80, "80 caractères maximum."),
+  /** La chaîne de requête de l'explorateur, sans le « ? » ni le chemin. */
+  requete: z.string().trim().min(1, "Adresse de la vue manquante.").max(2000),
+});
+
 export const schemaRapprochement = z.object({
   typeRapprochement: parmiReferentiel(TYPES_RAPPROCHEMENT),
   sourceExterne: parmiReferentiel(SOURCES_FINANCIERES),

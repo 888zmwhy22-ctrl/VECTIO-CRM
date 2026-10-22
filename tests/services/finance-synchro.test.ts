@@ -89,7 +89,10 @@ describe("qui peut déclencher une synchronisation", () => {
     );
 
     expect(refus.code).toBe("DROIT");
-    expect(refus.message).toContain("synchronisation financière");
+    // Le message dit ce qu'on a voulu faire, et non « créer une
+    // synchronisation » : un refus qui nomme mal l'action envoie chercher au
+    // mauvais endroit.
+    expect(refus.message).toContain("pilotage financier");
     // Et rien n'a été tenté : pas de ligne de trace.
     expect(await db.synchroFinanciere.count()).toBe(0);
   });

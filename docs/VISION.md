@@ -244,6 +244,35 @@ Tous portent sur le **dernier mois clos**, jamais sur le mois en cours.
 
 Seuil d'écart réglable par `FINANCE_TOLERANCE_ECART_POURCENT`.
 
+### L'explorateur
+
+Un écran (`/pilotage/explorateur`), réservé au pilotage financier — direction,
+administrateur, fonction support. On y choisit un ou plusieurs indicateurs, une
+dimension de découpage (entité, agence, ingénieur d'affaires, client, groupe
+client, secteur, consultant, mois, trimestre, année), une période et une
+comparaison.
+
+Quatre choses à savoir pour s'en servir :
+
+1. **Les filtres sont dans l'adresse.** La vue se partage en copiant le lien,
+   se met en favori, et revient avec le bouton « précédent ». « Mettre de
+   côté » lui donne un nom dans le menu, mais c'est bien l'adresse qui est
+   enregistrée.
+2. **Un clic sur un chiffre ouvre les lignes qui le composent** — factures,
+   mois de CRA, ou missions selon l'indicateur. C'est ce qui rend l'écran
+   vérifiable plutôt que croyable.
+3. **Le total n'est pas la somme des lignes**, et c'est volontaire : il est
+   calculé en un seul passage sur la période, parce qu'un taux, une moyenne ou
+   un DSO ne s'additionnent pas. Quand il dépasse la somme des lignes, l'écran
+   le dit — il y a des factures qu'aucune valeur du découpage ne porte.
+4. **Une variation se lit dans l'unité de l'indicateur** : une marge gagne des
+   POINTS, un DSO des jours, un chiffre d'affaires un pourcentage. Un mois
+   entier se compare au mois entier précédent, une année à l'année précédente ;
+   une période quelconque à la même durée juste avant.
+
+L'export Excel passe par le même service que l'écran : il contient exactement
+ce qu'on voyait, périmètre et masques compris.
+
 Deux principes valent pour toute cette section :
 
 1. **Un chiffre inconnu n'est jamais zéro.** Un coût manquant, un CRA non

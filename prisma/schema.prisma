@@ -196,6 +196,7 @@ model Utilisateur {
   appelsIa                  AppelIa[]
   synchrosFinancieres       SynchroFinanciere[]
   rapprochementsConfirmes   RapprochementFinancier[]
+  vuesFinancieres           VueFinanciere[]
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1913,4 +1914,40 @@ model RapprochementFinancier {
   @@index([compteId])
   @@index([missionId])
   @@map("rapprochements_financiers")
+}
+
+/// Une vue d'explorateur mise de côté : « marge réelle par agence, cette
+/// année, comparée à N-1 ».
+///
+/// ON STOCKE LA CHAÎNE DE REQUÊTE, PAS DES COLONNES. Une vue enregistrée EST
+/// un lien : c'est ce qui la rend partageable sans rien de plus, et ce qui
+/// évite d'ajouter une colonne à cette table chaque fois que l'explorateur
+/// gagne un filtre. Le contenu n'est pas digne de confiance pour autant — la
+/// page le revalide par son schéma Zod, exactement comme une URL tapée à la
+/// main (règle 3).
+///
+/// PAS DE `Json` NATIF (règle 2) : c'est du texte, et il se lit.
+///
+/// VISIBLE DE TOUS CEUX QUI PEUVENT EXPLORER, et non de son auteur seulement :
+/// « partageable » est la moitié du besoin, et une vue utile à une personne
+/// l'est à ses collègues. Le nom de l'auteur s'affiche, ce qui suffit à savoir
+/// à qui demander ce qu'elle voulait regarder.
+model VueFinanciere {
+  id  String @id @default(cuid())
+  nom String
+
+  /// La chaîne de requête de l'explorateur, sans le « ? » ni le chemin :
+  /// `indicateurs=CA_FACTURE&dimension=AGENCE&du=2026-01-01&au=2026-12-31`.
+  requete String
+
+  creeParId String?
+  creePar   Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  /// Deux vues du même nom seraient indiscernables dans le menu. Le nom est
+  /// unique pour tout le groupe, puisque les vues sont partagées.
+  @@unique([nom])
+  @@map("vues_financieres")
 }

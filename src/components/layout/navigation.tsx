@@ -25,6 +25,7 @@ import {
   Target,
   UserSearch,
   Link2,
+  TableProperties,
   Receipt,
   CalendarClock,
   ShieldCheck,
@@ -103,6 +104,7 @@ const RUBRIQUES_MISSIONS: Rubrique[] = [
  */
 const RUBRIQUES_FINANCE: Rubrique[] = [
   { libelle: "À rapprocher", href: "/pilotage/rapprochement", icone: Link2 },
+  { libelle: "Explorateur", href: "/pilotage/explorateur", icone: TableProperties },
 ];
 
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [

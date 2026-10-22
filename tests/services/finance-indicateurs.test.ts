@@ -20,7 +20,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
-  bornesDeLAnnee,
   bornesDuMois,
   caDunJour,
   caFacture,
@@ -39,6 +38,7 @@ import {
   type CraVentile,
   type MissionPourChiffres,
 } from "@/lib/finance";
+import { bornesDeLAnnee } from "@/lib/finance/valeurs";
 import { tjmEnVigueur } from "@/lib/missions";
 import { cleFacture } from "@/lib/finance/source";
 import { lireChiffresFinanciers } from "@/lib/services/pilotage";

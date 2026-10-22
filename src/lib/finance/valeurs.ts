@@ -148,6 +148,29 @@ export function moisDe(date: Date): Mois {
 }
 
 /**
+ * Les bornes du mois, et de l'année, d'une date — en heure LOCALE.
+ *
+ * ELLES VIVENT ICI, ET NON DANS `finance.ts`, parce que ce sont des bornes de
+ * DATES et non des calculs d'argent. La distinction a une conséquence
+ * concrète : un écran a le droit de les importer, alors qu'il lui est interdit
+ * d'importer les calculs financiers (règle 21, vérifiée par un test). Une
+ * fenêtre de temps n'est pas un chiffre d'affaires.
+ */
+export function bornesDuMoisDe(date: Date): { du: Date; au: Date } {
+  return {
+    du: new Date(date.getFullYear(), date.getMonth(), 1),
+    au: new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999),
+  };
+}
+
+export function bornesDeLAnnee(date: Date): { du: Date; au: Date } {
+  return {
+    du: new Date(date.getFullYear(), 0, 1),
+    au: new Date(date.getFullYear(), 11, 31, 23, 59, 59, 999),
+  };
+}
+
+/**
  * Le mois décalé de `n` mois : `decalerMois("2026-01", -1)` vaut
  * « 2025-12 ».
  *

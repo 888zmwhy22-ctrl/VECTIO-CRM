@@ -477,6 +477,22 @@ const VERBES: Record<ActionProtegee, string> = {
 };
 
 /**
+ * Refus qui ne se disent pas « créer … ».
+ *
+ * TROIS OBJETS NE SONT PAS DES FICHES qu'on crée : la liste des utilisateurs,
+ * l'organigramme, et l'accès au pilotage financier. Les faire passer par le
+ * gabarit général produisait des phrases comme « votre rôle ne permet pas de
+ * créer une synchronisation financière » devant quelqu'un qui essayait
+ * simplement d'OUVRIR un écran. Un message de refus doit dire ce qu'on a
+ * voulu faire, sinon il envoie chercher au mauvais endroit.
+ */
+const REFUS_PARTICULIERS: Partial<Record<ObjetProtege, string>> = {
+  UTILISATEUR: "d'administrer les utilisateurs",
+  AGENCE: "de modifier l'organigramme",
+  SYNCHRO_FINANCE: "d'accéder au pilotage financier",
+};
+
+/**
  * Renvoie un refus lisible, ou `null` si l'action est permise. À appeler dans
  * chaque service APRÈS la relecture de la fiche (le journal l'exige de toute
  * façon) et AVANT l'écriture.
@@ -505,9 +521,10 @@ export function exigerDroit(
     );
   }
 
-  return echecDroit(
-    `Votre rôle (${nomDuRole}) ne permet pas de ${VERBES[action]} ${NOMS_OBJETS[objet]}.`,
-  );
+  const cequonVoulait =
+    REFUS_PARTICULIERS[objet] ?? `de ${VERBES[action]} ${NOMS_OBJETS[objet]}`;
+
+  return echecDroit(`Votre rôle (${nomDuRole}) ne permet pas ${cequonVoulait}.`);
 }
 
 /**

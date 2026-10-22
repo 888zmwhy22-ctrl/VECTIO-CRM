@@ -58,6 +58,7 @@ beforeEach(async () => {
     // les paiements avant les factures, les lignes avant leur facture.
     // Les règles de rapprochement en tête : elles pointent vers des
     // candidats, des comptes et des missions en `Restrict`.
+    db.vueFinanciere.deleteMany(),
     db.rapprochementFinancier.deleteMany(),
     db.paiement.deleteMany(),
     db.ligneFactureClient.deleteMany(),

@@ -61,21 +61,6 @@ export function bornesDuMois(mois: Mois): { debut: Date; fin: Date } {
   };
 }
 
-/** Le mois d'une date, et l'année entière, en heure locale. */
-export function bornesDuMoisDe(date: Date): { du: Date; au: Date } {
-  return {
-    du: new Date(date.getFullYear(), date.getMonth(), 1),
-    au: new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999),
-  };
-}
-
-export function bornesDeLAnnee(date: Date): { du: Date; au: Date } {
-  return {
-    du: new Date(date.getFullYear(), 0, 1),
-    au: new Date(date.getFullYear(), 11, 31, 23, 59, 59, 999),
-  };
-}
-
 /**
  * Les mois « AAAA-MM » que traverse une période, bornes incluses.
  *

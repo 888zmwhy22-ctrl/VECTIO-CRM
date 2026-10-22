@@ -290,6 +290,31 @@ décision, pas paraphraser le *quoi* du code.
       Sans cela, un lecteur au périmètre étroit ne verrait qu'une mission,
       croirait la ventilation certaine, et s'attribuerait des jours travaillés
       chez un autre client.
+    - **L'EXPLORATEUR N'AGRÈGE RIEN LUI-MÊME** : pour chaque valeur de la
+      dimension, il rappelle `lireChiffresFinanciers` avec un filtre de plus.
+      C'est plus lent qu'une requête groupée, et c'est assumé — une agrégation
+      réécrite donnerait un total différent de celui du tableau de bord. Les
+      valeurs de la dimension sont DÉCOUVERTES dans les données de la période
+      (pas énumérées depuis la base), et au-delà de soixante lignes il REFUSE
+      plutôt que de tronquer : une liste coupée en silence fait que les totaux
+      ne retombent plus, sans que rien le dise.
+    - **Un total et son détail doivent compter la même chose.** Le filtre des
+      missions du détail est EXACTEMENT celui des chiffres, sans borne de
+      période : une facture d'octobre règle souvent une mission terminée en
+      juin. Borner les missions à la période a produit un total de 12 710 €
+      dont le détail affichait « aucune facture » — un défaut que seul l'écran
+      révèle. La borne de période ne sert QU'À découvrir les lignes à montrer,
+      jamais à décider ce qu'on compte.
+    - **Un filtre ne s'écrit qu'une fois.** La clause des factures et celle des
+      missions ont d'abord été écrites séparément ; la seconde a oublié les
+      restrictions par compte, et l'explorateur affichait le même chiffre
+      d'affaires en face de chaque client. Les factures passent désormais par
+      `mission: { is: missionsDuPerimetre }`, le même objet.
+    - **Une variation se lit dans l'unité de l'indicateur.** Une marge qui
+      passe de 30 % à 33 % gagne trois POINTS ; annoncer « +10 % » serait vrai
+      arithmétiquement et faux pour tout le monde. Et un mois entier se compare
+      au mois entier précédent, pas aux 31 jours qui précèdent — du 31 août au
+      30 septembre est juste et incompréhensible.
 
 22. **Une opération ne se décrit qu'une fois.** Le CRM a trois portes —
     l'interface, l'API HTTP, le serveur MCP — et une seule description des
