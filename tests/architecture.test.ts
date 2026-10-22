@@ -234,6 +234,14 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "refuseLe",
     // Identifiant interne du fichier dans le stockage : jamais montré.
     "cleStockage",
+    // D'où vient un échange remonté d'Outlook, et son identifiant chez
+    // l'émetteur. Clés EXTERNES, posées une fois à la création et jamais
+    // modifiées — comme `importBatchId`, qui documente déjà la provenance
+    // d'un contact sans passer par le journal. Les suivre produirait une
+    // ligne d'historique qui ne dit rien de plus que « cet échange vient
+    // d'Outlook », déjà visible sur la fiche.
+    "sourceExterne",
+    "sourceExterneId",
   ]);
 
   const CHAMPS_DU_SCHEMA = {

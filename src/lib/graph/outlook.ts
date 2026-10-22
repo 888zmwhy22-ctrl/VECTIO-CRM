@@ -1,0 +1,172 @@
+/**
+ * =============================================================================
+ *  Lecture d'Outlook
+ * =============================================================================
+ *  Ce fichier ne connaît pas le CRM : il lit la boîte et l'agenda de la
+ *  personne, et rend des objets simples. Le rapprochement avec les contacts,
+ *  les règles d'écriture et le journal vivent dans
+ *  `src/lib/services/outlook.ts`.
+ *
+ *  ON NE DEMANDE QUE CE QU'ON ENREGISTRE (`$select`). Pas le corps des
+ *  messages, pas les pièces jointes, pas la description des rendez-vous. Ce
+ *  n'est pas qu'une économie de bande passante : ce que l'on ne reçoit pas ne
+ *  peut ni se retrouver dans un journal de serveur, ni partir par erreur vers
+ *  un service d'IA.
+ *
+ *  REÇUS ET ENVOYÉS SONT LUS SÉPARÉMENT, par leurs dossiers respectifs, plutôt
+ *  que déduits de l'expéditeur. Comparer une adresse à la sienne échoue sur un
+ *  alias, une boîte partagée ou un envoi délégué — et se tromper de sens fait
+ *  d'un cold call sortant un signal entrant, qui n'a pas du tout la même
+ *  valeur dans l'entonnoir.
+ * =============================================================================
+ */
+
+import { graphCollection, type OptionsGraph, type ResultatGraph } from "@/lib/graph/appel";
+
+export type Fenetre = { depuis: Date; jusquA: Date };
+
+/** Un échange d'Outlook, réduit à ce que le CRM en retient. */
+export type MessageOutlook = {
+  id: string;
+  sujet: string;
+  date: Date;
+  sens: "ENTRANT" | "SORTANT";
+  /** Adresses de tous les participants, en minuscules. */
+  adresses: string[];
+};
+
+export type RendezVousOutlook = {
+  id: string;
+  sujet: string;
+  date: Date;
+  adresses: string[];
+  /** Vrai pour une réunion Teams : son compte-rendu viendra de la transcription. */
+  enLigne: boolean;
+};
+
+type AdresseGraph = { emailAddress?: { address?: string | null } | null };
+
+type MessageGraph = {
+  id: string;
+  subject?: string | null;
+  receivedDateTime?: string | null;
+  sentDateTime?: string | null;
+  from?: AdresseGraph | null;
+  toRecipients?: AdresseGraph[] | null;
+  ccRecipients?: AdresseGraph[] | null;
+};
+
+type EvenementGraph = {
+  id: string;
+  subject?: string | null;
+  start?: { dateTime?: string | null } | null;
+  isCancelled?: boolean | null;
+  organizer?: AdresseGraph | null;
+  attendees?: AdresseGraph[] | null;
+  onlineMeeting?: { joinUrl?: string | null } | null;
+};
+
+const CHAMPS_MESSAGE = "id,subject,receivedDateTime,sentDateTime,from,toRecipients,ccRecipients";
+const CHAMPS_EVENEMENT = "id,subject,start,isCancelled,organizer,attendees,onlineMeeting";
+
+function adresses(...listes: (AdresseGraph | AdresseGraph[] | null | undefined)[]): string[] {
+  const trouvees = listes
+    .flatMap((liste) => (Array.isArray(liste) ? liste : [liste]))
+    .map((entree) => entree?.emailAddress?.address?.trim().toLowerCase())
+    .filter((adresse): adresse is string => Boolean(adresse));
+
+  return [...new Set(trouvees)];
+}
+
+/** Date ISO acceptée par un filtre Graph (toujours en UTC). */
+function iso(date: Date): string {
+  return date.toISOString();
+}
+
+/**
+ * Les messages reçus et envoyés sur une fenêtre de dates.
+ *
+ * `$orderby` est imposé par Graph dès qu'on filtre sur la même propriété, et
+ * `$top` borne chaque page — la pagination est gérée par `graphCollection`,
+ * avec son propre plafond de pages.
+ */
+export async function listerMessages(
+  fenetre: Fenetre,
+  options: OptionsGraph,
+): Promise<ResultatGraph<MessageOutlook[]>> {
+  const dossiers = [
+    { dossier: "inbox", champDate: "receivedDateTime", sens: "ENTRANT" as const },
+    { dossier: "sentitems", champDate: "sentDateTime", sens: "SORTANT" as const },
+  ];
+
+  const messages: MessageOutlook[] = [];
+
+  for (const { dossier, champDate, sens } of dossiers) {
+    const chemin =
+      `/me/mailFolders/${dossier}/messages` +
+      `?$select=${CHAMPS_MESSAGE}` +
+      `&$filter=${champDate} ge ${iso(fenetre.depuis)} and ${champDate} le ${iso(fenetre.jusquA)}` +
+      `&$orderby=${champDate} desc&$top=50`;
+
+    const page = await graphCollection<MessageGraph>(chemin, options);
+    if (!page.succes) return page;
+
+    for (const message of page.donnees) {
+      const date = message.receivedDateTime ?? message.sentDateTime;
+      if (!date) continue;
+
+      messages.push({
+        id: message.id,
+        sujet: message.subject?.trim() || "(sans objet)",
+        date: new Date(date),
+        sens,
+        adresses: adresses(message.from, message.toRecipients, message.ccRecipients),
+      });
+    }
+  }
+
+  return { succes: true, donnees: messages };
+}
+
+/**
+ * Les rendez-vous PASSÉS de la fenêtre.
+ *
+ * `calendarView` et non `/me/events` : lui seul développe les occurrences
+ * d'un rendez-vous récurrent. Un point hebdomadaire avec un client
+ * n'apparaîtrait sinon qu'une fois, à sa date de création.
+ *
+ * Les rendez-vous ANNULÉS sont écartés : ils n'ont pas eu lieu, et les
+ * compter ferait de l'entonnoir une liste d'intentions.
+ */
+export async function listerRendezVous(
+  fenetre: Fenetre,
+  options: OptionsGraph,
+): Promise<ResultatGraph<RendezVousOutlook[]>> {
+  const chemin =
+    `/me/calendarView` +
+    `?startDateTime=${iso(fenetre.depuis)}&endDateTime=${iso(fenetre.jusquA)}` +
+    `&$select=${CHAMPS_EVENEMENT}&$orderby=start/dateTime desc&$top=50`;
+
+  const page = await graphCollection<EvenementGraph>(chemin, options);
+  if (!page.succes) return page;
+
+  const rendezVous: RendezVousOutlook[] = [];
+
+  for (const evenement of page.donnees) {
+    if (evenement.isCancelled) continue;
+    const debut = evenement.start?.dateTime;
+    if (!debut) continue;
+
+    rendezVous.push({
+      id: evenement.id,
+      sujet: evenement.subject?.trim() || "(sans objet)",
+      // Graph rend l'heure sans fuseau quand `Prefer: outlook.timezone` n'est
+      // pas posé : on la lit en UTC, ce qu'elle est par défaut.
+      date: new Date(debut.endsWith("Z") ? debut : `${debut}Z`),
+      adresses: adresses(evenement.organizer, evenement.attendees),
+      enLigne: Boolean(evenement.onlineMeeting?.joinUrl),
+    });
+  }
+
+  return { succes: true, donnees: rendezVous };
+}

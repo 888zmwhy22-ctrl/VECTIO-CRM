@@ -1059,6 +1059,19 @@ model Activite {
   auteurId String?
   auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
 
+  /// D'où vient cet échange, quand il n'a pas été saisi à la main :
+  /// OUTLOOK_EMAIL | OUTLOOK_RDV | TEAMS (`SOURCES_ECHANGE`).
+  sourceExterne String?
+  /// Identifiant de l'échange chez son émetteur — l'identifiant du message
+  /// Outlook, par exemple.
+  ///
+  /// C'EST LUI QUI REND LA REMONTÉE IDEMPOTENTE, et il est UNIQUE en base
+  /// plutôt que vérifié par le code : relancer la remontée deux fois ne doit
+  /// pas doubler l'historique, et une garantie de la base vaut mieux qu'une
+  /// promesse du code — c'est le même raisonnement que `alerteJours` sur les
+  /// tâches de renouvellement.
+  sourceExterneId String? @unique
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

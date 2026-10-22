@@ -15,7 +15,12 @@ import { db } from "@/lib/db";
 import { filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
 import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
-import { ETAPES_BUSINESS, libelle, type VueArchives } from "@/lib/referentiels";
+import {
+  ETAPES_BUSINESS,
+  libelle,
+  type SourceEchange,
+  type VueArchives,
+} from "@/lib/referentiels";
 import { schemaActivite } from "@/lib/validations";
 import {
   echec,
@@ -172,6 +177,15 @@ async function lireStatutDuCompte(donnees: {
 export async function creerActivite(
   entree: unknown,
   contexte: Contexte,
+  /**
+   * D'où vient l'échange, quand il n'a pas été saisi à la main.
+   *
+   * HORS DU SCHÉMA ZOD, VOLONTAIREMENT : la provenance est posée par le code
+   * qui la connaît — la remontée Outlook —, jamais par l'appelant. Dans le
+   * schéma, elle permettrait à qui a un jeton d'API de faire passer une saisie
+   * pour un email remonté, et l'historique mentirait.
+   */
+  provenance?: { source: SourceEchange; sourceId: string },
 ): Promise<ResultatService<Activite>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -224,7 +238,13 @@ export async function creerActivite(
   const activite = await db.$transaction(async (transaction) => {
     // L'auteur d'un échange est, à défaut de précision, celui qui le consigne.
     const creee = await transaction.activite.create({
-      data: { ...donnees, etapeBusiness, auteurId: donnees.auteurId ?? contexte.utilisateurId },
+      data: {
+        ...donnees,
+        etapeBusiness,
+        auteurId: donnees.auteurId ?? contexte.utilisateurId,
+        sourceExterne: provenance?.source ?? null,
+        sourceExterneId: provenance?.sourceId ?? null,
+      },
     });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
 

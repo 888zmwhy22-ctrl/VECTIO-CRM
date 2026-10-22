@@ -27,6 +27,7 @@ import {
   Receipt,
   CalendarClock,
   ShieldCheck,
+  MailPlus,
   Plug,
   PlugZap,
   ShieldAlert,
@@ -60,6 +61,8 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   // le pilotage pour un responsable ou la direction.
   { libelle: "Accueil", href: "/", icone: LayoutDashboard },
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
+  // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
+  { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },
   { libelle: "Comptes", href: "/comptes", icone: Building2 },
   { libelle: "Contacts", href: "/contacts", icone: Users },
   { libelle: "Besoins", href: "/besoins", icone: Target },

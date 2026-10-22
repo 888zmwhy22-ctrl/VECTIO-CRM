@@ -808,6 +808,22 @@ export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];
  * de services le précise : c'est ce qui permettra, au lot 6, de distinguer une
  * saisie humaine d'une action déclenchée par l'API ou par un assistant IA.
  */
+/**
+ * D'où vient un échange que personne n'a saisi à la main.
+ *
+ * À NE PAS CONFONDRE AVEC `ORIGINES_ECRITURE`, qui dit par quel CANAL
+ * l'écriture est arrivée (interface, API, assistant IA). Celle-ci dit de quel
+ * OUTIL l'échange lui-même provient. Un email remonté d'Outlook par
+ * l'assistant a donc les deux : origine « MCP », source « Outlook ».
+ */
+export const SOURCES_ECHANGE = [
+  { valeur: "OUTLOOK_EMAIL", libelle: "Email Outlook", ton: "accent" },
+  { valeur: "OUTLOOK_RDV", libelle: "Rendez-vous Outlook", ton: "info" },
+  { valeur: "TEAMS", libelle: "Réunion Teams", ton: "premium" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type SourceEchange = (typeof SOURCES_ECHANGE)[number]["valeur"];
+
 export const ORIGINES_ECRITURE = [
   { valeur: "INTERFACE", libelle: "Interface", ton: "neutre", aide: "Saisie dans l'application." },
   { valeur: "IMPORT", libelle: "Import de fichier", ton: "info" },
