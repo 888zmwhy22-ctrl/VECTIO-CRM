@@ -1,0 +1,781 @@
+/**
+ * =============================================================================
+ *  Catalogue des opérations
+ * =============================================================================
+ *  Ce que le CRM expose à l'extérieur, déclaré UNE SEULE FOIS.
+ *
+ *  POURQUOI UN CATALOGUE PLUTÔT QUE DES ROUTES ÉCRITES À LA MAIN
+ *  ------------------------------------------------------------
+ *  Trois consommateurs doivent exposer exactement les mêmes opérations :
+ *  l'API HTTP, le serveur MCP, et le document OpenAPI qui les décrit. Trois
+ *  listes écrites séparément divergeraient au premier ajout — on créerait un
+ *  outil MCP sans route, ou une route absente de la documentation, et
+ *  personne ne le verrait avant qu'un appel échoue. Il n'y a donc qu'une
+ *  liste, et les trois la parcourent.
+ *
+ *  CE QUE CE FICHIER NE FAIT PAS
+ *  -----------------------------
+ *  Il ne vérifie aucun droit, ne valide aucune écriture, n'applique aucun
+ *  périmètre. Tout cela vit dans les services (règles 7, 15 et 17), et c'est
+ *  précisément ce qui rend ce catalogue sûr : il ne peut pas oublier une
+ *  règle qu'il n'a pas le droit d'appliquer. Chaque entrée n'est qu'un
+ *  aiguillage vers une fonction de service.
+ *
+ *  DEUX GARDE-FOUS, VÉRIFIÉS PAR `tests/services/api.test.ts`
+ *  ---------------------------------------------------------
+ *    1. Seules les fonctions de service qui REÇOIVENT UN CONTEXTE peuvent
+ *       entrer ici. Celles qui n'en prennent pas ne vérifient aucun droit —
+ *       `lireDocument`, `chercherDoublonsCandidat`, `listerConsultants`,
+ *       `lireTableauRecrutement` — et les exposer brutes ouvrirait tout le
+ *       CRM à qui a un jeton.
+ *    2. Aucune opération de suppression. Les données métier s'archivent
+ *       (règle 8) ; une API qui proposerait DELETE inviterait à contourner
+ *       cette règle.
+ *
+ *  LECTURES ET ÉCRITURES NE SONT PAS TRAITÉES PAREIL
+ *  -------------------------------------------------
+ *  Pour une ÉCRITURE, le corps de la requête est transmis BRUT au service :
+ *  c'est lui qui le valide avec son propre schéma Zod (règle 3), et le
+ *  revalider ici casserait les champs que ses `transform` normalisent.
+ *  Pour une LECTURE, les filtres arrivent en texte dans la chaîne de requête
+ *  et aucun service ne les valide : ils sont donc convertis ici, par les
+ *  schémas de `src/lib/filtres.ts`.
+ * =============================================================================
+ */
+
+import type { z } from "zod";
+import {
+  schemaFiltresActivites,
+  schemaFiltresBesoins,
+  schemaFiltresCandidats,
+  schemaFiltresComptes,
+  schemaFiltresContacts,
+  schemaFiltresMissions,
+  schemaFiltresPositionnements,
+  schemaFiltresTaches,
+  schemaLectureFiche,
+  schemaTachesDuJour,
+} from "@/lib/filtres";
+import {
+  schemaActivite,
+  schemaBasculeTache,
+  schemaBesoin,
+  schemaCandidat,
+  schemaCompte,
+  schemaContact,
+  schemaEtapePositionnement,
+  schemaModificationPositionnement,
+  schemaPassageEtape,
+  schemaPositionnement,
+  schemaStatutBesoin,
+  schemaStatutCandidat,
+  schemaStatutContact,
+  schemaTache,
+} from "@/lib/validations";
+import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import type { ObjetProtege } from "@/lib/services/droits";
+import * as activites from "@/lib/services/activites";
+import * as besoins from "@/lib/services/besoins";
+import * as candidats from "@/lib/services/candidats";
+import * as comptes from "@/lib/services/comptes";
+import * as consultants from "@/lib/services/consultants";
+import * as contacts from "@/lib/services/contacts";
+import * as missions from "@/lib/services/missions";
+import * as positionnements from "@/lib/services/positionnements";
+import * as recrutement from "@/lib/services/recrutement";
+import * as taches from "@/lib/services/taches";
+
+export type MethodeHttp = "GET" | "POST" | "PATCH";
+
+/** Ce que l'aiguilleur remet à une opération. */
+export type AppelOperation = {
+  /**
+   * Identifiant lu dans le chemin, chaîne vide pour les opérations qui n'en
+   * portent pas (`POST /comptes`, `GET /contacts`).
+   */
+  id: string;
+  /** Filtres convertis (lecture) ou corps brut de la requête (écriture). */
+  entree: unknown;
+};
+
+export type Operation = {
+  /** Nom de l'outil MCP correspondant, en minuscules et sans accent. */
+  nom: string;
+  methode: MethodeHttp;
+  /** Chemin sous `/api/v1`, avec `{id}` là où un identifiant est attendu. */
+  chemin: string;
+  /** Une phrase : titre dans l'OpenAPI, description de l'outil MCP. */
+  resume: string;
+  /** Objet concerné — pour la documentation ; le droit reste au service. */
+  objet: ObjetProtege;
+  ecrit: boolean;
+  /** Corps attendu (écriture) ou filtres acceptés (lecture). */
+  entree: z.ZodType;
+  appeler: (appel: AppelOperation, contexte: Contexte) => Promise<ResultatService<unknown>>;
+};
+
+/**
+ * `{ archives }` tel que les lectures de fiche l'attendent. Le schéma a déjà
+ * converti « 1 » en `true` ; ce lecteur ne fait que nommer la forme, pour
+ * qu'aucune conversion aveugle ne traverse ce fichier.
+ */
+function lectureFiche(entree: unknown): { archives: boolean } {
+  return { archives: (entree as z.infer<typeof schemaLectureFiche>).archives };
+}
+
+/**
+ * Enveloppe une lecture qui renvoie ses données brutes.
+ *
+ * Les lectures de LISTE des services ne renvoient pas de `ResultatService` :
+ * elles rendent les lignes, et lèvent en cas de panne. L'aiguilleur, lui, ne
+ * veut qu'une seule forme à traduire en HTTP.
+ */
+async function donnees<T>(lecture: Promise<T>): Promise<ResultatService<T>> {
+  return reussite(await lecture);
+}
+
+/**
+ * Les opérations attendent une portée explicite ; une requête qui n'en donne
+ * pas parle de l'entité de celui qui appelle, comme un écran sans sélecteur.
+ */
+function porteeDe(filtres: { portee?: string | null }, contexte: Contexte) {
+  return (filtres.portee ?? contexte.entite) as Parameters<
+    typeof besoins.listerBesoins
+  >[0]["portee"];
+}
+
+export const OPERATIONS: readonly Operation[] = [
+  // ---------------------------------------------------------------------------
+  //  Comptes (entreprises)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_comptes",
+    methode: "GET",
+    chemin: "/comptes",
+    resume: "Cherche des entreprises par nom, secteur, ville ou SIREN.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaFiltresComptes,
+    appeler: ({ entree }, contexte) =>
+      donnees(comptes.listerComptes(entree as z.infer<typeof schemaFiltresComptes>, contexte)),
+  },
+  {
+    nom: "lire_compte",
+    methode: "GET",
+    chemin: "/comptes/{id}",
+    resume: "Lit la fiche d'une entreprise : contacts, besoins, échanges, tâches.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id, entree }, contexte) =>
+      comptes.lireFicheCompte(id, lectureFiche(entree), contexte),
+  },
+  {
+    nom: "creer_compte",
+    methode: "POST",
+    chemin: "/comptes",
+    resume: "Crée une entreprise.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaCompte,
+    appeler: ({ entree }, contexte) => comptes.creerCompte(entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_compte",
+    methode: "PATCH",
+    chemin: "/comptes/{id}",
+    resume: "Remplace la fiche d'une entreprise.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaCompte,
+    appeler: ({ id, entree }, contexte) => comptes.modifierCompte(id, entree, contexte),
+  },
+  {
+    nom: "archiver_compte",
+    methode: "POST",
+    chemin: "/comptes/{id}/archiver",
+    resume: "Archive une entreprise. Rien n'est effacé, la fiche est restaurable.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => comptes.archiverCompte(id, contexte),
+  },
+  {
+    nom: "restaurer_compte",
+    methode: "POST",
+    chemin: "/comptes/{id}/restaurer",
+    resume: "Remet une entreprise archivée dans les vues courantes.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => comptes.restaurerCompte(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Contacts (personnes)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_contacts",
+    methode: "GET",
+    chemin: "/contacts",
+    resume: "Cherche des contacts par nom, email, poste ou entreprise.",
+    objet: "CONTACT",
+    ecrit: false,
+    entree: schemaFiltresContacts,
+    appeler: ({ entree }, contexte) =>
+      donnees(contacts.listerContacts(entree as z.infer<typeof schemaFiltresContacts>, contexte)),
+  },
+  {
+    nom: "lire_contact",
+    methode: "GET",
+    chemin: "/contacts/{id}",
+    resume: "Lit la fiche d'un contact : entreprise, hiérarchie, échanges, tâches.",
+    objet: "CONTACT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id, entree }, contexte) =>
+      contacts.lireFicheContact(id, lectureFiche(entree), contexte),
+  },
+  {
+    nom: "creer_contact",
+    methode: "POST",
+    chemin: "/contacts",
+    resume: "Crée un contact. La source et la date de collecte sont obligatoires (RGPD).",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaContact,
+    appeler: ({ entree }, contexte) => contacts.creerContact(entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_contact",
+    methode: "PATCH",
+    chemin: "/contacts/{id}",
+    resume: "Remplace la fiche d'un contact.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaContact,
+    appeler: ({ id, entree }, contexte) =>
+      donnees(contacts.modifierContact(id, entree, contexte)),
+  },
+  {
+    nom: "changer_statut_contact",
+    methode: "POST",
+    chemin: "/contacts/{id}/statut",
+    resume: "Fait avancer un contact dans son statut de prospection.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaStatutContact,
+    appeler: ({ id, entree }, contexte) =>
+      contacts.changerStatutContact(id, entree, contexte),
+  },
+  {
+    nom: "archiver_contact",
+    methode: "POST",
+    chemin: "/contacts/{id}/archiver",
+    resume: "Archive un contact.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => contacts.archiverContact(id, contexte),
+  },
+  {
+    nom: "restaurer_contact",
+    methode: "POST",
+    chemin: "/contacts/{id}/restaurer",
+    resume: "Remet un contact archivé dans les vues courantes.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => contacts.restaurerContact(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Besoins — objet CLOISONNÉ : le service n'en montre que le périmètre
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_besoins",
+    methode: "GET",
+    chemin: "/besoins",
+    resume: "Cherche des besoins clients dans votre périmètre.",
+    objet: "BESOIN",
+    ecrit: false,
+    entree: schemaFiltresBesoins,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresBesoins>;
+      return donnees(
+        besoins.listerBesoins({ ...filtres, portee: porteeDe(filtres, contexte) }, contexte),
+      );
+    },
+  },
+  {
+    nom: "lire_besoin",
+    methode: "GET",
+    chemin: "/besoins/{id}",
+    resume: "Lit la fiche d'un besoin : positionnements, échanges, tâches.",
+    objet: "BESOIN",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id, entree }, contexte) =>
+      besoins.lireFicheBesoin(id, lectureFiche(entree), contexte),
+  },
+  {
+    nom: "creer_besoin",
+    methode: "POST",
+    chemin: "/besoins",
+    resume: "Crée un besoin chez une entreprise. Trois champs suffisent.",
+    objet: "BESOIN",
+    ecrit: true,
+    entree: schemaBesoin,
+    appeler: ({ entree }, contexte) => besoins.creerBesoin(entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_besoin",
+    methode: "PATCH",
+    chemin: "/besoins/{id}",
+    resume: "Remplace la fiche d'un besoin.",
+    objet: "BESOIN",
+    ecrit: true,
+    entree: schemaBesoin,
+    appeler: ({ id, entree }, contexte) => besoins.modifierBesoin(id, entree, contexte),
+  },
+  {
+    nom: "changer_statut_besoin",
+    methode: "POST",
+    chemin: "/besoins/{id}/statut",
+    resume: "Fait avancer un besoin, ou le clôt avec son motif de perte.",
+    objet: "BESOIN",
+    ecrit: true,
+    entree: schemaStatutBesoin,
+    appeler: ({ id, entree }, contexte) =>
+      besoins.changerStatutBesoin(id, entree, contexte),
+  },
+  {
+    nom: "archiver_besoin",
+    methode: "POST",
+    chemin: "/besoins/{id}/archiver",
+    resume: "Archive un besoin.",
+    objet: "BESOIN",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => besoins.archiverBesoin(id, contexte),
+  },
+  {
+    nom: "restaurer_besoin",
+    methode: "POST",
+    chemin: "/besoins/{id}/restaurer",
+    resume: "Remet un besoin archivé dans les vues courantes.",
+    objet: "BESOIN",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => besoins.restaurerBesoin(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Candidats
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_candidats",
+    methode: "GET",
+    chemin: "/candidats",
+    resume: "Cherche des candidats par nom, compétences, étape ou disponibilité.",
+    objet: "CANDIDAT",
+    ecrit: false,
+    entree: schemaFiltresCandidats,
+    appeler: ({ entree }, contexte) =>
+      donnees(candidats.listerCandidats(entree as z.infer<typeof schemaFiltresCandidats>, contexte)),
+  },
+  {
+    nom: "lire_candidat",
+    methode: "GET",
+    chemin: "/candidats/{id}",
+    resume: "Lit la fiche d'un candidat : parcours, entretiens, documents.",
+    objet: "CANDIDAT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id, entree }, contexte) =>
+      candidats.lireFicheCandidat(id, lectureFiche(entree), contexte),
+  },
+  {
+    nom: "creer_candidat",
+    methode: "POST",
+    chemin: "/candidats",
+    resume: "Crée un candidat. Le dédoublonnage signale s'il est déjà connu.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaCandidat,
+    appeler: ({ entree }, contexte) => candidats.creerCandidat(entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_candidat",
+    methode: "PATCH",
+    chemin: "/candidats/{id}",
+    resume: "Remplace la fiche d'un candidat.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaCandidat,
+    appeler: ({ id, entree }, contexte) =>
+      candidats.modifierCandidat(id, entree, contexte),
+  },
+  {
+    nom: "changer_statut_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/statut",
+    resume: "Change le statut d'un candidat (en process, en veille, écarté…).",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaStatutCandidat,
+    appeler: ({ id, entree }, contexte) =>
+      candidats.changerStatutCandidat(id, entree, contexte),
+  },
+  {
+    nom: "changer_etape_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/etape",
+    resume: "Fait passer un candidat à l'étape suivante, si ses conditions sont réunies.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaPassageEtape,
+    appeler: ({ id, entree }, contexte) =>
+      recrutement.changerEtapeCandidat(id, entree, contexte),
+  },
+  {
+    nom: "archiver_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/archiver",
+    resume: "Archive un candidat.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => candidats.archiverCandidat(id, contexte),
+  },
+  {
+    nom: "restaurer_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/restaurer",
+    resume: "Remet un candidat archivé dans les vues courantes.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => candidats.restaurerCandidat(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Activités (échanges passés)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_activites",
+    methode: "GET",
+    chemin: "/activites",
+    resume: "Cherche des échanges consignés, par rattachement, type ou période.",
+    objet: "ACTIVITE",
+    ecrit: false,
+    entree: schemaFiltresActivites,
+    appeler: ({ entree }, contexte) =>
+      donnees(activites.listerActivites(entree as z.infer<typeof schemaFiltresActivites>, contexte)),
+  },
+  {
+    nom: "creer_activite",
+    methode: "POST",
+    chemin: "/activites",
+    resume:
+      "Consigne un échange. Un rendez-vous exige un compte rendu et une prochaine action datée.",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaActivite,
+    appeler: ({ entree }, contexte) => activites.creerActivite(entree, contexte),
+  },
+  {
+    nom: "archiver_activite",
+    methode: "POST",
+    chemin: "/activites/{id}/archiver",
+    resume: "Archive un échange consigné.",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => activites.archiverActivite(id, contexte),
+  },
+  {
+    nom: "restaurer_activite",
+    methode: "POST",
+    chemin: "/activites/{id}/restaurer",
+    resume: "Remet un échange archivé dans l'historique courant.",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => activites.restaurerActivite(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Tâches (actions à faire)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_taches",
+    methode: "GET",
+    chemin: "/taches",
+    resume: "Cherche des tâches par statut, échéance, assigné ou rattachement.",
+    objet: "TACHE",
+    ecrit: false,
+    entree: schemaFiltresTaches,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresTaches>;
+      return donnees(
+        taches.listerTaches({ ...filtres, portee: porteeDe(filtres, contexte) }, contexte),
+      );
+    },
+  },
+  {
+    nom: "lire_taches_du_jour",
+    methode: "GET",
+    chemin: "/taches/du-jour",
+    resume: "Les tâches groupées par urgence : en retard, aujourd'hui, à venir.",
+    objet: "TACHE",
+    ecrit: false,
+    entree: schemaTachesDuJour,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaTachesDuJour>;
+      return donnees(
+        taches.listerTachesDuJour({ portee: porteeDe(filtres, contexte) }, contexte),
+      );
+    },
+  },
+  {
+    nom: "creer_tache",
+    methode: "POST",
+    chemin: "/taches",
+    resume: "Crée une tâche avec son échéance. Refusée sur un candidat opposé au démarchage.",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaTache,
+    appeler: ({ entree }, contexte) => taches.creerTache(entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_tache",
+    methode: "PATCH",
+    chemin: "/taches/{id}",
+    resume: "Remplace une tâche.",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaTache,
+    appeler: ({ id, entree }, contexte) =>
+      donnees(taches.modifierTache(id, entree, contexte)),
+  },
+  {
+    nom: "basculer_tache",
+    methode: "POST",
+    chemin: "/taches/{id}/bascule",
+    resume: "Marque une tâche faite, ou la rouvre.",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaBasculeTache,
+    appeler: ({ id, entree }, contexte) => taches.basculerTache(id, entree, contexte),
+  },
+  {
+    nom: "archiver_tache",
+    methode: "POST",
+    chemin: "/taches/{id}/archiver",
+    resume: "Archive une tâche.",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => taches.archiverTache(id, contexte),
+  },
+  {
+    nom: "restaurer_tache",
+    methode: "POST",
+    chemin: "/taches/{id}/restaurer",
+    resume: "Remet une tâche archivée dans « À faire ».",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => taches.restaurerTache(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Positionnements — objet CLOISONNÉ (deux porteurs possibles)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_positionnements",
+    methode: "GET",
+    chemin: "/positionnements",
+    resume: "Les candidats présentés, dans votre périmètre.",
+    objet: "POSITIONNEMENT",
+    ecrit: false,
+    entree: schemaFiltresPositionnements,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresPositionnements>;
+      return donnees(
+        positionnements.listerPositionnements(
+          { ...filtres, portee: porteeDe(filtres, contexte) },
+          contexte,
+        ),
+      );
+    },
+  },
+  {
+    nom: "positionner_candidat",
+    methode: "POST",
+    chemin: "/positionnements",
+    resume: "Présente un candidat sur un besoin (RT). Exige un CV et une fiche validée.",
+    objet: "POSITIONNEMENT",
+    ecrit: true,
+    entree: schemaPositionnement,
+    appeler: ({ entree }, contexte) =>
+      positionnements.positionnerCandidat(entree, contexte),
+  },
+  {
+    nom: "changer_etape_positionnement",
+    methode: "POST",
+    chemin: "/positionnements/{id}/etape",
+    resume: "Conclut un positionnement : retenu (R+) ou refusé, avec son motif.",
+    objet: "POSITIONNEMENT",
+    ecrit: true,
+    entree: schemaEtapePositionnement,
+    appeler: ({ id, entree }, contexte) =>
+      positionnements.changerEtapePositionnement(id, entree, contexte),
+  },
+  {
+    nom: "mettre_a_jour_positionnement",
+    methode: "PATCH",
+    chemin: "/positionnements/{id}",
+    resume: "Corrige le TJM vendu, la date de démarrage prévue ou les notes.",
+    objet: "POSITIONNEMENT",
+    ecrit: true,
+    entree: schemaModificationPositionnement,
+    appeler: ({ id, entree }, contexte) =>
+      positionnements.modifierPositionnement(id, entree, contexte),
+  },
+  {
+    nom: "suggerer_candidats",
+    methode: "GET",
+    chemin: "/besoins/{id}/suggestions",
+    resume: "Les candidats du vivier dont les compétences correspondent à un besoin.",
+    objet: "POSITIONNEMENT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => positionnements.suggererCandidats(id, contexte),
+  },
+  {
+    nom: "archiver_positionnement",
+    methode: "POST",
+    chemin: "/positionnements/{id}/archiver",
+    resume: "Archive un positionnement.",
+    objet: "POSITIONNEMENT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => positionnements.archiverPositionnement(id, contexte),
+  },
+  {
+    nom: "restaurer_positionnement",
+    methode: "POST",
+    chemin: "/positionnements/{id}/restaurer",
+    resume: "Remet un positionnement archivé dans les vues courantes.",
+    objet: "POSITIONNEMENT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => positionnements.restaurerPositionnement(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Missions et consultants — LECTURE SEULE
+  //
+  //  Une mission naît d'un besoin, au R+, jamais d'une saisie (règle 18) : le
+  //  service de missions n'expose volontairement aucune création, et l'API
+  //  n'en invente pas une.
+  // ---------------------------------------------------------------------------
+  {
+    nom: "chercher_missions",
+    methode: "GET",
+    chemin: "/missions",
+    resume: "Les missions de votre périmètre : consultant, client, TJM, dates.",
+    objet: "MISSION",
+    ecrit: false,
+    entree: schemaFiltresMissions,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresMissions>;
+      return donnees(
+        missions.listerMissions({ ...filtres, portee: porteeDe(filtres, contexte) }, contexte),
+      );
+    },
+  },
+  {
+    nom: "lire_mission",
+    methode: "GET",
+    chemin: "/missions/{id}",
+    resume: "Lit une mission, sa marge et ses avenants.",
+    objet: "MISSION",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => missions.lireFicheMission(id, contexte),
+  },
+  {
+    nom: "lire_consultant",
+    methode: "GET",
+    chemin: "/consultants/{id}",
+    resume:
+      "Lit la fiche d'un consultant : occupation, intercontrat, missions visibles. La rémunération est réservée.",
+    objet: "CANDIDAT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => consultants.lireFicheConsultant(id, contexte),
+  },
+];
+
+// -----------------------------------------------------------------------------
+//  Aiguillage
+// -----------------------------------------------------------------------------
+
+/** Les segments d'un chemin, sans les vides : « /comptes/{id} » → ["comptes","{id}"]. */
+function segments(chemin: string): string[] {
+  return chemin.split("/").filter(Boolean);
+}
+
+/**
+ * Trouve l'opération correspondant à une méthode et à un chemin, et extrait
+ * l'identifiant qu'il porte.
+ *
+ * La comparaison se fait segment par segment, et non par expression
+ * régulière : « /comptes/{id}/archiver » et « /comptes/{id} » ne doivent pas
+ * se confondre, et un identifiant ne doit jamais avaler un verbe.
+ */
+export function trouverOperation(
+  methode: string,
+  chemin: readonly string[],
+): { operation: Operation; id: string } | null {
+  for (const operation of OPERATIONS) {
+    if (operation.methode !== methode) continue;
+
+    const attendus = segments(operation.chemin);
+    if (attendus.length !== chemin.length) continue;
+
+    let id = "";
+    let correspond = true;
+    for (const [index, attendu] of attendus.entries()) {
+      if (attendu === "{id}") {
+        id = chemin[index];
+        continue;
+      }
+      if (attendu !== chemin[index]) {
+        correspond = false;
+        break;
+      }
+    }
+
+    if (correspond) return { operation, id };
+  }
+
+  return null;
+}
+
+/** Retrouve une opération par son nom d'outil MCP. */
+export function operationParNom(nom: string): Operation | null {
+  return OPERATIONS.find((operation) => operation.nom === nom) ?? null;
+}
+
+/** Les méthodes HTTP acceptées pour un chemin donné, pour l'en-tête `Allow`. */
+export function methodesDuChemin(chemin: readonly string[]): MethodeHttp[] {
+  return OPERATIONS.filter((operation) => {
+    const attendus = segments(operation.chemin);
+    if (attendus.length !== chemin.length) return false;
+    return attendus.every((attendu, index) => attendu === "{id}" || attendu === chemin[index]);
+  }).map((operation) => operation.methode);
+}

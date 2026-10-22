@@ -253,3 +253,57 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     });
   }
 });
+
+describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifient un droit", () => {
+  const CATALOGUE = path.join("src", "lib", "api", "catalogue.ts");
+
+  /**
+   * Fonctions de service qui NE REÇOIVENT PAS de contexte, donc ne vérifient
+   * aucun droit et n'appliquent aucun périmètre. Elles existent pour des
+   * usages internes — un écran qui a déjà vérifié, un calcul partagé — et
+   * les exposer brutes ouvrirait tout le CRM à qui possède un jeton.
+   *
+   * Le test est volontairement grossier : il cherche leur nom dans le
+   * catalogue. Si l'une devient nécessaire à l'API, on l'enveloppe dans une
+   * fonction qui vérifie le droit, on donne un autre nom à l'enveloppe, et ce
+   * test reste vrai. Le relâcher serait prendre le problème à l'envers.
+   */
+  const SANS_CONTEXTE = [
+    "lireDocument",
+    "chercherDoublonsCandidat",
+    "listerConsultants",
+    "lireTableauRecrutement",
+    "lireEtatRecrutement",
+    "verifierPassage",
+    "descendanceDe",
+    "compterPortefeuille",
+    "listerAgences",
+  ];
+
+  for (const fonction of SANS_CONTEXTE) {
+    it(`${fonction} reste hors du catalogue`, () => {
+      const contenu = readFileSync(CATALOGUE, "utf8");
+
+      expect(contenu).not.toContain(`${fonction}(`);
+    });
+  }
+
+  it("aucune suppression n'est exposée", () => {
+    // Pendant du test de la règle 8, côté API : les données métier
+    // s'archivent, et le catalogue ne doit offrir aucun autre chemin.
+    const suppressions = occurrences(
+      [CATALOGUE],
+      /\.(delete|deleteMany)\(|supprimer[A-Z]/,
+    );
+
+    expect(suppressions).toEqual([]);
+  });
+
+  it("le catalogue n'écrit pas en base lui-même", () => {
+    // Il aiguille, il ne fait rien d'autre. Une requête Prisma écrite ici
+    // échapperait aux droits comme au journal.
+    const requetes = occurrences([CATALOGUE], /\bdb\.\w+\./);
+
+    expect(requetes).toEqual([]);
+  });
+});

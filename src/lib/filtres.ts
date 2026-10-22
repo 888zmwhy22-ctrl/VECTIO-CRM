@@ -1,0 +1,232 @@
+/**
+ * =============================================================================
+ *  Schémas des filtres de liste
+ * =============================================================================
+ *  Les filtres d'une liste n'arrivent pas comme les champs d'un formulaire.
+ *  Ils viennent d'une CHAÎNE DE REQUÊTE — `?statut=CLIENT&page=2` — où tout
+ *  est du texte : « 2 » n'est pas le nombre 2, « 1 » n'est pas `true`, et une
+ *  date est une suite de caractères. Les services, eux, attendent des valeurs
+ *  typées. Quelqu'un doit convertir, et ce quelqu'un est ici.
+ *
+ *  POURQUOI DANS UN FICHIER À PART, ET PAS DANS `validations.ts` : les schémas
+ *  de ce dernier décrivent ce qu'on ÉCRIT, et les services les appliquent
+ *  eux-mêmes avant d'écrire (règle 3). Ceux-ci décrivent ce qu'on DEMANDE, et
+ *  personne ne les appliquait jusqu'ici : les écrans construisaient leur
+ *  clause Prisma à la main. Au lot 6, l'API et le serveur MCP envoient les
+ *  mêmes filtres sans écran pour les préparer — il leur faut un contrat.
+ *
+ *  Ces schémas servent trois fois : ils convertissent la requête, ils
+ *  décrivent les paramètres dans le document OpenAPI, et ils deviennent le
+ *  schéma d'entrée des outils MCP. Une seule définition, trois usages.
+ * =============================================================================
+ */
+
+import { z } from "zod";
+import { ENTITES, PORTEE_GROUPE } from "@/lib/entite";
+import {
+  ETAPES_POSITIONNEMENT,
+  ETAPES_RECRUTEMENT,
+  PRIORITES,
+  SENIORITES,
+  SENS_ACTIVITE,
+  SOURCES_CANDIDAT,
+  SOURCES_CONTACT,
+  STATUTS_BESOIN,
+  STATUTS_CANDIDAT,
+  STATUTS_COMPTE,
+  STATUTS_CONTACT,
+  STATUTS_MISSION,
+  STATUTS_TACHE,
+  TYPES_ACTIVITE,
+  TYPES_COMPTE,
+  TYPES_CONTRAT,
+  VUES_ARCHIVES,
+  valeursAutorisees,
+} from "@/lib/referentiels";
+import { PAR_PAGE_DEFAUT, PAR_PAGE_MAX } from "@/lib/services/liste";
+import { parmiValeurs } from "@/lib/validations";
+
+// -----------------------------------------------------------------------------
+//  Briques communes
+// -----------------------------------------------------------------------------
+
+/** Filtre texte : absent ou vide vaut « pas de filtre », donc `null`. */
+const texte = z
+  .string()
+  .trim()
+  .transform((valeur) => (valeur === "" ? null : valeur))
+  .nullish()
+  .transform((valeur) => valeur ?? null);
+
+/**
+ * Filtre facultatif sur une liste de valeurs. Le message en français vient de
+ * `parmiReferentiel` (`validations.ts`) : une seule formulation pour ce que
+ * l'on écrit et pour ce que l'on filtre.
+ */
+function parmi<T extends string>(valeurs: [T, ...T[]]) {
+  return parmiValeurs(valeurs)
+    .nullish()
+    .transform((valeur) => valeur ?? null);
+}
+
+/** Drapeau : `?optOut=1` ou `?optOut=true` l'active, son absence ne l'active pas. */
+const drapeau = z
+  .union([z.boolean(), z.enum(["1", "0", "true", "false"])], {
+    error: () => "Valeur attendue : 1, 0, true ou false.",
+  })
+  .nullish()
+  .transform((valeur) => valeur === true || valeur === "1" || valeur === "true");
+
+/** Nombre entier facultatif, reçu comme texte dans une chaîne de requête. */
+const entier = z.coerce
+  .number({ error: () => "Nombre entier attendu." })
+  .int("Nombre entier attendu.")
+  .nullish()
+  .transform((valeur) => valeur ?? null);
+
+/** Date facultative, au format ISO (`2026-10-21` ou `2026-10-21T09:00`). */
+const date = z
+  .union([z.date(), z.string().trim()])
+  .nullish()
+  .transform((valeur, contexte) => {
+    if (valeur === null || valeur === undefined || valeur === "") return null;
+    const lue = valeur instanceof Date ? valeur : new Date(valeur);
+    if (Number.isNaN(lue.getTime())) {
+      contexte.addIssue({ code: "custom", message: "Date invalide." });
+      return null;
+    }
+    return lue;
+  });
+
+/**
+ * Pagination, commune à toutes les listes. Le plafond est rappelé dans le
+ * message : un appelant qui demande 1 000 lignes doit comprendre pourquoi il
+ * en reçoit 200, plutôt que de croire sa requête mal passée.
+ */
+const pagination = {
+  page: entier,
+  parPage: z.coerce
+    .number({ error: () => "Nombre entier attendu." })
+    .int("Nombre entier attendu.")
+    .max(PAR_PAGE_MAX, `Au plus ${PAR_PAGE_MAX} lignes par page.`)
+    .nullish()
+    .transform((valeur) => valeur ?? null),
+};
+
+/** Vue d'archivage : l'absence de filtre vaut « fiches actives ». */
+const vue = z
+  .enum(["actifs", ...valeursAutorisees(VUES_ARCHIVES)], {
+    error: () => "Vue attendue : actifs, archives ou tous.",
+  })
+  .nullish()
+  .transform((valeur) => valeur ?? "actifs");
+
+/** Portée d'entité : une entité, ou le groupe. */
+const portee = z
+  .enum([...valeursAutorisees(ENTITES), PORTEE_GROUPE], {
+    error: () => `Portée attendue : ${[...valeursAutorisees(ENTITES), PORTEE_GROUPE].join(", ")}.`,
+  })
+  .nullish()
+  .transform((valeur) => valeur ?? null);
+
+// -----------------------------------------------------------------------------
+//  Un schéma par liste
+// -----------------------------------------------------------------------------
+
+export const schemaFiltresComptes = z.object({
+  vue,
+  recherche: texte,
+  statut: parmi(valeursAutorisees(STATUTS_COMPTE)),
+  typeCompte: parmi(valeursAutorisees(TYPES_COMPTE)),
+  ...pagination,
+});
+
+export const schemaFiltresContacts = z.object({
+  vue,
+  recherche: texte,
+  statut: parmi(valeursAutorisees(STATUTS_CONTACT)),
+  seniorite: parmi(valeursAutorisees(SENIORITES)),
+  source: parmi(valeursAutorisees(SOURCES_CONTACT)),
+  compteId: texte,
+  optOutSeulement: drapeau,
+  ...pagination,
+});
+
+export const schemaFiltresBesoins = z.object({
+  portee,
+  vue,
+  recherche: texte,
+  statut: parmi(valeursAutorisees(STATUTS_BESOIN)),
+  priorite: parmi(valeursAutorisees(PRIORITES)),
+  seniorite: parmi(valeursAutorisees(SENIORITES)),
+  proprietaireId: texte,
+});
+
+export const schemaFiltresCandidats = z.object({
+  vue,
+  recherche: texte,
+  etape: parmi(valeursAutorisees(ETAPES_RECRUTEMENT)),
+  statut: parmi(valeursAutorisees(STATUTS_CANDIDAT)),
+  seniorite: parmi(valeursAutorisees(SENIORITES)),
+  typeContrat: parmi(valeursAutorisees(TYPES_CONTRAT)),
+  source: parmi(valeursAutorisees(SOURCES_CANDIDAT)),
+  disponibleSousJours: entier,
+  conservation: parmi(["echue", "bientot"]),
+  ...pagination,
+});
+
+export const schemaFiltresActivites = z.object({
+  vue,
+  type: parmi(valeursAutorisees(TYPES_ACTIVITE)),
+  sens: parmi(valeursAutorisees(SENS_ACTIVITE)),
+  etapeBusiness: texte,
+  contactId: texte,
+  compteId: texte,
+  besoinId: texte,
+  candidatId: texte,
+  auteurId: texte,
+  depuis: date,
+  jusquA: date,
+  ...pagination,
+});
+
+export const schemaFiltresTaches = z.object({
+  portee,
+  vue,
+  statut: parmi(valeursAutorisees(STATUTS_TACHE)),
+  priorite: parmi(valeursAutorisees(PRIORITES)),
+  assigneAId: texte,
+  contactId: texte,
+  compteId: texte,
+  besoinId: texte,
+  candidatId: texte,
+  echeanceAvant: date,
+  ...pagination,
+});
+
+export const schemaFiltresPositionnements = z.object({
+  portee,
+  etape: parmi(valeursAutorisees(ETAPES_POSITIONNEMENT)),
+  toutLePerimetre: drapeau,
+});
+
+export const schemaFiltresMissions = z.object({
+  portee,
+  vue,
+  recherche: texte,
+  statut: parmi(valeursAutorisees(STATUTS_MISSION)),
+  proprietaireId: texte,
+  agenceId: texte,
+  candidatId: texte,
+  activesSeulement: drapeau,
+});
+
+/** Une lecture de fiche : rien à filtrer, sinon l'affichage des archives. */
+export const schemaLectureFiche = z.object({
+  archives: drapeau,
+});
+
+/** Les quatre groupes de l'écran « À faire ». */
+export const schemaTachesDuJour = z.object({ portee });
+
+export { PAR_PAGE_DEFAUT, PAR_PAGE_MAX };

@@ -1,0 +1,396 @@
+/**
+ * =============================================================================
+ *  API et catalogue d'opérations
+ * =============================================================================
+ *  Ce que vérifie ce fichier, et pourquoi c'est ici et pas ailleurs :
+ *
+ *    1. LE CATALOGUE TIENT DEBOUT — noms uniques, chemins qui ne se recouvrent
+ *       pas, aiguillage qui retrouve chaque opération déclarée. Un chemin mal
+ *       formé ne produit pas d'erreur de compilation : il produit un 404 que
+ *       personne ne voit avant qu'un appelant le rencontre.
+ *
+ *    2. LES DROITS PASSENT PAR LES SERVICES. On appelle les opérations comme
+ *       l'API les appelle, avec le contexte de chaque rôle, et on vérifie que
+ *       le refus vient bien. Cacher un bouton ne protège rien (règle 15) ;
+ *       une API n'a même pas de bouton à cacher.
+ *
+ *    3. LES CODES HTTP DISENT LA VÉRITÉ. 403 pour un droit, 404 pour une
+ *       fiche absente, 422 pour une règle métier.
+ *
+ *    4. CE QUI EST RÉSERVÉ LE RESTE. La rémunération ne doit pas sortir par
+ *       l'API sous prétexte qu'il n'y a pas d'écran pour la masquer.
+ * =============================================================================
+ */
+
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import {
+  OPERATIONS,
+  methodesDuChemin,
+  operationParNom,
+  trouverOperation,
+  type Operation,
+} from "@/lib/api/catalogue";
+import { reponseEchec, reponseResultat } from "@/lib/api/reponses";
+import { documentOpenApi } from "@/lib/api/openapi";
+import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
+import {
+  contexteDe,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
+  creerCompte,
+  creerUtilisateur,
+} from "../outils";
+
+/** Appelle une opération comme la route le fait : par son nom, avec son entrée. */
+async function appeler(nom: string, entree: unknown, role: Role, utilisateurId: string | null) {
+  const operation = operationParNom(nom);
+  if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
+  return operation.appeler({ id: "", entree }, contexteDe(utilisateurId, { role }));
+}
+
+/** Idem, sur une fiche désignée par son identifiant. */
+async function appelerSur(
+  nom: string,
+  id: string,
+  entree: unknown,
+  role: Role,
+  utilisateurId: string | null,
+) {
+  const operation = operationParNom(nom);
+  if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
+  return operation.appeler({ id, entree }, contexteDe(utilisateurId, { role }));
+}
+
+const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
+
+// -----------------------------------------------------------------------------
+//  1. Le catalogue tient debout
+// -----------------------------------------------------------------------------
+
+describe("le catalogue est cohérent", () => {
+  it("chaque opération porte un nom unique, utilisable comme outil MCP", () => {
+    const noms = OPERATIONS.map((operation) => operation.nom);
+
+    expect(new Set(noms).size).toBe(noms.length);
+    // Les noms deviennent des noms d'outils MCP : ni accent, ni majuscule, ni
+    // espace, sinon l'assistant doit les deviner.
+    for (const nom of noms) expect(nom).toMatch(/^[a-z][a-z0-9_]*$/);
+  });
+
+  it("aucune opération ne supprime : les données métier s'archivent", () => {
+    // Règle 8. Une API qui proposerait DELETE inviterait à la contourner, et
+    // le jour où quelqu'un l'ajoute, ce test le dit avant la revue.
+    for (const operation of OPERATIONS) {
+      expect(["GET", "POST", "PATCH"]).toContain(operation.methode);
+      expect(operation.nom).not.toMatch(/supprimer|effacer|detruire/);
+    }
+  });
+
+  it("une même méthode ne déclare jamais deux fois le même chemin", () => {
+    const vus = new Set<string>();
+    for (const operation of OPERATIONS) {
+      const cle = `${operation.methode} ${operation.chemin}`;
+      expect(vus.has(cle), `chemin en double : ${cle}`).toBe(false);
+      vus.add(cle);
+    }
+  });
+
+  it("l'aiguillage retrouve chaque opération déclarée", () => {
+    for (const operation of OPERATIONS) {
+      const chemin = operation.chemin.split("/").filter(Boolean).map(
+        (segment) => (segment === "{id}" ? "abc123" : segment),
+      );
+      const trouve = trouverOperation(operation.methode, chemin);
+
+      expect(trouve?.operation.nom, `non aiguillé : ${operation.chemin}`).toBe(operation.nom);
+      if (operation.chemin.includes("{id}")) expect(trouve?.id).toBe("abc123");
+    }
+  });
+
+  it("un identifiant n'avale jamais un verbe", () => {
+    // « /comptes/{id} » ne doit pas répondre à « /comptes/x/archiver », sinon
+    // archiver un compte reviendrait à en lire un.
+    const lecture = trouverOperation("GET", ["comptes", "x"]);
+    const archivage = trouverOperation("POST", ["comptes", "x", "archiver"]);
+    const inexistant = trouverOperation("GET", ["comptes", "x", "archiver"]);
+
+    expect(lecture?.operation.nom).toBe("lire_compte");
+    expect(archivage?.operation.nom).toBe("archiver_compte");
+    expect(inexistant).toBeNull();
+  });
+
+  it("les méthodes d'un chemin servent à répondre 405 plutôt que 404", () => {
+    expect(methodesDuChemin(["comptes"]).sort()).toEqual(["GET", "POST"]);
+    expect(methodesDuChemin(["licornes"])).toEqual([]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  2. Les droits, appelés comme l'API les appelle
+// -----------------------------------------------------------------------------
+
+describe("les droits sont ceux des services, pour tous les rôles", () => {
+  /**
+   * Ce que chaque rôle doit pouvoir CRÉER. La matrice vit dans `droits.ts` ;
+   * ce tableau dit seulement ce qu'on en attend, vu de l'API. Les deux
+   * doivent s'accorder — c'est tout l'objet du test.
+   */
+  const ATTENDU: Record<Role, { compte: boolean; besoin: boolean; candidat: boolean }> = {
+    ADMIN: { compte: true, besoin: true, candidat: true },
+    DIRECTION: { compte: true, besoin: true, candidat: true },
+    MANAGER: { compte: true, besoin: true, candidat: true },
+    COMMERCIAL: { compte: true, besoin: true, candidat: true },
+    // Le recrutement n'adresse pas les entreprises.
+    RECRUTEUR: { compte: false, besoin: true, candidat: true },
+    // La fonction support lit tout le groupe et n'écrit rien.
+    SUPPORT: { compte: false, besoin: false, candidat: false },
+  };
+
+  it("les six rôles du référentiel sont couverts", () => {
+    expect(Object.keys(ATTENDU).sort()).toEqual([...valeursAutorisees(ROLES)].sort());
+  });
+
+  for (const role of valeursAutorisees(ROLES)) {
+    it(`${role} : création de compte, de besoin et de candidat`, async () => {
+      const utilisateur = await creerUtilisateur(role);
+      const compte = await creerCompte();
+      const attendu = ATTENDU[role];
+
+      const resultats = {
+        compte: await appeler("creer_compte", compteMinimal, role, utilisateur.id),
+        besoin: await appeler(
+          "creer_besoin",
+          { titre: "Data Engineer", compteId: compte.id, statut: "OUVERT", priorite: "NORMALE" },
+          role,
+          utilisateur.id,
+        ),
+        candidat: await appeler(
+          "creer_candidat",
+          { prenom: "Hugo", nom: `Lemoine-${role}` },
+          role,
+          utilisateur.id,
+        ),
+      };
+
+      for (const [objet, resultat] of Object.entries(resultats)) {
+        const permis = attendu[objet as keyof typeof attendu];
+        expect(resultat.succes, `${role} / ${objet}`).toBe(permis);
+        if (!permis && !resultat.succes) expect(resultat.code).toBe("DROIT");
+      }
+    });
+  }
+
+  it("un besoin hors périmètre ne se lit ni ne se modifie par l'API", async () => {
+    const [moi, autreEquipe] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("COMMERCIAL"),
+    ]);
+    const compte = await creerCompte();
+    const besoin = await creerBesoinEnBase({
+      compteId: compte.id,
+      proprietaireId: autreEquipe.id,
+    });
+
+    const lecture = await appelerSur("lire_besoin", besoin.id, { archives: false }, "COMMERCIAL", moi.id);
+    const ecriture = await appelerSur(
+      "changer_statut_besoin",
+      besoin.id,
+      { statut: "GAGNE" },
+      "COMMERCIAL",
+      moi.id,
+    );
+
+    expect(lecture.succes).toBe(false);
+    expect(ecriture.succes).toBe(false);
+    if (!lecture.succes) expect(lecture.code).toBe("PERIMETRE");
+    if (!ecriture.succes) expect(ecriture.code).toBe("PERIMETRE");
+  });
+
+  it("sans identité, aucune affaire n'est visible", async () => {
+    const compte = await creerCompte();
+    await creerBesoinEnBase({ compteId: compte.id, proprietaireId: null });
+
+    // Un jeton inconnu n'arrive jamais jusqu'ici — la route répond 401 — mais
+    // le périmètre vide est la seconde barrière, et elle doit tenir seule.
+    const resultat = await appeler("chercher_besoins", { portee: "mistral" }, "COMMERCIAL", null);
+
+    expect(resultat.succes).toBe(true);
+    if (resultat.succes) expect(resultat.donnees).toHaveLength(0);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  3. Ce qui est réservé le reste, même sans écran
+// -----------------------------------------------------------------------------
+
+describe("la rémunération ne sort pas par l'API", () => {
+  it("masquée pour un ingénieur d'affaires, lisible pour la direction", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
+    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 52000 } });
+    const [commercial, direction] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("DIRECTION"),
+    ]);
+
+    const vueCommercial = await appelerSur(
+      "lire_candidat",
+      candidat.id,
+      { archives: false },
+      "COMMERCIAL",
+      commercial.id,
+    );
+    const vueDirection = await appelerSur(
+      "lire_candidat",
+      candidat.id,
+      { archives: false },
+      "DIRECTION",
+      direction.id,
+    );
+
+    expect(vueCommercial.succes && vueDirection.succes).toBe(true);
+    if (vueCommercial.succes) {
+      expect((vueCommercial.donnees as { salaireAnnuel: number | null }).salaireAnnuel).toBeNull();
+    }
+    if (vueDirection.succes) {
+      expect((vueDirection.donnees as { salaireAnnuel: number | null }).salaireAnnuel).toBe(52000);
+    }
+  });
+
+  it("et pas davantage dans une liste", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
+    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 48000 } });
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+
+    const resultat = await appeler(
+      "chercher_candidats",
+      { recherche: candidat.nom },
+      "RECRUTEUR",
+      recruteur.id,
+    );
+
+    expect(resultat.succes).toBe(true);
+    if (resultat.succes) {
+      const { lignes } = resultat.donnees as { lignes: { salaireAnnuel: number | null }[] };
+      expect(lignes.length).toBeGreaterThan(0);
+      for (const ligne of lignes) expect(ligne.salaireAnnuel).toBeNull();
+    }
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  4. La traduction en HTTP
+// -----------------------------------------------------------------------------
+
+describe("les codes HTTP disent la nature du refus", () => {
+  const CORRESPONDANCES = [
+    ["VALIDATION", 400],
+    ["DROIT", 403],
+    ["PERIMETRE", 403],
+    ["INTROUVABLE", 404],
+    ["ETAT", 409],
+    ["CADENCE", 429],
+  ] as const;
+
+  for (const [code, statut] of CORRESPONDANCES) {
+    it(`${code} devient ${statut}`, async () => {
+      const reponse = reponseEchec({ succes: false, code, message: "Refusé." });
+
+      expect(reponse.status).toBe(statut);
+      expect(await reponse.json()).toMatchObject({ erreur: { code, message: "Refusé." } });
+    });
+  }
+
+  it("un refus sans code est une règle métier, donc 422", async () => {
+    // 422 et non 400 : la requête était bien formée, le serveur l'a comprise,
+    // et il refuse quand même.
+    const reponse = reponseEchec({ succes: false, message: "Pas de D+ sans RH+." });
+
+    expect(reponse.status).toBe(422);
+    expect(await reponse.json()).toMatchObject({ erreur: { code: "REGLE_METIER" } });
+  });
+
+  it("un succès rend les données sous la clé « donnees »", async () => {
+    const reponse = reponseResultat({ succes: true, donnees: { id: "abc" } });
+
+    expect(reponse.status).toBe(200);
+    expect(await reponse.json()).toEqual({ donnees: { id: "abc" } });
+  });
+
+  it("les messages par champ voyagent avec le refus", async () => {
+    const reponse = reponseEchec({
+      succes: false,
+      code: "VALIDATION",
+      message: "Certains champs sont invalides.",
+      erreurs: { nom: ["Le nom de l'entreprise est obligatoire."] },
+    });
+
+    expect(await reponse.json()).toMatchObject({
+      erreur: { champs: { nom: ["Le nom de l'entreprise est obligatoire."] } },
+    });
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  5. La documentation ne peut pas mentir
+// -----------------------------------------------------------------------------
+
+describe("le document OpenAPI décrit exactement le catalogue", () => {
+  const document = documentOpenApi("https://crm.exemple.test");
+
+  it("chaque opération y figure, avec son nom et son résumé", () => {
+    const declarees = new Set<string>();
+    for (const methodes of Object.values(document.paths)) {
+      for (const operation of Object.values(methodes as Record<string, { operationId: string }>)) {
+        declarees.add(operation.operationId);
+      }
+    }
+
+    expect(declarees.size).toBe(OPERATIONS.length);
+    for (const operation of OPERATIONS) expect(declarees.has(operation.nom)).toBe(true);
+  });
+
+  it("aucune méthode de suppression n'est documentée", () => {
+    const methodes = new Set(Object.values(document.paths).flatMap((m) => Object.keys(m)));
+
+    expect([...methodes].sort()).toEqual(["get", "patch", "post"]);
+  });
+
+  it("les champs annoncés obligatoires le sont vraiment", () => {
+    // Le piège que ce test garde : les champs facultatifs du projet passent
+    // par `z.preprocess`, et Zod les déclarait requis. La documentation
+    // annonçait seize champs obligatoires sur un compte qui n'en a que trois.
+    const corps = (chemin: string, methode: "post" | "patch") =>
+      (
+        document.paths[chemin]?.[methode] as {
+          requestBody?: { content: { "application/json": { schema: { required?: string[] } } } };
+        }
+      )?.requestBody?.content["application/json"].schema.required ?? [];
+
+    expect(corps("/api/v1/comptes", "post")).toEqual(["nom", "statut", "typeCompte"]);
+    expect(corps("/api/v1/contacts", "post")).toEqual(["prenom", "nom", "statut", "source"]);
+    expect(corps("/api/v1/candidats", "post")).toEqual(["prenom", "nom"]);
+  });
+
+  it("une lecture expose ses filtres en paramètres de requête", () => {
+    const parametres = (
+      document.paths["/api/v1/besoins"]?.get as { parameters?: { name: string; in: string }[] }
+    ).parameters;
+
+    expect(parametres?.map((p) => p.name)).toContain("statut");
+    expect(parametres?.every((p) => p.in === "query")).toBe(true);
+  });
+
+  it("tout est en français, y compris les messages de validation", () => {
+    const brut = JSON.stringify(document);
+
+    // Les messages de Zod sont en anglais par défaut ; `parmiReferentiel` les
+    // remplace. Ce test attrape le jour où un schéma repasse par `z.enum`.
+    expect(brut).not.toContain("Invalid option");
+    expect(brut).not.toContain("Expected");
+  });
+});
+
+/** Rappel typé : une opération mal formée doit échouer à la compilation. */
+const _verificationDeType: readonly Operation[] = OPERATIONS;
+void _verificationDeType;

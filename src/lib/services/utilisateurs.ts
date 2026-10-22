@@ -24,6 +24,7 @@ import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
 import { schemaChoixUtilisateur, schemaIdentiteConnectee, schemaUtilisateur } from "@/lib/validations";
 import {
   echec,
+  echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -150,7 +151,7 @@ export async function resoudreUtilisateurConnecte(
 
   if (existant) {
     if (!existant.actif) {
-      return echec("Votre compte a été désactivé. Contactez un administrateur.");
+      return echecDroit("Votre compte a été désactivé. Contactez un administrateur.");
     }
 
     // Première connexion d'une fiche créée à la main : on l'attache au compte

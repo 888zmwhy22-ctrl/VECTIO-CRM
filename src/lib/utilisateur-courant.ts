@@ -28,7 +28,13 @@ import { cookies, headers } from "next/headers";
 import { COOKIE_ENTITE, lireEntite, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
-import type { Contexte } from "@/lib/services/contexte";
+import { EN_TETE_AUTORISATION, principalDuJeton } from "@/lib/api/jeton";
+import {
+  echecDroit,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
 import {
   resoudreUtilisateurConnecte,
   type UtilisateurCourant,
@@ -138,4 +144,62 @@ export async function contexteLecture(): Promise<Contexte> {
     entite,
     origine: "INTERFACE",
   };
+}
+
+// -----------------------------------------------------------------------------
+//  Appels sans navigateur : l'API et le serveur MCP
+// -----------------------------------------------------------------------------
+
+/**
+ * En-tête par lequel un appelant choisit son entité de travail. Sans lui, il
+ * agit pour l'entité par défaut — comme un écran dont personne n'a cliqué le
+ * logo. Ce n'est pas une notion de sécurité : les deux entités sont visibles
+ * de tous (règle 11).
+ */
+export const EN_TETE_ENTITE = "x-vectio-entite";
+
+/**
+ * Contexte à transmettre aux services depuis l'API ou le serveur MCP.
+ *
+ * POURQUOI ICI, dans le fichier des pages et des actions, plutôt que dans
+ * `src/lib/api/` : parce que « qui agit » ne se décide qu'à un endroit
+ * (règle 10). Trois portes d'entrée, trois fabriques de contexte — une par
+ * forme de requête — mais une seule et même résolution de l'identité en
+ * fiche, et un seul endroit à relire le jour où elle change.
+ *
+ * Deux identifications possibles, dans cet ordre :
+ *   1. un jeton porteur (`Authorization: Bearer …`), le cas d'un script ou
+ *      d'un assistant IA, lu par `src/lib/api/jeton.ts` ;
+ *   2. l'en-tête d'Easy Auth, le cas d'un appel fait depuis le navigateur
+ *      d'une personne déjà connectée.
+ *
+ * Contrairement à `contexteCourant()`, cette fonction NE LÈVE PAS : une
+ * requête HTTP sans identité mérite un 401 propre, pas une trace de pile.
+ */
+export async function contexteDeRequete(
+  requete: Request,
+  origine: OrigineEcriture,
+): Promise<ResultatService<{ contexte: Contexte; email: string }>> {
+  const principal =
+    (await principalDuJeton(requete.headers.get(EN_TETE_AUTORISATION))) ??
+    decoderPrincipal(requete.headers.get(EN_TETE_PRINCIPAL));
+
+  if (!principal) {
+    return echecDroit(
+      "Authentification requise : présentez un jeton dans l'en-tête Authorization.",
+    );
+  }
+
+  const resultat = await resoudreUtilisateurConnecte(principal, administrateursInitiaux());
+  if (!resultat.succes) return resultat;
+
+  return reussite({
+    email: principal.email,
+    contexte: {
+      utilisateurId: resultat.donnees.id,
+      role: resultat.donnees.role,
+      entite: lireEntite(requete.headers.get(EN_TETE_ENTITE)),
+      origine,
+    },
+  });
 }

@@ -27,6 +27,7 @@ import {
   Receipt,
   CalendarClock,
   ShieldCheck,
+  Plug,
   ShieldAlert,
   Contact,
   Columns3,
@@ -91,6 +92,10 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   // Rien n'y est automatique : c'est là qu'un ADMIN décide, à la main, du
   // sort des candidats dont la conservation arrive à échéance.
   { libelle: "Conservation RGPD", href: "/administration/rgpd", icone: ShieldAlert },
+  // L'API est réservée à l'administration de l'outil : c'est là qu'on va
+  // chercher ce qu'un script ou un assistant IA peut appeler, et avec quels
+  // droits. Les opérations, elles, obéissent au rôle de qui présente le jeton.
+  { libelle: "API", href: "/documentation-api", icone: Plug },
 ];
 
 /** Pour départager deux rubriques qui correspondent à la même adresse. */
