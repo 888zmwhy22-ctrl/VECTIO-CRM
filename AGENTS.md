@@ -250,6 +250,27 @@ décision, pas paraphraser le *quoi* du code.
       chaque marche compte un objet différent sur une période. Le taux
       rapproche deux volumes, ce n'est pas un suivi de cohorte, et il peut
       dépasser 100 %.
+    - **Les chiffres FINANCIERS suivent la même règle** (lot 7) : les calculs
+      purs vivent dans `src/lib/finance.ts`, la lecture dans
+      `lireChiffresFinanciers`. Aucune page n'importe `@/lib/finance` — un
+      test le vérifie. Les **définitions** de chaque indicateur sont écrites
+      dans `docs/VISION.md`, section 4 bis : quand un chiffre surprend, c'est
+      elle qui tranche, et c'est là qu'on la corrige.
+    - **Deux unités qui ne se mélangent jamais** : les montants venus des
+      outils financiers sont en CENTIMES, les TJM et coûts journaliers saisis
+      dans le CRM en EUROS entiers. Les deux se rencontrent dans le CA
+      réalisé, et la conversion n'est écrite qu'une fois — `caDunJour`. Une
+      multiplication par cent de trop fausse un tableau de bord entier sans
+      que rien ne proteste.
+    - Le **périmètre d'une facture passe par sa MISSION** : elle n'a pas de
+      porteur à elle. Conséquence voulue — une facture non rapprochée
+      n'appartient à personne, donc seule la direction la voit (comme une
+      fiche sans propriétaire).
+    - La **ventilation d'un CRA se calcule sur TOUTES les missions du
+      consultant**, puis le CA ne retient que celles du périmètre (règle 19).
+      Sans cela, un lecteur au périmètre étroit ne verrait qu'une mission,
+      croirait la ventilation certaine, et s'attribuerait des jours travaillés
+      chez un autre client.
 
 22. **Une opération ne se décrit qu'une fois.** Le CRM a trois portes —
     l'interface, l'API HTTP, le serveur MCP — et une seule description des
@@ -450,7 +471,8 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 22, 23, 24, 25, 26 et 27 : s'il
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26 et 27 :
+s'il
 échoue, ce
 n'est pas le test qu'il faut corriger. Il lit le code SANS ses commentaires —
 un mot écrit dans un commentaire a déjà suffi à faire passer un test que le

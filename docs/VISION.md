@@ -200,6 +200,44 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
 - **Recrutement** : candidats sourcés, présentés, retenus ; délai moyen de
   staffing d'un besoin.
 
+## 4 bis. Les indicateurs financiers, et ce qu'ils veulent dire
+
+Ces définitions ne sont pas de la documentation : ce sont les **règles de
+calcul**. Elles vivent en un seul endroit dans le code —
+`src/lib/finance.ts` pour les calculs, `src/lib/services/pilotage.ts` pour la
+lecture (règle 21) — et ici pour que l'on puisse discuter d'un chiffre sans
+ouvrir le code. Quand un chiffre surprend, c'est cette section qui tranche.
+
+Tous les montants sont stockés en **centimes** et les quantités de jours en
+**centièmes de jour** (règle 27 d'`AGENTS.md`).
+
+| Indicateur | Définition exacte | Ce qu'il ne dit pas |
+|---|---|---|
+| **CA facturé** | Somme du HT des factures émises sur la période, hors brouillons, hors annulées, hors factures disparues de chez le fournisseur. | Ce qui est encaissé. |
+| **Non affecté** | Part du CA facturé qu'aucune mission ne porte encore. Visible de la direction seule, parce qu'une facture non rapprochée n'entre dans aucun périmètre. | — |
+| **CA réalisé** | Jours **validés** en paie × TJM en vigueur au mois concerné. Un CRA encore « saisi » n'y entre pas : il peut changer. | Ce qui est facturé. L'écart entre les deux est un contrôle. |
+| **Jours non ventilés** | Jours travaillés qu'on n'a pas su attribuer à une mission — plusieurs missions le même mois, aucune mission, temps compté en heures. Comptés à part, **jamais à zéro**. | — |
+| **CA prévisionnel** | Jours **ouvrés** restants des missions en cours et à démarrer, d'ici leur fin qui fait foi, × TJM. **Majorant** : les congés et les jours fériés ne sont pas déduits. | Un encaissement promis. Il sert à dimensionner l'effort. |
+| **Pipeline pondéré** | TJM haut × postes × probabilité du statut du besoin (`PONDERATIONS_PIPELINE`). Le seul chiffre du CRM qui soit une estimation. | — |
+| **Marge théorique** | CA réalisé − (jours × coût journalier **saisi** sur la mission). Celle qu'on a vendue, connue dès le R+. | Ce que l'entreprise a réellement gagné. |
+| **Marge réelle** | CA réalisé − coût employeur **de la paie**, sur les seuls mois dont le coût est connu. Réservée à la direction, à l'administrateur et à la fonction support. | — |
+| **Encours client** | Reste à encaisser (TTC − payé) sur les factures qui comptent. | — |
+| **Retard de paiement** | Part de l'encours dont l'échéance est passée, par tranche de 30, 60, 90 jours et au-delà. Une facture **sans échéance** n'est jamais en retard. | — |
+| **DSO** | encours TTC ÷ CA TTC de la période × nombre de jours de la période. Méthode « simple » : elle suppose un CA régulier, et exagère sur un mois creux suivi d'un mois chargé. | — |
+| **Taux d'occupation** | Jours produits ÷ (jours ouvrés × nombre de consultants). Les jours non ventilés y sont **comptés** : ils ont été travaillés. | — |
+| **TJM moyen** | Moyenne des TJM **pondérée par les jours produits** : « à quel prix travaillons-nous ? », et non « à quel prix vendons-nous ? ». | — |
+| **Durée moyenne de mission** | Jours civils entre démarrage réel et fin, sur les missions **terminées** seulement. Une mission en cours n'a pas de durée. | — |
+| **Taux de renouvellement** | Parmi les missions dont la fin **d'origine** tombe dans la période, part de celles qui portent au moins un avenant **signé**. | — |
+
+Deux principes valent pour toute cette section :
+
+1. **Un chiffre inconnu n'est jamais zéro.** Un coût manquant, un CRA non
+   ventilé, une facture non rapprochée sont rendus À PART. Un total qui les
+   noierait serait flatteur et faux — et on le croirait.
+2. **Le périmètre d'une facture passe par sa mission.** Elle n'a pas de porteur
+   à elle. Une facture non rapprochée n'appartient donc à personne : seule la
+   direction la voit, et c'est elle qui la rapproche.
+
 ## 5. Feuille de route
 
 Tout est développé **en local et gratuitement** jusqu'au lot 3b, qui est la

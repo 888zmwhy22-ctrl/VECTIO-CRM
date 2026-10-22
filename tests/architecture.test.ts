@@ -587,6 +587,33 @@ describe("règle 26 bis — les tables miroir ne se modifient ni ne se supprimen
   });
 });
 
+describe("règle 21 bis — un chiffre financier ne se calcule qu'à un endroit", () => {
+  it("aucune page n'importe les calculs financiers", () => {
+    // `src/lib/finance.ts` est appelé par `services/pilotage.ts`, et par lui
+    // seul. Une page qui l'importerait referait un total — et trois écrans qui
+    // recalculent leur CA finissent par en afficher trois différents. Les
+    // écrans reçoivent des nombres déjà calculés.
+    //
+    // À ne pas confondre avec `@/lib/finance/…`, le dossier des connecteurs :
+    // une page a le droit d'y lire un libellé de motif de rapprochement.
+    const imports = occurrences(INTERFACE, /from "@\/lib\/finance"/);
+
+    expect(imports).toEqual([]);
+  });
+
+  it("les chiffres financiers sortent du service de pilotage", () => {
+    // Pendant positif du test précédent : la fonction existe, au seul endroit
+    // qui ait le droit de l'exposer.
+    const pilotage = codeSansCommentaires(
+      path.join("src", "lib", "services", "pilotage.ts"),
+    );
+
+    expect(pilotage).toContain("lireChiffresFinanciers");
+    // Et elle masque ce qui est réservé (règle 19).
+    expect(pilotage).toContain("peutVoirSalaire");
+  });
+});
+
 describe("règle 27 — un montant est un entier de centimes", () => {
   it("aucune colonne financière n'est flottante", () => {
     // `Float` et `Decimal` sont les deux façons de contourner la règle sans

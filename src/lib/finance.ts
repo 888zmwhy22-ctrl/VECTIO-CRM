@@ -1,0 +1,742 @@
+/**
+ * =============================================================================
+ *  Les chiffres financiers (calculs purs)
+ * =============================================================================
+ *  Comme `missions.ts` et `business.ts` : aucune requête, aucune dépendance à
+ *  Next.js. On donne à ces fonctions les lignes déjà lues, elles rendent des
+ *  nombres — et elles se testent sur un jeu de données écrit à la main.
+ *
+ *  UN CHIFFRE NE SE CALCULE QU'À UN ENDROIT (règle 21). Ce fichier EST cet
+ *  endroit pour tout ce qui vient de l'argent : CA facturé, CA réalisé, CA
+ *  prévisionnel, marges, encours, DSO, taux d'occupation. Le service de
+ *  pilotage lit les lignes et appelle ces fonctions ; aucun écran ne refait un
+ *  total. Trois écrans qui recalculeraient chacun leur CA finiraient par en
+ *  afficher trois différents, et personne ne saurait lequel croire.
+ *
+ *  DEUX UNITÉS, ET IL NE FAUT JAMAIS LES MÉLANGER (règle 27) :
+ *
+ *    · les MONTANTS venus des outils financiers sont en CENTIMES
+ *      (`montantHtCentimes`) ;
+ *    · les TJM et coûts journaliers SAISIS dans le CRM sont en EUROS entiers
+ *      (`Mission.tjmVendu`), parce qu'un tarif à la journée ne s'est jamais
+ *      négocié au centime.
+ *
+ *  Les deux se rencontrent dans le CA réalisé, et la conversion est écrite une
+ *  seule fois, dans `caDunJour`. C'est exactement le genre de détail qui fait
+ *  qu'un chiffre d'affaires est faux d'un facteur cent sans que rien ne
+ *  proteste.
+ *
+ *  UN CHIFFRE INCONNU N'EST JAMAIS ZÉRO. Toutes ces fonctions distinguent
+ *  « rien à compter » de « on ne sait pas » : un coût manquant, un CRA non
+ *  ventilé, une facture non rapprochée sont RENDUS À PART, jamais noyés dans
+ *  un total. C'est le principe que `cumulerMarges` applique déjà à la marge,
+ *  généralisé : l'un appelle une saisie, l'autre une négociation, et un total
+ *  qui les confond est flatteur et faux.
+ * =============================================================================
+ */
+
+import { finQuiFaitFoi, joursEntre, tjmEnVigueur } from "@/lib/missions";
+import { STATUTS_FACTURE_COMPTES } from "@/lib/referentiels";
+import type { Mois } from "@/lib/finance/valeurs";
+
+// -----------------------------------------------------------------------------
+//  Les mois et les jours ouvrés
+// -----------------------------------------------------------------------------
+
+/**
+ * Les bornes d'un mois « AAAA-MM », en heure LOCALE.
+ *
+ * MINUIT LOCAL, et pas UTC : un mois construit en UTC commence le 31 du mois
+ * précédent à 22 heures pour un lecteur français. Une mission qui s'arrête le
+ * 31 août se retrouverait alors à couvrir un jour de septembre, et le CRA de
+ * septembre lui serait attribué. C'est le même piège que `joursEntre` corrige
+ * pour les durées.
+ */
+export function bornesDuMois(mois: Mois): { debut: Date; fin: Date } {
+  const [annee, numero] = mois.split("-").map(Number);
+  return {
+    debut: new Date(annee, numero - 1, 1),
+    // Le 0e jour du mois suivant, c'est le dernier du mois courant.
+    fin: new Date(annee, numero, 0, 23, 59, 59, 999),
+  };
+}
+
+/** Le mois d'une date, et l'année entière, en heure locale. */
+export function bornesDuMoisDe(date: Date): { du: Date; au: Date } {
+  return {
+    du: new Date(date.getFullYear(), date.getMonth(), 1),
+    au: new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999),
+  };
+}
+
+export function bornesDeLAnnee(date: Date): { du: Date; au: Date } {
+  return {
+    du: new Date(date.getFullYear(), 0, 1),
+    au: new Date(date.getFullYear(), 11, 31, 23, 59, 59, 999),
+  };
+}
+
+/**
+ * Les mois « AAAA-MM » que traverse une période, bornes incluses.
+ *
+ * SERT À LIRE LES CRA, qui ne connaissent que des mois : demander « du 15 mars
+ * au 10 mai » doit charger mars, avril et mai en entier. Un CRA à cheval ne se
+ * découpe pas — l'outil de paie ne dit pas quels jours du mois ont été
+ * travaillés —, et la période est donc arrondie au mois pour tout ce qui vient
+ * de la paie. La définition le dit.
+ */
+export function moisEntre(du: Date, au: Date): Mois[] {
+  const mois: Mois[] = [];
+  const curseur = new Date(du.getFullYear(), du.getMonth(), 1);
+  const dernier = new Date(au.getFullYear(), au.getMonth(), 1);
+
+  while (curseur <= dernier) {
+    mois.push(
+      `${curseur.getFullYear()}-${String(curseur.getMonth() + 1).padStart(2, "0")}`,
+    );
+    curseur.setMonth(curseur.getMonth() + 1);
+  }
+
+  return mois;
+}
+
+/**
+ * Nombre de jours OUVRÉS entre deux dates, bornes incluses.
+ *
+ * LES SAMEDIS ET DIMANCHES SONT RETIRÉS, LES JOURS FÉRIÉS NON. Ne pas retirer
+ * les week-ends gonflerait le prévisionnel de 40 % — une erreur qui saute aux
+ * yeux. Les fériés, eux, pèsent une douzaine de jours par an, soit environ
+ * 4 % : les retirer demanderait un calendrier à tenir à jour (Pâques, les
+ * ponts, l'Alsace-Moselle), et une donnée fausse mal entretenue est pire
+ * qu'une approximation annoncée. Le prévisionnel est donc un MAJORANT, et la
+ * définition le dit (`docs/VISION.md`, section 4).
+ *
+ * On itère jour par jour : sur des périodes de quelques mois c'est sans effet
+ * mesurable, et une formule fermée se tromperait d'un jour à chaque borne.
+ */
+export function joursOuvresEntre(du: Date, au: Date): number {
+  if (au < du) return 0;
+
+  let ouvres = 0;
+  const jour = new Date(du.getFullYear(), du.getMonth(), du.getDate());
+  const dernier = new Date(au.getFullYear(), au.getMonth(), au.getDate());
+
+  while (jour <= dernier) {
+    const semaine = jour.getDay();
+    if (semaine !== 0 && semaine !== 6) ouvres += 1;
+    jour.setDate(jour.getDate() + 1);
+  }
+
+  return ouvres;
+}
+
+// -----------------------------------------------------------------------------
+//  Convertir un TJM en centimes
+// -----------------------------------------------------------------------------
+
+/**
+ * Le chiffre d'affaires de `joursCentiemes` jours à `tjmEuros` par jour, en
+ * CENTIMES.
+ *
+ * ÉCRITE UNE SEULE FOIS, et c'est tout son intérêt. Le TJM est en euros
+ * entiers, la quantité en centièmes de jour, le résultat en centimes :
+ *
+ *     tjm €/jour × 100 → centimes/jour
+ *     joursCentiemes / 100 → jours
+ *     ⇒ centimes = tjm × 100 × joursCentiemes / 100 = tjm × joursCentiemes
+ *
+ * Les deux cents s'annulent, et c'est précisément ce qui rend le calcul
+ * exact : aucune division, donc aucun arrondi. Quelqu'un qui « simplifierait »
+ * en multipliant par 100 une fois de trop se tromperait d'un facteur cent sur
+ * tout un tableau de bord.
+ */
+export function caDunJour(tjmEuros: number, joursCentiemes: number): number {
+  return tjmEuros * joursCentiemes;
+}
+
+// -----------------------------------------------------------------------------
+//  Le CA facturé, l'encours, le DSO
+// -----------------------------------------------------------------------------
+
+export type FacturePourChiffres = {
+  statut: string;
+  absenteDepuisLe: Date | null;
+  echeanceLe: Date | null;
+  montantHtCentimes: number;
+  montantTtcCentimes: number;
+  montantPayeCentimes: number;
+  /** `null` quand la facture n'est pas rapprochée d'une mission. */
+  missionId: string | null;
+};
+
+/**
+ * Une facture compte-t-elle dans les chiffres ?
+ *
+ * NI BROUILLON, NI ANNULÉE, NI ABSENTE. Un brouillon n'est pas une créance —
+ * le fournisseur ne l'a pas émis. Une annulée a été reprise par un avoir. Une
+ * « absente » a disparu de chez le fournisseur et ne doit plus peser, sans
+ * pour autant être effacée (règle 26).
+ */
+export function compteDansLesChiffres(facture: {
+  statut: string;
+  absenteDepuisLe: Date | null;
+}): boolean {
+  return facture.absenteDepuisLe === null && STATUTS_FACTURE_COMPTES.includes(facture.statut);
+}
+
+export type CaFacture = {
+  htCentimes: number;
+  ttcCentimes: number;
+  nombre: number;
+  /**
+   * Part du HT portée par des factures qui ne sont rattachées à AUCUNE
+   * mission. Rendue à part, jamais fondue dans le total : c'est le « Non
+   * affecté » de l'écran, et c'est ce qui dit combien de rapprochement reste
+   * à faire avant de croire le détail par client.
+   */
+  nonAffecteHtCentimes: number;
+};
+
+export function caFacture(factures: readonly FacturePourChiffres[]): CaFacture {
+  let htCentimes = 0;
+  let ttcCentimes = 0;
+  let nombre = 0;
+  let nonAffecteHtCentimes = 0;
+
+  for (const facture of factures) {
+    if (!compteDansLesChiffres(facture)) continue;
+    htCentimes += facture.montantHtCentimes;
+    ttcCentimes += facture.montantTtcCentimes;
+    nombre += 1;
+    if (facture.missionId === null) nonAffecteHtCentimes += facture.montantHtCentimes;
+  }
+
+  return { htCentimes, ttcCentimes, nombre, nonAffecteHtCentimes };
+}
+
+/** Les tranches d'ancienneté d'une créance, en jours de retard. */
+export const TRANCHES_RETARD: readonly number[] = [30, 60, 90];
+
+export type Encours = {
+  /** Reste à encaisser sur les factures qui comptent, en centimes TTC. */
+  totalCentimes: number;
+  /** La part dont l'échéance est passée. */
+  echuCentimes: number;
+  /** Le reste à encaisser par tranche d'ancienneté : 30, 60, 90, au-delà. */
+  parTranche: Record<string, number>;
+  /** Nombre de factures échues non soldées. */
+  facturesEnRetard: number;
+  /** Âge de la créance la plus ancienne, en jours. */
+  plusAncienJours: number | null;
+};
+
+/**
+ * L'encours client, et son ancienneté.
+ *
+ * LE RESTE À ENCAISSER, pas le montant de la facture : une facture réglée pour
+ * moitié pèse pour sa moitié. Qonto prévient que `amount_paid` vaut zéro sur
+ * une facture marquée payée à la main — le connecteur le corrige déjà en
+ * reportant le total (voir `fichier-facturation.ts`), sinon des factures
+ * réglées apparaîtraient ici.
+ *
+ * UNE FACTURE SANS ÉCHÉANCE N'EST PAS EN RETARD : elle est dans l'encours, pas
+ * dans le retard. La déclarer échue sur sa date d'émission inventerait un
+ * délai de paiement que personne n'a convenu.
+ *
+ * Les durées en JOURS CIVILS (`joursEntre`) : une créance « de 30 jours » ne
+ * doit pas en afficher 31 le lendemain d'un changement d'heure.
+ */
+export function encoursClient(
+  factures: readonly FacturePourChiffres[],
+  maintenant: Date,
+): Encours {
+  const parTranche: Record<string, number> = { "30": 0, "60": 0, "90": 0, "plus": 0 };
+  let totalCentimes = 0;
+  let echuCentimes = 0;
+  let facturesEnRetard = 0;
+  let plusAncienJours: number | null = null;
+
+  for (const facture of factures) {
+    if (!compteDansLesChiffres(facture)) continue;
+
+    const reste = facture.montantTtcCentimes - facture.montantPayeCentimes;
+    if (reste <= 0) continue;
+
+    totalCentimes += reste;
+
+    if (!facture.echeanceLe || facture.echeanceLe >= maintenant) continue;
+
+    const retard = joursEntre(facture.echeanceLe, maintenant);
+    echuCentimes += reste;
+    facturesEnRetard += 1;
+    if (plusAncienJours === null || retard > plusAncienJours) plusAncienJours = retard;
+
+    const tranche = TRANCHES_RETARD.find((seuil) => retard <= seuil);
+    parTranche[tranche === undefined ? "plus" : String(tranche)] += reste;
+  }
+
+  return { totalCentimes, echuCentimes, parTranche, facturesEnRetard, plusAncienJours };
+}
+
+/**
+ * Le DSO : en combien de jours, en moyenne, un client paie.
+ *
+ * DÉFINITION RETENUE, et il en existe plusieurs — c'est pourquoi elle est
+ * écrite ici et dans `docs/VISION.md` plutôt que laissée à l'interprétation :
+ *
+ *     DSO = encours TTC ÷ CA TTC de la période × nombre de jours de la période
+ *
+ * C'est la méthode « simple », celle que lit un dirigeant. Elle suppose un
+ * chiffre d'affaires régulier sur la période : sur un mois creux suivi d'un
+ * mois chargé, elle exagère. La méthode « par épuisement » serait plus juste
+ * mais demande un historique de plusieurs mois, et un chiffre qu'on ne sait
+ * pas expliquer ne sert à rien.
+ *
+ * `null` SANS CHIFFRE D'AFFAIRES : diviser par zéro donnerait l'infini, et
+ * afficher « 0 jour » laisserait croire que tout le monde paie comptant.
+ */
+export function dso(
+  encoursTtcCentimes: number,
+  caTtcCentimes: number,
+  joursDeLaPeriode: number,
+): number | null {
+  if (caTtcCentimes <= 0 || joursDeLaPeriode <= 0) return null;
+  return Math.round((encoursTtcCentimes / caTtcCentimes) * joursDeLaPeriode);
+}
+
+// -----------------------------------------------------------------------------
+//  Ventiler un CRA sur les missions du consultant
+// -----------------------------------------------------------------------------
+
+export type MissionPourChiffres = {
+  id: string;
+  compteId: string;
+  statut: string;
+  tjmVendu: number;
+  coutJournalier: number | null;
+  demarragePrevuLe: Date;
+  demarrageReelLe: Date | null;
+  finPrevueLe: Date | null;
+  finReelleLe: Date | null;
+  renouvellements: readonly {
+    prendEffetLe: Date;
+    finPrevueLe: Date;
+    tjmVendu: number | null;
+    signeLe: Date | null;
+  }[];
+};
+
+/**
+ * Pourquoi un CRA n'a pas pu être attribué à une mission.
+ *
+ * ILS SONT NOMMÉS, parce qu'ils n'appellent pas la même réaction : « plusieurs
+ * missions » demande une décision humaine à l'écran de rapprochement,
+ * « aucune mission » révèle une mission oubliée dans le CRM, et « compté en
+ * heures » attend qu'on fixe une convention de conversion.
+ */
+export const MOTIFS_NON_VENTILE = [
+  "AUCUNE_MISSION",
+  "PLUSIEURS_MISSIONS",
+  "UNITE_NON_JOURS",
+  "CONSULTANT_INCONNU",
+] as const;
+
+export type MotifNonVentile = (typeof MOTIFS_NON_VENTILE)[number];
+
+export type CraPourChiffres = {
+  mois: Mois;
+  candidatId: string | null;
+  quantiteCentiemes: number;
+  unite: string;
+  statut: string;
+};
+
+export type CraVentile = {
+  cra: CraPourChiffres;
+  /** La mission à laquelle ces jours se rattachent, ou `null`. */
+  mission: MissionPourChiffres | null;
+  /** Le TJM en vigueur sur ce mois, en euros. */
+  tjmEuros: number | null;
+  motifNonVentile: MotifNonVentile | null;
+};
+
+/**
+ * Attribue les jours d'un CRA à une mission.
+ *
+ * C'EST ICI QUE SE RÈGLE LE TROU LE PLUS GÊNANT DE TOUT LE LOT. L'outil de
+ * paie rend un total par personne et par mois, sans jamais dire pour quel
+ * client (voir règle 26). La ventilation n'est donc pas une donnée reçue :
+ * c'est une déduction, et elle n'est faite que lorsqu'elle est CERTAINE —
+ * quand le consultant n'avait qu'une mission ce mois-là, ce qui est le cas
+ * très majoritaire.
+ *
+ * DEUX MISSIONS LE MÊME MOIS NE SE PARTAGENT PAS À L'AVEUGLE : répartir
+ * 20 jours en 10 et 10 parce qu'il y a deux missions produirait un CA réalisé
+ * par client entièrement inventé. On rend donc « non ventilé », l'écran de
+ * rapprochement le montre, et une personne tranche.
+ *
+ * LE TJM EST CELUI EN VIGUEUR AU MOIS CONCERNÉ (`tjmEnVigueur`), pas celui
+ * d'origine : un avenant signé revalorise, et facturer mars au tarif de
+ * janvier sous-estime le réalisé.
+ */
+export function ventilerCra(
+  cra: CraPourChiffres,
+  /** Toutes les missions du consultant, quel que soit le périmètre (règle 19). */
+  missions: readonly MissionPourChiffres[],
+): CraVentile {
+  const sans = (motif: MotifNonVentile): CraVentile => ({
+    cra,
+    mission: null,
+    tjmEuros: null,
+    motifNonVentile: motif,
+  });
+
+  if (!cra.candidatId) return sans("CONSULTANT_INCONNU");
+  // Un temps en heures est remonté tel quel : la conversion en jours demande
+  // une convention que le CRM n'invente pas (règle 26, `UNITES_TEMPS`).
+  if (cra.unite !== "JOURS") return sans("UNITE_NON_JOURS");
+
+  const { debut, fin } = bornesDuMois(cra.mois);
+
+  const couvrantes = missions.filter((mission) => {
+    // Une mission annulée avant démarrage n'a occupé personne (règle 19).
+    if (mission.statut === "ANNULEE_AVANT_DEMARRAGE") return false;
+
+    const debutMission = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+    const finMission = mission.finReelleLe ?? finQuiFaitFoi(mission);
+
+    // Chevauchement avec le mois, bornes incluses.
+    return debutMission <= fin && (finMission === null || finMission >= debut);
+  });
+
+  if (couvrantes.length === 0) return sans("AUCUNE_MISSION");
+  if (couvrantes.length > 1) return sans("PLUSIEURS_MISSIONS");
+
+  const mission = couvrantes[0];
+  return {
+    cra,
+    mission,
+    // Le tarif du mois : on l'évalue à la FIN du mois, qui est la date à
+    // laquelle on facture ce qui vient d'être travaillé.
+    tjmEuros: tjmEnVigueur(mission, fin),
+    motifNonVentile: null,
+  };
+}
+
+export type CaRealise = {
+  /** Jours × TJM, en centimes. */
+  centimes: number;
+  /** Jours effectivement produits et attribués, en centièmes. */
+  joursCentiemes: number;
+  /** Jours que l'on n'a pas su attribuer, en centièmes : jamais comptés à zéro. */
+  joursNonVentilesCentiemes: number;
+  /** Combien de lignes de CRA n'ont pas pu être attribuées, et pourquoi. */
+  nonVentiles: Record<MotifNonVentile, number>;
+};
+
+/**
+ * Le CA RÉALISÉ : les jours réellement travaillés, valorisés au TJM vendu.
+ *
+ * À NE PAS CONFONDRE AVEC LE CA FACTURÉ, et l'écart entre les deux est l'un
+ * des contrôles les plus utiles du lot (étape suivante) : du réalisé sans
+ * facturé, c'est une facture oubliée ; du facturé sans réalisé, c'est un CRA
+ * manquant ou une facture en trop.
+ *
+ * SEULS LES CRA VALIDÉS, par défaut : un CRA encore « saisi » n'est pas passé
+ * en paie et peut changer. Le paramètre permet de regarder les deux, parce que
+ * le réalisé provisoire du mois en cours intéresse aussi.
+ */
+export function caRealise(
+  ventiles: readonly CraVentile[],
+  { inclureSaisis = false }: { inclureSaisis?: boolean } = {},
+): CaRealise {
+  const nonVentiles = Object.fromEntries(
+    MOTIFS_NON_VENTILE.map((motif) => [motif, 0]),
+  ) as Record<MotifNonVentile, number>;
+
+  let centimes = 0;
+  let joursCentiemes = 0;
+  let joursNonVentilesCentiemes = 0;
+
+  for (const ligne of ventiles) {
+    if (!inclureSaisis && ligne.cra.statut !== "VALIDE") continue;
+
+    if (ligne.motifNonVentile !== null || ligne.tjmEuros === null) {
+      nonVentiles[ligne.motifNonVentile ?? "AUCUNE_MISSION"] += 1;
+      joursNonVentilesCentiemes += ligne.cra.quantiteCentiemes;
+      continue;
+    }
+
+    centimes += caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes);
+    joursCentiemes += ligne.cra.quantiteCentiemes;
+  }
+
+  return { centimes, joursCentiemes, joursNonVentilesCentiemes, nonVentiles };
+}
+
+// -----------------------------------------------------------------------------
+//  Les marges
+// -----------------------------------------------------------------------------
+
+export type Marges = {
+  /** CA réalisé − coût journalier SAISI dans le CRM, en centimes. */
+  theoriqueCentimes: number;
+  theoriquePourcent: number | null;
+  /** CA réalisé − coût employeur RÉEL de l'outil de paie, en centimes. */
+  reelleCentimes: number | null;
+  reellePourcent: number | null;
+  /** Mois de CRA dont le coût réel n'est pas connu : comptés à part. */
+  moisSansCoutReel: number;
+  /** Mois de CRA dont le coût journalier du CRM n'est pas renseigné. */
+  moisSansCoutSaisi: number;
+};
+
+export type CoutPourChiffres = {
+  candidatId: string | null;
+  mois: Mois;
+  coutCentimes: number;
+};
+
+/**
+ * Les deux marges, et pourquoi il en faut deux.
+ *
+ *   · La marge THÉORIQUE est celle que le commercial a vendue : TJM moins le
+ *     coût journalier qu'on a saisi sur la mission. C'est elle qui sert à
+ *     négocier, et elle est connue dès le R+.
+ *   · La marge RÉELLE est celle que l'entreprise a faite : le même CA, moins
+ *     ce que la paie a réellement coûté ce mois-là. Elle n'est connue qu'après
+ *     la paie, et elle intègre les primes, les charges, les absences.
+ *
+ * L'écart entre les deux est l'information : il dit si l'on vend au bon prix.
+ * N'en afficher qu'une seule rendrait la question impossible.
+ *
+ * LES MOIS SANS COÛT SONT COMPTÉS À PART, jamais à zéro — exactement comme
+ * `cumulerMarges` traite un coût journalier inconnu. Un coût réel manquant
+ * (le mois n'est pas encore passé en paie) donnerait une marge de 100 %, qui
+ * est le genre de chiffre qu'on croit avant de le vérifier.
+ */
+export function calculerMarges(
+  ventiles: readonly CraVentile[],
+  couts: readonly CoutPourChiffres[],
+  { inclureSaisis = false }: { inclureSaisis?: boolean } = {},
+): Marges {
+  // Un coût est propre à (consultant, mois) : c'est tout ce que l'outil de
+  // paie sait dire.
+  const coutParMoisEtConsultant = new Map<string, number>();
+  for (const cout of couts) {
+    if (!cout.candidatId) continue;
+    const cle = `${cout.candidatId}:${cout.mois}`;
+    coutParMoisEtConsultant.set(cle, (coutParMoisEtConsultant.get(cle) ?? 0) + cout.coutCentimes);
+  }
+
+  let caCentimes = 0;
+  let coutSaisiCentimes = 0;
+  let caAvecCoutReelCentimes = 0;
+  let coutReelCentimes = 0;
+  let moisSansCoutReel = 0;
+  let moisSansCoutSaisi = 0;
+  let unCoutReelConnu = false;
+
+  for (const ligne of ventiles) {
+    if (!inclureSaisis && ligne.cra.statut !== "VALIDE") continue;
+    if (ligne.motifNonVentile !== null || ligne.mission === null || ligne.tjmEuros === null) {
+      continue;
+    }
+
+    const ca = caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes);
+    caCentimes += ca;
+
+    if (ligne.mission.coutJournalier === null) {
+      moisSansCoutSaisi += 1;
+    } else {
+      coutSaisiCentimes += caDunJour(ligne.mission.coutJournalier, ligne.cra.quantiteCentiemes);
+    }
+
+    const coutReel = ligne.cra.candidatId
+      ? coutParMoisEtConsultant.get(`${ligne.cra.candidatId}:${ligne.cra.mois}`)
+      : undefined;
+
+    if (coutReel === undefined) {
+      moisSansCoutReel += 1;
+      continue;
+    }
+
+    unCoutReelConnu = true;
+    // LE CA DE CE MOIS-LÀ SEULEMENT : comparer un CA complet à un coût
+    // partiel afficherait une marge flatteuse et fausse.
+    caAvecCoutReelCentimes += ca;
+    coutReelCentimes += coutReel;
+  }
+
+  const theoriqueCentimes = caCentimes - coutSaisiCentimes;
+  const reelleCentimes = unCoutReelConnu ? caAvecCoutReelCentimes - coutReelCentimes : null;
+
+  return {
+    theoriqueCentimes,
+    theoriquePourcent: caCentimes === 0 ? null : Math.round((theoriqueCentimes / caCentimes) * 100),
+    reelleCentimes,
+    reellePourcent:
+      reelleCentimes === null || caAvecCoutReelCentimes === 0
+        ? null
+        : Math.round((reelleCentimes / caAvecCoutReelCentimes) * 100),
+    moisSansCoutReel,
+    moisSansCoutSaisi,
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Le prévisionnel
+// -----------------------------------------------------------------------------
+
+/**
+ * Le CA que les missions en cours et à démarrer produiront d'ici leur fin
+ * prévue, sur la fenêtre demandée.
+ *
+ * MAJORANT ASSUMÉ : jours ouvrés × TJM, sans retirer les congés ni les jours
+ * fériés (voir `joursOuvresEntre`). Le prévisionnel sert à dimensionner
+ * l'effort commercial — « combien me manque-t-il ? » —, pas à promettre un
+ * encaissement. Une estimation dont on connaît le biais vaut mieux qu'une
+ * estimation fausse dont on ne sait rien.
+ *
+ * UNE MISSION SANS FIN CONNUE EST COMPTÉE JUSQU'À LA FIN DE LA FENÊTRE : elle
+ * produit jusqu'à nouvel ordre, et l'écarter sous-estimerait le prévisionnel
+ * précisément sur les missions les plus solides.
+ */
+export function caPrevisionnel(
+  missions: readonly MissionPourChiffres[],
+  { du, au }: { du: Date; au: Date },
+): { centimes: number; joursOuvres: number } {
+  let centimes = 0;
+  let joursOuvres = 0;
+
+  for (const mission of missions) {
+    if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER") continue;
+
+    const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+    const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
+
+    const depuis = debut > du ? debut : du;
+    const jusqua = fin !== null && fin < au ? fin : au;
+    const ouvres = joursOuvresEntre(depuis, jusqua);
+    if (ouvres === 0) continue;
+
+    joursOuvres += ouvres;
+    centimes += caDunJour(tjmEnVigueur(mission, jusqua), ouvres * 100);
+  }
+
+  return { centimes, joursOuvres };
+}
+
+// -----------------------------------------------------------------------------
+//  Occupation, tarifs, durées
+// -----------------------------------------------------------------------------
+
+/**
+ * Le taux d'occupation : la part des jours ouvrés d'une période réellement
+ * produite par les consultants.
+ *
+ *     jours produits ÷ (jours ouvrés × nombre de consultants)
+ *
+ * SUR LE NOMBRE DE CONSULTANTS, pas sur ceux qui ont une mission : c'est tout
+ * le propos. Un taux calculé sur les seuls consultants placés vaudrait
+ * toujours 100 % et ne dirait rien. Celui-ci chute quand on recrute sans
+ * placer, ce qui est exactement ce qu'un dirigeant veut voir.
+ *
+ * LES JOURS NON VENTILÉS SONT COMPTÉS ICI, à la différence du CA réalisé : ils
+ * ont bien été travaillés, on ne sait simplement pas pour quel client. Les
+ * exclure ferait baisser le taux d'occupation pour une raison qui n'a rien à
+ * voir avec l'occupation.
+ */
+export function tauxOccupation(
+  joursProduitsCentiemes: number,
+  joursOuvres: number,
+  nombreConsultants: number,
+): number | null {
+  if (joursOuvres <= 0 || nombreConsultants <= 0) return null;
+  const capaciteCentiemes = joursOuvres * nombreConsultants * 100;
+  return Math.round((joursProduitsCentiemes / capaciteCentiemes) * 100);
+}
+
+/**
+ * Le TJM moyen des missions, pondéré par les JOURS PRODUITS.
+ *
+ * PONDÉRÉ, et non une moyenne des tarifs : une mission de deux jours à 900 €
+ * ne doit pas tirer la moyenne autant qu'une mission de deux cents jours à
+ * 520 €. La moyenne arithmétique des TJM répond à « à quel prix
+ * vendons-nous ? », celle-ci à « à quel prix travaillons-nous ? » — c'est la
+ * seconde qui explique le chiffre d'affaires.
+ */
+export function tjmMoyen(ventiles: readonly CraVentile[]): number | null {
+  let joursCentiemes = 0;
+  let centimes = 0;
+
+  for (const ligne of ventiles) {
+    if (ligne.tjmEuros === null) continue;
+    joursCentiemes += ligne.cra.quantiteCentiemes;
+    centimes += caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes);
+  }
+
+  if (joursCentiemes === 0) return null;
+  // centimes ÷ jours = centimes/jour, ÷ 100 = euros/jour.
+  return Math.round(centimes / joursCentiemes);
+}
+
+/**
+ * Durée moyenne d'une mission, en jours civils.
+ *
+ * SUR LES MISSIONS TERMINÉES SEULEMENT. Une mission en cours n'a pas encore de
+ * durée : l'inclure avec sa durée à ce jour tirerait la moyenne vers le bas
+ * d'autant qu'on a signé récemment — et ferait baisser l'indicateur quand
+ * l'activité augmente, ce qui est l'inverse de ce qu'on veut lire.
+ */
+export function dureeMoyenneMission(
+  missions: readonly MissionPourChiffres[],
+): { jours: number | null; nombre: number } {
+  const terminees = missions.filter(
+    (mission) => mission.statut === "TERMINEE" && mission.demarrageReelLe !== null,
+  );
+
+  if (terminees.length === 0) return { jours: null, nombre: 0 };
+
+  const total = terminees.reduce((somme, mission) => {
+    const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
+    if (fin === null) return somme;
+    return somme + joursEntre(mission.demarrageReelLe!, fin);
+  }, 0);
+
+  return { jours: Math.round(total / terminees.length), nombre: terminees.length };
+}
+
+/**
+ * Taux de renouvellement : quand une mission arrive à son terme, la
+ * prolonge-t-on ?
+ *
+ * LE DÉNOMINATEUR EST LA FIN D'ORIGINE, et c'est ce qui rend le chiffre
+ * lisible. On compte les missions dont la date de fin INITIALE tombe dans la
+ * période — celles qui avaient rendez-vous avec la décision — et l'on regarde
+ * combien portent au moins un avenant SIGNÉ. Prendre toutes les missions au
+ * dénominateur noierait le taux dans celles qui n'ont encore rien à décider.
+ *
+ * Un avenant en discussion ne compte pas (même règle que `finQuiFaitFoi`) :
+ * tant qu'il n'est pas signé, la mission n'est pas renouvelée.
+ */
+export function tauxRenouvellement(
+  missions: readonly MissionPourChiffres[],
+  { du, au }: { du: Date; au: Date },
+): { pourcent: number | null; aEcheance: number; renouvelees: number } {
+  const aEcheance = missions.filter(
+    (mission) =>
+      mission.finPrevueLe !== null && mission.finPrevueLe >= du && mission.finPrevueLe <= au,
+  );
+
+  const renouvelees = aEcheance.filter((mission) =>
+    mission.renouvellements.some((avenant) => avenant.signeLe !== null),
+  );
+
+  return {
+    pourcent:
+      aEcheance.length === 0 ? null : Math.round((renouvelees.length / aEcheance.length) * 100),
+    aEcheance: aEcheance.length,
+    renouvelees: renouvelees.length,
+  };
+}

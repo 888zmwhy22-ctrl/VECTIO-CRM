@@ -118,6 +118,46 @@ export function finQuiFaitFoi(mission: {
   return plusLointaine > mission.finPrevueLe ? plusLointaine : mission.finPrevueLe;
 }
 
+/**
+ * Le TJM qui s'applique à une DATE donnée : celui du dernier avenant SIGNÉ qui
+ * a pris effet, sinon celui de la mission.
+ *
+ * POURQUOI CE N'EST PAS `mission.tjmVendu` : un renouvellement se négocie
+ * souvent avec une revalorisation. Facturer les jours de mars au tarif
+ * d'origine sous-estime le chiffre d'affaires réalisé, et l'écart grandit à
+ * chaque avenant — jusqu'au jour où le CA calculé par le CRM et celui de la
+ * comptabilité ne se ressemblent plus.
+ *
+ * SIGNÉ ET PRIS EFFET, les deux : un avenant négocié mais non signé n'est pas
+ * un tarif (même raison que `finQuiFaitFoi`), et un avenant signé en janvier
+ * qui prend effet en avril ne change rien aux jours de février. Un avenant qui
+ * prolonge sans changer le tarif laisse `tjmVendu` vide : il ne compte pas ici.
+ */
+export function tjmEnVigueur(
+  mission: {
+    tjmVendu: number;
+    renouvellements?: readonly {
+      prendEffetLe: Date;
+      tjmVendu: number | null;
+      signeLe: Date | null;
+    }[];
+  },
+  date: Date,
+): number {
+  const applicables = (mission.renouvellements ?? []).filter(
+    (avenant) =>
+      avenant.signeLe !== null && avenant.tjmVendu !== null && avenant.prendEffetLe <= date,
+  );
+
+  if (applicables.length === 0) return mission.tjmVendu;
+
+  // Le plus RÉCEMMENT entré en vigueur : deux avenants peuvent se succéder
+  // dans la même mission, et c'est le dernier qui vaut.
+  return applicables.reduce((tardif, avenant) =>
+    avenant.prendEffetLe > tardif.prendEffetLe ? avenant : tardif,
+  ).tjmVendu!;
+}
+
 /** Un jour en millisecondes, pour compter les durées en jours. */
 const JOUR_MS = 24 * 60 * 60 * 1000;
 

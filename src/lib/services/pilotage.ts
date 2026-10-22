@@ -25,6 +25,22 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { construireEntonnoir, pipelinePondere } from "@/lib/business";
 import { filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
+import {
+  caFacture,
+  calculerMarges,
+  caPrevisionnel,
+  caRealise,
+  dso,
+  dureeMoyenneMission,
+  encoursClient,
+  joursOuvresEntre,
+  moisEntre,
+  tauxOccupation,
+  tauxRenouvellement,
+  tjmMoyen,
+  ventilerCra,
+  type MotifNonVentile,
+} from "@/lib/finance";
 import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import {
   filtrePerimetre,
@@ -34,6 +50,7 @@ import {
 } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
+import { aLectureTotale, peutVoirSalaire } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 
 /** Nombre de semaines affichées par défaut dans l'entonnoir. */
@@ -465,3 +482,298 @@ export async function lireActionsDuJour(
 }
 
 export type ActionsDuJour = Awaited<ReturnType<typeof lireActionsDuJour>>;
+
+// -----------------------------------------------------------------------------
+//  Les chiffres financiers (lot 7)
+// -----------------------------------------------------------------------------
+
+/** Les colonnes dont les calculs financiers ont besoin, et pas une de plus. */
+const CHAMPS_FACTURE = {
+  statut: true,
+  absenteDepuisLe: true,
+  echeanceLe: true,
+  montantHtCentimes: true,
+  montantTtcCentimes: true,
+  montantPayeCentimes: true,
+  missionId: true,
+} as const;
+
+const CHAMPS_MISSION = {
+  id: true,
+  compteId: true,
+  statut: true,
+  tjmVendu: true,
+  coutJournalier: true,
+  demarragePrevuLe: true,
+  demarrageReelLe: true,
+  finPrevueLe: true,
+  finReelleLe: true,
+  renouvellements: {
+    where: ACTIF,
+    select: { prendEffetLe: true, finPrevueLe: true, tjmVendu: true, signeLe: true },
+  },
+} as const;
+
+/**
+ * La fenêtre d'un tableau de bord financier.
+ *
+ * EXPLICITE, SANS VALEUR PAR DÉFAUT, et c'est volontaire : « le chiffre
+ * d'affaires » ne veut rien dire sans période, et un défaut implicite — le
+ * mois ? l'année ? — produirait deux écrans annonçant deux montants sans que
+ * personne ne sache lequel répond à sa question. Les fonctions
+ * `bornesDuMoisDe` et `bornesDeLAnnee` donnent les deux fenêtres courantes.
+ */
+export type FiltresFinanciers = FiltresPilotage & { du: Date; au: Date };
+
+/**
+ * Le périmètre d'une FACTURE passe par sa mission.
+ *
+ * Une facture n'a pas de porteur à elle : elle en hérite de la mission à
+ * laquelle on l'a rapprochée. Conséquence directe, et voulue : une facture NON
+ * rapprochée n'entre dans aucun périmètre restreint — exactement la règle
+ * d'une fiche sans propriétaire (règle 17). Seule la direction la voit, et
+ * c'est elle qui la rapproche.
+ *
+ * Construit comme un ensemble à INCLURE, jamais comme une négation :
+ * `mission: { is: … }` est faux quand il n'y a pas de mission, ce qui exclut
+ * proprement au lieu de faire disparaître des lignes au hasard.
+ */
+function filtreFacturesParPerimetre(
+  perimetre: Perimetre,
+  filtres: { portee: Portee; agenceId?: string | null },
+) {
+  const surLaMission = {
+    ...filtreBesoinsParPortee(filtres.portee),
+    ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
+    ...filtrePerimetre(perimetre),
+  };
+
+  // Rien à restreindre : la direction, sans filtre d'agence ni de portée.
+  if (Object.keys(surLaMission).length === 0) return {};
+  return { mission: { is: surLaMission } };
+}
+
+export type ChiffresFinanciers = {
+  periode: { du: Date; au: Date; joursOuvres: number };
+
+  /** Ce qui est sorti en facture sur la période. */
+  caFactureHtCentimes: number;
+  caFactureTtcCentimes: number;
+  facturesComptees: number;
+  /**
+   * Chiffre d'affaires facturé qu'aucune mission ne porte encore. `null` pour
+   * qui n'a pas la lecture totale : dans un périmètre restreint ces factures
+   * ne sont pas visibles, et afficher « 0 » laisserait croire qu'il n'y en a
+   * pas. L'écran de rapprochement est là pour les traiter.
+   */
+  caNonAffecteHtCentimes: number | null;
+
+  /** Ce qui a été travaillé, valorisé au TJM en vigueur. */
+  caRealiseCentimes: number;
+  joursProduitsCentiemes: number;
+  joursNonVentilesCentiemes: number;
+  craNonVentiles: Record<MotifNonVentile, number>;
+
+  /** Ce que les missions en cours produiront d'ici leur fin prévue. */
+  caPrevisionnelCentimes: number;
+  /** Le pipeline pondéré des besoins ouverts, en euros par jour. */
+  pipelinePondereParJour: number;
+
+  margeTheoriqueCentimes: number;
+  margeTheoriquePourcent: number | null;
+  /** `null` sans le droit de voir les rémunérations (règle 19). */
+  margeReelleCentimes: number | null;
+  margeReellePourcent: number | null;
+  moisSansCoutReel: number | null;
+
+  encoursCentimes: number;
+  encoursEchuCentimes: number;
+  encoursParTranche: Record<string, number>;
+  facturesEnRetard: number;
+  retardLePlusAncienJours: number | null;
+  dso: number | null;
+
+  consultants: number;
+  tauxOccupation: number | null;
+  tjmMoyen: number | null;
+  dureeMoyenneMissionJours: number | null;
+  missionsTerminees: number;
+  tauxRenouvellement: number | null;
+  missionsAEcheance: number;
+};
+
+/**
+ * Tous les chiffres financiers d'une période, pour un périmètre.
+ *
+ * UN SEUL APPEL, et c'est ce qui garantit la cohérence : les trois tableaux de
+ * bord de l'étape suivante, l'explorateur d'indicateurs et l'API liront les
+ * mêmes nombres, calculés une fois (règle 21).
+ *
+ * LA VENTILATION DES CRA EST CALCULÉE SUR TOUTES LES MISSIONS DU CONSULTANT,
+ * puis le CA n'est compté que sur celles du périmètre. Les deux ne se
+ * contredisent pas, c'est la règle 19 : savoir qu'un consultant avait DEUX
+ * missions ce mois-là est une information RH, qui ne doit pas dépendre de qui
+ * regarde — sinon un lecteur au périmètre étroit n'en verrait qu'une, croirait
+ * la ventilation certaine, et s'attribuerait des jours travaillés chez un
+ * autre client.
+ */
+export async function lireChiffresFinanciers(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ChiffresFinanciers> {
+  const perimetreComplet = await perimetreDe(contexte);
+  const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
+  const voitLesCouts = peutVoirSalaire(contexte.role);
+  const voitTout = aLectureTotale(contexte.role);
+
+  const surLaPeriode = { gte: filtres.du, lte: filtres.au };
+  const moisDeLaPeriode = moisEntre(filtres.du, filtres.au);
+  const missionsDuPerimetre = {
+    ...ACTIF,
+    ...filtreBesoinsParPortee(filtres.portee),
+    ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
+    ...filtrePerimetre(perimetre),
+  };
+
+  const [factures, nonAffectees, missions, consultants] = await Promise.all([
+    db.factureClient.findMany({
+      where: {
+        absenteDepuisLe: null,
+        emiseLe: surLaPeriode,
+        ...filtreFacturesParPerimetre(perimetre, filtres),
+      },
+      select: CHAMPS_FACTURE,
+    }),
+    // Les factures que personne ne porte encore : une requête à part, et
+    // seulement pour qui a la lecture totale.
+    voitTout
+      ? db.factureClient.findMany({
+          where: { absenteDepuisLe: null, emiseLe: surLaPeriode, missionId: null },
+          select: CHAMPS_FACTURE,
+        })
+      : Promise.resolve([]),
+    db.mission.findMany({ where: missionsDuPerimetre, select: CHAMPS_MISSION }),
+    // Les consultants du périmètre : ceux dont au moins une mission y est
+    // suivie. Avec TOUTES leurs missions, pour la ventilation (règle 19).
+    db.candidat.findMany({
+      where: {
+        ...ACTIF,
+        anonymiseLe: null,
+        statut: "CONSULTANT",
+        missions: { some: missionsDuPerimetre },
+      },
+      select: { id: true, missions: { where: ACTIF, select: CHAMPS_MISSION } },
+    }),
+  ]);
+
+  const consultantIds = consultants.map((consultant) => consultant.id);
+
+  const [cra, couts, besoinsActifs] = await Promise.all([
+    consultantIds.length === 0
+      ? Promise.resolve([])
+      : db.craMensuel.findMany({
+          where: { candidatId: { in: consultantIds }, mois: { in: moisDeLaPeriode } },
+          select: {
+            mois: true,
+            candidatId: true,
+            quantiteCentiemes: true,
+            unite: true,
+            statut: true,
+          },
+        }),
+    // LE COÛT RÉEL NE SE LIT MÊME PAS sans le droit : masquer après coup
+    // laisserait le chiffre traverser le serveur et, un jour, un journal
+    // d'erreur (règle 19).
+    !voitLesCouts || consultantIds.length === 0
+      ? Promise.resolve([])
+      : db.coutConsultant.findMany({
+          where: { candidatId: { in: consultantIds }, mois: { in: moisDeLaPeriode } },
+          select: { candidatId: true, mois: true, coutCentimes: true },
+        }),
+    db.besoin.findMany({
+      where: {
+        ...ACTIF,
+        ...filtreBesoinsParPortee(filtres.portee),
+        ...filtrePerimetre(perimetre),
+        statut: { in: STATUTS_BESOIN_ACTIFS },
+      },
+      select: { statut: true, tjmMin: true, tjmMax: true, nbPostes: true },
+    }),
+  ]);
+
+  // Chaque CRA est ventilé sur TOUTES les missions de son consultant…
+  const missionsParConsultant = new Map(
+    consultants.map((consultant) => [consultant.id, consultant.missions]),
+  );
+  const idsDuPerimetre = new Set(missions.map((mission) => mission.id));
+
+  const ventiles = cra
+    .map((ligne) => ventilerCra(ligne, missionsParConsultant.get(ligne.candidatId ?? "") ?? []))
+    // … puis le CA ne retient que les missions du périmètre. Une ligne
+    // ventilée hors périmètre n'est pas « non ventilée » : elle n'est
+    // simplement pas à nous, et elle sort du calcul sans être signalée.
+    .filter((ligne) => ligne.mission === null || idsDuPerimetre.has(ligne.mission.id));
+
+  const realise = caRealise(ventiles);
+  const marges = calculerMarges(ventiles, couts);
+  const facture = caFacture(factures);
+  const encours = encoursClient(factures, maintenant);
+  const joursOuvres = joursOuvresEntre(filtres.du, filtres.au);
+
+  // Le prévisionnel part de MAINTENANT : ce qui est déjà travaillé est du
+  // réalisé, pas du prévisionnel, et les additionner compterait deux fois.
+  const previsionnel = caPrevisionnel(missions, {
+    du: maintenant > filtres.du ? maintenant : filtres.du,
+    au: filtres.au,
+  });
+
+  const duree = dureeMoyenneMission(missions);
+  const renouvellement = tauxRenouvellement(missions, { du: filtres.du, au: filtres.au });
+
+  return {
+    periode: { du: filtres.du, au: filtres.au, joursOuvres },
+
+    caFactureHtCentimes: facture.htCentimes,
+    caFactureTtcCentimes: facture.ttcCentimes,
+    facturesComptees: facture.nombre,
+    caNonAffecteHtCentimes: voitTout ? caFacture(nonAffectees).htCentimes : null,
+
+    caRealiseCentimes: realise.centimes,
+    joursProduitsCentiemes: realise.joursCentiemes,
+    joursNonVentilesCentiemes: realise.joursNonVentilesCentiemes,
+    craNonVentiles: realise.nonVentiles,
+
+    caPrevisionnelCentimes: previsionnel.centimes,
+    pipelinePondereParJour: pipelinePondere(besoinsActifs),
+
+    margeTheoriqueCentimes: marges.theoriqueCentimes,
+    margeTheoriquePourcent: marges.theoriquePourcent,
+    margeReelleCentimes: voitLesCouts ? marges.reelleCentimes : null,
+    margeReellePourcent: voitLesCouts ? marges.reellePourcent : null,
+    moisSansCoutReel: voitLesCouts ? marges.moisSansCoutReel : null,
+
+    encoursCentimes: encours.totalCentimes,
+    encoursEchuCentimes: encours.echuCentimes,
+    encoursParTranche: encours.parTranche,
+    facturesEnRetard: encours.facturesEnRetard,
+    retardLePlusAncienJours: encours.plusAncienJours,
+    // Le nombre de jours de la période, bornes incluses : « du 1er au
+    // 31 octobre » en compte 31, pas 30.
+    dso: dso(encours.totalCentimes, facture.ttcCentimes, joursEntre(filtres.du, filtres.au) + 1),
+
+    consultants: consultants.length,
+    // Les jours NON ventilés comptent dans l'occupation : ils ont bien été
+    // travaillés, on ne sait simplement pas pour quel client.
+    tauxOccupation: tauxOccupation(
+      realise.joursCentiemes + realise.joursNonVentilesCentiemes,
+      joursOuvres,
+      consultants.length,
+    ),
+    tjmMoyen: tjmMoyen(ventiles),
+    dureeMoyenneMissionJours: duree.jours,
+    missionsTerminees: duree.nombre,
+    tauxRenouvellement: renouvellement.pourcent,
+    missionsAEcheance: renouvellement.aEcheance,
+  };
+}
