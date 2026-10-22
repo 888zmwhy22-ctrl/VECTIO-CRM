@@ -42,6 +42,23 @@ const AIDE_FACTURATION =
  * export. Le dire autrement enverrait quelqu'un vérifier une configuration
  * qui est déjà bonne.
  */
+/**
+ * Le refus, formulé une seule fois pour tout le projet.
+ *
+ * EXPORTÉ parce que le service de synchronisation a besoin du MÊME message
+ * avant même de construire un adaptateur : quand rien n'est configuré, il n'y a
+ * pas d'outil à nommer, donc rien à tracer, et il refuse tout de suite. Lui
+ * faire appeler une méthode d'adaptateur avec un mois bidon pour en récupérer
+ * la phrase serait un détour que personne ne comprendrait six mois plus tard.
+ */
+export function refusSourceFinanciere(
+  domaine: "paie" | "facturation",
+  connecteur: TypeConnecteur,
+  sujet = domaine === "paie" ? "aucune donnée de paie" : "aucune donnée de facturation",
+): string {
+  return messageDeRefus(connecteur, sujet, domaine === "paie" ? AIDE_PAIE : AIDE_FACTURATION);
+}
+
 function messageDeRefus(connecteur: TypeConnecteur, sujet: string, aide: string): string {
   switch (connecteur) {
     case "fichier":

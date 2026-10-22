@@ -1802,7 +1802,9 @@ model SynchroFinanciere {
   /// synchronisations du même outil peuvent venir de deux chemins, et comparer
   /// leurs résultats est précisément ce qui valide une bascule.
   connecteur String
-  /// Ce qui a été lu : CRA | COUTS | TIERS | FACTURES | PAIEMENTS.
+  /// Ce qui a été lu : CRA | COUTS | FACTURES | PAIEMENTS
+  /// (`OBJETS_FINANCIERS`). Pas les clients : ils ne sont pas copiés, ils
+  /// servent à proposer un rapprochement et se lisent à ce moment-là.
   objet String
 
   /// Qui l'a demandée. `null` seulement sur une base sans utilisateur.

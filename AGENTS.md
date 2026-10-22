@@ -380,7 +380,29 @@ décision, pas paraphraser le *quoi* du code.
     - **Rien ne se supprime, là non plus** : une facture retirée chez le
       fournisseur — Qonto permet d'effacer un brouillon — reçoit
       `absenteDepuisLe` et sort des totaux. L'effacer ferait changer un
-      chiffre d'affaires passé sans que rien ne l'explique.
+      chiffre d'affaires passé sans que rien ne l'explique. Et **l'absence ne
+      se constate que sur la fenêtre demandée** : synchroniser octobre ne doit
+      pas effacer septembre des totaux.
+    - **Un seul service écrit dans les miroirs** :
+      `src/lib/services/finance-synchro.ts`. Il exige le droit
+      `SYNCHRO_FINANCE`, **n'écrit que ce qui a changé** — sinon `modifieLe`
+      avancerait partout à chaque passage et ne dirait plus ce qui a bougé —,
+      et **ne touche JAMAIS aux colonnes de rapprochement** : elles
+      n'apparaissent dans aucune de ses charges de mise à jour, de sorte que le
+      code qui les écraserait n'existe pas. Une synchronisation qui perdrait
+      chaque nuit le rapprochement de la veille est le défaut le plus coûteux
+      que ce lot puisse produire.
+    - **La trace survit à l'échec** : la ligne de `synchros_financieres` est
+      créée EN ÉCHEC avant la lecture, puis confirmée. Une synchronisation
+      interrompue laisse une ligne visible, là où l'absence de ligne se
+      confondrait avec « personne n'a essayé ». En revanche, une demande
+      refusée faute de configuration ne laisse rien : elle n'a parlé à
+      personne.
+    - **Aucun chemin de fichier ne vient de l'appelant.** Un export déposé
+      arrive en OCTETS et le nom du fichier est reconstruit depuis
+      l'identifiant de la synchronisation — même protection que l'import de
+      contacts. Un chemin accepté d'un appel d'API serait une lecture
+      arbitraire du disque.
 
 27. **Un montant est un entier de CENTIMES, une quantité un entier de
     CENTIÈMES.** Extension de la règle 2 : aucun flottant dans la couche

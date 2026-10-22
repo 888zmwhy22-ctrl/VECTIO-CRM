@@ -43,6 +43,8 @@ import {
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
   MOYENS_CONSENTEMENT_REUNION,
+  OBJETS_FINANCIERS,
+  estObjetDePaie,
   valeursAutorisees,
   type EntreeReferentiel,
 } from "@/lib/referentiels";
@@ -926,6 +928,60 @@ export const schemaConfirmationImport = z.object({
   proprietaireId: texteOptionnel,
   listeId: texteOptionnel,
 });
+
+// -----------------------------------------------------------------------------
+//  Synchronisation financière (lot 7)
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce qu'une demande de synchronisation doit porter.
+ *
+ * LA FENÊTRE DÉPEND DE L'OBJET, et c'est la seule subtilité : la paie ne
+ * connaît que des mois (l'endpoint de Payfit prend un `AAAAMM`, pas un
+ * intervalle), la facturation connaît des dates. Demander un mois pour des
+ * factures, ou un intervalle pour un CRA, n'a pas de sens — et le dire ici
+ * évite à chaque appelant de le redécouvrir.
+ *
+ * AUCUN CHEMIN DE FICHIER N'ENTRE PAR CE SCHÉMA. Un export déposé arrive au
+ * service sous forme d'OCTETS, comme pour l'import de contacts, et le service
+ * reconstruit lui-même le nom du fichier depuis un identifiant interne. Un
+ * chemin accepté d'un appelant d'API serait une lecture arbitraire du disque.
+ */
+export const schemaSynchroFinance = z
+  .object({
+    objet: parmiReferentiel(OBJETS_FINANCIERS),
+
+    /** Mois au format « AAAA-MM », pour le CRA et les coûts. */
+    mois: z.preprocess(
+      normaliserVide,
+      z
+        .string()
+        .trim()
+        .transform((valeur) => (valeur === "" ? null : valeur))
+        .refine((valeur) => valeur === null || /^\d{4}-(0[1-9]|1[0-2])$/.test(valeur), {
+          message: "Mois attendu au format AAAA-MM, par exemple 2026-09.",
+        }),
+    ),
+
+    /** Période d'émission, pour les factures et les encaissements. */
+    du: dateOptionnelle,
+    au: dateOptionnelle,
+  })
+  .refine((valeurs) => !estObjetDePaie(valeurs.objet) || valeurs.mois !== null, {
+    message: "Indiquez le mois à synchroniser : l'outil de paie ne raisonne qu'en mois.",
+    path: ["mois"],
+  })
+  .refine(
+    (valeurs) => estObjetDePaie(valeurs.objet) || (valeurs.du !== null && valeurs.au !== null),
+    {
+      message: "Indiquez la période à synchroniser (du … au …).",
+      path: ["du"],
+    },
+  )
+  .refine((valeurs) => valeurs.du === null || valeurs.au === null || valeurs.du <= valeurs.au, {
+    message: "La date de fin doit suivre la date de début.",
+    path: ["au"],
+  });
 
 // -----------------------------------------------------------------------------
 //  Résultat d'une action serveur

@@ -56,7 +56,8 @@ export type ObjetProtege =
   | "IMPORT_CONTACTS"
   | "IMPORT_CANDIDATS"
   | "UTILISATEUR"
-  | "AGENCE";
+  | "AGENCE"
+  | "SYNCHRO_FINANCE";
 
 /**
  * - `creer`   : ajouter une fiche (aucune notion de propriétaire encore) ;
@@ -138,6 +139,19 @@ type Pouvoirs = {
    * salaire de la personne.
    */
   voirSalaire: boolean;
+  /**
+   * Peut déclencher une lecture des outils financiers (Payfit, Qonto).
+   *
+   * UN DROIT À PART, et pas une conséquence de `voirSalaire` : l'un dit ce
+   * qu'on a le droit de VOIR, l'autre ce qu'on a le droit de DÉCLENCHER. Une
+   * synchronisation appelle un service extérieur, consomme un quota et
+   * réécrit des miroirs dont tous les tableaux de bord dépendent ; ce n'est
+   * pas un geste à ouvrir à tout le monde sous prétexte qu'il ne fait que
+   * lire. Mêmes rôles que `voirSalaire` aujourd'hui — direction,
+   * administrateur, fonction support qui facture — mais les deux listes
+   * pourront diverger sans qu'on touche à autre chose que cette matrice.
+   */
+  synchroniserFinance: boolean;
 };
 
 const TOUS_LES_OBJETS: readonly ObjetProtege[] = [
@@ -187,6 +201,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     organiser: true,
     reattribuer: true,
     voirSalaire: true,
+    synchroniserFinance: true,
   },
   DIRECTION: {
     portee: "TOTALE",
@@ -199,6 +214,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     organiser: true,
     reattribuer: true,
     voirSalaire: true,
+    synchroniserFinance: true,
   },
   MANAGER: {
     // CHANGEMENT DU LOT 5 : le responsable d'agence écrivait partout, il
@@ -215,6 +231,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     organiser: false,
     reattribuer: true,
     voirSalaire: false,
+    synchroniserFinance: false,
   },
   COMMERCIAL: {
     portee: "PERIMETRE",
@@ -229,6 +246,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     // une décision de sa hiérarchie.
     reattribuer: false,
     voirSalaire: false,
+    synchroniserFinance: false,
   },
   RECRUTEUR: {
     portee: "PERIMETRE",
@@ -241,6 +259,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     organiser: false,
     reattribuer: false,
     voirSalaire: false,
+    synchroniserFinance: false,
   },
   SUPPORT: {
     // Lecture seule : la fonction support consulte, elle ne démarche pas.
@@ -254,6 +273,7 @@ const POUVOIRS: Record<Role, Pouvoirs> = {
     organiser: false,
     reattribuer: false,
     voirSalaire: true,
+    synchroniserFinance: true,
   },
 };
 
@@ -294,6 +314,16 @@ export function peutReattribuer(role: Role): boolean {
 /** Vrai si le rôle voit la rémunération d'un consultant. */
 export function peutVoirSalaire(role: Role): boolean {
   return POUVOIRS[role]?.voirSalaire ?? false;
+}
+
+/**
+ * Vrai si le rôle peut déclencher une lecture des outils financiers.
+ *
+ * Sert à l'écran pour ne pas proposer un bouton qui refusera — le service, lui,
+ * vérifie le droit de son côté (règle 15 : cacher un bouton ne protège rien).
+ */
+export function peutSynchroniserFinance(role: Role): boolean {
+  return POUVOIRS[role]?.synchroniserFinance ?? false;
 }
 
 /**
@@ -401,6 +431,10 @@ export function peut(
   // L'organigramme : agences et rattachements. Un objet protégé à part, parce
   // qu'il décide de QUI VOIT QUOI sans être une fiche métier.
   if (objet === "AGENCE") return pouvoirs.organiser;
+  // Déclencher une lecture de Payfit ou de Qonto. Aucun périmètre à vérifier :
+  // une synchronisation ne porte sur personne en particulier, elle rafraîchit
+  // un miroir que tout le monde lira ensuite à travers SON périmètre.
+  if (objet === "SYNCHRO_FINANCE") return pouvoirs.synchroniserFinance;
   if (objet === "IMPORT_CONTACTS" || objet === "IMPORT_CANDIDATS") {
     return pouvoirs.importer.includes(objet);
   }
@@ -433,6 +467,7 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   IMPORT_CANDIDATS: "un fichier de candidats",
   UTILISATEUR: "les utilisateurs",
   AGENCE: "l'organigramme",
+  SYNCHRO_FINANCE: "une synchronisation financière",
 };
 
 const VERBES: Record<ActionProtegee, string> = {

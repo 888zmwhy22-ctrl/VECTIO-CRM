@@ -1076,6 +1076,55 @@ export type StatutFacture = (typeof STATUTS_FACTURE)[number]["valeur"];
 /** Factures qui pèsent dans le CA facturé : ni brouillon, ni annulée. */
 export const STATUTS_FACTURE_COMPTES: readonly string[] = ["A_PAYER", "PAYEE"];
 
+/**
+ * Ce qu'une synchronisation va chercher.
+ *
+ * QUATRE OBJETS, ET PAS LES CLIENTS. La liste des clients d'un outil de
+ * facturation n'est pas copiée dans le CRM : elle sert à PROPOSER un
+ * rapprochement — le numéro de TVA d'un client Qonto donne son SIREN —, et
+ * elle se lit au moment où l'on rapproche. Un client sans facture ne change
+ * aucun chiffre ; en faire une table de plus obligerait à la tenir à jour
+ * pour rien.
+ *
+ * Les deux premiers se demandent PAR MOIS (la paie ne connaît que des mois),
+ * les deux autres PAR PÉRIODE.
+ */
+export const OBJETS_FINANCIERS = [
+  {
+    valeur: "CRA",
+    libelle: "Comptes rendus d'activité",
+    ton: "info",
+    aide: "Les jours travaillés du mois, par consultant. Base de la facturation.",
+  },
+  {
+    valeur: "COUTS",
+    libelle: "Coûts consultants",
+    ton: "premium",
+    aide: "Le coût employeur du mois. Réservé à la direction, à l'administrateur et à la fonction support.",
+  },
+  {
+    valeur: "FACTURES",
+    libelle: "Factures client",
+    ton: "accent",
+    aide: "Les factures et leurs lignes, avec leur échéance et leur règlement.",
+  },
+  {
+    valeur: "PAIEMENTS",
+    libelle: "Encaissements",
+    ton: "succes",
+    aide: "Les règlements reçus, pour les retards de paiement et le DSO.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type ObjetFinancier = (typeof OBJETS_FINANCIERS)[number]["valeur"];
+
+/** Objets que l'outil de PAIE fournit : ils se demandent par mois. */
+export const OBJETS_FINANCIERS_DE_PAIE: readonly ObjetFinancier[] = ["CRA", "COUTS"];
+
+export function estObjetDePaie(objet: ObjetFinancier): boolean {
+  return OBJETS_FINANCIERS_DE_PAIE.includes(objet);
+}
+
 // -----------------------------------------------------------------------------
 //  Utilitaires de lecture
 // -----------------------------------------------------------------------------
