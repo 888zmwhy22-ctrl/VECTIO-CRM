@@ -151,6 +151,24 @@ export function joursEntre(depuis: Date, jusquA: Date): number {
   );
 }
 
+/**
+ * La date qui tombe `jours` jours CIVILS avant `date`, à la même heure.
+ *
+ * MÊME RAISON QUE `joursEntre`, dans l'autre sens : retirer `n × 24 heures`
+ * décale l'heure d'une heure deux fois par an, et peut faire changer de JOUR.
+ * Une fin de mission au 1er juin moins 90 × 24 heures tombe le 2 mars à
+ * 23 heures, au lieu du 3 mars à minuit — l'alerte est posée un jour trop
+ * tôt, et s'affiche à une heure que personne n'a choisie.
+ *
+ * `setDate` compte en jours de calendrier et conserve l'heure locale : c'est
+ * ce qu'on veut dire quand on écrit « 90 jours avant la fin ».
+ */
+export function reculerDe(date: Date, jours: number): Date {
+  const resultat = new Date(date);
+  resultat.setDate(resultat.getDate() - jours);
+  return resultat;
+}
+
 // -----------------------------------------------------------------------------
 //  Alertes de fin de mission
 // -----------------------------------------------------------------------------

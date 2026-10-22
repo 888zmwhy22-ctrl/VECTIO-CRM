@@ -19,6 +19,7 @@ import {
   finQuiFaitFoi,
   joursAvant,
   joursEntre,
+  reculerDe,
 } from "@/lib/missions";
 import * as missions from "@/lib/services/missions";
 import {
@@ -111,6 +112,39 @@ describe("compter des jours : ni l'heure ni la saison ne doivent compter", () =>
   it("un jour de 23 heures non plus", () => {
     // Le passage à l'heure d'été, le dernier dimanche de mars.
     expect(joursEntre(new Date(2026, 2, 25), new Date(2026, 3, 4))).toBe(10);
+  });
+
+  it("reculer de 90 jours garde l'heure, et le bon jour", () => {
+    // LE DÉFAUT CORRIGÉ : `fin - 90 × 24 h` depuis le 1er juin tombait le
+    // 2 mars à 23 heures, parce que le passage à l'heure d'été du 28 mars
+    // raccourcit une journée de l'intervalle. L'alerte de renouvellement
+    // était donc posée un jour trop tôt, à une heure que personne n'a
+    // choisie.
+    const fin = new Date(2027, 5, 1);
+    const echeance = reculerDe(fin, 90);
+
+    expect(echeance.getFullYear()).toBe(2027);
+    expect(echeance.getMonth()).toBe(2);
+    expect(echeance.getDate()).toBe(3);
+    expect(echeance.getHours()).toBe(0);
+    expect(joursEntre(echeance, fin)).toBe(90);
+  });
+
+  it("reculer enjambe aussi le passage à l'heure d'hiver", () => {
+    // L'autre sens : la journée de 25 heures du dernier dimanche d'octobre
+    // décalait l'échéance à 1 heure du matin.
+    const fin = new Date(2026, 11, 15, 9, 0);
+    const echeance = reculerDe(fin, 60);
+
+    expect(echeance.getMonth()).toBe(9);
+    expect(echeance.getDate()).toBe(16);
+    expect(echeance.getHours()).toBe(9);
+    expect(joursEntre(echeance, fin)).toBe(60);
+  });
+
+  it("reculer traverse les mois et les années sans compter faux", () => {
+    expect(joursEntre(reculerDe(new Date(2028, 1, 29), 365), new Date(2028, 1, 29))).toBe(365);
+    expect(reculerDe(new Date(2027, 0, 10), 30).getMonth()).toBe(11);
   });
 
   it("compte en jours de calendrier, pas en tranches de 24 heures", () => {

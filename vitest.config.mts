@@ -32,6 +32,12 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     env: {
       DATABASE_URL: URL_BASE_TEST,
+      // FUSEAU IMPOSÉ. Le CRM compte des jours de calendrier, et deux fois par
+      // an une journée française fait 23 ou 25 heures : c'est ce qui a produit
+      // les défauts de dates du lot 6. Les tests de non-régression ne veulent
+      // rien dire sur une machine réglée en UTC, où ces journées-là n'existent
+      // pas. On fixe donc le fuseau du métier, ici et pour tout le monde.
+      TZ: "Europe/Paris",
       // Les documents déposés par les tests vont dans un dossier temporaire,
       // jamais dans le `.documents/` du développement.
       DOSSIER_DOCUMENTS: path.join(os.tmpdir(), "vectio-crm-tests-documents"),

@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { demarrageEnRetard, joursAvant, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { demarrageEnRetard, joursAvant, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import * as alertes from "@/lib/services/alertes";
 import * as missions from "@/lib/services/missions";
 import {
@@ -222,6 +222,38 @@ describe("quand la fin bouge, les alertes suivent sans se dupliquer", () => {
     const fin = dans(500);
     for (const tache of posees) {
       expect(joursAvant(tache.echeanceLe, fin)).toBe(-tache.alerteJours!);
+    }
+  });
+
+  it("une fin qui enjambe le changement d'heure ne décale pas les alertes", async () => {
+    const { mission, compte, contexte } = await missionDemarree(400);
+
+    // Le 1er juin 2027 moins 90 jours, c'est le 3 mars — et le passage à
+    // l'heure d'été du 28 mars tombe dans l'intervalle. Calculée en tranches
+    // de 24 heures, l'échéance atterrissait le 2 mars à 23 heures : une
+    // alerte posée un jour trop tôt, à une heure que personne n'a choisie.
+    attendreReussite(
+      await missions.modifierMission(
+        mission.id,
+        {
+          compteId: compte.id,
+          tjmVendu: 600,
+          demarragePrevuLe: jourLocal(mission.demarragePrevuLe),
+          finPrevueLe: "2027-06-01",
+        },
+        contexte,
+      ),
+    );
+
+    const posees = await alertesDe(mission.id);
+    const fin = LE("2027-06-01");
+    const a90 = posees.find((tache) => tache.alerteJours === 90);
+
+    expect(a90?.echeanceLe.getMonth()).toBe(2);
+    expect(a90?.echeanceLe.getDate()).toBe(3);
+    expect(a90?.echeanceLe.getHours()).toBe(0);
+    for (const tache of posees) {
+      expect(joursEntre(tache.echeanceLe, fin)).toBe(tache.alerteJours);
     }
   });
 

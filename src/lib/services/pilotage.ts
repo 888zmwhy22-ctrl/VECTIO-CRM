@@ -20,12 +20,12 @@
  * =============================================================================
  */
 
-import { eachWeekOfInterval, endOfDay, endOfWeek, startOfDay, startOfWeek, subWeeks } from "date-fns";
+import { eachWeekOfInterval, endOfDay, endOfWeek, startOfWeek, subWeeks } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { construireEntonnoir, pipelinePondere } from "@/lib/business";
 import { filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
-import { cumulerMarges, finQuiFaitFoi, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import {
   filtrePerimetre,
   filtrePerimetreAuteur,
@@ -279,7 +279,10 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
   for (const mission of enCours) {
     const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
     if (!fin) continue;
-    const jours = Math.ceil((fin.getTime() - maintenant.getTime()) / (24 * 60 * 60 * 1000));
+    // En jours de CALENDRIER : deux fois par an, un jour fait 23 ou 25
+    // heures, et une fin « dans 30 jours » basculait d'un palier à l'autre
+    // pour cette seule raison.
+    const jours = joursEntre(maintenant, fin);
     // Le palier le plus serré qui s'applique : une fin à 20 jours compte
     // dans « 30 jours », pas dans les trois à la fois.
     const palier = [...PALIERS_ALERTE_FIN].sort((a, b) => a - b).find((seuil) => jours <= seuil);
@@ -454,10 +457,9 @@ export async function lireActionsDuJour(
     taches,
     rtEnAttente: rtEnAttente.map((positionnement) => ({
       ...positionnement,
-      joursDAttente: Math.floor(
-        (startOfDay(maintenant).getTime() - startOfDay(positionnement.creeLe).getTime()) /
-          (24 * 60 * 60 * 1000),
-      ),
+      // Même raison : ramener les deux bornes à minuit ne suffit pas si l'une
+      // des journées de l'intervalle ne fait pas 24 heures.
+      joursDAttente: joursEntre(positionnement.creeLe, maintenant),
     })),
   };
 }

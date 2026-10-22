@@ -32,6 +32,7 @@ import {
   finQuiFaitFoi,
   libelleStatutMission,
   PALIERS_ALERTE_FIN,
+  reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
 import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
@@ -594,7 +595,7 @@ async function synchroniserAlertesDeFin(
   const ou = compte ? compte.nom : "ce client";
 
   for (const palier of PALIERS_ALERTE_FIN) {
-    const echeance = new Date(fin.getTime() - palier * 24 * 60 * 60 * 1000);
+    const echeance = reculerDe(fin, palier);
     const dejaPosee = existantes.find((tache) => tache.alerteJours === palier);
 
     if (dejaPosee) {

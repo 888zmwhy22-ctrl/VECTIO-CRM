@@ -399,6 +399,11 @@ vide.
 - Une différence en JOURS se calcule en jours civils (`joursEntre`,
   `src/lib/missions.ts`), jamais en millisecondes divisées : à l'heure d'été,
   une journée fait 25 heures, et « dans 40 jours » s'affiche 41 le lendemain.
+  Dans l'autre sens, une date qui recule de N jours passe par `reculerDe` :
+  `fin − 90 × 24 h` tombe le 2 mars à 23 heures au lieu du 3 mars à minuit,
+  et l'alerte est posée un jour trop tôt. Le fuseau des tests est fixé à
+  `Europe/Paris` (`vitest.config.mts`) : sans lui, ces régressions ne se
+  voient pas sur une machine réglée en UTC.
 - `prisma migrate dev` devient INTERACTIF dès qu'il veut confirmer une
   contrainte d'unicité, et il crée alors parfois plusieurs dossiers pour une
   seule modification. Écrire le SQL à la main dans un dossier daté, puis
