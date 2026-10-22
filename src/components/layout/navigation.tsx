@@ -28,6 +28,7 @@ import {
   CalendarClock,
   ShieldCheck,
   Plug,
+  PlugZap,
   ShieldAlert,
   Contact,
   Columns3,
@@ -205,6 +206,14 @@ export function Navigation({
           ))}
         </ul>
       </nav>
+
+      {/* --- Son propre compte : les services extérieurs qu'on y branche --- */}
+      <div className="border-t border-bordure px-3 py-2">
+        <LienRubrique
+          rubrique={{ libelle: "Mes connexions", href: "/utilisateur/connexions", icone: PlugZap }}
+          active={estActive("/utilisateur/connexions")}
+        />
+      </div>
 
       {/* --- Qui agit : renseigne l'auteur de chaque modification --- */}
       <div className="border-t border-bordure px-4 py-3.5">

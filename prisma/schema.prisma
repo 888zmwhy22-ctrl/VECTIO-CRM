@@ -190,6 +190,7 @@ model Utilisateur {
 
   // Ce que cet utilisateur a fait, d'après le journal des modifications
   modificationsJournalisees JournalModification[] @relation("AuteurJournal")
+  connexionMicrosoft        ConnexionMicrosoft?
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1241,4 +1242,51 @@ model ImportBatch {
 
   @@index([creeLe])
   @@map("imports")
+}
+
+/// Compte Microsoft qu'un collaborateur a connecté au CRM, pour que celui-ci
+/// puisse lire SES emails, SES rendez-vous et SES réunions Teams (lot 6).
+///
+/// DÉLÉGUÉ, JAMAIS APPLICATIF : chacun connecte son propre compte et le CRM
+/// n'accède qu'à ce que cette personne voit déjà. Une autorisation applicative
+/// aurait ouvert les boîtes de tout le monde d'un seul consentement.
+///
+/// LE JETON EST CHIFFRÉ (règle 12). Un jeton de rafraîchissement vaut un mot
+/// de passe : il rouvre l'accès sans rien redemander. Une sauvegarde de base
+/// égarée ne doit pas être une sauvegarde des boîtes mail du groupe. Le jeton
+/// d'ACCÈS, lui, n'est pas stocké du tout : il vit quelques minutes en mémoire
+/// (voir `src/lib/graph/jeton-graph.ts`).
+///
+/// Modèle technique, comme `ImportBatch` : ni archivé, ni journalisé. Se
+/// connecter et se déconnecter sont des gestes qu'on refait à volonté, et les
+/// dates ci-dessous suffisent à dire où en est la connexion.
+model ConnexionMicrosoft {
+  id String @id @default(cuid())
+
+  /// Une connexion par personne : reconnecter remplace la précédente.
+  utilisateurId String      @unique
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Jeton de rafraîchissement, CHIFFRÉ (AES-256-GCM).
+  jetonChiffre String
+
+  /// Portées effectivement accordées, telles que Microsoft les renvoie
+  /// (séparées par des espaces). Comparées à celles qu'on demande : si
+  /// l'administrateur en a retiré une, l'écran le dit plutôt que de laisser
+  /// un appel échouer plus tard sans explication.
+  portees String
+
+  /// Adresse du compte Microsoft connecté, affichée à l'écran. Elle peut
+  /// différer de l'email du CRM (compte de service, alias).
+  compteMicrosoft String
+
+  connecteLe DateTime  @default(now())
+  /// Renseignée quand la personne se déconnecte : la ligne reste, le jeton
+  /// est effacé. On sait ainsi qu'une connexion a existé, et jusqu'à quand.
+  revoqueeLe DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@map("connexions_microsoft")
 }

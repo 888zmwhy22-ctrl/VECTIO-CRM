@@ -160,7 +160,16 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
    * l'administration — sa seule écriture non contrôlée est la création de
    * fiche à la première connexion, qu'Entra ID a déjà autorisée.
    */
-  const SANS_DROITS = new Set(["droits.ts", "journal.ts", "contexte.ts"]);
+  const SANS_DROITS = new Set([
+    "droits.ts",
+    "journal.ts",
+    "contexte.ts",
+    // Connecter SON PROPRE compte Microsoft n'est pas une action sur une fiche
+    // du CRM : il n'y a pas de rôle à consulter, et aucune fonction de ce
+    // service ne permet de désigner la connexion de quelqu'un d'autre — le
+    // contexte dit qui agit, et c'est la seule connexion atteignable.
+    "connexions.ts",
+  ]);
 
   const SERVICES = fichiersSource("src/lib/services");
 
