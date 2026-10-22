@@ -148,6 +148,26 @@ export function moisDe(date: Date): Mois {
 }
 
 /**
+ * Le mois décalé de `n` mois : `decalerMois("2026-01", -1)` vaut
+ * « 2025-12 ».
+ *
+ * PAR LE CALENDRIER, et non en retirant trente jours : les mois n'ont pas tous
+ * la même longueur, et « le mois dernier » n'est pas « il y a 30 jours ». On
+ * passe par une `Date` au 15 du mois — loin des deux bords — pour que ni un
+ * changement d'heure ni un mois de 28 jours ne fasse basculer le résultat.
+ */
+export function decalerMois(mois: Mois, n: number): Mois {
+  const [annee, numero] = mois.split("-").map(Number);
+  const date = new Date(annee, numero - 1 + n, 15);
+  return moisDe(date);
+}
+
+/** Le dernier mois CLOS : celui qui précède la date donnée. */
+export function moisClos(date: Date): Mois {
+  return decalerMois(moisDe(date), -1);
+}
+
+/**
  * Lit un mois tel qu'un export l'écrit : « 2026-09 », « 09/2026 », « 202609 »
  * (le format exigé par Payfit), ou une date complète dont on ne garde que le
  * mois.

@@ -37,7 +37,7 @@
 
 import { finQuiFaitFoi, joursEntre, tjmEnVigueur } from "@/lib/missions";
 import { STATUTS_FACTURE_COMPTES } from "@/lib/referentiels";
-import type { Mois } from "@/lib/finance/valeurs";
+import { decalerMois, type Mois } from "@/lib/finance/valeurs";
 
 // -----------------------------------------------------------------------------
 //  Les mois et les jours ouvrés
@@ -738,5 +738,101 @@ export function tauxRenouvellement(
       aEcheance.length === 0 ? null : Math.round((renouvelees.length / aEcheance.length) * 100),
     aEcheance: aEcheance.length,
     renouvelees: renouvelees.length,
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Apparier une facture et un mois de CRA
+// -----------------------------------------------------------------------------
+
+export type FacturePourControle = FacturePourChiffres & {
+  id: string;
+  numero: string | null;
+  emiseLe: Date;
+  prestationDu: Date | null;
+  prestationAu: Date | null;
+};
+
+/**
+ * Cette facture règle-t-elle la prestation de ce mois ?
+ *
+ * DEUX RÈGLES, DANS CET ORDRE, et l'ordre compte :
+ *
+ *   1. SI LA FACTURE PORTE SA PÉRIODE DE PRESTATION, elle seule décide. Qonto
+ *      la donne (`performance_start_date`), et c'est l'information la plus
+ *      sûre qui existe : elle dit ce qui a été fait, pas quand on l'a écrit.
+ *   2. SINON, on retombe sur la DATE D'ÉMISSION, acceptée sur le mois
+ *      lui-même OU LE SUIVANT. Une prestation de septembre se facture presque
+ *      toujours début octobre : n'accepter que septembre déclencherait une
+ *      alerte « non facturé » sur toutes les prestations correctement
+ *      facturées, et une alerte qui crie tout le temps ne se lit plus.
+ *
+ * On ne va pas au-delà du mois suivant : une facture de décembre pour une
+ * prestation de septembre est justement l'anomalie qu'on veut voir.
+ */
+export function factureCouvreLeMois(facture: FacturePourControle, mois: Mois): boolean {
+  const { debut, fin } = bornesDuMois(mois);
+
+  if (facture.prestationDu || facture.prestationAu) {
+    const du = facture.prestationDu ?? facture.prestationAu!;
+    const au = facture.prestationAu ?? facture.prestationDu!;
+    return du <= fin && au >= debut;
+  }
+
+  const moisEmission = `${facture.emiseLe.getFullYear()}-${String(
+    facture.emiseLe.getMonth() + 1,
+  ).padStart(2, "0")}`;
+
+  return moisEmission === mois || moisEmission === decalerMois(mois, 1);
+}
+
+/**
+ * De combien la facturation s'écarte-t-elle de ce qui a été travaillé ?
+ *
+ * LE SEUIL EST EN POURCENTAGE, AVEC UN PLANCHER EN EUROS. Le pourcentage seul
+ * crierait sur une facture de 200 € dont il manque 15 ; le plancher seul
+ * laisserait passer 400 € d'écart sur une facture de 50 000. Les deux
+ * ensemble ne signalent que ce qui vaut un coup de téléphone.
+ *
+ * L'ÉCART VERS LE HAUT N'EST PAS FORCÉMENT UNE ERREUR, et le message doit le
+ * dire : des frais de déplacement, une astreinte ou une prime de fin de
+ * mission gonflent légitimement une facture au-delà des jours × TJM. L'écart
+ * vers le BAS, lui, est de l'argent qu'on ne réclame pas — c'est le sens qui
+ * doit attirer l'œil, et c'est pour cela que le signe est rendu.
+ */
+export const TOLERANCE_ECART_POURCENT_PAR_DEFAUT = 5;
+export const PLANCHER_ECART_CENTIMES = 5_000;
+
+export function toleranceEcartPourcent(): number {
+  const brut = Number(process.env.FINANCE_TOLERANCE_ECART_POURCENT);
+  return Number.isFinite(brut) && brut >= 0 ? brut : TOLERANCE_ECART_POURCENT_PAR_DEFAUT;
+}
+
+export type Ecart = {
+  /** Facturé − attendu, en centimes. Négatif = sous-facturé. */
+  centimes: number;
+  pourcent: number | null;
+  /** Vrai au-delà du seuil : c'est le seul champ sur lequel on alerte. */
+  significatif: boolean;
+  sousFacture: boolean;
+};
+
+export function ecartDeFacturation(
+  attenduCentimes: number,
+  factureCentimes: number,
+  tolerancePourcent = toleranceEcartPourcent(),
+): Ecart {
+  const centimes = factureCentimes - attenduCentimes;
+  const absolu = Math.abs(centimes);
+  const pourcent =
+    attenduCentimes === 0 ? null : Math.round((centimes / attenduCentimes) * 100);
+
+  return {
+    centimes,
+    pourcent,
+    significatif:
+      absolu > PLANCHER_ECART_CENTIMES &&
+      (attenduCentimes === 0 || absolu > (attenduCentimes * tolerancePourcent) / 100),
+    sousFacture: centimes < 0,
   };
 }

@@ -225,8 +225,27 @@ décision, pas paraphraser le *quoi* du code.
       créé ; une alerte déjà traitée n'est pas redatée ; à la clôture de la
       mission, celles qui restent sont ARCHIVÉES, jamais supprimées.
     - **Tout le reste se calcule à l'affichage** (`services/alertes.ts`) :
-      démarrage en retard, fin qui approche, intercontrat. Rien n'est stocké,
-      donc rien ne peut être périmé.
+      démarrage en retard, fin qui approche, intercontrat, et depuis le lot 7
+      les cinq contrôles financiers (`lireAlertesFinancieres`). Rien n'est
+      stocké, donc rien ne peut être périmé — et aucun de ces contrôles ne
+      pose de tâche, un test le vérifie en comptant les tâches avant et après.
+
+    Trois choses qu'un contrôle financier doit respecter, apprises en les
+    écrivant :
+
+    - **Le mois contrôlé est le dernier mois CLOS**, jamais le mois en cours :
+      on ne reproche pas un CRA manquant sur un mois qui n'est pas fini. C'est
+      aussi ce qui rend l'écran stable — il ne change pas d'avis le 1er.
+    - **Deux contrôles ne doivent pas dire la même chose.** « CRA du mois
+      manquant » est un retard de saisie ; « aucun CRA depuis deux mois » est
+      une mission arrêtée sans clôture, ou un consultant parti. Le second fait
+      taire le premier, parce qu'il le dit plus gravement.
+    - **Une alerte qui crie tout le temps ne se lit plus.** Une facture émise
+      le mois SUIVANT la prestation est normale (`factureCouvreLeMois`), et
+      des frais de déplacement gonflent légitimement une facture : le seuil
+      d'écart est un pourcentage ET un plancher en euros, parce que le
+      pourcentage seul crierait sur une petite facture et le plancher seul
+      laisserait passer un gros écart.
 
     Le test de la règle 16 cherche les mots `setInterval`, `cron` et
     `node-schedule` dans TOUT le code, commentaires compris : écrire « pas de

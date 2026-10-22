@@ -229,6 +229,21 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **Durée moyenne de mission** | Jours civils entre démarrage réel et fin, sur les missions **terminées** seulement. Une mission en cours n'a pas de durée. | — |
 | **Taux de renouvellement** | Parmi les missions dont la fin **d'origine** tombe dans la période, part de celles qui portent au moins un avenant **signé**. | — |
 
+### Les cinq contrôles
+
+Ils se calculent à l'affichage et n'écrivent rien (`lireAlertesFinancieres`).
+Tous portent sur le **dernier mois clos**, jamais sur le mois en cours.
+
+| Contrôle | Quand il sonne | Quand il se tait |
+|---|---|---|
+| **CRA manquant** | Pas de CRA pour le mois clos sur une mission en cours, ou un CRA encore « saisi ». | Mission démarrée après ce mois ; CRA validé ; ou silence de plus de deux mois — le contrôle suivant le dit plus gravement. |
+| **Travail non facturé** | CRA **validé** ventilé sur une mission, sans facture couvrant ce mois. Le montant en jeu est chiffré. | Facture émise sur le mois ou **le mois suivant** ; CRA non validé. |
+| **Écart facture / CRA** | Le facturé s'écarte des jours × TJM de plus de 5 % **et** de plus de 50 €. Le sens est dit : sous-facturer, c'est de l'argent qu'on ne réclame pas. | Écart sous l'un des deux seuils — des frais ou une astreinte gonflent légitimement une facture. Les factures du même mois sont additionnées avant comparaison. |
+| **Facture échue impayée** | Échéance passée et reste à encaisser, avec l'âge de la créance. Classées du plus ancien au plus récent. | Facture non échue, soldée, ou **sans échéance** : on n'invente pas un délai de paiement. |
+| **Mission sans CRA** | Mission en cours, démarrée depuis assez longtemps, sans aucun CRA sur les deux derniers mois clos. | Un CRA existe, même non validé. |
+
+Seuil d'écart réglable par `FINANCE_TOLERANCE_ECART_POURCENT`.
+
 Deux principes valent pour toute cette section :
 
 1. **Un chiffre inconnu n'est jamais zéro.** Un coût manquant, un CRA non
