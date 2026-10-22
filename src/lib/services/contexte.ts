@@ -115,8 +115,11 @@ export function echecValidation(erreur: z.ZodError): EchecService {
 }
 
 /** La fiche demandée n'existe pas, ou plus. */
-export function echecIntrouvable(message: string): EchecService {
-  return { succes: false, code: "INTROUVABLE", message };
+export function echecIntrouvable(
+  message: string,
+  erreurs?: Record<string, string[]>,
+): EchecService {
+  return { succes: false, code: "INTROUVABLE", message, erreurs };
 }
 
 /** Le rôle ne permet pas l'action, ou la fiche est hors du périmètre. */

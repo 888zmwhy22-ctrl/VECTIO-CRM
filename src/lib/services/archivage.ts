@@ -128,7 +128,30 @@ const MESSAGES_REFERENCE: Record<ChampReference, string> = {
   candidatId: "Ce candidat est archivé : restaurez-le ou choisissez-en un autre.",
 };
 
-async function estArchive(champ: ChampReference, id: string): Promise<boolean> {
+/**
+ * Messages du cas « cette fiche n'existe pas ».
+ *
+ * POURQUOI CE CAS EXISTE. Tant que les rattachements venaient d'un menu
+ * déroulant, un identifiant inconnu était impossible : l'écran ne proposait
+ * que des fiches existantes. L'API et l'assistant IA du lot 6, eux, envoient
+ * l'identifiant qu'on leur donne — et un `compteId` fautif allait jusqu'à la
+ * contrainte de clé étrangère de PostgreSQL, qui le refusait par une EXCEPTION.
+ * Le service rendait donc une panne (500, « incident enregistré ») là où il
+ * aurait dû rendre un refus lisible. C'est la différence entre « réessayez
+ * plus tard » et « cette entreprise n'existe pas ».
+ */
+const MESSAGES_ABSENCE: Record<ChampReference, string> = {
+  compteId: "Cette entreprise n'existe pas.",
+  compteParentId: "Cette maison-mère n'existe pas.",
+  contactId: "Ce contact n'existe pas.",
+  managerId: "Ce manager n'existe pas.",
+  besoinId: "Ce besoin n'existe pas.",
+  candidatId: "Ce candidat n'existe pas.",
+};
+
+type EtatReference = "absente" | "archivee" | "active";
+
+async function etatDeLaReference(champ: ChampReference, id: string): Promise<EtatReference> {
   const requete = { where: { id }, select: { archiveLe: true } } as const;
   const fiche =
     champ === "compteId" || champ === "compteParentId"
@@ -138,7 +161,9 @@ async function estArchive(champ: ChampReference, id: string): Promise<boolean> {
         : champ === "candidatId"
           ? await db.candidat.findUnique(requete)
           : await db.contact.findUnique(requete);
-  return Boolean(fiche?.archiveLe);
+
+  if (!fiche) return "absente";
+  return fiche.archiveLe ? "archivee" : "active";
 }
 
 /**
@@ -173,10 +198,16 @@ export async function verifierReferencesActives(
   actuelles: References = {},
 ): Promise<EchecService | null> {
   const erreurs: Record<string, string[]> = {};
+  let uneAbsente = false;
 
   for (const [champ, id] of Object.entries(nouvelles) as [ChampReference, string | null][]) {
     if (!id || id === actuelles[champ]) continue;
-    if (await estArchive(champ, id)) erreurs[champ] = [MESSAGES_REFERENCE[champ]];
+    const etat = await etatDeLaReference(champ, id);
+    if (etat === "absente") {
+      erreurs[champ] = [MESSAGES_ABSENCE[champ]];
+      uneAbsente = true;
+    }
+    if (etat === "archivee") erreurs[champ] = [MESSAGES_REFERENCE[champ]];
   }
 
   const messages = Object.values(erreurs).flat();
@@ -186,5 +217,10 @@ export async function verifierReferencesActives(
   // sont cachés dans le formulaire (le contact d'un échange consigné depuis sa
   // fiche, par exemple), et une erreur rangée sous un champ invisible ne
   // serait jamais lue.
-  return echecEtat(messages[0], erreurs);
+  // DEUX CAUSES, DEUX NATURES. Une fiche ABSENTE, c'est un identifiant faux :
+  // INTROUVABLE, donc 404 côté API — l'appelant doit corriger sa valeur. Une
+  // fiche ARCHIVÉE existe bel et bien, et c'est son état qui bloque : ETAT,
+  // donc 409 — on la restaure, ou on en choisit une autre. Les confondre
+  // enverrait chercher au mauvais endroit.
+  return uneAbsente ? echecIntrouvable(messages[0], erreurs) : echecEtat(messages[0], erreurs);
 }
