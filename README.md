@@ -490,6 +490,49 @@ Les entrées des tests sont minimales, comme le seront les appels de l'API :
 un champ facultatif absent doit être accepté. La couverture des services
 dépasse 90 % des lignes (`npm run test:couverture`).
 
+### L'API et l'assistant IA
+
+Le CRM a **trois portes**, et une seule logique derrière : l'interface, une API
+HTTP, et un serveur MCP auquel un assistant comme Claude se branche. Les trois
+appellent la même couche de services — mêmes validations, mêmes droits, même
+périmètre, même journal.
+
+Les 49 opérations sont déclarées **une seule fois**, dans
+`src/lib/api/catalogue.ts`. La route HTTP, le document OpenAPI et les outils MCP
+le parcourent. Trois listes écrites à la main auraient divergé au premier ajout.
+
+| Où | Quoi |
+|---|---|
+| `/documentation-api` | La liste des opérations, lisible, avec les champs obligatoires de chacune. |
+| `/api/v1/openapi.json` | La même, au format OpenAPI 3.1, pour un générateur de code ou un client tiers. |
+| `/api/v1/…` | L'API elle-même. |
+| `/api/mcp` | Le serveur MCP. |
+
+**S'authentifier.** Chaque appel porte un jeton dans l'en-tête
+`Authorization: Bearer …`. En ligne, c'est un jeton Microsoft Entra ID, dont la
+signature est vérifiée contre les clés du tenant. En local, c'est l'un de ceux
+déclarés dans `JETONS_API_LOCAUX` (voir `.env.example`) — ils n'ouvrent que la
+base du poste. L'en-tête `X-Vectio-Entite` choisit l'entité de travail.
+
+```bash
+curl -H "Authorization: Bearer jeton-de-dev" http://localhost:3000/api/v1/comptes
+```
+
+**Brancher Claude.** Copiez `.mcp.json.exemple` en `.mcp.json` et renseignez
+votre jeton. L'assistant n'a **pas de droits propres** : il agit avec ceux de la
+personne dont il porte le jeton, périmètre compris. Un ingénieur d'affaires qui
+lui demande les besoins du groupe n'obtient que les siens.
+
+**Toute écriture laisse une trace.** Elle apparaît dans l'historique de la fiche
+avec la mention « API » ou « Assistant IA », à côté du nom de la personne. On
+peut donc toujours répondre à « qui a écrit ça, et par quel chemin ».
+
+**Aucune suppression**, et ce n'est pas un oubli : les données métier
+s'archivent (`POST /comptes/{id}/archiver`, réversible). Deux tests
+d'architecture interdisent l'ajout d'une opération de suppression, et vérifient
+qu'aucune fonction de service *sans* contexte — donc sans contrôle de droits —
+n'entre dans le catalogue.
+
 ### Choix techniques
 
 | Brique | Version | Pourquoi |
@@ -501,6 +544,8 @@ dépasse 90 % des lignes (`npm run test:couverture`).
 | Tailwind CSS | 4 | Charte VECTIO déclarée en jetons dans `src/app/globals.css`. |
 | Zod | 4 | Validation des données entrantes, côté serveur. |
 | ExcelJS | 4.4 | Lecture `.xlsx` et `.csv`. |
+| jose | 6.2 | Vérification de la signature d'un jeton Microsoft Entra ID. Ne sert qu'à cela. |
+| @modelcontextprotocol/server | 2.3 (v2, spéc. 2026-07-28) | Serveur MCP. Le paquet `@modelcontextprotocol/sdk` est l'ancienne ligne v1. |
 | Vitest | 4.1.11 (figée) | Tests des services contre une vraie base PostgreSQL. La 5.x exige des types Node ≥ 22 ; le projet est en `@types/node` 20. |
 
 ---

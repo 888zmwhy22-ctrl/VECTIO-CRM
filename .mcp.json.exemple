@@ -1,0 +1,27 @@
+{
+  "_commentaire": [
+    "Modèle de branchement d'un assistant IA sur le CRM (lot 6).",
+    "Copiez ce fichier en « .mcp.json » À CÔTÉ du projet où vous travaillez,",
+    "ou déclarez le serveur dans la configuration de votre client.",
+    "",
+    "Le jeton est celui d'une PERSONNE : l'assistant n'a pas de droits propres,",
+    "il agit avec ceux du porteur du jeton — périmètre compris — et chacune de",
+    "ses écritures apparaît dans l'historique de la fiche avec la mention",
+    "« Assistant IA ».",
+    "",
+    "En local, les jetons se déclarent dans JETONS_API_LOCAUX (voir .env.example).",
+    "En ligne, présentez un jeton d'accès Microsoft Entra ID.",
+    "",
+    "Le CRM doit tourner : npm run db:local, puis npm run dev."
+  ],
+  "mcpServers": {
+    "vectio-crm": {
+      "type": "http",
+      "url": "http://localhost:3000/api/mcp",
+      "headers": {
+        "Authorization": "Bearer jeton-de-dev",
+        "X-Vectio-Entite": "mistral"
+      }
+    }
+  }
+}
