@@ -334,6 +334,49 @@ décision, pas paraphraser le *quoi* du code.
       Zod** : dans le schéma, un appelant d'API pourrait faire passer une
       saisie pour un email remonté, et l'historique mentirait.
 
+26. **Vers Payfit, Qonto et Pennylane, on ne fait que LIRE** (principe 9 de
+    `docs/VISION.md`). Les CRA se saisissent dans Payfit, les factures se font
+    dans Qonto ; le CRM rapproche, calcule et alerte. Aucun connecteur de
+    `src/lib/finance/` n'expose d'écriture, n'émet de POST, PATCH ou PUT, ni
+    ne touche à la base — `tests/architecture.test.ts` le vérifie. Une
+    correction se fait dans l'outil source : deux vérités sur un même montant,
+    et c'est la comptabilité qui tranche contre nous.
+
+    - **Le défaut est « aucune »**, comme pour le service d'IA (règle 23) :
+      tant que `FINANCE_PAIE` et `FINANCE_FACTURATION` ne sont pas
+      renseignés, la fabrique (`src/lib/finance/source.ts`) rend un
+      adaptateur qui REFUSE, avec un message qui dit quoi renseigner. Pas un
+      zéro : dans un tableau de bord, un chiffre d'affaires de zéro euro se
+      croit, une absence de données se corrige.
+    - **La source nomme l'OUTIL, pas le tuyau.** L'export CSV des factures
+      Qonto porte la même source `QONTO` que l'API Qonto, et la même clé
+      `sourceExterneId` — construite au seul endroit qui le sache
+      (`cleCra`, `cleFacture`… dans `source.ts`). Sans cela, brancher l'API
+      plus tard créerait une seconde série de lignes au lieu de mettre à jour
+      la première.
+    - **Deux interfaces, pas une** : `SourcePaie` et `SourceFacturation`.
+      Payfit ne connaît aucune facture, Qonto aucun salarié, et aucun des
+      deux ne remplacera l'autre. Une interface unique obligerait chaque
+      connecteur à refuser la moitié de ses méthodes — un refus qui n'est pas
+      une erreur, donc qu'on ne sait plus distinguer d'une panne.
+    - **Une ligne écartée est NOMMÉE**, jamais comptée en silence
+      (`LigneEcartee`) : un connecteur qui rend « 47 lignes » sans dire qu'il
+      en a jeté trois fait croire à un chiffre complet.
+    - **Payfit ne sait pas pour quel client un jour a été travaillé** : son
+      endpoint rend un total par contrat et par mois, sans projet ni mission.
+      La ventilation d'un CRA par mission est donc un RAPPROCHEMENT fait dans
+      le CRM, jamais une donnée qu'on prétendrait avoir reçue.
+
+27. **Un montant est un entier de CENTIMES, une quantité un entier de
+    CENTIÈMES.** Extension de la règle 2 : aucun flottant dans la couche
+    financière, et la division n'arrive qu'à l'affichage. Même raison que les
+    jours civils de la règle « pièges connus » : un chiffre qu'on additionne
+    mille fois ne doit pas dépendre d'un arrondi binaire — 0,1 + 0,2 ne fait
+    pas 0,3 en flottant. Les noms portent la contrainte (`…Centimes`,
+    `…Centiemes`), et `src/lib/finance/valeurs.ts` est le seul endroit qui lit
+    un montant écrit par un humain. Il **refuse** ce qu'il ne sait pas lire
+    plutôt que de recoller des chiffres : « 12,3,4 » rend `null`, pas 123,40.
+
 ## Avant de livrer
 
 ```bash
@@ -343,7 +386,8 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 22, 23, 24 et 25 : s'il échoue, ce
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 22, 23, 24, 25, 26 et 27 : s'il
+échoue, ce
 n'est pas le test qu'il faut corriger. Il lit le code SANS ses commentaires —
 un mot écrit dans un commentaire a déjà suffi à faire passer un test que le
 code ne respectait pas. Les entrées de test sont minimales, comme le seront les appels de
@@ -415,3 +459,12 @@ vide.
 - `npx tsx -e "…"` ne rend aucune sortie dans cet environnement : écrire un
   fichier dans le répertoire temporaire, avec `import "dotenv/config"` et le
   code dans une fonction `async` (le `await` de premier niveau n'y passe pas).
+- `lireNombre` du noyau d'import termine par un `Math.round` : parfait pour un
+  TJM ou une prétention, destructeur pour une facture — « 1 200,50 € »
+  devient 1 201, et la somme des lignes ne retombe plus sur le total. Un
+  montant passe par `lireMontantCentimes` (`src/lib/finance/valeurs.ts`).
+- `lireReferentielLibre` cherche ses synonymes en SOUS-CHAÎNE. C'est un piège
+  pour les statuts de facture : « unpaid » contient « paid », donc une facture
+  impayée se lirait payée, et du CA facturé deviendrait du CA encaissé. Les
+  connecteurs financiers traduisent donc par correspondance EXACTE
+  (`STATUTS_FACTURE_RECONNUS`).

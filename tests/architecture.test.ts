@@ -472,3 +472,56 @@ describe("règle 25 — l'extérieur passe par une seule porte, et ne remonte qu
     expect(enClair).toEqual([]);
   });
 });
+
+describe("règle 26 — vers les outils financiers, on ne fait que lire", () => {
+  const DOSSIER_FINANCE = path.join("src", "lib", "finance");
+
+  it("aucun connecteur n'émet d'écriture", () => {
+    // Le CRM lit Payfit et Qonto, il ne leur écrit jamais (principe 9 de la
+    // vision). Deux vérités sur un même montant, et c'est la comptabilité qui
+    // tranche contre nous — une correction se fait dans l'outil source.
+    const ecritures = occurrences(
+      fichiersSource(DOSSIER_FINANCE),
+      /method:\s*["'](POST|PUT|PATCH|DELETE)["']/i,
+    );
+
+    expect(ecritures).toEqual([]);
+  });
+
+  it("aucun connecteur ne touche à la base", () => {
+    // Un connecteur transporte, il n'enregistre pas : l'écriture des tables
+    // miroir appartient au service de synchronisation, qui vérifie un droit
+    // et garde la trace de ce qui est entré (règles 7 et 15).
+    const requetes = occurrences(fichiersSource(DOSSIER_FINANCE), /\bdb\.\w+\./);
+
+    expect(requetes).toEqual([]);
+  });
+
+  it("l'adaptateur qui refuse est le défaut, et il l'est dans le code", () => {
+    // Même garde-fou que pour le service d'IA (règle 23) : c'est la valeur
+    // écrite dans le fichier qui décide. Une inversion de cette condition
+    // ferait afficher un chiffre d'affaires de zéro euro au lieu de dire
+    // qu'on ne sait pas — et un zéro, dans un tableau de bord, on le croit.
+    const fabrique = codeSansCommentaires(path.join(DOSSIER_FINANCE, "source.ts"));
+
+    expect(fabrique).toContain("process.env.FINANCE_PAIE");
+    expect(fabrique).toContain("process.env.FINANCE_FACTURATION");
+    expect(fabrique).toContain("sourcePaieAucune");
+    expect(fabrique).toContain("sourceFacturationAucune");
+  });
+});
+
+describe("règle 27 — un montant est un entier de centimes", () => {
+  it("aucun flottant ne traverse la couche financière", () => {
+    // Un chiffre que l'on additionne mille fois ne doit pas dépendre d'un
+    // arrondi binaire : 0,1 + 0,2 ne fait pas 0,3 en flottant. Les noms
+    // portent la contrainte — `…Centimes`, `…Centiemes` — et un `parseFloat`
+    // ou un `Float` de schéma la contournerait en silence.
+    const flottants = occurrences(
+      fichiersSource(path.join("src", "lib", "finance")),
+      /\bparseFloat\(|\bNumber\.parseFloat\(/,
+    );
+
+    expect(flottants).toEqual([]);
+  });
+});

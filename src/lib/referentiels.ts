@@ -975,6 +975,108 @@ export const ORIGINES_ECRITURE = [
 export type OrigineEcriture = (typeof ORIGINES_ECRITURE)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Pilotage financier (lot 7)
+// -----------------------------------------------------------------------------
+
+/**
+ * De quel OUTIL une donnée financière provient.
+ *
+ * ELLE NOMME L'OUTIL, PAS LE TUYAU, et c'est tout le propos. L'export CSV des
+ * factures Qonto lu par le connecteur fichier porte la même source `QONTO`
+ * que l'appel à l'API Qonto : c'est la même information, arrivée autrement.
+ * Nommer le tuyau ici ferait apparaître chaque facture deux fois le jour où
+ * l'on branche l'API — et ferait mentir le seul test qui prouve que les
+ * connecteurs sont vraiment interchangeables.
+ *
+ * Aucune valeur « saisie » : rien de financier ne s'écrit à la main dans le
+ * CRM, la correction se fait dans l'outil source (règle 26).
+ */
+export const SOURCES_FINANCIERES = [
+  { valeur: "PAYFIT", libelle: "Payfit", ton: "accent", aide: "La paie : jours travaillés et coût employeur." },
+  { valeur: "QONTO", libelle: "Qonto", ton: "info", aide: "La facturation client et les encaissements." },
+  {
+    valeur: "PENNYLANE",
+    libelle: "Pennylane",
+    ton: "premium",
+    aide: "Prévu, non activé : il remplacerait Qonto sans toucher aux tableaux de bord.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type SourceFinanciere = (typeof SOURCES_FINANCIERES)[number]["valeur"];
+
+/**
+ * Où en est un compte rendu d'activité.
+ *
+ * DEUX ÉTATS SUFFISENT, parce que seuls deux changent une décision : un CRA
+ * déclaré mais pas encore passé en paie peut encore bouger, un CRA passé en
+ * paie est celui sur lequel on facture. Payfit les distingue de fait —
+ * `effectiveWorkedTime` d'un côté, `payedWorkedTime` de l'autre.
+ */
+export const STATUTS_CRA = [
+  {
+    valeur: "SAISI",
+    libelle: "Saisi",
+    ton: "attention",
+    aide: "Déclaré par le consultant, pas encore passé en paie : il peut encore changer.",
+  },
+  {
+    valeur: "VALIDE",
+    libelle: "Validé",
+    ton: "succes",
+    aide: "Passé en paie : c'est ce CRA qui fait foi pour facturer.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutCra = (typeof STATUTS_CRA)[number]["valeur"];
+
+/**
+ * L'unité dans laquelle l'outil de paie compte le temps.
+ *
+ * ON LA GARDE AU LIEU DE TOUT CONVERTIR EN JOURS. Payfit rend un
+ * `workTimeUnit` qui vaut `days` ou `hours` selon le contrat ; passer des
+ * heures aux jours demande une convention — 7 heures ? 7,8 ? celle de la
+ * convention collective ? — que le CRM n'a pas à inventer dans un
+ * connecteur. Un CRA en heures est donc remonté tel quel, et le calcul du CA
+ * réalisé le compte en « non affecté » jusqu'à ce que quelqu'un fixe la
+ * règle. Comme un coût inconnu n'est jamais compté comme une marge nulle.
+ */
+export const UNITES_TEMPS = [
+  { valeur: "JOURS", libelle: "Jours", ton: "neutre" },
+  { valeur: "HEURES", libelle: "Heures", ton: "attention", aide: "Conversion en jours non définie." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type UniteTemps = (typeof UNITES_TEMPS)[number]["valeur"];
+
+/**
+ * Où en est une facture client.
+ *
+ * Les quatre états de Qonto (`draft`, `unpaid`, `paid`, `canceled`), traduits
+ * une seule fois — dans le connecteur — pour que les tableaux de bord ne
+ * connaissent jamais le vocabulaire d'un fournisseur. Pennylane et un export
+ * CSV tombent dans les mêmes quatre cases.
+ *
+ * ANNULEE et non « supprimée » : une facture annulée chez le fournisseur
+ * reste une ligne ici (règle 8), sinon un total recalculé après coup ne
+ * tomberait plus jamais sur le même chiffre.
+ */
+export const STATUTS_FACTURE = [
+  {
+    valeur: "BROUILLON",
+    libelle: "Brouillon",
+    ton: "neutre",
+    aide: "Pas encore finalisée chez le fournisseur : elle ne compte dans aucun chiffre d'affaires.",
+  },
+  { valeur: "A_PAYER", libelle: "À payer", ton: "attention" },
+  { valeur: "PAYEE", libelle: "Payée", ton: "succes" },
+  { valeur: "ANNULEE", libelle: "Annulée", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutFacture = (typeof STATUTS_FACTURE)[number]["valeur"];
+
+/** Factures qui pèsent dans le CA facturé : ni brouillon, ni annulée. */
+export const STATUTS_FACTURE_COMPTES: readonly string[] = ["A_PAYER", "PAYEE"];
+
+// -----------------------------------------------------------------------------
 //  Utilitaires de lecture
 // -----------------------------------------------------------------------------
 
