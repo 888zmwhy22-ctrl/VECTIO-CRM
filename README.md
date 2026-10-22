@@ -65,13 +65,19 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Documents** | CV, dossiers de compétences, contrats, titres de séjour : stockage local en développement, SharePoint en ligne, toujours téléchargés à travers le CRM. |
 | **Tableau de bord recrutement** | Entonnoir et taux de passage, motifs de no go, disponibles sous 30 jours, besoins sans candidat, relances, titres de séjour qui expirent. |
 | **Conservation RGPD** | Échéances calculées et signalées ; l'administrateur renouvelle, prolonge avec un motif ou anonymise — jamais automatiquement. |
+| **API et assistant IA** | Les mêmes opérations qu'à l'écran, en HTTP et en MCP : un assistant branché sur le CRM agit avec les droits et le périmètre de la personne dont il porte le jeton. |
+| **Connexion Microsoft déléguée** | Chacun connecte son propre compte : le CRM ne lit que ce que la personne voit déjà, avec un jeton chiffré qu'elle révoque d'un clic. |
+| **Échanges Outlook** | Emails et rendez-vous avec des contacts connus remontés en échanges, sans ressaisie. Un email s'écrit, un rendez-vous se propose : il n'a pas encore eu lieu. |
+| **Comptes-rendus Teams** | Une transcription devient un compte rendu, des besoins détectés et des actions — **proposés**, que l'on accepte, corrige ou rejette. La transcription n'est pas conservée. |
+| **Radar de prospection** | L'export d'un outil de veille devient des entreprises et des tâches datées, sans doublon même en réimportant la même semaine. |
+| **Préparation de rendez-vous** | Une fiche de synthèse sur un client, à la demande : interlocuteurs, besoins, candidats présentés, consultants en poste, derniers échanges, points d'attention. |
+| **Garde-fou IA** | Aucun service d'IA n'est autorisé par défaut : le CRM refuse, et rien ne sort. Autorisé, chaque appel laisse une ligne — sans aucun contenu. |
 
 ### Volontairement absent pour l'instant
 
 L'hébergement en ligne (lot 3b : l'infrastructure est décrite dans `infra/`,
 mais aucune ressource Azure n'est créée — en local, le menu « Vous êtes »
-remplace la connexion Microsoft), les consultants, le CRA (Payfit) et la
-facturation (Qonto). Les rubriques correspondantes sont visibles en grisé dans
+remplace la connexion Microsoft), le CRA (Payfit) et la facturation (Qonto). Les rubriques correspondantes sont visibles en grisé dans
 la navigation. Les documents des candidats restent en local tant que SharePoint
 n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du jour J).
 
@@ -497,7 +503,7 @@ HTTP, et un serveur MCP auquel un assistant comme Claude se branche. Les trois
 appellent la même couche de services — mêmes validations, mêmes droits, même
 périmètre, même journal.
 
-Les 49 opérations sont déclarées **une seule fois**, dans
+Les 50 opérations sont déclarées **une seule fois**, dans
 `src/lib/api/catalogue.ts`. La route HTTP, le document OpenAPI et les outils MCP
 le parcourent. Trois listes écrites à la main auraient divergé au premier ajout.
 
@@ -533,6 +539,55 @@ d'architecture interdisent l'ajout d'une opération de suppression, et vérifien
 qu'aucune fonction de service *sans* contexte — donc sans contrôle de droits —
 n'entre dans le catalogue.
 
+### Ce qui sort du CRM, et ce qui n'en sort pas
+
+Le lot 6 branche le CRM sur l'extérieur : Microsoft d'un côté, un service d'IA
+de l'autre. Les deux obéissent à la même discipline.
+
+**Aucun service d'IA n'est autorisé par défaut.** Tant que `IA_FOURNISSEUR`
+est vide, la fabrique rend un adaptateur qui **refuse**, avec un message qui
+dit comment autoriser. On n'obtient pas cette garantie en faisant attention,
+mais en rendant l'inverse impossible : un seul fichier importe le SDK, et son
+import est paresseux — tant que rien n'est autorisé, il n'est même pas chargé.
+
+**Une autorisation qu'on ne peut pas vérifier ne vaut rien.** Tout appel passe
+par `src/lib/services/ia.ts` et y laisse une ligne — y compris les refus, car
+savoir que quelqu'un a essayé fait partie de ce qu'on veut pouvoir dire.
+L'écran *Administration → Appels à l'IA* répond à « qu'est-ce qui est sorti du
+CRM, quand, pour quelle fiche, à la demande de qui ». **Aucun contenu n'y
+figure** : le volume est dit en jetons, ce qui suffit à suivre l'usage et le
+coût sans garder une seconde copie des paroles de qui que ce soit.
+
+**L'IA propose, une personne écrit.** Une analyse de réunion ne produit que des
+propositions ; accepter l'une d'elles appelle le service ordinaire, avec ses
+validations, ses droits et son journal. L'historique de la fiche indique
+« Analyse de réunion » : ce n'est pas l'IA qui a écrit, c'est elle qui a
+proposé. La confiance annoncée par le modèle est **affichée, jamais
+appliquée** — aucun seuil n'écrit quoi que ce soit tout seul. Et l'on sait
+toujours si une proposition a été acceptée telle quelle ou **corrigée** :
+c'est la seule façon de juger si elle vaut la peine.
+
+**Microsoft est lu en délégué, et jamais tout seul.** Chacun connecte son
+propre compte ; le CRM ne voit que ce que la personne voit déjà, avec un jeton
+de rafraîchissement **chiffré** en base (une sauvegarde égarée ne doit pas être
+une sauvegarde de vos boîtes mail). Rien ne se synchronise en arrière-plan :
+aucune tâche planifiée, aucun minuteur. On remonte ses échanges quand on le
+demande. Des emails, le CRM n'enregistre que le sujet, la date, le sens et les
+participants connus — **jamais le corps** : un fichier de données personnelles
+qu'on ne constitue pas n'est pas à justifier.
+
+**La transcription d'une réunion n'est conservée nulle part.** Elle est lue
+chez Microsoft, envoyée au service autorisé, puis jetée ; le CRM garde le
+résumé et les propositions, c'est-à-dire le travail, pas la matière première.
+Et il **refuse d'analyser** une réunion dont on n'a pas dit comment les
+participants ont été informés : une transcription contient les paroles de
+personnes qui ne sont pas nos collègues.
+
+**Ce qui remonte d'ailleurs ne remonte qu'une fois.** Échanges Outlook et
+tâches du radar portent la clé de leur source, **unique en base** : relancer
+une remontée ou réimporter le même export n'écrit rien de plus. La garantie
+vient de la base, pas d'une promesse du code.
+
 ### Choix techniques
 
 | Brique | Version | Pourquoi |
@@ -546,6 +601,7 @@ n'entre dans le catalogue.
 | ExcelJS | 4.4 | Lecture `.xlsx` et `.csv`. |
 | jose | 6.2 | Vérification de la signature d'un jeton Microsoft Entra ID. Ne sert qu'à cela. |
 | @modelcontextprotocol/server | 2.3 (v2, spéc. 2026-07-28) | Serveur MCP. Le paquet `@modelcontextprotocol/sdk` est l'ancienne ligne v1. |
+| @anthropic-ai/sdk | 1.0 | Appels au service d'IA, quand il est autorisé : sorties structurées, comptage des jetons, erreurs typées. Importé dans un seul fichier, et seulement si l'autorisation existe. |
 | Vitest | 4.1.11 (figée) | Tests des services contre une vraie base PostgreSQL. La 5.x exige des types Node ≥ 22 ; le projet est en `@types/node` 20. |
 
 ---
@@ -599,6 +655,23 @@ suivi du recrutement :
 | **Statut** | « En veille » par défaut : le vivier importé n'encombre pas le pipeline. Jamais « Consultant ». |
 | **RGPD** | Les colonnes « date de collecte » et « dernier contact » rendent l'échéance de conservation juste dès l'import. Un import peut poser une opposition, jamais la lever ; un candidat archivé et opposé n'est jamais réactivé. |
 | **Valeurs libres** | « CDI », « Indépendant », « 55k », « 15/03/2026 », « ASAP » sont compris ; ce qui ne l'est pas est laissé vide et compté dans le bilan, jamais inventé. |
+
+### Signaux de prospection (le radar)
+
+L'export d'un outil de veille — « telle entreprise recrute, le 12/10 » —
+devient une **entreprise** et une **tâche datée**. Aucun objet nouveau : un
+signal n'est pas une fiche à suivre, c'est une raison d'appeler, et « À faire »
+est déjà l'endroit où on la lit.
+
+| Cas | Règle |
+|---|---|
+| **Colonnes obligatoires** | L'entreprise et la date. Sans entreprise, le signal ne se rattache à rien ; sans date, il n'est pas identifiable et un réimport le remonterait deux fois. La ligne est écartée, et le bilan dit laquelle. |
+| **Rapprochement** | Comme pour les contacts : nom d'entreprise normalisé, email de l'interlocuteur, puis prénom + nom dans l'entreprise. |
+| **Réimport** | Clé = entreprise + jour + type, **unique en base**. Réimporter l'export de la semaine dernière n'écrit rien : le bilan compte les « signaux déjà connus ». |
+| **Deux signaux le même jour** | Même entreprise, même type : **une seule tâche**. On appelle l'entreprise une fois ; le détail appartient à l'outil de veille. |
+| **Échéance** | Une semaine après le fait, et jamais dans le passé : un fichier vieux de trois mois ne doit pas faire naître des tâches déjà en retard. |
+| **Entreprise archivée** | Ignorée, et signalée. Un fichier de contacts est une liste qu'on a choisi de prospecter ; un flux de veille, non : il ne ressort pas des archives une société qu'on a décidé de laisser tomber. |
+| **Opposition RGPD** | Un interlocuteur opposé au démarchage n'est jamais rattaché à la tâche. Elle reste sur l'entreprise. |
 
 Pour vérifier qu'un fichier sera bien compris AVANT de l'importer (données
 personnelles masquées) :

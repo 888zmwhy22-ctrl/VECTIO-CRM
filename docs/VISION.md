@@ -212,7 +212,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
 | 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
 | 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | Livré — à valider dans le navigateur |
-| 6 · IA et API | API, serveur MCP, comptes-rendus Teams, Outlook, Radar → comptes | Local + tenant Microsoft (gratuit) | À faire |
+| 6 · IA et API | API documentée et serveur MCP sur la même couche de services, connexion Microsoft déléguée, échanges Outlook, comptes-rendus Teams à valider, radar de prospection, préparation de rendez-vous | Local + tenant Microsoft (gratuit) | Livré — à valider dans le navigateur |
 | 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, explorateur d'indicateurs et tableaux de bord financiers | Local (exports ou bac à sable) | À faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
@@ -228,6 +228,8 @@ Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 | Documents (CV, DC, OM) | Dossier local `.documents/` derrière une interface de stockage unique | SharePoint via Microsoft Graph |
 | Secrets | Fichier `.env` (jamais versionné) | Azure Key Vault |
 | Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Même enregistrement, identité managée |
+| Service d'IA | **Aucun par défaut** : le CRM refuse d'analyser tant que `IA_FOURNISSEUR` n'est pas renseigné. Autorisé, il appelle l'API Anthropic avec une clé facturée à l'usage | Même service, clé dans Key Vault |
+| API et assistant IA | Jetons de développement déclarés dans `.env`, valables sur la base du poste | Jetons Microsoft Entra ID, vérifiés contre les clés du tenant |
 | Facturation | Mode bac à sable de l'outil choisi | Compte réel |
 | Erreurs | Console | Application Insights |
 
@@ -272,3 +274,33 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
   anonymiser (écran *Administration → Conservation RGPD*).
 - Source, date de collecte et opposition conservées sur chaque personne.
 - Données hébergées dans l'UE ; DPA signé avec l'hébergeur.
+
+### Ce que le lot 6 ajoute au registre
+
+- **Sous-traitant « service d'IA » (facultatif, désactivé par défaut).** Tant
+  qu'aucun fournisseur n'est déclaré dans la configuration, aucune donnée ne
+  quitte le CRM. Autorisé, il reçoit : la transcription d'une réunion qu'on
+  lui demande d'analyser, et le nom, le site et le secteur d'une entreprise
+  dont on cherche les actualités. **Rien d'autre** — ni besoin, ni contact, ni
+  chiffre. Chaque appel, réussi ou refusé, laisse une ligne horodatée et
+  nominative dans `appels_ia` (écran *Administration → Appels à l'IA*), **sans
+  aucun contenu** : c'est la preuve de ce qui est sorti, pas une seconde copie
+  de ce qu'il y avait dedans. Un contrat de sous-traitance est à signer avec
+  le fournisseur avant toute utilisation réelle.
+- **Transcriptions de réunion.** Elles contiennent les paroles de personnes
+  extérieures au groupe. Le CRM **refuse d'analyser** une réunion dont on n'a
+  pas dit comment les participants ont été informés (annoncé en séance,
+  mentionné dans l'invitation, accord écrit), et **ne conserve aucune
+  transcription** : elle est lue chez Microsoft — qui la garde déjà selon la
+  politique du tenant —, envoyée au service autorisé, puis jetée. Le CRM garde
+  le résumé et les propositions, c'est-à-dire le travail, pas la matière
+  première.
+- **Emails et rendez-vous Outlook.** Seuls le sujet, la date, le sens et les
+  participants déjà connus du CRM sont enregistrés. **Jamais le corps d'un
+  message** : un fichier de données personnelles qu'on ne constitue pas n'est
+  pas à justifier. La lecture est déléguée — le CRM ne voit que la boîte de la
+  personne qui a connecté son compte, et elle peut la déconnecter d'un clic.
+- **Signaux de prospection importés (radar).** Même régime que les autres
+  imports : `source` et `dateCollecte` sur chaque personne créée, et un
+  interlocuteur opposé au démarchage n'est jamais rattaché à une tâche de
+  relance.

@@ -379,6 +379,19 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
     expect(appels).toEqual([]);
   });
 
+  it("aucune écriture métier ne contourne les services ordinaires", () => {
+    // Une proposition acceptée appelle `creerActivite`, `creerBesoin` ou
+    // `creerTache` : leurs validations, leurs droits, leur journal. Un
+    // `db.besoin.create` écrit ici donnerait à l'IA un chemin d'écriture à
+    // elle, sans aucune de ces trois choses.
+    const ecritures = occurrences(
+      [path.join("src", "lib", "services", "reunions.ts")],
+      /db\.(activite|besoin|tache|contact|compte)\.(create|update|upsert)/,
+    );
+
+    expect(ecritures).toEqual([]);
+  });
+
   it("la transcription n'a aucune colonne où être stockée", () => {
     // Elle est lue chez Microsoft, envoyée au service d'IA, et jetée. Le jour
     // où quelqu'un ajoute un champ pour « garder la source », ce test le dit :
@@ -390,5 +403,72 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
     );
 
     expect(suspects).toEqual([]);
+  });
+});
+
+describe("règle 25 — l'extérieur passe par une seule porte, et ne remonte qu'une fois", () => {
+  const DOSSIERS_AUTORISES = [
+    path.join("src", "lib", "graph"),
+    // Le stockage SharePoint du lot 4 appelle Graph lui aussi, et il est
+    // antérieur : même discipline, un seul dossier qui sait appeler.
+    path.join("src", "lib", "documents"),
+  ];
+
+  it("Microsoft Graph n'est appelé que depuis src/lib/graph/ et src/lib/documents/", () => {
+    // Ailleurs, un appel échapperait au jeton délégué, à son chiffrement et à
+    // la traduction des refus de Graph en phrases utiles.
+    const appels = occurrences(
+      [...BIBLIOTHEQUE, ...INTERFACE],
+      /graph\.microsoft\.com/,
+    ).filter((ligne) => !DOSSIERS_AUTORISES.some((dossier) => ligne.startsWith(dossier)));
+
+    expect(appels).toEqual([]);
+  });
+
+  it("une clé de source externe est UNIQUE en base, partout où elle existe", () => {
+    // C'est elle qui rend une remontée idempotente, et l'unicité doit être
+    // une garantie de la BASE : « À faire » rempli de doublons ne se répare
+    // pas, il se vide.
+    const schema = readFileSync(path.join("prisma", "schema.prisma"), "utf8");
+    const declarations = schema
+      .split("\n")
+      .filter((ligne) => /^\s*sourceExterneId\s/.test(ligne));
+
+    expect(declarations.length).toBeGreaterThan(0);
+    for (const ligne of declarations) {
+      expect(ligne).toContain("@unique");
+    }
+  });
+
+  it("aucun jeton Microsoft n'a de colonne où dormir en clair", () => {
+    // Un jeton de rafraîchissement vaut un mot de passe : il rouvre l'accès à
+    // une boîte mail sans rien redemander (règle 12). Le nom de la colonne
+    // porte la contrainte — une sauvegarde de base égarée ne doit pas être
+    // une sauvegarde des boîtes mail de l'équipe.
+    const champs = Object.values(Prisma.ConnexionMicrosoftScalarFieldEnum) as string[];
+    const enClair = champs.filter(
+      (champ) => /jeton/i.test(champ) && !/chiffre/i.test(champ),
+    );
+
+    expect(enClair).toEqual([]);
+  });
+
+  it("le chiffrement des jetons est le seul chemin d'écriture", () => {
+    // Le service des connexions écrit `jetonChiffre` : la valeur qu'il y met
+    // vient toujours de `chiffrer()`. Un jour où quelqu'un y écrirait la
+    // valeur brute, cette ligne le dirait.
+    const service = codeSansCommentaires(
+      path.join("src", "lib", "services", "connexions.ts"),
+    );
+    const ecritures = service.match(/jetonChiffre:\s*[^,\n]+/g) ?? [];
+
+    // Deux écritures légitimes, et deux seulement : chiffrer la valeur, ou
+    // l'effacer — c'est ce que fait la révocation.
+    const enClair = ecritures.filter(
+      (ecriture) => !ecriture.includes("chiffrer(") && !/jetonChiffre:\s*""/.test(ecriture),
+    );
+
+    expect(ecritures.length).toBeGreaterThan(0);
+    expect(enClair).toEqual([]);
   });
 });

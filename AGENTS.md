@@ -251,6 +251,89 @@ décision, pas paraphraser le *quoi* du code.
       rapproche deux volumes, ce n'est pas un suivi de cohorte, et il peut
       dépasser 100 %.
 
+22. **Une opération ne se décrit qu'une fois.** Le CRM a trois portes —
+    l'interface, l'API HTTP, le serveur MCP — et une seule description des
+    opérations : `src/lib/api/catalogue.ts`. La route attrape-tout
+    (`/api/v1/[...chemin]`), le document OpenAPI et les outils MCP le
+    parcourent ; trois listes écrites à la main auraient divergé au premier
+    ajout.
+
+    - Une fonction de service n'entre au catalogue QUE si elle reçoit un
+      `Contexte` : sans lui, elle ne vérifie aucun droit et n'applique aucun
+      périmètre, et l'exposer ouvrirait tout le CRM à qui détient un jeton.
+      `tests/architecture.test.ts` nomme celles qui doivent rester dehors.
+    - Le catalogue AIGUILLE, il n'écrit pas : aucune requête Prisma, aucune
+      suppression. Un test le vérifie.
+    - Un refus de service devient un statut HTTP à UN seul endroit, par son
+      `CodeEchec` (`src/lib/services/contexte.ts`) : VALIDATION → 400,
+      DROIT et PERIMETRE → 403, INTROUVABLE → 404, ETAT → 409, sans code →
+      422. Un service qui invente son propre code d'erreur fait mentir
+      l'API.
+    - « Qui agit » reste décidé dans le seul `src/lib/utilisateur-courant.ts`
+      (règle 10), que l'identité vienne d'un en-tête de navigateur ou d'un
+      jeton d'API.
+
+23. **Rien ne part vers un service d'IA sans autorisation, et tout appel
+    laisse une ligne.** Le défaut est « aucun » : tant que `IA_FOURNISSEUR`
+    n'est pas renseigné, la fabrique rend un adaptateur qui REFUSE
+    (`src/lib/ia/aucune.ts`). On n'obtient pas cette garantie en faisant
+    attention, mais en rendant l'inverse impossible.
+
+    - **Un seul fichier importe le SDK** (`src/lib/ia/claude.ts`), et son
+      import est paresseux : tant que rien n'est autorisé, il n'est pas même
+      chargé.
+    - **Un seul service appelle un adaptateur** : `src/lib/services/ia.ts`,
+      qui écrit dans `appels_ia` à chaque appel — réussi ou REFUSÉ, car
+      savoir que quelqu'un a essayé fait partie de ce qu'on veut pouvoir
+      dire. Aucun contenu n'y est consigné : ce qui est parti, pas ce qu'il
+      y avait dedans. L'écran `/administration/ia` est la preuve.
+    - Ce qui sort est **le minimum** : une transcription pour une analyse,
+      le nom, le site et le secteur d'une entreprise pour une recherche
+      d'actualités. Jamais un besoin, un contact ou un chiffre « au cas où ».
+    - Une sortie de modèle est **revalidée** à l'arrivée (règle 3) : le
+      format imposé n'est pas une garantie.
+
+24. **L'IA propose, une personne écrit.** Une analyse de réunion ne produit
+    que des `PropositionIA`. Accepter l'une d'elles appelle le service
+    ordinaire — `creerActivite`, `creerBesoin`, `creerTache` — avec ses
+    validations, ses droits et son journal : l'IA n'a aucun chemin d'écriture
+    à elle.
+
+    - L'origine `ANALYSE_IA` dit « proposé par une analyse, accepté par une
+      personne ». Ce n'est pas l'IA qui a écrit.
+    - **La confiance s'affiche, elle ne s'applique jamais** : aucun seuil
+      n'écrit quoi que ce soit tout seul.
+    - Une proposition acceptée telle quelle est ACCEPTEE, modifiée elle est
+      CORRIGEE. Savoir à quel point on corrige l'IA est la seule façon de
+      juger si elle vaut la peine.
+    - **La transcription n'est conservée nulle part** : lue chez Microsoft,
+      envoyée, jetée. En garder une copie ajouterait une durée de
+      conservation à justifier pour les paroles de personnes extérieures au
+      groupe. Et **pas d'analyse sans consentement enregistré** : le service
+      refuse si l'on ne dit pas comment les participants ont été informés.
+
+25. **Ce qui vient d'un outil extérieur est délégué, déclenché par un humain,
+    et idempotent par la base.** Microsoft Graph est lu avec le jeton de
+    CHACUN (`src/lib/graph/`), chiffré en base (règle 12) : le CRM ne voit
+    que ce que la personne voit déjà, et une réunion organisée par le client
+    ne remonte pas.
+
+    - **Rien ne se synchronise tout seul** (règle 20) : on remonte ses
+      échanges, on analyse une réunion, on importe un fichier — on le
+      demande.
+    - Tout ce qui remonte porte `sourceExterne` et `sourceExterneId`, UNIQUE
+      en base : échanges Outlook, tâches du radar de prospection. La garantie
+      d'idempotence vient de la BASE, pas d'une promesse du code — un outil
+      de veille exporte des fenêtres qui se recouvrent, et « À faire » rempli
+      de doublons ne se répare pas, il se vide. Ces deux champs sont des clés
+      externes, donc techniques : ils ne vont pas dans `CHAMPS_SUIVIS`.
+    - **Données minimales** : le sujet, la date, le sens et les participants
+      connus d'un email — jamais son corps. Ce qu'on ne reçoit pas ne peut ni
+      traîner dans un journal, ni partir par erreur vers un service d'IA.
+    - La provenance est posée par le code qui la connaît, **hors du schéma
+      Zod** : dans le schéma, un appelant d'API pourrait faire passer une
+      saisie pour un email remonté, et l'historique mentirait.
+
 ## Avant de livrer
 
 ```bash
@@ -260,8 +343,10 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15 et 16 : s'il échoue, ce n'est pas le test qu'il
-faut corriger. Les entrées de test sont minimales, comme le seront les appels de
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 22, 23, 24 et 25 : s'il échoue, ce
+n'est pas le test qu'il faut corriger. Il lit le code SANS ses commentaires —
+un mot écrit dans un commentaire a déjà suffi à faire passer un test que le
+code ne respectait pas. Les entrées de test sont minimales, comme le seront les appels de
 l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
 vide.
 
@@ -304,3 +389,24 @@ vide.
 - Un menu déroulant de modification doit conserver la valeur actuelle même si
   elle est archivée (paramètre `conserver` de `src/lib/options-formulaire.ts`),
   sinon enregistrer la fiche la détache silencieusement.
+- Le SDK MCP passe aux outils des valeurs DÉJÀ TRANSFORMÉES par le schéma Zod
+  qu'on lui donne. Un service qui attend `"2026-10-18"` recevrait alors un
+  `Date`, et le refuserait. Les outils décrivent donc leur entrée sans la
+  transformer : `z.any().meta(jsonSchema)` (`src/lib/mcp/schema.ts`).
+- `RouteContext<"/api/...">` n'existe qu'après la génération de types de Next
+  (`next dev`, `next build`, `next typegen`) : sur un dépôt fraîchement cloné,
+  `npm run typecheck` échoue dessus. Écrire le type du contexte à la main.
+- Une différence en JOURS se calcule en jours civils (`joursEntre`,
+  `src/lib/missions.ts`), jamais en millisecondes divisées : à l'heure d'été,
+  une journée fait 25 heures, et « dans 40 jours » s'affiche 41 le lendemain.
+- `prisma migrate dev` devient INTERACTIF dès qu'il veut confirmer une
+  contrainte d'unicité, et il crée alors parfois plusieurs dossiers pour une
+  seule modification. Écrire le SQL à la main dans un dossier daté, puis
+  `prisma migrate deploy`, et vérifier `git status` avant de livrer.
+- Un 403 de Microsoft Graph est le plus souvent une CONFIGURATION à corriger,
+  pas une panne : le code interne (`GraphAccessToTranscriptsDisabled`, par
+  exemple) est remonté tel quel par `src/lib/graph/appel.ts` pour qu'on en
+  fasse une phrase qui dit où aller cliquer.
+- `npx tsx -e "…"` ne rend aucune sortie dans cet environnement : écrire un
+  fichier dans le répertoire temporaire, avec `import "dotenv/config"` et le
+  code dans une fonction `async` (le `await` de premier niveau n'y passe pas).
