@@ -244,6 +244,32 @@ Tous portent sur le **dernier mois clos**, jamais sur le mois en cours.
 
 Seuil d'écart réglable par `FINANCE_TOLERANCE_ECART_POURCENT`.
 
+### Les trois tableaux de bord financiers
+
+Un écran (`/pilotage/finance`), trois vues, les mêmes chiffres — comme le
+pilotage du lot 5. **Il est ouvert à tout le monde**, à la différence de
+l'explorateur et de l'écran de rapprochement : un ingénieur d'affaires doit
+voir le CA et la marge de ses missions, ses CRA manquants et ses factures en
+retard, sinon les contrôles ne servent qu'à faire des reproches en réunion.
+C'est le périmètre qui borne ce qu'il voit, et la marge réelle lui reste
+masquée.
+
+| Vue | Qui | Ce qu'elle ajoute |
+|---|---|---|
+| **Mes affaires** | tout le monde | Ses propres missions : CA facturé et réalisé, marge théorique, ses CRA manquants, ses factures en retard. |
+| **Mon équipe** | tout le monde (bornée au périmètre) | Le détail par ingénieur d'affaires, en écartant celles et ceux qui n'ont aucun chiffre. |
+| **Direction** | direction, administrateur, support, responsable d'agence | La comparaison des deux entités et celle des agences. |
+
+Chaque vue montre **le mois et l'année** : le mois pour savoir où l'on en est,
+l'année pour savoir si elle est faite. Les tuiles du mois portent l'écart avec
+le mois précédent — un chiffre seul ne dit pas s'il est bon.
+
+La vue demandée est **ramenée à ce que le rôle permet**
+(`vuePilotageAutorisee`) : retirer l'option du sélecteur ne suffit pas, une
+adresse se tape et un lien se partage. Les chiffres étaient déjà justes, mais
+le titre « Direction » au-dessus de son propre portefeuille est un mensonge
+involontaire.
+
 ### L'explorateur
 
 Un écran (`/pilotage/explorateur`), réservé au pilotage financier — direction,

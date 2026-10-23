@@ -54,7 +54,11 @@ import {
 } from "@/lib/services/pilotage";
 import { listerAgences } from "@/lib/services/agences";
 import { listerPerimetre } from "@/lib/services/perimetre";
-import { aLectureTotale, vuePilotageParDefaut } from "@/lib/services/droits";
+import {
+  peutVoirVueDirection,
+  vuePilotageAutorisee,
+  vuePilotageParDefaut,
+} from "@/lib/services/droits";
 import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
 import { PALIERS_ALERTE_FIN } from "@/lib/missions";
 import { formaterNombre, nomComplet } from "@/lib/utils";
@@ -97,9 +101,12 @@ export default async function PagePilotage({
   if (!moi) notFound();
 
   const portee = lirePortee(parametres.portee, contexte.entite);
-  const vue: Vue = VUES.some((entree) => entree.valeur === parametres.vue)
+  const vueDemandee: Vue = VUES.some((entree) => entree.valeur === parametres.vue)
     ? (parametres.vue as Vue)
     : vuePilotageParDefaut(moi.role);
+
+  // La regle de role vit dans la matrice, pas dans l ecran (regle 15).
+  const vue: Vue = vuePilotageAutorisee(vueDemandee, moi.role);
 
   const filtres = {
     portee,
@@ -123,8 +130,7 @@ export default async function PagePilotage({
     ]);
 
   const vuesAutorisees = VUES.filter(
-    (entree) =>
-      entree.valeur !== "direction" || aLectureTotale(moi.role) || moi.role === "MANAGER",
+    (entree) => entree.valeur !== "direction" || peutVoirVueDirection(moi.role),
   );
 
   return (

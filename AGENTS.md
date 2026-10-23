@@ -315,6 +315,22 @@ décision, pas paraphraser le *quoi* du code.
       arithmétiquement et faux pour tout le monde. Et un mois entier se compare
       au mois entier précédent, pas aux 31 jours qui précèdent — du 31 août au
       30 septembre est juste et incompréhensible.
+    - **Les tableaux de bord financiers sont OUVERTS À TOUT LE MONDE**
+      (`/pilotage/finance`), à la différence de l'explorateur et du
+      rapprochement. C'est voulu : un ingénieur d'affaires doit voir ses CRA
+      manquants et ses factures en retard, sinon les contrôles ne servent qu'à
+      faire des reproches en réunion. Le périmètre borne ce qu'il voit
+      (règle 17), la marge réelle lui reste masquée (règle 19), et les trois
+      déclinaisons — entité, agence, personne — rappellent le même
+      `lireChiffresFinanciers` plutôt que de regrouper en SQL. **Le masque doit
+      tenir dans CHAQUE ligne de comparaison**, pas seulement dans le total :
+      sinon il suffirait d'ouvrir « Mon équipe » pour le contourner.
+    - **Une vue de tableau de bord se ramène à ce que le rôle permet**
+      (`vuePilotageAutorisee`, dans la matrice et non dans l'écran). Retirer
+      l'option du sélecteur ne suffit pas : une adresse se tape et un lien se
+      partage. Les chiffres restaient justes, mais le titre « Direction »
+      au-dessus de son propre portefeuille promettait le groupe — un mensonge
+      involontaire, et le défaut existait aussi dans l'écran du lot 5.
 
 22. **Une opération ne se décrit qu'une fois.** Le CRM a trois portes —
     l'interface, l'API HTTP, le serveur MCP — et une seule description des

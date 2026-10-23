@@ -806,3 +806,184 @@ export async function lireChiffresFinanciers(
     missionsAEcheance: renouvellement.aEcheance,
   };
 }
+
+// -----------------------------------------------------------------------------
+//  Les mêmes chiffres, déclinés
+// -----------------------------------------------------------------------------
+//
+//  TROIS DÉCLINAISONS, UNE SEULE SOURCE. Chacune rappelle
+//  `lireChiffresFinanciers` avec un filtre de plus — comme `lireDetailParAgence`
+//  le fait depuis le lot 5 pour les chiffres du placement. Une requête groupée
+//  serait plus rapide ; elle finirait par afficher un total d'agence qui ne
+//  tombe pas sur le total du groupe, et personne ne saurait lequel croire
+//  (règle 21).
+//
+//  LES FILTRES S'AJOUTENT AU PÉRIMÈTRE, ils ne l'élargissent jamais : un
+//  responsable d'agence qui ouvre la comparaison des agences ne voit que celles
+//  où il a des missions. C'est `lireChiffresFinanciers` qui s'en charge, et ces
+//  trois fonctions n'ont donc rien à vérifier elles-mêmes.
+// -----------------------------------------------------------------------------
+
+/** Les chiffres financiers, agence par agence : la comparaison de la direction. */
+export async function lireFinancesParAgence(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant = new Date(),
+) {
+  const agences = await db.agence.findMany({
+    where: { actif: true },
+    orderBy: [{ entite: "asc" }, { nom: "asc" }],
+    select: { id: true, nom: true, entite: true },
+  });
+
+  return Promise.all(
+    agences.map(async (agence) => ({
+      agence,
+      chiffres: await lireChiffresFinanciers(
+        { ...filtres, agenceId: agence.id },
+        contexte,
+        maintenant,
+      ),
+    })),
+  );
+}
+
+/** Les mêmes, par entité : MISTRAL d'un côté, CONSULTING de l'autre. */
+export async function lireFinancesParEntite(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant = new Date(),
+) {
+  const entites: Portee[] = ["mistral", "consulting"];
+
+  return Promise.all(
+    entites.map(async (entite) => ({
+      entite,
+      chiffres: await lireChiffresFinanciers({ ...filtres, portee: entite }, contexte, maintenant),
+    })),
+  );
+}
+
+/**
+ * Les mêmes, par ingénieur d'affaires du périmètre : ce qui distingue l'écran
+ * d'un responsable d'agence de celui de son équipe.
+ *
+ * ON N'AFFICHE PAS LES COLLABORATEURS SANS CHIFFRE, comme
+ * `lireDetailParPersonne` : une liste de zéros masquerait les lignes qui
+ * comptent.
+ */
+export async function lireFinancesParPersonne(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant = new Date(),
+) {
+  const perimetre = await perimetreDe(contexte);
+
+  const personnes = await db.utilisateur.findMany({
+    where: perimetre.total
+      ? { actif: true }
+      : { id: { in: [...perimetre.utilisateurIds] }, actif: true },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: { id: true, prenom: true, nom: true, agence: { select: { nom: true } } },
+  });
+
+  const lignes = await Promise.all(
+    personnes.map(async (personne) => ({
+      personne,
+      chiffres: await lireChiffresFinanciers(
+        { ...filtres, proprietaireId: personne.id },
+        contexte,
+        maintenant,
+      ),
+    })),
+  );
+
+  return lignes.filter(
+    ({ chiffres }) =>
+      chiffres.caFactureHtCentimes > 0 ||
+      chiffres.caRealiseCentimes > 0 ||
+      chiffres.encoursCentimes > 0,
+  );
+}
+
+export type ClientChiffre = {
+  compteId: string;
+  nom: string;
+  htCentimes: number;
+  resteCentimes: number;
+  factures: number;
+};
+
+/**
+ * Les clients qui pèsent le plus, sur la période.
+ *
+ * LA RÉPARTITION SE FAIT EN MÉMOIRE, à partir des MÊMES factures et avec la
+ * MÊME fonction de total (`caFacture`) que le chiffre global. Un `groupBy` SQL
+ * serait plus court, mais il faudrait y recopier la règle « ni brouillon, ni
+ * annulée, ni absente » — et le jour où cette règle change, le top clients
+ * cesserait discrètement de correspondre au CA affiché juste au-dessus.
+ *
+ * LES FACTURES NON RAPPROCHÉES N'Y SONT PAS : elles n'ont pas de compte. Leur
+ * montant se lit dans « CA non affecté », et l'écran renvoie vers
+ * « À rapprocher ».
+ */
+export async function lireTopClients(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant = new Date(),
+  limite = 5,
+): Promise<ClientChiffre[]> {
+  const perimetreComplet = await perimetreDe(contexte);
+  const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
+
+  const factures = await db.factureClient.findMany({
+    where: {
+      absenteDepuisLe: null,
+      emiseLe: { gte: filtres.du, lte: filtres.au },
+      mission: {
+        is: {
+          ...ACTIF,
+          ...filtreBesoinsParPortee(filtres.portee),
+          ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
+          ...filtrePerimetre(perimetre),
+          ...(filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {}),
+        },
+      },
+    },
+    select: {
+      compteId: true,
+      compte: { select: { nom: true } },
+      statut: true,
+      absenteDepuisLe: true,
+      echeanceLe: true,
+      montantHtCentimes: true,
+      montantTtcCentimes: true,
+      montantPayeCentimes: true,
+      missionId: true,
+    },
+  });
+
+  const parCompte = new Map<string, { nom: string; lignes: typeof factures }>();
+  for (const facture of factures) {
+    if (!facture.compteId) continue;
+    const connu = parCompte.get(facture.compteId);
+    if (connu) connu.lignes.push(facture);
+    else parCompte.set(facture.compteId, { nom: facture.compte?.nom ?? "—", lignes: [facture] });
+  }
+
+  return [...parCompte.entries()]
+    .map(([compteId, groupe]) => {
+      const total = caFacture(groupe.lignes);
+      const encours = encoursClient(groupe.lignes, maintenant);
+      return {
+        compteId,
+        nom: groupe.nom,
+        htCentimes: total.htCentimes,
+        resteCentimes: encours.totalCentimes,
+        factures: total.nombre,
+      };
+    })
+    .filter((client) => client.htCentimes > 0)
+    .sort((a, b) => b.htCentimes - a.htCentimes)
+    .slice(0, limite);
+}

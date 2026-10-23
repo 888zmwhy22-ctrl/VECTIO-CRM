@@ -24,6 +24,7 @@ import {
   CheckSquare,
   Target,
   UserSearch,
+  Banknote,
   Link2,
   TableProperties,
   Receipt,
@@ -103,6 +104,25 @@ const RUBRIQUES_MISSIONS: Rubrique[] = [
  * inaccessible n'a pas à encombrer la navigation des autres.
  */
 const RUBRIQUES_FINANCE: Rubrique[] = [
+  { libelle: "Tableau de bord", href: "/pilotage/finance", icone: Banknote },
+];
+
+/**
+ * Les deux écrans réservés à qui peut lire les outils financiers — direction,
+ * administrateur, fonction support.
+ *
+ * LE TABLEAU DE BORD, LUI, EST OUVERT À TOUT LE MONDE, et c'est toute la
+ * différence : un ingénieur d'affaires doit voir le CA et la marge de SES
+ * missions, ses CRA manquants et ses factures en retard, sinon les contrôles
+ * ne servent qu'à faire des reproches en réunion. Le périmètre borne ce qu'il
+ * voit (règle 17), et la marge réelle lui reste masquée (règle 19).
+ *
+ * Rapprocher, en revanche, demande de voir TOUTES les factures, y compris
+ * celles des équipes voisines ; et l'explorateur croise librement toutes les
+ * dimensions. Ce filtrage n'est pas la protection — elle est dans les services
+ * (règle 15) — mais une page inaccessible n'a pas à encombrer la navigation.
+ */
+const RUBRIQUES_FINANCE_RESERVEES: Rubrique[] = [
   { libelle: "À rapprocher", href: "/pilotage/rapprochement", icone: Link2 },
   { libelle: "Explorateur", href: "/pilotage/explorateur", icone: TableProperties },
 ];
@@ -129,6 +149,7 @@ const TOUTES_LES_RUBRIQUES: Rubrique[] = [
   ...RUBRIQUES_RECRUTEMENT,
   ...RUBRIQUES_MISSIONS,
   ...RUBRIQUES_FINANCE,
+  ...RUBRIQUES_FINANCE_RESERVEES,
   ...RUBRIQUES_ADMINISTRATION,
 ];
 
@@ -206,18 +227,23 @@ export function Navigation({
           ))}
         </ul>
 
-        {utilisateur && peutSynchroniserFinance(utilisateur.role) ? (
-          <>
-            <p className="label-vectio mt-7 mb-2 px-2">Finance</p>
-            <ul className="space-y-0.5">
-              {RUBRIQUES_FINANCE.map((rubrique) => (
+        <p className="label-vectio mt-7 mb-2 px-2">Finance</p>
+        <ul className="space-y-0.5">
+          {RUBRIQUES_FINANCE.map((rubrique) => (
+            <li key={rubrique.href}>
+              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+            </li>
+          ))}
+          {/* Rapprocher et explorer demandent de voir au-delà de son
+              périmètre : ces deux-là restent au pilotage financier. */}
+          {utilisateur && peutSynchroniserFinance(utilisateur.role)
+            ? RUBRIQUES_FINANCE_RESERVEES.map((rubrique) => (
                 <li key={rubrique.href}>
                   <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
                 </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+              ))
+            : null}
+        </ul>
 
         {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
             protection — elle est dans les services (règle 15) — mais une page

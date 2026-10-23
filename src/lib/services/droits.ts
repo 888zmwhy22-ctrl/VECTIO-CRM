@@ -371,11 +371,47 @@ export function accueilDuRole(role: Role | string | undefined): AccueilDuRole {
     : "jour";
 }
 
+export type VuePilotage = "affaires" | "equipe" | "direction";
+
 /** Vue de pilotage proposée par défaut, selon le rôle. */
-export function vuePilotageParDefaut(role: Role | string | undefined): "affaires" | "equipe" | "direction" {
+export function vuePilotageParDefaut(role: Role | string | undefined): VuePilotage {
   if (role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT") return "direction";
   if (role === "MANAGER") return "equipe";
   return "affaires";
+}
+
+/**
+ * La vue « Direction » suppose de voir au-delà de son équipe : la comparaison
+ * des agences et des entités.
+ */
+export function peutVoirVueDirection(role: Role | string | undefined): boolean {
+  return role === "MANAGER" || aLectureTotale(role as Role);
+}
+
+/**
+ * La vue réellement affichée : celle qu'on demande, ramenée à ce que le rôle
+ * permet.
+ *
+ * ICI ET PAS DANS LES ÉCRANS, parce que deux écrans l'appliquent — le pilotage
+ * du lot 5 et le tableau de bord financier du lot 7 — et qu'une règle de rôle
+ * écrite deux fois finit par diverger (règle 15 : la matrice vit à un seul
+ * endroit).
+ *
+ * RETIRER L'OPTION DU SÉLECTEUR NE SUFFIT PAS : l'adresse se tape, et un lien
+ * se partage. Les CHIFFRES restaient justes — le périmètre fait son travail
+ * dans les services — mais l'écran affichait « Les deux entités » et « Les
+ * agences » à quelqu'un qui ne voyait que son propre portefeuille. Un titre qui
+ * promet le groupe au-dessus de ses propres chiffres est un mensonge, même
+ * involontaire.
+ */
+export function vuePilotageAutorisee(
+  vueDemandee: VuePilotage,
+  role: Role | string | undefined,
+): VuePilotage {
+  if (vueDemandee === "direction" && !peutVoirVueDirection(role)) {
+    return vuePilotageParDefaut(role);
+  }
+  return vueDemandee;
 }
 
 /**

@@ -16,7 +16,11 @@ import * as contacts from "@/lib/services/contacts";
 import * as besoins from "@/lib/services/besoins";
 import * as listes from "@/lib/services/listes";
 import * as utilisateurs from "@/lib/services/utilisateurs";
-import { accueilDuRole, vuePilotageParDefaut } from "@/lib/services/droits";
+import {
+  accueilDuRole,
+  vuePilotageAutorisee,
+  vuePilotageParDefaut,
+} from "@/lib/services/droits";
 import {
   attendreEchec,
   attendreReussite,
@@ -295,5 +299,36 @@ describe("administration des utilisateurs", () => {
         contexteDe(autre.id),
       ),
     );
+  });
+});
+
+describe("quelle vue de pilotage s'affiche", () => {
+  it("propose par défaut la vue qui correspond au rôle", () => {
+    expect(vuePilotageParDefaut("DIRECTION")).toBe("direction");
+    expect(vuePilotageParDefaut("SUPPORT")).toBe("direction");
+    expect(vuePilotageParDefaut("MANAGER")).toBe("equipe");
+    expect(vuePilotageParDefaut("COMMERCIAL")).toBe("affaires");
+    expect(vuePilotageParDefaut("RECRUTEUR")).toBe("affaires");
+  });
+
+  it("ramène « Direction » à ce que le rôle permet", () => {
+    // Retirer l'option du sélecteur ne suffit pas : l'adresse se tape, et un
+    // lien se partage. Les chiffres restaient justes — le périmètre fait son
+    // travail — mais l'écran annonçait la comparaison des agences à quelqu'un
+    // qui ne voyait que son propre portefeuille.
+    expect(vuePilotageAutorisee("direction", "DIRECTION")).toBe("direction");
+    expect(vuePilotageAutorisee("direction", "MANAGER")).toBe("direction");
+    expect(vuePilotageAutorisee("direction", "SUPPORT")).toBe("direction");
+    expect(vuePilotageAutorisee("direction", "COMMERCIAL")).toBe("affaires");
+    expect(vuePilotageAutorisee("direction", "RECRUTEUR")).toBe("affaires");
+  });
+
+  it("laisse passer les deux autres vues pour tout le monde", () => {
+    // Elles se bornent au périmètre de qui regarde : un ingénieur d'affaires
+    // qui ouvre « Mon équipe » voit la sienne, c'est-à-dire lui seul.
+    for (const role of ["DIRECTION", "MANAGER", "COMMERCIAL", "RECRUTEUR", "SUPPORT"] as const) {
+      expect(vuePilotageAutorisee("affaires", role)).toBe("affaires");
+      expect(vuePilotageAutorisee("equipe", role)).toBe("equipe");
+    }
   });
 });
