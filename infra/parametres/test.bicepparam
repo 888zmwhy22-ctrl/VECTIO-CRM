@@ -47,3 +47,25 @@ param secretClientGraph = readEnvironmentVariable('SECRET_CLIENT_GRAPH', '')
 // Le domaine Azure du site est toujours accepté par le serveur MCP. N'ajouter
 // ici qu'un nom de domaine propre, le jour où il existe (ex. crm.vectio.fr).
 param hotesMcpSupplementaires = readEnvironmentVariable('HOTES_MCP_SUPPLEMENTAIRES', '')
+
+// -----------------------------------------------------------------------------
+//  Alertes
+// -----------------------------------------------------------------------------
+//  Sans adresse, AUCUNE alerte n'est créée — et personne n'est prévenu d'une
+//  panne. C'est la variable la plus importante de ce fichier.
+param emailsAlertes = readEnvironmentVariable('EMAILS_ALERTES_TEST', '')
+
+// Plafond mensuel. La facture attendue est de 32 à 36 € (docs/EXPLOITATION.md,
+// section 8) : 20 € laisse respirer une variation normale tout en
+// signalant une base de restauration oubliée ou un test laissé allumé.
+// `readEnvironmentVariable` ne rend son defaut que si la variable est
+// ABSENTE. GitHub Actions, lui, definit toujours la variable — vide quand
+// elle n'est pas renseignee —, et `int('')` fait echouer le deploiement
+// (BCP338). D'ou le repli explicite sur la valeur vide.
+var budgetDemande20 = readEnvironmentVariable('BUDGET_MENSUEL_EUROS_TEST', '')
+param budgetMensuelEuros = int(empty(budgetDemande20) ? '20' : budgetDemande20)
+
+// Échéance des identifiants Entra et Graph, au format AAAA-MM-JJ, relevée au
+// moment de leur création. SANS ELLE, le coffre n'a rien à comparer et
+// l'alerte d'échéance ne se déclenchera jamais — elle serait créée et muette.
+param dateEcheanceInscriptions = readEnvironmentVariable('DATE_ECHEANCE_INSCRIPTIONS', '')

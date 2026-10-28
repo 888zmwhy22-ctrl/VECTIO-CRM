@@ -40,6 +40,24 @@ param cleChiffrementJetons string = ''
 @description('Secret client de l inscription Microsoft Graph. Vide : aucun secret au coffre.')
 param secretClientGraph string = ''
 
+@description('Echeance des identifiants des inscriptions Entra et Graph, au format AAAA-MM-JJ. Vide : aucune echeance enregistree, donc aucune alerte possible.')
+param dateEcheanceInscriptions string = ''
+
+/*
+  L'ÉCHÉANCE DOIT ÊTRE ENREGISTRÉE POUR QUE L'ALERTE EXISTE.
+
+  Un secret sans date de fin ne déclenche jamais `SecretNearExpiry` : Azure n'a
+  rien à comparer. C'est le piège de ce mécanisme — on croit l'avoir branché,
+  et il se tait pour toujours. La date est donc posée sur les deux secrets
+  clients, qui sont les seuls du coffre à expirer : l'adresse de la base, elle,
+  ne périme pas.
+*/
+var attributsAvecEcheance = empty(dateEcheanceInscriptions)
+  ? {}
+  : {
+      exp: dateTimeToEpoch(dateTimeAdd('${dateEcheanceInscriptions}T00:00:00Z', 'PT0S'))
+    }
+
 resource coffre 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: nomCoffre
   location: localisation
@@ -87,9 +105,7 @@ resource secretBaseDeDonnees 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
 resource secretEntra 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(secretClientEntra)) {
   parent: coffre
   name: 'secret-client-entra'
-  properties: {
-    value: secretClientEntra
-  }
+  properties: union({ value: secretClientEntra }, empty(attributsAvecEcheance) ? {} : { attributes: attributsAvecEcheance })
 }
 
 /*
@@ -115,11 +131,13 @@ resource secretCleChiffrement 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = i
 resource secretGraph 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(secretClientGraph)) {
   parent: coffre
   name: 'secret-client-graph'
-  properties: {
-    value: secretClientGraph
-  }
+  properties: union({ value: secretClientGraph }, empty(attributsAvecEcheance) ? {} : { attributes: attributsAvecEcheance })
 }
 
+// L'identifiant complet du coffre : c'est lui qu'Event Grid observe pour
+// signaler un secret qui approche de son échéance.
+output idCoffre string = coffre.id
+output localisationCoffre string = coffre.location
 output nomCoffre string = coffre.name
 
 // L'attribution de droit doit être effective AVANT que l'application ne lise

@@ -110,6 +110,8 @@ output urlSite string = 'https://${site.properties.defaultHostName}'
 // Le nom d'hôte seul, sans protocole : c'est sous cette forme que le serveur
 // MCP compare l'en-tête `Host` de chaque requête à sa liste d'hôtes acceptés.
 output hoteSite string = site.properties.defaultHostName
+// L'identifiant complet de la ressource : les alertes s'y accrochent.
+output idSite string = site.id
 output principalIdApplication string = site.identity.principalId
 output idPlan string = idPlan
 

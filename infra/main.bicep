@@ -69,6 +69,15 @@ param secretClientGraph string = ''
 @description('Noms d hotes supplementaires acceptes par le serveur MCP, separes par des virgules. Le domaine Azure du site est toujours accepte.')
 param hotesMcpSupplementaires string = ''
 
+@description('Adresses e-mail prevenues par les alertes, separees par des virgules. Vide : AUCUNE alerte n est creee.')
+param emailsAlertes string = ''
+
+@description('Plafond mensuel en euros au-dela duquel la facture alerte. 0 : aucune alerte de budget.')
+param budgetMensuelEuros int = 0
+
+@description('Echeance des identifiants des inscriptions Entra et Graph (AAAA-MM-JJ). Sans elle, aucune alerte d echeance n est possible.')
+param dateEcheanceInscriptions string = ''
+
 // -----------------------------------------------------------------------------
 //  Noms et valeurs dérivés
 // -----------------------------------------------------------------------------
@@ -135,6 +144,28 @@ module coffre 'modules/coffre.bicep' = {
     secretClientEntra: secretClientEntra
     cleChiffrementJetons: cleChiffrementJetons
     secretClientGraph: secretClientGraph
+    dateEcheanceInscriptions: dateEcheanceInscriptions
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Alertes
+// -----------------------------------------------------------------------------
+//  Après le coffre, dont elles surveillent l'échéance des secrets. Sans
+//  destinataire, ce module ne crée RIEN : une alerte que personne ne reçoit
+//  donne l'illusion d'être prévenu, ce qui est pire que de savoir qu'on ne
+//  l'est pas.
+
+module alertes 'modules/alertes.bicep' = {
+  name: 'alertes'
+  params: {
+    environnement: environnement
+    destinataires: emailsAlertes
+    idSite: application.outputs.idSite
+    idServeurBase: baseDeDonnees.outputs.idServeur
+    idCoffre: coffre.outputs.idCoffre
+    localisationCoffre: coffre.outputs.localisationCoffre
+    budgetMensuelEuros: budgetMensuelEuros
   }
 }
 

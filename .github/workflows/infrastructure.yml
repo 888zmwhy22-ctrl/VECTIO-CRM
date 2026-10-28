@@ -66,6 +66,15 @@ jobs:
           IDENTIFIANT_CLIENT_GRAPH: ${{ vars.IDENTIFIANT_CLIENT_GRAPH }}
           SECRET_CLIENT_GRAPH: ${{ secrets.SECRET_CLIENT_GRAPH }}
           HOTES_MCP_SUPPLEMENTAIRES: ${{ vars.HOTES_MCP_SUPPLEMENTAIRES }}
+          # Alertes. SANS ADRESSE, AUCUNE ALERTE N'EST CRÉÉE : c'est la
+          # variable la plus importante du lot, et personne ne serait prévenu
+          # d'une panne sans elle.
+          EMAILS_ALERTES: ${{ vars.EMAILS_ALERTES }}
+          EMAILS_ALERTES_TEST: ${{ vars.EMAILS_ALERTES_TEST }}
+          BUDGET_MENSUEL_EUROS: ${{ vars.BUDGET_MENSUEL_EUROS }}
+          BUDGET_MENSUEL_EUROS_TEST: ${{ vars.BUDGET_MENSUEL_EUROS_TEST }}
+          # Échéance des identifiants Entra et Graph, relevée à leur création.
+          DATE_ECHEANCE_INSCRIPTIONS: ${{ vars.DATE_ECHEANCE_INSCRIPTIONS }}
         run: |
           az deployment group what-if \
             --resource-group rg-vectio-crm-${{ inputs.environnement }} \
@@ -89,6 +98,15 @@ jobs:
           IDENTIFIANT_CLIENT_GRAPH: ${{ vars.IDENTIFIANT_CLIENT_GRAPH }}
           SECRET_CLIENT_GRAPH: ${{ secrets.SECRET_CLIENT_GRAPH }}
           HOTES_MCP_SUPPLEMENTAIRES: ${{ vars.HOTES_MCP_SUPPLEMENTAIRES }}
+          # Alertes. SANS ADRESSE, AUCUNE ALERTE N'EST CRÉÉE : c'est la
+          # variable la plus importante du lot, et personne ne serait prévenu
+          # d'une panne sans elle.
+          EMAILS_ALERTES: ${{ vars.EMAILS_ALERTES }}
+          EMAILS_ALERTES_TEST: ${{ vars.EMAILS_ALERTES_TEST }}
+          BUDGET_MENSUEL_EUROS: ${{ vars.BUDGET_MENSUEL_EUROS }}
+          BUDGET_MENSUEL_EUROS_TEST: ${{ vars.BUDGET_MENSUEL_EUROS_TEST }}
+          # Échéance des identifiants Entra et Graph, relevée à leur création.
+          DATE_ECHEANCE_INSCRIPTIONS: ${{ vars.DATE_ECHEANCE_INSCRIPTIONS }}
         run: |
           az deployment group create \
             --resource-group rg-vectio-crm-${{ inputs.environnement }} \

@@ -113,6 +113,8 @@ resource reglePosteAdministrateur 'Microsoft.DBforPostgreSQL/flexibleServers/fir
   ]
 }
 
+// L'identifiant complet de la ressource : les alertes s'y accrochent.
+output idServeur string = serveur.id
 output nomServeur string = serveur.name
 output hoteServeur string = serveur.properties.fullyQualifiedDomainName
 output nomBaseDeDonnees string = base.name
