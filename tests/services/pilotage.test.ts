@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { construireEntonnoir, pipelinePondere } from "@/lib/business";
+import { PORTEE_GROUPE } from "@/lib/entite";
 import * as pilotage from "@/lib/services/pilotage";
 import {
   contexteDe,
@@ -124,7 +125,13 @@ async function organisation() {
 async function missionEnCours(
   porteur: { id: string },
   compte: { id: string },
-  options: { tjm?: number; cout?: number | null; agenceId?: string; demarreIlYA?: number } = {},
+  options: {
+    tjm?: number;
+    cout?: number | null;
+    agenceId?: string;
+    demarreIlYA?: number;
+    entite?: string;
+  } = {},
 ) {
   const [candidat, besoin] = await Promise.all([
     creerCandidatEnBase({ statut: "CONSULTANT" }),
@@ -137,6 +144,7 @@ async function missionEnCours(
       besoinId: besoin.id,
       proprietaireId: porteur.id,
       agenceId: options.agenceId,
+      entite: options.entite,
       tjmVendu: options.tjm ?? 600,
       coutJournalier: options.cout === undefined ? 400 : options.cout,
       demarragePrevuLe: ilYA(options.demarreIlYA ?? 30),
@@ -241,6 +249,31 @@ describe("les chiffres sont cloisonnés par périmètre", () => {
     expect(chiffres.consultants).toBe(2);
     expect(chiffres.enIntercontrat).toBe(1);
     expect(chiffres.tauxIntercontrat).toBe(50);
+  });
+
+  it("l'intercontrat suit la portée, comme le reste du tableau", async () => {
+    // DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et que seul l'écran révélait :
+    // la requête des consultants recevait le filtre d'AGENCE mais pas celui de
+    // PORTÉE. La colonne « intercontrat » du tableau « Par entité » ne pouvait
+    // donc pas varier — les deux marques affichaient le même taux par
+    // construction, et la comparaison ne comparait rien.
+    //
+    // Ce qui est borné ici, c'est l'ENSEMBLE des consultants comptés ; le
+    // calcul de leur occupation porte toujours sur toutes leurs missions
+    // (règle 19), ce que vérifie le test précédent.
+    const { ia1, compte } = await organisation();
+    await missionEnCours(ia1, compte);
+    await missionEnCours(ia1, compte, { entite: "consulting" });
+
+    const [mistral, consulting, groupe] = await Promise.all([
+      pilotage.lireChiffres({ portee: "mistral" }, contexteDUn(ia1)),
+      pilotage.lireChiffres({ portee: "consulting" }, contexteDUn(ia1)),
+      pilotage.lireChiffres({ portee: PORTEE_GROUPE }, contexteDUn(ia1)),
+    ]);
+
+    expect(mistral.consultants).toBe(1);
+    expect(consulting.consultants).toBe(1);
+    expect(groupe.consultants).toBe(2);
   });
 });
 

@@ -288,6 +288,14 @@ export default async function PageFinance({
         {/* ------------------------------------------------------------------ */}
         {/*  L'année : si elle est faite                                       */}
         {/* ------------------------------------------------------------------ */}
+        {/*
+            CHAQUE INTITULÉ PORTE SA PÉRIODE, y compris quand le titre de
+            section la donne déjà. Les quatre cartes du mois sont juste
+            au-dessus : « 33 % du réalisé » se lisait à deux lignes d'un
+            « CA réalisé — mois : 0 € », et rien ne disait que les deux
+            chiffres ne parlaient pas de la même chose. Un intitulé se lit
+            seul, pas avec le titre de sa section.
+        */}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <TuileFinanciere
             icone={Banknote}
@@ -299,25 +307,25 @@ export default async function PageFinance({
           />
           <TuileFinanciere
             icone={Percent}
-            libelle="Marge théorique"
+            libelle="Marge théorique — année"
             valeur={euros(delAnnee.margeTheoriqueCentimes)}
             suffixe="€"
             precision={
               delAnnee.margeTheoriquePourcent === null
                 ? "Celle qu'on a vendue"
-                : `${delAnnee.margeTheoriquePourcent} % du réalisé — celle qu'on a vendue`
+                : `${delAnnee.margeTheoriquePourcent} % du réalisé de l'année — celle qu'on a vendue`
             }
             ton="marque"
           />
           <TuileFinanciere
             icone={Percent}
-            libelle="Marge réelle"
+            libelle="Marge réelle — année"
             valeur={euros(delAnnee.margeReelleCentimes)}
             suffixe="€"
             precision={
               delAnnee.margeReellePourcent === null
                 ? "Celle qu'on a faite"
-                : `${delAnnee.margeReellePourcent} % du réalisé — celle qu'on a faite`
+                : `${delAnnee.margeReellePourcent} % du réalisé de l'année — celle qu'on a faite`
             }
             ton="premium"
             motifInconnu={
@@ -328,14 +336,14 @@ export default async function PageFinance({
           />
           <TuileFinanciere
             icone={Users}
-            libelle="Taux d'occupation"
+            libelle="Taux d'occupation — année"
             valeur={delAnnee.tauxOccupation}
             suffixe="%"
             precision={`${formaterNombre(delAnnee.consultants)} consultant(s) · TJM moyen ${
               delAnnee.tjmMoyen === null ? "—" : `${formaterNombre(delAnnee.tjmMoyen)} €`
             }`}
             ton="succes"
-            motifInconnu="Aucun jour produit sur la période."
+            motifInconnu="Aucun jour produit sur l'année."
           />
         </div>
 
