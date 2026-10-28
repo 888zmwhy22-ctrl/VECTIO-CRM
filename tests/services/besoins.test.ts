@@ -18,8 +18,9 @@ describe("service des besoins", () => {
   it("crée un besoin à partir des seuls champs obligatoires", async () => {
     const besoin = attendreReussite(await besoins.creerBesoin(await besoinMinimal(), contexte));
 
-    expect(besoin.nbPostes).toBe(1);
     expect(besoin.tjmMin).toBeNull();
+    // Plus de « nombre de postes » : un besoin est unique (28/10/2026).
+    expect(besoin).not.toHaveProperty("nbPostes");
   });
 
   it("refuse une fourchette de TJM inversée", async () => {

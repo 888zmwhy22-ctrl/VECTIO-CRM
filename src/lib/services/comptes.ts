@@ -196,7 +196,6 @@ export async function lireFicheCompte(
         titre: true,
         statut: true,
         priorite: true,
-        nbPostes: true,
         tjmMin: true,
         tjmMax: true,
         entite: true,

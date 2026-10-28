@@ -191,7 +191,6 @@ const LIBELLES_CHAMPS: Record<string, string> = {
   competences: "Compétences",
   tjmMin: "TJM minimum",
   tjmMax: "TJM maximum",
-  nbPostes: "Nombre de postes",
   dateDebut: "Date de démarrage",
   dureeMois: "Durée",
   lieu: "Lieu",

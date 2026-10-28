@@ -81,10 +81,13 @@ describe("construction de l'entonnoir", () => {
 
 describe("pipeline pondéré", () => {
   it("pondère chaque besoin par la probabilité de son statut", () => {
+    // Un besoin est UNIQUE : il pèse pour lui-même, sans nombre de postes.
+    // Deux postes identiques font deux besoins, donc deux lignes ici.
     const total = pipelinePondere([
-      { statut: "OUVERT", tjmMin: 500, tjmMax: 600, nbPostes: 1 }, // 600 × 1 × 0,1 = 60
-      { statut: "QUALIFIE", tjmMin: 500, tjmMax: 600, nbPostes: 2 }, // 600 × 2 × 0,3 = 360
-      { statut: "PROPOSITION", tjmMin: 500, tjmMax: null, nbPostes: 1 }, // 500 × 1 × 0,6 = 300
+      { statut: "OUVERT", tjmMin: 500, tjmMax: 600 }, // 600 × 0,1 = 60
+      { statut: "QUALIFIE", tjmMin: 500, tjmMax: 600 }, // 600 × 0,3 = 180
+      { statut: "QUALIFIE", tjmMin: 500, tjmMax: 600 }, // le second poste, son jumeau
+      { statut: "PROPOSITION", tjmMin: 500, tjmMax: null }, // 500 × 0,6 = 300
     ]);
 
     expect(total).toBe(720);
@@ -93,8 +96,8 @@ describe("pipeline pondéré", () => {
   it("ignore les besoins qui ne sont plus dans le pipeline", () => {
     expect(
       pipelinePondere([
-        { statut: "GAGNE", tjmMin: 500, tjmMax: 600, nbPostes: 1 },
-        { statut: "PERDU", tjmMin: 500, tjmMax: 600, nbPostes: 1 },
+        { statut: "GAGNE", tjmMin: 500, tjmMax: 600 },
+        { statut: "PERDU", tjmMin: 500, tjmMax: 600 },
       ]),
     ).toBe(0);
   });
@@ -432,7 +435,6 @@ describe("les comparaisons", () => {
         proprietaireId: ailleurs.id,
         statut: "QUALIFIE",
         tjmMax: 1000,
-        nbPostes: 1,
       },
     });
 

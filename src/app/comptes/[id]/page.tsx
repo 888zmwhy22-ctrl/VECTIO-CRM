@@ -288,7 +288,6 @@ export default async function FicheCompte({
                             {besoin.titre}
                           </p>
                           <p className="text-xs text-texte-doux tabular-nums">
-                            {besoin.nbPostes > 1 ? `${besoin.nbPostes} postes · ` : ""}
                             {besoin.tjmMin || besoin.tjmMax
                               ? `${besoin.tjmMin ?? "?"}–${besoin.tjmMax ?? "?"} €/j`
                               : "TJM non précisé"}

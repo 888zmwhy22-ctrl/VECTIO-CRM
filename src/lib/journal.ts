@@ -135,7 +135,6 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     competences: texte("Compétences"),
     tjmMin: nombre("TJM minimum"),
     tjmMax: nombre("TJM maximum"),
-    nbPostes: nombre("Nombre de postes"),
     dateDebut: { libelle: "Date de début", genre: "date" },
     dureeMois: nombre("Durée (mois)"),
     lieu: texte("Lieu"),

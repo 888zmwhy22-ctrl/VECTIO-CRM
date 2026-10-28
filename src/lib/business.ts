@@ -159,21 +159,26 @@ export const PONDERATIONS_PIPELINE: Record<string, number> = {
 };
 
 /**
- * Chiffre d'affaires journalier pondéré d'un besoin : son tarif haut, par le
- * nombre de postes, par la probabilité de son statut.
+ * Chiffre d'affaires journalier pondéré d'un besoin : son tarif haut, par la
+ * probabilité de son statut.
  *
  * Le TJM HAUT et non le bas : c'est celui qu'on vise, et le pipeline sert à
  * dimensionner l'effort, pas à promettre un encaissement.
+ *
+ * PLUS DE NOMBRE DE POSTES depuis le 28/10/2026 : un besoin est unique. Deux
+ * postes identiques font deux besoins, et chacun pèse pour lui-même — ce qui
+ * remet l'argent d'accord avec le processus, qui ferme le besoin au premier
+ * D+ et n'en a jamais pourvu deux.
  */
 export function pipelinePondere(
-  besoins: readonly { statut: string; tjmMin: number | null; tjmMax: number | null; nbPostes: number }[],
+  besoins: readonly { statut: string; tjmMin: number | null; tjmMax: number | null }[],
 ): number {
   return Math.round(
     besoins.reduce((total, besoin) => {
       const poids = PONDERATIONS_PIPELINE[besoin.statut];
       if (!poids) return total;
       const tarif = besoin.tjmMax ?? besoin.tjmMin ?? 0;
-      return total + tarif * besoin.nbPostes * poids;
+      return total + tarif * poids;
     }, 0),
   );
 }

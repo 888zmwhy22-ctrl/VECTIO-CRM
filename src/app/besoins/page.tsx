@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Target, Users, MapPin, CalendarDays } from "lucide-react";
+import { Target, MapPin, CalendarDays } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -124,9 +124,10 @@ export default async function PageBesoins({
             {STATUTS_BESOIN.map((statut) => {
               const colonne = besoins.filter((b) => b.statut === statut.valeur);
 
-              // Valeur indicative de la colonne : somme des TJM hauts × postes.
+              // Valeur indicative de la colonne : somme des TJM hauts. Un
+              // besoin est unique, il pèse pour lui-même.
               const volume = colonne.reduce(
-                (total, b) => total + (b.tjmMax ?? b.tjmMin ?? 0) * b.nbPostes,
+                (total, b) => total + (b.tjmMax ?? b.tjmMin ?? 0),
                 0,
               );
 
@@ -206,12 +207,6 @@ export default async function PageBesoins({
                                 <Badge ton={seniorite.ton} petit>
                                   {seniorite.libelle}
                                 </Badge>
-                              ) : null}
-                              {besoin.nbPostes > 1 ? (
-                                <span className="inline-flex items-center gap-0.5 text-[11px] text-texte-doux">
-                                  <Users className="size-3" />
-                                  {besoin.nbPostes}
-                                </span>
                               ) : null}
                             </div>
 

@@ -412,7 +412,7 @@ async function main() {
       source: "IMPORT_EXCEL",
       proprietaireId: louis.id,
       notes:
-        "Recherche 2 Data Engineers senior pour un chantier de migration vers un lakehouse.",
+        "Recherche un Data Engineer senior pour un chantier de migration vers un lakehouse.",
       tags: { create: [{ tagId: tagDataIa.id }, { tagId: tagPrioriteQ4.id }] },
     },
   });
@@ -616,7 +616,7 @@ async function main() {
 
   const besoinLakehouse = await db.besoin.create({
     data: {
-      titre: "2 Data Engineers senior — migration lakehouse",
+      titre: "Data Engineer senior — migration lakehouse",
       description:
         "Migration de l'entrepôt historique vers une architecture lakehouse. " +
         "Équipe de 6 personnes déjà en place, renfort nécessaire sur l'ingestion.",
@@ -626,7 +626,6 @@ async function main() {
       competences: "Spark, Databricks, Python, dbt, Airflow",
       tjmMin: 550,
       tjmMax: 680,
-      nbPostes: 2,
       dateDebut: dansNJours(45),
       dureeMois: 12,
       lieu: "Issy-les-Moulineaux",
@@ -648,7 +647,6 @@ async function main() {
       competences: "AWS, Terraform, Kubernetes, FinOps",
       tjmMin: 750,
       tjmMax: 900,
-      nbPostes: 1,
       dateDebut: dansNJours(90),
       dureeMois: 9,
       lieu: "Lille",
@@ -669,7 +667,6 @@ async function main() {
       competences: "Power BI, SQL, DAX",
       tjmMin: 450,
       tjmMax: 520,
-      nbPostes: 1,
       dureeMois: 6,
       lieu: "Paris",
       teletravail: "HYBRIDE",
@@ -687,7 +684,6 @@ async function main() {
       seniorite: "MANAGER",
       tjmMin: 600,
       tjmMax: 700,
-      nbPostes: 1,
       statut: "PERDU",
       priorite: "NORMALE",
       motifPerte: "TJM jugé trop élevé, prestataire déjà référencé retenu.",
@@ -709,7 +705,6 @@ async function main() {
       competences: "GitLab CI, Terraform, Kubernetes, Go",
       tjmMin: 520,
       tjmMax: 600,
-      nbPostes: 1,
       dateDebut: dansNJours(60),
       dureeMois: 12,
       lieu: "Lyon",
@@ -1059,7 +1054,6 @@ async function main() {
       competences: "Spark, Databricks, Python",
       tjmMin: 600,
       tjmMax: 680,
-      nbPostes: 1,
       dureeMois: 18,
       lieu: "Issy-les-Moulineaux",
       statut: "GAGNE",
@@ -1078,7 +1072,6 @@ async function main() {
       competences: "Go, PostgreSQL, Kafka",
       tjmMin: 520,
       tjmMax: 580,
-      nbPostes: 1,
       dureeMois: 12,
       lieu: "Lyon",
       entite: "consulting",
@@ -1095,7 +1088,6 @@ async function main() {
       seniorite: "SENIOR",
       tjmMin: 550,
       tjmMax: 600,
-      nbPostes: 1,
       statut: "GAGNE",
       priorite: "NORMALE",
       proprietaireId: commercial.id,

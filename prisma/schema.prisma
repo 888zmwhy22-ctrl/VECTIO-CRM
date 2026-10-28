@@ -491,7 +491,6 @@ model Besoin {
   /// permettra plus tard de calculer une marge.
   tjmMin      Int?
   tjmMax      Int?
-  nbPostes    Int       @default(1)
   dateDebut   DateTime?
   dureeMois   Int?
   lieu        String?

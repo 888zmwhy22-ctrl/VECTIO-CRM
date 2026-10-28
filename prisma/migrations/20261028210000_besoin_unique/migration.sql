@@ -1,0 +1,21 @@
+-- =============================================================================
+--  Un besoin est UNIQUE : « nbPostes » disparaît
+-- =============================================================================
+--  Décision du propriétaire, le 28/10/2026 : deux besoins de développeur, même
+--  identiques, sont DEUX besoins. Un besoin ne porte plus un nombre de postes.
+--
+--  POURQUOI CELA SIMPLIFIE PLUTÔT QUE D'APPAUVRIR. La colonne ne servait qu'à
+--  pondérer le pipeline (« tarif × nbPostes × poids ») ; le cycle de vie, lui,
+--  l'ignorait : le premier D+ passait le besoin « Gagné » quel que soit le
+--  nombre de postes, et un besoin gagné n'accepte plus personne. L'argent
+--  comptait donc des postes que le processus interdisait de pourvoir.
+--
+--  En retirant la colonne, cette incohérence disparaît au lieu d'être corrigée :
+--  fermer le besoin au premier D+ devient le comportement JUSTE.
+--
+--  Aucune donnée n'est perdue qui comptait : un besoin à plusieurs postes se
+--  retrouve dans l'historique de ses positionnements, et se redécoupe en
+--  autant de besoins si on en veut la trace.
+-- =============================================================================
+
+ALTER TABLE "besoins" DROP COLUMN "nbPostes";

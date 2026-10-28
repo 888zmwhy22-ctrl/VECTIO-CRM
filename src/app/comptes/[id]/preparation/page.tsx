@@ -196,9 +196,6 @@ export default async function PagePreparation({
                     >
                       {besoin.titre}
                     </Link>
-                    {besoin.nbPostes > 1 ? (
-                      <span className="text-xs text-texte-doux">{besoin.nbPostes} postes</span>
-                    ) : null}
                     {besoin.tjmMax ? (
                       <span className="text-xs tabular-nums text-texte-doux">
                         jusqu&apos;à {formaterNombre(besoin.tjmMax)} €

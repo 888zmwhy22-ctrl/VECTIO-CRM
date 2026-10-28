@@ -39,7 +39,6 @@ export type BesoinModifiable = {
   competences: string | null;
   tjmMin: number | null;
   tjmMax: number | null;
-  nbPostes: number;
   dateDebut: Date | null;
   dureeMois: number | null;
   lieu: string | null;
@@ -208,20 +207,6 @@ export function FormulaireBesoin({
                 </option>
               ))}
             </Selecteur>
-          </ChampFormulaire>
-
-          <ChampFormulaire
-            id="nbPostes"
-            libelle="Nombre de postes"
-            erreurs={erreurs?.nbPostes}
-          >
-            <Champ
-              id="nbPostes"
-              name="nbPostes"
-              type="number"
-              min={1}
-              defaultValue={v("nbPostes", besoin?.nbPostes) || "1"}
-            />
           </ChampFormulaire>
 
           <ChampFormulaire

@@ -359,13 +359,6 @@ export const schemaBesoin = z.object({
 
   tjmMin: entierOptionnel(5000, "Le TJM"),
   tjmMax: entierOptionnel(5000, "Le TJM"),
-  nbPostes: z.preprocess(
-    normaliserVide,
-    z.union([z.string(), z.number()]).transform((valeur) => {
-      const nombre = Number(valeur);
-      return Number.isFinite(nombre) && nombre > 0 ? Math.round(nombre) : 1;
-    }),
-  ),
   dateDebut: dateOptionnelle,
   dureeMois: entierOptionnel(120, "La durée"),
   lieu: texteOptionnel,

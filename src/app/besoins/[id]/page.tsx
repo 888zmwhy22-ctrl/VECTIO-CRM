@@ -120,9 +120,6 @@ export default async function FicheBesoin({
             >
               {besoin.compte.nom}
             </Link>
-            {besoin.nbPostes > 1 ? (
-              <span className="text-texte-doux">{besoin.nbPostes} postes</span>
-            ) : null}
           </span>
         }
         actions={
@@ -224,7 +221,6 @@ export default async function FicheBesoin({
                   <Vide />
                 )}
               </LigneInfo>
-              <LigneInfo libelle="Postes">{formaterNombre(besoin.nbPostes)}</LigneInfo>
               <LigneInfo libelle="Séniorité">
                 {besoin.seniorite ? (
                   <Badge ton={seniorite.ton} petit>{seniorite.libelle}</Badge>

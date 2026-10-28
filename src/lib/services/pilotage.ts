@@ -260,7 +260,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
         ...filtrePerimetre(perimetreDeLAgence),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
-      select: { statut: true, tjmMin: true, tjmMax: true, nbPostes: true },
+      select: { statut: true, tjmMin: true, tjmMax: true },
     }),
     /**
      * Consultants du périmètre : ceux qui ont au moins une mission suivie ici.
@@ -749,7 +749,7 @@ export async function lireChiffresFinanciers(
         ...(filtres.candidatIds ? { id: { in: [] } } : {}),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
-      select: { statut: true, tjmMin: true, tjmMax: true, nbPostes: true },
+      select: { statut: true, tjmMin: true, tjmMax: true },
     }),
   ]);
 
