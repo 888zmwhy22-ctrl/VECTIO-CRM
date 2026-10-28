@@ -133,10 +133,39 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > (facturée). Les écrans répondent et annoncent honnêtement leur état.
 
 - [x] Les écrans répondent et disent « aucun service autorisé »
-- [ ] Connecter un compte Microsoft
-- [ ] Remonter des échanges Outlook
-- [ ] Analyser une réunion Teams et accepter une proposition
-- [ ] Appeler l'API avec un jeton, et le serveur MCP depuis un assistant
+- [ ] Connecter un compte Microsoft — BLOQUÉ : demande une inscription
+      d'application Entra ID, qui n'existe pas encore
+- [ ] Remonter des échanges Outlook — bloqué par la case ci-dessus
+- [ ] Analyser une réunion Teams et accepter une proposition — bloqué par la
+      case ci-dessus ET par une clé Anthropic (facturée, règle 13)
+- [x] **Appeler l'API avec un jeton, et le serveur MCP** — fait le 29/10/2026,
+      et c'était exerçable sur le poste (jetons locaux du `.env`), contrairement
+      à ce que l'encadré laissait croire. Les deux portes répondent : 401 sans
+      jeton et avec un jeton inconnu, 46 chemins décrits par l'OpenAPI,
+      58 outils MCP. Le périmètre tient (6 besoins pour l'ADMIN, 0 pour une
+      ingénieure d'affaires qui n'en porte aucun), l'en-tête d'entité change la
+      portée (6 → 2 en consulting), les refus gardent leur sens (404, 400, 405,
+      et « votre rôle ne permet pas » sur le pilotage financier). Une tâche
+      créée par MCP et un compte créé par l'API sont bien en base
+- [ ] **Deux conventions d'identité locale qui se contredisent** — constaté le
+      29/10/2026 en exerçant l'API. Le navigateur inscrit `local-<id>` dans
+      `entraOid` (`src/app/utilisateur/actions.ts`), le jeton d'API inscrit
+      `local-<email>` (`src/lib/api/jeton.ts`). Chaque alternance entre les
+      deux portes réécrit la colonne ET journalise un « Compte Microsoft :
+      local-… → local-… » que personne n'a fait. Mesuré : deux chargements de
+      page de suite n'écrivent rien, un appel d'API intercalé ajoute une ligne.
+      **Sans conséquence en ligne** — Entra ID donne le même identifiant aux
+      deux portes —, mais l'historique d'une fiche utilisateur se remplit de
+      bruit en développement. Correctif : une seule fonction qui fabrique
+      l'identifiant local, appelée des deux côtés
+- [ ] **Créer par l'API impose un statut et une priorité** — `statut`,
+      `typeCompte`, `priorite`, `source` sont obligatoires à la création, pour
+      les comptes, contacts, besoins, tâches et activités. Invisible à l'écran,
+      où le formulaire les envoie toujours ; pénible pour un assistant, qui
+      doit écrire `statut: "A_FAIRE"` sur une tâche qui ne peut être que cela.
+      Décision à prendre : des valeurs par défaut dans `validations.ts`, ou le
+      statu quo ? Ce n'est PAS un défaut — les champs ne sont pas déclarés
+      facultatifs —, c'est un choix à assumer
 
 ### Lot 7 — Pilotage financier
 
