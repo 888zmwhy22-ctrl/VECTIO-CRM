@@ -51,10 +51,23 @@ export function reponseDonnees(donnees: unknown): Response {
   return corps({ donnees }, 200);
 }
 
+/**
+ * Le statut HTTP d'un refus de service.
+ *
+ * EXPOSÉ parce que l'API n'est pas la seule porte : l'export Excel de
+ * l'explorateur refuse lui aussi, et il codait son propre statut — un 403 pour
+ * TOUT refus, y compris une saisie invalide. Un lien mal formé annonçait donc
+ * « vous n'avez pas le droit » à quelqu'un qui l'avait. Deux tables de
+ * correspondance, c'est une de trop (règle 22).
+ */
+export function statutHttpDe(echec: EchecService): number {
+  return echec.code ? STATUTS[echec.code] : 422;
+}
+
 /** Réponse de refus, à partir de l'échec rendu par un service. */
 export function reponseEchec(echec: EchecService): Response {
   const code = echec.code ?? "REGLE_METIER";
-  const statut = echec.code ? STATUTS[echec.code] : 422;
+  const statut = statutHttpDe(echec);
 
   return corps(
     { erreur: { code, message: echec.message, ...(echec.erreurs ? { champs: echec.erreurs } : {}) } },

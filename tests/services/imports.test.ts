@@ -6,10 +6,17 @@
  */
 
 import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import * as imports from "@/lib/services/imports";
-import { cheminFichierImport } from "@/lib/import/lecteur-fichier";
+import {
+  cheminFichierImport,
+  lireFichier,
+  supprimerFichierDepose,
+} from "@/lib/import/lecteur-fichier";
 import { attendreEchec, attendreReussite, contexteDe, creerUtilisateur } from "../outils";
 
 const EN_TETES = "First Name,Last Name,Job Title,Company,Work Email";
@@ -160,5 +167,59 @@ describe("annulation d'un import", () => {
     });
 
     attendreEchec(await imports.annulerImport(lot.id, contexteImport(null)));
+  });
+});
+
+describe("une date déposée ne perd pas un jour", () => {
+  /**
+   * DÉFAUT TROUVÉ EN DÉPOSANT UN FICHIER, ET VISIBLE NULLE PART AILLEURS.
+   *
+   * ExcelJS ne fabrique pas ses dates de la même façon selon le format : un
+   * `.xlsx` donne minuit UTC, un CSV minuit LOCAL. Le lecteur les ramenait
+   * toutes par `toISOString()`, ce qui convenait au premier et faisait perdre
+   * un jour au second partout à l'est de Greenwich — donc en France. Une
+   * facture Qonto émise le 22 octobre entrait au 21, en base comme à l'écran.
+   *
+   * Les tests ne pouvaient pas le voir : ils fabriquaient leurs dates avec le
+   * même décalage des deux côtés de l'assertion, et se vérifiaient eux-mêmes.
+   * Celui-ci part d'un TEXTE, la seule forme dont le sens ne dépend d'aucun
+   * fuseau — c'est ce qu'un export contient vraiment.
+   */
+  const JOUR = "2026-10-22";
+
+  async function lireUneDate(nom: string, ecrire: (chemin: string) => Promise<void>) {
+    const chemin = cheminFichierImport(`essai-date-${nom}`, nom);
+    await mkdir(path.dirname(chemin), { recursive: true });
+    await ecrire(chemin);
+    try {
+      const feuille = await lireFichier(chemin);
+      return feuille.lignes[0]?.[0];
+    } finally {
+      await supprimerFichierDepose(chemin);
+    }
+  }
+
+  it("en CSV, où ExcelJS rend minuit local", async () => {
+    const lu = await lireUneDate("dates.csv", async (chemin) =>
+      writeFile(chemin, `Date,Client\n${JOUR},X\n`, "utf8"),
+    );
+
+    expect(lu).toBe(JOUR);
+  });
+
+  it("en Excel, que la cellule soit à minuit UTC ou à minuit local", async () => {
+    const enXlsx = (date: Date) => async (chemin: string) => {
+      const classeur = new ExcelJS.Workbook();
+      const feuille = classeur.addWorksheet("f");
+      feuille.addRow(["Date"]);
+      feuille.addRow([date]);
+      await classeur.xlsx.writeFile(chemin);
+    };
+
+    // Les deux façons dont un producteur de fichier peut s'y prendre.
+    expect(await lireUneDate("utc.xlsx", enXlsx(new Date(Date.UTC(2026, 9, 22))))).toBe(JOUR);
+    expect(await lireUneDate("local.xlsx", enXlsx(new Date(2026, 9, 22)))).toBe(JOUR);
+    // Une cellule qui porte une heure garde le jour qu'un humain y a écrit.
+    expect(await lireUneDate("heure.xlsx", enXlsx(new Date(2026, 9, 22, 14, 30)))).toBe(JOUR);
   });
 });

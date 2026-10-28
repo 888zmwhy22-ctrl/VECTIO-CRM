@@ -32,6 +32,35 @@ export type FeuilleLue = {
 };
 
 /**
+ * Le JOUR qu'une cellule de date désigne, en « AAAA-MM-JJ ».
+ *
+ * EXCELJS NE FABRIQUE PAS SES DATES DE LA MÊME FAÇON SELON LE FORMAT, et c'est
+ * tout le piège : un `.xlsx` donne MINUIT UTC (conversion du numéro de série
+ * d'Excel), un CSV donne MINUIT LOCAL (analyse de la chaîne). Un
+ * `toISOString()` convenait au premier et faisait PERDRE UN JOUR au second,
+ * partout à l'est de Greenwich — donc en France : « 2026-10-22 » déposé
+ * revenait « 2026-10-21 », en base comme à l'écran.
+ *
+ * On ne choisit donc pas une convention d'avance : on retient celle des deux
+ * lectures qui tombe sur minuit, c'est-à-dire celle que le producteur du
+ * fichier avait en tête. Une cellule qui porte une HEURE (ni l'une ni l'autre
+ * à minuit) se lit en local, puisque c'est l'heure qu'un humain y a écrite.
+ *
+ * Ce défaut n'était visible NULLE PART ailleurs qu'en déposant un fichier et
+ * en relisant la date à l'écran : les tests fabriquaient leurs dates avec le
+ * même décalage des deux côtés, et se vérifiaient donc eux-mêmes.
+ */
+function jourDe(valeur: Date): string {
+  const minuitUtc = valeur.getUTCHours() === 0 && valeur.getUTCMinutes() === 0;
+
+  const annee = minuitUtc ? valeur.getUTCFullYear() : valeur.getFullYear();
+  const mois = (minuitUtc ? valeur.getUTCMonth() : valeur.getMonth()) + 1;
+  const jour = minuitUtc ? valeur.getUTCDate() : valeur.getDate();
+
+  return `${annee}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
+}
+
+/**
  * ExcelJS ne renvoie pas toujours une chaîne : une cellule peut contenir une
  * date, un nombre, une formule, un lien hypertexte ou du texte enrichi. Cette
  * fonction ramène tous ces cas à du texte simple et propre.
@@ -41,7 +70,7 @@ function valeurCellule(valeur: ExcelJS.CellValue): string {
 
   if (typeof valeur === "string") return valeur.trim();
   if (typeof valeur === "number" || typeof valeur === "boolean") return String(valeur);
-  if (valeur instanceof Date) return valeur.toISOString().slice(0, 10);
+  if (valeur instanceof Date) return jourDe(valeur);
 
   if (typeof valeur === "object") {
     // Lien hypertexte : on garde le texte affiché, plus parlant que l'URL.

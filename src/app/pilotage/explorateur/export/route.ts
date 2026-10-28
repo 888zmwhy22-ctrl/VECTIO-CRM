@@ -21,6 +21,7 @@
  */
 
 import ExcelJS from "exceljs";
+import { statutHttpDe } from "@/lib/api/reponses";
 import { explorerIndicateurs } from "@/lib/services/explorateur";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -47,9 +48,16 @@ export async function GET(requete: Request) {
 
   const resultat = await explorerIndicateurs(parametres, contexte);
   if (!resultat.succes) {
-    // Un refus reste un refus, même en téléchargement : on ne livre pas un
-    // fichier vide qui passerait pour un résultat.
-    return new Response(resultat.message, { status: 403 });
+    /*
+      Un refus reste un refus, même en téléchargement : on ne livre pas un
+      fichier vide qui passerait pour un résultat.
+
+      LE STATUT VIENT DE LA MÊME TABLE QUE CELUI DE L'API (règle 22). Il était
+      codé ici à 403 pour TOUT refus : une adresse à laquelle il manquait `du`
+      et `au` répondait donc « vous n'avez pas le droit » à quelqu'un qui
+      l'avait, au lieu de « votre demande est incomplète ».
+    */
+    return new Response(resultat.message, { status: statutHttpDe(resultat) });
   }
 
   const exploration = resultat.donnees;

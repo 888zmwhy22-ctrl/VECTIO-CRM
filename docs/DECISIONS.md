@@ -34,6 +34,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 |---|---|---|---|
 | 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
+| 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
 | 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
 
 ## 4 · Modifications approuvées, pas encore faites
@@ -106,10 +107,13 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] Déposer un export de paie, deux fois, et voir les compteurs
 - [x] Une ligne illisible est NOMMÉE, pas comptée en silence
 - [x] Tableau de bord, explorateur, écran de rapprochement
-- [ ] **Confirmer un rapprochement**, et vérifier qu'il vaut pour les mois
-      suivants — le cœur du lot, jamais exercé à la main
-- [ ] Déposer un export de FACTURATION (seul celui de paie l'a été)
-- [ ] Exporter une vue de l'explorateur vers Excel
+- [x] **Confirmer un rapprochement**, et vérifier qu'il vaut pour les mois
+      suivants — fait le 28/10/2026 sur ATLAS CONSEIL SAS → Atlas Conseil, le
+      cas du nom légal contre le nom commercial. La règle est mémorisée,
+      journalisée, et la facture déposée ensuite s'est rattachée toute seule
+- [x] Déposer un export de FACTURATION, avec le statut `unpaid` — lu `A_PAYER`
+      et non « payé », le piège de la sous-chaîne est bien évité
+- [x] Exporter une vue de l'explorateur vers Excel
 
 ### Transverse
 
