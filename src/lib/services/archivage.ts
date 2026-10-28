@@ -57,6 +57,15 @@ export async function changerArchivage<
   acces: {
     lire: () => Promise<T | null>;
     ecrire: (client: ClientTransaction, donnees: ChampsArchivage) => Promise<T>;
+    /**
+     * Ce qu'il faut recalculer DANS LA MÊME TRANSACTION que l'archivage.
+     *
+     * Archiver un avenant signé ramène la fin de mission en arrière : les
+     * alertes de fin doivent suivre. Les recalculer après la transaction
+     * laisserait une fenêtre où la fin affichée et les tâches se
+     * contrediraient, et un échec les laisserait contradictoires pour de bon.
+     */
+    apres?: (client: ClientTransaction, fiche: T) => Promise<void>;
   },
   contexte: Contexte,
   messageIntrouvable: string,
@@ -91,6 +100,7 @@ export async function changerArchivage<
       operation === "archiver" ? "ARCHIVAGE" : "RESTAURATION",
       contexte,
     );
+    await acces.apres?.(transaction, ecrite);
     return ecrite;
   });
   return reussite(fiche);

@@ -197,8 +197,11 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
       archivePar: { select: { prenom: true, nom: true } },
       contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
       positionnement: { select: { id: true, etape: true, rPlusLe: true } },
+      // ARCHIVÉS COMPRIS, puis séparés plus bas : un avenant archivé par erreur
+      // doit pouvoir se restaurer depuis la fiche (règle 8), et il n'y a qu'ici
+      // qu'on peut le voir. Ce qui ENTRE DANS LES CALCULS reste la liste des
+      // actifs, montée juste après.
       renouvellements: {
-        where: ACTIF,
         orderBy: { prendEffetLe: "asc" },
         include: { archivePar: { select: { prenom: true, nom: true } } },
       },
@@ -214,10 +217,14 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
   if (refus) return refus;
 
+  const avenantsActifs = mission.renouvellements.filter((avenant) => avenant.archiveLe === null);
+
   return reussite({
     ...mission,
+    renouvellements: avenantsActifs,
+    renouvellementsArchives: mission.renouvellements.filter((avenant) => avenant.archiveLe !== null),
     marge: calculerMarge(mission),
-    finQuiFaitFoi: finQuiFaitFoi(mission),
+    finQuiFaitFoi: finQuiFaitFoi({ ...mission, renouvellements: avenantsActifs }),
   });
 }
 
@@ -855,6 +862,37 @@ export async function terminerMission(
  * `finQuiFaitFoi()` qui, à la lecture, retient la date la plus lointaine parmi
  * les avenants SIGNÉS.
  */
+/**
+ * Redate les alertes de fin d'une mission d'après ses avenants ACTIFS.
+ *
+ * POURQUOI AILLEURS QU'À LA CRÉATION D'UN AVENANT : signer un avenant oublié,
+ * corriger sa date ou l'archiver déplace la fin qui fait foi tout autant qu'en
+ * ajouter un. Sans ce recalcul, les trois alertes (90 / 60 / 30) réclament une
+ * négociation déjà conclue, ou se taisent sur une échéance revenue en arrière.
+ * L'opération est idempotente (règle 20) : la rejouer ne crée pas de doublon.
+ */
+async function redaterLesAlertesDeFin(
+  client: Prisma.TransactionClient,
+  missionId: string,
+  contexte: Contexte,
+): Promise<void> {
+  const mission = await client.mission.findUnique({ where: { id: missionId } });
+  if (!mission) return;
+
+  const avenants = await client.renouvellement.findMany({
+    where: { missionId, archiveLe: null },
+    select: { finPrevueLe: true, signeLe: true },
+  });
+
+  await synchroniserAlertesDeFin(
+    client,
+    mission,
+    finQuiFaitFoi({ ...mission, renouvellements: avenants }),
+    contexte,
+    new Date(),
+  );
+}
+
 export async function ajouterRenouvellement(
   missionId: string,
   entree: unknown,
@@ -894,17 +932,7 @@ export async function ajouterRenouvellement(
     // Un avenant SIGNÉ repousse l'échéance : les alertes se redatent sur la
     // nouvelle fin. Un avenant non signé ne change rien, et c'est voulu — on
     // ne fait pas taire une alerte sur une promesse.
-    const avenants = await transaction.renouvellement.findMany({
-      where: { missionId, archiveLe: null },
-      select: { finPrevueLe: true, signeLe: true },
-    });
-    await synchroniserAlertesDeFin(
-      transaction,
-      mission,
-      finQuiFaitFoi({ ...mission, renouvellements: avenants }),
-      contexte,
-      new Date(),
-    );
+    await redaterLesAlertesDeFin(transaction, missionId, contexte);
 
     return cree;
   });
@@ -923,7 +951,9 @@ export async function modifierRenouvellement(
 
   const actuel = await db.renouvellement.findUnique({
     where: { id },
-    include: { mission: { select: { proprietaireId: true, archiveLe: true } } },
+    include: {
+      mission: { select: { proprietaireId: true, archiveLe: true, demarragePrevuLe: true } },
+    },
   });
   if (!actuel) return echecIntrouvable("Ce renouvellement n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce renouvellement est archivé");
@@ -937,12 +967,26 @@ export async function modifierRenouvellement(
   });
   if (refusDroit) return refusDroit;
 
+  // Même garde qu'à la création : corriger un avenant ne doit pas permettre ce
+  // que saisir un avenant interdit.
+  if (analyse.data.prendEffetLe < mission.demarragePrevuLe) {
+    return echec("Un avenant ne peut pas prendre effet avant le démarrage de la mission.", {
+      prendEffetLe: ["Cette date précède le démarrage de la mission."],
+    });
+  }
+
   const renouvellement = await db.$transaction(async (transaction) => {
     const modifie = await transaction.renouvellement.update({
       where: { id },
       data: analyse.data,
     });
     await journaliserModification(transaction, "RENOUVELLEMENT", id, fiche, modifie, contexte);
+
+    // Le cas qui justifie cette fonction : l'avenant signé après coup. Sans ce
+    // recalcul, la fiche afficherait la nouvelle échéance pendant que les
+    // tâches continueraient d'annoncer l'ancienne.
+    await redaterLesAlertesDeFin(transaction, fiche.missionId, contexte);
+
     return modifie;
   });
 
@@ -972,7 +1016,7 @@ export async function restaurerMission(id: string, contexte: Contexte) {
 }
 
 /** Un avenant suit les droits de sa mission : on relit celle-ci pour le porteur. */
-function accesRenouvellement(id: string) {
+function accesRenouvellement(id: string, contexte: Contexte) {
   return {
     lire: async () => {
       const renouvellement = await db.renouvellement.findUnique({
@@ -995,6 +1039,10 @@ function accesRenouvellement(id: string) {
       const { mission, ...fiche } = ecrit;
       return { ...fiche, proprietaireId: mission.proprietaireId };
     },
+    // Archiver un avenant signé ramène la fin de mission en arrière, et le
+    // restaurer la repousse : dans les deux sens, les alertes suivent.
+    apres: (client: Prisma.TransactionClient, fiche: { missionId: string }) =>
+      redaterLesAlertesDeFin(client, fiche.missionId, contexte),
   };
 }
 
@@ -1002,7 +1050,7 @@ export async function archiverRenouvellement(id: string, contexte: Contexte) {
   return changerArchivage(
     "archiver",
     "RENOUVELLEMENT",
-    accesRenouvellement(id),
+    accesRenouvellement(id, contexte),
     contexte,
     "Ce renouvellement n'existe plus.",
   );
@@ -1012,7 +1060,7 @@ export async function restaurerRenouvellement(id: string, contexte: Contexte) {
   return changerArchivage(
     "restaurer",
     "RENOUVELLEMENT",
-    accesRenouvellement(id),
+    accesRenouvellement(id, contexte),
     contexte,
     "Ce renouvellement n'existe plus.",
   );

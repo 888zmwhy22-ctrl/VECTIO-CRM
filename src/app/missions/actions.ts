@@ -20,9 +20,12 @@ import {
   ajouterRenouvellement,
   annulerMission,
   archiverMission,
+  archiverRenouvellement,
   demarrerMission,
   modifierMission,
+  modifierRenouvellement,
   restaurerMission,
+  restaurerRenouvellement,
   terminerMission,
 } from "@/lib/services/missions";
 import { deposerDocument as deposerDocumentService } from "@/lib/services/documents";
@@ -34,6 +37,17 @@ import type { ResultatAction } from "@/lib/validations";
 function rafraichirMission(id: string): void {
   revalidatePath(`/missions/${id}`);
   revalidatePath("/missions");
+}
+
+/**
+ * Un avenant ne touche pas que la mission : signé, il repousse l'échéance, et
+ * le service redate les trois alertes de fin. « À faire » afficherait sinon
+ * des relances sur une date que la fiche n'annonce plus.
+ */
+function rafraichirApresAvenant(missionId: string): void {
+  rafraichirMission(missionId);
+  revalidatePath("/taches");
+  revalidatePath("/");
 }
 
 /** Le D+ touche aussi le besoin, le candidat et le compte. */
@@ -104,7 +118,66 @@ export async function renouveler(id: string, donnees: FormData): Promise<Resulta
 
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  rafraichirMission(id);
+  rafraichirApresAvenant(id);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+/**
+ * Corriger un avenant — et d'abord le SIGNER.
+ *
+ * POURQUOI CETTE ACTION EXISTE. `modifierRenouvellement` existait depuis le
+ * lot 5 sans aucun appelant : un avenant saisi « non signé » le restait pour
+ * toujours. Or seul un avenant signé repousse l'échéance (`finQuiFaitFoi`).
+ * La signature arrivant presque toujours APRÈS la saisie, l'écran promettait
+ * un renouvellement que la mission n'enregistrait jamais.
+ *
+ * L'identifiant de la mission n'est pas déduit de l'avenant : il sert à
+ * rafraîchir l'écran, et le service, lui, relit la mission par l'avenant.
+ */
+export async function modifierAvenant(
+  missionId: string,
+  avenantId: string,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => modifierRenouvellement(avenantId, lireFormulaire(donnees), await contexteCourant()),
+    "Cet avenant n'a pas pu être modifié.",
+  );
+
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirApresAvenant(missionId);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+/** Un avenant saisi par erreur s'archive ; il ne se supprime pas (règle 8). */
+export async function archiverAvenant(
+  missionId: string,
+  avenantId: string,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => archiverRenouvellement(avenantId, await contexteCourant()),
+    "Cet avenant n'a pas pu être archivé.",
+  );
+
+  if (!resultat.succes) return resultat;
+
+  rafraichirApresAvenant(missionId);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function restaurerAvenant(
+  missionId: string,
+  avenantId: string,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => restaurerRenouvellement(avenantId, await contexteCourant()),
+    "Cet avenant n'a pas pu être restauré.",
+  );
+
+  if (!resultat.succes) return resultat;
+
+  rafraichirApresAvenant(missionId);
   return { succes: true, id: resultat.donnees.id };
 }
 

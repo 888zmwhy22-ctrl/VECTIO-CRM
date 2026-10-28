@@ -303,6 +303,77 @@ describe("quand la fin bouge, les alertes suivent sans se dupliquer", () => {
     expect(apres.map((tache) => tache.echeanceLe)).toEqual(avant.map((tache) => tache.echeanceLe));
   });
 
+  it("un avenant signé APRÈS COUP repousse les alertes", async () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR. La signature arrive presque
+    // toujours après la saisie de l'avenant : on enregistre le renouvellement
+    // en discussion, puis on le signe quinze jours plus tard. Seule la
+    // CRÉATION redatait les alertes — signer ensuite repoussait la date
+    // affichée sur la fiche en laissant les trois relances sur l'ancienne.
+    const { mission, contexte } = await missionDemarree(100);
+
+    const avenant = attendreReussite(
+      await missions.ajouterRenouvellement(
+        mission.id,
+        { prendEffetLe: jourLocal(dans(100)), finPrevueLe: jourLocal(dans(500)) },
+        contexte,
+      ),
+    );
+
+    attendreReussite(
+      await missions.modifierRenouvellement(
+        avenant.id,
+        {
+          prendEffetLe: jourLocal(dans(100)),
+          finPrevueLe: jourLocal(dans(500)),
+          signeLe: jourLocal(new Date()),
+        },
+        contexte,
+      ),
+    );
+
+    const posees = await alertesDe(mission.id);
+    const fin = dans(500);
+
+    expect(posees).toHaveLength(3);
+    for (const tache of posees) {
+      expect(joursAvant(tache.echeanceLe, fin)).toBe(-tache.alerteJours!);
+    }
+  });
+
+  it("archiver un avenant signé ramène les alertes, le restaurer les repousse", async () => {
+    const { mission, contexte } = await missionDemarree(100);
+
+    const avenant = attendreReussite(
+      await missions.ajouterRenouvellement(
+        mission.id,
+        {
+          prendEffetLe: jourLocal(dans(100)),
+          finPrevueLe: jourLocal(dans(500)),
+          signeLe: jourLocal(new Date()),
+        },
+        contexte,
+      ),
+    );
+
+    attendreReussite(await missions.archiverRenouvellement(avenant.id, contexte));
+
+    // L'avenant ne compte plus : la fin qui fait foi redevient celle de la
+    // mission, et les relances avec elle. Sans ce recalcul, elles resteraient
+    // à quatre cents jours d'une échéance qui en est à cent.
+    for (const tache of await alertesDe(mission.id)) {
+      if (tache.archiveLe) continue;
+      expect(joursAvant(tache.echeanceLe, dans(100))).toBe(-tache.alerteJours!);
+    }
+
+    attendreReussite(await missions.restaurerRenouvellement(avenant.id, contexte));
+
+    const rendues = await alertesDe(mission.id);
+    expect(rendues).toHaveLength(3);
+    for (const tache of rendues) {
+      expect(joursAvant(tache.echeanceLe, dans(500))).toBe(-tache.alerteJours!);
+    }
+  });
+
   it("terminer la mission archive les alertes restantes", async () => {
     const { mission, contexte } = await missionDemarree(400);
 

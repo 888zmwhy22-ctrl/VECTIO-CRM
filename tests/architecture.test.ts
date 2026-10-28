@@ -681,6 +681,48 @@ describe("lot 7 — un export déposé a une porte dans l'interface", () => {
   });
 });
 
+describe("lot 5 — un avenant peut être signé depuis l'interface", () => {
+  it("un écran appelle bien les trois fonctions d'avenant", () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et il était silencieux lui
+    // aussi. `modifierRenouvellement`, `archiverRenouvellement` et
+    // `restaurerRenouvellement` existaient sans AUCUN appelant hors des
+    // tests : la liste des avenants de la fiche mission était en lecture
+    // seule. Un avenant saisi « non signé » le restait donc pour toujours, et
+    // comme seul un avenant SIGNÉ repousse l'échéance (`finQuiFaitFoi`), la
+    // mission n'enregistrait jamais son renouvellement.
+    const action = codeSansCommentaires(path.join("src", "app", "missions", "actions.ts"));
+
+    for (const service of [
+      "modifierRenouvellement",
+      "archiverRenouvellement",
+      "restaurerRenouvellement",
+    ]) {
+      // L'ASSERTION PORTE SUR L'APPEL : le nom seul figure déjà dans l'import.
+      expect(action).toContain(`${service}(`);
+    }
+
+    // Une action serveur qu'aucun écran n'appelle ne vaut pas mieux qu'une
+    // fonction de service sans action : c'est exactement de cette façon que
+    // le trou précédent était passé inaperçu.
+    const fiche = codeSansCommentaires(
+      path.join("src", "app", "missions", "[id]", "page.tsx"),
+    );
+    expect(fiche).toContain("<AvenantsMission");
+  });
+
+  it("corriger un avenant redate les alertes de fin", () => {
+    // La signature après coup déplace la fin qui fait foi exactement comme la
+    // création d'un avenant. Sans ce recalcul, la fiche afficherait la
+    // nouvelle échéance pendant que « À faire » annoncerait l'ancienne.
+    const service = codeSansCommentaires(path.join("src", "lib", "services", "missions.ts"));
+    const debut = service.indexOf("export async function modifierRenouvellement(");
+    expect(debut).toBeGreaterThan(-1);
+    const corps = service.slice(debut, service.indexOf("export ", debut + 10));
+
+    expect(corps).toContain("redaterLesAlertesDeFin");
+  });
+});
+
 describe("lot 5 — l'ordre de mission a une porte dans l'interface", () => {
   it("un écran attache bien un document à une MISSION", () => {
     // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et il était silencieux.

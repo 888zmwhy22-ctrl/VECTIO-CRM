@@ -110,13 +110,17 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] Un avenant NON SIGNÉ ne déplace pas l'échéance — vérifié le 29/10/2026 :
       « Fin qui fait foi » ne bouge pas et les alertes restent en place, ce qui
       est exactement le but (règle 18)
-- [ ] 🔴 **Signer un avenant — IMPOSSIBLE depuis l'interface.**
+- [x] **Signer un avenant — porte ouverte le 29/10/2026.**
       `modifierRenouvellement`, `archiverRenouvellement` et
-      `restaurerRenouvellement` existent dans le service ; aucun écran, aucune
-      action, aucune entrée d'API ne les appelle — seuls les tests. Un avenant
-      enregistré « non signé » ne peut donc jamais l'être, l'échéance ne se
-      repousse jamais et les alertes ne se déplacent jamais. **Troisième
-      capacité de service sans porte trouvée le même jour.**
+      `restaurerRenouvellement` n'avaient aucun appelant hors des tests : la
+      liste des avenants était en lecture seule, donc un avenant enregistré
+      « non signé » le restait pour toujours. **Troisième capacité de service
+      sans porte trouvée le même jour.** Déroulé en entier sur la mission de
+      Nathan Perrin : avenant signé → « Fin qui fait foi » passe du 11 janv.
+      2027 au 11 juil. 2027 et les TROIS alertes se redatent (11 avr., 11 mai,
+      10 juin 2027) sans se dupliquer ; archivé → tout revient au 11 janv. ;
+      restauré → tout repart. Un avenant prenant effet avant le démarrage est
+      refusé par une phrase lisible.
 - [x] Réattribuer un portefeuille depuis l'organigramme — 29/10/2026 :
       16 fiches transférées d'un coup, puis rendues. CHACUNE est journalisée
       (6 besoins, 6 contacts, 3 comptes, 1 positionnement) : la règle 9 tient
@@ -179,4 +183,6 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 28/10/2026 | **Pas d'objet « affectation » : on clôt la mission et on en recrée une** | Décision du propriétaire, y compris quand c'est le même projet chez le même client : la facturation s'en trouve plus simple qu'avec une mission qui change de titulaire en cours de route. Conséquence assumée : les CRA, la marge et l'intercontrat restent attachés à la personne qui a réellement travaillé. |
 | 28/10/2026 | **On ne change PAS le consultant d'une mission : on annule et on recrée** | Décision revue le soir même, et rien n'était à construire — le flux existe en entier. « Annuler avant démarrage » pose un motif et ROUVRE le besoin ; le positionnement peut alors revenir au RT (il refuse tant que la mission vit, avec le message qui dit quoi faire) ; on présente la bonne personne, et un nouveau R+ fait naître la bonne mission. Une mission déjà démarrée ne s'annule pas : elle se TERMINE avec un motif. |
 | 28/10/2026 | **Et on ne SUPPRIME pas, on annule** | La règle 8 l'interdit, et c'est heureux : une mission annulée n'est pas du bruit, c'est la trace qu'un R+ a eu lieu puis été défait. L'effacer fausserait les taux de transformation, qui comptent le R+ à sa date. Le jeu de démonstration illustre déjà le cas — Awa Diop porte une mission annulée avant démarrage. |
+| 29/10/2026 | **Corriger un avenant REDATE les alertes de fin** | Seule la création le faisait. Or la signature arrive presque toujours APRÈS la saisie : sans ce recalcul, la fiche affichait la nouvelle échéance pendant que « À faire » réclamait encore la négociation à l'ancienne date. L'archivage et la restauration d'un avenant recalculent de même, dans la même transaction — un retour arrière qui laisserait les relances en avant serait pire que pas de retour arrière du tout. |
+| 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |

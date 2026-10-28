@@ -10,6 +10,7 @@ import { Briefcase, Building2, Target, UserRound } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
 import { FormulairePieceMission } from "./pieces-mission";
+import { AvenantsMission } from "./avenants-mission";
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
@@ -205,28 +206,12 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
               titre="Renouvellements"
               sousTitre="Seul un avenant signé repousse l'échéance."
             />
-            {mission.renouvellements.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-texte-doux">Aucun avenant pour l&apos;instant.</p>
-            ) : (
-              <ul className="divide-y divide-bordure">
-                {mission.renouvellements.map((avenant) => (
-                  <li key={avenant.id} className="flex items-center gap-3 px-5 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-texte">
-                        Jusqu&apos;au {formaterDate(avenant.finPrevueLe)}
-                        {avenant.tjmVendu ? ` · ${formaterNombre(avenant.tjmVendu)} €` : ""}
-                      </p>
-                      <p className="text-xs text-texte-doux">
-                        Prend effet le {formaterDate(avenant.prendEffetLe)}
-                      </p>
-                    </div>
-                    <Badge ton={avenant.signeLe ? "succes" : "attention"} petit>
-                      {avenant.signeLe ? `Signé le ${formaterDate(avenant.signeLe)}` : "Non signé"}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <AvenantsMission
+              missionId={mission.id}
+              avenants={mission.renouvellements}
+              archives={mission.renouvellementsArchives}
+              modifiable={mission.archiveLe === null}
+            />
           </Carte>
 
           <Carte>
