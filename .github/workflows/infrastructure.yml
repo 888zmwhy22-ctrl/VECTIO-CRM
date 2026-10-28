@@ -56,6 +56,16 @@ jobs:
           SECRET_CLIENT_ENTRA: ${{ secrets.SECRET_CLIENT_ENTRA }}
           ADMINISTRATEURS_INITIAUX: ${{ vars.ADMINISTRATEURS_INITIAUX }}
           IP_ADMINISTRATEUR: ${{ vars.IP_ADMINISTRATEUR }}
+          # Oublié jusqu'ici : les deux jeux de paramètres le lisent, mais le
+          # workflow ne le transmettait pas. Un déploiement laissait donc
+          # TOUJOURS les documents sur le disque de l'application, sans erreur.
+          ID_BIBLIOTHEQUE_SHAREPOINT: ${{ vars.ID_BIBLIOTHEQUE_SHAREPOINT }}
+          # Lot 6. Vides, ils laissent l'API, le serveur MCP et la connexion
+          # Microsoft inactifs — mais sans mentir sur leur état.
+          CLE_CHIFFREMENT_JETONS: ${{ secrets.CLE_CHIFFREMENT_JETONS }}
+          IDENTIFIANT_CLIENT_GRAPH: ${{ vars.IDENTIFIANT_CLIENT_GRAPH }}
+          SECRET_CLIENT_GRAPH: ${{ secrets.SECRET_CLIENT_GRAPH }}
+          HOTES_MCP_SUPPLEMENTAIRES: ${{ vars.HOTES_MCP_SUPPLEMENTAIRES }}
         run: |
           az deployment group what-if \
             --resource-group rg-vectio-crm-${{ inputs.environnement }} \
@@ -69,6 +79,16 @@ jobs:
           SECRET_CLIENT_ENTRA: ${{ secrets.SECRET_CLIENT_ENTRA }}
           ADMINISTRATEURS_INITIAUX: ${{ vars.ADMINISTRATEURS_INITIAUX }}
           IP_ADMINISTRATEUR: ${{ vars.IP_ADMINISTRATEUR }}
+          # Oublié jusqu'ici : les deux jeux de paramètres le lisent, mais le
+          # workflow ne le transmettait pas. Un déploiement laissait donc
+          # TOUJOURS les documents sur le disque de l'application, sans erreur.
+          ID_BIBLIOTHEQUE_SHAREPOINT: ${{ vars.ID_BIBLIOTHEQUE_SHAREPOINT }}
+          # Lot 6. Vides, ils laissent l'API, le serveur MCP et la connexion
+          # Microsoft inactifs — mais sans mentir sur leur état.
+          CLE_CHIFFREMENT_JETONS: ${{ secrets.CLE_CHIFFREMENT_JETONS }}
+          IDENTIFIANT_CLIENT_GRAPH: ${{ vars.IDENTIFIANT_CLIENT_GRAPH }}
+          SECRET_CLIENT_GRAPH: ${{ secrets.SECRET_CLIENT_GRAPH }}
+          HOTES_MCP_SUPPLEMENTAIRES: ${{ vars.HOTES_MCP_SUPPLEMENTAIRES }}
         run: |
           az deployment group create \
             --resource-group rg-vectio-crm-${{ inputs.environnement }} \

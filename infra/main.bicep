@@ -55,6 +55,20 @@ param adresseIpAdministrateur string = ''
 @description('Identifiant (drive id) de la bibliotheque SharePoint des documents candidats. Vide : documents sur le disque persistant de l application.')
 param idBibliothequeSharePoint string = ''
 
+@secure()
+@description('Cle de chiffrement des jetons Microsoft, 32 octets en base64. Vide : la connexion Microsoft refusera de stocker ses jetons.')
+param cleChiffrementJetons string = ''
+
+@description('Identifiant d application de l inscription Microsoft Graph. Distincte de celle d Easy Auth.')
+param identifiantClientGraph string = ''
+
+@secure()
+@description('Secret client de la meme inscription Microsoft Graph.')
+param secretClientGraph string = ''
+
+@description('Noms d hotes supplementaires acceptes par le serveur MCP, separes par des virgules. Le domaine Azure du site est toujours accepte.')
+param hotesMcpSupplementaires string = ''
+
 // -----------------------------------------------------------------------------
 //  Noms et valeurs dérivés
 // -----------------------------------------------------------------------------
@@ -119,6 +133,8 @@ module coffre 'modules/coffre.bicep' = {
     protegerContreLaPurge: estProduction
     urlBaseDeDonnees: urlBaseDeDonnees
     secretClientEntra: secretClientEntra
+    cleChiffrementJetons: cleChiffrementJetons
+    secretClientGraph: secretClientGraph
   }
 }
 
@@ -141,6 +157,30 @@ var reglagesCommuns = {
   // « azure » : l'identité vient de l'en-tête signé par App Service. En
   // développement, la valeur est « locale » (voir `.env.example`).
   AUTHENTIFICATION: 'azure'
+  /*
+    Le tenant qui émet les jetons. Il sert à DEUX choses, et son absence les
+    cassait toutes les deux en silence : vérifier la signature d'un jeton
+    présenté à l'API ou au serveur MCP (`src/lib/api/jeton.ts`), et demander
+    un jeton Microsoft Graph au nom de chacun (`src/lib/graph/jeton-graph.ts`).
+
+    C'est le tenant de l'ABONNEMENT, la même expression que celle qu'Easy Auth
+    utilise plus bas pour son `openIdIssuer` : l'inscription d'application vit
+    dans le même annuaire que les ressources. Si un jour elle vivait ailleurs,
+    c'est ici — et à un seul endroit — que cela se dirait.
+  */
+  TENANT_ENTRA: subscription().tenantId
+  /*
+    Les hôtes que le serveur MCP accepte. EN LIGNE, LA VARIABLE EST
+    OBLIGATOIRE : sans elle, `hotesAutorises()` rend une liste vide et le
+    serveur refuse TOUTE requête — ce qui est voulu, accepter n'importe quel
+    en-tête « Host » retirerait la protection contre le « DNS rebinding ».
+
+    Le domaine Azure du site y est toujours, calculé et non recopié. Un nom de
+    domaine propre (crm.vectio.fr) s'ajoute par paramètre, sans toucher au code.
+  */
+  HOTES_MCP: empty(hotesMcpSupplementaires)
+    ? application.outputs.hoteSite
+    : '${application.outputs.hoteSite},${hotesMcpSupplementaires}'
   ADMINISTRATEURS_INITIAUX: administrateursInitiaux
   APPLICATIONINSIGHTS_CONNECTION_STRING: supervision.outputs.chaineConnexionSuivi
   NODE_ENV: 'production'
@@ -173,10 +213,61 @@ var reglageSecretEntra = empty(secretClientEntra)
       SECRET_CLIENT_ENTRA: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=secret-client-entra)'
     }
 
+/*
+  L'AUDIENCE QUE L'API ET LE SERVEUR MCP EXIGENT D'UN JETON (lot 6).
+
+  Le paramètre servait déjà à Easy Auth, mais n'était jamais posé en réglage
+  d'application : `principalEntra` lisait donc `undefined` et rendait `null`
+  AVANT même de vérifier quoi que ce soit. Tout appel portant un jeton Entra
+  valide recevait un 401, sans message — le refus est volontairement muet,
+  pour ne pas aider qui cherche à fabriquer un jeton acceptable. Une soirée de
+  recherche le jour de la mise en ligne, pour une ligne manquante ici.
+*/
+var reglageAudienceApi = empty(identifiantClientEntra)
+  ? {}
+  : {
+      IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
+    }
+
+/*
+  La clé qui chiffre les jetons de connexion Microsoft en base (règle 12).
+
+  Sans elle, `src/lib/graph/chiffrement.ts` LÈVE avec un message explicite
+  plutôt que de stocker un jeton en clair — c'est le bon comportement, mais il
+  rend la connexion Microsoft inutilisable.
+*/
+var reglageChiffrement = empty(cleChiffrementJetons)
+  ? {}
+  : {
+      CLE_CHIFFREMENT_JETONS: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=cle-chiffrement-jetons)'
+    }
+
+/*
+  L'inscription Microsoft Graph, qui lit Outlook et Teams au nom de CHACUN.
+
+  Les deux valeurs vont ensemble : `reglagesGraph()` exige le tenant, le
+  client ET le secret, et rend `null` s'il en manque une. Poser l'identifiant
+  sans le secret ne ferait donc rien de plus que de poser aucun des deux, mais
+  laisserait croire le contraire dans le portail.
+*/
+var reglagesGraph = empty(identifiantClientGraph) || empty(secretClientGraph)
+  ? {}
+  : {
+      IDENTIFIANT_CLIENT_GRAPH: identifiantClientGraph
+      SECRET_CLIENT_GRAPH: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=secret-client-graph)'
+    }
+
 resource reglagesApplication 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: siteExistant
   name: 'appsettings'
-  properties: union(reglagesCommuns, reglagesDocuments, reglageSecretEntra)
+  properties: union(
+    reglagesCommuns,
+    reglagesDocuments,
+    reglageSecretEntra,
+    reglageAudienceApi,
+    reglageChiffrement,
+    reglagesGraph
+  )
   dependsOn: [
     coffre
     baseDeDonnees

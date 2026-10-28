@@ -106,6 +106,10 @@ resource journaux 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
 
 output nomSite string = site.name
 output urlSite string = 'https://${site.properties.defaultHostName}'
+
+// Le nom d'hôte seul, sans protocole : c'est sous cette forme que le serveur
+// MCP compare l'en-tête `Host` de chaque requête à sa liste d'hôtes acceptés.
+output hoteSite string = site.properties.defaultHostName
 output principalIdApplication string = site.identity.principalId
 output idPlan string = idPlan
 

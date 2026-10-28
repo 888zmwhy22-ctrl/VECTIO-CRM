@@ -32,6 +32,14 @@ param urlBaseDeDonnees string
 @description('Secret client Entra ID. Vide : aucun secret au coffre.')
 param secretClientEntra string = ''
 
+@secure()
+@description('Cle de chiffrement des jetons Microsoft, 32 octets en base64. Vide : aucun secret au coffre.')
+param cleChiffrementJetons string = ''
+
+@secure()
+@description('Secret client de l inscription Microsoft Graph. Vide : aucun secret au coffre.')
+param secretClientGraph string = ''
+
 resource coffre 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: nomCoffre
   location: localisation
@@ -81,6 +89,34 @@ resource secretEntra 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty
   name: 'secret-client-entra'
   properties: {
     value: secretClientEntra
+  }
+}
+
+/*
+  Clé de chiffrement des jetons de connexion Microsoft.
+
+  ELLE EST IRREMPLAÇABLE, et c'est la seule du projet dans ce cas : les jetons
+  déjà chiffrés en base ne se relisent qu'avec elle. La perdre n'oblige pas à
+  « la régénérer » — elle oblige chaque collaborateur à reconnecter son compte
+  Microsoft, et les jetons stockés deviennent du bruit. D'où le coffre, et sa
+  suppression douce de 90 jours.
+*/
+resource secretCleChiffrement 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(cleChiffrementJetons)) {
+  parent: coffre
+  name: 'cle-chiffrement-jetons'
+  properties: {
+    value: cleChiffrementJetons
+  }
+}
+
+// Secret de l'inscription d'application Microsoft Graph. C'est une inscription
+// DISTINCTE de celle d'Easy Auth : l'une prouve qui se connecte, l'autre
+// autorise le CRM à lire Outlook et Teams au nom de chacun.
+resource secretGraph 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!empty(secretClientGraph)) {
+  parent: coffre
+  name: 'secret-client-graph'
+  properties: {
+    value: secretClientGraph
   }
 }
 
