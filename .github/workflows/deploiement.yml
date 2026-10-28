@@ -39,6 +39,10 @@ permissions:
   # Exigé par la connexion sans mot de passe à Azure (OIDC).
   id-token: write
   contents: read
+  # Pour relire l'historique des déploiements et savoir QUELLE version est en
+  # ligne — c'est elle, et non le commit précédent, qu'un retour arrière doit
+  # rétablir. Les deux diffèrent dès qu'une intégration a échoué entre-temps.
+  deployments: read
 
 jobs:
   test:
@@ -143,10 +147,47 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          # Historique COMPLET : un retour arrière reconstruit une version
+          # antérieure, et un clone superficiel n'en contient pas le commit.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      # ----------------------------------------------------------------------
+      #  Quelle version est EN LIGNE en ce moment
+      # ----------------------------------------------------------------------
+      #  Et non « le commit précédent » : les deux diffèrent dès qu'une
+      #  intégration a échoué entre-temps, et revenir à une version jamais
+      #  déployée serait réparer une panne par une autre.
+      #
+      #  GitHub tient déjà cet historique parce que ce job porte
+      #  `environment: production` : on relit le dernier déploiement dont le
+      #  statut est « success ». Celui de l'exécution en cours est encore
+      #  « in_progress », il ne peut donc pas être choisi par erreur.
+      - name: Retrouver la version actuellement en ligne
+        id: enligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          sha=""
+          for id in $(gh api "repos/$DEPOT/deployments?environment=production&per_page=50" --jq '.[].id'); do
+            etat=$(gh api "repos/$DEPOT/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty')
+            if [ "$etat" = "success" ]; then
+              sha=$(gh api "repos/$DEPOT/deployments/$id" --jq '.sha')
+              break
+            fi
+          done
+
+          if [ -z "$sha" ]; then
+            echo "::warning::Aucun déploiement réussi dans l'historique : c'est sans doute le premier. Aucun retour arrière ne sera possible si celui-ci échoue."
+          else
+            echo "Version en ligne : $sha"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Construire l'application
         run: |
@@ -189,6 +230,7 @@ jobs:
           exit $CODE
 
       - name: Déployer
+        id: deploiement
         uses: azure/webapps-deploy@v3
         with:
           app-name: vectio-crm-prod
@@ -203,5 +245,67 @@ jobs:
             fi
             sleep 15
           done
-          echo "::error::/sante ne répond pas : revenir à la version précédente (voir docs/EXPLOITATION.md)."
+          echo "::error::/sante ne répond pas après deux minutes et demie."
+          exit 1
+
+      # ----------------------------------------------------------------------
+      #  Retour arrière
+      # ----------------------------------------------------------------------
+      #  ON NE REVIENT EN ARRIÈRE QUE SUR LE CODE, JAMAIS SUR LA BASE. C'est
+      #  possible parce qu'une migration de ce projet n'ajoute que des colonnes
+      #  et des tables : l'ancienne version du code fonctionne sur la nouvelle
+      #  structure. Défaire une migration, en revanche, détruirait les données
+      #  écrites depuis — et aucune automatisation ne doit décider cela.
+      #
+      #  POURQUOI PAS UN EMPLACEMENT DE DÉPLOIEMENT, qui serait la façon
+      #  canonique d'échanger deux versions : ils demandent le palier Standard,
+      #  là où le projet tourne en Basic (B1) pour onze euros par mois. On
+      #  reconstruit donc la version précédente et on la redéploie, ce qui est
+      #  exactement le geste qu'un humain ferait — en trois minutes au lieu de
+      #  trente, et sans se tromper de commit à trois heures du matin.
+      #
+      #  LA CONDITION COMPTE AUTANT QUE L'ÉTAPE. `steps.deploiement.outcome`
+      #  vaut « skipped » quand les migrations ont échoué : rien n'a alors été
+      #  livré, l'ancienne version tourne toujours, et redéployer reviendrait à
+      #  réinstaller ce qui est déjà là en faisant croire à un incident.
+      - name: Reconstruire la version précédente
+        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
+        run: |
+          echo "::warning::Déploiement en échec. Retour à ${{ steps.enligne.outputs.sha }}."
+          git checkout --force ${{ steps.enligne.outputs.sha }}
+          # Le `.next` de la construction qui vient d'échouer traîne encore, et
+          # `public` y a déjà été recopié : sans ce nettoyage, la copie se
+          # ferait DANS le dossier existant et le paquet partirait difforme.
+          rm -rf .next
+          npm ci
+          npm run db:generate
+          npm run build
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+
+      - name: Redéployer la version précédente
+        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: vectio-crm-prod
+          package: .next/standalone
+
+      - name: Vérifier que la version précédente répond
+        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "https://vectio-crm-prod.azurewebsites.net/sante" | grep -q '"ok"'; then
+              echo "::notice::Retour arrière réussi : la production répond de nouveau, sur ${{ steps.enligne.outputs.sha }}."
+              echo "Le job reste EN ÉCHEC, volontairement : la livraison n'a pas abouti et cela doit se voir."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Le retour arrière n'a pas suffi : la production ne répond toujours pas. Intervention humaine nécessaire — voir docs/EXPLOITATION.md, section 7."
+          exit 1
+
+      - name: Aucun retour arrière possible
+        if: failure() && steps.enligne.outputs.sha == ''
+        run: |
+          echo "::error::Aucune version précédente connue : l'historique des déploiements est vide. Rien n'a été rétabli automatiquement."
           exit 1
