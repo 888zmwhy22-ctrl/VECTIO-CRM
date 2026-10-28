@@ -392,3 +392,60 @@ describe("l'écran sait quoi dire avant toute connexion", () => {
     ]);
   });
 });
+
+describe("une clé de chiffrement perdue ne coûte qu'une reconnexion", () => {
+  /**
+   * CE TEST EXISTE POUR BORNER UN RISQUE, pas pour décrire un bug.
+   *
+   * `CLE_CHIFFREMENT_JETONS` ne vit que dans le `.env` du poste, et un audit a
+   * d'abord classé sa perte comme « jetons définitivement illisibles » — ce qui
+   * est vrai à la lettre et trompeur dans les faits. Ce que la perte coûte
+   * RÉELLEMENT, c'est une reconnexion par personne : rien d'autre n'est perdu,
+   * ni les échanges déjà consignés, ni les réunions analysées.
+   *
+   * Encore faut-il que cette propriété tienne. Elle repose sur trois choses
+   * qu'un refactoring pourrait défaire sans bruit : `dechiffrer` rend `null`
+   * au lieu de lever, `lireConnexion` traduit ce `null` en « à reconnecter »,
+   * et `jetonDAccesDe` refuse avec une phrase qui dit où aller. Les tests
+   * voisins vérifient la primitive ; celui-ci vérifie le CHEMIN COMPLET, le
+   * seul qui soit visible par une personne.
+   */
+  it("la fiche reste lisible et demande une reconnexion", async () => {
+    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const faux = fauxMicrosoft({ rafraichissement: "jeton-tres-secret" });
+
+    attendreReussite(
+      await connecterCompte(
+        { code: "code", verificateur: "v", adresseDeRetour: RETOUR },
+        contexteDe(utilisateur.id),
+        faux.appeler,
+      ),
+    );
+
+    const cleDorigine = process.env.CLE_CHIFFREMENT_JETONS;
+    // Le poste a changé, la clé avec : les jetons en base deviennent illisibles.
+    process.env.CLE_CHIFFREMENT_JETONS = randomBytes(32).toString("base64");
+    // Sans cela, le jeton mémorisé répondrait à la place de la base, et le
+    // test passerait sans jamais exercer le déchiffrement.
+    oublierTousLesJetons();
+
+    try {
+      const etat = attendreReussite(await lireConnexion(contexteDe(utilisateur.id)));
+
+      expect(etat.aReconnecter).toBe(true);
+      // La connexion n'est pas effacée pour autant : on sait encore DE QUEL
+      // compte il s'agit, ce qui évite de reconnecter le mauvais.
+      expect(etat.connecte).toBe(true);
+      expect(etat.compteMicrosoft).toBe("camille.moreau@vectio.test");
+
+      const refus = attendreEchec(
+        await jetonDAccesDe(contexteDe(utilisateur.id), faux.appeler),
+      );
+      // Le message dit QUOI FAIRE, et non « erreur de déchiffrement ».
+      expect(refus.message).toMatch(/reconnectez/i);
+    } finally {
+      process.env.CLE_CHIFFREMENT_JETONS = cleDorigine;
+      oublierTousLesJetons();
+    }
+  });
+});
