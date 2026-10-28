@@ -641,3 +641,42 @@ describe("règle 27 — un montant est un entier de centimes", () => {
     expect(flottants).toEqual([]);
   });
 });
+
+describe("lot 7 — un export déposé a une porte dans l'interface", () => {
+  const ACTION_DEPOT = path.join(
+    "src",
+    "app",
+    "pilotage",
+    "synchronisations",
+    "actions.ts",
+  );
+
+  it("un écran passe bien un fichier à la synchronisation financière", () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR. `synchroniserFinance` accepte
+    // un troisième argument — un export en octets — qui n'avait aucun appelant
+    // hors des tests : les lecteurs de `src/lib/finance/fichier-*.ts` étaient
+    // écrits, testés, et inatteignables depuis l'application. Seul le jeu de
+    // démonstration remplissait les miroirs.
+    //
+    // Or le mode « fichier » n'est pas un pis-aller : c'est le SEUL chemin
+    // pour la paie, Payfit n'acceptant plus de nouvelles demandes
+    // d'intégration par API. La suite verte disait que le code faisait ce
+    // qu'on lui avait demandé ; elle ne disait pas qu'un humain pouvait s'en
+    // servir.
+    const action = codeSansCommentaires(ACTION_DEPOT);
+
+    expect(action).toContain("synchroniserFinance");
+    expect(action).toMatch(/contenu:\s*await\s+fichier\.arrayBuffer\(\)/);
+  });
+
+  it("le fichier arrive en octets, jamais en chemin", () => {
+    // Règle 26 : un chemin accepté de l'appelant serait une lecture
+    // arbitraire du disque. Le nom du fichier déposé ne sert qu'à contrôler
+    // l'extension — c'est le service qui reconstruit le chemin depuis
+    // l'identifiant de la synchronisation, de sorte qu'un « ../ » glissé dans
+    // un nom reste sans effet.
+    const action = codeSansCommentaires(ACTION_DEPOT);
+
+    expect(action).not.toMatch(/node:fs|readFile|process\.cwd/);
+  });
+});

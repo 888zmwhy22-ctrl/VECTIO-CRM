@@ -7,9 +7,12 @@
  *  Composant client (`"use client"`) car il a besoin de connaître l'URL
  *  courante, via `usePathname`, pour mettre en évidence la rubrique active.
  *
- *  Les rubriques des lots à venir sont affichées mais désactivées : c'est une
- *  décision de conception assumée. Voir la cible dès le premier jour rassure
- *  les utilisateurs et évite la question « est-ce que ça fera aussi… ? ».
+ *  Une rubrique peut être affichée mais désactivée (`aVenir`) : voir la cible
+ *  dès le premier jour rassure les utilisateurs et évite la question « est-ce
+ *  que ça fera aussi… ? ». Aucune ne l'est aujourd'hui — « CRA (Payfit) » et
+ *  « Facturation (Qonto) » annonçaient ce que « Synchronisations » fait
+ *  désormais vraiment, et une promesse tenue n'a plus à être affichée comme
+ *  promesse. Le mécanisme reste là pour le prochain lot.
  * =============================================================================
  */
 
@@ -27,8 +30,7 @@ import {
   Banknote,
   Link2,
   TableProperties,
-  Receipt,
-  CalendarClock,
+  FolderSync,
   ShieldCheck,
   MailPlus,
   Plug,
@@ -123,6 +125,10 @@ const RUBRIQUES_FINANCE: Rubrique[] = [
  * (règle 15) — mais une page inaccessible n'a pas à encombrer la navigation.
  */
 const RUBRIQUES_FINANCE_RESERVEES: Rubrique[] = [
+  // La porte par laquelle une donnée financière ENTRE : on y dépose un export
+  // Payfit ou Qonto. Réservée pour la même raison que les deux suivantes —
+  // une lecture réécrit les miroirs dont TOUS les tableaux de bord dépendent.
+  { libelle: "Synchronisations", href: "/pilotage/synchronisations", icone: FolderSync },
   { libelle: "À rapprocher", href: "/pilotage/rapprochement", icone: Link2 },
   { libelle: "Explorateur", href: "/pilotage/explorateur", icone: TableProperties },
 ];
@@ -151,11 +157,6 @@ const TOUTES_LES_RUBRIQUES: Rubrique[] = [
   ...RUBRIQUES_FINANCE,
   ...RUBRIQUES_FINANCE_RESERVEES,
   ...RUBRIQUES_ADMINISTRATION,
-];
-
-const RUBRIQUES_A_VENIR: Rubrique[] = [
-  { libelle: "CRA (Payfit)", href: "#", icone: CalendarClock, aVenir: true },
-  { libelle: "Facturation (Qonto)", href: "#", icone: Receipt, aVenir: true },
 ];
 
 export function Navigation({
@@ -261,14 +262,6 @@ export function Navigation({
           </>
         ) : null}
 
-        <p className="label-vectio mt-7 mb-2 px-2">Prochains lots</p>
-        <ul className="space-y-0.5">
-          {RUBRIQUES_A_VENIR.map((rubrique) => (
-            <li key={rubrique.libelle}>
-              <LienRubrique rubrique={rubrique} active={false} />
-            </li>
-          ))}
-        </ul>
       </nav>
 
       {/* --- Son propre compte : les services extérieurs qu'on y branche --- */}
