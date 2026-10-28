@@ -680,3 +680,30 @@ describe("lot 7 — un export déposé a une porte dans l'interface", () => {
     expect(action).not.toMatch(/node:fs|readFile|process\.cwd/);
   });
 });
+
+describe("lot 5 — l'ordre de mission a une porte dans l'interface", () => {
+  it("un écran attache bien un document à une MISSION", () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et il était silencieux.
+    // `manquesPourLeDPlus` exige un ORDRE_MISSION portant le `missionId`.
+    // `deposerDocument` sait poser ce lien — il vérifie même que la mission
+    // concerne le bon consultant — mais AUCUN écran ne le lui demandait : le
+    // formulaire de la fiche candidat n'envoie qu'un `candidatId`.
+    //
+    // Pire, la fiche mission renvoyait l'utilisateur « déposer l'ordre de
+    // mission depuis la fiche du consultant », où le dépôt ne pouvait PAS
+    // satisfaire le contrôle. Le D+ était donc inatteignable, et avec lui tout
+    // le cycle de vie : « en cours », les trois alertes de fin, la clôture.
+    //
+    // Les tests de service ne pouvaient rien dire : ils appellent
+    // `joindreDocument(candidat.id, "ORDRE_MISSION", mission.id)` et passent
+    // le `missionId` directement, ce qu'aucun écran ne savait faire.
+    const action = codeSansCommentaires(path.join("src", "app", "missions", "actions.ts"));
+
+    // L'ASSERTION PORTE SUR L'APPEL, pas sur la présence du mot : `missionId`
+    // figure aussi comme paramètre de la fonction et dans le rafraîchissement.
+    // Une première version de ce test cherchait le mot n'importe où dans le
+    // fichier — elle restait verte quand on retirait l'argument, c'est-à-dire
+    // exactement quand le défaut revenait.
+    expect(action).toMatch(/deposerDocument\w*\(\s*\{[^}]*missionId/);
+  });
+});

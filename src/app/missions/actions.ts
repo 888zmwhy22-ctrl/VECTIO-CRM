@@ -25,6 +25,7 @@ import {
   restaurerMission,
   terminerMission,
 } from "@/lib/services/missions";
+import { deposerDocument as deposerDocumentService } from "@/lib/services/documents";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -128,5 +129,49 @@ export async function restaurer(id: string): Promise<ResultatAction> {
   if (!resultat.succes) return resultat;
 
   rafraichirMission(id);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+/**
+ * Joindre une pièce À LA MISSION, et non seulement au dossier du consultant.
+ *
+ * POURQUOI CETTE ACTION EXISTE. `manquesPourLeDPlus` cherche un ORDRE_MISSION
+ * portant le `missionId` ; le service `deposerDocument` sait poser ce lien, et
+ * aucun écran ne le lui demandait. Le formulaire de la fiche candidat n'envoie
+ * qu'un `candidatId` — si bien que la fiche mission renvoyait l'utilisateur
+ * « déposer l'ordre de mission depuis la fiche du consultant », où le dépôt ne
+ * pouvait PAS satisfaire le contrôle. Le D+ était donc inatteignable, et avec
+ * lui tout le cycle de vie : « en cours », les alertes de fin, la clôture.
+ *
+ * Le dépôt se fait désormais là où l'on est bloqué. Le consultant n'est pas un
+ * champ du formulaire : il est celui de la mission, et le service refuse de
+ * toute façon une mission qui concerne quelqu'un d'autre.
+ */
+export async function deposerPieceDeMission(
+  missionId: string,
+  candidatId: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const fichier = donnees.get("fichier");
+  if (!(fichier instanceof File) || fichier.size === 0) {
+    return { succes: false, message: "Aucun fichier sélectionné." };
+  }
+
+  const resultat = await appelerService(
+    async () =>
+      deposerDocumentService(
+        { candidatId, missionId, type: donnees.get("type") },
+        { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() },
+        await contexteCourant(),
+      ),
+    "Cette pièce n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  // La fiche du consultant aussi : le document vit dans SON dossier, et c'est
+  // de là que le RGPD l'effacera le jour venu.
+  rafraichirMission(missionId);
+  revalidatePath(`/candidats/${candidatId}`);
   return { succes: true, id: resultat.donnees.id };
 }

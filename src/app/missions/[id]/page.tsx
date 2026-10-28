@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 import { Briefcase, Building2, Target, UserRound } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
+import { FormulairePieceMission } from "./pieces-mission";
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
@@ -229,9 +230,16 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
           </Carte>
 
           <Carte>
+            {/*
+                LE DÉPÔT SE FAIT ICI, et c'est un correctif. L'en-tête renvoyait
+                auparavant vers la fiche du consultant — où le formulaire
+                n'envoie qu'un `candidatId`, jamais le `missionId` que le D+
+                exige. On y déposait donc un ordre de mission que le contrôle
+                ne voyait pas, et le D+ restait inatteignable pour toujours.
+            */}
             <EnTeteCarte
               titre="Pièces jointes"
-              sousTitre="L'ordre de mission se dépose depuis la fiche du consultant."
+              sousTitre="L'ordre de mission et les avenants se déposent ici. Le CV et le contrat de travail, eux, vivent sur la fiche du consultant."
               action={
                 <BoutonLien
                   href={`/candidats/${mission.candidat.id}`}
@@ -263,6 +271,14 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
                   </li>
                 ))}
               </ul>
+            )}
+            {/* Une mission archivée est en lecture seule (règle 8). */}
+            {mission.archiveLe ? null : (
+              <FormulairePieceMission
+                missionId={mission.id}
+                candidatId={mission.candidat.id}
+                typeParDefaut={mission.statut === "A_DEMARRER" ? "ORDRE_MISSION" : "AVENANT"}
+              />
             )}
           </Carte>
         </div>
