@@ -81,11 +81,18 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       « go » pour EC2, l'EC2 + statut + montant pour la Propal, le contrat
       signé pour RH+. Un passage impossible DÉSACTIVE le bouton et dit ce qui
       manque, au lieu de refuser après coup
-- [ ] Importer un vrai fichier de candidats par l'assistant
+- [x] Importer un vrai fichier de candidats par l'assistant — 29/10/2026 :
+      7 colonnes sur 7 devinées, 2 créés, 0 ignorée. Les dates du fichier
+      arrivent au bon jour (le correctif du lecteur tient aussi ici), et la
+      source, la date de collecte et l'absence d'opposition sont posées
 - [x] Déposer un CV, puis le relire depuis la fiche — le document se relit
       bien (`%PDF`, bon nom), sous une adresse opaque qui ne révèle ni le nom
       ni un chemin disque
-- [ ] Anonymiser un candidat échu, et vérifier ce qui reste
+- [x] Anonymiser un candidat échu, et vérifier ce qui reste — 29/10/2026.
+      La confirmation nomme la personne, dit « c'est irréversible » et liste
+      ce qui part ET ce qui demeure. Vérifié en base : la ligne existe
+      toujours, l'identité est vidée, et l'étape, le statut, la source et la
+      date de collecte sont gardés pour les statistiques (règle 16)
 
 ### Lot 5 — Missions et pilotage
 
@@ -100,8 +107,20 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       « consultant » (son ancienneté n'est PAS réécrite), et les trois alertes
       de fin posées à 90, 60 et 30 jours — la première au 13 sept. 2027, soit
       exactement 90 jours civils avant le 12 déc.
-- [ ] Enregistrer un renouvellement signé et voir l'alerte de fin se déplacer
-- [ ] Réattribuer une fiche depuis l'organigramme
+- [x] Un avenant NON SIGNÉ ne déplace pas l'échéance — vérifié le 29/10/2026 :
+      « Fin qui fait foi » ne bouge pas et les alertes restent en place, ce qui
+      est exactement le but (règle 18)
+- [ ] 🔴 **Signer un avenant — IMPOSSIBLE depuis l'interface.**
+      `modifierRenouvellement`, `archiverRenouvellement` et
+      `restaurerRenouvellement` existent dans le service ; aucun écran, aucune
+      action, aucune entrée d'API ne les appelle — seuls les tests. Un avenant
+      enregistré « non signé » ne peut donc jamais l'être, l'échéance ne se
+      repousse jamais et les alertes ne se déplacent jamais. **Troisième
+      capacité de service sans porte trouvée le même jour.**
+- [x] Réattribuer un portefeuille depuis l'organigramme — 29/10/2026 :
+      16 fiches transférées d'un coup, puis rendues. CHACUNE est journalisée
+      (6 besoins, 6 contacts, 3 comptes, 1 positionnement) : la règle 9 tient
+      même sur une opération en masse. Une confirmation nommée est exigée
 
 ### Lot 6 — IA, API et Microsoft
 
@@ -130,8 +149,16 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 ### Transverse
 
-- [ ] `/import/[id]` et `/documents/[id]` : aucune donnée en base pour les voir
-- [ ] Parcourir l'application sur un écran de téléphone
+- [x] `/import/[id]` et `/documents/[id]` — vérifiés le 29/10/2026 : le détail
+      d'un import montre la correspondance appliquée, et un document se relit
+      sous une adresse opaque qui ne révèle ni son nom ni un chemin disque
+- [ ] Parcourir l'application sur un écran de téléphone — ESSAYÉ le
+      29/10/2026, et c'est inutilisable : la navigation latérale garde ses
+      240 px fixes (`w-60 shrink-0`) sur un écran de 375, soit les deux tiers
+      de la largeur. Le contenu tient dans 130 px, le titre est tronqué. Rien
+      ne déborde, rien n'est cassé — mais rien n'est praticable. Décision à
+      prendre : le mobile est-il dans la cible ? `docs/VISION.md` n'en parle
+      nulle part
 
 ---
 
