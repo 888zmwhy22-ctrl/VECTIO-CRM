@@ -68,6 +68,14 @@ yarn-error.log*
 # On ne le versionne pas — `npm run db:generate` le reconstruit à l'identique.
 /src/generated/
 
+# Copies de travail des sessions parallèles de Claude Code, créées À
+# L'INTÉRIEUR du dépôt. Chacune porte son propre `node_modules`, son `.env` et
+# sa base : près d'un gigaoctet qui n'a rien à faire dans Git.
+#
+# La règle vivait jusqu'ici dans `.git/info/exclude`, qui ne se versionne pas :
+# la protection ne suivait donc pas sur un dépôt fraîchement cloné.
+/.claude/worktrees/
+
 # vercel
 .vercel
 
