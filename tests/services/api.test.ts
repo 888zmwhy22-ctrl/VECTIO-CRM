@@ -62,6 +62,20 @@ async function appelerSur(
   return operation.appeler({ id, entree }, contexteDe(utilisateurId, { role }));
 }
 
+/**
+ * Une LECTURE, préparée comme la route la prépare : les filtres arrivent en
+ * texte dans la chaîne de requête, et c'est le schéma du catalogue qui les
+ * convertit. Sans ce passage, une date arriverait au service sous forme de
+ * chaîne et le test ne dirait rien du chemin réel.
+ */
+async function lire(nom: string, filtres: unknown, role: Role, utilisateurId: string | null) {
+  const operation = operationParNom(nom);
+  if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
+  const analyse = operation.entree.safeParse(filtres);
+  if (!analyse.success) throw new Error(`Filtres refusés par le schéma de ${nom}.`);
+  return operation.appeler({ id: "", entree: analyse.data }, contexteDe(utilisateurId, { role }));
+}
+
 const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
 
 // -----------------------------------------------------------------------------
@@ -274,6 +288,131 @@ describe("la rémunération ne sort pas par l'API", () => {
       const { lignes } = resultat.donnees as { lignes: { salaireAnnuel: number | null }[] };
       expect(lignes.length).toBeGreaterThan(0);
       for (const ligne of lignes) expect(ligne.salaireAnnuel).toBeNull();
+    }
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  3 bis. Le pilotage financier, vu de l'API (lot 7)
+// -----------------------------------------------------------------------------
+
+describe("les opérations financières gardent les deux niveaux de droit", () => {
+  /** La période, que les chiffres exigent sans défaut (règle 21). */
+  const PERIODE = { du: "2026-01-01", au: "2026-12-31", portee: "mistral" };
+
+  it("les chiffres sont ouverts à tout le monde, la marge réelle ne l'est pas", async () => {
+    // Pendant du masque de la règle 19 côté API : un ingénieur d'affaires doit
+    // voir ses CRA manquants et ses factures en retard, mais pas le coût
+    // employeur de ses consultants — et il n'y a pas d'écran pour le cacher.
+    const [commercial, direction] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("DIRECTION"),
+    ]);
+
+    const vueCommercial = await lire("lire_chiffres_financiers", PERIODE, "COMMERCIAL", commercial.id);
+    const vueDirection = await lire("lire_chiffres_financiers", PERIODE, "DIRECTION", direction.id);
+
+    expect(vueCommercial.succes && vueDirection.succes).toBe(true);
+    if (vueCommercial.succes) {
+      const chiffres = vueCommercial.donnees as {
+        margeTheoriqueCentimes: number;
+        margeReelleCentimes: number | null;
+        moisSansCoutReel: number | null;
+      };
+      // La marge THÉORIQUE reste lisible : elle se calcule sur le coût
+      // journalier saisi dans la mission, pas sur une rémunération.
+      expect(chiffres.margeTheoriqueCentimes).toBeTypeOf("number");
+      expect(chiffres.margeReelleCentimes).toBeNull();
+      // Et le masque ne laisse pas deviner par la bande : « il manque le coût
+      // de deux mois » dirait déjà qu'il y en a un à connaître.
+      expect(chiffres.moisSansCoutReel).toBeNull();
+    }
+    if (vueDirection.succes) {
+      // Le même champ est RENSEIGNÉ pour la direction, même quand le jeu est
+      // vide : c'est le masque qu'on vérifie ici, pas le montant. Un coût
+      // INCONNU laisse la marge réelle à `null` pour tout le monde (règle 18),
+      // ce qui rend le montant inutilisable comme discriminant.
+      expect(
+        (vueDirection.donnees as { moisSansCoutReel: number | null }).moisSansCoutReel,
+      ).toBeTypeOf("number");
+    }
+  });
+
+  it("les cinq contrôles sont ouverts à tout le monde", async () => {
+    const commercial = await creerUtilisateur("COMMERCIAL");
+
+    const resultat = await lire("lire_alertes_financieres", { portee: "mistral" }, "COMMERCIAL", commercial.id);
+
+    expect(resultat.succes).toBe(true);
+    if (resultat.succes) {
+      expect(resultat.donnees).toMatchObject({ moisControle: expect.any(String) });
+    }
+  });
+
+  it("de quand datent les chiffres se lit aussi sans le droit financier", async () => {
+    // Décision assumée du service : cette lecture ne dit pas ce que les
+    // données contiennent, seulement QUAND elles ont été lues. La cacher
+    // laisserait quelqu'un lire un tableau de bord vieux de trois jours sans
+    // le savoir. Ce qui est fermé, c'est le BOUTON.
+    const commercial = await creerUtilisateur("COMMERCIAL");
+
+    const resultat = await lire("lire_etat_synchro", {}, "COMMERCIAL", commercial.id);
+
+    expect(resultat.succes).toBe(true);
+    if (resultat.succes) {
+      expect((resultat.donnees as { peutSynchroniser: boolean }).peutSynchroniser).toBe(false);
+    }
+  });
+
+  it("l'explorateur, le rapprochement et la synchronisation exigent le droit financier", async () => {
+    const [commercial, support] = await Promise.all([
+      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("SUPPORT"),
+    ]);
+
+    const refuses = [
+      await lire("explorer_indicateurs", PERIODE, "COMMERCIAL", commercial.id),
+      await lire("lire_detail_indicateur", { ...PERIODE, indicateur: "CA_FACTURE" }, "COMMERCIAL", commercial.id),
+      await lire("lister_a_rapprocher", {}, "COMMERCIAL", commercial.id),
+      await appeler("synchroniser_finance", { objet: "CRA", mois: "2026-09" }, "COMMERCIAL", commercial.id),
+      await appeler(
+        "confirmer_rapprochement",
+        { typeRapprochement: "CLIENT", sourceExterne: "QONTO", cleExterne: "cli-1", cibleId: "x" },
+        "COMMERCIAL",
+        commercial.id,
+      ),
+    ];
+
+    for (const refus of refuses) {
+      expect(refus.succes).toBe(false);
+      // DROIT et non REGLE_METIER : la route doit répondre 403, sinon un
+      // appelant croirait sa requête mal formée et la corrigerait en vain.
+      if (!refus.succes) expect(refus.code).toBe("DROIT");
+    }
+
+    // La fonction support, elle, pilote : c'est elle qui rapproche.
+    const permis = await lire("lister_a_rapprocher", {}, "SUPPORT", support.id);
+    expect(permis.succes).toBe(true);
+  });
+
+  it("une période absente est un refus de validation, pas un chiffre faux", () => {
+    // Le schéma est celui du catalogue : c'est la route qui l'applique, et un
+    // défaut implicite ferait répondre deux montants à la même question.
+    const operation = operationParNom("lire_chiffres_financiers");
+
+    expect(operation?.entree.safeParse({ portee: "mistral" }).success).toBe(false);
+    expect(operation?.entree.safeParse(PERIODE).success).toBe(true);
+  });
+
+  it("aucune opération n'écrit vers un outil financier", () => {
+    // Règle 26, côté API : le CRM lit Payfit et Qonto, il n'y écrit jamais.
+    // Une opération nommée autrement ne suffirait pas à le garantir, mais
+    // elle se verrait ici avant la revue.
+    const financieres = OPERATIONS.filter((operation) => operation.chemin.startsWith("/finance"));
+
+    expect(financieres.length).toBeGreaterThan(0);
+    for (const operation of financieres) {
+      expect(operation.nom).not.toMatch(/envoyer|emettre|pousser|exporter_vers/);
     }
   });
 });

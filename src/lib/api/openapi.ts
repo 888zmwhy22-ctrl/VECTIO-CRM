@@ -39,9 +39,18 @@ type SchemaJson = Record<string, unknown>;
  * Regroupement des opérations dans la documentation. On réutilise les libellés
  * du référentiel des objets journalisés plutôt que d'en écrire d'autres : le
  * vocabulaire appartient au métier (règle 14), y compris dans l'API.
+ *
+ * Tout objet protégé n'est pas pour autant JOURNALISÉ : un miroir financier se
+ * resynchronise, il ne s'historise pas (règle 26). Ceux-là sont nommés ici,
+ * faute de quoi la documentation afficherait « SYNCHRO_FINANCE » en titre de
+ * section.
  */
+const ETIQUETTES_HORS_JOURNAL: Partial<Record<Operation["objet"], string>> = {
+  SYNCHRO_FINANCE: "Pilotage financier",
+};
+
 function etiquette(objet: Operation["objet"]): string {
-  return libelle(OBJETS_JOURNALISES, objet) ?? objet;
+  return ETIQUETTES_HORS_JOURNAL[objet] ?? libelle(OBJETS_JOURNALISES, objet) ?? objet;
 }
 
 /**

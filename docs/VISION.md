@@ -321,7 +321,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
 | 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | Livré — à valider dans le navigateur |
 | 6 · IA et API | API documentée et serveur MCP sur la même couche de services, connexion Microsoft déléguée, échanges Outlook, comptes-rendus Teams à valider, radar de prospection, préparation de rendez-vous | Local + tenant Microsoft (gratuit) | Livré — à valider dans le navigateur |
-| 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, explorateur d'indicateurs et tableaux de bord financiers | Local (exports ou bac à sable) | À faire |
+| 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, cinq contrôles automatiques, explorateur d'indicateurs et trois tableaux de bord financiers | Local (exports ou bac à sable) | Livré — à valider dans le navigateur |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
@@ -338,7 +338,7 @@ Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 | Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Même enregistrement, identité managée |
 | Service d'IA | **Aucun par défaut** : le CRM refuse d'analyser tant que `IA_FOURNISSEUR` n'est pas renseigné. Autorisé, il appelle l'API Anthropic avec une clé facturée à l'usage | Même service, clé dans Key Vault |
 | API et assistant IA | Jetons de développement déclarés dans `.env`, valables sur la base du poste | Jetons Microsoft Entra ID, vérifiés contre les clés du tenant |
-| Facturation | Mode bac à sable de l'outil choisi | Compte réel |
+| Paie et facturation | **Aucune par défaut** : la fabrique rend un adaptateur qui refuse tant que `FINANCE_PAIE` et `FINANCE_FACTURATION` ne sont pas renseignés. Sinon, exports CSV / Excel déposés à la main, ou bac à sable de l'outil | API Payfit et Qonto, clés dans Key Vault — **en lecture seule** |
 | Erreurs | Console | Application Insights |
 
 ## 5 bis. Le jour J (lot 3b)

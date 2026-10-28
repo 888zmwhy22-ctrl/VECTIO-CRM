@@ -330,7 +330,7 @@ function entierObligatoire(maximum: number, libelle: string) {
 }
 
 /** Date OBLIGATOIRE envoyée par un `<input type="date">` (format AAAA-MM-JJ). */
-function dateObligatoire(message: string) {
+export function dateObligatoire(message: string) {
   return z.preprocess(
     normaliserVide,
     z
@@ -1089,7 +1089,7 @@ export const schemaExploration = z.object({
  */
 const LISTE_IDS_MAX = 500;
 
-const listeIdentifiants = z.preprocess(
+export const listeIdentifiants = z.preprocess(
   (valeur) => {
     if (valeur === undefined || valeur === null || valeur === "") return null;
     const brut = Array.isArray(valeur) ? valeur.map(String) : String(valeur).split(",");

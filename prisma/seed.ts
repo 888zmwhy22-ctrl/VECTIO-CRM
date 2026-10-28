@@ -38,6 +38,16 @@ async function main() {
   // ses fiches affichent un journal vide jusqu'à leur première modification.
   // ---------------------------------------------------------------------------
   await db.journalModification.deleteMany();
+  // Les miroirs financiers (lot 7) en tête : leurs rapprochements pointent
+  // vers des missions, des comptes et des candidats en `onDelete: Restrict`.
+  await db.vueFinanciere.deleteMany();
+  await db.rapprochementFinancier.deleteMany();
+  await db.paiement.deleteMany();
+  await db.ligneFactureClient.deleteMany();
+  await db.factureClient.deleteMany();
+  await db.craMensuel.deleteMany();
+  await db.coutConsultant.deleteMany();
+  await db.synchroFinanciere.deleteMany();
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
@@ -81,6 +91,7 @@ async function main() {
   //     └─ Sofia  — responsable de l'agence CONSULTING Lyon
   //         ├─ Marc     (ingénieur d'affaires)
   //         └─ Elsa     (ingénieure d'affaires)
+  //  └─ Myriam — fonction support : facturation et paie, lecture totale
   //
   //  DEUX PERSONNES AU SOMMET, et c'est volontaire : Louis administre l'outil
   //  (rôle ADMIN, le seul qui distribue les rôles), Sabine le dirige (rôle
@@ -162,6 +173,27 @@ async function main() {
     },
   });
 
+  /**
+   * La fonction SUPPORT, ajoutée au lot 7 : c'est elle qui facture et tient la
+   * paie, donc elle qui rapproche les factures et déclenche les lectures de
+   * Payfit et Qonto. Sans elle dans le jeu de démonstration, le menu « Vous
+   * êtes » ne permettait pas d'essayer ce rôle — et c'est pourtant celui qui
+   * passe le plus de temps sur les écrans financiers.
+   *
+   * Elle a la LECTURE TOTALE sans aucun droit d'écriture métier : elle voit
+   * toutes les factures (rapprocher demande de voir au-delà d'une équipe) mais
+   * ne démarche personne.
+   */
+  const support = await db.utilisateur.create({
+    data: {
+      email: "administration.demo@vectio-consulting.com",
+      prenom: "Myriam",
+      nom: "Tissot",
+      role: "SUPPORT",
+      responsableId: louis.id,
+    },
+  });
+
   // Le second ingénieur d'affaires de Paris : c'est lui qui rend visible le
   // cloisonnement À L'INTÉRIEUR d'une agence — Camille ne voit pas ses
   // affaires, bien qu'ils dépendent du même responsable.
@@ -211,7 +243,17 @@ async function main() {
   // et l'écran d'organigramme le signale comme un état normal.
   await Promise.all([
     db.utilisateur.updateMany({
-      where: { id: { in: [directionParis.id, commercial.id, commercialParis2.id, recruteuse.id] } },
+      where: {
+        id: {
+          in: [
+            directionParis.id,
+            commercial.id,
+            commercialParis2.id,
+            recruteuse.id,
+            support.id,
+          ],
+        },
+      },
       data: { agenceId: agenceParis.id },
     }),
     db.utilisateur.updateMany({
@@ -1158,7 +1200,7 @@ async function main() {
   });
 
   // 3 bis. EN COURS à Lyon, pour que les deux entités aient du chiffre.
-  await db.mission.create({
+  const missionLyon = await db.mission.create({
     data: {
       candidatId: yanis.id,
       compteId: novaRetail.id,
@@ -1194,6 +1236,447 @@ async function main() {
       motifAnnulation: "PROJET_GELE",
       commentaireFin: "Projet reporté à l'exercice suivant, deux semaines avant le démarrage.",
     },
+  });
+
+
+  // ---------------------------------------------------------------------------
+  //  Pilotage financier — ce que Payfit et Qonto auraient remonté (lot 7)
+  // ---------------------------------------------------------------------------
+  //  CE JEU CONTIENT DES ANOMALIES, ET C'EST TOUT SON INTÉRÊT. Un jeu de
+  //  démonstration parfait afficherait cinq écrans verts, et personne ne
+  //  saurait si les contrôles fonctionnent. On place donc exprès :
+  //
+  //    · un CRA saisi mais NON VALIDÉ sur le dernier mois clos  → contrôle 1
+  //    · un mois travaillé et JAMAIS FACTURÉ                    → contrôle 2
+  //    · une facture ÉCHUE et impayée                           → contrôle 4
+  //    · un écart de facturation SOUS le seuil (frais de
+  //      déplacement) : il ne doit PAS déclencher d'alerte      → contrôle 3,
+  //      vérifié par son silence
+  //    · un client Qonto et un salarié Payfit NON RAPPROCHÉS    → l'écran
+  //      « À rapprocher », et la ligne « CA non affecté »
+  //
+  //  Les contrôles 3 (écart significatif) et 5 (mission sans CRA depuis deux
+  //  mois) ne se déclenchent pas ici : il faudrait un troisième consultant en
+  //  mission, et gonfler le jeu pour une alerte de plus apprendrait moins que
+  //  de voir les autres sur des données qu'on reconnaît. Leurs tests
+  //  mécaniques, eux, couvrent les deux (`tests/services/finance-controles.test.ts`).
+  //
+  //  ÉCRIT DIRECTEMENT EN BASE, comme les missions ci-dessus : on ne passe pas
+  //  par la synchronisation ni par le rapprochement. Pour les voir à l'œuvre,
+  //  il faut déposer un export dans l'application.
+  // ---------------------------------------------------------------------------
+
+  /** Le mois « AAAA-MM » d'il y a `n` mois. Le mois 1 est le dernier CLOS. */
+  function moisIlYA(n: number): string {
+    // Le 15 du mois, loin des deux bords : ni un changement d'heure ni un mois
+    // de 28 jours ne peuvent faire basculer le résultat.
+    const date = new Date();
+    date.setDate(15);
+    date.setMonth(date.getMonth() - n);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  }
+
+  /** Les bornes d'un mois « AAAA-MM », en heure locale. */
+  function bornesMois(mois: string): { debut: Date; fin: Date } {
+    const [annee, numero] = mois.split("-").map(Number);
+    return {
+      debut: new Date(annee, numero - 1, 1, 9),
+      fin: new Date(annee, numero, 0, 18),
+    };
+  }
+
+  /** Le 5 du mois suivant : la date à laquelle on facture le mois écoulé. */
+  function factureLe(mois: string): Date {
+    const [annee, numero] = mois.split("-").map(Number);
+    return new Date(annee, numero, 5, 10);
+  }
+
+  const moisDernier = moisIlYA(1);
+  const moisAvant = moisIlYA(2);
+  const moisEncoreAvant = moisIlYA(3);
+
+  // Les contrats chez l'outil de paie. Le nom est celui que Payfit écrit, et
+  // c'est par lui que le rapprochement se propose.
+  const CONTRAT_NATHAN = "c-10428";
+  const CONTRAT_YANIS = "c-10517";
+  const CONTRAT_INCONNU = "c-10883";
+
+  const synchronise = dansNJours(0, 7);
+
+  /** Un CRA mensuel, tel que l'endpoint de Payfit l'aurait rendu. */
+  async function craMensuel(options: {
+    contrat: string;
+    nom: string;
+    mois: string;
+    jours: number;
+    statut?: string;
+    candidatId?: string | null;
+  }) {
+    return db.craMensuel.create({
+      data: {
+        sourceExterne: "PAYFIT",
+        sourceExterneId: `PAYFIT:cra:${options.contrat}:${options.mois}`,
+        synchroniseLe: synchronise,
+        salarieExterneId: options.contrat,
+        salarieExterneNom: options.nom,
+        candidatId: options.candidatId ?? null,
+        mois: options.mois,
+        // En CENTIÈMES de jour (règle 27) : 20,5 jours → 2050.
+        quantiteCentiemes: Math.round(options.jours * 100),
+        unite: "JOURS",
+        statut: options.statut ?? "VALIDE",
+      },
+    });
+  }
+
+  /** Le coût employeur du mois, reconstitué du journal de paie. */
+  async function coutDuMois(options: {
+    contrat: string;
+    nom: string;
+    mois: string;
+    euros: number;
+    candidatId: string;
+  }) {
+    return db.coutConsultant.create({
+      data: {
+        sourceExterne: "PAYFIT",
+        sourceExterneId: `PAYFIT:cout:${options.contrat}:${options.mois}`,
+        synchroniseLe: synchronise,
+        salarieExterneId: options.contrat,
+        salarieExterneNom: options.nom,
+        candidatId: options.candidatId,
+        mois: options.mois,
+        coutCentimes: options.euros * 100,
+      },
+    });
+  }
+
+  /** Une facture client, avec ses lignes de prestation. */
+  async function factureClient(options: {
+    numero: string;
+    tiersId: string;
+    tiersNom: string;
+    tiersTva?: string;
+    mois: string;
+    compteId?: string | null;
+    missionId?: string | null;
+    reference?: string | null;
+    statut?: string;
+    echeanceJours?: number;
+    payeLe?: Date | null;
+    lignes: { intitule: string; jours: number; tjm: number }[];
+  }) {
+    const bornes = bornesMois(options.mois);
+    const emiseLe = factureLe(options.mois);
+    const echeance = new Date(emiseLe);
+    echeance.setDate(echeance.getDate() + (options.echeanceJours ?? 30));
+
+    const postes = options.lignes.map((ligne, index) => {
+      const quantiteCentiemes = Math.round(ligne.jours * 100);
+      const prixUnitaireCentimes = ligne.tjm * 100;
+      return {
+        rang: index + 1,
+        intitule: ligne.intitule,
+        quantiteCentiemes,
+        unite: "jour",
+        prixUnitaireCentimes,
+        // Les deux cents s'annulent : jours × TJM en centimes, sans division.
+        montantHtCentimes: ligne.tjm * quantiteCentiemes,
+        tauxTvaCentiemes: 2000,
+        sourceExterne: "QONTO",
+        sourceExterneId: `QONTO:facture:${options.numero}:ligne:${index + 1}`,
+        synchroniseLe: synchronise,
+      };
+    });
+
+    const ht = postes.reduce((total, poste) => total + poste.montantHtCentimes, 0);
+    const tva = Math.round(ht * 0.2);
+    const statut = options.statut ?? (options.payeLe ? "PAYEE" : "A_PAYER");
+
+    return db.factureClient.create({
+      data: {
+        sourceExterne: "QONTO",
+        sourceExterneId: `QONTO:facture:${options.numero}`,
+        synchroniseLe: synchronise,
+        numero: options.numero,
+        tiersExterneId: options.tiersId,
+        tiersExterneNom: options.tiersNom,
+        tiersNumeroTva: options.tiersTva ?? null,
+        compteId: options.compteId ?? null,
+        missionId: options.missionId ?? null,
+        emiseLe,
+        echeanceLe: echeance,
+        // La période de prestation : c'est ELLE qui rattache la facture au bon
+        // mois de CRA, pas la date d'émission.
+        prestationDu: bornes.debut,
+        prestationAu: bornes.fin,
+        montantHtCentimes: ht,
+        montantTvaCentimes: tva,
+        montantTtcCentimes: ht + tva,
+        devise: "EUR",
+        statut,
+        payeeLe: options.payeLe ?? null,
+        montantPayeCentimes: options.payeLe ? ht + tva : 0,
+        reference: options.reference ?? null,
+        lignes: { create: postes },
+      },
+    });
+  }
+
+  // --- Les CRA, et ce qu'ils coûtent -----------------------------------------
+
+  // Nathan, chez Méridien Tech Services : deux mois validés et facturés, puis
+  // le dernier mois clos encore « saisi » — le retard de validation le plus
+  // banal, et le contrôle 1 le dit.
+  await craMensuel({
+    contrat: CONTRAT_NATHAN,
+    nom: "Nathan Perrin",
+    mois: moisEncoreAvant,
+    jours: 21,
+    candidatId: nathan.id,
+  });
+  await craMensuel({
+    contrat: CONTRAT_NATHAN,
+    nom: "Nathan Perrin",
+    mois: moisAvant,
+    jours: 20.5,
+    candidatId: nathan.id,
+  });
+  await craMensuel({
+    contrat: CONTRAT_NATHAN,
+    nom: "Nathan Perrin",
+    mois: moisDernier,
+    jours: 19,
+    statut: "SAISI",
+    candidatId: nathan.id,
+  });
+
+  // Yanis, à Lyon : le mois dernier est validé mais n'a jamais été facturé.
+  // C'est le contrôle 2, et c'est de l'argent qu'on ne réclame pas.
+  await craMensuel({
+    contrat: CONTRAT_YANIS,
+    nom: "Yanis Dubreuil",
+    mois: moisAvant,
+    jours: 18,
+    candidatId: yanis.id,
+  });
+  await craMensuel({
+    contrat: CONTRAT_YANIS,
+    nom: "Yanis Dubreuil",
+    mois: moisDernier,
+    jours: 20,
+    candidatId: yanis.id,
+  });
+
+  // Un contrat que le CRM ne reconnaît pas : il attend dans « À rapprocher »,
+  // sans proposition, parce qu'aucun consultant ne porte ce nom.
+  await craMensuel({
+    contrat: CONTRAT_INCONNU,
+    nom: "Sofiane Benhaddou",
+    mois: moisDernier,
+    jours: 17,
+  });
+
+  // Le coût employeur réel : volontairement DIFFÉRENT du coût journalier saisi
+  // sur la mission. L'écart entre marge théorique et marge réelle est
+  // précisément ce que le lot sert à voir — ici une mission qui coûte un peu
+  // moins que prévu, et une autre un peu plus.
+  await coutDuMois({
+    contrat: CONTRAT_NATHAN,
+    nom: "Nathan Perrin",
+    mois: moisEncoreAvant,
+    euros: 8_740, // 21 j × 430 € attendus = 9 030 €
+    candidatId: nathan.id,
+  });
+  await coutDuMois({
+    contrat: CONTRAT_NATHAN,
+    nom: "Nathan Perrin",
+    mois: moisAvant,
+    euros: 8_610, // 20,5 j × 430 € attendus = 8 815 €
+    candidatId: nathan.id,
+  });
+  await coutDuMois({
+    contrat: CONTRAT_YANIS,
+    nom: "Yanis Dubreuil",
+    mois: moisAvant,
+    euros: 7_350, // 18 j × 395 € attendus = 7 110 €
+    candidatId: yanis.id,
+  });
+
+  // --- Les factures ----------------------------------------------------------
+
+  const anneeCourte = String(new Date().getFullYear()).slice(2);
+
+  // 1. La plus ancienne : ÉCHUE et impayée. Contrôle 4, et l'encours échu du
+  //    tableau de bord.
+  await factureClient({
+    numero: `F${anneeCourte}-0141`,
+    tiersId: "cli-meridien-tech",
+    tiersNom: "MERIDIEN TECH SERVICES SAS",
+    tiersTva: "FR40303265045",
+    mois: moisEncoreAvant,
+    compteId: meridienTech.id,
+    missionId: missionEnCours.id,
+    reference: "PO-MTS-2048",
+    echeanceJours: 30,
+    lignes: [{ intitule: "Prestation Data Engineer", jours: 21, tjm: 640 }],
+  });
+
+  // 2. Le mois suivant : payée, avec 200 € de frais en plus des jours. L'écart
+  //    de +1,5 % reste SOUS le seuil — le contrôle 3 doit se taire, et c'est
+  //    ce silence qu'on vient vérifier.
+  await factureClient({
+    numero: `F${anneeCourte}-0152`,
+    tiersId: "cli-meridien-tech",
+    tiersNom: "MERIDIEN TECH SERVICES SAS",
+    tiersTva: "FR40303265045",
+    mois: moisAvant,
+    compteId: meridienTech.id,
+    missionId: missionEnCours.id,
+    reference: "PO-MTS-2048",
+    payeLe: factureLe(moisDernier),
+    lignes: [
+      { intitule: "Prestation Data Engineer", jours: 20.5, tjm: 640 },
+      // 200 € de frais : une astreinte ou un déplacement gonfle légitimement
+      // une facture au-delà des jours × TJM.
+      { intitule: "Frais de déplacement", jours: 1, tjm: 200 },
+    ],
+  });
+
+  // 3. Lyon, le mois d'avant : payée, pour que CONSULTING ait du chiffre.
+  //    Le mois DERNIER de Yanis, lui, reste non facturé (contrôle 2).
+  await factureClient({
+    numero: `F${anneeCourte}-0153`,
+    tiersId: "cli-nova-retail",
+    tiersNom: "NOVA RETAIL SA",
+    mois: moisAvant,
+    compteId: novaRetail.id,
+    missionId: missionLyon.id,
+    reference: "CMD-NOVA-77",
+    payeLe: factureLe(moisDernier),
+    lignes: [{ intitule: "Prestation développeur back-end", jours: 18, tjm: 560 }],
+  });
+
+  // 4. Une facture qu'AUCUNE mission ne porte, pour un client que le CRM
+  //    connaît sous un autre nom. Elle apparaît en « CA non affecté » et dans
+  //    « À rapprocher », où la forme juridique retirée fait proposer le bon
+  //    compte (`nomCommercial`).
+  await factureClient({
+    numero: `F${anneeCourte}-0160`,
+    tiersId: "cli-atlas",
+    tiersNom: "ATLAS CONSEIL SAS",
+    mois: moisDernier,
+    lignes: [{ intitule: "Prestation conseil", jours: 6, tjm: 750 }],
+  });
+
+  // --- Les encaissements -----------------------------------------------------
+
+  // Les deux factures payées, vues depuis le relevé. Qonto ne relie pas une
+  // transaction à une facture : la référence est ce qui permet de les
+  // rapprocher, et le CRM l'utilise quand elle correspond.
+  for (const numero of [`F${anneeCourte}-0152`, `F${anneeCourte}-0153`]) {
+    const facture = await db.factureClient.findUniqueOrThrow({
+      where: { sourceExterneId: `QONTO:facture:${numero}` },
+    });
+    await db.paiement.create({
+      data: {
+        sourceExterne: "QONTO",
+        sourceExterneId: `QONTO:paiement:${numero}`,
+        synchroniseLe: synchronise,
+        factureId: facture.id,
+        factureExterneRef: numero,
+        recuLe: facture.payeeLe ?? factureLe(moisDernier),
+        montantCentimes: facture.montantTtcCentimes,
+        libelle: `VIR ${facture.tiersExterneNom}`,
+      },
+    });
+  }
+
+  // --- Les rapprochements déjà confirmés -------------------------------------
+
+  //  Ils expliquent pourquoi les lignes ci-dessus sont rattachées : sans eux,
+  //  tout serait « non affecté ». Les deux qui MANQUENT volontairement — le
+  //  contrat de Sofiane Benhaddou et le client Atlas — sont ce qui remplit
+  //  l'écran « À rapprocher ».
+  await db.rapprochementFinancier.createMany({
+    data: [
+      {
+        typeRapprochement: "CONSULTANT",
+        sourceExterne: "PAYFIT",
+        cleExterne: CONTRAT_NATHAN,
+        libelleExterne: "Nathan Perrin",
+        candidatId: nathan.id,
+        confirmeParId: support.id,
+      },
+      {
+        typeRapprochement: "CONSULTANT",
+        sourceExterne: "PAYFIT",
+        cleExterne: CONTRAT_YANIS,
+        libelleExterne: "Yanis Dubreuil",
+        candidatId: yanis.id,
+        confirmeParId: support.id,
+      },
+      {
+        typeRapprochement: "CLIENT",
+        sourceExterne: "QONTO",
+        cleExterne: "cli-meridien-tech",
+        libelleExterne: "MERIDIEN TECH SERVICES SAS",
+        compteId: meridienTech.id,
+        confirmeParId: support.id,
+      },
+      {
+        typeRapprochement: "CLIENT",
+        sourceExterne: "QONTO",
+        cleExterne: "cli-nova-retail",
+        libelleExterne: "NOVA RETAIL SA",
+        compteId: novaRetail.id,
+        confirmeParId: support.id,
+      },
+      {
+        typeRapprochement: "MISSION",
+        sourceExterne: "QONTO",
+        cleExterne: "po-mts-2048",
+        libelleExterne: "PO-MTS-2048",
+        missionId: missionEnCours.id,
+        confirmeParId: support.id,
+      },
+      {
+        typeRapprochement: "MISSION",
+        sourceExterne: "QONTO",
+        cleExterne: "cmd-nova-77",
+        libelleExterne: "CMD-NOVA-77",
+        missionId: missionLyon.id,
+        confirmeParId: support.id,
+      },
+    ],
+  });
+
+  // --- La trace des lectures -------------------------------------------------
+
+  //  De quoi afficher « synchro il y a deux heures » sur les écrans
+  //  financiers : sans ligne de synchronisation, ils annonceraient des
+  //  chiffres sans dire de quand ils datent.
+  await db.synchroFinanciere.createMany({
+    data: (
+      [
+        ["PAYFIT", "CRA", 5, 5],
+        ["PAYFIT", "COUTS", 3, 3],
+        ["QONTO", "FACTURES", 4, 4],
+        ["QONTO", "PAIEMENTS", 2, 2],
+      ] as const
+    ).map(([source, objet, lues, ecrites]) => ({
+      sourceExterne: source,
+      connecteur: "fichier",
+      objet,
+      demandeParId: support.id,
+      debutLe: synchronise,
+      finLe: synchronise,
+      lignesLues: lues,
+      lignesEcrites: ecrites,
+      lignesInchangees: 0,
+      lignesEcartees: 0,
+      succes: true,
+    })),
   });
 
   // ---------------------------------------------------------------------------
@@ -1268,6 +1751,9 @@ async function main() {
     nbCandidats,
     nbMissions,
     nbPositionnements,
+    nbCra,
+    nbFactures,
+    nbRapprochements,
   ] =
     await Promise.all([
       db.compte.count(),
@@ -1279,12 +1765,16 @@ async function main() {
       db.candidat.count(),
       db.mission.count(),
       db.positionnement.count(),
+      db.craMensuel.count(),
+      db.factureClient.count(),
+      db.rapprochementFinancier.count(),
     ]);
 
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
       `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ` +
-      `${nbCandidats} candidats, ${nbPositionnements} positionnements, ${nbMissions} missions.`,
+      `${nbCandidats} candidats, ${nbPositionnements} positionnements, ${nbMissions} missions, ` +
+      `${nbCra} CRA, ${nbFactures} factures, ${nbRapprochements} rapprochements.`,
   );
 }
 

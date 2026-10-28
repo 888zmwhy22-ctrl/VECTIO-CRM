@@ -27,7 +27,8 @@
  *       entrer ici. Celles qui n'en prennent pas ne vérifient aucun droit —
  *       `lireDocument`, `chercherDoublonsCandidat`, `listerConsultants`,
  *       `lireTableauRecrutement` — et les exposer brutes ouvrirait tout le
- *       CRM à qui a un jeton.
+ *       CRM à qui a un jeton. Au lot 7 s'y ajoute `appliquerRapprochements`,
+ *       mécanique interne de la synchronisation.
  *    2. Aucune opération de suppression. Les données métier s'archivent
  *       (règle 8) ; une API qui proposerait DELETE inviterait à contourner
  *       cette règle.
@@ -45,16 +46,19 @@
 
 import type { z } from "zod";
 import {
+  schemaAlertesFinancieres,
   schemaFiltresActivites,
   schemaFiltresBesoins,
   schemaFiltresCandidats,
   schemaFiltresComptes,
   schemaFiltresContacts,
+  schemaFiltresFinanciers,
   schemaFiltresMissions,
   schemaFiltresPositionnements,
   schemaFiltresTaches,
   schemaLectureFiche,
   schemaPreparation,
+  schemaSansFiltre,
   schemaTachesDuJour,
 } from "@/lib/filtres";
 import {
@@ -64,26 +68,35 @@ import {
   schemaCandidat,
   schemaCompte,
   schemaContact,
+  schemaDetailIndicateur,
   schemaEtapePositionnement,
+  schemaExploration,
   schemaModificationPositionnement,
   schemaPassageEtape,
   schemaPositionnement,
+  schemaRapprochement,
   schemaStatutBesoin,
   schemaStatutCandidat,
   schemaStatutContact,
+  schemaSynchroFinance,
   schemaTache,
 } from "@/lib/validations";
 import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import type { ObjetProtege } from "@/lib/services/droits";
 import * as activites from "@/lib/services/activites";
+import * as alertes from "@/lib/services/alertes";
 import * as besoins from "@/lib/services/besoins";
 import * as candidats from "@/lib/services/candidats";
 import * as comptes from "@/lib/services/comptes";
 import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
+import * as explorateur from "@/lib/services/explorateur";
+import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
+import * as pilotage from "@/lib/services/pilotage";
 import * as positionnements from "@/lib/services/positionnements";
 import * as preparation from "@/lib/services/preparation";
+import * as rapprochements from "@/lib/services/rapprochements";
 import * as recrutement from "@/lib/services/recrutement";
 import * as taches from "@/lib/services/taches";
 
@@ -734,6 +747,133 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: false,
     entree: schemaLectureFiche,
     appeler: ({ id }, contexte) => consultants.lireFicheConsultant(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Pilotage financier (lot 7)
+  //
+  //  AUCUNE ÉCRITURE VERS PAYFIT OU QONTO N'EXISTE ICI, et pas par omission :
+  //  les connecteurs n'en exposent aucune (règle 26). Ce que l'API offre est
+  //  ce que le CRM sait faire — lire les miroirs, rapprocher, calculer.
+  //
+  //  DEUX NIVEAUX DE DROIT, et c'est voulu. Les chiffres, les contrôles et la
+  //  date de la dernière lecture sont OUVERTS À TOUT LE MONDE, bornés par le
+  //  périmètre et masqués par le rôle (règle 21) : un ingénieur d'affaires doit
+  //  voir ses CRA manquants et ses factures en retard, et savoir si le chiffre
+  //  qu'il lit a trois jours. L'explorateur, le rapprochement et la
+  //  synchronisation exigent `SYNCHRO_FINANCE` — direction, administrateur,
+  //  fonction support. L'`objet` ne dit PAS lequel : il ne sert qu'à ranger la
+  //  documentation, et les sept opérations se lisent ensemble sous « Pilotage
+  //  financier ». Le droit, lui, reste dans le service appelé.
+  //
+  //  `affecterMissionAFacture` RESTE DEHORS, et ce n'est pas un oubli : elle
+  //  ne mémorise aucune règle (la facture n'a pas de référence stable), elle
+  //  pose une décision sur une seule ligne, et sa signature prend deux
+  //  identifiants positionnels qu'aucun schéma ne valide. L'API attache
+  //  durablement par `confirmer_rapprochement`, qui vaut pour les mois
+  //  suivants ; le cas isolé se traite à l'écran.
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_chiffres_financiers",
+    methode: "GET",
+    chemin: "/finance/chiffres",
+    resume:
+      "Les indicateurs financiers d'une période : CA facturé, réalisé et prévisionnel, marges, jours produits, encours et DSO. La marge réelle et les coûts sont réservés.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaFiltresFinanciers,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresFinanciers>;
+      return donnees(
+        pilotage.lireChiffresFinanciers(
+          { ...filtres, portee: porteeDe(filtres, contexte) },
+          contexte,
+        ),
+      );
+    },
+  },
+  {
+    nom: "lire_alertes_financieres",
+    methode: "GET",
+    chemin: "/finance/alertes",
+    resume:
+      "Les cinq contrôles du dernier mois clos : CRA manquant, mois travaillé non facturé, écart de facturation, facture impayée, mission sans CRA depuis deux mois.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaAlertesFinancieres,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaAlertesFinancieres>;
+      return donnees(
+        alertes.lireAlertesFinancieres({ portee: porteeDe(filtres, contexte) }, contexte),
+      );
+    },
+  },
+  {
+    nom: "explorer_indicateurs",
+    methode: "GET",
+    chemin: "/finance/indicateurs",
+    resume:
+      "Croise un ou plusieurs indicateurs avec une dimension (entité, agence, ingénieur d'affaires, client, secteur, consultant, mois, trimestre, année) sur une période, avec comparaison.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaExploration,
+    appeler: ({ entree }, contexte) => explorateur.explorerIndicateurs(entree, contexte),
+  },
+  {
+    nom: "lire_detail_indicateur",
+    methode: "GET",
+    chemin: "/finance/indicateurs/detail",
+    resume: "Les lignes derrière un chiffre : les factures, les CRA ou les missions qui le composent.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaDetailIndicateur,
+    appeler: ({ entree }, contexte) => explorateur.lireDetailIndicateur(entree, contexte),
+  },
+  {
+    nom: "lister_a_rapprocher",
+    methode: "GET",
+    chemin: "/finance/a-rapprocher",
+    resume:
+      "Ce que les outils financiers ont remonté sans qu'on sache à quoi le rattacher : salariés, clients et factures, avec les correspondances proposées et leur motif.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_appel, contexte) => rapprochements.listerARapprocher(contexte),
+  },
+  {
+    nom: "lire_etat_synchro",
+    methode: "GET",
+    chemin: "/finance/synchronisations",
+    resume: "Quand chaque objet financier a été synchronisé pour la dernière fois, et si c'est périmé.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_appel, contexte) => donnees(synchro.lireEtatSynchro(contexte)),
+  },
+  {
+    nom: "synchroniser_finance",
+    methode: "POST",
+    chemin: "/finance/synchronisations",
+    resume:
+      "Relit un objet financier chez son outil source — CRA et coûts par mois, factures et encaissements par période. Lecture seule : rien n'est écrit chez Payfit ni chez Qonto.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: true,
+    entree: schemaSynchroFinance,
+    // SANS LE TROISIÈME ARGUMENT, volontairement : un export déposé arrive en
+    // octets depuis un écran (règle 26), et aucun chemin de fichier n'entre
+    // par l'API. Un appelant d'API passe donc par un connecteur configuré.
+    appeler: ({ entree }, contexte) => synchro.synchroniserFinance(entree, contexte),
+  },
+  {
+    nom: "confirmer_rapprochement",
+    methode: "POST",
+    chemin: "/finance/rapprochements",
+    resume:
+      "Confirme qu'une clé extérieure désigne une fiche du CRM. La décision est mémorisée et s'applique aux lignes des synchronisations suivantes.",
+    objet: "SYNCHRO_FINANCE",
+    ecrit: true,
+    entree: schemaRapprochement,
+    appeler: ({ entree }, contexte) => rapprochements.confirmerRapprochement(entree, contexte),
   },
 ];
 

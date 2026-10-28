@@ -97,6 +97,31 @@ function jours(centiemes: number): number {
   return Math.round(centiemes) / 100;
 }
 
+/**
+ * Ce qu'une tuile de CA facturé dit SOUS son montant : le nombre de factures
+ * comptées, et ce qui ne l'est pas.
+ *
+ * UNE FACTURE NON RAPPROCHÉE NE DOIT PAS DISPARAÎTRE EN SILENCE. Le défaut que
+ * cette fonction corrige se voyait au premier coup d'œil sur le jeu de
+ * démonstration : la tuile du mois annonçait « 0 € · 0 facture émise ce mois »
+ * alors qu'une facture de 4 500 € avait bien été émise — simplement rattachée
+ * à aucune mission. Le bloc « Principaux clients » le disait, mais pour
+ * l'ANNÉE, et personne ne lit le bas d'un écran pour comprendre le haut.
+ *
+ * Rien n'est ajouté pour qui n'a pas la lecture totale : `null` veut dire que
+ * ces factures ne sont pas dans son périmètre, et annoncer « 0 non affecté »
+ * laisserait croire qu'il n'y en a pas.
+ */
+function precisionFacturation(chiffres: {
+  facturesComptees: number;
+  caNonAffecteHtCentimes: number | null;
+}): string {
+  const comptees = `${formaterNombre(chiffres.facturesComptees)} facture(s) comptée(s)`;
+  const nonAffecte = chiffres.caNonAffecteHtCentimes;
+  if (nonAffecte === null || nonAffecte <= 0) return comptees;
+  return `${comptees} · ${formaterNombre(euros(nonAffecte) ?? 0)} € non affectés`;
+}
+
 /** L'écart entre deux montants, prêt pour une tuile. */
 function ecart(valeur: number | null, reference: number | null, moinsEstMieux = false) {
   if (valeur === null || reference === null) return null;
@@ -219,7 +244,7 @@ export default async function PageFinance({
             libelle="CA facturé — mois"
             valeur={euros(duMois.caFactureHtCentimes)}
             suffixe="€"
-            precision={`${formaterNombre(duMois.facturesComptees)} facture(s) émise(s) ce mois`}
+            precision={precisionFacturation(duMois)}
             ton="marque"
             variation={ecart(
               euros(duMois.caFactureHtCentimes),
@@ -486,8 +511,8 @@ export default async function PageFinance({
               <EnTeteTableau>
                 <tr>
                   <Th>Client</Th>
-                  <Th className="text-right">CA facturé</Th>
-                  <Th className="text-right">Reste dû</Th>
+                  <Th className="text-right">CA facturé (HT)</Th>
+                  <Th className="text-right">Reste dû (TTC)</Th>
                   <Th className="text-right">Factures</Th>
                 </tr>
               </EnTeteTableau>

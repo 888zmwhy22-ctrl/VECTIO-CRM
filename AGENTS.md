@@ -353,6 +353,12 @@ décision, pas paraphraser le *quoi* du code.
     - « Qui agit » reste décidé dans le seul `src/lib/utilisateur-courant.ts`
       (règle 10), que l'identité vienne d'un en-tête de navigateur ou d'un
       jeton d'API.
+    - **Deux niveaux de droit peuvent cohabiter derrière la même porte** :
+      depuis le lot 7, les chiffres et les contrôles financiers sont ouverts à
+      tout le monde (règle 21) tandis que l'explorateur, le rapprochement et la
+      synchronisation exigent `SYNCHRO_FINANCE`. Le catalogue n'en décide
+      rien : il appelle le service, qui le sait. Une entrée qui trancherait
+      elle-même ferait mentir l'écran ou l'API, et un jour les deux.
 
 23. **Rien ne part vers un service d'IA sans autorisation, et tout appel
     laisse une ligne.** Le défaut est « aucun » : tant que `IA_FOURNISSEUR`
@@ -532,13 +538,21 @@ Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
 mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26 et 27 :
-s'il
-échoue, ce
-n'est pas le test qu'il faut corriger. Il lit le code SANS ses commentaires —
-un mot écrit dans un commentaire a déjà suffi à faire passer un test que le
-code ne respectait pas. Les entrées de test sont minimales, comme le seront les appels de
-l'API : un champ facultatif ABSENT doit être accepté au même titre qu'un champ
-vide.
+s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
+commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
+test que le code ne respectait pas. Les entrées de test sont minimales, comme
+le sont les appels de l'API : un champ facultatif ABSENT doit être accepté au
+même titre qu'un champ vide.
+
+**Et pourtant les tests ne suffisent pas.** Chaque écran du lot 7 a été ouvert
+dans un navigateur après ses tests, et sept défauts n'étaient visibles que là :
+une fonction fléchée passée à un composant client, une règle de rapprochement
+qui n'attachait rien, un nom légal qu'aucune proposition ne retrouvait, un
+filtre de factures écrit deux fois, un total dont le détail affichait « aucune
+facture », une fenêtre de comparaison à cheval sur deux mois, et une vue de
+direction atteignable en tapant son adresse. Tous ont ensuite reçu un test de
+non-régression. La suite verte dit que le code fait ce qu'on lui a demandé,
+pas que l'écran dit la vérité.
 
 ## Pièges connus
 

@@ -72,14 +72,27 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Radar de prospection** | L'export d'un outil de veille devient des entreprises et des tâches datées, sans doublon même en réimportant la même semaine. |
 | **Préparation de rendez-vous** | Une fiche de synthèse sur un client, à la demande : interlocuteurs, besoins, candidats présentés, consultants en poste, derniers échanges, points d'attention. |
 | **Garde-fou IA** | Aucun service d'IA n'est autorisé par défaut : le CRM refuse, et rien ne sort. Autorisé, chaque appel laisse une ligne — sans aucun contenu. |
+| **CRA et factures lus ailleurs** | Les CRA se saisissent dans Payfit, les factures se font dans Qonto. Le CRM **lit**, rapproche et alerte : aucun connecteur n'expose d'écriture. À défaut d'API, l'export CSV / Excel du mois se dépose, avec la même clé d'idempotence. |
+| **Rapprochement financier** | Salarié Payfit ↔ consultant, client Qonto ↔ compte, facture ↔ mission : proposé par SIREN, numéro de TVA, email ou nom, confirmé en un clic, et la décision vaut pour les mois suivants. Ce qui reste orphelin se compte en « Non affecté ». |
+| **Cinq contrôles financiers** | CRA du mois manquant, mois travaillé non facturé, écart entre facture et CRA × TJM, facture impayée avec l'âge de la créance, mission sans CRA depuis deux mois. Sur le dernier mois **clos**, calculés à l'affichage, sans aucune tâche créée. |
+| **Indicateurs financiers** | CA facturé, réalisé et prévisionnel, marge théorique et réelle, jours produits, taux d'occupation et d'intercontrat, encours, retards et DSO, TJM moyen, durée moyenne, taux de renouvellement — une seule définition, écrite dans `docs/VISION.md` § 4 bis. |
+| **Explorateur d'indicateurs** | Vingt indicateurs croisés avec dix dimensions sur la période de son choix, avec comparaison, détail au clic, vues enregistrables partageables par lien et export Excel. |
+| **Tableaux de bord financiers** | Trois déclinaisons — direction, agence, ingénieur d'affaires — qui rappellent le même calcul. Ouverts à tout le monde : le périmètre borne ce que chacun voit, le masque garde la marge réelle à la direction. |
 
 ### Volontairement absent pour l'instant
 
 L'hébergement en ligne (lot 3b : l'infrastructure est décrite dans `infra/`,
 mais aucune ressource Azure n'est créée — en local, le menu « Vous êtes »
-remplace la connexion Microsoft), le CRA (Payfit) et la facturation (Qonto). Les rubriques correspondantes sont visibles en grisé dans
-la navigation. Les documents des candidats restent en local tant que SharePoint
-n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du jour J).
+remplace la connexion Microsoft). Les documents des candidats restent en local
+tant que SharePoint n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du
+jour J).
+
+Depuis le lot 7, le CRA et la facturation ne sont plus absents mais **lus
+ailleurs** : le CRM n'en saisit aucun. Tant que `FINANCE_PAIE` et
+`FINANCE_FACTURATION` ne sont pas renseignés, la fabrique rend un adaptateur
+qui **refuse**, avec un message qui dit quoi renseigner — et non un zéro, parce
+que dans un tableau de bord un chiffre d'affaires de zéro euro se croit, là
+où une absence de données se corrige.
 
 ---
 
@@ -95,6 +108,8 @@ Louis (administrateur) · Sabine (direction) — aucun responsable, aucune agenc
  │   └─ Inès           (recruteuse)
  └─ Sofia  — responsable de l'agence CONSULTING Lyon
      └─ Marc, Elsa     (ingénieurs d'affaires)
+
+Myriam (fonction support) — rattachée à Louis, agence MISTRAL Paris
 ```
 
 Deux personnes au sommet, et c'est voulu : Louis **administre** l'outil (seul
@@ -112,6 +127,19 @@ plusieurs semaines pour que l'entonnoir ait de la matière, et deux alertes de
 renouvellement dans « À faire ». Les **candidats**, eux, restent
 volontairement en Sourcing et sans CV : c'est en les faisant avancer qu'on
 exerce les règles de passage.
+
+Depuis le lot 7, il contient aussi de quoi exercer le pilotage financier : des
+CRA mensuels, des coûts employeur, des factures clients, des encaissements et
+les règles de rapprochement déjà confirmées, le tout daté par rapport au mois
+courant pour que les écrans aient toujours un dernier mois clos à contrôler.
+
+**Ce jeu contient des anomalies, et c'est tout son intérêt.** Un jeu parfait
+afficherait cinq écrans verts, et personne ne saurait si les contrôles
+fonctionnent. On y trouve donc un CRA saisi mais non validé, un mois travaillé
+jamais facturé, une facture échue impayée, un client Qonto et un contrat Payfit
+que le CRM ne reconnaît pas — et, délibérément, un écart de facturation
+**sous le seuil** : des frais de déplacement gonflent légitimement une facture,
+et le contrôle doit se taire. C'est son silence qu'on vérifie.
 
 ## Commandes
 
@@ -428,6 +456,93 @@ RGPD.
   un encart vide qu'on finit par ne plus regarder est pire qu'un encart
   absent.
 
+### Le pilotage financier : lu ailleurs, rapproché ici
+
+Le CRM **ne saisit ni CRA ni facture** (principe 9). Les consultants remplissent
+leurs CRA dans Payfit, les factures clients se font dans Qonto. Le CRM lit ces
+outils, rapproche ce qu'ils remontent avec ses missions, calcule et alerte.
+
+**Aucun connecteur n'expose d'écriture**, et pas par discipline : la méthode
+n'existe pas, et `tests/architecture.test.ts` le vérifie. Une correction se
+fait dans l'outil source — deux vérités sur un même montant, et c'est la
+comptabilité qui tranche contre nous.
+
+| Étage | Où | Ce qu'il fait |
+|---|---|---|
+| Connecteurs | `src/lib/finance/` | Deux interfaces, `SourcePaie` et `SourceFacturation` : Payfit ne connaît aucune facture, Qonto aucun salarié. Un connecteur « fichier » lit les exports CSV / Excel pour chacune. |
+| Miroirs | `prisma/schema.prisma` | Six tables en lecture seule — CRA, coûts, factures, lignes, encaissements, synchronisations — chacune portant sa source et sa date de lecture. |
+| Synchronisation | `src/lib/services/finance-synchro.ts` | Le **seul** service qui écrit dans les miroirs. N'écrit que ce qui a changé, et ne touche jamais aux colonnes de rapprochement. |
+| Rapprochement | `src/lib/services/rapprochements.ts` | Propose, puis mémorise la décision d'une personne. |
+| Chiffres | `src/lib/finance.ts`, `lireChiffresFinanciers` | Les calculs purs d'un côté, la lecture de l'autre. Aucune page n'importe `@/lib/finance`. |
+| Écrans | `/pilotage/finance`, `/pilotage/explorateur`, `/pilotage/rapprochement` | Trois tableaux de bord, l'explorateur, l'écran « À rapprocher ». |
+
+Quelques décisions qui expliquent ce qu'on voit à l'écran :
+
+- **Un montant est un entier de centimes, une quantité un entier de
+  centièmes.** Aucun flottant dans la couche financière : un chiffre qu'on
+  additionne mille fois ne doit pas dépendre d'un arrondi binaire. La division
+  n'arrive qu'à l'affichage, et les noms portent la contrainte
+  (`…Centimes`, `…Centiemes`).
+- **L'idempotence vient de la base**, pas d'une promesse du code : chaque
+  ligne porte un `sourceExterneId` unique, construit au seul endroit qui sache
+  le faire. Resynchroniser le même mois met à jour, il ne duplique pas — et
+  l'export CSV de Qonto porte la même source que son API, pour que brancher
+  l'API plus tard ne crée pas une seconde série de lignes.
+- **Payfit ne sait pas pour quel client un jour a été travaillé** : son
+  endpoint rend un total par contrat et par mois. La ventilation d'un CRA par
+  mission est donc un **rapprochement fait dans le CRM** ; quand un consultant
+  a plusieurs missions le même mois, les jours restent « non ventilés », avec
+  le motif, plutôt que d'être répartis au hasard.
+- **Rien ne se supprime**, là non plus : une facture retirée chez le
+  fournisseur reçoit une date d'absence et sort des totaux. L'effacer ferait
+  changer un chiffre d'affaires passé sans que rien ne l'explique.
+- **Les trois tableaux de bord sont ouverts à tout le monde.** C'est voulu :
+  un ingénieur d'affaires doit voir ses CRA manquants et ses factures en
+  retard, sinon les contrôles ne servent qu'à faire des reproches en réunion.
+  Le périmètre borne ce qu'il voit, et la marge réelle lui reste masquée. Le
+  masque tient dans **chaque ligne** de comparaison, pas seulement dans le
+  total : sinon il suffirait d'ouvrir « Mon équipe » pour le contourner.
+- **L'explorateur n'agrège rien lui-même** : pour chaque valeur de la
+  dimension, il rappelle le même calcul avec un filtre de plus. C'est plus
+  lent qu'une requête groupée, et c'est assumé — une agrégation réécrite
+  donnerait un total différent de celui du tableau de bord. Au-delà de
+  soixante lignes il **refuse** plutôt que de tronquer en silence.
+- **Une variation se lit dans l'unité de l'indicateur** : une marge qui passe
+  de 30 % à 33 % gagne trois **points**, pas 10 %. Et un mois entier se compare
+  au mois entier précédent, pas aux trente et un jours qui précèdent.
+
+Les **définitions** de chaque indicateur sont écrites dans `docs/VISION.md`,
+section 4 bis. Quand un chiffre surprend, c'est elle qui tranche, et c'est là
+qu'on la corrige.
+
+### Les cinq contrôles financiers
+
+Même principe que les alertes de mission : ils **signalent**, ils ne se
+réveillent pas. Tout est calculé à l'affichage, aucune tâche n'est créée, et un
+test le vérifie en comptant les tâches avant et après.
+
+| Contrôle | Ce qu'il dit |
+|---|---|
+| CRA du mois manquant | Un consultant en mission n'a pas de CRA validé sur le dernier mois clos |
+| Mois travaillé non facturé | Des jours validés, aucune facture qui les couvre |
+| Écart de facturation | La facture ne retombe pas sur jours × TJM |
+| Facture impayée | Échue et non encaissée, avec l'âge de la créance |
+| Mission sans CRA | Plus de deux mois sans aucun CRA : une mission arrêtée sans clôture, ou un consultant parti |
+
+Trois choses apprises en les écrivant :
+
+- **Le mois contrôlé est le dernier mois clos**, jamais le mois en cours : on
+  ne reproche pas un CRA manquant sur un mois qui n'est pas fini. C'est aussi
+  ce qui rend l'écran stable — il ne change pas d'avis le 1er.
+- **Deux contrôles ne doivent pas dire la même chose.** « Aucun CRA depuis
+  deux mois » fait taire « CRA du mois manquant », parce qu'il le dit plus
+  gravement.
+- **Une alerte qui crie tout le temps ne se lit plus.** Une facture émise le
+  mois suivant la prestation est normale, et des frais de déplacement gonflent
+  légitimement une facture : le seuil d'écart est un pourcentage **et** un
+  plancher en euros — le pourcentage seul crierait sur une petite facture, le
+  plancher seul laisserait passer un gros écart.
+
 ### Les consultants, et la seule donnée réservée
 
 Un consultant est un **candidat** qui a démarré au moins une mission : il ne
@@ -503,7 +618,7 @@ HTTP, et un serveur MCP auquel un assistant comme Claude se branche. Les trois
 appellent la même couche de services — mêmes validations, mêmes droits, même
 périmètre, même journal.
 
-Les 50 opérations sont déclarées **une seule fois**, dans
+Les 58 opérations sont déclarées **une seule fois**, dans
 `src/lib/api/catalogue.ts`. La route HTTP, le document OpenAPI et les outils MCP
 le parcourent. Trois listes écrites à la main auraient divergé au premier ajout.
 
@@ -538,6 +653,16 @@ s'archivent (`POST /comptes/{id}/archiver`, réversible). Deux tests
 d'architecture interdisent l'ajout d'une opération de suppression, et vérifient
 qu'aucune fonction de service *sans* contexte — donc sans contrôle de droits —
 n'entre dans le catalogue.
+
+**Le pilotage financier est passé par la même porte** (lot 7), avec les deux
+niveaux de droit de l'écran : `GET /finance/chiffres`, `/finance/alertes` et
+`/finance/synchronisations` sont ouverts à tout le monde — bornés par le
+périmètre, la marge réelle masquée ; l'explorateur, le rapprochement et le
+déclenchement d'une synchronisation exigent le droit financier et répondent 403
+sans lui. **Aucun chemin de fichier n'entre par l'API** : un export déposé
+arrive en octets depuis un écran, et le nom du fichier est reconstruit depuis un
+identifiant interne. Un chemin accepté d'un appel d'API serait une lecture
+arbitraire du disque.
 
 ### Ce qui sort du CRM, et ce qui n'en sort pas
 

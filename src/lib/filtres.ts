@@ -44,7 +44,7 @@ import {
   valeursAutorisees,
 } from "@/lib/referentiels";
 import { PAR_PAGE_DEFAUT, PAR_PAGE_MAX } from "@/lib/services/liste";
-import { parmiValeurs } from "@/lib/validations";
+import { dateObligatoire, listeIdentifiants, parmiValeurs } from "@/lib/validations";
 
 // -----------------------------------------------------------------------------
 //  Briques communes
@@ -231,5 +231,43 @@ export const schemaPreparation = z.object({ portee });
 
 /** Les quatre groupes de l'écran « À faire ». */
 export const schemaTachesDuJour = z.object({ portee });
+
+// -----------------------------------------------------------------------------
+//  Lectures financières (lot 7)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les chiffres financiers d'une période.
+ *
+ * LA PÉRIODE EST OBLIGATOIRE, SANS DÉFAUT, pour la raison qui vaut déjà dans
+ * le service (`FiltresFinanciers`) : « le chiffre d'affaires » ne veut rien
+ * dire sans fenêtre, et un défaut implicite — le mois ? l'année ? — ferait
+ * répondre deux montants différents à la même question.
+ *
+ * `compteIds` et `candidatIds` RESTREIGNENT, ils n'élargissent jamais : ils se
+ * croisent avec le périmètre de l'appelant (règle 21). Ils arrivent en une
+ * seule chaîne séparée par des virgules, comme dans l'explorateur, et la borne
+ * de `listeIdentifiants` les empêche de fabriquer une requête démesurée.
+ */
+export const schemaFiltresFinanciers = z.object({
+  portee,
+  du: dateObligatoire("La date de début est obligatoire."),
+  au: dateObligatoire("La date de fin est obligatoire."),
+  agenceId: texte,
+  proprietaireId: texte,
+  compteIds: listeIdentifiants,
+  candidatIds: listeIdentifiants,
+});
+
+/** Les cinq contrôles financiers : la portée, et rien d'autre. */
+export const schemaAlertesFinancieres = z.object({ portee });
+
+/**
+ * Une lecture qui ne se filtre pas. Elle existe pour que le catalogue n'ait
+ * pas à emprunter le schéma d'une autre opération : `schemaLectureFiche`
+ * documenterait un paramètre `archives` que l'état des synchronisations et la
+ * liste « à rapprocher » n'ont jamais regardé.
+ */
+export const schemaSansFiltre = z.object({});
 
 export { PAR_PAGE_DEFAUT, PAR_PAGE_MAX };

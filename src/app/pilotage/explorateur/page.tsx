@@ -458,7 +458,7 @@ function PanneauDetail({ detail }: { detail: DetailIndicateur }) {
             <Th>Échéance</Th>
             <Th>Statut</Th>
             <Th className="text-right">HT</Th>
-            <Th className="text-right">Reste dû</Th>
+            <Th className="text-right">Reste dû (TTC)</Th>
           </tr>
         </EnTeteTableau>
         <CorpsTableau>
