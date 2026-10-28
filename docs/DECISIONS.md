@@ -34,6 +34,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 |---|---|---|---|
 | 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
+| 28/10/2026 | 🔴 **Comment attacher un ordre de mission à une mission ?** `manquesPourLeDPlus` exige un document portant le `missionId` ; le service `deposerDocument` sait le faire, mais AUCUN écran ne le lui demande — le seul formulaire de dépôt est sur la fiche candidat et pose un `candidatId`. Zéro document rattaché à une mission en base. | **Le D+ est inatteignable depuis l'interface**, donc tout le cycle de vie des missions : « en cours », renouvellements, alertes de fin, clôture. Les tests passent parce qu'ils appellent le service directement | Le propriétaire |
 | 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
 | 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
 
@@ -76,9 +77,15 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 - [x] Tableau de bord, entonnoir, pipeline, fiche candidat, « Mes RT »
 - [x] Écran de conservation RGPD : échéances et trois décisions
-- [ ] Faire passer un candidat de Sourcing à RH+, étape par étape
+- [x] Faire passer un candidat de Sourcing à RH+, étape par étape — fait le
+      28/10/2026 sur Léa Fontaine. Chaque porte a tenu : le CV pour EC1, l'EC1
+      « go » pour EC2, l'EC2 + statut + montant pour la Propal, le contrat
+      signé pour RH+. Un passage impossible DÉSACTIVE le bouton et dit ce qui
+      manque, au lieu de refuser après coup
 - [ ] Importer un vrai fichier de candidats par l'assistant
-- [ ] Déposer un CV, puis le relire depuis la fiche
+- [x] Déposer un CV, puis le relire depuis la fiche — le document se relit
+      bien (`%PDF`, bon nom), sous une adresse opaque qui ne révèle ni le nom
+      ni un chemin disque
 - [ ] Anonymiser un candidat échu, et vérifier ce qui reste
 
 ### Lot 5 — Missions et pilotage
@@ -86,7 +93,12 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] Tableau de bord, par entité, par agence, entonnoir business
 - [x] Fiche mission (marge), liste des consultants (intercontrat)
 - [x] Portée MISTRAL / CONSULTING / groupe, sur les positionnements
-- [ ] Enregistrer un R+ et voir la mission naître, puis un D+
+- [x] Enregistrer un R+ et **voir la mission naître** — fait le 28/10/2026 :
+      Awa Diop chez Méridien Tech Services, « à démarrer », TJM 640, agence et
+      entité héritées. La règle 18 tient, aucune saisie manuelle
+- [ ] 🔴 **Enregistrer le D+ — IMPOSSIBLE depuis l'interface** (voir la
+      décision en attente du 28/10). Le cycle de vie des missions s'arrête
+      donc au premier pas
 - [ ] Enregistrer un renouvellement signé et voir l'alerte de fin se déplacer
 - [ ] Réattribuer une fiche depuis l'organigramme
 
