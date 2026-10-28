@@ -531,7 +531,7 @@ décision, pas paraphraser le *quoi* du code.
 ## Avant de livrer
 
 ```bash
-npm run typecheck && npm run lint && npm test && npm run test:import && npm run build
+npm run typecheck && npm run lint && npm test && npm run test:import && npm run build && npm run test:ecrans
 ```
 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
@@ -543,6 +543,16 @@ commentaires — un mot écrit dans un commentaire a déjà suffi à faire passe
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
 le sont les appels de l'API : un champ facultatif ABSENT doit être accepté au
 même titre qu'un champ vide.
+
+`npm run test:ecrans` est la réponse mécanique au paragraphe suivant : il
+ouvre chaque écran de l'application RÉELLE et vérifie ce qu'elle affiche. Il
+se sert du serveur de développement s'il tourne, sinon il démarre la version
+construite — d'où sa place en dernier. Il ne vérifie jamais une VALEUR, qui
+changerait au prochain jeu de démonstration, mais un INVARIANT : un total non
+nul n'a jamais un détail vide, la marge réelle reste masquée dans CHAQUE ligne
+de comparaison, une vue ne s'obtient pas en tapant son adresse. Chacun de ces
+contrôles a été vérifié dans les deux sens — on casse le code, il devient
+rouge. Un contrôle qui ne sait pas devenir rouge ne prouve rien.
 
 **Et pourtant les tests ne suffisent pas.** Chaque écran du lot 7 a été ouvert
 dans un navigateur après ses tests, et sept défauts n'étaient visibles que là :

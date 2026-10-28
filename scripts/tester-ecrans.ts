@@ -1,0 +1,485 @@
+/**
+ * =============================================================================
+ *  Contrôle des écrans — ce que la suite de tests ne dit pas
+ * =============================================================================
+ *  « La suite verte dit que le code fait ce qu'on lui a demandé, pas que
+ *  l'écran dit la vérité. » Sept défauts du lot 7 n'étaient visibles qu'en
+ *  ouvrant un navigateur ; ce script en fabrique la version mécanique.
+ *
+ *  POURQUOI PAS UN VRAI NAVIGATEUR. Les sept défauts, repris un par un —
+ *  fonction fléchée passée à un composant client, règle de rapprochement qui
+ *  n'attachait rien, nom légal introuvable, filtre de factures écrit deux
+ *  fois, total dont le détail était vide, fenêtre à cheval sur deux mois, vue
+ *  de direction atteignable par l'adresse — sont TOUS visibles dans le HTML
+ *  rendu par le serveur. Aucun ne demandait un clic. Un navigateur piloté
+ *  ajouterait trois cents mégaoctets, une dépendance de plus à tenir à jour et
+ *  des minutes d'intégration continue, pour couvrir autre chose : la
+ *  réactivité, l'hydratation, la mise en page. C'est utile, c'est un autre
+ *  chantier, et il ne faut pas le confondre avec celui-ci.
+ *
+ *  CE QUI EST VÉRIFIÉ EST UN INVARIANT, JAMAIS UNE VALEUR. « 26 760 € »
+ *  deviendrait faux au prochain jeu de démonstration, et le test finirait
+ *  supprimé. « Un total non nul n'a jamais un détail vide » reste vrai quelles
+ *  que soient les données — et c'est exactement le défaut qu'on veut empêcher
+ *  de revenir.
+ *
+ *  Le script se débrouille : si l'application répond déjà (votre `npm run
+ *  dev`), il s'en sert ; sinon il démarre la version construite et l'arrête en
+ *  partant.
+ * =============================================================================
+ */
+
+import "dotenv/config";
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { creerClientPrisma } from "../src/lib/client-prisma";
+import { exigerBaseLocale } from "../src/lib/garde-base-locale";
+import { encoderPrincipal } from "../src/lib/principal-client";
+import { ACTIF } from "../src/lib/archivage";
+
+exigerBaseLocale("npm run test:ecrans");
+
+const db = creerClientPrisma();
+const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
+
+// -----------------------------------------------------------------------------
+//  Boîte à outils
+// -----------------------------------------------------------------------------
+
+type Personne = { id: string; prenom: string; nom: string; email: string; role: string };
+
+/**
+ * Le cookie que le menu « Vous êtes » écrirait. On passe par la MÊME fonction
+ * que l'application (`encoderPrincipal`) : un harnais qui fabriquerait son
+ * propre format testerait son format, pas le vôtre.
+ */
+function cookiesDe(personne: Personne, entite: string): string {
+  const principal = encoderPrincipal({
+    oid: personne.id,
+    email: personne.email,
+    prenom: personne.prenom,
+    nom: personne.nom,
+  });
+  return `vectio-principal=${encodeURIComponent(principal)}; vectio-entite=${entite}`;
+}
+
+type Page = { statut: number; html: string; texte: string };
+
+async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {
+  const reponse = await fetch(`${BASE}${chemin}`, {
+    headers: { cookie: cookiesDe(personne, entite) },
+    redirect: "manual",
+  });
+  const html = await reponse.text();
+  // Le texte seul : on raisonne sur ce que la personne LIT, pas sur le balisage.
+  const texte = html
+    .replace(/<script[\s\S]*?<\/script>/g, " ")
+    .replace(/<style[\s\S]*?<\/style>/g, " ")
+    .replace(/<[^>]+>/g, "\n")
+    .replace(/&#x27;/g, "'")
+    .replace(/&#x2014;/g, "—")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;| | /g, " ")
+    .replace(/\n{2,}/g, "\n");
+  return { statut: reponse.status, html, texte };
+}
+
+/** Les montants en euros d'un fragment de texte, en nombres. */
+function euros(texte: string): number[] {
+  return [...texte.matchAll(/(\d[\d  ]*)\s*€/g)].map((m) => Number(m[1].replace(/[^\d]/g, "")));
+}
+
+function fragment(texte: string, depuis: string, jusqua?: string): string {
+  const i = texte.indexOf(depuis);
+  if (i < 0) return "";
+  const j = jusqua ? texte.indexOf(jusqua, i + depuis.length) : -1;
+  return texte.slice(i, j > 0 ? j : undefined);
+}
+
+// -----------------------------------------------------------------------------
+//  Le compte rendu
+// -----------------------------------------------------------------------------
+
+let echecs = 0;
+
+function titre(texte: string) {
+  console.log(`\n${"─".repeat(72)}\n  ${texte}\n${"─".repeat(72)}`);
+}
+
+function verifier(nom: string, condition: boolean, detail = "") {
+  if (condition) {
+    console.log(`  ✅ ${nom}`);
+  } else {
+    echecs += 1;
+    console.log(`  ❌ ${nom}`);
+    if (detail) console.log(`     ${detail}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Démarrer l'application si elle ne répond pas déjà
+// -----------------------------------------------------------------------------
+
+async function repond(): Promise<boolean> {
+  try {
+    const r = await fetch(`${BASE}/sante`, { signal: AbortSignal.timeout(3000) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function demarrer(): Promise<ChildProcess | null> {
+  if (await repond()) {
+    console.log(`  L'application répond déjà sur ${BASE} : on s'en sert.`);
+    return null;
+  }
+
+  if (!existsSync(path.join(process.cwd(), ".next", "BUILD_ID"))) {
+    console.error(
+      "\n  L'application ne répond pas et n'est pas construite.\n" +
+        "  Lancez `npm run dev` dans un autre terminal, ou `npm run build` d'abord.\n",
+    );
+    process.exit(1);
+  }
+
+  console.log("  L'application ne répond pas : démarrage de la version construite…");
+  const processus = spawn("npm", ["run", "start"], {
+    stdio: "ignore",
+    shell: process.platform === "win32",
+  });
+
+  for (let essai = 0; essai < 40; essai += 1) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (await repond()) {
+      console.log("  Démarrée.");
+      return processus;
+    }
+  }
+
+  processus.kill();
+  console.error("\n  L'application n'a pas démarré en quarante secondes.\n");
+  process.exit(1);
+}
+
+// -----------------------------------------------------------------------------
+//  Les contrôles
+// -----------------------------------------------------------------------------
+
+/**
+ * 1. AUCUN ÉCRAN NE TOMBE.
+ *
+ * Le défaut archétypal : une fonction fléchée passée à un composant client.
+ * React la refuse À L'EXÉCUTION, le typecheck ne la voit pas, et seul
+ * l'affichage de la page le révèle — par un 500.
+ */
+async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
+  titre("1. Aucun écran ne tombe");
+
+  const chemins = [
+    "/",
+    "/taches",
+    "/echanges",
+    "/reunions",
+    "/comptes",
+    "/contacts",
+    "/besoins",
+    "/listes",
+    "/import",
+    "/recrutement",
+    "/candidats",
+    "/candidats/pipeline",
+    "/positionnements",
+    "/missions",
+    "/consultants",
+    "/pilotage",
+    "/pilotage/finance",
+    "/pilotage/synchronisations",
+    "/pilotage/rapprochement",
+    "/pilotage/explorateur",
+    "/administration/utilisateurs",
+    "/administration/organigramme",
+    "/administration/rgpd",
+    "/administration/ia",
+    "/documentation-api",
+    "/utilisateur/connexions",
+    `/comptes/${ids.compte}`,
+    `/comptes/${ids.compte}/preparation`,
+    `/contacts/${ids.contact}`,
+    `/besoins/${ids.besoin}`,
+    `/candidats/${ids.candidat}`,
+    `/missions/${ids.mission}`,
+    `/consultants/${ids.consultant}`,
+    `/listes/${ids.liste}`,
+  ];
+
+  const tombes: string[] = [];
+  for (const chemin of chemins) {
+    const page = await ouvrir(chemin, admin);
+    const casse =
+      page.statut >= 400 ||
+      /Application error|Internal Server Error|Unhandled Runtime/i.test(page.html);
+    if (casse) tombes.push(`${chemin} → ${page.statut}`);
+  }
+
+  verifier(
+    `${chemins.length} écrans répondent`,
+    tombes.length === 0,
+    tombes.join("  ·  "),
+  );
+}
+
+/**
+ * 2. UN TOTAL NON NUL N'A JAMAIS UN DÉTAIL VIDE.
+ *
+ * Le défaut exact du lot 7 : un chiffre d'affaires de 12 710 € dont le détail
+ * affichait « aucune facture », parce que le filtre des missions du détail
+ * bornait la période là où celui du total ne la bornait pas.
+ */
+async function totalEtDetailSAccordent(admin: Personne) {
+  titre("2. Un total non nul n'a jamais un détail vide");
+
+  const page = await ouvrir("/pilotage/finance?portee=groupe", admin);
+  const annuel = euros(fragment(page.texte, "CA facturé — année", "Marge théorique"));
+  const total = annuel[0] ?? 0;
+
+  const detail = fragment(page.texte, "Principaux clients");
+  const detailVide = /Aucune facture|Aucun client/i.test(detail) || euros(detail).length === 0;
+
+  verifier(
+    `CA facturé annuel de ${total} € ${total > 0 ? "→ le détail liste des clients" : "(nul : rien à détailler)"}`,
+    total === 0 || !detailVide,
+    "Un total non nul avec un détail vide : les deux ne comptent pas la même chose.",
+  );
+
+  // Même invariant sur l'explorateur, qui rappelle le service par dimension
+  // plutôt que d'agréger lui-même (règle 21).
+  const explorateur = await ouvrir("/pilotage/explorateur?dimension=CLIENT&portee=groupe", admin);
+  const lignes = euros(fragment(explorateur.texte, "Par client"));
+  verifier(
+    "L'explorateur par client affiche des lignes quand le tableau de bord affiche un total",
+    total === 0 || lignes.length > 0,
+    "Le tableau de bord compte un chiffre d'affaires que l'explorateur ne retrouve pas.",
+  );
+}
+
+/**
+ * 3. LE MASQUE DE LA MARGE RÉELLE TIENT DANS CHAQUE LIGNE.
+ *
+ * « Sinon il suffirait d'ouvrir "Mon équipe" pour le contourner » : le défaut
+ * n'était pas dans le total, mais dans les lignes de comparaison.
+ */
+async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
+  titre("3. La marge réelle reste masquée pour qui n'y a pas droit");
+
+  const vue = await ouvrir("/pilotage/finance?portee=groupe", direction);
+  const masquee = await ouvrir("/pilotage/finance?portee=groupe", sansSalaire);
+
+  const compter = (texte: string) => (texte.match(/Marge réelle/g) ?? []).length;
+
+  verifier(
+    `${direction.prenom} (${direction.role}) voit la marge réelle dans les tableaux de comparaison`,
+    compter(vue.texte) > 1,
+    "La direction ne voit nulle part la marge réelle : le masque est trop large.",
+  );
+
+  verifier(
+    `${sansSalaire.prenom} (${sansSalaire.role}) ne la voit dans AUCUNE ligne de comparaison`,
+    compter(masquee.texte) <= 1,
+    `« Marge réelle » apparaît ${compter(masquee.texte)} fois : le masque ne tient pas dans les tableaux.`,
+  );
+
+  verifier(
+    "…et l'écran dit pourquoi, au lieu d'afficher un zéro",
+    /Réservé à la direction/i.test(masquee.texte),
+    "Aucun motif affiché : un champ vide se confond avec une valeur nulle.",
+  );
+}
+
+/**
+ * 4. UNE VUE NE S'OBTIENT PAS EN TAPANT SON ADRESSE.
+ *
+ * Les chiffres restaient justes, mais le titre « Direction » au-dessus de son
+ * propre portefeuille promettait le groupe — un mensonge involontaire.
+ */
+async function uneVueNeSeTapePas(sansDirection: Personne) {
+  titre("4. Une vue de direction ne s'obtient pas par l'adresse");
+
+  for (const chemin of ["/pilotage", "/pilotage/finance"]) {
+    const page = await ouvrir(`${chemin}?vue=direction`, sansDirection);
+    const titreDeLaVue = page.texte.split("\n").find((l) => /^(Direction|Mon équipe|Mes affaires)\b/.test(l.trim()));
+    verifier(
+      `${chemin}?vue=direction → ${sansDirection.prenom} (${sansDirection.role}) reste sur sa vue`,
+      !/^Direction/.test((titreDeLaVue ?? "").trim()),
+      `L'écran annonce « ${titreDeLaVue?.trim()} » : la vue s'obtient en tapant l'adresse.`,
+    );
+  }
+}
+
+/**
+ * 5. LA PORTÉE BORNE VRAIMENT, ET LE « GROUPE » ÉLARGIT VRAIMENT.
+ *
+ * Deux erreurs symétriques, et la seconde est la plus sournoise : une portée
+ * qui n'élargit pas fait croire qu'il n'y a rien à voir.
+ */
+async function laPorteeBorne(admin: Personne) {
+  titre("5. La portée borne, et le groupe élargit");
+
+  // Un candidat positionné dans l'autre entité que celle qu'on regarde.
+  const ailleurs = await db.positionnement.findFirst({
+    where: { ...ACTIF, besoin: { is: { entite: "consulting" } } },
+    select: { etape: true, candidat: { select: { prenom: true, nom: true } } },
+  });
+
+  if (!ailleurs) {
+    console.log("  ⚠️  Aucun positionnement dans l'entité « consulting » : contrôle sauté.");
+    return;
+  }
+
+  const nom = `${ailleurs.candidat.prenom} ${ailleurs.candidat.nom}`;
+  const adresse = `/positionnements?responsable=tous&etape=${ailleurs.etape}`;
+
+  const entiteSeule = await ouvrir(adresse, admin, "mistral");
+  const groupe = await ouvrir(`${adresse}&portee=groupe`, admin, "mistral");
+
+  verifier(
+    `${nom} (consulting) n'apparaît PAS sur l'entité MISTRAL seule`,
+    !entiteSeule.texte.includes(nom),
+    "Une affaire d'une autre marque fuit dans l'entité active.",
+  );
+  verifier(
+    `${nom} apparaît en portée « groupe »`,
+    groupe.texte.includes(nom),
+    "La portée « groupe » n'élargit rien : on croit qu'il n'y a rien à voir.",
+  );
+}
+
+/**
+ * 6. UN CHIFFRE DIT TOUJOURS SUR QUELLE PÉRIODE IL PORTE.
+ *
+ * « 33 % du réalisé » se lisait à deux lignes d'un « CA réalisé — mois : 0 € ».
+ * Un intitulé se lit seul, pas avec le titre de sa section.
+ */
+async function chaqueChiffreDitSaPeriode(admin: Personne) {
+  titre("6. Les cartes financières annoncent leur période");
+
+  const page = await ouvrir("/pilotage/finance", admin);
+
+  /*
+    SEULES LES CARTES SONT CONCERNÉES, et la distinction n'est pas un détail :
+    les en-têtes de colonnes des tableaux de comparaison portent, eux, leur
+    période dans le titre de leur section (« Sur l'année »), et l'exiger deux
+    fois alourdirait l'écran sans rien clarifier. Les cartes vivent avant la
+    section « À traiter » ; on s'arrête donc là.
+  */
+  const zoneCartes = page.texte.slice(0, page.texte.indexOf("À traiter"));
+  const lignes = zoneCartes.split("\n").map((l) => l.trim());
+
+  const sansPeriode = [
+    "CA facturé",
+    "CA réalisé",
+    "Marge théorique",
+    "Marge réelle",
+    "Taux d'occupation",
+  ].filter((libelle) => lignes.includes(libelle));
+
+  verifier(
+    "Chaque carte porte « — mois » ou « — année »",
+    sansPeriode.length === 0,
+    `Sans période : ${sansPeriode.join(", ")}.`,
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Programme
+// -----------------------------------------------------------------------------
+
+async function main() {
+  console.log(`\n  Contrôle des écrans — ${BASE}\n`);
+  const serveur = await demarrer();
+
+  try {
+    // Pas de `ACTIF` ici : un utilisateur ne s'archive pas, il se désactive.
+    const utilisateurs = (await db.utilisateur.findMany({
+      select: { id: true, prenom: true, nom: true, email: true, role: true },
+    })) as Personne[];
+
+    /**
+     * Le premier rôle DE LA LISTE qui existe en base, et non le premier
+     * utilisateur dont le rôle y figure : l'ordre des rôles est une priorité,
+     * celui des utilisateurs est un hasard. La nuance a d'abord fait choisir
+     * un MANAGER là où il fallait un COMMERCIAL — et le contrôle a signalé un
+     * défaut qui n'existait pas.
+     */
+    const parRole = (...roles: string[]) => {
+      for (const role of roles) {
+        const trouve = utilisateurs.find((u) => u.role === role);
+        if (trouve) return trouve;
+      }
+      return undefined;
+    };
+
+    const admin = parRole("ADMIN", "DIRECTION");
+    const direction = parRole("DIRECTION", "ADMIN");
+    const sansSalaire = parRole("MANAGER", "COMMERCIAL");
+    const sansDirection = parRole("COMMERCIAL", "MANAGER", "RECRUTEUR");
+
+    if (!admin || !direction || !sansSalaire || !sansDirection) {
+      console.error(
+        "\n  Il manque des rôles en base pour mener ces contrôles.\n" +
+          "  Lancez `npm run db:seed` pour le jeu de démonstration.\n",
+      );
+      process.exit(1);
+    }
+
+    const [compte, contact, besoin, candidat, mission, liste] = await Promise.all([
+      db.compte.findFirst({ where: ACTIF, select: { id: true } }),
+      db.contact.findFirst({ where: ACTIF, select: { id: true } }),
+      db.besoin.findFirst({ where: ACTIF, select: { id: true } }),
+      db.candidat.findFirst({ where: ACTIF, select: { id: true } }),
+      db.mission.findFirst({ where: ACTIF, select: { id: true, candidatId: true } }),
+      db.liste.findFirst({ select: { id: true } }),
+    ]);
+
+    if (!compte || !contact || !besoin || !candidat || !mission || !liste) {
+      console.error("\n  Base trop vide pour ces contrôles : `npm run db:seed`.\n");
+      process.exit(1);
+    }
+
+    const ids = {
+      compte: compte.id,
+      contact: contact.id,
+      besoin: besoin.id,
+      candidat: candidat.id,
+      mission: mission.id,
+      consultant: mission.candidatId,
+      liste: liste.id,
+    };
+
+    await aucunEcranNeTombe(admin, ids);
+    await totalEtDetailSAccordent(admin);
+    await leMasqueTient(direction, sansSalaire);
+    await uneVueNeSeTapePas(sansDirection);
+    await laPorteeBorne(admin);
+    await chaqueChiffreDitSaPeriode(admin);
+
+    console.log(`\n${"═".repeat(72)}`);
+    if (echecs === 0) {
+      console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
+    } else {
+      console.log(`  ❌ ${echecs} CONTRÔLE(S) EN ÉCHEC`);
+    }
+    console.log(`${"═".repeat(72)}\n`);
+  } finally {
+    await db.$disconnect();
+    if (serveur) serveur.kill();
+  }
+
+  process.exit(echecs === 0 ? 0 : 1);
+}
+
+main().catch((erreur) => {
+  console.error(erreur);
+  process.exit(1);
+});

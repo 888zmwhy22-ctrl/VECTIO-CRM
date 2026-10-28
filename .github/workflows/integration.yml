@@ -77,6 +77,20 @@ jobs:
       - name: Build de production
         run: npm run build
 
+      # Après le build, parce que ce contrôle interroge l'application RÉELLE :
+      # il démarre la version construite, ouvre chaque écran et vérifie ce
+      # qu'elle AFFICHE. C'est la seule étape qui aurait attrapé les sept
+      # défauts du lot 7 — une suite verte dit que le code fait ce qu'on lui a
+      # demandé, pas que l'écran dit la vérité.
+      #
+      # Le jeu de démonstration est reposé d'abord : les tests qui précèdent
+      # laissent la base dans un état quelconque, et `prisma/seed.ts` commence
+      # par tout effacer.
+      - name: Contrôle des écrans
+        run: |
+          npm run db:seed
+          npm run test:ecrans
+
   infrastructure:
     name: Infrastructure (compilation seule)
     runs-on: ubuntu-latest

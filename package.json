@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "test:couverture": "vitest run --coverage",
     "test:import": "tsx scripts/tester-import.ts",
+    "test:ecrans": "tsx scripts/tester-ecrans.ts",
     "fichier:analyser": "tsx scripts/analyser-fichier.ts",
     "marque": "tsx scripts/preparer-logo.ts"
   },
