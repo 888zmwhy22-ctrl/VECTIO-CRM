@@ -1,0 +1,132 @@
+# Décisions, idées et ce qui reste à vérifier
+
+> **Ce document est le seul endroit où vivent les choses PAS ENCORE TRANCHÉES.**
+> Quand une ligne est tranchée, elle quitte ce fichier pour rejoindre celui qui
+> fait autorité sur son sujet. Un document qui garde tout finit par ne plus rien
+> dire.
+
+| Ce document | Ce qu'il contient | Qui fait autorité |
+|---|---|---|
+| `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
+| `AGENTS.md` | Comment on code : 27 règles, dont 13 vérifiées par un test | **Le code** |
+| `README.md` | Comment on s'en sert | — |
+| `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
+| **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
+
+Six états, et un seul fichier pour les quatre du milieu.
+
+| État | Ce que ça veut dire | Où ça finit |
+|---|---|---|
+| 1 · Exigence validée | Décidé, à faire | → `VISION.md` |
+| 2 · Idée à étudier | Pas tranché, pas urgent | reste ici |
+| 3 · Décision en attente | Attend un arbitrage, **avec une date** | reste ici |
+| 4 · Modification approuvée | Validée, pas encore codée | reste ici jusqu'au commit |
+| 5 · Fonctionnalité livrée | Codée et testée | → feuille de route de `VISION.md` |
+| 6 · À tester / surveiller | Livrée, pas encore vue à l'écran | **reste ici jusqu'à validation** |
+
+---
+
+## 3 · Décisions en attente
+
+Chacune bloque quelque chose. La date est celle où la question s'est posée.
+
+| Depuis | Question | Ce qui en dépend | Qui tranche |
+|---|---|---|---|
+| 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
+| 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
+| 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
+
+## 4 · Modifications approuvées, pas encore faites
+
+| Quoi | Pourquoi | Bloqué par |
+|---|---|---|
+| Passer le poste de développement en **Node 22** | Le poste tourne en 24, l'intégration continue et Azure en 22. `.nvmrc` et `engines` le signalent déjà, mais ne l'imposent pas. | Rien — une installation à faire |
+| **Recopier `CLE_CHIFFREMENT_JETONS`** dans un gestionnaire de mots de passe | Elle ne vit que dans le `.env` du poste. Sa perte ne coûte qu'une reconnexion par personne, mais autant ne pas la payer. | Rien — deux minutes |
+| **Tester une restauration de sauvegarde**, puis remplir le journal des opérations (`EXPLOITATION.md` §9, toujours vide) | On découvre qu'une sauvegarde ne marche pas le jour où on en a besoin | Le lot 3b |
+| **Rendre la procédure de sauvegarde portable** | Elle dépend d'un `pg_dump.exe` propre au poste Windows | Rien |
+
+## 2 · Idées à étudier
+
+Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
+
+- **Un navigateur piloté (Playwright) pour l'interactivité.** `npm run test:ecrans`
+  couvre ce que le serveur rend ; il ne voit rien de ce qui se passe après
+  l'hydratation — un bouton qui ne réagit pas, une mise en page qui déborde.
+  Coût : ~300 Mo de navigateurs et une dépendance de plus.
+- **Masquer les objets d'erreur dans les journaux de production.**
+  `console.error(message, erreur)` peut y envoyer un extrait de requête Prisma.
+  Sans gravité en local ; en ligne, cela part dans Application Insights.
+- **Tests de migration** : appliquer les migrations à une base peuplée dans
+  l'intégration continue. Aucune ne l'a jamais été.
+- **Un nom de domaine propre** (`crm.vectio.fr`). L'infrastructure l'accepte
+  déjà (`hotesMcpSupplementaires`), il n'y a qu'à le brancher.
+
+---
+
+## 6 · Livré, pas encore vu à l'écran
+
+> Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les
+> 34 écrans répondent, qu'un total non nul a toujours un détail, que la marge
+> réelle reste masquée, qu'une vue ne s'obtient pas par l'adresse et que la
+> portée borne. Ce qui reste ci-dessous est ce qu'aucun contrôle automatique
+> ne peut dire : les parcours que l'on fait en cliquant.
+
+### Lot 4 — Recrutement
+
+- [x] Tableau de bord, entonnoir, pipeline, fiche candidat, « Mes RT »
+- [x] Écran de conservation RGPD : échéances et trois décisions
+- [ ] Faire passer un candidat de Sourcing à RH+, étape par étape
+- [ ] Importer un vrai fichier de candidats par l'assistant
+- [ ] Déposer un CV, puis le relire depuis la fiche
+- [ ] Anonymiser un candidat échu, et vérifier ce qui reste
+
+### Lot 5 — Missions et pilotage
+
+- [x] Tableau de bord, par entité, par agence, entonnoir business
+- [x] Fiche mission (marge), liste des consultants (intercontrat)
+- [x] Portée MISTRAL / CONSULTING / groupe, sur les positionnements
+- [ ] Enregistrer un R+ et voir la mission naître, puis un D+
+- [ ] Enregistrer un renouvellement signé et voir l'alerte de fin se déplacer
+- [ ] Réattribuer une fiche depuis l'organigramme
+
+### Lot 6 — IA, API et Microsoft
+
+> **Rien de tout cela n'est exerçable sur ce poste** : il faut une inscription
+> d'application Microsoft (gratuite) et, pour l'IA, une clé Anthropic
+> (facturée). Les écrans répondent et annoncent honnêtement leur état.
+
+- [x] Les écrans répondent et disent « aucun service autorisé »
+- [ ] Connecter un compte Microsoft
+- [ ] Remonter des échanges Outlook
+- [ ] Analyser une réunion Teams et accepter une proposition
+- [ ] Appeler l'API avec un jeton, et le serveur MCP depuis un assistant
+
+### Lot 7 — Pilotage financier
+
+- [x] Déposer un export de paie, deux fois, et voir les compteurs
+- [x] Une ligne illisible est NOMMÉE, pas comptée en silence
+- [x] Tableau de bord, explorateur, écran de rapprochement
+- [ ] **Confirmer un rapprochement**, et vérifier qu'il vaut pour les mois
+      suivants — le cœur du lot, jamais exercé à la main
+- [ ] Déposer un export de FACTURATION (seul celui de paie l'a été)
+- [ ] Exporter une vue de l'explorateur vers Excel
+
+### Transverse
+
+- [ ] `/import/[id]` et `/documents/[id]` : aucune donnée en base pour les voir
+- [ ] Parcourir l'application sur un écran de téléphone
+
+---
+
+## 1 et 5 · Ce qui est tranché
+
+Rien ici : par construction, une exigence validée vit dans `VISION.md` et une
+fonctionnalité livrée dans sa feuille de route. On note seulement, ci-dessous,
+les décisions dont le *pourquoi* mérite de survivre.
+
+| Date | Décision | Pourquoi |
+|---|---|---|
+| 28/10/2026 | **Azure plutôt qu'OVH** | Easy Auth donne la connexion Entra ID sans une ligne de code d'authentification. OVH n'a pas d'équivalent : il faudrait écrire le flux OpenID Connect, du code critique et non testé. Et sa base managée coûte trois à quatre fois plus cher. La souveraineté reste le seul argument sérieux en face — à rouvrir si un client l'impose par contrat. |
+| 28/10/2026 | **Pas d'emplacement de déploiement** pour le retour arrière | Ils exigent le palier Standard ; le projet tourne en Basic à 11,53 €. On reconstruit et on redéploie la version précédente — le geste qu'un humain ferait. |
+| 28/10/2026 | **Pas de navigateur piloté** pour les tests d'écran | Les sept défauts du lot 7 étaient tous visibles dans le HTML rendu par le serveur. Aucun ne demandait un clic. |
+| 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |

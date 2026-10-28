@@ -318,14 +318,23 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 1 · Socle prospection | Comptes, contacts, besoins, activités, tâches, listes, import Excel | Local | Fait |
 | 2 · Fondations | Couche de services, archivage, journal des modifications, entité porteuse, utilisateur courant, tests | Local | Fait |
 | 3a · Prêt pour la mise en ligne | PostgreSQL en Docker, infrastructure Azure décrite (Bicep) mais non déployée, connexion simulée au format Easy Auth, rôles et droits, protections des commandes destructrices | Local | Fait |
-| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | Livré — à valider dans le navigateur |
-| 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | Livré — à valider dans le navigateur |
-| 6 · IA et API | API documentée et serveur MCP sur la même couche de services, connexion Microsoft déléguée, échanges Outlook, comptes-rendus Teams à valider, radar de prospection, préparation de rendez-vous | Local + tenant Microsoft (gratuit) | Livré — à valider dans le navigateur |
-| 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, cinq contrôles automatiques, explorateur d'indicateurs et trois tableaux de bord financiers | Local (exports ou bac à sable) | Livré — à valider dans le navigateur |
+| 4 · Recrutement | Candidats, positionnements, alertes « déjà contacté », documents (stockage local en dev, SharePoint en ligne), RGPD candidats | Local | **Livré**, parcouru à l'écran le 28/10/2026 |
+| 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | **Livré**, parcouru à l'écran le 28/10/2026 |
+| 6 · IA et API | API documentée et serveur MCP sur la même couche de services, connexion Microsoft déléguée, échanges Outlook, comptes-rendus Teams à valider, radar de prospection, préparation de rendez-vous | Local + tenant Microsoft (gratuit) | **Livré** ; Microsoft et IA restent à exercer (inscription d'application requise) |
+| 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, cinq contrôles automatiques, explorateur d'indicateurs et trois tableaux de bord financiers | Local (exports ou bac à sable) | **Livré**, parcouru à l'écran le 28/10/2026 |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 être déclenché à n'importe quel moment après le 3a.
+
+> **« Livré » ne veut pas dire « tout vérifié ».** Les écrans de ces quatre lots
+> ont été ouverts un à un, et `npm run test:ecrans` le refait à chaque
+> livraison ; mais les PARCOURS — faire passer un candidat d'étape en étape,
+> confirmer un rapprochement, connecter un compte Microsoft — se font en
+> cliquant, et la liste de ce qui reste à cliquer est dans
+> [`docs/DECISIONS.md`](DECISIONS.md), section 6. C'est là aussi que vivent les
+> décisions en attente et les idées pas encore tranchées : ce fichier-ci ne dit
+> que ce qui est décidé.
 
 ### Ce qui se teste en local, et comment
 

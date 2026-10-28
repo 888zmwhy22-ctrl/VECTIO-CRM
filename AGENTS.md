@@ -13,6 +13,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 > **Avant tout travail, lire `docs/VISION.md`** : vision produit, glossaire
 > métier, feuille de route et hébergement cible. Les prompts de chaque lot sont
 > dans `docs/PROMPTS-LOTS.md`.
+>
+> Et `docs/DECISIONS.md` pour ce qui n'est PAS tranché : décisions en attente,
+> idées à l'étude, et la liste de ce qui est livré mais pas encore vérifié à
+> l'écran. Ne pas y chercher ce qui est décidé — une ligne tranchée quitte ce
+> fichier pour celui qui fait autorité sur son sujet.
 
 ## Langue
 

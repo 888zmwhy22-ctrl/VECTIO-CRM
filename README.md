@@ -215,10 +215,13 @@ tests/
   services/            Tests Vitest de la couche de services
 scripts/
   tester-import.ts     Test du moteur d'import
+  tester-ecrans.ts     Contrôle des écrans de l'application réelle
 docker-compose.yml     Base PostgreSQL de développement
 infra/                 Hébergement Azure décrit en Bicep (non déployé, lot 3b)
 .github/workflows/     Intégration continue et déploiement
+docs/VISION.md         Ce qu'on veut : métier, indicateurs, feuille de route
 docs/EXPLOITATION.md   Guide d'exploitation, pour qui ne code pas
+docs/DECISIONS.md      Ce qui n'est pas tranché, et ce qui reste à vérifier
 ```
 
 ### La couche de services
