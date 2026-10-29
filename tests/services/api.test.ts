@@ -41,6 +41,7 @@ import {
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
+  creerContact,
   creerUtilisateur,
 } from "../outils";
 
@@ -82,6 +83,9 @@ async function lire(nom: string, filtres: unknown, role: Role, utilisateurId: st
  * VRAIMENT minimal : rien que le nom. Ce fixture dictait auparavant le statut
  * et le type, et masquait donc ce que l'API exigeait réellement d'un appelant.
  */
+/** Le catalogue est volontairement hétérogène : on nomme ici ce qu'on lit. */
+const fiche = (valeur: unknown) => valeur as Record<string, string>;
+
 const compteMinimal = { nom: "Banque Exemple" };
 
 // -----------------------------------------------------------------------------
@@ -252,9 +256,6 @@ describe("créer accepte le silence, modifier non", () => {
    * l'a jamais demandé à personne : son formulaire proposait la valeur. Les
    * trois portes doivent accepter la même création minimale.
    */
-  /** Le catalogue est volontairement hétérogène : on nomme ici ce qu'on lit. */
-  const fiche = (valeur: unknown) => valeur as Record<string, string>;
-
   it("une création minimale reçoit les valeurs du métier", async () => {
     const utilisateur = await creerUtilisateur("COMMERCIAL");
     const compte = await creerCompte();
@@ -326,6 +327,71 @@ describe("créer accepte le silence, modifier non", () => {
 
     const inchange = await db.compte.findUniqueOrThrow({ where: { id: fiche(client).id } });
     expect(inchange.statut).toBe("CLIENT");
+  });
+});
+
+describe("corriger une tâche par l'API ne la détache de rien", () => {
+  it("la correction partielle ne touche qu'aux champs envoyés", async () => {
+    // POURQUOI DEUX OPÉRATIONS SUR LE MÊME OBJET. `mettre_a_jour_tache`
+    // remplace la fiche entière : c'est le bon contrat pour qui envoie tout
+    // ce qu'il connaît, et un piège pour un assistant qui ne connaît que ce
+    // qu'il veut changer. Le second appel ci-dessous le montre : la même
+    // charge, par l'autre porte, efface le rattachement et l'assignation.
+    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const contact = await creerContact();
+
+    const posee = fiche(
+      attendreReussite(
+        await appeler(
+          "creer_tache",
+          {
+            titre: "Rappeler avant le comité",
+            description: "Appeler avant 10 h.",
+            echeanceLe: "2027-03-01",
+            contactId: contact.id,
+          },
+          "COMMERCIAL",
+          utilisateur.id,
+        ),
+      ),
+    );
+
+    attendreReussite(
+      await appelerSur(
+        "corriger_tache",
+        posee.id,
+        { echeanceLe: "2027-03-08" },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+
+    const corrigee = await db.tache.findUniqueOrThrow({ where: { id: posee.id } });
+    expect(corrigee.titre).toBe("Rappeler avant le comité");
+    expect(corrigee.description).toBe("Appeler avant 10 h.");
+    expect(corrigee.contactId).toBe(contact.id);
+    expect(corrigee.assigneAId).toBe(utilisateur.id);
+    expect(corrigee.echeanceLe.getDate()).toBe(8);
+
+    // L'autre porte, avec la même intention : elle remplace, donc elle efface.
+    attendreReussite(
+      await appelerSur(
+        "mettre_a_jour_tache",
+        posee.id,
+        {
+          titre: "Rappeler avant le comité",
+          echeanceLe: "2027-03-08",
+          statut: "A_FAIRE",
+          priorite: "NORMALE",
+        },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+
+    const remplacee = await db.tache.findUniqueOrThrow({ where: { id: posee.id } });
+    expect(remplacee.contactId).toBeNull();
+    expect(remplacee.assigneAId).toBeNull();
   });
 });
 

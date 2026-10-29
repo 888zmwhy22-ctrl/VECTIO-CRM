@@ -601,12 +601,18 @@ export const schemaBasculeTache = z.object({
  * Avec ces quatre champs, ce défaut-là n'est pas évité : il est IMPOSSIBLE.
  * Le statut n'y est pas non plus — on coche une tâche, on ne la corrige pas.
  */
-export const schemaCorrectionTache = schemaTache.pick({
-  titre: true,
-  description: true,
-  echeanceLe: true,
-  priorite: true,
-});
+export const schemaCorrectionTache = schemaTache
+  .pick({ titre: true, description: true, echeanceLe: true, priorite: true })
+  // CHAQUE CHAMP EST FACULTATIF, et c'est ce qui fait d'une correction autre
+  // chose qu'un petit remplacement. L'écran envoie toujours les quatre, mais
+  // un appelant d'API qui ne veut que repousser une échéance ne doit pas
+  // avoir à redire le titre — ni, s'il l'oublie, effacer la précision :
+  // `texteOptionnel` lit un champ ABSENT comme un champ vidé. Absent ne
+  // touche à rien ; vide efface, parce que c'est ce que l'on a demandé.
+  .partial()
+  .refine((donnees) => Object.values(donnees).some((valeur) => valeur !== undefined), {
+    message: "Indiquez au moins ce qu'il faut corriger.",
+  });
 
 export const schemaAppartenanceListe = z.object({
   contactId: z.string().trim().min(1),

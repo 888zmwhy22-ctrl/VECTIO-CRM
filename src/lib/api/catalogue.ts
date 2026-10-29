@@ -82,6 +82,7 @@ import {
   schemaStatutCandidat,
   schemaStatutContact,
   schemaSynchroFinance,
+  schemaCorrectionTache,
   schemaTache,
   schemaTacheACreer,
 } from "@/lib/validations";
@@ -592,6 +593,24 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaTache,
     appeler: ({ id, entree }, contexte) =>
       donnees(taches.modifierTache(id, entree, contexte)),
+  },
+  {
+    // CÔTE À CÔTE AVEC LE REMPLACEMENT, et ce n'est pas un doublon. `PATCH
+    // /taches/{id}` remplace la fiche entière : c'est le bon contrat pour qui
+    // envoie tout ce qu'il connaît, et un piège pour qui ne connaît que ce
+    // qu'il veut changer — un assistant qui corrigerait un titre sans
+    // renvoyer les rattachements les effacerait. Cette opération-ci ne
+    // connaît que quatre champs, et le code qui effacerait les autres
+    // n'existe pas (`corrigerTache`).
+    nom: "corriger_tache",
+    methode: "POST",
+    chemin: "/taches/{id}/correction",
+    resume:
+      "Corrige l'énoncé d'une tâche — titre, précision, échéance, priorité — sans toucher à ses rattachements ni à la personne assignée.",
+    objet: "TACHE",
+    ecrit: true,
+    entree: schemaCorrectionTache,
+    appeler: ({ id, entree }, contexte) => taches.corrigerTache(id, entree, contexte),
   },
   {
     nom: "basculer_tache",

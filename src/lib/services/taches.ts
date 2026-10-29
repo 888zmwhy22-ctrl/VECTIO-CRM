@@ -298,6 +298,10 @@ export async function modifierTache(
  *
  * Le statut n'en est pas non plus : on coche une tâche (`basculerTache`), on
  * ne la corrige pas.
+ *
+ * Les quatre champs sont FACULTATIFS : ce qui n'est pas envoyé n'est pas
+ * écrit (Prisma ignore `undefined`). Corriger une échéance ne redit donc pas
+ * le titre, et n'efface pas la précision au passage.
  */
 export async function corrigerTache(
   id: string,

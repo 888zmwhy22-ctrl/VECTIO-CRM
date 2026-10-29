@@ -157,6 +157,53 @@ describe("service des tâches", () => {
     });
   });
 
+  it("une correction ne touche qu'aux champs envoyés", async () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et qui n'apparaît qu'à l'API :
+    // l'écran envoie toujours les quatre champs, un appelant n'envoie que ce
+    // qu'il change. Or `texteOptionnel` lit un champ ABSENT comme un champ
+    // vidé — repousser une échéance aurait effacé la précision de la tâche.
+    const tache = attendreReussite(
+      await taches.creerTache(
+        { ...tacheMinimale, description: "Appeler avant 10 h.", priorite: "HAUTE" },
+        contexte,
+      ),
+    );
+
+    const corrigee = attendreReussite(
+      await taches.corrigerTache(tache.id, { echeanceLe: "2026-10-28T09:00" }, contexte),
+    );
+
+    expect(corrigee.description).toBe("Appeler avant 10 h.");
+    expect(corrigee.priorite).toBe("HAUTE");
+    expect(corrigee.titre).toBe(tache.titre);
+    expect(corrigee.echeanceLe.getDate()).toBe(28);
+  });
+
+  it("mais une précision VIDÉE est bien effacée", async () => {
+    // L'autre moitié : absent ne touche à rien, vide efface — parce que c'est
+    // ce que l'on a demandé. Sans quoi on ne pourrait plus retirer une note.
+    const tache = attendreReussite(
+      await taches.creerTache({ ...tacheMinimale, description: "À retirer." }, contexte),
+    );
+
+    const corrigee = attendreReussite(
+      await taches.corrigerTache(tache.id, { description: "" }, contexte),
+    );
+
+    expect(corrigee.description).toBeNull();
+  });
+
+  it("refuse une correction qui ne corrige rien", async () => {
+    const tache = attendreReussite(await taches.creerTache(tacheMinimale, contexte));
+
+    const refus = attendreEchec(await taches.corrigerTache(tache.id, {}, contexte));
+
+    // Un contrôle qui porte sur l'objet entier, et non sur un champ, se range
+    // sous `_global` (`erreursParChamp`) : le désigner à `titre` ferait
+    // clignoter un champ qui n'a rien de faux.
+    expect(refus.erreurs?._global?.[0]).toContain("au moins");
+  });
+
   it("une correction ne peut pas cocher une tâche au passage", async () => {
     // On coche une tâche (`basculerTache`), on ne la corrige pas : un statut
     // glissé dans la charge d'une correction doit rester sans effet.
