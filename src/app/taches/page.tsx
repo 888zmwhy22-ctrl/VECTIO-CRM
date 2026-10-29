@@ -15,6 +15,7 @@ import { AlertTriangle, CalendarClock, CalendarDays, CheckCircle2 } from "lucide
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { ListeTaches } from "@/components/activite/liste-taches";
+import { NouvelleTache } from "./nouvelle-tache";
 import { formaterNombre } from "@/lib/utils";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
@@ -60,12 +61,21 @@ export default async function PageTaches({
       />
 
       <div className="max-w-4xl space-y-6 p-8">
+        {/*
+            POSER UNE TÂCHE SE FAIT ICI, et c'est un correctif. Les tâches
+            n'arrivaient que des alertes de fin de mission, de la prochaine
+            action d'un échange, ou de l'API : l'écran du matin se lisait et
+            se cochait, mais n'acceptait rien de ce qu'on a en tête en
+            l'ouvrant.
+        */}
+        <NouvelleTache />
+
         {total === 0 && faitesRecemment.length === 0 ? (
           <Carte>
             <EtatVide
               icone={<CheckCircle2 className="size-5" />}
               titre="Aucune tâche"
-              description="Les relances programmées en consignant un échange apparaissent ici. C'est ce qui évite qu'une piste chaude refroidisse par oubli."
+              description="Les relances programmées en consignant un échange apparaissent ici, et vous pouvez en poser une directement. C'est ce qui évite qu'une piste chaude refroidisse par oubli."
             />
           </Carte>
         ) : null}

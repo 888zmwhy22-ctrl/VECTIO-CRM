@@ -681,6 +681,41 @@ describe("lot 7 — un export déposé a une porte dans l'interface", () => {
   });
 });
 
+describe("lot 2 — une tâche peut être posée depuis l'interface", () => {
+  it("l'écran « À faire » appelle bien `creerTache`", () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et c'est le quatrième du
+    // genre. L'action serveur `creerTache` existait sans aucun appelant :
+    // « À faire » était une liste qu'on lisait et qu'on cochait, mais où l'on
+    // ne pouvait rien ajouter. Les tâches n'y arrivaient que des alertes de
+    // fin de mission, de la prochaine action d'un échange, ou de l'API — et
+    // ce qu'on a en tête en ouvrant l'écran du matin n'avait nulle part où
+    // aller.
+    const formulaire = codeSansCommentaires(
+      path.join("src", "app", "taches", "nouvelle-tache.tsx"),
+    );
+    const page = codeSansCommentaires(path.join("src", "app", "taches", "page.tsx"));
+
+    expect(formulaire).toContain("creerTache");
+    // Une action serveur qu'aucun écran n'affiche ne vaut pas mieux qu'une
+    // fonction de service sans action.
+    expect(page).toContain("<NouvelleTache");
+  });
+
+  it("l'échéance se saisit avec son heure", () => {
+    // `schemaTache` relit l'échéance par un `new Date(valeur)` nu. Une date
+    // seule — « 2026-11-10 » — y est comprise à l'heure de Greenwich : la
+    // tâche s'afficherait due à 1 h du matin, et serait « en retard » une
+    // minute plus tard. Avec l'heure, la chaîne est relue en heure locale.
+    // C'est le même choix que la prochaine action d'un échange ; les tâches
+    // posées par l'API, elles, portent encore la marque du contraire.
+    const formulaire = codeSansCommentaires(
+      path.join("src", "app", "taches", "nouvelle-tache.tsx"),
+    );
+
+    expect(formulaire).toContain('type="datetime-local"');
+  });
+});
+
 describe("lot 6 — l'identité locale ne se fabrique qu'à un endroit", () => {
   it("les deux portes passent par `oidLocal`, et personne ne la réécrit", () => {
     // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR. En développement, deux portes

@@ -186,6 +186,24 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] `/import/[id]` et `/documents/[id]` — vérifiés le 29/10/2026 : le détail
       d'un import montre la correspondance appliquée, et un document se relit
       sous une adresse opaque qui ne révèle ni son nom ni un chemin disque
+- [x] **Poser une tâche depuis « À faire »** — ouvert le 29/10/2026.
+      `creerTache` existait depuis le lot 2 sans aucun appelant : l'écran du
+      matin se lisait et se cochait, mais n'acceptait rien. **Quatrième
+      capacité de service sans porte trouvée cette semaine.** Vérifié à
+      l'écran : la tâche apparaît sous « À venir », à l'heure demandée
+- [ ] **Modifier une tâche reste impossible depuis un écran** —
+      `modifierTache` est, lui aussi, sans appelant. Une faute de frappe dans
+      un titre ou une date se répare en archivant et en recréant. Porte à
+      ouvrir, probablement dans la liste elle-même
+- [ ] **Une tâche posée par l'API est due à 1 h du matin** — `schemaTache`
+      relit son échéance par un `new Date(valeur)` nu : « 2026-11-10 » y est
+      comprise à l'heure de Greenwich. Le JOUR reste juste en France, mais
+      l'écran affiche « 01:00 », et une tâche datée du jour même serait « en
+      retard » une minute après. Le formulaire contourne le problème en
+      envoyant l'heure (`datetime-local`), comme la prochaine action d'un
+      échange. Décision à prendre : faire comme `dateObligatoire` et
+      compléter une date nue à minuit LOCAL, ce qui change la valeur reçue
+      par les appelants d'API
 - [ ] Parcourir l'application sur un écran de téléphone — ESSAYÉ le
       29/10/2026, et c'est inutilisable : la navigation latérale garde ses
       240 px fixes (`w-60 shrink-0`) sur un écran de 375, soit les deux tiers
@@ -214,6 +232,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 28/10/2026 | **On ne change PAS le consultant d'une mission : on annule et on recrée** | Décision revue le soir même, et rien n'était à construire — le flux existe en entier. « Annuler avant démarrage » pose un motif et ROUVRE le besoin ; le positionnement peut alors revenir au RT (il refuse tant que la mission vit, avec le message qui dit quoi faire) ; on présente la bonne personne, et un nouveau R+ fait naître la bonne mission. Une mission déjà démarrée ne s'annule pas : elle se TERMINE avec un motif. |
 | 28/10/2026 | **Et on ne SUPPRIME pas, on annule** | La règle 8 l'interdit, et c'est heureux : une mission annulée n'est pas du bruit, c'est la trace qu'un R+ a eu lieu puis été défait. L'effacer fausserait les taux de transformation, qui comptent le R+ à sa date. Le jeu de démonstration illustre déjà le cas — Awa Diop porte une mission annulée avant démarrage. |
 | 29/10/2026 | **Corriger un avenant REDATE les alertes de fin** | Seule la création le faisait. Or la signature arrive presque toujours APRÈS la saisie : sans ce recalcul, la fiche affichait la nouvelle échéance pendant que « À faire » réclamait encore la négociation à l'ancienne date. L'archivage et la restauration d'un avenant recalculent de même, dans la même transaction — un retour arrière qui laisserait les relances en avant serait pire que pas de retour arrière du tout. |
+| 29/10/2026 | **Une tâche posée depuis « À faire » n'a ni rattachement ni assignation** | Quatre champs : quoi, pour quand, priorité, précision. Une relance qui concerne quelqu'un se programme depuis sa fiche, en consignant l'échange qui la motive — elle naît alors dans la MÊME transaction que cet échange, ce qu'un formulaire séparé ne saurait pas faire. Et une tâche posée ici est la vôtre : c'est le service qui le décide, pas l'écran. Une tâche notée en passant doit coûter moins qu'un pense-bête sur un papier, sans quoi elle finira sur le papier. |
 | 29/10/2026 | **Créer accepte le silence, modifier non** | Les valeurs de référentiel ont un défaut à la création, jamais à la modification. Une modification remplace la fiche entière : un défaut y ramènerait un CLIENT à « Prospect » parce que l'appelant a omis une ligne, et le journal consignerait un changement que personne n'a décidé. Mieux vaut un refus lisible qu'une fiche qui recule toute seule. Le type d'une activité, lui, reste exigé : c'est la substance de la ligne, pas un réglage. |
 | 29/10/2026 | **Les valeurs par défaut vivent dans `referentiels.ts`** | Elles étaient écrites en clair dans les formulaires et dans le service des activités, et absentes de l'API — trois portes, trois vérités possibles. C'est la règle 14 : une valeur par défaut est un mot du métier autant qu'un libellé. La source d'un contact par défaut est « saisie manuelle » et non « import Excel » : c'est une donnée RGPD (règle 4), et c'est la seule honnête quand personne n'a dit d'où venait la personne. |
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
