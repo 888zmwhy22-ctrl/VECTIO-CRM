@@ -681,6 +681,31 @@ describe("lot 7 — un export déposé a une porte dans l'interface", () => {
   });
 });
 
+describe("lot 6 — l'identité locale ne se fabrique qu'à un endroit", () => {
+  it("les deux portes passent par `oidLocal`, et personne ne la réécrit", () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR. En développement, deux portes
+    // nomment la même personne : le menu « Vous êtes » et le jeton d'API. Elles
+    // fabriquaient chacune leur identifiant — `local-<identifiant de fiche>`
+    // d'un côté, `local-<adresse>` de l'autre. Chaque alternance réécrivait
+    // `entraOid` et journalisait un changement d'identité que personne n'avait
+    // fait. EN LIGNE le défaut n'existe pas, Entra ID donnant le même
+    // identifiant aux deux : c'est donc un écart que seul le développement
+    // montre, et que seul un test mécanique empêche de rouvrir.
+    const menu = codeSansCommentaires(path.join("src", "app", "utilisateur", "actions.ts"));
+    const jeton = codeSansCommentaires(path.join("src", "lib", "api", "jeton.ts"));
+
+    expect(menu).toContain("oidLocal(");
+    expect(jeton).toContain("oidLocal(");
+
+    // L'ASSERTION QUI COMPTE VRAIMENT : plus personne ne compose un
+    // identifiant local à la main. Appeler `oidLocal` ET garder son propre
+    // gabarit à côté laisserait le défaut entier.
+    for (const code of [menu, jeton]) {
+      expect(code).not.toMatch(/`local-\$\{/);
+    }
+  });
+});
+
 describe("lot 5 — un avenant peut être signé depuis l'interface", () => {
   it("un écran appelle bien les trois fonctions d'avenant", () => {
     // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et il était silencieux lui

@@ -4,7 +4,8 @@ import {
   resoudreUtilisateurConnecte,
   verifierChoixUtilisateur,
 } from "@/lib/services/utilisateurs";
-import { decoderPrincipal, encoderPrincipal } from "@/lib/principal-client";
+import { decoderPrincipal, encoderPrincipal, oidLocal } from "@/lib/principal-client";
+import { principalDuJeton } from "@/lib/api/jeton";
 import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
 import * as besoins from "@/lib/services/besoins";
@@ -48,6 +49,43 @@ describe("l'identité prouvée, au format Easy Auth", () => {
     expect(decoderPrincipal(null)).toBeNull();
     expect(decoderPrincipal("pas-du-base64-du-tout!!")).toBeNull();
     expect(decoderPrincipal(encoderPrincipal({ oid: "x", email: "", prenom: "", nom: "" }))).toBeNull();
+  });
+});
+
+describe("une personne, deux portes, une seule identité", () => {
+  it("alterner entre un écran et un jeton d'API n'invente pas un changement d'identité", async () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, trouvé en exerçant l'API le
+    // 29/10/2026. Le menu « Vous êtes » posait `local-<identifiant de fiche>`,
+    // le jeton d'API `local-<adresse>`. Les deux retrouvent bien la fiche par
+    // son adresse, mais chacun RÉÉCRIVAIT ensuite `entraOid` avec sa propre
+    // convention — et journalisait un « Compte Microsoft : local-… → local-… »
+    // que personne n'avait fait. Mesuré à l'époque : une ligne par alternance.
+    const email = "double.porte@vectio.fr";
+
+    const parLEcran = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe(email, oidLocal(email))),
+    );
+
+    // Le même humain, vu cette fois par un assistant qui présente son jeton.
+    const avant = process.env.JETONS_API_LOCAUX;
+    process.env.JETONS_API_LOCAUX = `jeton-de-test:${email}`;
+    try {
+      const parLeJeton = await principalDuJeton("Bearer jeton-de-test");
+      expect(parLeJeton?.oid).toBe(oidLocal(email));
+
+      const vuParLAssistant = attendreReussite(await resoudreUtilisateurConnecte(parLeJeton!));
+      expect(vuParLAssistant.id).toBe(parLEcran.id);
+    } finally {
+      if (avant === undefined) delete process.env.JETONS_API_LOCAUX;
+      else process.env.JETONS_API_LOCAUX = avant;
+    }
+
+    // Aucune ligne d'identité : la fiche a été créée, pas « modifiée » par une
+    // porte qui corrigeait l'autre.
+    const identites = await db.journalModification.count({
+      where: { objet: "UTILISATEUR", objetId: parLEcran.id, champ: "entraOid" },
+    });
+    expect(identites).toBe(0);
   });
 });
 

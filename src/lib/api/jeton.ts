@@ -24,7 +24,7 @@
  */
 
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import type { PrincipalClient } from "@/lib/principal-client";
+import { oidLocal, type PrincipalClient } from "@/lib/principal-client";
 
 /** En-tête standard du jeton porteur. */
 export const EN_TETE_AUTORISATION = "authorization";
@@ -63,11 +63,13 @@ function principalLocal(jeton: string): PrincipalClient | null {
   const email = jetonsLocaux().get(jeton);
   if (!email) return null;
 
-  // L'identifiant vaut `local-<email>` : la fiche se rattache donc par son
-  // `entraOid` en développement comme en ligne, et ce chemin est exercé tous
-  // les jours au lieu d'être découvert le jour de la mise en ligne.
+  // La fiche se rattache par son `entraOid` en développement comme en ligne :
+  // ce chemin est ainsi exercé tous les jours, au lieu d'être découvert le
+  // jour de la mise en ligne. L'identifiant vient de `oidLocal`, le seul
+  // endroit qui le fabrique — c'est le menu « Vous êtes » qui lit la même
+  // fiche, et deux conventions différentes se réécrivaient l'une l'autre.
   const [avantArobase] = email.split("@");
-  return { oid: `local-${email}`, email, prenom: avantArobase, nom: "" };
+  return { oid: oidLocal(email), email, prenom: avantArobase, nom: "" };
 }
 
 // -----------------------------------------------------------------------------

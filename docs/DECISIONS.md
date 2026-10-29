@@ -147,17 +147,18 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       portée (6 → 2 en consulting), les refus gardent leur sens (404, 400, 405,
       et « votre rôle ne permet pas » sur le pilotage financier). Une tâche
       créée par MCP et un compte créé par l'API sont bien en base
-- [ ] **Deux conventions d'identité locale qui se contredisent** — constaté le
-      29/10/2026 en exerçant l'API. Le navigateur inscrit `local-<id>` dans
-      `entraOid` (`src/app/utilisateur/actions.ts`), le jeton d'API inscrit
-      `local-<email>` (`src/lib/api/jeton.ts`). Chaque alternance entre les
-      deux portes réécrit la colonne ET journalise un « Compte Microsoft :
-      local-… → local-… » que personne n'a fait. Mesuré : deux chargements de
-      page de suite n'écrivent rien, un appel d'API intercalé ajoute une ligne.
-      **Sans conséquence en ligne** — Entra ID donne le même identifiant aux
-      deux portes —, mais l'historique d'une fiche utilisateur se remplit de
-      bruit en développement. Correctif : une seule fonction qui fabrique
-      l'identifiant local, appelée des deux côtés
+- [x] **Deux conventions d'identité locale qui se contredisent** — constaté
+      puis corrigé le 29/10/2026. Le navigateur inscrivait `local-<id>` dans
+      `entraOid`, le jeton d'API `local-<email>` : chaque alternance entre les
+      deux portes réécrivait la colonne ET journalisait un « Compte
+      Microsoft : local-… → local-… » que personne n'avait fait. **Sans
+      conséquence en ligne** — Entra ID donne le même identifiant aux deux —,
+      mais l'historique d'une fiche utilisateur se remplissait de bruit en
+      développement. `oidLocal` (`src/lib/principal-client.ts`) est désormais
+      le seul endroit qui fabrique cet identifiant. Mesuré avant : une ligne
+      par alternance (16 → 17 → 18) ; après : 18 et plus rien ne bouge. Un
+      cookie de développement déjà ouvert garde l'ancienne convention jusqu'au
+      prochain changement d'utilisateur — il se répare tout seul
 - [ ] **Créer par l'API impose un statut et une priorité** — `statut`,
       `typeCompte`, `priorite`, `source` sont obligatoires à la création, pour
       les comptes, contacts, besoins, tâches et activités. Invisible à l'écran,
@@ -213,5 +214,6 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 28/10/2026 | **On ne change PAS le consultant d'une mission : on annule et on recrée** | Décision revue le soir même, et rien n'était à construire — le flux existe en entier. « Annuler avant démarrage » pose un motif et ROUVRE le besoin ; le positionnement peut alors revenir au RT (il refuse tant que la mission vit, avec le message qui dit quoi faire) ; on présente la bonne personne, et un nouveau R+ fait naître la bonne mission. Une mission déjà démarrée ne s'annule pas : elle se TERMINE avec un motif. |
 | 28/10/2026 | **Et on ne SUPPRIME pas, on annule** | La règle 8 l'interdit, et c'est heureux : une mission annulée n'est pas du bruit, c'est la trace qu'un R+ a eu lieu puis été défait. L'effacer fausserait les taux de transformation, qui comptent le R+ à sa date. Le jeu de démonstration illustre déjà le cas — Awa Diop porte une mission annulée avant démarrage. |
 | 29/10/2026 | **Corriger un avenant REDATE les alertes de fin** | Seule la création le faisait. Or la signature arrive presque toujours APRÈS la saisie : sans ce recalcul, la fiche affichait la nouvelle échéance pendant que « À faire » réclamait encore la négociation à l'ancienne date. L'archivage et la restauration d'un avenant recalculent de même, dans la même transaction — un retour arrière qui laisserait les relances en avant serait pire que pas de retour arrière du tout. |
+| 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |

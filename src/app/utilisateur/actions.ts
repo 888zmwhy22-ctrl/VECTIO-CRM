@@ -22,6 +22,7 @@ import {
   COOKIE_PRINCIPAL,
   DUREE_COOKIE_PRINCIPAL_SECONDES,
   encoderPrincipal,
+  oidLocal,
 } from "@/lib/principal-client";
 import { authentificationLocale } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
@@ -46,7 +47,9 @@ export async function choisirUtilisateur(utilisateurId: string): Promise<Resulta
   const principal = encoderPrincipal({
     // Identifiant « Microsoft » stable et reconnaissable : en développement,
     // il permet au rattachement par `entraOid` d'être exercé comme en ligne.
-    oid: `local-${id}`,
+    // Fabriqué par `oidLocal` et nulle part ailleurs — le jeton d'API en
+    // fabriquait un autre, et les deux se réécrivaient l'un l'autre.
+    oid: oidLocal(email),
     email,
     prenom,
     nom,

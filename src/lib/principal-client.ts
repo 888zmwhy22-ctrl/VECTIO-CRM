@@ -150,6 +150,32 @@ export function decoderPrincipal(enTete: string | null | undefined): PrincipalCl
 // -----------------------------------------------------------------------------
 
 /**
+ * Identifiant « Microsoft » d'une personne EN DÉVELOPPEMENT LOCAL.
+ *
+ * POURQUOI UNE FONCTION POUR UNE SEULE LIGNE : parce qu'elle a été écrite
+ * deux fois, et différemment. Le menu « Vous êtes » posait
+ * `local-<identifiant de la fiche>`, le jeton d'API `local-<adresse>` — deux
+ * identités pour la même personne. `resoudreUtilisateurConnecte` retrouve
+ * bien la fiche par son adresse dans les deux cas, mais RÉÉCRIT ensuite
+ * `entraOid` avec ce qu'on vient de lui donner, et journalise un changement
+ * d'identité que personne n'a fait. Alterner entre un écran et un assistant
+ * suffisait à remplir l'historique d'une fiche utilisateur de lignes
+ * « Compte Microsoft : local-… → local-… ».
+ *
+ * L'ADRESSE, et non l'identifiant interne : c'est la seule chose que les deux
+ * portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une
+ * ligne de la base. En minuscules, parce que « Louis@… » et « louis@… » sont
+ * la même personne et fabriqueraient sinon deux identités de plus.
+ *
+ * EN LIGNE, cette fonction n'est jamais appelée : l'identifiant vient d'Entra
+ * ID et il est le même pour les deux portes. C'est exactement ce que le
+ * développement doit imiter.
+ */
+export function oidLocal(email: string): string {
+  return `local-${email.trim().toLowerCase()}`;
+}
+
+/**
  * Fabrique un en-tête au format exact d'App Service. Utilisé par le menu
  * « Vous êtes » en développement : `decoderPrincipal(encoderPrincipal(x))`
  * redonne `x`, ce qu'un test vérifie.
