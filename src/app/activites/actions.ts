@@ -112,6 +112,30 @@ export async function modifierTache(
   return { succes: true, id };
 }
 
+/**
+ * Corrige une tâche depuis la liste où elle s'affiche.
+ *
+ * Quatre champs seulement, et c'est le SERVICE qui le décide : une tâche se
+ * montre dans sept écrans dont aucun ne charge la personne assignée, si bien
+ * qu'un remplacement complet depuis l'un d'eux la détacherait (voir
+ * `corrigerTache`).
+ */
+export async function corrigerTache(
+  id: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      serviceTaches.corrigerTache(id, lireFormulaire(donnees), await contexteCourant()),
+    "La correction n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirRattachements(resultat.donnees);
+  return { succes: true, id };
+}
+
 /** Coche ou décoche une tâche depuis une liste, sans ouvrir de formulaire. */
 export async function basculerTache(
   id: string,

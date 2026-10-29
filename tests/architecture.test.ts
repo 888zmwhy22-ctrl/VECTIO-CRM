@@ -714,6 +714,19 @@ describe("lot 2 — une tâche peut être posée depuis l'interface", () => {
 
     expect(formulaire).toContain('type="datetime-local"');
   });
+
+  it("la liste corrige une tâche sans la remplacer", () => {
+    // `modifierTache` remplace la fiche entière : employée depuis cette liste,
+    // elle détacherait la tâche de son contact et de la personne assignée, que
+    // les sept écrans concernés ne chargent pas tous. La liste appelle donc
+    // `corrigerTache`, dont la charge ne contient pas ces champs.
+    const liste = codeSansCommentaires(
+      path.join("src", "components", "activite", "liste-taches.tsx"),
+    );
+
+    expect(liste).toContain("corrigerTache");
+    expect(liste).not.toContain("modifierTache");
+  });
 });
 
 describe("lot 6 — l'identité locale ne se fabrique qu'à un endroit", () => {

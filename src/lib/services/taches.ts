@@ -16,7 +16,12 @@ import { filtreArchives } from "@/lib/archivage";
 import { filtreTachesParPortee, type Portee } from "@/lib/entite";
 import { etiquetteBesoin } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
-import { schemaBasculeTache, schemaTache, schemaTacheACreer } from "@/lib/validations";
+import {
+  schemaBasculeTache,
+  schemaCorrectionTache,
+  schemaTache,
+  schemaTacheACreer,
+} from "@/lib/validations";
 import {
   echec,
   echecIntrouvable,
@@ -276,6 +281,47 @@ export async function modifierTache(
     tache,
     rattachementsPrecedents: { contactId, compteId, besoinId, candidatId },
   });
+}
+
+/**
+ * Corrige l'énoncé d'une tâche : son titre, sa précision, son échéance, sa
+ * priorité. Rien d'autre.
+ *
+ * POURQUOI CETTE FONCTION EXISTE À CÔTÉ DE `modifierTache`. Celle-ci remplace
+ * la fiche entière, ce qui convient à l'API : l'appelant envoie tout ce qu'il
+ * connaît. Mais une tâche s'affiche dans sept écrans, nourris par des
+ * requêtes différentes, dont aucune ne charge l'identifiant de la personne
+ * assignée — un formulaire de correction posé dans la liste aurait renvoyé
+ * une fiche incomplète, et réparer une faute de frappe aurait détaché la
+ * tâche de son contact et de la personne qui doit la faire. Ici, ces champs
+ * ne sont pas dans la charge : le code qui les effacerait n'existe pas.
+ *
+ * Le statut n'en est pas non plus : on coche une tâche (`basculerTache`), on
+ * ne la corrige pas.
+ */
+export async function corrigerTache(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Tache>> {
+  const analyse = schemaCorrectionTache.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  // La fiche complète est relue : c'est elle que le journal compare (règle 9).
+  const actuelle = await db.tache.findUnique({ where: { id } });
+  if (!actuelle) return echecIntrouvable("Cette tâche n'existe plus.");
+  if (actuelle.archiveLe) return echecFicheArchivee("Cette tâche est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "TACHE", actuelle);
+  if (refusDroit) return refusDroit;
+
+  const tache = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.tache.update({ where: { id }, data: analyse.data });
+    await journaliserModification(transaction, "TACHE", id, actuelle, modifiee, contexte);
+    return modifiee;
+  });
+
+  return reussite(tache);
 }
 
 /** Coche ou décoche une tâche depuis une liste, sans ouvrir de formulaire. */

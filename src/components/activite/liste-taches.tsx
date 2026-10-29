@@ -13,14 +13,27 @@
  * =============================================================================
  */
 
-import { useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Archive, RotateCcw, AlertTriangle, CalendarClock } from "lucide-react";
+import {
+  Loader2,
+  Archive,
+  RotateCcw,
+  AlertTriangle,
+  CalendarClock,
+  PenLine,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { EtatVide } from "@/components/ui/primitives";
+import { Bouton, Champ, Selecteur, ZoneTexte, EtatVide } from "@/components/ui/primitives";
+import { ChampFormulaire, AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { PRIORITES, lireReferentiel } from "@/lib/referentiels";
-import { archiverTache, basculerTache, restaurerTache } from "@/app/activites/actions";
+import {
+  archiverTache,
+  basculerTache,
+  corrigerTache,
+  restaurerTache,
+} from "@/app/activites/actions";
 import { cn, formaterDateHeure } from "@/lib/utils";
 
 export type TacheAffichee = {
@@ -96,6 +109,7 @@ function LigneTache({
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [faite, setFaite] = useState(tache.statut === "FAITE");
+  const [enCorrection, setEnCorrection] = useState(false);
 
   const priorite = lireReferentiel(PRIORITES, tache.priorite);
   const retard = !faite && enRetard(tache);
@@ -113,6 +127,14 @@ function LigneTache({
   }
 
   const archivee = tache.archiveLe !== null;
+
+  if (enCorrection) {
+    return (
+      <li className="px-5 py-3.5">
+        <FormulaireCorrection tache={tache} onTermine={() => setEnCorrection(false)} />
+      </li>
+    );
+  }
 
   function basculerArchivage() {
     demarrerTransition(async () => {
@@ -218,6 +240,21 @@ function LigneTache({
         </div>
       </div>
 
+      {/* Corriger ce qu'on a mal écrit ou mal daté. Le formulaire ne touche ni
+          au rattachement ni à la personne assignée : c'est le service qui le
+          décide (`corrigerTache`), pas cet écran. */}
+      {!archivee ? (
+        <button
+          type="button"
+          onClick={() => setEnCorrection(true)}
+          disabled={enCours}
+          title="Corriger cette tâche"
+          className="size-7 shrink-0 rounded-md text-texte-faible opacity-0 transition-all hover:bg-marque/10 hover:text-marque-300 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <PenLine className="mx-auto size-3.5" />
+        </button>
+      ) : null}
+
       {/* Archiver se fait d'un clic, sans confirmation : c'est réversible.
           Pour une tâche devenue sans objet, le statut « Annulée » reste le
           bon geste ; l'archivage sert à retirer une saisie faite par erreur. */}
@@ -241,4 +278,131 @@ function LigneTache({
       </button>
     </li>
   );
+}
+
+/**
+ * Corriger une tâche sans la détacher de rien.
+ *
+ * QUATRE CHAMPS, ET C'EST LE SERVICE QUI LE DÉCIDE. `modifierTache` remplace
+ * la fiche entière ; or cette liste s'affiche dans sept écrans, et aucune des
+ * requêtes qui la nourrissent ne charge l'identifiant de la personne
+ * assignée. Renvoyer « toute » la fiche depuis ici l'aurait donc vidée, en
+ * même temps que le rattachement au contact ou au besoin — réparer une faute
+ * de frappe aurait fait disparaître la tâche de la fiche où on l'avait
+ * programmée. `corrigerTache` n'a pas ces champs dans sa charge : le code qui
+ * les effacerait n'existe pas.
+ */
+function FormulaireCorrection({
+  tache,
+  onTermine,
+}: {
+  tache: TacheAffichee;
+  onTermine: () => void;
+}) {
+  const router = useRouter();
+  const [etat, envoyer] = useActionState(corrigerTache.bind(null, tache.id), null);
+  const [enAttente, demarrerTransition] = useTransition();
+  const erreurs = etat?.succes === false ? etat.erreurs : undefined;
+  const dejaTraitee = useRef(false);
+
+  useEffect(() => {
+    if (!etat?.succes || dejaTraitee.current) return;
+    dejaTraitee.current = true;
+    demarrerTransition(() => {
+      router.refresh();
+      onTermine();
+    });
+  }, [etat, router, onTermine]);
+
+  return (
+    <form action={envoyer} className="rounded-lg border border-bordure bg-surface-basse">
+      {etat?.succes === false ? (
+        <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} />
+      ) : null}
+
+      <div className="grid gap-x-4 gap-y-3.5 p-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <ChampFormulaire
+            id={`titre-${tache.id}`}
+            libelle="À faire quoi"
+            obligatoire
+            erreurs={erreurs?.titre}
+          >
+            <Champ
+              id={`titre-${tache.id}`}
+              name="titre"
+              required
+              autoFocus
+              maxLength={200}
+              defaultValue={tache.titre}
+              aria-invalid={Boolean(erreurs?.titre)}
+            />
+          </ChampFormulaire>
+        </div>
+
+        <ChampFormulaire
+          id={`echeanceLe-${tache.id}`}
+          libelle="Pour quand"
+          obligatoire
+          erreurs={erreurs?.echeanceLe}
+        >
+          <Champ
+            id={`echeanceLe-${tache.id}`}
+            name="echeanceLe"
+            // Avec l'heure : une date nue serait relue à l'heure de Greenwich,
+            // et corriger le titre d'une tâche en déplacerait l'échéance.
+            type="datetime-local"
+            required
+            defaultValue={pourChampDateHeure(tache.echeanceLe)}
+            aria-invalid={Boolean(erreurs?.echeanceLe)}
+          />
+        </ChampFormulaire>
+
+        <ChampFormulaire id={`priorite-${tache.id}`} libelle="Priorité" erreurs={erreurs?.priorite}>
+          <Selecteur id={`priorite-${tache.id}`} name="priorite" defaultValue={tache.priorite}>
+            {PRIORITES.map((entree) => (
+              <option key={entree.valeur} value={entree.valeur}>
+                {entree.libelle}
+              </option>
+            ))}
+          </Selecteur>
+        </ChampFormulaire>
+
+        <div className="sm:col-span-2">
+          <ChampFormulaire
+            id={`description-${tache.id}`}
+            libelle="Précision"
+            erreurs={erreurs?.description}
+          >
+            <ZoneTexte
+              id={`description-${tache.id}`}
+              name="description"
+              rows={2}
+              defaultValue={tache.description ?? ""}
+            />
+          </ChampFormulaire>
+        </div>
+      </div>
+
+      <div className="flex justify-end gap-2 border-t border-bordure px-4 py-2.5">
+        <Bouton type="button" taille="sm" onClick={onTermine} disabled={enAttente}>
+          Annuler
+        </Bouton>
+        <Bouton type="submit" taille="sm" variante="principal" disabled={enAttente}>
+          {enAttente ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
+          Enregistrer
+        </Bouton>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Une date au format d'un `<input type="datetime-local">`, EN HEURE LOCALE :
+ * `toISOString()` donnerait Greenwich et reculerait l'échéance d'une heure à
+ * chaque correction.
+ */
+function pourChampDateHeure(date: Date): string {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
 }

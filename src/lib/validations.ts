@@ -567,6 +567,28 @@ export const schemaBasculeTache = z.object({
   faite: z.boolean(),
 });
 
+/**
+ * Corriger l'ÉNONCÉ d'une tâche : ce qu'on a mal écrit ou mal daté.
+ *
+ * POURQUOI UN SCHÉMA À PART plutôt que `schemaTache`. Celui-ci remplace la
+ * fiche entière — rattachements et personne assignée compris —, ce qui
+ * convient à l'API, où l'appelant envoie tout ce qu'il connaît. Mais une tâche
+ * s'affiche dans SEPT écrans, nourris par des requêtes différentes, dont
+ * aucune ne charge l'identifiant de la personne assignée. Un formulaire de
+ * correction posé dans la liste aurait donc renvoyé une fiche incomplète, et
+ * corriger une faute de frappe aurait détaché la tâche de son contact et de
+ * la personne qui doit la faire.
+ *
+ * Avec ces quatre champs, ce défaut-là n'est pas évité : il est IMPOSSIBLE.
+ * Le statut n'y est pas non plus — on coche une tâche, on ne la corrige pas.
+ */
+export const schemaCorrectionTache = schemaTache.pick({
+  titre: true,
+  description: true,
+  echeanceLe: true,
+  priorite: true,
+});
+
 export const schemaAppartenanceListe = z.object({
   contactId: z.string().trim().min(1),
   listeId: z.string().trim().min(1),

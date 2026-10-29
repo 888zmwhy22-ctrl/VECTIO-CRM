@@ -90,6 +90,79 @@ describe("service des tâches", () => {
     expect(corrigee.termineeLe).toEqual(dateRealisation);
   });
 
+  it("corriger l'énoncé d'une tâche ne la détache de rien", async () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et qui n'aurait eu lieu que
+    // par l'écran. `modifierTache` remplace la fiche entière, rattachements
+    // et personne assignée compris. Or la liste des tâches s'affiche dans
+    // SEPT écrans, nourris par des requêtes différentes, dont aucune ne
+    // charge l'identifiant de la personne assignée : un formulaire de
+    // correction posé dans cette liste aurait renvoyé une fiche incomplète, et
+    // réparer une faute de frappe aurait fait disparaître la tâche de la fiche
+    // du contact où on l'avait programmée.
+    const contact = await creerContact();
+    const tache = attendreReussite(
+      await taches.creerTache(
+        { ...tacheMinimale, contactId: contact.id, compteId: contact.compteId },
+        contexte,
+      ),
+    );
+    const avant = await db.tache.findUniqueOrThrow({ where: { id: tache.id } });
+
+    const corrigee = attendreReussite(
+      await taches.corrigerTache(
+        tache.id,
+        {
+          titre: "Relancer après le comité de direction",
+          echeanceLe: "2026-10-22T09:00",
+          priorite: "HAUTE",
+        },
+        contexte,
+      ),
+    );
+
+    expect(corrigee.titre).toBe("Relancer après le comité de direction");
+    expect(corrigee.priorite).toBe("HAUTE");
+
+    // Et SURTOUT : ce que la correction n'a pas le droit de toucher.
+    expect({
+      contactId: corrigee.contactId,
+      compteId: corrigee.compteId,
+      besoinId: corrigee.besoinId,
+      candidatId: corrigee.candidatId,
+      assigneAId: corrigee.assigneAId,
+      statut: corrigee.statut,
+    }).toEqual({
+      contactId: avant.contactId,
+      compteId: avant.compteId,
+      besoinId: avant.besoinId,
+      candidatId: avant.candidatId,
+      assigneAId: avant.assigneAId,
+      statut: avant.statut,
+    });
+  });
+
+  it("une correction ne peut pas cocher une tâche au passage", async () => {
+    // On coche une tâche (`basculerTache`), on ne la corrige pas : un statut
+    // glissé dans la charge d'une correction doit rester sans effet.
+    const tache = attendreReussite(await taches.creerTache(tacheMinimale, contexte));
+
+    const corrigee = attendreReussite(
+      await taches.corrigerTache(
+        tache.id,
+        {
+          titre: "Toujours à faire",
+          echeanceLe: "2026-10-22T09:00",
+          priorite: "NORMALE",
+          statut: "FAITE",
+        },
+        contexte,
+      ),
+    );
+
+    expect(corrigee.statut).toBe("A_FAIRE");
+    expect(corrigee.termineeLe).toBeNull();
+  });
+
   it("refuse une bascule dont l'état n'est pas un booléen", async () => {
     const tache = attendreReussite(await taches.creerTache(tacheMinimale, contexte));
 
