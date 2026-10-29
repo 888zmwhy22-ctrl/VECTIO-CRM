@@ -27,6 +27,12 @@ npm run db:seed
 npm run dev
 ```
 
+> **Node 22**, comme l'intégration continue et Azure : la version est écrite
+> dans `.nvmrc` et dans `engines`. Un gestionnaire de versions la lit tout
+> seul — `fnm use` ou `nvm use` dans le dossier. Sur une version plus récente,
+> rien n'échoue d'emblée : c'est précisément ce qui rend l'écart difficile à
+> voir, et c'est pourquoi la ligne est là.
+>
 > `npm run db:local` démarre la base PostgreSQL de développement dans Docker
 > (Docker Desktop doit être installé et lancé). Rien à installer d'autre : la
 > version, le mot de passe et les deux bases — développement et test — sont
