@@ -136,7 +136,7 @@ export default async function PageContacts({
             />
           ) : (
             <>
-              <Tableau>
+              <Tableau enCartes>
                 <EnTeteTableau>
                   <tr>
                     <Th>Contact</Th>
@@ -187,7 +187,7 @@ export default async function PageContacts({
                         </Td>
 
                         {/* --- Entreprise --- */}
-                        <Td>
+                        <Td libelle="Entreprise">
                           {contact.compte ? (
                             <Link
                               href={`/comptes/${contact.compte.id}`}
@@ -201,14 +201,14 @@ export default async function PageContacts({
                         </Td>
 
                         {/* --- Poste --- */}
-                        <Td className="max-w-[240px]">
+                        <Td libelle="Poste" className="max-w-[240px]">
                           <p className="truncate text-texte-doux">
                             {contact.intitulePoste ?? "—"}
                           </p>
                         </Td>
 
                         {/* --- Statut --- */}
-                        <Td>
+                        <Td libelle="Statut">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <Badge ton={statut.ton} petit title={statut.aide}>
                               {statut.libelle}
@@ -222,7 +222,7 @@ export default async function PageContacts({
                         </Td>
 
                         {/* --- Score ICP --- */}
-                        <Td className="text-center">
+                        <Td libelle="Score" className="text-center">
                           {contact.scoreIcp === null ? (
                             <span className="text-texte-faible">—</span>
                           ) : (
@@ -243,7 +243,7 @@ export default async function PageContacts({
                         </Td>
 
                         {/* --- Raccourcis de contact --- */}
-                        <Td>
+                        <Td libelle="Coordonnées">
                           <div className="flex items-center justify-end gap-1">
                             <LienContact
                               href={contact.email ? `mailto:${contact.email}` : null}

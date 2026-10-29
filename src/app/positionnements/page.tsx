@@ -113,7 +113,7 @@ export default async function PagePositionnements({
                     </span>
                   }
                 />
-                <Tableau>
+                <Tableau enCartes>
                   <EnTeteTableau>
                     <tr>
                       <Th>Candidat</Th>
@@ -137,7 +137,7 @@ export default async function PagePositionnements({
                             <p className="text-xs text-texte-doux">{positionnement.candidat.titre}</p>
                           ) : null}
                         </Td>
-                        <Td>
+                        <Td libelle="Besoin">
                           <Link
                             href={`/besoins/${positionnement.besoin.id}`}
                             className="text-texte transition-colors hover:text-marque-300"
@@ -146,15 +146,15 @@ export default async function PagePositionnements({
                           </Link>
                           <p className="text-xs text-texte-doux">{positionnement.besoin.compte.nom}</p>
                         </Td>
-                        <Td className="text-texte-doux tabular-nums">
+                        <Td libelle="TJM vendu" className="text-texte-doux tabular-nums">
                           {positionnement.tjmVendu ? `${formaterNombre(positionnement.tjmVendu)} €` : "—"}
                         </Td>
-                        <Td className="text-texte-doux">
+                        <Td libelle="Suivi par" className="text-texte-doux">
                           {positionnement.proprietaire
                             ? nomComplet(positionnement.proprietaire.prenom, positionnement.proprietaire.nom)
                             : "—"}
                         </Td>
-                        <Td className="whitespace-nowrap text-texte-doux">
+                        <Td libelle="Présenté le" className="whitespace-nowrap text-texte-doux">
                           {formaterDate(positionnement.creeLe)}
                         </Td>
                       </LigneTableau>

@@ -125,7 +125,7 @@ export default async function PageConsultants({
               }
             />
           ) : (
-            <Tableau>
+            <Tableau enCartes>
               <EnTeteTableau>
                 <LigneTableau>
                   <Th>Consultant</Th>
@@ -153,13 +153,13 @@ export default async function PageConsultants({
                           {consultant.seniorite ? ` · ${seniorite.libelle}` : ""}
                         </p>
                       </Td>
-                      <Td className="text-texte-doux">
+                      <Td libelle="Contrat" className="text-texte-doux">
                         {consultant.typeContrat ? contrat.libelle : "—"}
                         {consultant.localisation ? (
                           <p className="text-xs text-texte-faible">{consultant.localisation}</p>
                         ) : null}
                       </Td>
-                      <Td>
+                      <Td libelle="Situation">
                         {consultant.occupe ? (
                           <Badge ton="succes" petit>
                             En mission
@@ -173,7 +173,7 @@ export default async function PageConsultants({
                           </Badge>
                         )}
                       </Td>
-                      <Td className="whitespace-nowrap text-texte-doux">
+                      <Td libelle="Libre le" className="whitespace-nowrap text-texte-doux">
                         {consultant.occupe ? (
                           (consultant.libreLe ? formaterDate(consultant.libreLe) : "fin inconnue")
                         ) : consultant.prisLe ? (
@@ -187,7 +187,7 @@ export default async function PageConsultants({
                           "disponible"
                         )}
                       </Td>
-                      <Td className="text-texte-doux tabular-nums">{consultant.nbMissions}</Td>
+                      <Td libelle="Missions" className="text-texte-doux tabular-nums">{consultant.nbMissions}</Td>
                     </LigneTableau>
                   );
                 })}

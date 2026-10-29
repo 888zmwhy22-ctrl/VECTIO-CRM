@@ -691,6 +691,16 @@ describe("transverse — l'application tient sur un téléphone", () => {
   const navigation = () =>
     codeSansCommentaires(path.join("src", "components", "layout", "navigation.tsx"));
 
+  /** Les listes qu'on consulte en déplacement, et elles seules. */
+  const LISTES_PRINCIPALES = [
+    "comptes",
+    "contacts",
+    "candidats",
+    "missions",
+    "positionnements",
+    "consultants",
+  ];
+
   it("la barre latérale sort du flux sous `lg`, et le reprend au-dessus", () => {
     const code = navigation();
 
@@ -706,6 +716,33 @@ describe("transverse — l'application tient sur un téléphone", () => {
 
     expect(layout).toContain("pt-14");
     expect(layout).toContain("lg:pt-0");
+  });
+
+  it("les listes principales s'empilent en cartes sous `sm`", () => {
+    // Un tableau de comptes fait 1 028 px : sur un téléphone, il défile
+    // latéralement et l'on lit une colonne à la fois, sans jamais voir la
+    // ligne entière. En cartes, chaque ligne devient un bloc — à condition
+    // que chaque cellule porte le nom de sa colonne, sans quoi on empile des
+    // valeurs anonymes.
+    for (const ecran of LISTES_PRINCIPALES) {
+      const code = codeSansCommentaires(path.join("src", "app", ecran, "page.tsx"));
+
+      expect(code, ecran).toContain("<Tableau enCartes");
+      expect(code, ecran).toContain('libelle="');
+    }
+  });
+
+  it("le mécanisme des cartes ne vit qu'à un endroit", () => {
+    // Tout tient dans `tableau.tsx`, par des sélecteurs de descendance : un
+    // écran qui refabriquerait ses propres règles `max-sm:` finirait par
+    // diverger du voisin, et l'on ne saurait plus où corriger.
+    const tableau = codeSansCommentaires(path.join("src", "components", "ui", "tableau.tsx"));
+    expect(tableau).toContain("[&_tr]:max-sm:block");
+
+    for (const ecran of LISTES_PRINCIPALES) {
+      const code = codeSansCommentaires(path.join("src", "app", ecran, "page.tsx"));
+      expect(code, ecran).not.toContain("max-sm:");
+    }
   });
 
   it("les cibles grandissent sur un pointeur grossier", () => {

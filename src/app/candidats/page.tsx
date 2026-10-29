@@ -157,7 +157,7 @@ export default async function PageCandidats({
             />
           ) : (
             <>
-              <Tableau>
+              <Tableau enCartes>
                 <EnTeteTableau>
                   <tr>
                     <Th>Candidat</Th>
@@ -203,10 +203,10 @@ export default async function PageCandidats({
                             </div>
                           </Link>
                         </Td>
-                        <Td className="max-w-[280px]">
+                        <Td libelle="Compétences" className="max-w-[280px]">
                           <p className="truncate text-texte-doux">{candidat.competences ?? "—"}</p>
                         </Td>
-                        <Td>
+                        <Td libelle="Séniorité">
                           {candidat.seniorite ? (
                             <Badge ton={seniorite.ton} petit>
                               {seniorite.libelle}
@@ -215,10 +215,10 @@ export default async function PageCandidats({
                             <span className="text-texte-faible">—</span>
                           )}
                         </Td>
-                        <Td className="whitespace-nowrap text-texte-doux">
+                        <Td libelle="Disponible" className="whitespace-nowrap text-texte-doux">
                           {candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : "—"}
                         </Td>
-                        <Td>
+                        <Td libelle="Où il en est">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <Badge ton={lireReferentiel(ETAPES_RECRUTEMENT, candidat.etape).ton} petit>
                               {libelle(ETAPES_RECRUTEMENT, candidat.etape)}
@@ -245,7 +245,7 @@ export default async function PageCandidats({
                             ) : null}
                           </span>
                         </Td>
-                        <Td className="text-texte-doux">
+                        <Td libelle="Suivi par" className="text-texte-doux">
                           {candidat.proprietaire
                             ? nomComplet(candidat.proprietaire.prenom, candidat.proprietaire.nom)
                             : "—"}

@@ -107,7 +107,10 @@ export default async function PageComptes({
             />
           ) : (
             <>
-              <Tableau>
+              {/* `enCartes` : 1 028 px de tableau sur un écran de 375 se lisent
+                  une colonne à la fois. En cartes, chaque entreprise tient
+                  dans un bloc et chaque valeur porte le nom de sa colonne. */}
+              <Tableau enCartes>
                 <EnTeteTableau>
                   <tr>
                     <Th>Entreprise</Th>
@@ -166,13 +169,13 @@ export default async function PageComptes({
                           </Link>
                         </Td>
 
-                        <Td className="max-w-[200px]">
+                        <Td libelle="Secteur" className="max-w-[200px]">
                           <p className="truncate text-texte-doux">
                             {compte.secteur ?? "—"}
                           </p>
                         </Td>
 
-                        <Td>
+                        <Td libelle="Localisation">
                           <p className="text-texte-doux">
                             {compte.ville ?? "—"}
                             {compte.codePostal ? (
@@ -184,13 +187,13 @@ export default async function PageComptes({
                           </p>
                         </Td>
 
-                        <Td>
+                        <Td libelle="Type">
                           <Badge ton={type.ton} petit title={type.aide}>
                             {type.libelle}
                           </Badge>
                         </Td>
 
-                        <Td>
+                        <Td libelle="Statut">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <Badge ton={statut.ton} petit title={statut.aide}>
                               {statut.libelle}
@@ -203,7 +206,7 @@ export default async function PageComptes({
                           </span>
                         </Td>
 
-                        <Td className="text-right">
+                        <Td libelle="Contacts" className="text-right">
                           {compte._count.contacts === 0 ? (
                             <span className="text-texte-faible">—</span>
                           ) : (

@@ -222,13 +222,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       liens de rattachement. Vérifié à 375, 768 et 1 280, rotation comprise :
       au-dessus de `lg`, rien ne change.
 
-      **Ce qui reste, et qui est le poste 3 — facultatif.** Les huit écrans de
-      liste affichent encore des tableaux qui défilent latéralement
-      (1 028 px pour les comptes) : utilisable, pas agréable. Deux à trois
-      jours, à repayer sur chaque nouvelle liste. Et dans « À faire », les
-      deux boutons de 44 px prennent maintenant 88 px sur 375 : le titre d'une
-      tâche se coupe à trois mots par ligne. C'est le prix assumé du poste 2,
-      et c'est le poste 3 qui le réglerait.
+      **Poste 3 fait le même jour, et il a coûté moins que les deux à trois
+      jours annoncés** : les dix-sept tableaux du CRM passent par UN composant
+      partagé (`src/components/ui/tableau.tsx`). Le mécanisme y tient en
+      entier, par des sélecteurs de descendance ; un écran qui s'y range
+      ajoute `enCartes` et nomme ses colonnes (`libelle` sur `Td`), rien de
+      plus. Sous `sm`, l'en-tête disparaît et chaque ligne devient un bloc où
+      les valeurs s'empilent, chacune précédée du nom de sa colonne.
+
+      **C'est un choix, pas un défaut** : une cellule sans `libelle` empilée
+      n'est qu'une valeur sans nom. Les six listes qu'on consulte en
+      déplacement y passent — comptes, contacts, candidats, missions,
+      positionnements, consultants. Les écrans d'administration, l'explorateur
+      et les tableaux de chiffres gardent le défilement, qui reste honnête
+      tant que l'en-tête est visible.
+
+      Reste le prix assumé du poste 2 : dans « À faire », les deux boutons de
+      44 px prennent 88 px sur 375, et le titre d'une tâche se coupe à trois
+      mots par ligne. Cette liste-là n'est pas un tableau, elle ne passe donc
+      pas par le même mécanisme.
 
       **La question de fond n'est toujours pas tranchée** : à quoi sert le
       téléphone ? Consulter une fiche, cocher une tâche, consigner un échange
@@ -263,6 +275,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 29/10/2026 | **Une tâche posée depuis « À faire » n'a ni rattachement ni assignation** | Quatre champs : quoi, pour quand, priorité, précision. Une relance qui concerne quelqu'un se programme depuis sa fiche, en consignant l'échange qui la motive — elle naît alors dans la MÊME transaction que cet échange, ce qu'un formulaire séparé ne saurait pas faire. Et une tâche posée ici est la vôtre : c'est le service qui le décide, pas l'écran. Une tâche notée en passant doit coûter moins qu'un pense-bête sur un papier, sans quoi elle finira sur le papier. |
 | 29/10/2026 | **Créer accepte le silence, modifier non** | Les valeurs de référentiel ont un défaut à la création, jamais à la modification. Une modification remplace la fiche entière : un défaut y ramènerait un CLIENT à « Prospect » parce que l'appelant a omis une ligne, et le journal consignerait un changement que personne n'a décidé. Mieux vaut un refus lisible qu'une fiche qui recule toute seule. Le type d'une activité, lui, reste exigé : c'est la substance de la ligne, pas un réglage. |
 | 29/10/2026 | **Les valeurs par défaut vivent dans `referentiels.ts`** | Elles étaient écrites en clair dans les formulaires et dans le service des activités, et absentes de l'API — trois portes, trois vérités possibles. C'est la règle 14 : une valeur par défaut est un mot du métier autant qu'un libellé. La source d'un contact par défaut est « saisie manuelle » et non « import Excel » : c'est une donnée RGPD (règle 4), et c'est la seule honnête quand personne n'a dit d'où venait la personne. |
+| 29/10/2026 | **Un tableau devient des cartes sur demande, pas par défaut** | Le mécanisme vit dans le seul `tableau.tsx` ; un écran s'y range avec `enCartes` et nomme ses colonnes. Il n'est pas appliqué partout parce qu'une valeur empilée sans le nom de sa colonne ne veut rien dire : les six listes qu'on consulte en déplacement sont converties, l'administration et les tableaux de chiffres gardent le défilement horizontal. Un test vérifie qu'aucun écran ne refabrique la règle chez lui — c'est ainsi que deux listes finiraient par ne plus se ressembler. |
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |

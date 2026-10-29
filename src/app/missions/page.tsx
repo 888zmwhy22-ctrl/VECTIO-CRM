@@ -153,7 +153,7 @@ export default async function PageMissions({
               }
             />
           ) : (
-            <Tableau>
+            <Tableau enCartes>
               <EnTeteTableau>
                 <LigneTableau>
                   <Th>Consultant</Th>
@@ -186,7 +186,7 @@ export default async function PageMissions({
                           <p className="text-xs text-texte-doux">{mission.candidat.titre}</p>
                         ) : null}
                       </Td>
-                      <Td>
+                      <Td libelle="Client">
                         <Link
                           href={`/comptes/${mission.compte.id}`}
                           className="text-texte transition-colors hover:text-marque-300"
@@ -195,12 +195,12 @@ export default async function PageMissions({
                         </Link>
                         <p className="text-xs text-texte-faible">{entiteMission.libelle}</p>
                       </Td>
-                      <Td>
+                      <Td libelle="Statut">
                         <Badge ton={statut.ton} petit title={statut.aide}>
                           {statut.libelle}
                         </Badge>
                       </Td>
-                      <Td className="whitespace-nowrap tabular-nums">
+                      <Td libelle="TJM / marge" className="whitespace-nowrap tabular-nums">
                         <span className="text-texte">{formaterNombre(mission.tjmVendu)} €</span>
                         <p className="text-xs text-texte-doux">
                           {mission.marge.coutInconnu
@@ -208,7 +208,7 @@ export default async function PageMissions({
                             : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
                         </p>
                       </Td>
-                      <Td className="whitespace-nowrap text-texte-doux">
+                      <Td libelle="Fin" className="whitespace-nowrap text-texte-doux">
                         {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : "—"}
                         {mission.renouvellements.length > 0 ? (
                           <p className="text-xs text-texte-faible">
@@ -216,7 +216,7 @@ export default async function PageMissions({
                           </p>
                         ) : null}
                       </Td>
-                      <Td className="text-texte-doux">
+                      <Td libelle="Porteur" className="text-texte-doux">
                         {mission.proprietaire
                           ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom)
                           : "—"}
