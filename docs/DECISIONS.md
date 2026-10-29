@@ -203,15 +203,15 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       assistant qui ne renverrait pas les rattachements les effacerait, comme
       l'écran l'aurait fait. Décision à prendre : exposer la correction
       partielle aussi (règle 22)
-- [ ] **Une tâche posée par l'API est due à 1 h du matin** — `schemaTache`
-      relit son échéance par un `new Date(valeur)` nu : « 2026-11-10 » y est
-      comprise à l'heure de Greenwich. Le JOUR reste juste en France, mais
-      l'écran affiche « 01:00 », et une tâche datée du jour même serait « en
-      retard » une minute après. Le formulaire contourne le problème en
-      envoyant l'heure (`datetime-local`), comme la prochaine action d'un
-      échange. Décision à prendre : faire comme `dateObligatoire` et
-      compléter une date nue à minuit LOCAL, ce qui change la valeur reçue
-      par les appelants d'API
+- [x] **Une tâche posée par l'API était due à 1 h du matin** — corrigé le
+      29/10/2026. Une date SANS heure est désormais complétée à minuit LOCAL,
+      par une seule fonction (`versDateLocale`) que partagent l'échéance d'une
+      tâche, la date d'un échange, la prochaine action et la date d'un
+      entretien — quatre endroits qui relisaient chacun la date à leur façon.
+      Vérifié par le serveur MCP : « 2026-11-10 » devient le 10 à 00:00, et
+      « 2026-11-10T14:30 » garde son heure. **Les tâches créées avant ce
+      correctif gardent leur 01:00** : elles ne sont pas reprises, le jeu de
+      démonstration n'en vaut pas une migration
 - [ ] Parcourir l'application sur un écran de téléphone — ESSAYÉ le
       29/10/2026, et c'est inutilisable : la navigation latérale garde ses
       240 px fixes (`w-60 shrink-0`) sur un écran de 375, soit les deux tiers
@@ -240,6 +240,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 28/10/2026 | **On ne change PAS le consultant d'une mission : on annule et on recrée** | Décision revue le soir même, et rien n'était à construire — le flux existe en entier. « Annuler avant démarrage » pose un motif et ROUVRE le besoin ; le positionnement peut alors revenir au RT (il refuse tant que la mission vit, avec le message qui dit quoi faire) ; on présente la bonne personne, et un nouveau R+ fait naître la bonne mission. Une mission déjà démarrée ne s'annule pas : elle se TERMINE avec un motif. |
 | 28/10/2026 | **Et on ne SUPPRIME pas, on annule** | La règle 8 l'interdit, et c'est heureux : une mission annulée n'est pas du bruit, c'est la trace qu'un R+ a eu lieu puis été défait. L'effacer fausserait les taux de transformation, qui comptent le R+ à sa date. Le jeu de démonstration illustre déjà le cas — Awa Diop porte une mission annulée avant démarrage. |
 | 29/10/2026 | **Corriger un avenant REDATE les alertes de fin** | Seule la création le faisait. Or la signature arrive presque toujours APRÈS la saisie : sans ce recalcul, la fiche affichait la nouvelle échéance pendant que « À faire » réclamait encore la négociation à l'ancienne date. L'archivage et la restauration d'un avenant recalculent de même, dans la même transaction — un retour arrière qui laisserait les relances en avant serait pire que pas de retour arrière du tout. |
+| 29/10/2026 | **Une date nue vaut minuit LOCAL, partout** | `new Date("2026-11-10")` est lu à l'heure de Greenwich par la norme, `new Date("2026-11-10T09:00")` en heure locale : la même chaîne, six caractères de moins, et le fuseau change. Les écrans envoient toujours l'heure, si bien que le piège ne se voyait que par l'API. Les champs « jour » (`dateObligatoire`) appliquaient déjà la règle ; les champs « date et heure » l'appliquent désormais aussi. Ils NE deviennent PAS tolérants dans l'autre sens : une heure envoyée à un champ « jour » reste refusée, sinon un démarrage de mission se poserait à 9 h et les calculs en jours civils s'en trouveraient faussés. |
 | 29/10/2026 | **Corriger une tâche n'est PAS la modifier** | `modifierTache` remplace la fiche entière — le bon contrat pour l'API. Mais la liste des tâches s'affiche dans sept écrans, nourris par des requêtes différentes dont aucune ne charge l'identifiant de la personne assignée : un formulaire de correction posé là aurait renvoyé une fiche incomplète, et réparer une faute de frappe aurait détaché la tâche de son contact et de la personne qui doit la faire. `corrigerTache` n'a pas ces champs dans sa charge : le code qui les effacerait n'existe pas. L'alternative — charger l'assignation dans les sept requêtes — faisait dépendre la sûreté de sept écrans qui n'oublient rien. |
 | 29/10/2026 | **`uuid` est forcé en 11.1.1 par un `overrides`** | L'alerte Dependabot (GHSA-w5hq-g745-h8pq, modérée) visait `uuid` < 11.1.1, tiré par `exceljs@4.4.0` qui déclare `^8.3.0`. **Nous n'étions pas exposés** : le défaut concerne `v3`/`v5`/`v6` appelés avec un tampon, et exceljs n'appelle que `v4()` sans argument, dans un seul fichier (identifiants de mise en forme conditionnelle). Le correctif proposé par npm était de REVENIR à exceljs 3.4.0 — un changement majeur en arrière pour un défaut qu'on ne touche pas. L'`overrides` corrige la version sans toucher au reste. Raison de le faire malgré tout : une alerte qui crie à chaque poussée et que personne ne traite finit par ne plus se lire — c'est l'argument de la règle 20, appliqué à nous-mêmes. |
 | 29/10/2026 | **Une tâche posée depuis « À faire » n'a ni rattachement ni assignation** | Quatre champs : quoi, pour quand, priorité, précision. Une relance qui concerne quelqu'un se programme depuis sa fiche, en consignant l'échange qui la motive — elle naît alors dans la MÊME transaction que cet échange, ce qu'un formulaire séparé ne saurait pas faire. Et une tâche posée ici est la vôtre : c'est le service qui le décide, pas l'écran. Une tâche notée en passant doit coûter moins qu'un pense-bête sur un papier, sans quoi elle finira sur le papier. |

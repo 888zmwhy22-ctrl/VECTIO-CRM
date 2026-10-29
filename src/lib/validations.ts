@@ -409,15 +409,37 @@ export type DonneesBesoin = z.infer<typeof schemaBesoin>;
 //  Activité (ce qui a eu lieu)
 // -----------------------------------------------------------------------------
 
+/**
+ * Lit une date-heure, et COMPLÈTE une date sans heure par minuit LOCAL.
+ *
+ * POURQUOI CETTE FONCTION EXISTE. `new Date("2026-11-10")` est lu par la
+ * norme à l'heure de Greenwich, là où `new Date("2026-11-10T09:00")` est lu
+ * en heure locale — la même chaîne, moins six caractères, et le fuseau
+ * change. Les écrans envoient toujours l'heure (`datetime-local`), si bien
+ * que le piège ne s'est jamais vu sur eux ; mais l'API et le serveur MCP
+ * acceptent une date nue, et une tâche demandée pour le 10 novembre
+ * s'affichait « 10 nov. 2026, 01:00 ». Une tâche datée du jour même était
+ * alors « en retard » une minute après sa création.
+ *
+ * C'est la règle que `dateObligatoire` applique déjà aux champs de type
+ * « jour » ; elle vaut autant pour les champs de type « date et heure ».
+ */
+function versDateLocale(valeur: string): Date {
+  const sansHeure = /^\d{4}-\d{2}-\d{2}$/.test(valeur);
+  return new Date(sansHeure ? `${valeur}T00:00:00` : valeur);
+}
+
 /** Date-heure envoyée par un <input type="datetime-local">. */
-const dateHeureObligatoire = z
-  .string()
-  .trim()
-  .min(1, "La date est obligatoire.")
-  .transform((valeur) => new Date(valeur))
-  .refine((valeur) => !Number.isNaN(valeur.getTime()), {
-    message: "Date invalide.",
-  });
+function dateHeureObligatoire(message: string) {
+  return z
+    .string()
+    .trim()
+    .min(1, message)
+    .transform(versDateLocale)
+    .refine((valeur) => !Number.isNaN(valeur.getTime()), {
+      message: "Date invalide.",
+    });
+}
 
 /** Même chose, facultative : vide ou absente vaut `null`. */
 const dateHeureOptionnelle = z.preprocess(
@@ -425,7 +447,7 @@ const dateHeureOptionnelle = z.preprocess(
   z
     .string()
     .trim()
-    .transform((valeur) => (valeur === "" ? null : new Date(valeur)))
+    .transform((valeur) => (valeur === "" ? null : versDateLocale(valeur)))
     .refine((valeur) => valeur === null || !Number.isNaN(valeur.getTime()), {
       message: "Date invalide.",
     }),
@@ -441,7 +463,7 @@ export const schemaActivite = z
       .min(1, "Décrivez l'échange en quelques mots.")
       .max(200, "200 caractères maximum."),
     compteRendu: texteOptionnel,
-    dateActivite: dateHeureObligatoire,
+    dateActivite: dateHeureObligatoire("La date est obligatoire."),
 
     contactId: texteOptionnel,
     compteId: texteOptionnel,
@@ -484,12 +506,9 @@ export const schemaTache = z.object({
     .max(200, "200 caractères maximum."),
   description: texteOptionnel,
 
-  echeanceLe: z
-    .string()
-    .trim()
-    .min(1, "Une tâche sans échéance ne remonte jamais : renseignez une date.")
-    .transform((valeur) => new Date(valeur))
-    .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
+  echeanceLe: dateHeureObligatoire(
+    "Une tâche sans échéance ne remonte jamais : renseignez une date.",
+  ),
 
   statut: parmiReferentiel(STATUTS_TACHE),
   priorite: parmiReferentiel(PRIORITES),
@@ -913,12 +932,7 @@ export const schemaEntretien = z
       (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
       z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
     ),
-    dateEntretien: z
-      .string()
-      .trim()
-      .min(1, "La date de l'entretien est obligatoire.")
-      .transform((valeur) => new Date(valeur))
-      .refine((valeur) => !Number.isNaN(valeur.getTime()), { message: "Date invalide." }),
+    dateEntretien: dateHeureObligatoire("La date de l'entretien est obligatoire."),
     intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
     compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
     avis: parmiReferentiel(AVIS_ENTRETIEN),

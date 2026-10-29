@@ -55,6 +55,22 @@ describe("service des activités", () => {
     );
     expect(await db.activite.count()).toBe(0);
   });
+
+  it("la date d'un échange sans heure est lue de la même façon", async () => {
+    // Même lecture pour tout ce qui porte une date ET une heure : c'est le
+    // chemin que prendra un échange remonté d'Outlook ou proposé par une
+    // analyse de réunion, où la date arrive telle que l'outil l'a écrite.
+    const contact = await creerContact();
+
+    const activite = attendreReussite(
+      await activites.creerActivite(
+        { type: "APPEL", sujet: "Point hebdomadaire", dateActivite: "2026-11-10", contactId: contact.id },
+        contexte,
+      ),
+    );
+
+    expect([activite.dateActivite.getDate(), activite.dateActivite.getHours()]).toEqual([10, 0]);
+  });
 });
 
 describe("service des tâches", () => {
@@ -161,6 +177,34 @@ describe("service des tâches", () => {
 
     expect(corrigee.statut).toBe("A_FAIRE");
     expect(corrigee.termineeLe).toBeNull();
+  });
+
+  it("une échéance SANS HEURE est comprise à minuit local", async () => {
+    // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et il ne se voyait que par
+    // l'API. `new Date("2026-11-10")` est lu à l'heure de Greenwich par la
+    // norme, là où `new Date("2026-11-10T09:00")` est lu en heure locale : la
+    // même chaîne, six caractères de moins, et le fuseau change. Les écrans
+    // envoient toujours l'heure, si bien que le piège leur échappait ; une
+    // tâche demandée par l'API pour le 10 novembre s'affichait « 01:00 », et
+    // une tâche datée du jour même était « en retard » une minute plus tard.
+    //
+    // Le fuseau des tests est fixé à Europe/Paris (`vitest.config.mts`) :
+    // sans lui, cette régression ne se verrait pas sur une machine en UTC.
+    const tache = attendreReussite(
+      await taches.creerTache({ ...tacheMinimale, echeanceLe: "2026-11-10" }, contexte),
+    );
+
+    expect([tache.echeanceLe.getDate(), tache.echeanceLe.getHours()]).toEqual([10, 0]);
+  });
+
+  it("une échéance AVEC heure garde la sienne", async () => {
+    // L'autre moitié : compléter une date nue ne doit pas écraser l'heure
+    // que les écrans envoient.
+    const tache = attendreReussite(
+      await taches.creerTache({ ...tacheMinimale, echeanceLe: "2026-11-10T14:30" }, contexte),
+    );
+
+    expect([tache.echeanceLe.getHours(), tache.echeanceLe.getMinutes()]).toEqual([14, 30]);
   });
 
   it("refuse une bascule dont l'état n'est pas un booléen", async () => {
