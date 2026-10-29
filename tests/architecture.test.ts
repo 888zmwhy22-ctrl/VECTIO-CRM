@@ -681,6 +681,52 @@ describe("lot 7 — un export déposé a une porte dans l'interface", () => {
   });
 });
 
+describe("transverse — l'application tient sur un téléphone", () => {
+  // CE QUE CES TESTS GARDENT. Les 240 px de la navigation ne laissaient que
+  // 135 px au contenu sur un écran de 375 : le titre s'affichait « À fa… » et
+  // les phrases se coupaient à un mot par ligne. Rien ne le signalait, parce
+  // que rien ne débordait — et `test:ecrans` ne mesure qu'une seule largeur.
+  // Ces trois assertions tiennent donc les trois décisions qui, retirées,
+  // ramèneraient l'écran de téléphone à son état d'avant sans bruit.
+  const navigation = () =>
+    codeSansCommentaires(path.join("src", "components", "layout", "navigation.tsx"));
+
+  it("la barre latérale sort du flux sous `lg`, et le reprend au-dessus", () => {
+    const code = navigation();
+
+    expect(code).toContain("-translate-x-full");
+    expect(code).toContain("lg:static");
+    expect(code).toContain('aria-label="Ouvrir le menu"');
+  });
+
+  it("le contenu dégage la barre haute, qui est fixe", () => {
+    // La barre est fixe pour rester atteignable après un défilement ; sans le
+    // dégagement, elle recouvrirait le titre de chaque écran.
+    const layout = codeSansCommentaires(path.join("src", "app", "layout.tsx"));
+
+    expect(layout).toContain("pt-14");
+    expect(layout).toContain("lg:pt-0");
+  });
+
+  it("les cibles grandissent sur un pointeur grossier", () => {
+    // `pointer-coarse` et non une largeur d'écran : une tablette de 1 280 px
+    // se touche, et une fenêtre étroite sur un portable se clique.
+    const primitives = codeSansCommentaires(
+      path.join("src", "components", "ui", "primitives.tsx"),
+    );
+
+    // CHAQUE ENDROIT, et non « le mot apparaît quelque part » : une première
+    // version de ce test cherchait `pointer-coarse:h-11` dans le fichier, et
+    // restait verte quand deux des trois tailles sur trois le perdaient.
+    expect(primitives).toContain('sm: "h-8 pointer-coarse:h-10');
+    expect(primitives).toContain('md: "h-9 pointer-coarse:h-11');
+    // TROIS FOIS 36 px qui deviennent 44 : le bouton moyen, le champ de
+    // saisie et le menu déroulant. Un champ se vise au pouce autant qu'un
+    // bouton, et c'est là qu'on tape.
+    expect(primitives.match(/h-9 pointer-coarse:h-11/g)).toHaveLength(3);
+  });
+});
+
 describe("lot 2 — une tâche peut être posée depuis l'interface", () => {
   it("l'écran « À faire » appelle bien `creerTache`", () => {
     // LE DÉFAUT QUE CE TEST EMPÊCHE DE REVENIR, et c'est le quatrième du

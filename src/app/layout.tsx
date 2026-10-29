@@ -76,8 +76,11 @@ export default async function GabaritRacine({
             connexionLocale={connexionLocale}
           />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
-              déborder toute la mise en page au lieu de défiler dans sa zone. */}
-          <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+              déborder toute la mise en page au lieu de défiler dans sa zone.
+              `pt-14` dégage la barre haute du mobile, qui est fixe pour rester
+              atteignable après un défilement ; au-dessus de `lg`, la barre
+              n'existe pas et le dégagement non plus. */}
+          <main className="flex min-w-0 flex-1 flex-col overflow-y-auto pt-14 lg:pt-0">
             {children}
           </main>
         </div>

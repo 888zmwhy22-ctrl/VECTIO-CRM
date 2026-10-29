@@ -158,7 +158,9 @@ function LigneTache({
         disabled={enCours || archivee}
         onChange={(evenement) => basculer(evenement.target.checked)}
         aria-label={`Marquer « ${tache.titre} » comme ${faite ? "à faire" : "faite"}`}
-        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-marque"
+        // La case à cocher est le geste le plus fréquent de la journée : au
+        // pouce, 16 pixels se manquent une fois sur trois.
+        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-marque pointer-coarse:size-6"
       />
 
       <div className="min-w-0 flex-1">
@@ -206,7 +208,7 @@ function LigneTache({
               {tache.contact ? (
                 <Link
                   href={`/contacts/${tache.contact.id}`}
-                  className="text-texte-doux transition-colors hover:text-marque-300"
+                  className="text-texte-doux transition-colors hover:text-marque-300 pointer-coarse:inline-flex pointer-coarse:min-h-8 pointer-coarse:items-center"
                 >
                   {tache.contact.prenom} {tache.contact.nom}
                 </Link>
@@ -214,7 +216,7 @@ function LigneTache({
               {tache.compte ? (
                 <Link
                   href={`/comptes/${tache.compte.id}`}
-                  className="text-texte-doux transition-colors hover:text-marque-300"
+                  className="text-texte-doux transition-colors hover:text-marque-300 pointer-coarse:inline-flex pointer-coarse:min-h-8 pointer-coarse:items-center"
                 >
                   {tache.compte.nom}
                 </Link>
@@ -222,7 +224,7 @@ function LigneTache({
               {tache.besoin ? (
                 <Link
                   href={`/besoins/${tache.besoin.id}`}
-                  className="text-texte-doux transition-colors hover:text-marque-300"
+                  className="text-texte-doux transition-colors hover:text-marque-300 pointer-coarse:inline-flex pointer-coarse:min-h-8 pointer-coarse:items-center"
                 >
                   {tache.besoin.titre}
                 </Link>
@@ -230,7 +232,7 @@ function LigneTache({
               {tache.candidat ? (
                 <Link
                   href={`/candidats/${tache.candidat.id}`}
-                  className="text-texte-doux transition-colors hover:text-marque-300"
+                  className="text-texte-doux transition-colors hover:text-marque-300 pointer-coarse:inline-flex pointer-coarse:min-h-8 pointer-coarse:items-center"
                 >
                   {tache.candidat.prenom} {tache.candidat.nom}
                 </Link>
@@ -249,7 +251,9 @@ function LigneTache({
           onClick={() => setEnCorrection(true)}
           disabled={enCours}
           title="Corriger cette tâche"
-          className="size-7 shrink-0 rounded-md text-texte-faible opacity-0 transition-all hover:bg-marque/10 hover:text-marque-300 focus-visible:opacity-100 group-hover:opacity-100"
+          // Au doigt, le bouton ne se révèle pas au survol : il est toujours
+          // visible, et assez grand pour être visé.
+          className="size-7 shrink-0 rounded-md text-texte-faible opacity-0 transition-all hover:bg-marque/10 hover:text-marque-300 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
         >
           <PenLine className="mx-auto size-3.5" />
         </button>
@@ -265,6 +269,7 @@ function LigneTache({
         title={archivee ? "Restaurer cette tâche" : "Archiver cette tâche"}
         className={cn(
           "size-7 shrink-0 rounded-md text-texte-faible transition-all hover:bg-attention/10 hover:text-attention focus-visible:opacity-100",
+          "pointer-coarse:size-11 pointer-coarse:opacity-100",
           archivee ? "opacity-100" : "opacity-0 group-hover:opacity-100",
         )}
       >

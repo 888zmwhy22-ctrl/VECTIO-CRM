@@ -7,6 +7,13 @@
  *  Composant client (`"use client"`) car il a besoin de connaître l'URL
  *  courante, via `usePathname`, pour mettre en évidence la rubrique active.
  *
+ *  SOUS `lg`, ELLE DEVIENT UN TIROIR. Ses 240 px sont fixes : sur un écran de
+ *  375, ils laissaient 135 px au contenu — le titre s'affichait « À fa… » et
+ *  les phrases se coupaient à un mot par ligne. Le tiroir sort du flux et
+ *  glisse par-dessus, une barre haute l'ouvre, et il se referme dès qu'on
+ *  change de page : sans cela, on choisit une rubrique et l'on reste devant
+ *  le menu, à se demander s'il s'est passé quelque chose.
+ *
  *  Une rubrique peut être affichée mais désactivée (`aVenir`) : voir la cible
  *  dès le premier jour rassure les utilisateurs et évite la question « est-ce
  *  que ça fera aussi… ? ». Aucune ne l'est aujourd'hui — « CRA (Payfit) » et
@@ -16,6 +23,7 @@
  * =============================================================================
  */
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -43,6 +51,8 @@ import {
   Briefcase,
   Gauge,
   Network,
+  Menu,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -172,6 +182,32 @@ export function Navigation({
   connexionLocale: boolean;
 }) {
   const chemin = usePathname();
+  /**
+   * Le tiroir mémorise LA PAGE sur laquelle il a été ouvert, et non un simple
+   * « ouvert / fermé ». Changer de page le referme alors tout seul, sans
+   * effet qui se déclenche après coup — un `useEffect` qui appellerait
+   * `setOuvert(false)` provoquerait un rendu en cascade, et ESLint le refuse
+   * à juste titre. Le refermer est aussi ce qui prouve à l'utilisateur que
+   * son choix a été pris : sans cela, on clique sur une rubrique et l'on
+   * reste devant le menu.
+   */
+  const [ouvertSur, setOuvertSur] = useState<string | null>(null);
+  const ouvert = ouvertSur === chemin;
+  const setOuvert = (valeur: boolean) => setOuvertSur(valeur ? chemin : null);
+
+  // Échap referme, comme toute surcouche modale. L'écouteur n'existe que
+  // pendant que le tiroir est ouvert.
+  useEffect(() => {
+    if (!ouvert) return;
+    const surTouche = (evenement: KeyboardEvent) => {
+      // `setOuvertSur` directement : le `setOuvert` local est refabriqué à
+      // chaque rendu, et le mettre en dépendance réabonnerait l'écouteur
+      // aussi souvent.
+      if (evenement.key === "Escape") setOuvertSur(null);
+    };
+    document.addEventListener("keydown", surTouche);
+    return () => document.removeEventListener("keydown", surTouche);
+  }, [ouvert]);
 
   /**
    * Une rubrique est active si l'URL courante lui correspond exactement, ou si
@@ -193,7 +229,57 @@ export function Navigation({
   }
 
   return (
-    <aside className="flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-surface-basse/85 backdrop-blur-sm">
+    <>
+      {/* --- Barre haute, sous `lg` seulement ---
+          Elle est FIXE et le contenu reçoit le dégagement correspondant
+          (`layout.tsx`) : en la laissant dans le flux, elle disparaîtrait au
+          premier défilement, et avec elle le seul accès au menu. */}
+      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-bordure bg-surface-basse/95 px-3 backdrop-blur-sm lg:hidden">
+        <button
+          type="button"
+          onClick={() => setOuvert(true)}
+          aria-label="Ouvrir le menu"
+          aria-expanded={ouvert}
+          aria-controls="navigation-principale"
+          // `shrink-0` : sans lui, la bascule d'entité à côté le comprime à
+          // 38 px et la cible de 44 n'en est plus une (piège connu du projet).
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-texte-doux transition-colors hover:bg-surface-haute hover:text-texte"
+        >
+          <Menu className="size-5" />
+        </button>
+        <BasculeEntite entiteInitiale={entite} />
+      </div>
+
+      {/* --- Le voile --- */}
+      {ouvert ? (
+        <button
+          type="button"
+          aria-label="Fermer le menu"
+          onClick={() => setOuvert(false)}
+          className="fixed inset-0 z-40 bg-fond/80 backdrop-blur-sm lg:hidden"
+        />
+      ) : null}
+
+    <aside
+      id="navigation-principale"
+      className={cn(
+        "fixed inset-y-0 left-0 z-50 flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-surface-basse/85 backdrop-blur-sm transition-transform duration-200",
+        // Au-dessus de `lg`, elle reprend sa place dans le flux et ne bouge
+        // plus : le `translate` ne vaut que pour le tiroir.
+        "lg:static lg:z-auto lg:translate-x-0",
+        ouvert ? "translate-x-0" : "-translate-x-full",
+      )}
+    >
+      {/* Fermer depuis le tiroir lui-même : aller chercher le voile à côté
+          n'est pas évident au pouce. */}
+      <button
+        type="button"
+        onClick={() => setOuvert(false)}
+        aria-label="Fermer le menu"
+        className="absolute top-2 right-2 flex size-11 items-center justify-center rounded-lg text-texte-doux transition-colors hover:bg-surface-haute hover:text-texte lg:hidden"
+      >
+        <X className="size-5" />
+      </button>
       {/* --- Marque : cliquer bascule entre MISTRAL et CONSULTING --- */}
       <div className="flex h-16 items-center border-b border-bordure px-4">
         <BasculeEntite entiteInitiale={entite} />
@@ -295,6 +381,7 @@ export function Navigation({
         </p>
       </div>
     </aside>
+    </>
   );
 }
 

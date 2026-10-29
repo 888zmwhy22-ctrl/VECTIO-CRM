@@ -213,46 +213,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       « 2026-11-10T14:30 » garde son heure. **Les tâches créées avant ce
       correctif gardent leur 01:00** : elles ne sont pas reprises, le jeu de
       démonstration n'en vaut pas une migration
-- [ ] **Le mobile — mesuré le 29/10/2026, décision en attente.** La
-      navigation latérale garde ses 240 px fixes (`w-60 shrink-0`) sur un
-      écran de 375 : le contenu tient dans **135 px**, le titre s'affiche
-      « À fa… » et les phrases se coupent à un mot par ligne. Rien ne déborde,
-      rien n'est cassé — rien n'est praticable.
+- [x] **Le mobile — postes 1 et 2 faits le 29/10/2026.** La navigation
+      gardait ses 240 px fixes sur un écran de 375 : le contenu tenait dans
+      **135 px**, le titre s'affichait « À fa… ». Elle devient un tiroir sous
+      `lg`, ouvert par une barre haute et refermé dès qu'on change de page ;
+      le contenu reprend ses **375 px**. Les cibles passent de 28 à 44 px sur
+      pointeur grossier — boutons, champs, menus déroulants, cases à cocher et
+      liens de rattachement. Vérifié à 375, 768 et 1 280, rotation comprise :
+      au-dessus de `lg`, rien ne change.
 
-      **La bonne nouvelle, et elle est inattendue** : en masquant la
-      navigation (sonde en console, sur neuf écrans), le contenu reprend ses
-      375 px et il ne reste presque rien à réparer. Les formulaires passent
-      déjà en une colonne sous 640 px (`sm:grid-cols-2`), et les seuls
-      débordements restants sont des `overflow-x-auto` **voulus** : le tableau
-      des comptes (1 028 px) et le tableau du pipeline défilent latéralement,
-      comme ils ont été écrits pour le faire. Zéro débordement non voulu sur
-      les neuf écrans mesurés.
+      **Ce qui reste, et qui est le poste 3 — facultatif.** Les huit écrans de
+      liste affichent encore des tableaux qui défilent latéralement
+      (1 028 px pour les comptes) : utilisable, pas agréable. Deux à trois
+      jours, à repayer sur chaque nouvelle liste. Et dans « À faire », les
+      deux boutons de 44 px prennent maintenant 88 px sur 375 : le titre d'une
+      tâche se coupe à trois mots par ligne. C'est le prix assumé du poste 2,
+      et c'est le poste 3 qui le réglerait.
 
-      **Ce que cela coûterait**, en trois postes dont seul le premier est
-      indispensable :
-
-      1. **La navigation en tiroir — une demi-journée.** `navigation.tsx` est
-         DÉJÀ un composant client (il lit `usePathname`) : il lui faut un
-         état, les classes `lg:` qui le sortent du flux, un fond de voile, une
-         barre haute avec un bouton « menu », et la fermeture au changement
-         d'URL. Un seul fichier, plus dix lignes de `layout.tsx`. C'est ce
-         poste qui fait passer le contenu de 135 à 375 px.
-      2. **Les cibles tactiles — une demi-journée.** Les boutons d'icône font
-         28 px (`size-7`), les liens de rattachement 17 px de haut : sur
-         « À faire », 61 des 66 éléments cliquables sont sous les 32 px
-         recommandés. Il s'agit d'agrandir sur pointeur grossier, pas de
-         redessiner.
-      3. **Les listes en cartes — deux à trois jours, et FACULTATIF.** Huit
-         écrans de liste. Les tableaux défilent déjà latéralement : c'est
-         utilisable, pas agréable. Ce poste-ci se paie aussi à l'avenir, sur
-         chaque nouvelle liste.
-
-      **La question à trancher n'est pas technique** : à quoi sert le
-      téléphone ? Consulter une fiche avant un rendez-vous, cocher une tâche,
-      consigner un échange en sortant — les postes 1 et 2 y suffisent.
-      Travailler une journée entière dessus — alors le poste 3 devient
-      obligatoire, et l'explorateur comme le rapprochement sont à repenser.
-      `docs/VISION.md` n'en dit rien, et c'est au propriétaire de le dire
+      **La question de fond n'est toujours pas tranchée** : à quoi sert le
+      téléphone ? Consulter une fiche, cocher une tâche, consigner un échange
+      — ce qui est là y suffit. Y travailler la journée entière imposerait le
+      poste 3, et l'explorateur comme le rapprochement seraient à repenser.
+      `docs/VISION.md` n'en dit toujours rien
 
 ---
 

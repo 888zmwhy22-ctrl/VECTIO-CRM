@@ -88,9 +88,16 @@ const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
     "bg-danger/10 text-danger hover:bg-danger/20 border border-danger/30",
 };
 
+/**
+ * SUR UN POINTEUR GROSSIER, tout grandit : un doigt n'est pas un curseur.
+ * 32 et 36 pixels suffisent à la souris et se manquent au pouce, alors qu'une
+ * cible de 44 pixels est la recommandation d'Apple comme de Google. On passe
+ * par `pointer-coarse` et non par une largeur d'écran : une tablette de
+ * 1 280 px se touche, et une fenêtre étroite sur un portable se clique.
+ */
 const TAILLES_BOUTON: Record<TailleBouton, string> = {
-  sm: "h-8 px-3 text-xs gap-1.5",
-  md: "h-9 px-4 text-sm gap-2",
+  sm: "h-8 pointer-coarse:h-10 px-3 text-xs gap-1.5",
+  md: "h-9 pointer-coarse:h-11 px-4 text-sm gap-2",
 };
 
 const BASE_BOUTON =
@@ -153,7 +160,8 @@ const BASE_CHAMP =
   "disabled:opacity-50";
 
 export function Champ({ className, ...reste }: ComponentProps<"input">) {
-  return <input className={cn(BASE_CHAMP, "h-9", className)} {...reste} />;
+  // Même raison que les boutons : un champ se vise aussi avec le pouce.
+  return <input className={cn(BASE_CHAMP, "h-9 pointer-coarse:h-11", className)} {...reste} />;
 }
 
 export function ZoneTexte({ className, ...reste }: ComponentProps<"textarea">) {
@@ -167,7 +175,7 @@ export function Selecteur({ className, children, ...reste }: ComponentProps<"sel
     <select
       className={cn(
         BASE_CHAMP,
-        "h-9 cursor-pointer appearance-none bg-no-repeat pr-8",
+        "h-9 pointer-coarse:h-11 cursor-pointer appearance-none bg-no-repeat pr-8",
         // Chevron dessiné en CSS : évite de charger une icône dans un <select>,
         // qui n'accepte pas d'enfant autre que <option>.
         "bg-[length:16px] bg-[right_0.6rem_center]",
