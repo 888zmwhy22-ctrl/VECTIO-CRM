@@ -213,13 +213,46 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       « 2026-11-10T14:30 » garde son heure. **Les tâches créées avant ce
       correctif gardent leur 01:00** : elles ne sont pas reprises, le jeu de
       démonstration n'en vaut pas une migration
-- [ ] Parcourir l'application sur un écran de téléphone — ESSAYÉ le
-      29/10/2026, et c'est inutilisable : la navigation latérale garde ses
-      240 px fixes (`w-60 shrink-0`) sur un écran de 375, soit les deux tiers
-      de la largeur. Le contenu tient dans 130 px, le titre est tronqué. Rien
-      ne déborde, rien n'est cassé — mais rien n'est praticable. Décision à
-      prendre : le mobile est-il dans la cible ? `docs/VISION.md` n'en parle
-      nulle part
+- [ ] **Le mobile — mesuré le 29/10/2026, décision en attente.** La
+      navigation latérale garde ses 240 px fixes (`w-60 shrink-0`) sur un
+      écran de 375 : le contenu tient dans **135 px**, le titre s'affiche
+      « À fa… » et les phrases se coupent à un mot par ligne. Rien ne déborde,
+      rien n'est cassé — rien n'est praticable.
+
+      **La bonne nouvelle, et elle est inattendue** : en masquant la
+      navigation (sonde en console, sur neuf écrans), le contenu reprend ses
+      375 px et il ne reste presque rien à réparer. Les formulaires passent
+      déjà en une colonne sous 640 px (`sm:grid-cols-2`), et les seuls
+      débordements restants sont des `overflow-x-auto` **voulus** : le tableau
+      des comptes (1 028 px) et le tableau du pipeline défilent latéralement,
+      comme ils ont été écrits pour le faire. Zéro débordement non voulu sur
+      les neuf écrans mesurés.
+
+      **Ce que cela coûterait**, en trois postes dont seul le premier est
+      indispensable :
+
+      1. **La navigation en tiroir — une demi-journée.** `navigation.tsx` est
+         DÉJÀ un composant client (il lit `usePathname`) : il lui faut un
+         état, les classes `lg:` qui le sortent du flux, un fond de voile, une
+         barre haute avec un bouton « menu », et la fermeture au changement
+         d'URL. Un seul fichier, plus dix lignes de `layout.tsx`. C'est ce
+         poste qui fait passer le contenu de 135 à 375 px.
+      2. **Les cibles tactiles — une demi-journée.** Les boutons d'icône font
+         28 px (`size-7`), les liens de rattachement 17 px de haut : sur
+         « À faire », 61 des 66 éléments cliquables sont sous les 32 px
+         recommandés. Il s'agit d'agrandir sur pointeur grossier, pas de
+         redessiner.
+      3. **Les listes en cartes — deux à trois jours, et FACULTATIF.** Huit
+         écrans de liste. Les tableaux défilent déjà latéralement : c'est
+         utilisable, pas agréable. Ce poste-ci se paie aussi à l'avenir, sur
+         chaque nouvelle liste.
+
+      **La question à trancher n'est pas technique** : à quoi sert le
+      téléphone ? Consulter une fiche avant un rendez-vous, cocher une tâche,
+      consigner un échange en sortant — les postes 1 et 2 y suffisent.
+      Travailler une journée entière dessus — alors le poste 3 devient
+      obligatoire, et l'explorateur comme le rapprochement sont à repenser.
+      `docs/VISION.md` n'en dit rien, et c'est au propriétaire de le dire
 
 ---
 
