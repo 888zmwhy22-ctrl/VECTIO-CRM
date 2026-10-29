@@ -63,7 +63,8 @@ export type CibleLien =
   | "utilisateur"
   | "candidat"
   | "agence"
-  | "mission";
+  | "mission"
+  | "habilitation";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -181,8 +182,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     prenom: texte("Prénom"),
     nom: texte("Nom"),
     // Le champ le plus sensible du CRM : il décide de ce que la personne peut
-    // faire. Un changement de rôle doit être attribuable.
-    role: referentiel("Rôle", ROLES),
+    // faire. Un changement d'habilitation doit être attribuable.
+    habilitationId: lien("Habilitation", "habilitation"),
+    // Descriptif, sans effet sur les droits — mais c'est ce que les gens
+    // lisent sur une fiche, et une correction silencieuse serait trompeuse.
+    intitulePoste: texte("Intitulé de poste"),
     actif: { libelle: "Compte actif", genre: "booleen" },
     entraOid: texte("Compte Microsoft"),
     // Depuis le lot 5, ces deux champs décident de QUI VOIT QUOI (règle 17) :

@@ -23,6 +23,7 @@ import "dotenv/config";
 import path from "node:path";
 import { mkdir, rm } from "node:fs/promises";
 import ExcelJS from "exceljs";
+import { habilitationInitiale } from "../src/lib/habilitations-initiales";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseLocale } from "../src/lib/garde-base-locale";
 import { proposerCorrespondance } from "../src/lib/import/champs-importables";
@@ -44,7 +45,12 @@ const db = creerClientPrisma();
 // droits ont leurs propres tests (`tests/services/droits.test.ts`).
 const CONTEXTE_TEST = {
   utilisateurId: null,
-  role: "ADMIN",
+  habilitation: {
+    id: null,
+    nom: "COSMIC FOUNDER",
+    permissions: new Set(habilitationInitiale("COSMIC_FOUNDER").permissions),
+    portee: "GROUPE",
+  },
   entite: "mistral",
   origine: "IMPORT",
 } as const;

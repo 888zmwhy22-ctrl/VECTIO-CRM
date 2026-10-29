@@ -70,7 +70,7 @@ export default async function TableauDeBordRecrutement({
 
       <div className="space-y-6 p-8">
         {/* --- Alerte RGPD : visible des seuls ADMIN, qui seuls décident --- */}
-        {moi?.role === "ADMIN" && tableau.conservationEchue > 0 ? (
+        {moi?.habilitation.permissions.has("GERER_RGPD") && tableau.conservationEchue > 0 ? (
           <Link
             href="/administration/rgpd"
             className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-texte transition-colors hover:bg-danger/15"

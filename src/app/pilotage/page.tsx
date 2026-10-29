@@ -57,7 +57,6 @@ import { listerPerimetre } from "@/lib/services/perimetre";
 import {
   peutVoirVueDirection,
   vuePilotageAutorisee,
-  vuePilotageParDefaut,
 } from "@/lib/services/droits";
 import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
 import { PALIERS_ALERTE_FIN } from "@/lib/missions";
@@ -103,10 +102,10 @@ export default async function PagePilotage({
   const portee = lirePortee(parametres.portee, contexte.entite);
   const vueDemandee: Vue = VUES.some((entree) => entree.valeur === parametres.vue)
     ? (parametres.vue as Vue)
-    : vuePilotageParDefaut(moi.role);
+    : moi.habilitation.vuePilotage;
 
   // La regle de role vit dans la matrice, pas dans l ecran (regle 15).
-  const vue: Vue = vuePilotageAutorisee(vueDemandee, moi.role);
+  const vue: Vue = vuePilotageAutorisee(vueDemandee, contexte, moi.habilitation.vuePilotage);
 
   const filtres = {
     portee,
@@ -130,7 +129,7 @@ export default async function PagePilotage({
     ]);
 
   const vuesAutorisees = VUES.filter(
-    (entree) => entree.valeur !== "direction" || peutVoirVueDirection(moi.role),
+    (entree) => entree.valeur !== "direction" || peutVoirVueDirection(contexte),
   );
 
   return (

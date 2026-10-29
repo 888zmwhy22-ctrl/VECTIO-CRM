@@ -25,9 +25,17 @@
  *      plus celles des personnes que l'on encadre. Le journal des
  *      modifications reste le garde-fou a posteriori.
  *
- *  CE QUI A CHANGÉ AU LOT 5 : MANAGER n'écrit plus partout mais dans son
- *  périmètre, et le rôle DIRECTION apparaît pour la vue groupe. ADMIN reste
- *  sans limite — c'est un rôle technique, celui qui répare.
+ *  CE QUI A CHANGÉ AU LOT 8 : LES RÔLES ONT DISPARU. Un rôle était un mot
+ *  dont ce fichier seul connaissait le sens — changer ce que voyait un
+ *  responsable d'agence demandait une livraison. Une HABILITATION est un jeu
+ *  de permissions que le propriétaire du CRM compose depuis un écran, et une
+ *  PORTÉE qui dit jusqu'où elles vont. Ce fichier ne connaît donc plus aucun
+ *  nom d'habilitation : il ne lit que des permissions.
+ *
+ *  LE CATALOGUE DES PERMISSIONS, lui, reste dans le code
+ *  (`src/lib/permissions.ts`) : chacune est un point de contrôle vérifié ici
+ *  ou dans un service, et une permission que personne ne vérifie serait une
+ *  case à cocher qui ne ferait rien.
  *
  *  Ce fichier ne contient aucune requête : il décide à partir du contexte, de
  *  la fiche déjà lue et du périmètre déjà calculé. Il est donc testable sans
@@ -36,7 +44,7 @@
  */
 
 import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetre";
-import { libelle, ROLES, type Role } from "@/lib/referentiels";
+import { libellePermission, type Permission } from "@/lib/permissions";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 
 /** Objets sur lesquels un droit se vérifie. */
@@ -89,193 +97,63 @@ export type FicheProtegee = {
 };
 
 /**
- * Jusqu'où va le rôle :
- *   - `TOTALE`    : tout le groupe, sans calcul de périmètre (DIRECTION, ADMIN) ;
- *   - `PERIMETRE` : ses fiches, et celles des personnes qu'il encadre ;
- *   - `SIENNES`   : ses fiches seulement.
+ * CE QU'IL FAUT POUR AGIR SUR CHAQUE OBJET.
  *
- * `PERIMETRE` et `SIENNES` se confondent pour qui n'encadre personne — c'est
- * le cas de la plupart des ingénieurs d'affaires. Les distinguer tout de même
- * a un intérêt : le jour où l'on glisse quelqu'un sous un ingénieur
- * d'affaires, il hérite de son portefeuille sans qu'on touche à ce fichier.
+ * Une seule table, et c'est tout le modèle : à gauche l'objet, à droite la
+ * permission du catalogue qui l'ouvre. Les objets d'un même domaine partagent
+ * la même permission — on ne confie pas « les comptes » sans « les contacts »,
+ * puisqu'on ne prospecte pas l'un sans l'autre.
+ *
+ * TROIS ÉCARTS VOLONTAIRES à cette logique de domaine :
+ *   · les ÉCHANGES et les TÂCHES relèvent de `SAISIR_SON_ACTIVITE` : consigner
+ *     un appel n'est pas modifier un compte, et c'est le geste qu'on accorde
+ *     en premier — y compris à qui ne doit toucher à rien d'autre ;
+ *   · les IMPORTS ont leur permission à eux, par domaine : un import crée des
+ *     centaines de fiches d'un coup ;
+ *   · le RGPD et l'ORGANIGRAMME ne sont pas des objets métier mais des
+ *     décisions sur les autres, d'où leur permission d'administration.
  */
-type PorteeEcriture = "TOTALE" | "PERIMETRE" | "SIENNES";
+const PERMISSION_REQUISE: Record<ObjetProtege, Permission> = {
+  COMPTE: "PROSPECTION_MODIFIER",
+  CONTACT: "PROSPECTION_MODIFIER",
+  BESOIN: "PROSPECTION_MODIFIER",
+  LISTE: "PROSPECTION_MODIFIER",
 
-type Pouvoirs = {
-  /** Jusqu'où ce rôle écrit. */
-  portee: PorteeEcriture;
-  /**
-   * Voit les objets cloisonnés de tout le groupe, sans calcul de périmètre.
-   * Séparé de `portee` à dessein : SUPPORT (facturation, RH) lit largement
-   * sans rien écrire, et l'inverse — écrire plus qu'on ne lit — n'a aucun sens.
-   */
-  lectureTotale: boolean;
-  /** Objets sur lesquels ce rôle peut écrire. */
-  objets: readonly ObjetProtege[];
-  /** Fichiers que ce rôle peut importer. */
-  importer: readonly ("IMPORT_CONTACTS" | "IMPORT_CANDIDATS")[];
-  /**
-   * Peut administrer les COMPTES : rôles, activation. Réservé à l'ADMIN, parce
-   * que c'est le seul droit qui permet de s'octroyer tous les autres.
-   */
-  administrer: boolean;
-  /**
-   * Peut dessiner l'ORGANISATION : agences, et place de chacun dans la
-   * pyramide. Séparé du précédent : la direction organise ses équipes sans
-   * pour autant distribuer les rôles techniques.
-   */
-  organiser: boolean;
-  /**
-   * Peut transférer le portefeuille d'un collaborateur à un autre, au sein de
-   * son périmètre. Un droit à part, parce qu'il ne se déduit d'aucun autre :
-   * il ne modifie pas une fiche mais le PORTEFEUILLE de quelqu'un, et il
-   * appartient à la hiérarchie — pas à qui écrit le plus.
-   */
-  reattribuer: boolean;
-  /**
-   * Voit la rémunération d'un consultant. Décision du propriétaire (lot 5) :
-   * la direction, et la fonction support pour les besoins RH et la paie. Un
-   * ingénieur d'affaires voit le TJM et la marge de ses missions, jamais le
-   * salaire de la personne.
-   */
-  voirSalaire: boolean;
-  /**
-   * Peut déclencher une lecture des outils financiers (Payfit, Qonto).
-   *
-   * UN DROIT À PART, et pas une conséquence de `voirSalaire` : l'un dit ce
-   * qu'on a le droit de VOIR, l'autre ce qu'on a le droit de DÉCLENCHER. Une
-   * synchronisation appelle un service extérieur, consomme un quota et
-   * réécrit des miroirs dont tous les tableaux de bord dépendent ; ce n'est
-   * pas un geste à ouvrir à tout le monde sous prétexte qu'il ne fait que
-   * lire. Mêmes rôles que `voirSalaire` aujourd'hui — direction,
-   * administrateur, fonction support qui facture — mais les deux listes
-   * pourront diverger sans qu'on touche à autre chose que cette matrice.
-   */
-  synchroniserFinance: boolean;
+  CANDIDAT: "RECRUTEMENT_MODIFIER",
+  ENTRETIEN: "RECRUTEMENT_MODIFIER",
+
+  POSITIONNEMENT: "PLACEMENT_MODIFIER",
+  MISSION: "PLACEMENT_MODIFIER",
+  RENOUVELLEMENT: "PLACEMENT_MODIFIER",
+  DOCUMENT: "PLACEMENT_MODIFIER",
+
+  ACTIVITE: "SAISIR_SON_ACTIVITE",
+  TACHE: "SAISIR_SON_ACTIVITE",
+
+  IMPORT_CONTACTS: "PROSPECTION_IMPORTER",
+  IMPORT_CANDIDATS: "RECRUTEMENT_IMPORTER",
+
+  UTILISATEUR: "GERER_UTILISATEURS",
+  AGENCE: "GERER_ORGANIGRAMME",
+  SYNCHRO_FINANCE: "FINANCE_SYNCHRONISER",
 };
-
-const TOUS_LES_OBJETS: readonly ObjetProtege[] = [
-  "COMPTE",
-  "CONTACT",
-  "BESOIN",
-  "ACTIVITE",
-  "TACHE",
-  "LISTE",
-  "CANDIDAT",
-  "POSITIONNEMENT",
-  "DOCUMENT",
-  "ENTRETIEN",
-  "MISSION",
-  "RENOUVELLEMENT",
-];
-
-/** Objets ouverts en écriture à un RECRUTEUR : tout sauf la prospection. */
-const OBJETS_RECRUTEMENT: readonly ObjetProtege[] = [
-  "BESOIN",
-  "ACTIVITE",
-  "TACHE",
-  "LISTE",
-  "CANDIDAT",
-  "POSITIONNEMENT",
-  "DOCUMENT",
-  "ENTRETIEN",
-  // Un recruteur suit le démarrage de ses candidats : il joint l'ordre de
-  // mission et constate le D+. Il ne renégocie pas un tarif, mais la frontière
-  // passe par les écrans, pas par l'objet.
-  "MISSION",
-];
-
-const TOUS_LES_IMPORTS = ["IMPORT_CONTACTS", "IMPORT_CANDIDATS"] as const;
 
 /**
- * La matrice des droits, en un seul endroit. L'ajouter ici est le seul moyen
- * d'ouvrir un droit : un service ne décide jamais par lui-même.
+ * L'action « gérer » ne se confond pas avec « modifier » : elle décide SUR les
+ * autres plutôt que sur une fiche. Anonymiser un candidat n'est pas corriger
+ * son nom — l'un efface une identité pour de bon (règle 16), l'autre répare
+ * une faute de frappe.
  */
-const POUVOIRS: Record<Role, Pouvoirs> = {
-  ADMIN: {
-    portee: "TOTALE",
-    lectureTotale: true,
-    objets: TOUS_LES_OBJETS,
-    importer: TOUS_LES_IMPORTS,
-    administrer: true,
-    organiser: true,
-    reattribuer: true,
-    voirSalaire: true,
-    synchroniserFinance: true,
-  },
-  DIRECTION: {
-    portee: "TOTALE",
-    lectureTotale: true,
-    objets: TOUS_LES_OBJETS,
-    importer: TOUS_LES_IMPORTS,
-    // La direction pilote ; elle ne distribue pas les rôles techniques.
-    // Changer un rôle, c'est pouvoir s'octroyer tous les autres droits.
-    administrer: false,
-    organiser: true,
-    reattribuer: true,
-    voirSalaire: true,
-    synchroniserFinance: true,
-  },
-  MANAGER: {
-    // CHANGEMENT DU LOT 5 : le responsable d'agence écrivait partout, il
-    // écrit désormais dans son périmètre. Son équipe, c'est la pyramide sous
-    // lui — pas son agence : un remplacement temporaire se fait en changeant
-    // un responsable, sans toucher aux rattachements.
-    portee: "PERIMETRE",
-    lectureTotale: false,
-    objets: TOUS_LES_OBJETS,
-    importer: TOUS_LES_IMPORTS,
-    administrer: false,
-    // Un responsable d'agence redistribue son équipe, mais ne redessine pas
-    // l'organigramme du groupe.
-    organiser: false,
-    reattribuer: true,
-    voirSalaire: false,
-    synchroniserFinance: false,
-  },
-  COMMERCIAL: {
-    portee: "PERIMETRE",
-    lectureTotale: false,
-    // Dans une ESN, le commercial staffe lui-même ses besoins : il crée des
-    // candidats et les positionne, comme un recruteur.
-    objets: TOUS_LES_OBJETS,
-    importer: TOUS_LES_IMPORTS,
-    administrer: false,
-    organiser: false,
-    // Un ingénieur d'affaires ne redistribue pas les portefeuilles : c'est
-    // une décision de sa hiérarchie.
-    reattribuer: false,
-    voirSalaire: false,
-    synchroniserFinance: false,
-  },
-  RECRUTEUR: {
-    portee: "PERIMETRE",
-    lectureTotale: false,
-    objets: OBJETS_RECRUTEMENT,
-    // Un recruteur reprend son vivier de candidats, pas des listes de
-    // prospection.
-    importer: ["IMPORT_CANDIDATS"],
-    administrer: false,
-    organiser: false,
-    reattribuer: false,
-    voirSalaire: false,
-    synchroniserFinance: false,
-  },
-  SUPPORT: {
-    // Lecture seule : la fonction support consulte, elle ne démarche pas.
-    portee: "SIENNES",
-    // Elle facture et tient la paie : lui cacher les missions d'une agence
-    // l'empêcherait de faire son travail.
-    lectureTotale: true,
-    objets: [],
-    importer: [],
-    administrer: false,
-    organiser: false,
-    reattribuer: false,
-    voirSalaire: true,
-    synchroniserFinance: true,
-  },
+const PERMISSION_POUR_GERER: Partial<Record<ObjetProtege, Permission>> = {
+  CANDIDAT: "GERER_RGPD",
+  UTILISATEUR: "GERER_UTILISATEURS",
+  AGENCE: "GERER_ORGANIGRAMME",
 };
+
+/** Vrai si l'habilitation de cette personne porte cette permission. */
+export function aLaPermission(contexte: Contexte, permission: Permission): boolean {
+  return contexte.habilitation.permissions.has(permission);
+}
 
 /**
  * Objets dont la LECTURE est cloisonnée par périmètre (règle 17). Les autres
@@ -296,34 +174,47 @@ export function estCloisonne(objet: ObjetProtege): boolean {
   return OBJETS_CLOISONNES.includes(objet);
 }
 
-/** Vrai si le rôle lit tout le groupe sans qu'un périmètre soit calculé. */
-export function aLectureTotale(role: Role): boolean {
-  return POUVOIRS[role]?.lectureTotale ?? false;
+/**
+ * Vrai si cette personne voit et écrit sur tout le groupe, sans qu'un
+ * périmètre soit calculé.
+ *
+ * UNE SEULE PORTÉE, LÀ OÙ IL Y EN AVAIT DEUX. Le lot 5 distinguait la lecture
+ * de l'écriture, pour un seul rôle — SUPPORT, qui lisait tout sans rien
+ * écrire. Ce rôle a disparu au lot 8, et la distinction avec lui : une
+ * habilitation qui doit tout lire sans rien écrire se compose désormais en
+ * retirant les permissions d'écriture, ce qui est plus clair et se règle sans
+ * code.
+ */
+export function aPorteeGroupe(contexte: Contexte): boolean {
+  return contexte.habilitation.portee === "GROUPE";
 }
 
-/** Vrai si le rôle écrit sans limite de périmètre. */
-export function aEcritureTotale(role: Role): boolean {
-  return POUVOIRS[role]?.portee === "TOTALE";
-}
-
-/** Vrai si le rôle peut transférer un portefeuille au sein de son périmètre. */
-export function peutReattribuer(role: Role): boolean {
-  return POUVOIRS[role]?.reattribuer ?? false;
-}
-
-/** Vrai si le rôle voit la rémunération d'un consultant. */
-export function peutVoirSalaire(role: Role): boolean {
-  return POUVOIRS[role]?.voirSalaire ?? false;
+/** Vrai si cette personne peut transférer un portefeuille dans son équipe. */
+export function peutReattribuer(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "REPARTIR_SES_COMPTES");
 }
 
 /**
- * Vrai si le rôle peut déclencher une lecture des outils financiers.
+ * Vrai si cette personne voit les salaires et les TJM d'achat.
+ *
+ * ATTENTION : cette fonction ne dit QUE la permission. La question « cette
+ * rémunération-ci est-elle visible ? » dépend aussi du périmètre, et se pose
+ * à un seul endroit — `visibiliteFinanciere` dans
+ * `src/lib/services/visibilite.ts`. Les services passent par là, jamais par
+ * cette fonction seule.
+ */
+export function peutVoirCouts(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "FINANCE_VOIR_COUTS");
+}
+
+/**
+ * Vrai si cette personne peut déclencher une lecture des outils financiers.
  *
  * Sert à l'écran pour ne pas proposer un bouton qui refusera — le service, lui,
  * vérifie le droit de son côté (règle 15 : cacher un bouton ne protège rien).
  */
-export function peutSynchroniserFinance(role: Role): boolean {
-  return POUVOIRS[role]?.synchroniserFinance ?? false;
+export function peutSynchroniserFinance(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "FINANCE_SYNCHRONISER");
 }
 
 /**
@@ -351,51 +242,42 @@ export const VALEUR_MASQUEE = "— réservé";
 // -----------------------------------------------------------------------------
 
 /**
- * L'écran d'accueil d'un rôle (principe 4 de la vision) :
+ * Où chacun arrive en ouvrant l'application (principe 4 de la vision), et
+ * quelle vue de pilotage lui est proposée.
  *
- *   · `pilotage` pour qui commence sa journée en regardant l'activité —
- *     responsable d'agence, direction, administrateur, et la fonction support
- *     qui facture et tient la paie ;
- *   · `jour` pour qui ouvre le CRM pour FAIRE quelque chose : l'ingénieur
- *     d'affaires et le recruteur arrivent sur leurs tâches et leurs RT.
+ * CE SONT DES RÉGLAGES DE L'HABILITATION, pas des droits — d'où leur place
+ * parmi les données et non ici. Le lot 8 les a sortis du code pour une raison
+ * simple : « le recruteur arrive sur le pipeline » était vrai jusqu'au jour où
+ * quelqu'un a voulu un recruteur qui démarre sur ses tâches, et il fallait
+ * alors livrer une version.
  *
- * ICI ET NULLE PART AILLEURS : l'accueil s'en sert pour orienter, le pilotage
- * pour choisir sa vue par défaut. Deux listes de rôles finiraient par
- * diverger, et quelqu'un arriverait sur un écran vide.
+ * Ce fichier n'en garde que les TYPES et la règle de sûreté ci-dessous.
  */
-export type AccueilDuRole = "pilotage" | "jour";
-
-export function accueilDuRole(role: Role | string | undefined): AccueilDuRole {
-  return role === "MANAGER" || role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT"
-    ? "pilotage"
-    : "jour";
-}
+export type AccueilDuRole = "pilotage" | "jour" | "pipeline";
 
 export type VuePilotage = "affaires" | "equipe" | "direction";
 
-/** Vue de pilotage proposée par défaut, selon le rôle. */
-export function vuePilotageParDefaut(role: Role | string | undefined): VuePilotage {
-  if (role === "DIRECTION" || role === "ADMIN" || role === "SUPPORT") return "direction";
-  if (role === "MANAGER") return "equipe";
-  return "affaires";
-}
-
 /**
- * La vue « Direction » suppose de voir au-delà de son équipe : la comparaison
- * des agences et des entités.
+ * La vue « Direction » compare les AGENCES et les ENTITÉS : elle suppose donc
+ * de les voir toutes, c'est-à-dire une portée « tout le groupe ».
+ *
+ * PLUS STRICTE QU'AU LOT 5, où un responsable d'agence y avait accès. La
+ * raison est celle qui avait motivé ce garde-fou : les chiffres étaient
+ * justes — le périmètre fait son travail — mais le titre « Direction »
+ * au-dessus de son propre portefeuille promettait le groupe. Avec une portée
+ * d'équipe, la vue « Mon équipe » dit la vérité ; la vue « Direction », non.
  */
-export function peutVoirVueDirection(role: Role | string | undefined): boolean {
-  return role === "MANAGER" || aLectureTotale(role as Role);
+export function peutVoirVueDirection(contexte: Contexte): boolean {
+  return contexte.habilitation.portee === "GROUPE";
 }
 
 /**
- * La vue réellement affichée : celle qu'on demande, ramenée à ce que le rôle
- * permet.
+ * La vue réellement affichée : celle qu'on demande, ramenée à ce que
+ * l'habilitation permet.
  *
  * ICI ET PAS DANS LES ÉCRANS, parce que deux écrans l'appliquent — le pilotage
- * du lot 5 et le tableau de bord financier du lot 7 — et qu'une règle de rôle
- * écrite deux fois finit par diverger (règle 15 : la matrice vit à un seul
- * endroit).
+ * du lot 5 et le tableau de bord financier du lot 7 — et qu'une règle écrite
+ * deux fois finit par diverger (règle 15 : la décision vit à un seul endroit).
  *
  * RETIRER L'OPTION DU SÉLECTEUR NE SUFFIT PAS : l'adresse se tape, et un lien
  * se partage. Les CHIFFRES restaient justes — le périmètre fait son travail
@@ -406,10 +288,11 @@ export function peutVoirVueDirection(role: Role | string | undefined): boolean {
  */
 export function vuePilotageAutorisee(
   vueDemandee: VuePilotage,
-  role: Role | string | undefined,
+  contexte: Contexte,
+  vueParDefaut: VuePilotage = "affaires",
 ): VuePilotage {
-  if (vueDemandee === "direction" && !peutVoirVueDirection(role)) {
-    return vuePilotageParDefaut(role);
+  if (vueDemandee === "direction" && !peutVoirVueDirection(contexte)) {
+    return vueParDefaut;
   }
   return vueDemandee;
 }
@@ -460,30 +343,32 @@ export function peut(
   fiche?: FicheProtegee,
   perimetre: Perimetre = PERIMETRE_VIDE,
 ): boolean {
-  const pouvoirs = POUVOIRS[contexte.role];
-  if (!pouvoirs) return false;
-
-  if (objet === "UTILISATEUR") return pouvoirs.administrer;
-  // L'organigramme : agences et rattachements. Un objet protégé à part, parce
-  // qu'il décide de QUI VOIT QUOI sans être une fiche métier.
-  if (objet === "AGENCE") return pouvoirs.organiser;
-  // Déclencher une lecture de Payfit ou de Qonto. Aucun périmètre à vérifier :
-  // une synchronisation ne porte sur personne en particulier, elle rafraîchit
-  // un miroir que tout le monde lira ensuite à travers SON périmètre.
-  if (objet === "SYNCHRO_FINANCE") return pouvoirs.synchroniserFinance;
-  if (objet === "IMPORT_CONTACTS" || objet === "IMPORT_CANDIDATS") {
-    return pouvoirs.importer.includes(objet);
+  // « Gérer », c'est décider SUR les autres : les habilitations, l'organisation,
+  // une anonymisation. Aucune de ces décisions ne porte sur une fiche dont on
+  // serait le propriétaire — le périmètre n'a donc rien à y dire.
+  if (action === "gerer") {
+    const permission = PERMISSION_POUR_GERER[objet];
+    return permission !== undefined && aLaPermission(contexte, permission);
   }
-  if (action === "gerer") return pouvoirs.administrer;
 
-  if (!pouvoirs.objets.includes(objet)) return false;
+  if (!aLaPermission(contexte, PERMISSION_REQUISE[objet])) return false;
+
+  // Trois objets ne portent personne, et n'ont donc pas de périmètre :
+  // l'organigramme et les utilisateurs décident POUR les autres, et une
+  // synchronisation rafraîchit un miroir que chacun relira ensuite à travers
+  // SON périmètre.
+  if (objet === "UTILISATEUR" || objet === "AGENCE" || objet === "SYNCHRO_FINANCE") {
+    return true;
+  }
+  if (objet === "IMPORT_CONTACTS" || objet === "IMPORT_CANDIDATS") return true;
+
   // Créer : aucune fiche existante, donc aucun périmètre à vérifier. Le
   // propriétaire sera la personne qui saisit (voir chaque service).
   if (action === "creer") return true;
 
-  if (pouvoirs.portee === "TOTALE") return true;
+  if (contexte.habilitation.portee === "GROUPE") return true;
   if (estSienne(contexte, fiche)) return true;
-  return pouvoirs.portee === "PERIMETRE" && estDansSonPerimetre(perimetre, fiche);
+  return contexte.habilitation.portee === "EQUIPE" && estDansSonPerimetre(perimetre, fiche);
 }
 
 const NOMS_OBJETS: Record<ObjetProtege, string> = {
@@ -547,7 +432,7 @@ export function exigerDroit(
 ): EchecService | null {
   if (peut(contexte, action, objet, fiche, perimetre)) return null;
 
-  const nomDuRole = libelle(ROLES, contexte.role);
+  const nomHabilitation = contexte.habilitation.nom;
 
   // Le rôle autorise l'objet, mais la fiche est hors du périmètre.
   if (action === "modifier" && peut(contexte, "creer", objet)) {
@@ -560,7 +445,7 @@ export function exigerDroit(
   const cequonVoulait =
     REFUS_PARTICULIERS[objet] ?? `de ${VERBES[action]} ${NOMS_OBJETS[objet]}`;
 
-  return echecDroit(`Votre rôle (${nomDuRole}) ne permet pas ${cequonVoulait}.`);
+  return echecDroit(`Votre habilitation (${nomHabilitation}) ne permet pas ${cequonVoulait}.`);
 }
 
 /**
@@ -572,6 +457,25 @@ export function exigerDroit(
  * Le message ne dit PAS qui suit la fiche — ce serait déjà une information sur
  * l'affaire d'un collègue — mais il dit à qui s'adresser.
  */
+/**
+ * Refuse si l'habilitation ne porte pas cette permission.
+ *
+ * POUR LES PERMISSIONS QUI NE PORTENT SUR AUCUNE FICHE : explorer les
+ * indicateurs, rapprocher, synchroniser, exporter. `exigerDroit` répond pour
+ * les objets métier, où le périmètre a son mot à dire ; ici il n'y a rien à
+ * situer, seulement un droit à avoir.
+ */
+export function exigerPermission(
+  contexte: Contexte,
+  permission: Permission,
+): EchecService | null {
+  if (aLaPermission(contexte, permission)) return null;
+
+  return echecDroit(
+    `Votre habilitation (${contexte.habilitation.nom}) ne porte pas « ${libellePermission(permission)} ».`,
+  );
+}
+
 export function exigerLecture(
   contexte: Contexte,
   objet: ObjetProtege,
@@ -579,7 +483,7 @@ export function exigerLecture(
   perimetre: Perimetre,
 ): EchecService | null {
   if (!estCloisonne(objet)) return null;
-  if (aLectureTotale(contexte.role)) return null;
+  if (aPorteeGroupe(contexte)) return null;
   if (estDansSonPerimetre(perimetre, fiche)) return null;
 
   return echecDroit(

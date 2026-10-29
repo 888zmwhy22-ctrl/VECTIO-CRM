@@ -47,7 +47,7 @@ const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
 //  Boîte à outils
 // -----------------------------------------------------------------------------
 
-type Personne = { id: string; prenom: string; nom: string; email: string; role: string };
+type Personne = { id: string; prenom: string; nom: string; email: string; habilitation: string };
 
 /**
  * Le cookie que le menu « Vous êtes » écrirait. On passe par la MÊME fonction
@@ -279,13 +279,13 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
   const compter = (texte: string) => (texte.match(/Marge réelle/g) ?? []).length;
 
   verifier(
-    `${direction.prenom} (${direction.role}) voit la marge réelle dans les tableaux de comparaison`,
+    `${direction.prenom} (${direction.habilitation}) voit la marge réelle dans les tableaux de comparaison`,
     compter(vue.texte) > 1,
     "La direction ne voit nulle part la marge réelle : le masque est trop large.",
   );
 
   verifier(
-    `${sansSalaire.prenom} (${sansSalaire.role}) ne la voit dans AUCUNE ligne de comparaison`,
+    `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne la voit dans AUCUNE ligne de comparaison`,
     compter(masquee.texte) <= 1,
     `« Marge réelle » apparaît ${compter(masquee.texte)} fois : le masque ne tient pas dans les tableaux.`,
   );
@@ -310,7 +310,7 @@ async function uneVueNeSeTapePas(sansDirection: Personne) {
     const page = await ouvrir(`${chemin}?vue=direction`, sansDirection);
     const titreDeLaVue = page.texte.split("\n").find((l) => /^(Direction|Mon équipe|Mes affaires)\b/.test(l.trim()));
     verifier(
-      `${chemin}?vue=direction → ${sansDirection.prenom} (${sansDirection.role}) reste sur sa vue`,
+      `${chemin}?vue=direction → ${sansDirection.prenom} (${sansDirection.habilitation}) reste sur sa vue`,
       !/^Direction/.test((titreDeLaVue ?? "").trim()),
       `L'écran annonce « ${titreDeLaVue?.trim()} » : la vue s'obtient en tapant l'adresse.`,
     );
@@ -402,7 +402,16 @@ async function main() {
   try {
     // Pas de `ACTIF` ici : un utilisateur ne s'archive pas, il se désactive.
     const utilisateurs = (await db.utilisateur.findMany({
-      select: { id: true, prenom: true, nom: true, email: true, role: true },
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        email: true,
+        habilitation: { select: { code: true, nom: true } },
+      },
+    })).map((personne) => ({
+      ...personne,
+      habilitation: personne.habilitation?.code ?? "",
     })) as Personne[];
 
     /**
@@ -412,22 +421,24 @@ async function main() {
      * un MANAGER là où il fallait un COMMERCIAL — et le contrôle a signalé un
      * défaut qui n'existait pas.
      */
-    const parRole = (...roles: string[]) => {
-      for (const role of roles) {
-        const trouve = utilisateurs.find((u) => u.role === role);
+    const parHabilitation = (...codes: string[]) => {
+      for (const code of codes) {
+        const trouve = utilisateurs.find((u) => u.habilitation === code);
         if (trouve) return trouve;
       }
       return undefined;
     };
 
-    const admin = parRole("ADMIN", "DIRECTION");
-    const direction = parRole("DIRECTION", "ADMIN");
-    const sansSalaire = parRole("MANAGER", "COMMERCIAL");
-    const sansDirection = parRole("COMMERCIAL", "MANAGER", "RECRUTEUR");
+    const admin = parHabilitation("COSMIC_FOUNDER", "DIRECTEUR");
+    const direction = parHabilitation("DIRECTEUR", "COSMIC_FOUNDER");
+    // Qui ne voit PAS les coûts : depuis le lot 8, c'est le recruteur —
+    // Manager et Responsable les voient dans leur périmètre.
+    const sansSalaire = parHabilitation("RECRUTEUR", "ALTERNANT");
+    const sansDirection = parHabilitation("ALTERNANT", "RECRUTEUR");
 
     if (!admin || !direction || !sansSalaire || !sansDirection) {
       console.error(
-        "\n  Il manque des rôles en base pour mener ces contrôles.\n" +
+        "\n  Il manque des habilitations en base pour mener ces contrôles.\n" +
           "  Lancez `npm run db:seed` pour le jeu de démonstration.\n",
       );
       process.exit(1);

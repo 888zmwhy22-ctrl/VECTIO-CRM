@@ -10,6 +10,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerCompte,
   creerUtilisateur,
@@ -147,12 +148,12 @@ describe("R+ et refus", () => {
 });
 
 describe("droits", () => {
-  it("le responsable du besoin obtient le R+ d'un RT fait par un recruteur ; un autre commercial non ; le support jamais", async () => {
+  it("le responsable du besoin obtient le R+ d'un RT fait par un recruteur ; un autre commercial non ; l'alternant jamais", async () => {
     const [recruteur, responsableBesoin, autreCommercial, support] = await Promise.all([
       creerUtilisateur("RECRUTEUR"),
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("SUPPORT"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("ALTERNANT"),
     ]);
     const besoin = await creerBesoin({ proprietaireId: responsableBesoin.id });
     const candidat = await candidatAvecCv();
@@ -160,19 +161,19 @@ describe("droits", () => {
     const positionnement = attendreReussite(
       await positionnements.positionnerCandidat(
         { besoinId: besoin.id, candidatId: candidat.id },
-        contexteDe(recruteur.id, { role: "RECRUTEUR" }),
+        contexteDe(recruteur.id, { ...contexteDuCode("RECRUTEUR") }),
       ),
     );
-    const refuser = (utilisateurId: string, role: "COMMERCIAL" | "SUPPORT") =>
+    const refuser = (utilisateurId: string, code: string) =>
       positionnements.changerEtapePositionnement(
         positionnement.id,
         { etape: "REFUSE", motifRefus: "TARIF" },
-        contexteDe(utilisateurId, { role }),
+        contexteDe(utilisateurId, contexteDuCode(code)),
       );
 
-    attendreEchec(await refuser(autreCommercial.id, "COMMERCIAL"));
-    attendreEchec(await refuser(support.id, "SUPPORT"));
-    attendreReussite(await refuser(responsableBesoin.id, "COMMERCIAL"));
+    attendreEchec(await refuser(autreCommercial.id, "MANAGER"));
+    attendreEchec(await refuser(support.id, "ALTERNANT"));
+    attendreReussite(await refuser(responsableBesoin.id, "MANAGER"));
   });
 });
 

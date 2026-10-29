@@ -147,7 +147,7 @@ describe("le chiffrement des jetons", () => {
 
 describe("connecter un compte", () => {
   it("échange le code, puis annonce le compte connecté", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxMicrosoft();
 
     const etat = attendreReussite(
@@ -167,7 +167,7 @@ describe("connecter un compte", () => {
   });
 
   it("LE JETON N'EST JAMAIS EN CLAIR EN BASE", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxMicrosoft({ rafraichissement: "jeton-tres-secret" });
 
     attendreReussite(
@@ -187,7 +187,7 @@ describe("connecter un compte", () => {
   });
 
   it("annonce les portées que l'administrateur n'a pas accordées", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     // L'administrateur a refusé l'accès aux transcriptions.
     const faux = fauxMicrosoft({
       portees: "offline_access User.Read Mail.Read Calendars.Read OnlineMeetings.Read",
@@ -206,7 +206,7 @@ describe("connecter un compte", () => {
   });
 
   it("traduit un refus de Microsoft plutôt que de le recopier", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxMicrosoft({ erreur: "invalid_grant" });
 
     const refus = attendreEchec(
@@ -235,7 +235,7 @@ describe("connecter un compte", () => {
   });
 
   it("reconnecter remplace la connexion sans en créer une seconde", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(utilisateur.id);
 
     attendreReussite(
@@ -264,7 +264,7 @@ describe("connecter un compte", () => {
 
 describe("se déconnecter", () => {
   it("efface le jeton et garde la trace de la connexion", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(utilisateur.id);
     attendreReussite(
       await connecterCompte(
@@ -287,7 +287,7 @@ describe("se déconnecter", () => {
   });
 
   it("sans connexion, le refus est INTROUVABLE", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(await revoquerConnexion(contexteDe(utilisateur.id)));
 
@@ -297,7 +297,7 @@ describe("se déconnecter", () => {
 
 describe("obtenir un jeton d'accès", () => {
   it("renouvelle, et fait tourner le jeton de rafraîchissement", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(utilisateur.id);
     attendreReussite(
       await connecterCompte(
@@ -322,7 +322,7 @@ describe("obtenir un jeton d'accès", () => {
   });
 
   it("réutilise le jeton en cache sans rappeler Microsoft", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(utilisateur.id);
     attendreReussite(
       await connecterCompte(
@@ -342,7 +342,7 @@ describe("obtenir un jeton d'accès", () => {
   });
 
   it("sans compte connecté, le message dit quoi faire", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(await jetonDAccesDe(contexteDe(utilisateur.id)));
 
@@ -350,7 +350,7 @@ describe("obtenir un jeton d'accès", () => {
   });
 
   it("un jeton devenu illisible demande une reconnexion, pas une panne", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(utilisateur.id);
     attendreReussite(
       await connecterCompte(
@@ -376,7 +376,7 @@ describe("obtenir un jeton d'accès", () => {
 
 describe("l'écran sait quoi dire avant toute connexion", () => {
   it("annonce ce que le CRM lira, même sans connexion", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
 
     const etat = attendreReussite(await lireConnexion(contexteDe(utilisateur.id)));
 
@@ -411,7 +411,7 @@ describe("une clé de chiffrement perdue ne coûte qu'une reconnexion", () => {
    * seul qui soit visible par une personne.
    */
   it("la fiche reste lisible et demande une reconnexion", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxMicrosoft({ rafraichissement: "jeton-tres-secret" });
 
     attendreReussite(

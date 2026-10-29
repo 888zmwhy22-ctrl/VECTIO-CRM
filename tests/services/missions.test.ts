@@ -26,6 +26,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDUn,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -220,15 +221,12 @@ async function missionDe(porteur: { id: string }, surcharge: Record<string, unkn
   return { mission, compte, candidat, besoin };
 }
 
-function contexteDUn(utilisateur: { id: string; role: string }) {
-  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
-}
 
 describe("lecture : une mission est cloisonnée comme un besoin", () => {
   it("un ingénieur d'affaires ne voit pas la mission d'un collègue", async () => {
     const [moi, collegue] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     await missionDe(collegue);
 
@@ -238,8 +236,8 @@ describe("lecture : une mission est cloisonnée comme un besoin", () => {
   });
 
   it("son responsable la voit", async () => {
-    const responsable = await creerUtilisateur("MANAGER");
-    const collaborateur = await creerUtilisateur("COMMERCIAL", { responsableId: responsable.id });
+    const responsable = await creerUtilisateur("RESPONSABLE");
+    const collaborateur = await creerUtilisateur("MANAGER", { responsableId: responsable.id });
     await missionDe(collaborateur);
 
     const vues = await missions.listerMissions({ portee: "mistral" }, contexteDUn(responsable));
@@ -249,8 +247,8 @@ describe("lecture : une mission est cloisonnée comme un besoin", () => {
 
   it("le SERVICE refuse la fiche, pas seulement l'écran", async () => {
     const [moi, collegue] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const { mission } = await missionDe(collegue);
 
@@ -263,7 +261,7 @@ describe("lecture : une mission est cloisonnée comme un besoin", () => {
   });
 
   it("la liste porte la marge, calculée une seule fois", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     await missionDe(porteur, { tjmVendu: 650, coutJournalier: 455 });
 
     const [vue] = await missions.listerMissions({ portee: "mistral" }, contexteDUn(porteur));
@@ -272,7 +270,7 @@ describe("lecture : une mission est cloisonnée comme un besoin", () => {
   });
 
   it("la portée d'entité s'ajoute au périmètre, elle ne le remplace pas", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     await missionDe(porteur, { entite: "consulting" });
 
     const [surMistral, surLeGroupe] = await Promise.all([
@@ -294,7 +292,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("enregistre la correction et la journalise", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission, compte } = await missionDe(porteur);
 
     const modifiee = attendreReussite(
@@ -313,8 +311,8 @@ describe("écriture : corriger une mission", () => {
 
   it("refuse une correction hors périmètre", async () => {
     const [moi, collegue] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const { mission, compte } = await missionDe(collegue);
 
@@ -325,7 +323,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("refuse une fin antérieure au démarrage", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission, compte } = await missionDe(porteur);
 
     const refus = attendreEchec(
@@ -339,7 +337,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("exige un TJM vendu", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission, compte } = await missionDe(porteur);
 
     const refus = attendreEchec(
@@ -353,7 +351,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("garde l'entité porteuse quand elle n'est pas précisée", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission, compte } = await missionDe(porteur, { entite: "consulting" });
 
     // Entrée MINIMALE, comme l'enverra l'API : l'entité est ABSENTE, pas vide.
@@ -365,7 +363,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("refuse de corriger une mission archivée", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission, compte } = await missionDe(porteur);
     attendreReussite(await missions.archiverMission(mission.id, contexteDUn(porteur)));
 
@@ -376,7 +374,7 @@ describe("écriture : corriger une mission", () => {
   });
 
   it("archive et restaure sans rien supprimer", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur);
 
     attendreReussite(await missions.archiverMission(mission.id, contexteDUn(porteur)));
@@ -396,7 +394,7 @@ describe("renouvellements : l'historique des avenants", () => {
   };
 
   it("s'empile sans écraser la date de fin de la mission", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur);
 
     attendreReussite(
@@ -414,7 +412,7 @@ describe("renouvellements : l'historique des avenants", () => {
   });
 
   it("un avenant NON signé ne fait pas taire l'échéance", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur);
 
     attendreReussite(
@@ -433,7 +431,7 @@ describe("renouvellements : l'historique des avenants", () => {
   });
 
   it("refuse une fin antérieure à la prise d'effet", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur);
 
     const refus = attendreEchec(
@@ -447,7 +445,7 @@ describe("renouvellements : l'historique des avenants", () => {
   });
 
   it("refuse un avenant sur une mission qui n'a pas démarré", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur, { statut: "A_DEMARRER" });
 
     const refus = attendreEchec(
@@ -458,8 +456,8 @@ describe("renouvellements : l'historique des avenants", () => {
 
   it("refuse un avenant hors périmètre", async () => {
     const [moi, collegue] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const { mission } = await missionDe(collegue);
 
@@ -470,8 +468,8 @@ describe("renouvellements : l'historique des avenants", () => {
   });
 
   it("suit les droits de sa mission, et se journalise", async () => {
-    const responsable = await creerUtilisateur("MANAGER");
-    const collaborateur = await creerUtilisateur("COMMERCIAL", { responsableId: responsable.id });
+    const responsable = await creerUtilisateur("RESPONSABLE");
+    const collaborateur = await creerUtilisateur("MANAGER", { responsableId: responsable.id });
     const { mission } = await missionDe(collaborateur);
 
     const cree = attendreReussite(
@@ -495,7 +493,7 @@ describe("renouvellements : l'historique des avenants", () => {
   });
 
   it("s'archive sans disparaître de l'historique", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { mission } = await missionDe(porteur);
     const cree = attendreReussite(
       await missions.ajouterRenouvellement(mission.id, avenant, contexteDUn(porteur)),

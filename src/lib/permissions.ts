@@ -1,0 +1,303 @@
+/**
+ * =============================================================================
+ *  Le catalogue des permissions
+ * =============================================================================
+ *  CE FICHIER EST LA SEULE LISTE DE CE QU'ON PEUT AUTORISER. Les habilitations,
+ *  elles, sont des DONNÉES : on en crée, on en modifie, on en archive depuis un
+ *  écran, sans toucher au code. Une habilitation n'est rien d'autre qu'un nom,
+ *  une portée et une poignée de permissions prises ici.
+ *
+ *  POURQUOI LE CATALOGUE RESTE DANS LE CODE : une permission n'est pas une
+ *  étiquette, c'est un point de contrôle. Chacune est vérifiée quelque part
+ *  dans `src/lib/services/`, et `tests/architecture.test.ts` le vérifie
+ *  mécaniquement — une permission que personne ne vérifie serait une promesse
+ *  vide sur l'écran des habilitations.
+ *
+ *  LE VOCABULAIRE EST CELUI DU MÉTIER (règle 14), parce que c'est le
+ *  propriétaire du CRM qui compose les habilitations : « voir les salaires et
+ *  les TJM d'achat », et non `READ_SALARY`. La `valeur` est stockée en base et
+ *  recopiée au journal : on en change le `libelle`, jamais la `valeur`.
+ *
+ *  CE QUI N'EST PAS UNE PERMISSION, et c'est délibéré :
+ *    · les tableaux de bord financiers, ouverts à tout le monde et bornés par
+ *      le périmètre (règle 21) — en faire une permission reviendrait à pouvoir
+ *      les fermer, ce que personne n'a demandé ;
+ *    · la PORTÉE, qui n'est pas un pouvoir de plus mais l'étendue de tous les
+ *      autres : elle se règle à part (`PORTEES`, plus bas).
+ * =============================================================================
+ */
+
+import type { EntreeReferentiel } from "@/lib/referentiels";
+
+/**
+ * Les domaines, dans l'ordre où ils s'affichent sur l'écran des habilitations.
+ * Ils suivent le parcours du métier — on prospecte, on recrute, on place, on
+ * facture — et non l'ordre du modèle de données.
+ */
+export const DOMAINES_PERMISSION = [
+  { valeur: "PROSPECTION", libelle: "Prospection" },
+  { valeur: "RECRUTEMENT", libelle: "Recrutement" },
+  { valeur: "PLACEMENT", libelle: "Placement" },
+  { valeur: "FINANCE", libelle: "Finance" },
+  { valeur: "TRANSVERSE", libelle: "Transverse" },
+  { valeur: "ADMINISTRATION", libelle: "Administration" },
+] as const;
+
+export type DomainePermission = (typeof DOMAINES_PERMISSION)[number]["valeur"];
+
+/**
+ * Une permission n'a pas de `ton` : elle ne s'affiche jamais en badge, mais en
+ * case à cocher sur l'écran des habilitations. D'où ce type à elle plutôt que
+ * `EntreeReferentiel`, dont la couleur n'aurait rien à dire ici.
+ */
+type EntreePermission = {
+  readonly valeur: string;
+  readonly domaine: DomainePermission;
+  readonly libelle: string;
+  /** Obligatoire, à la différence des autres référentiels : c'est elle qui dit
+   *  ce que la case ouvre vraiment, et personne ne coche à l'aveugle. */
+  readonly aide: string;
+};
+
+/**
+ * LE CATALOGUE. Lecture et écriture sont séparées dans chaque domaine : on
+ * confie souvent la consultation sans la saisie — un alternant qui prépare un
+ * rendez-vous, un recruteur qui vérifie un TJM —, l'inverse n'arrive jamais.
+ */
+export const PERMISSIONS = [
+  // ---------------------------------------------------------------------------
+  //  Prospection
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "PROSPECTION_VOIR",
+    domaine: "PROSPECTION",
+    libelle: "Voir les comptes, contacts et besoins",
+    aide: "Dans son périmètre. Le NOM d'un compte et la personne qui le suit restent visibles de tous, pour qu'on ne démarche pas deux fois le même client.",
+  },
+  {
+    valeur: "PROSPECTION_MODIFIER",
+    domaine: "PROSPECTION",
+    libelle: "Créer et modifier des comptes, contacts et besoins",
+    aide: "Y compris les archiver et les restaurer.",
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Recrutement
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "PROSPECTION_IMPORTER",
+    domaine: "PROSPECTION",
+    libelle: "Importer un fichier de contacts",
+    aide: "Reprendre une liste de prospection depuis un fichier Excel ou CSV. Séparée de la saisie : un import crée des centaines de fiches d'un coup, et c'est un geste qu'on ne confie pas en même temps que le premier droit d'écriture.",
+  },
+
+  {
+    valeur: "RECRUTEMENT_VOIR",
+    domaine: "RECRUTEMENT",
+    libelle: "Voir les candidats et les freelances",
+    aide: "Le vivier des personnes disponibles est commun à tous ceux qui ont ce droit, prétentions comprises. Une personne EN MISSION ne se voit que dans le périmètre de sa mission.",
+  },
+  {
+    valeur: "RECRUTEMENT_MODIFIER",
+    domaine: "RECRUTEMENT",
+    libelle: "Créer et modifier des candidats, des EC et des entretiens",
+    aide: "La saisie du vivier et le suivi du processus de recrutement.",
+  },
+  {
+    valeur: "RECRUTEMENT_IMPORTER",
+    domaine: "RECRUTEMENT",
+    libelle: "Importer un fichier de candidats",
+    aide: "Reprendre un vivier existant depuis un fichier Excel ou CSV.",
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Placement
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "PLACEMENT_VOIR",
+    domaine: "PLACEMENT",
+    libelle: "Voir les positionnements, les missions et les consultants",
+    aide: "Les RT, R+ et D+ de son périmètre, et les missions qui en naissent.",
+  },
+  {
+    valeur: "PLACEMENT_MODIFIER",
+    domaine: "PLACEMENT",
+    libelle: "Positionner, faire avancer et clore une mission",
+    aide: "Du RT au D+, les renouvellements et les pièces jointes.",
+  },
+  {
+    valeur: "PLACEMENT_SAISIR_TJM_VENDU",
+    domaine: "PLACEMENT",
+    libelle: "Saisir le TJM vendu",
+    aide: "Le prix facturé au client. Séparé du reste : c'est lui qui fait le chiffre d'affaires, et il se négocie à un certain niveau.",
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Finance
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "FINANCE_VOIR_COUTS",
+    domaine: "FINANCE",
+    libelle: "Voir les salaires et les TJM d'achat",
+    aide: "Uniquement dans son périmètre : la rémunération d'un consultant suivi par une autre équipe reste masquée, journal des modifications compris.",
+  },
+  {
+    valeur: "FINANCE_MODIFIER_COUTS",
+    domaine: "FINANCE",
+    libelle: "Saisir les coûts et les TJM d'achat",
+    aide: "Ce que coûte un consultant, donc ce qui fait la marge.",
+  },
+  {
+    valeur: "FINANCE_EXPLORER",
+    domaine: "FINANCE",
+    libelle: "Ouvrir l'explorateur d'indicateurs",
+    aide: "Croiser le chiffre d'affaires et la marge par client, agence, personne ou mois, et exporter le résultat.",
+  },
+  {
+    valeur: "FINANCE_RAPPROCHER",
+    domaine: "FINANCE",
+    libelle: "Rapprocher les CRA et les factures",
+    aide: "Confirmer à quel client et à quelle mission se rattache une ligne venue de Payfit ou de Qonto.",
+  },
+  {
+    valeur: "FINANCE_SYNCHRONISER",
+    domaine: "FINANCE",
+    libelle: "Déclencher une synchronisation financière",
+    aide: "Le bouton « Synchroniser maintenant ». Appelle un outil extérieur et réécrit les miroirs dont tous les tableaux de bord dépendent.",
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Transverse
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "SAISIR_SON_ACTIVITE",
+    domaine: "TRANSVERSE",
+    libelle: "Saisir son activité",
+    aide: "Appels, comptes rendus, entretiens et tâches. Le minimum vital : sans cette permission, on consulte sans jamais rien consigner.",
+  },
+  {
+    valeur: "REPARTIR_SES_COMPTES",
+    domaine: "TRANSVERSE",
+    libelle: "Répartir ses comptes dans son équipe",
+    aide: "Transférer un portefeuille à quelqu'un qu'on encadre — départ, congé, rééquilibrage. Ne modifie pas une fiche mais son porteur.",
+  },
+  {
+    valeur: "EXPORTER",
+    domaine: "TRANSVERSE",
+    libelle: "Exporter vers Excel ou CSV",
+    aide: "Ce qui sort de l'écran sort aussi du contrôle du CRM : un export emporte ce que la personne voit, et rien de plus.",
+  },
+  {
+    valeur: "JOURNAL_COMPLET",
+    domaine: "TRANSVERSE",
+    libelle: "Voir le journal complet",
+    aide: "L'historique de toutes les modifications, au-delà de son périmètre. Les valeurs financières y restent masquées sans la permission qui les ouvre.",
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Administration
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "GERER_UTILISATEURS",
+    domaine: "ADMINISTRATION",
+    libelle: "Inviter et gérer les utilisateurs",
+    aide: "Inviter, modifier, désactiver, réactiver. C'est aussi ce qui attribue une habilitation — donc ce qui distribue les droits.",
+  },
+  {
+    valeur: "GERER_HABILITATIONS",
+    domaine: "ADMINISTRATION",
+    libelle: "Gérer les habilitations",
+    aide: "Créer, dupliquer, modifier, archiver. On ne peut jamais accorder une permission qu'on n'a pas soi-même.",
+  },
+  {
+    valeur: "GERER_ORGANIGRAMME",
+    domaine: "ADMINISTRATION",
+    libelle: "Dessiner l'organigramme",
+    aide: "Les agences, et qui dépend de qui. C'est l'organigramme qui définit les périmètres : le modifier déplace ce que chacun voit.",
+  },
+  {
+    valeur: "GERER_REGLAGES",
+    domaine: "ADMINISTRATION",
+    libelle: "Régler les connecteurs",
+    aide: "Clés, fréquences, activation des services extérieurs (Microsoft, IA, Payfit, Qonto).",
+  },
+  {
+    valeur: "GERER_RGPD",
+    domaine: "ADMINISTRATION",
+    libelle: "Décider des anonymisations RGPD",
+    aide: "Renouveler un consentement, prolonger une conservation, anonymiser. Rien ne se déclenche tout seul (règle 16) : c'est une décision, et elle a un responsable.",
+  },
+  {
+    valeur: "VOIR_COMME",
+    domaine: "ADMINISTRATION",
+    libelle: "Voir l'application comme un autre utilisateur",
+    aide: "En lecture seule, avec un bandeau permanent, et consigné : qui a consulté qui, quand, et combien de temps.",
+  },
+] as const satisfies readonly EntreePermission[];
+
+export type Permission = (typeof PERMISSIONS)[number]["valeur"];
+
+/** Toutes les permissions du catalogue — ce que porte COSMIC FOUNDER. */
+export const TOUTES_LES_PERMISSIONS: readonly Permission[] = PERMISSIONS.map(
+  (permission) => permission.valeur,
+);
+
+export function permissionsDuDomaine(domaine: DomainePermission): readonly EntreePermission[] {
+  return PERMISSIONS.filter((permission) => permission.domaine === domaine);
+}
+
+/** Une valeur venue de la base n'est une permission que si le catalogue la connaît. */
+export function estPermission(valeur: string): valeur is Permission {
+  return (TOUTES_LES_PERMISSIONS as readonly string[]).includes(valeur);
+}
+
+export function libellePermission(valeur: string): string {
+  return PERMISSIONS.find((permission) => permission.valeur === valeur)?.libelle ?? valeur;
+}
+
+// -----------------------------------------------------------------------------
+//  La portée
+// -----------------------------------------------------------------------------
+
+/**
+ * Jusqu'où vont les permissions de quelqu'un.
+ *
+ * PAS DE PORTÉE « ENTITÉ », et c'est une décision : l'entité est un filtre
+ * d'affichage, pas une frontière de sécurité. La pyramide suffit — une agence
+ * appartient à une entité, et qui encadre cette agence en voit les affaires.
+ * Ajouter l'entité ici fabriquerait une seconde hiérarchie, qui finirait par
+ * contredire la première.
+ */
+export const PORTEES = [
+  {
+    valeur: "SOI",
+    libelle: "Ses propres fiches",
+    ton: "neutre",
+    aide: "Ce que la personne porte elle-même.",
+  },
+  {
+    valeur: "EQUIPE",
+    libelle: "Son équipe",
+    ton: "info",
+    aide: "Elle, et toutes les personnes placées sous elle dans l'organigramme, à n'importe quelle profondeur.",
+  },
+  {
+    valeur: "GROUPE",
+    libelle: "Tout le groupe",
+    ton: "premium",
+    aide: "Les deux entités, sans calcul de périmètre.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Portee = (typeof PORTEES)[number]["valeur"];
+
+export const PORTEE_PAR_DEFAUT = "SOI" satisfies Portee;
+
+/**
+ * Une portée inconnue — base modifiée à la main, valeur retirée du catalogue —
+ * vaut la PLUS RESTREINTE. En cas de doute, on n'accorde rien.
+ */
+export function lirePortee(valeur: string | null | undefined): Portee {
+  const connue = PORTEES.some((portee) => portee.valeur === valeur);
+  return connue ? (valeur as Portee) : PORTEE_PAR_DEFAUT;
+}

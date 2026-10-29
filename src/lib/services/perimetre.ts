@@ -39,8 +39,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
-  aEcritureTotale,
-  aLectureTotale,
+  aPorteeGroupe,
   exigerDroit,
   exigerLecture,
   peutReattribuer,
@@ -93,7 +92,7 @@ export async function descendanceDe(utilisateurId: string): Promise<string[]> {
  * à `exigerDroit`, `exigerLecture` ou `filtrePerimetre`.
  */
 export async function perimetreDe(contexte: Contexte): Promise<Perimetre> {
-  if (aLectureTotale(contexte.role) || aEcritureTotale(contexte.role)) return PERIMETRE_TOTAL;
+  if (aPorteeGroupe(contexte)) return PERIMETRE_TOTAL;
   // Aucune identité établie : rien n'est visible. Une base vide n'ouvre pas
   // tout, elle ne montre rien.
   if (!contexte.utilisateurId) return PERIMETRE_VIDE;
@@ -148,7 +147,8 @@ export async function listerPerimetre(contexte: Contexte) {
       id: true,
       prenom: true,
       nom: true,
-      role: true,
+      intitulePoste: true,
+      habilitation: { select: { id: true, nom: true } },
       actif: true,
       responsableId: true,
       agence: { select: { id: true, nom: true, entite: true } },
@@ -265,9 +265,9 @@ export async function reattribuerPortefeuille(
   // Le droit vient de la matrice, jamais d'un raisonnement local (règle 15) :
   // un responsable d'agence n'administre pas les utilisateurs, et doit
   // pourtant pouvoir redistribuer son équipe.
-  if (!peutReattribuer(contexte.role)) {
+  if (!peutReattribuer(contexte)) {
     return echec(
-      `Votre rôle (${libelle(ROLES, contexte.role)}) ne permet pas de réattribuer un portefeuille.`,
+      `Votre habilitation (${contexte.habilitation.nom}) ne permet pas de réattribuer un portefeuille.`,
     );
   }
 

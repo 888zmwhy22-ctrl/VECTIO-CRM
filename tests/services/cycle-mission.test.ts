@@ -23,6 +23,8 @@ import {
   attendreReussite,
   candidatPretPourEc1,
   contexteDe,
+  contexteDUn,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCompte,
   creerUtilisateur,
@@ -34,7 +36,7 @@ import {
  * le positionnement au RT.
  */
 async function situationAvantRPlus(options: { dureeMois?: number } = {}) {
-  const porteur = await creerUtilisateur("COMMERCIAL");
+  const porteur = await creerUtilisateur("MANAGER");
   const compte = await creerCompte("Méridien Tech");
   const [candidat, besoin] = await Promise.all([
     candidatPretPourEc1(),
@@ -50,7 +52,7 @@ async function situationAvantRPlus(options: { dureeMois?: number } = {}) {
     }),
   ]);
 
-  const contexte = contexteDe(porteur.id, { role: "COMMERCIAL" });
+  const contexte = contexteDe(porteur.id, { ...contexteDuCode("MANAGER") });
   const positionnement = attendreReussite(
     await positionnements.positionnerCandidat(
       { besoinId: besoin.id, candidatId: candidat.id },
@@ -356,13 +358,13 @@ describe("le D+ change quatre fiches d'un coup", () => {
 
   it("refuse le D+ hors périmètre", async () => {
     const { mission } = await missionDemarree();
-    const etranger = await creerUtilisateur("COMMERCIAL");
+    const etranger = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(
       await missions.demarrerMission(
         mission.id,
         { demarrageReelLe: "2027-01-04" },
-        contexteDe(etranger.id, { role: "COMMERCIAL" }),
+        contexteDe(etranger.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
     expect(refus.message).toContain("périmètre");

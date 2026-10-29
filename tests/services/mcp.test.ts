@@ -173,7 +173,7 @@ describe("le schéma décrit, il ne transforme pas", () => {
 
 describe("une écriture par l'assistant se reconnaît dans l'historique", () => {
   it("le journal porte l'origine MCP, pas « Interface »", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const operation = operationParNom("creer_compte");
     if (!operation) throw new Error("creer_compte absente du catalogue");
 
@@ -197,7 +197,7 @@ describe("une écriture par l'assistant se reconnaît dans l'historique", () => 
   });
 
   it("et une modification aussi", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const contexte = contexteDe(utilisateur.id, { origine: "MCP" });
     const compte = await creerCompte("Fabrique du Nord");
 
@@ -218,7 +218,7 @@ describe("une écriture par l'assistant se reconnaît dans l'historique", () => 
 
 describe("une référence inexistante est un refus, pas une panne", () => {
   it("un compteId inconnu rend INTROUVABLE avec le champ fautif", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const operation = operationParNom("creer_besoin");
     if (!operation) throw new Error("creer_besoin absente du catalogue");
 
@@ -246,7 +246,7 @@ describe("une référence inexistante est un refus, pas une panne", () => {
   });
 
   it("une référence ARCHIVÉE reste un refus d'état, et les deux se distinguent", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const contexte = contexteDe(utilisateur.id, { origine: "MCP" });
     const compte = await creerCompte("Entreprise archivée");
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });

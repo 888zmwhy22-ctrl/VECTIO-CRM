@@ -20,7 +20,7 @@
 
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
-import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
+import { estPermission, lirePortee } from "@/lib/permissions";
 import { schemaChoixUtilisateur, schemaIdentiteConnectee, schemaUtilisateur } from "@/lib/validations";
 import {
   echec,
@@ -28,22 +28,39 @@ import {
   echecIntrouvable,
   echecValidation,
   reussite,
+  AUCUNE_HABILITATION,
   type Contexte,
+  type HabilitationEffective,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, type AccueilDuRole, type VuePilotage } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+
+/** Le message d'un refus d'accès, le même dans tous les cas (voir plus bas). */
+export const MESSAGE_SANS_ACCES =
+  "Accès non autorisé — contactez votre administrateur.";
 
 export type UtilisateurCourant = {
   id: string;
   email: string;
   prenom: string;
   nom: string;
-  role: Role;
+  intitulePoste: string | null;
+  /**
+   * Ce que cette personne a le droit de faire, et où elle arrive en ouvrant
+   * le CRM. Les deux derniers champs sont des réglages d'affichage, pas des
+   * droits : ils voyagent ici parce que la navigation en a besoin, et nulle
+   * part ailleurs.
+   */
+  habilitation: HabilitationEffective & {
+    accueil: AccueilDuRole;
+    vuePilotage: VuePilotage;
+  };
 };
 
 /** Fiche telle que l'écran d'administration l'affiche. */
 export type UtilisateurAdministre = UtilisateurCourant & {
+  habilitationId: string | null;
   actif: boolean;
   derniereConnexionLe: Date | null;
   creeLe: Date;
@@ -57,11 +74,22 @@ const CHAMPS_UTILISATEUR = {
   email: true,
   prenom: true,
   nom: true,
-  role: true,
+  intitulePoste: true,
+  habilitation: {
+    select: {
+      id: true,
+      nom: true,
+      portee: true,
+      accueil: true,
+      vuePilotage: true,
+      permissions: { select: { permission: true } },
+    },
+  },
 } as const;
 
 const CHAMPS_ADMINISTRATION = {
   ...CHAMPS_UTILISATEUR,
+  habilitationId: true,
   actif: true,
   derniereConnexionLe: true,
   creeLe: true,
@@ -69,19 +97,51 @@ const CHAMPS_ADMINISTRATION = {
   agenceId: true,
 } as const;
 
+type FicheAvecHabilitation = {
+  habilitation: {
+    id: string;
+    nom: string;
+    portee: string;
+    accueil: string;
+    vuePilotage: string;
+    permissions: { permission: string }[];
+  } | null;
+};
+
 /**
- * Le rôle est stocké en texte (le schéma reste portable, règle 2). Une valeur
- * inconnue — base modifiée à la main, rôle retiré du référentiel — est ramenée
- * au rôle le MOINS puissant : en cas de doute, on n'accorde rien.
+ * Traduit la fiche de la base en habilitation effective.
+ *
+ * UNE PERMISSION INCONNUE DU CATALOGUE EST IGNORÉE : retirer une permission du
+ * code ne doit pas laisser un droit fantôme dans une base où la ligne existe
+ * encore. Une portée inconnue vaut la plus restreinte (`lirePortee`) — en cas
+ * de doute, on n'accorde rien.
  */
-function lireRole(valeur: string): Role {
-  return (valeursAutorisees(ROLES) as readonly string[]).includes(valeur)
-    ? (valeur as Role)
-    : "SUPPORT";
+function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
+  const source = fiche.habilitation;
+  return {
+    ...fiche,
+    habilitation: {
+      id: source?.id ?? null,
+      nom: source?.nom ?? "Aucune habilitation",
+      portee: lirePortee(source?.portee),
+      accueil: lireAccueil(source?.accueil),
+      vuePilotage: lireVuePilotage(source?.vuePilotage),
+      permissions: new Set(
+        (source?.permissions ?? [])
+          .map((ligne) => ligne.permission)
+          .filter(estPermission),
+      ),
+    },
+  };
 }
 
-function versUtilisateur<T extends { role: string }>(fiche: T): T & { role: Role } {
-  return { ...fiche, role: lireRole(fiche.role) };
+/** Réglages d'affichage : une valeur inconnue retombe sur le cas le plus courant. */
+function lireAccueil(valeur: string | undefined): AccueilDuRole {
+  return valeur === "pilotage" || valeur === "pipeline" ? valeur : "jour";
+}
+
+function lireVuePilotage(valeur: string | undefined): VuePilotage {
+  return valeur === "direction" || valeur === "equipe" ? valeur : "affaires";
 }
 
 // -----------------------------------------------------------------------------
@@ -104,7 +164,10 @@ const INTERVALLE_CONNEXION_MS = 24 * 60 * 60 * 1000;
 function contexteDeConnexion(utilisateurId: string): Contexte {
   return {
     utilisateurId,
-    role: "ADMIN",
+    // Aucune permission : cette écriture-là n'en demande aucune, et lui en
+    // donner ouvrirait un chemin par lequel la connexion en ferait plus que
+    // se rattacher à un compte Microsoft.
+    habilitation: AUCUNE_HABILITATION,
     entite: ENTITE_PAR_DEFAUT,
     origine: "CONNEXION",
   };
@@ -135,12 +198,11 @@ async function noterConnexion(id: string, derniere: Date | null): Promise<void> 
  */
 export async function resoudreUtilisateurConnecte(
   identite: unknown,
-  administrateursInitiaux: readonly string[] = [],
 ): Promise<ResultatService<UtilisateurCourant>> {
   const analyse = schemaIdentiteConnectee.safeParse(identite);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const { oid, email, prenom, nom } = analyse.data;
+  const { oid, email } = analyse.data;
 
   const existant = await db.utilisateur.findFirst({
     // L'identifiant Microsoft d'abord : il survit à un changement d'adresse.
@@ -149,70 +211,37 @@ export async function resoudreUtilisateurConnecte(
     orderBy: { entraOid: { sort: "desc", nulls: "last" } },
   });
 
-  if (existant) {
-    if (!existant.actif) {
-      return echecDroit("Votre compte a été désactivé. Contactez un administrateur.");
-    }
+  // ACCÈS SUR INVITATION (lot 8). Microsoft prouve QUI est là ; le CRM décide
+  // si cette personne entre. Une identité valide sans fiche n'ouvre donc rien
+  // — et le message ne dit pas si l'adresse est connue : il n'y a rien à
+  // apprendre d'un refus.
+  if (!existant) return echecDroit(MESSAGE_SANS_ACCES);
+  if (!existant.actif) return echecDroit(MESSAGE_SANS_ACCES);
+  // Invitée, mais sans habilitation choisie : c'est l'état d'un ancien
+  // SUPPORT que la migration a laissé à l'arbitrage d'un humain.
+  if (!existant.habilitation) return echecDroit(MESSAGE_SANS_ACCES);
 
-    // Première connexion d'une fiche créée à la main : on l'attache au compte
-    // Microsoft, et on le journalise — c'est un changement d'identité.
-    if (oid && existant.entraOid !== oid) {
-      await db.$transaction(async (transaction) => {
-        const modifie = await transaction.utilisateur.update({
-          where: { id: existant.id },
-          data: { entraOid: oid },
-        });
-        await journaliserModification(
-          transaction,
-          "UTILISATEUR",
-          existant.id,
-          existant,
-          modifie,
-          contexteDeConnexion(existant.id),
-        );
+  // Première connexion d'une fiche invitée : on l'attache au compte Microsoft,
+  // et on le journalise — c'est un changement d'identité.
+  if (oid && existant.entraOid !== oid) {
+    await db.$transaction(async (transaction) => {
+      const modifie = await transaction.utilisateur.update({
+        where: { id: existant.id },
+        data: { entraOid: oid },
       });
-    }
-
-    await noterConnexion(existant.id, existant.derniereConnexionLe);
-    return reussite(versUtilisateur(existant));
-  }
-
-  const role: Role = administrateursInitiaux.includes(email) ? "ADMIN" : "COMMERCIAL";
-
-  try {
-    const cree = await db.$transaction(async (transaction) => {
-      const nouveau = await transaction.utilisateur.create({
-        data: {
-          email,
-          prenom: prenom || email.split("@")[0],
-          nom,
-          role,
-          entraOid: oid || null,
-          derniereConnexionLe: new Date(),
-        },
-        select: CHAMPS_UTILISATEUR,
-      });
-      await journaliserCreation(
+      await journaliserModification(
         transaction,
         "UTILISATEUR",
-        nouveau.id,
-        contexteDeConnexion(nouveau.id),
+        existant.id,
+        existant,
+        modifie,
+        contexteDeConnexion(existant.id),
       );
-      return nouveau;
     });
-
-    return reussite(versUtilisateur(cree));
-  } catch {
-    // Deux onglets ouverts en même temps à la première connexion : l'un des
-    // deux perd la course sur la contrainte d'unicité. La fiche existe alors,
-    // il suffit de la relire.
-    const rattrape = await db.utilisateur.findUnique({
-      where: { email },
-      select: CHAMPS_UTILISATEUR,
-    });
-    if (!rattrape) return echec("Connexion impossible : votre fiche n'a pas pu être créée.");
-    return reussite(versUtilisateur(rattrape));
   }
+
+  await noterConnexion(existant.id, existant.derniereConnexionLe);
+  return reussite(versUtilisateur(existant));
 }
 
 // -----------------------------------------------------------------------------
@@ -277,25 +306,44 @@ export async function modifierUtilisateur(
   if (refusDroit) return refusDroit;
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
-  const actuel = await db.utilisateur.findUnique({ where: { id } });
+  const actuel = await db.utilisateur.findUnique({
+    where: { id },
+    include: { habilitation: { select: { verrouillee: true } } },
+  });
   if (!actuel) return echecIntrouvable("Cet utilisateur n'existe plus.");
 
-  const cesseDEtreAdmin = actuel.role === "ADMIN" && analyse.data.role !== "ADMIN";
-  const estDesactive = actuel.actif && !analyse.data.actif;
-
-  if (id === contexte.utilisateurId && (cesseDEtreAdmin || estDesactive)) {
+  // PERSONNE NE MODIFIE SA PROPRE HABILITATION. Se l'accorder serait le
+  // chemin le plus court vers tous les droits ; se la retirer, le plus court
+  // vers la porte fermée.
+  const changeDHabilitation = analyse.data.habilitationId !== actuel.habilitationId;
+  if (id === contexte.utilisateurId && changeDHabilitation) {
     return echec(
-      "Vous ne pouvez pas retirer vos propres droits d'administration : demandez-le à un autre administrateur.",
+      "Vous ne pouvez pas changer votre propre habilitation : demandez-le à quelqu'un qui gère les utilisateurs.",
     );
   }
 
-  if (cesseDEtreAdmin || estDesactive) {
-    const autresAdmins = await db.utilisateur.count({
-      where: { actif: true, role: "ADMIN", id: { not: id } },
+  const estDesactive = actuel.actif && !analyse.data.actif;
+  if (id === contexte.utilisateurId && estDesactive) {
+    return echec("Vous ne pouvez pas vous désactiver vous-même.");
+  }
+
+  // LE DERNIER PORTEUR DE L'HABILITATION VERROUILLÉE NE PERD NI SON
+  // HABILITATION NI SON ACCÈS. Sans ce garde-fou, une base peut se retrouver
+  // sans personne pour rouvrir quoi que ce soit — et aucune permission ne
+  // permet de réparer cela depuis l'application.
+  const perdSonVerrou =
+    actuel.habilitation?.verrouillee === true && (changeDHabilitation || estDesactive);
+  if (perdSonVerrou) {
+    const autres = await db.utilisateur.count({
+      where: {
+        actif: true,
+        id: { not: id },
+        habilitation: { is: { verrouillee: true } },
+      },
     });
-    if (autresAdmins === 0) {
+    if (autres === 0) {
       return echec(
-        "Il doit rester au moins un administrateur actif : nommez-en un autre avant celui-ci.",
+        "Il doit rester au moins un COSMIC FOUNDER actif : nommez-en un autre avant celui-ci.",
       );
     }
   }
@@ -304,6 +352,7 @@ export async function modifierUtilisateur(
     const ecrit = await transaction.utilisateur.update({
       where: { id },
       data: analyse.data,
+      select: { ...CHAMPS_ADMINISTRATION },
     });
     await journaliserModification(transaction, "UTILISATEUR", id, actuel, ecrit, contexte);
     return ecrit;

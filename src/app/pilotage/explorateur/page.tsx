@@ -53,7 +53,7 @@ import {
   type DetailIndicateur,
   type LigneExploration,
 } from "@/lib/services/explorateur";
-import { peutVoirSalaire } from "@/lib/services/droits";
+import { peutVoirCouts } from "@/lib/services/droits";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterNombre } from "@/lib/utils";
 import { FormulaireVue } from "./formulaire-vue";
@@ -177,7 +177,7 @@ export default async function PageExplorateur({
   // politesse pour le navigateur.
   if (!vues.succes) notFound();
 
-  const choixIndicateurs = indicateursAutorises(peutVoirSalaire(contexte.role));
+  const choixIndicateurs = indicateursAutorises(peutVoirCouts(contexte));
   const pourLiens = {
     indicateurs: parametres.indicateurs,
     dimension: parametres.dimension,

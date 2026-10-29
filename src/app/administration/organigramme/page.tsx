@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/tableau";
 import { lireOrganigramme } from "@/lib/services/agences";
 import { ENTITES } from "@/lib/entite";
-import { ROLES, lireReferentiel } from "@/lib/referentiels";
+import { lireReferentiel } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
@@ -59,7 +59,7 @@ export default async function PageOrganigramme() {
     .filter((collaborateur) => collaborateur.actif)
     .map((collaborateur) => ({
       id: collaborateur.id,
-      libelle: `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${lireReferentiel(ROLES, collaborateur.role).libelle}`,
+      libelle: `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${collaborateur.habilitation?.nom ?? "sans habilitation"}`,
     }));
 
   const agencesOuvertes = agences
@@ -163,7 +163,6 @@ export default async function PageOrganigramme() {
             </EnTeteTableau>
             <CorpsTableau>
               {collaborateurs.map((collaborateur) => {
-                const role = lireReferentiel(ROLES, collaborateur.role);
                 return (
                   <LigneTableau
                     key={collaborateur.id}
@@ -174,8 +173,8 @@ export default async function PageOrganigramme() {
                         {nomComplet(collaborateur.prenom, collaborateur.nom)}
                       </p>
                       <p className="mt-0.5">
-                        <Badge ton={role.ton} petit title={role.aide}>
-                          {role.libelle}
+                        <Badge ton="info" petit title={collaborateur.intitulePoste ?? undefined}>
+                          {collaborateur.habilitation?.nom ?? "Sans habilitation"}
                         </Badge>
                       </p>
                     </Td>

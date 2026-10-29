@@ -22,6 +22,8 @@ import {
   attendreReussite,
   candidatPretPourEc1,
   contexteDe,
+  contexteDUn,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCompte,
   creerUtilisateur,
@@ -39,9 +41,6 @@ function dans(jours: number): Date {
   return date;
 }
 
-function contexteDUn(utilisateur: { id: string; role: string }) {
-  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
-}
 
 // -----------------------------------------------------------------------------
 //  Les règles pures
@@ -76,7 +75,7 @@ describe("les règles, sans base de données", () => {
 
 /** Amène une mission jusqu'au D+, avec la fin voulue. */
 async function missionDemarree(finDansNJours: number) {
-  const porteur = await creerUtilisateur("COMMERCIAL");
+  const porteur = await creerUtilisateur("MANAGER");
   const contexte = contexteDUn(porteur);
   const compte = await creerCompte();
   const [candidat, besoin] = await Promise.all([
@@ -152,7 +151,7 @@ describe("les tâches de renouvellement naissent du D+", () => {
   });
 
   it("n'en pose aucune quand la fin est inconnue", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const compte = await creerCompte();
     const [candidat, besoin] = await Promise.all([
       candidatPretPourEc1(),
@@ -414,7 +413,7 @@ describe("quand la fin bouge, les alertes suivent sans se dupliquer", () => {
 
 describe("les alertes calculées à l'affichage", () => {
   it("signale une mission à démarrer dont la date est passée", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const compte = await creerCompte();
     const [candidat, besoin] = await Promise.all([
       candidatPretPourEc1(),
@@ -482,7 +481,7 @@ describe("les alertes calculées à l'affichage", () => {
 
   it("n'alerte personne sur les affaires d'une autre équipe", async () => {
     await missionDemarree(40);
-    const etranger = await creerUtilisateur("COMMERCIAL");
+    const etranger = await creerUtilisateur("MANAGER");
 
     const resultat = await alertes.lireAlertes({ portee: "mistral" }, contexteDUn(etranger));
 

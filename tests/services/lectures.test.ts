@@ -25,6 +25,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -38,8 +39,8 @@ const emailUnique = () => `lecture-${(numero += 1)}@exemple.test`;
 /** Un compte partagé, portant un besoin suivi par une autre équipe. */
 async function compteAvecBesoinDUnAutre() {
   const [moi, autreEquipe] = await Promise.all([
-    creerUtilisateur("COMMERCIAL"),
-    creerUtilisateur("COMMERCIAL"),
+    creerUtilisateur("MANAGER"),
+    creerUtilisateur("MANAGER"),
   ]);
   const compte = await creerCompte();
   const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: autreEquipe.id });
@@ -52,7 +53,7 @@ describe("fiche d'un compte : partagée, mais ses besoins sont cloisonnés", () 
     const { moi, compte } = await compteAvecBesoinDUnAutre();
 
     const fiche = attendreReussite(
-      await comptes.lireFicheCompte(compte.id, {}, contexteDe(moi.id, { role: "COMMERCIAL" })),
+      await comptes.lireFicheCompte(compte.id, {}, contexteDe(moi.id, { ...contexteDuCode("MANAGER") })),
     );
 
     expect(fiche.besoins).toHaveLength(0);
@@ -63,10 +64,10 @@ describe("fiche d'un compte : partagée, mais ses besoins sont cloisonnés", () 
 
   it("la direction les voit tous, et n'en cache aucun", async () => {
     const { compte } = await compteAvecBesoinDUnAutre();
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
 
     const fiche = attendreReussite(
-      await comptes.lireFicheCompte(compte.id, {}, contexteDe(direction.id, { role: "DIRECTION" })),
+      await comptes.lireFicheCompte(compte.id, {}, contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") })),
     );
 
     expect(fiche.besoins).toHaveLength(1);
@@ -80,7 +81,7 @@ describe("fiche d'un compte : partagée, mais ses besoins sont cloisonnés", () 
       await comptes.lireFicheCompte(
         compte.id,
         {},
-        contexteDe(autreEquipe.id, { role: "COMMERCIAL" }),
+        contexteDe(autreEquipe.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
@@ -111,12 +112,12 @@ describe("le titre d'un besoin ne voyage pas par un échange ou une tâche", () 
           compteId: compte.id,
           besoinId: besoin.id,
         },
-        contexteDe(autreEquipe.id, { role: "COMMERCIAL" }),
+        contexteDe(autreEquipe.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
     const fiche = attendreReussite(
-      await comptes.lireFicheCompte(compte.id, {}, contexteDe(moi.id, { role: "COMMERCIAL" })),
+      await comptes.lireFicheCompte(compte.id, {}, contexteDe(moi.id, { ...contexteDuCode("MANAGER") })),
     );
 
     // L'échange est partagé : il reste, avec son compte rendu. Le titre de
@@ -137,17 +138,17 @@ describe("le titre d'un besoin ne voyage pas par un échange ou une tâche", () 
           dateActivite: "2026-10-20T10:00",
           besoinId: besoin.id,
         },
-        contexteDe(autreEquipe.id, { role: "COMMERCIAL" }),
+        contexteDe(autreEquipe.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
     const vueDuCollegue = await activites.listerActivites(
       { besoinId: besoin.id },
-      contexteDe(moi.id, { role: "COMMERCIAL" }),
+      contexteDe(moi.id, { ...contexteDuCode("MANAGER") }),
     );
     const vueDuPorteur = await activites.listerActivites(
       { besoinId: besoin.id },
-      contexteDe(autreEquipe.id, { role: "COMMERCIAL" }),
+      contexteDe(autreEquipe.id, { ...contexteDuCode("MANAGER") }),
     );
 
     expect(vueDuCollegue.lignes[0].besoin).toBeNull();
@@ -158,8 +159,8 @@ describe("le titre d'un besoin ne voyage pas par un échange ou une tâche", () 
 describe("fiche d'un candidat : partagée, mais ses présentations sont cloisonnées", () => {
   async function candidatPresenteParUnAutre() {
     const [moi, autreEquipe] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const compte = await creerCompte();
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: autreEquipe.id });
@@ -180,7 +181,7 @@ describe("fiche d'un candidat : partagée, mais ses présentations sont cloisonn
     const { moi, candidat } = await candidatPresenteParUnAutre();
 
     const fiche = attendreReussite(
-      await candidats.lireFicheCandidat(candidat.id, {}, contexteDe(moi.id, { role: "COMMERCIAL" })),
+      await candidats.lireFicheCandidat(candidat.id, {}, contexteDe(moi.id, { ...contexteDuCode("MANAGER") })),
     );
 
     expect(fiche.positionnements).toHaveLength(0);
@@ -196,7 +197,7 @@ describe("fiche d'un candidat : partagée, mais ses présentations sont cloisonn
       await candidats.lireFicheCandidat(
         candidat.id,
         {},
-        contexteDe(autreEquipe.id, { role: "COMMERCIAL" }),
+        contexteDe(autreEquipe.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
@@ -212,13 +213,13 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
     return candidat;
   }
 
-  it("masquée dans la liste du vivier pour un ingénieur d'affaires", async () => {
+  it("masquée dans la liste du vivier pour un recruteur", async () => {
     const candidat = await consultantRemunere();
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RECRUTEUR");
 
     const vue = await candidats.listerCandidats(
       { recherche: candidat.nom },
-      contexteDe(commercial.id, { role: "COMMERCIAL" }),
+      contexteDe(commercial.id, { ...contexteDuCode("RECRUTEUR") }),
     );
 
     expect(vue.salaireVisible).toBe(false);
@@ -227,8 +228,8 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
 
   it("visible pour la direction, dans la liste comme sur la fiche", async () => {
     const candidat = await consultantRemunere();
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     const vue = await candidats.listerCandidats({ recherche: candidat.nom }, contexte);
     const fiche = attendreReussite(await candidats.lireFicheCandidat(candidat.id, {}, contexte));
@@ -244,7 +245,7 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
     const lu = attendreReussite(
       await candidats.lireCandidatAModifier(
         candidat.id,
-        contexteDe(recruteur.id, { role: "RECRUTEUR" }),
+        contexteDe(recruteur.id, { ...contexteDuCode("RECRUTEUR") }),
       ),
     );
 
@@ -296,7 +297,7 @@ describe("les listes rendent ce que les écrans affichaient", () => {
   });
 
   it("les tâches du jour, groupées par urgence et non par date", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const contexte = contexteDe(utilisateur.id);
     const compte = await creerCompte();
 

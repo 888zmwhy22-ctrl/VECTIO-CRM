@@ -18,13 +18,14 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerCompte,
   creerUtilisateur,
 } from "../outils";
 
 const MAINTENANT = new Date("2026-10-15T10:00:00Z");
-const ADMIN = contexteDe(null, { role: "ADMIN" });
+const ADMIN = contexteDe(null, { ...contexteDuCode("COSMIC_FOUNDER") });
 
 function ilYA(mois: number) {
   const date = new Date(MAINTENANT);
@@ -76,8 +77,11 @@ describe("écran de conservation", () => {
     expect(listes.bientot.map((ligne) => ligne.id)).toEqual([bientot.id]);
     expect([...listes.echus, ...listes.bientot].some((ligne) => ligne.id === recent.id)).toBe(false);
 
-    for (const role of ["MANAGER", "COMMERCIAL", "RECRUTEUR", "SUPPORT"] as const) {
-      attendreEchec(await rgpd.listerConservation(contexteDe(null, { role }), MAINTENANT));
+    // Toutes les habilitations livrées, SAUF celle qui porte GERER_RGPD.
+    for (const code of ["DIRECTEUR", "RESPONSABLE", "MANAGER", "RECRUTEUR", "ALTERNANT"]) {
+      attendreEchec(
+        await rgpd.listerConservation(contexteDe(null, contexteDuCode(code)), MAINTENANT),
+      );
     }
   });
 });
@@ -272,8 +276,10 @@ describe("anonymisation", () => {
 
   it("est réservée à l'ADMIN", async () => {
     const candidat = await creerCandidatEnBase();
-    for (const role of ["MANAGER", "COMMERCIAL", "RECRUTEUR", "SUPPORT"] as const) {
-      attendreEchec(await rgpd.anonymiserCandidat(candidat.id, contexteDe(null, { role })));
+    for (const code of ["DIRECTEUR", "RESPONSABLE", "MANAGER", "RECRUTEUR", "ALTERNANT"]) {
+      attendreEchec(
+        await rgpd.anonymiserCandidat(candidat.id, contexteDe(null, contexteDuCode(code))),
+      );
     }
     expect((await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } })).anonymiseLe).toBeNull();
   });

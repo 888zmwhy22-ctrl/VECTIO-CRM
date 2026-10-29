@@ -62,7 +62,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerDroit, peutVoirSalaire } from "@/lib/services/droits";
+import { exigerPermission, peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireChiffresFinanciers, type FiltresFinanciers } from "@/lib/services/pilotage";
 
@@ -121,7 +121,7 @@ export type Exploration = {
 /**
  * L'exploration demandée.
  *
- * LE DROIT EXIGÉ EST CELUI DE LA FINANCE (`SYNCHRO_FINANCE`) — direction,
+ * LE DROIT EXIGÉ EST CELUI DE L'EXPLORATEUR (`FINANCE_EXPLORER`) — direction,
  * administrateur, fonction support. Ce n'est pas un écran d'ingénieur
  * d'affaires : son tableau de bord à lui arrive à l'étape suivante, borné à
  * ses affaires. Ici on croise librement toutes les dimensions, et c'est un
@@ -132,14 +132,14 @@ export async function explorerIndicateurs(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<Exploration>> {
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaExploration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const demande = analyse.data;
 
-  const voitLesCouts = peutVoirSalaire(contexte.role);
+  const voitLesCouts = peutVoirCouts(contexte);
   const autorises = indicateursAutorises(voitLesCouts);
 
   // Un indicateur réservé demandé par l'URL n'est pas une erreur à afficher :
@@ -629,7 +629,7 @@ export async function lireDetailIndicateur(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DetailIndicateur>> {
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaDetailIndicateur.safeParse(entree);
@@ -640,7 +640,7 @@ export async function lireDetailIndicateur(
   if (!indicateur) return echec("Indicateur inconnu.");
   // Un indicateur réservé ne s'ouvre pas sans le droit : le masque de la
   // règle 19 vaut pour le détail autant que pour le total.
-  if (indicateur.reserve && !peutVoirSalaire(contexte.role)) {
+  if (indicateur.reserve && !peutVoirCouts(contexte)) {
     return echec("Cet indicateur est réservé à la direction et à la fonction support.");
   }
 
@@ -855,7 +855,7 @@ export type VueMiseDeCote = {
 
 /** Les vues du groupe, par ordre alphabétique. */
 export async function listerVues(contexte: Contexte): Promise<ResultatService<VueMiseDeCote[]>> {
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const vues = await db.vueFinanciere.findMany({
@@ -886,7 +886,7 @@ export async function enregistrerVue(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; nom: string }>> {
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaVueFinanciere.safeParse(entree);
@@ -930,7 +930,7 @@ export async function lireDetailDeLaLigne(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DetailIndicateur>> {
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaExploration.safeParse(entree);

@@ -653,7 +653,15 @@ export const schemaIdentiteConnectee = z.object({
 export const schemaUtilisateur = z.object({
   prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
   nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
-  role: parmiReferentiel(ROLES),
+  /** Champ libre, purement descriptif : il n'ouvre aucun droit (lot 8). */
+  intitulePoste: texteOptionnel,
+  /**
+   * L'habilitation, désignée par son identifiant : c'est une DONNÉE, et la
+   * liste des valeurs possibles se lit en base, pas dans un référentiel.
+   * VIDE = aucun accès, ce qui est un état légitime — une personne invitée
+   * dont on n'a pas encore tranché le périmètre.
+   */
+  habilitationId: texteOptionnel,
   actif: z.boolean(),
 });
 

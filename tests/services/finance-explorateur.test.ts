@@ -32,6 +32,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -177,7 +178,7 @@ describe("le catalogue", () => {
 
 /** Une mission facturée, et son CRA de septembre. */
 async function unJeuChiffre(options: { finPrevueLe?: Date } = {}) {
-  const direction = await creerUtilisateur("DIRECTION", { prenom: "Louis" });
+  const direction = await creerUtilisateur("DIRECTEUR", { prenom: "Louis" });
   const compte = await creerCompte("Méridien Tech");
   const consultant = await creerCandidatEnBase({ nom: "Perrin", statut: "CONSULTANT" });
   const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: direction.id });
@@ -226,7 +227,7 @@ async function unJeuChiffre(options: { finPrevueLe?: Date } = {}) {
     compte,
     consultant,
     mission,
-    contexte: contexteDe(direction.id, { role: "DIRECTION" }),
+    contexte: contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
   };
 }
 
@@ -236,11 +237,11 @@ describe("explorer", () => {
   it("refuse un ingénieur d'affaires, avec le bon code", async () => {
     // Un refus doit porter son code : l'API le traduit en 403, et non en 422
     // (règle 22).
-    const moi = await creerUtilisateur("COMMERCIAL");
+    const moi = await creerUtilisateur("MANAGER");
     const refus = attendreEchec(
       await explorerIndicateurs(
         { ...ANNEE, indicateurs: "CA_FACTURE", dimension: "MOIS" },
-        contexteDe(moi.id, { role: "COMMERCIAL" }),
+        contexteDe(moi.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
@@ -387,37 +388,49 @@ describe("explorer", () => {
   });
 
   it("écarte en silence un indicateur réservé demandé par un lien partagé", async () => {
-    // Un lien envoyé par la direction doit s'ouvrir chez la fonction support
-    // comme chez un collègue : on montre ce que le lecteur a le droit de voir.
+    // Un lien envoyé par la direction doit s'ouvrir chez un collègue : on
+    // montre ce que le LECTEUR a le droit de voir, sans message d'erreur sur
+    // une colonne qu'il n'a pas demandée lui-même.
+    //
+    // CE TEST CONSTRUIT UNE HABILITATION SUR MESURE, et c'est tout l'intérêt
+    // du lot 8 : aucune des sept livrées ne porte « explorer » sans « voir
+    // les coûts ». Le jour où quelqu'un compose cette combinaison depuis
+    // l'écran — un analyste qui croise les volumes sans toucher aux salaires
+    // —, le mécanisme doit tenir.
     const { contexte } = await unJeuChiffre();
-    const support = await creerUtilisateur("SUPPORT");
-    const manager = await creerUtilisateur("MANAGER");
+    const analyste = await creerUtilisateur("RECRUTEUR");
+    const contexteAnalyste = contexteDe(analyste.id, {
+      habilitation: {
+        id: "hab_analyste",
+        nom: "Analyste",
+        portee: "GROUPE",
+        permissions: new Set(["FINANCE_EXPLORER", "PLACEMENT_VOIR"] as const),
+      },
+    });
 
-    const pourSupport = attendreReussite(
+    const pourAnalyste = attendreReussite(
       await explorerIndicateurs(
         { ...ANNEE, indicateurs: "CA_FACTURE,MARGE_REELLE", dimension: "CLIENT" },
-        contexteDe(support.id, { role: "SUPPORT" }),
+        contexteAnalyste,
         MAINTENANT,
       ),
     );
-    expect(pourSupport.indicateurs.map((entree) => entree.valeur)).toEqual([
-      "CA_FACTURE",
-      "MARGE_REELLE",
-    ]);
 
-    // Un MANAGER n'a pas le droit de synchroniser : il n'ouvre pas du tout
-    // l'explorateur.
+    // La colonne réservée a disparu, sans bruit.
+    expect(pourAnalyste.indicateurs.map((entree) => entree.valeur)).toEqual(["CA_FACTURE"]);
+
+    // Sans la permission d'explorer, on n'ouvre pas l'écran du tout.
     expect(
       attendreEchec(
         await explorerIndicateurs(
           { ...ANNEE, indicateurs: "CA_FACTURE", dimension: "CLIENT" },
-          contexteDe(manager.id, { role: "MANAGER" }),
+          contexteDe(analyste.id, { ...contexteDuCode("RECRUTEUR") }),
         ),
       ).code,
     ).toBe("DROIT");
 
     // Et la direction voit bien les deux colonnes.
-    expect(contexte.role).toBe("DIRECTION");
+    expect(contexte.habilitation.permissions.has("FINANCE_VOIR_COUTS")).toBe(true);
   });
 
   it("signale que le total ne vaut pas la somme des lignes", async () => {
@@ -524,14 +537,14 @@ describe("le détail derrière un chiffre", () => {
   it("refuse d'ouvrir un indicateur réservé sans le droit", async () => {
     // Le masque de la règle 19 vaut pour le détail autant que pour le total.
     const { compte } = await unJeuChiffre();
-    const admin = await creerUtilisateur("ADMIN");
+    const admin = await creerUtilisateur("COSMIC_FOUNDER");
 
     // L'administrateur, lui, y a droit.
     expect(
       attendreReussite(
         await lireDetailDeLaLigne(
           { ...ANNEE, indicateurs: "MARGE_REELLE", dimension: "CLIENT", detail: "MARGE_REELLE", ligne: compte.id },
-          contexteDe(admin.id, { role: "ADMIN" }),
+          contexteDe(admin.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
         ),
       ).famille,
     ).toBe("CRA");
@@ -542,8 +555,8 @@ describe("les vues mises de côté", () => {
   const REQUETE = "indicateurs=CA_FACTURE&dimension=AGENCE&du=2026-01-01&au=2026-12-31&portee=mistral";
 
   it("enregistre une vue et la retrouve", async () => {
-    const moi = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(moi.id, { role: "DIRECTION" });
+    const moi = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
 
     attendreReussite(await enregistrerVue({ nom: "CA par agence", requete: REQUETE }, contexte));
 
@@ -556,8 +569,8 @@ describe("les vues mises de côté", () => {
   it("remplace la vue du même nom plutôt que de refuser", async () => {
     // Enregistrer deux fois « CA par agence » signifie qu'on vient de
     // l'améliorer : refuser obligerait à inventer « CA par agence 2 ».
-    const moi = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(moi.id, { role: "DIRECTION" });
+    const moi = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
 
     attendreReussite(await enregistrerVue({ nom: "Ma vue", requete: REQUETE }, contexte));
     const autre = `${REQUETE}&comparaison=N_MOINS_1`;
@@ -571,8 +584,8 @@ describe("les vues mises de côté", () => {
   it("refuse une adresse qui n'est pas une chaîne de requête", async () => {
     // Ce texte ressort dans un `href` : une vue partagée est faite pour être
     // cliquée de confiance.
-    const moi = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(moi.id, { role: "DIRECTION" });
+    const moi = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
 
     const refus = attendreEchec(
       await enregistrerVue(
@@ -584,8 +597,8 @@ describe("les vues mises de côté", () => {
   });
 
   it("refuse une vue qui ne s'ouvrirait pas", async () => {
-    const moi = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(moi.id, { role: "DIRECTION" });
+    const moi = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
 
     const refus = attendreEchec(
       await enregistrerVue({ nom: "Sans dates", requete: "indicateurs=CA_FACTURE" }, contexte),
@@ -594,9 +607,9 @@ describe("les vues mises de côté", () => {
   });
 
   it("refuse un ingénieur d'affaires", async () => {
-    const moi = await creerUtilisateur("COMMERCIAL");
+    const moi = await creerUtilisateur("MANAGER");
     expect(
-      attendreEchec(await listerVues(contexteDe(moi.id, { role: "COMMERCIAL" }))).code,
+      attendreEchec(await listerVues(contexteDe(moi.id, { ...contexteDuCode("MANAGER") }))).code,
     ).toBe("DROIT");
   });
 });

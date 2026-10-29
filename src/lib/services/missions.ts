@@ -19,7 +19,7 @@
  *  LE SALAIRE DU CONSULTANT N'EST PAS ICI : la mission porte un COÛT
  *  JOURNALIER, qui fait la marge et se voit dans le périmètre. La rémunération
  *  de la personne, elle, relève de la fiche consultant et d'un droit à part
- *  (`peutVoirSalaire`).
+ *  (`peutVoirCouts`).
  * =============================================================================
  */
 

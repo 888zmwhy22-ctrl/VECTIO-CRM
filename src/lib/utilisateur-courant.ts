@@ -30,6 +30,7 @@ import type { OrigineEcriture } from "@/lib/referentiels";
 import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 import { EN_TETE_AUTORISATION, principalDuJeton } from "@/lib/api/jeton";
 import {
+  AUCUNE_HABILITATION,
   echecDroit,
   reussite,
   type Contexte,
@@ -52,17 +53,6 @@ export function authentificationLocale(): boolean {
 }
 
 /**
- * Adresses qui reçoivent le rôle ADMIN à leur première connexion. Sans elles,
- * sur une base neuve, personne ne pourrait ouvrir l'écran d'administration.
- */
-function administrateursInitiaux(): string[] {
-  return (process.env.ADMINISTRATEURS_INITIAUX ?? "")
-    .split(",")
-    .map((adresse) => adresse.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-/**
  * Utilisateur connecté, ou `null` si la requête ne porte aucune identité
  * exploitable (en local : personne ne s'est encore déclaré ; en ligne : cas
  * impossible, App Service aurait renvoyé vers Microsoft).
@@ -75,7 +65,7 @@ export const utilisateurCourant = cache(async (): Promise<UtilisateurCourant | n
   const principal = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
   if (!principal) return null;
 
-  const resultat = await resoudreUtilisateurConnecte(principal, administrateursInitiaux());
+  const resultat = await resoudreUtilisateurConnecte(principal);
 
   // Un compte désactivé ou une identité inexploitable ne donne pas d'erreur
   // ici : l'écran affiche « non connecté », ce qui est exactement l'état des
@@ -112,7 +102,7 @@ export async function contexteCourant(
 
   return {
     utilisateurId: utilisateur.id,
-    role: utilisateur.role,
+    habilitation: utilisateur.habilitation,
     entite,
     origine,
   };
@@ -140,7 +130,11 @@ export async function contexteLecture(): Promise<Contexte> {
 
   return {
     utilisateurId: utilisateur?.id ?? null,
-    role: utilisateur?.role ?? "COMMERCIAL",
+    // SANS IDENTITÉ, AUCUNE PERMISSION. Le lot 5 retombait sur le rôle
+    // d'ingénieur d'affaires ; depuis le lot 8 l'absence d'habilitation est un
+    // état à part entière — celui d'une personne non invitée —, et c'est la
+    // réponse juste : un visiteur anonyme ne voit rien.
+    habilitation: utilisateur?.habilitation ?? AUCUNE_HABILITATION,
     entite,
     origine: "INTERFACE",
   };
@@ -190,14 +184,14 @@ export async function contexteDeRequete(
     );
   }
 
-  const resultat = await resoudreUtilisateurConnecte(principal, administrateursInitiaux());
+  const resultat = await resoudreUtilisateurConnecte(principal);
   if (!resultat.succes) return resultat;
 
   return reussite({
     email: principal.email,
     contexte: {
       utilisateurId: resultat.donnees.id,
-      role: resultat.donnees.role,
+      habilitation: resultat.donnees.habilitation,
       entite: lireEntite(requete.headers.get(EN_TETE_ENTITE)),
       origine,
     },

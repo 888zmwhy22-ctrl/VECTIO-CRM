@@ -123,7 +123,7 @@ function evenement(donnees: {
 
 /** Une personne du CRM, son compte Microsoft connecté, et un contact connu. */
 async function situation(adresseDuContact = "sarah.benali@client.test") {
-  const utilisateur = await creerUtilisateur("COMMERCIAL");
+  const utilisateur = await creerUtilisateur("MANAGER");
   const compte = await creerCompte("Client Exemple");
   const contact = await db.contact.create({
     data: {
@@ -376,7 +376,7 @@ describe("consigner un rendez-vous complété", () => {
 
 describe("ce qu'il faut avant de remonter quoi que ce soit", () => {
   it("sans compte Microsoft connecté, le message dit quoi faire", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(
       await remonterEchanges({}, contexteDe(utilisateur.id), {

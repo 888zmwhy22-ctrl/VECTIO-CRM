@@ -20,6 +20,7 @@ import "dotenv/config";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseLocale } from "../src/lib/garde-base-locale";
 import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
+import { HABILITATIONS_INITIALES } from "../src/lib/habilitations-initiales";
 
 // Des fiches fictives n'ont rien à faire dans une base en ligne : la commande
 // refuse de s'exécuter ailleurs que sur le poste (voir `garde-base-locale.ts`).
@@ -70,6 +71,7 @@ async function main() {
   await db.importBatch.deleteMany();
   await db.compte.deleteMany();
   await db.utilisateur.deleteMany();
+  await db.habilitation.deleteMany();
   await db.agence.deleteMany();
 
   // ---------------------------------------------------------------------------
@@ -91,11 +93,10 @@ async function main() {
   //     └─ Sofia  — responsable de l'agence CONSULTING Lyon
   //         ├─ Marc     (ingénieur d'affaires)
   //         └─ Elsa     (ingénieure d'affaires)
-  //  └─ Myriam — fonction support : facturation et paie, lecture totale
   //
   //  DEUX PERSONNES AU SOMMET, et c'est volontaire : Louis administre l'outil
-  //  (rôle ADMIN, le seul qui distribue les rôles), Sabine le dirige (rôle
-  //  DIRECTION). Sans elle, le rôle DIRECTION ne serait jamais exercé dans le
+  //  (habilitation COSMIC FOUNDER, la seule qui distribue les droits), Sabine
+  //  le dirige (habilitation Directeur). Sans elle, cette habilitation ne
   //  jeu de démonstration, et l'on ne pourrait pas vérifier qu'il voit tout
   //  sans pour autant pouvoir nommer un administrateur.
   //
@@ -108,6 +109,33 @@ async function main() {
   //  groupe. Les comptes et les contacts, eux, peuvent rester à la direction :
   //  ils ne sont pas cloisonnés.
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  //  Les habilitations livrées (lot 8)
+  // ---------------------------------------------------------------------------
+  //  Recréées depuis la MÊME grille que la migration
+  //  (`src/lib/habilitations-initiales.ts`) : le jeu de démonstration doit
+  //  montrer exactement ce qu'une installation neuve produit.
+  // ---------------------------------------------------------------------------
+  const habilitations = new Map<string, string>();
+  for (const modele of HABILITATIONS_INITIALES) {
+    const creee = await db.habilitation.create({
+      data: {
+        nom: modele.nom,
+        description: modele.description,
+        code: modele.code,
+        portee: modele.portee,
+        accueil: modele.accueil,
+        vuePilotage: modele.vuePilotage,
+        verrouillee: modele.verrouillee,
+        permissions: {
+          create: modele.permissions.map((permission) => ({ permission })),
+        },
+      },
+    });
+    habilitations.set(modele.code, creee.id);
+  }
+  const habilitation = (code: string) => habilitations.get(code)!;
+
   const louis = await db.utilisateur.create({
     data: {
       email: "louis.dubarry@vectio-consulting.com",
@@ -115,7 +143,7 @@ async function main() {
       nom: "Dubarry",
       // ADMIN parce que c'est lui qui administre l'outil ; son périmètre est
       // total, comme celui de la direction.
-      role: "ADMIN",
+      habilitationId: habilitation("COSMIC_FOUNDER"),
     },
   });
 
@@ -129,7 +157,7 @@ async function main() {
       nom: "Roussel",
       // Périmètre total et vue groupe, mais aucun droit d'administration :
       // changer un rôle reste réservé à l'ADMIN.
-      role: "DIRECTION",
+      habilitationId: habilitation("DIRECTEUR"),
     },
   });
 
@@ -138,7 +166,7 @@ async function main() {
       email: "thomas.vidal@vectio-mistral.com",
       prenom: "Thomas",
       nom: "Vidal",
-      role: "MANAGER",
+      habilitationId: habilitation("RESPONSABLE"),
       responsableId: louis.id,
     },
   });
@@ -148,7 +176,7 @@ async function main() {
       email: "sofia.benali@vectio-consulting.com",
       prenom: "Sofia",
       nom: "Benali",
-      role: "MANAGER",
+      habilitationId: habilitation("RESPONSABLE"),
       responsableId: louis.id,
     },
   });
@@ -158,7 +186,7 @@ async function main() {
       email: "commercial.demo@vectio-consulting.com",
       prenom: "Camille",
       nom: "Moreau",
-      role: "COMMERCIAL",
+      habilitationId: habilitation("MANAGER"),
       responsableId: directionParis.id,
     },
   });
@@ -168,31 +196,11 @@ async function main() {
       email: "recrutement.demo@vectio-consulting.com",
       prenom: "Inès",
       nom: "Garnier",
-      role: "RECRUTEUR",
+      habilitationId: habilitation("RECRUTEUR"),
       responsableId: directionParis.id,
     },
   });
 
-  /**
-   * La fonction SUPPORT, ajoutée au lot 7 : c'est elle qui facture et tient la
-   * paie, donc elle qui rapproche les factures et déclenche les lectures de
-   * Payfit et Qonto. Sans elle dans le jeu de démonstration, le menu « Vous
-   * êtes » ne permettait pas d'essayer ce rôle — et c'est pourtant celui qui
-   * passe le plus de temps sur les écrans financiers.
-   *
-   * Elle a la LECTURE TOTALE sans aucun droit d'écriture métier : elle voit
-   * toutes les factures (rapprocher demande de voir au-delà d'une équipe) mais
-   * ne démarche personne.
-   */
-  const support = await db.utilisateur.create({
-    data: {
-      email: "administration.demo@vectio-consulting.com",
-      prenom: "Myriam",
-      nom: "Tissot",
-      role: "SUPPORT",
-      responsableId: louis.id,
-    },
-  });
 
   // Le second ingénieur d'affaires de Paris : c'est lui qui rend visible le
   // cloisonnement À L'INTÉRIEUR d'une agence — Camille ne voit pas ses
@@ -202,7 +210,7 @@ async function main() {
       email: "nour.belkacem@vectio-mistral.com",
       prenom: "Nour",
       nom: "Belkacem",
-      role: "COMMERCIAL",
+      habilitationId: habilitation("MANAGER"),
       responsableId: directionParis.id,
     },
   });
@@ -215,7 +223,7 @@ async function main() {
       email: "marc.lefevre@vectio-consulting.com",
       prenom: "Marc",
       nom: "Lefèvre",
-      role: "COMMERCIAL",
+      habilitationId: habilitation("MANAGER"),
       responsableId: directionLyon.id,
     },
   });
@@ -225,7 +233,7 @@ async function main() {
       email: "elsa.fournier@vectio-consulting.com",
       prenom: "Elsa",
       nom: "Fournier",
-      role: "COMMERCIAL",
+      habilitationId: habilitation("MANAGER"),
       responsableId: directionLyon.id,
     },
   });
@@ -250,7 +258,6 @@ async function main() {
             commercial.id,
             commercialParis2.id,
             recruteuse.id,
-            support.id,
           ],
         },
       },
@@ -1598,7 +1605,7 @@ async function main() {
         cleExterne: CONTRAT_NATHAN,
         libelleExterne: "Nathan Perrin",
         candidatId: nathan.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
       {
         typeRapprochement: "CONSULTANT",
@@ -1606,7 +1613,7 @@ async function main() {
         cleExterne: CONTRAT_YANIS,
         libelleExterne: "Yanis Dubreuil",
         candidatId: yanis.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
       {
         typeRapprochement: "CLIENT",
@@ -1614,7 +1621,7 @@ async function main() {
         cleExterne: "cli-meridien-tech",
         libelleExterne: "MERIDIEN TECH SERVICES SAS",
         compteId: meridienTech.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
       {
         typeRapprochement: "CLIENT",
@@ -1622,7 +1629,7 @@ async function main() {
         cleExterne: "cli-nova-retail",
         libelleExterne: "NOVA RETAIL SA",
         compteId: novaRetail.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
       {
         typeRapprochement: "MISSION",
@@ -1630,7 +1637,7 @@ async function main() {
         cleExterne: "po-mts-2048",
         libelleExterne: "PO-MTS-2048",
         missionId: missionEnCours.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
       {
         typeRapprochement: "MISSION",
@@ -1638,7 +1645,7 @@ async function main() {
         cleExterne: "cmd-nova-77",
         libelleExterne: "CMD-NOVA-77",
         missionId: missionLyon.id,
-        confirmeParId: support.id,
+        confirmeParId: louis.id,
       },
     ],
   });
@@ -1660,7 +1667,7 @@ async function main() {
       sourceExterne: source,
       connecteur: "fichier",
       objet,
-      demandeParId: support.id,
+      demandeParId: louis.id,
       debutLe: synchronise,
       finLe: synchronise,
       lignesLues: lues,

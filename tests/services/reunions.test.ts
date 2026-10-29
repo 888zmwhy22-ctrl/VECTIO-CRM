@@ -41,6 +41,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCompte,
   creerUtilisateur,
 } from "../outils";
@@ -173,7 +174,7 @@ function refusTenant() {
 
 /** Une personne, son compte Microsoft connecté, un contact et son entreprise. */
 async function situation() {
-  const utilisateur = await creerUtilisateur("COMMERCIAL");
+  const utilisateur = await creerUtilisateur("MANAGER");
   const compte = await creerCompte("Client Exemple");
   const contact = await db.contact.create({
     data: {
@@ -209,7 +210,7 @@ const DEMANDE = {
 
 describe("aucune donnée ne part vers une IA sans autorisation", () => {
   it("sans IA_FOURNISSEUR, le service refuse — et n'envoie RIEN", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxServiceIa();
 
     // Volontairement SANS lui passer le faux service : c'est la fabrique
@@ -227,7 +228,7 @@ describe("aucune donnée ne part vers une IA sans autorisation", () => {
   });
 
   it("le refus lui-même est consigné : savoir que quelqu'un a essayé compte", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
 
     await analyserTranscription(
       { transcription: TRANSCRIPTION, sujet: "Essai", compte: null },
@@ -241,7 +242,7 @@ describe("aucune donnée ne part vers une IA sans autorisation", () => {
   });
 
   it("un appel abouti est consigné, sans aucun contenu", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("MANAGER");
     const faux = fauxServiceIa();
 
     attendreReussite(
@@ -261,10 +262,10 @@ describe("aucune donnée ne part vers une IA sans autorisation", () => {
   });
 
   it("le journal des appels est réservé à l'administration", async () => {
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(
-      await listerAppelsIa(contexteDe(commercial.id, { role: "COMMERCIAL" })),
+      await listerAppelsIa(contexteDe(commercial.id, { ...contexteDuCode("MANAGER") })),
     );
 
     expect(refus.code).toBe("DROIT");
@@ -545,7 +546,7 @@ describe("valider les propositions", () => {
 
   it("seule la personne qui a organisé la réunion décide", async () => {
     const { propositions } = await reunionAnalysee();
-    const collegue = await creerUtilisateur("COMMERCIAL");
+    const collegue = await creerUtilisateur("MANAGER");
 
     const refus = attendreEchec(
       await deciderProposition(

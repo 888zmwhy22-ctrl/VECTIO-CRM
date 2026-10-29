@@ -14,12 +14,10 @@
 
 import { LogOut, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { lireReferentiel, ROLES } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 export function IdentiteConnectee({ utilisateur }: { utilisateur: UtilisateurCourant }) {
-  const role = lireReferentiel(ROLES, utilisateur.role);
 
   return (
     <div>
@@ -31,8 +29,8 @@ export function IdentiteConnectee({ utilisateur }: { utilisateur: UtilisateurCou
         {nomComplet(utilisateur.prenom, utilisateur.nom)}
       </p>
       <div className="mt-1.5 flex items-center justify-between gap-2">
-        <Badge ton={role.ton} petit title={role.aide}>
-          {role.libelle}
+        <Badge ton="info" petit title={utilisateur.intitulePoste ?? undefined}>
+          {utilisateur.habilitation.nom}
         </Badge>
         <a
           href="/.auth/logout?post_logout_redirect_uri=/"

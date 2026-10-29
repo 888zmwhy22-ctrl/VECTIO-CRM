@@ -37,10 +37,31 @@
 
 import type { z } from "zod";
 import type { Entite } from "@/lib/entite";
-import type { OrigineEcriture, Role } from "@/lib/referentiels";
+import type { OrigineEcriture } from "@/lib/referentiels";
+import type { Permission, Portee } from "@/lib/permissions";
 import { erreursParChamp } from "@/lib/validations";
 
 /** Qui agit, avec quels droits, pour quelle entité, et par quel canal. */
+/**
+ * L'habilitation telle que les services la voient : ce qu'elle permet, et
+ * jusqu'où. Le nom n'est là que pour les messages de refus et le bandeau de
+ * « voir comme » — aucune décision ne s'appuie dessus.
+ */
+export type HabilitationEffective = {
+  id: string | null;
+  nom: string;
+  permissions: ReadonlySet<Permission>;
+  portee: Portee;
+};
+
+/** Personne n'est connecté : aucune permission, et le périmètre le plus étroit. */
+export const AUCUNE_HABILITATION: HabilitationEffective = {
+  id: null,
+  nom: "Aucune habilitation",
+  permissions: new Set<Permission>(),
+  portee: "SOI",
+};
+
 export type Contexte = {
   /**
    * Collaborateur à l'origine de l'écriture. `null` uniquement sur une base
@@ -49,14 +70,21 @@ export type Contexte = {
    */
   utilisateurId: string | null;
   /**
-   * Rôle de ce collaborateur, d'où découlent ses droits (voir `droits.ts`).
+   * Ce que ce collaborateur a le droit de faire (voir `droits.ts`).
    *
-   * POURQUOI LE RÔLE VOYAGE DANS LE CONTEXTE : un service n'a pas le droit de
-   * lire la session (règle 7 : aucun import de `next/*`), et c'est heureux —
-   * l'API et le serveur MCP du lot 6 n'auront pas de session du tout. Le rôle
-   * est donc établi UNE fois, par l'appelant qui sait qui parle, et transmis.
+   * POURQUOI L'HABILITATION VOYAGE DANS LE CONTEXTE : un service n'a pas le
+   * droit de lire la session (règle 7 : aucun import de `next/*`), et c'est
+   * heureux — l'API et le serveur MCP n'ont pas de session du tout. Elle est
+   * donc établie UNE fois, par l'appelant qui sait qui parle, et transmise.
+   *
+   * DEPUIS LE LOT 8, CE N'EST PLUS UN RÔLE. Un rôle était un mot dont le code
+   * seul connaissait le sens ; une habilitation est un jeu de permissions que
+   * le propriétaire du CRM compose lui-même. Le contexte porte donc la LISTE,
+   * jamais le nom : un service qui déciderait d'après le nom de
+   * l'habilitation rendrait le paramétrage inopérant le jour où on en crée
+   * une huitième.
    */
-  role: Role;
+  habilitation: HabilitationEffective;
   /** Entité active, qui sert de valeur par défaut pour l'entité porteuse. */
   entite: Entite;
   origine: OrigineEcriture;

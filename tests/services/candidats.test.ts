@@ -12,6 +12,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerUtilisateur,
 } from "../outils";
@@ -23,7 +24,7 @@ describe("créer un candidat", () => {
     const moi = await creerUtilisateur("RECRUTEUR");
 
     const candidat = attendreReussite(
-      await candidats.creerCandidat(candidatMinimal, contexteDe(moi.id, { role: "RECRUTEUR" })),
+      await candidats.creerCandidat(candidatMinimal, contexteDe(moi.id, { ...contexteDuCode("RECRUTEUR") })),
     );
 
     expect(candidat.proprietaireId).toBe(moi.id);

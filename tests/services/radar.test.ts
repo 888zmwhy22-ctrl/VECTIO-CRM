@@ -84,7 +84,7 @@ async function importer(lignes: string[][], surcharge: { proprietaireId?: string
 
 describe("un signal devient une entreprise et une tâche", () => {
   it("crée l'entreprise, l'interlocuteur et la tâche datée", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     const bilan = await importer([ligne()]);
     const tache = await db.tache.findFirstOrThrow({ include: { compte: true, contact: true } });
@@ -103,7 +103,7 @@ describe("un signal devient une entreprise et une tâche", () => {
   });
 
   it("une veille non reconnue tombe sur « Autre signal » plutôt que d'être refusée", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     await importer([ligne({ type: "Déménagement du siège", titre: "quitte La Défense" })]);
     const tache = await db.tache.findFirstOrThrow();
@@ -112,7 +112,7 @@ describe("un signal devient une entreprise et une tâche", () => {
   });
 
   it("un signal daté d'il y a trois mois ne naît pas en retard", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     await importer([ligne({ date: "01/07/2026" })]);
     const tache = await db.tache.findFirstOrThrow();
@@ -122,7 +122,7 @@ describe("un signal devient une entreprise et une tâche", () => {
   });
 
   it("la création laisse une trace au journal, à l'origine « Import »", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
 
     await importer([ligne()]);
     const tache = await db.tache.findFirstOrThrow();
@@ -134,7 +134,7 @@ describe("un signal devient une entreprise et une tâche", () => {
 
 describe("réimporter le même export n'écrit rien de plus", () => {
   it("deux passages, une seule tâche", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
     const lignes = [ligne(), ligne({ date: "15/10/2026", titre: "lève 12 M€", type: "Fundraising" })];
 
     const premier = await importer(lignes);
@@ -150,7 +150,7 @@ describe("réimporter le même export n'écrit rien de plus", () => {
   });
 
   it("deux signaux du même jour et du même type font une seule tâche", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     const bilan = await importer([
       ligne({ titre: "recrute 5 data engineers" }),
@@ -164,7 +164,7 @@ describe("réimporter le même export n'écrit rien de plus", () => {
   });
 
   it("l'entreprise est reconnue malgré la casse et les accents", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
     const existant = await creerCompte("SOCIÉTÉ Générale");
 
     const bilan = await importer([ligne({ entreprise: "societe generale" })]);
@@ -177,7 +177,7 @@ describe("réimporter le même export n'écrit rien de plus", () => {
 
 describe("un import ne décide rien à la place de personne", () => {
   it("ne remplit que les champs vides de l'entreprise", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
     const compte = await db.compte.create({
       data: { nom: "Banque Nordique", secteur: "Banque de détail" },
     });
@@ -190,7 +190,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("ne réveille pas une entreprise archivée", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const compte = await db.compte.create({
       data: { nom: "Banque Nordique", archiveLe: new Date(), archiveParId: utilisateur.id },
     });
@@ -208,7 +208,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("ne rattache jamais une tâche à un interlocuteur opposé au démarchage", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
     const compte = await creerCompte("Banque Nordique");
     await db.contact.create({
       data: {
@@ -230,7 +230,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("une ligne sans date est écartée, et le bilan dit pourquoi", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     const bilan = await importer([ligne({ date: "" })]);
 
@@ -242,7 +242,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("une ligne sans entreprise est écartée", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     const bilan = await importer([ligne({ entreprise: "" })]);
 
@@ -251,7 +251,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("une ligne fautive n'interrompt pas les suivantes", async () => {
-    await creerUtilisateur("ADMIN");
+    await creerUtilisateur("COSMIC_FOUNDER");
 
     const bilan = await importer([
       ligne({ entreprise: "" }),
@@ -263,7 +263,7 @@ describe("un import ne décide rien à la place de personne", () => {
   });
 
   it("un ingénieur d'affaires inconnu ne crée personne, et c'est annoncé", async () => {
-    const utilisateur = await creerUtilisateur("ADMIN");
+    const utilisateur = await creerUtilisateur("COSMIC_FOUNDER");
     const avant = await db.utilisateur.count();
 
     const bilan = await executerImportSignaux({

@@ -33,11 +33,12 @@ import {
 } from "@/lib/api/catalogue";
 import { reponseEchec, reponseResultat } from "@/lib/api/reponses";
 import { documentOpenApi } from "@/lib/api/openapi";
-import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
+import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -46,10 +47,10 @@ import {
 } from "../outils";
 
 /** Appelle une opération comme la route le fait : par son nom, avec son entrée. */
-async function appeler(nom: string, entree: unknown, role: Role, utilisateurId: string | null) {
+async function appeler(nom: string, entree: unknown, code: string, utilisateurId: string | null) {
   const operation = operationParNom(nom);
   if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
-  return operation.appeler({ id: "", entree }, contexteDe(utilisateurId, { role }));
+  return operation.appeler({ id: "", entree }, contexteDe(utilisateurId, contexteDuCode(code)));
 }
 
 /** Idem, sur une fiche désignée par son identifiant. */
@@ -57,12 +58,12 @@ async function appelerSur(
   nom: string,
   id: string,
   entree: unknown,
-  role: Role,
+  code: string,
   utilisateurId: string | null,
 ) {
   const operation = operationParNom(nom);
   if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
-  return operation.appeler({ id, entree }, contexteDe(utilisateurId, { role }));
+  return operation.appeler({ id, entree }, contexteDe(utilisateurId, contexteDuCode(code)));
 }
 
 /**
@@ -71,12 +72,12 @@ async function appelerSur(
  * convertit. Sans ce passage, une date arriverait au service sous forme de
  * chaîne et le test ne dirait rien du chemin réel.
  */
-async function lire(nom: string, filtres: unknown, role: Role, utilisateurId: string | null) {
+async function lire(nom: string, filtres: unknown, code: string, utilisateurId: string | null) {
   const operation = operationParNom(nom);
   if (!operation) throw new Error(`Opération inconnue dans le catalogue : ${nom}`);
   const analyse = operation.entree.safeParse(filtres);
   if (!analyse.success) throw new Error(`Filtres refusés par le schéma de ${nom}.`);
-  return operation.appeler({ id: "", entree: analyse.data }, contexteDe(utilisateurId, { role }));
+  return operation.appeler({ id: "", entree: analyse.data }, contexteDe(utilisateurId, contexteDuCode(code)));
 }
 
 /**
@@ -154,28 +155,31 @@ describe("le catalogue est cohérent", () => {
 //  2. Les droits, appelés comme l'API les appelle
 // -----------------------------------------------------------------------------
 
-describe("les droits sont ceux des services, pour tous les rôles", () => {
+describe("les droits sont ceux des services, pour toutes les habilitations", () => {
   /**
    * Ce que chaque rôle doit pouvoir CRÉER. La matrice vit dans `droits.ts` ;
    * ce tableau dit seulement ce qu'on en attend, vu de l'API. Les deux
    * doivent s'accorder — c'est tout l'objet du test.
    */
-  const ATTENDU: Record<Role, { compte: boolean; besoin: boolean; candidat: boolean }> = {
-    ADMIN: { compte: true, besoin: true, candidat: true },
-    DIRECTION: { compte: true, besoin: true, candidat: true },
+  const ATTENDU: Record<string, { compte: boolean; besoin: boolean; candidat: boolean }> = {
+    COSMIC_FOUNDER: { compte: true, besoin: true, candidat: true },
+    FOUNDER: { compte: true, besoin: true, candidat: true },
+    DIRECTEUR: { compte: true, besoin: true, candidat: true },
+    RESPONSABLE: { compte: true, besoin: true, candidat: true },
     MANAGER: { compte: true, besoin: true, candidat: true },
-    COMMERCIAL: { compte: true, besoin: true, candidat: true },
-    // Le recrutement n'adresse pas les entreprises.
-    RECRUTEUR: { compte: false, besoin: true, candidat: true },
-    // La fonction support lit tout le groupe et n'écrit rien.
-    SUPPORT: { compte: false, besoin: false, candidat: false },
+    // Le recrutement n'adresse pas les entreprises : ni compte, ni besoin.
+    RECRUTEUR: { compte: false, besoin: false, candidat: true },
+    // L'alternant saisit dans son propre portefeuille, sans toucher aux coûts.
+    ALTERNANT: { compte: true, besoin: true, candidat: true },
   };
 
-  it("les six rôles du référentiel sont couverts", () => {
-    expect(Object.keys(ATTENDU).sort()).toEqual([...valeursAutorisees(ROLES)].sort());
+  it("les sept habilitations livrées sont couvertes", () => {
+    expect(Object.keys(ATTENDU).sort()).toEqual(
+      HABILITATIONS_INITIALES.map((habilitation) => habilitation.code).sort(),
+    );
   });
 
-  for (const role of valeursAutorisees(ROLES)) {
+  for (const role of HABILITATIONS_INITIALES.map((habilitation) => habilitation.code)) {
     it(`${role} : création de compte, de besoin et de candidat`, async () => {
       const utilisateur = await creerUtilisateur(role);
       const compte = await creerCompte();
@@ -207,8 +211,8 @@ describe("les droits sont ceux des services, pour tous les rôles", () => {
 
   it("un besoin hors périmètre ne se lit ni ne se modifie par l'API", async () => {
     const [moi, autreEquipe] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("RESPONSABLE"),
+      creerUtilisateur("RESPONSABLE"),
     ]);
     const compte = await creerCompte();
     const besoin = await creerBesoinEnBase({
@@ -216,12 +220,12 @@ describe("les droits sont ceux des services, pour tous les rôles", () => {
       proprietaireId: autreEquipe.id,
     });
 
-    const lecture = await appelerSur("lire_besoin", besoin.id, { archives: false }, "COMMERCIAL", moi.id);
+    const lecture = await appelerSur("lire_besoin", besoin.id, { archives: false }, "MANAGER", moi.id);
     const ecriture = await appelerSur(
       "changer_statut_besoin",
       besoin.id,
       { statut: "GAGNE" },
-      "COMMERCIAL",
+      "MANAGER",
       moi.id,
     );
 
@@ -237,7 +241,7 @@ describe("les droits sont ceux des services, pour tous les rôles", () => {
 
     // Un jeton inconnu n'arrive jamais jusqu'ici — la route répond 401 — mais
     // le périmètre vide est la seconde barrière, et elle doit tenir seule.
-    const resultat = await appeler("chercher_besoins", { portee: "mistral" }, "COMMERCIAL", null);
+    const resultat = await appeler("chercher_besoins", { portee: "mistral" }, "MANAGER", null);
 
     expect(resultat.succes).toBe(true);
     if (resultat.succes) expect(resultat.donnees).toHaveLength(0);
@@ -257,11 +261,11 @@ describe("créer accepte le silence, modifier non", () => {
    * trois portes doivent accepter la même création minimale.
    */
   it("une création minimale reçoit les valeurs du métier", async () => {
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("RESPONSABLE");
     const compte = await creerCompte();
 
     const cree = attendreReussite(
-      await appeler("creer_compte", { nom: "Silence SA" }, "COMMERCIAL", utilisateur.id),
+      await appeler("creer_compte", { nom: "Silence SA" }, "MANAGER", utilisateur.id),
     );
     expect([fiche(cree).statut, fiche(cree).typeCompte]).toEqual(["PROSPECT", "CLIENT_FINAL"]);
 
@@ -269,7 +273,7 @@ describe("créer accepte le silence, modifier non", () => {
       await appeler(
         "creer_contact",
         { prenom: "Alex", nom: "Silence", compteId: compte.id },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -281,7 +285,7 @@ describe("créer accepte le silence, modifier non", () => {
       await appeler(
         "creer_besoin",
         { titre: "Data Engineer", compteId: compte.id },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -291,7 +295,7 @@ describe("créer accepte le silence, modifier non", () => {
       await appeler(
         "creer_tache",
         { titre: "Rappeler le client", echeanceLe: "2027-03-01" },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -304,12 +308,12 @@ describe("créer accepte le silence, modifier non", () => {
     // « Prospect » parce que l'appelant a omis une ligne, et le journal
     // consignerait un changement que personne n'a décidé. Mieux vaut un refus
     // lisible qu'une fiche qui recule toute seule.
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("RESPONSABLE");
     const client = attendreReussite(
       await appeler(
         "creer_compte",
         { nom: "Déjà cliente", statut: "CLIENT" },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -319,7 +323,7 @@ describe("créer accepte le silence, modifier non", () => {
         "mettre_a_jour_compte",
         fiche(client).id,
         { nom: "Déjà cliente (renommée)" },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -337,7 +341,7 @@ describe("corriger une tâche par l'API ne la détache de rien", () => {
     // ce qu'il connaît, et un piège pour un assistant qui ne connaît que ce
     // qu'il veut changer. Le second appel ci-dessous le montre : la même
     // charge, par l'autre porte, efface le rattachement et l'assignation.
-    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const utilisateur = await creerUtilisateur("RESPONSABLE");
     const contact = await creerContact();
 
     const posee = fiche(
@@ -350,7 +354,7 @@ describe("corriger une tâche par l'API ne la détache de rien", () => {
             echeanceLe: "2027-03-01",
             contactId: contact.id,
           },
-          "COMMERCIAL",
+          "MANAGER",
           utilisateur.id,
         ),
       ),
@@ -361,7 +365,7 @@ describe("corriger une tâche par l'API ne la détache de rien", () => {
         "corriger_tache",
         posee.id,
         { echeanceLe: "2027-03-08" },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -384,7 +388,7 @@ describe("corriger une tâche par l'API ne la détache de rien", () => {
           statut: "A_FAIRE",
           priorite: "NORMALE",
         },
-        "COMMERCIAL",
+        "MANAGER",
         utilisateur.id,
       ),
     );
@@ -400,22 +404,22 @@ describe("la rémunération ne sort pas par l'API", () => {
     const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
     await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 52000 } });
     const [commercial, direction] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("DIRECTION"),
+      creerUtilisateur("RESPONSABLE"),
+      creerUtilisateur("DIRECTEUR"),
     ]);
 
     const vueCommercial = await appelerSur(
       "lire_candidat",
       candidat.id,
       { archives: false },
-      "COMMERCIAL",
+      "MANAGER",
       commercial.id,
     );
     const vueDirection = await appelerSur(
       "lire_candidat",
       candidat.id,
       { archives: false },
-      "DIRECTION",
+      "DIRECTEUR",
       direction.id,
     );
 
@@ -458,16 +462,24 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
   const PERIODE = { du: "2026-01-01", au: "2026-12-31", portee: "mistral" };
 
   it("les chiffres sont ouverts à tout le monde, la marge réelle ne l'est pas", async () => {
-    // Pendant du masque de la règle 19 côté API : un ingénieur d'affaires doit
-    // voir ses CRA manquants et ses factures en retard, mais pas le coût
-    // employeur de ses consultants — et il n'y a pas d'écran pour le cacher.
+    // Pendant du masque côté API : tout le monde voit ses CRA manquants et
+    // ses factures en retard, mais le coût employeur dépend d'une permission
+    // — et il n'y a pas d'écran pour le cacher.
+    //
+    // DEPUIS LE LOT 8, celui qui ne le voit pas est le RECRUTEUR : le
+    // responsable et le manager voient les coûts de leur périmètre.
     const [commercial, direction] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("DIRECTION"),
+      creerUtilisateur("RECRUTEUR"),
+      creerUtilisateur("DIRECTEUR"),
     ]);
 
-    const vueCommercial = await lire("lire_chiffres_financiers", PERIODE, "COMMERCIAL", commercial.id);
-    const vueDirection = await lire("lire_chiffres_financiers", PERIODE, "DIRECTION", direction.id);
+    const vueCommercial = await lire(
+      "lire_chiffres_financiers",
+      PERIODE,
+      "RECRUTEUR",
+      commercial.id,
+    );
+    const vueDirection = await lire("lire_chiffres_financiers", PERIODE, "DIRECTEUR", direction.id);
 
     expect(vueCommercial.succes && vueDirection.succes).toBe(true);
     if (vueCommercial.succes) {
@@ -496,9 +508,9 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
   });
 
   it("les cinq contrôles sont ouverts à tout le monde", async () => {
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RESPONSABLE");
 
-    const resultat = await lire("lire_alertes_financieres", { portee: "mistral" }, "COMMERCIAL", commercial.id);
+    const resultat = await lire("lire_alertes_financieres", { portee: "mistral" }, "RESPONSABLE", commercial.id);
 
     expect(resultat.succes).toBe(true);
     if (resultat.succes) {
@@ -511,9 +523,9 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
     // données contiennent, seulement QUAND elles ont été lues. La cacher
     // laisserait quelqu'un lire un tableau de bord vieux de trois jours sans
     // le savoir. Ce qui est fermé, c'est le BOUTON.
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RESPONSABLE");
 
-    const resultat = await lire("lire_etat_synchro", {}, "COMMERCIAL", commercial.id);
+    const resultat = await lire("lire_etat_synchro", {}, "RESPONSABLE", commercial.id);
 
     expect(resultat.succes).toBe(true);
     if (resultat.succes) {
@@ -522,20 +534,23 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
   });
 
   it("l'explorateur, le rapprochement et la synchronisation exigent le droit financier", async () => {
-    const [commercial, support] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("SUPPORT"),
+    // TROIS PERMISSIONS DISTINCTES DEPUIS LE LOT 8 — explorer, rapprocher,
+    // synchroniser — là où un seul droit les couvrait. Le responsable n'en a
+    // aucune : il pilote son équipe, il ne touche pas aux connecteurs.
+    const [commercial, directeur] = await Promise.all([
+      creerUtilisateur("RESPONSABLE"),
+      creerUtilisateur("DIRECTEUR"),
     ]);
 
     const refuses = [
-      await lire("explorer_indicateurs", PERIODE, "COMMERCIAL", commercial.id),
-      await lire("lire_detail_indicateur", { ...PERIODE, indicateur: "CA_FACTURE" }, "COMMERCIAL", commercial.id),
-      await lire("lister_a_rapprocher", {}, "COMMERCIAL", commercial.id),
-      await appeler("synchroniser_finance", { objet: "CRA", mois: "2026-09" }, "COMMERCIAL", commercial.id),
+      await lire("explorer_indicateurs", PERIODE, "RESPONSABLE", commercial.id),
+      await lire("lire_detail_indicateur", { ...PERIODE, indicateur: "CA_FACTURE" }, "RESPONSABLE", commercial.id),
+      await lire("lister_a_rapprocher", {}, "RESPONSABLE", commercial.id),
+      await appeler("synchroniser_finance", { objet: "CRA", mois: "2026-09" }, "RESPONSABLE", commercial.id),
       await appeler(
         "confirmer_rapprochement",
         { typeRapprochement: "CLIENT", sourceExterne: "QONTO", cleExterne: "cli-1", cibleId: "x" },
-        "COMMERCIAL",
+        "RESPONSABLE",
         commercial.id,
       ),
     ];
@@ -547,8 +562,8 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
       if (!refus.succes) expect(refus.code).toBe("DROIT");
     }
 
-    // La fonction support, elle, pilote : c'est elle qui rapproche.
-    const permis = await lire("lister_a_rapprocher", {}, "SUPPORT", support.id);
+    // Le directeur, lui, pilote : il explore, rapproche et synchronise.
+    const permis = await lire("lister_a_rapprocher", {}, "DIRECTEUR", directeur.id);
     expect(permis.succes).toBe(true);
   });
 

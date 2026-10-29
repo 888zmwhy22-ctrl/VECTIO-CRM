@@ -22,6 +22,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -60,7 +61,7 @@ describe("chaque refus dit de quelle nature il est", () => {
 
     // Un recruteur n'a pas l'objet COMPTE dans ses pouvoirs.
     const refus = attendreEchec(
-      await comptes.creerCompte(compteMinimal, contexteDe(recruteur.id, { role: "RECRUTEUR" })),
+      await comptes.creerCompte(compteMinimal, contexteDe(recruteur.id, { ...contexteDuCode("RECRUTEUR") })),
     );
 
     expect(refus.code).toBe("DROIT");
@@ -68,15 +69,15 @@ describe("chaque refus dit de quelle nature il est", () => {
 
   it("une fiche hors du périmètre : PERIMETRE, en écriture comme en lecture", async () => {
     const [moi, autreEquipe] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const compte = await creerCompte();
     const besoin = await creerBesoinEnBase({
       compteId: compte.id,
       proprietaireId: autreEquipe.id,
     });
-    const contexte = contexteDe(moi.id, { role: "COMMERCIAL" });
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("MANAGER") });
 
     const refusLecture = attendreEchec(await besoins.lireBesoin(besoin.id, contexte));
     const refusEcriture = attendreEchec(
@@ -96,7 +97,7 @@ describe("chaque refus dit de quelle nature il est", () => {
   });
 
   it("une fiche archivée : ETAT, en modification comme en rattachement", async () => {
-    const administrateur = await creerUtilisateur("ADMIN");
+    const administrateur = await creerUtilisateur("COSMIC_FOUNDER");
     const contexte = contexteDe(administrateur.id);
     const compte = attendreReussite(await comptes.creerCompte(compteMinimal, contexte));
     attendreReussite(await comptes.archiverCompte(compte.id, contexte));
@@ -114,7 +115,7 @@ describe("chaque refus dit de quelle nature il est", () => {
   });
 
   it("une règle métier non respectée : aucun code, et c'est le défaut voulu", async () => {
-    const administrateur = await creerUtilisateur("ADMIN");
+    const administrateur = await creerUtilisateur("COSMIC_FOUNDER");
     const candidat = await creerCandidatEnBase();
 
     // Il manque tout pour passer en EC1 : CV, disponibilité, autorisation de

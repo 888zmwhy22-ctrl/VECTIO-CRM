@@ -1009,7 +1009,13 @@ export const ORIGINES_ECRITURE = [
     valeur: "CONNEXION",
     libelle: "Connexion",
     ton: "neutre",
-    aide: "Fiche utilisateur créée automatiquement à la première connexion.",
+    aide: "Rattachement d'une fiche utilisateur à son compte Microsoft.",
+  },
+  {
+    valeur: "MIGRATION",
+    libelle: "Migration",
+    ton: "attention",
+    aide: "Écriture faite par une migration du produit, décidée par personne. On la consigne précisément parce qu'aucun humain ne pourrait l'expliquer autrement.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 

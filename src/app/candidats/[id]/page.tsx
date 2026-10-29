@@ -457,7 +457,7 @@ export default async function FicheCandidat({
             </div>
             {/* La décision se prend à un seul endroit, réservé à l'ADMIN :
                 rien ne s'anonymise tout seul, ni depuis la fiche. */}
-            {moi?.role === "ADMIN" &&
+            {moi?.habilitation.permissions.has("GERER_RGPD") &&
             !candidat.anonymiseLe &&
             (conservation === TONS_CONSERVATION.ECHUE || conservation === TONS_CONSERVATION.BIENTOT) ? (
               <div className="border-t border-bordure px-5 py-3">

@@ -44,6 +44,7 @@ import { cleFacture } from "@/lib/finance/source";
 import { lireChiffresFinanciers } from "@/lib/services/pilotage";
 import {
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -598,8 +599,8 @@ describe("le prévisionnel et les moyennes", () => {
  * paie de 7 412,38 €, et une facture de 12 710 € HT échue impayée.
  */
 async function unPlacementChiffre() {
-  const bm = await creerUtilisateur("COMMERCIAL", { prenom: "Camille" });
-  const direction = await creerUtilisateur("DIRECTION", { prenom: "Louis" });
+  const bm = await creerUtilisateur("MANAGER", { prenom: "Camille" });
+  const direction = await creerUtilisateur("DIRECTEUR", { prenom: "Louis" });
   // Le BM est sous la direction : son périmètre contient celui du BM.
   await db.utilisateur.update({
     where: { id: bm.id },
@@ -670,7 +671,7 @@ const MAINTENANT = jour("2026-12-15");
 describe("les chiffres financiers du service", () => {
   it("rend le facturé, le réalisé, les deux marges et l'encours", async () => {
     const { direction } = await unPlacementChiffre();
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
@@ -698,7 +699,7 @@ describe("les chiffres financiers du service", () => {
     const { bm } = await unPlacementChiffre();
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
-      contexteDe(bm.id, { role: "COMMERCIAL" }),
+      contexteDe(bm.id, { ...contexteDuCode("RECRUTEUR") }),
       MAINTENANT,
     );
 
@@ -727,7 +728,7 @@ describe("les chiffres financiers du service", () => {
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
-      contexteDe(direction.id, { role: "DIRECTION" }),
+      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
       MAINTENANT,
     );
 
@@ -743,7 +744,7 @@ describe("les chiffres financiers du service", () => {
     const { bm } = await unPlacementChiffre();
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
-      contexteDe(bm.id, { role: "COMMERCIAL" }),
+      contexteDe(bm.id, { ...contexteDuCode("MANAGER") }),
       MAINTENANT,
     );
 
@@ -752,7 +753,7 @@ describe("les chiffres financiers du service", () => {
 
   it("ne montre pas les chiffres d'une autre équipe", async () => {
     const { compte, consultant } = await unPlacementChiffre();
-    const autre = await creerUtilisateur("COMMERCIAL", { prenom: "Autre" });
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Autre" });
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: autre.id });
     const missionVoisine = await creerMissionEnBase({
       candidatId: consultant.id,
@@ -780,7 +781,7 @@ describe("les chiffres financiers du service", () => {
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
-      contexteDe(autre.id, { role: "COMMERCIAL" }),
+      contexteDe(autre.id, { ...contexteDuCode("MANAGER") }),
       MAINTENANT,
     );
 
@@ -813,7 +814,7 @@ describe("les chiffres financiers du service", () => {
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE_2026 },
-      contexteDe(direction.id, { role: "DIRECTION" }),
+      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
       MAINTENANT,
     );
 

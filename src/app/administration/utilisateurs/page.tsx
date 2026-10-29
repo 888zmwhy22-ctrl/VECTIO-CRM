@@ -19,6 +19,7 @@ import {
   Tableau,
   Th,
 } from "@/components/ui/tableau";
+import { db } from "@/lib/db";
 import { listerUtilisateurs } from "@/lib/services/utilisateurs";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { LigneUtilisateur } from "@/app/administration/utilisateurs/ligne-utilisateur";
@@ -38,6 +39,14 @@ export default async function PageUtilisateurs() {
   if (!resultat.succes) notFound();
 
   const utilisateurs = resultat.donnees;
+  // Les habilitations ouvertes, pour le sélecteur de chaque ligne. Lues ici
+  // plutôt que dans le composant : une liste par ligne, ce serait une requête
+  // par ligne.
+  const habilitations = await db.habilitation.findMany({
+    where: { archiveLe: null },
+    select: { id: true, nom: true },
+    orderBy: { nom: "asc" },
+  });
   const nbActifs = utilisateurs.filter((utilisateur) => utilisateur.actif).length;
 
   return (
@@ -67,12 +76,15 @@ export default async function PageUtilisateurs() {
                 <LigneUtilisateur
                   key={utilisateur.id}
                   estMoi={utilisateur.id === moi?.id}
+                  habilitations={habilitations}
                   utilisateur={{
                     id: utilisateur.id,
                     email: utilisateur.email,
                     prenom: utilisateur.prenom,
                     nom: utilisateur.nom,
-                    role: utilisateur.role,
+                    habilitationId: utilisateur.habilitationId,
+                    habilitationNom: utilisateur.habilitation.nom,
+                    intitulePoste: utilisateur.intitulePoste,
                     actif: utilisateur.actif,
                     // Les dates traversent la frontière serveur → client en
                     // texte : un objet Date ne se sérialise pas.

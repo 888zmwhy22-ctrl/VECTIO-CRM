@@ -265,7 +265,7 @@ export function documentOpenApi(origine: string) {
         Validation: reponseErreur("Une donnée envoyée est invalide."),
         NonAuthentifie: reponseErreur("Aucun jeton, ou jeton refusé."),
         Interdit: reponseErreur(
-          "Votre rôle ne permet pas cette action, ou la fiche est hors de votre périmètre.",
+          "Votre habilitation ne permet pas cette action, ou la fiche est hors de votre périmètre.",
         ),
         Introuvable: reponseErreur("La fiche visée n'existe pas, ou l'adresse est inconnue."),
         Etat: reponseErreur("L'état de la fiche interdit l'opération (archivée, déjà faite…)."),

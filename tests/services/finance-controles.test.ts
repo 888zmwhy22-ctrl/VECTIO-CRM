@@ -24,6 +24,7 @@ import { cleFacture } from "@/lib/finance/source";
 import { lireAlertesFinancieres } from "@/lib/services/alertes";
 import {
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -152,7 +153,7 @@ async function unePlacement(
 ) {
   const bm = surcharge.proprietaireId
     ? { id: surcharge.proprietaireId }
-    : await creerUtilisateur("DIRECTION");
+    : await creerUtilisateur("DIRECTEUR");
   const compte = await creerCompte("Méridien Tech");
   const consultant = await creerCandidatEnBase({ nom: "Perrin", statut: "CONSULTANT" });
   const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: bm.id });
@@ -166,7 +167,7 @@ async function unePlacement(
     finPrevueLe: jour("2027-01-05"),
   });
 
-  return { bm, compte, consultant, mission, contexte: contexteDe(bm.id, { role: "DIRECTION" }) };
+  return { bm, compte, consultant, mission, contexte: contexteDe(bm.id, { ...contexteDuCode("DIRECTEUR") }) };
 }
 
 /** 20,5 jours sur un mois, dans l'état demandé. */
@@ -482,7 +483,7 @@ describe("contrôle 5 — une mission dont plus personne ne déclare de temps", 
 describe("le périmètre et les écritures", () => {
   it("n'alerte personne sur la mission d'une autre équipe", async () => {
     const { consultant, compte } = await unePlacement();
-    const autre = await creerUtilisateur("COMMERCIAL", { prenom: "Autre" });
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Autre" });
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: autre.id });
     await creerMissionEnBase({
       candidatId: consultant.id,
@@ -494,10 +495,10 @@ describe("le périmètre et les écritures", () => {
     });
 
     // Un troisième collaborateur, qui ne porte rien.
-    const spectateur = await creerUtilisateur("COMMERCIAL", { prenom: "Spectateur" });
+    const spectateur = await creerUtilisateur("MANAGER", { prenom: "Spectateur" });
     const alertes = await lireAlertesFinancieres(
       SUR_MISTRAL,
-      contexteDe(spectateur.id, { role: "COMMERCIAL" }),
+      contexteDe(spectateur.id, { ...contexteDuCode("MANAGER") }),
       MAINTENANT,
     );
 

@@ -23,6 +23,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDUn,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -129,15 +130,12 @@ async function consultantAvecMission(
   return { candidat, mission, compte, besoin };
 }
 
-function contexteDUn(utilisateur: { id: string; role: string }) {
-  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
-}
 
 describe("l'occupation est partagée, le détail commercial ne l'est pas", () => {
   it("la liste montre un consultant placé par une autre équipe", async () => {
     const [moi, autre] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
 
@@ -152,8 +150,8 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
 
   it("mais la fiche ne montre pas le détail de cette mission", async () => {
     const [moi, autre] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const { candidat } = await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
 
@@ -170,7 +168,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
   });
 
   it("le porteur, lui, voit tout le détail", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { candidat } = await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
 
     const fiche = attendreReussite(
@@ -184,8 +182,8 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
 
   it("l'intercontrat tient compte des missions qu'on ne voit pas", async () => {
     const [moi, autre] = await Promise.all([
-      creerUtilisateur("COMMERCIAL"),
-      creerUtilisateur("COMMERCIAL"),
+      creerUtilisateur("MANAGER"),
+      creerUtilisateur("MANAGER"),
     ]);
     const { candidat } = await consultantAvecMission(autre, {
       finReelleLe: LE("2026-06-30"),
@@ -204,7 +202,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
   });
 
   it("une mission ANNULÉE n'a occupé personne", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { candidat } = await consultantAvecMission(porteur, {
       statut: "ANNULEE_AVANT_DEMARRAGE",
       finPrevueLe: LE("2027-12-31"),
@@ -220,7 +218,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
   });
 
   it("une mission « à démarrer » occupe déjà pour l'avenir", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     const { candidat } = await consultantAvecMission(porteur, {
       statut: "A_DEMARRER",
       demarrageReelLe: LE("2026-03-01"),
@@ -235,7 +233,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
   });
 
   it("le filtre « intercontrat » ne garde que les disponibles", async () => {
-    const porteur = await creerUtilisateur("COMMERCIAL");
+    const porteur = await creerUtilisateur("MANAGER");
     await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
     const { candidat: libre } = await consultantAvecMission(porteur, {
       finReelleLe: LE("2026-02-28"),
@@ -255,9 +253,13 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
 //  Le salaire : la seule donnée réservée
 // -----------------------------------------------------------------------------
 
-describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
+describe("une rémunération ne se voit que dans son périmètre", () => {
+  // CE QUI A CHANGÉ AU LOT 8. La rémunération n'est plus réservée à deux
+  // rôles : elle suit la PERMISSION « voir les salaires et les TJM d'achat »
+  // ET le périmètre de qui regarde. Un responsable voit les coûts de son
+  // équipe, jamais ceux de l'agence voisine — et un recruteur, aucun.
   async function consultantRemunere() {
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
     const { candidat } = await consultantAvecMission(direction, { finPrevueLe: LE("2027-12-31") });
     attendreReussite(
       await consultants.renseignerSalaire(
@@ -280,20 +282,24 @@ describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
     expect(fiche.consultant.salaireAnnuel).toBe(52);
   });
 
-  it("la fonction support aussi : c'est elle qui tient la paie", async () => {
+  it("un responsable d'une AUTRE équipe ne le voit pas, malgré la permission", async () => {
+    // LE CŒUR DE LA RÈGLE : la permission ouvre la porte, le périmètre dit
+    // quelle pièce. Deux responsables d'agences différentes portent la même
+    // habilitation et ne voient pas les mêmes montants.
     const { candidat } = await consultantRemunere();
-    const support = await creerUtilisateur("SUPPORT");
+    const ailleurs = await creerUtilisateur("RESPONSABLE");
 
     const fiche = attendreReussite(
-      await consultants.lireFicheConsultant(candidat.id, contexteDUn(support)),
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(ailleurs)),
     );
 
-    expect(fiche.consultant.salaireAnnuel).toBe(52);
+    expect(fiche.salaireVisible).toBe(false);
+    expect(fiche.consultant.salaireAnnuel).toBeNull();
   });
 
-  it("un ingénieur d'affaires ne le voit pas, MÊME sur sa propre mission", async () => {
+  it("un recruteur ne le voit pas : il n'a pas la permission", async () => {
     const { candidat } = await consultantRemunere();
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RECRUTEUR");
 
     const fiche = attendreReussite(
       await consultants.lireFicheConsultant(candidat.id, contexteDUn(commercial)),
@@ -305,9 +311,9 @@ describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
     expect(fiche.consultant.salaireAnnuel).toBeNull();
   });
 
-  it("un responsable d'agence non plus", async () => {
+  it("un alternant non plus", async () => {
     const { candidat } = await consultantRemunere();
-    const responsable = await creerUtilisateur("MANAGER");
+    const responsable = await creerUtilisateur("RESPONSABLE");
 
     const fiche = attendreReussite(
       await consultants.lireFicheConsultant(candidat.id, contexteDUn(responsable)),
@@ -318,7 +324,7 @@ describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
 
   it("et il ne peut pas en écrire un", async () => {
     const { candidat } = await consultantRemunere();
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RECRUTEUR");
 
     const refus = attendreEchec(
       await consultants.renseignerSalaire(
@@ -328,12 +334,12 @@ describe("un ingénieur d'affaires ne voit jamais un salaire", () => {
       ),
     );
 
-    expect(refus.message).toContain("réservée");
+    expect(refus.message).toContain("saisir les coûts");
   });
 
   it("le JOURNAL masque les montants, sans cacher le changement", async () => {
     const { candidat } = await consultantRemunere();
-    const commercial = await creerUtilisateur("COMMERCIAL");
+    const commercial = await creerUtilisateur("RECRUTEUR");
 
     const { evenements } = await lireJournal("CANDIDAT", candidat.id, contexteDUn(commercial));
     const ligne = evenements

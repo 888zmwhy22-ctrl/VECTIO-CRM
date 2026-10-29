@@ -35,6 +35,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -45,7 +46,7 @@ import {
 const MAINTENANT = new Date("2026-10-22T09:00:00");
 
 const direction = async () =>
-  contexteDe((await creerUtilisateur("DIRECTION")).id, { role: "DIRECTION" });
+  contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...contexteDuCode("DIRECTEUR") });
 
 // -----------------------------------------------------------------------------
 //  Le moteur, sans base de données
@@ -283,8 +284,8 @@ describe("qui peut rapprocher", () => {
     // Rapprocher déplace du chiffre d'affaires d'un compte vers un autre : ce
     // n'est pas l'écran d'un ingénieur d'affaires, et la liste elle-même ne
     // doit pas lui montrer les factures des équipes voisines.
-    const moi = await creerUtilisateur("COMMERCIAL");
-    const contexte = contexteDe(moi.id, { role: "COMMERCIAL" });
+    const moi = await creerUtilisateur("MANAGER");
+    const contexte = contexteDe(moi.id, { ...contexteDuCode("MANAGER") });
 
     expect(attendreEchec(await listerARapprocher(contexte)).code).toBe("DROIT");
     expect(
@@ -496,7 +497,7 @@ describe("la liste de ce qui attend", () => {
 describe("rapprocher une facture d'une mission", () => {
   /** Un compte, un consultant, une mission : de quoi facturer. */
   async function unPlacement() {
-    const moi = await creerUtilisateur("DIRECTION");
+    const moi = await creerUtilisateur("DIRECTEUR");
     const compte = await creerCompte("Méridien Tech");
     const candidat = await creerCandidatEnBase({ nom: "Perrin", statut: "CONSULTANT" });
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: moi.id });
@@ -508,7 +509,7 @@ describe("rapprocher une facture d'une mission", () => {
       demarragePrevuLe: new Date("2026-01-05T00:00:00"),
       finPrevueLe: new Date("2027-01-05T00:00:00"),
     });
-    return { contexte: contexteDe(moi.id, { role: "DIRECTION" }), compte, mission };
+    return { contexte: contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") }), compte, mission };
   }
 
   async function uneFacture(

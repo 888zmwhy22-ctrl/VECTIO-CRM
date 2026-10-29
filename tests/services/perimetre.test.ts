@@ -39,6 +39,8 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
+  contexteDUn,
   creerAgenceEnBase,
   creerBesoinEnBase,
   creerCompte,
@@ -50,20 +52,20 @@ import {
  * pour que chaque assertion ait quelque chose à voir — ou à ne pas voir.
  */
 async function organisationDeTest() {
-  const direction = await creerUtilisateur("DIRECTION", { prenom: "Dominique" });
-  const responsableAgence = await creerUtilisateur("MANAGER", {
+  const direction = await creerUtilisateur("DIRECTEUR", { prenom: "Dominique" });
+  const responsableAgence = await creerUtilisateur("RESPONSABLE", {
     responsableId: direction.id,
     prenom: "Rachid",
   });
-  const ingenieur = await creerUtilisateur("COMMERCIAL", {
+  const ingenieur = await creerUtilisateur("MANAGER", {
     responsableId: responsableAgence.id,
     prenom: "Inès",
   });
-  const junior = await creerUtilisateur("COMMERCIAL", {
+  const junior = await creerUtilisateur("MANAGER", {
     responsableId: ingenieur.id,
     prenom: "Jules",
   });
-  const collegue = await creerUtilisateur("COMMERCIAL", {
+  const collegue = await creerUtilisateur("MANAGER", {
     responsableId: responsableAgence.id,
     prenom: "Clara",
   });
@@ -98,9 +100,6 @@ async function organisationDeTest() {
 }
 
 /** Contexte d'un collaborateur, avec SON rôle — jamais celui par défaut. */
-function contexteDUn(utilisateur: { id: string; role: string }) {
-  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
-}
 
 const titres = (liste: { titre: string }[]) => liste.map((besoin) => besoin.titre).sort();
 
@@ -137,7 +136,7 @@ describe("la descendance se calcule à n'importe quelle profondeur", () => {
   });
 
   it("sans identité, le périmètre est vide — on ne montre rien", async () => {
-    const perimetre = await perimetreDe(contexteDe(null, { role: "COMMERCIAL" }));
+    const perimetre = await perimetreDe(contexteDe(null, { ...contexteDuCode("MANAGER") }));
 
     expect(perimetre).toEqual({ total: false, utilisateurIds: [] });
   });
@@ -431,7 +430,7 @@ describe("l'organigramme refuse de se refermer sur lui-même", () => {
       await agences.rattacherUtilisateur(
         org.ingenieur.id,
         { responsableId: org.junior.id },
-        contexteDe(org.direction.id, { role: "ADMIN" }),
+        contexteDe(org.direction.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
       ),
     );
   });
@@ -443,7 +442,7 @@ describe("l'organigramme refuse de se refermer sur lui-même", () => {
       await agences.rattacherUtilisateur(
         org.collegue.id,
         { responsableId: org.ingenieur.id, agenceId: org.agence.id },
-        contexteDe(org.direction.id, { role: "ADMIN" }),
+        contexteDe(org.direction.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
       ),
     );
 
@@ -469,13 +468,13 @@ describe("l'organigramme refuse de se refermer sur lui-même", () => {
       ),
     );
 
-    expect(refus.message).toContain("rôle");
+    expect(refus.message).toContain("habilitation");
   });
 });
 
 describe("les agences", () => {
   it("deux agences de même nom dans la même entité sont refusées", async () => {
-    const contexteAdmin = contexteDe((await creerUtilisateur("ADMIN")).id, { role: "ADMIN" });
+    const contexteAdmin = contexteDe((await creerUtilisateur("COSMIC_FOUNDER")).id, { ...contexteDuCode("COSMIC_FOUNDER") });
     const agence = { nom: "Lyon", entite: "consulting", actif: true };
 
     attendreReussite(await agences.creerAgence(agence, contexteAdmin));
@@ -485,7 +484,7 @@ describe("les agences", () => {
   });
 
   it("le même nom dans l'autre entité reste permis", async () => {
-    const contexteAdmin = contexteDe((await creerUtilisateur("ADMIN")).id, { role: "ADMIN" });
+    const contexteAdmin = contexteDe((await creerUtilisateur("COSMIC_FOUNDER")).id, { ...contexteDuCode("COSMIC_FOUNDER") });
 
     attendreReussite(
       await agences.creerAgence({ nom: "Lyon", entite: "consulting", actif: true }, contexteAdmin),
@@ -504,7 +503,7 @@ describe("les agences", () => {
       await agences.modifierAgence(
         org.agence.id,
         { nom: org.agence.nom, entite: org.agence.entite, actif: false },
-        contexteDe(org.direction.id, { role: "ADMIN" }),
+        contexteDe(org.direction.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
       ),
     );
 
@@ -542,7 +541,7 @@ describe("réattribuer un portefeuille", () => {
 
   it("refuse un transfert vers quelqu'un hors du périmètre", async () => {
     const org = await organisationDeTest();
-    const etranger = await creerUtilisateur("COMMERCIAL", { prenom: "Étranger" });
+    const etranger = await creerUtilisateur("MANAGER", { prenom: "Étranger" });
 
     const refus = attendreEchec(
       await reattribuerPortefeuille(
@@ -554,7 +553,7 @@ describe("réattribuer un portefeuille", () => {
     expect(refus.message).toContain("périmètre");
   });
 
-  it("refuse un rôle qui n'a pas ce droit", async () => {
+  it("refuse une habilitation qui ne porte pas ce droit", async () => {
     const org = await organisationDeTest();
 
     const refus = attendreEchec(
@@ -564,7 +563,7 @@ describe("réattribuer un portefeuille", () => {
       ),
     );
 
-    expect(refus.message).toContain("rôle");
+    expect(refus.message).toContain("habilitation");
   });
 
   it("refuse un transfert vers un collaborateur désactivé", async () => {

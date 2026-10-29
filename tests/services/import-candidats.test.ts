@@ -9,7 +9,6 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import type { Role } from "@/lib/referentiels";
 import nextConfig from "../../next.config";
 import * as imports from "@/lib/services/imports";
 import { CHAMPS_CANDIDATS, proposerCorrespondance } from "@/lib/import/champs-importables";
@@ -25,12 +24,13 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerUtilisateur,
 } from "../outils";
 
-const contexteImport = (utilisateurId: string | null, role: Role = "ADMIN") =>
-  contexteDe(utilisateurId, { origine: "IMPORT", role });
+const contexteImport = (utilisateurId: string | null, code = "COSMIC_FOUNDER") =>
+  contexteDe(utilisateurId, { origine: "IMPORT", ...contexteDuCode(code) });
 
 function fichierCsv(lignes: string[], nom = "suivi.csv") {
   const contenu = new TextEncoder().encode(lignes.join("\n"));
@@ -338,7 +338,7 @@ describe("lecture des valeurs libres d'un fichier de suivi", () => {
 });
 
 describe("droits et taille des fichiers", () => {
-  it("un recruteur importe des candidats, pas des contacts ; le support rien", async () => {
+  it("un recruteur importe des candidats, pas des contacts ; l'alternant rien", async () => {
     const fichier = fichierCsv(["Prénom,Nom", "Léa,Fontaine"]);
 
     const analyse = attendreReussite(
@@ -349,7 +349,7 @@ describe("droits et taille des fichiers", () => {
     attendreEchec(
       await imports.analyserFichier({ ...fichier, objet: "CONTACT" }, contexteImport(null, "RECRUTEUR")),
     );
-    attendreEchec(await imports.analyserFichier(fichier, contexteImport(null, "SUPPORT")));
+    attendreEchec(await imports.analyserFichier(fichier, contexteImport(null, "ALTERNANT")));
   });
 
   it("lit un fichier de plus d'1 Mo", async () => {

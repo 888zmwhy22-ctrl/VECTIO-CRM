@@ -61,6 +61,16 @@ describe("une personne, deux portes, une seule identité", () => {
     // convention — et journalisait un « Compte Microsoft : local-… → local-… »
     // que personne n'avait fait. Mesuré à l'époque : une ligne par alternance.
     const email = "double.porte@vectio.fr";
+    // Invitée d'abord : depuis le lot 8, une identité prouvée n'ouvre rien
+    // par elle-même.
+    await db.utilisateur.create({
+      data: {
+        email,
+        prenom: "Camille",
+        nom: "Rivière",
+        habilitation: { connect: { code: "MANAGER" } },
+      },
+    });
 
     const parLEcran = attendreReussite(
       await resoudreUtilisateurConnecte(identiteDe(email, oidLocal(email))),
@@ -80,56 +90,113 @@ describe("une personne, deux portes, une seule identité", () => {
       else process.env.JETONS_API_LOCAUX = avant;
     }
 
-    // Aucune ligne d'identité : la fiche a été créée, pas « modifiée » par une
-    // porte qui corrigeait l'autre.
+    // UNE SEULE LIGNE, et c'est le rattachement initial : la fiche invitée
+    // n'avait pas encore de compte Microsoft, la première connexion le lui
+    // attache et le consigne — un changement d'identité se trace. Ce que le
+    // test interdit, c'est la SUIVANTE : une ligne de plus à chaque
+    // alternance entre l'écran et le jeton.
     const identites = await db.journalModification.count({
       where: { objet: "UTILISATEUR", objetId: parLEcran.id, champ: "entraOid" },
     });
-    expect(identites).toBe(0);
+    expect(identites).toBe(1);
   });
 });
 
-describe("première connexion", () => {
-  it("crée la fiche avec le rôle COMMERCIAL", async () => {
-    const utilisateur = attendreReussite(
-      await resoudreUtilisateurConnecte(identiteDe("nouvelle@vectio.fr")),
+describe("l'accès se donne sur invitation, jamais tout seul", () => {
+  it("une identité prouvée par Microsoft mais non invitée est refusée", async () => {
+    // LE CHANGEMENT DU LOT 8, et c'est une décision de sécurité : Microsoft
+    // Entra prouve QUI est là, le CRM décide si cette personne entre. La
+    // création automatique d'une fiche à la première connexion ouvrait le CRM
+    // à tout le tenant — un stagiaire d'une autre filiale voyait le pipeline.
+    const refus = attendreEchec(
+      await resoudreUtilisateurConnecte(identiteDe("inconnue@vectio.fr")),
     );
 
-    expect(utilisateur.role).toBe("COMMERCIAL");
-    expect(utilisateur.email).toBe("nouvelle@vectio.fr");
-
-    // La création est journalisée, avec l'origine CONNEXION : personne ne l'a
-    // décidée, et il faut pouvoir le constater.
-    const ligne = await db.journalModification.findFirstOrThrow({
-      where: { objet: "UTILISATEUR", objetId: utilisateur.id },
-    });
-    expect([ligne.action, ligne.origine]).toEqual(["CREATION", "CONNEXION"]);
+    expect(refus.message).toContain("Accès non autorisé");
+    expect(await db.utilisateur.count({ where: { email: "inconnue@vectio.fr" } })).toBe(0);
   });
 
-  it("donne ADMIN aux adresses déclarées comme administrateurs de départ", async () => {
-    const utilisateur = attendreReussite(
-      await resoudreUtilisateurConnecte(identiteDe("patron@vectio.fr"), ["patron@vectio.fr"]),
+  it("le refus ne dit pas si l'adresse est connue", async () => {
+    // Deux refus, deux situations différentes, UN SEUL message : un refus qui
+    // distinguerait « inconnue » de « désactivée » apprendrait à un inconnu
+    // qui travaille ici.
+    const inconnue = attendreEchec(
+      await resoudreUtilisateurConnecte(identiteDe("jamais-vue@vectio.fr")),
+    );
+    const desactivee = await creerUtilisateur("MANAGER");
+    await db.utilisateur.update({ where: { id: desactivee.id }, data: { actif: false } });
+    const refusee = attendreEchec(
+      await resoudreUtilisateurConnecte(identiteDe(desactivee.email)),
     );
 
-    expect(utilisateur.role).toBe("ADMIN");
+    expect(refusee.message).toBe(inconnue.message);
+  });
+
+  it("un utilisateur désactivé est refusé dès sa requête suivante", async () => {
+    const utilisateur = await creerUtilisateur("MANAGER");
+    attendreReussite(await resoudreUtilisateurConnecte(identiteDe(utilisateur.email)));
+
+    await db.utilisateur.update({ where: { id: utilisateur.id }, data: { actif: false } });
+
+    attendreEchec(await resoudreUtilisateurConnecte(identiteDe(utilisateur.email)));
+  });
+
+  it("une personne invitée sans habilitation n'entre pas non plus", async () => {
+    // C'est l'état d'un ancien SUPPORT après la migration du lot 8 : la fiche
+    // existe, l'accès attend qu'un humain choisisse ce qu'elle peut faire.
+    const sansHabilitation = await db.utilisateur.create({
+      data: { email: "en-attente@vectio.fr", prenom: "Alex", nom: "Martin" },
+    });
+
+    const refus = attendreEchec(
+      await resoudreUtilisateurConnecte(identiteDe(sansHabilitation.email)),
+    );
+    expect(refus.message).toContain("Accès non autorisé");
+  });
+
+  it("une personne invitée entre, avec les permissions de son habilitation", async () => {
+    const invitee = await creerUtilisateur("RECRUTEUR");
+
+    const utilisateur = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe(invitee.email)),
+    );
+
+    expect(utilisateur.habilitation.nom).toBe("Recruteur");
+    expect(utilisateur.habilitation.permissions.has("RECRUTEMENT_MODIFIER")).toBe(true);
+    // Et pas davantage : le recruteur ne négocie pas les tarifs.
+    expect(utilisateur.habilitation.permissions.has("PLACEMENT_SAISIR_TJM_VENDU")).toBe(false);
   });
 
   it("reprend une fiche saisie à la main, et la rattache au compte Microsoft", async () => {
     const saisi = await db.utilisateur.create({
-      data: { email: "deja@vectio.fr", prenom: "Alex", nom: "Martin", role: "MANAGER" },
+      data: {
+        email: "deja@vectio.fr",
+        prenom: "Alex",
+        nom: "Martin",
+        habilitation: { connect: { code: "RESPONSABLE" } },
+      },
     });
 
     const utilisateur = attendreReussite(
       await resoudreUtilisateurConnecte(identiteDe("deja@vectio.fr", "oid-microsoft")),
     );
 
-    // Même fiche, même rôle : la connexion ne dégrade pas des droits existants.
-    expect([utilisateur.id, utilisateur.role]).toEqual([saisi.id, "MANAGER"]);
+    // Même fiche, même habilitation : la connexion ne dégrade aucun droit.
+    expect([utilisateur.id, utilisateur.habilitation.nom]).toEqual([saisi.id, "Responsable"]);
     const relu = await db.utilisateur.findUniqueOrThrow({ where: { id: saisi.id } });
     expect(relu.entraOid).toBe("oid-microsoft");
   });
 
   it("retrouve la personne par son compte Microsoft, même si son adresse a changé", async () => {
+    await db.utilisateur.create({
+      data: {
+        email: "marie.dupont@vectio.fr",
+        prenom: "Marie",
+        nom: "Dupont",
+        habilitation: { connect: { code: "MANAGER" } },
+      },
+    });
+
     const ancienne = attendreReussite(
       await resoudreUtilisateurConnecte(identiteDe("marie.dupont@vectio.fr", "oid-stable")),
     );

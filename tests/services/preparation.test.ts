@@ -24,6 +24,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -40,12 +41,12 @@ import {
  *    └─ concurrent  (autre branche, même client)
  */
 async function clientPartage() {
-  const direction = await creerUtilisateur("DIRECTION", { prenom: "Dominique" });
-  const ingenieur = await creerUtilisateur("COMMERCIAL", {
+  const direction = await creerUtilisateur("DIRECTEUR", { prenom: "Dominique" });
+  const ingenieur = await creerUtilisateur("MANAGER", {
     responsableId: direction.id,
     prenom: "Inès",
   });
-  const concurrent = await creerUtilisateur("COMMERCIAL", {
+  const concurrent = await creerUtilisateur("MANAGER", {
     responsableId: direction.id,
     prenom: "Carl",
   });
@@ -67,7 +68,7 @@ async function clientPartage() {
     ingenieur,
     concurrent,
     besoinSien: sien,
-    contexte: contexteDe(ingenieur.id, { role: "COMMERCIAL" }),
+    contexte: contexteDe(ingenieur.id, { ...contexteDuCode("MANAGER") }),
   };
 }
 
@@ -90,12 +91,14 @@ describe("le cloisonnement tient dans la préparation", () => {
 
   it("la direction voit tout, et n'a donc rien à signaler", async () => {
     const { compte } = await clientPartage();
-    const direction = await db.utilisateur.findFirstOrThrow({ where: { role: "DIRECTION" } });
+    const direction = await db.utilisateur.findFirstOrThrow({
+      where: { habilitation: { is: { code: "DIRECTEUR" } } },
+    });
 
     const fiche = attendreReussite(
       await preparerRendezVous(
         { compteId: compte.id },
-        contexteDe(direction.id, { role: "DIRECTION" }),
+        contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
       ),
     );
 
@@ -108,7 +111,7 @@ describe("le cloisonnement tient dans la préparation", () => {
 
     // Le rôle de repli d'un écran sans connexion (`contexteLecture`).
     const fiche = attendreReussite(
-      await preparerRendezVous({ compteId: compte.id }, contexteDe(null, { role: "COMMERCIAL" })),
+      await preparerRendezVous({ compteId: compte.id }, contexteDe(null, { ...contexteDuCode("MANAGER") })),
     );
 
     // Le compte reste lisible — ils sont partagés —, les affaires non.

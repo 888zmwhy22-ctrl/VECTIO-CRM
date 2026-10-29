@@ -20,7 +20,7 @@
  *       de son périmètre.
  *
  *  Et une donnée à part : LE SALAIRE, visible de la direction et de la
- *  fonction support seulement (`peutVoirSalaire`). Le masque est posé ICI, pas
+ *  fonction support seulement (`peutVoirCouts`). Le masque est posé ICI, pas
  *  à l'écran : au lot 6, l'API et l'assistant IA liront les mêmes fiches.
  * =============================================================================
  */
@@ -46,7 +46,8 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
-import { peutVoirSalaire } from "@/lib/services/droits";
+import { aLaPermission, peutVoirCouts } from "@/lib/services/droits";
+import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { journaliserModification } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
@@ -256,7 +257,10 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
     finQuiFaitFoi: mission.finReelleLe ?? finQuiFaitFoi(mission),
   }));
 
-  const salaireVisible = peutVoirSalaire(contexte.role);
+  // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : un responsable voit
+  // les coûts de SON équipe, pas ceux de l'agence voisine.
+  const visibilite = await visibiliteFinanciereDe(contexte);
+  const salaireVisible = visibilite.pour({ proprietaireId: consultant.proprietaireId });
 
   return reussite({
     consultant: {
@@ -311,9 +315,11 @@ export async function renseignerSalaire(
   const analyse = schemaSalaire.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  if (!peutVoirSalaire(contexte.role)) {
+  // ÉCRIRE UN COÛT N'EST PAS LE VOIR (lot 8) : deux permissions, parce qu'un
+  // responsable consulte la marge de son équipe sans négocier les salaires.
+  if (!aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")) {
     return echec(
-      "La rémunération des consultants est réservée à la direction et à la fonction support.",
+      "Saisir une rémunération demande la permission « saisir les coûts et les TJM d'achat ».",
     );
   }
 

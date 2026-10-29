@@ -78,7 +78,13 @@ décision, pas paraphraser le *quoi* du code.
    (`src/lib/journal.ts`), sinon ses changements ne laissent aucune trace.
 
 10. **« Qui agit » ne se décide qu'à un endroit** : `contexteCourant()` et
-    `utilisateurCourant()` dans `src/lib/utilisateur-courant.ts`. Jusqu'au
+    `utilisateurCourant()` dans `src/lib/utilisateur-courant.ts`.
+    **L'ACCÈS SE DONNE SUR INVITATION** (lot 8) : Microsoft Entra prouve QUI
+    est là, le CRM décide si cette personne entre. Sans fiche Utilisateur
+    active ET dotée d'une habilitation, la réponse est « Accès non autorisé »
+    — le même message dans tous les cas, parce qu'un refus qui distinguerait
+    « inconnue » de « désactivée » apprendrait à un inconnu qui travaille ici.
+    Il n'y a plus de création automatique à la première connexion. Jusqu'au
     lot 3, c'est un simple choix mémorisé dans un cookie, PAS une
     authentification. Au lot 3, seul ce fichier changera (Entra ID). Toute
     création renseigne son propriétaire, son auteur ou son assigné avec
@@ -110,7 +116,9 @@ décision, pas paraphraser le *quoi* du code.
     la configuration, pas le code.
 
 14. **Le vocabulaire appartient au métier** (principe 11). Les libellés
-    affichés vivent dans `src/lib/referentiels.ts` et `src/lib/entite.ts`.
+    affichés vivent dans `src/lib/referentiels.ts`, `src/lib/entite.ts` et —
+    depuis le lot 8 — `src/lib/permissions.ts`, dont les libellés sont lus par
+    le propriétaire du CRM quand il compose une habilitation.
     Renommer une étape, c'est changer son `libelle` — **jamais** sa `valeur` :
     celle-ci est stockée en base, recopiée dans le journal des modifications et
     reconnue par le moteur d'import. La changer imposerait une migration de
@@ -119,9 +127,21 @@ décision, pas paraphraser le *quoi* du code.
 15. **Les droits se vérifient dans les services, pas dans l'interface.** Toute
     fonction de service qui écrit appelle `exigerDroitSurFiche`
     (`src/lib/services/perimetre.ts`, qui calcule le périmètre puis délègue à
-    `exigerDroit`), après la relecture de la fiche et avant l'écriture. La
-    matrice des rôles vit dans le seul `src/lib/services/droits.ts` ; un
-    service ne décide jamais par lui-même. Cacher un bouton ne protège rien :
+    `exigerDroit`), après la relecture de la fiche et avant l'écriture. Pour un
+    droit qui ne porte sur aucune fiche — explorer, rapprocher, synchroniser —
+    c'est `exigerPermission`. Un service ne décide jamais par lui-même.
+
+    **DEPUIS LE LOT 8, IL N'Y A PLUS DE RÔLES.** Une HABILITATION est une
+    DONNÉE : un nom, une portée (`SOI` / `EQUIPE` / `GROUPE`) et un jeu de
+    PERMISSIONS, que le propriétaire du CRM compose depuis un écran, sans
+    livraison. Le CATALOGUE des permissions, lui, reste dans le code
+    (`src/lib/permissions.ts`) : chacune est un point de contrôle vérifié dans
+    un service, et une permission que personne ne vérifie serait une case à
+    cocher qui ne fait rien. Le `Contexte` porte la LISTE des permissions,
+    jamais le nom de l'habilitation — un service qui déciderait d'après ce nom
+    rendrait le paramétrage inopérant le jour où l'on en crée une huitième.
+    Les sept habilitations livrées (`src/lib/habilitations-initiales.ts`) sont
+    un point de départ, pas la loi. Cacher un bouton ne protège rien :
     une action de formulaire est une simple requête POST, et au lot 6 l'API et
     le serveur MCP appelleront les mêmes services. `tests/architecture.test.ts`
     le vérifie mécaniquement.
@@ -205,11 +225,20 @@ décision, pas paraphraser le *quoi* du code.
       information RH. Le DÉTAIL (client, TJM, marge) reste cloisonné, et le
       nombre de missions non visibles est annoncé plutôt que passé sous
       silence.
-    - **`salaireAnnuel` est la seule donnée réservée du CRM** : direction,
-      administrateur et fonction support (`peutVoirSalaire`). Le masque est
-      posé dans le SERVICE, et aussi dans `lireJournal` — sans quoi il
-      suffirait d'ouvrir l'historique pour lire « Rémunération : 48 → 52 ».
-      La liste des champs concernés est `CHAMPS_SENSIBLES`, dans `droits.ts`.
+    - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
+      visibilité tient à DEUX conditions, jamais à une seule : la permission
+      « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable
+      voit les coûts de son équipe, jamais ceux de l'agence voisine. La règle
+      vit dans UNE fonction — `visibiliteFinanciere`
+      (`src/lib/services/visibilite.ts`) — qu'appellent `candidats.ts`,
+      `consultants.ts`, `pilotage.ts`, `explorateur.ts` et `journal.ts`. La
+      recopier ailleurs, c'est la faire diverger : un écart de visibilité ne
+      se voit pas, personne ne s'étonne de ne PAS voir un montant.
+      `lireJournal` passe par la même fonction — sans quoi il suffirait
+      d'ouvrir l'historique pour lire « Rémunération : 48 → 52 ». La liste des
+      champs concernés est `CHAMPS_SENSIBLES`, dans `droits.ts`.
+    - **Écrire un coût n'est pas le voir** : deux permissions distinctes. Un
+      responsable consulte la marge de son équipe sans négocier les salaires.
       Les **prétentions** et le **montant proposé** n'en font pas partie : le
       recrutement en a besoin pour décider d'un passage en EC1 ou en Propal.
     - Une mission ANNULÉE avant démarrage n'a occupé personne ; une mission

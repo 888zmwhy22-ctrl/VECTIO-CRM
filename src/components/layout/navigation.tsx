@@ -61,7 +61,6 @@ import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur"
 import { IdentiteConnectee } from "@/components/layout/identite-connectee";
 import type { Entite } from "@/lib/entite";
 import type { OptionSimple } from "@/lib/options-formulaire";
-import { peutSynchroniserFinance } from "@/lib/services/droits";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 type Rubrique = {
@@ -323,7 +322,7 @@ export function Navigation({
           ))}
           {/* Rapprocher et explorer demandent de voir au-delà de son
               périmètre : ces deux-là restent au pilotage financier. */}
-          {utilisateur && peutSynchroniserFinance(utilisateur.role)
+          {utilisateur?.habilitation.permissions.has("FINANCE_RAPPROCHER")
             ? RUBRIQUES_FINANCE_RESERVEES.map((rubrique) => (
                 <li key={rubrique.href}>
                   <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
@@ -335,7 +334,7 @@ export function Navigation({
         {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
             protection — elle est dans les services (règle 15) — mais une page
             inaccessible n'a pas à encombrer la navigation des autres. */}
-        {utilisateur?.role === "ADMIN" || utilisateur?.role === "DIRECTION" ? (
+        {utilisateur?.habilitation.permissions.has("JOURNAL_COMPLET") ? (
           <>
             <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
             <ul className="space-y-0.5">

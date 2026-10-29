@@ -292,7 +292,7 @@ describe("la trace de ce qui est entré", () => {
   it("enregistre une synchronisation sans aucune donnée financière", async () => {
     // Même esprit qu'`appels_ia` : la preuve de ce qui est passé, pas une
     // seconde copie de ce qu'il y avait dedans.
-    const moi = await creerUtilisateur("DIRECTION");
+    const moi = await creerUtilisateur("DIRECTEUR");
 
     const synchro = await db.synchroFinanciere.create({
       data: {

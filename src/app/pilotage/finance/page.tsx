@@ -57,11 +57,10 @@ import { infosEntite, lirePortee, libellePortee, PARAMETRE_PORTEE, PORTEES } fro
 import { bornesDeLAnnee, bornesDuMoisDe } from "@/lib/finance/valeurs";
 import { lireAlertesFinancieres } from "@/lib/services/alertes";
 import {
-  aLectureTotale,
-  peutVoirSalaire,
+  aPorteeGroupe,
+  peutVoirCouts,
   peutVoirVueDirection,
   vuePilotageAutorisee,
-  vuePilotageParDefaut,
 } from "@/lib/services/droits";
 import {
   lireChiffresFinanciers,
@@ -147,10 +146,10 @@ export default async function PageFinance({
   const portee = lirePortee(parametres.portee, contexte.entite);
   const vueDemandee: Vue = VUES.some((entree) => entree.valeur === parametres.vue)
     ? (parametres.vue as Vue)
-    : vuePilotageParDefaut(moi.role);
+    : moi.habilitation.vuePilotage;
 
   // La regle de role vit dans la matrice, pas dans l ecran (regle 15).
-  const vue: Vue = vuePilotageAutorisee(vueDemandee, moi.role);
+  const vue: Vue = vuePilotageAutorisee(vueDemandee, contexte, moi.habilitation.vuePilotage);
 
   const maintenant = new Date();
   const mois = bornesDuMoisDe(maintenant);
@@ -166,8 +165,8 @@ export default async function PageFinance({
     proprietaireId: vue === "affaires" ? moi.id : parametres.bm || null,
   };
 
-  const voitTout = aLectureTotale(moi.role);
-  const voitLesCouts = peutVoirSalaire(moi.role);
+  const voitTout = aPorteeGroupe(contexte);
+  const voitLesCouts = peutVoirCouts(contexte);
 
   const [duMois, duMoisPasse, delAnnee, alertes, topClients, parPersonne, parAgence, parEntite, optionsAgences] =
     await Promise.all([
@@ -192,7 +191,7 @@ export default async function PageFinance({
   // qui n'en a pas le droit afficherait son propre périmètre sous un titre
   // trompeur.
   const vuesAutorisees = VUES.filter(
-    (entree) => entree.valeur !== "direction" || peutVoirVueDirection(moi.role),
+    (entree) => entree.valeur !== "direction" || peutVoirVueDirection(contexte),
   );
 
   return (

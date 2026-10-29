@@ -336,6 +336,182 @@ Livrer en étapes commitables, avec typecheck, lint, tests et build à chaque
 
 ---
 
+## Lot 8 · Habilitations, utilisateurs et freelances
+
+```
+Lot 8 — Habilitations paramétrables, utilisateurs et freelances. Lis
+docs/VISION.md (sections 3 bis, 3 ter, principe 11), AGENTS.md,
+src/lib/services/droits.ts, src/lib/services/utilisateurs.ts,
+src/lib/utilisateur-courant.ts et le modèle Candidat. Ne code rien avant
+que j'aie validé ton plan.
+
+A. ACCÈS SUR INVITATION
+1. Supprimer la création automatique d'utilisateur à la première
+   connexion. Microsoft Entra prouve l'identité ; le CRM décide de l'accès.
+   Sans fiche Utilisateur active (invitée par email) : page « Accès non
+   autorisé — contactez votre administrateur ». Remplacer les adresses
+   ADMIN « de démarrage » par une procédure d'initialisation unique et
+   documentée qui crée le premier COSMIC FOUNDER.
+
+B. DROITS PAR PERMISSIONS
+2. L'habilitation devient la SEULE source de vérité : la colonne role
+   disparaît (migration sans perte d'accès, testée).
+3. Portée : SOI / EQUIPE (soi + n-1 en cascade) / GROUPE. Pas de portée
+   « entité » : l'entité reste un filtre d'affichage, pas une frontière de
+   sécurité (la pyramide, avec des agences rattachées à une entité,
+   suffit).
+4. Catalogue de permissions défini dans le code, formulé en langage
+   métier, par domaines avec lecture / écriture séparées, plus des
+   permissions sensibles isolées :
+   - Prospection : comptes, contacts, besoins (voir / modifier).
+   - Recrutement : candidats et freelances disponibles, EC, prétentions
+     (voir / modifier) ; importer des candidats.
+   - Placement : RT, R+, D+, missions, consultants (voir / modifier) ;
+     saisir le TJM vendu.
+   - Finance : voir salaires et TJM d'achat ; modifier coûts et TJM ;
+     explorateur, rapprochement et bouton « Synchroniser maintenant ».
+   - Isolées : saisir son activité (appels, comptes-rendus, EC, tâches) ;
+     répartir ses comptes à ses n-1 ; exporter (Excel / CSV) ; gérer les
+     utilisateurs ; gérer les habilitations ; réglages et connecteurs
+     (clés, fréquence, activation) ; voir comme ; journal complet.
+   Chaque contrôle actuel de droits.ts correspond à une permission, et
+   chaque permission est réellement vérifiée dans la couche de services.
+   Vérifie que chacune des 7 habilitations du point C s'exprime exactement
+   avec ce catalogue, et montre-moi la grille permissions × habilitations
+   dans le plan, avant de coder.
+5. Les habilitations deviennent des données (nom, description,
+   permissions, portée, page d'accueil, vue de pilotage par défaut),
+   modifiables depuis un écran dédié, sans code. Accueil par défaut :
+   Manager et Alternant → actions du jour ; Recruteur → pipeline
+   recrutement ; Responsable, Directeur, Founder, COSMIC FOUNDER → tableau
+   de bord. L'intitulé de poste est un champ libre sur l'utilisateur,
+   distinct de l'habilitation, purement descriptif.
+6. L'API et le serveur MCP agissent toujours avec l'habilitation de
+   l'utilisateur qui les utilise, jamais avec plus de droits.
+
+C. HABILITATIONS INITIALES — dans cet ordre, et seulement celles-ci.
+   Supprimer ADMIN, COMMERCIAL et SUPPORT (migration vers l'équivalent
+   ci-dessous, aucun utilisateur ne doit perdre l'accès).
+
+   Règles communes :
+   - Périmètre = soi + tous ses n-1 en cascade.
+   - Vivier commun : tous les candidats, consultants et freelances
+     DISPONIBLES sont visibles par tous les utilisateurs ; ceux EN
+     MISSION ne sont visibles que dans le périmètre de la mission.
+   - Comptes : tout le monde voit qu'un compte existe et qui le suit
+     (nom + « suivi par X ») ; contacts, besoins, missions et chiffres ne
+     sont visibles que dans son périmètre. Un compte déjà suivi par un
+     autre se demande en transfert au responsable.
+   - Salaires des consultants et TJM d'achat des freelances EN MISSION :
+     visibles uniquement sur son propre périmètre (cascade), jamais sur
+     celui des autres. Les prétentions et TJM demandés des candidats et
+     freelances disponibles sont visibles par les Recruteurs et par les
+     rôles qui voient le vivier commun (hors Alternant).
+   - Tout utilisateur peut saisir son activité (appels, comptes-rendus,
+     entretiens EC, tâches) sur ce qu'il voit.
+
+   1. COSMIC FOUNDER (verrouillée, non modifiable, non supprimable) : tous
+      les droits, y compris créer des utilisateurs, créer et modifier les
+      habilitations, attribuer les droits, réglages, référentiels,
+      connecteurs, journal complet, mode « voir comme ».
+   2. FOUNDER : tous les droits métier sur tout le groupe (deux entités,
+      toutes les agences, salaires inclus ; explorateur, rapprochement,
+      synchronisation, export), SAUF : créer des utilisateurs, créer ou
+      modifier des habilitations, attribuer des droits, modifier réglages,
+      connecteurs et fonctionnalités. (La permission « gérer les
+      utilisateurs » existe et pourra lui être activée plus tard.)
+   3. DIRECTEUR : son périmètre en cascade. Créer et modifier clients,
+      consultants, freelances et données financières (TJM, coûts) de son
+      périmètre. Répartir ses comptes clients à ses n-1. Voit les salaires
+      de son périmètre. Peut exporter.
+   4. RESPONSABLE : son périmètre en cascade s'il a des n-1. Créer et
+      modifier clients, consultants, freelances et données financières de
+      son périmètre. Ne répartit PAS les comptes. Voit les salaires de son
+      périmètre. N'exporte pas.
+   5. MANAGER (Business Manager, plus petit rôle d'ingénieur d'affaires) :
+      son propre périmètre. Créer et modifier ses clients, consultants et
+      freelances ; créer des besoins ; positionner des candidats (RT) ;
+      saisir le TJM vendu au R+ ; voir la marge, les salaires de ses
+      consultants et le TJM d'achat de ses freelances. Ne modifie pas les
+      coûts. N'exporte pas.
+   6. RECRUTEUR : rattaché à un Directeur ou à un Founder. Voir, créer et
+      modifier tous les candidats ; mener les entretiens (EC) ; importer
+      des candidats. Voir les besoins ouverts en lecture et proposer un
+      candidat au Manager du besoin (c'est le Manager qui fait le RT).
+      Peut créer et modifier les freelances disponibles (vivier commun).
+      Sur les candidats et freelances qui ne sont pas en mission : voit et
+      saisit toutes leurs données, y compris financières (prétention
+      salariale, salaire proposé en Propal, TJM demandé par un freelance).
+      Ne voit pas les consultants ni les freelances EN MISSION, ni les
+      données des missions (salaire réel, TJM d'achat, TJM vendu, marges).
+   7. ALTERNANT (Manager) : rattaché à un tuteur, son périmètre est celui
+      de son tuteur, en lecture. Peut saisir son activité (appels,
+      comptes-rendus, EC, tâches). Ne crée ni ne modifie clients,
+      consultants, freelances ou chiffres. Ne voit pas les salaires.
+
+D. FREELANCES
+7. Une fiche personne unique, avec un statut : Candidat → Consultant
+   (salarié Vectio, après RH+) ou Freelance. Jamais deux fiches pour la
+   même personne ; passage de freelance à consultant possible, historisé.
+8. Volet freelance : société, SIRET, TJM d'achat, contrat de
+   sous-traitance (pièce jointe), attestation de vigilance URSSAF (pièce
+   jointe + date), avec alerte avant expiration (renouvellement tous les
+   6 mois).
+9. Missions : un consultant OU un freelance. Marge freelance = TJM vendu −
+   TJM d'achat. Le D+ d'un freelance exige le contrat de sous-traitance et
+   une attestation de vigilance à jour (à la place du RH+). Tableaux de
+   bord et explorateur : filtre salarié / freelance.
+
+E. ÉCRANS ET GARDE-FOUS
+10. Écran « Utilisateurs » : inviter (email, nom, intitulé de poste,
+   habilitation, entité, agence, responsable ou tuteur), modifier,
+   désactiver, réactiver. Écran « Habilitations » : créer, dupliquer,
+   modifier, archiver, avec la liste des utilisateurs concernés et une
+   grille lisible permissions × habilitations.
+11. Garde-fous, dans la couche de services :
+   - personne ne modifie sa propre habilitation ;
+   - personne n'attribue une permission qu'il n'a pas lui-même ;
+   - impossible de désactiver ou de rétrograder le dernier COSMIC FOUNDER ;
+   - une habilitation utilisée ne se supprime pas, elle s'archive après
+     réaffectation ;
+   - désactiver coupe l'accès dès la requête suivante, sans rien supprimer
+     (réattribution des fiches proposée) ;
+   - toute modification d'utilisateur ou d'habilitation est journalisée.
+12. Mode « voir comme » (COSMIC FOUNDER) : lecture seule, bandeau permanent,
+   journalisé.
+
+F. DOCUMENTATION ET DÉMONSTRATION
+13. docs/VISION.md : remplacer la section 3 ter par la grille ci-dessus
+    (tableau permissions × habilitations) et ajouter le statut Freelance
+    au glossaire. docs/EXPLOITATION.md : inviter un utilisateur, créer une
+    habilitation, procédure de secours si le COSMIC FOUNDER perd son accès.
+14. Jeu de démonstration : un utilisateur par habilitation, au moins deux
+    freelances (dont un avec attestation expirée), des salaires sur
+    plusieurs périmètres.
+
+Tests, au minimum : chaque garde-fou du point 11 ; personne authentifiée
+mais non invitée refusée ; utilisateur désactivé refusé ; un Manager ne
+voit pas le salaire d'un consultant d'un autre périmètre mais voit ceux de
+son périmètre ; un Directeur voit ceux de ses n-1 en cascade ; le
+Responsable ne peut pas répartir de comptes ; le Recruteur saisit la
+prétention d'un candidat et le TJM demandé d'un freelance disponible, mais
+ne voit aucun consultant en mission ni aucune donnée de mission ;
+l'Alternant ne peut rien modifier, ne voit aucune prétention ni aucun
+salaire, mais peut saisir un appel et un EC ; FOUNDER ne peut ni inviter
+ni toucher aux habilitations ou aux connecteurs, mais peut rapprocher et
+synchroniser ; un candidat disponible est visible par tous ; D+ freelance
+refusé sans attestation à jour ; « voir comme » n'écrit rien ; seuls
+COSMIC FOUNDER, FOUNDER et DIRECTEUR peuvent exporter ; un appel par l'API
+ou le MCP n'obtient jamais plus que l'habilitation de l'utilisateur ;
+chaque habilitation arrive sur la bonne page d'accueil ; après migration,
+aucun utilisateur de démonstration n'a perdu d'accès.
+
+Livrer en étapes commitables, avec typecheck, lint, tests et build à
+chaque étape, puis pousser sur GitHub.
+```
+
+---
+
 ## Lot 3b · Mise en ligne (payant, quand je le décide)
 
 ```

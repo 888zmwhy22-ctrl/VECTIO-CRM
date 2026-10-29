@@ -51,7 +51,8 @@ import {
 } from "@/lib/services/contexte";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
-import { exigerDroit, peutVoirSalaire } from "@/lib/services/droits";
+import { exigerDroit } from "@/lib/services/droits";
+import { visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
@@ -131,7 +132,11 @@ export async function listerCandidats(
 ) {
   const bornes = bornesPage(filtres);
   const clause = clauseCandidats(filtres, maintenant);
-  const salaireVisible = peutVoirSalaire(contexte.role);
+  // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : dans une LISTE, on
+  // ne connaît pas encore chaque porteur — le masque se décide donc ligne par
+  // ligne, plus bas, et ce drapeau ne dit que la permission.
+  const visibilite = await visibiliteFinanciereDe(contexte);
+  const salaireVisible = visibilite.permise;
 
   const [total, candidats] = await Promise.all([
     db.candidat.count({ where: clause }),
@@ -225,6 +230,10 @@ export async function lireFicheCandidat(
 
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
 
+  // Le périmètre est déjà calculé juste au-dessus : on le réutilise plutôt que
+  // de le recalculer, et la règle financière reste celle de `visibilite.ts`.
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
+
   // Comme pour les besoins d'un compte : le nombre caché se déduit du total,
   // jamais d'une négation, qui perdrait les fiches sans porteur (règle 17).
   const [positionnements, positionnementsDuCandidat] = await Promise.all([
@@ -240,8 +249,8 @@ export async function lireFicheCandidat(
 
   return reussite({
     ...candidat,
-    salaireAnnuel: peutVoirSalaire(contexte.role) ? candidat.salaireAnnuel : null,
-    salaireVisible: peutVoirSalaire(contexte.role),
+    salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
+    salaireVisible: visibilite.pour(candidat),
     positionnements,
     positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
     activites: candidat.activites.map((activite) => ({
@@ -295,9 +304,10 @@ export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   });
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
 
+  const visibilite = await visibiliteFinanciereDe(contexte);
   return reussite({
     ...candidat,
-    salaireAnnuel: peutVoirSalaire(contexte.role) ? candidat.salaireAnnuel : null,
+    salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
   });
 }
 

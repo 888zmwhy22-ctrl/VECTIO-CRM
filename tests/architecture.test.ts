@@ -205,7 +205,14 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
       // Volontairement grossier : on vérifie la PRÉSENCE du garde-fou dans le
       // fichier, pas sa place exacte. C'est ce qui attrape l'erreur la plus
       // probable — un nouveau service écrit sans penser aux droits.
-      expect(contenu).toContain("exigerDroit");
+      //
+      // DEUX GARDES DEPUIS LE LOT 8 : `exigerDroit` quand un objet et son
+      // périmètre sont en jeu, `exigerPermission` pour un droit qui ne porte
+      // sur aucune fiche — explorer, rapprocher, synchroniser.
+      expect(
+        contenu.includes("exigerDroit") || contenu.includes("exigerPermission"),
+        fichier,
+      ).toBe(true);
     });
   }
 });
@@ -610,7 +617,7 @@ describe("règle 21 bis — un chiffre financier ne se calcule qu'à un endroit"
 
     expect(pilotage).toContain("lireChiffresFinanciers");
     // Et elle masque ce qui est réservé (règle 19).
-    expect(pilotage).toContain("peutVoirSalaire");
+    expect(pilotage).toContain("peutVoirCouts");
   });
 });
 

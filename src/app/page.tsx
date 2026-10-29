@@ -48,7 +48,6 @@ import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Indicateur } from "@/components/ui/indicateur";
 import { compterBesoinsActifs, listerBesoinsPrioritaires } from "@/lib/services/besoins";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
-import { accueilDuRole } from "@/lib/services/droits";
 import { contexteLecture, entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
 import {
   PARAMETRE_PORTEE,
@@ -82,7 +81,7 @@ export default async function TableauDeBord({
 
   // Ceux dont le métier commence par regarder l'activité vont directement à
   // leur tableau de bord. Les autres restent ici, sur leur écran du jour.
-  if (moi && accueilDuRole(moi.role) === "pilotage") {
+  if (moi && moi.habilitation.accueil === "pilotage") {
     redirect(`/pilotage${suffixePortee}`);
   }
 

@@ -6,7 +6,7 @@
  * =============================================================================
  *  Ce composant n'est RENDU que pour qui a le droit de voir le salaire — mais
  *  ce n'est pas lui qui protège la donnée. Le service la masque à la lecture
- *  et refuse l'écriture (`peutVoirSalaire`) : cacher un formulaire n'interdit
+ *  et refuse l'écriture (`peutVoirCouts`) : cacher un formulaire n'interdit
  *  rien, une action serveur étant une simple requête POST (règle 15).
  * =============================================================================
  */

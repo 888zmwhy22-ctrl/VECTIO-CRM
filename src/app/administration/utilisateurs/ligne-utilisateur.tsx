@@ -24,7 +24,9 @@ export type UtilisateurAffiche = {
   email: string;
   prenom: string;
   nom: string;
-  role: string;
+  habilitationId: string | null;
+  habilitationNom: string;
+  intitulePoste: string | null;
   actif: boolean;
   derniereConnexionLe: string | null;
 };
@@ -32,9 +34,12 @@ export type UtilisateurAffiche = {
 export function LigneUtilisateur({
   utilisateur,
   estMoi,
+  habilitations,
 }: {
   utilisateur: UtilisateurAffiche;
   estMoi: boolean;
+  /** Les habilitations ouvertes, lues en base : ce sont des DONNÉES (lot 8). */
+  habilitations: { id: string; nom: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -84,14 +89,14 @@ export function LigneUtilisateur({
             required
           />
           <Selecteur
-            name="role"
-            defaultValue={utilisateur.role}
+            name="habilitationId"
+            defaultValue={utilisateur.habilitationId ?? ""}
             aria-label="Rôle"
             className="h-8 w-44 text-xs"
           >
-            {ROLES.map((role) => (
-              <option key={role.valeur} value={role.valeur}>
-                {role.libelle}
+            {habilitations.map((habilitation) => (
+              <option key={habilitation.id} value={habilitation.id}>
+                {habilitation.nom}
               </option>
             ))}
           </Selecteur>

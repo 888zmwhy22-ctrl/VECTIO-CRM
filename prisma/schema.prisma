@@ -81,6 +81,78 @@ datasource db {
 /// agence ne s'archive pas : elle se désactive (`actif`). Ce n'est pas une
 /// donnée métier au sens de la règle 8, mais une donnée d'organisation — et
 /// une agence fermée doit rester lisible sur les missions qu'elle a portées.
+/// =============================================================================
+///  Habilitation — ce qu'une personne a le droit de faire
+/// =============================================================================
+///  DES DONNÉES, ET NON DU CODE : le propriétaire du CRM compose ses propres
+///  habilitations depuis un écran, sans qu'on touche à quoi que ce soit. Le
+///  CATALOGUE des permissions, lui, reste dans le code
+///  (`src/lib/permissions.ts`) : une permission est un point de contrôle, pas
+///  une étiquette, et une permission que personne ne vérifie serait une
+///  promesse vide.
+model Habilitation {
+  id String @id @default(cuid())
+
+  /// Nom affiché, et modifiable : « Responsable », « Recruteur »…
+  nom         String  @unique
+  description String?
+
+  /// Code stable pour les habilitations livrées avec le produit, posé une fois
+  /// et jamais renommé : c'est par lui que la migration, le jeu de
+  /// démonstration et les tests les désignent. VIDE pour une habilitation
+  /// créée depuis l'écran — elle n'a aucune raison d'être nommée par le code.
+  code String? @unique
+
+  /// SOI | EQUIPE | GROUPE — voir PORTEES dans src/lib/permissions.ts.
+  /// L'étendue de toutes les permissions, et non un pouvoir de plus.
+  portee String @default("SOI")
+
+  /// Réglages d'affichage, pas des droits : où l'on arrive en ouvrant le CRM,
+  /// et quelle vue de pilotage est proposée.
+  accueil     String @default("jour")
+  vuePilotage String @default("affaires")
+
+  /// Verrouillée : ni modifiable, ni archivable, ni retirable à son dernier
+  /// porteur actif. Une seule l'est — COSMIC FOUNDER —, et c'est ce qui
+  /// garantit qu'il reste toujours quelqu'un pour rouvrir la porte.
+  verrouillee Boolean @default(false)
+
+  /// Archivée, jamais supprimée (règle 8) : des lignes de journal la
+  /// désignent, et une habilitation effacée rendrait l'historique illisible.
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("HabilitationArchivee", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  permissions  PermissionHabilitation[]
+  utilisateurs Utilisateur[]
+
+  @@map("habilitations")
+}
+
+/// Une permission accordée à une habilitation.
+///
+/// UNE TABLE FILLE ET NON UN TABLEAU : le schéma reste portable (règle 2), et
+/// la contrainte d'unicité empêche qu'une même permission soit accordée deux
+/// fois — ce qui se verrait un jour comme une case cochée qu'on ne peut plus
+/// décocher.
+model PermissionHabilitation {
+  id String @id @default(cuid())
+
+  habilitationId String
+  habilitation   Habilitation @relation(fields: [habilitationId], references: [id], onDelete: Cascade)
+
+  /// Voir PERMISSIONS dans src/lib/permissions.ts. Une valeur inconnue du
+  /// catalogue est IGNORÉE à la lecture : retirer une permission du code ne
+  /// doit pas ouvrir un droit fantôme.
+  permission String
+
+  @@unique([habilitationId, permission])
+  @@map("permissions_habilitation")
+}
+
 model Agence {
   id  String @id @default(cuid())
   nom String
@@ -125,9 +197,23 @@ model Utilisateur {
   prenom String
   nom    String
 
-  /// Voir ROLES dans src/lib/referentiels.ts
-  /// ADMIN | DIRECTION | MANAGER | COMMERCIAL | RECRUTEUR | SUPPORT
-  role String @default("COMMERCIAL")
+  /// Ce que cette personne a le droit de faire. SEULE SOURCE DE VÉRITÉ depuis
+  /// le lot 8 : la colonne `role` a disparu, parce que deux descriptions des
+  /// mêmes droits finissent toujours par diverger.
+  /// `onDelete: Restrict` : une habilitation portée par quelqu'un ne
+  /// s'efface pas — elle s'archive, après réaffectation (règle 8).
+  /// VIDE = aucun accès. C'est l'état d'une personne invitée dont on n'a pas
+  /// encore choisi l'habilitation, et celui d'un ancien SUPPORT que la
+  /// migration du lot 8 a désactivé : à un humain de décider ce qu'il peut
+  /// faire, plutôt qu'à une migration de le deviner.
+  habilitationId String?
+  habilitation   Habilitation? @relation(fields: [habilitationId], references: [id], onDelete: Restrict)
+
+  /// Intitulé de poste, champ LIBRE et purement descriptif : « Ingénieur
+  /// d'affaires senior », « Alternante recrutement ». Il n'ouvre aucun droit
+  /// — c'est l'habilitation qui le fait — et c'est précisément pourquoi il
+  /// peut dire la vérité du terrain sans conséquence technique.
+  intitulePoste String?
 
   actif Boolean @default(true)
 
@@ -176,6 +262,7 @@ model Utilisateur {
   entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
 
   // Ce que cet utilisateur a archivé (voir la section ARCHIVAGE plus bas)
+  habilitationsArchivees  Habilitation[]   @relation("HabilitationArchivee")
   comptesArchives         Compte[]         @relation("ArchivageCompte")
   contactsArchives        Contact[]        @relation("ArchivageContact")
   besoinsArchives         Besoin[]         @relation("ArchivageBesoin")

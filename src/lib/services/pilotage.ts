@@ -50,7 +50,7 @@ import {
 } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { aLectureTotale, peutVoirSalaire } from "@/lib/services/droits";
+import { aPorteeGroupe, peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 
 /** Nombre de semaines affichées par défaut dans l'entonnoir. */
@@ -637,8 +637,8 @@ export async function lireChiffresFinanciers(
 ): Promise<ChiffresFinanciers> {
   const perimetreComplet = await perimetreDe(contexte);
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
-  const voitLesCouts = peutVoirSalaire(contexte.role);
-  const voitTout = aLectureTotale(contexte.role);
+  const voitLesCouts = peutVoirCouts(contexte);
+  const voitTout = aPorteeGroupe(contexte);
 
   const surLaPeriode = { gte: filtres.du, lte: filtres.au };
   const moisDeLaPeriode = moisEntre(filtres.du, filtres.au);

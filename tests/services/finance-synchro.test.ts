@@ -30,6 +30,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerUtilisateur,
 } from "../outils";
@@ -71,7 +72,7 @@ const EN_TETES_FACTURES = [
 /** La fenêtre dans laquelle vivent toutes les factures de ces tests. */
 const OCTOBRE = { du: "2026-10-01", au: "2026-10-31" };
 
-const direction = async () => contexteDe((await creerUtilisateur("DIRECTION")).id, { role: "DIRECTION" });
+const direction = async () => contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...contexteDuCode("DIRECTEUR") });
 
 // -----------------------------------------------------------------------------
 
@@ -80,11 +81,11 @@ describe("qui peut déclencher une synchronisation", () => {
     // Une synchronisation appelle un service extérieur et réécrit les miroirs
     // dont tous les tableaux de bord dépendent : ce n'est pas un geste ouvert
     // à tous sous prétexte qu'il ne fait que lire.
-    const moi = await creerUtilisateur("COMMERCIAL");
+    const moi = await creerUtilisateur("MANAGER");
     const refus = attendreEchec(
       await synchroniserFinance(
         { objet: "CRA", mois: "2026-09" },
-        contexteDe(moi.id, { role: "COMMERCIAL" }),
+        contexteDe(moi.id, { ...contexteDuCode("MANAGER") }),
       ),
     );
 
@@ -97,8 +98,11 @@ describe("qui peut déclencher une synchronisation", () => {
     expect(await db.synchroFinanciere.count()).toBe(0);
   });
 
-  it("accepte la fonction support, qui facture et tient la paie", async () => {
-    const moi = await creerUtilisateur("SUPPORT");
+  it("accepte le COSMIC FOUNDER, seul porteur de la permission", async () => {
+    // LA SYNCHRONISATION EST LE SEUL GESTE FINANCIER RÉSERVÉ À UNE SEULE
+    // HABILITATION (lot 8) : elle appelle un outil extérieur, consomme un
+    // quota et réécrit les miroirs dont tous les tableaux de bord dépendent.
+    const moi = await creerUtilisateur("COSMIC_FOUNDER");
     const fichier = await exportDeTest("PAYFIT", EN_TETES_CRA, [
       ["Nathan Perrin", "c-001", "2026-09", "20", "20,5"],
     ]);
@@ -106,7 +110,7 @@ describe("qui peut déclencher une synchronisation", () => {
     const bilan = attendreReussite(
       await synchroniserFinance(
         { objet: "CRA", mois: "2026-09" },
-        contexteDe(moi.id, { role: "SUPPORT" }),
+        contexteDe(moi.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
         fichier,
       ),
     );
@@ -548,8 +552,8 @@ describe("de quand datent les chiffres", () => {
   });
 
   it("ne propose pas le bouton à qui n'a pas le droit", async () => {
-    const moi = await creerUtilisateur("COMMERCIAL");
-    const etat = await lireEtatSynchro(contexteDe(moi.id, { role: "COMMERCIAL" }));
+    const moi = await creerUtilisateur("MANAGER");
+    const etat = await lireEtatSynchro(contexteDe(moi.id, { ...contexteDuCode("MANAGER") }));
 
     expect(etat.peutSynchroniser).toBe(false);
   });

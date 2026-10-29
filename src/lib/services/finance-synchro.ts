@@ -758,6 +758,6 @@ export async function lireEtatSynchro(
   return {
     objets: lignes,
     perimee: lignes.some((ligne) => ligne.perimee),
-    peutSynchroniser: peutSynchroniserFinance(contexte.role),
+    peutSynchroniser: peutSynchroniserFinance(contexte),
   };
 }

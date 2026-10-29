@@ -11,6 +11,7 @@
 import { db } from "@/lib/db";
 import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
+import { habilitationInitiale } from "@/lib/habilitations-initiales";
 import type { ResultatService } from "@/lib/services/contexte";
 
 let compteur = 0;
@@ -34,21 +35,48 @@ function unique(): string {
   return `${Date.now()}-${compteur}`;
 }
 
+/**
+ * Un utilisateur, désigné par le CODE de son habilitation.
+ *
+ * LES ANCIENS NOMS DE RÔLES ONT CHANGÉ DE SENS au lot 8, et c'est le piège de
+ * cette migration : « MANAGER » désignait le responsable d'agence, il désigne
+ * maintenant l'ingénieur d'affaires. Les tests nomment donc des codes
+ * d'habilitation, et la correspondance avec l'ancien monde est écrite une
+ * fois pour toutes dans la migration SQL.
+ */
 export async function creerUtilisateur(
-  role = "COMMERCIAL",
+  code: string = "MANAGER",
   /** Place dans la pyramide (lot 5) : vide = personne au-dessus. */
   organisation: { responsableId?: string; agenceId?: string; prenom?: string } = {},
 ) {
   const { prenom = "Alex", ...pyramide } = organisation;
-  return db.utilisateur.create({
+  const habilitation = await db.habilitation.findUniqueOrThrow({ where: { code } });
+  const fiche = await db.utilisateur.create({
     data: {
       email: `bm-${unique()}@vectio.test`,
       prenom,
       nom: "Martin",
-      role,
+      habilitationId: habilitation.id,
       ...pyramide,
     },
   });
+  // Le CODE voyage avec la fiche : `contexteDUn` s'en sert pour fabriquer le
+  // contexte sans relire la base, et le test se lit mieux — « le contexte de
+  // ce recruteur » plutôt que « le contexte du code RECRUTEUR ».
+  return { ...fiche, code };
+}
+
+/**
+ * Le contexte de quelqu'un dont on vient de créer la fiche.
+ *
+ * ÉCRIT ICI UNE FOIS : six fichiers de tests en avaient chacun leur copie, et
+ * toutes lisaient `utilisateur.role` — un champ qui n'existe plus.
+ */
+export function contexteDUn(
+  utilisateur: { id: string; code: string },
+  surcharge: Partial<Contexte> = {},
+): Contexte {
+  return contexteDe(utilisateur.id, { ...contexteDuCode(utilisateur.code), ...surcharge });
 }
 
 /** Une agence, pour les tests d'organigramme. */
@@ -87,12 +115,33 @@ export async function creerBesoinEnBase(donnees: {
 }
 
 /**
+ * L'habilitation d'un code, telle que les services la voient.
+ *
+ * ELLE SE FABRIQUE SANS LA BASE, à partir de la grille livrée
+ * (`src/lib/habilitations-initiales.ts`) : `contexteDe` est appelé des
+ * centaines de fois dans la suite, et le rendre asynchrone pour aller lire
+ * sept lignes qui ne changent jamais aurait alourdi chaque test.
+ */
+export function contexteDuCode(code: string): Pick<Contexte, "habilitation"> {
+  const modele = habilitationInitiale(code);
+  return {
+    habilitation: {
+      id: `hab_${code.toLowerCase()}`,
+      nom: modele.nom,
+      permissions: new Set(modele.permissions),
+      portee: modele.portee,
+    },
+  };
+}
+
+/**
  * Contexte d'appel d'un service.
  *
- * Le rôle par défaut est ADMIN, volontairement : les tests de règles métier
- * (archivage, journal, RGPD, doublons) ne doivent pas échouer pour une
- * question de droits, qui n'est pas leur sujet. Les droits ont leurs propres
- * tests, où le rôle est toujours explicite — voir `tests/services/droits.test.ts`.
+ * L'habilitation par défaut est COSMIC FOUNDER, volontairement : les tests de
+ * règles métier (archivage, journal, RGPD, doublons) ne doivent pas échouer
+ * pour une question de droits, qui n'est pas leur sujet. Les droits ont leurs
+ * propres tests, où l'habilitation est toujours explicite — voir
+ * `tests/services/droits.test.ts`.
  */
 export function contexteDe(
   utilisateurId: string | null,
@@ -100,7 +149,7 @@ export function contexteDe(
 ): Contexte {
   return {
     utilisateurId,
-    role: "ADMIN",
+    ...contexteDuCode("COSMIC_FOUNDER"),
     entite: "mistral",
     origine: "INTERFACE",
     ...surcharge,

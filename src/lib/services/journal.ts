@@ -29,7 +29,8 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { estChampSensible, peutVoirSalaire, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { estChampSensible, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -165,6 +166,33 @@ export type EvenementAffiche = {
  * C'est ce qui permet de reconnaître la fiche ; l'identifiant, lui, ne change
  * jamais.
  */
+/**
+ * Qui porte la fiche dont on lit l'historique.
+ *
+ * SERT UNIQUEMENT AU MASQUE FINANCIER : sans porteur, aucun montant ne
+ * s'affiche hors du groupe, ce qui est le bon défaut. Les objets sans porteur
+ * — un utilisateur, une agence — n'ont pas non plus de montants.
+ */
+async function porteurDe(objet: ObjetJournalise, objetId: string) {
+  if (objet === "CANDIDAT") {
+    return (
+      (await db.candidat.findUnique({
+        where: { id: objetId },
+        select: { proprietaireId: true },
+      })) ?? undefined
+    );
+  }
+  if (objet === "MISSION") {
+    return (
+      (await db.mission.findUnique({
+        where: { id: objetId },
+        select: { proprietaireId: true },
+      })) ?? undefined
+    );
+  }
+  return undefined;
+}
+
 export async function lireJournal(
   objet: ObjetJournalise,
   objetId: string,
@@ -180,7 +208,13 @@ export async function lireJournal(
   contexte?: Contexte,
   limite = 20,
 ): Promise<{ evenements: EvenementAffiche[]; total: number }> {
-  const salaireVisible = contexte ? peutVoirSalaire(contexte.role) : false;
+  // LE PÉRIMÈTRE VAUT ICI AUSSI (lot 8), et c'est le piège le plus discret :
+  // masquer un salaire sur la fiche ne sert à rien si l'historique affiche
+  // « Rémunération : 48 → 52 ». La permission ne suffit donc pas — il faut
+  // que la fiche concernée soit dans le périmètre de qui lit.
+  const salaireVisible = contexte
+    ? (await visibiliteFinanciereDe(contexte)).pour(await porteurDe(objet, objetId))
+    : false;
   const filtre = { objet, objetId };
 
   const [groupes, recents] = await Promise.all([
@@ -250,6 +284,7 @@ async function resoudreNoms(
     candidat: new Set(),
     agence: new Set(),
     mission: new Set(),
+    habilitation: new Set(),
   };
 
   for (const ligne of lignes) {
@@ -262,7 +297,8 @@ async function resoudreNoms(
   }
 
   const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
-  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions] = await Promise.all([
+  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions, habilitations] =
+    await Promise.all([
     db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
     db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
     db.besoin.findMany({ where: ids("besoin"), select: { id: true, titre: true } }),
@@ -284,6 +320,8 @@ async function resoudreNoms(
         compte: { select: { nom: true } },
       },
     }),
+    // Une habilitation se nomme : « Responsable », et non un identifiant.
+    db.habilitation.findMany({ where: ids("habilitation"), select: { id: true, nom: true } }),
   ]);
 
   return new Map<string, string>([
@@ -296,5 +334,6 @@ async function resoudreNoms(
     ...missions.map(
       (m) => [m.id, `${nomComplet(m.candidat.prenom, m.candidat.nom)} chez ${m.compte.nom}`] as const,
     ),
+    ...habilitations.map((h) => [h.id, h.nom] as const),
   ]);
 }

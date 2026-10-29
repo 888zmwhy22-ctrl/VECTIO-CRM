@@ -24,6 +24,7 @@ import {
 } from "@/lib/services/pilotage";
 import {
   contexteDe,
+  contexteDuCode,
   creerAgenceEnBase,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -86,8 +87,8 @@ async function unePlacementFacture(options: {
 
 describe("les déclinaisons retombent sur le total", () => {
   it("par entité : MISTRAL plus CONSULTING font le groupe", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -126,8 +127,8 @@ describe("les déclinaisons retombent sur le total", () => {
   });
 
   it("par agence : chaque agence ne voit que ses missions", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
     const paris = await creerAgenceEnBase({ nom: "Paris", entite: "mistral" });
     const lyon = await creerAgenceEnBase({ nom: "Lyon", entite: "mistral" });
 
@@ -156,9 +157,9 @@ describe("les déclinaisons retombent sur le total", () => {
 
   it("par personne, en écartant celles qui n'ont aucun chiffre", async () => {
     // Une liste de zéros masquerait les lignes qui comptent.
-    const direction = await creerUtilisateur("DIRECTION", { prenom: "Louis" });
-    const porteur = await creerUtilisateur("COMMERCIAL", { prenom: "Camille" });
-    const sansRien = await creerUtilisateur("COMMERCIAL", { prenom: "Dormant" });
+    const direction = await creerUtilisateur("DIRECTEUR", { prenom: "Louis" });
+    const porteur = await creerUtilisateur("MANAGER", { prenom: "Camille" });
+    const sansRien = await creerUtilisateur("MANAGER", { prenom: "Dormant" });
     for (const personne of [porteur, sansRien]) {
       await db.utilisateur.update({
         where: { id: personne.id },
@@ -175,7 +176,7 @@ describe("les déclinaisons retombent sur le total", () => {
 
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(direction.id, { role: "DIRECTION" }),
+      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
       MAINTENANT,
     );
 
@@ -188,8 +189,8 @@ describe("les déclinaisons retombent sur le total", () => {
   it("ne montre pas l'équipe d'un autre responsable", async () => {
     // Le périmètre fait tout le travail : ces fonctions n'ont rien à vérifier
     // elles-mêmes.
-    const direction = await creerUtilisateur("DIRECTION");
-    const ailleurs = await creerUtilisateur("COMMERCIAL", { prenom: "Ailleurs" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const ailleurs = await creerUtilisateur("MANAGER", { prenom: "Ailleurs" });
     await unePlacementFacture({
       proprietaireId: ailleurs.id,
       nomCompte: "Méridien Tech",
@@ -197,10 +198,10 @@ describe("les déclinaisons retombent sur le total", () => {
       htCentimes: 900_000,
     });
 
-    const isole = await creerUtilisateur("MANAGER", { prenom: "Isole" });
+    const isole = await creerUtilisateur("RESPONSABLE", { prenom: "Isole" });
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(isole.id, { role: "MANAGER" }),
+      contexteDe(isole.id, { ...contexteDuCode("RESPONSABLE") }),
       MAINTENANT,
     );
 
@@ -211,8 +212,8 @@ describe("les déclinaisons retombent sur le total", () => {
 
 describe("les principaux clients", () => {
   it("classe par chiffre d'affaires et donne le reste dû", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -240,8 +241,8 @@ describe("les principaux clients", () => {
     // Le top clients et le CA affiché juste au-dessus doivent additionner les
     // mêmes factures : c'est pour cela que la répartition se fait en mémoire,
     // avec la même fonction de total.
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -268,8 +269,8 @@ describe("les principaux clients", () => {
   });
 
   it("écarte un brouillon, comme le chiffre global", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
 
     const { mission, compte } = await unePlacementFacture({
       proprietaireId: direction.id,
@@ -302,8 +303,8 @@ describe("les principaux clients", () => {
   it("ne compte pas une facture non rapprochée : elle n'a pas de client porté", async () => {
     // Son montant se lit dans « CA non affecté », et l'écran renvoie vers
     // « À rapprocher ».
-    const direction = await creerUtilisateur("DIRECTION");
-    const contexte = contexteDe(direction.id, { role: "DIRECTION" });
+    const direction = await creerUtilisateur("DIRECTEUR");
+    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
     const compte = await creerCompte("Client orphelin");
 
     await db.factureClient.create({
@@ -335,8 +336,14 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
     // Règle 19 : CA connu moins marge réelle donne le coût. Le masque doit
     // tenir dans CHAQUE ligne de comparaison, pas seulement dans le total —
     // sinon il suffirait d'ouvrir la vue « Mon équipe » pour le contourner.
-    const manager = await creerUtilisateur("MANAGER", { prenom: "Manon" });
-    const porteur = await creerUtilisateur("COMMERCIAL", { prenom: "Camille" });
+    //
+    // DEPUIS LE LOT 8, celui qui ne voit pas les coûts n'est plus le
+    // responsable — il les voit dans son équipe — mais le recruteur, qui
+    // n'a pas la permission. Il encadre ici quelqu'un : la ligne existe donc
+    // dans sa comparaison, et c'est bien le MONTANT qui doit manquer, pas la
+    // ligne.
+    const manager = await creerUtilisateur("RECRUTEUR", { prenom: "Manon" });
+    const porteur = await creerUtilisateur("MANAGER", { prenom: "Camille" });
     await db.utilisateur.update({
       where: { id: porteur.id },
       data: { responsableId: manager.id },
@@ -375,7 +382,7 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
 
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(manager.id, { role: "MANAGER" }),
+      contexteDe(manager.id, { ...contexteDuCode("RECRUTEUR") }),
       MAINTENANT,
     );
 
@@ -386,7 +393,7 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
   });
 
   it("la rend à la direction", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
     const { consultant } = await unePlacementFacture({
       proprietaireId: direction.id,
       nomCompte: "Méridien Tech",
@@ -420,7 +427,7 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE },
-      contexteDe(direction.id, { role: "DIRECTION" }),
+      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
       MAINTENANT,
     );
 

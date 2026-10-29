@@ -16,6 +16,7 @@ import { PORTEE_GROUPE } from "@/lib/entite";
 import * as pilotage from "@/lib/services/pilotage";
 import {
   contexteDe,
+  contexteDUn,
   creerAgenceEnBase,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -23,9 +24,6 @@ import {
   creerUtilisateur,
 } from "../outils";
 
-function contexteDUn(utilisateur: { id: string; role: string }) {
-  return contexteDe(utilisateur.id, { role: utilisateur.role as "COMMERCIAL" });
-}
 
 /** Il y a N jours, à midi — à l'abri des bascules de fuseau. */
 function ilYA(jours: number): Date {
@@ -109,10 +107,10 @@ describe("pipeline pondéré", () => {
 
 /** Une organisation à deux niveaux, avec de quoi remplir un entonnoir. */
 async function organisation() {
-  const responsable = await creerUtilisateur("MANAGER", { prenom: "Rachid" });
+  const responsable = await creerUtilisateur("RESPONSABLE", { prenom: "Rachid" });
   const [ia1, ia2] = await Promise.all([
-    creerUtilisateur("COMMERCIAL", { responsableId: responsable.id, prenom: "Inès" }),
-    creerUtilisateur("COMMERCIAL", { responsableId: responsable.id, prenom: "Clara" }),
+    creerUtilisateur("MANAGER", { responsableId: responsable.id, prenom: "Inès" }),
+    creerUtilisateur("MANAGER", { responsableId: responsable.id, prenom: "Clara" }),
   ]);
   const agence = await creerAgenceEnBase({ responsableId: responsable.id });
   await db.utilisateur.updateMany({
@@ -198,7 +196,7 @@ describe("les chiffres sont cloisonnés par périmètre", () => {
 
   it("il ne l'ÉLARGIT jamais", async () => {
     const { ia1, compte } = await organisation();
-    const etranger = await creerUtilisateur("COMMERCIAL", { prenom: "Étranger" });
+    const etranger = await creerUtilisateur("MANAGER", { prenom: "Étranger" });
     await missionEnCours(etranger, compte, { tjm: 900, cout: 100 });
 
     // Demander le tableau de quelqu'un hors de son équipe ne doit rien
@@ -412,7 +410,7 @@ describe("les comparaisons", () => {
   });
 
   it("détaille par agence pour la direction", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
     const { ia1, agence, compte } = await organisation();
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400, agenceId: agence.id });
 
@@ -423,11 +421,11 @@ describe("les comparaisons", () => {
   });
 
   it("le filtre d'agence s'applique AUSSI au pipeline et aux consultants", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
     const { ia1, agence, compte } = await organisation();
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400, agenceId: agence.id });
     // Un besoin porté par quelqu'un d'une AUTRE agence.
-    const ailleurs = await creerUtilisateur("COMMERCIAL");
+    const ailleurs = await creerUtilisateur("MANAGER");
     await db.besoin.create({
       data: {
         titre: "Besoin d'une autre agence",
@@ -448,7 +446,7 @@ describe("les comparaisons", () => {
   });
 
   it("détaille les deux entités séparément", async () => {
-    const direction = await creerUtilisateur("DIRECTION");
+    const direction = await creerUtilisateur("DIRECTEUR");
     const { ia1, compte } = await organisation();
     const mission = await missionEnCours(ia1, compte, { tjm: 600, cout: 400 });
     await db.mission.update({ where: { id: mission.id }, data: { entite: "consulting" } });
