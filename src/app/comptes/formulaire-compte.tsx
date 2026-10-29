@@ -23,7 +23,12 @@ import {
   SectionFormulaire,
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
-import { STATUTS_COMPTE, TYPES_COMPTE } from "@/lib/referentiels";
+import {
+  STATUT_COMPTE_PAR_DEFAUT,
+  STATUTS_COMPTE,
+  TYPE_COMPTE_PAR_DEFAUT,
+  TYPES_COMPTE,
+} from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -243,7 +248,7 @@ export function FormulaireCompte({
             <Selecteur
               id="statut"
               name="statut"
-              defaultValue={v("statut", compte?.statut) || "PROSPECT"}
+              defaultValue={v("statut", compte?.statut) || STATUT_COMPTE_PAR_DEFAUT}
               required
             >
               {STATUTS_COMPTE.map((entree) => (
@@ -263,7 +268,7 @@ export function FormulaireCompte({
             <Selecteur
               id="typeCompte"
               name="typeCompte"
-              defaultValue={v("typeCompte", compte?.typeCompte) || "CLIENT_FINAL"}
+              defaultValue={v("typeCompte", compte?.typeCompte) || TYPE_COMPTE_PAR_DEFAUT}
               required
             >
               {TYPES_COMPTE.map((entree) => (

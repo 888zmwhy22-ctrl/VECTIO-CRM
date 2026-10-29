@@ -159,14 +159,14 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       par alternance (16 → 17 → 18) ; après : 18 et plus rien ne bouge. Un
       cookie de développement déjà ouvert garde l'ancienne convention jusqu'au
       prochain changement d'utilisateur — il se répare tout seul
-- [ ] **Créer par l'API impose un statut et une priorité** — `statut`,
-      `typeCompte`, `priorite`, `source` sont obligatoires à la création, pour
-      les comptes, contacts, besoins, tâches et activités. Invisible à l'écran,
-      où le formulaire les envoie toujours ; pénible pour un assistant, qui
-      doit écrire `statut: "A_FAIRE"` sur une tâche qui ne peut être que cela.
-      Décision à prendre : des valeurs par défaut dans `validations.ts`, ou le
-      statu quo ? Ce n'est PAS un défaut — les champs ne sont pas déclarés
-      facultatifs —, c'est un choix à assumer
+- [x] **Créer par l'API imposait un statut et une priorité** — tranché le
+      29/10/2026 : valeurs par défaut à la CRÉATION, exigence maintenue à la
+      MODIFICATION. Un compte se crée désormais avec son seul nom (`PROSPECT`,
+      `CLIENT_FINAL`), un contact avec son prénom et son nom (`A_CONTACTER`,
+      `SAISIE_MANUELLE`), un besoin avec son titre et son client (`OUVERT`,
+      `NORMALE`), une tâche avec son titre et sa date (`A_FAIRE`, `NORMALE`).
+      Vérifié par l'API et par le serveur MCP, dont les outils n'annoncent plus
+      que les champs qu'un humain jugerait obligatoires
 
 ### Lot 7 — Pilotage financier
 
@@ -214,6 +214,8 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 28/10/2026 | **On ne change PAS le consultant d'une mission : on annule et on recrée** | Décision revue le soir même, et rien n'était à construire — le flux existe en entier. « Annuler avant démarrage » pose un motif et ROUVRE le besoin ; le positionnement peut alors revenir au RT (il refuse tant que la mission vit, avec le message qui dit quoi faire) ; on présente la bonne personne, et un nouveau R+ fait naître la bonne mission. Une mission déjà démarrée ne s'annule pas : elle se TERMINE avec un motif. |
 | 28/10/2026 | **Et on ne SUPPRIME pas, on annule** | La règle 8 l'interdit, et c'est heureux : une mission annulée n'est pas du bruit, c'est la trace qu'un R+ a eu lieu puis été défait. L'effacer fausserait les taux de transformation, qui comptent le R+ à sa date. Le jeu de démonstration illustre déjà le cas — Awa Diop porte une mission annulée avant démarrage. |
 | 29/10/2026 | **Corriger un avenant REDATE les alertes de fin** | Seule la création le faisait. Or la signature arrive presque toujours APRÈS la saisie : sans ce recalcul, la fiche affichait la nouvelle échéance pendant que « À faire » réclamait encore la négociation à l'ancienne date. L'archivage et la restauration d'un avenant recalculent de même, dans la même transaction — un retour arrière qui laisserait les relances en avant serait pire que pas de retour arrière du tout. |
+| 29/10/2026 | **Créer accepte le silence, modifier non** | Les valeurs de référentiel ont un défaut à la création, jamais à la modification. Une modification remplace la fiche entière : un défaut y ramènerait un CLIENT à « Prospect » parce que l'appelant a omis une ligne, et le journal consignerait un changement que personne n'a décidé. Mieux vaut un refus lisible qu'une fiche qui recule toute seule. Le type d'une activité, lui, reste exigé : c'est la substance de la ligne, pas un réglage. |
+| 29/10/2026 | **Les valeurs par défaut vivent dans `referentiels.ts`** | Elles étaient écrites en clair dans les formulaires et dans le service des activités, et absentes de l'API — trois portes, trois vérités possibles. C'est la règle 14 : une valeur par défaut est un mot du métier autant qu'un libellé. La source d'un contact par défaut est « saisie manuelle » et non « import Excel » : c'est une donnée RGPD (règle 4), et c'est la seule honnête quand personne n'a dit d'où venait la personne. |
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |

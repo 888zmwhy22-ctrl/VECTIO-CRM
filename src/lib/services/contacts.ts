@@ -20,7 +20,7 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
-import { schemaContact, schemaStatutContact } from "@/lib/validations";
+import { schemaContact, schemaContactACreer, schemaStatutContact } from "@/lib/validations";
 import {
   echec,
   echecIntrouvable,
@@ -250,7 +250,7 @@ export async function creerContact(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
-  const analyse = schemaContact.safeParse(entree);
+  const analyse = schemaContactACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusDroit = exigerDroit(contexte, "creer", "CONTACT");

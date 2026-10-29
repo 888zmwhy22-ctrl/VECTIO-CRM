@@ -48,6 +48,13 @@ import {
   TYPES_RAPPROCHEMENT,
   estObjetDePaie,
   valeursAutorisees,
+  PRIORITE_PAR_DEFAUT,
+  SOURCE_CONTACT_PAR_DEFAUT,
+  STATUT_BESOIN_PAR_DEFAUT,
+  STATUT_COMPTE_PAR_DEFAUT,
+  STATUT_CONTACT_PAR_DEFAUT,
+  STATUT_TACHE_PAR_DEFAUT,
+  TYPE_COMPTE_PAR_DEFAUT,
   type EntreeReferentiel,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
@@ -343,7 +350,7 @@ export function dateObligatoire(message: string) {
   );
 }
 
-export const schemaBesoin = z.object({
+const champsBesoin = {
   titre: z
     .string()
     .trim()
@@ -380,16 +387,21 @@ export const schemaBesoin = z.object({
 
   proprietaireId: texteOptionnel,
   notes: texteOptionnel,
-})
-  // Contrôle inter-champs : une fourchette inversée passe chaque champ pris
-  // isolément, mais n'a aucun sens. On le vérifie donc au niveau de l'objet.
-  .refine(
-    (donnees) =>
-      donnees.tjmMin === null ||
-      donnees.tjmMax === null ||
-      donnees.tjmMin <= donnees.tjmMax,
-    { message: "Le TJM minimum dépasse le maximum.", path: ["tjmMin"] },
-  );
+};
+
+// Contrôle inter-champs : une fourchette inversée passe chaque champ pris
+// isolément, mais n'a aucun sens. On le vérifie donc au niveau de l'objet.
+// Écrit une fois, appliqué aux deux schémas du besoin : un contrôle qui ne
+// vaudrait qu'à la modification laisserait créer ce qu'il interdit de saisir.
+const fourchetteCoherente = (donnees: { tjmMin: number | null; tjmMax: number | null }) =>
+  donnees.tjmMin === null || donnees.tjmMax === null || donnees.tjmMin <= donnees.tjmMax;
+
+const MESSAGE_FOURCHETTE = {
+  message: "Le TJM minimum dépasse le maximum.",
+  path: ["tjmMin"] as PropertyKey[],
+};
+
+export const schemaBesoin = z.object(champsBesoin).refine(fourchetteCoherente, MESSAGE_FOURCHETTE);
 
 export type DonneesBesoin = z.infer<typeof schemaBesoin>;
 
@@ -490,6 +502,51 @@ export const schemaTache = z.object({
 });
 
 export type DonneesTache = z.infer<typeof schemaTache>;
+
+// -----------------------------------------------------------------------------
+//  Créer, c'est accepter le silence ; modifier, non
+// -----------------------------------------------------------------------------
+//  Les schémas ci-dessus servent aux DEUX écritures, et c'est voulu : une
+//  modification remplace la fiche entière, donc elle exige chaque champ. Un
+//  appelant qui omettrait le statut d'un compte le verrait sinon revenir à
+//  « Prospect » sans rien avoir demandé, et le journal consignerait un
+//  changement que personne n'a décidé.
+//
+//  À LA CRÉATION, l'exigence n'a pas le même sens. Les formulaires proposent
+//  déjà une valeur — c'est d'eux que viennent celles-ci — et une tâche qui
+//  naît est toujours « à faire ». Seules l'API et le serveur MCP voyaient la
+//  différence : ils refusaient une création qui ne dictait pas l'évidence,
+//  alors que l'écran, lui, ne l'a jamais demandée à personne.
+//
+//  Les valeurs vivent dans `referentiels.ts` (règle 14), pas ici.
+// -----------------------------------------------------------------------------
+
+/** Un compte neuf est un prospect, et un client final sauf avis contraire. */
+export const schemaCompteACreer = schemaCompte.extend({
+  statut: parmiReferentiel(STATUTS_COMPTE).default(STATUT_COMPTE_PAR_DEFAUT),
+  typeCompte: parmiReferentiel(TYPES_COMPTE).default(TYPE_COMPTE_PAR_DEFAUT),
+});
+
+/** Un contact neuf est à contacter, et vient d'une saisie (règle 4). */
+export const schemaContactACreer = schemaContact.extend({
+  statut: parmiReferentiel(STATUTS_CONTACT).default(STATUT_CONTACT_PAR_DEFAUT),
+  source: parmiReferentiel(SOURCES_CONTACT).default(SOURCE_CONTACT_PAR_DEFAUT),
+});
+
+/** Un besoin neuf est ouvert, en priorité normale. */
+export const schemaBesoinACreer = z
+  .object({
+    ...champsBesoin,
+    statut: parmiReferentiel(STATUTS_BESOIN).default(STATUT_BESOIN_PAR_DEFAUT),
+    priorite: parmiReferentiel(PRIORITES).default(PRIORITE_PAR_DEFAUT),
+  })
+  .refine(fourchetteCoherente, MESSAGE_FOURCHETTE);
+
+/** Une tâche naît « à faire » : lui faire dire autre chose n'a pas de sens. */
+export const schemaTacheACreer = schemaTache.extend({
+  statut: parmiReferentiel(STATUTS_TACHE).default(STATUT_TACHE_PAR_DEFAUT),
+  priorite: parmiReferentiel(PRIORITES).default(PRIORITE_PAR_DEFAUT),
+});
 
 // -----------------------------------------------------------------------------
 //  Changements rapides (menus de statut, cases à cocher)

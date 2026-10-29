@@ -130,7 +130,11 @@ describe("le schéma décrit, il ne transforme pas", () => {
     const operation = operationParNom("creer_compte");
     if (!operation) throw new Error("creer_compte absente du catalogue");
 
-    const refus = schemaOutil(operation).safeParse({ nom: "Sans statut" });
+    // Le NOM, et non le statut : depuis que les valeurs de référentiel ont un
+    // défaut à la création, un compte sans statut est accepté — c'est voulu, et
+    // c'est ce que l'écran a toujours fait. Un compte sans nom, lui, n'existe
+    // pas.
+    const refus = schemaOutil(operation).safeParse({ siteWeb: "https://exemple.fr" });
 
     expect(refus.success).toBe(false);
   });
@@ -142,7 +146,17 @@ describe("le schéma décrit, il ne transforme pas", () => {
     expect(schema.properties.statut).toMatchObject({
       enum: ["PROSPECT", "PROSPECT_QUALIFIE", "CLIENT", "CLIENT_INACTIF", "EXCLU"],
     });
-    expect(schema.required).toEqual(["nom", "statut", "typeCompte"]);
+    // Le statut garde son énumération complète : il reste DÉCRIT avec
+    // précision, il n'est simplement plus exigé (il a un défaut).
+    expect(schema.required).toEqual(["nom"]);
+    // L'outil de modification, lui, porte l'identifiant de la fiche ET exige
+    // chaque valeur : il remplace la fiche entière.
+    expect(schemaJson("mettre_a_jour_compte").required).toEqual([
+      "id",
+      "nom",
+      "statut",
+      "typeCompte",
+    ]);
   });
 
   it("aucun champ ne traîne un en-tête de document JSON Schema", () => {

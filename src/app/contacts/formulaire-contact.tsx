@@ -25,9 +25,11 @@ import {
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
 import {
-  STATUTS_CONTACT,
   SENIORITES,
+  SOURCE_CONTACT_PAR_DEFAUT,
   SOURCES_CONTACT,
+  STATUT_CONTACT_PAR_DEFAUT,
+  STATUTS_CONTACT,
 } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -303,7 +305,7 @@ export function FormulaireContact({
             <Selecteur
               id="statut"
               name="statut"
-              defaultValue={v("statut", contact?.statut) || "A_CONTACTER"}
+              defaultValue={v("statut", contact?.statut) || STATUT_CONTACT_PAR_DEFAUT}
               required
             >
               {STATUTS_CONTACT.map((entree) => (
@@ -359,7 +361,7 @@ export function FormulaireContact({
             <Selecteur
               id="source"
               name="source"
-              defaultValue={v("source", contact?.source) || "SAISIE_MANUELLE"}
+              defaultValue={v("source", contact?.source) || SOURCE_CONTACT_PAR_DEFAUT}
               required
             >
               {SOURCES_CONTACT.map((entree) => (

@@ -65,9 +65,12 @@ import {
   schemaActivite,
   schemaBasculeTache,
   schemaBesoin,
+  schemaBesoinACreer,
   schemaCandidat,
   schemaCompte,
+  schemaCompteACreer,
   schemaContact,
+  schemaContactACreer,
   schemaDetailIndicateur,
   schemaEtapePositionnement,
   schemaExploration,
@@ -80,6 +83,7 @@ import {
   schemaStatutContact,
   schemaSynchroFinance,
   schemaTache,
+  schemaTacheACreer,
 } from "@/lib/validations";
 import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import type { ObjetProtege } from "@/lib/services/droits";
@@ -207,7 +211,7 @@ export const OPERATIONS: readonly Operation[] = [
     resume: "Crée une entreprise.",
     objet: "COMPTE",
     ecrit: true,
-    entree: schemaCompte,
+    entree: schemaCompteACreer,
     appeler: ({ entree }, contexte) => comptes.creerCompte(entree, contexte),
   },
   {
@@ -273,7 +277,7 @@ export const OPERATIONS: readonly Operation[] = [
     resume: "Crée un contact. La source et la date de collecte sont obligatoires (RGPD).",
     objet: "CONTACT",
     ecrit: true,
-    entree: schemaContact,
+    entree: schemaContactACreer,
     appeler: ({ entree }, contexte) => contacts.creerContact(entree, contexte),
   },
   {
@@ -355,7 +359,7 @@ export const OPERATIONS: readonly Operation[] = [
     resume: "Crée un besoin chez une entreprise. Trois champs suffisent.",
     objet: "BESOIN",
     ecrit: true,
-    entree: schemaBesoin,
+    entree: schemaBesoinACreer,
     appeler: ({ entree }, contexte) => besoins.creerBesoin(entree, contexte),
   },
   {
@@ -575,7 +579,7 @@ export const OPERATIONS: readonly Operation[] = [
     resume: "Crée une tâche avec son échéance. Refusée sur un candidat opposé au démarchage.",
     objet: "TACHE",
     ecrit: true,
-    entree: schemaTache,
+    entree: schemaTacheACreer,
     appeler: ({ entree }, contexte) => taches.creerTache(entree, contexte),
   },
   {

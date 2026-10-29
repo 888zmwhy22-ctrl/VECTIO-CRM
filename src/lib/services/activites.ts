@@ -18,6 +18,8 @@ import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
 import {
   ETAPES_BUSINESS,
   libelle,
+  PRIORITE_PAR_DEFAUT,
+  STATUT_TACHE_PAR_DEFAUT,
   type SourceEchange,
   type VueArchives,
 } from "@/lib/referentiels";
@@ -257,8 +259,11 @@ export async function creerActivite(
         data: {
           titre: prochaineActionTitre.trim(),
           echeanceLe: prochaineActionEcheanceLe,
-          statut: "A_FAIRE",
-          priorite: "NORMALE",
+          // Les mêmes valeurs que l'API et les formulaires : une tâche
+          // n'est pas « à faire » parce que ce service le dit, mais parce que
+          // le métier le dit (règle 14).
+          statut: STATUT_TACHE_PAR_DEFAUT,
+          priorite: PRIORITE_PAR_DEFAUT,
           contactId: donnees.contactId,
           compteId: donnees.compteId,
           besoinId: donnees.besoinId,

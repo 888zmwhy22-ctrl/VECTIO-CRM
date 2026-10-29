@@ -25,7 +25,7 @@ import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
-import { schemaBesoin, schemaStatutBesoin } from "@/lib/validations";
+import { schemaBesoin, schemaBesoinACreer, schemaStatutBesoin } from "@/lib/validations";
 import {
   echecIntrouvable,
   echecValidation,
@@ -265,7 +265,7 @@ export async function creerBesoin(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Besoin>> {
-  const analyse = schemaBesoin.safeParse(entree);
+  const analyse = schemaBesoinACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusDroit = exigerDroit(contexte, "creer", "BESOIN");

@@ -134,6 +134,24 @@ export const STATUTS_COMPTE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutCompte = (typeof STATUTS_COMPTE)[number]["valeur"];
+/**
+ * CE QUE VAUT UN CHAMP DONT L'APPELANT N'A RIEN DIT.
+ *
+ * POURQUOI CES CONSTANTES EXISTENT. Ces valeurs étaient écrites en clair dans
+ * les formulaires (« PROSPECT » dans `formulaire-compte.tsx`, « A_FAIRE »
+ * dans le service des activités) et NULLE PART pour l'API : créer un compte
+ * par un appel obligeait à dicter son statut, et une tâche neuve à déclarer
+ * qu'elle était « à faire ». Les écrire ici, à côté de la liste qu'elles
+ * désignent, c'est la règle 14 — le vocabulaire appartient au métier, et une
+ * valeur par défaut est un mot du métier autant qu'un libellé.
+ *
+ * ELLES NE VALENT QU'À LA CRÉATION. Une modification remplace la fiche
+ * entière : y appliquer un défaut ramènerait silencieusement un compte à
+ * « Prospect » parce que l'appelant a oublié une ligne. Les schémas de
+ * modification exigent donc toujours la valeur (`src/lib/validations.ts`).
+ */
+export const STATUT_COMPTE_PAR_DEFAUT = "PROSPECT" satisfies StatutCompte;
+
 
 export const TYPES_COMPTE = [
   {
@@ -164,6 +182,8 @@ export const TYPES_COMPTE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeCompte = (typeof TYPES_COMPTE)[number]["valeur"];
+export const TYPE_COMPTE_PAR_DEFAUT = "CLIENT_FINAL" satisfies TypeCompte;
+
 
 // -----------------------------------------------------------------------------
 //  Contacts (personnes)
@@ -215,6 +235,8 @@ export const STATUTS_CONTACT = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutContact = (typeof STATUTS_CONTACT)[number]["valeur"];
+export const STATUT_CONTACT_PAR_DEFAUT = "A_CONTACTER" satisfies StatutContact;
+
 
 export const SENIORITES = [
   { valeur: "C_LEVEL", libelle: "C-Level", ton: "premium", aide: "CEO, CTO, CDO, DSI…" },
@@ -247,6 +269,15 @@ export const SOURCES_CONTACT = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type SourceContact = (typeof SOURCES_CONTACT)[number]["valeur"];
+/**
+ * « Saisie manuelle » et non « Import Excel » : la provenance d'un contact est
+ * une donnée RGPD (règle 4), et c'est la seule valeur honnête quand personne
+ * n'a dit d'où venait la personne — un appel d'API ou un assistant est une
+ * saisie, pas un fichier importé. Les imports, eux, posent toujours leur
+ * source eux-mêmes.
+ */
+export const SOURCE_CONTACT_PAR_DEFAUT = "SAISIE_MANUELLE" satisfies SourceContact;
+
 
 // -----------------------------------------------------------------------------
 //  Besoins clients
@@ -292,6 +323,8 @@ export const STATUTS_BESOIN = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutBesoin = (typeof STATUTS_BESOIN)[number]["valeur"];
+export const STATUT_BESOIN_PAR_DEFAUT = "OUVERT" satisfies StatutBesoin;
+
 
 /** Statuts considérés comme encore actifs dans le pipeline. */
 export const STATUTS_BESOIN_ACTIFS = ["OUVERT", "QUALIFIE", "PROPOSITION"];
@@ -309,6 +342,8 @@ export const PRIORITES = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type Priorite = (typeof PRIORITES)[number]["valeur"];
+export const PRIORITE_PAR_DEFAUT = "NORMALE" satisfies Priorite;
+
 
 export const TELETRAVAIL = [
   { valeur: "AUCUN", libelle: "100 % sur site", ton: "attention" },
@@ -708,6 +743,8 @@ export const STATUTS_TACHE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutTache = (typeof STATUTS_TACHE)[number]["valeur"];
+export const STATUT_TACHE_PAR_DEFAUT = "A_FAIRE" satisfies StatutTache;
+
 
 // -----------------------------------------------------------------------------
 //  Imports

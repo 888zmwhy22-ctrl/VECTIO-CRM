@@ -16,7 +16,7 @@ import { filtreArchives } from "@/lib/archivage";
 import { filtreTachesParPortee, type Portee } from "@/lib/entite";
 import { etiquetteBesoin } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
-import { schemaBasculeTache, schemaTache } from "@/lib/validations";
+import { schemaBasculeTache, schemaTache, schemaTacheACreer } from "@/lib/validations";
 import {
   echec,
   echecIntrouvable,
@@ -188,7 +188,7 @@ export async function creerTache(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Tache>> {
-  const analyse = schemaTache.safeParse(entree);
+  const analyse = schemaTacheACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusDroit = exigerDroit(contexte, "creer", "TACHE");

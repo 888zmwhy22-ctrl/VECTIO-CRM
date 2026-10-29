@@ -35,6 +35,8 @@ import { reponseEchec, reponseResultat } from "@/lib/api/reponses";
 import { documentOpenApi } from "@/lib/api/openapi";
 import { ROLES, valeursAutorisees, type Role } from "@/lib/referentiels";
 import {
+  attendreEchec,
+  attendreReussite,
   contexteDe,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -76,7 +78,11 @@ async function lire(nom: string, filtres: unknown, role: Role, utilisateurId: st
   return operation.appeler({ id: "", entree: analyse.data }, contexteDe(utilisateurId, { role }));
 }
 
-const compteMinimal = { nom: "Banque Exemple", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" };
+/**
+ * VRAIMENT minimal : rien que le nom. Ce fixture dictait auparavant le statut
+ * et le type, et masquait donc ce que l'API exigeait réellement d'un appelant.
+ */
+const compteMinimal = { nom: "Banque Exemple" };
 
 // -----------------------------------------------------------------------------
 //  1. Le catalogue tient debout
@@ -237,6 +243,91 @@ describe("les droits sont ceux des services, pour tous les rôles", () => {
 // -----------------------------------------------------------------------------
 //  3. Ce qui est réservé le reste, même sans écran
 // -----------------------------------------------------------------------------
+
+describe("créer accepte le silence, modifier non", () => {
+  /**
+   * LE DÉFAUT QUE CES TESTS EMPÊCHENT DE REVENIR, trouvé en exerçant l'API le
+   * 29/10/2026. Créer un compte imposait d'écrire son statut, et une tâche
+   * neuve de déclarer qu'elle était « à faire » — alors que l'écran, lui, ne
+   * l'a jamais demandé à personne : son formulaire proposait la valeur. Les
+   * trois portes doivent accepter la même création minimale.
+   */
+  /** Le catalogue est volontairement hétérogène : on nomme ici ce qu'on lit. */
+  const fiche = (valeur: unknown) => valeur as Record<string, string>;
+
+  it("une création minimale reçoit les valeurs du métier", async () => {
+    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const compte = await creerCompte();
+
+    const cree = attendreReussite(
+      await appeler("creer_compte", { nom: "Silence SA" }, "COMMERCIAL", utilisateur.id),
+    );
+    expect([fiche(cree).statut, fiche(cree).typeCompte]).toEqual(["PROSPECT", "CLIENT_FINAL"]);
+
+    const contact = attendreReussite(
+      await appeler(
+        "creer_contact",
+        { prenom: "Alex", nom: "Silence", compteId: compte.id },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+    // La source est une donnée RGPD (règle 4) : « saisie manuelle » est la
+    // seule valeur honnête quand personne n'a dit d'où venait la personne.
+    expect([fiche(contact).statut, fiche(contact).source]).toEqual(["A_CONTACTER", "SAISIE_MANUELLE"]);
+
+    const besoin = attendreReussite(
+      await appeler(
+        "creer_besoin",
+        { titre: "Data Engineer", compteId: compte.id },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+    expect([fiche(besoin).statut, fiche(besoin).priorite]).toEqual(["OUVERT", "NORMALE"]);
+
+    const tache = attendreReussite(
+      await appeler(
+        "creer_tache",
+        { titre: "Rappeler le client", echeanceLe: "2027-03-01" },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+    expect([fiche(tache).statut, fiche(tache).priorite]).toEqual(["A_FAIRE", "NORMALE"]);
+  });
+
+  it("une modification exige toujours la valeur, et ne la devine pas", async () => {
+    // L'AUTRE MOITIÉ DE LA DÉCISION, et la plus importante. Une modification
+    // remplace la fiche entière : appliquer un défaut ramènerait un client à
+    // « Prospect » parce que l'appelant a omis une ligne, et le journal
+    // consignerait un changement que personne n'a décidé. Mieux vaut un refus
+    // lisible qu'une fiche qui recule toute seule.
+    const utilisateur = await creerUtilisateur("COMMERCIAL");
+    const client = attendreReussite(
+      await appeler(
+        "creer_compte",
+        { nom: "Déjà cliente", statut: "CLIENT" },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+
+    const refus = attendreEchec(
+      await appelerSur(
+        "mettre_a_jour_compte",
+        fiche(client).id,
+        { nom: "Déjà cliente (renommée)" },
+        "COMMERCIAL",
+        utilisateur.id,
+      ),
+    );
+    expect(refus.erreurs?.statut).toBeDefined();
+
+    const inchange = await db.compte.findUniqueOrThrow({ where: { id: fiche(client).id } });
+    expect(inchange.statut).toBe("CLIENT");
+  });
+});
 
 describe("la rémunération ne sort pas par l'API", () => {
   it("masquée pour un ingénieur d'affaires, lisible pour la direction", async () => {
@@ -506,9 +597,15 @@ describe("le document OpenAPI décrit exactement le catalogue", () => {
         }
       )?.requestBody?.content["application/json"].schema.required ?? [];
 
-    expect(corps("/api/v1/comptes", "post")).toEqual(["nom", "statut", "typeCompte"]);
-    expect(corps("/api/v1/contacts", "post")).toEqual(["prenom", "nom", "statut", "source"]);
+    // À la CRÉATION, les valeurs de référentiel ont un défaut : le document ne
+    // les annonce donc plus obligatoires, et c'est la vérité — l'appel passe
+    // sans elles. À la MODIFICATION, qui remplace la fiche entière, elles le
+    // restent (vérifié juste après).
+    expect(corps("/api/v1/comptes", "post")).toEqual(["nom"]);
+    expect(corps("/api/v1/contacts", "post")).toEqual(["prenom", "nom"]);
     expect(corps("/api/v1/candidats", "post")).toEqual(["prenom", "nom"]);
+
+    expect(corps("/api/v1/comptes/{id}", "patch")).toEqual(["nom", "statut", "typeCompte"]);
   });
 
   it("une lecture expose ses filtres en paramètres de requête", () => {

@@ -20,9 +20,11 @@ import {
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
 import {
-  STATUTS_BESOIN,
+  PRIORITE_PAR_DEFAUT,
   PRIORITES,
   SENIORITES,
+  STATUT_BESOIN_PAR_DEFAUT,
+  STATUTS_BESOIN,
   TELETRAVAIL,
 } from "@/lib/referentiels";
 import { ENTITES, type Entite } from "@/lib/entite";
@@ -95,7 +97,7 @@ export function FormulaireBesoin({
    * l'analyse des échecs.
    */
   const [statut, setStatut] = useState(
-    saisie?.statut ?? besoin?.statut ?? "OUVERT",
+    saisie?.statut ?? besoin?.statut ?? STATUT_BESOIN_PAR_DEFAUT,
   );
 
   useEffect(() => {
@@ -344,7 +346,7 @@ export function FormulaireBesoin({
               id="priorite"
               name="priorite"
               required
-              defaultValue={v("priorite", besoin?.priorite) || "NORMALE"}
+              defaultValue={v("priorite", besoin?.priorite) || PRIORITE_PAR_DEFAUT}
             >
               {PRIORITES.map((entree) => (
                 <option key={entree.valeur} value={entree.valeur}>

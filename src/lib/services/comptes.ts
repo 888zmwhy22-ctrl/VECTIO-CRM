@@ -13,7 +13,7 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, filtrePerimetre } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
-import { schemaCompte } from "@/lib/validations";
+import { schemaCompte, schemaCompteACreer } from "@/lib/validations";
 import {
   echec,
   echecIntrouvable,
@@ -254,7 +254,7 @@ export async function creerCompte(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
-  const analyse = schemaCompte.safeParse(entree);
+  const analyse = schemaCompteACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
