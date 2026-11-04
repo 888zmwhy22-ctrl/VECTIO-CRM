@@ -177,6 +177,36 @@ décision, pas paraphraser le *quoi* du code.
     d'abord ; et personne ne change sa propre habilitation ni ne se désactive.
     L'écran grise ce qu'il refuserait, mais c'est le service qui décide.
 
+    **LE MODE « VOIR COMME » N'ÉCRIT RIEN**, et cette garantie tient à UNE
+    fonction : `exigerEcriture` (`droits.ts`), appelée par `exigerDroit` ET par
+    `exigerPermission`, c'est-à-dire par les deux seules portes que traverse
+    une écriture de service. Un service qui écrirait sans l'une des deux échoue
+    déjà le test de cette règle : le mode ne demande donc aucune vigilance de
+    plus. On ne retire PAS les permissions d'écriture de la personne observée —
+    il faudrait tenir à part la liste de celles qui écrivent, et la première
+    oubliée rouvrirait un chemin silencieux.
+    Le `Contexte` d'une consultation est CELUI DE LA PERSONNE REGARDÉE — son
+    périmètre, ses écrans — et son champ `observateur` dit qui regarde : c'est
+    ce champ, et rien d'autre, qui déclenche le refus.
+    Trois garde-fous l'accompagnent (`src/lib/services/voir-comme.ts`) : on
+    n'emprunte pas des yeux qui voient plus loin que les siens — même
+    `refusAuDelaDeSesDroits` que pour attribuer une habilitation, sans quoi
+    « voir comme » serait la seule permission à obtenir ; Microsoft Graph est
+    FERMÉ pendant la consultation (`jetonDAccesDe`), car le jeton de l'autre
+    ouvrirait sa messagerie, ce que le CRM ne doit jamais voir (règle 25) ; et
+    tout est revérifié à CHAQUE requête, de sorte qu'un cookie recopié ne donne
+    rien et qu'une désactivation coupe aussi les yeux empruntés.
+    La table `voir_comme` est la trace — qui, qui, quand, combien de temps, et
+    POURQUOI (motif obligatoire, même raison qu'une prolongation de
+    conservation) ; elle est technique, donc ni archivée ni journalisée, et
+    `/administration/voir-comme` en est la preuve. Quitter le mode est la SEULE
+    écriture du CRM qui ne passe pas par les deux portes ci-dessus : les
+    appeler enfermerait dans le mode sans porte de sortie.
+    Aucun minuteur (règle 20) : le cookie meurt avec la fenêtre, et le bandeau
+    permanent est la vraie garantie — il vit dans `layout.tsx`, donc jusque sur
+    la page 404, parce qu'une sortie qu'un écran pourrait ne pas offrir
+    n'existe pas.
+
 16. **Aucune anonymisation ni suppression automatique.** Décision du
     propriétaire : l'outil calcule et signale les échéances de conservation
     (`src/lib/conservation.ts`), un ADMIN décide. Ni tâche planifiée, ni

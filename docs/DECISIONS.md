@@ -66,7 +66,7 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 ## 6 · Livré, pas encore vu à l'écran
 
 > Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les
-> 35 écrans répondent, qu'un total non nul a toujours un détail, que la marge
+> 36 écrans répondent, qu'un total non nul a toujours un détail, que la marge
 > réelle reste masquée, qu'une vue — et, depuis le 04/11/2026, qu'un écran
 > d'administration — ne s'obtient pas par l'adresse, et que la portée borne.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
@@ -220,12 +220,29 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       que le lot 8 a supprimé la création automatique. Un réglage qui promet un
       accès qu'il ne donne pas est pire qu'absent : retiré de `infra/`, du
       workflow et du guide.
-- [ ] **Pas commencé** : le mode « voir comme », et les règles de visibilité
-      de la section C du lot (vivier commun, comptes en « nom + suivi par »,
-      dédoublonnage hors périmètre). `personneVisible`
-      (`src/lib/services/visibilite.ts`) est écrite mais n'est appelée nulle
-      part : tant qu'elle ne l'est pas, le vivier reste cloisonné comme au
-      lot 5.
+- [x] **Le mode « voir comme »** — livré le 04/11/2026. Lecture seule,
+      bandeau permanent, trace avec motif, écran de preuve
+      (`/administration/voir-comme`). **Deux choses ne se voyaient qu'à
+      l'écran** : en observant une recruteuse, toute la section Administration
+      disparaît de la navigation — le bandeau devient la SEULE sortie, ce qui
+      justifie qu'il vive dans le gabarit racine ; et la page 404 l'affiche
+      aussi, donc taper une adresse interdite n'enferme pas. Vérifié au
+      navigateur de bout en bout : entrée, périmètre effectivement changé
+      (0 besoin actif là où le fondateur en voit plusieurs), refus à
+      l'enregistrement d'une fiche compte, sortie, et la trace qui affiche
+      « Louis Dubarry → Inès Garnier, 1 min » avec son motif. La base de
+      démonstration porte cette ligne : c'est ce qui s'est passé.
+      **Décision prise sans qu'on la demande** : le motif est OBLIGATOIRE. Une
+      trace qui ne dit pas pourquoi ne répond pas à la seule question qu'on
+      posera un jour. À dire si vous le préférez facultatif.
+- [ ] **Reste de la section C du lot 8** : les règles de visibilité (vivier
+      commun, comptes en « nom + suivi par », dédoublonnage hors périmètre).
+      `personneVisible` (`src/lib/services/visibilite.ts`) est écrite mais
+      n'est appelée nulle part : tant qu'elle ne l'est pas, le vivier reste
+      cloisonné comme au lot 5. C'est le dernier morceau du lot 8.
+- [ ] **La page 404 est en anglais** — « This page could not be found », celle
+      de Next par défaut, vue en vérifiant le mode « voir comme ». Tout le
+      reste du CRM est en français : il manque un `not-found.tsx`.
 - [ ] **Le README reste à relire de bout en bout après le lot 8.** Les
       passages qui mentaient ont été corrigés le 04/11/2026 — l'accès sur
       invitation, les habilitations à la place des six rôles, la table des

@@ -34,14 +34,32 @@ import {
   echecDroit,
   reussite,
   type Contexte,
+  type Observateur,
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
   resoudreUtilisateurConnecte,
   type UtilisateurCourant,
 } from "@/lib/services/utilisateurs";
+import { lireConsultationEnCours } from "@/lib/services/voir-comme";
 
 export type { UtilisateurCourant };
+
+/**
+ * Cookie du mode « voir comme » (lot 8). Il ne porte que l'IDENTIFIANT DE LA
+ * CONSULTATION, jamais celui de la personne regardée : tout est revérifié en
+ * base à chaque requête (`lireConsultationEnCours`), de sorte qu'un cookie
+ * fabriqué à la main ne donne rien.
+ *
+ * Il vit ICI parce que c'est ce fichier qui décide « qui agit » (règle 10) :
+ * le mécanisme par lequel une identité s'établit n'a pas à être connu
+ * ailleurs. L'action qui le pose l'importe d'ici.
+ *
+ * SANS DATE D'EXPIRATION, donc effacé à la fermeture du navigateur : pas un
+ * minuteur (règle 20), mais le comportement naturel d'un cookie de session —
+ * et une garantie de plus que le mode ne traîne pas d'un jour sur l'autre.
+ */
+export const COOKIE_VOIR_COMME = "vectio-voir-comme";
 
 /**
  * Vrai quand l'identité est fabriquée en local. La variable est posée à
@@ -61,17 +79,65 @@ export function authentificationLocale(): boolean {
  * navigation, la page et chaque action l'appellent, sans pour autant relire la
  * base plusieurs fois.
  */
-export const utilisateurCourant = cache(async (): Promise<UtilisateurCourant | null> => {
-  const principal = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
-  if (!principal) return null;
+const identiteCourante = cache(
+  async (): Promise<{
+    utilisateur: UtilisateurCourant | null;
+    observateur: Observateur | null;
+  }> => {
+    const principal = decoderPrincipal((await headers()).get(EN_TETE_PRINCIPAL));
+    if (!principal) return { utilisateur: null, observateur: null };
 
-  const resultat = await resoudreUtilisateurConnecte(principal);
+    const resultat = await resoudreUtilisateurConnecte(principal);
 
-  // Un compte désactivé ou une identité inexploitable ne donne pas d'erreur
-  // ici : l'écran affiche « non connecté », ce qui est exactement l'état des
-  // droits de la personne.
-  return resultat.succes ? resultat.donnees : null;
-});
+    // Un compte désactivé ou une identité inexploitable ne donne pas d'erreur
+    // ici : l'écran affiche « non connecté », ce qui est exactement l'état des
+    // droits de la personne.
+    if (!resultat.succes) return { utilisateur: null, observateur: null };
+
+    const reel = resultat.donnees;
+
+    // MODE « VOIR COMME ». La permission est vérifiée AVANT même de regarder le
+    // cookie : qui ne l'a pas (ou ne l'a plus) retrouve ses propres yeux à sa
+    // requête suivante, sans qu'il faille penser à nettoyer quoi que ce soit.
+    if (!reel.habilitation.permissions.has("VOIR_COMME")) {
+      return { utilisateur: reel, observateur: null };
+    }
+
+    const consultationId = (await cookies()).get(COOKIE_VOIR_COMME)?.value;
+    if (!consultationId) return { utilisateur: reel, observateur: null };
+
+    const consultation = await lireConsultationEnCours(consultationId, reel);
+    if (!consultation) return { utilisateur: reel, observateur: null };
+
+    // L'identité de toute la requête devient CELLE DE LA PERSONNE REGARDÉE :
+    // son habilitation, donc son périmètre, donc ses écrans. C'est tout
+    // l'intérêt du mode — voir ce qu'elle voit, et non une approximation.
+    return { utilisateur: consultation.vu, observateur: consultation.observateur };
+  },
+);
+
+/**
+ * Utilisateur connecté, ou `null` si la requête ne porte aucune identité
+ * exploitable (en local : personne ne s'est encore déclaré ; en ligne : cas
+ * impossible, App Service aurait renvoyé vers Microsoft).
+ *
+ * EN MODE « VOIR COMME », C'EST LA PERSONNE REGARDÉE qui est renvoyée ici, et
+ * `observateurCourant()` dit qui regarde. La navigation, les écrans et les
+ * services voient donc tous la même identité, sans avoir à connaître le mode.
+ */
+export async function utilisateurCourant(): Promise<UtilisateurCourant | null> {
+  return (await identiteCourante()).utilisateur;
+}
+
+/**
+ * Qui regarde réellement, en mode « voir comme », et depuis quand. `null` dans
+ * tous les autres cas — c'est-à-dire presque toujours.
+ *
+ * Sert au bandeau permanent, qui est la contrepartie visible du mode.
+ */
+export async function observateurCourant(): Promise<Observateur | null> {
+  return (await identiteCourante()).observateur;
+}
 
 /**
  * Entité active (VECTIO MISTRAL ou CONSULTING), choisie en cliquant le logo.
@@ -92,7 +158,8 @@ export async function entiteActive(): Promise<Entite> {
 export async function contexteCourant(
   origine: OrigineEcriture = "INTERFACE",
 ): Promise<Contexte> {
-  const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
+  const [identite, entite] = await Promise.all([identiteCourante(), entiteActive()]);
+  const utilisateur = identite.utilisateur;
 
   if (!utilisateur) {
     throw new Error(
@@ -105,6 +172,7 @@ export async function contexteCourant(
     habilitation: utilisateur.habilitation,
     entite,
     origine,
+    observateur: identite.observateur,
   };
 }
 
@@ -126,7 +194,8 @@ export async function contexteCourant(
  * anonyme exactement ce que le lot 5 vient de cloisonner.
  */
 export async function contexteLecture(): Promise<Contexte> {
-  const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
+  const [identite, entite] = await Promise.all([identiteCourante(), entiteActive()]);
+  const utilisateur = identite.utilisateur;
 
   return {
     utilisateurId: utilisateur?.id ?? null,
@@ -137,6 +206,7 @@ export async function contexteLecture(): Promise<Contexte> {
     habilitation: utilisateur?.habilitation ?? AUCUNE_HABILITATION,
     entite,
     origine: "INTERFACE",
+    observateur: identite.observateur,
   };
 }
 

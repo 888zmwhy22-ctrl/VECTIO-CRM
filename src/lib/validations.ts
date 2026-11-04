@@ -733,6 +733,27 @@ export const schemaPremierAcces = z.object({
 });
 
 /**
+ * ENTRÉE DANS LE MODE « VOIR COMME » (lot 8).
+ *
+ * Le MOTIF est obligatoire, et c'est une décision assumée : la trace de ce
+ * mode ne vaut que si elle répond à la seule question qu'on posera un jour —
+ * « pourquoi es-tu entré dans mes dossiers ? ». Même raisonnement que le motif
+ * d'une prolongation de conservation (règle 16) : ce qui coûte dix secondes à
+ * écrire vaut une explication qu'on ne saurait plus donner six mois après.
+ */
+export const schemaVoirComme = z.object({
+  utilisateurId: z.string().trim().min(1, "Choisissez la personne à observer."),
+  motif: z
+    .string()
+    .trim()
+    .min(
+      3,
+      "Dites en quelques mots pourquoi : c'est ce que la trace devra expliquer.",
+    )
+    .max(200),
+});
+
+/**
  * Une HABILITATION telle qu'on la compose à l'écran (lot 8).
  *
  * `permissions` arrive en LISTE : autant de valeurs que de cases cochées, et

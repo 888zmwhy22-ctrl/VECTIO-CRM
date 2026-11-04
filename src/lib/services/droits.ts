@@ -421,6 +421,35 @@ const REFUS_PARTICULIERS: Partial<Record<ObjetProtege, string>> = {
 };
 
 /**
+ * LE MODE « VOIR COMME » N'ÉCRIT RIEN, et cette fonction est l'endroit unique
+ * qui le garantit.
+ *
+ * Elle est appelée par `exigerDroit` ET par `exigerPermission`, c'est-à-dire
+ * par les deux seules portes que traverse une écriture de service (règle 15,
+ * vérifiée mécaniquement par `tests/architecture.test.ts`). Un service qui
+ * écrirait sans passer par l'une des deux échouerait déjà ce test ; le mode
+ * lecture seule ne demande donc aucune vigilance de plus.
+ *
+ * ON NE SE CONTENTE PAS DE RETIRER LES PERMISSIONS de la personne regardée :
+ * il faudrait savoir lesquelles sont « en écriture », cette liste vivrait à
+ * part, et une permission d'écriture ajoutée un jour au catalogue sans être
+ * ajoutée à la liste ouvrirait un chemin d'écriture silencieux. Refuser
+ * d'après la PRÉSENCE de l'observateur ne demande, elle, aucune maintenance.
+ *
+ * L'EXCEPTION ASSUMÉE : quitter le mode (`terminerConsultation`, dans
+ * `voir-comme.ts`) écrit forcément — c'est la seule écriture qui ait le droit
+ * de ne pas passer par ici, et elle ne touche qu'à la trace de celui qui
+ * regarde, jamais à une donnée métier.
+ */
+export function exigerEcriture(contexte: Contexte): EchecService | null {
+  if (!contexte.observateur) return null;
+
+  return echecDroit(
+    "Mode « voir comme » : vous regardez le CRM avec les yeux d'une autre personne, en lecture seule. Quittez le mode pour écrire sous votre nom.",
+  );
+}
+
+/**
  * Renvoie un refus lisible, ou `null` si l'action est permise. À appeler dans
  * chaque service APRÈS la relecture de la fiche (le journal l'exige de toute
  * façon) et AVANT l'écriture.
@@ -437,6 +466,9 @@ export function exigerDroit(
   fiche?: FicheProtegee,
   perimetre: Perimetre = PERIMETRE_VIDE,
 ): EchecService | null {
+  const refusLectureSeule = exigerEcriture(contexte);
+  if (refusLectureSeule) return refusLectureSeule;
+
   if (peut(contexte, action, objet, fiche, perimetre)) return null;
 
   const nomHabilitation = contexte.habilitation.nom;
@@ -476,6 +508,9 @@ export function exigerPermission(
   contexte: Contexte,
   permission: Permission,
 ): EchecService | null {
+  const refusLectureSeule = exigerEcriture(contexte);
+  if (refusLectureSeule) return refusLectureSeule;
+
   if (aLaPermission(contexte, permission)) return null;
 
   return echecDroit(

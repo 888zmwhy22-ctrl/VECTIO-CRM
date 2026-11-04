@@ -200,6 +200,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/explorateur",
     "/administration/utilisateurs",
     "/administration/habilitations",
+    "/administration/voir-comme",
     "/administration/organigramme",
     "/administration/rgpd",
     "/administration/ia",
@@ -329,7 +330,13 @@ async function uneVueNeSeTapePas(sansDirection: Personne) {
 async function lAdministrationNeSeTapePas(sansAdministration: Personne) {
   titre("4 bis. Les écrans d'administration ne s'obtiennent pas par l'adresse");
 
-  for (const chemin of ["/administration/utilisateurs", "/administration/habilitations"]) {
+  for (const chemin of [
+    "/administration/utilisateurs",
+    "/administration/habilitations",
+    // Emprunter les yeux d'un autre est le plus court chemin vers ses
+    // affaires : l'écran qui l'ouvre se tape aussi bien qu'il se clique.
+    "/administration/voir-comme",
+  ]) {
     const page = await ouvrir(chemin, sansAdministration);
     verifier(
       `${chemin} → ${sansAdministration.prenom} (${sansAdministration.habilitation}) reçoit un refus`,

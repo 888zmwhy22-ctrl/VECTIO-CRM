@@ -41,6 +41,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { exigerEcriture } from "@/lib/services/droits";
 
 /** Ce que l'écran a besoin de savoir, sans jamais voir un jeton. */
 export type EtatConnexion = {
@@ -102,6 +103,8 @@ export async function connecterCompte(
   appeler: typeof fetch = fetch,
 ): Promise<ResultatService<EtatConnexion>> {
   if (!contexte.utilisateurId) return sansIdentite();
+  const refusLectureSeule = exigerEcriture(contexte);
+  if (refusLectureSeule) return refusLectureSeule;
   if (!reglagesGraph()) {
     return echec(
       "L'inscription d'application Microsoft n'est pas configurée. Voir docs/EXPLOITATION.md, section 2 bis.",
@@ -175,6 +178,8 @@ export async function revoquerConnexion(
   contexte: Contexte,
 ): Promise<ResultatService<EtatConnexion>> {
   if (!contexte.utilisateurId) return sansIdentite();
+  const refusLectureSeule = exigerEcriture(contexte);
+  if (refusLectureSeule) return refusLectureSeule;
 
   const connexion = await db.connexionMicrosoft.findUnique({
     where: { utilisateurId: contexte.utilisateurId },
@@ -202,6 +207,18 @@ export async function jetonDAccesDe(
   appeler: typeof fetch = fetch,
 ): Promise<ResultatService<string>> {
   if (!contexte.utilisateurId) return sansIdentite();
+
+  // LE MODE « VOIR COMME » NE TOUCHE PAS À LA BOÎTE DE QUI QUE CE SOIT. Ce
+  // n'est pas une écriture, et c'est pourtant le refus le plus important du
+  // mode : avec le jeton de la personne regardée, on lirait ses emails et ses
+  // réunions, là où le CRM ne doit voir que ce qu'elle a elle-même remonté
+  // (règle 25). Tout accès à Microsoft Graph passe par ici — garder cette
+  // porte suffit donc à garder les autres.
+  if (contexte.observateur) {
+    return echecDroit(
+      "Mode « voir comme » : le CRM n'ouvre pas la messagerie de la personne que vous observez. Quittez le mode pour utiliser votre propre compte Microsoft.",
+    );
+  }
 
   const enCache = jetonEnCache(contexte.utilisateurId);
   if (enCache) return reussite(enCache);

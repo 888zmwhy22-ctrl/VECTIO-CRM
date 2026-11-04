@@ -352,6 +352,12 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     // ses droits — et son autorisation est de détenir les clés de la base.
     // Derrière un jeton, elle fabriquerait des fondateurs à la demande.
     "ouvrirLePremierAcces",
+    // Les deux fonctions qui ÉTABLISSENT une identité au lieu d'en consulter
+    // une (mode « voir comme », lot 8) : elles servent à fabriquer un contexte,
+    // donc n'en reçoivent pas. Exposées derrière un jeton, elles rendraient
+    // l'habilitation de n'importe qui, et permettraient d'emprunter la sienne.
+    "lireIdentite",
+    "lireConsultationEnCours",
   ];
 
   for (const fonction of SANS_CONTEXTE) {

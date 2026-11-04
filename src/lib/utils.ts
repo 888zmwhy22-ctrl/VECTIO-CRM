@@ -45,6 +45,40 @@ export function formaterDateHeure(date: Date | string | null | undefined): strin
   }).format(d);
 }
 
+/**
+ * Durée écoulée entre deux instants : « 12 min », « 1 h 05 », « 3 j 02 h ».
+ *
+ * UNE DURÉE ÉCOULÉE SE CALCULE BIEN EN MILLISECONDES, à la différence d'un
+ * écart en JOURS CIVILS (`joursEntre`, dans `missions.ts`) : ici on ne compte
+ * pas des dates mais du temps passé, et une nuit de changement d'heure dure
+ * réellement 25 heures.
+ *
+ * `null` en fin de période rend « — » : c'est le cas d'une consultation
+ * « voir comme » que personne n'a close, et inventer une durée serait pire que
+ * de le dire.
+ */
+export function formaterDuree(
+  debut: Date | string,
+  fin: Date | string | null | undefined,
+): string {
+  if (!fin) return "—";
+  const depart = typeof debut === "string" ? new Date(debut) : debut;
+  const arrivee = typeof fin === "string" ? new Date(fin) : fin;
+  if (Number.isNaN(depart.getTime()) || Number.isNaN(arrivee.getTime())) return "—";
+
+  const minutes = Math.round((arrivee.getTime() - depart.getTime()) / 60_000);
+  if (minutes < 0) return "—";
+  if (minutes < 1) return "moins d'une minute";
+  if (minutes < 60) return `${minutes} min`;
+
+  const heures = Math.floor(minutes / 60);
+  const reste = minutes % 60;
+  if (heures < 24) return `${heures} h ${String(reste).padStart(2, "0")}`;
+
+  const jours = Math.floor(heures / 24);
+  return `${jours} j ${String(heures % 24).padStart(2, "0")} h`;
+}
+
 /** Formate un nombre à la française : 12 345. */
 export function formaterNombre(n: number): string {
   return new Intl.NumberFormat("fr-FR").format(n);

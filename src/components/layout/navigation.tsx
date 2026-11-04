@@ -52,6 +52,7 @@ import {
   Gauge,
   KeyRound,
   Network,
+  Eye,
   Menu,
   X,
   type LucideIcon,
@@ -183,6 +184,14 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
     href: "/administration/rgpd",
     icone: ShieldAlert,
     permission: "GERER_RGPD",
+  },
+  // Emprunter les yeux de quelqu'un pour comprendre ce qu'il voit — et la
+  // trace de l'avoir fait, qui est la contrepartie de ce pouvoir.
+  {
+    libelle: "Voir comme",
+    href: "/administration/voir-comme",
+    icone: Eye,
+    permission: "VOIR_COMME",
   },
   // La preuve de ce qui est sorti du CRM vers un service d'IA.
   { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },

@@ -257,6 +257,29 @@ export async function resoudreUtilisateurConnecte(
   return reussite(versUtilisateur(existant));
 }
 
+/**
+ * Identité d'une personne désignée par son identifiant, ou `null` si elle ne
+ * peut pas entrer dans le CRM — fiche inconnue, désactivée, ou sans
+ * habilitation (règle 10).
+ *
+ * SANS CONTEXTE, donc sans aucun droit vérifié : elle ne sert pas à consulter
+ * une fiche mais à ÉTABLIR une identité, comme `resoudreUtilisateurConnecte`
+ * le fait depuis une identité Microsoft. Son unique appelant est le mode
+ * « voir comme », qui a vérifié ses droits avant de la demander
+ * (`src/lib/services/voir-comme.ts`), et `tests/architecture.test.ts` la nomme
+ * parmi les fonctions qui doivent rester hors du catalogue d'API : exposée
+ * derrière un jeton, elle rendrait l'habilitation de n'importe qui.
+ */
+export async function lireIdentite(id: string): Promise<UtilisateurCourant | null> {
+  const fiche = await db.utilisateur.findFirst({
+    where: { id, actif: true },
+    select: CHAMPS_UTILISATEUR,
+  });
+  if (!fiche || !fiche.habilitation) return null;
+
+  return versUtilisateur(fiche);
+}
+
 // -----------------------------------------------------------------------------
 //  2. Le menu « Vous êtes » (développement local)
 // -----------------------------------------------------------------------------

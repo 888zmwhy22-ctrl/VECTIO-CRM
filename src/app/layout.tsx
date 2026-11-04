@@ -11,9 +11,15 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
+import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { Navigation } from "@/components/layout/navigation";
 import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
-import { authentificationLocale, utilisateurCourant } from "@/lib/utilisateur-courant";
+import {
+  authentificationLocale,
+  observateurCourant,
+  utilisateurCourant,
+} from "@/lib/utilisateur-courant";
+import { nomComplet } from "@/lib/utils";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
 
@@ -58,8 +64,12 @@ export default async function GabaritRacine({
   // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
   const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
   const connexionLocale = authentificationLocale();
-  const [utilisateur, utilisateurs] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs] = await Promise.all([
     utilisateurCourant(),
+    // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
+    // la même résolution d'identité, mémorisée pour la requête — demander les
+    // deux ne relit donc pas la base deux fois.
+    observateurCourant(),
     // La liste ne sert qu'au menu « Vous êtes » du développement : inutile
     // d'interroger la base pour elle quand la connexion Microsoft est active.
     connexionLocale ? listerOptionsUtilisateurs() : Promise.resolve([]),
@@ -81,6 +91,17 @@ export default async function GabaritRacine({
               atteignable après un défilement ; au-dessus de `lg`, la barre
               n'existe pas et le dégagement non plus. */}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto pt-14 lg:pt-0">
+            {/* LE BANDEAU EST DANS LE GABARIT, donc sur chaque écran : le
+                risque du mode « voir comme » est d'oublier qu'on y est, et un
+                rappel qu'une page pourrait ne pas afficher ne servirait à
+                rien. Il est à l'INTÉRIEUR de `main`, qui est le conteneur de
+                défilement : c'est ce qui lui permet de rester collé en haut. */}
+            {observateur && utilisateur ? (
+              <BandeauVoirComme
+                vu={nomComplet(utilisateur.prenom, utilisateur.nom)}
+                observateur={nomComplet(observateur.prenom, observateur.nom)}
+              />
+            ) : null}
             {children}
           </main>
         </div>

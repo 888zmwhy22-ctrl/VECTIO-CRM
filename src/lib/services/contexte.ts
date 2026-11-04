@@ -88,6 +88,38 @@ export type Contexte = {
   /** Entité active, qui sert de valeur par défaut pour l'entité porteuse. */
   entite: Entite;
   origine: OrigineEcriture;
+  /**
+   * MODE « VOIR COMME » (lot 8). `null` dans tous les cas sauf un.
+   *
+   * Quand il est renseigné, tout le reste du contexte est celui de la personne
+   * REGARDÉE — son identifiant, son habilitation, donc son périmètre —, et ce
+   * champ dit qui regarde réellement. C'est ce qui donne au mode son seul
+   * intérêt : voir exactement ce que l'autre voit, et non une approximation.
+   *
+   * SA PRÉSENCE INTERDIT TOUTE ÉCRITURE (`exigerEcriture`, dans `droits.ts`).
+   * Sans cela, le mode écrirait sous le nom de quelqu'un d'autre, ce qui
+   * rendrait tout l'historique du CRM douteux : plus aucune ligne de journal
+   * ne prouverait que la personne nommée a fait ce qu'on lui attribue.
+   *
+   * FACULTATIF, et dans ce sens-là seulement : son absence veut dire « personne
+   * ne regarde par les yeux d'un autre », ce qui est la vérité de toutes les
+   * autres portes — l'API, le serveur MCP, les scripts, les tests. Seul le
+   * navigateur peut entrer dans ce mode, et un seul fichier l'y met
+   * (`src/lib/utilisateur-courant.ts`, règle 10). L'oublier ailleurs autorise
+   * donc l'écriture, ce qui est exact ; l'exiger partout n'ajouterait qu'un
+   * `observateur: null` de bruit dans chaque fabrique de contexte.
+   */
+  observateur?: Observateur | null;
+};
+
+/** Qui regarde, en mode « voir comme », et depuis quand. */
+export type Observateur = {
+  /** Identifiant de la consultation (table `voir_comme`), pour la clore. */
+  consultationId: string;
+  utilisateurId: string;
+  prenom: string;
+  nom: string;
+  depuisLe: Date;
 };
 
 /**

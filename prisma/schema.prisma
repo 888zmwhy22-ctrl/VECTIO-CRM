@@ -284,6 +284,8 @@ model Utilisateur {
   synchrosFinancieres       SynchroFinanciere[]
   rapprochementsConfirmes   RapprochementFinancier[]
   vuesFinancieres           VueFinanciere[]
+  consultationsFaites       VoirComme[]           @relation("ObservateurVoirComme")
+  consultationsRecues       VoirComme[]           @relation("VuVoirComme")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -2036,4 +2038,51 @@ model VueFinanciere {
   /// unique pour tout le groupe, puisque les vues sont partagées.
   @@unique([nom])
   @@map("vues_financieres")
+}
+
+/// Une consultation en mode « voir comme » (lot 8).
+///
+/// LA TRACE EST LA CONTREPARTIE DU POUVOIR. Regarder le CRM avec les yeux de
+/// quelqu'un d'autre est nécessaire pour l'aider — « je ne vois pas ce besoin
+/// que tu m'annonces » se diagnostique en trente secondes et se devine en une
+/// heure — mais c'est aussi entrer dans ses dossiers. Cette table est ce qui
+/// rend l'entrée explicable : qui a regardé, qui était regardé, quand,
+/// combien de temps, et POURQUOI.
+///
+/// MODÈLE TECHNIQUE, comme `AppelIa` et les miroirs financiers : ni archivé,
+/// ni journalisé. Journaliser une trace serait garder la trace d'une trace, et
+/// la ligne EST déjà l'historique — c'est l'écran `/administration/voir-comme`
+/// qui en fait la preuve.
+///
+/// RIEN N'EST SUPPRIMÉ ni modifié après coup, sauf `finLe`, écrite une seule
+/// fois quand la personne quitte le mode. Une ligne sans `finLe` n'est pas une
+/// anomalie : c'est une consultation que personne n'a close — navigateur
+/// fermé, session perdue — et l'écran le dit ainsi plutôt que d'inventer une
+/// durée.
+model VoirComme {
+  id String @id @default(cuid())
+
+  /// Qui regarde. `Restrict` : sa fiche ne s'efface pas, et de toute façon
+  /// aucune fiche utilisateur ne s'efface (règle 8).
+  observateurId String
+  observateur   Utilisateur @relation("ObservateurVoirComme", fields: [observateurId], references: [id], onDelete: Restrict)
+
+  /// Qui était regardé.
+  vuId String
+  vu   Utilisateur @relation("VuVoirComme", fields: [vuId], references: [id], onDelete: Restrict)
+
+  /// Pourquoi. OBLIGATOIRE, et c'est une décision : une trace qui ne dit pas
+  /// pourquoi ne répond pas à la seule question qu'on posera un jour. Même
+  /// raisonnement que le motif d'une prolongation de conservation (règle 16).
+  motif String
+
+  debutLe DateTime  @default(now())
+  /// Écrite à la sortie du mode. Vide = consultation jamais close.
+  finLe   DateTime?
+
+  @@index([debutLe])
+  /// L'écran du mode relit la consultation en cours à CHAQUE requête : la
+  /// recherche « celle de cette personne, encore ouverte » doit être indexée.
+  @@index([observateurId, finLe])
+  @@map("voir_comme")
 }
