@@ -4,9 +4,10 @@
  * =============================================================================
  *  Actions serveur — Qui suis-je, en développement
  * =============================================================================
- *  Le menu « Vous êtes » de la navigation fabrique ici une identité au format
- *  EXACT d'Azure App Service, et la dépose dans un cookie que le middleware
- *  replace en en-tête à chaque requête (voir `src/middleware.ts`).
+ *  L'écran `/connexion` — et, en cours de session, l'outil de développement
+ *  rangé dans « Mon profil » — fabrique ici une identité au format EXACT
+ *  d'Azure App Service, et la dépose dans un cookie que le middleware replace
+ *  en en-tête à chaque requête (voir `src/middleware.ts`).
  *
  *  ⚠️ CE N'EST PAS UNE AUTHENTIFICATION : rien n'empêche de se déclarer comme
  *  un collègue. C'est un outil de développement, et il refuse de s'exécuter

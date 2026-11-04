@@ -12,8 +12,10 @@
  *    - EN LIGNE, c'est la plate-forme qui le pose, après avoir authentifié la
  *      personne auprès de Microsoft Entra ID (avec MFA). Un appelant ne peut
  *      pas le falsifier : App Service remplace celui qu'on lui enverrait.
- *    - EN LOCAL, le menu « Vous êtes » fabrique le même en-tête, à partir de la
- *      fiche choisie, et le middleware le replace dans la requête.
+ *    - EN LOCAL, l'écran `/connexion` fabrique le même en-tête, à partir de la
+ *      fiche choisie, et le middleware le replace dans la requête. Changer
+ *      d'identité en cours de session est un outil de développement, rangé
+ *      dans « Mon profil » et réservé à qui porte toutes les permissions.
  *
  *  POURQUOI CE DÉTOUR EN LOCAL plutôt qu'un cookie lu directement : le code de
  *  connexion est alors IDENTIQUE dans les deux cas, et c'est celui qui tournera
@@ -63,8 +65,10 @@ export const COOKIE_VOIR_COMME = "vectio-voir-comme";
 
 /**
  * Vrai quand l'identité est fabriquée en local. La variable est posée à
- * `azure` par l'infrastructure (voir `infra/main.bicep`) : en ligne, le menu
- * « Vous êtes » disparaît et l'action qui l'alimente refuse de s'exécuter.
+ * `azure` par l'infrastructure (voir `infra/main.bicep`) : en ligne, l'écran
+ * `/connexion` renvoie sur l'accueil, l'outil de développement n'est pas même
+ * rendu, et les deux actions qui fabriquent ou effacent une identité locale
+ * refusent de s'exécuter.
  */
 export function authentificationLocale(): boolean {
   return process.env.AUTHENTIFICATION !== "azure";

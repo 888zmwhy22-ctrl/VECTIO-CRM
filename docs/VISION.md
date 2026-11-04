@@ -360,7 +360,7 @@ Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 | Sujet | En local | En ligne (3b) |
 |---|---|---|
 | Base de données | PostgreSQL en Docker | Azure Database for PostgreSQL |
-| Connexion | Menu « Vous êtes » qui fabrique la même identité qu'Easy Auth (en-tête `X-MS-CLIENT-PRINCIPAL`) | Easy Auth + Microsoft Entra ID |
+| Connexion | Écran `/connexion` qui fabrique la même identité qu'Easy Auth (en-tête `X-MS-CLIENT-PRINCIPAL`) ; en cours de session, changer d'identité est un outil réservé à qui porte toutes les permissions | Easy Auth + Microsoft Entra ID |
 | Documents (CV, DC, OM) | Dossier local `.documents/` derrière une interface de stockage unique | SharePoint via Microsoft Graph |
 | Secrets | Fichier `.env` (jamais versionné) | Azure Key Vault |
 | Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Même enregistrement, identité managée |

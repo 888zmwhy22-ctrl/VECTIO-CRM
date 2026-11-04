@@ -66,7 +66,7 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 ## 6 · Livré, pas encore vu à l'écran
 
 > Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les
-> 36 écrans répondent, qu'un total non nul a toujours un détail, que la marge
+> 38 écrans répondent, qu'un total non nul a toujours un détail, que la marge
 > réelle reste masquée, qu'une vue — et, depuis le 04/11/2026, qu'un écran
 > d'administration — ne s'obtient pas par l'adresse, et que la portée borne.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
@@ -262,6 +262,32 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       encore de rôles par endroits. Ce n'est pas une relecture à faire au
       milieu d'autre chose : elle demande de vérifier chaque affirmation
       contre le code, comme on l'a fait pour `EXPLOITATION.md`.
+
+### Lot 9a — Connexion, « Mon profil » et listes à choix
+
+- [x] **Une seule liste à choix pour tout le CRM** (04/11/2026). Les 73 listes
+      natives des 32 écrans sont remplacées ; `Selecteur` a quitté les
+      primitives et un test d'architecture refuse le retour d'un `<select>`.
+      Vérifié à l'écran : ouverture au clic et au clavier (Tab, Entrée,
+      flèches, Entrée), recherche au-delà de huit options, choix multiple en
+      étiquettes sur l'explorateur, options grisées sur l'écran des
+      utilisateurs, et le panneau au pouce en 375 px.
+- [x] **« Mon profil », en haut à droite de chaque écran** (04/11/2026) :
+      habilitation, responsable, agence, entité active — tout ce qui décide de
+      ce qu'un écran montre. Page des préférences vérifiée dans les deux sens
+      (on règle, puis on revient à « selon mon habilitation »), déconnexion et
+      reconnexion faites en cliquant.
+- [x] **« Vous êtes » est devenu un outil de développement** (04/11/2026) :
+      invisible pour le recruteur, proposé au COSMIC FOUNDER, et contrôlé
+      mécaniquement par `npm run test:ecrans`.
+- [ ] **L'assistant d'import, écran par écran.** La liste de correspondance des
+      colonnes — la seule qui soit GROUPÉE — ne s'affiche qu'une fois un
+      fichier déposé : elle n'a été vérifiée qu'en lisant le code et par
+      `npm run test:import`. À reprendre avec un vrai fichier.
+- [ ] **La barre haute coûte 56 pixels de hauteur sur un écran d'ordinateur.**
+      C'est le prix d'un bouton « Mon profil » visible partout, et il se paiera
+      à nouveau au lot 9c, qui veut un accueil « sur un seul écran, sans
+      défilement ». À regarder ensemble à ce moment-là.
 
 ### Transverse
 

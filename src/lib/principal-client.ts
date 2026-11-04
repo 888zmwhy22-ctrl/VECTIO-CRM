@@ -9,7 +9,7 @@
  *  « revendications » (le nom, l'adresse e-mail, l'identifiant Microsoft…).
  *
  *  CE FICHIER EST LA SEULE DESCRIPTION DE CE FORMAT. Il sait le lire et aussi
- *  l'ÉCRIRE, et c'est volontaire : en développement, le menu « Vous êtes »
+ *  l'ÉCRIRE, et c'est volontaire : en développement, l'écran `/connexion`
  *  fabrique un en-tête identique à celui d'Azure. Le code qui lit l'identité
  *  (`utilisateur-courant.ts`) est donc exactement le même en local et en
  *  ligne — seule la source de l'en-tête change. Le jour de la mise en ligne,
@@ -153,7 +153,7 @@ export function decoderPrincipal(enTete: string | null | undefined): PrincipalCl
  * Identifiant « Microsoft » d'une personne EN DÉVELOPPEMENT LOCAL.
  *
  * POURQUOI UNE FONCTION POUR UNE SEULE LIGNE : parce qu'elle a été écrite
- * deux fois, et différemment. Le menu « Vous êtes » posait
+ * deux fois, et différemment. L'écran `/connexion` posait
  * `local-<identifiant de la fiche>`, le jeton d'API `local-<adresse>` — deux
  * identités pour la même personne. `resoudreUtilisateurConnecte` retrouve
  * bien la fiche par son adresse dans les deux cas, mais RÉÉCRIT ensuite
@@ -176,8 +176,8 @@ export function oidLocal(email: string): string {
 }
 
 /**
- * Fabrique un en-tête au format exact d'App Service. Utilisé par le menu
- * « Vous êtes » en développement : `decoderPrincipal(encoderPrincipal(x))`
+ * Fabrique un en-tête au format exact d'App Service. Utilisé par l'écran
+ * `/connexion` en développement : `decoderPrincipal(encoderPrincipal(x))`
  * redonne `x`, ce qu'un test vérifie.
  */
 export function encoderPrincipal(principal: PrincipalClient): string {
@@ -205,7 +205,7 @@ export function encoderPrincipal(principal: PrincipalClient): string {
 //  Le cookie du développement local
 // -----------------------------------------------------------------------------
 //  En ligne, c'est App Service qui tient la session et pose l'en-tête. En
-//  local, le menu « Vous êtes » écrit l'en-tête tout fait dans ce cookie, et le
+//  local, l'écran `/connexion` écrit l'en-tête tout fait dans ce cookie, et le
 //  middleware le replace dans la requête. Les deux constantes vivent ici,
 //  plutôt que dans `utilisateur-courant.ts`, parce que le middleware ne peut
 //  pas importer `next/headers` : il tourne dans un environnement allégé.

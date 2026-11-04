@@ -18,7 +18,7 @@
  *  contrôlés, expiration comprise. En LOCAL, il n'y a pas de tenant : les
  *  jetons de développement sont déclarés dans `.env`, en clair et sans
  *  cérémonie, parce qu'ils n'ouvrent qu'une base qui tourne sur le poste.
- *  C'est le même arbitrage que le menu « Vous êtes » (règle 13 : un seul
+ *  C'est le même arbitrage que l'écran `/connexion` (règle 13 : un seul
  *  endroit sait s'il tourne en local ou sur Azure).
  * =============================================================================
  */
@@ -66,7 +66,7 @@ function principalLocal(jeton: string): PrincipalClient | null {
   // La fiche se rattache par son `entraOid` en développement comme en ligne :
   // ce chemin est ainsi exercé tous les jours, au lieu d'être découvert le
   // jour de la mise en ligne. L'identifiant vient de `oidLocal`, le seul
-  // endroit qui le fabrique — c'est le menu « Vous êtes » qui lit la même
+  // endroit qui le fabrique — c'est l'écran `/connexion` qui lit la même
   // fiche, et deux conventions différentes se réécrivaient l'une l'autre.
   const [avantArobase] = email.split("@");
   return { oid: oidLocal(email), email, prenom: avantArobase, nom: "" };

@@ -316,7 +316,7 @@ export async function lireIdentite(id: string): Promise<UtilisateurCourant | nul
 }
 
 // -----------------------------------------------------------------------------
-//  2. Le menu « Vous êtes » (développement local)
+//  2. Endosser une identité (développement local)
 // -----------------------------------------------------------------------------
 
 /**

@@ -90,6 +90,17 @@ décision, pas paraphraser le *quoi* du code.
     création renseigne son propriétaire, son auteur ou son assigné avec
     `contexte.utilisateurId` quand la saisie le laisse vide.
 
+    **QUI L'ON EST SE LIT EN HAUT À DROITE** (lot 9a), dans « Mon profil » :
+    l'habilitation, le responsable, l'agence et l'entité active — c'est-à-dire
+    tout ce qui décide de ce qu'un écran montre et refuse. Le menu « Vous
+    êtes » a quitté la navigation, où il laissait croire qu'on CHOISIT son
+    identité : il est devenu un outil de développement, rangé dans ce même
+    menu, en local seulement et pour qui porte TOUTES les permissions du
+    catalogue (`porteToutesLesPermissions`, jamais le nom d'une habilitation —
+    règle 15). Quand personne n'est connecté, l'écran `/connexion` laisse
+    entrer : exiger une habilitation pour entrer serait demander d'être déjà
+    entré.
+
     **UNE SEULE EXCEPTION, ET ELLE EST ENTIÈREMENT DANS UN FICHIER** :
     `ouvrirLePremierAcces` (`src/lib/services/premier-acces.ts`), lancée par
     `npm run creer-fondateur`. Une base fraîchement migrée n'a aucun
@@ -649,6 +660,34 @@ décision, pas paraphraser le *quoi* du code.
     un montant écrit par un humain. Il **refuse** ce qu'il ne sait pas lire
     plutôt que de recoller des chiffres : « 12,3,4 » rend `null`, pas 123,40.
 
+28. **Aucune liste native. Une seule liste à choix pour tout le CRM**
+    (`src/components/ui/liste-choix.tsx`, lot 9a). Le `<select>` du navigateur
+    ne montre pas ce qu'on a retenu sans se dérouler, et sa version multiple
+    affiche deux lignes et demie d'une liste de quinze : le reste se devine en
+    faisant défiler. `ListeChoix` pose les choix en ÉTIQUETTES lisibles,
+    cherche au-delà de huit options, se pilote au clavier (motif ARIA
+    « select-only combobox »), et dit ce qu'il faut quand la liste est vide
+    comme quand rien ne correspond. `tests/architecture.test.ts` refuse le
+    retour d'un `<select>` ou d'un `<optgroup>` dans `src/app` et
+    `src/components` — la balise fait dix caractères, c'est le réflexe de
+    n'importe qui, et seul un test mécanique tient la règle.
+
+    - **Le formulaire ne voit aucune différence** : chaque valeur retenue est
+      écrite dans un `<input type="hidden" name="…">`, donc `FormData.get()`
+      et `getAll()` la retrouvent. Aucune action serveur n'a eu à changer.
+    - **Mais le `required` du navigateur ne s'applique pas à un champ caché** :
+      une liste obligatoire est refusée par le SERVEUR, qui est de toute façon
+      le seul à faire autorité (règle 3). Le message arrive dans le bandeau du
+      formulaire, qui récapitule déjà les champs manquants.
+    - **Un `<label htmlFor>` ne l'ouvre plus** : ce n'est pas un contrôle de
+      formulaire natif, et un `<div role="combobox">` n'est pas « étiquetable ».
+      Le libellé reste le nom accessible de la liste — les lecteurs d'écran le
+      lisent —, mais cliquer dessus ne fait rien. On clique la liste.
+    - **Une liste sans option vide ne retient plus rien toute seule.** Un
+      `<select>` sélectionnait sa première ligne par défaut, et deux champs en
+      vivaient sans le dire. Une liste obligatoire sans `libelleVide` reçoit
+      donc une `valeurInitiale` explicite, sinon elle part vide.
+
 ## Avant de livrer
 
 ```bash
@@ -658,7 +697,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26 et 27 :
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27 et 28 :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
@@ -765,6 +804,10 @@ pas que l'écran dit la vérité.
   ligne par `.bind(null, …)` avec des arguments sérialisables — voir
   `src/app/pilotage/rapprochement/`. Le typecheck ne l'attrape pas : seul
   l'écran le dit.
+- Un paramètre d'URL peut arriver PLUSIEURS FOIS (`a=1&a=2`) : Next le rend
+  alors en tableau, et un `Array.isArray(v) ? v[0] : v` écrit sans y penser
+  jette tout le reste en silence. C'est ce qui faisait n'afficher qu'un
+  indicateur sur trois dans l'explorateur (`lireListe`, lot 9a).
 - `lireReferentielLibre` cherche ses synonymes en SOUS-CHAÎNE. C'est un piège
   pour les statuts de facture : « unpaid » contient « paid », donc une facture
   impayée se lirait payée, et du CA facturé deviendrait du CA encaissé. Les

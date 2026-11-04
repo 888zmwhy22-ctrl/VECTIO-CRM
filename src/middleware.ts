@@ -5,7 +5,7 @@
  *  S'exécute avant chaque page et chaque action. Deux tâches, et deux
  *  seulement — l'authentification, elle, est assurée en amont par Azure.
  *
- *  1. L'IDENTITÉ EN DÉVELOPPEMENT. Le menu « Vous êtes » dépose dans un cookie
+ *  1. L'IDENTITÉ EN DÉVELOPPEMENT. L'écran `/connexion` dépose dans un cookie
  *     un en-tête `X-MS-CLIENT-PRINCIPAL` tout fait ; on le replace dans la
  *     requête, exactement là où App Service le mettrait en production. Le code
  *     qui lit l'identité est ainsi le même dans les deux cas

@@ -63,7 +63,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Archivage** | Rien ne se supprime : fiches archivées, filtre « Archives », restauration en un clic. |
 | **Journal des modifications** | Qui a créé, modifié, archivé, restauré quoi, et quand, avec avant / après — en bas de chaque fiche. |
 | **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
-| **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par le menu « Vous êtes ». La fiche se crée à la première connexion. |
+| **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par l'écran `/connexion`. Depuis le lot 8, aucune fiche ne se crée toute seule : l'accès se donne sur invitation. |
 | **Habilitations et accès** | Les droits sont des données : le propriétaire du CRM compose ses habilitations depuis un écran, sans livraison. L'accès se donne sur invitation, et se vérifie dans la couche de services. |
 | **Candidats** | Le vivier : profil, conditions (disponibilité, autorisation de travail en France, prétention selon le statut salarié / freelance, leviers, mobilité), source et RGPD. Alerte « déjà contacté le … par … » dès la saisie. |
 | **Processus de recrutement** | Sourcing / Préqual → EC1 → EC2 (→ EC3) → Propal → RH+, avec les règles de passage de `docs/VISION.md` § 3 bis appliquées par le service, qui dit ce qui manque. Entretiens avec intervieweur, compte rendu et avis go / no go. Vue pipeline. |
@@ -88,7 +88,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 ### Volontairement absent pour l'instant
 
 L'hébergement en ligne (lot 3b : l'infrastructure est décrite dans `infra/`,
-mais aucune ressource Azure n'est créée — en local, le menu « Vous êtes »
+mais aucune ressource Azure n'est créée — en local, l'écran `/connexion`
 remplace la connexion Microsoft). Les documents des candidats restent en local
 tant que SharePoint n'est pas branché (`docs/EXPLOITATION.md`, étape 7 bis du
 jour J).
@@ -297,7 +297,7 @@ d'Azure App Service :
 - **en ligne**, c'est la plate-forme qui le pose, après avoir authentifié la
   personne auprès de Microsoft Entra ID, avec MFA. Un appelant ne peut pas le
   falsifier ;
-- **en local**, le menu « Vous êtes » fabrique **le même en-tête** à partir de
+- **en local**, l'écran `/connexion` fabrique **le même en-tête** à partir de
   la fiche choisie, et `src/middleware.ts` le replace dans la requête.
 
 C'est le point important : le code qui lit l'identité
