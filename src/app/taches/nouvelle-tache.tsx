@@ -27,7 +27,8 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, Plus } from "lucide-react";
-import { Bouton, Champ, Selecteur, ZoneTexte } from "@/components/ui/primitives";
+import { Bouton, Champ, ZoneTexte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { ChampFormulaire, AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { PRIORITE_PAR_DEFAUT, PRIORITES } from "@/lib/referentiels";
 import { creerTache } from "@/app/activites/actions";
@@ -120,13 +121,12 @@ export function NouvelleTache() {
         </ChampFormulaire>
 
         <ChampFormulaire id="priorite" libelle="Priorité" erreurs={erreurs?.priorite}>
-          <Selecteur id="priorite" name="priorite" defaultValue={PRIORITE_PAR_DEFAUT}>
-            {PRIORITES.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="priorite"
+            name="priorite"
+            options={PRIORITES}
+            valeurInitiale={PRIORITE_PAR_DEFAUT}
+          />
         </ChampFormulaire>
 
         <div className="sm:col-span-2">

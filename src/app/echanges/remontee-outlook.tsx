@@ -27,15 +27,8 @@ import Link from "next/link";
 import { CalendarClock, Mail, Video } from "lucide-react";
 import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { Badge } from "@/components/ui/badge";
-import {
-  Bouton,
-  Carte,
-  Champ,
-  EnTeteCarte,
-  EtatVide,
-  Selecteur,
-  ZoneTexte,
-} from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte, EtatVide, ZoneTexte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import {
   consignerUnRendezVous,
   remonterMesEchanges,
@@ -137,15 +130,16 @@ export function RemonteeOutlook({
         />
         <div className="flex flex-wrap items-end gap-3 p-5">
           <ChampFormulaire id="jours" libelle="Sur quelle période">
-            <Selecteur
+            <ListeChoix
               id="jours"
-              value={String(jours)}
-              onChange={(evenement) => setJours(Number(evenement.target.value))}
-            >
-              <option value="7">Les 7 derniers jours</option>
-              <option value="30">Les 30 derniers jours</option>
-              <option value="92">Les 3 derniers mois</option>
-            </Selecteur>
+              options={[
+                { valeur: "7", libelle: "Les 7 derniers jours" },
+                { valeur: "30", libelle: "Les 30 derniers jours" },
+                { valeur: "92", libelle: "Les 3 derniers mois" },
+              ]}
+              valeur={String(jours)}
+              surChangement={(valeur) => setJours(Number(valeur))}
+            />
           </ChampFormulaire>
           <Bouton type="button" variante="principal" onClick={remonter} disabled={enCours}>
             {enCours ? "Lecture de votre boîte…" : "Remonter mes échanges"}

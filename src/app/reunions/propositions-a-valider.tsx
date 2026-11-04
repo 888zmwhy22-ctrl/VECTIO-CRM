@@ -23,14 +23,8 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { Badge } from "@/components/ui/badge";
-import {
-  Bouton,
-  Carte,
-  Champ,
-  EnTeteCarte,
-  Selecteur,
-  ZoneTexte,
-} from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte, ZoneTexte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { lireReferentiel, SENIORITES, TYPES_PROPOSITION } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
 import { trancherProposition, trancherSelection } from "@/app/reunions/actions";
@@ -320,14 +314,13 @@ function ChampsDeLaProposition({
             />
           </ChampFormulaire>
           <ChampFormulaire id={`seniorite-${id}`} libelle="Séniorité" erreurs={erreurs?.seniorite}>
-            <Selecteur id={`seniorite-${id}`} name="seniorite" defaultValue={donnees.seniorite}>
-              <option value="">Non précisée</option>
-              {SENIORITES.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id={`seniorite-${id}`}
+              name="seniorite"
+              options={SENIORITES}
+              valeurInitiale={donnees.seniorite}
+              libelleVide="Non précisée"
+            />
           </ChampFormulaire>
         </div>
       ) : null}

@@ -7,7 +7,7 @@
  *  `aria-invalid`).
  *
  *  Les composants de saisie sont passés en enfants plutôt qu'imposés : un champ
- *  peut ainsi contenir un `<input>`, un `<select>` ou n'importe quoi d'autre.
+ *  peut ainsi contenir un `<input>`, une `<ListeChoix>` ou n'importe quoi d'autre.
  * =============================================================================
  */
 

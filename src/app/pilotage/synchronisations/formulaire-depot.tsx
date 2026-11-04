@@ -22,7 +22,8 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { AlertTriangle, CheckCircle2, Loader2, Upload, UploadCloud } from "lucide-react";
-import { Bouton, Carte, EnTeteCarte, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formulaire";
 import {
@@ -83,18 +84,13 @@ export function FormulaireDepot({
             obligatoire
             aide={OBJETS_FINANCIERS.find((entree) => entree.valeur === objet)?.aide}
           >
-            <Selecteur
+            <ListeChoix
               id="objet"
               name="objet"
-              value={objet}
-              onChange={(evenement) => setObjet(evenement.target.value as ObjetFinancier)}
-            >
-              {OBJETS_FINANCIERS.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={OBJETS_FINANCIERS}
+              valeur={objet}
+              surChangement={(valeur) => setObjet(valeur as ObjetFinancier)}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -103,16 +99,19 @@ export function FormulaireDepot({
             obligatoire
             aide="Déclaré, jamais deviné : c'est lui qui évite de créer une seconde série de lignes le jour où l'API sera branchée."
           >
-            {/* La clé force React à remonter un <select> neuf quand la liste
-                change : sans elle, « Qonto » resterait sélectionné en passant
-                des factures aux CRA, et partirait tel quel. */}
-            <Selecteur key={paie ? "paie" : "facturation"} id="outil" name="outil">
-              {outils.map((source) => (
-                <option key={source.valeur} value={source.valeur}>
-                  {source.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            {/* La clé force React à remonter une liste NEUVE quand les outils
+                changent : sans elle, « Qonto » resterait retenu en passant des
+                factures aux CRA, et partirait tel quel. La valeur initiale est
+                le premier outil, comme le faisait une liste native sans option
+                vide : déposer un fichier sans dire d'où il vient n'a pas de
+                sens. */}
+            <ListeChoix
+              key={paie ? "paie" : "facturation"}
+              id="outil"
+              name="outil"
+              options={outils}
+              valeurInitiale={outils[0]?.valeur}
+            />
           </ChampFormulaire>
         </div>
 

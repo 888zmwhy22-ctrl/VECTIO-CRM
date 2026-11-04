@@ -25,7 +25,8 @@ import {
   PenLine,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, Champ, Selecteur, ZoneTexte, EtatVide } from "@/components/ui/primitives";
+import { Bouton, Champ, ZoneTexte, EtatVide } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { ChampFormulaire, AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { PRIORITES, lireReferentiel } from "@/lib/referentiels";
 import {
@@ -364,13 +365,12 @@ function FormulaireCorrection({
         </ChampFormulaire>
 
         <ChampFormulaire id={`priorite-${tache.id}`} libelle="Priorité" erreurs={erreurs?.priorite}>
-          <Selecteur id={`priorite-${tache.id}`} name="priorite" defaultValue={tache.priorite}>
-            {PRIORITES.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id={`priorite-${tache.id}`}
+            name="priorite"
+            options={PRIORITES}
+            valeurInitiale={tache.priorite}
+          />
         </ChampFormulaire>
 
         <div className="sm:col-span-2">

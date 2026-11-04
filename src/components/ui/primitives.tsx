@@ -170,24 +170,14 @@ export function ZoneTexte({ className, ...reste }: ComponentProps<"textarea">) {
   );
 }
 
-export function Selecteur({ className, children, ...reste }: ComponentProps<"select">) {
-  return (
-    <select
-      className={cn(
-        BASE_CHAMP,
-        "h-9 pointer-coarse:h-11 cursor-pointer appearance-none bg-no-repeat pr-8",
-        // Chevron dessiné en CSS : évite de charger une icône dans un <select>,
-        // qui n'accepte pas d'enfant autre que <option>.
-        "bg-[length:16px] bg-[right_0.6rem_center]",
-        "bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%238fa1bd%22 stroke-width=%222%22 stroke-linecap=%22round%22><path d=%22M6 9l6 6 6-6%22/></svg>')]",
-        className,
-      )}
-      {...reste}
-    >
-      {children}
-    </select>
-  );
-}
+/*
+ * IL N'Y A PLUS DE `Selecteur` ICI, et c'est volontaire (lot 9a) : la liste
+ * déroulante du navigateur ne montrait pas ce qu'on avait choisi sans la
+ * dérouler, et sa version multiple était illisible. Toute liste de choix passe
+ * désormais par `src/components/ui/liste-choix.tsx`, et un test
+ * d'architecture refuse le retour d'un `<select>` dans l'interface : laisser
+ * la primitive en place, c'était s'assurer qu'on en reposerait un.
+ */
 
 /** Libellé de champ, avec indicateur d'obligation. */
 export function Libelle({

@@ -10,14 +10,8 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
-import {
-  Carte,
-  Champ,
-  Selecteur,
-  ZoneTexte,
-  Bouton,
-  BoutonLien,
-} from "@/components/ui/primitives";
+import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
   ChampFormulaire,
   SectionFormulaire,
@@ -183,14 +177,16 @@ export function FormulaireCompte({
           </ChampFormulaire>
 
           <ChampFormulaire id="effectif" libelle="Effectif" erreurs={erreurs?.effectif}>
-            <Selecteur id="effectif" name="effectif" defaultValue={v("effectif", compte?.effectif)}>
-              <option value="">Non renseigné</option>
-              {TRANCHES_EFFECTIF.map((tranche) => (
-                <option key={tranche} value={tranche}>
-                  {tranche} salariés
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id="effectif"
+              name="effectif"
+              options={TRANCHES_EFFECTIF.map((tranche) => ({
+                valeur: tranche,
+                libelle: `${tranche} salariés`,
+              }))}
+              valeurInitiale={v("effectif", compte?.effectif)}
+              libelleVide="Non renseigné"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -245,18 +241,12 @@ export function FormulaireCompte({
           description="Ces champs pilotent les filtres et les indicateurs du tableau de bord."
         >
           <ChampFormulaire id="statut" libelle="Statut" obligatoire erreurs={erreurs?.statut}>
-            <Selecteur
+            <ListeChoix
               id="statut"
               name="statut"
-              defaultValue={v("statut", compte?.statut) || STATUT_COMPTE_PAR_DEFAUT}
-              required
-            >
-              {STATUTS_COMPTE.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={STATUTS_COMPTE}
+              valeurInitiale={v("statut", compte?.statut) || STATUT_COMPTE_PAR_DEFAUT}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -265,18 +255,12 @@ export function FormulaireCompte({
             obligatoire
             erreurs={erreurs?.typeCompte}
           >
-            <Selecteur
+            <ListeChoix
               id="typeCompte"
               name="typeCompte"
-              defaultValue={v("typeCompte", compte?.typeCompte) || TYPE_COMPTE_PAR_DEFAUT}
-              required
-            >
-              {TYPES_COMPTE.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={TYPES_COMPTE}
+              valeurInitiale={v("typeCompte", compte?.typeCompte) || TYPE_COMPTE_PAR_DEFAUT}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -285,18 +269,13 @@ export function FormulaireCompte({
             aide="Permet de reconstituer l'arborescence d'un groupe et de ses filiales."
             erreurs={erreurs?.compteParentId}
           >
-            <Selecteur
+            <ListeChoix
               id="compteParentId"
               name="compteParentId"
-              defaultValue={v("compteParentId", compte?.compteParentId)}
-            >
-              <option value="">Aucune (entité indépendante)</option>
-              {comptesParents.map((parent) => (
-                <option key={parent.id} value={parent.id}>
-                  {parent.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(comptesParents)}
+              valeurInitiale={v("compteParentId", compte?.compteParentId)}
+              libelleVide="Aucune (entité indépendante)"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -304,21 +283,16 @@ export function FormulaireCompte({
             libelle="Propriétaire"
             erreurs={erreurs?.proprietaireId}
           >
-            <Selecteur
+            {/* À la création, laisser vide revient à s'attribuer la fiche (voir
+                le service) : l'option le dit plutôt que de laisser croire à
+                une fiche « non attribuée ». */}
+            <ListeChoix
               id="proprietaireId"
               name="proprietaireId"
-              defaultValue={v("proprietaireId", compte?.proprietaireId)}
-            >
-              {/* À la création, laisser vide revient à s'attribuer la fiche (voir
-                  le service) : l'option le dit plutôt que de laisser croire à
-                  une fiche « non attribuée ». */}
-              <option value="">{compte ? "Non attribué" : "Vous-même (par défaut)"}</option>
-              {utilisateurs.map((utilisateur) => (
-                <option key={utilisateur.id} value={utilisateur.id}>
-                  {utilisateur.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(utilisateurs)}
+              valeurInitiale={v("proprietaireId", compte?.proprietaireId)}
+              libelleVide={compte ? "Non attribué" : "Vous-même (par défaut)"}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire

@@ -14,7 +14,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
-import { Bouton, Selecteur } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { reattribuer } from "@/app/administration/organigramme/actions";
 
@@ -59,28 +60,26 @@ export function FormulaireReattribution({
       <form action={demander} className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-texte-doux">
           Fiches de
-          <Selecteur name="deId" className="h-9 w-64 text-xs" required>
-            <option value="">Choisir…</option>
-            {collaborateurs.map((collaborateur) => (
-              <option key={collaborateur.id} value={collaborateur.id}>
-                {collaborateur.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            name="deId"
+            aria-label="Collaborateur dont on reprend le portefeuille"
+            options={optionsDeFiches(collaborateurs)}
+            placeholder="Choisir…"
+            className="w-64"
+          />
         </label>
 
         <ArrowRight className="mb-2.5 size-4 shrink-0 text-texte-faible" aria-hidden />
 
         <label className="flex flex-col gap-1 text-xs text-texte-doux">
           Reprises par
-          <Selecteur name="versId" className="h-9 w-64 text-xs" required>
-            <option value="">Choisir…</option>
-            {collaborateurs.map((collaborateur) => (
-              <option key={collaborateur.id} value={collaborateur.id}>
-                {collaborateur.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            name="versId"
+            aria-label="Collaborateur qui reprend le portefeuille"
+            options={optionsDeFiches(collaborateurs)}
+            placeholder="Choisir…"
+            className="w-64"
+          />
         </label>
 
         <Bouton type="submit" disabled={enCours} className="h-9">

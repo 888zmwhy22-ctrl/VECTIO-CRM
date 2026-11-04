@@ -20,7 +20,8 @@ import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, Paperclip } from "lucide-react";
-import { Bouton, Selecteur } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { deposerPieceDeMission } from "@/app/missions/actions";
 
 /** Les pièces qui appartiennent à une mission, pas au dossier de la personne. */
@@ -60,18 +61,13 @@ export function FormulairePieceMission({
       className="space-y-2 border-t border-bordure px-5 py-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Selecteur
+        <ListeChoix
           aria-label="Type de pièce"
           name="type"
-          defaultValue={typeParDefaut}
-          className="h-8 w-44 text-xs"
-        >
-          {TYPES_DE_MISSION.map((entree) => (
-            <option key={entree.valeur} value={entree.valeur}>
-              {entree.libelle}
-            </option>
-          ))}
-        </Selecteur>
+          options={TYPES_DE_MISSION}
+          valeurInitiale={typeParDefaut}
+          className="w-44"
+        />
         <input
           type="file"
           name="fichier"

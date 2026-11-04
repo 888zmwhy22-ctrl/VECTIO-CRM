@@ -18,7 +18,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { Bouton, Champ, Libelle, Selecteur, ZoneTexte } from "@/components/ui/primitives";
+import { Bouton, Champ, Libelle, ZoneTexte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { MOTIFS_ANNULATION_MISSION, MOTIFS_FIN_MISSION } from "@/lib/referentiels";
 import { annuler, demarrer, renouveler, terminer } from "@/app/missions/actions";
 import type { ResultatAction } from "@/lib/validations";
@@ -138,16 +139,12 @@ export function CycleMission({
             Le consultant ne démarrera pas. Le besoin est rouvert et revient dans le pipeline.
           </p>
           <Libelle htmlFor="motifAnnulation">Motif</Libelle>
-          <Selecteur id="motifAnnulation" name="motifAnnulation" required defaultValue="">
-            <option value="" disabled>
-              Choisir un motif…
-            </option>
-            {MOTIFS_ANNULATION_MISSION.map((motif) => (
-              <option key={motif.valeur} value={motif.valeur}>
-                {motif.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="motifAnnulation"
+            name="motifAnnulation"
+            options={MOTIFS_ANNULATION_MISSION}
+            placeholder="Choisir un motif…"
+          />
           <Libelle htmlFor="commentaireAnnulation">Précision (facultative)</Libelle>
           <ZoneTexte id="commentaireAnnulation" name="commentaireFin" rows={2} />
           <BoutonValider enCours={enCours} libelle="Annuler la mission" />
@@ -159,16 +156,12 @@ export function CycleMission({
           <Libelle htmlFor="finReelleLe">Date de fin réelle</Libelle>
           <Champ id="finReelleLe" name="finReelleLe" type="date" defaultValue={aujourdhui()} required />
           <Libelle htmlFor="motifFin">Motif</Libelle>
-          <Selecteur id="motifFin" name="motifFin" required defaultValue="">
-            <option value="" disabled>
-              Choisir un motif…
-            </option>
-            {MOTIFS_FIN_MISSION.map((motif) => (
-              <option key={motif.valeur} value={motif.valeur}>
-                {motif.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="motifFin"
+            name="motifFin"
+            options={MOTIFS_FIN_MISSION}
+            placeholder="Choisir un motif…"
+          />
           <Libelle htmlFor="commentaireFin">Précision (facultative)</Libelle>
           <ZoneTexte id="commentaireFin" name="commentaireFin" rows={2} />
           <BoutonValider enCours={enCours} libelle="Terminer la mission" />

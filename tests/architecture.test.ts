@@ -789,10 +789,20 @@ describe("transverse — l'application tient sur un téléphone", () => {
     // restait verte quand deux des trois tailles sur trois le perdaient.
     expect(primitives).toContain('sm: "h-8 pointer-coarse:h-10');
     expect(primitives).toContain('md: "h-9 pointer-coarse:h-11');
-    // TROIS FOIS 36 px qui deviennent 44 : le bouton moyen, le champ de
-    // saisie et le menu déroulant. Un champ se vise au pouce autant qu'un
-    // bouton, et c'est là qu'on tape.
-    expect(primitives.match(/h-9 pointer-coarse:h-11/g)).toHaveLength(3);
+    // DEUX FOIS 36 px qui deviennent 44 : le bouton moyen et le champ de
+    // saisie. Un champ se vise au pouce autant qu'un bouton, et c'est là qu'on
+    // tape. La troisième cible était le menu déroulant ; depuis le lot 9a elle
+    // vit dans la liste à choix, qui a remplacé le `<select>` (voir juste
+    // après) — en MINIMUM et non en hauteur fixe, parce qu'une liste à choix
+    // multiple grandit avec ses étiquettes.
+    expect(primitives.match(/h-9 pointer-coarse:h-11/g)).toHaveLength(2);
+
+    const listeChoix = codeSansCommentaires(
+      path.join("src", "components", "ui", "liste-choix.tsx"),
+    );
+    // Le bouton de la liste, et chacune de ses lignes : choisir au pouce dans
+    // un menu de 32 px de haut, c'est se tromper de ligne.
+    expect(listeChoix.match(/min-h-9 pointer-coarse:min-h-11/g)).toHaveLength(2);
   });
 });
 
@@ -935,5 +945,56 @@ describe("lot 5 — l'ordre de mission a une porte dans l'interface", () => {
     // fichier — elle restait verte quand on retirait l'argument, c'est-à-dire
     // exactement quand le défaut revenait.
     expect(action).toMatch(/deposerDocument\w*\(\s*\{[^}]*missionId/);
+  });
+});
+
+describe("lot 9a — une seule liste à choix, et aucune liste native", () => {
+  it("aucun écran ne repose un <select> du navigateur", () => {
+    /**
+     * CE QUE CE TEST EMPÊCHE DE REVENIR. Le `<select>` natif ne montre pas ce
+     * qu'on a choisi sans se dérouler, et sa version multiple affiche deux
+     * lignes et demie d'une liste de quinze : le reste se devine en faisant
+     * défiler. Le lot 9a les a tous remplacés par `ListeChoix`, qui pose les
+     * choix en étiquettes lisibles.
+     *
+     * Rien n'empêcherait d'en écrire un nouveau — c'est une balise de dix
+     * caractères, et c'est le réflexe de n'importe qui. D'où ce test, qui est
+     * la seule façon de tenir la règle sans y penser.
+     *
+     * Volontairement grossier : il cherche `<select` et `<optgroup` dans le
+     * code de l'interface, commentaires retirés. Un commentaire qui en parle
+     * (il y en a) ne le fait donc pas échouer.
+     */
+    const natives = INTERFACE.flatMap((fichier) => {
+      const code = codeSansCommentaires(fichier);
+      return /<select\b|<optgroup\b/.test(code) ? [path.relative(".", fichier)] : [];
+    });
+
+    expect(natives).toEqual([]);
+  });
+
+  it("la liste à choix écrit bien un champ caché, sinon aucun formulaire n'enverrait rien", () => {
+    // `ListeChoix` n'est pas un `<select>` : c'est un conteneur
+    // `role="combobox"`. Ce qui fait qu'un formulaire continue de fonctionner,
+    // c'est le champ CACHÉ qui porte chaque valeur retenue. Sans lui, tous les
+    // formulaires du CRM enverraient leurs listes vides — une panne générale
+    // et parfaitement silencieuse, qu'aucun typecheck ne verrait.
+    const composant = codeSansCommentaires(
+      path.join("src", "components", "ui", "liste-choix.tsx"),
+    );
+
+    expect(composant).toMatch(/type="hidden"[\s\S]{0,80}name=\{name\}/);
+    // Et le motif ARIA, qui est tout ce qu'un lecteur d'écran a pour
+    // comprendre que ce div est une liste de choix.
+    for (const attribut of [
+      'role="combobox"',
+      'role="listbox"',
+      'role="option"',
+      "aria-expanded",
+      "aria-activedescendant",
+      "aria-selected",
+    ]) {
+      expect(composant).toContain(attribut);
+    }
   });
 });

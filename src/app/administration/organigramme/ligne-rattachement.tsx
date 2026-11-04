@@ -13,7 +13,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Bouton, Selecteur } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { enregistrerRattachement } from "@/app/administration/organigramme/actions";
 
@@ -48,33 +49,24 @@ export function LigneRattachement({
 
   return (
     <form action={soumettre} className="flex flex-wrap items-center gap-2">
-      <Selecteur
+      {/* Le vide est une valeur légitime : c'est l'état de la direction. */}
+      <ListeChoix
         name="responsableId"
-        defaultValue={collaborateur.responsableId ?? ""}
+        options={optionsDeFiches(responsables)}
+        valeurInitiale={collaborateur.responsableId ?? ""}
+        libelleVide="Aucun responsable (direction)"
         aria-label="Responsable"
-        className="h-8 w-56 text-xs"
-      >
-        {/* Le vide est une valeur légitime : c'est l'état de la direction. */}
-        <option value="">Aucun responsable (direction)</option>
-        {responsables.map((responsable) => (
-          <option key={responsable.id} value={responsable.id}>
-            {responsable.libelle}
-          </option>
-        ))}
-      </Selecteur>
-      <Selecteur
+        className="w-56"
+      />
+      <ListeChoix
         name="agenceId"
-        defaultValue={collaborateur.agenceId ?? ""}
+        options={optionsDeFiches(agences)}
+        valeurInitiale={collaborateur.agenceId ?? ""}
+        libelleVide="Aucune agence"
+        messageVide="Aucune agence créée pour l'instant."
         aria-label="Agence"
-        className="h-8 w-48 text-xs"
-      >
-        <option value="">Aucune agence</option>
-        {agences.map((agence) => (
-          <option key={agence.id} value={agence.id}>
-            {agence.libelle}
-          </option>
-        ))}
-      </Selecteur>
+        className="w-48"
+      />
       <Bouton type="submit" disabled={enCours} className="h-8 px-3 text-xs">
         {enCours ? (
           <Loader2 className="size-3 animate-spin" />

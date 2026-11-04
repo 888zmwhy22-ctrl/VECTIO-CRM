@@ -12,7 +12,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { ENTITES } from "@/lib/entite";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { enregistrerAgence } from "@/app/administration/organigramme/actions";
@@ -62,31 +63,25 @@ export function FormulaireAgence({
         className="h-8 w-36 text-xs"
         required
       />
-      <Selecteur
+      <ListeChoix
         name="entite"
-        defaultValue={agence?.entite}
+        options={ENTITES}
+        // `ENTITES[0]` et non « rien » : un `<select>` sans option vide
+        // retenait sa première ligne tout seul, et une agence se crée
+        // forcément dans une entité.
+        valeurInitiale={agence?.entite ?? ENTITES[0].valeur}
         aria-label="Entité"
-        className="h-8 w-48 text-xs"
-      >
-        {ENTITES.map((entite) => (
-          <option key={entite.valeur} value={entite.valeur}>
-            {entite.libelle}
-          </option>
-        ))}
-      </Selecteur>
-      <Selecteur
+        className="w-48"
+      />
+      <ListeChoix
         name="responsableId"
-        defaultValue={agence?.responsableId ?? ""}
+        options={optionsDeFiches(responsables)}
+        valeurInitiale={agence?.responsableId ?? ""}
+        libelleVide="Responsable à nommer"
+        messageVide="Aucun collaborateur actif à nommer."
         aria-label="Responsable de l'agence"
-        className="h-8 w-56 text-xs"
-      >
-        <option value="">Responsable à nommer</option>
-        {responsables.map((responsable) => (
-          <option key={responsable.id} value={responsable.id}>
-            {responsable.libelle}
-          </option>
-        ))}
-      </Selecteur>
+        className="w-56"
+      />
       <label className="flex items-center gap-1.5 text-xs text-texte-doux">
         <input
           type="checkbox"

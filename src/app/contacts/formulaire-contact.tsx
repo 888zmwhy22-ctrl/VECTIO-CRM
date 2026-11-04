@@ -18,7 +18,8 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, ShieldOff } from "lucide-react";
-import { Carte, Champ, Selecteur, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
   ChampFormulaire,
   SectionFormulaire,
@@ -182,14 +183,13 @@ export function FormulaireContact({
             aide="Sert à cibler les campagnes par niveau de décision."
             erreurs={erreurs?.seniorite}
           >
-            <Selecteur id="seniorite" name="seniorite" defaultValue={v("seniorite", contact?.seniorite)}>
-              <option value="">Non renseignée</option>
-              {SENIORITES.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id="seniorite"
+              name="seniorite"
+              options={SENIORITES}
+              valeurInitiale={v("seniorite", contact?.seniorite)}
+              libelleVide="Non renseignée"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -265,18 +265,13 @@ export function FormulaireContact({
           description="L'entreprise et la position hiérarchique, qui alimentent les organigrammes."
         >
           <ChampFormulaire id="compteId" libelle="Entreprise" erreurs={erreurs?.compteId}>
-            <Selecteur
+            <ListeChoix
               id="compteId"
               name="compteId"
-              defaultValue={v("compteId", contact?.compteId) || compteParDefaut || ""}
-            >
-              <option value="">Non rattaché</option>
-              {comptes.map((compte) => (
-                <option key={compte.id} value={compte.id}>
-                  {compte.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(comptes)}
+              valeurInitiale={v("compteId", contact?.compteId) || compteParDefaut || ""}
+              libelleVide="Non rattaché"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -285,14 +280,13 @@ export function FormulaireContact({
             aide="Permet de reconstituer la ligne hiérarchique chez le client."
             erreurs={erreurs?.managerId}
           >
-            <Selecteur id="managerId" name="managerId" defaultValue={v("managerId", contact?.managerId)}>
-              <option value="">Non renseigné</option>
-              {managersPossibles.map((personne) => (
-                <option key={personne.id} value={personne.id}>
-                  {personne.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id="managerId"
+              name="managerId"
+              options={optionsDeFiches(managersPossibles)}
+              valeurInitiale={v("managerId", contact?.managerId)}
+              libelleVide="Non renseigné"
+            />
           </ChampFormulaire>
         </SectionFormulaire>
 
@@ -302,18 +296,12 @@ export function FormulaireContact({
           description="L'état d'avancement et la personne qui pilote ce contact."
         >
           <ChampFormulaire id="statut" libelle="Statut" obligatoire erreurs={erreurs?.statut}>
-            <Selecteur
+            <ListeChoix
               id="statut"
               name="statut"
-              defaultValue={v("statut", contact?.statut) || STATUT_CONTACT_PAR_DEFAUT}
-              required
-            >
-              {STATUTS_CONTACT.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={STATUTS_CONTACT}
+              valeurInitiale={v("statut", contact?.statut) || STATUT_CONTACT_PAR_DEFAUT}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -334,21 +322,16 @@ export function FormulaireContact({
           </ChampFormulaire>
 
           <ChampFormulaire id="proprietaireId" libelle="Propriétaire" erreurs={erreurs?.proprietaireId}>
-            <Selecteur
+            {/* À la création, laisser vide revient à s'attribuer la fiche (voir
+                le service) : l'option le dit plutôt que de laisser croire à
+                une fiche « non attribuée ». */}
+            <ListeChoix
               id="proprietaireId"
               name="proprietaireId"
-              defaultValue={v("proprietaireId", contact?.proprietaireId)}
-            >
-              {/* À la création, laisser vide revient à s'attribuer la fiche (voir
-                  le service) : l'option le dit plutôt que de laisser croire à
-                  une fiche « non attribuée ». */}
-              <option value="">{contact ? "Non attribué" : "Vous-même (par défaut)"}</option>
-              {utilisateurs.map((utilisateur) => (
-                <option key={utilisateur.id} value={utilisateur.id}>
-                  {utilisateur.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(utilisateurs)}
+              valeurInitiale={v("proprietaireId", contact?.proprietaireId)}
+              libelleVide={contact ? "Non attribué" : "Vous-même (par défaut)"}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -358,18 +341,12 @@ export function FormulaireContact({
             aide="Obligation RGPD : documenter l'origine de chaque donnée personnelle."
             erreurs={erreurs?.source}
           >
-            <Selecteur
+            <ListeChoix
               id="source"
               name="source"
-              defaultValue={v("source", contact?.source) || SOURCE_CONTACT_PAR_DEFAUT}
-              required
-            >
-              {SOURCES_CONTACT.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={SOURCES_CONTACT}
+              valeurInitiale={v("source", contact?.source) || SOURCE_CONTACT_PAR_DEFAUT}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire id="notes" libelle="Notes" className="sm:col-span-2" erreurs={erreurs?.notes}>

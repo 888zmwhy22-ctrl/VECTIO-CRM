@@ -6,14 +6,8 @@ import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
-import {
-  Carte,
-  Champ,
-  Selecteur,
-  ZoneTexte,
-  Bouton,
-  BoutonLien,
-} from "@/components/ui/primitives";
+import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
   ChampFormulaire,
   SectionFormulaire,
@@ -140,20 +134,14 @@ export function FormulaireBesoin({
             obligatoire
             erreurs={erreurs?.compteId}
           >
-            <Selecteur
+            <ListeChoix
               id="compteId"
               name="compteId"
-              required
-              defaultValue={v("compteId", besoin?.compteId) || compteParDefaut || ""}
-              aria-invalid={Boolean(erreurs?.compteId)}
-            >
-              <option value="">— Choisir —</option>
-              {comptes.map((compte) => (
-                <option key={compte.id} value={compte.id}>
-                  {compte.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(comptes)}
+              valeurInitiale={v("compteId", besoin?.compteId) || compteParDefaut || ""}
+              placeholder="— Choisir —"
+              enErreur={Boolean(erreurs?.compteId)}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -162,18 +150,13 @@ export function FormulaireBesoin({
             aide="La personne qui exprime le besoin."
             erreurs={erreurs?.contactId}
           >
-            <Selecteur
+            <ListeChoix
               id="contactId"
               name="contactId"
-              defaultValue={v("contactId", besoin?.contactId)}
-            >
-              <option value="">Non identifié</option>
-              {contacts.map((contact) => (
-                <option key={contact.id} value={contact.id}>
-                  {contact.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(contacts)}
+              valeurInitiale={v("contactId", besoin?.contactId)}
+              libelleVide="Non identifié"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -197,18 +180,13 @@ export function FormulaireBesoin({
           description="Ce qui permettra au recrutement de sourcer les bons profils."
         >
           <ChampFormulaire id="seniorite" libelle="Séniorité" erreurs={erreurs?.seniorite}>
-            <Selecteur
+            <ListeChoix
               id="seniorite"
               name="seniorite"
-              defaultValue={v("seniorite", besoin?.seniorite)}
-            >
-              <option value="">Non précisée</option>
-              {SENIORITES.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={SENIORITES}
+              valeurInitiale={v("seniorite", besoin?.seniorite)}
+              libelleVide="Non précisée"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -288,18 +266,13 @@ export function FormulaireBesoin({
           </ChampFormulaire>
 
           <ChampFormulaire id="teletravail" libelle="Télétravail" erreurs={erreurs?.teletravail}>
-            <Selecteur
+            <ListeChoix
               id="teletravail"
               name="teletravail"
-              defaultValue={v("teletravail", besoin?.teletravail)}
-            >
-              <option value="">Non précisé</option>
-              {TELETRAVAIL.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={TELETRAVAIL}
+              valeurInitiale={v("teletravail", besoin?.teletravail)}
+              libelleVide="Non précisé"
+            />
           </ChampFormulaire>
         </SectionFormulaire>
 
@@ -311,49 +284,31 @@ export function FormulaireBesoin({
             aide="L'entité du groupe qui répond à ce besoin. Proposée d'après l'entité active."
             erreurs={erreurs?.entite}
           >
-            <Selecteur
+            <ListeChoix
               id="entite"
               name="entite"
-              required
-              defaultValue={v("entite", besoin?.entite) || entiteActive}
-            >
-              {ENTITES.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={ENTITES}
+              valeurInitiale={v("entite", besoin?.entite) || entiteActive}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire id="statut" libelle="Statut" obligatoire erreurs={erreurs?.statut}>
-            <Selecteur
+            <ListeChoix
               id="statut"
               name="statut"
-              required
-              value={statut}
-              onChange={(evenement) => setStatut(evenement.target.value)}
-            >
-              {STATUTS_BESOIN.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={STATUTS_BESOIN}
+              valeur={statut}
+              surChangement={setStatut}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire id="priorite" libelle="Priorité" obligatoire erreurs={erreurs?.priorite}>
-            <Selecteur
+            <ListeChoix
               id="priorite"
               name="priorite"
-              required
-              defaultValue={v("priorite", besoin?.priorite) || PRIORITE_PAR_DEFAUT}
-            >
-              {PRIORITES.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={PRIORITES}
+              valeurInitiale={v("priorite", besoin?.priorite) || PRIORITE_PAR_DEFAUT}
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -361,21 +316,16 @@ export function FormulaireBesoin({
             libelle="Pilote du besoin"
             erreurs={erreurs?.proprietaireId}
           >
-            <Selecteur
+            {/* À la création, laisser vide revient à s'attribuer la fiche (voir
+                le service) : l'option le dit plutôt que de laisser croire à
+                une fiche « non attribuée ». */}
+            <ListeChoix
               id="proprietaireId"
               name="proprietaireId"
-              defaultValue={v("proprietaireId", besoin?.proprietaireId)}
-            >
-              {/* À la création, laisser vide revient à s'attribuer la fiche (voir
-                  le service) : l'option le dit plutôt que de laisser croire à
-                  une fiche « non attribuée ». */}
-              <option value="">{besoin ? "Non attribué" : "Vous-même (par défaut)"}</option>
-              {utilisateurs.map((utilisateur) => (
-                <option key={utilisateur.id} value={utilisateur.id}>
-                  {utilisateur.libelle}
-                </option>
-              ))}
-            </Selecteur>
+              options={optionsDeFiches(utilisateurs)}
+              valeurInitiale={v("proprietaireId", besoin?.proprietaireId)}
+              libelleVide={besoin ? "Non attribué" : "Vous-même (par défaut)"}
+            />
           </ChampFormulaire>
 
           {statut === "PERDU" ? (

@@ -17,7 +17,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
-import { Bouton, Carte, Champ, EnTeteCarte, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import {
   ETAPES_RECRUTEMENT,
@@ -131,11 +132,17 @@ export function ProcessusCandidat({
             {lectureSeule ? null : etapeSuivante === "PROPAL" && manques.every((m) => m.startsWith("le statut proposé") || m.startsWith("le montant proposé")) ? (
               // Seuls les éléments de la proposition manquent : on les saisit ici.
               <div className="flex flex-wrap items-end gap-2">
-                <Selecteur aria-label="Statut proposé" value={contrat} onChange={(e) => setContrat(e.target.value)} className="h-8 w-40 text-xs">
-                  <option value="">Statut proposé…</option>
-                  <option value="SALARIE">Salarié</option>
-                  <option value="FREELANCE">Freelance</option>
-                </Selecteur>
+                <ListeChoix
+                  aria-label="Statut proposé"
+                  options={[
+                    { valeur: "SALARIE", libelle: "Salarié" },
+                    { valeur: "FREELANCE", libelle: "Freelance" },
+                  ]}
+                  valeur={contrat}
+                  surChangement={setContrat}
+                  placeholder="Statut proposé…"
+                  className="w-44"
+                />
                 <Champ
                   aria-label="Montant proposé"
                   type="number"

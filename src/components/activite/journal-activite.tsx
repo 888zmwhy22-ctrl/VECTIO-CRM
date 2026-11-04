@@ -35,15 +35,8 @@ import {
   ArrowUpRight,
   type LucideIcon,
 } from "lucide-react";
-import {
-  Carte,
-  EnTeteCarte,
-  Bouton,
-  Champ,
-  Selecteur,
-  ZoneTexte,
-  EtatVide,
-} from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, Bouton, Champ, ZoneTexte, EtatVide } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import {
@@ -398,30 +391,23 @@ function FormulaireActivite({
 
       <div className="grid gap-x-4 gap-y-3.5 p-5 sm:grid-cols-2">
         <ChampFormulaire id="type" libelle="Type d'échange" obligatoire erreurs={erreurs?.type}>
-          <Selecteur
+          <ListeChoix
             id="type"
             name="type"
-            value={type}
-            onChange={(evenement) => setType(evenement.target.value)}
-            required
-          >
-            {TYPES_ACTIVITE.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+            options={TYPES_ACTIVITE}
+            valeur={type}
+            surChangement={setType}
+          />
         </ChampFormulaire>
 
         <ChampFormulaire id="sens" libelle="Sens" erreurs={erreurs?.sens}>
-          <Selecteur id="sens" name="sens" defaultValue="SORTANT">
-            <option value="">Non précisé</option>
-            {SENS_ACTIVITE.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="sens"
+            name="sens"
+            options={SENS_ACTIVITE}
+            valeurInitiale="SORTANT"
+            libelleVide="Non précisé"
+          />
         </ChampFormulaire>
 
         <ChampFormulaire
@@ -479,15 +465,13 @@ function FormulaireActivite({
         </ChampFormulaire>
 
         <ChampFormulaire id="auteurId" libelle="Saisi par" erreurs={erreurs?.auteurId}>
-          <Selecteur id="auteurId" name="auteurId" defaultValue="">
-            {/* Laissé vide, l'auteur est la personne qui consigne l'échange. */}
-            <option value="">Vous-même (par défaut)</option>
-            {utilisateurs.map((utilisateur) => (
-              <option key={utilisateur.id} value={utilisateur.id}>
-                {utilisateur.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          {/* Laissé vide, l'auteur est la personne qui consigne l'échange. */}
+          <ListeChoix
+            id="auteurId"
+            name="auteurId"
+            options={optionsDeFiches(utilisateurs)}
+            libelleVide="Vous-même (par défaut)"
+          />
         </ChampFormulaire>
       </div>
 

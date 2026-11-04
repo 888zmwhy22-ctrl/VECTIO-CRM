@@ -20,7 +20,8 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Search, Sparkles, X } from "lucide-react";
-import { Bouton, Carte, Champ, EnTeteCarte, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import { ETAPES_POSITIONNEMENT, MOTIFS_REFUS, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
@@ -265,14 +266,13 @@ function CartePositionnement({
 
       {saisie === "REFUSE" ? (
         <div className="mt-2 space-y-1.5 rounded-md border border-danger/25 bg-danger/[0.05] p-2">
-          <Selecteur aria-label="Motif du refus" value={motif} onChange={(e) => setMotif(e.target.value)} className="h-7 text-xs">
-            <option value="">Motif du refus…</option>
-            {MOTIFS_REFUS.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            aria-label="Motif du refus"
+            options={MOTIFS_REFUS}
+            valeur={motif}
+            surChangement={setMotif}
+            placeholder="Motif du refus…"
+          />
           <Champ aria-label="Commentaire" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} placeholder="Précision (facultatif)" className="h-7 text-xs" />
           <div className="flex justify-end gap-1.5">
             <button type="button" onClick={() => setSaisie(null)} className="text-[11px] text-texte-doux hover:text-texte">Annuler</button>

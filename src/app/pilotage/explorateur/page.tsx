@@ -30,7 +30,8 @@ import Link from "next/link";
 import { Download, TableProperties } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, BoutonLien, Carte, EnTeteCarte, EtatVide, Libelle, Selecteur } from "@/components/ui/primitives";
+import { Bouton, BoutonLien, Carte, EnTeteCarte, EtatVide, Libelle } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import {
   CorpsTableau,
   EnTeteTableau,
@@ -74,10 +75,22 @@ function lireParametres(brut: Record<string, string | string[] | undefined>) {
     return Array.isArray(valeur) ? valeur[0] : valeur;
   };
 
+  /**
+   * Un paramètre qui peut arriver PLUSIEURS FOIS. Un formulaire envoie un
+   * choix multiple sous la forme `indicateurs=A&indicateurs=B` : ne garder que
+   * le premier faisait silencieusement tomber tous les autres, et l'écran
+   * n'affichait qu'un indicateur sur trois. Le reste du code raisonne sur une
+   * chaîne séparée par des virgules, on l'y ramène ici — à un seul endroit.
+   */
+  const lireListe = (cle: string) => {
+    const valeur = brut[cle];
+    return Array.isArray(valeur) ? valeur.join(",") : valeur;
+  };
+
   const annee = bornesDeLAnnee(new Date());
 
   return {
-    indicateurs: lire("indicateurs") ?? "CA_FACTURE,CA_REALISE",
+    indicateurs: lireListe("indicateurs") ?? "CA_FACTURE,CA_REALISE",
     dimension: lire("dimension") ?? "MOIS",
     comparaison: lire("comparaison") ?? "AUCUNE",
     portee: lire("portee") ?? "mistral",
@@ -178,6 +191,19 @@ export default async function PageExplorateur({
   if (!vues.succes) notFound();
 
   const choixIndicateurs = indicateursAutorises(peutVoirCouts(contexte));
+  /**
+   * TROIS CHAMPS, ET PAS L'OBJET ENTIER. Un indicateur explorable porte une
+   * fonction `lire`, et une fonction ne traverse pas la frontière vers un
+   * composant client : React refuse la page entière (« Functions cannot be
+   * passed directly to Client Components »). Tant que la liste était un
+   * `<select>` rendu sur le serveur, rien ne traversait — c'est le genre de
+   * défaut que seul l'écran révèle, le typecheck n'en dit rien.
+   */
+  const optionsIndicateurs = choixIndicateurs.map((indicateur) => ({
+    valeur: indicateur.valeur,
+    libelle: indicateur.libelle,
+    aide: indicateur.aide,
+  }));
   const pourLiens = {
     indicateurs: parametres.indicateurs,
     dimension: parametres.dimension,
@@ -226,44 +252,37 @@ export default async function PageExplorateur({
           <form method="get" className="grid gap-4 p-5 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <Libelle htmlFor="indicateurs">Indicateurs</Libelle>
-              {/* Plusieurs choix : la liste multiple reste le contrôle le plus
-                  simple qui n'exige aucun JavaScript. */}
-              <select
+              {/* Plusieurs indicateurs, et on doit pouvoir les LIRE : la liste
+                  multiple native n'en montrait que deux lignes et demie sur
+                  six, et les autres choix se devinaient en faisant défiler. */}
+              <ListeChoix
                 id="indicateurs"
                 name="indicateurs"
                 multiple
-                size={6}
-                defaultValue={parametres.indicateurs.split(",")}
-                className="w-full rounded-lg border border-bordure bg-surface-basse px-3 py-2 text-sm text-texte"
-              >
-                {choixIndicateurs.map((indicateur) => (
-                  <option key={indicateur.valeur} value={indicateur.valeur} title={indicateur.aide}>
-                    {indicateur.libelle}
-                  </option>
-                ))}
-              </select>
+                options={optionsIndicateurs}
+                valeurInitiale={parametres.indicateurs.split(",")}
+                placeholder="Choisir un ou plusieurs indicateurs…"
+              />
             </div>
 
             <div className="space-y-4">
               <div>
                 <Libelle htmlFor="dimension">Découper par</Libelle>
-                <Selecteur id="dimension" name="dimension" defaultValue={parametres.dimension}>
-                  {DIMENSIONS_EXPLORABLES.map((dimension) => (
-                    <option key={dimension.valeur} value={dimension.valeur} title={dimension.aide}>
-                      {dimension.libelle}
-                    </option>
-                  ))}
-                </Selecteur>
+                <ListeChoix
+                  id="dimension"
+                  name="dimension"
+                  options={DIMENSIONS_EXPLORABLES}
+                  valeurInitiale={parametres.dimension}
+                />
               </div>
               <div>
                 <Libelle htmlFor="comparaison">Comparer à</Libelle>
-                <Selecteur id="comparaison" name="comparaison" defaultValue={parametres.comparaison}>
-                  {COMPARAISONS.map((entree) => (
-                    <option key={entree.valeur} value={entree.valeur}>
-                      {entree.libelle}
-                    </option>
-                  ))}
-                </Selecteur>
+                <ListeChoix
+                  id="comparaison"
+                  name="comparaison"
+                  options={COMPARAISONS}
+                  valeurInitiale={parametres.comparaison}
+                />
               </div>
             </div>
 
@@ -293,11 +312,16 @@ export default async function PageExplorateur({
             <div className="flex flex-col justify-end gap-2">
               <div>
                 <Libelle htmlFor="portee">Portée</Libelle>
-                <Selecteur id="portee" name="portee" defaultValue={parametres.portee}>
-                  <option value="mistral">VECTIO MISTRAL</option>
-                  <option value="consulting">VECTIO CONSULTING</option>
-                  <option value="groupe">Groupe</option>
-                </Selecteur>
+                <ListeChoix
+                  id="portee"
+                  name="portee"
+                  options={[
+                    { valeur: "mistral", libelle: "VECTIO MISTRAL" },
+                    { valeur: "consulting", libelle: "VECTIO CONSULTING" },
+                    { valeur: "groupe", libelle: "Groupe" },
+                  ]}
+                  valeurInitiale={parametres.portee}
+                />
               </div>
               <Bouton type="submit" variante="principal">
                 <TableProperties className="size-4" />

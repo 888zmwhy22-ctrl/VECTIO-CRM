@@ -21,7 +21,8 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, ShieldOff } from "lucide-react";
-import { Carte, Champ, Selecteur, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
   ChampFormulaire,
   SectionFormulaire,
@@ -36,7 +37,6 @@ import {
   STATUTS_CANDIDAT,
   TELETRAVAIL,
   TYPES_CONTRAT,
-  type EntreeReferentiel,
 } from "@/lib/referentiels";
 import type { CorrespondanceCandidat } from "@/lib/dedoublonnage";
 import type { OptionSimple } from "@/lib/options-formulaire";
@@ -84,25 +84,6 @@ function versChampDate(date: Date | null | undefined): string {
   const mois = String(d.getMonth() + 1).padStart(2, "0");
   const jour = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mois}-${jour}`;
-}
-
-function Options({
-  referentiel,
-  vide,
-}: {
-  referentiel: readonly EntreeReferentiel<string>[];
-  vide?: string;
-}) {
-  return (
-    <>
-      {vide !== undefined ? <option value="">{vide}</option> : null}
-      {referentiel.map((entree) => (
-        <option key={entree.valeur} value={entree.valeur}>
-          {entree.libelle}
-        </option>
-      ))}
-    </>
-  );
 }
 
 export function FormulaireCandidat({
@@ -183,9 +164,13 @@ export function FormulaireCandidat({
             <Champ id="titre" name="titre" defaultValue={v("titre", candidat?.titre)} placeholder="Data Engineer" />
           </ChampFormulaire>
           <ChampFormulaire id="seniorite" libelle="Séniorité" erreurs={erreurs?.seniorite}>
-            <Selecteur id="seniorite" name="seniorite" defaultValue={v("seniorite", candidat?.seniorite)}>
-              <Options referentiel={SENIORITES} vide="Non renseignée" />
-            </Selecteur>
+            <ListeChoix
+              id="seniorite"
+              name="seniorite"
+              options={SENIORITES}
+              valeurInitiale={v("seniorite", candidat?.seniorite)}
+              libelleVide="Non renseignée"
+            />
           </ChampFormulaire>
         </SectionFormulaire>
 
@@ -239,14 +224,14 @@ export function FormulaireCandidat({
             aide="Le droit de travailler en France, jamais la nationalité : elle ne doit pas être collectée."
             erreurs={erreurs?.autorisationTravail}
           >
-            <Selecteur
+            <ListeChoix
               id="autorisationTravail"
               name="autorisationTravail"
-              value={autorisation}
-              onChange={(evenement) => setAutorisation(evenement.target.value)}
-            >
-              <Options referentiel={AUTORISATIONS_TRAVAIL} vide="Non renseignée" />
-            </Selecteur>
+              options={AUTORISATIONS_TRAVAIL}
+              valeur={autorisation}
+              surChangement={setAutorisation}
+              libelleVide="Non renseignée"
+            />
           </ChampFormulaire>
 
           {autorisation === "TITRE_SEJOUR" ? (
@@ -267,14 +252,14 @@ export function FormulaireCandidat({
           ) : null}
 
           <ChampFormulaire id="typeContrat" libelle="Statut recherché" erreurs={erreurs?.typeContrat}>
-            <Selecteur
+            <ListeChoix
               id="typeContrat"
               name="typeContrat"
-              value={typeContrat}
-              onChange={(evenement) => setTypeContrat(evenement.target.value)}
-            >
-              <Options referentiel={TYPES_CONTRAT} vide="Non renseigné" />
-            </Selecteur>
+              options={TYPES_CONTRAT}
+              valeur={typeContrat}
+              surChangement={setTypeContrat}
+              libelleVide="Non renseigné"
+            />
           </ChampFormulaire>
 
           {typeContrat === "SALARIE" || typeContrat === "LES_DEUX" ? (
@@ -315,17 +300,25 @@ export function FormulaireCandidat({
             <Champ id="localisation" name="localisation" defaultValue={v("localisation", candidat?.localisation)} placeholder="Lyon" />
           </ChampFormulaire>
           <ChampFormulaire id="mobilite" libelle="Mobilité acceptée" erreurs={erreurs?.mobilite}>
-            <Selecteur id="mobilite" name="mobilite" defaultValue={v("mobilite", candidat?.mobilite)}>
-              <Options referentiel={MOBILITES} vide="Non renseignée" />
-            </Selecteur>
+            <ListeChoix
+              id="mobilite"
+              name="mobilite"
+              options={MOBILITES}
+              valeurInitiale={v("mobilite", candidat?.mobilite)}
+              libelleVide="Non renseignée"
+            />
           </ChampFormulaire>
           <ChampFormulaire id="mobiliteDetail" libelle="Précision" aide="Rayon, régions acceptées." erreurs={erreurs?.mobiliteDetail}>
             <Champ id="mobiliteDetail" name="mobiliteDetail" defaultValue={v("mobiliteDetail", candidat?.mobiliteDetail)} placeholder="Lyon + 50 km, Grenoble" />
           </ChampFormulaire>
           <ChampFormulaire id="teletravail" libelle="Télétravail souhaité" erreurs={erreurs?.teletravail}>
-            <Selecteur id="teletravail" name="teletravail" defaultValue={v("teletravail", candidat?.teletravail)}>
-              <Options referentiel={TELETRAVAIL} vide="Non renseigné" />
-            </Selecteur>
+            <ListeChoix
+              id="teletravail"
+              name="teletravail"
+              options={TELETRAVAIL}
+              valeurInitiale={v("teletravail", candidat?.teletravail)}
+              libelleVide="Non renseigné"
+            />
           </ChampFormulaire>
         </SectionFormulaire>
 
@@ -337,24 +330,29 @@ export function FormulaireCandidat({
             aide="L'étape du processus, elle, se change depuis la fiche : chaque passage vérifie ses conditions."
             erreurs={erreurs?.statut}
           >
-            <Selecteur id="statut" name="statut" defaultValue={v("statut", candidat?.statut) || "EN_PROCESS"}>
-              <Options referentiel={STATUTS_CANDIDAT} />
-            </Selecteur>
+            <ListeChoix
+              id="statut"
+              name="statut"
+              options={STATUTS_CANDIDAT}
+              valeurInitiale={v("statut", candidat?.statut) || "EN_PROCESS"}
+            />
           </ChampFormulaire>
           <ChampFormulaire id="proprietaireId" libelle="Suivi par" erreurs={erreurs?.proprietaireId}>
-            <Selecteur id="proprietaireId" name="proprietaireId" defaultValue={v("proprietaireId", candidat?.proprietaireId)}>
-              <option value="">{candidat ? "Personne" : "Vous-même (par défaut)"}</option>
-              {utilisateurs.map((utilisateur) => (
-                <option key={utilisateur.id} value={utilisateur.id}>
-                  {utilisateur.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id="proprietaireId"
+              name="proprietaireId"
+              options={optionsDeFiches(utilisateurs)}
+              valeurInitiale={v("proprietaireId", candidat?.proprietaireId)}
+              libelleVide={candidat ? "Personne" : "Vous-même (par défaut)"}
+            />
           </ChampFormulaire>
           <ChampFormulaire id="source" libelle="Source" aide="Obligation RGPD : documenter d'où vient chaque donnée personnelle." erreurs={erreurs?.source}>
-            <Selecteur id="source" name="source" defaultValue={v("source", candidat?.source) || "SAISIE_MANUELLE"}>
-              <Options referentiel={SOURCES_CANDIDAT} />
-            </Selecteur>
+            <ListeChoix
+              id="source"
+              name="source"
+              options={SOURCES_CANDIDAT}
+              valeurInitiale={v("source", candidat?.source) || "SAISIE_MANUELLE"}
+            />
           </ChampFormulaire>
           <ChampFormulaire id="notes" libelle="Notes" className="sm:col-span-2" erreurs={erreurs?.notes}>
             <ZoneTexte id="notes" name="notes" rows={4} defaultValue={v("notes", candidat?.notes)} />

@@ -15,7 +15,8 @@ import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, Plus } from "lucide-react";
-import { Bouton, Carte, Champ, EnTeteCarte, Selecteur, ZoneTexte } from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte, ZoneTexte } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { AVIS_ENTRETIEN, MOTIFS_NO_GO, NIVEAUX_ENTRETIEN, lireReferentiel } from "@/lib/referentiels";
@@ -150,46 +151,45 @@ function FormulaireEntretien({
       {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
       <div className="grid gap-x-4 gap-y-3 p-5 sm:grid-cols-2">
         <ChampFormulaire id="niveau" libelle="Entretien" obligatoire erreurs={erreurs?.niveau}>
-          <Selecteur id="niveau" name="niveau" defaultValue={String(Math.min(niveauParDefaut, NIVEAUX_ENTRETIEN))}>
-            {Array.from({ length: NIVEAUX_ENTRETIEN }, (_, index) => index + 1).map((niveau) => (
-              <option key={niveau} value={niveau}>
-                EC{niveau}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="niveau"
+            name="niveau"
+            options={Array.from({ length: NIVEAUX_ENTRETIEN }, (_, index) => ({
+              valeur: String(index + 1),
+              libelle: `EC${index + 1}`,
+            }))}
+            valeurInitiale={String(Math.min(niveauParDefaut, NIVEAUX_ENTRETIEN))}
+          />
         </ChampFormulaire>
         <ChampFormulaire id="dateEntretien" libelle="Date" obligatoire erreurs={erreurs?.dateEntretien}>
           <Champ id="dateEntretien" name="dateEntretien" type="datetime-local" defaultValue={maintenant.toISOString().slice(0, 16)} required />
         </ChampFormulaire>
         <ChampFormulaire id="intervieweurId" libelle="Mené par" obligatoire erreurs={erreurs?.intervieweurId}>
-          <Selecteur id="intervieweurId" name="intervieweurId" defaultValue={utilisateurCourantId ?? ""} required>
-            <option value="">Choisir…</option>
-            {utilisateurs.map((utilisateur) => (
-              <option key={utilisateur.id} value={utilisateur.id}>
-                {utilisateur.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="intervieweurId"
+            name="intervieweurId"
+            options={optionsDeFiches(utilisateurs)}
+            valeurInitiale={utilisateurCourantId ?? ""}
+            placeholder="Choisir…"
+          />
         </ChampFormulaire>
         <ChampFormulaire id="avis" libelle="Avis" obligatoire erreurs={erreurs?.avis}>
-          <Selecteur id="avis" name="avis" value={avis} onChange={(e) => setAvis(e.target.value)}>
-            {AVIS_ENTRETIEN.map((entree) => (
-              <option key={entree.valeur} value={entree.valeur}>
-                {entree.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="avis"
+            name="avis"
+            options={AVIS_ENTRETIEN}
+            valeur={avis}
+            surChangement={setAvis}
+          />
         </ChampFormulaire>
         {avis === "NO_GO" ? (
           <ChampFormulaire id="motifNoGo" libelle="Motif du no go" obligatoire erreurs={erreurs?.motifNoGo}>
-            <Selecteur id="motifNoGo" name="motifNoGo" defaultValue="" required>
-              <option value="">Choisir…</option>
-              {MOTIFS_NO_GO.map((entree) => (
-                <option key={entree.valeur} value={entree.valeur}>
-                  {entree.libelle}
-                </option>
-              ))}
-            </Selecteur>
+            <ListeChoix
+              id="motifNoGo"
+              name="motifNoGo"
+              options={MOTIFS_NO_GO}
+              placeholder="Choisir…"
+            />
           </ChampFormulaire>
         ) : null}
         <ChampFormulaire id="compteRendu" libelle="Compte rendu" obligatoire className="sm:col-span-2" erreurs={erreurs?.compteRendu}>

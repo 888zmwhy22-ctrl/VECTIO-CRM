@@ -21,7 +21,8 @@ import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, Carte, EnTeteCarte, EtatVide, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { MOYENS_CONSENTEMENT_REUNION } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
 import { lancerAnalyse } from "@/app/reunions/actions";
@@ -147,16 +148,13 @@ function LigneReunion({
           <>
             <label className="text-xs text-texte-doux">
               <span className="mb-1 block">Participants informés</span>
-              <Selecteur name="consentementMoyen" required defaultValue="" disabled={!autorisee}>
-                <option value="" disabled>
-                  Comment ?
-                </option>
-                {MOYENS_CONSENTEMENT_REUNION.map((entree) => (
-                  <option key={entree.valeur} value={entree.valeur}>
-                    {entree.libelle}
-                  </option>
-                ))}
-              </Selecteur>
+              <ListeChoix
+                name="consentementMoyen"
+                aria-label="Comment les participants ont été informés"
+                options={MOYENS_CONSENTEMENT_REUNION}
+                placeholder="Comment ?"
+                desactive={!autorisee}
+              />
             </label>
             <Bouton type="submit" variante="principal" disabled={!analysable || enCours}>
               {enCours ? "Analyse…" : "Analyser"}

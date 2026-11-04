@@ -27,7 +27,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import {
   ACCUEILS,
@@ -118,21 +119,19 @@ export function FormulaireHabilitation({
           libelle="Portée"
           aide="Jusqu'où vont toutes ses permissions. Ce n'est pas un pouvoir de plus."
         >
-          <Selecteur
+          <ListeChoix
             id={`portee-${identifiant}`}
             name="portee"
-            defaultValue={habilitation?.portee ?? "SOI"}
-          >
-            {PORTEES.map((portee) => (
-              <option
-                key={portee.valeur}
-                value={portee.valeur}
-                disabled={RANG[portee.valeur] > RANG[porteeDeLAuteur]}
-              >
-                {portee.libelle}
-              </option>
-            ))}
-          </Selecteur>
+            options={PORTEES.map((portee) => ({
+              valeur: portee.valeur,
+              libelle: portee.libelle,
+              aide: portee.aide,
+              // Griser n'est pas protéger (le service revérifie) : c'est dire
+              // pourquoi une portée plus large que la sienne n'est pas offerte.
+              desactive: RANG[portee.valeur] > RANG[porteeDeLAuteur],
+            }))}
+            valeurInitiale={habilitation?.portee ?? "SOI"}
+          />
         </ChampFormulaire>
 
         <ChampFormulaire
@@ -140,17 +139,12 @@ export function FormulaireHabilitation({
           libelle="Page d'accueil"
           aide="Où l'on arrive en ouvrant le CRM."
         >
-          <Selecteur
+          <ListeChoix
             id={`accueil-${identifiant}`}
             name="accueil"
-            defaultValue={habilitation?.accueil ?? "jour"}
-          >
-            {ACCUEILS.map((accueil) => (
-              <option key={accueil.valeur} value={accueil.valeur}>
-                {accueil.libelle}
-              </option>
-            ))}
-          </Selecteur>
+            options={ACCUEILS}
+            valeurInitiale={habilitation?.accueil ?? "jour"}
+          />
         </ChampFormulaire>
 
         <ChampFormulaire
@@ -158,17 +152,12 @@ export function FormulaireHabilitation({
           libelle="Vue de pilotage"
           aide="La vue proposée par défaut. « Direction » reste réservée à la portée « tout le groupe »."
         >
-          <Selecteur
+          <ListeChoix
             id={`vue-${identifiant}`}
             name="vuePilotage"
-            defaultValue={habilitation?.vuePilotage ?? "affaires"}
-          >
-            {VUES_PILOTAGE.map((vue) => (
-              <option key={vue.valeur} value={vue.valeur}>
-                {vue.libelle}
-              </option>
-            ))}
-          </Selecteur>
+            options={VUES_PILOTAGE}
+            valeurInitiale={habilitation?.vuePilotage ?? "affaires"}
+          />
         </ChampFormulaire>
       </div>
 

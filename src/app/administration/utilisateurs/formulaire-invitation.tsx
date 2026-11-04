@@ -20,7 +20,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, UserPlus } from "lucide-react";
-import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { inviter } from "@/app/administration/utilisateurs/actions";
@@ -98,19 +99,20 @@ export function FormulaireInvitation({
           libelle="Habilitation"
           aide="Sans elle, la personne est invitée mais n'entre pas."
         >
-          <Selecteur id="invitation-habilitation" name="habilitationId" defaultValue="">
-            <option value="">Aucune pour l&apos;instant</option>
-            {habilitations.map((habilitation) => (
-              <option
-                key={habilitation.id}
-                value={habilitation.id}
-                disabled={!habilitation.attribuable}
-              >
-                {habilitation.nom}
-                {habilitation.attribuable ? "" : " — hors de votre habilitation"}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="invitation-habilitation"
+            name="habilitationId"
+            options={habilitations.map((habilitation) => ({
+              valeur: habilitation.id,
+              libelle: habilitation.nom,
+              aide: habilitation.attribuable
+                ? undefined
+                : "Hors de votre habilitation : vous ne pouvez pas donner ce que vous ne portez pas.",
+              desactive: !habilitation.attribuable,
+            }))}
+            valeurInitiale=""
+            libelleVide="Aucune pour l'instant"
+          />
         </ChampFormulaire>
 
         <ChampFormulaire
@@ -118,14 +120,13 @@ export function FormulaireInvitation({
           libelle="Responsable"
           aide="Sans responsable, la personne ne voit que ses propres affaires."
         >
-          <Selecteur id="invitation-responsable" name="responsableId" defaultValue="">
-            <option value="">Aucun (direction)</option>
-            {responsables.map((responsable) => (
-              <option key={responsable.id} value={responsable.id}>
-                {responsable.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="invitation-responsable"
+            name="responsableId"
+            options={optionsDeFiches(responsables)}
+            valeurInitiale=""
+            libelleVide="Aucun (direction)"
+          />
         </ChampFormulaire>
 
         <ChampFormulaire
@@ -133,14 +134,14 @@ export function FormulaireInvitation({
           libelle="Agence"
           aide="C'est l'agence qui porte l'entité : les affaires s'y comptent."
         >
-          <Selecteur id="invitation-agence" name="agenceId" defaultValue="">
-            <option value="">À rattacher plus tard</option>
-            {agences.map((agence) => (
-              <option key={agence.id} value={agence.id}>
-                {agence.libelle}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="invitation-agence"
+            name="agenceId"
+            options={optionsDeFiches(agences)}
+            valeurInitiale=""
+            libelleVide="À rattacher plus tard"
+            messageVide="Aucune agence créée pour l'instant."
+          />
         </ChampFormulaire>
       </div>
 

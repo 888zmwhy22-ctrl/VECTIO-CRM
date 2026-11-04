@@ -23,7 +23,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, Selecteur } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -111,22 +112,15 @@ export function LigneARapprocher({
         ) : null}
 
         <div className="flex items-center gap-2">
-          <Selecteur
-            value={choix}
-            onChange={(evenement) => setChoix(evenement.target.value)}
-            disabled={enCours}
+          <ListeChoix
+            options={optionsDeFiches(options)}
+            valeur={choix}
+            surChangement={setChoix}
+            desactive={enCours}
             aria-label={`Rapprocher ${titre}`}
-            className="max-w-[16rem]"
-          >
-            <option value="">
-              {propositions.length > 0 ? "Autre fiche…" : "Choisir la fiche…"}
-            </option>
-            {options.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.libelle}
-              </option>
-            ))}
-          </Selecteur>
+            libelleVide={propositions.length > 0 ? "Autre fiche…" : "Choisir la fiche…"}
+            className="w-[16rem]"
+          />
           <Bouton
             type="button"
             variante="secondaire"

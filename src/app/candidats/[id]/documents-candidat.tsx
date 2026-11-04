@@ -15,7 +15,8 @@ import { useActionState, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Archive, Download, FileText, Loader2, Upload } from "lucide-react";
-import { Bouton, Carte, EnTeteCarte, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import { TYPES_DOCUMENT, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
@@ -152,13 +153,13 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
   return (
     <form ref={formulaire} action={envoyer} className="space-y-2 border-t border-bordure px-5 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Selecteur aria-label="Type de document" name="type" defaultValue={typeParDefaut} className="h-8 w-48 text-xs">
-          {TYPES_DOCUMENT.map((entree) => (
-            <option key={entree.valeur} value={entree.valeur}>
-              {entree.libelle}
-            </option>
-          ))}
-        </Selecteur>
+        <ListeChoix
+          aria-label="Type de document"
+          name="type"
+          options={TYPES_DOCUMENT}
+          valeurInitiale={typeParDefaut}
+          className="w-48"
+        />
         <input
           type="file"
           name="fichier"

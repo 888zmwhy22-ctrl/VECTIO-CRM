@@ -16,7 +16,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, UserRound } from "lucide-react";
-import { Selecteur } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { choisirUtilisateur } from "@/app/utilisateur/actions";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -69,19 +69,13 @@ export function SelecteurUtilisateur({
         )}
         Vous êtes
       </label>
-      <Selecteur
+      <ListeChoix
         id="utilisateur-courant"
-        value={selection}
-        disabled={enCours}
-        onChange={(evenement) => changer(evenement.target.value)}
-        className="h-8 text-xs"
-      >
-        {utilisateurs.map((utilisateur) => (
-          <option key={utilisateur.id} value={utilisateur.id}>
-            {utilisateur.libelle}
-          </option>
-        ))}
-      </Selecteur>
+        options={optionsDeFiches(utilisateurs)}
+        valeur={selection}
+        desactive={enCours}
+        surChangement={changer}
+      />
       <p className="mt-1.5 text-[10px] leading-relaxed text-texte-faible">
         Simple déclaration, sans mot de passe, jusqu&apos;à la connexion Microsoft.
       </p>

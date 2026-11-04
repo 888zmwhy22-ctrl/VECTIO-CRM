@@ -18,7 +18,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { Td, LigneTableau } from "@/components/ui/tableau";
 import { formaterDateHeure } from "@/lib/utils";
 import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
@@ -111,27 +112,21 @@ export function LigneUtilisateur({
             placeholder="Intitulé de poste"
             className="h-8 w-48 text-xs"
           />
-          <Selecteur
+          <ListeChoix
             name="habilitationId"
-            defaultValue={utilisateur.habilitationId ?? ""}
+            options={habilitations.map((habilitation) => ({
+              valeur: habilitation.id,
+              libelle: habilitation.nom,
+              // Sauf la sienne : la retirer du menu la ferait disparaître au
+              // premier enregistrement (voir les pièges connus).
+              desactive:
+                !habilitation.attribuable && habilitation.id !== utilisateur.habilitationId,
+            }))}
+            valeurInitiale={utilisateur.habilitationId ?? ""}
+            libelleVide="Aucune — aucun accès"
             aria-label="Habilitation"
-            className="h-8 w-52 text-xs"
-          >
-            <option value="">Aucune — aucun accès</option>
-            {habilitations.map((habilitation) => (
-              <option
-                key={habilitation.id}
-                value={habilitation.id}
-                // Sauf la sienne : la retirer du menu la ferait disparaître au
-                // premier enregistrement (voir les pièges connus).
-                disabled={
-                  !habilitation.attribuable && habilitation.id !== utilisateur.habilitationId
-                }
-              >
-                {habilitation.nom}
-              </option>
-            ))}
-          </Selecteur>
+            className="w-52"
+          />
           <label className="flex items-center gap-1.5 text-xs text-texte-doux">
             <input
               type="checkbox"

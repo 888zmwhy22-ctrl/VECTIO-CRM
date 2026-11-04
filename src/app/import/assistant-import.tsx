@@ -26,13 +26,8 @@ import {
   ArrowRight,
   X,
 } from "lucide-react";
-import {
-  Carte,
-  EnTeteCarte,
-  Bouton,
-  BoutonLien,
-  Selecteur,
-} from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
 import {
   Tableau,
@@ -302,28 +297,22 @@ export function AssistantImport({
                       )}
                     </Td>
                     <Td>
-                      <Selecteur
+                      <ListeChoix
                         aria-label={`Champ CRM pour la colonne ${enTete}`}
-                        value={correspondance[indexColonne] ?? ""}
-                        onChange={(evenement) =>
-                          changerCorrespondance(indexColonne, evenement.target.value)
-                        }
-                        className={cn(!affecte && "text-texte-faible")}
-                      >
-                        <option value="">— Ne pas importer —</option>
-                        {groupes.map((groupe) => (
-                          <optgroup key={groupe} label={groupe}>
-                            {champs
-                              .filter((champ) => champ.groupe === groupe)
-                              .map((champ) => (
-                                <option key={champ.cle} value={champ.cle} title={champ.aide}>
-                                  {champ.libelle}
-                                  {champ.requis ? " *" : ""}
-                                </option>
-                              ))}
-                          </optgroup>
-                        ))}
-                      </Selecteur>
+                        options={groupes.flatMap((groupe) =>
+                          champs
+                            .filter((champ) => champ.groupe === groupe)
+                            .map((champ) => ({
+                              valeur: champ.cle,
+                              libelle: champ.requis ? `${champ.libelle} *` : champ.libelle,
+                              aide: champ.aide,
+                              groupe,
+                            })),
+                        )}
+                        valeur={correspondance[indexColonne] ?? ""}
+                        surChangement={(valeur) => changerCorrespondance(indexColonne, valeur)}
+                        libelleVide="— Ne pas importer —"
+                      />
                     </Td>
                   </LigneTableau>
                 );
@@ -346,20 +335,15 @@ export function AssistantImport({
               >
                 Attribuer à
               </label>
-              <Selecteur
+              {/* Laissé vide : la colonne du responsable dans le fichier si elle
+                  existe, sinon la personne qui importe. */}
+              <ListeChoix
                 id="proprietaire"
-                value={proprietaireId}
-                onChange={(evenement) => setProprietaireId(evenement.target.value)}
-              >
-                {/* Laissé vide : la colonne du responsable dans le fichier si
-                    elle existe, sinon la personne qui importe. */}
-                <option value="">Vous-même, sauf colonne {mots.colonneResponsable} du fichier</option>
-                {utilisateurs.map((utilisateur) => (
-                  <option key={utilisateur.id} value={utilisateur.id}>
-                    {utilisateur.libelle}
-                  </option>
-                ))}
-              </Selecteur>
+                options={optionsDeFiches(utilisateurs)}
+                valeur={proprietaireId}
+                surChangement={setProprietaireId}
+                libelleVide={`Vous-même, sauf colonne ${mots.colonneResponsable} du fichier`}
+              />
             </div>
 
             {objet === "CONTACT" ? (
@@ -370,18 +354,14 @@ export function AssistantImport({
                 >
                   Ajouter à la liste
                 </label>
-                <Selecteur
+                <ListeChoix
                   id="liste"
-                  value={listeId}
-                  onChange={(evenement) => setListeId(evenement.target.value)}
-                >
-                  <option value="">Aucune liste</option>
-                  {listes.map((liste) => (
-                    <option key={liste.id} value={liste.id}>
-                      {liste.libelle}
-                    </option>
-                  ))}
-                </Selecteur>
+                  options={optionsDeFiches(listes)}
+                  valeur={listeId}
+                  surChangement={setListeId}
+                  libelleVide="Aucune liste"
+                  messageVide="Aucune liste de prospection pour l'instant."
+                />
                 <p className="mt-1.5 text-[11px] leading-relaxed text-texte-faible">
                   Les contacts en opposition RGPD sont automatiquement exclus de la liste.
                 </p>

@@ -18,7 +18,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, Loader2 } from "lucide-react";
-import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { commencer } from "@/app/administration/voir-comme/actions";
 
@@ -65,14 +66,17 @@ export function FormulaireVoirComme({
           obligatoire
           aide="Seules apparaissent celles dont l'habilitation ne dépasse pas la vôtre."
         >
-          <Selecteur id="voir-comme-utilisateur" name="utilisateurId" required>
-            <option value="">— Choisir —</option>
-            {observables.map((personne) => (
-              <option key={personne.id} value={personne.id}>
-                {personne.prenom} {personne.nom} — {personne.habilitation}
-              </option>
-            ))}
-          </Selecteur>
+          <ListeChoix
+            id="voir-comme-utilisateur"
+            name="utilisateurId"
+            options={observables.map((personne) => ({
+              valeur: personne.id,
+              libelle: `${personne.prenom} ${personne.nom}`,
+              aide: personne.habilitation,
+            }))}
+            placeholder="— Choisir —"
+            messageVide="Personne d'observable : votre périmètre ne contient que vous."
+          />
         </ChampFormulaire>
 
         <ChampFormulaire

@@ -31,6 +31,7 @@
  */
 
 import {
+  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -52,6 +53,19 @@ export type OptionChoix = {
   readonly libelle: string;
   /** Précision affichée sous le libellé : le champ `aide` des référentiels. */
   readonly aide?: string;
+  /**
+   * Proposé mais pas choisissable, et c'est une information : « hors de votre
+   * habilitation » explique pourquoi, là où une option absente laisserait
+   * chercher. Les flèches l'enjambent — s'arrêter sur un choix impossible
+   * donne l'impression que le clavier ne répond plus.
+   */
+  readonly desactive?: boolean;
+  /**
+   * Intitulé du groupe sous lequel ranger l'option, quand la liste est longue
+   * et hétérogène (les champs du CRM, dans l'assistant d'import). L'ancien
+   * `<optgroup>`, en somme.
+   */
+  readonly groupe?: string;
 };
 
 /** `{ id, libelle }` (une fiche de la base) → une option de cette liste. */
@@ -190,9 +204,16 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
    */
   const indexEffectif = useMemo(() => {
     const active = options[indexActif];
-    if (active && filtrees.includes(active)) return indexActif;
-    return filtrees.length > 0 ? options.indexOf(filtrees[0]) : -1;
+    if (active && filtrees.includes(active) && !active.desactive) return indexActif;
+    const premiere = filtrees.find((option) => !option.desactive);
+    return premiere ? options.indexOf(premiere) : -1;
   }, [options, filtrees, indexActif]);
+
+  /** Les options que les flèches et « Entrée » peuvent atteindre. */
+  const navigables = useMemo(
+    () => filtrees.filter((option) => !option.desactive),
+    [filtrees],
+  );
 
   // --- Fermer sur un clic ailleurs -------------------------------------------
   // On ferme SANS rendre le focus au bouton : le clic avait une cible, et la
@@ -310,19 +331,20 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
 
     if (touche === "ArrowDown" || touche === "ArrowUp") {
       evenement.preventDefault();
-      if (filtrees.length === 0) return;
+      if (navigables.length === 0) return;
       const pas = touche === "ArrowDown" ? 1 : -1;
-      const position = filtrees.indexOf(options[indexEffectif]);
+      const position = navigables.indexOf(options[indexEffectif]);
       const depart = position < 0 ? (pas > 0 ? -1 : 0) : position;
-      const suivant = (depart + pas + filtrees.length) % filtrees.length;
-      setIndexActif(options.indexOf(filtrees[suivant]));
+      const suivant = (depart + pas + navigables.length) % navigables.length;
+      setIndexActif(options.indexOf(navigables[suivant]));
       return;
     }
 
     if (touche === "Home" || touche === "End") {
       evenement.preventDefault();
-      if (filtrees.length === 0) return;
-      const cible = touche === "Home" ? filtrees[0] : filtrees[filtrees.length - 1];
+      if (navigables.length === 0) return;
+      const cible =
+        touche === "Home" ? navigables[0] : navigables[navigables.length - 1];
       setIndexActif(options.indexOf(cible));
       return;
     }
@@ -332,7 +354,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
       // espace qu'on tape dans « Marie Dupont ».
       evenement.preventDefault();
       const active = options[indexEffectif];
-      if (active) basculer(active.valeur);
+      if (active && !active.desactive) basculer(active.valeur);
       return;
     }
   }
@@ -381,7 +403,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
           // Une liste à choix multiple GRANDIT avec ses étiquettes : la
           // hauteur est un minimum, jamais un maximum. C'est tout le propos —
           // lire ses choix sans survol ni défilement.
-          "min-h-9 py-1.5 pointer-coarse:min-h-11",
+          "min-h-9 pointer-coarse:min-h-11 py-1.5",
           "hover:border-bordure-forte focus:border-marque focus:outline-none",
           "aria-invalid:border-danger",
           ouvert && "border-marque",
@@ -490,20 +512,37 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
                   : `Aucun choix ne correspond à « ${recherche} ».`}
               </li>
             ) : (
-              filtrees.map((option) => {
+              filtrees.map((option, rang) => {
                 const index = options.indexOf(option);
+                // Un intitulé de groupe n'apparaît qu'au CHANGEMENT de groupe :
+                // la liste filtrée peut très bien ne retenir que deux champs
+                // du même groupe, et répéter son nom sur chaque ligne ne dirait
+                // rien de plus.
+                const changeDeGroupe =
+                  Boolean(option.groupe) && option.groupe !== filtrees[rang - 1]?.groupe;
                 return (
-                  <LigneOption
-                    key={option.valeur}
-                    idPanneau={idPanneau}
-                    index={index}
-                    libelle={option.libelle}
-                    aide={option.aide}
-                    retenue={choisies.includes(option.valeur)}
-                    active={index === indexEffectif}
-                    surChoix={() => basculer(option.valeur)}
-                    surSurvol={() => setIndexActif(index)}
-                  />
+                  <Fragment key={option.valeur}>
+                    {changeDeGroupe ? (
+                      <li
+                        role="presentation"
+                        className="px-3 pt-2.5 pb-1 text-[10px] font-semibold tracking-wider text-texte-faible uppercase"
+                      >
+                        {option.groupe}
+                      </li>
+                    ) : null}
+                    <LigneOption
+                      idPanneau={idPanneau}
+                      index={index}
+                      libelle={option.libelle}
+                      aide={option.aide}
+                      groupe={option.groupe}
+                      desactive={option.desactive}
+                      retenue={choisies.includes(option.valeur)}
+                      active={index === indexEffectif}
+                      surChoix={() => basculer(option.valeur)}
+                      surSurvol={() => setIndexActif(index)}
+                    />
+                  </Fragment>
                 );
               })
             )}
@@ -525,6 +564,8 @@ function LigneOption({
   index,
   libelle,
   aide,
+  groupe,
+  desactive,
   retenue,
   active,
   sourde,
@@ -535,6 +576,8 @@ function LigneOption({
   index: number;
   libelle: string;
   aide?: string;
+  groupe?: string;
+  desactive?: boolean;
   retenue: boolean;
   active: boolean;
   /** L'option « aucun » : présente, mais sans le poids d'un vrai choix. */
@@ -548,13 +591,21 @@ function LigneOption({
       data-index={index}
       role="option"
       aria-selected={retenue}
-      onClick={surChoix}
-      onMouseMove={surSurvol}
+      aria-disabled={desactive || undefined}
+      // L'intitulé du groupe est répété dans le nom accessible de l'option :
+      // le bandeau de groupe est décoratif (`role="presentation"`), un lecteur
+      // d'écran ne l'annoncerait donc jamais, et « Nom » tout seul ne dit pas
+      // s'il s'agit du compte ou du contact.
+      aria-label={groupe ? `${libelle}, ${groupe}` : undefined}
+      onClick={desactive ? undefined : surChoix}
+      onMouseMove={desactive ? undefined : surSurvol}
       className={cn(
-        "flex cursor-pointer items-start gap-2 px-3 py-2 text-sm transition-colors",
+        "flex items-start gap-2 px-3 py-2 text-sm transition-colors",
         "min-h-9 pointer-coarse:min-h-11",
-        active ? "bg-marque/12 text-texte" : "text-texte-doux",
-        retenue && "font-medium text-texte",
+        desactive ? "cursor-not-allowed text-texte-faible/60" : "cursor-pointer",
+        active && !desactive ? "bg-marque/12 text-texte" : null,
+        !active && !desactive && "text-texte-doux",
+        retenue && !desactive && "font-medium text-texte",
         sourde && !retenue && "text-texte-faible",
       )}
     >
