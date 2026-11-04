@@ -18,14 +18,17 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
+import * as listes from "@/lib/services/listes";
 import {
   attendreEchec,
   attendreReussite,
   candidatPretPourEc1,
   contexteDe,
+  contexteDUn,
   contexteDuCode,
   creerBesoinEnBase,
   creerCompte,
+  creerContact,
   creerUtilisateur,
   joindreDocument,
 } from "../outils";
@@ -462,5 +465,199 @@ describe("fin de mission", () => {
 
     const relu = await db.compte.findUniqueOrThrow({ where: { id: compte.id } });
     expect(relu.statut).toBe("CLIENT");
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Le D+ OUVRE le compte (lot 9b)
+// -----------------------------------------------------------------------------
+//
+//  Quatre conséquences de plus, dans la MÊME transaction : le compte est
+//  attribué à qui a fait le D+, lui et tous ses contacts quittent les listes
+//  de prospection, l'ouverture est consignée — une seule fois par compte,
+//  garanti par la base — et c'est elle que l'annonce diffusera.
+//
+
+/** Une mission prête à démarrer, chez un compte encore prospect. */
+async function pretPourLeDPlus() {
+  const situation = await missionADemarrer({ dureeMois: 12 });
+  await db.candidat.update({ where: { id: situation.candidat.id }, data: { etape: "RH_PLUS" } });
+  await joindreDocument(situation.candidat.id, "ORDRE_MISSION", situation.mission.id);
+  return situation;
+}
+
+/** Une SECONDE mission prête à démarrer chez le même compte, portée par un autre. */
+async function secondeMissionChez(
+  compteId: string,
+  autre: { id: string; code: string },
+) {
+  const [candidat, besoin] = await Promise.all([
+    candidatPretPourEc1(),
+    creerBesoinEnBase({ compteId, proprietaireId: autre.id, statut: "PROPOSITION" }),
+  ]);
+  const contexte = contexteDUn(autre);
+  const positionnement = attendreReussite(
+    await positionnements.positionnerCandidat(
+      { besoinId: besoin.id, candidatId: candidat.id },
+      contexte,
+    ),
+  );
+  attendreReussite(
+    await positionnements.changerEtapePositionnement(positionnement.id, rPlus, contexte),
+  );
+  const mission = await db.mission.findUniqueOrThrow({
+    where: { positionnementId: positionnement.id },
+  });
+  await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
+  await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+  return { mission, contexte };
+}
+
+describe("le D+ ouvre le compte", () => {
+  it("le passe client, l'attribue à qui a fait le D+, et consigne l'ouverture", async () => {
+    const { mission, compte, porteur, contexte } = await pretPourLeDPlus();
+
+    attendreReussite(
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-07" }, contexte),
+    );
+
+    const relu = await db.compte.findUniqueOrThrow({ where: { id: compte.id } });
+    expect(relu.statut).toBe("CLIENT");
+    // « Un compte client attribué est un compte ouvert à travailler », et
+    // celui qui l'a ouvert est celui qui le connaît.
+    expect(relu.proprietaireId).toBe(porteur.id);
+
+    const ouverture = await db.ouvertureDeCompte.findUniqueOrThrow({
+      where: { compteId: compte.id },
+    });
+    expect(ouverture.ouvertParId).toBe(porteur.id);
+    expect(ouverture.missionId).toBe(mission.id);
+  });
+
+  it("journalise le passage en client ET le changement de porteur", async () => {
+    const { mission, compte, porteur, contexte } = await pretPourLeDPlus();
+
+    attendreReussite(
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-07" }, contexte),
+    );
+
+    // Aucun de ces deux changements n'a été saisi par personne : ils doivent
+    // d'autant plus figurer au journal, sinon nul ne comprendrait d'où ils
+    // viennent (règle 9).
+    const traces = await db.journalModification.findMany({
+      where: { objet: "COMPTE", objetId: compte.id },
+      select: { champ: true, nouvelleValeur: true },
+    });
+    const parChamp = new Map(traces.map((trace) => [trace.champ, trace.nouvelleValeur]));
+    expect(parChamp.get("statut")).toBe("CLIENT");
+    expect(parChamp.get("proprietaireId")).toBe(porteur.id);
+  });
+
+  it("sort TOUS ses contacts des listes, périmètre non compris", async () => {
+    const { mission, compte, porteur, contexte } = await pretPourLeDPlus();
+    const [liste, etranger] = await Promise.all([
+      db.liste.create({ data: { nom: `Campagne-${Date.now()}` } }),
+      creerUtilisateur("MANAGER", { prenom: "Victor" }),
+    ]);
+    const [sien, ailleurs] = await Promise.all([
+      creerContact({ nom: "Sien", compteId: compte.id, proprietaireId: porteur.id }),
+      creerContact({ nom: "Ailleurs", compteId: compte.id, proprietaireId: etranger.id }),
+    ]);
+    await db.contactDansListe.createMany({
+      data: [
+        { contactId: sien.id, listeId: liste.id },
+        { contactId: ailleurs.id, listeId: liste.id },
+      ],
+    });
+
+    attendreReussite(
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-07" }, contexte),
+    );
+
+    // Filtrer par périmètre laisserait dans la liste les interlocuteurs suivis
+    // par une autre équipe, qui recevraient la campagne suivante. Une règle de
+    // démarchage n'est pas une information commerciale, elle ne se cloisonne
+    // pas (même raisonnement que l'opposition RGPD, règle 17).
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+  });
+
+  it("ne touche pas aux listes des autres comptes", async () => {
+    const { mission, porteur, contexte } = await pretPourLeDPlus();
+    const [liste, voisin] = await Promise.all([
+      db.liste.create({ data: { nom: `Campagne-${Date.now()}` } }),
+      creerCompte(`Voisin-${Date.now()}`),
+    ]);
+    const contactVoisin = await creerContact({
+      nom: "Voisin",
+      compteId: voisin.id,
+      proprietaireId: porteur.id,
+    });
+    await db.contactDansListe.create({
+      data: { contactId: contactVoisin.id, listeId: liste.id },
+    });
+
+    attendreReussite(
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-07" }, contexte),
+    );
+
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(1);
+  });
+
+  it("refuse ensuite de les remettre dans une liste à la main", async () => {
+    const { mission, compte, porteur, contexte } = await pretPourLeDPlus();
+    const [liste, contact] = await Promise.all([
+      // Créée PAR le porteur : sans cela c'est le contrôle des droits qui
+      // refuse, avant la règle de prospection, et le test vérifierait autre
+      // chose que ce qu'il annonce.
+      db.liste.create({ data: { nom: `Campagne-${Date.now()}`, creeParId: porteur.id } }),
+      creerContact({ nom: "Revenu", compteId: compte.id, proprietaireId: porteur.id }),
+    ]);
+
+    attendreReussite(
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-07" }, contexte),
+    );
+
+    const echec = attendreEchec(
+      await listes.basculerContactDansListe(
+        { contactId: contact.id, listeId: liste.id, present: true },
+        contexte,
+      ),
+    );
+
+    expect(echec.message).toMatch(/compte client/);
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+  });
+
+  it("n'ouvre le compte qu'UNE fois, même au second D+", async () => {
+    const premier = await pretPourLeDPlus();
+    attendreReussite(
+      await missions.demarrerMission(
+        premier.mission.id,
+        { demarrageReelLe: "2026-12-07" },
+        premier.contexte,
+      ),
+    );
+
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Sofia" });
+    const seconde = await secondeMissionChez(premier.compte.id, autre);
+    attendreReussite(
+      await missions.demarrerMission(
+        seconde.mission.id,
+        { demarrageReelLe: "2026-12-08" },
+        seconde.contexte,
+      ),
+    );
+
+    // L'IDEMPOTENCE VIENT DE LA BASE (`compteId` unique) : l'annonce ne peut
+    // pas partir deux fois. Et le compte ne change pas de main au second D+ —
+    // il appartient à qui l'a OUVERT.
+    const ouvertures = await db.ouvertureDeCompte.findMany({
+      where: { compteId: premier.compte.id },
+    });
+    expect(ouvertures).toHaveLength(1);
+    expect(ouvertures[0].ouvertParId).toBe(premier.porteur.id);
+
+    const relu = await db.compte.findUniqueOrThrow({ where: { id: premier.compte.id } });
+    expect(relu.proprietaireId).toBe(premier.porteur.id);
   });
 });

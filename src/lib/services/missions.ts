@@ -468,7 +468,7 @@ export async function demarrerMission(
       analyse.data.demarrageReelLe,
       contexte,
     );
-    await faireDuCompteUnClient(transaction, mission.compteId, contexte);
+    await faireDuCompteUnClient(transaction, mission.compteId, mission.id, contexte);
 
     // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
     // dernière action humaine après laquelle la fin est connue. Aucune tâche
@@ -708,17 +708,99 @@ async function faireDuCandidatUnConsultant(
   await journaliserModification(client, "CANDIDAT", candidatId, candidat, modifie, contexte);
 }
 
-/** Le compte devient client à son premier D+, et le reste (glossaire). */
+/**
+ * LE PREMIER D+ OUVRE LE COMPTE, et c'est le passage le plus chargé de
+ * conséquences du lot 9b. Quatre choses d'un coup, dans la transaction du D+ :
+ *
+ *   1. le compte devient CLIENT (glossaire : calculé, jamais saisi) ;
+ *   2. il est ATTRIBUÉ à qui a fait ce D+ — un compte client attribué est un
+ *      compte ouvert à travailler, et celui qui l'a ouvert est celui qui le
+ *      connaît ;
+ *   3. lui et tous ses contacts QUITTENT les listes de prospection : on ne
+ *      démarche pas à froid un client. Ils ne peuvent plus y être ajoutés,
+ *      ni à la main ni par import — `refusDeProspection` le dit à un seul
+ *      endroit (`src/lib/prospection.ts`) ;
+ *   4. l'OUVERTURE est consignée, et c'est elle qui sera annoncée.
+ *
+ * L'IDEMPOTENCE VIENT DE LA BASE, pas du `return` ci-dessous : `compteId` est
+ * UNIQUE dans `ouvertures_de_compte`. Le garde ne protège que du travail
+ * inutile ; la contrainte, elle, protège de la double annonce même si un jour
+ * un autre chemin appelait cette fonction (règle 25).
+ *
+ * L'ATTRIBUTION NE PASSE PAS PAR `attribuerComptes` : celle-ci exige
+ * `REPARTIR_SES_COMPTES` et un périmètre, ce qui est juste quand on RÉPARTIT
+ * un marché, et faux ici — c'est une conséquence du D+, pas une décision de
+ * répartition. Un ingénieur d'affaires qui gagne un client sans porter la
+ * permission de répartir doit quand même le recevoir. Le journal, lui, dit la
+ * même chose dans les deux cas.
+ */
 async function faireDuCompteUnClient(
+  client: Prisma.TransactionClient,
+  compteId: string,
+  missionId: string,
+  contexte: Contexte,
+): Promise<void> {
+  const compte = await client.compte.findUnique({ where: { id: compteId } });
+  if (!compte) return;
+
+  const dejaOuvert = await client.ouvertureDeCompte.findUnique({
+    where: { compteId },
+    select: { id: true },
+  });
+  if (dejaOuvert) return;
+
+  // Le propriétaire ne change QUE s'il y a quelqu'un à qui l'attribuer : un
+  // D+ enregistré par l'API sans identité ne doit pas orphelin-iser le compte.
+  const modifie = await client.compte.update({
+    where: { id: compteId },
+    data: {
+      statut: "CLIENT",
+      ...(contexte.utilisateurId ? { proprietaireId: contexte.utilisateurId } : {}),
+    },
+  });
+  await journaliserModification(client, "COMPTE", compteId, compte, modifie, contexte);
+
+  await sortirDesListesDeProspection(client, compteId, contexte);
+
+  await client.ouvertureDeCompte.create({
+    data: { compteId, missionId, ouvertParId: contexte.utilisateurId },
+  });
+}
+
+/**
+ * Le compte et tous ses contacts quittent toutes les listes de prospection.
+ *
+ * TOUS SES CONTACTS, PÉRIMÈTRE NON COMPRIS, et c'est volontaire : la règle
+ * n'est pas commerciale mais factuelle — cette entreprise est cliente, on ne
+ * la démarche plus à froid. Filtrer par périmètre laisserait dans une liste
+ * les interlocuteurs suivis par une autre équipe, qui recevraient la campagne
+ * suivante. C'est le même raisonnement que l'opposition au démarchage
+ * (règle 17) : une protection ne se cloisonne pas.
+ *
+ * LE RATTACHEMENT SE SUPPRIME, à la différence des données métier (règle 8) :
+ * `contacts_listes` est une table de LIAISON, pas une fiche. C'est déjà ce que
+ * fait `basculerContactDansListe` quand on décoche une case, et `supprimerListe`
+ * quand on jette une liste entière.
+ */
+async function sortirDesListesDeProspection(
   client: Prisma.TransactionClient,
   compteId: string,
   contexte: Contexte,
 ): Promise<void> {
-  const compte = await client.compte.findUnique({ where: { id: compteId } });
-  if (!compte || compte.statut === "CLIENT") return;
+  const contacts = await client.contact.findMany({
+    where: { compteId },
+    select: { id: true },
+  });
+  if (contacts.length === 0) return;
 
-  const modifie = await client.compte.update({ where: { id: compteId }, data: { statut: "CLIENT" } });
-  await journaliserModification(client, "COMPTE", compteId, compte, modifie, contexte);
+  await client.contactDansListe.deleteMany({
+    where: { contactId: { in: contacts.map((contact) => contact.id) } },
+  });
+
+  // Rien à journaliser : l'appartenance à une liste n'est pas un champ suivi
+  // (ce n'est pas une donnée de la fiche contact), et le compte devenu client
+  // l'est, lui, dans la même transaction — c'est lui qui explique la sortie.
+  void contexte;
 }
 
 /**

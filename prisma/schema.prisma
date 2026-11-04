@@ -308,6 +308,8 @@ model Utilisateur {
   @@index([responsableId])
   @@index([agenceId])
   @@map("utilisateurs")
+  /// Les comptes que cette personne a ouverts (lot 9b).
+  ouverturesDeCompte OuvertureDeCompte[] @relation("OuvertureDeCompte")
 }
 
 // =============================================================================
@@ -377,6 +379,9 @@ model Compte {
   /// Factures rapprochées de ce compte (lot 7), et les règles qui les y mènent.
   rapprochements RapprochementFinancier[]
   factures  FactureClient[]
+
+  /// L'ouverture du compte : son premier D+ (lot 9b).
+  ouverture OuvertureDeCompte?
 
   @@index([statut])
   @@index([nom])
@@ -1101,6 +1106,8 @@ model Mission {
   @@index([finPrevueLe])
   @@index([archiveLe])
   @@map("missions")
+  /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
+  ouvertureDeCompte OuvertureDeCompte?
 }
 
 /// Un avenant : la mission est prolongée, parfois à un nouveau tarif.
@@ -2109,4 +2116,48 @@ model VoirComme {
   /// recherche « celle de cette personne, encore ouverte » doit être indexée.
   @@index([observateurId, finLe])
   @@map("voir_comme")
+}
+
+/// =============================================================================
+///  L'ouverture d'un compte (lot 9b)
+/// =============================================================================
+///  LE PREMIER D+ D'UN COMPTE le fait passer client (glossaire de la vision).
+///  Cette table en garde la trace : qui l'a ouvert, quand, et par quelle
+///  mission. C'est elle que lit l'historique des ouvertures, et c'est elle qui
+///  déclenche l'annonce diffusée aux personnes connectées.
+///
+///  `compteId` EST UNIQUE, et c'est tout le garde-fou : « l'annonce est émise
+///  une seule fois par compte » n'est pas une promesse du code, c'est une
+///  contrainte de la BASE (même raisonnement que `sourceExterneId`, règle 25,
+///  et que `@@unique([missionId, alerteJours])` des alertes de fin). Un compte
+///  ne s'ouvre qu'une fois, même si l'on rejoue un D+.
+///
+///  MODÈLE TECHNIQUE, comme `voir_comme` et les miroirs financiers : ni
+///  archivé, ni journalisé. Ce qu'il y aurait à journaliser — le compte qui
+///  devient client, le changement de propriétaire — l'est déjà sur les fiches
+///  elles-mêmes, dans la même transaction.
+/// =============================================================================
+model OuvertureDeCompte {
+  id String @id @default(cuid())
+
+  /// Le compte ouvert. UNIQUE : un compte ne s'ouvre qu'une fois.
+  compteId String @unique
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  /// Qui a fait le D+. `SetNull` : la fiche d'un partant disparaît du nom,
+  /// mais l'ouverture reste — c'est un fait, pas une propriété.
+  ouvertParId String?
+  ouvertPar   Utilisateur? @relation("OuvertureDeCompte", fields: [ouvertParId], references: [id], onDelete: SetNull)
+
+  /// La mission dont le D+ a ouvert le compte. UNIQUE elle aussi : le D+
+  /// d'une mission n'ouvre qu'un compte, celui de son client.
+  missionId String?  @unique
+  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: SetNull)
+
+  ouvertLe DateTime @default(now())
+
+  /// L'historique se lit du plus récent au plus ancien, et le rattrapage de
+  /// l'annonce demande « ce qui s'est passé depuis telle ouverture ».
+  @@index([ouvertLe])
+  @@map("ouvertures_de_compte")
 }

@@ -24,6 +24,7 @@
  */
 
 import { db } from "@/lib/db";
+import { comptesFermesAuDemarchage } from "@/lib/prospection";
 import { normaliser } from "@/lib/utils";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
 import {
@@ -104,6 +105,47 @@ export async function executerImport({
    * requête par ligne du fichier autrement.
    */
   const cacheComptes = new Map<string, string>();
+
+  /**
+   * LES COMPTES QU'ON NE DÉMARCHE PLUS (lot 9b) : ceux qui ont eu un D+, et
+   * ceux marqués client. Leurs contacts ne sont pas rattachés à la liste de
+   * prospection, même si le fichier les y range.
+   *
+   * L'ENSEMBLE GROSSIT PENDANT L'IMPORT : un compte créé par le fichier n'y
+   * entre jamais (il est neuf, donc prospect), mais un compte EXISTANT
+   * rencontré ligne après ligne doit être jugé une seule fois. On interroge
+   * donc la base par PAQUETS, à la demande, et on retient la réponse —
+   * deux mille lignes ne doivent pas faire deux mille requêtes.
+   */
+  const comptesFermes = new Map<string, string>();
+  const comptesDejaJuges = new Set<string>();
+  const comptesIgnoresPourLaListe = new Set<string>();
+
+  /** Vrai si ce compte est fermé au démarchage ; retient la réponse. */
+  async function fermeAuDemarchage(compteIdAJuger: string): Promise<boolean> {
+    if (!comptesDejaJuges.has(compteIdAJuger)) {
+      const fermes = await comptesFermesAuDemarchage(db, [compteIdAJuger]);
+      comptesDejaJuges.add(compteIdAJuger);
+      const nom = fermes.get(compteIdAJuger);
+      if (nom) comptesFermes.set(compteIdAJuger, nom);
+    }
+    return comptesFermes.has(compteIdAJuger);
+  }
+
+  /**
+   * Vrai si ce contact peut entrer dans la liste de prospection demandée.
+   *
+   * UN SEUL ENDROIT POUR LES DEUX CAS — contact créé et contact mis à jour :
+   * la première version posait le test sur la seule branche « création », et
+   * un fichier qui recoupait des contacts existants les réintroduisait tous
+   * dans la liste. C'est exactement le défaut que la règle veut empêcher.
+   */
+  async function rattachableALaListe(compteIdDuContact: string | null): Promise<boolean> {
+    if (!compteIdDuContact) return true;
+    if (!(await fermeAuDemarchage(compteIdDuContact))) return true;
+    comptesIgnoresPourLaListe.add(comptesFermes.get(compteIdDuContact) as string);
+    return false;
+  }
 
   /**
    * Entreprises archivées présentes dans l'index, avec leur nom.
@@ -380,8 +422,9 @@ export async function executerImport({
         }
         resultat.contactsMaj++;
 
-        // Rattachement à la liste : jamais pour un contact en opposition RGPD.
-        if (listeId && !existant.optOut) {
+        // Rattachement à la liste : jamais pour un contact en opposition RGPD,
+        // jamais non plus chez un compte qu'on ne démarche plus (lot 9b).
+        if (listeId && !existant.optOut && (await rattachableALaListe(compteId ?? null))) {
           await db.contactDansListe.upsert({
             where: { contactId_listeId: { contactId: existant.id, listeId } },
             create: { contactId: existant.id, listeId },
@@ -416,7 +459,7 @@ export async function executerImport({
           }
         }
 
-        if (listeId) {
+        if (listeId && (await rattachableALaListe(compteId ?? null))) {
           await db.contactDansListe.create({
             data: { contactId: cree.id, listeId },
           });
@@ -431,6 +474,15 @@ export async function executerImport({
         motif: erreur instanceof Error ? erreur.message : "Erreur inconnue.",
       });
     }
+  }
+
+  if (comptesIgnoresPourLaListe.size > 0) {
+    // NOMMÉ, jamais compté en silence : un import qui annonce « 312 contacts
+    // ajoutés » sans dire qu'il en a écarté quarante fait croire à une liste
+    // complète, et la campagne part avec un trou que personne ne cherche.
+    resultat.avertissements.push(
+      `Non ajoutés à la liste de prospection, car ce sont des comptes clients : ${[...comptesIgnoresPourLaListe].join(", ")}. Leurs fiches ont bien été créées ou complétées.`,
+    );
   }
 
   if (comptesRestaures.length > 0) {

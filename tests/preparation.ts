@@ -61,6 +61,11 @@ beforeEach(async () => {
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
     db.document.deleteMany(),
+    // Les ouvertures de compte avant les missions ET les comptes : elles
+    // pointent vers le compte en `Restrict`, volontairement — aucune donnée
+    // métier ne s'efface (règle 8), et cette trace ne doit pas être le chemin
+    // par lequel on contournerait la règle.
+    db.ouvertureDeCompte.deleteMany(),
     db.mission.deleteMany(),
     db.positionnement.deleteMany(),
     db.entretien.deleteMany(),

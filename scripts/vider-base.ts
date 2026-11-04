@@ -113,6 +113,12 @@ async function main() {
   await db.activite.deleteMany();
   await db.renouvellement.deleteMany();
   await db.document.deleteMany();
+  // L'ouverture de compte (lot 9b) pointe vers son compte en `Restrict` :
+  // c'est voulu — aucune donnée métier ne s'efface (règle 8), et cette trace
+  // ne doit pas être le chemin par lequel on contournerait la règle. Elle part
+  // donc ici, avec le reste, puisque c'est l'outil d'administration qui
+  // supprime et lui seul.
+  await db.ouvertureDeCompte.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();
   await db.entretien.deleteMany();
@@ -127,6 +133,13 @@ async function main() {
   await db.tag.deleteMany();
   await db.importBatch.deleteMany();
   await db.compte.deleteMany();
+  // Ces trois-là pointent vers des UTILISATEURS en `Restrict`, et manquaient à
+  // cette liste : `db:vider` échouait dès qu'une connexion Microsoft, un appel
+  // d'IA ou une consultation « voir comme » existait. Trouvé en ajoutant
+  // l'ouverture de compte juste au-dessus — le même oubli, deux lots plus tôt.
+  await db.connexionMicrosoft.deleteMany();
+  await db.appelIa.deleteMany();
+  await db.voirComme.deleteMany();
   await db.utilisateur.deleteMany();
   await db.agence.deleteMany();
 

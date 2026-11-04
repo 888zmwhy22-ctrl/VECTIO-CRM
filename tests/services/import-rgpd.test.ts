@@ -14,12 +14,17 @@ import { contexteDe } from "../outils";
 // Colonnes : prénom, nom, email, poste, notes.
 const correspondance = { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes" };
 
-async function importer(lignes: string[][], listeId?: string) {
+async function importer(
+  lignes: string[][],
+  listeId?: string,
+  /** Colonnes du fichier, quand elles diffèrent du jeu par défaut. */
+  colonnes: Record<number, string> = correspondance,
+) {
   const lot = await db.importBatch.create({ data: { nomFichier: "essai.xlsx", tailleOctets: 1 } });
   return executerImport({
     batchId: lot.id,
     lignes,
-    correspondance,
+    correspondance: colonnes,
     listeId,
     contexte: contexteDe(null, { origine: "IMPORT" }),
   });
@@ -88,5 +93,89 @@ describe("règle 4 — un contact opposé n'est jamais remis en campagne", () =>
     expect(cree.source).toBe("IMPORT_EXCEL");
     expect(cree.dateCollecte).toBeInstanceOf(Date);
     expect(cree.importBatchId).not.toBeNull();
+  });
+});
+
+/**
+ * =============================================================================
+ *  Règle du lot 9b : un import ne réintègre pas un compte client
+ * =============================================================================
+ *  C'EST LA PORTE LA PLUS DANGEREUSE DES DEUX. Un refus manuel se voit tout de
+ *  suite — l'écran le dit. Un import rattache des centaines de lignes en
+ *  silence : si la règle n'y était pas, le compte sorti des listes au D+ y
+ *  reviendrait au premier fichier, et la campagne suivante partirait vers un
+ *  client qu'on ne démarche plus.
+ * =============================================================================
+ */
+
+describe("lot 9b — un import ne remet pas un compte client en prospection", () => {
+  /** Un compte ouvert (son D+ a eu lieu), et un contact qui lui appartient. */
+  async function compteOuvert(nom: string) {
+    const compte = await db.compte.create({ data: { nom, statut: "CLIENT" } });
+    await db.ouvertureDeCompte.create({ data: { compteId: compte.id } });
+    return compte;
+  }
+
+  it("n'ajoute pas à la liste un contact CRÉÉ chez un compte client", async () => {
+    const [compte, liste] = await Promise.all([
+      compteOuvert(`Ouvert-${Date.now()}`),
+      db.liste.create({ data: { nom: "Campagne" } }),
+    ]);
+
+    const resultat = await importer(
+      [
+        ["Léa", "Fontaine", "lea@ouvert.example", "CTO", "", compte.nom],
+      ],
+      liste.id,
+      { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
+    );
+
+    // La FICHE est bien créée : seul le rattachement à la liste est refusé.
+    expect(resultat.contactsCrees).toBe(1);
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+    // NOMMÉ, jamais compté en silence : un import qui annonce « ajoutés » sans
+    // dire ce qu'il a écarté fait croire à une liste complète.
+    expect(resultat.avertissements.join(" ")).toContain(compte.nom);
+  });
+
+  it("n'y ajoute pas non plus un contact DÉJÀ en base — l'autre branche", async () => {
+    // LE DÉFAUT QUE CE TEST GARDE FERMÉ : la première version ne posait le
+    // test que sur la branche « création ». Un fichier qui recoupait des
+    // contacts existants les réintroduisait tous dans la liste.
+    const [compte, liste] = await Promise.all([
+      compteOuvert(`Recoupe-${Date.now()}`),
+      db.liste.create({ data: { nom: "Campagne" } }),
+    ]);
+    await db.contact.create({
+      data: { prenom: "Marc", nom: "Girard", email: "marc@recoupe.example", compteId: compte.id },
+    });
+
+    const resultat = await importer(
+      [
+        ["Marc", "Girard", "marc@recoupe.example", "Directeur", "", compte.nom],
+      ],
+      liste.id,
+      { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
+    );
+
+    expect(resultat.contactsMaj).toBe(1);
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+  });
+
+  it("laisse passer un PROSPECT, qui est bien ce qu'on démarche", async () => {
+    const [compte, liste] = await Promise.all([
+      db.compte.create({ data: { nom: `Prospect-${Date.now()}`, statut: "PROSPECT" } }),
+      db.liste.create({ data: { nom: "Campagne" } }),
+    ]);
+
+    await importer(
+      [
+        ["Awa", "Diop", "awa@prospect.example", "DSI", "", compte.nom],
+      ],
+      liste.id,
+      { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
+    );
+
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(1);
   });
 });

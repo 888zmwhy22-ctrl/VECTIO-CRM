@@ -22,6 +22,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtrePerimetre } from "@/lib/perimetre";
+import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaListe } from "@/lib/validations";
@@ -364,7 +365,7 @@ export async function basculerContactDansListe(
 
   const contact = await db.contact.findUnique({
     where: { id: contactId },
-    select: { optOut: true, archiveLe: true },
+    select: { optOut: true, archiveLe: true, compteId: true },
   });
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
 
@@ -380,6 +381,14 @@ export async function basculerContactDansListe(
   // pas une fiche que plus personne ne suit.
   if (contact.archiveLe) {
     return echec("Ce contact est archivé : il ne peut pas être ajouté à une liste.");
+  }
+
+  // UN COMPTE OUVERT NE RETOURNE PAS EN PROSPECTION (lot 9b). La règle est
+  // écrite dans `src/lib/prospection.ts`, parce que l'import la pose aussi.
+  if (contact.compteId) {
+    const fermes = await comptesFermesAuDemarchage(db, [contact.compteId]);
+    const nom = fermes.get(contact.compteId);
+    if (nom) return echec(refusDeProspection(nom));
   }
 
   await db.contactDansListe.upsert({
