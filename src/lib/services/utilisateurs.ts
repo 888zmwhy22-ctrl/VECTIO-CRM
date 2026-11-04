@@ -21,19 +21,28 @@
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { estPermission, lirePortee } from "@/lib/permissions";
-import { schemaChoixUtilisateur, schemaIdentiteConnectee, schemaUtilisateur } from "@/lib/validations";
+import { contientTexte } from "@/lib/utils";
+import {
+  schemaChoixUtilisateur,
+  schemaIdentiteConnectee,
+  schemaInvitation,
+  schemaUtilisateur,
+} from "@/lib/validations";
 import {
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
   AUCUNE_HABILITATION,
   type Contexte,
+  type EchecService,
   type HabilitationEffective,
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit, type AccueilDuRole, type VuePilotage } from "@/lib/services/droits";
+import { refusDAttribution } from "@/lib/services/habilitations";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 
 /** Le message d'un refus d'accès, le même dans tous les cas (voir plus bas). */
@@ -273,18 +282,163 @@ export async function verifierChoixUtilisateur(
 //  3. Administration
 // -----------------------------------------------------------------------------
 
+/**
+ * Les deux filtres de l'écran. `SANS_VALEUR` n'est pas un identifiant mais une
+ * demande : « ceux qui n'en ont pas ». C'est le filtre le plus utile des deux
+ * — il montre les personnes sans habilitation, donc sans accès, que la
+ * migration du lot 8 a laissées à l'arbitrage d'un humain, et celles qu'on a
+ * invitées sans trancher. Sans lui, elles se perdent dans la liste.
+ */
+export const SANS_VALEUR = "SANS";
+
+export type FiltresUtilisateurs = {
+  habilitationId?: string | null;
+  agenceId?: string | null;
+  /** Nom, prénom ou adresse : ce qu'on tape quand on cherche quelqu'un. */
+  recherche?: string;
+};
+
+function clauseFiltre(valeur: string | null | undefined) {
+  if (!valeur) return undefined;
+  return valeur === SANS_VALEUR ? null : valeur;
+}
+
 export async function listerUtilisateurs(
   contexte: Contexte,
+  filtres: FiltresUtilisateurs = {},
 ): Promise<ResultatService<UtilisateurAdministre[]>> {
   const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
   if (refusDroit) return refusDroit;
 
+  const habilitationId = clauseFiltre(filtres.habilitationId);
+  const agenceId = clauseFiltre(filtres.agenceId);
+  const recherche = filtres.recherche?.trim();
+
   const utilisateurs = await db.utilisateur.findMany({
+    where: {
+      // `undefined` retire la clause, `null` cherche l'absence : la nuance
+      // est exactement celle du filtre « sans habilitation ».
+      ...(habilitationId !== undefined ? { habilitationId } : {}),
+      ...(agenceId !== undefined ? { agenceId } : {}),
+      // `contientTexte` et non `{ contains }` : PostgreSQL tient compte de la
+      // casse, et « dubarry » ne retrouverait pas « Dubarry ».
+      ...(recherche
+        ? {
+            OR: [
+              { nom: contientTexte(recherche) },
+              { prenom: contientTexte(recherche) },
+              { email: contientTexte(recherche) },
+            ],
+          }
+        : {}),
+    },
     select: CHAMPS_ADMINISTRATION,
     orderBy: [{ actif: "desc" }, { nom: "asc" }, { prenom: "asc" }],
   });
 
   return reussite(utilisateurs.map(versUtilisateur));
+}
+
+/**
+ * INVITE une personne : c'est le seul chemin d'entrée dans le CRM (lot 8).
+ *
+ * Avant ce lot, une identité Microsoft valide créait sa fiche toute seule, avec
+ * le rôle COMMERCIAL. Pratique, et faux : le groupe partage son annuaire avec
+ * des sociétés qui n'ont rien à voir avec le CRM, et « qui peut se connecter »
+ * n'est pas « qui travaille ici ». Désormais Entra prouve QUI est là, et cette
+ * fonction seule décide si cette personne entre.
+ *
+ * La fiche est créée AVANT la première connexion : l'identifiant Microsoft
+ * (`entraOid`) reste vide et se posera tout seul au premier passage, par
+ * l'adresse e-mail.
+ */
+export async function inviterUtilisateur(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<UtilisateurAdministre>> {
+  const analyse = schemaInvitation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  const donnees = analyse.data;
+
+  // UNE ADRESSE, UNE FICHE. Le message dit laquelle existe déjà — nous sommes
+  // entre administrateurs, et un refus muet enverrait créer un doublon avec
+  // une adresse légèrement différente, ce qui détacherait la personne de son
+  // historique le jour de sa connexion.
+  const existante = await db.utilisateur.findUnique({
+    where: { email: donnees.email },
+    select: { prenom: true, nom: true, actif: true },
+  });
+  if (existante) {
+    return echecEtat(
+      existante.actif
+        ? `${existante.prenom} ${existante.nom} utilise déjà cette adresse.`
+        : `${existante.prenom} ${existante.nom} a déjà une fiche à cette adresse, désactivée : réactivez-la plutôt que d'en créer une seconde.`,
+    );
+  }
+
+  // ON N'ATTRIBUE PAS PLUS LARGE QUE SOI (garde-fou du service des
+  // habilitations) : sans ce contrôle, inviter serait le chemin le plus court
+  // pour fabriquer un COSMIC FOUNDER complaisant.
+  const refusAttribution = await refusDAttribution(donnees.habilitationId, contexte);
+  if (refusAttribution) return refusAttribution;
+
+  const refusRattachement = await verifierRattachement(donnees);
+  if (refusRattachement) return refusRattachement;
+
+  const creee = await db.$transaction(async (transaction) => {
+    const fiche = await transaction.utilisateur.create({
+      data: {
+        email: donnees.email,
+        prenom: donnees.prenom,
+        nom: donnees.nom,
+        intitulePoste: donnees.intitulePoste,
+        habilitationId: donnees.habilitationId,
+        responsableId: donnees.responsableId,
+        agenceId: donnees.agenceId,
+      },
+      select: CHAMPS_ADMINISTRATION,
+    });
+    await journaliserCreation(transaction, "UTILISATEUR", fiche.id, contexte);
+    return fiche;
+  });
+
+  return reussite(versUtilisateur(creee));
+}
+
+/**
+ * Le responsable et l'agence doivent exister et être en poste.
+ *
+ * AUCUN CYCLE À VÉRIFIER ICI, à la différence de `verifierResponsable`
+ * (règle 17) : une personne qu'on vient d'inviter n'a encore personne sous
+ * elle, donc aucun chemin ne peut revenir sur elle.
+ */
+async function verifierRattachement(donnees: {
+  responsableId: string | null;
+  agenceId: string | null;
+}): Promise<EchecService | null> {
+  if (donnees.responsableId) {
+    const responsable = await db.utilisateur.findFirst({
+      where: { id: donnees.responsableId, actif: true },
+      select: { id: true },
+    });
+    if (!responsable) {
+      return echec("Le responsable choisi n'existe pas ou n'est plus en poste.");
+    }
+  }
+
+  if (donnees.agenceId) {
+    const agence = await db.agence.findFirst({
+      where: { id: donnees.agenceId, actif: true },
+      select: { id: true },
+    });
+    if (!agence) return echec("L'agence choisie n'existe pas ou n'est plus ouverte.");
+  }
+
+  return null;
 }
 
 /**
@@ -320,6 +474,11 @@ export async function modifierUtilisateur(
     return echec(
       "Vous ne pouvez pas changer votre propre habilitation : demandez-le à quelqu'un qui gère les utilisateurs.",
     );
+  }
+
+  if (changeDHabilitation) {
+    const refusAttribution = await refusDAttribution(analyse.data.habilitationId, contexte);
+    if (refusAttribution) return refusAttribution;
   }
 
   const estDesactive = actuel.actif && !analyse.data.actif;

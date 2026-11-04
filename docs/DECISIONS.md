@@ -66,10 +66,11 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 ## 6 · Livré, pas encore vu à l'écran
 
 > Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les
-> 34 écrans répondent, qu'un total non nul a toujours un détail, que la marge
-> réelle reste masquée, qu'une vue ne s'obtient pas par l'adresse et que la
-> portée borne. Ce qui reste ci-dessous est ce qu'aucun contrôle automatique
-> ne peut dire : les parcours que l'on fait en cliquant.
+> 35 écrans répondent, qu'un total non nul a toujours un détail, que la marge
+> réelle reste masquée, qu'une vue — et, depuis le 04/11/2026, qu'un écran
+> d'administration — ne s'obtient pas par l'adresse, et que la portée borne.
+> Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
+> les parcours que l'on fait en cliquant.
 
 ### Lot 4 — Recrutement
 
@@ -179,6 +180,37 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] Déposer un export de FACTURATION, avec le statut `unpaid` — lu `A_PAYER`
       et non « payé », le piège de la sous-chaîne est bien évité
 - [x] Exporter une vue de l'explorateur vers Excel
+
+### Lot 8 — Habilitations et accès
+
+- [x] **Les droits sont devenus une donnée** (29/10/2026) : catalogue de 24
+      permissions dans le code, habilitations en base, accès sur invitation.
+- [x] **Les deux écrans** — vérifiés à l'écran le 04/11/2026.
+      `/administration/habilitations` : composer, dupliquer, modifier,
+      archiver, et la liste des porteurs sous chacune.
+      `/administration/utilisateurs` : inviter, filtrer par habilitation ou
+      par agence (« Sans habilitation » comprise), modifier, désactiver.
+      Ce qui a été fait en cliquant, et pas seulement en tests : créer une
+      habilitation, la dupliquer, archiver une copie puis la restaurer, se
+      voir refuser l'archivage d'une habilitation portée par quatre personnes,
+      inviter quelqu'un puis lui donner une habilitation, se voir refuser une
+      seconde fiche à la même adresse. **Le cas qui ne se voit qu'à l'écran** :
+      sous une habilitation « Gestionnaire des accès » (gérer les
+      utilisateurs + voir la prospection, portée équipe), le menu des
+      habilitations ne propose QUE celles qu'elle peut attribuer — les huit
+      autres sont grisées —, et elle peut tout de même corriger l'intitulé de
+      poste de quelqu'un qui porte « Manager ».
+- [ ] **Ce qui manque encore pour qu'une base neuve soit utilisable** : la
+      commande d'initialisation qui crée le premier COSMIC FOUNDER. Sans
+      elle, une base sans utilisateur ne s'ouvre par personne — c'est la
+      conséquence directe de l'accès sur invitation, et c'est la prochaine
+      étape, avec `docs/EXPLOITATION.md`.
+- [ ] **Pas commencé** : le mode « voir comme », et les règles de visibilité
+      de la section C du lot (vivier commun, comptes en « nom + suivi par »,
+      dédoublonnage hors périmètre). `personneVisible`
+      (`src/lib/services/visibilite.ts`) est écrite mais n'est appelée nulle
+      part : tant qu'elle ne l'est pas, le vivier reste cloisonné comme au
+      lot 5.
 
 ### Transverse
 

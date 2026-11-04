@@ -22,7 +22,6 @@ import { lireJournal } from "@/lib/services/journal";
 import {
   attendreEchec,
   attendreReussite,
-  contexteDe,
   contexteDUn,
   creerBesoinEnBase,
   creerCandidatEnBase,

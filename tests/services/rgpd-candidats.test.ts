@@ -10,6 +10,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { etatConservation, finDeConservation } from "@/lib/conservation";
+import { formaterDate } from "@/lib/utils";
 import { racineDocuments } from "@/lib/documents/stockage-local";
 import * as rgpd from "@/lib/services/rgpd-candidats";
 import * as candidats from "@/lib/services/candidats";
@@ -89,6 +90,15 @@ describe("écran de conservation", () => {
 describe("renouveler, prolonger", () => {
   it("un consentement renouvelé repart pour 24 mois, et se journalise", async () => {
     const candidat = await creerCandidatEnBase();
+    // LA COLLECTE EST VIEILLIE EXPRÈS : le point de départ est le plus récent
+    // du dernier contact (ou de la collecte) et du consentement. Avec une
+    // fiche créée aujourd'hui, c'est la collecte qui gagnait, et ce test
+    // n'attendait pas 24 mois après le consentement mais 24 mois après le jour
+    // où on le lançait — il est passé au rouge tout seul au changement de mois.
+    await db.candidat.update({
+      where: { id: candidat.id },
+      data: { dateCollecte: new Date("2024-01-15T00:00:00.000Z") },
+    });
 
     attendreReussite(
       await rgpd.renouvelerConsentement(
@@ -99,7 +109,11 @@ describe("renouveler, prolonger", () => {
     );
 
     const apres = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
-    expect(finDeConservation(apres)?.toISOString().slice(0, 7)).toBe("2028-10");
+    // Comparé en heure de Paris, pas en UTC : minuit du 1er octobre vaut
+    // 22 heures le 30 septembre en temps universel, et un `toISOString`
+    // tronqué aurait annoncé septembre — faux d'un mois, pour une donnée
+    // qu'on présente à la CNIL.
+    expect(formaterDate(finDeConservation(apres))).toBe("1 oct. 2028");
     expect(
       await db.journalModification.count({ where: { objetId: candidat.id, champ: "consentementLe" } }),
     ).toBe(1);

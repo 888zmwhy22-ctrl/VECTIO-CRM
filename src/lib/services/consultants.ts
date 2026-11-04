@@ -46,7 +46,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
-import { aLaPermission, peutVoirCouts } from "@/lib/services/droits";
+import { aLaPermission } from "@/lib/services/droits";
 import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { journaliserModification } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";

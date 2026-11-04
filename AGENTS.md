@@ -146,6 +146,20 @@ décision, pas paraphraser le *quoi* du code.
     le serveur MCP appelleront les mêmes services. `tests/architecture.test.ts`
     le vérifie mécaniquement.
 
+    **ON NE DONNE PAS CE QU'ON N'A PAS**, et c'est ce qui empêche « gérer les
+    habilitations » d'être la seule permission à obtenir : composer, modifier,
+    dupliquer ou ATTRIBUER une habilitation qui porte une permission — ou une
+    portée — que l'on n'a pas soi-même est refusé
+    (`refusAuDelaDeSesDroits` et `refusDAttribution`, dans
+    `src/lib/services/habilitations.ts`). Le refus vaut dans les deux sens :
+    vider une habilitation qu'on ne pourrait pas composer de zéro couperait
+    l'accès de ceux qui la portent, ce qui est l'image en miroir d'une
+    élévation de droits. Trois autres garde-fous s'y ajoutent : l'habilitation
+    VERROUILLÉE (COSMIC FOUNDER) ne se modifie ni ne s'archive — elle se
+    duplique ; une habilitation encore PORTÉE ne s'archive pas, on réaffecte
+    d'abord ; et personne ne change sa propre habilitation ni ne se désactive.
+    L'écran grise ce qu'il refuserait, mais c'est le service qui décide.
+
 16. **Aucune anonymisation ni suppression automatique.** Décision du
     propriétaire : l'outil calcule et signale les échéances de conservation
     (`src/lib/conservation.ts`), un ADMIN décide. Ni tâche planifiée, ni

@@ -44,7 +44,12 @@
  */
 
 import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetre";
-import { libellePermission, type Permission } from "@/lib/permissions";
+import {
+  ACCUEILS,
+  libellePermission,
+  VUES_PILOTAGE,
+  type Permission,
+} from "@/lib/permissions";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 
 /** Objets sur lesquels un droit se vérifie. */
@@ -251,11 +256,13 @@ export const VALEUR_MASQUEE = "— réservé";
  * quelqu'un a voulu un recruteur qui démarre sur ses tâches, et il fallait
  * alors livrer une version.
  *
- * Ce fichier n'en garde que les TYPES et la règle de sûreté ci-dessous.
+ * Ce fichier n'en garde que les TYPES et la règle de sûreté ci-dessous. Les
+ * libellés, eux, sont dans le catalogue : c'est le propriétaire du CRM qui les
+ * lit en composant une habilitation (règle 14).
  */
-export type AccueilDuRole = "pilotage" | "jour" | "pipeline";
+export type AccueilDuRole = (typeof ACCUEILS)[number]["valeur"];
 
-export type VuePilotage = "affaires" | "equipe" | "direction";
+export type VuePilotage = (typeof VUES_PILOTAGE)[number]["valeur"];
 
 /**
  * La vue « Direction » compare les AGENCES et les ENTITÉS : elle suppose donc

@@ -12,10 +12,28 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { modifierUtilisateur } from "@/lib/services/utilisateurs";
+import { inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
+
+/**
+ * Invite une personne : c'est le seul chemin d'entrée dans le CRM (lot 8).
+ *
+ * Pas de `revalidatePath("/", "layout")` ici : une invitation ne change les
+ * droits de personne d'autre, et surtout pas ceux de qui l'envoie.
+ */
+export async function inviter(donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => inviterUtilisateur(lireFormulaire(donnees), await contexteCourant()),
+    "Cette invitation n'a pas pu être enregistrée.",
+  );
+
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  revalidatePath("/administration/utilisateurs");
+  return { succes: true, id: resultat.donnees.id };
+}
 
 export async function enregistrerUtilisateur(
   id: string,

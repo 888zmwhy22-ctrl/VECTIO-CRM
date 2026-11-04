@@ -32,7 +32,6 @@ import {
   MOBILITES,
   MOTIFS_REFUS,
   PRIORITES,
-  ROLES,
   SENIORITES,
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
@@ -52,6 +51,7 @@ import {
   type EntreeReferentiel,
   type ObjetJournalise,
 } from "@/lib/referentiels";
+import { ACCUEILS, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
 import { ENTITES } from "@/lib/entite";
 
@@ -194,6 +194,26 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // branche. Sans trace, un cloisonnement deviendrait inexplicable.
     responsableId: lien("Responsable", "utilisateur"),
     agenceId: lien("Agence", "agence"),
+  },
+  HABILITATION: {
+    nom: texte("Nom"),
+    description: texte("Description"),
+    portee: referentiel("Portée", PORTEES),
+    accueil: referentiel("Page d'accueil", ACCUEILS),
+    vuePilotage: referentiel("Vue de pilotage", VUES_PILOTAGE),
+    /**
+     * LES PERMISSIONS SE JOURNALISENT EN DIFFÉRENCE, et non en liste complète.
+     * Elles ne sont pas une colonne — elles vivent dans une table fille
+     * (règle 2) —, et recopier les vingt-quatre cases cochées à chaque
+     * enregistrement dépasserait les 500 caractères d'une valeur de journal :
+     * la ligne serait tronquée, donc illisible, au moment précis où l'on
+     * cherche ce qui a changé. « Permissions ajoutées : Explorer les
+     * indicateurs financiers » dit tout, et tient.
+     */
+    permissionsAjoutees: texte("Permissions ajoutées"),
+    permissionsRetirees: texte("Permissions retirées"),
+    /** Jamais modifiée par l'application — un changement serait un signal. */
+    verrouillee: { libelle: "Verrouillée", genre: "booleen" },
   },
   AGENCE: {
     nom: texte("Nom"),

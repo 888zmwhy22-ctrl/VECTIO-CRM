@@ -168,7 +168,6 @@ describe("rôles sans écriture", () => {
     // et saisit — c'est ce qu'on attend de lui.
     const alternant = await creerUtilisateur("ALTERNANT");
     const contexte = contexteDe(alternant.id, { ...contexteDuCode("ALTERNANT") });
-    const compte = await creerCompte();
 
     attendreReussite(await comptes.creerCompte(compteMinimal, contexte));
 

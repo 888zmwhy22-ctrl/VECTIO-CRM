@@ -28,7 +28,6 @@ import {
   TYPES_ACTIVITE,
   SENS_ACTIVITE,
   STATUTS_TACHE,
-  ROLES,
   STATUTS_CANDIDAT,
   SOURCES_CANDIDAT,
   TYPES_CONTRAT,
@@ -66,6 +65,7 @@ import {
   type Dimension,
 } from "@/lib/finance/explorateur";
 import { ENTITES } from "@/lib/entite";
+import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 
 /**
  * =============================================================================
@@ -663,6 +663,62 @@ export const schemaUtilisateur = z.object({
    */
   habilitationId: texteOptionnel,
   actif: z.boolean(),
+});
+
+/**
+ * INVITATION d'une personne qui n'a pas encore de fiche (lot 8).
+ *
+ * C'EST LE SEUL CHEMIN D'ENTRÉE dans le CRM : depuis le lot 8, une identité
+ * Microsoft valide n'ouvre plus rien toute seule. L'adresse e-mail n'est donc
+ * pas un champ parmi d'autres — c'est elle que la connexion reconnaîtra, et
+ * c'est pour cela qu'elle est obligatoire ici alors qu'elle n'est plus
+ * modifiable ensuite.
+ *
+ * Le rattachement (responsable, agence) fait partie de l'invitation plutôt
+ * que d'un second écran : sans responsable, la personne entre avec un
+ * périmètre réduit à elle-même, et sans agence ses affaires ne se comptent
+ * nulle part. Les deux restent facultatifs — la direction n'a pas de
+ * responsable.
+ */
+export const schemaInvitation = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .refine((valeur) => z.email().safeParse(valeur).success, {
+      message: "Adresse email invalide.",
+    }),
+  prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
+  nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+  intitulePoste: texteOptionnel,
+  habilitationId: texteOptionnel,
+  responsableId: texteOptionnel,
+  agenceId: texteOptionnel,
+});
+
+/**
+ * Une HABILITATION telle qu'on la compose à l'écran (lot 8).
+ *
+ * `permissions` arrive en LISTE : autant de valeurs que de cases cochées, et
+ * une liste vide quand on n'en coche aucune — ce qui est un état légitime,
+ * celui d'une habilitation qu'on prépare. Chaque valeur est vérifiée contre
+ * le catalogue : une permission inconnue est REFUSÉE plutôt qu'ignorée, parce
+ * qu'elle ne peut venir que d'un appel fabriqué à la main, et qu'un silence
+ * laisserait croire qu'elle a été accordée.
+ */
+export const schemaHabilitation = z.object({
+  nom: z.string().trim().min(1, "Le nom de l'habilitation est obligatoire.").max(80),
+  description: texteOptionnel,
+  portee: parmiReferentiel(PORTEES),
+  accueil: parmiReferentiel(ACCUEILS),
+  vuePilotage: parmiReferentiel(VUES_PILOTAGE),
+  permissions: z
+    .array(
+      z.string().refine(estPermission, {
+        message: "Permission inconnue du catalogue.",
+      }),
+    )
+    .default([]),
 });
 
 /**

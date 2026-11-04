@@ -15,7 +15,6 @@ import { construireEntonnoir, pipelinePondere } from "@/lib/business";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import * as pilotage from "@/lib/services/pilotage";
 import {
-  contexteDe,
   contexteDUn,
   creerAgenceEnBase,
   creerBesoinEnBase,

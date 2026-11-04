@@ -21,9 +21,7 @@ import * as missions from "@/lib/services/missions";
 import {
   attendreReussite,
   candidatPretPourEc1,
-  contexteDe,
   contexteDUn,
-  contexteDuCode,
   creerBesoinEnBase,
   creerCompte,
   creerUtilisateur,

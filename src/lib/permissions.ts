@@ -301,3 +301,30 @@ export function lirePortee(valeur: string | null | undefined): Portee {
   const connue = PORTEES.some((portee) => portee.valeur === valeur);
   return connue ? (valeur as Portee) : PORTEE_PAR_DEFAUT;
 }
+
+// -----------------------------------------------------------------------------
+//  Les deux réglages d'affichage
+// -----------------------------------------------------------------------------
+
+/**
+ * CE NE SONT PAS DES DROITS, et c'est pour cela qu'ils vivent à côté d'eux
+ * plutôt que dedans : où l'on arrive en ouvrant le CRM, et quelle vue de
+ * pilotage on voit en premier. Ils ne donnent accès à rien — une vue de
+ * pilotage demandée reste ramenée à ce que la portée permet
+ * (`vuePilotageAutorisee`).
+ *
+ * Ils sont dans l'habilitation parce que c'est là qu'on les règle sans
+ * livraison : « le recruteur arrive sur le pipeline » était vrai jusqu'au jour
+ * où quelqu'un a voulu un recruteur qui démarre sur ses tâches.
+ */
+export const ACCUEILS = [
+  { valeur: "pilotage", libelle: "Tableau de bord", ton: "neutre" },
+  { valeur: "jour", libelle: "Mes actions du jour", ton: "neutre" },
+  { valeur: "pipeline", libelle: "Pipeline recrutement", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const VUES_PILOTAGE = [
+  { valeur: "affaires", libelle: "Mes affaires", ton: "neutre" },
+  { valeur: "equipe", libelle: "Mon équipe", ton: "neutre" },
+  { valeur: "direction", libelle: "Direction", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];

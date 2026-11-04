@@ -1,0 +1,634 @@
+/**
+ * =============================================================================
+ *  Service — Habilitations
+ * =============================================================================
+ *  DEPUIS LE LOT 8, LES DROITS SONT UNE DONNÉE. Ce service est l'écran de
+ *  réglage de tout le CRM : cocher une case ici donne une permission de plus à
+ *  tous ceux qui portent l'habilitation, sans livraison. C'est aussi, de loin,
+ *  l'endroit le plus facile à retourner contre le produit — d'où les
+ *  garde-fous ci-dessous, qui sont la vraie raison d'être de ce fichier.
+ *
+ *  LES CINQ GARDE-FOUS, ET POURQUOI :
+ *
+ *    1. ON NE DONNE PAS CE QU'ON N'A PAS. Ni une permission qu'on ne porte
+ *       pas soi-même, ni une portée plus large que la sienne. Sans cette
+ *       règle, « gérer les habilitations » serait la seule permission à
+ *       obtenir : on s'en composerait une autre, complète, et on l'attribuerait
+ *       à un complice — ou à soi-même en passant par quelqu'un d'autre.
+ *    2. L'HABILITATION VERROUILLÉE NE SE TOUCHE PAS. Une seule l'est — COSMIC
+ *       FOUNDER — et c'est elle qui garantit qu'il reste toujours quelqu'un
+ *       pour rouvrir la porte. La modifier reviendrait à pouvoir la vider.
+ *    3. UNE HABILITATION PORTÉE NE S'ARCHIVE PAS. Il faut d'abord réaffecter
+ *       ses utilisateurs : sans cela, ils se retrouveraient sans droits à leur
+ *       requête suivante, sans que personne l'ait décidé pour eux.
+ *    4. RIEN NE SE SUPPRIME (règle 8). Des lignes de journal désignent ces
+ *       habilitations ; effacer l'une d'elles rendrait l'historique illisible.
+ *    5. TOUT EST JOURNALISÉ, dans la même transaction que l'écriture
+ *       (règle 9).
+ *
+ *  Le CATALOGUE des permissions, lui, reste dans le code
+ *  (`src/lib/permissions.ts`) : chacune est un point de contrôle vérifié dans
+ *  un service. Ce fichier ne fait que composer des jeux de cases cochées.
+ * =============================================================================
+ */
+
+import { filtreArchives } from "@/lib/archivage";
+import type { VueArchives } from "@/lib/referentiels";
+import { db } from "@/lib/db";
+import {
+  estPermission,
+  libellePermission,
+  lirePortee,
+  type Permission,
+  type Portee,
+} from "@/lib/permissions";
+import { schemaHabilitation } from "@/lib/validations";
+import {
+  echecDroit,
+  echecEtat,
+  echecIntrouvable,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import {
+  exigerPermission,
+  type AccueilDuRole,
+  type VuePilotage,
+} from "@/lib/services/droits";
+import {
+  journaliserArchivage,
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
+
+/** Une habilitation telle que l'écran de réglage l'affiche. */
+export type HabilitationAdministree = {
+  id: string;
+  nom: string;
+  description: string | null;
+  /** Posé à l'installation pour les sept habilitations livrées, sinon vide. */
+  code: string | null;
+  portee: Portee;
+  accueil: AccueilDuRole;
+  vuePilotage: VuePilotage;
+  verrouillee: boolean;
+  archiveLe: Date | null;
+  permissions: Permission[];
+  /** Qui la porte aujourd'hui — ce qu'il faut réaffecter avant d'archiver. */
+  utilisateurs: { id: string; prenom: string; nom: string; actif: boolean }[];
+  /**
+   * Vrai si CELUI QUI REGARDE peut l'attribuer. Calculé ici plutôt qu'à
+   * l'écran : c'est la même règle que le garde-fou 1, et deux écritures de la
+   * même règle finissent par diverger. L'écran s'en sert pour griser une
+   * option ; le service la revérifie de toute façon (règle 15).
+   */
+  attribuable: boolean;
+};
+
+const CHAMPS = {
+  id: true,
+  nom: true,
+  description: true,
+  code: true,
+  portee: true,
+  accueil: true,
+  vuePilotage: true,
+  verrouillee: true,
+  archiveLe: true,
+  permissions: { select: { permission: true } },
+  utilisateurs: {
+    select: { id: true, prenom: true, nom: true, actif: true },
+    orderBy: { nom: "asc" },
+  },
+} as const;
+
+// -----------------------------------------------------------------------------
+//  1. Ce qu'on a le droit de donner
+// -----------------------------------------------------------------------------
+
+/**
+ * Les portées, classées de la plus étroite à la plus large. Une habilitation
+ * ne peut pas en recevoir une plus haute que celle de qui la compose : la
+ * portée n'est pas un pouvoir de plus, c'est l'étendue de tous les autres, et
+ * l'oublier rouvrirait par la fenêtre ce que le garde-fou 1 ferme à la porte.
+ */
+const RANG_PORTEE: Record<Portee, number> = { SOI: 0, EQUIPE: 1, GROUPE: 2 };
+
+const LIBELLE_PORTEE: Record<Portee, string> = {
+  SOI: "ses propres fiches",
+  EQUIPE: "son équipe",
+  GROUPE: "tout le groupe",
+};
+
+/**
+ * Refuse si l'habilitation composée va plus loin que celle de son auteur.
+ *
+ * Le message NOMME ce qui bloque : « vous ne pouvez pas accorder X » envoie
+ * décocher la bonne case, là où un refus général enverrait chercher partout.
+ */
+export function refusAuDelaDeSesDroits(
+  contexte: Contexte,
+  permissions: readonly Permission[],
+  portee: Portee,
+): EchecService | null {
+  const manquantes = permissions.filter(
+    (permission) => !contexte.habilitation.permissions.has(permission),
+  );
+  if (manquantes.length > 0) {
+    const premiere = libellePermission(manquantes[0]);
+    const reste =
+      manquantes.length > 1 ? ` (et ${manquantes.length - 1} autre(s))` : "";
+    return echecDroit(
+      `Vous ne pouvez pas accorder « ${premiere} »${reste} : votre propre habilitation ne la porte pas.`,
+    );
+  }
+
+  if (RANG_PORTEE[portee] > RANG_PORTEE[contexte.habilitation.portee]) {
+    return echecDroit(
+      `Vous ne pouvez pas donner une portée plus large que la vôtre (${LIBELLE_PORTEE[contexte.habilitation.portee]}).`,
+    );
+  }
+
+  return null;
+}
+
+/**
+ * Refuse d'ATTRIBUER cette habilitation-ci, ou `null` si c'est permis.
+ *
+ * APPELÉE PAR LE SERVICE DES UTILISATEURS, et c'est le point d'étanchéité du
+ * garde-fou 1 : composer une habilitation trop large est déjà refusé, mais
+ * sans ce second contrôle il suffirait d'en attribuer une composée par
+ * quelqu'un de plus haut placé pour promouvoir qui l'on veut.
+ *
+ * `null` en entrée — « aucune habilitation » — est permis à qui gère les
+ * utilisateurs : c'est l'état d'une personne invitée dont on n'a pas encore
+ * tranché le périmètre, et il ne donne aucun droit.
+ */
+export async function refusDAttribution(
+  habilitationId: string | null,
+  contexte: Contexte,
+): Promise<EchecService | null> {
+  if (!habilitationId) return null;
+
+  const fiche = await db.habilitation.findUnique({
+    where: { id: habilitationId },
+    select: { nom: true, portee: true, archiveLe: true, permissions: { select: { permission: true } } },
+  });
+  if (!fiche) return echecIntrouvable("Cette habilitation n'existe pas.");
+
+  if (fiche.archiveLe) {
+    return echecEtat(
+      `L'habilitation « ${fiche.nom} » est archivée : elle ne s'attribue plus. Restaurez-la ou choisissez-en une autre.`,
+    );
+  }
+
+  return refusAuDelaDeSesDroits(
+    contexte,
+    fiche.permissions.map((ligne) => ligne.permission).filter(estPermission),
+    lirePortee(fiche.portee),
+  );
+}
+
+/** Vrai si cette personne peut attribuer cette habilitation telle qu'elle est. */
+export function peutAttribuer(
+  contexte: Contexte,
+  habilitation: {
+    portee: Portee;
+    permissions: readonly Permission[];
+    archiveLe: Date | null;
+  },
+): boolean {
+  if (habilitation.archiveLe) return false;
+  return (
+    refusAuDelaDeSesDroits(contexte, habilitation.permissions, habilitation.portee) === null
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  2. Lecture
+// -----------------------------------------------------------------------------
+
+/** La fiche telle que la base la rend, avant traduction. */
+type FicheLue = {
+  id: string;
+  nom: string;
+  description: string | null;
+  code: string | null;
+  portee: string;
+  accueil: string;
+  vuePilotage: string;
+  verrouillee: boolean;
+  archiveLe: Date | null;
+  permissions: { permission: string }[];
+  utilisateurs: { id: string; prenom: string; nom: string; actif: boolean }[];
+};
+
+/**
+ * Traduit la fiche brute. Une permission inconnue du catalogue est IGNORÉE —
+ * retirer une permission du code ne doit pas laisser un droit fantôme dans une
+ * base où la ligne existe encore —, exactement comme à la connexion.
+ */
+function versHabilitation(contexte: Contexte, fiche: FicheLue): HabilitationAdministree {
+  const permissions = fiche.permissions
+    .map((ligne) => ligne.permission)
+    .filter(estPermission);
+  const portee = lirePortee(fiche.portee);
+
+  return {
+    id: fiche.id,
+    nom: fiche.nom,
+    description: fiche.description,
+    code: fiche.code,
+    portee,
+    accueil: lireAccueilStocke(fiche.accueil),
+    vuePilotage: lireVueStockee(fiche.vuePilotage),
+    verrouillee: fiche.verrouillee,
+    archiveLe: fiche.archiveLe,
+    permissions,
+    utilisateurs: fiche.utilisateurs,
+    attribuable: peutAttribuer(contexte, {
+      portee,
+      permissions,
+      archiveLe: fiche.archiveLe,
+    }),
+  };
+}
+
+/**
+ * Qui peut OUVRIR cet écran : celui qui compose les habilitations, et celui
+ * qui les attribue. Le second en a besoin pour la même raison que le premier —
+ * on ne confie pas une habilitation dont on ne peut pas lire le contenu.
+ * L'ÉCRITURE, elle, exige « gérer les habilitations » et rien d'autre.
+ */
+function exigerLectureDesHabilitations(contexte: Contexte): EchecService | null {
+  if (
+    contexte.habilitation.permissions.has("GERER_HABILITATIONS") ||
+    contexte.habilitation.permissions.has("GERER_UTILISATEURS")
+  ) {
+    return null;
+  }
+  return exigerPermission(contexte, "GERER_HABILITATIONS");
+}
+
+export async function listerHabilitations(
+  contexte: Contexte,
+  vue: VueArchives = "actifs",
+): Promise<ResultatService<HabilitationAdministree[]>> {
+  const refus = exigerLectureDesHabilitations(contexte);
+  if (refus) return refus;
+
+  const habilitations = await db.habilitation.findMany({
+    where: filtreArchives(vue),
+    select: CHAMPS,
+    orderBy: { nom: "asc" },
+  });
+
+  // LA PLUS LARGE D'ABORD, comme sur la grille livrée : on lit une liste de
+  // droits du plus étendu au plus restreint. Le tri se fait EN MÉMOIRE parce
+  // que la portée est stockée en texte — un `orderBy` SQL classerait par
+  // ordre alphabétique (SOI, GROUPE, EQUIPE), et l'écran affichait
+  // l'alternant au-dessus de la direction.
+  return reussite(
+    habilitations
+      .map((fiche) => versHabilitation(contexte, fiche))
+      .sort(
+        (gauche, droite) =>
+          RANG_PORTEE[droite.portee] - RANG_PORTEE[gauche.portee] ||
+          gauche.nom.localeCompare(droite.nom, "fr"),
+      ),
+  );
+}
+
+export async function lireHabilitation(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<HabilitationAdministree>> {
+  const refus = exigerLectureDesHabilitations(contexte);
+  if (refus) return refus;
+
+  const fiche = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
+  if (!fiche) return echecIntrouvable("Cette habilitation n'existe plus.");
+
+  return reussite(versHabilitation(contexte, fiche));
+}
+
+// -----------------------------------------------------------------------------
+//  3. Écriture
+// -----------------------------------------------------------------------------
+
+/**
+ * Un nom déjà pris est un refus, pas une erreur de base.
+ *
+ * La comparaison ignore la casse alors que la contrainte d'unicité de
+ * PostgreSQL, elle, en tient compte : « Recruteur » et « RECRUTEUR » seraient
+ * deux habilitations distinctes dans la base et la même pour un lecteur. Deux
+ * lignes qu'on ne sait pas distinguer à l'écran sont un piège.
+ */
+async function nomDejaPris(nom: string, sauf?: string): Promise<boolean> {
+  const existante = await db.habilitation.findFirst({
+    where: {
+      nom: { equals: nom, mode: "insensitive" },
+      ...(sauf ? { id: { not: sauf } } : {}),
+    },
+    select: { id: true },
+  });
+  return existante !== null;
+}
+
+/** Les permissions, en toutes lettres, pour le journal. */
+function pourLeJournal(permissions: readonly Permission[]): string | null {
+  if (permissions.length === 0) return null;
+  return permissions.map(libellePermission).sort().join(", ");
+}
+
+/**
+ * Écrit les permissions d'une habilitation en ne touchant QUE ce qui change,
+ * et renvoie la différence pour le journal.
+ *
+ * Tout effacer puis tout réécrire donnerait le même état final et un
+ * historique faux : chaque enregistrement aurait l'air d'avoir tout retiré
+ * puis tout redonné.
+ */
+async function ecrirePermissions(
+  client: ClientTransaction,
+  habilitationId: string,
+  avant: readonly Permission[],
+  apres: readonly Permission[],
+): Promise<{ ajoutees: Permission[]; retirees: Permission[] }> {
+  const ajoutees = apres.filter((permission) => !avant.includes(permission));
+  const retirees = avant.filter((permission) => !apres.includes(permission));
+
+  if (retirees.length > 0) {
+    await client.permissionHabilitation.deleteMany({
+      where: { habilitationId, permission: { in: retirees } },
+    });
+  }
+  if (ajoutees.length > 0) {
+    await client.permissionHabilitation.createMany({
+      data: ajoutees.map((permission) => ({ habilitationId, permission })),
+    });
+  }
+
+  return { ajoutees, retirees };
+}
+
+export async function creerHabilitation(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<HabilitationAdministree>> {
+  const analyse = schemaHabilitation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerPermission(contexte, "GERER_HABILITATIONS");
+  if (refusDroit) return refusDroit;
+
+  const donnees = analyse.data;
+  const permissions = donnees.permissions as Permission[];
+
+  const refusPortee = refusAuDelaDeSesDroits(contexte, permissions, donnees.portee);
+  if (refusPortee) return refusPortee;
+
+  if (await nomDejaPris(donnees.nom)) {
+    return echecEtat("Une habilitation porte déjà ce nom.");
+  }
+
+  const creee = await db.$transaction(async (transaction) => {
+    const fiche = await transaction.habilitation.create({
+      data: {
+        nom: donnees.nom,
+        description: donnees.description,
+        portee: donnees.portee,
+        accueil: donnees.accueil,
+        vuePilotage: donnees.vuePilotage,
+        // AUCUN CODE : il ne désigne que les habilitations livrées avec le
+        // produit, celles que la migration et les tests nomment. Une
+        // habilitation composée à l'écran n'a aucune raison d'être nommée
+        // par le code.
+        permissions: { create: permissions.map((permission) => ({ permission })) },
+      },
+      select: CHAMPS,
+    });
+    await journaliserCreation(transaction, "HABILITATION", fiche.id, contexte);
+    return fiche;
+  });
+
+  return reussite(versHabilitation(contexte, creee));
+}
+
+/**
+ * Duplique une habilitation pour en composer une variante.
+ *
+ * LE GESTE LE PLUS COURANT DE CET ÉCRAN : on part d'un recruteur, on ajoute
+ * une permission, on l'appelle « Recruteur confirmé ». Partir d'une page
+ * blanche obligerait à recocher quinze cases, et une case oubliée ne se voit
+ * pas — elle se découvre le jour où quelqu'un ne peut pas faire son travail.
+ *
+ * La copie est soumise au MÊME garde-fou que la création : dupliquer une
+ * habilitation plus large que la sienne serait le contournement le plus
+ * évident du garde-fou 1.
+ */
+export async function dupliquerHabilitation(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<HabilitationAdministree>> {
+  const refusDroit = exigerPermission(contexte, "GERER_HABILITATIONS");
+  if (refusDroit) return refusDroit;
+
+  const source = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
+  if (!source) return echecIntrouvable("Cette habilitation n'existe plus.");
+
+  const modele = versHabilitation(contexte, source);
+
+  return creerHabilitation(
+    {
+      nom: await nomDeCopie(modele.nom),
+      description: modele.description,
+      portee: modele.portee,
+      accueil: modele.accueil,
+      vuePilotage: modele.vuePilotage,
+      permissions: modele.permissions,
+    },
+    contexte,
+  );
+}
+
+/** « Recruteur » → « Recruteur (copie) », puis « (copie 2) », « (copie 3) »… */
+async function nomDeCopie(nom: string): Promise<string> {
+  const base = `${nom} (copie)`.slice(0, 80);
+  if (!(await nomDejaPris(base))) return base;
+
+  for (let rang = 2; rang <= 20; rang += 1) {
+    const essai = `${nom} (copie ${rang})`.slice(0, 80);
+    if (!(await nomDejaPris(essai))) return essai;
+  }
+  // Vingt copies de la même habilitation : on laisse la création refuser
+  // plutôt que d'inventer un nom que personne ne reconnaîtra.
+  return base;
+}
+
+export async function modifierHabilitation(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<HabilitationAdministree>> {
+  const analyse = schemaHabilitation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerPermission(contexte, "GERER_HABILITATIONS");
+  if (refusDroit) return refusDroit;
+
+  // Relecture COMPLÈTE avant écriture : c'est elle que le journal compare.
+  const actuelle = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
+  if (!actuelle) return echecIntrouvable("Cette habilitation n'existe plus.");
+
+  if (actuelle.verrouillee) {
+    return echecEtat(
+      "Cette habilitation est verrouillée : c'est elle qui garantit qu'il reste toujours quelqu'un pour rouvrir le CRM. Dupliquez-la pour en composer une variante.",
+    );
+  }
+  if (actuelle.archiveLe) {
+    return echecEtat(
+      "Cette habilitation est archivée : restaurez-la avant toute modification.",
+    );
+  }
+
+  const donnees = analyse.data;
+  const voulues = donnees.permissions as Permission[];
+
+  const refusPortee = refusAuDelaDeSesDroits(contexte, voulues, donnees.portee);
+  if (refusPortee) return refusPortee;
+
+  // ON NE RETIRE PAS NON PLUS CE QU'ON N'A PAS. Une habilitation qu'on ne
+  // pourrait pas composer de zéro, on ne la retaille pas davantage : sans
+  // cela, il suffirait d'en vider une pour couper l'accès de ceux qui la
+  // portent, ce qui est l'exacte image en miroir d'une élévation de droits.
+  const actuelles = actuelle.permissions
+    .map((ligne) => ligne.permission)
+    .filter(estPermission);
+  const refusActuelles = refusAuDelaDeSesDroits(
+    contexte,
+    actuelles,
+    lirePortee(actuelle.portee),
+  );
+  if (refusActuelles) return refusActuelles;
+
+  if (await nomDejaPris(donnees.nom, id)) {
+    return echecEtat("Une habilitation porte déjà ce nom.");
+  }
+
+  const modifiee = await db.$transaction(async (transaction) => {
+    const fiche = await transaction.habilitation.update({
+      where: { id },
+      data: {
+        nom: donnees.nom,
+        description: donnees.description,
+        portee: donnees.portee,
+        accueil: donnees.accueil,
+        vuePilotage: donnees.vuePilotage,
+      },
+      select: CHAMPS,
+    });
+
+    const difference = await ecrirePermissions(transaction, id, actuelles, voulues);
+
+    await journaliserModification(
+      transaction,
+      "HABILITATION",
+      id,
+      { ...actuelle, permissionsAjoutees: null, permissionsRetirees: null },
+      {
+        ...fiche,
+        permissionsAjoutees: pourLeJournal(difference.ajoutees),
+        permissionsRetirees: pourLeJournal(difference.retirees),
+      },
+      contexte,
+    );
+
+    return fiche;
+  });
+
+  // Les permissions viennent d'être réécrites : la fiche relue dans la
+  // transaction porte encore les anciennes.
+  return lireHabilitation(id, contexte).then((resultat) =>
+    resultat.succes ? resultat : reussite(versHabilitation(contexte, modifiee)),
+  );
+}
+
+/**
+ * Archive ou restaure une habilitation. AUCUNE SUPPRESSION (règle 8) : des
+ * lignes de journal la désignent, et un utilisateur archivé pourrait l'avoir
+ * portée.
+ */
+export async function changerArchivageHabilitation(
+  id: string,
+  operation: "archiver" | "restaurer",
+  contexte: Contexte,
+): Promise<ResultatService<HabilitationAdministree>> {
+  const refusDroit = exigerPermission(contexte, "GERER_HABILITATIONS");
+  if (refusDroit) return refusDroit;
+
+  const actuelle = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
+  if (!actuelle) return echecIntrouvable("Cette habilitation n'existe plus.");
+
+  if (actuelle.verrouillee) {
+    return echecEtat(
+      "Cette habilitation est verrouillée : elle ne s'archive pas, pour qu'il reste toujours quelqu'un pour rouvrir le CRM.",
+    );
+  }
+
+  // ON RÉAFFECTE AVANT D'ARCHIVER. Archiver une habilitation portée
+  // couperait l'accès de ses porteurs à leur requête suivante, sans que
+  // personne l'ait décidé pour eux — et le message ne le dirait pas.
+  if (operation === "archiver" && actuelle.utilisateurs.length > 0) {
+    const nombre = actuelle.utilisateurs.length;
+    return echecEtat(
+      `${nombre} utilisateur(s) portent encore cette habilitation : donnez-leur en une autre avant de l'archiver.`,
+    );
+  }
+
+  const dejaDansLEtatVoulu =
+    operation === "archiver" ? actuelle.archiveLe !== null : actuelle.archiveLe === null;
+  if (dejaDansLEtatVoulu) return reussite(versHabilitation(contexte, actuelle));
+
+  const fiche = await db.$transaction(async (transaction) => {
+    const ecrite = await transaction.habilitation.update({
+      where: { id },
+      data:
+        operation === "archiver"
+          ? { archiveLe: new Date(), archiveParId: contexte.utilisateurId }
+          : { archiveLe: null, archiveParId: null },
+      select: CHAMPS,
+    });
+    await journaliserArchivage(
+      transaction,
+      "HABILITATION",
+      id,
+      operation === "archiver" ? "ARCHIVAGE" : "RESTAURATION",
+      contexte,
+    );
+    return ecrite;
+  });
+
+  return reussite(versHabilitation(contexte, fiche));
+}
+
+// -----------------------------------------------------------------------------
+//  Réglages d'affichage lus en base
+// -----------------------------------------------------------------------------
+//  Une valeur inconnue — base modifiée à la main, option retirée du
+//  catalogue — retombe sur le cas le plus courant. Ce ne sont pas des droits :
+//  se tromper ici fait arriver quelqu'un sur le mauvais écran, pas ouvrir une
+//  porte. La portée, elle, passe par `lirePortee`, qui refuse en se
+//  rabattant sur la plus étroite.
+
+function lireAccueilStocke(valeur: string): AccueilDuRole {
+  return valeur === "pilotage" || valeur === "pipeline" ? valeur : "jour";
+}
+
+function lireVueStockee(valeur: string): VuePilotage {
+  return valeur === "direction" || valeur === "equipe" ? valeur : "affaires";
+}

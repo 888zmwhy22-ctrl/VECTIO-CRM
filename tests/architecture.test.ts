@@ -275,6 +275,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "libelleExterne",
     "confirmeParId",
     "confirmeLe",
+    // Lot 8 : le code d'une habilitation livrée avec le produit. Posé à
+    // l'installation, jamais réécrit — aucune fonction de service ne l'écrit,
+    // et le journaliser reviendrait à tracer un identifiant.
+    "code",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -284,6 +288,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     ACTIVITE: Prisma.ActiviteScalarFieldEnum,
     TACHE: Prisma.TacheScalarFieldEnum,
     UTILISATEUR: Prisma.UtilisateurScalarFieldEnum,
+    // Les droits sont une donnée (lot 8) : cocher une case ici change ce que
+    // font tous les porteurs de l'habilitation. Un champ oublié au journal
+    // serait un droit modifiable sans trace.
+    HABILITATION: Prisma.HabilitationScalarFieldEnum,
     AGENCE: Prisma.AgenceScalarFieldEnum,
     CANDIDAT: Prisma.CandidatScalarFieldEnum,
     POSITIONNEMENT: Prisma.PositionnementScalarFieldEnum,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
+  inviterUtilisateur,
+  modifierUtilisateur,
   resoudreUtilisateurConnecte,
   verifierChoixUtilisateur,
 } from "@/lib/services/utilisateurs";
@@ -17,6 +19,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDUn,
   creerCompte,
   creerContact,
   creerUtilisateur,
@@ -217,6 +220,193 @@ describe("l'accès se donne sur invitation, jamais tout seul", () => {
 
   it("refuse une identité sans adresse e-mail exploitable", async () => {
     attendreEchec(await resoudreUtilisateurConnecte({ email: "pas-une-adresse" }));
+  });
+});
+
+describe("inviter, et modifier une invitation", () => {
+  const invitation = {
+    email: "nouvelle@vectio.fr",
+    prenom: "Camille",
+    nom: "Rivière",
+    intitulePoste: "Ingénieure d'affaires",
+  };
+
+  it("crée une fiche qui ouvre l'accès à la première connexion", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const habilitation = await db.habilitation.findUniqueOrThrow({
+      where: { code: "MANAGER" },
+    });
+
+    const invitee = attendreReussite(
+      await inviterUtilisateur(
+        { ...invitation, habilitationId: habilitation.id },
+        contexteDUn(patron),
+      ),
+    );
+    expect(invitee.intitulePoste).toBe("Ingénieure d'affaires");
+
+    // LE POINT DE L'INVITATION : la fiche existe AVANT la connexion, sans
+    // identifiant Microsoft, et c'est l'adresse qui les rejoint au premier
+    // passage.
+    const enBase = await db.utilisateur.findUniqueOrThrow({ where: { id: invitee.id } });
+    expect(enBase.entraOid).toBeNull();
+
+    const connectee = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe(invitation.email)),
+    );
+    expect(connectee.id).toBe(invitee.id);
+
+    // Et la création laisse une trace : qui a ouvert la porte, et quand.
+    expect(
+      await db.journalModification.count({
+        where: { objet: "UTILISATEUR", objetId: invitee.id, action: "CREATION" },
+      }),
+    ).toBe(1);
+  });
+
+  it("exige la permission de gérer les utilisateurs", async () => {
+    const manager = await creerUtilisateur("MANAGER");
+
+    const refus = attendreEchec(
+      await inviterUtilisateur(
+        { ...invitation, email: `refus-${Date.now()}@vectio.fr` },
+        contexteDUn(manager),
+      ),
+    );
+
+    expect(refus.code).toBe("DROIT");
+  });
+
+  it("refuse une seconde fiche à la même adresse", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const existante = await creerUtilisateur("MANAGER");
+
+    const refus = attendreEchec(
+      await inviterUtilisateur(
+        { ...invitation, email: existante.email },
+        contexteDUn(patron),
+      ),
+    );
+
+    // Un refus muet enverrait créer un doublon avec une adresse légèrement
+    // différente, qui détacherait la personne de son historique.
+    expect(refus.code).toBe("ETAT");
+    expect(refus.message).toContain("Martin");
+  });
+
+  it("n'attribue pas une habilitation plus large que la sienne", async () => {
+    // Le garde-fou des habilitations s'applique AUSSI à l'attribution : sans
+    // lui, inviter serait le chemin le plus court pour fabriquer un complice
+    // mieux doté que soi.
+    const delegue = await creerUtilisateur("RESPONSABLE");
+    const contexte = contexteDe(delegue.id, {
+      habilitation: {
+        id: "hab_delegue",
+        nom: "Gestionnaire des accès",
+        permissions: new Set(["GERER_UTILISATEURS", "PROSPECTION_VOIR"] as const),
+        portee: "EQUIPE",
+      },
+    });
+    const cosmic = await db.habilitation.findFirstOrThrow({ where: { verrouillee: true } });
+
+    const refus = attendreEchec(
+      await inviterUtilisateur(
+        { ...invitation, email: `trop-${Date.now()}@vectio.fr`, habilitationId: cosmic.id },
+        contexte,
+      ),
+    );
+    expect(refus.code).toBe("DROIT");
+
+    // Sans habilitation, en revanche, l'invitation passe : la personne entre
+    // dans la liste, pas dans le CRM.
+    attendreReussite(
+      await inviterUtilisateur(
+        { ...invitation, email: `sans-${Date.now()}@vectio.fr` },
+        contexte,
+      ),
+    );
+  });
+
+  it("refuse un responsable ou une agence qui n'est plus en poste", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const parti = await creerUtilisateur("RESPONSABLE");
+    await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
+
+    const refus = attendreEchec(
+      await inviterUtilisateur(
+        {
+          ...invitation,
+          email: `rattachement-${Date.now()}@vectio.fr`,
+          responsableId: parti.id,
+        },
+        contexteDUn(patron),
+      ),
+    );
+
+    expect(refus.message).toContain("responsable");
+  });
+
+  it("personne ne change sa propre habilitation, ni ne se désactive", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const autre = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" } });
+
+    const refusHabilitation = attendreEchec(
+      await modifierUtilisateur(
+        patron.id,
+        { prenom: patron.prenom, nom: patron.nom, habilitationId: autre.id, actif: true },
+        contexteDUn(patron),
+      ),
+    );
+    expect(refusHabilitation.message).toContain("votre propre habilitation");
+
+    const refusDesactivation = attendreEchec(
+      await modifierUtilisateur(
+        patron.id,
+        {
+          prenom: patron.prenom,
+          nom: patron.nom,
+          habilitationId: patron.habilitationId,
+          actif: false,
+        },
+        contexteDUn(patron),
+      ),
+    );
+    expect(refusDesactivation.message).toContain("vous désactiver");
+  });
+
+  it("le dernier porteur de l'habilitation verrouillée garde son accès", async () => {
+    // Sans ce garde-fou, une base peut se retrouver sans personne pour
+    // rouvrir quoi que ce soit, et aucune permission ne répare cela depuis
+    // l'application.
+    const cosmic = await db.habilitation.findFirstOrThrow({ where: { verrouillee: true } });
+    const seul = await creerUtilisateur("COSMIC_FOUNDER");
+    const autreAdmin = await creerUtilisateur("COSMIC_FOUNDER");
+    const manager = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" } });
+
+    // Deux porteurs : on peut en rétrograder un.
+    attendreReussite(
+      await modifierUtilisateur(
+        autreAdmin.id,
+        { prenom: "Alex", nom: "Martin", habilitationId: manager.id, actif: true },
+        contexteDUn(seul),
+      ),
+    );
+
+    // Il faut qu'il n'en reste plus qu'un pour que le refus se déclenche : on
+    // désactive tous les autres porteurs d'abord.
+    await db.utilisateur.updateMany({
+      where: { habilitationId: cosmic.id, id: { not: seul.id } },
+      data: { actif: false },
+    });
+
+    const refus = attendreEchec(
+      await modifierUtilisateur(
+        seul.id,
+        { prenom: "Alex", nom: "Martin", habilitationId: manager.id, actif: true },
+        contexteDe(autreAdmin.id),
+      ),
+    );
+    expect(refus.message).toContain("au moins un COSMIC FOUNDER");
   });
 });
 

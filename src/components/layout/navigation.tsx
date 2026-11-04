@@ -50,6 +50,7 @@ import {
   GitPullRequestArrow,
   Briefcase,
   Gauge,
+  KeyRound,
   Network,
   Menu,
   X,
@@ -60,6 +61,7 @@ import { BasculeEntite } from "@/components/layout/bascule-entite";
 import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur";
 import { IdentiteConnectee } from "@/components/layout/identite-connectee";
 import type { Entite } from "@/lib/entite";
+import type { Permission } from "@/lib/permissions";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
@@ -69,6 +71,15 @@ type Rubrique = {
   icone: LucideIcon;
   /** Rubrique prévue mais non développée : affichée en grisé, non cliquable. */
   aVenir?: boolean;
+  /**
+   * Permission sans laquelle la rubrique n'apparaît pas.
+   *
+   * CE N'EST PAS LA PROTECTION — elle est dans les services (règle 15) — mais
+   * depuis le lot 8 les habilitations se composent librement, et une
+   * administration affichée en bloc promettait quatre écrans à qui n'en ouvre
+   * qu'un : un Founder voit l'historique complet sans gérer les utilisateurs.
+   */
+  permission?: Permission;
 };
 
 const RUBRIQUES_PROSPECTION: Rubrique[] = [
@@ -143,13 +154,36 @@ const RUBRIQUES_FINANCE_RESERVEES: Rubrique[] = [
 ];
 
 const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
-  { libelle: "Utilisateurs", href: "/administration/utilisateurs", icone: ShieldCheck },
+  {
+    libelle: "Utilisateurs",
+    href: "/administration/utilisateurs",
+    icone: ShieldCheck,
+    permission: "GERER_UTILISATEURS",
+  },
+  // Les droits sont devenus une donnée (lot 8) : cet écran remplace une
+  // livraison, et c'est le plus lourd de conséquences du CRM.
+  {
+    libelle: "Habilitations",
+    href: "/administration/habilitations",
+    icone: KeyRound,
+    permission: "GERER_HABILITATIONS",
+  },
   // Agences et rattachements : c'est ce qui décide de qui voit quelles
   // affaires (règle 17).
-  { libelle: "Organigramme", href: "/administration/organigramme", icone: Network },
-  // Rien n'y est automatique : c'est là qu'un ADMIN décide, à la main, du
+  {
+    libelle: "Organigramme",
+    href: "/administration/organigramme",
+    icone: Network,
+    permission: "GERER_ORGANIGRAMME",
+  },
+  // Rien n'y est automatique : c'est là qu'un humain décide, à la main, du
   // sort des candidats dont la conservation arrive à échéance.
-  { libelle: "Conservation RGPD", href: "/administration/rgpd", icone: ShieldAlert },
+  {
+    libelle: "Conservation RGPD",
+    href: "/administration/rgpd",
+    icone: ShieldAlert,
+    permission: "GERER_RGPD",
+  },
   // La preuve de ce qui est sorti du CRM vers un service d'IA.
   { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },
   // L'API est réservée à l'administration de l'outil : c'est là qu'on va
@@ -157,6 +191,28 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
   // droits. Les opérations, elles, obéissent au rôle de qui présente le jeton.
   { libelle: "API", href: "/documentation-api", icone: Plug },
 ];
+
+/**
+ * Les rubriques d'administration visibles pour ces permissions-ci.
+ *
+ * DEUX RÈGLES, et la seconde est la plus utile : une rubrique qui déclare une
+ * permission ne s'affiche qu'avec elle ; une rubrique qui n'en déclare aucune
+ * (la documentation de l'API, les appels à l'IA) s'affiche dès qu'une autre
+ * l'est — sinon la section entière apparaîtrait pour une page de
+ * documentation, ou disparaîtrait pour qui administre vraiment.
+ */
+function rubriquesAdministration(permissions: ReadonlySet<Permission>): Rubrique[] {
+  const administrateurDeQuelqueChose =
+    RUBRIQUES_ADMINISTRATION.some(
+      (rubrique) => rubrique.permission && permissions.has(rubrique.permission),
+    ) || permissions.has("JOURNAL_COMPLET");
+
+  if (!administrateurDeQuelqueChose) return [];
+
+  return RUBRIQUES_ADMINISTRATION.filter(
+    (rubrique) => !rubrique.permission || permissions.has(rubrique.permission),
+  );
+}
 
 /** Pour départager deux rubriques qui correspondent à la même adresse. */
 const TOUTES_LES_RUBRIQUES: Rubrique[] = [
@@ -217,6 +273,10 @@ export function Navigation({
     if (href === "/") return chemin === "/";
     return chemin === href || chemin.startsWith(`${href}/`);
   }
+
+  const administration = utilisateur
+    ? rubriquesAdministration(utilisateur.habilitation.permissions)
+    : [];
 
   function estActive(href: string) {
     if (!correspond(href)) return false;
@@ -331,14 +391,18 @@ export function Navigation({
             : null}
         </ul>
 
-        {/* L'administration n'apparaît que pour un ADMIN. Ce n'est pas la
-            protection — elle est dans les services (règle 15) — mais une page
-            inaccessible n'a pas à encombrer la navigation des autres. */}
-        {utilisateur?.habilitation.permissions.has("JOURNAL_COMPLET") ? (
+        {/* L'administration s'affiche RUBRIQUE PAR RUBRIQUE, chacune selon sa
+            permission. Ce n'est pas la protection — elle est dans les services
+            (règle 15) — mais une page inaccessible n'a pas à encombrer la
+            navigation des autres, et depuis le lot 8 une habilitation peut
+            porter « gérer les habilitations » sans « gérer les utilisateurs ».
+            Les rubriques sans permission déclarée (l'API, les appels à l'IA)
+            restent visibles dès qu'une autre l'est : elles ne font que lire. */}
+        {administration.length > 0 ? (
           <>
             <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
             <ul className="space-y-0.5">
-              {RUBRIQUES_ADMINISTRATION.map((rubrique) => (
+              {administration.map((rubrique) => (
                 <li key={rubrique.href}>
                   <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
                 </li>

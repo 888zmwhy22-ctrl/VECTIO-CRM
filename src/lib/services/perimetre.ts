@@ -26,7 +26,6 @@ import {
   perimetreDesUtilisateurs,
   type Perimetre,
 } from "@/lib/perimetre";
-import { libelle, ROLES } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import { schemaReattribution } from "@/lib/validations";
 import {

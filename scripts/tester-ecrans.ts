@@ -199,6 +199,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/rapprochement",
     "/pilotage/explorateur",
     "/administration/utilisateurs",
+    "/administration/habilitations",
     "/administration/organigramme",
     "/administration/rgpd",
     "/administration/ia",
@@ -313,6 +314,27 @@ async function uneVueNeSeTapePas(sansDirection: Personne) {
       `${chemin}?vue=direction → ${sansDirection.prenom} (${sansDirection.habilitation}) reste sur sa vue`,
       !/^Direction/.test((titreDeLaVue ?? "").trim()),
       `L'écran annonce « ${titreDeLaVue?.trim()} » : la vue s'obtient en tapant l'adresse.`,
+    );
+  }
+}
+
+/**
+ * 4 bis. UN ÉCRAN D'ADMINISTRATION NON PLUS.
+ *
+ * Même défaut que le précédent, à un endroit où il coûterait plus cher :
+ * depuis le lot 8, les droits sont une DONNÉE, et l'écran qui les compose
+ * donne tout le CRM à qui l'ouvre. Retirer la rubrique de la navigation ne
+ * protège rien — une adresse se tape, et un lien se partage.
+ */
+async function lAdministrationNeSeTapePas(sansAdministration: Personne) {
+  titre("4 bis. Les écrans d'administration ne s'obtiennent pas par l'adresse");
+
+  for (const chemin of ["/administration/utilisateurs", "/administration/habilitations"]) {
+    const page = await ouvrir(chemin, sansAdministration);
+    verifier(
+      `${chemin} → ${sansAdministration.prenom} (${sansAdministration.habilitation}) reçoit un refus`,
+      page.statut === 404,
+      `L'écran répond ${page.statut} à qui ne l'administre pas.`,
     );
   }
 }
@@ -472,6 +494,7 @@ async function main() {
     await totalEtDetailSAccordent(admin);
     await leMasqueTient(direction, sansSalaire);
     await uneVueNeSeTapePas(sansDirection);
+    await lAdministrationNeSeTapePas(sansDirection);
     await laPorteeBorne(admin);
     await chaqueChiffreDitSaPeriode(admin);
 

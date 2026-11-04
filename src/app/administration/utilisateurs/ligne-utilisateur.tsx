@@ -4,9 +4,14 @@
  * =============================================================================
  *  Une ligne modifiable de l'écran d'administration
  * =============================================================================
- *  Chaque ligne est son propre formulaire : on change un rôle et on
+ *  Chaque ligne est son propre formulaire : on change une habilitation et on
  *  enregistre, sans toucher aux autres. Un formulaire unique pour toute la
  *  liste obligerait à relire dix lignes pour comprendre ce qu'on a modifié.
+ *
+ *  LES HABILITATIONS QU'ON NE PORTE PAS SOI-MÊME SONT GRISÉES (garde-fou du
+ *  service) : on ne donne pas ce qu'on n'a pas. Griser ne protège rien — le
+ *  service revérifie (règle 15) — mais afficher une option qui sera refusée
+ *  fait perdre la saisie pour rien.
  * =============================================================================
  */
 
@@ -15,7 +20,6 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { Bouton, Champ, Selecteur } from "@/components/ui/primitives";
 import { Td, LigneTableau } from "@/components/ui/tableau";
-import { ROLES } from "@/lib/referentiels";
 import { formaterDateHeure } from "@/lib/utils";
 import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
 
@@ -35,11 +39,14 @@ export function LigneUtilisateur({
   utilisateur,
   estMoi,
   habilitations,
+  rattachement,
 }: {
   utilisateur: UtilisateurAffiche;
   estMoi: boolean;
   /** Les habilitations ouvertes, lues en base : ce sont des DONNÉES (lot 8). */
-  habilitations: { id: string; nom: string }[];
+  habilitations: { id: string; nom: string; attribuable: boolean }[];
+  /** Affiché seulement : il se change dans l'organigramme (cycles). */
+  rattachement: { responsable: string | null; agence: string | null };
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -66,6 +73,15 @@ export function LigneUtilisateur({
       <Td>
         <p className="font-medium">{utilisateur.email}</p>
         {estMoi ? <p className="text-[11px] text-texte-faible">C&apos;est vous</p> : null}
+        {!utilisateur.habilitationId && utilisateur.actif ? (
+          <p className="mt-1 text-[11px] text-attention">Aucun accès</p>
+        ) : null}
+        {!utilisateur.actif ? (
+          <p className="mt-1 text-[11px] leading-relaxed text-texte-faible">
+            Désactivé. Son portefeuille reste à son nom : la réattribution se fait
+            dans l&apos;organigramme.
+          </p>
+        ) : null}
         {erreur ? (
           <p role="alert" className="mt-1 text-[11px] text-danger">
             {erreur}
@@ -88,14 +104,30 @@ export function LigneUtilisateur({
             className="h-8 w-32 text-xs"
             required
           />
+          <Champ
+            name="intitulePoste"
+            defaultValue={utilisateur.intitulePoste ?? ""}
+            aria-label="Intitulé de poste"
+            placeholder="Intitulé de poste"
+            className="h-8 w-48 text-xs"
+          />
           <Selecteur
             name="habilitationId"
             defaultValue={utilisateur.habilitationId ?? ""}
-            aria-label="Rôle"
-            className="h-8 w-44 text-xs"
+            aria-label="Habilitation"
+            className="h-8 w-52 text-xs"
           >
+            <option value="">Aucune — aucun accès</option>
             {habilitations.map((habilitation) => (
-              <option key={habilitation.id} value={habilitation.id}>
+              <option
+                key={habilitation.id}
+                value={habilitation.id}
+                // Sauf la sienne : la retirer du menu la ferait disparaître au
+                // premier enregistrement (voir les pièges connus).
+                disabled={
+                  !habilitation.attribuable && habilitation.id !== utilisateur.habilitationId
+                }
+              >
                 {habilitation.nom}
               </option>
             ))}
@@ -118,6 +150,14 @@ export function LigneUtilisateur({
             Enregistrer
           </Bouton>
         </form>
+      </Td>
+      <Td className="text-xs text-texte-doux">
+        <p>{rattachement.agence ?? "Aucune agence"}</p>
+        <p className="text-[11px] text-texte-faible">
+          {rattachement.responsable
+            ? `sous ${rattachement.responsable}`
+            : "sans responsable"}
+        </p>
       </Td>
       <Td className="whitespace-nowrap text-xs text-texte-doux">
         {utilisateur.derniereConnexionLe

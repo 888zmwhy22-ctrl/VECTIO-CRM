@@ -47,56 +47,6 @@ export type TonBadge =
   | "premium";
 
 // -----------------------------------------------------------------------------
-//  Rôles utilisateurs
-// -----------------------------------------------------------------------------
-
-export const ROLES = [
-  {
-    valeur: "ADMIN",
-    libelle: "Administrateur",
-    ton: "premium",
-    aide: "Accès complet, y compris la configuration et les utilisateurs.",
-  },
-  // Depuis le lot 5, la lecture des besoins, positionnements et missions est
-  // cloisonnée par périmètre (règle 17). La direction est le seul rôle
-  // métier — ADMIN étant un rôle technique — qui voit l'ensemble du groupe.
-  {
-    valeur: "DIRECTION",
-    libelle: "Direction",
-    ton: "premium",
-    aide: "Voit tout le groupe, les deux entités, sans restriction de périmètre.",
-  },
-  {
-    valeur: "MANAGER",
-    // Le libellé a changé au lot 5 avec l'organisation en pyramide ; la
-    // valeur stockée, elle, ne change JAMAIS (règle 14).
-    libelle: "Responsable d'agence",
-    ton: "accent",
-    aide: "Voit et modifie les fiches de toute son équipe, à n'importe quelle profondeur.",
-  },
-  {
-    valeur: "COMMERCIAL",
-    libelle: "Ingénieur d'affaires",
-    ton: "info",
-    aide: "Gère son propre portefeuille, et celui des personnes qu'il encadre.",
-  },
-  {
-    valeur: "RECRUTEUR",
-    libelle: "Recruteur",
-    ton: "succes",
-    aide: "Accède aux besoins clients et aux profils consultants.",
-  },
-  {
-    valeur: "SUPPORT",
-    libelle: "Fonction support",
-    ton: "neutre",
-    aide: "Administratif, facturation, RH. Consulte sans démarcher.",
-  },
-] as const satisfies readonly EntreeReferentiel<string>[];
-
-export type Role = (typeof ROLES)[number]["valeur"];
-
-// -----------------------------------------------------------------------------
 //  Comptes (entreprises)
 // -----------------------------------------------------------------------------
 
@@ -875,6 +825,11 @@ export const OBJETS_JOURNALISES = [
   // première connexion, et son rôle décide de ce qu'elle peut faire. Qui a
   // nommé qui administrateur, et quand, doit laisser une trace.
   { valeur: "UTILISATEUR", libelle: "Utilisateur", ton: "neutre" },
+  // Depuis le lot 8, les droits sont une DONNÉE : cocher une case sur une
+  // habilitation donne une permission de plus à tous ceux qui la portent,
+  // sans livraison et sans que rien ne bouge à l'écran. C'est l'écriture la
+  // plus lourde de conséquences du CRM, donc la plus nécessaire à tracer.
+  { valeur: "HABILITATION", libelle: "Habilitation", ton: "neutre" },
   // L'organigramme décide de qui voit quoi (règle 17) : un rattachement
   // changé en silence rendrait un cloisonnement inexplicable.
   { valeur: "AGENCE", libelle: "Agence", ton: "neutre" },
