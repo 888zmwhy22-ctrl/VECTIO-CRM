@@ -225,6 +225,11 @@ export async function lireFicheListe(
             localisation: true,
             notes: true,
             dernierContactLe: true,
+            // Le PORTEUR de la fiche voyage avec la ligne : l'écran s'en sert
+            // pour ne pas proposer un geste que le service refuserait. C'est
+            // lui qui décide (règle 15), mais un bouton qui ment est un défaut
+            // à part entière.
+            proprietaireId: true,
             compte: { select: { id: true, nom: true, ville: true, statut: true } },
             proprietaire: { select: { prenom: true, nom: true } },
           },

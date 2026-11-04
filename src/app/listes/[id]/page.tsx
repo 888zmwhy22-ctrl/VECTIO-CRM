@@ -1,23 +1,37 @@
 /**
  * =============================================================================
- *  Détail d'une liste de prospection : ses membres
+ *  Vue de travail d'une liste de prospection (lot 9b)
  * =============================================================================
+ *  TOUT CE QU'IL FAUT POUR APPELER QUELQU'UN, SANS OUVRIR SA FICHE. Les
+ *  colonnes sont dans l'ordre du métier, qui n'est pas celui du modèle de
+ *  données : Entreprise | Prospect | Poste | Information | Téléphone | Email |
+ *  Localisation. On lit l'entreprise, on reconnaît la personne, on relit ce
+ *  qu'on s'était dit, et on décroche.
+ *
  *  LES MEMBRES VIENNENT DU SERVICE. Jusqu'au lot 9b, cette page lisait
  *  `db.liste.findUnique` avec ses `membres` : elle remontait donc TOUS les
  *  contacts rattachés, alors qu'ils suivent le périmètre depuis le lot 8
  *  (règle 17). Le cloisonnement vit dans `services/listes.ts`, où il vaut
  *  aussi pour l'API et l'assistant IA, qui n'ont pas d'écran.
+ *
+ *  CHAQUE ACTION DE LIGNE EST LIÉE PAR `.bind(null, …)` : une fonction fléchée
+ *  fabriquée dans un composant serveur ne traverse pas la frontière vers un
+ *  composant client, et le typecheck ne l'attrape pas — seul l'écran le dit
+ *  (« pièges connus » d'AGENTS.md).
  * =============================================================================
  */
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { Users, ShieldOff, EyeOff } from "lucide-react";
+import { Users, ShieldOff, EyeOff, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
-import { Badge } from "@/components/ui/badge";
+import { Carte, Avatar, EtatVide, BoutonLien, Vide } from "@/components/ui/primitives";
+import { BarreFiltres } from "@/components/ui/barre-filtres";
+import { Pagination } from "@/components/ui/pagination";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import {
   Tableau,
   EnTeteTableau,
@@ -26,12 +40,44 @@ import {
   Th,
   Td,
 } from "@/components/ui/tableau";
-import { STATUTS_CONTACT, lireReferentiel } from "@/lib/referentiels";
+import {
+  SENIORITES,
+  STATUTS_CONTACT,
+  TRIS_PROSPECTION,
+  TRI_PROSPECTION_PAR_DEFAUT,
+} from "@/lib/referentiels";
 import { formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
-import { lireFicheListe } from "@/lib/services/listes";
+import { lireFicheListe, type MembreDeListe } from "@/lib/services/listes";
+import { peut } from "@/lib/services/droits";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import {
+  changerInformation,
+  changerStatutDepuisListe,
+  noterColdCall,
+  poserRelance,
+} from "@/app/listes/actions";
+import { Coordonnee } from "./coordonnee";
+import { Information } from "./information";
+import { GestesLigne } from "./gestes-ligne";
 
 export const dynamic = "force-dynamic";
+
+const PAR_PAGE = 25;
+
+/**
+ * La relance proposée par défaut : dans une semaine. C'est le rythme d'une
+ * prospection — assez tard pour laisser la personne respirer, assez tôt pour
+ * ne pas repartir de zéro. La date reste modifiable avant de valider.
+ */
+function dansUneSemaine(): string {
+  const date = new Date();
+  date.setDate(date.getDate() + 7);
+  // En heure LOCALE : `toISOString()` renverrait la veille pour un fuseau en
+  // avance sur UTC (voir `jourLocal` dans les outils de test).
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
 
 export async function generateMetadata({
   params,
@@ -43,23 +89,52 @@ export async function generateMetadata({
   return { title: liste?.nom ?? "Liste introuvable" };
 }
 
+type ParametresRecherche = {
+  q?: string;
+  statut?: string;
+  seniorite?: string;
+  tri?: string;
+  page?: string;
+};
+
 export default async function DetailListe({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<ParametresRecherche>;
 }) {
   const [{ id }, parametres] = await Promise.all([params, searchParams]);
+  const page = Math.max(1, Number(parametres.page) || 1);
+  const contexte = await contexteLecture();
 
-  const resultat = await lireFicheListe(
-    id,
-    { page: Math.max(1, Number(parametres.page) || 1) },
-    await contexteLecture(),
-  );
+  const [resultat, perimetre] = await Promise.all([
+    lireFicheListe(
+      id,
+      {
+        recherche: parametres.q,
+        statut: parametres.statut,
+        seniorite: parametres.seniorite,
+        tri: parametres.tri,
+        page,
+        parPage: PAR_PAGE,
+      },
+      contexte,
+    ),
+    // Le périmètre sert à savoir, ligne par ligne, si les gestes sont
+    // proposés. Le SERVICE décide (règle 15) : ce test-ci ne fait qu'éviter
+    // d'offrir un bouton qui refuserait.
+    perimetreDe(contexte),
+  ]);
   if (!resultat.succes) notFound();
 
   const liste = resultat.donnees;
+  const relanceProposeeLe = dansUneSemaine();
+
+  /** Vrai si cette personne peut écrire sur cette fiche-là. */
+  function modifiable(membre: MembreDeListe): boolean {
+    return peut(contexte, "modifier", "CONTACT", membre.contact, perimetre);
+  }
 
   return (
     <>
@@ -92,7 +167,7 @@ export default async function DetailListe({
             ) : null}
             {liste.horsPerimetre > 0 ? (
               <span
-                title="Contacts suivis par des collaborateurs qui ne sont pas dans votre périmètre. Demandez-leur un transfert."
+                title="Contacts suivis par des collaborateurs qui ne sont pas dans votre périmètre. Demandez-leur un transfert plutôt que de recréer les fiches."
                 className="flex items-center gap-1 text-texte-faible"
               >
                 <EyeOff className="size-3.5" />
@@ -114,25 +189,51 @@ export default async function DetailListe({
         }
       />
 
-      <div className="p-8">
+      <div className="space-y-6 p-8">
         {liste.description ? (
-          <p className="mb-6 max-w-3xl text-sm leading-relaxed text-texte-doux">
+          <p className="max-w-3xl text-sm leading-relaxed text-texte-doux">
             {liste.description}
           </p>
         ) : null}
 
-        <Carte className="overflow-hidden">
+        <BarreFiltres
+          placeholderRecherche="Nom, entreprise, poste, ville, information…"
+          filtres={[
+            { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT },
+            { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
+            {
+              parametre: "tri",
+              libelle: "Tri",
+              // L'ABSENCE de paramètre EST le tri par défaut : le proposer
+              // aussi dans la liste afficherait deux fois la même chose.
+              libelleVide: "Tri : à relancer d'abord",
+              options: TRIS_PROSPECTION.filter(
+                (tri) => tri.valeur !== TRI_PROSPECTION_PAR_DEFAUT,
+              ),
+            },
+          ]}
+        />
+
+        <Carte className="overflow-visible">
           {liste.lignes.length === 0 ? (
             <EtatVide
               icone={<Users className="size-5" />}
-              titre={liste.horsPerimetre > 0 ? "Rien à travailler ici" : "Liste vide"}
+              titre={
+                parametres.q || parametres.statut || parametres.seniorite
+                  ? "Aucun contact ne correspond"
+                  : liste.horsPerimetre > 0
+                    ? "Rien à travailler ici"
+                    : "Liste vide"
+              }
               description={
-                liste.horsPerimetre > 0
-                  ? "Cette liste contient des contacts, mais ils sont tous suivis par des collaborateurs hors de votre périmètre. Demandez un transfert plutôt que de recréer les fiches."
-                  : "Importez un fichier en choisissant cette liste dans les options de l'assistant : tous les contacts du fichier y seront ajoutés."
+                parametres.q || parametres.statut || parametres.seniorite
+                  ? "Élargissez la recherche ou retirez un filtre."
+                  : liste.horsPerimetre > 0
+                    ? "Cette liste contient des contacts, mais ils sont tous suivis par des collaborateurs hors de votre périmètre. Demandez un transfert plutôt que de recréer les fiches."
+                    : "Importez un fichier en choisissant cette liste dans les options de l'assistant : tous les contacts du fichier y seront ajoutés."
               }
               action={
-                liste.horsPerimetre > 0 ? undefined : (
+                parametres.q || liste.horsPerimetre > 0 ? undefined : (
                   <BoutonLien href="/import" variante="principal" taille="sm">
                     Aller à l&apos;import
                   </BoutonLien>
@@ -140,63 +241,158 @@ export default async function DetailListe({
               }
             />
           ) : (
-            <Tableau>
+            <Tableau enCartes>
               <EnTeteTableau>
                 <tr>
-                  <Th>Contact</Th>
-                  <Th>Entreprise</Th>
-                  <Th>Poste</Th>
-                  <Th>Statut</Th>
-                  <Th className="text-right">Ajouté le</Th>
+                  <Th className="w-[12%]">Entreprise</Th>
+                  <Th className="w-[14%]">Prospect</Th>
+                  <Th className="w-[12%]">Poste</Th>
+                  <Th className="w-[16%]">Information</Th>
+                  <Th className="w-[10%]">Téléphone</Th>
+                  <Th className="w-[12%]">Email</Th>
+                  <Th className="w-[8%]">Localisation</Th>
+                  {/* HUITIÈME ET DERNIÈRE COLONNE. Les sept précédentes sont
+                      celles du lot (docs/PROMPTS-LOTS.md) ; celle-ci porte
+                      les trois gestes qu'on fait depuis la ligne — changer le
+                      statut, consigner l'appel, poser la relance. Le
+                      sélecteur AFFICHE le statut en même temps qu'il le
+                      change : une colonne de plus pour le relire serait la
+                      même information deux fois. */}
+                  <Th className="w-[16%]">Statut et gestes</Th>
                 </tr>
               </EnTeteTableau>
               <CorpsTableau>
-                {liste.lignes.map(({ contact, ajouteLe }) => {
-                  const statut = lireReferentiel(STATUTS_CONTACT, contact.statut);
+                {liste.lignes.map((membre) => {
+                  const { contact } = membre;
+                  const nom = nomComplet(contact.prenom, contact.nom);
+                  const peutEcrire = modifiable(membre);
+                  // La localisation de la PERSONNE d'abord : un décideur basé
+                  // à Lyon ne se rencontre pas comme un décideur à Paris. À
+                  // défaut, la ville de son entreprise.
+                  const ou = contact.localisation ?? contact.compte?.ville ?? null;
+
                   return (
                     <LigneTableau key={contact.id}>
-                      <Td>
-                        <Link
-                          href={`/contacts/${contact.id}`}
-                          className="group flex items-center gap-3"
-                        >
-                          <Avatar texte={initiales(contact.prenom, contact.nom)} />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
-                              {nomComplet(contact.prenom, contact.nom)}
-                            </p>
-                            {contact.email ? (
-                              <p className="truncate text-xs text-texte-doux">
-                                {contact.email}
-                              </p>
-                            ) : null}
-                          </div>
-                        </Link>
-                      </Td>
-                      <Td>
+                      <Td libelle="Entreprise">
                         {contact.compte ? (
                           <Link
                             href={`/comptes/${contact.compte.id}`}
-                            className="text-texte-doux transition-colors hover:text-marque-300"
+                            className="font-medium text-texte transition-colors hover:text-marque-300"
                           >
                             {contact.compte.nom}
                           </Link>
                         ) : (
-                          <span className="text-texte-faible">—</span>
+                          <Vide />
                         )}
                       </Td>
-                      <Td className="max-w-[240px]">
+
+                      <Td libelle="Prospect">
+                        <Link
+                          href={`/contacts/${contact.id}`}
+                          className="group flex items-center gap-2.5"
+                        >
+                          <Avatar texte={initiales(contact.prenom, contact.nom)} />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
+                              {nom}
+                            </p>
+                            <p className="text-[11px] text-texte-faible">
+                              {contact.dernierContactLe
+                                ? `vu le ${formaterDate(contact.dernierContactLe)}`
+                                : "jamais contacté"}
+                            </p>
+                          </div>
+                        </Link>
+                      </Td>
+
+                      <Td libelle="Poste" className="max-w-[200px]">
                         <p className="truncate text-texte-doux">
                           {contact.intitulePoste ?? "—"}
                         </p>
                       </Td>
-                      <Td>
-                        <Badge ton={statut.ton} petit title={statut.aide}>
-                          {statut.libelle}
-                        </Badge>
+
+                      <Td libelle="Information">
+                        <Information
+                          valeurInitiale={contact.notes}
+                          nom={nom}
+                          modifiable={peutEcrire}
+                          enregistrer={changerInformation.bind(null, liste.id, contact.id)}
+                        />
                       </Td>
-                      <Td className="text-right text-xs text-texte-doux">
-                        {formaterDate(ajouteLe)}
+
+                      <Td libelle="Téléphone" className="max-w-[180px]">
+                        {contact.telephone || contact.mobile ? (
+                          <div className="flex min-w-0 flex-col gap-0.5 text-xs">
+                            {contact.telephone ? (
+                              <Coordonnee
+                                valeur={contact.telephone}
+                                genre="telephone"
+                                nom={nom}
+                              />
+                            ) : null}
+                            {contact.mobile ? (
+                              <Coordonnee valeur={contact.mobile} genre="mobile" nom={nom} />
+                            ) : null}
+                          </div>
+                        ) : (
+                          <Vide />
+                        )}
+                      </Td>
+
+                      <Td libelle="Email" className="max-w-[220px]">
+                        <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                          {contact.email ? (
+                            <Coordonnee valeur={contact.email} genre="email" nom={nom} />
+                          ) : (
+                            <Vide />
+                          )}
+                          {contact.linkedinUrl ? (
+                            <a
+                              href={contact.linkedinUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Profil LinkedIn de ${nom}`}
+                              className="shrink-0 text-texte-faible transition-colors hover:text-marque-300"
+                            >
+                              <IconeLinkedin className="size-3.5" />
+                            </a>
+                          ) : null}
+                        </div>
+                      </Td>
+
+                      <Td libelle="Localisation" className="max-w-[160px]">
+                        {ou ? (
+                          <span className="flex items-center gap-1.5 text-xs text-texte-doux">
+                            <MapPin className="size-3.5 shrink-0 text-texte-faible" />
+                            <span className="truncate">{ou}</span>
+                          </span>
+                        ) : (
+                          <Vide />
+                        )}
+                      </Td>
+
+                      <Td libelle="Statut">
+                        <div className="flex w-full flex-col items-end gap-1">
+                          <SelecteurRapide
+                            valeurInitiale={contact.statut}
+                            options={STATUTS_CONTACT}
+                            libelle={`Statut de ${nom}`}
+                            desactive={!peutEcrire}
+                            largeur="w-full"
+                            enregistrer={changerStatutDepuisListe.bind(
+                              null,
+                              liste.id,
+                              contact.id,
+                            )}
+                          />
+                          <GestesLigne
+                            nom={nom}
+                            modifiable={peutEcrire}
+                            relanceProposeeLe={relanceProposeeLe}
+                            noterAppel={noterColdCall.bind(null, liste.id, contact.id)}
+                            poserRelance={poserRelance.bind(null, liste.id, contact.id)}
+                          />
+                        </div>
                       </Td>
                     </LigneTableau>
                   );
@@ -205,6 +401,14 @@ export default async function DetailListe({
             </Tableau>
           )}
         </Carte>
+
+        <Pagination
+          total={liste.total}
+          page={liste.page}
+          parPage={liste.parPage}
+          nombrePages={Math.max(1, Math.ceil(liste.total / liste.parPage))}
+          parametres={parametres}
+        />
       </div>
     </>
   );

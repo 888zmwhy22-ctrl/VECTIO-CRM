@@ -463,6 +463,103 @@ async function chaqueChiffreDitSaPeriode(admin: Personne) {
   );
 }
 
+/**
+ * 7. UNE LISTE DE PROSPECTION NE MONTRE QUE LE PÉRIMÈTRE (lot 9b).
+ *
+ * LE DÉFAUT QUE CE CONTRÔLE GARDE FERMÉ : jusqu'au lot 9b, l'écran lisait
+ * `db.liste` en direct avec ses membres. Les contacts suivent le périmètre
+ * depuis le lot 8, et on voyait donc le nom, le poste, le téléphone et le
+ * commentaire des interlocuteurs d'une autre équipe.
+ *
+ * LE CONTRÔLE PORTE SUR UN NOM PRÉCIS, pas sur un compte de lignes : « la
+ * liste est plus courte » passerait aussi si l'écran tombait en panne.
+ */
+async function uneListeNeMontreQueLePerimetre(admin: Personne) {
+  titre("7. Une liste de prospection ne montre que le périmètre");
+
+  // Un membre de liste porté par quelqu'un qui n'est NI l'admin NI sous lui.
+  // L'admin a une portée « groupe » : son périmètre est total, il voit tout.
+  const membres = await db.contactDansListe.findMany({
+    where: { contact: { is: { ...ACTIF, optOut: false, proprietaireId: { not: null } } } },
+    select: {
+      listeId: true,
+      contact: {
+        select: {
+          prenom: true,
+          nom: true,
+          proprietaire: {
+            select: {
+              id: true,
+              prenom: true,
+              nom: true,
+              // L'EMAIL EST INDISPENSABLE : c'est par lui que l'application
+              // retrouve la fiche derrière le cookie d'identité. Un porteur
+              // sans email ouvrirait l'écran « non connecté », et le contrôle
+              // passerait au vert en ne montrant rien.
+              email: true,
+              habilitation: { select: { portee: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  // On cherche un porteur à portée restreinte : c'est lui qui ne doit voir
+  // que ses propres contacts dans une liste partagée.
+  const restreint = membres.find(
+    (membre) => membre.contact.proprietaire?.habilitation?.portee === "SOI"
+      || membre.contact.proprietaire?.habilitation?.portee === "EQUIPE",
+  );
+  const etranger = restreint
+    ? membres.find(
+        (membre) =>
+          membre.listeId === restreint.listeId &&
+          membre.contact.proprietaire?.id !== restreint.contact.proprietaire?.id,
+      )
+    : undefined;
+
+  if (!restreint || !etranger || !restreint.contact.proprietaire) {
+    console.log("  ⚠️  Pas de liste partagée entre deux portefeuilles : contrôle sauté.");
+    return;
+  }
+
+  const porteur = restreint.contact.proprietaire;
+  const sien = `${restreint.contact.prenom} ${restreint.contact.nom}`;
+  const autre = `${etranger.contact.prenom} ${etranger.contact.nom}`;
+  const personne: Personne = {
+    id: porteur.id,
+    prenom: porteur.prenom,
+    nom: porteur.nom,
+    email: porteur.email,
+    habilitation: "",
+  };
+
+  const vueDuPorteur = await ouvrir(`/listes/${restreint.listeId}`, personne);
+  const vueDeLadmin = await ouvrir(`/listes/${restreint.listeId}`, admin);
+
+  verifier(
+    `${porteur.prenom} ${porteur.nom} voit son propre contact (${sien})`,
+    vueDuPorteur.texte.includes(sien),
+    "Le périmètre a tout coupé : la liste est vide pour son propre porteur.",
+  );
+  verifier(
+    `…et PAS ${autre}, qui est à un autre portefeuille`,
+    !vueDuPorteur.texte.includes(autre),
+    "Un contact hors périmètre fuit dans la liste de prospection.",
+  );
+  verifier(
+    "…tandis que la direction, elle, voit les deux",
+    vueDeLadmin.texte.includes(sien) && vueDeLadmin.texte.includes(autre),
+    "La portée « groupe » n'élargit rien : le cloisonnement coupe tout le monde.",
+  );
+  verifier(
+    "…et l'écran ANNONCE ce qu'il ne montre pas",
+    vueDuPorteur.texte.includes("hors de votre périmètre"),
+    "Un effectif plus petit que prévu sans explication fait recréer la fiche qu'on ne voit pas.",
+  );
+}
+
 // -----------------------------------------------------------------------------
 //  Programme
 // -----------------------------------------------------------------------------
@@ -548,6 +645,7 @@ async function main() {
     await lAdministrationNeSeTapePas(sansDirection);
     await laPorteeBorne(admin);
     await chaqueChiffreDitSaPeriode(admin);
+    await uneListeNeMontreQueLePerimetre(admin);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
