@@ -21,7 +21,11 @@ import { db } from "@/lib/db";
 import { addDays } from "date-fns";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
-import { etiquetteBesoin, filtrePerimetrePositionnement } from "@/lib/perimetre";
+import {
+  etiquetteBesoin,
+  filtrePerimetrePositionnement,
+  filtreVivier,
+} from "@/lib/perimetre";
 import {
   cleNom,
   clesDeDedoublonnage,
@@ -42,6 +46,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -51,8 +56,9 @@ import {
 } from "@/lib/services/contexte";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
+import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
-import { visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { personneVisible, visibiliteFinanciere } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
@@ -117,25 +123,56 @@ function clauseCandidats(
 }
 
 /**
- * La liste du vivier. Les candidats sont PARTAGÉS en lecture par tous
- * (règle 17) : c'est ce qui permet de signaler « déjà contacté le 12/09 par
- * un collègue » au lieu de laisser appeler deux fois la même personne.
+ * La liste du vivier.
+ *
+ * LE VIVIER DES DISPONIBLES EST COMMUN (lot 8, règle 17) : qui n'est pas en
+ * mission est visible de tous, et c'est ce qui permet de signaler « déjà
+ * contacté le 12/09 par un collègue » au lieu de laisser appeler deux fois la
+ * même personne. Dès qu'une personne est EN MISSION, en revanche, son dossier
+ * appartient à l'affaire, et l'affaire a un périmètre : `filtreVivier` le dit
+ * en une clause, et `personneVisible` dit la même chose sur la fiche.
  *
  * LA RÉMUNÉRATION, ELLE, EST MASQUÉE ICI. `salaireAnnuel` est la seule donnée
  * réservée du CRM (règle 19) : le masque est posé dans le service, pas dans
  * l'écran, sans quoi l'API et l'assistant IA du lot 6 la liraient en clair.
  */
+/**
+ * Les missions qui OCCUPENT, telles qu'on les lit pour décider d'une
+ * visibilité : leurs porteurs, et rien de plus.
+ */
+const MISSIONS_QUI_OCCUPENT = {
+  where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } },
+  select: { proprietaireId: true },
+} satisfies Prisma.Candidat$missionsArgs;
+
+function porteursEnMission(candidat: { missions: { proprietaireId: string | null }[] }) {
+  return candidat.missions.map((mission) => mission.proprietaireId);
+}
+
+/**
+ * Le refus, écrit une fois : il dit que la personne existe et à qui
+ * s'adresser, sans nommer le client ni l'affaire — ce serait déjà
+ * l'information commerciale qu'on cloisonne.
+ */
+function refusVivier(): EchecService {
+  return echecDroit(
+    "Cette personne est en mission hors de votre périmètre : seuls l'équipe qui la suit et sa hiérarchie ont accès à son dossier.",
+    "PERIMETRE",
+  );
+}
+
 export async function listerCandidats(
   filtres: FiltresCandidats,
   contexte: Contexte,
   maintenant: Date = new Date(),
 ) {
   const bornes = bornesPage(filtres);
-  const clause = clauseCandidats(filtres, maintenant);
+  const perimetre = await perimetreDe(contexte);
+  const clause = { ...clauseCandidats(filtres, maintenant), ...filtreVivier(perimetre) };
   // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : dans une LISTE, on
   // ne connaît pas encore chaque porteur — le masque se décide donc ligne par
   // ligne, plus bas, et ce drapeau ne dit que la permission.
-  const visibilite = await visibiliteFinanciereDe(contexte);
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
   const salaireVisible = visibilite.permise;
 
   const [total, candidats] = await Promise.all([
@@ -197,6 +234,10 @@ export async function lireFicheCandidat(
         anonymisePar: { select: { prenom: true, nom: true } },
         proprietaire: { select: { prenom: true, nom: true } },
         leviers: { select: { levier: true } },
+        // Les porteurs des missions EN COURS, et rien d'autre : c'est tout ce
+        // dont `personneVisible` a besoin, et on ne lit pas le détail d'une
+        // affaire pour décider si l'on a le droit de la voir.
+        missions: MISSIONS_QUI_OCCUPENT,
         _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
         entretiens: {
           where: ACTIF,
@@ -229,6 +270,14 @@ export async function lireFicheCandidat(
   ]);
 
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
+
+  // LE MÊME VERDICT QUE LA LISTE, sur une fiche cette fois. Sans ce contrôle,
+  // il suffirait de taper l'adresse d'un consultant en mission chez quelqu'un
+  // d'autre pour lire son dossier : une liste filtrée ne protège rien quand
+  // les identifiants circulent dans des liens.
+  if (!personneVisible(contexte, perimetre, candidat, porteursEnMission(candidat))) {
+    return refusVivier();
+  }
 
   // Le périmètre est déjà calculé juste au-dessus : on le réutilise plutôt que
   // de le recalculer, et la règle financière reste celle de `visibilite.ts`.
@@ -298,13 +347,23 @@ export type CandidatDuPipeline = Awaited<ReturnType<typeof listerPipelineCandida
 
 /** Le candidat tel que son formulaire de modification en a besoin. */
 export async function lireCandidatAModifier(id: string, contexte: Contexte) {
-  const candidat = await db.candidat.findUnique({
-    where: { id },
-    include: { leviers: { select: { levier: true } } },
-  });
+  const [candidat, perimetre] = await Promise.all([
+    db.candidat.findUnique({
+      where: { id },
+      include: { leviers: { select: { levier: true } }, missions: MISSIONS_QUI_OCCUPENT },
+    }),
+    perimetreDe(contexte),
+  ]);
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
 
-  const visibilite = await visibiliteFinanciereDe(contexte);
+  // Le formulaire de modification est une LECTURE comme une autre : l'ouvrir
+  // afficherait la fiche entière, et c'est par là qu'on contournerait le
+  // cloisonnement du vivier si on ne la fermait qu'à la consultation.
+  if (!personneVisible(contexte, perimetre, candidat, porteursEnMission(candidat))) {
+    return refusVivier();
+  }
+
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
   return reussite({
     ...candidat,
     salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),

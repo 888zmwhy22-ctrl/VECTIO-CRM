@@ -186,7 +186,14 @@ export default async function FicheCompte({
           <Carte>
             <EnTeteCarte
               titre="Interlocuteurs"
-              sousTitre={`${formaterNombre(compte.contacts.length)} contact${compte.contacts.length > 1 ? "s" : ""} identifié${compte.contacts.length > 1 ? "s" : ""}, organisés par ligne hiérarchique`}
+              sousTitre={
+                /* « 0 contact identifié » au-dessus de « ils sont suivis par
+                   une autre équipe » se contredisait : le sous-titre compte ce
+                   qu'on montre, il doit donc dire ce qu'il ne montre pas. */
+                compte.contactsHorsPerimetre > 0
+                  ? `${formaterNombre(compte.contacts.length)} dans votre périmètre, ${formaterNombre(compte.contactsHorsPerimetre)} suivi(s) par une autre équipe`
+                  : `${formaterNombre(compte.contacts.length)} contact${compte.contacts.length > 1 ? "s" : ""} identifié${compte.contacts.length > 1 ? "s" : ""}, organisés par ligne hiérarchique`
+              }
               action={
                 compte.contacts.length > 0 ? (
                   <Link
@@ -202,8 +209,16 @@ export default async function FicheCompte({
               {compte.contacts.length === 0 ? (
                 <EtatVide
                   icone={<Users className="size-5" />}
-                  titre="Aucun contact identifié"
-                  description="Ajoutez les interlocuteurs de cette entreprise pour construire la cartographie de décision."
+                  titre={
+                    compte.contactsHorsPerimetre > 0
+                      ? "Aucun interlocuteur dans votre périmètre"
+                      : "Aucun contact identifié"
+                  }
+                  description={
+                    compte.contactsHorsPerimetre > 0
+                      ? "Cette entreprise a des interlocuteurs connus, mais ils sont suivis par une autre équipe. Dire « aucun contact » serait faux, et quelqu'un rappellerait ce client pour rien."
+                      : "Ajoutez les interlocuteurs de cette entreprise pour construire la cartographie de décision."
+                  }
                   action={
                     compte.archiveLe ? undefined : (
                       <BoutonLien
@@ -213,6 +228,7 @@ export default async function FicheCompte({
                       >
                         Ajouter un contact
                       </BoutonLien>
+                      
                     )
                   }
                 />
@@ -239,6 +255,13 @@ export default async function FicheCompte({
                   ))}
                 </ul>
               )}
+
+              {compte.contacts.length > 0 && compte.contactsHorsPerimetre > 0 ? (
+                <p className="mt-4 border-t border-bordure pt-4 text-xs text-texte-faible">
+                  {compte.contactsHorsPerimetre} autre(s) interlocuteur(s) de cette
+                  entreprise sont suivis par une autre équipe.
+                </p>
+              ) : null}
             </div>
           </Carte>
 

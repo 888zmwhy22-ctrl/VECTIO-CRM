@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, filtrePerimetre } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
-import { contientTexte } from "@/lib/utils";
+import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import { schemaCompte, schemaCompteACreer } from "@/lib/validations";
 import {
   echec,
@@ -20,6 +20,7 @@ import {
   echecValidation,
   reussite,
   type Contexte,
+  type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
@@ -66,16 +67,20 @@ function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
 /**
  * La liste des entreprises.
  *
- * AUCUN CLOISONNEMENT PAR PÉRIMÈTRE, et c'est voulu (règle 17) : les comptes
- * sont partagés en lecture par tous. Les cloisonner fabriquerait des doublons
- * et des appels en double chez le client. Chaque fiche affiche qui la suit.
+ * AUCUN CLOISONNEMENT DES COMPTES EUX-MÊMES, et c'est voulu (règle 17) : tout
+ * le monde voit qu'une entreprise existe et QUI LA SUIT. Les cloisonner
+ * fabriquerait des doublons et des appels en double chez le client, et c'est
+ * ce nom affiché à côté du compte qui permet de demander un transfert plutôt
+ * que d'ouvrir une seconde fiche.
  *
- * Le contexte est reçu quand même : c'est le contrat de la couche de services,
- * et l'API comme l'assistant IA appellent cette fonction avec le leur.
+ * LE COMPTEUR DE CONTACTS, LUI, SUIT LE PÉRIMÈTRE depuis le lot 8 : les
+ * contacts sont cloisonnés, et annoncer leur nombre total reviendrait à
+ * décrire ce qu'on refuse de montrer.
  */
-export async function listerComptes(filtres: FiltresComptes, _contexte: Contexte) {
+export async function listerComptes(filtres: FiltresComptes, contexte: Contexte) {
   const bornes = bornesPage(filtres);
   const clause = clauseComptes(filtres);
+  const perimetre = await perimetreDe(contexte);
 
   const [total, comptes] = await Promise.all([
     db.compte.count({ where: clause }),
@@ -86,8 +91,16 @@ export async function listerComptes(filtres: FiltresComptes, _contexte: Contexte
       take: bornes.take,
       include: {
         // Les compteurs ne comptent que l'actif : une entreprise dont tous les
-        // contacts sont archivés ne doit pas afficher « 12 contacts ».
-        _count: { select: { contacts: { where: ACTIF }, filiales: { where: ACTIF } } },
+        // contacts sont archivés ne doit pas afficher « 12 contacts ». Et
+        // depuis le lot 8, que ce que CE lecteur peut ouvrir : annoncer
+        // « 12 contacts » devant une liste vide serait un compte à rebours
+        // vers une demande de transfert qu'on n'a pas les moyens de formuler.
+        _count: {
+          select: {
+            contacts: { where: { ...ACTIF, ...filtrePerimetre(perimetre) } },
+            filiales: { where: ACTIF },
+          },
+        },
         compteParent: { select: { id: true, nom: true } },
       },
     }),
@@ -102,14 +115,16 @@ export type CompteListe = Awaited<ReturnType<typeof listerComptes>>["lignes"][nu
  * La fiche complète d'une entreprise : sa structure de groupe, ses contacts,
  * ses besoins, ses échanges et ses tâches.
  *
- * LE COMPTE EST PARTAGÉ, SES BESOINS NE LE SONT PAS. C'est le point délicat de
- * cette lecture : tout le monde peut ouvrir la fiche d'une entreprise, mais ses
- * besoins sont cloisonnés par périmètre (règle 17). Les lire par la relation
- * `compte.besoins` les remontait TOUS — un ingénieur d'affaires voyait les
- * affaires d'une autre équipe en ouvrant un compte partagé. Ils sont donc lus
- * à part, avec le filtre de périmètre, et ceux qu'on ne montre pas sont
- * ANNONCÉS en nombre : un trou inexpliqué est pire qu'une ligne « 2 besoins
- * hors de votre périmètre ».
+ * LE COMPTE EST PARTAGÉ, CE QUI PEND APRÈS LUI NE L'EST PAS. C'est le point
+ * délicat de cette lecture : tout le monde peut ouvrir la fiche d'une
+ * entreprise et voir qui la suit — c'est ce qui évite de la démarcher en
+ * double —, mais ses BESOINS et, depuis le lot 8, ses CONTACTS sont
+ * cloisonnés par périmètre (règle 17). Les lire par les relations
+ * `compte.besoins` et `compte.contacts` les remontait TOUS : un ingénieur
+ * d'affaires voyait les affaires et les interlocuteurs d'une autre équipe en
+ * ouvrant un compte partagé. Ils sont donc lus à part, avec le filtre de
+ * périmètre, et ceux qu'on ne montre pas sont ANNONCÉS en nombre — un trou
+ * inexpliqué est pire qu'une ligne « 2 besoins hors de votre périmètre ».
  */
 export async function lireFicheCompte(
   id: string,
@@ -122,71 +137,88 @@ export async function lireFicheCompte(
   const historique = archives ? {} : ACTIF;
   const ARCHIVES = { archiveLe: { not: null } } as const;
 
-  const [compte, perimetre] = await Promise.all([
-    db.compte.findUnique({
-      where: { id },
-      include: {
-        archivePar: { select: { prenom: true, nom: true } },
-        _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
-        activites: {
-          where: historique,
-          orderBy: { dateActivite: "desc" },
-          take: 30,
-          include: {
-            auteur: { select: { prenom: true, nom: true } },
-            contact: { select: { id: true, prenom: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
-          },
-        },
-        taches: {
-          where: historique,
-          orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
-          include: {
-            contact: { select: { id: true, prenom: true, nom: true } },
-            compte: { select: { id: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
-            assigneA: { select: { prenom: true, nom: true } },
-          },
-        },
-        compteParent: { select: { id: true, nom: true, statut: true } },
-        filiales: {
-          where: ACTIF,
-          orderBy: { nom: "asc" },
-          select: {
-            id: true,
-            nom: true,
-            statut: true,
-            ville: true,
-            _count: { select: { contacts: { where: ACTIF } } },
-          },
-        },
-        proprietaire: { select: { prenom: true, nom: true } },
-        tags: { include: { tag: true } },
-        contacts: {
-          where: ACTIF,
-          orderBy: [{ seniorite: "asc" }, { nom: "asc" }],
-          select: {
-            id: true,
-            prenom: true,
-            nom: true,
-            intitulePoste: true,
-            seniorite: true,
-            statut: true,
-            email: true,
-            optOut: true,
-            managerId: true,
-          },
+  // LE PÉRIMÈTRE SE CALCULE D'ABORD, et non plus en parallèle : depuis le
+  // lot 8, les compteurs de contacts de la requête suivante en dépendent.
+  const perimetre = await perimetreDe(contexte);
+  const contactsVisibles = { ...ACTIF, ...filtrePerimetre(perimetre) };
+
+  const compte = await db.compte.findUnique({
+    where: { id },
+    include: {
+      archivePar: { select: { prenom: true, nom: true } },
+      _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
+      activites: {
+        where: historique,
+        orderBy: { dateActivite: "desc" },
+        take: 30,
+        include: {
+          auteur: { select: { prenom: true, nom: true } },
+          contact: { select: { id: true, prenom: true, nom: true } },
+          besoin: { select: { id: true, titre: true, proprietaireId: true } },
         },
       },
-    }),
-    perimetreDe(contexte),
-  ]);
+      taches: {
+        where: historique,
+        orderBy: [{ statut: "asc" }, { echeanceLe: "asc" }],
+        include: {
+          contact: { select: { id: true, prenom: true, nom: true } },
+          compte: { select: { id: true, nom: true } },
+          besoin: { select: { id: true, titre: true, proprietaireId: true } },
+          assigneA: { select: { prenom: true, nom: true } },
+        },
+      },
+      compteParent: { select: { id: true, nom: true, statut: true } },
+      filiales: {
+        where: ACTIF,
+        orderBy: { nom: "asc" },
+        select: {
+          id: true,
+          nom: true,
+          statut: true,
+          ville: true,
+          // Même règle que la liste : on ne décrit pas ce qu'on refuse
+          // de montrer. « 3 contacts » en face d'une filiale dont on ne
+          // peut ouvrir personne est une promesse qu'on ne tient pas.
+          _count: { select: { contacts: { where: contactsVisibles } } },
+        },
+      },
+      proprietaire: { select: { prenom: true, nom: true } },
+      tags: { include: { tag: true } },
+    },
+  });
 
   if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
 
   // Le nombre caché se DÉDUIT du total, il ne se compte pas par une négation :
   // `NOT (proprietaireId IN …)` vaut NULL sur un besoin sans porteur, qui
   // manquerait alors aux deux comptages à la fois (règle 17).
+  const [contacts, contactsDuCompte, contactsOpposes] = await Promise.all([
+    db.contact.findMany({
+      where: { compteId: id, ...contactsVisibles },
+      orderBy: [{ seniorite: "asc" }, { nom: "asc" }],
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        intitulePoste: true,
+        seniorite: true,
+        statut: true,
+        email: true,
+        optOut: true,
+        managerId: true,
+      },
+    }),
+    db.contact.count({ where: { compteId: id, ...ACTIF } }),
+    // LES OPPOSÉS AU DÉMARCHAGE SE COMPTENT SUR TOUS LES CONTACTS, hors
+    // périmètre compris, et c'est le même raisonnement que l'occupation d'un
+    // consultant (règle 19) : savoir qu'un interlocuteur de cette entreprise
+    // a refusé toute sollicitation n'est pas une information commerciale,
+    // c'est une PROTECTION (règle 4). La taire parce qu'il est suivi par
+    // quelqu'un d'autre ferait appeler une personne qui s'y est opposée — le
+    // défaut exact qu'a révélé le cloisonnement des contacts.
+    db.contact.count({ where: { compteId: id, ...ACTIF, optOut: true } }),
+  ]);
+
   const [besoins, besoinsDuCompte] = await Promise.all([
     db.besoin.findMany({
       where: { compteId: id, ...ACTIF, ...filtrePerimetre(perimetre) },
@@ -218,6 +250,9 @@ export async function lireFicheCompte(
     })),
     besoins,
     besoinsHorsPerimetre: besoinsDuCompte - besoins.length,
+    contacts,
+    contactsHorsPerimetre: contactsDuCompte - contacts.length,
+    contactsOpposes,
   });
 }
 
@@ -250,6 +285,68 @@ export async function lireCompteAModifier(id: string, _contexte: Contexte) {
   return reussite(compte);
 }
 
+/**
+ * Refuse si cette entreprise existe DÉJÀ, et dit qui la suit.
+ *
+ * LE PENDANT INDISPENSABLE DU CLOISONNEMENT DES CONTACTS (lot 8, section C).
+ * Depuis que les contacts suivent le périmètre, quelqu'un peut ne pas voir un
+ * seul interlocuteur chez un client que son collègue travaille depuis six
+ * mois. Si rien ne l'arrêtait à la création, il ouvrirait une seconde fiche
+ * « Groupe Méridien », et c'est précisément le doublon que le principe 6
+ * veut éviter — en pire, puisque les deux fiches vivraient leur vie.
+ *
+ * LA RECHERCHE IGNORE LE PÉRIMÈTRE, volontairement : elle regarde TOUTE la
+ * base. On ne peut pas prévenir d'un doublon qu'on s'interdit de voir.
+ *
+ * DEUX CLÉS, dans l'ordre de sûreté. Le SIREN d'abord — neuf chiffres, pas
+ * d'orthographe — puis le nom NORMALISÉ.
+ *
+ * LA COMPARAISON DES NOMS SE FAIT EN MÉMOIRE, SUR TOUTE LA TABLE, et c'est
+ * assumé : la normalisation du CRM (accents, ponctuation, casse) n'est pas
+ * celle de PostgreSQL. Une présélection en SQL — même insensible à la casse —
+ * laisse passer « GROUPE MERIDIEN » face à « Groupe Méridien », et le
+ * garde-fou ne garderait rien tout en ayant l'air de fonctionner. C'est le
+ * même choix que `rapprochement.ts` pour les factures, pour la même raison.
+ * On lit donc quatre colonnes de chaque entreprise : une création est un
+ * geste humain, rare, et quelques milliers de lignes se comparent en
+ * millisecondes.
+ */
+async function verifierCompteExistant(
+  donnees: { nom: string; siren?: string | null },
+  idExclu?: string,
+): Promise<EchecService | null> {
+  const cle = normaliser(donnees.nom);
+
+  const candidats = await db.compte.findMany({
+    where: idExclu ? { id: { not: idExclu } } : {},
+    select: {
+      id: true,
+      nom: true,
+      siren: true,
+      archiveLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
+  });
+
+  const existant = candidats.find(
+    (compte) =>
+      (donnees.siren && compte.siren === donnees.siren) || normaliser(compte.nom) === cle,
+  );
+  if (!existant) return null;
+
+  const suivi = existant.proprietaire
+    ? `suivie par ${nomComplet(existant.proprietaire.prenom, existant.proprietaire.nom)}`
+    : "sans propriétaire : la direction peut vous l'attribuer";
+  const archive = existant.archiveLe
+    ? " Sa fiche est archivée : restaurez-la plutôt que d'en créer une autre."
+    : "";
+
+  return echec(
+    `« ${existant.nom} » existe déjà, ${suivi}. Demandez-lui le transfert plutôt que d'ouvrir une seconde fiche.${archive}`,
+    { nom: ["Cette entreprise est déjà enregistrée."] },
+  );
+}
+
 export async function creerCompte(
   entree: unknown,
   contexte: Contexte,
@@ -259,6 +356,9 @@ export async function creerCompte(
 
   const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
   if (refusDroit) return refusDroit;
+
+  const refusDoublon = await verifierCompteExistant(analyse.data);
+  if (refusDoublon) return refusDoublon;
 
   const refus = await verifierReferencesActives({
     compteParentId: analyse.data.compteParentId,

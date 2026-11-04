@@ -234,9 +234,35 @@ décision, pas paraphraser le *quoi* du code.
       `db.positionnement` en direct** : au lot 6, l'API et le serveur MCP
       n'auront pas d'écran, et un cloisonnement posé dans une page ne vaudrait
       que pour cette page. `tests/architecture.test.ts` le vérifie.
-    - **PARTAGÉS en lecture par tous** : comptes, contacts, candidats. Les
-      cloisonner fabriquerait des doublons et des appels en double chez le
-      client (principe 6). Chaque fiche affiche qui la suit.
+    - **PARTAGÉS en lecture par tous** : les COMPTES seuls, depuis le lot 8.
+      On voit qu'une entreprise existe et QUI LA SUIT, ce qui suffit à ne pas
+      la démarcher en double (principe 6) — on demande un transfert plutôt que
+      d'ouvrir une seconde fiche. Les CONTACTS, eux, suivent le périmètre
+      (`listerContacts`, `lireFicheContact`, et les contacts de
+      `lireFicheCompte`, annoncés en nombre comme les besoins).
+    - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
+      tous, une personne EN MISSION ne l'est que dans le périmètre de sa
+      mission, et une mission terminée la rend au vivier. La règle s'écrit
+      DEUX FOIS, et il le faut : `filtreVivier` (`src/lib/perimetre.ts`) pour
+      une liste, qui ne peut pas charger les missions de deux cents candidats,
+      et `personneVisible` (`services/visibilite.ts`) pour une fiche déjà lue.
+      Un test les confronte sur les mêmes données — deux expressions d'une
+      même règle finissent toujours par diverger.
+    - **LE DÉDOUBLONNAGE CHERCHE DANS TOUTE LA BASE**, périmètre non compris,
+      et c'est lui qui rend le cloisonnement tenable : `verifierCompteExistant`
+      (SIREN, puis nom NORMALISÉ comparé EN MÉMOIRE — une présélection SQL
+      insensible à la casse laisse passer « GROUPE MERIDIEN » face à « Groupe
+      Méridien ») et `verifierEmailLibre` pour les contacts. Les deux messages
+      NOMMENT QUI SUIT LA FICHE : sans cela, on envoie chercher une fiche qu'on
+      ne peut pas ouvrir. Cloisonner la lecture sans garder le dédoublonnage
+      global serait le pire des deux mondes.
+    - **UNE OPPOSITION AU DÉMARCHAGE SE COMPTE SUR TOUS LES CONTACTS**, hors
+      périmètre compris (`contactsOpposes`). Même raisonnement que l'occupation
+      d'un consultant (règle 19) : savoir qu'on ne DOIT PAS appeler n'est pas
+      une information commerciale, c'est une protection (règle 4). Le
+      cloisonnement des contacts l'avait fait disparaître de la préparation de
+      rendez-vous — le défaut le plus coûteux de ce lot, et le seul qu'aucun
+      test n'aurait trouvé sans y penser.
     - L'**écriture** suit le périmètre pour tous les objets. Conséquence :
       depuis le lot 5, un MANAGER n'écrit plus partout mais dans son équipe.
     - Le filtre se construit TOUJOURS comme un ensemble à inclure

@@ -17,12 +17,13 @@
 
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { etiquetteBesoin } from "@/lib/perimetre";
+import { etiquetteBesoin, estDansPerimetre, filtrePerimetre } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
-import { contientTexte } from "@/lib/utils";
+import { contientTexte, nomComplet } from "@/lib/utils";
 import { schemaContact, schemaContactACreer, schemaStatutContact } from "@/lib/validations";
 import {
   echec,
+  echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -81,17 +82,28 @@ function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
 }
 
 /**
- * La liste des contacts. Partagés en lecture par tous, comme les comptes
- * (règle 17) : c'est ce qui permet au dédoublonnage de signaler « déjà
- * contacté le 12/09 par un collègue » plutôt que de laisser appeler deux fois.
+ * La liste des contacts.
+ *
+ * CLOISONNÉS PAR PÉRIMÈTRE DEPUIS LE LOT 8 (règle 17). Jusque-là ils étaient
+ * partagés comme les comptes ; la section C du lot tranche autrement, et la
+ * distinction est juste : savoir qu'une ENTREPRISE est déjà suivie suffit à ne
+ * pas la démarcher en double, tandis que savoir QUI y est connu, à quel poste
+ * et où en est la discussion est le travail d'un commercial.
+ *
+ * LE DÉDOUBLONNAGE, LUI, CONTINUE DE CHERCHER DANS TOUTE LA BASE : c'est lui
+ * qui répond « déjà contacté le 12/09 par un collègue », et il n'a jamais eu
+ * besoin que la liste soit ouverte pour le faire (voir `verifierEmailLibre`).
+ * Cloisonner la lecture sans garder le dédoublonnage global serait le pire des
+ * deux mondes : on ne verrait pas le contact, et on le recréerait.
  *
  * `compteFiltre` accompagne la liste quand elle est filtrée sur une
  * entreprise : l'écran en a besoin pour son sous-titre, et il ne peut pas
  * aller le chercher lui-même sans relire la base en direct.
  */
-export async function listerContacts(filtres: FiltresContacts, _contexte: Contexte) {
+export async function listerContacts(filtres: FiltresContacts, contexte: Contexte) {
   const bornes = bornesPage(filtres);
-  const clause = clauseContacts(filtres);
+  const perimetre = await perimetreDe(contexte);
+  const clause = { ...clauseContacts(filtres), ...filtrePerimetre(perimetre) };
 
   const [total, contacts, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
@@ -118,9 +130,25 @@ export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][
  * La fiche complète d'un contact : son entreprise, sa ligne hiérarchique, ses
  * listes de prospection, ses échanges et ses tâches.
  *
+ * MÊME CLOISONNEMENT QUE LA LISTE (lot 8) : une liste filtrée ne protège rien
+ * quand les identifiants circulent dans des liens. Le refus dit à qui
+ * s'adresser sans nommer la discussion en cours.
+ *
  * L'équipe ne montre que les personnes ACTIVES — un collaborateur archivé se
  * retrouve dans la liste des contacts, filtre « Archives ».
  */
+/**
+ * Le refus, écrit une fois : il dit que la fiche existe et à qui s'adresser,
+ * sans rien dire de la discussion en cours — ce serait déjà l'information
+ * qu'on cloisonne.
+ */
+function refusContact(): EchecService {
+  return echecDroit(
+    "Ce contact est suivi par un collaborateur qui n'est pas dans votre périmètre. Son responsable ou la direction peut vous le transférer.",
+    "PERIMETRE",
+  );
+}
+
 export async function lireFicheContact(
   id: string,
   { archives = false }: { archives?: boolean },
@@ -171,6 +199,7 @@ export async function lireFicheContact(
   ]);
 
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
+  if (!estDansPerimetre(perimetre, contact.proprietaireId)) return refusContact();
 
   return reussite({
     ...contact,
@@ -221,6 +250,12 @@ export function calculerDateOptOut(
  * Le cas d'un email porté par un contact ARCHIVÉ a son propre message : la
  * fiche existe, mais l'utilisateur ne la voit plus dans les listes. Lui dire
  * « déjà utilisé » sans préciser où le laisserait chercher en vain.
+ *
+ * IL CHERCHE DANS TOUTE LA BASE, périmètre non compris, et c'est le pendant
+ * indispensable du cloisonnement des contacts (lot 8) : depuis qu'on ne voit
+ * plus les interlocuteurs d'un collègue, on les recréerait sans ce garde-fou.
+ * Le message NOMME DONC QUI LE SUIT — sans cela, « déjà utilisé par Sarah
+ * Benali » enverrait chercher une fiche qu'on ne peut pas ouvrir.
  */
 async function verifierEmailLibre(
   email: string | null,
@@ -230,9 +265,19 @@ async function verifierEmailLibre(
 
   const existant = await db.contact.findUnique({
     where: { email },
-    select: { id: true, prenom: true, nom: true, archiveLe: true },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      archiveLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
   });
   if (!existant || existant.id === idExclu) return null;
+
+  const suivi = existant.proprietaire
+    ? `, suivi par ${nomComplet(existant.proprietaire.prenom, existant.proprietaire.nom)} — demandez-lui le transfert`
+    : "";
 
   if (existant.archiveLe) {
     return echec(
@@ -241,9 +286,10 @@ async function verifierEmailLibre(
     );
   }
 
-  return echec(`Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}.`, {
-    email: ["Adresse déjà présente dans la base."],
-  });
+  return echec(
+    `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}${suivi}.`,
+    { email: ["Adresse déjà présente dans la base."] },
+  );
 }
 
 export async function creerContact(

@@ -189,11 +189,12 @@ function pointsDAttention({
     }
   }
 
-  const contactsOpposes = compte.contacts.filter((contact) => contact.optOut);
-  if (contactsOpposes.length > 0) {
+  // Le COMPTE, pas la liste visible : un interlocuteur opposé qui serait suivi
+  // par une autre équipe doit quand même faire reculer (voir `lireFicheCompte`).
+  if (compte.contactsOpposes > 0) {
     points.push({
       libelle: "Opposition au démarchage",
-      detail: `${contactsOpposes.length} interlocuteur(s) de cette entreprise se sont opposés au démarchage : ils ne doivent recevoir aucune sollicitation commerciale.`,
+      detail: `${compte.contactsOpposes} interlocuteur(s) de cette entreprise se sont opposés au démarchage : ils ne doivent recevoir aucune sollicitation commerciale.`,
     });
   }
 

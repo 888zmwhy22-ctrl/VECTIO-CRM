@@ -8,9 +8,13 @@
  *    · CLOISONNÉS par périmètre — besoins, positionnements, missions, CA,
  *      marges et tableaux de bord. Un ingénieur d'affaires ne voit pas les
  *      affaires d'un collègue, même de sa propre agence.
- *    · PARTAGÉS en lecture par tout le monde — comptes, contacts, candidats.
- *      Les cloisonner fabriquerait des doublons et des appels en double chez
- *      le client (principe 6 de la vision). Chaque fiche affiche qui la suit.
+ *    · PARTAGÉS en lecture par tout le monde — les COMPTES seuls, depuis le
+ *      lot 8 : on voit qu'une entreprise existe et qui la suit, et c'est tout
+ *      ce qu'il faut pour ne pas la démarcher en double (principe 6). Ses
+ *      CONTACTS, eux, suivent le périmètre, comme ses besoins.
+ *    · LE VIVIER est entre les deux : les personnes DISPONIBLES sont visibles
+ *      de tous, celles EN MISSION ne le sont que dans le périmètre de leur
+ *      mission (`filtreVivier`, plus bas).
  *
  *  Le PÉRIMÈTRE d'une personne, c'est elle plus toutes celles qui sont sous
  *  elle dans la pyramide, à n'importe quelle profondeur. Il ne se stocke pas :
@@ -24,6 +28,8 @@
  *  service du même nom.
  * =============================================================================
  */
+
+import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 
 /**
  * Périmètre de lecture et d'écriture, sous une forme explicite plutôt qu'un
@@ -107,6 +113,45 @@ export function etiquetteBesoin(
 ): { id: string; titre: string } | null {
   if (!besoin || !estDansPerimetre(perimetre, besoin.proprietaireId)) return null;
   return { id: besoin.id, titre: besoin.titre };
+}
+
+/**
+ * Clause Prisma : les personnes du VIVIER visibles par qui regarde (lot 8).
+ *
+ * LE VIVIER DES DISPONIBLES EST COMMUN, et c'est un choix de métier : savoir
+ * qu'un développeur est libre n'est pas une information commerciale, c'est ce
+ * qui évite de le proposer deux fois ou de le rater. Dès qu'il est EN MISSION,
+ * en revanche, son dossier appartient à l'affaire — et l'affaire a un
+ * périmètre.
+ *
+ * TROIS CHEMINS, et toujours un ensemble à INCLURE (jamais une négation, qui
+ * perdrait les fiches sans porteur) : la personne n'a aucune mission en cours,
+ * ou sa fiche est dans le périmètre, ou l'une de ses missions en cours l'est.
+ *
+ * SON JUMEAU EN MÉMOIRE EST `personneVisible` (`services/visibilite.ts`), qui
+ * répond pour UNE fiche déjà lue. Les deux coexistent comme `filtrePerimetre`
+ * et `estDansPerimetre` : une liste ne peut pas charger les missions de deux
+ * cents candidats pour les écarter ensuite. Les deux disent la même chose, et
+ * un test le vérifie sur les mêmes données.
+ */
+export function filtreVivier(perimetre: Perimetre): {
+  OR?: [
+    { missions: { none: { statut: { in: string[] } } } },
+    { proprietaireId: { in: string[] } },
+    { missions: { some: { statut: { in: string[] }; proprietaireId: { in: string[] } } } },
+  ];
+} {
+  if (perimetre.total) return {};
+  const dans = { in: [...perimetre.utilisateurIds] };
+  const enMission = { in: [...STATUTS_MISSION_ACTIFS] };
+
+  return {
+    OR: [
+      { missions: { none: { statut: enMission } } },
+      { proprietaireId: dans },
+      { missions: { some: { statut: enMission, proprietaireId: dans } } },
+    ],
+  };
 }
 
 /**

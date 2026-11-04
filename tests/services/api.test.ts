@@ -87,7 +87,10 @@ async function lire(nom: string, filtres: unknown, code: string, utilisateurId: 
 /** Le catalogue est volontairement hétérogène : on nomme ici ce qu'on lit. */
 const fiche = (valeur: unknown) => valeur as Record<string, string>;
 
-const compteMinimal = { nom: "Banque Exemple" };
+// Un nom DIFFÉRENT de celui du compte fabriqué par `creerCompte()` : depuis
+// le lot 8, créer une entreprise déjà enregistrée est refusé, et c'est l'objet
+// d'un test à part (`comptes.test.ts`).
+const compteMinimal = { nom: "Entreprise Nouvelle" };
 
 // -----------------------------------------------------------------------------
 //  1. Le catalogue tient debout

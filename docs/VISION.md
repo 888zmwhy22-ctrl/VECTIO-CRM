@@ -170,9 +170,28 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   simplement le responsable.
 - **Cloisonné par périmètre** (lecture et écriture) : besoins,
   positionnements, missions, CA, marges, tableaux de bord.
-- **Partagé en lecture par tous** : comptes, contacts, candidats — sinon on
-  fabrique des doublons et des appels en double chez le client. Chaque fiche
-  affiche qui la suit (« compte suivi par X »).
+- **Partagé en lecture par tous** : les **comptes** seuls. On voit qu'une
+  entreprise existe et **qui la suit** (« suivi par X »), et c'est tout ce
+  qu'il faut pour ne pas la démarcher en double : on demande un transfert au
+  lieu d'ouvrir une seconde fiche. Ses **contacts**, eux, suivent le périmètre
+  comme ses besoins (lot 8) — qui est connu chez le client, à quel poste et où
+  en est la discussion est le travail d'un commercial, pas une information
+  d'annuaire.
+- **Le vivier est entre les deux** : les personnes **disponibles** sont
+  visibles de tous — savoir qu'un développeur est libre n'est pas une
+  information commerciale, c'est ce qui évite de le proposer deux fois ou de
+  le rater. Dès qu'une personne est **en mission**, son dossier appartient à
+  l'affaire, donc au périmètre de l'affaire. Une mission terminée la rend au
+  vivier commun.
+- **Le dédoublonnage, lui, cherche dans TOUTE la base**, périmètre non
+  compris, et c'est ce qui rend les deux règles ci-dessus tenables : créer une
+  entreprise ou un contact qui existent déjà est refusé, et le message nomme
+  qui les suit. Sans lui, cloisonner la lecture serait le pire des deux
+  mondes — on ne verrait pas la fiche, et on en créerait une seconde.
+- **Une opposition au démarchage se voit toujours** : qu'un interlocuteur de
+  cette entreprise ait refusé toute sollicitation n'est pas une information
+  commerciale, c'est une protection (RGPD). Elle est signalée même quand la
+  personne est suivie par une autre équipe.
 - **Direction** : périmètre total, deux entités, bascule « groupe ».
 - **Réattribution** : un responsable peut réattribuer les fiches de son
   périmètre (départ, congé, rééquilibrage), en masse si besoin ; le journal

@@ -235,11 +235,23 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       **Décision prise sans qu'on la demande** : le motif est OBLIGATOIRE. Une
       trace qui ne dit pas pourquoi ne répond pas à la seule question qu'on
       posera un jour. À dire si vous le préférez facultatif.
-- [ ] **Reste de la section C du lot 8** : les règles de visibilité (vivier
-      commun, comptes en « nom + suivi par », dédoublonnage hors périmètre).
-      `personneVisible` (`src/lib/services/visibilite.ts`) est écrite mais
-      n'est appelée nulle part : tant qu'elle ne l'est pas, le vivier reste
-      cloisonné comme au lot 5. C'est le dernier morceau du lot 8.
+- [x] **La section C du lot 8 — qui voit quoi** — livrée le 04/11/2026.
+      Vivier commun (`filtreVivier` + `personneVisible`, enfin appelée),
+      contacts cloisonnés par périmètre, comptes toujours partagés avec le nom
+      de qui les suit, et dédoublonnage qui cherche dans toute la base —
+      entreprises (SIREN puis nom normalisé) comme contacts (email), avec un
+      message qui dit à qui demander le transfert.
+      **Deux défauts que seul l'écran a montrés** : la carte « Interlocuteurs »
+      annonçait « 0 contact identifié » juste au-dessus de « ils sont suivis
+      par une autre équipe », et les filiales affichaient encore le nombre
+      total de leurs contacts — on décrivait ce qu'on refusait de montrer.
+      **Et un défaut que seul le raisonnement a trouvé** : cloisonner les
+      contacts faisait disparaître l'alerte « opposition au démarchage » de la
+      préparation de rendez-vous. Elle se compte désormais sur TOUS les
+      contacts du compte (règle 17) — on aurait appelé quelqu'un qui s'y est
+      opposé. Vérifié au navigateur : Camille (Manager) voit 5 personnes au
+      vivier là où la direction en voit 7, et les deux qui manquent sont en
+      mission chez des collègues.
 - [ ] **La page 404 est en anglais** — « This page could not be found », celle
       de Next par défaut, vue en vérifiant le mode « voir comme ». Tout le
       reste du CRM est en français : il manque un `not-found.tsx`.
