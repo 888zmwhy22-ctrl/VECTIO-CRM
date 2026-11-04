@@ -31,6 +31,28 @@ export function hoteDe(url: string | undefined): string {
   }
 }
 
+/**
+ * Nom de la base désigné par une URL (`…/vectio_test` → `vectio_test`).
+ *
+ * Il vit ici, à côté de `hoteDe`, parce que les deux répondent à la même
+ * question — « quelle base vais-je toucher ? » — et que la réponse se lit
+ * toujours ensemble : sur le poste, deux bases partagent le même hôte, et
+ * nommer l'un sans l'autre ne distinguerait pas `vectio_dev` de `vectio_test`.
+ */
+export function nomDeLaBase(url: string | undefined = process.env.DATABASE_URL): string {
+  try {
+    return new URL(url!).pathname.replace(/^\//, "");
+  } catch {
+    return "";
+  }
+}
+
+/** Hôte et base, pour un message qui ne montre ni identifiant ni mot de passe. */
+export function baseVisee(url: string | undefined = process.env.DATABASE_URL): string {
+  const nom = nomDeLaBase(url);
+  return nom ? `${hoteDe(url)}/${nom}` : hoteDe(url);
+}
+
 /** Vrai si l'URL désigne une base qui tourne sur le poste. */
 export function estBaseLocale(url: string | undefined = process.env.DATABASE_URL): boolean {
   if (!url) return false;
@@ -57,7 +79,7 @@ export function exigerBaseLocale(commande: string): void {
   throw new Error(
     [
       `${commande} refuse de s'exécuter : la base visée n'est pas sur ce poste.`,
-      `  base visée : ${hoteDe(process.env.DATABASE_URL)}`,
+      `  base visée : ${baseVisee()}`,
       "",
       "Cette commande détruit des données. Elle n'est autorisée que sur une base",
       "locale (npm run db:local). Pour intervenir sur une base en ligne, suivez",

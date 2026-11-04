@@ -200,17 +200,39 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       habilitations ne propose QUE celles qu'elle peut attribuer — les huit
       autres sont grisées —, et elle peut tout de même corriger l'intitulé de
       poste de quelqu'un qui porte « Manager ».
-- [ ] **Ce qui manque encore pour qu'une base neuve soit utilisable** : la
-      commande d'initialisation qui crée le premier COSMIC FOUNDER. Sans
-      elle, une base sans utilisateur ne s'ouvre par personne — c'est la
-      conséquence directe de l'accès sur invitation, et c'est la prochaine
-      étape, avec `docs/EXPLOITATION.md`.
+- [x] **Le premier fondateur** — livré le 04/11/2026.
+      `npm run creer-fondateur` ouvre l'accès d'une base qui n'en a aucun
+      (`src/lib/services/premier-acces.ts`), refuse dès qu'un accès fondateur
+      fonctionne, et sait rouvrir une fiche enfermée — désactivée, déshabilitée,
+      ou dont l'adresse Microsoft a changé. **Vérifié sur une vraie base
+      neuve** (`vectio_fondateur`, créée puis migrée puis supprimée), les cinq
+      chemins l'un après l'autre : création, relance à l'identique (« Rien à
+      faire », aucune écriture), refus du second fondateur, refus d'écrire sans
+      `--rouvrir`, réouverture, changement d'adresse. Le journal de la fiche
+      porte bien les trois lignes attendues, d'origine « Installation ».
+      Procédure d'exploitation : `docs/EXPLOITATION.md`, étape 6 bis et
+      section 5 (réécrite — elle parlait encore de cinq rôles et d'une fiche
+      créée toute seule à la première connexion).
+- [x] **`ADMINISTRATEURS_INITIAUX` était mort** — trouvé le 04/11/2026 en
+      écrivant la procédure. L'infrastructure le transmettait encore à
+      l'application, et `EXPLOITATION.md` le présentait comme ce qui donne les
+      droits d'administrateur : plus aucune ligne de `src/` ne le lisait depuis
+      que le lot 8 a supprimé la création automatique. Un réglage qui promet un
+      accès qu'il ne donne pas est pire qu'absent : retiré de `infra/`, du
+      workflow et du guide.
 - [ ] **Pas commencé** : le mode « voir comme », et les règles de visibilité
       de la section C du lot (vivier commun, comptes en « nom + suivi par »,
       dédoublonnage hors périmètre). `personneVisible`
       (`src/lib/services/visibilite.ts`) est écrite mais n'est appelée nulle
       part : tant qu'elle ne l'est pas, le vivier reste cloisonné comme au
       lot 5.
+- [ ] **Le README reste à relire de bout en bout après le lot 8.** Les
+      passages qui mentaient ont été corrigés le 04/11/2026 — l'accès sur
+      invitation, les habilitations à la place des six rôles, la table des
+      commandes —, mais le reste du fichier a été écrit avant le lot et parle
+      encore de rôles par endroits. Ce n'est pas une relecture à faire au
+      milieu d'autre chose : elle demande de vérifier chaque affirmation
+      contre le code, comme on l'a fait pour `EXPLOITATION.md`.
 
 ### Transverse
 

@@ -696,6 +696,42 @@ export const schemaInvitation = z.object({
   agenceId: texteOptionnel,
 });
 
+/** Adresse e-mail, nettoyée et vérifiée — le même traitement partout. */
+const adresseEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((valeur) => z.email().safeParse(valeur).success, {
+    message: "Adresse email invalide.",
+  });
+
+/**
+ * OUVERTURE DU PREMIER ACCÈS (lot 8), lancée en ligne de commande.
+ *
+ * Conséquence directe de l'accès sur invitation : une base fraîchement migrée
+ * n'a aucun utilisateur, donc personne pour inviter le premier. Cette entrée
+ * est la seule du CRM qui n'arrive ni d'un écran, ni de l'API — elle vient
+ * d'un terminal, et elle est revalidée ici comme les autres (règle 3).
+ *
+ * `prenom` et `nom` sont FACULTATIFS parce qu'ils ne servent qu'à la
+ * création : sur une fiche qui existe déjà, les écraser depuis un terminal
+ * serait le plus mauvais endroit pour corriger un nom. Le service refuse donc
+ * leur absence au moment de créer, et les ignore au moment de rouvrir.
+ *
+ * `ancienneAdresse` traite le seul enfermement que l'écran ne sait pas
+ * défaire : l'adresse Microsoft du dernier fondateur a changé, plus personne
+ * ne se reconnaît dans sa fiche, et l'e-mail n'est pas modifiable après
+ * l'invitation (voir `schemaInvitation`).
+ */
+export const schemaPremierAcces = z.object({
+  email: adresseEmail,
+  prenom: z.string().trim().min(1).max(100).optional(),
+  nom: z.string().trim().min(1).max(100).optional(),
+  /** Autorise l'écriture sur une fiche qui existe déjà. Jamais par défaut. */
+  rouvrir: z.boolean().default(false),
+  ancienneAdresse: adresseEmail.optional(),
+});
+
 /**
  * Une HABILITATION telle qu'on la compose à l'écran (lot 8).
  *

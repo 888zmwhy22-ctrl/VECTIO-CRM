@@ -10,16 +10,7 @@
 
 import { afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
-import { estBaseLocale, hoteDe } from "@/lib/garde-base-locale";
-
-/** Nom de la base désigné par une URL de connexion (`…/vectio_test` → `vectio_test`). */
-function nomDeLaBase(url: string | undefined): string {
-  try {
-    return new URL(url!).pathname.replace(/^\//, "");
-  } catch {
-    return "";
-  }
-}
+import { baseVisee, estBaseLocale, nomDeLaBase } from "@/lib/garde-base-locale";
 
 // Second verrou (le premier est dans `vitest.config.mts`) : on ne vide JAMAIS
 // une base qui ne serait pas la base de test. Du temps de SQLite, il suffisait
@@ -31,7 +22,7 @@ if (!estBaseLocale() || !nomDeLaBase(process.env.DATABASE_URL).endsWith("_test")
   throw new Error(
     [
       "Tests interrompus : la base visée n'est pas une base de test.",
-      `  base visée : ${hoteDe(process.env.DATABASE_URL)}/${nomDeLaBase(process.env.DATABASE_URL)}`,
+      `  base visée : ${baseVisee()}`,
       "  attendu    : une base locale dont le nom se termine par « _test »",
       "",
       "Démarrez la base locale avec `npm run db:local`.",

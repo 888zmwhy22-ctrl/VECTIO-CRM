@@ -184,6 +184,12 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // service ne permet de désigner la connexion de quelqu'un d'autre — le
     // contexte dit qui agit, et c'est la seule connexion atteignable.
     "connexions.ts",
+    // Ouvre le premier accès d'une base qui n'a AUCUN utilisateur (lot 8) :
+    // il n'y a personne à qui demander ses droits, et c'est tout le problème
+    // qu'elle résout. Son autorisation est de détenir les clés de la base, et
+    // elle refuse dès qu'un accès fondateur fonctionne. L'autre moitié du
+    // garde-fou est plus bas : ce fichier reste HORS du catalogue d'API.
+    "premier-acces.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");
@@ -341,6 +347,11 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     // miroir, sans vérifier aucun droit : c'est une mécanique interne de la
     // synchronisation, pas une opération qu'on offre à qui détient un jeton.
     "appliquerRapprochements",
+    // Ouvre le premier accès d'une base qui n'a aucun utilisateur (lot 8).
+    // Elle ne PEUT pas recevoir de contexte — il n'y a personne à qui demander
+    // ses droits — et son autorisation est de détenir les clés de la base.
+    // Derrière un jeton, elle fabriquerait des fondateurs à la demande.
+    "ouvrirLePremierAcces",
   ];
 
   for (const fonction of SANS_CONTEXTE) {

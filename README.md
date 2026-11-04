@@ -64,7 +64,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Journal des modifications** | Qui a créé, modifié, archivé, restauré quoi, et quand, avec avant / après — en bas de chaque fiche. |
 | **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
 | **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par le menu « Vous êtes ». La fiche se crée à la première connexion. |
-| **Rôles et droits** | Cinq rôles appliqués dans la couche de services, et un écran d'administration des utilisateurs. |
+| **Habilitations et accès** | Les droits sont des données : le propriétaire du CRM compose ses habilitations depuis un écran, sans livraison. L'accès se donne sur invitation, et se vérifie dans la couche de services. |
 | **Candidats** | Le vivier : profil, conditions (disponibilité, autorisation de travail en France, prétention selon le statut salarié / freelance, leviers, mobilité), source et RGPD. Alerte « déjà contacté le … par … » dès la saisie. |
 | **Processus de recrutement** | Sourcing / Préqual → EC1 → EC2 (→ EC3) → Propal → RH+, avec les règles de passage de `docs/VISION.md` § 3 bis appliquées par le service, qui dit ce qui manque. Entretiens avec intervieweur, compte rendu et avis go / no go. Vue pipeline. |
 | **Positionnements** | Un candidat présenté sur un besoin : RT, puis R+ (TJM vendu, date de démarrage) ou refus motivé. Suggestions de candidats sur chaque besoin, « Mes RT en cours ». |
@@ -160,6 +160,8 @@ et le contrôle doit se taire. C'est son silence qu'on vérifie.
 | `npm run test:watch` | Idem, relancés à chaque sauvegarde. |
 | `npm run test:couverture` | Idem, avec la part du code de `src/lib` exécutée par les tests. |
 | `npm run test:import` | Test de bout en bout du moteur d'import (9 contrôles). |
+| `npm run test:ecrans` | Ouvre chaque écran de l'application réelle et vérifie ses invariants. |
+| `npm run creer-fondateur` | Ouvre le **premier** accès d'une base qui n'a aucun utilisateur. Refuse dès qu'un accès fondateur existe. |
 | `npm run db:local` | Démarre la base PostgreSQL de développement (Docker). |
 | `npm run db:local:arret` | L'arrête, sans perdre les données. |
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
@@ -308,12 +310,25 @@ de l'en-tête change.
 déclarer comme un collègue. Le menu disparaît, et l'action qui l'alimente
 refuse de s'exécuter, dès que `AUTHENTIFICATION=azure`.
 
-La fiche Utilisateur se crée **toute seule à la première connexion**, avec le
-rôle Commercial — personne n'a à inscrire ses collègues. Le rattachement se
-fait sur l'identifiant Microsoft (`entraOid`), qui survit à un changement
-d'adresse, et à défaut sur l'adresse e-mail, ce qui permet de reprendre une
-fiche saisie à la main. Un compte désactivé est refusé, même si Microsoft, lui,
-laisse encore entrer.
+**L'ACCÈS SE DONNE SUR INVITATION** (lot 8). Microsoft prouve QUI est là ; le
+CRM décide si cette personne entre. Une identité valide sans fiche active et
+sans habilitation reçoit « Accès non autorisé » — le même message dans tous les
+cas, parce qu'un refus qui distinguerait « inconnue » de « désactivée »
+apprendrait à un inconnu qui travaille ici. Il n'y a plus de création
+automatique à la première connexion : le groupe partage son annuaire Microsoft
+avec des sociétés qui n'ont rien à voir avec le CRM, et « qui peut se
+connecter » n'est pas « qui travaille ici ».
+
+La fiche est donc créée AVANT la première connexion, depuis
+*Administration → Utilisateurs*. Le rattachement se fait ensuite sur
+l'identifiant Microsoft (`entraOid`), qui survit à un changement d'adresse, et
+à défaut sur l'adresse e-mail — ce qui permet à la fiche invitée de se
+reconnaître au premier passage.
+
+Reste le cas de la toute première personne, qui n'a personne pour l'inviter :
+`npm run creer-fondateur` ouvre l'accès d'une base qui n'en a aucun, et refuse
+dès qu'il y en a un (`src/lib/services/premier-acces.ts`, procédure dans
+`docs/EXPLOITATION.md` section 5).
 
 L'utilisateur courant sert d'auteur au journal des modifications, et de
 propriétaire par défaut à tout compte, contact ou besoin créé, d'auteur à tout
@@ -321,25 +336,39 @@ propriétaire par défaut à tout compte, contact ou besoin créé, d'auteur à 
 imports. Choisir explicitement quelqu'un d'autre dans un formulaire reste
 possible ; laisser vide signifie « moi ».
 
-### Les rôles et les droits
+### Les habilitations et les droits
 
-Six rôles (`src/lib/referentiels.ts`) :
+**Depuis le lot 8, il n'y a plus de rôles.** Un rôle était un mot dont le code
+seul connaissait le sens ; une **habilitation** est une DONNÉE — un nom, une
+portée (`SOI` / `EQUIPE` / `GROUPE`) et un jeu de permissions — que le
+propriétaire du CRM compose depuis *Administration → Habilitations*, sans
+livraison. Sept sont livrées avec le produit
+(`src/lib/habilitations-initiales.ts`) : COSMIC FOUNDER, Founder, Directeur,
+Responsable, Manager, Recruteur, Alternant. Elles sont un point de départ, pas
+la loi — le tableau de ce qu'elles permettent est dans `docs/EXPLOITATION.md`,
+section 5.
 
-| Rôle | Périmètre d'écriture |
-|---|---|
-| **Administrateur** | Tout, plus la gestion des utilisateurs et des rôles. |
-| **Direction** | Tout le groupe, les deux entités. Pas les rôles. |
-| **Responsable d'agence** | Les fiches de son équipe, à n'importe quelle profondeur. |
-| **Ingénieur d'affaires** | Ses propres fiches, et celles des personnes qu'il encadre. Import de fichiers. |
-| **Recruteur** | Besoins, échanges, tâches, listes, candidats. Ni entreprises, ni contacts. |
-| **Fonction support** | Rien en écriture ; lecture large, pour la facturation et la paie. |
+Le CATALOGUE des permissions, lui, reste dans le code
+(`src/lib/permissions.ts`) : chacune est un point de contrôle vérifié dans un
+service, et une permission que personne ne vérifie serait une case à cocher qui
+ne fait rien. Le contexte porte la LISTE des permissions, jamais le nom de
+l'habilitation : un service qui déciderait d'après ce nom rendrait le
+paramétrage inopérant le jour où l'on en crée une huitième.
 
 Les droits sont vérifiés **dans la couche de services**, pas dans l'interface
 (`src/lib/services/droits.ts`) : cacher un bouton ne protège rien, une action
-de formulaire étant une simple requête POST. `tests/architecture.test.ts`
-vérifie mécaniquement qu'aucun service n'écrit sans contrôler. L'écran
-*Administration → Utilisateurs*, réservé à un administrateur, permet de changer
-un rôle ou de désactiver un compte ; les deux sont journalisés.
+de formulaire étant une simple requête POST, et au lot 6 l'API et le serveur
+MCP appellent les mêmes services. `tests/architecture.test.ts` vérifie
+mécaniquement qu'aucun service n'écrit sans contrôler.
+
+Deux écrans d'administration en découlent, chacun derrière sa propre
+permission : *Utilisateurs* (inviter, modifier, désactiver, réactiver) et
+*Habilitations* (composer, dupliquer, modifier, archiver, et voir qui porte
+chacune). Toute écriture y est journalisée. Cinq garde-fous vivent dans les
+services : on ne donne pas une permission ni une portée qu'on n'a pas soi-même,
+on ne modifie pas une habilitation qu'on n'aurait pas pu composer, on ne change
+pas sa propre habilitation ni ne se désactive, le dernier accès COSMIC FOUNDER
+actif ne se retire pas, et une habilitation portée ne s'archive pas.
 
 ### L'organisation en pyramide, et qui voit quoi
 

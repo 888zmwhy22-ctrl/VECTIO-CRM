@@ -24,10 +24,6 @@ param motDePassePostgres = readEnvironmentVariable('MOT_DE_PASSE_POSTGRES', '')
 param identifiantClientEntra = readEnvironmentVariable('IDENTIFIANT_CLIENT_ENTRA', '')
 param secretClientEntra = readEnvironmentVariable('SECRET_CLIENT_ENTRA', '')
 
-// Ces adresses reçoivent le rôle ADMIN à leur première connexion. Sans elles,
-// personne ne pourrait ouvrir l'écran d'administration des utilisateurs.
-param administrateursInitiaux = readEnvironmentVariable('ADMINISTRATEURS_INITIAUX', '')
-
 // Adresse IP publique du poste depuis lequel on administre et restaure la
 // base. À relever sur https://ifconfig.me et à mettre à jour si elle change.
 param adresseIpAdministrateur = readEnvironmentVariable('IP_ADMINISTRATEUR', '')

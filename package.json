@@ -20,6 +20,7 @@
     "db:apercu": "tsx scripts/coup-oeil.ts",
     "db:reset": "tsx scripts/reinitialiser-base.ts",
     "db:vider": "tsx scripts/vider-base.ts",
+    "creer-fondateur": "tsx scripts/creer-fondateur.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:couverture": "vitest run --coverage",

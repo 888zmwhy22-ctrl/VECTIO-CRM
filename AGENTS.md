@@ -90,6 +90,23 @@ décision, pas paraphraser le *quoi* du code.
     création renseigne son propriétaire, son auteur ou son assigné avec
     `contexte.utilisateurId` quand la saisie le laisse vide.
 
+    **UNE SEULE EXCEPTION, ET ELLE EST ENTIÈREMENT DANS UN FICHIER** :
+    `ouvrirLePremierAcces` (`src/lib/services/premier-acces.ts`), lancée par
+    `npm run creer-fondateur`. Une base fraîchement migrée n'a aucun
+    utilisateur, donc personne pour inviter le premier : c'est la conséquence
+    directe de l'invitation, et la seule fonction du CRM qui écrive sans
+    recevoir de `Contexte`. Son autorisation est de détenir `DATABASE_URL`.
+    Trois choses la tiennent, et aucune ne doit être relâchée : elle REFUSE
+    tant qu'un accès fondateur actif existe (sinon elle fabriquerait des
+    fondateurs à la demande), elle n'écrit sur une fiche existante que si on
+    le demande explicitement, et elle est IDEMPOTENTE — une commande
+    d'installation se relance toujours, par doute. Elle reste HORS du
+    catalogue d'API (règle 22) et hors de la vérification mécanique de la
+    règle 15 ; `tests/architecture.test.ts` la nomme aux deux endroits, avec
+    la raison. C'est aussi le seul script qui n'appelle PAS
+    `exigerBaseLocale` (règle 12) : il existe pour ouvrir la base en ligne le
+    jour de la mise en service, et nomme la base visée avant d'écrire.
+
 11. **Multi-société** : un besoin (demain une mission, une facture) porte une
     `entite` (mistral | consulting, `ENTITES` dans `src/lib/entite.ts`) ;
     comptes et contacts sont partagés. Toute liste ou tout indicateur portant

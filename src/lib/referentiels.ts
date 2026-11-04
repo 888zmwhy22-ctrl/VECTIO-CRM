@@ -972,6 +972,12 @@ export const ORIGINES_ECRITURE = [
     ton: "attention",
     aide: "Écriture faite par une migration du produit, décidée par personne. On la consigne précisément parce qu'aucun humain ne pourrait l'expliquer autrement.",
   },
+  {
+    valeur: "INSTALLATION",
+    libelle: "Installation",
+    ton: "attention",
+    aide: "Écriture faite par la commande d'ouverture du premier accès, lancée en ligne de commande par qui détient les clés de la base. Aucune habilitation ne l'a autorisée : c'est le seul cas, et c'est pourquoi il porte son propre nom.",
+  },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type OrigineEcriture = (typeof ORIGINES_ECRITURE)[number]["valeur"];

@@ -46,9 +46,6 @@ param identifiantClientEntra string = ''
 @description('Secret client de la meme inscription Entra ID.')
 param secretClientEntra string = ''
 
-@description('Adresses e-mail recevant le role ADMIN a la premiere connexion, separees par des virgules.')
-param administrateursInitiaux string = ''
-
 @description('Adresse IP publique du poste administrateur, pour le pare-feu de la base.')
 param adresseIpAdministrateur string = ''
 
@@ -212,7 +209,6 @@ var reglagesCommuns = {
   HOTES_MCP: empty(hotesMcpSupplementaires)
     ? application.outputs.hoteSite
     : '${application.outputs.hoteSite},${hotesMcpSupplementaires}'
-  ADMINISTRATEURS_INITIAUX: administrateursInitiaux
   APPLICATIONINSIGHTS_CONNECTION_STRING: supervision.outputs.chaineConnexionSuivi
   NODE_ENV: 'production'
   // L'application est déployée déjà construite : Azure ne doit pas tenter de

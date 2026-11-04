@@ -4,17 +4,21 @@
  * =============================================================================
  *  Deux responsabilités :
  *
- *    1. ÉTABLIR QUI AGIT, à partir d'une identité prouvée par Microsoft. La
- *       fiche Utilisateur est créée toute seule à la première connexion, avec
- *       le rôle COMMERCIAL : personne n'a à inscrire ses collègues à la main,
- *       et un nouvel arrivant est opérationnel sans intervention.
+ *    1. ÉTABLIR QUI AGIT, à partir d'une identité prouvée par Microsoft.
+ *       Depuis le lot 8, l'ACCÈS SE DONNE SUR INVITATION : une identité valide
+ *       n'ouvre plus rien par elle-même, et il n'y a plus de création
+ *       automatique à la première connexion.
  *
- *    2. ADMINISTRER les utilisateurs — rôle, activation — ce que seul un
- *       ADMIN peut faire, et qui est journalisé comme toute écriture.
+ *    2. ADMINISTRER les utilisateurs — inviter, habiliter, désactiver — ce que
+ *       permettent les permissions de gestion, et qui est journalisé comme
+ *       toute écriture.
  *
  *  Le rattachement se fait d'abord sur l'identifiant Microsoft (`entraOid`),
- *  qui ne change jamais, et à défaut sur l'adresse e-mail, ce qui permet de
- *  reprendre une fiche saisie à la main avant la première connexion.
+ *  qui ne change jamais, et à défaut sur l'adresse e-mail : c'est ainsi qu'une
+ *  fiche invitée se reconnaît au premier passage de la personne.
+ *
+ *  LA TOUTE PREMIÈRE FICHE, elle, n'a personne pour l'inviter : elle vient de
+ *  `premier-acces.ts`, lancé en ligne de commande.
  * =============================================================================
  */
 
