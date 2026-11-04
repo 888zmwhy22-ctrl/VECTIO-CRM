@@ -46,6 +46,49 @@ describe("service des activités", () => {
     expect(relu.statut).toBe("EN_DISCUSSION");
   });
 
+  it("pose la date du dernier échange sur le contact", async () => {
+    // C'est elle qui fait le tri « à relancer d'abord » de la vue de
+    // prospection (lot 9b) : sans elle, l'écran s'ouvrirait en annonçant que
+    // personne n'a jamais été contacté.
+    const contact = await creerContact();
+
+    attendreReussite(await activites.creerActivite(activiteSur(contact.id), contexte));
+
+    const relu = await db.contact.findUniqueOrThrow({ where: { id: contact.id } });
+    expect(relu.dernierContactLe?.getDate()).toBe(14);
+  });
+
+  it("ne fait jamais reculer la date du dernier échange", async () => {
+    // Un appel de la semaine dernière consigné aujourd'hui ne doit pas faire
+    // croire que la piste a refroidi. Même règle que sur le candidat.
+    const contact = await creerContact({ statut: "EN_DISCUSSION" });
+    attendreReussite(
+      await activites.creerActivite(
+        { type: "APPEL", sujet: "Récent", dateActivite: "2026-10-20T09:00", contactId: contact.id },
+        contexte,
+      ),
+    );
+
+    attendreReussite(
+      await activites.creerActivite(
+        { type: "APPEL", sujet: "Ancien", dateActivite: "2026-10-01T09:00", contactId: contact.id },
+        contexte,
+      ),
+    );
+
+    const relu = await db.contact.findUniqueOrThrow({ where: { id: contact.id } });
+    expect(relu.dernierContactLe?.getDate()).toBe(20);
+  });
+
+  it("une note ne vaut pas un échange avec la personne", async () => {
+    const contact = await creerContact();
+
+    attendreReussite(await activites.creerActivite(activiteSur(contact.id, "NOTE"), contexte));
+
+    const relu = await db.contact.findUniqueOrThrow({ where: { id: contact.id } });
+    expect(relu.dernierContactLe).toBeNull();
+  });
+
   it("refuse une activité rattachée à rien", async () => {
     attendreEchec(
       await activites.creerActivite(

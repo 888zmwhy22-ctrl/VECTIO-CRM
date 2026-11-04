@@ -1,9 +1,19 @@
-/** Détail d'une liste de prospection : ses membres. */
+/**
+ * =============================================================================
+ *  Détail d'une liste de prospection : ses membres
+ * =============================================================================
+ *  LES MEMBRES VIENNENT DU SERVICE. Jusqu'au lot 9b, cette page lisait
+ *  `db.liste.findUnique` avec ses `membres` : elle remontait donc TOUS les
+ *  contacts rattachés, alors qu'ils suivent le périmètre depuis le lot 8
+ *  (règle 17). Le cloisonnement vit dans `services/listes.ts`, où il vaut
+ *  aussi pour l'API et l'assistant IA, qui n'ont pas d'écran.
+ * =============================================================================
+ */
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { Users, ShieldOff } from "lucide-react";
+import { Users, ShieldOff, EyeOff } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
@@ -17,8 +27,9 @@ import {
   Td,
 } from "@/components/ui/tableau";
 import { STATUTS_CONTACT, lireReferentiel } from "@/lib/referentiels";
-import { cn, formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
-import { ACTIF } from "@/lib/archivage";
+import { formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
+import { lireFicheListe } from "@/lib/services/listes";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
 
@@ -34,33 +45,21 @@ export async function generateMetadata({
 
 export default async function DetailListe({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ page?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, parametres] = await Promise.all([params, searchParams]);
 
-  const liste = await db.liste.findUnique({
-    where: { id },
-    include: {
-      creePar: { select: { prenom: true, nom: true } },
-      // Les contacts archivés sont masqués : ils ne sont plus des cibles.
-      // Leur rattachement est conservé pour le jour où ils seraient restaurés.
-      membres: {
-        where: { contact: { is: ACTIF } },
-        orderBy: { ajouteLe: "desc" },
-        include: {
-          contact: {
-            include: { compte: { select: { id: true, nom: true } } },
-          },
-        },
-      },
-    },
-  });
+  const resultat = await lireFicheListe(
+    id,
+    { page: Math.max(1, Number(parametres.page) || 1) },
+    await contexteLecture(),
+  );
+  if (!resultat.succes) notFound();
 
-  if (!liste) notFound();
-
-  const exclus = liste.membres.filter(({ contact }) => contact.optOut).length;
-  const demarchables = liste.membres.length - exclus;
+  const liste = resultat.donnees;
 
   return (
     <>
@@ -78,13 +77,26 @@ export default async function DetailListe({
         sousTitre={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
-              {formaterNombre(demarchables)} contact{demarchables > 1 ? "s" : ""} démarchable
-              {demarchables > 1 ? "s" : ""}
+              {formaterNombre(liste.demarchables)} contact
+              {liste.demarchables > 1 ? "s" : ""} démarchable
+              {liste.demarchables > 1 ? "s" : ""}
             </span>
-            {exclus > 0 ? (
+            {/* Une opposition se voit TOUJOURS, même quand la personne est
+                suivie par une autre équipe : ce n'est pas une information
+                commerciale, c'est une protection (règle 4). */}
+            {liste.opposes > 0 ? (
               <span className="flex items-center gap-1 text-danger">
                 <ShieldOff className="size-3.5" />
-                {formaterNombre(exclus)} exclu{exclus > 1 ? "s" : ""} (RGPD)
+                {formaterNombre(liste.opposes)} exclu{liste.opposes > 1 ? "s" : ""} (RGPD)
+              </span>
+            ) : null}
+            {liste.horsPerimetre > 0 ? (
+              <span
+                title="Contacts suivis par des collaborateurs qui ne sont pas dans votre périmètre. Demandez-leur un transfert."
+                className="flex items-center gap-1 text-texte-faible"
+              >
+                <EyeOff className="size-3.5" />
+                {formaterNombre(liste.horsPerimetre)} hors de votre périmètre
               </span>
             ) : null}
             <span className="text-texte-faible">
@@ -110,15 +122,21 @@ export default async function DetailListe({
         ) : null}
 
         <Carte className="overflow-hidden">
-          {liste.membres.length === 0 ? (
+          {liste.lignes.length === 0 ? (
             <EtatVide
               icone={<Users className="size-5" />}
-              titre="Liste vide"
-              description="Importez un fichier en choisissant cette liste dans les options de l'assistant : tous les contacts du fichier y seront ajoutés."
+              titre={liste.horsPerimetre > 0 ? "Rien à travailler ici" : "Liste vide"}
+              description={
+                liste.horsPerimetre > 0
+                  ? "Cette liste contient des contacts, mais ils sont tous suivis par des collaborateurs hors de votre périmètre. Demandez un transfert plutôt que de recréer les fiches."
+                  : "Importez un fichier en choisissant cette liste dans les options de l'assistant : tous les contacts du fichier y seront ajoutés."
+              }
               action={
-                <BoutonLien href="/import" variante="principal" taille="sm">
-                  Aller à l&apos;import
-                </BoutonLien>
+                liste.horsPerimetre > 0 ? undefined : (
+                  <BoutonLien href="/import" variante="principal" taille="sm">
+                    Aller à l&apos;import
+                  </BoutonLien>
+                )
               }
             />
           ) : (
@@ -133,7 +151,7 @@ export default async function DetailListe({
                 </tr>
               </EnTeteTableau>
               <CorpsTableau>
-                {liste.membres.map(({ contact, ajouteLe }) => {
+                {liste.lignes.map(({ contact, ajouteLe }) => {
                   const statut = lireReferentiel(STATUTS_CONTACT, contact.statut);
                   return (
                     <LigneTableau key={contact.id}>
@@ -144,22 +162,10 @@ export default async function DetailListe({
                         >
                           <Avatar texte={initiales(contact.prenom, contact.nom)} />
                           <div className="min-w-0">
-                            <p
-                              className={cn(
-                                "truncate font-medium transition-colors group-hover:text-marque-300",
-                                contact.optOut
-                                  ? "text-texte-faible line-through"
-                                  : "text-texte",
-                              )}
-                            >
+                            <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
                               {nomComplet(contact.prenom, contact.nom)}
                             </p>
-                            {contact.optOut ? (
-                              <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-danger">
-                                <ShieldOff className="size-3" />
-                                Exclu des campagnes
-                              </span>
-                            ) : contact.email ? (
+                            {contact.email ? (
                               <p className="truncate text-xs text-texte-doux">
                                 {contact.email}
                               </p>

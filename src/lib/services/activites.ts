@@ -274,18 +274,35 @@ export async function creerActivite(
       await journaliserCreation(transaction, "TACHE", tache.id, contexte);
     }
 
-    // Si l'activité concerne un contact encore « à contacter », son statut
-    // n'est plus vrai : on le fait avancer automatiquement. Consigner un appel
-    // et devoir ensuite changer le statut à la main serait une corvée inutile.
-    // Une simple note, elle, n'est pas un échange avec la personne.
+    // Ce qu'un échange change sur le CONTACT : son statut d'avancement, et la
+    // date de son dernier échange. Une simple NOTE n'est pas un échange avec
+    // la personne, et ne touche donc ni l'un ni l'autre.
     if (donnees.contactId && donnees.type !== "NOTE") {
       const contact = await transaction.contact.findUnique({
         where: { id: donnees.contactId },
       });
-      if (contact?.statut === "A_CONTACTER") {
+
+      // LA DATE DU DERNIER ÉCHANGE, pour le tri « à relancer d'abord » de la
+      // vue de prospection (lot 9b). Même règle que sur le candidat : une
+      // date ANTÉRIEURE ne fait pas reculer une date plus récente — un appel
+      // de la semaine dernière consigné aujourd'hui ne doit pas faire croire
+      // que la piste a refroidi.
+      const reculerait =
+        contact?.dernierContactLe != null &&
+        contact.dernierContactLe >= donnees.dateActivite;
+
+      // Si l'activité concerne un contact encore « à contacter », son statut
+      // n'est plus vrai : on le fait avancer automatiquement. Consigner un
+      // appel et devoir ensuite changer le statut à la main serait une corvée.
+      const aFaireAvancer = contact?.statut === "A_CONTACTER";
+
+      if (contact && (aFaireAvancer || !reculerait)) {
         const avance = await transaction.contact.update({
           where: { id: contact.id },
-          data: { statut: "CONTACTE" },
+          data: {
+            ...(aFaireAvancer ? { statut: "CONTACTE" } : {}),
+            ...(reculerait ? {} : { dernierContactLe: donnees.dateActivite }),
+          },
         });
         // Ce changement de statut n'a pas été saisi à la main : il doit
         // d'autant plus figurer au journal du contact, sinon personne ne

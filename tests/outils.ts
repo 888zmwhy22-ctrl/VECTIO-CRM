@@ -160,7 +160,26 @@ export async function creerCompte(nom = "Banque Exemple") {
   return db.compte.create({ data: { nom } });
 }
 
-export async function creerContact(donnees: { email?: string; optOut?: boolean } = {}) {
+export async function creerContact(
+  donnees: {
+    prenom?: string;
+    nom?: string;
+    email?: string;
+    optOut?: boolean;
+    /** Porteur de la fiche : c'est par lui qu'un contact entre dans un périmètre. */
+    proprietaireId?: string | null;
+    compteId?: string | null;
+    intitulePoste?: string;
+    telephone?: string;
+    mobile?: string;
+    localisation?: string;
+    notes?: string;
+    statut?: string;
+    seniorite?: string;
+    dernierContactLe?: Date | null;
+    archiveLe?: Date | null;
+  } = {},
+) {
   return db.contact.create({
     data: { prenom: "Camille", nom: "Rivière", ...donnees },
   });

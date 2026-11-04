@@ -1,37 +1,27 @@
-/** Listes de prospection. */
+/**
+ * =============================================================================
+ *  Listes de prospection
+ * =============================================================================
+ *  LES EFFECTIFS VIENNENT DU SERVICE, et non plus d'un `db.liste.findMany`
+ *  écrit ici : les contacts suivent le périmètre (règle 17), et une page qui
+ *  les compte elle-même les compte tous. Voir `services/listes.ts`.
+ * =============================================================================
+ */
 
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ListChecks, ShieldOff } from "lucide-react";
-import { db } from "@/lib/db";
+import { ListChecks, ShieldOff, EyeOff } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
-import { ACTIF } from "@/lib/archivage";
+import { listerListes } from "@/lib/services/listes";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Listes" };
 export const dynamic = "force-dynamic";
 
 export default async function PageListes() {
-  const listes = await db.liste.findMany({
-    orderBy: { modifieLe: "desc" },
-    include: {
-      creePar: { select: { prenom: true, nom: true } },
-      // Un contact archivé reste rattaché (il retrouvera ses listes s'il est
-      // restauré) mais ne compte plus : il n'est plus une cible.
-      _count: { select: { membres: { where: { contact: { is: ACTIF } } } } },
-    },
-  });
-
-  // Pour chaque liste, on compte séparément les contacts démarchables : c'est
-  // ce nombre-là qui compte avant de lancer une campagne, pas le total.
-  const effectifsDemarchables = await Promise.all(
-    listes.map((liste) =>
-      db.contactDansListe.count({
-        where: { listeId: liste.id, contact: { is: { ...ACTIF, optOut: false } } },
-      }),
-    ),
-  );
+  const listes = await listerListes(await contexteLecture());
 
   return (
     <>
@@ -64,64 +54,73 @@ export default async function PageListes() {
           </Carte>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {listes.map((liste, index) => {
-              const total = liste._count.membres;
-              const demarchables = effectifsDemarchables[index];
-              const exclus = total - demarchables;
-
-              return (
-                <Link
-                  key={liste.id}
-                  href={`/listes/${liste.id}`}
-                  className="group rounded-xl border border-bordure bg-surface p-5 transition-colors hover:border-bordure-forte hover:bg-surface-haute"
-                >
-                  <div className="flex items-start gap-3">
-                    <span
-                      className="mt-1 size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: liste.couleur }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-marque-300">
-                        {liste.nom}
-                      </h2>
-                      {liste.description ? (
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-texte-doux">
-                          {liste.description}
-                        </p>
-                      ) : null}
-                    </div>
+            {listes.map((liste) => (
+              <Link
+                key={liste.id}
+                href={`/listes/${liste.id}`}
+                className="group rounded-xl border border-bordure bg-surface p-5 transition-colors hover:border-bordure-forte hover:bg-surface-haute"
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="mt-1 size-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: liste.couleur }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-marque-300">
+                      {liste.nom}
+                    </h2>
+                    {liste.description ? (
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-texte-doux">
+                        {liste.description}
+                      </p>
+                    ) : null}
                   </div>
+                </div>
 
-                  <div className="mt-5 flex items-end justify-between">
-                    <div>
-                      <p className="text-2xl font-bold text-texte tabular-nums">
-                        {formaterNombre(demarchables)}
-                      </p>
-                      <p className="text-[11px] text-texte-doux">
-                        contact{demarchables > 1 ? "s" : ""} démarchable
-                        {demarchables > 1 ? "s" : ""}
-                      </p>
-                    </div>
-                    {exclus > 0 ? (
+                <div className="mt-5 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-2xl font-bold text-texte tabular-nums">
+                      {formaterNombre(liste.demarchables)}
+                    </p>
+                    <p className="text-[11px] text-texte-doux">
+                      contact{liste.demarchables > 1 ? "s" : ""} démarchable
+                      {liste.demarchables > 1 ? "s" : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    {liste.opposes > 0 ? (
                       <span
-                        title={`${exclus} contact(s) en opposition RGPD, exclus des campagnes`}
+                        title={`${liste.opposes} contact(s) en opposition RGPD, exclus des campagnes`}
                         className="flex items-center gap-1 text-[11px] text-danger"
                       >
                         <ShieldOff className="size-3" />
-                        {formaterNombre(exclus)} exclu{exclus > 1 ? "s" : ""}
+                        {formaterNombre(liste.opposes)} exclu
+                        {liste.opposes > 1 ? "s" : ""}
+                      </span>
+                    ) : null}
+                    {/* ANNONCÉ PLUTÔT QUE PASSÉ SOUS SILENCE : un effectif
+                        plus petit que prévu s'explique, sinon on cherche la
+                        liste ailleurs. Le nombre seul ne dit rien de QUI. */}
+                    {liste.horsPerimetre > 0 ? (
+                      <span
+                        title="Contacts suivis par des collaborateurs qui ne sont pas dans votre périmètre"
+                        className="flex items-center gap-1 text-[11px] text-texte-faible"
+                      >
+                        <EyeOff className="size-3" />
+                        {formaterNombre(liste.horsPerimetre)} hors périmètre
                       </span>
                     ) : null}
                   </div>
+                </div>
 
-                  <p className="mt-4 border-t border-bordure pt-3 text-[11px] text-texte-faible">
-                    Créée le {formaterDate(liste.creeLe)}
-                    {liste.creePar
-                      ? ` par ${nomComplet(liste.creePar.prenom, liste.creePar.nom)}`
-                      : ""}
-                  </p>
-                </Link>
-              );
-            })}
+                <p className="mt-4 border-t border-bordure pt-3 text-[11px] text-texte-faible">
+                  Créée le {formaterDate(liste.creeLe)}
+                  {liste.creePar
+                    ? ` par ${nomComplet(liste.creePar.prenom, liste.creePar.nom)}`
+                    : ""}
+                </p>
+              </Link>
+            ))}
           </div>
         )}
       </div>

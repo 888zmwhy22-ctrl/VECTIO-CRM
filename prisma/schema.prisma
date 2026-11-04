@@ -449,6 +449,14 @@ model Contact {
   optOut       Boolean   @default(false)
   optOutLe     DateTime?
 
+  /// Dernier échange réel (appel, email, rendez-vous), posé par chaque
+  /// échange consigné — comme sur le candidat. C'est le tri par défaut de la
+  /// vue de prospection (lot 9b) : dans une liste de deux cents personnes,
+  /// celle qu'il faut appeler est celle qu'on n'a pas appelée depuis le plus
+  /// longtemps. Champ TECHNIQUE, donc hors de `CHAMPS_SUIVIS` : l'échange qui
+  /// le pose est lui-même journalisé.
+  dernierContactLe DateTime?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
@@ -480,6 +488,7 @@ model Contact {
   @@index([proprietaireId])
   @@index([optOut])
   @@index([archiveLe])
+  @@index([dernierContactLe])
   @@map("contacts")
   reunionsTeams ReunionTeams[]
 }

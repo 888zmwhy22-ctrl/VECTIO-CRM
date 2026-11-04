@@ -20,7 +20,12 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, estDansPerimetre, filtrePerimetre } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
-import { schemaContact, schemaContactACreer, schemaStatutContact } from "@/lib/validations";
+import {
+  schemaContact,
+  schemaContactACreer,
+  schemaNotesContact,
+  schemaStatutContact,
+} from "@/lib/validations";
 import {
   echec,
   echecDroit,
@@ -407,6 +412,42 @@ export async function changerStatutContact(
     const modifie = await transaction.contact.update({
       where: { id },
       data: { statut: analyse.data.statut },
+    });
+    await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(contact);
+}
+
+/**
+ * Change uniquement le commentaire — l'« Information » de la vue de
+ * prospection (lot 9b) : « échange intéressant, à rappeler le 12/11 ».
+ *
+ * MÊME RAISON QUE `changerStatutContact` : renvoyer tout le formulaire pour
+ * une phrase écraserait ce qu'un collègue aurait modifié entre-temps. Et
+ * comme lui, ce service fait le travail en entier — relecture complète,
+ * droit sur la fiche, journal dans la transaction (règle 9) : la note est un
+ * champ suivi, et savoir qui a écrit « ne pas rappeler » compte.
+ */
+export async function changerNotesContact(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  const analyse = schemaNotesContact.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.contact.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const contact = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.contact.update({
+      where: { id },
+      data: { notes: analyse.data.notes },
     });
     await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
     return modifie;

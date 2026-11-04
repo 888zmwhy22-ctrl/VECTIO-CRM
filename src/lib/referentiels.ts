@@ -230,6 +230,53 @@ export const SOURCE_CONTACT_PAR_DEFAUT = "SAISIE_MANUELLE" satisfies SourceConta
 
 
 // -----------------------------------------------------------------------------
+//  Listes de prospection (lot 9b)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les tris de la vue de prospection.
+ *
+ * ILS SONT ICI, ET NON DANS L'ÉCRAN, parce que ce sont des libellés lus par
+ * un commercial (règle 14). Le `ton` ne sert à rien — un tri ne s'affiche
+ * jamais en badge — mais la forme commune des référentiels permet de brancher
+ * la liste directement sur `BarreFiltres` et sur `ListeChoix`.
+ *
+ * « À relancer d'abord » est le tri PAR DÉFAUT, et c'est le seul choix de
+ * métier de cette liste : une liste de prospection s'ouvre pour appeler
+ * quelqu'un, et celui qu'on n'a pas appelé depuis le plus longtemps est
+ * celui qu'il faut appeler maintenant. Un tri alphabétique ferait travailler
+ * les A et laisserait les Z.
+ */
+export const TRIS_PROSPECTION = [
+  {
+    valeur: "relance",
+    libelle: "À relancer d'abord",
+    ton: "neutre",
+    aide: "Le contact le plus anciennement touché en premier. Un contact jamais appelé passe avant tous les autres.",
+  },
+  { valeur: "entreprise", libelle: "Entreprise (A → Z)", ton: "neutre" },
+  { valeur: "prospect", libelle: "Prospect (A → Z)", ton: "neutre" },
+  {
+    valeur: "statut",
+    libelle: "Statut d'avancement",
+    ton: "neutre",
+    aide: "Les « à contacter » d'abord, les injoignables en dernier.",
+  },
+  { valeur: "ajout", libelle: "Ajout à la liste (récent → ancien)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TriProspection = (typeof TRIS_PROSPECTION)[number]["valeur"];
+
+export const TRI_PROSPECTION_PAR_DEFAUT = "relance" satisfies TriProspection;
+
+/** Lit le tri demandé dans l'URL ; toute valeur inconnue vaut le tri par défaut. */
+export function lireTriProspection(valeur: string | null | undefined): TriProspection {
+  return TRIS_PROSPECTION.some((tri) => tri.valeur === valeur)
+    ? (valeur as TriProspection)
+    : TRI_PROSPECTION_PAR_DEFAUT;
+}
+
+// -----------------------------------------------------------------------------
 //  Besoins clients
 // -----------------------------------------------------------------------------
 

@@ -578,6 +578,20 @@ export const schemaStatutContact = z.object({
   statut: parmiReferentiel(STATUTS_CONTACT),
 });
 
+/**
+ * L'« Information » de la vue de prospection (lot 9b) : le commentaire libre
+ * du contact, modifié sans quitter la ligne du tableau.
+ *
+ * `texteOptionnel` lit une chaîne vide comme `null` : effacer le champ et
+ * l'enregistrer EFFACE la note, ce qui est bien ce qu'on a demandé. Un champ
+ * ABSENT, en revanche, est refusé — à la différence d'une correction de
+ * tâche, il n'y a qu'un champ ici, et un appel qui n'en porte aucun ne veut
+ * rien dire.
+ */
+export const schemaNotesContact = z.object({
+  notes: texteOptionnel,
+});
+
 export const schemaStatutBesoin = z.object({
   statut: parmiReferentiel(STATUTS_BESOIN),
 });

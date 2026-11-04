@@ -104,4 +104,46 @@ describe("service des contacts", () => {
     const relu = await db.contact.findUniqueOrThrow({ where: { id: existant.id } });
     expect(relu.statut).toBe("A_CONTACTER");
   });
+
+  it("change le seul commentaire, et le journalise", async () => {
+    const existant = await creerContact({ notes: "Rencontré au salon Big Data." });
+
+    const modifie = attendreReussite(
+      await contacts.changerNotesContact(
+        existant.id,
+        { notes: "Échange intéressant, à rappeler le 12/11." },
+        contexte,
+      ),
+    );
+
+    expect(modifie.notes).toBe("Échange intéressant, à rappeler le 12/11.");
+    // La note est un champ SUIVI : savoir qui a écrit « ne pas rappeler », et
+    // quand, fait partie de ce qu'on veut pouvoir dire (règle 9).
+    const trace = await db.journalModification.findFirst({
+      where: { objet: "CONTACT", objetId: existant.id, champ: "notes" },
+    });
+    expect(trace?.nouvelleValeur).toMatch(/12\/11/);
+  });
+
+  it("efface le commentaire quand on l'enregistre vide", async () => {
+    const existant = await creerContact({ notes: "À supprimer." });
+
+    const modifie = attendreReussite(
+      await contacts.changerNotesContact(existant.id, { notes: "" }, contexte),
+    );
+
+    // `texteOptionnel` lit une chaîne vide comme `null` : vider le champ et
+    // enregistrer EFFACE la note, ce qui est bien ce qu'on a demandé.
+    expect(modifie.notes).toBeNull();
+  });
+
+  it("refuse de commenter une fiche archivée", async () => {
+    const existant = await creerContact({ archiveLe: new Date() });
+
+    const echec = attendreEchec(
+      await contacts.changerNotesContact(existant.id, { notes: "Tard." }, contexte),
+    );
+
+    expect(echec.message).toMatch(/archivé/);
+  });
 });
