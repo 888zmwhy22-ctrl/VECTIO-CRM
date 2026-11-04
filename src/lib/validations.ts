@@ -796,6 +796,37 @@ export const schemaRattachement = z.object({
 });
 
 /**
+ * LES RÉGLAGES QU'ON SE DONNE À SOI-MÊME (lot 9a).
+ *
+ * Aucun droit ici, et aucun identifiant non plus : la fiche concernée est
+ * TOUJOURS celle de la personne connectée, que le service lit dans le
+ * contexte. Un `utilisateurId` dans ce schéma suffirait à régler l'écran de
+ * quelqu'un d'autre.
+ *
+ * `accueil` VIDE est un état légitime — « suivre mon habilitation » — et non
+ * une saisie manquante : c'est pourquoi il passe par `enumOptionnel`, qui
+ * accepte aussi bien la chaîne vide d'un formulaire que l'absence du champ
+ * dans un appel d'API.
+ */
+export const schemaPreferences = z.object({
+  accueil: enumOptionnel(valeursAutorisees(ACCUEILS)),
+  animationsReduites: z.preprocess(
+    normaliserVide,
+    z
+      .union([z.boolean(), z.string()])
+      .transform((valeur) =>
+        typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true",
+      )
+      // ABSENT VAUT « NON » : une case à cocher qu'on décoche n'est pas
+      // envoyée du tout par le navigateur. Sans ce défaut, décocher
+      // « réduire les animations » ne l'aurait jamais désactivé.
+      .default(false),
+  ),
+});
+
+export type DonneesPreferences = z.infer<typeof schemaPreferences>;
+
+/**
  * Une agence du groupe. L'entité est obligatoire : c'est elle qui facture, et
  * une agence sans marque ne peut porter aucune mission.
  */

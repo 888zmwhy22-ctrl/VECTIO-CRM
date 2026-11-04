@@ -285,6 +285,15 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // l'installation, jamais réécrit — aucune fonction de service ne l'écrit,
     // et le journaliser reviendrait à tracer un identifiant.
     "code",
+    // Lot 9a : les deux réglages personnels de « Mon profil ». Ce ne sont pas
+    // des droits — ils n'ouvrent rien —, et SEULE la personne concernée les
+    // modifie, pour elle-même : aucun service ne permet de régler le profil
+    // de quelqu'un d'autre. Il n'y a donc aucune question à laquelle le
+    // journal répondrait, et « page d'accueil : vide → À faire » noierait,
+    // sur la fiche d'un utilisateur, les lignes qui comptent vraiment —
+    // celles qui disent qui a changé une habilitation.
+    "accueilPrefere",
+    "animationsReduites",
   ]);
 
   const CHAMPS_DU_SCHEMA = {

@@ -30,6 +30,7 @@ import {
   schemaChoixUtilisateur,
   schemaIdentiteConnectee,
   schemaInvitation,
+  schemaPreferences,
   schemaUtilisateur,
 } from "@/lib/validations";
 import {
@@ -45,7 +46,12 @@ import {
   type HabilitationEffective,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerDroit, type AccueilDuRole, type VuePilotage } from "@/lib/services/droits";
+import {
+  exigerDroit,
+  exigerEcriture,
+  type AccueilDuRole,
+  type VuePilotage,
+} from "@/lib/services/droits";
 import { refusDAttribution } from "@/lib/services/habilitations";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 
@@ -69,6 +75,18 @@ export type UtilisateurCourant = {
     accueil: AccueilDuRole;
     vuePilotage: VuePilotage;
   };
+  /**
+   * Ce que la personne a réglé pour elle-même (lot 9a). Ils voyagent avec
+   * l'identité parce que le gabarit en a besoin à CHAQUE page — couper les
+   * animations suppose de le savoir avant d'afficher quoi que ce soit, et
+   * aller les relire dans chaque écran reviendrait à une requête de plus par
+   * page.
+   */
+  preferences: {
+    /** Vide : on suit la page d'accueil de l'habilitation. */
+    accueil: AccueilDuRole | null;
+    animationsReduites: boolean;
+  };
 };
 
 /** Fiche telle que l'écran d'administration l'affiche. */
@@ -88,6 +106,8 @@ const CHAMPS_UTILISATEUR = {
   prenom: true,
   nom: true,
   intitulePoste: true,
+  accueilPrefere: true,
+  animationsReduites: true,
   habilitation: {
     select: {
       id: true,
@@ -111,6 +131,8 @@ const CHAMPS_ADMINISTRATION = {
 } as const;
 
 type FicheAvecHabilitation = {
+  accueilPrefere: string | null;
+  animationsReduites: boolean;
   habilitation: {
     id: string;
     nom: string;
@@ -133,6 +155,13 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
   const source = fiche.habilitation;
   return {
     ...fiche,
+    preferences: {
+      // Une valeur inconnue — un réglage retiré du catalogue depuis — vaut
+      // « rien réglé », donc l'accueil de l'habilitation : on ne renvoie
+      // personne sur un écran qui n'existe plus.
+      accueil: estAccueil(fiche.accueilPrefere) ? fiche.accueilPrefere : null,
+      animationsReduites: fiche.animationsReduites,
+    },
     habilitation: {
       id: source?.id ?? null,
       nom: source?.nom ?? "Aucune habilitation",
@@ -146,6 +175,11 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
       ),
     },
   };
+}
+
+/** Un accueil que le catalogue connaît, et rien d'autre. */
+function estAccueil(valeur: string | null): valeur is AccueilDuRole {
+  return valeur === "pilotage" || valeur === "pipeline" || valeur === "jour";
 }
 
 /** Réglages d'affichage : une valeur inconnue retombe sur le cas le plus courant. */
@@ -545,4 +579,84 @@ export async function modifierUtilisateur(
   });
 
   return reussite(versUtilisateur(modifie));
+}
+
+// -----------------------------------------------------------------------------
+//  3. Son propre profil
+// -----------------------------------------------------------------------------
+
+/**
+ * Sa fiche telle que « Mon profil » l'affiche.
+ *
+ * Tout y est en LECTURE SEULE sauf les deux réglages : le nom, le poste,
+ * l'habilitation, l'agence et le responsable se changent à l'administration,
+ * par quelqu'un qui en a le droit. L'écran le dit plutôt que de laisser
+ * chercher un bouton « modifier » qui n'existe pas.
+ */
+export type MonProfil = UtilisateurCourant & {
+  /** Vide pour la direction : la pyramide se ferme par le haut (règle 17). */
+  responsable: { prenom: string; nom: string } | null;
+  agence: { nom: string } | null;
+  derniereConnexionLe: Date | null;
+};
+
+export async function lireMonProfil(
+  contexte: Contexte,
+): Promise<ResultatService<MonProfil>> {
+  // PAS DE DROIT À VÉRIFIER, et pas d'identifiant à recevoir non plus : la
+  // seule fiche atteignable est celle du contexte. En mode « voir comme »,
+  // c'est donc le profil de la personne regardée qui s'affiche — ce qui est
+  // exactement le propos du mode.
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+
+  const fiche = await db.utilisateur.findUnique({
+    where: { id: contexte.utilisateurId },
+    select: {
+      ...CHAMPS_UTILISATEUR,
+      derniereConnexionLe: true,
+      responsable: { select: { prenom: true, nom: true } },
+      agence: { select: { nom: true } },
+    },
+  });
+
+  if (!fiche) return echecIntrouvable("Votre fiche est introuvable.");
+
+  return reussite(versUtilisateur(fiche));
+}
+
+/**
+ * Enregistre ses propres réglages d'affichage.
+ *
+ * TROIS CHOSES QUE CE SERVICE NE FAIT PAS, et chacune est une décision :
+ *
+ *   - il ne reçoit AUCUN identifiant : on ne règle que son propre écran ;
+ *   - il ne vérifie aucune permission, parce qu'il n'y en a pas à vérifier —
+ *     ces deux réglages n'ouvrent rien. Le seul refus possible est celui du
+ *     mode « voir comme » (`exigerEcriture`), sans quoi on enregistrerait ses
+ *     préférences sur la fiche de la personne qu'on observe ;
+ *   - il ne journalise pas : voir `tests/architecture.test.ts`, où les deux
+ *     colonnes sont déclarées techniques, avec la raison.
+ */
+export async function enregistrerMesPreferences(
+  saisie: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<UtilisateurCourant>> {
+  const analyse = schemaPreferences.safeParse(saisie);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+
+  const refus = exigerEcriture(contexte);
+  if (refus) return refus;
+
+  const ecrit = await db.utilisateur.update({
+    where: { id: contexte.utilisateurId },
+    data: {
+      accueilPrefere: analyse.data.accueil,
+      animationsReduites: analyse.data.animationsReduites,
+    },
+    select: { ...CHAMPS_UTILISATEUR },
+  });
+
+  return reussite(versUtilisateur(ecrit));
 }

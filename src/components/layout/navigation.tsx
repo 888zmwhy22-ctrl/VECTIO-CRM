@@ -23,7 +23,7 @@
  * =============================================================================
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -238,12 +238,20 @@ export function Navigation({
   utilisateurs,
   utilisateur,
   connexionLocale,
+  profil,
 }: {
   entite: Entite;
   /** Pour le menu « Vous êtes » du développement local, inutile en ligne. */
   utilisateurs: OptionSimple[];
   utilisateur: UtilisateurCourant | null;
   connexionLocale: boolean;
+  /**
+   * Le bouton « Mon profil », fabriqué par le gabarit. Sous `lg`, la barre
+   * haute appartient à la navigation (c'est elle qui ouvre le tiroir) : le
+   * bouton s'y range plutôt que de flotter dans une seconde barre fixe qui
+   * recouvrirait la première.
+   */
+  profil?: ReactNode;
 }) {
   const chemin = usePathname();
   /**
@@ -316,6 +324,7 @@ export function Navigation({
           <Menu className="size-5" />
         </button>
         <BasculeEntite entiteInitiale={entite} />
+        <div className="ml-auto">{profil}</div>
       </div>
 
       {/* --- Le voile --- */}

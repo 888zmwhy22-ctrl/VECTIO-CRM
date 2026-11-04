@@ -241,6 +241,21 @@ model Utilisateur {
   /// affichage de page, ce serait une écriture en base par clic.
   derniereConnexionLe DateTime?
 
+  /// RÉGLAGES PERSONNELS (lot 9a), et non des droits : ils ne donnent accès à
+  /// rien, chacun ne règle que les siens depuis « Mon profil ».
+  ///
+  /// `accueilPrefere` prend le pas sur la page d'accueil de l'habilitation :
+  /// celle-ci reste le bon défaut pour un métier, mais quelqu'un qui commence
+  /// sa journée par ses tâches n'a pas à le redemander chaque matin. VIDE =
+  /// on suit l'habilitation, ce qui est aussi l'état de qui n'a rien réglé.
+  accueilPrefere String?
+
+  /// Les apparitions et les transitions sont coupées. Un réglage du CRM plutôt
+  /// qu'un simple `prefers-reduced-motion` système : les deux sont respectés,
+  /// mais on ne demande pas à quelqu'un de changer les réglages de son
+  /// ordinateur pour que notre application cesse de bouger.
+  animationsReduites Boolean @default(false)
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

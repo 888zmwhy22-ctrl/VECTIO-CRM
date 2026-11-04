@@ -79,11 +79,20 @@ export default async function TableauDeBord({
   // Les liens vers les listes conservent la portée choisie ici.
   const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
 
-  // Ceux dont le métier commence par regarder l'activité vont directement à
-  // leur tableau de bord. Les autres restent ici, sur leur écran du jour.
-  if (moi && moi.habilitation.accueil === "pilotage") {
-    redirect(`/pilotage${suffixePortee}`);
-  }
+  /**
+   * OÙ L'ON ARRIVE EN OUVRANT LE CRM. Deux sources, dans cet ordre : le
+   * réglage personnel de « Mon profil » (lot 9a), puis, à défaut, la page
+   * d'accueil de l'habilitation — qui reste le bon défaut pour un métier,
+   * mais que quelqu'un peut vouloir changer pour lui seul.
+   *
+   * Les trois accueils sont traités ici. Jusqu'au lot 9a, « pipeline » n'était
+   * redirigé nulle part : un recruteur dont l'habilitation disait « Pipeline
+   * recrutement » atterrissait quand même sur l'écran du jour, et le réglage
+   * ne faisait rien.
+   */
+  const accueil = moi ? (moi.preferences.accueil ?? moi.habilitation.accueil) : null;
+  if (accueil === "pilotage") redirect(`/pilotage${suffixePortee}`);
+  if (accueil === "pipeline") redirect("/candidats/pipeline");
 
   // `Promise.all` lance toutes les requêtes en parallèle plutôt qu'en file
   // indienne : sur une dizaine de compteurs, la différence est très nette.

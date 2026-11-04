@@ -152,6 +152,42 @@
 }
 
 /* =============================================================================
+   Moins d'animation, quand on le demande
+   =============================================================================
+   DEUX SOURCES, UNE SEULE RÈGLE : le réglage système du visiteur
+   (`prefers-reduced-motion`) et celui qu'il a coché dans « Mon profil », posé
+   par le gabarit sur `<html data-animations="reduites">`.
+
+   On ne demande pas à quelqu'un d'aller changer les réglages de son
+   ordinateur pour que NOTRE application cesse de bouger ; et à l'inverse, un
+   réglage système explicite n'a pas à être redemandé dans chaque application.
+
+   `0.01ms` plutôt que `none` : une animation de durée nulle ne déclenche pas
+   toujours son événement de fin, et du code qui l'attend resterait en
+   suspens. C'est le remède usuel, et il ne se voit pas.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-animations="reduites"] *,
+html[data-animations="reduites"] *::before,
+html[data-animations="reduites"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* =============================================================================
    Réglages de base du document
    ========================================================================== */
 

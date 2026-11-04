@@ -1,0 +1,156 @@
+/**
+ * =============================================================================
+ *  Mon profil et mes préférences
+ * =============================================================================
+ *  Deux réglages qui n'ouvrent aucun droit, et c'est précisément ce qui les
+ *  rend faciles à mal écrire : il n'y a pas de permission pour rattraper une
+ *  erreur. Ce qu'on vérifie ici tient donc en trois phrases.
+ *
+ *    1. ON NE RÈGLE QUE SON PROPRE ÉCRAN. Le service ne reçoit aucun
+ *       identifiant : la fiche touchée est celle du contexte, toujours.
+ *    2. VIDE EST UN ÉTAT, pas une saisie manquante : « aucune page d'accueil
+ *       choisie » veut dire « suivre mon habilitation », et doit pouvoir être
+ *       REVENU après coup — sinon le réglage serait à sens unique.
+ *    3. LE MODE « VOIR COMME » N'ÉCRIT RIEN, ici comme ailleurs : enregistrer
+ *       ses préférences en empruntant les yeux d'un collègue les écrirait sur
+ *       SA fiche.
+ * =============================================================================
+ */
+
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import {
+  enregistrerMesPreferences,
+  lireMonProfil,
+} from "@/lib/services/utilisateurs";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDUn,
+  creerAgenceEnBase,
+  creerUtilisateur,
+} from "../outils";
+
+describe("lireMonProfil", () => {
+  it("rend sa fiche, avec ce qui décide de son périmètre", async () => {
+    const agence = await creerAgenceEnBase({ nom: "Agence de Lyon" });
+    const chef = await creerUtilisateur("DIRECTEUR", { prenom: "Claude" });
+    const moi = await creerUtilisateur("MANAGER", {
+      responsableId: chef.id,
+      agenceId: agence.id,
+    });
+
+    const profil = attendreReussite(await lireMonProfil(contexteDUn(moi)));
+
+    expect(profil.id).toBe(moi.id);
+    // Le responsable et l'agence sont là parce qu'ils EXPLIQUENT ce que
+    // l'écran montre et refuse (règle 17) : les afficher est tout l'intérêt.
+    expect(profil.responsable?.prenom).toBe("Claude");
+    expect(profil.agence?.nom).toBe("Agence de Lyon");
+    expect(profil.habilitation.nom).toBeTruthy();
+    expect(profil.preferences).toEqual({ accueil: null, animationsReduites: false });
+  });
+
+  it("refuse quand personne n'est connecté", async () => {
+    const echec = attendreEchec(
+      await lireMonProfil(contexteDUn(await creerUtilisateur(), { utilisateurId: null })),
+    );
+
+    expect(echec.code).toBe("DROIT");
+  });
+});
+
+describe("enregistrerMesPreferences", () => {
+  it("écrit sur SA fiche, et sur aucune autre", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    const collegue = await creerUtilisateur("MANAGER");
+
+    attendreReussite(
+      await enregistrerMesPreferences(
+        // L'identifiant du collègue est envoyé exprès : aucune propriété du
+        // formulaire ne doit pouvoir désigner une autre fiche.
+        { accueil: "pipeline", animationsReduites: true, utilisateurId: collegue.id },
+        contexteDUn(moi),
+      ),
+    );
+
+    const fiches = await db.utilisateur.findMany({
+      where: { id: { in: [moi.id, collegue.id] } },
+      select: { id: true, accueilPrefere: true, animationsReduites: true },
+    });
+
+    expect(fiches.find((f) => f.id === moi.id)).toMatchObject({
+      accueilPrefere: "pipeline",
+      animationsReduites: true,
+    });
+    expect(fiches.find((f) => f.id === collegue.id)).toMatchObject({
+      accueilPrefere: null,
+      animationsReduites: false,
+    });
+  });
+
+  it("revient à « selon mon habilitation » quand on efface le choix", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+
+    attendreReussite(
+      await enregistrerMesPreferences({ accueil: "pipeline" }, contexteDUn(moi)),
+    );
+    // La chaîne vide est ce qu'envoie la liste à choix quand on retient
+    // l'option « aucun ». Elle doit EFFACER, pas être refusée.
+    const apres = attendreReussite(
+      await enregistrerMesPreferences({ accueil: "" }, contexteDUn(moi)),
+    );
+
+    expect(apres.preferences.accueil).toBeNull();
+  });
+
+  it("décocher la case la désactive vraiment", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+
+    attendreReussite(
+      await enregistrerMesPreferences({ animationsReduites: "on" }, contexteDUn(moi)),
+    );
+    // UN FORMULAIRE N'ENVOIE PAS une case décochée : le champ est ABSENT.
+    // Sans valeur par défaut, décocher n'aurait jamais rien désactivé.
+    const apres = attendreReussite(await enregistrerMesPreferences({}, contexteDUn(moi)));
+
+    expect(apres.preferences.animationsReduites).toBe(false);
+  });
+
+  it("refuse une page d'accueil que le catalogue ne connaît pas", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+
+    const echec = attendreEchec(
+      await enregistrerMesPreferences({ accueil: "ailleurs" }, contexteDUn(moi)),
+    );
+
+    expect(echec.code).toBe("VALIDATION");
+  });
+
+  it("n'écrit rien en mode « voir comme »", async () => {
+    const observateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const vu = await creerUtilisateur("MANAGER");
+
+    const echec = attendreEchec(
+      await enregistrerMesPreferences(
+        { accueil: "pipeline" },
+        contexteDUn(vu, {
+          observateur: {
+            consultationId: "consultation_de_test",
+            utilisateurId: observateur.id,
+            prenom: observateur.prenom,
+            nom: observateur.nom,
+            depuisLe: new Date(),
+          },
+        }),
+      ),
+    );
+
+    expect(echec.code).toBe("DROIT");
+    const fiche = await db.utilisateur.findUniqueOrThrow({
+      where: { id: vu.id },
+      select: { accueilPrefere: true },
+    });
+    expect(fiche.accueilPrefere).toBeNull();
+  });
+});

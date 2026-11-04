@@ -58,10 +58,11 @@ export function BandeauVoirComme({
   }
 
   return (
-    /* `sticky top-14 lg:top-0` : sous `lg`, la barre haute de la navigation est
-       FIXE sur les 14 premières unités (voir `navigation.tsx`) ; un bandeau
-       collé à `top-0` passerait dessous et disparaîtrait. */
-    <div className="sticky top-14 z-20 shrink-0 border-b border-attention/40 bg-attention/15 backdrop-blur-sm lg:top-0">
+    /* `top-14` AUX DEUX TAILLES : sous `lg`, la barre haute de la navigation
+       est fixe sur les 14 premières unités ; au-dessus, c'est la barre du
+       profil, collée en haut du conteneur de défilement (voir `layout.tsx`).
+       Un bandeau collé à `top-0` passerait sous l'une comme sous l'autre. */
+    <div className="sticky top-14 z-20 shrink-0 border-b border-attention/40 bg-attention/15 backdrop-blur-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 text-xs sm:px-8">
         <Eye className="size-4 shrink-0 text-attention" />
         <p className="min-w-0 text-texte">

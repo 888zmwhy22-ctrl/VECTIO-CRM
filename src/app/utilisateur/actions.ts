@@ -16,6 +16,7 @@
  */
 
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { verifierChoixUtilisateur } from "@/lib/services/utilisateurs";
 import {
@@ -24,7 +25,7 @@ import {
   encoderPrincipal,
   oidLocal,
 } from "@/lib/principal-client";
-import { authentificationLocale } from "@/lib/utilisateur-courant";
+import { authentificationLocale, COOKIE_VOIR_COMME } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -68,4 +69,32 @@ export async function choisirUtilisateur(utilisateurId: string): Promise<Resulta
   // et demain les tableaux de bord personnels.
   revalidatePath("/", "layout");
   return { succes: true, id };
+}
+
+/**
+ * Se déconnecter, en local.
+ *
+ * EN LIGNE, CETTE ACTION N'EXISTE PAS : la session est celle d'App Service, et
+ * c'est `/.auth/logout` qui la ferme (voir `BoutonDeconnexion`). Effacer un
+ * cookie de notre côté laisserait la session Microsoft ouverte — on croirait
+ * être sorti, et le premier lien rouvrirait tout.
+ *
+ * Le cookie du mode « voir comme » part avec : rester connecté sous les yeux
+ * de quelqu'un d'autre après une déconnexion serait la pire des surprises au
+ * retour.
+ */
+export async function seDeconnecter(): Promise<ResultatAction> {
+  if (!authentificationLocale()) {
+    return {
+      succes: false,
+      message: "La connexion est assurée par Microsoft : utilisez le lien de déconnexion.",
+    };
+  }
+
+  const boite = await cookies();
+  boite.delete(COOKIE_PRINCIPAL);
+  boite.delete(COOKIE_VOIR_COMME);
+
+  revalidatePath("/", "layout");
+  redirect("/connexion");
 }

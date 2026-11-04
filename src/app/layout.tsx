@@ -13,12 +13,15 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { Navigation } from "@/components/layout/navigation";
-import { COOKIE_ENTITE, lireEntite } from "@/lib/entite";
+import { MenuProfil } from "@/components/layout/menu-profil";
+import { COOKIE_ENTITE, infosEntite, lireEntite } from "@/lib/entite";
 import {
   authentificationLocale,
+  contexteLecture,
   observateurCourant,
   utilisateurCourant,
 } from "@/lib/utilisateur-courant";
+import { lireMonProfil } from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
@@ -64,7 +67,7 @@ export default async function GabaritRacine({
   // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
   const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
   const connexionLocale = authentificationLocale();
-  const [utilisateur, observateur, utilisateurs] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -73,10 +76,46 @@ export default async function GabaritRacine({
     // La liste ne sert qu'au menu « Vous êtes » du développement : inutile
     // d'interroger la base pour elle quand la connexion Microsoft est active.
     connexionLocale ? listerOptionsUtilisateurs() : Promise.resolve([]),
+    // Le menu « Mon profil » affiche l'agence et le responsable, que
+    // l'identité courante ne porte pas : une lecture de plus par page, et la
+    // seule du gabarit qui touche la base pour autre chose que l'identité.
+    contexteLecture().then(lireMonProfil),
   ]);
 
+  const moi = profil.succes ? profil.donnees : null;
+
+  const menuProfil = (
+    <MenuProfil
+      connexionLocale={connexionLocale}
+      profil={
+        moi
+          ? {
+              prenom: moi.prenom,
+              nom: moi.nom,
+              email: moi.email,
+              intitulePoste: moi.intitulePoste,
+              habilitation: moi.habilitation.nom,
+              agence: moi.agence?.nom ?? null,
+              responsable: moi.responsable
+                ? nomComplet(moi.responsable.prenom, moi.responsable.nom)
+                : null,
+              entite: infosEntite(entite).libelle,
+            }
+          : null
+      }
+    />
+  );
+
   return (
-    <html lang="fr" data-entite={entite} className={policeSans.variable}>
+    <html
+      lang="fr"
+      data-entite={entite}
+      // LE RÉGLAGE EST POSÉ CÔTÉ SERVEUR, dans le HTML envoyé : s'il attendait
+      // le JavaScript, la première page s'animerait sous les yeux de
+      // quelqu'un qui a précisément demandé qu'elle ne le fasse pas.
+      data-animations={moi?.preferences.animationsReduites ? "reduites" : undefined}
+      className={policeSans.variable}
+    >
       <body className="fond-vectio font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
           <Navigation
@@ -84,6 +123,7 @@ export default async function GabaritRacine({
             utilisateurs={utilisateurs}
             utilisateur={utilisateur}
             connexionLocale={connexionLocale}
+            profil={menuProfil}
           />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone.
@@ -91,6 +131,15 @@ export default async function GabaritRacine({
               atteignable après un défilement ; au-dessus de `lg`, la barre
               n'existe pas et le dégagement non plus. */}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto pt-14 lg:pt-0">
+            {/* --- La barre haute des grands écrans ---
+                Sous `lg`, c'est la navigation qui porte sa propre barre (menu
+                et bascule d'entité) : celle-ci ferait double emploi, et deux
+                barres fixes se recouvriraient. `sticky` et non `fixed` : elle
+                vit DANS le conteneur de défilement, donc elle n'a aucun
+                dégagement à réserver et ne recouvre jamais le contenu. */}
+            <div className="sticky top-0 z-30 hidden h-14 shrink-0 items-center justify-end border-b border-bordure bg-surface-basse/95 px-6 backdrop-blur-sm lg:flex">
+              {menuProfil}
+            </div>
             {/* LE BANDEAU EST DANS LE GABARIT, donc sur chaque écran : le
                 risque du mode « voir comme » est d'oublier qu'on y est, et un
                 rappel qu'une page pourrait ne pas afficher ne servirait à
