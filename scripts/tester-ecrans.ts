@@ -206,6 +206,8 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/administration/ia",
     "/documentation-api",
     "/utilisateur/connexions",
+    "/mon-profil",
+    "/connexion",
     `/comptes/${ids.compte}`,
     `/comptes/${ids.compte}/preparation`,
     `/contacts/${ids.contact}`,
@@ -229,6 +231,47 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     `${chemins.length} écrans répondent`,
     tombes.length === 0,
     tombes.join("  ·  "),
+  );
+}
+
+/**
+ * 1 bis. « VOUS ÊTES » NE S'OUVRE PAS À TOUT LE MONDE (lot 9a).
+ *
+ * L'outil qui change d'identité a quitté la navigation pour la rubrique
+ * « Outils de développement » du menu « Mon profil », réservée à qui porte
+ * TOUT le catalogue de permissions. Le service le revérifie — c'est lui qui
+ * protège —, mais une rubrique offerte à qui ne peut pas s'en servir est un
+ * bouton qui ment.
+ *
+ * LE CONTRÔLE PORTE SUR LE HTML ENVOYÉ, et non sur ce qui s'affiche : le menu
+ * ne se déploie qu'au clic, mais ce qu'il CONTIENDRA voyage déjà dans la
+ * réponse. C'est exactement ce qu'on veut vérifier — pour qui n'y a pas
+ * droit, rien n'est envoyé du tout.
+ */
+async function loutilDIdentiteResteFerme(admin: Personne, autre: Personne) {
+  titre("1 bis. L'outil qui change d'identité reste fermé");
+
+  const RUBRIQUE = "Outils de développement";
+  const pageAdmin = await ouvrir("/", admin);
+  const pageAutre = await ouvrir("/", autre);
+
+  verifier(
+    `${admin.habilitation} : la rubrique est proposée`,
+    pageAdmin.html.includes(RUBRIQUE),
+    "En local, qui porte tout le catalogue doit pouvoir endosser une autre fiche.",
+  );
+
+  verifier(
+    `${autre.habilitation} : aucune trace de la rubrique`,
+    !pageAutre.html.includes(RUBRIQUE) && !pageAutre.html.includes("Endosser"),
+    "Changer d'identité n'est pas un droit du métier : rien ne doit être envoyé.",
+  );
+
+  // Et le menu « Vous êtes » n'est plus dans la navigation, pour personne.
+  verifier(
+    "la navigation ne propose plus « Vous êtes »",
+    !pageAdmin.texte.includes("Vous êtes"),
+    "Il y occupait la place de l'identité, et laissait croire qu'on la choisit.",
   );
 }
 
@@ -498,6 +541,7 @@ async function main() {
     };
 
     await aucunEcranNeTombe(admin, ids);
+    await loutilDIdentiteResteFerme(admin, sansDirection);
     await totalEtDetailSAccordent(admin);
     await leMasqueTient(direction, sansSalaire);
     await uneVueNeSeTapePas(sansDirection);

@@ -410,14 +410,52 @@ describe("inviter, et modifier une invitation", () => {
   });
 });
 
-describe("le menu « Vous êtes » du développement", () => {
+describe("« Vous êtes », devenu outil de développement (lot 9a)", () => {
+  /** L'écran de connexion local : personne n'est encore là. */
+  const PERSONNE = contexteDe(null);
+
   it("refuse de mémoriser un utilisateur inactif ou inconnu", async () => {
     const parti = await creerUtilisateur();
     await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
 
-    attendreEchec(await verifierChoixUtilisateur({ utilisateurId: parti.id }));
-    attendreEchec(await verifierChoixUtilisateur({ utilisateurId: "inconnu" }));
-    attendreEchec(await verifierChoixUtilisateur({}));
+    attendreEchec(await verifierChoixUtilisateur({ utilisateurId: parti.id }, PERSONNE));
+    attendreEchec(await verifierChoixUtilisateur({ utilisateurId: "inconnu" }, PERSONNE));
+    attendreEchec(await verifierChoixUtilisateur({}, PERSONNE));
+  });
+
+  it("laisse entrer quand personne n'est connecté", async () => {
+    // SANS CETTE PORTE, L'APPLICATION SERAIT INATTEIGNABLE en local : exiger
+    // une habilitation pour entrer, c'est demander d'être déjà entré.
+    const alternant = await creerUtilisateur("ALTERNANT");
+
+    const entre = attendreReussite(
+      await verifierChoixUtilisateur({ utilisateurId: alternant.id }, PERSONNE),
+    );
+
+    expect(entre.id).toBe(alternant.id);
+  });
+
+  it("refuse de changer d'identité à qui ne porte pas tout le catalogue", async () => {
+    const manager = await creerUtilisateur("MANAGER");
+    const cible = await creerUtilisateur("RECRUTEUR");
+
+    const refus = attendreEchec(
+      await verifierChoixUtilisateur({ utilisateurId: cible.id }, contexteDUn(manager)),
+    );
+
+    expect(refus.code).toBe("DROIT");
+    expect(refus.message).toContain("outil de développement");
+  });
+
+  it("l'accepte de qui porte toutes les permissions", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("RECRUTEUR");
+
+    const endosse = attendreReussite(
+      await verifierChoixUtilisateur({ utilisateurId: cible.id }, contexteDUn(fondateur)),
+    );
+
+    expect(endosse.id).toBe(cible.id);
   });
 });
 

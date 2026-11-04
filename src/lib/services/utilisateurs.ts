@@ -49,6 +49,7 @@ import {
 import {
   exigerDroit,
   exigerEcriture,
+  porteToutesLesPermissions,
   type AccueilDuRole,
   type VuePilotage,
 } from "@/lib/services/droits";
@@ -322,13 +323,36 @@ export async function lireIdentite(id: string): Promise<UtilisateurCourant | nul
  * Vérifie qu'un utilisateur peut être endossé en développement, et renvoie de
  * quoi fabriquer l'en-tête d'identité au format d'App Service.
  *
- * Sans équivalent en ligne : là, c'est Microsoft qui tranche.
+ * Sans équivalent en ligne : là, c'est Microsoft qui tranche, et l'action
+ * serveur refuse de s'exécuter (garde-fou de `authentificationLocale`).
+ *
+ * DEUX SITUATIONS, ET ELLES N'APPELLENT PAS LA MÊME RÉPONSE :
+ *
+ *   - PERSONNE N'EST CONNECTÉ : c'est l'écran de connexion local, et il n'y a
+ *     personne à qui demander ses droits. On entre. Exiger une habilitation
+ *     ici rendrait l'application inatteignable sur un poste neuf — le serpent
+ *     se mordrait la queue.
+ *   - QUELQU'UN EST DÉJÀ ENTRÉ : changer d'identité devient un OUTIL DE TEST,
+ *     et il est réservé à qui porte TOUT le catalogue de permissions —
+ *     COSMIC FOUNDER dans la grille livrée. On ne nomme pas l'habilitation
+ *     (règle 15 : un service qui déciderait d'après son nom rendrait le
+ *     paramétrage inopérant), on regarde ce qu'elle porte.
+ *
+ * Pour regarder le CRM avec les yeux d'un collègue sans devenir lui, il y a
+ * le mode « voir comme » (lot 8) : en lecture seule, et consigné.
  */
 export async function verifierChoixUtilisateur(
   entree: unknown,
+  contexte: Contexte,
 ): Promise<ResultatService<UtilisateurCourant>> {
   const analyse = schemaChoixUtilisateur.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  if (contexte.utilisateurId && !porteToutesLesPermissions(contexte)) {
+    return echecDroit(
+      "Changer d'identité est un outil de développement, réservé à l'habilitation qui porte toutes les permissions. Déconnectez-vous pour entrer sous une autre fiche.",
+    );
+  }
 
   const utilisateur = await db.utilisateur.findFirst({
     where: { id: analyse.data.utilisateurId, actif: true },

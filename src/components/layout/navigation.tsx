@@ -59,11 +59,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
-import { SelecteurUtilisateur } from "@/components/layout/selecteur-utilisateur";
-import { IdentiteConnectee } from "@/components/layout/identite-connectee";
 import type { Entite } from "@/lib/entite";
 import type { Permission } from "@/lib/permissions";
-import type { OptionSimple } from "@/lib/options-formulaire";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 type Rubrique = {
@@ -235,16 +232,12 @@ const TOUTES_LES_RUBRIQUES: Rubrique[] = [
 
 export function Navigation({
   entite,
-  utilisateurs,
   utilisateur,
-  connexionLocale,
   profil,
 }: {
   entite: Entite;
-  /** Pour le menu « Vous êtes » du développement local, inutile en ligne. */
-  utilisateurs: OptionSimple[];
+  /** Sert à n'afficher que les rubriques d'administration qu'on peut ouvrir. */
   utilisateur: UtilisateurCourant | null;
-  connexionLocale: boolean;
   /**
    * Le bouton « Mon profil », fabriqué par le gabarit. Sous `lg`, la barre
    * haute appartient à la navigation (c'est elle qui ouvre le tiroir) : le
@@ -437,20 +430,6 @@ export function Navigation({
           rubrique={{ libelle: "Mes connexions", href: "/utilisateur/connexions", icone: PlugZap }}
           active={estActive("/utilisateur/connexions")}
         />
-      </div>
-
-      {/* --- Qui agit : renseigne l'auteur de chaque modification --- */}
-      <div className="border-t border-bordure px-4 py-3.5">
-        {connexionLocale ? (
-          <SelecteurUtilisateur
-            utilisateurs={utilisateurs}
-            utilisateurCourantId={utilisateur?.id ?? null}
-          />
-        ) : utilisateur ? (
-          <IdentiteConnectee utilisateur={utilisateur} />
-        ) : (
-          <p className="text-[11px] text-texte-faible">Session expirée : rechargez la page.</p>
-        )}
       </div>
 
       {/* --- Pied : rappel RGPD, volontairement toujours visible --- */}

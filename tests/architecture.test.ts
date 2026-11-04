@@ -1007,3 +1007,53 @@ describe("lot 9a — une seule liste à choix, et aucune liste native", () => {
     }
   });
 });
+
+describe("lot 9a — « Vous êtes » est redevenu un outil, et rien d'autre", () => {
+  it("il est impossible en ligne, et le garde-fou est dans l'action", () => {
+    /**
+     * LE SEUL ENDROIT QUI PEUT LE DIRE. `authentificationLocale()` lit la
+     * variable posée par l'infrastructure (`infra/main.bicep`) : en ligne,
+     * l'identité vient d'Entra ID après MFA, et fabriquer soi-même l'en-tête
+     * reviendrait à se déclarer n'importe qui.
+     *
+     * Le test porte sur l'ACTION et non sur l'écran : cacher un menu ne
+     * protège rien, une action de formulaire est une simple requête POST.
+     */
+    const action = codeSansCommentaires(
+      path.join("src", "app", "utilisateur", "actions.ts"),
+    );
+
+    expect(action).toContain("authentificationLocale()");
+    // Les deux actions qui fabriquent ou effacent une identité locale.
+    expect(action).toMatch(/choisirUtilisateur[\s\S]{0,400}!authentificationLocale\(\)/);
+    expect(action).toMatch(/seDeconnecter[\s\S]{0,400}!authentificationLocale\(\)/);
+  });
+
+  it("changer d'identité demande TOUTES les permissions, pas un nom d'habilitation", () => {
+    // Règle 15 : les droits sont une donnée. Un service qui comparerait au
+    // nom « COSMIC FOUNDER » cesserait de fonctionner le jour où on la
+    // renomme — ou en composerait une huitième aussi complète sans qu'elle
+    // ouvre l'outil.
+    const service = codeSansCommentaires(
+      path.join("src", "lib", "services", "utilisateurs.ts"),
+    );
+    const debut = service.indexOf("export async function verifierChoixUtilisateur(");
+    expect(debut).toBeGreaterThan(-1);
+    const corps = service.slice(debut, service.indexOf("export ", debut + 10));
+
+    expect(corps).toContain("porteToutesLesPermissions(contexte)");
+    expect(corps).not.toContain("COSMIC");
+  });
+
+  it("le menu a bien quitté la navigation", () => {
+    // Il y occupait la place de l'identité et disait quelque chose de faux :
+    // que l'on CHOISIT qui l'on est. Depuis le lot 8, l'accès se donne sur
+    // invitation.
+    const navigation = codeSansCommentaires(
+      path.join("src", "components", "layout", "navigation.tsx"),
+    );
+
+    expect(navigation).not.toContain("ChoixIdentite");
+    expect(navigation).not.toContain("Vous êtes");
+  });
+});

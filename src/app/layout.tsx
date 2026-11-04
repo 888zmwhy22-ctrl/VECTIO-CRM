@@ -14,6 +14,7 @@ import { cookies } from "next/headers";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { Navigation } from "@/components/layout/navigation";
 import { MenuProfil } from "@/components/layout/menu-profil";
+import { OutilsDeveloppement } from "@/components/layout/outils-developpement";
 import { COOKIE_ENTITE, infosEntite, lireEntite } from "@/lib/entite";
 import {
   authentificationLocale,
@@ -21,6 +22,7 @@ import {
   observateurCourant,
   utilisateurCourant,
 } from "@/lib/utilisateur-courant";
+import { porteToutesLesPermissions } from "@/lib/services/droits";
 import { lireMonProfil } from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
@@ -67,19 +69,30 @@ export default async function GabaritRacine({
   // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
   const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
   const connexionLocale = authentificationLocale();
+
+  /**
+   * L'outil qui change d'identité : en local SEULEMENT, et pour qui porte
+   * tout le catalogue de permissions. Le service le revérifie (règle 15) —
+   * ce test-ci ne fait qu'éviter d'afficher, et de charger, ce que la personne
+   * ne pourrait pas utiliser.
+   */
+  const contexte = await contexteLecture();
+  const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
+
   const [utilisateur, observateur, utilisateurs, profil] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
     // deux ne relit donc pas la base deux fois.
     observateurCourant(),
-    // La liste ne sert qu'au menu « Vous êtes » du développement : inutile
-    // d'interroger la base pour elle quand la connexion Microsoft est active.
-    connexionLocale ? listerOptionsUtilisateurs() : Promise.resolve([]),
+    // La liste ne sert qu'à l'outil de développement : on n'interroge pas la
+    // base pour elle quand il n'a pas lieu d'être, c'est-à-dire presque
+    // toujours.
+    outilDIdentite ? listerOptionsUtilisateurs() : Promise.resolve([]),
     // Le menu « Mon profil » affiche l'agence et le responsable, que
     // l'identité courante ne porte pas : une lecture de plus par page, et la
     // seule du gabarit qui touche la base pour autre chose que l'identité.
-    contexteLecture().then(lireMonProfil),
+    lireMonProfil(contexte),
   ]);
 
   const moi = profil.succes ? profil.donnees : null;
@@ -87,6 +100,14 @@ export default async function GabaritRacine({
   const menuProfil = (
     <MenuProfil
       connexionLocale={connexionLocale}
+      outilsDeveloppement={
+        outilDIdentite ? (
+          <OutilsDeveloppement
+            utilisateurs={utilisateurs}
+            utilisateurCourantId={moi?.id ?? null}
+          />
+        ) : undefined
+      }
       profil={
         moi
           ? {
@@ -118,13 +139,7 @@ export default async function GabaritRacine({
     >
       <body className="fond-vectio font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
-          <Navigation
-            entite={entite}
-            utilisateurs={utilisateurs}
-            utilisateur={utilisateur}
-            connexionLocale={connexionLocale}
-            profil={menuProfil}
-          />
+          <Navigation entite={entite} utilisateur={utilisateur} profil={menuProfil} />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone.
               `pt-14` dégage la barre haute du mobile, qui est fixe pour rester

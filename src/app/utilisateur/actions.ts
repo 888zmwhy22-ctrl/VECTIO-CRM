@@ -25,7 +25,11 @@ import {
   encoderPrincipal,
   oidLocal,
 } from "@/lib/principal-client";
-import { authentificationLocale, COOKIE_VOIR_COMME } from "@/lib/utilisateur-courant";
+import {
+  authentificationLocale,
+  contexteLecture,
+  COOKIE_VOIR_COMME,
+} from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -37,8 +41,11 @@ export async function choisirUtilisateur(utilisateurId: string): Promise<Resulta
     };
   }
 
+  // `contexteLecture` et non `contexteCourant` : sur l'écran de connexion,
+  // personne n'est encore là, et `contexteCourant` lève. C'est le service qui
+  // décide ce que l'absence d'identité autorise — entrer, justement.
   const resultat = await appelerService(
-    () => verifierChoixUtilisateur({ utilisateurId }),
+    async () => verifierChoixUtilisateur({ utilisateurId }, await contexteLecture()),
     "L'utilisateur n'a pas pu être changé.",
   );
   if (!resultat.succes) return resultat;

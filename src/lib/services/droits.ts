@@ -47,6 +47,7 @@ import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetr
 import {
   ACCUEILS,
   libellePermission,
+  TOUTES_LES_PERMISSIONS,
   VUES_PILOTAGE,
   type Permission,
 } from "@/lib/permissions";
@@ -192,6 +193,26 @@ export function estCloisonne(objet: ObjetProtege): boolean {
  */
 export function aPorteeGroupe(contexte: Contexte): boolean {
   return contexte.habilitation.portee === "GROUPE";
+}
+
+/**
+ * Vrai si cette habilitation porte TOUT le catalogue, sans exception — ce
+ * qu'est COSMIC FOUNDER dans la grille livrée.
+ *
+ * ON NE NOMME PAS L'HABILITATION, ET C'EST LA RÈGLE 15 : les droits sont une
+ * donnée, et un service qui déciderait d'après le nom « COSMIC FOUNDER »
+ * cesserait de fonctionner le jour où quelqu'un la renomme, ou en compose une
+ * huitième aussi complète. On regarde ce qu'elle PORTE.
+ *
+ * Réservé à ce qui n'est pas une permission du métier : l'outil de
+ * développement qui change d'identité (lot 9a). Tout le reste se vérifie avec
+ * la permission qui le concerne — fabriquer un « super-utilisateur » implicite
+ * serait exactement ce que le lot 8 a démonté.
+ */
+export function porteToutesLesPermissions(contexte: Contexte): boolean {
+  return TOUTES_LES_PERMISSIONS.every((permission) =>
+    contexte.habilitation.permissions.has(permission),
+  );
 }
 
 /** Vrai si cette personne peut transférer un portefeuille dans son équipe. */

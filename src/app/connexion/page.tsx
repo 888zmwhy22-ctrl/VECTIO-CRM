@@ -16,7 +16,7 @@ import { KeyRound, ShieldAlert } from "lucide-react";
 import { Carte } from "@/components/ui/primitives";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { authentificationLocale, utilisateurCourant } from "@/lib/utilisateur-courant";
-import { ChoixIdentite } from "./choix-identite";
+import { ChoixIdentite } from "@/components/layout/choix-identite";
 
 export const metadata: Metadata = { title: "Connexion" };
 export const dynamic = "force-dynamic";
