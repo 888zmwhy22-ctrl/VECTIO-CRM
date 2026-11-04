@@ -25,6 +25,7 @@
 
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
+import { diffuserAnnonce } from "@/lib/annonces";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
   calculerMarge,
@@ -454,6 +455,11 @@ export async function demarrerMission(
     return echec(`Pour le D+, il manque : ${manques.join(" ; ")}.`);
   }
 
+  // Renseignée DANS la transaction, diffusée APRÈS elle : une transaction qui
+  // échouerait après l'émission aurait annoncé une ouverture qui n'a pas eu
+  // lieu, et une annonce ne se rattrape pas.
+  let ouvertureAAnnoncer: string | null = null;
+
   const demarree = await db.$transaction(async (transaction) => {
     const modifiee = await transaction.mission.update({
       where: { id },
@@ -468,7 +474,12 @@ export async function demarrerMission(
       analyse.data.demarrageReelLe,
       contexte,
     );
-    await faireDuCompteUnClient(transaction, mission.compteId, mission.id, contexte);
+    ouvertureAAnnoncer = await faireDuCompteUnClient(
+      transaction,
+      mission.compteId,
+      mission.id,
+      contexte,
+    );
 
     // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
     // dernière action humaine après laquelle la fin est connue. Aucune tâche
@@ -483,6 +494,10 @@ export async function demarrerMission(
 
     return modifiee;
   });
+
+  // APRÈS LE COMMIT. Le bus ne porte que l'identifiant : c'est la route qui
+  // relit la base et décide de ce qu'elle envoie (voir `src/lib/annonces.ts`).
+  if (ouvertureAAnnoncer) diffuserAnnonce({ ouvertureId: ouvertureAAnnoncer });
 
   return reussite(demarree);
 }
@@ -739,15 +754,15 @@ async function faireDuCompteUnClient(
   compteId: string,
   missionId: string,
   contexte: Contexte,
-): Promise<void> {
+): Promise<string | null> {
   const compte = await client.compte.findUnique({ where: { id: compteId } });
-  if (!compte) return;
+  if (!compte) return null;
 
   const dejaOuvert = await client.ouvertureDeCompte.findUnique({
     where: { compteId },
     select: { id: true },
   });
-  if (dejaOuvert) return;
+  if (dejaOuvert) return null;
 
   // Le propriétaire ne change QUE s'il y a quelqu'un à qui l'attribuer : un
   // D+ enregistré par l'API sans identité ne doit pas orphelin-iser le compte.
@@ -762,9 +777,11 @@ async function faireDuCompteUnClient(
 
   await sortirDesListesDeProspection(client, compteId, contexte);
 
-  await client.ouvertureDeCompte.create({
+  const ouverture = await client.ouvertureDeCompte.create({
     data: { compteId, missionId, ouvertParId: contexte.utilisateurId },
+    select: { id: true },
   });
+  return ouverture.id;
 }
 
 /**

@@ -152,6 +152,49 @@
 }
 
 /* =============================================================================
+   L'annonce d'ouverture de compte (lot 9b)
+   =============================================================================
+   Elle monte depuis le bas et s'installe ; la pastille fait un petit bond,
+   une fois. C'est une bonne nouvelle, elle a le droit de se réjouir — mais
+   elle ne clignote pas et ne se répète pas : ce qui bouge en continu finit
+   par empêcher de lire la page qu'elle recouvre à moitié.
+
+   RIEN À PRÉVOIR POUR « RÉDUIRE LES ANIMATIONS » : la règle plus bas neutralise
+   TOUTE animation du document, par le réglage système comme par celui de
+   « Mon profil ». La version sobre est donc la même carte, posée sans glisser.
+   ========================================================================== */
+
+@keyframes annonce-arrivee {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes annonce-bond {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
+.annonce-ouverture {
+  animation: annonce-arrivee 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.annonce-ouverture-icone {
+  animation: annonce-bond 700ms ease-out 200ms 1 both;
+}
+
+/* =============================================================================
    Moins d'animation, quand on le demande
    =============================================================================
    DEUX SOURCES, UNE SEULE RÈGLE : le réglage système du visiteur

@@ -11,6 +11,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
+import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { Navigation } from "@/components/layout/navigation";
 import { MenuProfil } from "@/components/layout/menu-profil";
@@ -169,6 +170,13 @@ export default async function GabaritRacine({
             {children}
           </main>
         </div>
+        {/* L'ANNONCE EST DANS LE GABARIT, comme le bandeau « voir comme » et
+            pour une raison voisine : montée une seule fois, elle ne remonte
+            jamais en changeant de page, et surtout elle ne provoque AUCUN
+            rendu du contenu au-dessous — un formulaire à moitié rempli le
+            reste. Hors du conteneur de défilement : elle est posée sur la
+            fenêtre, pas dans la page. */}
+        <AnnonceOuverture actif={Boolean(utilisateur)} />
       </body>
     </html>
   );

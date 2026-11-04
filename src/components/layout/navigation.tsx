@@ -30,6 +30,7 @@ import {
   Building2,
   Users,
   ListChecks,
+  PartyPopper,
   Upload,
   LayoutDashboard,
   CheckSquare,
@@ -94,6 +95,9 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   { libelle: "Contacts", href: "/contacts", icone: Users },
   { libelle: "Besoins", href: "/besoins", icone: Target },
   { libelle: "Listes", href: "/listes", icone: ListChecks },
+  // L'annonce passe en quelques secondes : celui qui était en réunion la
+  // retrouve ici (lot 9b).
+  { libelle: "Ouvertures", href: "/comptes/ouvertures", icone: PartyPopper },
   { libelle: "Import", href: "/import", icone: Upload },
 ];
 

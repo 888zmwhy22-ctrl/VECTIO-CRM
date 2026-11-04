@@ -186,6 +186,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/contacts",
     "/besoins",
     "/listes",
+    "/comptes/ouvertures",
     "/import",
     "/recrutement",
     "/candidats",
