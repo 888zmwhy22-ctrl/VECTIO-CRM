@@ -12,7 +12,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { Selecteur } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import type { EntreeReferentiel } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -54,19 +54,14 @@ export function SelecteurRapide({
   return (
     <div className="flex flex-col items-end gap-1">
       <div className="relative">
-        <Selecteur
+        <ListeChoix
           aria-label={libelle}
-          value={valeur}
-          disabled={enCours || desactive}
-          onChange={(evenement) => changer(evenement.target.value)}
-          className="w-auto min-w-[180px]"
-        >
-          {options.map((entree) => (
-            <option key={entree.valeur} value={entree.valeur}>
-              {entree.libelle}
-            </option>
-          ))}
-        </Selecteur>
+          options={options}
+          valeur={valeur}
+          desactive={enCours || desactive}
+          surChangement={changer}
+          className="w-[14rem]"
+        />
         {enCours ? (
           <Loader2 className="absolute top-1/2 -left-6 size-4 -translate-y-1/2 animate-spin text-marque-300" />
         ) : null}

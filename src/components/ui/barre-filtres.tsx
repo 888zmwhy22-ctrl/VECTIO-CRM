@@ -17,7 +17,7 @@
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Search, X, Loader2 } from "lucide-react";
-import { Selecteur } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import type { EntreeReferentiel } from "@/lib/referentiels";
 
 export type DefinitionFiltre = {
@@ -109,26 +109,19 @@ export function BarreFiltres({
         ) : null}
       </div>
 
-      {/* --- Listes déroulantes --- */}
+      {/* --- Les filtres ---
+          `libelleVide` porte l'option « sans filtre » : la liste à choix la
+          propose en tête, et c'est elle qui efface le paramètre de l'URL. */}
       {filtres.map((filtre) => (
-        <Selecteur
+        <ListeChoix
           key={filtre.parametre}
           aria-label={filtre.libelle}
-          value={parametres.get(filtre.parametre) ?? ""}
-          onChange={(evenement) =>
-            appliquer(filtre.parametre, evenement.target.value)
-          }
-          className="w-auto min-w-[160px]"
-        >
-          <option value="">
-            {filtre.libelleVide ?? `${filtre.libelle} : tous`}
-          </option>
-          {filtre.options.map((option) => (
-            <option key={option.valeur} value={option.valeur}>
-              {option.libelle}
-            </option>
-          ))}
-        </Selecteur>
+          options={filtre.options}
+          valeur={parametres.get(filtre.parametre) ?? ""}
+          surChangement={(valeur) => appliquer(filtre.parametre, valeur)}
+          libelleVide={filtre.libelleVide ?? `${filtre.libelle} : tous`}
+          className="w-[13rem]"
+        />
       ))}
 
       {filtresActifs > 0 ? (

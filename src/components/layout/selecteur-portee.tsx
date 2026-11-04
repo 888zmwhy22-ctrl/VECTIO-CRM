@@ -14,10 +14,10 @@
  * =============================================================================
  */
 
-import { useTransition } from "react";
+import { useMemo, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { Selecteur } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { PARAMETRE_PORTEE, PORTEES, type Entite, type Portee } from "@/lib/entite";
 
 export function SelecteurPortee({
@@ -31,6 +31,21 @@ export function SelecteurPortee({
   const chemin = usePathname();
   const parametres = useSearchParams();
   const [enCours, demarrerTransition] = useTransition();
+
+  // Le suffixe « (entité active) » dit laquelle des deux entités le logo
+  // désigne en ce moment : sans lui, « VECTIO MISTRAL » et « Le groupe »
+  // n'indiquent pas d'où l'on part.
+  const options = useMemo(
+    () =>
+      PORTEES.map((option) => ({
+        valeur: option.valeur,
+        libelle:
+          option.valeur === entiteActive
+            ? `${option.libelle} (entité active)`
+            : option.libelle,
+      })),
+    [entiteActive],
+  );
 
   function changer(valeur: string) {
     const suivants = new URLSearchParams(parametres.toString());
@@ -46,22 +61,15 @@ export function SelecteurPortee({
   }
 
   return (
-    <label className="flex items-center gap-2 text-xs text-texte-doux">
+    <div className="flex items-center gap-2 text-xs text-texte-doux">
       {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
-      <span className="sr-only">Portée</span>
-      <Selecteur
+      <ListeChoix
         aria-label="Portée"
-        value={portee}
-        onChange={(evenement) => changer(evenement.target.value)}
-        className="w-auto min-w-[200px]"
-      >
-        {PORTEES.map((option) => (
-          <option key={option.valeur} value={option.valeur}>
-            {option.libelle}
-            {option.valeur === entiteActive ? " (entité active)" : ""}
-          </option>
-        ))}
-      </Selecteur>
-    </label>
+        options={options}
+        valeur={portee}
+        surChangement={changer}
+        className="w-[15rem]"
+      />
+    </div>
   );
 }

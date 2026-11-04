@@ -512,6 +512,187 @@ chaque étape, puis pousser sur GitHub.
 
 ---
 
+## Lot 9 · Expérience utilisateur et pilotage avancé
+
+Cinq parties, à lancer dans l'ordre, chacune dans sa propre session et
+testée avant la suivante.
+
+### 9a · Connexion, « Mon profil » et listes à choix multiples
+
+```
+Lot 9a — Connexion, « Mon profil » et listes à choix multiples. Lis
+docs/VISION.md, AGENTS.md, src/lib/utilisateur-courant.ts et les composants
+de src/components/ui. Ne code rien avant que j'aie validé ton plan.
+
+1. Le menu « Vous êtes » disparaît de la navigation. En local, il devient
+   un outil de test discret, réservé à l'habilitation COSMIC FOUNDER, dans
+   le menu « Mon profil » (rubrique « Outils de développement »). En ligne,
+   il reste impossible (garde-fou existant, à re-tester) ; le mode « voir
+   comme » prend le relais.
+2. Bouton « Mon profil » en haut à droite, visible sur toutes les pages :
+   initiales, nom, intitulé de poste, habilitation, agence, responsable,
+   entité ; lien vers une page « Mon profil » (mes informations, mes
+   préférences : page d'accueil, réduire les animations) ; bouton
+   « Se déconnecter » (en ligne : déconnexion Easy Auth ; en local :
+   retour à l'écran de choix de test).
+3. Un composant unique de liste à choix (simple et multiple) pour tout le
+   CRM, aux jetons de la charte (aucune couleur en dur) : choix affichés en
+   étiquettes lisibles sans survol, recherche intégrée, navigation au
+   clavier, état vide et état d'erreur, utilisable sur mobile. Remplacer
+   toutes les listes natives (select, select multiple) de l'application.
+   Liste des écrans concernés dans le plan.
+
+Tests : « Vous êtes » invisible pour toute habilitation autre que COSMIC
+FOUNDER, et impossible en ligne ; déconnexion ; le composant de liste est
+accessible au clavier. Vérifie visuellement chaque écran modifié dans le
+navigateur.
+```
+
+### 9b · Listes de prospection, attribution en cascade, ouverture de compte
+
+```
+Lot 9b — Prospection, attribution et ouverture de compte. Lis
+docs/VISION.md (3 bis, 3 ter), AGENTS.md, les services comptes, contacts,
+listes, missions et droits. Ne code rien avant que j'aie validé ton plan.
+
+1. Vue liste de prospection : colonnes visibles sans ouvrir la fiche, dans
+   cet ordre : Entreprise | Prospect | Poste | Information | Téléphone |
+   Email | Localisation. « Information » = le commentaire du contact
+   (ex. « échange intéressant, à rappeler le 12/11 »), modifiable en ligne.
+   Téléphone et email cliquables (appeler, écrire, copier). Depuis la
+   ligne : noter un cold call en un clic, changer le statut, poser une
+   relance datée. Tri, filtres, contacts en opposition RGPD exclus.
+2. Attribution en cascade des comptes (prospects et clients) et de leurs
+   contacts : COSMIC FOUNDER et FOUNDER attribuent aux Directeurs, qui
+   attribuent à leurs Responsables, qui attribuent à leurs Managers. Chacun
+   ne voit et ne travaille que ce qui lui est attribué (lui + n-1).
+   Changement de règle par rapport au lot 8 : le RESPONSABLE peut
+   désormais répartir ses comptes à ses n-1 (activer la permission dans
+   son habilitation, migration journalisée). Un compte prospect attribué
+   l'a été par décision d'un Founder ; un compte client attribué est un
+   compte ouvert à travailler.
+3. Bascule prospect → client au premier D+ du compte :
+   - le compte et tous ses contacts sortent de toutes les listes de
+     prospection et ne peuvent plus y être ajoutés (ni à la main ni par
+     import) ;
+   - le compte est attribué à l'utilisateur qui a fait ce premier D+ ;
+   - tout est journalisé.
+4. Annonce d'ouverture de compte : au premier D+ d'un compte, tous les
+   utilisateurs connectés voient apparaître une annonce animée et soignée,
+   aux couleurs de la charte : « Louis a ouvert le compte : NOM DU
+   CLIENT ». Diffusion en temps réel (SSE ou équivalent compatible Azure
+   App Service, sans service payant supplémentaire). L'annonce se superpose
+   quelques secondes puis se ferme seule ou d'un clic : elle ne bloque
+   jamais une saisie en cours et ne fait perdre aucune donnée. Respecter la
+   préférence « réduire les animations » et prefers-reduced-motion
+   (version sobre). Historique des ouvertures de compte consultable.
+
+Tests : visibilité par attribution sur 3 niveaux ; un Responsable peut
+attribuer à ses Managers, un Manager ne peut pas ; un compte devenu client
+quitte les listes et refuse l'ajout ; l'import ne le réintègre pas ;
+l'annonce est émise une seule fois par compte ; un formulaire en cours de
+saisie conserve son contenu quand l'annonce apparaît.
+```
+
+### 9c · Accueil personnel
+
+```
+Lot 9c — Accueil personnel. Lis docs/VISION.md (section 4), AGENTS.md et
+les services de pilotage existants. Ne code rien avant que j'aie validé
+ton plan.
+
+Refaire la page d'accueil de chaque utilisateur, sur un seul écran, sans
+défilement sur un écran d'ordinateur standard, avec ses propres chiffres
+(son périmètre) :
+1. Mes besoins : à traiter et en cours, avec la prochaine action.
+2. Ce que je génère : CA et marge brute « aujourd'hui » (rythme actuel =
+   missions en cours × TJM, ramené au jour et au mois), mois en cours,
+   cumul de l'année.
+3. Mes 3 plus gros comptes, par CA.
+4. Mes consultants et freelances en mission (nombre et projets), et les
+   fins de mission proches.
+5. Mes stats business de la semaine (Cold call → P+ → RDV → RT → R+ → D+)
+   et recrutement (Sourcing → EC → Propal → RH+).
+6. Mes actions du jour et mes retards.
+Chaque bloc s'adapte à l'habilitation (un Recruteur voit d'abord le
+recrutement, un Directeur voit aussi son équipe) et chaque chiffre est
+cliquable vers le détail. Aucune donnée hors périmètre ou hors permission.
+
+Tests : chiffres justes sur le jeu de démonstration pour un Manager, un
+Directeur et un Recruteur ; aucune donnée financière pour l'Alternant.
+Vérifie le rendu dans le navigateur pour chaque habilitation.
+```
+
+### 9d · Organigrammes clients interactifs
+
+```
+Lot 9d — Organigrammes interactifs. Lis AGENTS.md, le modèle Contact
+(relation « reporte à ») et Compte (maison-mère / filiales), et la page
+fiche compte. Ne code rien avant que j'aie validé ton plan, avec le choix
+de bibliothèque (ex. React Flow + mise en page automatique) et son poids.
+
+1. Organigramme de chaque compte en carte interactive : zoom, déplacement,
+   vue d'ensemble, recentrage, plein écran ; rendu de vrai organigramme
+   (arbre hiérarchique soigné, aux jetons de la charte).
+2. Une carte par personne : initiales, nom, poste, dernier contact, suivi
+   par, statut ; décideurs mis en évidence ; opposition RGPD signalée.
+   Branches repliables.
+3. Interactions selon les droits : glisser une personne sous un autre
+   manager (modifie « reporte à », journalisé, refus des cycles), ajouter
+   une personne à un endroit précis, ouvrir la fiche, noter un appel.
+4. Vue groupe : maison-mère et filiales sur la même carte.
+5. Export image et PDF. Fluide jusqu'à 500 personnes.
+
+Tests : cycle refusé, droits respectés (un Alternant ne peut pas
+déplacer), modification journalisée.
+```
+
+### 9e · Pilotage financier avancé (Founders)
+
+```
+Lot 9e — Pilotage financier avancé. Lis docs/VISION.md (principe 9),
+AGENTS.md et les services du lot 7 (connecteurs, indicateurs,
+explorateur). Ne code rien avant que j'aie validé ton plan.
+
+Étape 0 — état des lieux à valider : ce que Qonto expose sur les dépenses
+(transactions, catégories, étiquettes, justificatifs) et ce que Payfit
+expose sur les salaires de TOUTE l'équipe (pas seulement les consultants).
+
+1. Nouvelle permission « charges de structure et compte de résultat »,
+   réservée à COSMIC FOUNDER et FOUNDER. Aucune autre habilitation n'y a
+   accès, ni dans les écrans, ni dans l'explorateur, ni dans les exports,
+   ni dans le journal, ni par l'API / le MCP.
+2. Charges de structure :
+   - dépenses lues depuis Qonto, rattachées à une ligne du compte de
+     résultat par une règle de catégorisation mémorisée (catégorie,
+     fournisseur), avec un écran « À catégoriser » ;
+   - salaires de l'équipe non facturable (BM, recruteurs, fondateurs,
+     alternants) lus depuis Payfit ;
+   - saisie manuelle ou import de fichier en dernier recours (charge
+     récurrente absente des outils) ;
+   - affectation par entité, avec une clé de répartition pour les charges
+     communes.
+3. Compte de résultat de pilotage, par mois, trimestre, année, entité et
+   groupe : CA → coûts directs (salaires consultants, freelances) → marge
+   brute → charges de structure (par nature) → EBITDA → amortissements →
+   EBIT. Définitions écrites dans docs/VISION.md.
+4. Indicateurs : rythme annuel actuel, marge brute et EBITDA en % du CA,
+   seuil de rentabilité, contribution par BM (sa marge brute − son coût
+   complet), budget vs réel (budget saisi par les Founders), trésorerie
+   prévisionnelle simple si Qonto la permet.
+5. Tableau de bord Founders sur un seul écran, et ces indicateurs ajoutés
+   à l'explorateur (réservés à la même permission).
+6. Mention visible : « Chiffres de pilotage — les comptes officiels sont
+   ceux de l'expert-comptable ».
+
+Tests : calcul du compte de résultat sur un jeu connu ; aucune charge de
+structure ni salaire de l'équipe visible hors COSMIC FOUNDER / FOUNDER
+(écrans, explorateur, exports, journal, API) ; dépense non catégorisée
+comptée en « À catégoriser », jamais ignorée.
+```
+
+---
+
 ## Lot 3b · Mise en ligne (payant, quand je le décide)
 
 ```
