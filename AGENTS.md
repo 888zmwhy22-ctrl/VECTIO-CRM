@@ -688,6 +688,81 @@ décision, pas paraphraser le *quoi* du code.
       vivaient sans le dire. Une liste obligatoire sans `libelleVide` reçoit
       donc une `valeurInitiale` explicite, sinon elle part vide.
 
+29. **Un compte s'OUVRE à son premier D+, et une ouverture ne se rejoue pas**
+    (lot 9b). Le glossaire disait déjà qu'un compte devient client à son
+    premier D+ ; depuis le lot 9b, ce passage fait QUATRE choses de plus,
+    toutes dans la transaction du D+ (`faireDuCompteUnClient`, `missions.ts`) :
+    le compte est ATTRIBUÉ à qui a fait ce D+, lui et tous ses contacts
+    QUITTENT les listes de prospection, l'ouverture est CONSIGNÉE, et c'est
+    elle qui est annoncée à tous les écrans connectés.
+
+    - **L'idempotence vient de la BASE** : `compteId` est unique dans
+      `ouvertures_de_compte`. « L'annonce est émise une seule fois par
+      compte » n'est pas une promesse du code mais une contrainte — même
+      raisonnement que `sourceExterneId` (règle 25) et que
+      `@@unique([missionId, alerteJours])`. Un second D+ chez le même client
+      ne réouvre rien et ne change pas le porteur : le compte appartient à qui
+      l'a OUVERT.
+    - **La sortie des listes ignore le périmètre.** Filtrer y laisserait les
+      interlocuteurs suivis par une autre équipe, qui recevraient la campagne
+      suivante. Une règle de démarchage n'est pas une information
+      commerciale : elle ne se cloisonne pas, exactement comme l'opposition au
+      démarchage (règle 17).
+    - **Le refus de remise en prospection vit dans UN fichier**,
+      `src/lib/prospection.ts`, parce qu'il a DEUX portes : la case à cocher
+      d'une fiche et le moteur d'import. La seconde est la dangereuse — un
+      refus manuel se voit, un import rattache en silence. Écrite deux fois,
+      la règle aurait divergé, et c'est l'import qui l'aurait perdue. Il ferme
+      sur l'ouverture OU sur le statut client : l'une est le fait, l'autre se
+      saisit à la main.
+    - **L'ATTRIBUTION EN CASCADE n'est pas codée, elle tombe du périmètre.**
+      Un Founder confie une région à un Directeur, qui en confie une part à
+      ses Responsables, qui répartissent entre leurs Managers : la chaîne se
+      déduit d'une seule condition — « la personne qui reprend est dans mon
+      périmètre » (`attribuerComptes`, `comptes.ts`). L'écrire telle quelle
+      serait revenir aux rôles que le lot 8 a démontés ; ajouter un niveau à
+      l'organigramme ne demande aucune ligne de code. La permission est
+      `REPARTIR_SES_COMPTES`, jamais `PROSPECTION_MODIFIER` : attribuer ne
+      modifie pas une fiche mais son porteur. La cascade S'ARRÊTE au
+      périmètre — les contacts portés par un collègue qu'on ne voit pas
+      restent chez lui, et leur nombre est ANNONCÉ.
+    - **L'attribution du D+, elle, ne passe PAS par là** : elle est une
+      conséquence, pas une décision de répartition. Un ingénieur d'affaires
+      qui gagne un client doit le recevoir sans porter la permission de
+      répartir.
+
+30. **Ce qui se diffuse en direct ne se réveille jamais tout seul** (lot 9b).
+    L'annonce d'ouverture est le SEUL endroit du CRM où quelque chose atteint
+    un écran que personne n'a rafraîchi. Elle tient sans un seul minuteur, et
+    c'est ce qui la rend compatible avec les règles 16 et 20.
+
+    - **Un flux SSE** (`/api/annonces`), et aucun « ping » périodique. Azure
+      coupe un flux resté silencieux ; `EventSource` SE RECONNECTE de
+      lui-même, en renvoyant `Last-Event-ID`, et le serveur rejoue alors ce
+      qui est tombé pendant la coupure (`ouverturesDepuis`). Rien ne se
+      réveille, rien n'est perdu.
+    - **UN PREMIER OCTET À LA CONNEXION, obligatoire** : tant que rien n'est
+      écrit, la réponse reste en attente et le navigateur ne considère pas le
+      flux ouvert — il rouvrait plusieurs fois par seconde. Une ligne de
+      commentaire SSE (`: …`), envoyée UNE fois, vide le tampon. Ce n'est pas
+      un ping.
+    - **Le bus vit en mémoire** (`src/lib/annonces.ts`), sur `globalThis`
+      pour survivre au rechargement à chaud. ⚠️ CELA SUPPOSE UNE SEULE
+      INSTANCE, ce qu'est le plan App Service (`capacity: 1`) : passer à deux
+      demanderait un relais partagé, et aucune annonce ne franchirait
+      l'intervalle en attendant.
+    - **Le bus ne porte qu'un identifiant** : la route relit la base avant
+      d'envoyer. Une annonce fabriquée en mémoire pourrait dire autre chose
+      que la base, et c'est l'annonce qu'on croirait.
+    - **Diffusion APRÈS le commit**, jamais dedans : une transaction qui
+      échouerait ensuite aurait annoncé une ouverture qui n'a pas eu lieu.
+    - **Elle ne fait perdre aucune saisie** : aucun `router.refresh()`, aucune
+      navigation, aucun rendu de la page au-dessous. Elle est montée une fois
+      dans `layout.tsx`, donc elle ne remonte jamais. Elle ne vole pas le
+      focus (`aria-live="polite"`), ne bloque aucun clic
+      (`pointer-events-none` sur le conteneur) et se tait quand on a demandé
+      moins d'animation.
+
 ## Avant de livrer
 
 ```bash
@@ -813,3 +888,31 @@ pas que l'écran dit la vérité.
   impayée se lirait payée, et du CA facturé deviendrait du CA encaissé. Les
   connecteurs financiers traduisent donc par correspondance EXACTE
   (`STATUTS_FACTURE_RECONNUS`).
+- Un `useState` initialisé depuis une propriété NE SUIT PAS le serveur : il
+  garde sa valeur tant que le composant n'est pas remonté. `SelecteurRapide`
+  affichait donc un statut périmé après qu'un AUTRE geste de la même ligne
+  l'eut changé (le cold call de la vue de prospection). Sur une fiche, où le
+  sélecteur est seul à écrire son champ, le défaut ne pouvait pas se voir. Le
+  remède est le motif officiel de React — ajuster l'état PENDANT le rendu,
+  jamais dans un `useEffect`, qui ajouterait une passe et ferait clignoter
+  l'ancienne valeur.
+- `optionsDeFiches` est exporté d'un module `"use client"` : l'appeler depuis
+  une PAGE fait tomber l'écran en 500 (« impossible d'invoquer une fonction
+  client depuis le serveur »). Le serveur passe la donnée brute
+  (`OptionSimple[]`), le composant client convertit. Les quinze autres appels
+  du projet sont tous dans des composants client, et c'est la convention.
+- Le `<header>` d'`EnTetePage` porte `overflow-hidden` : un panneau en
+  position absolue ouvert depuis un bouton d'en-tête de page est COUPÉ, sans
+  la moindre erreur. Il n'apparaît tout simplement pas.
+- Une réponse en flux (SSE) n'est pas considérée comme ouverte par le
+  navigateur tant qu'AUCUN octet n'a été écrit : `EventSource` rouvre alors en
+  boucle. Écrire une ligne de commentaire (`: …`) à la connexion suffit. Ce
+  n'est pas un « ping » périodique, et cela ne contredit pas la règle 20.
+- React échappe l'apostrophe en `&#x27;` dans le HTML envoyé : un contrôle de
+  `npm run test:ecrans` qui cherche « à quelqu'un » ne trouvera jamais rien.
+  Chercher un fragment sans apostrophe.
+- `npm run test:ecrans` se sert de l'application qui répond déjà sur le port,
+  quelle que soit la version qu'elle sert. Un `next start` resté en arrière-plan
+  après un échec précédent lui fait donc contrôler du code périmé, et le
+  contrôle passe au VERT sans avoir rien vérifié. Avant de conclure qu'un
+  contrôle « ne sait pas devenir rouge », vérifier CE QUI répond sur le port.

@@ -134,6 +134,22 @@ Précisions sur les champs :
 Règle de jonction : **pas de D+ sans RH+.** Le premier D+ d'un compte le fait
 passer client ; le premier D+ d'un candidat en fait un consultant.
 
+**Le premier D+ d'un compte l'OUVRE** (lot 9b), et cela va plus loin que son
+statut. Dans le même geste :
+
+- le compte est **attribué** à la personne qui a fait ce D+ — un compte client
+  attribué est un compte ouvert à travailler, et celui qui l'a ouvert est
+  celui qui le connaît ;
+- le compte et **tous** ses contacts quittent les listes de prospection, et ne
+  peuvent plus y être ajoutés — ni à la main, ni par import. On ne démarche
+  plus un client à froid ;
+- l'ouverture est **annoncée** à tous ceux qui sont connectés (« Louis a
+  ouvert le compte : NOVA RETAIL »), puis conservée dans un historique
+  consultable.
+
+Une ouverture ne se rejoue pas : un second D+ chez le même client ne change
+rien à tout cela, et le compte reste à qui l'a ouvert.
+
 À décider : une étape « Besoin » entre RDV et RT, pour compter les besoins
 remontés par BM.
 
@@ -196,6 +212,15 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
 - **Réattribution** : un responsable peut réattribuer les fiches de son
   périmètre (départ, congé, rééquilibrage), en masse si besoin ; le journal
   garde l'historique de qui suivait quoi.
+- **Attribution en cascade** (lot 9b) : à côté du transfert d'un portefeuille
+  entier, on confie des COMPTES désignés — et, par défaut, leurs contacts — à
+  quelqu'un de son équipe. La chaîne que cela dessine (les Founders aux
+  Directeurs, les Directeurs à leurs Responsables, ceux-ci à leurs Managers)
+  n'est écrite nulle part : elle découle de la seule règle « on n'attribue
+  qu'à quelqu'un de son périmètre ». Ajouter un niveau ne demande donc rien
+  d'autre que de renseigner un responsable. La cascade s'arrête au périmètre :
+  les contacts portés par un collègue qu'on ne voit pas restent chez lui, et
+  leur nombre est annoncé.
 - **Données sensibles** (réglages par défaut, à confirmer) : un ingénieur
   d'affaires voit le TJM et la marge de ses missions ; le salaire d'un
   consultant n'est visible que par la direction (et la fonction RH).
@@ -341,12 +366,15 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 5 · Missions | Organisation en pyramide et périmètres, missions et marge, cycle de vie R+ → D+, processus Cold call → P+ → RDV, fiche consultant et intercontrat, alertes de fin, tableaux de bord, accueil par rôle | Local | **Livré**, parcouru à l'écran le 28/10/2026 |
 | 6 · IA et API | API documentée et serveur MCP sur la même couche de services, connexion Microsoft déléguée, échanges Outlook, comptes-rendus Teams à valider, radar de prospection, préparation de rendez-vous | Local + tenant Microsoft (gratuit) | **Livré** ; Microsoft et IA restent à exercer (inscription d'application requise) |
 | 7 · Pilotage financier | Lecture de Payfit (CRA, coûts) et Qonto (factures, paiements), rapprochement avec les missions, cinq contrôles automatiques, explorateur d'indicateurs et trois tableaux de bord financiers | Local (exports ou bac à sable) | **Livré**, parcouru à l'écran le 28/10/2026 |
+| 8 · Habilitations | Les rôles deviennent des DONNÉES : habilitations composées depuis un écran, catalogue de permissions dans le code, accès sur invitation, mode « voir comme » | Local | **Livré** |
+| 9a · Connexion et listes | « Mon profil » en haut à droite, « Vous êtes » rangé en outil de développement, une seule liste à choix pour tout le CRM | Local | **Livré** |
+| 9b · Prospection et ouverture de compte | Vue de travail des listes de prospection, attribution en cascade des comptes, bascule prospect → client au premier D+, annonce d'ouverture en direct | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
-Les lots 4 à 7 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
+Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 être déclenché à n'importe quel moment après le 3a.
 
-> **« Livré » ne veut pas dire « tout vérifié ».** Les écrans de ces quatre lots
+> **« Livré » ne veut pas dire « tout vérifié ».** Les écrans de ces lots
 > ont été ouverts un à un, et `npm run test:ecrans` le refait à chaque
 > livraison ; mais les PARCOURS — faire passer un candidat d'étape en étape,
 > confirmer un rapprochement, connecter un compte Microsoft — se font en

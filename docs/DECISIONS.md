@@ -8,7 +8,7 @@
 | Ce document | Ce qu'il contient | Qui fait autorité |
 |---|---|---|
 | `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
-| `AGENTS.md` | Comment on code : 27 règles, dont 13 vérifiées par un test | **Le code** |
+| `AGENTS.md` | Comment on code : 30 règles, dont 14 vérifiées par un test | **Le code** |
 | `README.md` | Comment on s'en sert | — |
 | `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
 | **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
@@ -60,15 +60,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   l'intégration continue. Aucune ne l'a jamais été.
 - **Un nom de domaine propre** (`crm.vectio.fr`). L'infrastructure l'accepte
   déjà (`hotesMcpSupplementaires`), il n'y a qu'à le brancher.
+- **`npm run test:ecrans` devrait refuser un serveur qu'il n'a pas démarré,
+  ou au moins dire quelle version il interroge.** Il se sert de ce qui répond
+  déjà sur le port — c'est ce qui le rend rapide —, mais un `next start`
+  resté en arrière-plan après un échec lui fait contrôler du code périmé, et
+  il passe au VERT sans avoir rien vérifié. Rencontré le 05/11/2026 en
+  essayant de rendre un nouveau contrôle rouge : il restait vert alors que le
+  code était cassé pour de bon. Une empreinte du build affichée au démarrage
+  suffirait sans doute.
 
 ---
 
 ## 6 · Livré, pas encore vu à l'écran
 
 > Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les
-> 38 écrans répondent, qu'un total non nul a toujours un détail, que la marge
+> 39 écrans répondent, qu'un total non nul a toujours un détail, que la marge
 > réelle reste masquée, qu'une vue — et, depuis le 04/11/2026, qu'un écran
-> d'administration — ne s'obtient pas par l'adresse, et que la portée borne.
+> d'administration — ne s'obtient pas par l'adresse, que la portée borne, et,
+> depuis le 05/11/2026, qu'une liste de prospection ne montre que le périmètre
+> et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
@@ -288,6 +298,48 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       C'est le prix d'un bouton « Mon profil » visible partout, et il se paiera
       à nouveau au lot 9c, qui veut un accueil « sur un seul écran, sans
       défilement ». À regarder ensemble à ce moment-là.
+
+### Lot 9b — Prospection, attribution et ouverture de compte
+
+- [x] **La vue de travail d'une liste de prospection** (05/11/2026). Les sept
+      colonnes du lot, dans l'ordre du métier. Les trois gestes déroulés à
+      l'écran sur « Décideurs Data — Q4 2026 » : un cold call en un clic sur
+      Thomas Girard (passé de « jamais contacté / À contacter » à « vu le
+      4 nov. / Contacté », et la ligne a changé de place dans le tri), une
+      information écrite en ligne et relue en base, une relance datée qui
+      apparaît dans « À faire », assignée à la bonne personne.
+- [x] **Les listes ne fuient plus hors du périmètre** (05/11/2026). Le défaut
+      le plus sérieux de ce lot, et il datait du lot 8 : l'écran lisait
+      `db.liste` en direct. Camille Moreau voyait les six décideurs de la
+      liste — nom, poste, email, commentaire du collègue qui les travaille ;
+      elle en voit trois, et l'écran annonce les autres. Contrôlé dans les
+      deux sens par `npm run test:ecrans`.
+- [x] **L'attribution en cascade** (05/11/2026), par les deux portes : la
+      fiche compte (Nova Retail confié à Marc Lefèvre — la ligne
+      « Propriétaire » suit, le journal dit « Camille Moreau → Marc Lefèvre »)
+      et la sélection multiple de la liste (deux comptes et leurs contacts
+      confiés à Camille Moreau d'un coup).
+- [x] **L'ouverture de compte, annoncée en direct** (05/11/2026). Deux onglets
+      ouverts : le D+ d'Awa Diop chez Nova Retail passé dans l'un, et
+      « Louis a ouvert le compte : NOVA RETAIL » apparu dans l'autre sans
+      qu'on y touche. Le formulaire à moitié rempli de ce second onglet
+      (« Raison sociale ») était INTACT après l'annonce — c'est la garantie
+      que le lot demandait. L'historique `/comptes/ouvertures` montre la ligne.
+- [ ] **L'annonce à plusieurs personnes RÉELLES, sur deux machines.** Vérifiée
+      avec deux onglets du même navigateur, donc une seule session. Rien ne
+      laisse penser que ce soit différent — le bus ne connaît pas les
+      sessions —, mais ce n'est pas la même chose que de l'avoir vu.
+- [ ] **La reconnexion après une vraie coupure.** `ouverturesDepuis` est
+      couvert par les tests, et c'est lui qui rejoue ce qui a été manqué ;
+      mais la coupure elle-même (Azure ferme un flux inactif au bout de
+      230 secondes) ne se reproduit pas en local. À regarder au lot 3b, en
+      laissant un onglet ouvert dix minutes.
+- [ ] **L'annonce sur un téléphone.** La carte est en bas, pleine largeur sous
+      `max-w-md` ; vue seulement sur un écran d'ordinateur.
+- [ ] **Un import réel sur un compte devenu client.** Le refus est couvert par
+      deux tests (contact créé ET contact recoupé), et l'avertissement nomme
+      les comptes écartés ; il n'a pas été vu dans l'assistant d'import avec
+      un vrai fichier.
 
 ### Transverse
 

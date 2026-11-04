@@ -31,6 +31,13 @@ resource plan 'Microsoft.Web/serverfarms@2024-04-01' = if (creerPlan) {
   sku: {
     name: 'B1'
     tier: 'Basic'
+    // ⚠️ UNE SEULE INSTANCE, ET LE CODE Y COMPTE. Depuis le lot 9b, l'annonce
+    // d'ouverture de compte passe par un relais qui vit dans la mémoire du
+    // processus (`src/lib/annonces.ts`). À deux instances, chacune
+    // n'avertirait que les écrans qui lui sont branchés, et la moitié de
+    // l'équipe ne verrait rien — sans le moindre message d'erreur.
+    // Augmenter ce nombre demande donc de remplacer ce relais par un relais
+    // partagé AU MÊME MOMENT (voir `docs/EXPLOITATION.md`, section 1).
     capacity: 1
   }
   properties: {
