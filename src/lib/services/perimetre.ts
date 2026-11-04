@@ -155,6 +155,43 @@ export async function listerPerimetre(contexte: Contexte) {
   });
 }
 
+/**
+ * Les collaborateurs À QUI l'on peut confier un portefeuille (lot 9b) : son
+ * périmètre, actifs, soi-même exclu.
+ *
+ * POURQUOI PAS `listerOptionsUtilisateurs` : celui-là remonte TOUS les
+ * collaborateurs actifs du groupe, ce qui convient à un filtre mais pas à une
+ * attribution. Proposer quelqu'un hors de son périmètre fabriquerait un
+ * bouton qui ment — le service refuserait après coup, et la personne
+ * chercherait son erreur ailleurs.
+ *
+ * SOI-MÊME EST EXCLU parce qu'attribuer un compte à soi n'est pas une
+ * attribution : c'est ce qu'on fait en créant la fiche, et le service
+ * n'écrirait rien (le propriétaire ne change pas).
+ */
+export async function listerCollaborateursAQuiAttribuer(
+  contexte: Contexte,
+): Promise<{ id: string; libelle: string }[]> {
+  const perimetre = await perimetreDe(contexte);
+
+  const collaborateurs = await db.utilisateur.findMany({
+    where: {
+      actif: true,
+      ...(perimetre.total ? {} : { id: { in: [...perimetre.utilisateurIds] } }),
+      ...(contexte.utilisateurId ? { NOT: { id: contexte.utilisateurId } } : {}),
+    },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: { id: true, prenom: true, nom: true, intitulePoste: true },
+  });
+
+  return collaborateurs.map((collaborateur) => ({
+    id: collaborateur.id,
+    libelle: collaborateur.intitulePoste
+      ? `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${collaborateur.intitulePoste}`
+      : nomComplet(collaborateur.prenom, collaborateur.nom),
+  }));
+}
+
 // -----------------------------------------------------------------------------
 //  Garder l'organigramme cohérent
 // -----------------------------------------------------------------------------

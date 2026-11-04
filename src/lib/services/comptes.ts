@@ -13,9 +13,14 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, filtrePerimetre } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
-import { schemaCompte, schemaCompteACreer } from "@/lib/validations";
+import {
+  schemaAttributionComptes,
+  schemaCompte,
+  schemaCompteACreer,
+} from "@/lib/validations";
 import {
   echec,
+  echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -29,7 +34,7 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Compte, Prisma } from "@/generated/prisma/client";
@@ -417,6 +422,180 @@ export async function modifierCompte(
     return modifie;
   });
   return reussite(compte);
+}
+
+// -----------------------------------------------------------------------------
+//  L'attribution en cascade (lot 9b)
+// -----------------------------------------------------------------------------
+
+export type ResultatAttribution = {
+  /** Comptes effectivement déplacés. */
+  comptes: number;
+  /** Contacts déplacés avec eux. */
+  contacts: number;
+  /**
+   * Contacts de ces comptes qu'on n'a PAS déplacés, parce qu'ils sont portés
+   * hors du périmètre de qui attribue. Annoncés, jamais tus : un compte qui
+   * change de main en laissant trois interlocuteurs ailleurs doit le dire.
+   */
+  contactsHorsPerimetre: number;
+  /** Nom de la personne qui reprend, pour le message de confirmation. */
+  versQui: string;
+};
+
+/**
+ * Attribue des comptes — et, par défaut, leurs contacts — à quelqu'un de son
+ * équipe.
+ *
+ * LA CASCADE N'EST PAS CODÉE, ELLE TOMBE DU PÉRIMÈTRE. Le lot décrit une
+ * chaîne — les Founders attribuent aux Directeurs, qui attribuent à leurs
+ * Responsables, qui attribuent à leurs Managers — et il serait tentant de
+ * l'écrire telle quelle. Ce serait revenir aux rôles que le lot 8 a démontés
+ * (règle 15) : la chaîne se déduit d'une seule condition, « la personne qui
+ * reprend est dans mon périmètre ». Un Founder a un périmètre total et atteint
+ * donc tout le monde ; un Directeur atteint ses Responsables ; un Responsable
+ * ses Managers ; un Manager, qui ne porte pas la permission, n'attribue rien.
+ * Ajouter un niveau à l'organigramme ne demandera aucune ligne de code.
+ *
+ * DEUX PERMISSIONS AURAIENT PU CONVENIR, et le choix compte : attribuer n'est
+ * pas MODIFIER un compte — « ne modifie pas une fiche mais son porteur », dit
+ * le catalogue. C'est donc `REPARTIR_SES_COMPTES` qui ouvre la porte, comme
+ * pour `reattribuerPortefeuille`, et non `PROSPECTION_MODIFIER` : on peut
+ * vouloir confier la répartition d'un marché à quelqu'un sans lui ouvrir la
+ * saisie.
+ *
+ * CHAQUE FICHE EST JOURNALISÉE SÉPARÉMENT (règle 9). Une ligne « 40 fiches
+ * attribuées » ne dirait pas, six mois plus tard, qui suivait tel compte le
+ * jour où il a été perdu — et c'est exactement la question qu'on pose.
+ *
+ * TOUT EN UNE TRANSACTION : une attribution à moitié faite laisserait des
+ * comptes chez l'un et leurs contacts chez l'autre, sans moyen de savoir où
+ * elle s'est arrêtée.
+ */
+export async function attribuerComptes(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<ResultatAttribution>> {
+  const analyse = schemaAttributionComptes.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const { compteIds, proprietaireId, avecContacts } = analyse.data;
+
+  const refusPermission = exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  if (refusPermission) return refusPermission;
+
+  const perimetre = await perimetreDe(contexte);
+  const dansLePerimetre = (id: string | null) =>
+    perimetre.total || (id !== null && perimetre.utilisateurIds.includes(id));
+
+  // ON NE DONNE QU'À QUELQU'UN DE SON ÉQUIPE : c'est la cascade, et c'est
+  // aussi ce qui empêche d'envoyer un portefeuille hors de sa vue, où l'on ne
+  // pourrait plus le reprendre.
+  if (!dansLePerimetre(proprietaireId)) {
+    return echec(
+      "Vous ne pouvez attribuer des comptes qu'à quelqu'un de votre périmètre.",
+      { proprietaireId: ["Cette personne n'est pas dans votre équipe."] },
+    );
+  }
+
+  const vers = await db.utilisateur.findUnique({
+    where: { id: proprietaireId },
+    select: { id: true, prenom: true, nom: true, actif: true },
+  });
+  if (!vers) return echecIntrouvable("Ce collaborateur n'existe plus.");
+  if (!vers.actif) {
+    return echec(
+      `${nomComplet(vers.prenom, vers.nom)} est désactivé : choisissez quelqu'un en poste.`,
+      { proprietaireId: ["Ce collaborateur n'est plus en poste."] },
+    );
+  }
+
+  // Les fiches sont relues COMPLÈTES : c'est ce que le journal compare.
+  const comptes = await db.compte.findMany({ where: { id: { in: compteIds } } });
+  if (comptes.length === 0) return echecIntrouvable("Ces comptes n'existent plus.");
+
+  // UN COMPTE ARCHIVÉ NE S'ATTRIBUE PAS : une fiche archivée est en lecture
+  // seule, et rien de nouveau ne s'y rattache (règle 8). Le cas d'un départ,
+  // où les archives doivent suivre, est celui de `reattribuerPortefeuille`.
+  const archive = comptes.find((compte) => compte.archiveLe !== null);
+  if (archive) return echecFicheArchivee(`« ${archive.nom} » est archivé`);
+
+  // Le périmètre vaut aussi pour la SOURCE : on ne se sert pas dans l'équipe
+  // du voisin. Un compte sans propriétaire n'entre dans aucun périmètre
+  // restreint — seule la direction le voit, et c'est elle qui le réattribue.
+  const horsPortee = comptes.find((compte) => !dansLePerimetre(compte.proprietaireId));
+  if (horsPortee) {
+    return echecDroit(
+      `« ${horsPortee.nom} » est suivi par un collaborateur qui n'est pas dans votre périmètre : son responsable ou la direction peut vous le transférer.`,
+      "PERIMETRE",
+    );
+  }
+
+  const aDeplacer = comptes.filter((compte) => compte.proprietaireId !== proprietaireId);
+
+  const resultat = await db.$transaction(async (transaction) => {
+    let contactsDeplaces = 0;
+
+    for (const compte of aDeplacer) {
+      const modifie = await transaction.compte.update({
+        where: { id: compte.id },
+        data: { proprietaireId },
+      });
+      await journaliserModification(transaction, "COMPTE", compte.id, compte, modifie, contexte);
+    }
+
+    if (avecContacts) {
+      // SEULEMENT LES CONTACTS DU PÉRIMÈTRE. On ne déplace pas la relation
+      // qu'un collègue hors de notre vue entretient chez ce client : nous ne
+      // la voyons pas, et la lui retirer sans le savoir serait la pire façon
+      // de « cascader ». Ceux-là sont comptés et annoncés.
+      const contacts = await transaction.contact.findMany({
+        where: {
+          compteId: { in: comptes.map((compte) => compte.id) },
+          ...ACTIF,
+          ...filtrePerimetre(perimetre),
+        },
+      });
+
+      for (const contact of contacts) {
+        if (contact.proprietaireId === proprietaireId) continue;
+        const modifie = await transaction.contact.update({
+          where: { id: contact.id },
+          data: { proprietaireId },
+        });
+        await journaliserModification(
+          transaction,
+          "CONTACT",
+          contact.id,
+          contact,
+          modifie,
+          contexte,
+        );
+        contactsDeplaces += 1;
+      }
+    }
+
+    const contactsDuCompte = await transaction.contact.count({
+      where: { compteId: { in: comptes.map((compte) => compte.id) }, ...ACTIF },
+    });
+    const visibles = await transaction.contact.count({
+      where: {
+        compteId: { in: comptes.map((compte) => compte.id) },
+        ...ACTIF,
+        ...filtrePerimetre(perimetre),
+      },
+    });
+
+    return {
+      comptes: aDeplacer.length,
+      contacts: contactsDeplaces,
+      // Déduit du total, jamais compté par une négation (règle 17).
+      contactsHorsPerimetre: contactsDuCompte - visibles,
+      versQui: nomComplet(vers.prenom, vers.nom),
+    };
+  });
+
+  return reussite(resultat);
 }
 
 /**

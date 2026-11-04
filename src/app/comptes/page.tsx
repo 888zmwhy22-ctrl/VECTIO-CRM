@@ -24,6 +24,13 @@ import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiel
 import { domaineLisible, formaterNombre } from "@/lib/utils";
 import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
 import { listerComptes } from "@/lib/services/comptes";
+import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
+import { peutReattribuer } from "@/lib/services/droits";
+import {
+  BarreSelection,
+  CaseCompte,
+  FournisseurSelection,
+} from "@/app/comptes/selection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Comptes" };
@@ -53,17 +60,31 @@ export default async function PageComptes({
   // La liste vient du SERVICE : au lot 6, l'API et l'assistant IA demandent la
   // même liste, avec les mêmes filtres et le même plafond de pagination. Une
   // requête écrite ici en serait une seconde définition.
-  const { lignes: comptes, total } = await listerComptes(
-    {
-      vue,
-      recherche: parametres.q,
-      statut: parametres.statut,
-      typeCompte: parametres.type,
-      page,
-      parPage: PAR_PAGE,
-    },
-    await contexteLecture(),
-  );
+  const contexte = await contexteLecture();
+  const peutAttribuer = peutReattribuer(contexte);
+
+  const [{ lignes: comptes, total }, collaborateurs] = await Promise.all([
+    listerComptes(
+      {
+        vue,
+        recherche: parametres.q,
+        statut: parametres.statut,
+        typeCompte: parametres.type,
+        page,
+        parPage: PAR_PAGE,
+      },
+      contexte,
+    ),
+    // On n'interroge pas la base pour une liste qu'on n'affichera pas.
+    peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
+  ]);
+
+  /**
+   * ON NE COCHE PAS CE QU'ON NE PEUT PAS ATTRIBUER. Les fiches ARCHIVÉES sont
+   * en lecture seule (règle 8), et le service les refuse : offrir leur case
+   * ferait échouer toute une sélection pour une ligne qu'on avait oubliée.
+   */
+  const selectionnable = peutAttribuer && collaborateurs.length > 0;
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 
@@ -106,13 +127,18 @@ export default async function PageComptes({
               }
             />
           ) : (
-            <>
+            <FournisseurSelection>
               {/* `enCartes` : 1 028 px de tableau sur un écran de 375 se lisent
                   une colonne à la fois. En cartes, chaque entreprise tient
                   dans un bloc et chaque valeur porte le nom de sa colonne. */}
               <Tableau enCartes>
                 <EnTeteTableau>
                   <tr>
+                    {selectionnable ? (
+                      <Th className="w-10">
+                        <span className="sr-only">Sélection</span>
+                      </Th>
+                    ) : null}
                     <Th>Entreprise</Th>
                     <Th>Secteur</Th>
                     <Th>Localisation</Th>
@@ -128,6 +154,13 @@ export default async function PageComptes({
 
                     return (
                       <LigneTableau key={compte.id}>
+                        {selectionnable ? (
+                          <Td className="w-10">
+                            {compte.archiveLe ? null : (
+                              <CaseCompte id={compte.id} nom={compte.nom} />
+                            )}
+                          </Td>
+                        ) : null}
                         <Td>
                           <Link
                             href={`/comptes/${compte.id}`}
@@ -224,6 +257,13 @@ export default async function PageComptes({
                 </CorpsTableau>
               </Tableau>
 
+              {/* La barre n'apparaît qu'une fois une ligne cochée, et elle est
+                  collée EN BAS : on coche en descendant la liste, et une barre
+                  en tête obligerait à remonter pour valider. */}
+              {selectionnable ? (
+                <BarreSelection collaborateurs={collaborateurs} />
+              ) : null}
+
               <Pagination
                 page={page}
                 nombrePages={nombrePages}
@@ -231,7 +271,7 @@ export default async function PageComptes({
                 parPage={PAR_PAGE}
                 parametres={parametres}
               />
-            </>
+            </FournisseurSelection>
           )}
         </Carte>
       </div>

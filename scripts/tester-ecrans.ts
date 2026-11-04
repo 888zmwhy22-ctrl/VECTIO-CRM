@@ -560,6 +560,45 @@ async function uneListeNeMontreQueLePerimetre(admin: Personne) {
   );
 }
 
+/**
+ * 8. « ATTRIBUER » N'EST PROPOSÉ QU'À QUI PEUT RÉPARTIR (lot 9b).
+ *
+ * Le service refuse de toute façon (règle 15, et `comptes.test.ts` le
+ * vérifie) : ce contrôle-ci porte sur l'HONNÊTETÉ de l'écran. Un bouton
+ * offert à quelqu'un qui recevra un refus l'envoie chercher son erreur
+ * ailleurs — dans sa saisie, alors qu'elle est dans ses droits.
+ *
+ * LE CONTRÔLE PORTE SUR LE HTML ENVOYÉ : le panneau ne s'ouvre qu'au clic,
+ * mais ce qu'il contiendra voyage déjà dans la réponse.
+ */
+async function attribuerResteFerme(admin: Personne, sansRepartition: Personne, compteId: string) {
+  titre("8. « Attribuer » n'est proposé qu'à qui peut répartir");
+
+  // L'INTITULÉ DU BOUTON, et non le contenu du panneau : celui-ci n'est rendu
+  // qu'au clic, et le chercher dans la réponse initiale ferait échouer le
+  // contrôle pour la mauvaise raison — c'est arrivé en l'écrivant.
+  // SANS APOSTROPHE : React échappe `'` en `&#x27;` dans le HTML envoyé, et
+  // « à quelqu'un de votre équipe » ne s'y trouve donc jamais tel quel. Le
+  // contrôle échouait pour cette seule raison — un faux rouge, mais qui fait
+  // chercher un défaut qui n'existe pas.
+  const LIBELLE = "de votre équipe";
+  const [pageAdmin, pageAutre] = await Promise.all([
+    ouvrir(`/comptes/${compteId}`, admin),
+    ouvrir(`/comptes/${compteId}`, sansRepartition),
+  ]);
+
+  verifier(
+    `${admin.habilitation} : l'attribution est proposée`,
+    pageAdmin.html.includes(LIBELLE),
+    "Qui peut répartir ne trouve pas le bouton.",
+  );
+  verifier(
+    `${sansRepartition.habilitation} : rien n'est envoyé`,
+    !pageAutre.html.includes(LIBELLE),
+    "Un bouton qui refusera est proposé : il envoie chercher l'erreur au mauvais endroit.",
+  );
+}
+
 // -----------------------------------------------------------------------------
 //  Programme
 // -----------------------------------------------------------------------------
@@ -646,6 +685,8 @@ async function main() {
     await laPorteeBorne(admin);
     await chaqueChiffreDitSaPeriode(admin);
     await uneListeNeMontreQueLePerimetre(admin);
+    // Le recruteur ne porte pas « Répartir ses comptes » dans la grille livrée.
+    await attribuerResteFerme(admin, sansSalaire, compte.id);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

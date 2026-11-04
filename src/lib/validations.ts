@@ -857,6 +857,7 @@ export const schemaReattribution = z.object({
   versId: z.string().trim().min(1, "Choisissez le collaborateur qui les reprend."),
 });
 
+
 // -----------------------------------------------------------------------------
 //  Missions
 // -----------------------------------------------------------------------------
@@ -1347,15 +1348,65 @@ export const schemaExploration = z.object({
  */
 const LISTE_IDS_MAX = 500;
 
+/**
+ * « a,b,c », « a » ou ["a","b"] → ["a","b","c"], borné, ou `null` si vide.
+ *
+ * Écrite À PART pour servir aux DEUX listes d'identifiants : celle d'un
+ * filtre, où l'absence est légitime (`listeIdentifiants`), et celle d'une
+ * ÉCRITURE, où elle ne l'est pas (`schemaAttributionComptes`). Recopier la
+ * normalisation dans la seconde l'aurait fait diverger de la première au
+ * premier correctif.
+ */
+function normaliserIdentifiants(valeur: unknown): string[] | null {
+  if (valeur === undefined || valeur === null || valeur === "") return null;
+  const brut = Array.isArray(valeur) ? valeur.map(String) : String(valeur).split(",");
+  const nettoyes = brut.map((entree) => entree.trim()).filter((entree) => entree !== "");
+  return nettoyes.length === 0 ? null : nettoyes.slice(0, LISTE_IDS_MAX);
+}
+
 export const listeIdentifiants = z.preprocess(
-  (valeur) => {
-    if (valeur === undefined || valeur === null || valeur === "") return null;
-    const brut = Array.isArray(valeur) ? valeur.map(String) : String(valeur).split(",");
-    const nettoyes = brut.map((entree) => entree.trim()).filter((entree) => entree !== "");
-    return nettoyes.length === 0 ? null : nettoyes.slice(0, LISTE_IDS_MAX);
-  },
+  normaliserIdentifiants,
   z.array(z.string().min(1).max(64)).nullable(),
 );
+
+/**
+ * L'attribution en cascade d'un ou plusieurs comptes (lot 9b).
+ *
+ * SA DIFFÉRENCE AVEC `schemaReattribution` : celle-ci déplace TOUT ce que
+ * porte quelqu'un, d'un bloc, et sert aux départs. Celle-là désigne les
+ * comptes un par un, et sert à répartir un marché — un Founder confie une
+ * région à un Directeur, qui en confie une part à ses Responsables.
+ *
+ * `avecContacts` DÉFAUT À VRAI, et c'est le sens du mot « cascade » : un
+ * compte dont les interlocuteurs restent chez quelqu'un d'autre n'est pas
+ * attribué, il est coupé en deux. Le formulaire laisse décocher, parce qu'un
+ * transfert commercial se fait parfois en gardant la relation d'un contact
+ * historique.
+ */
+export const schemaAttributionComptes = z.object({
+  // PAS `listeIdentifiants` : celui-là admet `null` — c'est juste pour un
+  // filtre, et faux pour une écriture. Ici, zéro compte n'est pas une
+  // attribution, c'est une erreur de saisie.
+  compteIds: z.preprocess(
+    (valeur) => normaliserIdentifiants(valeur) ?? [],
+    z
+      .array(z.string().min(1).max(64))
+      .min(1, "Choisissez au moins un compte à attribuer.")
+      .max(LISTE_IDS_MAX),
+  ),
+  proprietaireId: z
+    .string()
+    .trim()
+    .min(1, "Choisissez le collaborateur qui reprend ces comptes."),
+  avecContacts: z.preprocess(
+    (valeur) => (valeur === undefined || valeur === null || valeur === "" ? true : valeur),
+    z
+      .union([z.boolean(), z.string()])
+      .transform((valeur) =>
+        typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true",
+      ),
+  ),
+});
 
 export const schemaDetailIndicateur = z.object({
   indicateur: z.string().trim().min(1, "Indicateur attendu.").max(64),
@@ -1400,7 +1451,20 @@ export const schemaRapprochement = z.object({
  * pannes (base injoignable, bug).
  */
 export type ResultatAction =
-  | { succes: true; id?: string }
+  | {
+      succes: true;
+      id?: string;
+      /**
+       * Ce qui s'est passé, quand le résultat ne se lit pas sur l'écran.
+       *
+       * LA PLUPART DES ACTIONS N'EN ONT PAS BESOIN : on enregistre une fiche,
+       * on la voit changer. Une attribution en masse, si — elle touche des
+       * fiches qu'on ne regarde pas (lot 9b), et elle a une nuance à dire :
+       * les contacts restés chez un porteur hors périmètre. Un succès muet
+       * laisserait croire que tout a suivi.
+       */
+      message?: string;
+    }
   | {
       succes: false;
       message: string;

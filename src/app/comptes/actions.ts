@@ -87,3 +87,54 @@ function rafraichirCompte(id: string) {
   revalidatePath("/besoins");
   revalidatePath("/");
 }
+
+/**
+ * L'attribution en cascade (lot 9b) : un ou plusieurs comptes, et par défaut
+ * leurs contacts, confiés à quelqu'un de son équipe.
+ *
+ * TRANSPORT SEULEMENT. La cascade, le périmètre et le journal vivent dans
+ * `attribuerComptes` — l'API et le serveur MCP appelleront la même fonction.
+ */
+export async function attribuerComptes(
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      serviceComptes.attribuerComptes(
+        {
+          // `getAll` et non `get` : la sélection multiple envoie autant de
+          // champs `compteIds` que de lignes cochées, et `lireFormulaire` n'en
+          // garderait que la dernière.
+          compteIds: donnees.getAll("compteIds"),
+          proprietaireId: donnees.get("proprietaireId"),
+          avecContacts: donnees.get("avecContacts"),
+        },
+        await contexteCourant(),
+      ),
+    "L'attribution n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  revalidatePath("/comptes");
+  for (const compteId of donnees.getAll("compteIds")) {
+    revalidatePath(`/comptes/${String(compteId)}`);
+  }
+  // Les contacts changent de main avec leurs comptes : leurs écrans aussi.
+  revalidatePath("/contacts");
+  revalidatePath("/listes");
+
+  const { comptes, contacts, contactsHorsPerimetre, versQui } = resultat.donnees;
+  const detail = [
+    `${comptes} compte${comptes > 1 ? "s" : ""}`,
+    contacts > 0 ? `${contacts} contact${contacts > 1 ? "s" : ""}` : null,
+  ]
+    .filter(Boolean)
+    .join(" et ");
+  const reste =
+    contactsHorsPerimetre > 0
+      ? ` ${contactsHorsPerimetre} contact${contactsHorsPerimetre > 1 ? "s sont restés" : " est resté"} chez leur porteur actuel, hors de votre périmètre.`
+      : "";
+
+  return { succes: true, message: `${detail} attribué(s) à ${versQui}.${reste}` };
+}

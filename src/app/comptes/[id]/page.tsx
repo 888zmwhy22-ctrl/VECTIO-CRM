@@ -43,6 +43,9 @@ import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte } from "@/lib/services/comptes";
+import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
+import { peutReattribuer } from "@/lib/services/droits";
+import { BoutonAttribution } from "@/app/comptes/attribution";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   STATUTS_COMPTE,
@@ -89,10 +92,13 @@ export default async function FicheCompte({
   const afficherArchives = (await searchParams).archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, utilisateurs, journal] = await Promise.all([
+  const peutAttribuer = peutReattribuer(contexte);
+  const [fiche, utilisateurs, journal, collaborateurs] = await Promise.all([
     lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("COMPTE", id, contexte),
+    // On n'interroge pas la base pour une liste qu'on n'affichera pas.
+    peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
   ]);
 
   // La barrière est dans le service ; le « page introuvable » n'est qu'une
@@ -498,9 +504,31 @@ export default async function FicheCompte({
                 )}
               </LigneInfo>
               <LigneInfo libelle="Propriétaire">
-                {compte.proprietaire
-                  ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom)
-                  : <Vide />}
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  {compte.proprietaire ? (
+                    nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom)
+                  ) : (
+                    <Vide />
+                  )}
+                  {/* ICI, ET NON DANS L'EN-TÊTE DE PAGE : c'est la ligne qu'on
+                      lit pour savoir qui suit le compte, donc celle d'où l'on
+                      veut le confier. Et le <header> de `EnTetePage` porte
+                      `overflow-hidden` — le panneau y était purement et
+                      simplement coupé, ce que seul l'écran dit.
+
+                      L'ATTRIBUTION N'EST PROPOSÉE QU'À QUI PEUT RÉPARTIR, et
+                      seulement s'il a quelqu'un à qui confier la fiche. Le
+                      service revérifie (règle 15) : cacher un bouton ne
+                      protège rien, mais un bouton offert à qui ne peut pas
+                      s'en servir est un bouton qui ment. */}
+                  {peutAttribuer && collaborateurs.length > 0 && !compte.archiveLe ? (
+                    <BoutonAttribution
+                      compteId={compte.id}
+                      nom={compte.nom}
+                      collaborateurs={collaborateurs}
+                    />
+                  ) : null}
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Modifié le">
                 {formaterDateHeure(compte.modifieLe)}
