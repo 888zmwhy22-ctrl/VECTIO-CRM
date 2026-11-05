@@ -35,6 +35,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
 | 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
+| 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
 | 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
 
 ## 4 · Modifications approuvées, pas encore faites
@@ -339,6 +340,27 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       les comptes écartés ; il n'a pas été vu dans l'assistant d'import avec
       un vrai fichier.
 
+### Lot 9c — Gestion des utilisateurs
+
+- [x] **« Créer comme… »** (05/11/2026). Depuis la ligne de Nour Belkacem :
+      Manager, sous Thomas Vidal, agence Paris, pré-remplis — le volet « Plus
+      de détails » s'ouvre pour montrer l'agence reprise. La fiche créée a été
+      relue en base avec ce rattachement exact.
+- [x] **La suppression d'une fiche sans trace** (05/11/2026), refusée d'abord
+      sur un nom mal retapé (le message dit quoi taper), puis faite. Elsa
+      Fournier, elle, ne se supprime pas : l'écran nomme sa mission close.
+- [x] **Un départ réel** (05/11/2026) : Thomas Vidal, repris par Nour
+      Belkacem, qui faisait partie de son équipe. Son équipe est passée sous
+      Nour, Nour est remontée sous Louis, l'agence Paris lui est revenue, et
+      Thomas a quitté la liste des actifs. Puis anonymisé : « Ancien
+      utilisateur n°1 », ligne figée. Base rechargée ensuite (`db:seed`).
+- [ ] **Un départ vu par le repreneur.** Contrôlé en base et dans la liste
+      des utilisateurs ; pas en se connectant comme Nour pour voir arriver
+      les comptes dans SES écrans.
+- [ ] **L'historique d'une fiche après anonymisation**, lu à l'écran. Couvert
+      par un test (`lireJournal` rend « Ancien utilisateur n°1 »), pas
+      regardé en bas d'une fiche.
+
 ### Transverse
 
 - [x] `/import/[id]` et `/documents/[id]` — vérifiés le 29/10/2026 : le détail
@@ -438,6 +460,9 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
+| 05/11/2026 | **Au départ d'un utilisateur, une mission CLOSE garde son porteur** | Seules les missions à démarrer ou en cours passent au repreneur, comme les seules tâches « À faire ». Changer le porteur d'une mission terminée ferait passer son chiffre d'affaires à quelqu'un d'autre dans tous les tableaux de bord par ingénieur d'affaires. Elle reste visible de son responsable : un désactivé reste dans la pyramide. |
+| 05/11/2026 | **Inviter sans habilitation reste possible**, même dans le formulaire court | Le formulaire du lot 9c place l'habilitation parmi les cinq champs courts, sans la rendre obligatoire : le lot 8 avait tranché qu'on peut inviter d'abord et décider du périmètre ensuite, et un test le garde. |
+| 05/11/2026 | **Le départ, la suppression et l'anonymisation d'un utilisateur restent hors de l'API** | Trois gestes qu'on ne défait pas, confirmés en retapant un nom. Derrière un jeton, ils se feraient en une requête, sans personne pour lire ce qu'ils touchent. `tests/architecture.test.ts` le vérifie. |
 | 05/11/2026 | **npm est fixé en 11.21.2 sur les deux postes** (`packageManager` et `engines`) | Node 22 livre npm 10, qui ignore `allowScripts` et exécute les scripts d'installation de TOUTES les dépendances : la protection décrite au README n'existait sur aucun des deux postes. npm 11 bloque par défaut et n'exécute que les quatre autorisés. Il réécrit aussi le verrou au même format sur le PC et le Mac — npm 10 retirait les champs `libc` à chaque installation. `fsevents`, propre au Mac, est refusé explicitement : il est livré compilé. L'intégration continue et le déploiement installent la même, lue dans `packageManager` : un seul endroit à changer. |
 | 05/11/2026 | **L'export de secours passe par le conteneur Docker** | `docker exec vectio-postgres pg_dump`, identique sur Mac et sous Git Bash : plus de `pg_dump.exe` propre au PC. Même version 17 que la base Azure. L'export sort par la sortie standard, parce que Git Bash réécrirait un chemin de conteneur. Vérifié par un aller-retour export puis restauration sur la base locale. |
 | 05/11/2026 | **`minimatch` est forcé en 11 sous le SEUL `typescript-estree`** | L'alerte Dependabot (GHSA-g3hv-75wg-m249, modérée) vise `minimatch` >= 7 et < 11.0.1, tiré par `eslint-config-next@16.3.8` → `typescript-eslint@8.70.0` → `@typescript-eslint/typescript-estree`, qui déclare `^10.2.2`. **Nous n'étions pas exposés** : c'est une dépendance de DÉVELOPPEMENT — rien dans `dependencies`, donc rien de ce qui tourne sur Azure —, et son unique appel (`useProgramFromProjectService`) passe des motifs écrits par nous, jamais une entrée extérieure. L'amont n'a rien corrigé : la dernière `typescript-eslint` (8.72.1) déclare encore `^10.2.2`. Le correctif proposé par npm était de REVENIR à `eslint-config-next@15.5.29` — un changement majeur en arrière alors que le projet tourne sur `next@16.4.3`. L'`overrides` est **scopé** sous `@typescript-eslint/typescript-estree`, et non global comme celui d'`uuid` : `minimatch@3` sert ailleurs (ESLint lui-même, `glob@7`), et faire passer ces appelants-là de 3 à 11 casserait leur API. Même raison de le faire malgré tout que pour `uuid` : une alerte qui crie à chaque poussée et que personne ne traite finit par ne plus se lire — règle 20, appliquée à nous-mêmes. |

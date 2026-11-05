@@ -221,6 +221,14 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   d'autre que de renseigner un responsable. La cascade s'arrête au périmètre :
   les contacts portés par un collègue qu'on ne voit pas restent chez lui, et
   leur nombre est annoncé.
+- **Départ d'un collaborateur** : tout ce qu'il porte encore — comptes,
+  contacts, besoins, candidats, positionnements, missions à démarrer ou en
+  cours, tâches à faire, son équipe, ses agences — passe à UNE personne, puis
+  il est désactivé : il ne se connecte plus et quitte les listes, sélecteurs
+  et filtres, mais son nom reste dans l'historique. Une mission terminée garde
+  son porteur, pour que le chiffre d'affaires reste attribué à qui l'a fait.
+  Une fiche sans AUCUNE trace (une invitation faite par erreur) se supprime ;
+  une fiche désactivée s'anonymise à la demande (section 7).
 - **Données sensibles** (réglages par défaut, à confirmer) : un ingénieur
   d'affaires voit le TJM et la marge de ses missions ; le salaire d'un
   consultant n'est visible que par la direction (et la fonction RH).
@@ -264,7 +272,7 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **CA prévisionnel** | Jours **ouvrés** restants des missions en cours et à démarrer, d'ici leur fin qui fait foi, × TJM. **Majorant** : les congés et les jours fériés ne sont pas déduits. | Un encaissement promis. Il sert à dimensionner l'effort. |
 | **Pipeline pondéré** | TJM haut × postes × probabilité du statut du besoin (`PONDERATIONS_PIPELINE`). Le seul chiffre du CRM qui soit une estimation. | — |
 | **Marge théorique** | CA réalisé − (jours × coût journalier **saisi** sur la mission). Celle qu'on a vendue, connue dès le R+. | Ce que l'entreprise a réellement gagné. |
-| **Marge réelle** | CA réalisé − coût employeur **de la paie**, sur les seuls mois dont le coût est connu. Réservée à la direction, à l'administrateur et à la fonction support. | — |
+| **Marge réelle** | CA réalisé − coût employeur **de la paie**, sur les seuls mois dont le coût est connu. Réservée à qui porte la permission « Voir les salaires et les TJM d'achat », dans son périmètre. | — |
 | **Encours client** | Reste à encaisser (TTC − payé) sur les factures qui comptent. | — |
 | **Retard de paiement** | Part de l'encours dont l'échéance est passée, par tranche de 30, 60, 90 jours et au-delà. Une facture **sans échéance** n'est jamais en retard. | — |
 | **DSO** | encours TTC ÷ CA TTC de la période × nombre de jours de la période. Méthode « simple » : elle suppose un CA régulier, et exagère sur un mois creux suivi d'un mois chargé. | — |
@@ -302,7 +310,7 @@ masquée.
 |---|---|---|
 | **Mes affaires** | tout le monde | Ses propres missions : CA facturé et réalisé, marge théorique, ses CRA manquants, ses factures en retard. |
 | **Mon équipe** | tout le monde (bornée au périmètre) | Le détail par ingénieur d'affaires, en écartant celles et ceux qui n'ont aucun chiffre. |
-| **Direction** | direction, administrateur, support, responsable d'agence | La comparaison des deux entités et celle des agences. |
+| **Direction** | les habilitations de portée « groupe » | La comparaison des deux entités et celle des agences. |
 
 Chaque vue montre **le mois et l'année** : le mois pour savoir où l'on en est,
 l'année pour savoir si elle est faite. Les tuiles du mois portent l'écart avec
@@ -316,8 +324,8 @@ involontaire.
 
 ### L'explorateur
 
-Un écran (`/pilotage/explorateur`), réservé au pilotage financier — direction,
-administrateur, fonction support. On y choisit un ou plusieurs indicateurs, une
+Un écran (`/pilotage/explorateur`), réservé à la permission « Ouvrir
+l'explorateur d'indicateurs ». On y choisit un ou plusieurs indicateurs, une
 dimension de découpage (entité, agence, ingénieur d'affaires, client, groupe
 client, secteur, consultant, mois, trimestre, année), une période et une
 comparaison.
@@ -369,6 +377,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 8 · Habilitations | Les rôles deviennent des DONNÉES : habilitations composées depuis un écran, catalogue de permissions dans le code, accès sur invitation, mode « voir comme » | Local | **Livré** |
 | 9a · Connexion et listes | « Mon profil » en haut à droite, « Vous êtes » rangé en outil de développement, une seule liste à choix pour tout le CRM | Local | **Livré** |
 | 9b · Prospection et ouverture de compte | Vue de travail des listes de prospection, attribution en cascade des comptes, bascule prospect → client au premier D+, annonce d'ouverture en direct | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
+| 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
@@ -437,6 +446,10 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
   confirmée — renouveler le consentement, prolonger avec un motif écrit, ou
   anonymiser (écran *Administration → Conservation RGPD*).
 - Source, date de collecte et opposition conservées sur chaque personne.
+- **Collaborateurs partis** : même principe que les candidats. Rien n'est
+  automatique ; un administrateur anonymise, à la demande, une fiche déjà
+  désactivée. Son nom devient « Ancien utilisateur n°X » partout, son adresse
+  et son lien au compte Microsoft sont effacés, l'historique reste entier.
 - Données hébergées dans l'UE ; DPA signé avec l'hébergeur.
 
 ### Ce que le lot 6 ajoute au registre

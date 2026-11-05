@@ -67,7 +67,8 @@ décision, pas paraphraser le *quoi* du code.
    sont en `onDelete: Restrict`. Toute nouvelle lecture filtre les archives par
    défaut avec `ACTIF` (`src/lib/archivage.ts`), compteurs `_count` compris.
    Une fiche archivée est en lecture seule, et rien de nouveau ne s'y
-   rattache. Seul `npm run db:vider`, outil d'administration, supprime.
+   rattache. Seul `npm run db:vider`, outil d'administration, supprime —
+   avec une exception, un UTILISATEUR qui n'a laissé AUCUNE trace (règle 31).
 
 9. **Toute écriture d'une donnée métier est journalisée**, dans la MÊME
    transaction (`db.$transaction`) que l'écriture elle-même, via
@@ -227,8 +228,10 @@ décision, pas paraphraser le *quoi* du code.
     son dépôt échoue). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
     pour les statistiques. Jamais de colonne « nationalité » : seule compte
-    l'autorisation de travailler en France. `tests/architecture.test.ts` le
-    vérifie mécaniquement.
+    l'autorisation de travailler en France. Depuis le départ des utilisateurs
+    (règle 31), un SECOND fichier anonymise, et un seul :
+    `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
+    `tests/architecture.test.ts` le vérifie mécaniquement.
 
 17. **Le périmètre cloisonne les affaires, pas les personnes** (lot 5,
     section 3 ter de `docs/VISION.md`). L'organisation est une pyramide :
@@ -763,6 +766,42 @@ décision, pas paraphraser le *quoi* du code.
       (`pointer-events-none` sur le conteneur) et se tait quand on a demandé
       moins d'animation.
 
+31. **Un utilisateur part, il ne disparaît pas**
+    (`src/lib/services/depart-utilisateur.ts`). Trois gestes, et l'écran
+    choisit pour qui hésite :
+
+    - **SUPPRIMER** seulement s'il n'a laissé AUCUNE trace — une invitation
+      faite par erreur. Presque toutes les tables désignent un utilisateur en
+      `onDelete: SetNull` : une suppression mal gardée ne serait PAS refusée
+      par la base, elle effacerait en silence l'auteur de chaque geste. D'où
+      `REFERENCES_A_UN_UTILISATEUR`, la liste de TOUTES ces colonnes, que
+      `tests/services/depart-utilisateur.test.ts` confronte à `schema.prisma`.
+      **Ajouter une relation vers Utilisateur = l'ajouter à cette liste**, sinon
+      le test devient rouge. Une simple mention au journal (« Propriétaire :
+      lui → un autre ») compte aussi ; l'histoire de SA propre fiche, non.
+    - **ORGANISER UN DÉPART** dans tous les autres cas : tout ce qu'il porte
+      passe à UNE personne, fiche par fiche au journal, puis il est désactivé,
+      le tout dans une transaction. Une mission close et une tâche faite
+      gardent leur porteur — changer celui d'une mission terminée déplacerait
+      son chiffre d'affaires dans tous les tableaux de bord. Le transfert des
+      fiches est `transfererPortefeuille` (`perimetre.ts`), le même que la
+      réattribution de l'organigramme : écrit deux fois, l'un aurait oublié
+      les candidats.
+    - **ANONYMISER** une fiche DÉSACTIVÉE (règle 16). Le journal désigne les
+      gens par leur identifiant : changer la fiche en « Ancien utilisateur
+      n°X » change le nom partout, et l'historique reste cohérent. Une fiche
+      anonymisée est figée — `modifierUtilisateur` la refuse.
+
+    Tout se confirme en retapant le nom, comparé par le SERVICE. Le dernier
+    COSMIC FOUNDER actif ne part pas (`refusDernierFondateur`, écrit une fois
+    pour les trois portes), et personne ne se fait partir soi-même. Les trois
+    gestes restent HORS du catalogue d'API : ils ne se défont pas.
+
+    **UN DÉSACTIVÉ QUITTE LES SÉLECTEURS, LES FILTRES ET LES IMPORTS**, mais
+    reste dans la pyramide (`descendanceDe`) : ses affaires restent visibles
+    de son responsable. Toute nouvelle liste de personnes à CHOISIR filtre
+    `actif: true` — un import qui le reconnaissait lui rendait des fiches.
+
 ## Avant de livrer
 
 ```bash
@@ -772,7 +811,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27 et 28 :
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28 et 31 :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
