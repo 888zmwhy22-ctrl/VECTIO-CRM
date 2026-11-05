@@ -99,6 +99,8 @@ export type UtilisateurAdministre = UtilisateurCourant & {
   /** Place dans la pyramide (lot 5) : le vide est normal pour la direction. */
   responsableId: string | null;
   agenceId: string | null;
+  /** Rempli : la fiche est figée, et son nom est « Ancien utilisateur n°X ». */
+  anonymiseLe: Date | null;
 };
 
 const CHAMPS_UTILISATEUR = {
@@ -129,6 +131,7 @@ const CHAMPS_ADMINISTRATION = {
   creeLe: true,
   responsableId: true,
   agenceId: true,
+  anonymiseLe: true,
 } as const;
 
 type FicheAvecHabilitation = {
@@ -265,8 +268,8 @@ export async function resoudreUtilisateurConnecte(
   // apprendre d'un refus.
   if (!existant) return echecDroit(MESSAGE_SANS_ACCES);
   if (!existant.actif) return echecDroit(MESSAGE_SANS_ACCES);
-  // Invitée, mais sans habilitation choisie : c'est l'état d'un ancien
-  // SUPPORT que la migration a laissé à l'arbitrage d'un humain.
+  // Invitée, mais sans habilitation choisie : on l'a fait entrer dans la
+  // liste, pas encore dans le CRM.
   if (!existant.habilitation) return echecDroit(MESSAGE_SANS_ACCES);
 
   // Première connexion d'une fiche invitée : on l'attache au compte Microsoft,
@@ -376,7 +379,25 @@ export async function verifierChoixUtilisateur(
  */
 export const SANS_VALEUR = "SANS";
 
+/**
+ * Qui l'écran montre. LES ACTIFS PAR DÉFAUT : une personne partie disparaît
+ * de la liste comme des sélecteurs, mais on la retrouve en un clic — c'est là
+ * qu'on l'anonymise, ou qu'on réattribue ce qu'elle porte encore.
+ */
+export const ETATS_UTILISATEUR = [
+  { valeur: "actifs", libelle: "Actifs" },
+  { valeur: "desactives", libelle: "Désactivés" },
+  { valeur: "tous", libelle: "Tous" },
+] as const;
+
+export type EtatUtilisateur = (typeof ETATS_UTILISATEUR)[number]["valeur"];
+
+export function lireEtatUtilisateur(valeur: string | null | undefined): EtatUtilisateur {
+  return valeur === "desactives" || valeur === "tous" ? valeur : "actifs";
+}
+
 export type FiltresUtilisateurs = {
+  etat?: EtatUtilisateur;
   habilitationId?: string | null;
   agenceId?: string | null;
   /** Nom, prénom ou adresse : ce qu'on tape quand on cherche quelqu'un. */
@@ -398,9 +419,11 @@ export async function listerUtilisateurs(
   const habilitationId = clauseFiltre(filtres.habilitationId);
   const agenceId = clauseFiltre(filtres.agenceId);
   const recherche = filtres.recherche?.trim();
+  const etat = filtres.etat ?? "actifs";
 
   const utilisateurs = await db.utilisateur.findMany({
     where: {
+      ...(etat === "tous" ? {} : { actif: etat === "actifs" }),
       // `undefined` retire la clause, `null` cherche l'absence : la nuance
       // est exactement celle du filtre « sans habilitation ».
       ...(habilitationId !== undefined ? { habilitationId } : {}),
@@ -551,6 +574,13 @@ export async function modifierUtilisateur(
   });
   if (!actuel) return echecIntrouvable("Cet utilisateur n'existe plus.");
 
+  // UNE FICHE ANONYMISÉE EST FIGÉE. La réactiver rouvrirait un accès sous le
+  // nom « Ancien utilisateur n°X », et lui redonner un nom effacerait
+  // l'anonymisation sans laisser de ligne « Anonymisation » pour le dire.
+  if (actuel.anonymiseLe) {
+    return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+  }
+
   // PERSONNE NE MODIFIE SA PROPRE HABILITATION. Se l'accorder serait le
   // chemin le plus court vers tous les droits ; se la retirer, le plus court
   // vers la porte fermée.
@@ -571,25 +601,9 @@ export async function modifierUtilisateur(
     return echec("Vous ne pouvez pas vous désactiver vous-même.");
   }
 
-  // LE DERNIER PORTEUR DE L'HABILITATION VERROUILLÉE NE PERD NI SON
-  // HABILITATION NI SON ACCÈS. Sans ce garde-fou, une base peut se retrouver
-  // sans personne pour rouvrir quoi que ce soit — et aucune permission ne
-  // permet de réparer cela depuis l'application.
-  const perdSonVerrou =
-    actuel.habilitation?.verrouillee === true && (changeDHabilitation || estDesactive);
-  if (perdSonVerrou) {
-    const autres = await db.utilisateur.count({
-      where: {
-        actif: true,
-        id: { not: id },
-        habilitation: { is: { verrouillee: true } },
-      },
-    });
-    if (autres === 0) {
-      return echec(
-        "Il doit rester au moins un COSMIC FOUNDER actif : nommez-en un autre avant celui-ci.",
-      );
-    }
+  if (changeDHabilitation || estDesactive) {
+    const refusFondateur = await refusDernierFondateur(id);
+    if (refusFondateur) return refusFondateur;
   }
 
   const modifie = await db.$transaction(async (transaction) => {
@@ -603,6 +617,40 @@ export async function modifierUtilisateur(
   });
 
   return reussite(versUtilisateur(modifie));
+}
+
+/**
+ * Refuse si cette personne est le DERNIER porteur actif de l'habilitation
+ * verrouillée — COSMIC FOUNDER dans la grille livrée.
+ *
+ * Elle ne perd alors ni son habilitation, ni son accès, et ne part pas : sans
+ * ce garde-fou, une base peut se retrouver sans personne pour rouvrir quoi que
+ * ce soit, et aucune permission ne permet de réparer cela depuis
+ * l'application. Une seule écriture pour trois portes — modifier, organiser
+ * un départ, supprimer (`depart-utilisateur.ts`) : écrite trois fois, l'une
+ * l'aurait oublié.
+ *
+ * On reconnaît l'habilitation à son VERROU, jamais à son nom (règle 15).
+ */
+export async function refusDernierFondateur(id: string): Promise<EchecService | null> {
+  const fiche = await db.utilisateur.findUnique({
+    where: { id },
+    select: { actif: true, habilitation: { select: { verrouillee: true } } },
+  });
+  if (!fiche?.actif || fiche.habilitation?.verrouillee !== true) return null;
+
+  const autres = await db.utilisateur.count({
+    where: {
+      actif: true,
+      id: { not: id },
+      habilitation: { is: { verrouillee: true } },
+    },
+  });
+  if (autres > 0) return null;
+
+  return echec(
+    "Il doit rester au moins un COSMIC FOUNDER actif : nommez-en un autre avant celui-ci.",
+  );
 }
 
 // -----------------------------------------------------------------------------

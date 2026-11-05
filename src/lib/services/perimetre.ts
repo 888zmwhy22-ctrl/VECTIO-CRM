@@ -140,7 +140,13 @@ export async function listerPerimetre(contexte: Contexte) {
   const perimetre = await perimetreDe(contexte);
 
   return db.utilisateur.findMany({
-    where: perimetre.total ? {} : { id: { in: [...perimetre.utilisateurIds] } },
+    // ACTIFS SEULEMENT : une personne partie ne se choisit plus dans un
+    // filtre. Ses affaires, elles, restent comptées dans le périmètre de son
+    // responsable (`descendanceDe` garde les désactivés) — on ne perd aucun
+    // chiffre, on cesse seulement de proposer son nom.
+    where: perimetre.total
+      ? { actif: true }
+      : { id: { in: [...perimetre.utilisateurIds] }, actif: true },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
     select: {
       id: true,
@@ -332,31 +338,49 @@ export async function reattribuerPortefeuille(
     );
   }
 
-  const deplacees = await db.$transaction(async (transaction) => {
-    const compte: Reattribution = {
-      COMPTE: 0,
-      CONTACT: 0,
-      BESOIN: 0,
-      CANDIDAT: 0,
-      POSITIONNEMENT: 0,
-    };
-
-    for (const objet of OBJETS_REATTRIBUABLES) {
-      // Chaque fiche est relue COMPLÈTE avant d'être écrite : c'est ce que le
-      // journal compare (règle 9).
-      const fiches = await lireFichesAReattribuer(transaction, objet, deId);
-
-      for (const fiche of fiches) {
-        const modifiee = await ecrireProprietaire(transaction, objet, fiche.id, versId);
-        await journaliserModification(transaction, objet, fiche.id, fiche, modifiee, contexte);
-        compte[objet] += 1;
-      }
-    }
-
-    return compte;
-  });
+  const deplacees = await db.$transaction((transaction) =>
+    transfererPortefeuille(transaction, deId, versId, contexte),
+  );
 
   return reussite(deplacees);
+}
+
+/**
+ * Le transfert lui-même, dans la transaction de l'appelant, SANS AUCUN
+ * CONTRÔLE : c'est à l'appelant d'avoir vérifié les droits et le périmètre.
+ * Deux appelants, et deux seulement — la réattribution ci-dessus et le départ
+ * d'un utilisateur (`depart-utilisateur.ts`), qui y ajoute missions, tâches
+ * et équipe. Écrit une fois pour que les deux déplacent exactement la même
+ * chose : un départ qui oublierait les candidats laisserait des dossiers à
+ * une personne qui n'est plus là.
+ */
+export async function transfererPortefeuille(
+  transaction: ClientTransaction,
+  deId: string,
+  versId: string,
+  contexte: Contexte,
+): Promise<Reattribution> {
+  const compte: Reattribution = {
+    COMPTE: 0,
+    CONTACT: 0,
+    BESOIN: 0,
+    CANDIDAT: 0,
+    POSITIONNEMENT: 0,
+  };
+
+  for (const objet of OBJETS_REATTRIBUABLES) {
+    // Chaque fiche est relue COMPLÈTE avant d'être écrite : c'est ce que le
+    // journal compare (règle 9).
+    const fiches = await lireFichesAReattribuer(transaction, objet, deId);
+
+    for (const fiche of fiches) {
+      const modifiee = await ecrireProprietaire(transaction, objet, fiche.id, versId);
+      await journaliserModification(transaction, objet, fiche.id, fiche, modifiee, contexte);
+      compte[objet] += 1;
+    }
+  }
+
+  return compte;
 }
 
 /** Les fiches d'un type porté par quelqu'un, relues en entier. */

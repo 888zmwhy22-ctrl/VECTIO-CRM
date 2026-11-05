@@ -13,6 +13,8 @@
 
 import { revalidatePath } from "next/cache";
 import { inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
+import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
+import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -61,4 +63,54 @@ export async function enregistrerUtilisateur(
   // changer le sien, tout l'écran doit suivre.
   revalidatePath("/", "layout");
   return { succes: true, id: resultat.donnees.id };
+}
+
+// -----------------------------------------------------------------------------
+//  Le départ d'un utilisateur
+// -----------------------------------------------------------------------------
+//  Trois gestes qu'on ne défait pas. Le nom retapé voyage dans le formulaire,
+//  et c'est le SERVICE qui le compare : une case cochée à l'écran ne prouverait
+//  rien à qui enverrait la requête sans passer par lui.
+
+/**
+ * Après un départ, le périmètre du repreneur a changé — ses fiches, son
+ * équipe — et la navigation de chacun peut en dépendre : on rafraîchit tout.
+ */
+function rafraichirApresDepart() {
+  revalidatePath("/administration/utilisateurs");
+  revalidatePath("/administration/organigramme");
+  revalidatePath("/", "layout");
+}
+
+export async function supprimer(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => supprimerUtilisateur(id, lireFormulaire(donnees), await contexteCourant()),
+    "Cet utilisateur n'a pas pu être supprimé.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirApresDepart();
+  return { succes: true, id };
+}
+
+export async function organiserLeDepart(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => organiserDepart(id, lireFormulaire(donnees), await contexteCourant()),
+    "Ce départ n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirApresDepart();
+  return { succes: true, id };
+}
+
+export async function anonymiser(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => anonymiserUtilisateur(id, lireFormulaire(donnees), await contexteCourant()),
+    "Cet utilisateur n'a pas pu être anonymisé.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirApresDepart();
+  return { succes: true, id };
 }

@@ -184,7 +184,11 @@ export function lireReferentielLibre<V extends string>(
  * à partir d'un fichier Excel serait une porte ouverte aux fautes de frappe.
  */
 export async function preparerResolutionResponsable(parDefaut: string | null) {
+  // ACTIFS SEULEMENT : un fichier qui nomme une personne partie ne doit pas
+  // lui rendre des fiches. Son nom n'est plus reconnu, la ligne tombe sur le
+  // responsable par défaut, et le bilan le signale — comme une faute de frappe.
   const utilisateurs = await db.utilisateur.findMany({
+    where: { actif: true },
     select: { id: true, prenom: true, nom: true, email: true },
   });
   const index = new Map<string, string>();

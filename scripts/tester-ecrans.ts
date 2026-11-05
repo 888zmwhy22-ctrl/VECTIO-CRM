@@ -338,7 +338,9 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
 
   verifier(
     "…et l'écran dit pourquoi, au lieu d'afficher un zéro",
-    /Réservé à la direction/i.test(masquee.texte),
+    // Le motif nomme la PERMISSION qui manque, depuis que le rôle SUPPORT a
+    // disparu : « réservé à la direction » désignait des gens, plus des droits.
+    /Réservé à la permission/i.test(masquee.texte),
     "Aucun motif affiché : un champ vide se confond avec une valeur nulle.",
   );
 }
@@ -600,6 +602,45 @@ async function attribuerResteFerme(admin: Personne, sansRepartition: Personne, c
   );
 }
 
+/**
+ * 9. CRÉER ET FAIRE PARTIR UN UTILISATEUR RESTENT RÉSERVÉS.
+ *
+ * Les trois gestes du départ — supprimer, réattribuer, anonymiser — ne se
+ * défont pas. Qui gère les utilisateurs doit trouver les deux portes ; qui ne
+ * les gère pas — un Founder, dans la grille livrée — ne doit ni les voir, ni
+ * les obtenir en tapant l'adresse.
+ */
+async function leDepartResteReserve(admin: Personne, sansGestion: Personne, cible: Personne) {
+  titre("9. Créer et faire partir un utilisateur restent réservés");
+
+  const liste = await ouvrir("/administration/utilisateurs", admin);
+  verifier(
+    `${admin.habilitation} : « Nouvel utilisateur » est dans l'en-tête`,
+    liste.html.includes("Nouvel utilisateur"),
+    "Le bouton de création n'est pas visible.",
+  );
+  verifier(
+    `${admin.habilitation} : chaque ligne propose un départ`,
+    liste.html.includes(`/administration/utilisateurs/${cible.id}/depart`),
+    "Le lien « Départ… » manque sur la ligne d'un collègue.",
+  );
+
+  for (const chemin of [
+    "/administration/utilisateurs/nouveau",
+    `/administration/utilisateurs/${cible.id}/depart`,
+  ]) {
+    const pourAdmin = await ouvrir(chemin, admin);
+    verifier(`${chemin} → ${admin.habilitation} l'ouvre`, pourAdmin.statut === 200, `Statut ${pourAdmin.statut}.`);
+
+    const pourAutre = await ouvrir(chemin, sansGestion);
+    verifier(
+      `${chemin} → ${sansGestion.prenom} (${sansGestion.habilitation}) reçoit un refus`,
+      pourAutre.statut === 404,
+      `L'écran répond ${pourAutre.statut} à qui ne gère pas les utilisateurs.`,
+    );
+  }
+}
+
 // -----------------------------------------------------------------------------
 //  Programme
 // -----------------------------------------------------------------------------
@@ -644,8 +685,13 @@ async function main() {
     // Manager et Responsable les voient dans leur périmètre.
     const sansSalaire = parHabilitation("RECRUTEUR", "ALTERNANT");
     const sansDirection = parHabilitation("ALTERNANT", "RECRUTEUR");
+    // Qui ne gère PAS les utilisateurs, au plus haut : le Founder s'il existe,
+    // sinon le Directeur — ni l'un ni l'autre ne porte la permission.
+    const sansGestion = parHabilitation("FOUNDER", "DIRECTEUR");
+    // Le départ de qui ouvrir : un collègue, jamais soi-même.
+    const cible = parHabilitation("MANAGER", "RECRUTEUR");
 
-    if (!admin || !direction || !sansSalaire || !sansDirection) {
+    if (!admin || !direction || !sansSalaire || !sansDirection || !sansGestion || !cible) {
       console.error(
         "\n  Il manque des habilitations en base pour mener ces contrôles.\n" +
           "  Lancez `npm run db:seed` pour le jeu de démonstration.\n",
@@ -688,6 +734,7 @@ async function main() {
     await uneListeNeMontreQueLePerimetre(admin);
     // Le recruteur ne porte pas « Répartir ses comptes » dans la grille livrée.
     await attribuerResteFerme(admin, sansSalaire, compte.id);
+    await leDepartResteReserve(admin, sansGestion, cible);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

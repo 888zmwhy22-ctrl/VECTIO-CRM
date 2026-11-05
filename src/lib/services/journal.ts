@@ -100,6 +100,27 @@ export async function journaliserAnonymisation(
 }
 
 /**
+ * Un utilisateur sans aucune trace vient d'être supprimé : une ligne, qui
+ * garde son nom. C'est la seule suppression du CRM (`depart-utilisateur.ts`),
+ * et sans ce nom elle ne se relirait pas — la fiche n'existe plus pour le
+ * fournir à l'affichage.
+ */
+export async function journaliserSuppression(
+  client: ClientTransaction,
+  objet: "UTILISATEUR",
+  objetId: string,
+  libelle: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: {
+      ...ligneEvenement(randomUUID(), objet, objetId, "SUPPRESSION", contexte),
+      ancienneValeur: tronquer(libelle),
+    },
+  });
+}
+
+/**
  * Compare la fiche avant et après écriture, et consigne une ligne par champ
  * suivi dont la valeur a réellement changé. Renvoie le nombre de champs
  * modifiés : 0 si la sauvegarde n'a rien changé, auquel cas rien n'est écrit

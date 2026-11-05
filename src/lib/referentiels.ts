@@ -902,6 +902,11 @@ export const ACTIONS_JOURNAL = [
   // Une seule ligne, sans valeur : la trace qu'une anonymisation a eu lieu,
   // par qui et quand — sans rien conserver de ce qu'elle a effacé.
   { valeur: "ANONYMISATION", libelle: "Anonymisation", ton: "danger" },
+  // Une seule fiche peut la recevoir : un UTILISATEUR qui n'a laissé aucune
+  // trace (une invitation faite par erreur). La ligne garde son nom en
+  // ancienne valeur — sans elle, l'historique dirait qu'on a supprimé
+  // « quelqu'un », et personne ne saurait qui.
+  { valeur: "SUPPRESSION", libelle: "Suppression", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];
@@ -1155,7 +1160,7 @@ export const OBJETS_FINANCIERS = [
     valeur: "COUTS",
     libelle: "Coûts consultants",
     ton: "premium",
-    aide: "Le coût employeur du mois. Réservé à la direction, à l'administrateur et à la fonction support.",
+    aide: "Le coût employeur du mois. Réservé à qui voit les salaires et les TJM d'achat.",
   },
   {
     valeur: "FACTURES",

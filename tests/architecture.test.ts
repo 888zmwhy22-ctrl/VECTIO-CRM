@@ -82,13 +82,16 @@ describe("règle 8 — aucune suppression des données métier", () => {
 
 describe("règle 16 — aucune anonymisation ni suppression automatique", () => {
   const RGPD = path.join("src", "lib", "services", "rgpd-candidats.ts");
+  // Le second, et le dernier : un collaborateur parti s'anonymise comme un
+  // candidat, sur décision humaine, et nulle part ailleurs.
+  const RGPD_UTILISATEURS = path.join("src", "lib", "services", "rgpd-utilisateurs.ts");
 
   it("seule l'anonymisation manuelle anonymise une fiche", () => {
     const anonymisations = occurrences(
       [...BIBLIOTHEQUE, ...INTERFACE],
       // Une affectation (`anonymiseLe: maintenant`), pas un filtre ni un type.
       /anonymiseLe:\s*(?!(null|true|Date)\b)\w/,
-    ).filter((ligne) => !ligne.startsWith(RGPD));
+    ).filter((ligne) => !ligne.startsWith(RGPD) && !ligne.startsWith(RGPD_UTILISATEURS));
 
     expect(anonymisations).toEqual([]);
   });
@@ -254,6 +257,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // Anonymisation : elle a sa propre action au journal (ANONYMISATION).
     "anonymiseLe",
     "anonymiseParId",
+    // Le numéro d'un utilisateur anonymisé, posé une fois avec son nom
+    // « Ancien utilisateur n°X » : la ligne ANONYMISATION en dit déjà tout.
+    "numeroAnonyme",
     "fichierEffaceLe",
     // Horodatages d'étape : posés automatiquement au changement d'étape, que
     // le journal trace déjà.
@@ -367,6 +373,10 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     // l'habilitation de n'importe qui, et permettraient d'emprunter la sienne.
     "lireIdentite",
     "lireConsultationEnCours",
+    // Compte ce qui désigne un utilisateur, partout dans la base : le
+    // contrôle qui décide si une suppression est possible. Derrière un jeton,
+    // il dirait qui a fait quoi sans aucun droit vérifié.
+    "lireTraces",
   ];
 
   for (const fonction of SANS_CONTEXTE) {
@@ -1056,4 +1066,17 @@ describe("lot 9a — « Vous êtes » est redevenu un outil, et rien d'autre", (
     expect(navigation).not.toContain("ChoixIdentite");
     expect(navigation).not.toContain("Vous êtes");
   });
+});
+
+describe("le départ d'un utilisateur reste hors de l'API", () => {
+  // Supprimer, organiser un départ, anonymiser : trois gestes qu'on ne défait
+  // pas, confirmés à l'écran en retapant un nom. Exposés derrière un jeton, ils
+  // se feraient en une requête, sans personne pour lire ce qu'ils touchent.
+  const CATALOGUE = path.join("src", "lib", "api", "catalogue.ts");
+
+  for (const fonction of ["supprimerUtilisateur", "organiserDepart", "anonymiserUtilisateur"]) {
+    it(`${fonction} n'est pas au catalogue`, () => {
+      expect(codeSansCommentaires(CATALOGUE)).not.toContain(fonction);
+    });
+  }
 });

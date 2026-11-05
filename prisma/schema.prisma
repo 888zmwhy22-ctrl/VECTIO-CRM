@@ -203,9 +203,8 @@ model Utilisateur {
   /// `onDelete: Restrict` : une habilitation portée par quelqu'un ne
   /// s'efface pas — elle s'archive, après réaffectation (règle 8).
   /// VIDE = aucun accès. C'est l'état d'une personne invitée dont on n'a pas
-  /// encore choisi l'habilitation, et celui d'un ancien SUPPORT que la
-  /// migration du lot 8 a désactivé : à un humain de décider ce qu'il peut
-  /// faire, plutôt qu'à une migration de le deviner.
+  /// encore choisi l'habilitation : à un humain de décider ce qu'elle peut
+  /// faire.
   habilitationId String?
   habilitation   Habilitation? @relation(fields: [habilitationId], references: [id], onDelete: Restrict)
 
@@ -255,6 +254,18 @@ model Utilisateur {
   /// mais on ne demande pas à quelqu'un de changer les réglages de son
   /// ordinateur pour que notre application cesse de bouger.
   animationsReduites Boolean @default(false)
+
+  /// ANONYMISATION (RGPD), décidée par un humain sur une fiche DÉSACTIVÉE —
+  /// voir `src/lib/services/rgpd-utilisateurs.ts`. Le numéro fait le nom
+  /// affiché, « Ancien utilisateur n°X » : unique, pour que deux anciens ne
+  /// se confondent pas dans un même historique. Rien n'est effacé ailleurs :
+  /// le journal désigne les gens par leur identifiant, et c'est cette fiche
+  /// qui fournit le nom à l'affichage.
+  anonymiseLe    DateTime?
+  anonymiseParId String?
+  anonymisePar   Utilisateur?  @relation("AnonymisationUtilisateur", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  anonymises     Utilisateur[] @relation("AnonymisationUtilisateur")
+  numeroAnonyme  Int?          @unique
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -779,8 +790,8 @@ model Candidat {
   /// Rémunération contractuelle annuelle, en k€ bruts, renseignée au RH+ pour
   /// un salarié.
   ///
-  /// SEULE DONNÉE SENSIBLE DU CRM : visible de la direction et de la fonction
-  /// support (paie, RH) seulement — voir `peutVoirSalaire` dans `droits.ts`.
+  /// SEULE DONNÉE SENSIBLE DU CRM : visible seulement de qui porte la
+  /// permission des coûts, dans son périmètre — voir `visibiliteFinanciere`.
   /// Un ingénieur d'affaires voit le TJM vendu et la marge de ses missions,
   /// jamais ce que gagne la personne.
   ///
@@ -1693,7 +1704,7 @@ model CraMensuel {
 /// Le coût employeur d'une personne sur un mois.
 ///
 /// LA SEULE AUTRE DONNÉE RÉSERVÉE DU CRM, après `salaireAnnuel` (règle 19) :
-/// direction, administrateur et fonction support. Le masque est posé dans le
+/// même permission, même périmètre. Le masque est posé dans le
 /// SERVICE, et la colonne rejoint `CHAMPS_SENSIBLES` — sans quoi il suffirait
 /// d'ouvrir un tableau de bord pour lire ce qu'un consultant coûte.
 ///

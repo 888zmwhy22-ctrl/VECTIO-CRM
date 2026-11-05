@@ -857,6 +857,20 @@ export const schemaReattribution = z.object({
   versId: z.string().trim().min(1, "Choisissez le collaborateur qui les reprend."),
 });
 
+/**
+ * Le nom retapé avant un geste qu'on ne défait pas : supprimer, organiser un
+ * départ, anonymiser. Le service le compare lui-même au nom de la fiche — une
+ * case cochée dans l'écran ne prouverait rien à l'API.
+ */
+export const schemaConfirmationNom = z.object({
+  confirmation: z.string().trim().min(1, "Retapez le prénom et le nom pour confirmer."),
+});
+
+/** Départ d'un utilisateur : qui reprend tout ce qu'il porte. */
+export const schemaDepart = schemaConfirmationNom.extend({
+  versId: z.string().trim().min(1, "Choisissez la personne qui reprend ce qu'il porte."),
+});
+
 
 // -----------------------------------------------------------------------------
 //  Missions

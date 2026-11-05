@@ -26,7 +26,7 @@ import { notFound } from "next/navigation";
 import { Network, ShieldCheck, UserPlus } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
-import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { BoutonLien, Carte } from "@/components/ui/primitives";
 import {
   CorpsTableau,
   EnTeteTableau,
@@ -36,10 +36,13 @@ import {
 } from "@/components/ui/tableau";
 import { listerAgences } from "@/lib/services/agences";
 import { listerHabilitations } from "@/lib/services/habilitations";
-import { listerUtilisateurs, SANS_VALEUR } from "@/lib/services/utilisateurs";
+import {
+  lireEtatUtilisateur,
+  listerUtilisateurs,
+  SANS_VALEUR,
+} from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
-import { FormulaireInvitation } from "@/app/administration/utilisateurs/formulaire-invitation";
 import { LigneUtilisateur } from "@/app/administration/utilisateurs/ligne-utilisateur";
 
 export const metadata: Metadata = { title: "Utilisateurs" };
@@ -47,6 +50,7 @@ export const dynamic = "force-dynamic";
 
 type ParametresRecherche = {
   q?: string;
+  etat?: string;
   habilitation?: string;
   agence?: string;
 };
@@ -59,13 +63,17 @@ export default async function PageUtilisateurs({
   const parametres = await searchParams;
   const contexte = await contexteLecture();
 
-  const [moi, resultat, habilitations, agences] = await Promise.all([
+  const [moi, resultat, tous, habilitations, agences] = await Promise.all([
     utilisateurCourant(),
     listerUtilisateurs(contexte, {
+      etat: lireEtatUtilisateur(parametres.etat),
       habilitationId: parametres.habilitation,
       agenceId: parametres.agence,
       recherche: parametres.q,
     }),
+    // Tout le monde, pour NOMMER un responsable : la liste affichée est
+    // filtrée, et un responsable désactivé deviendrait « hors liste ».
+    listerUtilisateurs(contexte, { etat: "tous" }),
     // « tous » : une habilitation archivée ne se propose plus, mais elle doit
     // rester LISIBLE sur la fiche de qui la porte encore — sinon le menu
     // reviendrait à vide et le simple enregistrement d'un intitulé de poste
@@ -80,15 +88,16 @@ export default async function PageUtilisateurs({
   const toutes = habilitations.succes ? habilitations.donnees : [];
   const ouvertes = toutes.filter((habilitation) => habilitation.archiveLe === null);
 
+  const tout = tous.succes ? tous.donnees : utilisateurs;
   const nomsParId = new Map(
-    utilisateurs.map((utilisateur) => [
+    tout.map((utilisateur) => [
       utilisateur.id,
       nomComplet(utilisateur.prenom, utilisateur.nom),
     ]),
   );
   const agencesParId = new Map(agences.map((agence) => [agence.id, agence.nom]));
 
-  const nbActifs = utilisateurs.filter((utilisateur) => utilisateur.actif).length;
+  const nbActifs = tout.filter((utilisateur) => utilisateur.actif).length;
   const sansHabilitation = utilisateurs.filter(
     (utilisateur) => utilisateur.actif && !utilisateur.habilitationId,
   ).length;
@@ -119,48 +128,30 @@ export default async function PageUtilisateurs({
             Utilisateurs
           </span>
         }
-        sousTitre={`${nbActifs} actif(s) sur ${utilisateurs.length}. L'accès se donne sur invitation : sans fiche active et sans habilitation, la réponse est « Accès non autorisé ».`}
+        sousTitre={`${nbActifs} actif(s) sur ${tout.length}. L'accès se donne sur invitation : sans fiche active et sans habilitation, la réponse est « Accès non autorisé ».`}
+        actions={
+          <BoutonLien href="/administration/utilisateurs/nouveau" variante="principal">
+            <UserPlus className="size-4" />
+            Nouvel utilisateur
+          </BoutonLien>
+        }
       />
 
       <div className="space-y-6 px-8 py-6">
-        <Carte>
-          <EnTeteCarte
-            titre={
-              <span className="flex items-center gap-2">
-                <UserPlus className="size-4 text-texte-doux" />
-                Inviter quelqu&apos;un
-              </span>
-            }
-            sousTitre="L'adresse doit être celle de son compte Microsoft : c'est par elle que sa fiche et sa connexion se rejoindront, au premier passage."
-          />
-          <details className="border-t border-bordure">
-            <summary className="cursor-pointer px-5 py-3 text-xs text-texte-doux transition-colors hover:text-texte">
-              Nouvelle invitation
-            </summary>
-            <div className="border-t border-bordure p-5">
-              <FormulaireInvitation
-                habilitations={ouvertes.map((habilitation) => ({
-                  id: habilitation.id,
-                  nom: habilitation.nom,
-                  attribuable: habilitation.attribuable,
-                }))}
-                responsables={utilisateurs
-                  .filter((utilisateur) => utilisateur.actif)
-                  .map((utilisateur) => ({
-                    id: utilisateur.id,
-                    libelle: `${nomComplet(utilisateur.prenom, utilisateur.nom)} — ${utilisateur.habilitation.nom}`,
-                  }))}
-                agences={agences
-                  .filter((agence) => agence.actif)
-                  .map((agence) => ({ id: agence.id, libelle: agence.nom }))}
-              />
-            </div>
-          </details>
-        </Carte>
-
         <BarreFiltres
           placeholderRecherche="Nom, prénom ou adresse…"
           filtres={[
+            {
+              // Sans filtre, ce sont les ACTIFS : une personne partie quitte la
+              // liste comme les sélecteurs, mais se retrouve en un clic.
+              parametre: "etat",
+              libelle: "État",
+              libelleVide: "Actifs",
+              options: [
+                { valeur: "desactives", libelle: "Désactivés", ton: "neutre" as const },
+                { valeur: "tous", libelle: "Tous", ton: "neutre" as const },
+              ],
+            },
             {
               parametre: "habilitation",
               libelle: "Habilitation",
@@ -231,6 +222,7 @@ export default async function PageUtilisateurs({
                     habilitationNom: utilisateur.habilitation.nom,
                     intitulePoste: utilisateur.intitulePoste,
                     actif: utilisateur.actif,
+                    anonymise: utilisateur.anonymiseLe !== null,
                     // Les dates traversent la frontière serveur → client en
                     // texte : un objet Date ne se sérialise pas.
                     derniereConnexionLe:
@@ -249,12 +241,11 @@ export default async function PageUtilisateurs({
             <a className="text-marque-300 hover:underline" href="/administration/organigramme">
               l&apos;organigramme
             </a>
-            , qui refuse les cycles de hiérarchie et propose la réattribution d&apos;un
-            portefeuille. Retirer l&apos;accès de quelqu&apos;un se fait en deux endroits :
-            ici, en décochant « Actif » — ce qui ferme la porte du CRM dès sa requête
-            suivante — et dans le groupe Microsoft, ce qui l&apos;empêche de se
-            reconnecter. Sa fiche et tout son historique sont conservés : rien ne se
-            supprime.
+            , qui refuse les cycles de hiérarchie. Pour un départ, « Départ… » sur la
+            ligne de la personne : ce qu&apos;elle porte passe à quelqu&apos;un d&apos;autre,
+            puis elle est désactivée — la porte du CRM se ferme dès sa requête suivante.
+            Pensez aussi à la retirer du groupe Microsoft. Son nom reste dans
+            l&apos;historique ; seule une fiche sans aucune trace se supprime.
           </span>
         </p>
       </div>

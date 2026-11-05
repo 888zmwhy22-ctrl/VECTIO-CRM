@@ -1,0 +1,504 @@
+/**
+ * =============================================================================
+ *  Service — Le départ d'un utilisateur
+ * =============================================================================
+ *  Trois gestes, du plus léger au plus lourd, et le CRM choisit pour qui
+ *  hésite :
+ *
+ *    1. SUPPRIMER, si la personne n'a laissé AUCUNE trace — une invitation
+ *       faite par erreur, une adresse mal tapée. C'est la seule suppression
+ *       du CRM, et elle n'est possible que parce qu'il n'y a rien à perdre.
+ *    2. ORGANISER UN DÉPART dans tous les autres cas : ce qu'elle porte passe
+ *       à quelqu'un d'autre, puis elle est désactivée. Son nom reste dans
+ *       l'historique, parce que c'est elle qui a fait ce qui y est écrit.
+ *    3. ANONYMISER, plus tard et à part (`rgpd-utilisateurs.ts`).
+ *
+ *  POURQUOI LA SUPPRESSION EST SI SURVEILLÉE. Presque toutes les tables qui
+ *  désignent un utilisateur le font en `onDelete: SetNull` : la base ne
+ *  refuserait donc PAS d'effacer quelqu'un qui a un historique, elle
+ *  remplacerait son nom par du vide partout — l'auteur d'un échange, le porteur
+ *  d'une mission, le signataire d'une ligne de journal. Rien ne protesterait.
+ *  D'où la liste exhaustive ci-dessous, et le test qui la confronte au schéma
+ *  (`tests/services/depart-utilisateur.test.ts`) : une table ajoutée demain
+ *  sans y figurer rouvrirait l'effacement silencieux.
+ *
+ *  Ces trois fonctions restent HORS du catalogue d'API (règle 22) : ce sont
+ *  des gestes qu'on ne défait pas, faits à l'écran, en retapant un nom.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { CHAMPS_SUIVIS } from "@/lib/journal";
+import { OBJETS_JOURNALISES, type ObjetJournalise } from "@/lib/referentiels";
+import { nomComplet, normaliser } from "@/lib/utils";
+import { schemaConfirmationNom, schemaDepart } from "@/lib/validations";
+import {
+  echec,
+  echecEtat,
+  echecIntrouvable,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { exigerDroit } from "@/lib/services/droits";
+import {
+  journaliserModification,
+  journaliserSuppression,
+  type ClientTransaction,
+} from "@/lib/services/journal";
+import {
+  compterPortefeuille,
+  descendanceDe,
+  perimetreDe,
+  transfererPortefeuille,
+} from "@/lib/services/perimetre";
+import { refusDernierFondateur } from "@/lib/services/utilisateurs";
+
+// -----------------------------------------------------------------------------
+//  Ce qui fait un historique
+// -----------------------------------------------------------------------------
+
+type Reference = {
+  /** Modèle Prisma et colonne : c'est ce que le test confronte au schéma. */
+  modele: string;
+  colonne: string;
+  /** Ce que l'écran dit quand la trace empêche une suppression. */
+  libelle: string;
+  /**
+   * PERSONNELLE : une donnée qui n'appartient qu'à la personne et ne dit rien
+   * de ce qu'elle a fait — sa connexion Microsoft, ses vues mises de côté.
+   * Elle n'empêche pas la suppression, et part avec la fiche.
+   */
+  personnelle?: true;
+  compter: (id: string) => Promise<number>;
+};
+
+/**
+ * TOUTES les colonnes du schéma qui désignent un utilisateur, sans exception.
+ * Le test lit `schema.prisma` et échoue s'il en trouve une qui manque ici.
+ */
+export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
+  // L'organigramme : une équipe ou une agence à reprendre.
+  { modele: "Utilisateur", colonne: "responsableId", libelle: "personne(s) dans son équipe", compter: (id) => db.utilisateur.count({ where: { responsableId: id } }) },
+  { modele: "Agence", colonne: "responsableId", libelle: "agence(s) dirigée(s)", compter: (id) => db.agence.count({ where: { responsableId: id } }) },
+  // Ce qu'elle porte.
+  { modele: "Compte", colonne: "proprietaireId", libelle: "compte(s)", compter: (id) => db.compte.count({ where: { proprietaireId: id } }) },
+  { modele: "Contact", colonne: "proprietaireId", libelle: "contact(s)", compter: (id) => db.contact.count({ where: { proprietaireId: id } }) },
+  { modele: "Besoin", colonne: "proprietaireId", libelle: "besoin(s)", compter: (id) => db.besoin.count({ where: { proprietaireId: id } }) },
+  { modele: "Candidat", colonne: "proprietaireId", libelle: "candidat(s) suivi(s)", compter: (id) => db.candidat.count({ where: { proprietaireId: id } }) },
+  { modele: "Positionnement", colonne: "proprietaireId", libelle: "positionnement(s)", compter: (id) => db.positionnement.count({ where: { proprietaireId: id } }) },
+  { modele: "Mission", colonne: "proprietaireId", libelle: "mission(s)", compter: (id) => db.mission.count({ where: { proprietaireId: id } }) },
+  { modele: "Tache", colonne: "assigneAId", libelle: "tâche(s)", compter: (id) => db.tache.count({ where: { assigneAId: id } }) },
+  { modele: "Liste", colonne: "creeParId", libelle: "liste(s) créée(s)", compter: (id) => db.liste.count({ where: { creeParId: id } }) },
+  // Ce qu'elle a fait.
+  { modele: "Activite", colonne: "auteurId", libelle: "échange(s) saisi(s)", compter: (id) => db.activite.count({ where: { auteurId: id } }) },
+  { modele: "Entretien", colonne: "intervieweurId", libelle: "entretien(s) mené(s)", compter: (id) => db.entretien.count({ where: { intervieweurId: id } }) },
+  { modele: "Document", colonne: "deposeParId", libelle: "document(s) déposé(s)", compter: (id) => db.document.count({ where: { deposeParId: id } }) },
+  // Hors l'histoire de SA PROPRE fiche : se connecter une première fois
+  // écrit une ligne (le rattachement au compte Microsoft) dont la personne
+  // est l'auteur, et cela ne dit rien de ce qu'elle a fait dans le CRM.
+  { modele: "JournalModification", colonne: "auteurId", libelle: "ligne(s) de journal", compter: (id) => db.journalModification.count({ where: { auteurId: id, OR: [{ objet: { not: "UTILISATEUR" } }, { objetId: { not: id } }] } }) },
+  { modele: "ImportBatch", colonne: "realiseParId", libelle: "import(s)", compter: (id) => db.importBatch.count({ where: { realiseParId: id } }) },
+  { modele: "OuvertureDeCompte", colonne: "ouvertParId", libelle: "ouverture(s) de compte", compter: (id) => db.ouvertureDeCompte.count({ where: { ouvertParId: id } }) },
+  { modele: "ReunionTeams", colonne: "organisateurId", libelle: "réunion(s) analysée(s)", compter: (id) => db.reunionTeams.count({ where: { organisateurId: id } }) },
+  { modele: "PropositionIA", colonne: "decideParId", libelle: "proposition(s) d'IA décidée(s)", compter: (id) => db.propositionIA.count({ where: { decideParId: id } }) },
+  { modele: "AppelIa", colonne: "demandeParId", libelle: "appel(s) à l'IA", compter: (id) => db.appelIa.count({ where: { demandeParId: id } }) },
+  { modele: "SynchroFinanciere", colonne: "demandeParId", libelle: "synchronisation(s) financière(s)", compter: (id) => db.synchroFinanciere.count({ where: { demandeParId: id } }) },
+  { modele: "RapprochementFinancier", colonne: "confirmeParId", libelle: "rapprochement(s) confirmé(s)", compter: (id) => db.rapprochementFinancier.count({ where: { confirmeParId: id } }) },
+  { modele: "VoirComme", colonne: "observateurId", libelle: "consultation(s) « voir comme » faite(s)", compter: (id) => db.voirComme.count({ where: { observateurId: id } }) },
+  { modele: "VoirComme", colonne: "vuId", libelle: "consultation(s) « voir comme » reçue(s)", compter: (id) => db.voirComme.count({ where: { vuId: id } }) },
+  { modele: "Candidat", colonne: "anonymiseParId", libelle: "candidat(s) anonymisé(s)", compter: (id) => db.candidat.count({ where: { anonymiseParId: id } }) },
+  { modele: "Utilisateur", colonne: "anonymiseParId", libelle: "utilisateur(s) anonymisé(s)", compter: (id) => db.utilisateur.count({ where: { anonymiseParId: id } }) },
+  // Ce qu'elle a archivé.
+  { modele: "Habilitation", colonne: "archiveParId", libelle: "habilitation(s) archivée(s)", compter: (id) => db.habilitation.count({ where: { archiveParId: id } }) },
+  { modele: "Compte", colonne: "archiveParId", libelle: "compte(s) archivé(s)", compter: (id) => db.compte.count({ where: { archiveParId: id } }) },
+  { modele: "Contact", colonne: "archiveParId", libelle: "contact(s) archivé(s)", compter: (id) => db.contact.count({ where: { archiveParId: id } }) },
+  { modele: "Besoin", colonne: "archiveParId", libelle: "besoin(s) archivé(s)", compter: (id) => db.besoin.count({ where: { archiveParId: id } }) },
+  { modele: "Candidat", colonne: "archiveParId", libelle: "candidat(s) archivé(s)", compter: (id) => db.candidat.count({ where: { archiveParId: id } }) },
+  { modele: "Entretien", colonne: "archiveParId", libelle: "entretien(s) archivé(s)", compter: (id) => db.entretien.count({ where: { archiveParId: id } }) },
+  { modele: "Positionnement", colonne: "archiveParId", libelle: "positionnement(s) archivé(s)", compter: (id) => db.positionnement.count({ where: { archiveParId: id } }) },
+  { modele: "Document", colonne: "archiveParId", libelle: "document(s) archivé(s)", compter: (id) => db.document.count({ where: { archiveParId: id } }) },
+  { modele: "Mission", colonne: "archiveParId", libelle: "mission(s) archivée(s)", compter: (id) => db.mission.count({ where: { archiveParId: id } }) },
+  { modele: "Renouvellement", colonne: "archiveParId", libelle: "renouvellement(s) archivé(s)", compter: (id) => db.renouvellement.count({ where: { archiveParId: id } }) },
+  { modele: "Activite", colonne: "archiveParId", libelle: "échange(s) archivé(s)", compter: (id) => db.activite.count({ where: { archiveParId: id } }) },
+  { modele: "Tache", colonne: "archiveParId", libelle: "tâche(s) archivée(s)", compter: (id) => db.tache.count({ where: { archiveParId: id } }) },
+  // Personnelles : elles partent avec la fiche.
+  { modele: "ConnexionMicrosoft", colonne: "utilisateurId", libelle: "connexion Microsoft", personnelle: true, compter: (id) => db.connexionMicrosoft.count({ where: { utilisateurId: id } }) },
+  { modele: "VueFinanciere", colonne: "creeParId", libelle: "vue(s) financière(s) mise(s) de côté", personnelle: true, compter: (id) => db.vueFinanciere.count({ where: { creeParId: id } }) },
+];
+
+/**
+ * Les champs du journal dont la VALEUR est un utilisateur — « Propriétaire :
+ * Camille → Thomas ». Une personne qui n'a plus aucune fiche peut encore y
+ * figurer comme ancienne propriétaire : la supprimer ferait afficher un
+ * identifiant à la place de son nom. Calculés depuis `CHAMPS_SUIVIS`, pour
+ * qu'un champ ajouté demain soit compté sans qu'on y pense.
+ */
+function champsQuiDesignentUnUtilisateur(): { objet: ObjetJournalise; champ: string }[] {
+  return OBJETS_JOURNALISES.flatMap(({ valeur: objet }) =>
+    Object.entries(CHAMPS_SUIVIS[objet])
+      .filter(([, description]) => description.genre === "lien" && description.vers === "utilisateur")
+      .map(([champ]) => ({ objet, champ })),
+  );
+}
+
+export type Trace = { libelle: string; nombre: number };
+
+/** Tout ce qui désigne cette personne ailleurs que sur sa propre fiche. */
+export async function lireTraces(id: string): Promise<Trace[]> {
+  const parReference = await Promise.all(
+    REFERENCES_A_UN_UTILISATEUR.filter((reference) => !reference.personnelle).map(
+      async (reference) => ({ libelle: reference.libelle, nombre: await reference.compter(id) }),
+    ),
+  );
+
+  const citations = await db.journalModification.count({
+    where: {
+      OR: champsQuiDesignentUnUtilisateur().map(({ objet, champ }) => ({ objet, champ })),
+      AND: [{ OR: [{ ancienneValeur: id }, { nouvelleValeur: id }] }],
+    },
+  });
+
+  return [...parReference, { libelle: "mention(s) au journal", nombre: citations }].filter(
+    (trace) => trace.nombre > 0,
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Garde-fous communs
+// -----------------------------------------------------------------------------
+
+/**
+ * Le nom retapé doit être celui de la fiche. Comparé sans tenir compte des
+ * majuscules, des accents ni des espaces : on veut s'assurer que la personne
+ * sait QUI elle touche, pas lui faire échouer une dictée.
+ */
+function confirmationValide(confirmation: string, fiche: { prenom: string; nom: string }): boolean {
+  return normaliser(confirmation) === normaliser(nomComplet(fiche.prenom, fiche.nom));
+}
+
+function refusConfirmation(fiche: { prenom: string; nom: string }): EchecService {
+  return echec(
+    `Le nom retapé ne correspond pas : tapez « ${nomComplet(fiche.prenom, fiche.nom)} » pour confirmer.`,
+    { confirmation: ["Le nom ne correspond pas."] },
+  );
+}
+
+function refusSoiMeme(id: string, contexte: Contexte): EchecService | null {
+  if (id !== contexte.utilisateurId) return null;
+  return echec("Vous ne pouvez pas organiser votre propre départ : demandez-le à quelqu'un qui gère les utilisateurs.");
+}
+
+// -----------------------------------------------------------------------------
+//  Ce que l'écran montre avant de confirmer
+// -----------------------------------------------------------------------------
+
+/** Ce que l'assistant de départ déplace, dans l'ordre de l'écran. */
+export type PortefeuilleAuDepart = {
+  COMPTE: number;
+  CONTACT: number;
+  BESOIN: number;
+  CANDIDAT: number;
+  POSITIONNEMENT: number;
+  /** Missions À DÉMARRER et EN COURS : une mission close garde son porteur. */
+  MISSION: number;
+  /** Tâches À FAIRE : une tâche faite ou annulée est de l'histoire. */
+  TACHE: number;
+  /** Ses n-1 dans l'organigramme. */
+  EQUIPE: number;
+  AGENCE: number;
+};
+
+/** Statuts d'une mission qui passe au repreneur. */
+const MISSIONS_VIVANTES = ["A_DEMARRER", "EN_COURS"];
+
+export type FicheDepart = {
+  utilisateur: {
+    id: string;
+    prenom: string;
+    nom: string;
+    email: string;
+    actif: boolean;
+    anonymiseLe: Date | null;
+  };
+  portefeuille: PortefeuilleAuDepart;
+  traces: Trace[];
+  /** Le refus qui s'appliquerait à tout geste : soi-même, dernier fondateur. */
+  refus: string | null;
+  repreneurs: { id: string; libelle: string }[];
+};
+
+export async function lireDepart(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<FicheDepart>> {
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  const utilisateur = await db.utilisateur.findUnique({
+    where: { id },
+    select: { id: true, prenom: true, nom: true, email: true, actif: true, anonymiseLe: true },
+  });
+  if (!utilisateur) return echecIntrouvable("Cet utilisateur n'existe plus.");
+
+  const [portefeuille, traces, refus, repreneurs] = await Promise.all([
+    compterAuDepart(id),
+    lireTraces(id),
+    refusCommun(id, contexte),
+    db.utilisateur.findMany({
+      where: { actif: true, id: { not: id } },
+      orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+      select: { id: true, prenom: true, nom: true, intitulePoste: true },
+    }),
+  ]);
+
+  return reussite({
+    utilisateur,
+    portefeuille,
+    traces,
+    refus: refus?.message ?? null,
+    repreneurs: repreneurs.map((personne) => ({
+      id: personne.id,
+      libelle: personne.intitulePoste
+        ? `${nomComplet(personne.prenom, personne.nom)} — ${personne.intitulePoste}`
+        : nomComplet(personne.prenom, personne.nom),
+    })),
+  });
+}
+
+async function refusCommun(id: string, contexte: Contexte): Promise<EchecService | null> {
+  return refusSoiMeme(id, contexte) ?? (await refusDernierFondateur(id));
+}
+
+async function compterAuDepart(id: string): Promise<PortefeuilleAuDepart> {
+  const [base, missions, taches, equipe, agences] = await Promise.all([
+    compterPortefeuille(id),
+    db.mission.count({ where: { proprietaireId: id, statut: { in: MISSIONS_VIVANTES } } }),
+    db.tache.count({ where: { assigneAId: id, statut: "A_FAIRE" } }),
+    db.utilisateur.count({ where: { responsableId: id } }),
+    db.agence.count({ where: { responsableId: id } }),
+  ]);
+  return { ...base, MISSION: missions, TACHE: taches, EQUIPE: equipe, AGENCE: agences };
+}
+
+// -----------------------------------------------------------------------------
+//  1. Supprimer
+// -----------------------------------------------------------------------------
+
+/**
+ * Supprime DÉFINITIVEMENT une fiche qui n'a laissé aucune trace.
+ *
+ * Une personne active peut l'être : c'est le cas d'une invitation faite par
+ * erreur, qu'on n'a pas à désactiver d'abord. Seule trace tolérée, l'histoire
+ * de sa propre fiche — qui l'a invitée, et quand — : elle reste au journal,
+ * suivie d'une ligne « Suppression » qui porte son nom.
+ */
+export async function supprimerUtilisateur(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string }>> {
+  const analyse = schemaConfirmationNom.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  const fiche = await db.utilisateur.findUnique({
+    where: { id },
+    select: { id: true, prenom: true, nom: true, email: true },
+  });
+  if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
+
+  const refus = await refusCommun(id, contexte);
+  if (refus) return refus;
+
+  const traces = await lireTraces(id);
+  if (traces.length > 0) {
+    return echecEtat(
+      `${nomComplet(fiche.prenom, fiche.nom)} a un historique (${traces
+        .map((trace) => `${trace.nombre} ${trace.libelle}`)
+        .join(", ")}) : organisez son départ plutôt que de le supprimer.`,
+    );
+  }
+
+  if (!confirmationValide(analyse.data.confirmation, fiche)) return refusConfirmation(fiche);
+
+  await db.$transaction(async (transaction) => {
+    // Ses données personnelles d'abord : la connexion Microsoft est en
+    // `Restrict`, et ses vues mises de côté ne servent à personne d'autre.
+    await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
+    await transaction.vueFinanciere.deleteMany({ where: { creeParId: id } });
+    await transaction.utilisateur.delete({ where: { id } });
+    await journaliserSuppression(
+      transaction,
+      "UTILISATEUR",
+      id,
+      `${nomComplet(fiche.prenom, fiche.nom)} <${fiche.email}>`,
+      contexte,
+    );
+  });
+
+  return reussite({ id });
+}
+
+// -----------------------------------------------------------------------------
+//  2. Organiser un départ
+// -----------------------------------------------------------------------------
+
+/**
+ * Passe à `versId` tout ce que porte la personne, puis la désactive. En UNE
+ * transaction : un départ à moitié fait laisserait des fiches à quelqu'un qui
+ * ne peut plus se connecter, sans dire lesquelles.
+ *
+ * Une fiche DÉJÀ désactivée passe aussi par ici : c'est ainsi qu'on rend ce
+ * qu'elle portait encore — le cas des comptes désactivés avant ce lot.
+ */
+export async function organiserDepart(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<PortefeuilleAuDepart>> {
+  const analyse = schemaDepart.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  const { versId } = analyse.data;
+  if (versId === id) return echec("Choisissez une autre personne que celle qui part.");
+
+  // Relue COMPLÈTE : c'est elle que le journal compare à la désactivation.
+  const fiche = await db.utilisateur.findUnique({ where: { id } });
+  if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
+  if (fiche.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne porte plus rien.");
+
+  const refus = await refusCommun(id, contexte);
+  if (refus) return refus;
+
+  const repreneur = await db.utilisateur.findUnique({
+    where: { id: versId },
+    select: { id: true, prenom: true, nom: true, actif: true, responsableId: true },
+  });
+  if (!repreneur) return echecIntrouvable("La personne qui reprend n'existe plus.");
+  if (!repreneur.actif) {
+    return echec(`${nomComplet(repreneur.prenom, repreneur.nom)} est désactivé : choisissez quelqu'un en poste.`);
+  }
+
+  // Même règle que la réattribution d'un portefeuille : on ne transfère
+  // qu'entre deux personnes de son périmètre (règle 17).
+  const perimetre = await perimetreDe(contexte);
+  const dansLePerimetre = (cible: string) => perimetre.total || perimetre.utilisateurIds.includes(cible);
+  if (!dansLePerimetre(id) || !dansLePerimetre(versId)) {
+    return echec("Vous ne pouvez organiser un départ qu'entre deux personnes de votre périmètre.");
+  }
+
+  // L'équipe passe sous le repreneur. Si le repreneur est lui-même SOUS l'un
+  // de ces n-1, le rattachement fermerait une boucle (règle 17) : on le dit
+  // avant d'écrire quoi que ce soit.
+  const equipe = await db.utilisateur.findMany({ where: { responsableId: id } });
+  for (const membre of equipe) {
+    if (membre.id === versId) continue;
+    if ((await descendanceDe(membre.id)).includes(versId)) {
+      return echec(
+        `${nomComplet(repreneur.prenom, repreneur.nom)} dépend de ${nomComplet(membre.prenom, membre.nom)} : choisissez quelqu'un qui n'est pas dans son équipe, ou réorganisez d'abord l'organigramme.`,
+      );
+    }
+  }
+
+  if (!confirmationValide(analyse.data.confirmation, fiche)) return refusConfirmation(fiche);
+
+  const bilan = await db.$transaction(async (transaction) => {
+    const base = await transfererPortefeuille(transaction, id, versId, contexte);
+    const missions = await transfererMissions(transaction, id, versId, contexte);
+    const taches = await transfererTaches(transaction, id, versId, contexte);
+    const agences = await transfererAgences(transaction, id, versId, contexte);
+
+    let membres = 0;
+    for (const membre of equipe) {
+      // Le repreneur qui était lui-même n-1 prend la place de celui qui part
+      // dans la pyramide : il remonte d'un cran, au lieu de dépendre d'une
+      // personne qui n'est plus là.
+      const nouveauResponsable = membre.id === versId ? fiche.responsableId : versId;
+      const modifie = await transaction.utilisateur.update({
+        where: { id: membre.id },
+        data: { responsableId: nouveauResponsable },
+      });
+      await journaliserModification(transaction, "UTILISATEUR", membre.id, membre, modifie, contexte);
+      membres += 1;
+    }
+
+    // Le jeton chiffré d'une personne partie n'a plus de raison d'exister :
+    // c'est une donnée technique, ni archivée ni journalisée (règle 25).
+    await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
+
+    if (fiche.actif) {
+      const desactivee = await transaction.utilisateur.update({ where: { id }, data: { actif: false } });
+      await journaliserModification(transaction, "UTILISATEUR", id, fiche, desactivee, contexte);
+    }
+
+    return { ...base, MISSION: missions, TACHE: taches, EQUIPE: membres, AGENCE: agences };
+  });
+
+  return reussite(bilan);
+}
+
+async function transfererMissions(
+  transaction: ClientTransaction,
+  deId: string,
+  versId: string,
+  contexte: Contexte,
+): Promise<number> {
+  // UNE MISSION CLOSE GARDE SON PORTEUR : la changer ferait passer à un autre
+  // le chiffre d'affaires qu'elle a rapporté, dans tous les tableaux de bord
+  // par ingénieur d'affaires. Elle reste visible de son responsable, puisqu'un
+  // désactivé reste dans la pyramide.
+  const missions = await transaction.mission.findMany({
+    where: { proprietaireId: deId, statut: { in: MISSIONS_VIVANTES } },
+  });
+  for (const mission of missions) {
+    const modifiee = await transaction.mission.update({
+      where: { id: mission.id },
+      data: { proprietaireId: versId },
+    });
+    await journaliserModification(transaction, "MISSION", mission.id, mission, modifiee, contexte);
+  }
+  return missions.length;
+}
+
+async function transfererTaches(
+  transaction: ClientTransaction,
+  deId: string,
+  versId: string,
+  contexte: Contexte,
+): Promise<number> {
+  // Les tâches À FAIRE seulement : une tâche faite dit qui l'a faite.
+  const taches = await transaction.tache.findMany({ where: { assigneAId: deId, statut: "A_FAIRE" } });
+  for (const tache of taches) {
+    const modifiee = await transaction.tache.update({
+      where: { id: tache.id },
+      data: { assigneAId: versId },
+    });
+    await journaliserModification(transaction, "TACHE", tache.id, tache, modifiee, contexte);
+  }
+  return taches.length;
+}
+
+async function transfererAgences(
+  transaction: ClientTransaction,
+  deId: string,
+  versId: string,
+  contexte: Contexte,
+): Promise<number> {
+  const agences = await transaction.agence.findMany({ where: { responsableId: deId } });
+  for (const agence of agences) {
+    const modifiee = await transaction.agence.update({
+      where: { id: agence.id },
+      data: { responsableId: versId },
+    });
+    await journaliserModification(transaction, "AGENCE", agence.id, agence, modifiee, contexte);
+  }
+  return agences.length;
+}

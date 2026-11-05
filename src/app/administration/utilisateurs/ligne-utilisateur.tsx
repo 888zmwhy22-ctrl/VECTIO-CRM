@@ -17,7 +17,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy, Loader2, LogOut } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { Td, LigneTableau } from "@/components/ui/tableau";
@@ -33,6 +34,8 @@ export type UtilisateurAffiche = {
   habilitationNom: string;
   intitulePoste: string | null;
   actif: boolean;
+  /** Figée : plus de formulaire, plus de geste (`rgpd-utilisateurs.ts`). */
+  anonymise: boolean;
   derniereConnexionLe: string | null;
 };
 
@@ -77,12 +80,37 @@ export function LigneUtilisateur({
         {!utilisateur.habilitationId && utilisateur.actif ? (
           <p className="mt-1 text-[11px] text-attention">Aucun accès</p>
         ) : null}
-        {!utilisateur.actif ? (
+        {utilisateur.anonymise ? (
           <p className="mt-1 text-[11px] leading-relaxed text-texte-faible">
-            Désactivé. Son portefeuille reste à son nom : la réattribution se fait
-            dans l&apos;organigramme.
+            Anonymisé. Son historique est intact, sous ce nom.
+          </p>
+        ) : !utilisateur.actif ? (
+          <p className="mt-1 text-[11px] leading-relaxed text-texte-faible">
+            Désactivé. Ce qu&apos;il porte encore se réattribue depuis « Départ… ».
           </p>
         ) : null}
+        {/* Deux gestes, deux liens. Le départ est caché sur sa propre ligne :
+            le service le refuserait, et le lien enverrait sur un écran grisé. */}
+        {utilisateur.anonymise ? null : (
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+            <Link
+              href={`/administration/utilisateurs/nouveau?comme=${utilisateur.id}`}
+              className="inline-flex items-center gap-1 text-marque-300 hover:underline"
+            >
+              <Copy className="size-3" />
+              Créer comme…
+            </Link>
+            {estMoi ? null : (
+              <Link
+                href={`/administration/utilisateurs/${utilisateur.id}/depart`}
+                className="inline-flex items-center gap-1 text-texte-doux hover:text-danger hover:underline"
+              >
+                <LogOut className="size-3" />
+                {utilisateur.actif ? "Départ…" : "Réattribuer, anonymiser…"}
+              </Link>
+            )}
+          </p>
+        )}
         {erreur ? (
           <p role="alert" className="mt-1 text-[11px] text-danger">
             {erreur}
@@ -90,61 +118,67 @@ export function LigneUtilisateur({
         ) : null}
       </Td>
       <Td>
-        <form action={soumettre} className="flex flex-wrap items-center gap-2">
-          <Champ
-            name="prenom"
-            defaultValue={utilisateur.prenom}
-            aria-label="Prénom"
-            className="h-8 w-28 text-xs"
-            required
-          />
-          <Champ
-            name="nom"
-            defaultValue={utilisateur.nom}
-            aria-label="Nom"
-            className="h-8 w-32 text-xs"
-            required
-          />
-          <Champ
-            name="intitulePoste"
-            defaultValue={utilisateur.intitulePoste ?? ""}
-            aria-label="Intitulé de poste"
-            placeholder="Intitulé de poste"
-            className="h-8 w-48 text-xs"
-          />
-          <ListeChoix
-            name="habilitationId"
-            options={habilitations.map((habilitation) => ({
-              valeur: habilitation.id,
-              libelle: habilitation.nom,
-              // Sauf la sienne : la retirer du menu la ferait disparaître au
-              // premier enregistrement (voir les pièges connus).
-              desactive:
-                !habilitation.attribuable && habilitation.id !== utilisateur.habilitationId,
-            }))}
-            valeurInitiale={utilisateur.habilitationId ?? ""}
-            libelleVide="Aucune — aucun accès"
-            aria-label="Habilitation"
-            className="w-52"
-          />
-          <label className="flex items-center gap-1.5 text-xs text-texte-doux">
-            <input
-              type="checkbox"
-              name="actif"
-              defaultChecked={utilisateur.actif}
-              className="size-3.5 accent-marque"
+        {utilisateur.anonymise ? (
+          <p className="text-xs text-texte-faible">
+            {utilisateur.prenom} {utilisateur.nom}
+          </p>
+        ) : (
+          <form action={soumettre} className="flex flex-wrap items-center gap-2">
+            <Champ
+              name="prenom"
+              defaultValue={utilisateur.prenom}
+              aria-label="Prénom"
+              className="h-8 w-28 text-xs"
+              required
             />
-            Actif
-          </label>
-          <Bouton type="submit" disabled={enCours} className="h-8 px-3 text-xs">
-            {enCours ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : enregistre ? (
-              <Check className="size-3" />
-            ) : null}
-            Enregistrer
-          </Bouton>
-        </form>
+            <Champ
+              name="nom"
+              defaultValue={utilisateur.nom}
+              aria-label="Nom"
+              className="h-8 w-32 text-xs"
+              required
+            />
+            <Champ
+              name="intitulePoste"
+              defaultValue={utilisateur.intitulePoste ?? ""}
+              aria-label="Intitulé de poste"
+              placeholder="Intitulé de poste"
+              className="h-8 w-48 text-xs"
+            />
+            <ListeChoix
+              name="habilitationId"
+              options={habilitations.map((habilitation) => ({
+                valeur: habilitation.id,
+                libelle: habilitation.nom,
+                // Sauf la sienne : la retirer du menu la ferait disparaître au
+                // premier enregistrement (voir les pièges connus).
+                desactive:
+                  !habilitation.attribuable && habilitation.id !== utilisateur.habilitationId,
+              }))}
+              valeurInitiale={utilisateur.habilitationId ?? ""}
+              libelleVide="Aucune — aucun accès"
+              aria-label="Habilitation"
+              className="w-52"
+            />
+            <label className="flex items-center gap-1.5 text-xs text-texte-doux">
+              <input
+                type="checkbox"
+                name="actif"
+                defaultChecked={utilisateur.actif}
+                className="size-3.5 accent-marque"
+              />
+              Actif
+            </label>
+            <Bouton type="submit" disabled={enCours} className="h-8 px-3 text-xs">
+              {enCours ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : enregistre ? (
+                <Check className="size-3" />
+              ) : null}
+              Enregistrer
+            </Bouton>
+          </form>
+        )}
       </Td>
       <Td className="text-xs text-texte-doux">
         <p>{rattachement.agence ?? "Aucune agence"}</p>
