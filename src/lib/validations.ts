@@ -64,7 +64,13 @@ import {
   type Comparaison,
   type Dimension,
 } from "@/lib/finance/explorateur";
-import { ENTITES } from "@/lib/entite";
+/**
+ * Le CODE d'une société (lot 9d). Plus une liste fermée : les sociétés sont
+ * des données, et en ajouter une ne demande aucune livraison. Le service
+ * vérifie qu'elle existe, qu'elle porte des affaires et qu'elle est l'une des
+ * siennes (`src/lib/services/societes.ts`) — la forme seule se vérifie ici.
+ */
+const codeSociete = z.string().trim().min(1, "La société est obligatoire.").max(40);
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 
 /**
@@ -378,7 +384,7 @@ const champsBesoin = {
    */
   entite: z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-    parmiReferentiel(ENTITES).optional(),
+    codeSociete.optional(),
   ),
 
   statut: parmiReferentiel(STATUTS_BESOIN),
@@ -542,6 +548,15 @@ export type DonneesTache = z.infer<typeof schemaTache>;
 
 /** Un compte neuf est un prospect, et un client final sauf avis contraire. */
 export const schemaCompteACreer = schemaCompte.extend({
+  /**
+   * La société qui ouvre le compte (lot 9d), parmi celles de qui le crée. À
+   * la création seulement : un compte ne change pas de société — les autres y
+   * entrent par un accès partagé (règle 32).
+   */
+  entite: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    codeSociete.optional(),
+  ),
   statut: parmiReferentiel(STATUTS_COMPTE).default(STATUT_COMPTE_PAR_DEFAUT),
   typeCompte: parmiReferentiel(TYPES_COMPTE).default(TYPE_COMPTE_PAR_DEFAUT),
 });
@@ -846,7 +861,7 @@ export type DonneesPreferences = z.infer<typeof schemaPreferences>;
  */
 export const schemaAgence = z.object({
   nom: z.string().trim().min(1, "Le nom de l'agence est obligatoire.").max(100),
-  entite: parmiReferentiel(ENTITES),
+  entite: codeSociete,
   responsableId: texteOptionnel,
   actif: z.boolean(),
 });
@@ -892,7 +907,7 @@ export const schemaMission = z.object({
   proprietaireId: texteOptionnel,
   entite: z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-    parmiReferentiel(ENTITES).optional(),
+    codeSociete.optional(),
   ),
   tjmVendu: entierObligatoire(5000, "Le TJM vendu"),
   coutJournalier: entierOptionnel(5000, "Le coût journalier"),
@@ -1492,6 +1507,8 @@ export type ResultatAction =
        * validation — inacceptable sur une fiche à vingt champs.
        */
       valeurs?: Record<string, string>;
+      /** Lot 9d : le compte existe dans une autre société — voir `EchecService`. */
+      compteDejaOuvert?: { id: string; phrase: string };
     };
 
 /**
@@ -1515,3 +1532,55 @@ export function erreursParChamp(erreur: z.ZodError): Record<string, string[]> {
   }
   return resultat;
 }
+
+// -----------------------------------------------------------------------------
+//  Sociétés et accès partagés (lot 9d, règle 32)
+// -----------------------------------------------------------------------------
+
+/**
+ * Une société du groupe. Le CODE est sa clé définitive — recopié sur chaque
+ * fiche et dans le journal, il ne change jamais (règle 14) : des minuscules,
+ * sans espace ni accent, pour qu'il se tape et se lise dans une adresse.
+ */
+export const schemaSociete = z.object({
+  code: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z][a-z0-9-]{1,39}$/, "Le code : des minuscules sans accent, chiffres ou tirets."),
+  nom: z.string().trim().min(1, "Le nom de la société est obligatoire.").max(100),
+  ordre: z.coerce.number().int().min(0).max(999).optional(),
+});
+
+/** Les Founders référents d'une société. */
+export const schemaReferentsSociete = z.object({
+  utilisateurIds: z.array(z.string().trim().min(1)).max(20),
+});
+
+/** Les sociétés d'un utilisateur : une au moins. */
+export const schemaSocietesUtilisateur = z.object({
+  codes: z.array(z.string().trim().min(1)).min(1, "Rattachez la personne à une société au moins."),
+});
+
+/** Demander l'accès à un compte d'une autre société. */
+export const schemaDemandeAcces = z.object({
+  compteId: z.string().trim().min(1, "Le compte est obligatoire."),
+  niveau: z.enum(["LECTURE", "ECRITURE"]).default("LECTURE"),
+  motif: texteOptionnel,
+});
+
+/**
+ * Accorder un accès — en réponse à une demande, ou d'office depuis la fiche
+ * du compte. La date de fin est facultative : sans elle, l'accès dure jusqu'à
+ * sa révocation.
+ */
+export const schemaAccordAcces = z.object({
+  compteId: z.string().trim().min(1, "Le compte est obligatoire."),
+  utilisateurId: z.string().trim().min(1, "Choisissez la personne."),
+  niveau: z.enum(["LECTURE", "ECRITURE"]),
+  expireLe: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    z.coerce.date().optional(),
+  ),
+  motif: texteOptionnel,
+});

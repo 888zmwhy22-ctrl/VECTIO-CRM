@@ -110,14 +110,15 @@ describe("le cloisonnement tient dans la préparation", () => {
     const { compte } = await clientPartage();
 
     // Le rôle de repli d'un écran sans connexion (`contexteLecture`).
-    const fiche = attendreReussite(
+    const refus = attendreEchec(
       await preparerRendezVous({ compteId: compte.id }, contexteDe(null, { ...contexteDuCode("MANAGER") })),
     );
 
-    // Le compte reste lisible — ils sont partagés —, les affaires non.
-    expect(fiche.compte.nom).toBe("Banque Nordique");
-    expect(fiche.besoins).toHaveLength(0);
-    expect(fiche.besoinsHorsPerimetre).toBe(2);
+    // DEPUIS LE LOT 9d, LE COMPTE NON PLUS (règle 32) : un compte se lit dans
+    // sa société, et sans identité on n'est d'aucune. Le refus dit chez qui
+    // il est ouvert — jamais ses affaires.
+    expect(refus.code).toBe("PERIMETRE");
+    expect(refus.message).not.toContain("Banque Nordique");
   });
 });
 

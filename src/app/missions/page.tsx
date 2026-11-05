@@ -72,7 +72,10 @@ export default async function PageMissions({
 
   const enCours = missions.filter((mission) => mission.statut === "EN_COURS");
   const aDemarrer = missions.filter((mission) => mission.statut === "A_DEMARRER");
-  const cumul = cumulerMarges(enCours);
+  // Les missions vues par un accès partagé n'entrent pas dans les totaux :
+  // leurs chiffres appartiennent à leur société (règle 32), et les compter
+  // « au coût non renseigné » ferait réclamer une saisie qui n'est pas la nôtre.
+  const cumul = cumulerMarges(enCours.filter((mission) => !mission.chiffresMasques));
   // Les liens des tuiles gardent la portée choisie ici.
   const suffixePortee = parametres.portee ? `&${PARAMETRE_PORTEE}=${portee}` : "";
 
@@ -201,12 +204,18 @@ export default async function PageMissions({
                         </Badge>
                       </Td>
                       <Td libelle="TJM / marge" className="whitespace-nowrap tabular-nums">
-                        <span className="text-texte">{formaterNombre(mission.tjmVendu)} €</span>
-                        <p className="text-xs text-texte-doux">
-                          {mission.marge.coutInconnu
-                            ? "coût non renseigné"
-                            : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
-                        </p>
+                        {mission.tjmVendu === null || !mission.marge ? (
+                          <p className="text-xs text-texte-faible">réservé à sa société</p>
+                        ) : (
+                          <>
+                            <span className="text-texte">{formaterNombre(mission.tjmVendu)} €</span>
+                            <p className="text-xs text-texte-doux">
+                              {mission.marge.coutInconnu
+                                ? "coût non renseigné"
+                                : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
+                            </p>
+                          </>
+                        )}
                       </Td>
                       <Td libelle="Fin" className="whitespace-nowrap text-texte-doux">
                         {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : "—"}

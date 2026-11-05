@@ -1,0 +1,354 @@
+/**
+ * =============================================================================
+ *  Service — Les sociétés du groupe (lot 9d, règle 32)
+ * =============================================================================
+ *  Les sociétés sont des DONNÉES : VECTIO MISTRAL, VECTIO CONSULTING, et le
+ *  Groupe VECTIO, qui ne porte rien mais ouvre tout. Ce service dit :
+ *
+ *    1. dans quelle société une fiche peut naître — l'une de celles de qui la
+ *       crée, jamais le Groupe : ce sont les sociétés qui facturent ;
+ *    2. si quelqu'un peut lire ou écrire sur un COMPTE, et sinon, ce qu'on a
+ *       le droit de lui en dire : qu'il existe, chez qui, suivi par qui, et à
+ *       quel Founder référent demander l'accès. Rien d'autre ;
+ *    3. qui est rattaché à quoi — l'écran d'organigramme les règle.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { compteVisible, comptesPartages, type Perimetre } from "@/lib/perimetre";
+import { nomComplet } from "@/lib/utils";
+import { schemaReferentsSociete, schemaSociete, schemaSocietesUtilisateur } from "@/lib/validations";
+import {
+  echec,
+  echecDroit,
+  echecEtat,
+  echecIntrouvable,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { exigerDroit } from "@/lib/services/droits";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { perimetreDe } from "@/lib/services/perimetre";
+
+export type SocieteAffichee = {
+  code: string;
+  nom: string;
+  couvreLeGroupe: boolean;
+  ordre: number;
+  referents: { id: string; prenom: string; nom: string }[];
+  membres: number;
+};
+
+/** Toutes les sociétés, dans l'ordre d'affichage. Sans droit : ce sont des noms. */
+export async function listerSocietes(): Promise<SocieteAffichee[]> {
+  const societes = await db.societe.findMany({
+    orderBy: [{ ordre: "asc" }, { nom: "asc" }],
+    include: {
+      referents: { select: { utilisateur: { select: { id: true, prenom: true, nom: true } } } },
+      _count: { select: { utilisateurs: true } },
+    },
+  });
+  return societes.map((societe) => ({
+    code: societe.code,
+    nom: societe.nom,
+    couvreLeGroupe: societe.couvreLeGroupe,
+    ordre: societe.ordre,
+    referents: societe.referents.map((ligne) => ligne.utilisateur),
+    membres: societe._count.utilisateurs,
+  }));
+}
+
+/**
+ * Les sociétés où CETTE personne peut faire naître une fiche : les siennes
+ * qui portent des affaires — toutes, si elle est rattachée au Groupe.
+ */
+export async function societesPorteusesDe(contexte: Contexte) {
+  const porteuses = await db.societe.findMany({
+    where: { couvreLeGroupe: false },
+    orderBy: [{ ordre: "asc" }, { nom: "asc" }],
+    select: { code: true, nom: true },
+  });
+  if (contexte.societes.toutLeGroupe) return porteuses;
+  return porteuses.filter((societe) => contexte.societes.codes.includes(societe.code));
+}
+
+/**
+ * La société d'une fiche qui naît : celle demandée, ou l'entité active, ou la
+ * première des siennes. Refuse le Groupe, une société inconnue, et une
+ * société qui n'est pas la sienne.
+ */
+export async function choisirSocietePorteuse(
+  demandee: string | null | undefined,
+  contexte: Contexte,
+): Promise<ResultatService<string>> {
+  const permises = await societesPorteusesDe(contexte);
+  if (permises.length === 0) {
+    return echecDroit(
+      "Vous n'êtes rattaché à aucune société : demandez à qui gère les utilisateurs de vous rattacher à la vôtre.",
+    );
+  }
+
+  const code = demandee ?? contexte.entite;
+  if (permises.some((societe) => societe.code === code)) return reussite(code);
+  // L'entité active n'est pas l'une des siennes (un cookie d'une autre
+  // session) : on retombe sur sa première société plutôt que de refuser.
+  if (!demandee) return reussite(permises[0].code);
+
+  const existante = await db.societe.findUnique({ where: { code: demandee } });
+  if (!existante) return echec("Cette société n'existe pas.", { entite: ["Société inconnue."] });
+  if (existante.couvreLeGroupe) {
+    return echec(
+      "Le Groupe ne porte aucune affaire : choisissez la société qui la portera.",
+      { entite: ["Choisissez une société, pas le Groupe."] },
+    );
+  }
+  return echecDroit(`Vous n'êtes pas rattaché à ${existante.nom}.`);
+}
+
+// -----------------------------------------------------------------------------
+//  Un compte d'une autre société
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce qu'on peut dire d'un compte qu'on ne voit pas : chez qui il est ouvert,
+ * qui le suit, et à quel Founder référent demander l'accès. C'est tout — ni
+ * contact, ni affaire, ni chiffre (règle 32).
+ */
+export async function decrireCompteAilleurs(compteId: string) {
+  const compte = await db.compte.findUnique({
+    where: { id: compteId },
+    select: {
+      id: true,
+      nom: true,
+      entite: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+      societe: {
+        select: {
+          nom: true,
+          referents: {
+            where: { utilisateur: { actif: true } },
+            select: { utilisateur: { select: { prenom: true, nom: true } } },
+          },
+        },
+      },
+    },
+  });
+  if (!compte) return null;
+
+  const suivi = compte.proprietaire
+    ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom)
+    : null;
+  const referents = compte.societe.referents.map((ligne) =>
+    nomComplet(ligne.utilisateur.prenom, ligne.utilisateur.nom),
+  );
+  return {
+    id: compte.id,
+    nom: compte.nom,
+    societe: compte.societe.nom,
+    suiviPar: suivi,
+    referents,
+    phrase:
+      `Compte déjà ouvert chez ${compte.societe.nom}` +
+      (suivi ? `, suivi par ${suivi}` : "") +
+      (referents.length > 0 ? ` — Founder référent : ${referents.join(", ")}` : "") +
+      ".",
+  };
+}
+
+/**
+ * Refuse si l'on ne peut pas LIRE — ou ÉCRIRE — sur ce compte. Le refus dit
+ * chez qui il est ouvert et à qui demander l'accès : la seule information
+ * qu'on donne d'un compte d'une autre société.
+ */
+export async function exigerAccesAuCompte(
+  compteId: string,
+  contexte: Contexte,
+  { ecriture, perimetre }: { ecriture: boolean; perimetre?: Perimetre },
+): Promise<EchecService | null> {
+  const compte = await db.compte.findUnique({
+    where: { id: compteId },
+    select: { id: true, entite: true, proprietaireId: true },
+  });
+  if (!compte) return echecIntrouvable("Cette entreprise n'existe plus.");
+
+  const p = perimetre ?? (await perimetreDe(contexte));
+  // Dans sa société (ou à soi) : la règle ordinaire s'applique ensuite.
+  if (p.total || compte.proprietaireId === contexte.utilisateurId) return null;
+  const dansSaSociete = compteVisible({ ...p, partages: [] }, compte);
+  if (dansSaSociete) return null;
+  if (comptesPartages(p, ecriture).includes(compte.id)) return null;
+
+  const ailleurs = await decrireCompteAilleurs(compte.id);
+  const lectureSeule = comptesPartages(p).includes(compte.id);
+  return echecDroit(
+    lectureSeule
+      ? "Votre accès à ce compte est en lecture seule : demandez l'écriture au Founder référent."
+      : `${ailleurs?.phrase ?? "Ce compte appartient à une autre société."} Demandez l'accès pour y travailler.`,
+    "PERIMETRE",
+  );
+}
+
+/**
+ * La société d'un contact : celle de son compte — un contact suit toujours
+ * son entreprise (règle 32) —, ou à défaut celle de qui le saisit.
+ */
+export async function societeDuContact(
+  compteId: string | null | undefined,
+  contexte: Contexte,
+): Promise<ResultatService<string>> {
+  if (compteId) {
+    const compte = await db.compte.findUnique({ where: { id: compteId }, select: { entite: true } });
+    if (!compte) return echecIntrouvable("Cette entreprise n'existe plus.");
+    return reussite(compte.entite);
+  }
+  return choisirSocietePorteuse(null, contexte);
+}
+
+// -----------------------------------------------------------------------------
+//  Administration : sociétés, référents, rattachements
+// -----------------------------------------------------------------------------
+
+/**
+ * Ajoute une société — sans livraison, c'est tout l'intérêt. Son CODE ne
+ * changera plus jamais (règle 14) : il est recopié sur chaque fiche et dans
+ * le journal. Son nom, lui, se renomme ici.
+ */
+export async function enregistrerSociete(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ code: string }>> {
+  const analyse = schemaSociete.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refus = exigerDroit(contexte, "gerer", "AGENCE");
+  if (refus) return refus;
+
+  const { code, nom, ordre } = analyse.data;
+  const existante = await db.societe.findUnique({ where: { code } });
+  await db.$transaction(async (transaction) => {
+    if (existante) {
+      const modifiee = await transaction.societe.update({
+        where: { code },
+        data: { nom, ordre: ordre ?? existante.ordre },
+      });
+      await journaliserModification(transaction, "SOCIETE", code, existante, modifiee, contexte);
+      return;
+    }
+    await transaction.societe.create({ data: { code, nom, ordre: ordre ?? 99 } });
+    await journaliserCreation(transaction, "SOCIETE", code, contexte);
+  });
+  return reussite({ code });
+}
+
+/** Les Founders référents d'une société : ceux à qui l'on demande l'accès. */
+export async function definirReferents(
+  code: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ code: string }>> {
+  const analyse = schemaReferentsSociete.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refus = exigerDroit(contexte, "gerer", "AGENCE");
+  if (refus) return refus;
+
+  const societe = await db.societe.findUnique({ where: { code } });
+  if (!societe) return echecIntrouvable("Cette société n'existe pas.");
+
+  const actifs = await db.utilisateur.count({
+    where: { id: { in: analyse.data.utilisateurIds }, actif: true },
+  });
+  if (actifs !== analyse.data.utilisateurIds.length) {
+    return echec("Un référent choisi n'existe pas ou n'est plus en poste.");
+  }
+
+  const avant = await db.societeReferent.findMany({
+    where: { societeCode: code },
+    select: { utilisateurId: true },
+  });
+  const liste = (ids: string[]) => [...ids].sort().join(", ");
+
+  await db.$transaction(async (transaction) => {
+    await transaction.societeReferent.deleteMany({ where: { societeCode: code } });
+    await transaction.societeReferent.createMany({
+      data: analyse.data.utilisateurIds.map((utilisateurId) => ({ societeCode: code, utilisateurId })),
+    });
+    // La liste des identifiants, avant et après : qui répondait aux
+    // demandes d'accès, et qui y répond désormais.
+    await journaliserModification(
+      transaction,
+      "SOCIETE",
+      code,
+      { referents: liste(avant.map((ligne) => ligne.utilisateurId)) },
+      { referents: liste(analyse.data.utilisateurIds) },
+      contexte,
+    );
+  });
+  return reussite({ code });
+}
+
+/**
+ * Rattache une personne à ses sociétés — une ou plusieurs. C'est ce qui
+ * décide de ce qu'elle voit : le changement est journalisé sur sa fiche,
+ * comme un champ « Sociétés ».
+ *
+ * ON NE DONNE PAS CE QU'ON N'A PAS (règle 15) : rattacher quelqu'un au Groupe,
+ * ou à une société qu'on ne voit pas soi-même, est refusé — sinon gérer les
+ * utilisateurs ouvrirait toutes les sociétés à un complice.
+ */
+export async function rattacherAuxSocietes(
+  utilisateurId: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ codes: string[] }>> {
+  const analyse = schemaSocietesUtilisateur.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refus = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refus) return refus;
+
+  const codes = [...new Set(analyse.data.codes)].sort();
+  const societes = await db.societe.findMany({ where: { code: { in: codes } } });
+  if (societes.length !== codes.length) return echec("Une société choisie n'existe pas.");
+
+  const auDela = societes.find(
+    (societe) =>
+      !contexte.societes.toutLeGroupe &&
+      (societe.couvreLeGroupe || !contexte.societes.codes.includes(societe.code)),
+  );
+  if (auDela) {
+    return echecDroit(
+      `Vous ne pouvez pas rattacher quelqu'un à ${auDela.nom} : vous n'y êtes pas rattaché vous-même.`,
+    );
+  }
+
+  const fiche = await db.utilisateur.findUnique({
+    where: { id: utilisateurId },
+    select: { id: true, anonymiseLe: true, societes: { select: { societeCode: true } } },
+  });
+  if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
+  if (fiche.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+
+  const avant = fiche.societes.map((ligne) => ligne.societeCode).sort().join(", ");
+  const apres = codes.join(", ");
+  if (avant === apres) return reussite({ codes });
+
+  await db.$transaction(async (transaction) => {
+    await transaction.utilisateurSociete.deleteMany({ where: { utilisateurId } });
+    await transaction.utilisateurSociete.createMany({
+      data: codes.map((societeCode) => ({ utilisateurId, societeCode })),
+    });
+    await journaliserModification(
+      transaction,
+      "UTILISATEUR",
+      utilisateurId,
+      { societes: avant },
+      { societes: apres },
+      contexte,
+    );
+  });
+  return reussite({ codes });
+}

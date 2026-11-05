@@ -22,7 +22,7 @@
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { filtreBesoins, type Perimetre } from "@/lib/perimetre";
+import { ficheDansSonPerimetrePropre, filtreBesoins, type Perimetre } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
 import { schemaBesoin, schemaBesoinACreer, schemaStatutBesoin } from "@/lib/validations";
@@ -39,8 +39,9 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, exigerLecture } from "@/lib/services/droits";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre, perimetreDe } from "@/lib/services/perimetre";
+import { choisirSocietePorteuse, exigerAccesAuCompte } from "@/lib/services/societes";
 import type { Besoin, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -160,15 +161,15 @@ export async function lireBesoin(
 ): Promise<ResultatService<{ id: string; titre: string; archiveLe: Date | null }>> {
   const besoin = await db.besoin.findUnique({
     where: { id },
-    select: { id: true, titre: true, archiveLe: true, proprietaireId: true },
+    // La société et le compte : c'est par eux que la règle 32 décide.
+    select: { id: true, titre: true, archiveLe: true, proprietaireId: true, entite: true, compteId: true },
   });
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refus) return refus;
 
-  const { proprietaireId: _ignore, ...resume } = besoin;
-  return reussite(resume);
+  return reussite({ id: besoin.id, titre: besoin.titre, archiveLe: besoin.archiveLe });
 }
 
 /**
@@ -230,10 +231,21 @@ export async function lireFicheBesoin(
 
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
-  const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
+  const perimetre = await perimetreDe(contexte);
+  const refus = exigerLecture(contexte, "BESOIN", besoin, perimetre);
   if (refus) return refus;
 
-  return reussite(besoin);
+  // Vu par un accès partagé à son compte : le besoin s'ouvre — sa fourchette
+  // de TJM aussi, sans quoi on ne saurait pas quel candidat proposer —, mais
+  // pas le TJM négocié au R+ de chaque positionnement (règle 32).
+  const chiffresMasques = !ficheDansSonPerimetrePropre(perimetre, besoin);
+  return reussite({
+    ...besoin,
+    chiffresMasques,
+    positionnements: chiffresMasques
+      ? besoin.positionnements.map((positionnement) => ({ ...positionnement, tjmVendu: null }))
+      : besoin.positionnements,
+  });
 }
 
 export type FicheBesoin = Extract<
@@ -277,6 +289,15 @@ export async function creerBesoin(
   });
   if (refus) return refus;
 
+  // RÈGLE 32 : un besoin naît dans l'une des sociétés de son créateur, sur un
+  // compte qu'il peut travailler — le sien, celui de sa société, ou un compte
+  // partagé en ÉCRITURE. On y crée alors un besoin de SA société : c'est la
+  // vente croisée, et le compte reste à la société qui l'a ouvert.
+  const societe = await choisirSocietePorteuse(analyse.data.entite, contexte);
+  if (!societe.succes) return societe;
+  const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
+  if (refusCompte) return refusCompte;
+
   const besoin = await db.$transaction(async (transaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
@@ -285,8 +306,8 @@ export async function creerBesoin(
         ...analyse.data,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
         // Un besoin saisi « depuis » VECTIO CONSULTING lui appartient, sauf
-        // choix contraire explicite.
-        entite: analyse.data.entite ?? contexte.entite,
+        // choix contraire explicite — parmi les sociétés de qui le saisit.
+        entite: societe.donnees,
       },
     });
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
@@ -318,12 +339,23 @@ export async function modifierBesoin(
   );
   if (refus) return refus;
 
+  // Changer de société porteuse : vers l'une des siennes seulement (règle 32).
+  // Sans société précisée, le besoin garde la sienne.
+  let entite = actuel.entite;
+  if (analyse.data.entite && analyse.data.entite !== actuel.entite) {
+    const societe = await choisirSocietePorteuse(analyse.data.entite, contexte);
+    if (!societe.succes) return societe;
+    entite = societe.donnees;
+  }
+  if (analyse.data.compteId !== actuel.compteId) {
+    const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
+  }
+
   const besoin = await db.$transaction(async (transaction) => {
     const modifie = await transaction.besoin.update({
       where: { id },
-      // Sans entité précisée, le besoin garde la sienne : un changement
-      // d'entité porteuse doit toujours être explicite.
-      data: { ...analyse.data, entite: analyse.data.entite ?? actuel.entite },
+      data: { ...analyse.data, entite },
     });
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;

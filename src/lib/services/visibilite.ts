@@ -27,9 +27,10 @@
  * =============================================================================
  */
 
-import type { Perimetre } from "@/lib/perimetre";
+import { ficheVisible, type Perimetre } from "@/lib/perimetre";
 import type { Contexte } from "@/lib/services/contexte";
 import {
+  aPorteeGroupe,
   estDansSonPerimetre,
   estSienne,
   peutVoirCouts,
@@ -60,9 +61,11 @@ export function visibiliteFinanciere(
 
   function pour(fiche: FicheProtegee | undefined): boolean {
     if (!permise) return false;
-    // Portée « tout le groupe » : aucun périmètre à calculer, et c'est la
-    // seule façon de voir les coûts d'une équipe qu'on n'encadre pas.
-    if (contexte.habilitation.portee === "GROUPE") return true;
+    // Périmètre total — portée groupe ET rattachement au Groupe : aucun
+    // périmètre à calculer. Depuis le lot 9d, la portée seule ne suffit plus :
+    // un Directeur Mistral ne lit pas les coûts de Consulting (règle 32).
+    if (perimetre.total) return true;
+    if (aPorteeGroupe(contexte) && contexte.societes.toutLeGroupe) return true;
     // Une fiche SANS PORTEUR ne montre rien à personne hors du groupe. Le cas
     // existe — un consultant dont l'ingénieur d'affaires est parti — et
     // l'ouvrir à tous serait exactement l'inverse de ce qu'on cherche.
@@ -102,20 +105,25 @@ export function personneVisible(
   contexte: Contexte,
   perimetre: Perimetre,
   personne: { statut?: string | null; proprietaireId?: string | null },
-  porteursDesMissions: readonly (string | null | undefined)[] = [],
+  missionsEnCours: readonly MissionDuVivier[] = [],
 ): boolean {
-  if (contexte.habilitation.portee === "GROUPE") return true;
+  if (perimetre.total) return true;
+  if (aPorteeGroupe(contexte) && contexte.societes.toutLeGroupe) return true;
 
   // Disponible : vivier commun. C'est le statut qui tranche, pas la présence
   // d'une mission passée — quelqu'un dont la mission s'est terminée est de
   // nouveau disponible, et doit redevenir visible de tous.
-  const enMission = porteursDesMissions.length > 0;
-  if (!enMission) return true;
+  if (missionsEnCours.length === 0) return true;
 
+  // Son dossier est suivi par quelqu'un de la pyramide : il ne porte pas de
+  // société, la pyramide seule compte (comme dans `filtreVivier`).
   const fiche: FicheProtegee = { proprietaireId: personne.proprietaireId ?? null };
   if (estSienne(contexte, fiche) || estDansSonPerimetre(perimetre, fiche)) return true;
 
-  return porteursDesMissions.some((porteurId) =>
-    estDansSonPerimetre(perimetre, { proprietaireId: porteurId ?? null }),
-  );
+  // En mission : visible de qui voit la MISSION — pyramide et société, ou un
+  // accès partagé à son compte (règle 32).
+  return missionsEnCours.some((mission) => ficheVisible(perimetre, mission));
 }
+
+/** Ce qu'il faut savoir d'une mission en cours pour situer un consultant. */
+export type MissionDuVivier = { proprietaireId: string | null; entite: string; compteId: string };

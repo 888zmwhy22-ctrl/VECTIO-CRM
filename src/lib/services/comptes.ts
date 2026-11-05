@@ -17,6 +17,7 @@ import {
   filtreBesoins,
   filtreComptes,
   filtreContacts,
+  type Perimetre,
 } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
@@ -44,6 +45,7 @@ import { journaliserCreation, journaliserModification } from "@/lib/services/jou
 import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { choisirSocietePorteuse, decrireCompteAilleurs } from "@/lib/services/societes";
 import type { Compte, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -79,11 +81,17 @@ function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
 /**
  * La liste des entreprises.
  *
- * AUCUN CLOISONNEMENT DES COMPTES EUX-MÊMES, et c'est voulu (règle 17) : tout
- * le monde voit qu'une entreprise existe et QUI LA SUIT. Les cloisonner
- * fabriquerait des doublons et des appels en double chez le client, et c'est
- * ce nom affiché à côté du compte qui permet de demander un transfert plutôt
- * que d'ouvrir une seconde fiche.
+ * DEPUIS LE LOT 9d, LES COMPTES DE SES SOCIÉTÉS (règle 32), et dans toute la
+ * société — pas seulement dans sa pyramide : savoir qu'une entreprise est
+ * suivie, et par qui, évite de la démarcher deux fois. C'est la décision du
+ * lot 8, bornée à la société. S'y ajoutent les comptes d'une autre société
+ * ouverts par un accès partagé.
+ *
+ * UNE RECHERCHE NOMME AUSSI CE QU'ELLE NE MONTRE PAS : un compte d'une autre
+ * société qui correspond revient dans `ailleurs`, réduit à ce qu'on a le droit
+ * d'en dire — chez qui, suivi par qui, quel Founder référent. Sans cela, on
+ * ouvrirait une seconde fiche, et le dédoublonnage ne le dirait qu'au moment
+ * d'enregistrer.
  *
  * LE COMPTEUR DE CONTACTS, LUI, SUIT LE PÉRIMÈTRE depuis le lot 8 : les
  * contacts sont cloisonnés, et annoncer leur nombre total reviendrait à
@@ -91,10 +99,12 @@ function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
  */
 export async function listerComptes(filtres: FiltresComptes, contexte: Contexte) {
   const bornes = bornesPage(filtres);
-  const clause = clauseComptes(filtres);
   const perimetre = await perimetreDe(contexte);
+  // `filtreComptes` est rendu sous `AND` : il ne touche pas au `OR` de la
+  // recherche.
+  const clause = { ...clauseComptes(filtres), ...filtreComptes(perimetre) };
 
-  const [total, comptes] = await Promise.all([
+  const [total, comptes, ailleurs] = await Promise.all([
     db.compte.count({ where: clause }),
     db.compte.findMany({
       where: clause,
@@ -116,9 +126,27 @@ export async function listerComptes(filtres: FiltresComptes, contexte: Contexte)
         compteParent: { select: { id: true, nom: true } },
       },
     }),
+    filtres.recherche ? comptesAilleurs(filtres, perimetre) : Promise.resolve([]),
   ]);
 
-  return liste(comptes, total, bornes);
+  return { ...liste(comptes, total, bornes), ailleurs };
+}
+
+/**
+ * Les comptes d'une AUTRE société qui répondent à la recherche, réduits à ce
+ * qu'on peut en dire (règle 32). Cinq au plus : c'est un signal, pas une liste.
+ */
+async function comptesAilleurs(filtres: FiltresComptes, perimetre: Perimetre) {
+  if (perimetre.total) return [];
+  const candidats = await db.compte.findMany({
+    where: clauseComptes(filtres),
+    select: { id: true, entite: true, proprietaireId: true },
+    orderBy: { nom: "asc" },
+    take: 50,
+  });
+  const caches = candidats.filter((compte) => !compteVisible(perimetre, compte)).slice(0, 5);
+  const decrits = await Promise.all(caches.map((compte) => decrireCompteAilleurs(compte.id)));
+  return decrits.filter((compte) => compte !== null);
 }
 
 export type CompteListe = Awaited<ReturnType<typeof listerComptes>>["lignes"][number];
@@ -201,6 +229,11 @@ export async function lireFicheCompte(
 
   if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
 
+  // UN COMPTE D'UNE AUTRE SOCIÉTÉ NE S'OUVRE PAS (règle 32) : on dit chez qui il
+  // est, et à qui demander l'accès — l'écran en fait un bouton.
+  const refusCompte = await refusCompteAilleurs(compte, perimetre);
+  if (refusCompte) return refusCompte;
+
   // Le nombre caché se DÉDUIT du total, il ne se compte pas par une négation :
   // `NOT (proprietaireId IN …)` vaut NULL sur un besoin sans porteur, qui
   // manquerait alors aux deux comptages à la fois (règle 17).
@@ -279,7 +312,7 @@ export type FicheCompte = Extract<
  * actifs »). Comptes partagés : aucun refus de périmètre à opposer ici, seul
  * le droit d'écrire sera vérifié, par le service, au moment d'enregistrer.
  */
-export async function lireCompteAModifier(id: string, _contexte: Contexte) {
+export async function lireCompteAModifier(id: string, contexte: Contexte) {
   const compte = await db.compte.findUnique({
     where: { id },
     include: {
@@ -294,7 +327,24 @@ export async function lireCompteAModifier(id: string, _contexte: Contexte) {
   });
   if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
 
+  const refusCompte = await refusCompteAilleurs(compte, await perimetreDe(contexte));
+  if (refusCompte) return refusCompte;
+
   return reussite(compte);
+}
+
+/** Le refus d'ouvrir un compte d'une autre société, avec de quoi demander l'accès. */
+async function refusCompteAilleurs(
+  compte: { id: string; entite: string; proprietaireId: string | null },
+  perimetre: Perimetre,
+): Promise<EchecService | null> {
+  if (compteVisible(perimetre, compte)) return null;
+  const ailleurs = await decrireCompteAilleurs(compte.id);
+  const phrase = ailleurs?.phrase ?? "Ce compte appartient à une autre société.";
+  return {
+    ...echecDroit(`${phrase} Demandez l'accès pour le consulter.`, "PERIMETRE"),
+    compteDejaOuvert: { id: compte.id, phrase },
+  };
 }
 
 /**
@@ -325,6 +375,7 @@ export async function lireCompteAModifier(id: string, _contexte: Contexte) {
  */
 async function verifierCompteExistant(
   donnees: { nom: string; siren?: string | null },
+  contexte: Contexte,
   idExclu?: string,
 ): Promise<EchecService | null> {
   const cle = normaliser(donnees.nom);
@@ -336,6 +387,8 @@ async function verifierCompteExistant(
       nom: true,
       siren: true,
       archiveLe: true,
+      entite: true,
+      proprietaireId: true,
       proprietaire: { select: { prenom: true, nom: true } },
     },
   });
@@ -345,6 +398,21 @@ async function verifierCompteExistant(
       (donnees.siren && compte.siren === donnees.siren) || normaliser(compte.nom) === cle,
   );
   if (!existant) return null;
+
+  // DANS UNE AUTRE SOCIÉTÉ (règle 32) : on dit qu'il existe, chez qui, suivi
+  // par qui et à quel Founder référent demander l'accès — rien d'autre.
+  // L'écran en fait un bouton « Demander l'accès ».
+  const perimetre = await perimetreDe(contexte);
+  if (!compteVisible(perimetre, existant)) {
+    const ailleurs = await decrireCompteAilleurs(existant.id);
+    return {
+      ...echec(
+        `${ailleurs?.phrase ?? `« ${existant.nom} » existe déjà dans une autre société.`} Demandez l'accès plutôt que d'ouvrir une seconde fiche.`,
+        { nom: ["Cette entreprise est déjà ouverte dans une autre société."] },
+      ),
+      compteDejaOuvert: { id: existant.id, phrase: ailleurs?.phrase ?? existant.nom },
+    };
+  }
 
   const suivi = existant.proprietaire
     ? `suivie par ${nomComplet(existant.proprietaire.prenom, existant.proprietaire.nom)}`
@@ -369,7 +437,7 @@ export async function creerCompte(
   const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
   if (refusDroit) return refusDroit;
 
-  const refusDoublon = await verifierCompteExistant(analyse.data);
+  const refusDoublon = await verifierCompteExistant(analyse.data, contexte);
   if (refusDoublon) return refusDoublon;
 
   const refus = await verifierReferencesActives({
@@ -377,12 +445,18 @@ export async function creerCompte(
   });
   if (refus) return refus;
 
+  // UN COMPTE S'OUVRE DANS UNE SOCIÉTÉ, l'une de celles de qui le crée — jamais
+  // le Groupe, qui ne porte aucune affaire (règle 32).
+  const societe = await choisirSocietePorteuse(analyse.data.entite, contexte);
+  if (!societe.succes) return societe;
+
   const compte = await db.$transaction(async (transaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.compte.create({
       data: {
         ...analyse.data,
+        entite: societe.donnees,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
       },
     });

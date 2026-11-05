@@ -258,8 +258,15 @@ function BlocMissions({
                 {mission.finQuiFaitFoi ? ` → ${formaterDate(mission.finQuiFaitFoi)}` : ""}
               </span>
               <span className="whitespace-nowrap text-xs text-texte tabular-nums">
-                {formaterNombre(mission.tjmVendu)} €
-                {mission.marge.coutInconnu ? "" : ` · marge ${mission.marge.pourcent} %`}
+                {/* Une mission vue par un accès partagé : chiffres réservés à sa société (règle 32). */}
+                {mission.tjmVendu === null || !mission.marge ? (
+                  <span className="text-texte-faible">chiffres réservés à sa société</span>
+                ) : (
+                  <>
+                    {formaterNombre(mission.tjmVendu)} €
+                    {mission.marge.coutInconnu ? "" : ` · marge ${mission.marge.pourcent} %`}
+                  </>
+                )}
               </span>
               <Badge ton={statut.ton} petit>
                 {statut.libelle}

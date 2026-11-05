@@ -230,7 +230,10 @@ export function filtreContacts(perimetre: Perimetre) {
  * 05/11/2026). Ses contacts et ses affaires, eux, suivent la pyramide.
  */
 export function filtreComptes(perimetre: Perimetre): { AND?: object[] } {
-  if (perimetre.total) return {};
+  // Toutes les sociétés : tous les comptes. Écrit à part, parce que la
+  // branche « société » serait alors une clause vide, et qu'un `OR` qui
+  // contient `{}` ne se lit pas comme « tout » — la liste revenait vide.
+  if (perimetre.total || perimetre.societes === "TOUTES") return {};
   const branches: object[] = [clauseSociete(perimetre)];
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);

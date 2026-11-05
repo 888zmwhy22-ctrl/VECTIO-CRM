@@ -12,6 +12,7 @@
  */
 
 import { db } from "@/lib/db";
+import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { filtreTachesParPortee, type Portee } from "@/lib/entite";
 import { etiquetteBesoin } from "@/lib/perimetre";
@@ -201,6 +202,13 @@ export async function creerTache(
 
   const refus = await verifierReferencesActives(referencesDUnSuivi(analyse.data));
   if (refus) return refus;
+
+  // RÈGLE 32 : une tâche sur le compte d'une autre société demande un accès
+  // en écriture.
+  if (analyse.data.compteId) {
+    const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
+  }
 
   // Une relance programmée vers un candidat opposé au démarchage serait la
   // première chose qu'un contrôle CNIL relèverait : on la refuse ici, pour

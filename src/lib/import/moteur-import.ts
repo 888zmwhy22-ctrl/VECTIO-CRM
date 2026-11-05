@@ -32,6 +32,7 @@ import {
   emailPlausible,
   normaliserUrl,
   preparerResolutionResponsable,
+  preparerSocietes,
   valeurChamp,
   type Correspondance,
   type LigneEnErreur,
@@ -224,6 +225,8 @@ export async function executerImport({
     proprietaireId ?? contexte.utilisateurId,
   );
   const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
+  // Lot 9d : la société des comptes créés, et celle de chaque contact (règle 32).
+  const societes = await preparerSocietes(contexte);
 
   for (const [index, ligne] of lignes.entries()) {
     // +2 : l'utilisateur compte à partir de 1, et la ligne 1 est l'en-tête.
@@ -293,6 +296,7 @@ export async function executerImport({
                 pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
                 statut: "PROSPECT",
                 typeCompte: "CLIENT_FINAL",
+                entite: societes.societeImport,
                 proprietaireId: proprietaireParDefaut,
               },
               select: { id: true },
@@ -437,6 +441,8 @@ export async function executerImport({
           const contact = await transaction.contact.create({
             data: {
               ...donneesContact,
+              // Un contact suit la société de son compte (règle 32).
+              entite: await societes.duContact(donneesContact.compteId),
               statut: "A_CONTACTER",
               source: "IMPORT_EXCEL",
               dateCollecte: new Date(),

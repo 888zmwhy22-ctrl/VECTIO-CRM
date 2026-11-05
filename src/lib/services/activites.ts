@@ -12,6 +12,7 @@
  */
 
 import { db } from "@/lib/db";
+import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
 import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
@@ -199,6 +200,14 @@ export async function creerActivite(
 
   const refus = await verifierReferencesActives(referencesDUnSuivi(donnees));
   if (refus) return refus;
+
+  // RÈGLE 32 : on ne consigne un échange sur le compte d'une autre société
+  // qu'avec un accès en écriture. Un échange REMONTÉ (Outlook) est un fait,
+  // pas une saisie : il a eu lieu, et il est consigné tel quel.
+  if (donnees.compteId && !provenance) {
+    const refusCompte = await exigerAccesAuCompte(donnees.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
+  }
 
   // ---------------------------------------------------------------------------
   //  L'entonnoir business : quelle marche, et ce qu'elle exige

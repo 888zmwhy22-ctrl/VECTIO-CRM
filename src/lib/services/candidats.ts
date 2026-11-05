@@ -58,7 +58,11 @@ import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
-import { personneVisible, visibiliteFinanciere } from "@/lib/services/visibilite";
+import {
+  personneVisible,
+  visibiliteFinanciere,
+  type MissionDuVivier,
+} from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
@@ -138,15 +142,16 @@ function clauseCandidats(
  */
 /**
  * Les missions qui OCCUPENT, telles qu'on les lit pour décider d'une
- * visibilité : leurs porteurs, et rien de plus.
+ * visibilité : leur porteur, leur société et leur compte (règle 32), et rien
+ * de plus.
  */
 const MISSIONS_QUI_OCCUPENT = {
   where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } },
-  select: { proprietaireId: true },
+  select: { proprietaireId: true, entite: true, compteId: true },
 } satisfies Prisma.Candidat$missionsArgs;
 
-function porteursEnMission(candidat: { missions: { proprietaireId: string | null }[] }) {
-  return candidat.missions.map((mission) => mission.proprietaireId);
+function porteursEnMission(candidat: { missions: MissionDuVivier[] }) {
+  return candidat.missions;
 }
 
 /**

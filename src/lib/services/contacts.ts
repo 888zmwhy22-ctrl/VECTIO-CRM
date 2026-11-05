@@ -45,6 +45,7 @@ import { journaliserCreation, journaliserModification } from "@/lib/services/jou
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { exigerAccesAuCompte, societeDuContact } from "@/lib/services/societes";
 import type { Contact, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -319,12 +320,22 @@ export async function creerContact(
   });
   if (refus) return refus;
 
+  // RÈGLE 32 : on n'ajoute un interlocuteur que sur un compte qu'on peut
+  // travailler, et il prend la société de ce compte.
+  if (reste.compteId) {
+    const refusCompte = await exigerAccesAuCompte(reste.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
+  }
+  const societe = await societeDuContact(reste.compteId, contexte);
+  if (!societe.succes) return societe;
+
   const contact = await db.$transaction(async (transaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
       data: {
         ...reste,
+        entite: societe.donnees,
         proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         optOut,
         optOutLe: optOut ? new Date() : null,
@@ -374,11 +385,25 @@ export async function modifierContact(
   );
   if (refus) return refus;
 
+  // Changer d'entreprise, c'est changer de société (règle 32) : vers un compte
+  // qu'on peut travailler seulement, et le contact en prend la société.
+  let entite = actuel.entite;
+  if (reste.compteId !== actuel.compteId) {
+    if (reste.compteId) {
+      const refusCompte = await exigerAccesAuCompte(reste.compteId, contexte, { ecriture: true });
+      if (refusCompte) return refusCompte;
+    }
+    const societe = await societeDuContact(reste.compteId, contexte);
+    if (!societe.succes) return societe;
+    entite = societe.donnees;
+  }
+
   const contact = await db.$transaction(async (transaction) => {
     const modifie = await transaction.contact.update({
       where: { id },
       data: {
         ...reste,
+        entite,
         optOut,
         optOutLe: calculerDateOptOut(optOut, actuel.optOut, actuel.optOutLe),
       },

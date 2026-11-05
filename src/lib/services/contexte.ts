@@ -164,6 +164,13 @@ export type EchecService = {
   code?: CodeEchec;
   /** Messages d'erreur par champ, pour un affichage sous chaque saisie. */
   erreurs?: Record<string, string[]>;
+  /**
+   * Lot 9d : le compte existe déjà, dans une AUTRE société (règle 32). Son
+   * identifiant permet à l'écran d'offrir « Demander l'accès » — et rien de
+   * plus : la phrase dit chez qui, suivi par qui, et à quel Founder référent
+   * s'adresser.
+   */
+  compteDejaOuvert?: { id: string; phrase: string };
 };
 
 export type ResultatService<T> = { succes: true; donnees: T } | EchecService;

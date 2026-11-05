@@ -43,6 +43,7 @@ import {
   lireReferentielLibre,
   normaliserUrl,
   preparerResolutionResponsable,
+  preparerSocietes,
   valeurChamp,
   type Correspondance,
   type LigneEnErreur,
@@ -191,6 +192,8 @@ export async function executerImportSignaux({
     proprietaireId ?? contexte.utilisateurId,
   );
   const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
+  // Lot 9d : la société des comptes créés, et celle de chaque contact (règle 32).
+  const societes = await preparerSocietes(contexte);
 
   const entreprisesArchivees = new Set<string>();
   const interlocuteursOpposes = new Set<string>();
@@ -287,6 +290,7 @@ export async function executerImportSignaux({
               pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
               statut: "PROSPECT",
               typeCompte: "CLIENT_FINAL",
+              entite: societes.societeImport,
               proprietaireId: proprietaireParDefaut,
             },
             select: { id: true },
@@ -490,6 +494,10 @@ async function rattacherInterlocuteur({
     const contact = await transaction.contact.create({
       data: {
         ...donnees,
+        // Un contact suit la société de son compte (règle 32).
+        entite:
+          (await transaction.compte.findUnique({ where: { id: compteId }, select: { entite: true } }))
+            ?.entite ?? contexte.entite,
         statut: "A_CONTACTER",
         // RGPD (règle 4) : d'où vient la donnée, et quand elle a été
         // collectée. Un signal arrive par un fichier, comme le reste.

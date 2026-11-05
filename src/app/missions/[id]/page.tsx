@@ -90,14 +90,31 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
           {/*  Conditions et marge                                            */}
           {/* -------------------------------------------------------------- */}
           <Carte className="xl:col-span-2">
-            <EnTeteCarte titre="Conditions" sousTitre="Ce qui est vendu, ce que cela coûte." />
+            <EnTeteCarte
+              titre="Conditions"
+              sousTitre={
+                mission.chiffresMasques
+                  ? "Vous voyez cette mission par un accès partagé à son compte : ses chiffres restent à sa société."
+                  : "Ce qui est vendu, ce que cela coûte."
+              }
+            />
             <div className="grid gap-x-8 gap-y-1 p-5 sm:grid-cols-2">
-              <LigneInfo libelle="TJM vendu">{formaterNombre(mission.tjmVendu)} €</LigneInfo>
+              <LigneInfo libelle="TJM vendu">
+                {mission.tjmVendu === null ? <Reserve /> : `${formaterNombre(mission.tjmVendu)} €`}
+              </LigneInfo>
               <LigneInfo libelle="Coût journalier">
-                {mission.coutJournalier ? `${formaterNombre(mission.coutJournalier)} €` : <Vide />}
+                {mission.chiffresMasques ? (
+                  <Reserve />
+                ) : mission.coutJournalier ? (
+                  `${formaterNombre(mission.coutJournalier)} €`
+                ) : (
+                  <Vide />
+                )}
               </LigneInfo>
               <LigneInfo libelle="Marge">
-                {mission.marge.coutInconnu ? (
+                {!mission.marge ? (
+                  <Reserve />
+                ) : mission.marge.coutInconnu ? (
                   <Vide />
                 ) : (
                   `${formaterNombre(mission.marge.parJour ?? 0)} € par jour · ${mission.marge.pourcent} %`
@@ -305,4 +322,9 @@ function LienFiche({
       </span>
     </Link>
   );
+}
+
+/** Un chiffre masqué n'est pas un chiffre vide : on dit pourquoi (règle 32). */
+function Reserve() {
+  return <span className="text-texte-faible">Réservé à sa société</span>;
 }

@@ -36,7 +36,7 @@ import {
   reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
-import { filtreMissions, type Perimetre } from "@/lib/perimetre";
+import { ficheDansSonPerimetrePropre, filtreMissions, type Perimetre } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
 import {
@@ -151,12 +151,51 @@ export async function listerMissions(filtres: FiltresMissions, contexte: Context
 
   // La marge et la date de fin qui fait foi sont calculées une fois ici, pour
   // que l'écran, l'API et l'assistant IA annoncent le même chiffre.
-  return missions.map((mission) => ({
-    ...mission,
-    marge: calculerMarge(mission),
-    finQuiFaitFoi: finQuiFaitFoi(mission),
-  }));
+  return missions.map((mission) =>
+    masquerChiffres(
+      { ...mission, marge: calculerMarge(mission), finQuiFaitFoi: finQuiFaitFoi(mission) },
+      perimetre,
+    ),
+  );
 }
+
+/**
+ * LES CHIFFRES D'UNE MISSION VUE PAR UN ACCÈS PARTAGÉ SONT MASQUÉS (règle 32).
+ *
+ * Un accès partagé ouvre la mission d'une autre société — qui, chez quel
+ * client, jusqu'à quand —, jamais ce qu'elle rapporte : TJM vendu, coût
+ * journalier, marge, et les tarifs de ses avenants. Le masque est posé ICI,
+ * dans le service, pour que l'écran, l'API et le serveur MCP montrent la même
+ * chose ; `chiffresMasques` dit à l'écran pourquoi la case est vide.
+ */
+export function masquerChiffres<
+  T extends {
+    proprietaireId: string | null;
+    entite: string;
+    tjmVendu: number;
+    coutJournalier: number | null;
+    marge: unknown;
+  },
+>(mission: T, perimetre: Perimetre): ChiffresMasquables<T> {
+  // Type de retour ÉCRIT, et non déduit : en étalant un type générique,
+  // TypeScript fabrique une intersection où `marge` devient impossible, et ne
+  // signale plus aucun écran qui la lirait sans vérifier — la première
+  // version de ce masque compilait, et la fiche aurait planté.
+  if (ficheDansSonPerimetrePropre(perimetre, mission)) {
+    return { ...mission, chiffresMasques: false };
+  }
+  return { ...mission, tjmVendu: null, coutJournalier: null, marge: null, chiffresMasques: true };
+}
+
+type ChiffresMasquables<T extends { marge: unknown }> = Omit<
+  T,
+  "tjmVendu" | "coutJournalier" | "marge"
+> & {
+  tjmVendu: number | null;
+  coutJournalier: number | null;
+  marge: T["marge"] | null;
+  chiffresMasques: boolean;
+};
 
 export type MissionListee = Awaited<ReturnType<typeof listerMissions>>[number];
 
@@ -172,6 +211,9 @@ export async function lireMission(
       statut: true,
       archiveLe: true,
       proprietaireId: true,
+      // La société et le compte : c'est par eux que la règle 32 décide.
+      entite: true,
+      compteId: true,
       candidat: { select: { prenom: true, nom: true } },
       compte: { select: { nom: true } },
     },
@@ -219,13 +261,25 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
   if (refus) return refus;
 
   const avenantsActifs = mission.renouvellements.filter((avenant) => avenant.archiveLe === null);
+  const perimetre = await perimetreDe(contexte);
+  const fiche = masquerChiffres(
+    {
+      ...mission,
+      marge: calculerMarge(mission),
+      finQuiFaitFoi: finQuiFaitFoi({ ...mission, renouvellements: avenantsActifs }),
+    },
+    perimetre,
+  );
+  // Les avenants portent leur propre TJM : masqués avec la mission.
+  const avenants = (liste: typeof mission.renouvellements) =>
+    fiche.chiffresMasques ? liste.map((avenant) => ({ ...avenant, tjmVendu: null })) : liste;
 
   return reussite({
-    ...mission,
-    renouvellements: avenantsActifs,
-    renouvellementsArchives: mission.renouvellements.filter((avenant) => avenant.archiveLe !== null),
-    marge: calculerMarge(mission),
-    finQuiFaitFoi: finQuiFaitFoi({ ...mission, renouvellements: avenantsActifs }),
+    ...fiche,
+    renouvellements: avenants(avenantsActifs),
+    renouvellementsArchives: avenants(
+      mission.renouvellements.filter((avenant) => avenant.archiveLe !== null),
+    ),
   });
 }
 

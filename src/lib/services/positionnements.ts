@@ -27,9 +27,15 @@
  */
 
 import { db } from "@/lib/db";
+import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { filtrePerimetrePositionnement } from "@/lib/perimetre";
+import {
+  ficheDansSonPerimetrePropre,
+  filtrePerimetrePositionnement,
+  societeVisible,
+  type Perimetre,
+} from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, SENIORITES, lireReferentiel } from "@/lib/referentiels";
 import { contientTexte, formaterDate, formaterNombre, normaliser } from "@/lib/utils";
 import {
@@ -123,15 +129,40 @@ export async function listerPositionnements(
     });
   }
 
-  return db.positionnement.findMany({
+  const lignes = await db.positionnement.findMany({
     where: { AND: conditions },
     orderBy: { modifieLe: "desc" },
     include: {
       candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
-      besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+      besoin: {
+        select: {
+          id: true,
+          titre: true,
+          proprietaireId: true,
+          entite: true,
+          compte: { select: { nom: true } },
+        },
+      },
       proprietaire: { select: { prenom: true, nom: true } },
     },
   });
+  return lignes.map((ligne) => masquerTjm(ligne, perimetre, contexte));
+}
+
+/**
+ * LE TJM NÉGOCIÉ AU R+ RESTE À LA SOCIÉTÉ DU BESOIN (règle 32). Un
+ * positionnement vu par un accès partagé — sur le besoin d'une autre société
+ * — garde son étape et son candidat, pas son prix. Sauf pour qui l'a posé :
+ * c'est son candidat, il connaît le chiffre.
+ */
+function masquerTjm<
+  T extends { proprietaireId: string | null; tjmVendu: number | null; besoin: { proprietaireId: string | null; entite: string } },
+>(positionnement: T, perimetre: Perimetre, contexte: Contexte): T {
+  if (positionnement.proprietaireId && positionnement.proprietaireId === contexte.utilisateurId) {
+    return positionnement;
+  }
+  if (ficheDansSonPerimetrePropre(perimetre, positionnement.besoin)) return positionnement;
+  return { ...positionnement, tjmVendu: null };
 }
 
 export type PositionnementListe = Awaited<ReturnType<typeof listerPositionnements>>[number];
@@ -148,7 +179,7 @@ export type PositionnementListe = Awaited<ReturnType<typeof listerPositionnement
 export async function listerPositionnementsDuCompte(compteId: string, contexte: Contexte) {
   const perimetre = await perimetreDe(contexte);
 
-  return db.positionnement.findMany({
+  const lignes = await db.positionnement.findMany({
     where: {
       AND: [
         ACTIF,
@@ -159,10 +190,11 @@ export async function listerPositionnementsDuCompte(compteId: string, contexte: 
     orderBy: { modifieLe: "desc" },
     include: {
       candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
-      besoin: { select: { id: true, titre: true } },
+      besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true } },
       proprietaire: { select: { prenom: true, nom: true } },
     },
   });
+  return lignes.map((ligne) => masquerTjm(ligne, perimetre, contexte));
 }
 
 // -----------------------------------------------------------------------------
@@ -186,7 +218,10 @@ export async function positionnerCandidat(
   if (refusArchives) return refusArchives;
 
   const [besoin, candidat, cv, existant] = await Promise.all([
-    db.besoin.findUnique({ where: { id: besoinId }, select: { statut: true } }),
+    db.besoin.findUnique({
+      where: { id: besoinId },
+      select: { statut: true, proprietaireId: true, entite: true, compteId: true },
+    }),
     db.candidat.findUnique({
       where: { id: candidatId },
       select: { anonymiseLe: true, optOut: true },
@@ -204,6 +239,17 @@ export async function positionnerCandidat(
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (!STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) {
     return echec("Ce besoin n'est plus actif (gagné, perdu ou annulé) : on n'y présente plus personne.");
+  }
+
+  // RÈGLE 32 : on présente un candidat sur un besoin de l'une de SES sociétés
+  // — la pyramide, elle, n'a jamais compté ici : un recruteur présente sur les
+  // besoins de toute l'équipe commerciale —, ou sur le besoin d'une autre
+  // société quand son compte nous est partagé en écriture. C'est la vente
+  // croisée.
+  const perimetre = await perimetreDe(contexte);
+  if (!societeVisible(perimetre, besoin.entite) && besoin.proprietaireId !== contexte.utilisateurId) {
+    const refusCompte = await exigerAccesAuCompte(besoin.compteId, contexte, { ecriture: true, perimetre });
+    if (refusCompte) return refusCompte;
   }
   if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : il ne peut plus être présenté.");
   if (candidat.optOut) {

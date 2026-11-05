@@ -175,7 +175,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
     );
 
     expect(fiche.missions.enCours).toHaveLength(1);
-    expect(fiche.missions.enCours[0].marge.parJour).toBe(200);
+    expect(fiche.missions.enCours[0].marge?.parJour).toBe(200);
     expect(fiche.missionsHorsPerimetre).toBe(0);
   });
 

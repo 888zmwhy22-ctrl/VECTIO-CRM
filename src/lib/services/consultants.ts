@@ -35,6 +35,7 @@ import {
   type Occupation,
 } from "@/lib/missions";
 import { filtreMissions } from "@/lib/perimetre";
+import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte } from "@/lib/utils";
 import { schemaSalaire } from "@/lib/validations";
 import {
@@ -251,11 +252,18 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
   const occupations = toutes.map(occupationDe);
   const visiblesIds = new Set(visibles.map((mission) => mission.id));
 
-  const missions = visibles.map((mission) => ({
-    ...mission,
-    marge: calculerMarge(mission),
-    finQuiFaitFoi: mission.finReelleLe ?? finQuiFaitFoi(mission),
-  }));
+  // Une mission vue par un accès partagé montre le consultant et le client,
+  // pas ses chiffres (règle 32) — le même masque que la fiche mission.
+  const missions = visibles.map((mission) =>
+    masquerChiffres(
+      {
+        ...mission,
+        marge: calculerMarge(mission),
+        finQuiFaitFoi: mission.finReelleLe ?? finQuiFaitFoi(mission),
+      },
+      perimetre,
+    ),
+  );
 
   // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : un responsable voit
   // les coûts de SON équipe, pas ceux de l'agence voisine.

@@ -890,6 +890,12 @@ export const OBJETS_JOURNALISES = [
   // copies — on les resynchronise ; un rapprochement se décide, et re-pointer
   // une facture d'un compte vers un autre déplace du chiffre d'affaires.
   { valeur: "RAPPROCHEMENT", libelle: "Rapprochement", ton: "info" },
+  // Lot 9d : un accès partagé ouvre le compte d'une autre société. Qui l'a
+  // demandé, qui l'a accordé, qui l'a révoqué : c'est la question qu'on
+  // posera le jour où une information aura franchi une frontière.
+  { valeur: "ACCES_COMPTE", libelle: "Accès partagé", ton: "accent" },
+  // Les sociétés elles-mêmes : leur nom et leurs Founders référents.
+  { valeur: "SOCIETE", libelle: "Société", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1259,3 +1265,29 @@ export function valeursAutorisees<T extends string>(
 ): [T, ...T[]] {
   return referentiel.map((entree) => entree.valeur) as [T, ...T[]];
 }
+
+// -----------------------------------------------------------------------------
+//  Accès partagés à un compte (lot 9d, règle 32)
+// -----------------------------------------------------------------------------
+
+export const NIVEAUX_ACCES = [
+  {
+    valeur: "LECTURE",
+    libelle: "Lecture seule",
+    ton: "neutre",
+    aide: "Voir le compte, ses contacts, échanges, tâches, besoins et missions en cours — sans leurs chiffres.",
+  },
+  {
+    valeur: "ECRITURE",
+    libelle: "Lecture et écriture",
+    ton: "accent",
+    aide: "En plus : modifier le compte et ses contacts, consigner des échanges et des tâches, y positionner ses candidats et y créer ses propres besoins.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const STATUTS_ACCES = [
+  { valeur: "DEMANDE", libelle: "Demandé", ton: "attention" },
+  { valeur: "ACCORDE", libelle: "Accordé", ton: "succes" },
+  { valeur: "REFUSE", libelle: "Refusé", ton: "neutre" },
+  { valeur: "REVOQUE", libelle: "Révoqué", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];

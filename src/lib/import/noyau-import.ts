@@ -15,6 +15,8 @@
  */
 
 import { db } from "@/lib/db";
+import type { Contexte } from "@/lib/services/contexte";
+import { choisirSocietePorteuse } from "@/lib/services/societes";
 import { normaliser } from "@/lib/utils";
 
 /** Numéro de colonne du fichier → champ du CRM. */
@@ -208,6 +210,36 @@ export async function preparerResolutionResponsable(parDefaut: string | null) {
       if (trouve) return trouve;
       inconnus.add(valeur);
       return parDefaut;
+    },
+  };
+}
+
+/**
+ * LES SOCIÉTÉS D'UN IMPORT (lot 9d, règle 32), préparées une fois par fichier.
+ *
+ *   · un COMPTE créé par l'import naît dans la société de qui importe — son
+ *     entité active si elle est l'une des siennes, sa première sinon ;
+ *   · un CONTACT prend la société de son compte, comme à la saisie. Les
+ *     sociétés des comptes sont gardées en mémoire : un fichier de trois
+ *     cents lignes chez dix entreprises ne relit pas trois cents fois la base.
+ */
+export async function preparerSocietes(contexte: Contexte) {
+  const choix = await choisirSocietePorteuse(null, contexte);
+  // Une personne rattachée à aucune société n'a de toute façon pas le droit
+  // d'importer ; l'entité active évite seulement d'interrompre un fichier.
+  const societeImport = choix.succes ? choix.donnees : contexte.entite;
+  const parCompte = new Map<string, string>();
+
+  return {
+    societeImport,
+    async duContact(compteId: string | null | undefined): Promise<string> {
+      if (!compteId) return societeImport;
+      const connue = parCompte.get(compteId);
+      if (connue) return connue;
+      const compte = await db.compte.findUnique({ where: { id: compteId }, select: { entite: true } });
+      const entite = compte?.entite ?? societeImport;
+      parCompte.set(compteId, entite);
+      return entite;
     },
   };
 }

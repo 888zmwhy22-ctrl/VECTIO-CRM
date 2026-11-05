@@ -48,6 +48,8 @@ import {
   TYPES_ACTIVITE,
   TYPES_COMPTE,
   libelle,
+  NIVEAUX_ACCES,
+  STATUTS_ACCES,
   type EntreeReferentiel,
   type ObjetJournalise,
 } from "@/lib/referentiels";
@@ -199,6 +201,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // branche. Sans trace, un cloisonnement deviendrait inexplicable.
     responsableId: lien("Responsable", "utilisateur"),
     agenceId: lien("Agence", "agence"),
+    // Lot 9d : ses sociétés décident de ce qu'elle voit (règle 32). Ce n'est
+    // pas une colonne — c'est la liste de ses rattachements, recopiée ici à
+    // chaque changement, comme « consulting, mistral ».
+    societes: texte("Sociétés"),
   },
   HABILITATION: {
     nom: texte("Nom"),
@@ -347,6 +353,27 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     candidatId: lien("Consultant", "candidat"),
     compteId: lien("Entreprise", "compte"),
     missionId: lien("Mission", "mission"),
+  },
+  // Lot 9d (règle 32).
+  ACCES_COMPTE: {
+    compteId: lien("Compte", "compte"),
+    utilisateurId: lien("Bénéficiaire", "utilisateur"),
+    niveau: referentiel("Niveau", NIVEAUX_ACCES),
+    statut: referentiel("Statut", STATUTS_ACCES),
+    motif: texte("Motif"),
+    expireLe: { libelle: "Fin de l'accès", genre: "date" },
+    demandeParId: lien("Demandé par", "utilisateur"),
+    decideParId: lien("Décidé par", "utilisateur"),
+    decideLe: { libelle: "Décidé le", genre: "dateHeure" },
+    revoqueParId: lien("Révoqué par", "utilisateur"),
+    revoqueLe: { libelle: "Révoqué le", genre: "dateHeure" },
+  },
+  SOCIETE: {
+    nom: texte("Nom"),
+    ordre: nombre("Ordre d'affichage"),
+    couvreLeGroupe: { libelle: "Couvre tout le groupe", genre: "booleen" },
+    // La liste de ses Founders référents, recopiée à chaque changement.
+    referents: texte("Founders référents"),
   },
 };
 

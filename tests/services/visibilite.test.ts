@@ -180,14 +180,9 @@ describe("le vivier des disponibles est commun", () => {
     for (const personne of [libre, sienne, prise]) {
       const missions = await db.mission.findMany({
         where: { candidatId: personne.id, statut: { in: ["A_DEMARRER", "EN_COURS"] } },
-        select: { proprietaireId: true },
+        select: { proprietaireId: true, entite: true, compteId: true },
       });
-      const enMemoire = personneVisible(
-        contexte,
-        perimetre,
-        personne,
-        missions.map((mission) => mission.proprietaireId),
-      );
+      const enMemoire = personneVisible(contexte, perimetre, personne, missions);
 
       expect(enMemoire, personne.nom).toBe(vusParLaClause.has(personne.id));
     }
