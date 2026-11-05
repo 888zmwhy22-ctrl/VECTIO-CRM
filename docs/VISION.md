@@ -223,7 +223,10 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   savoir qu'un développeur est libre n'est pas une information commerciale.
   Dès qu'une personne est **en mission**, son dossier appartient à
   l'affaire, donc au périmètre de la mission (ou à un accès partagé à son
-  compte). Une mission terminée la rend au vivier commun.
+  compte) ; la liste de staffing la montre pourtant à tous, marquée **« En
+  mission »** avec sa date de libération et qui l'a placée — jamais le
+  client ni les chiffres —, pour qu'on ne la propose pas deux fois. Une
+  mission terminée la rend au vivier commun.
 - **Le dédoublonnage, lui, cherche dans TOUTE la base**, périmètre non
   compris, et c'est ce qui rend les deux règles ci-dessus tenables : créer une
   entreprise ou un contact qui existent déjà est refusé, et le message nomme
