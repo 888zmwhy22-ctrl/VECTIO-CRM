@@ -12,8 +12,11 @@ Remets-la à jour avec GitHub, sans rien perdre.
    seul : explique-moi le conflit en termes simples et propose une solution.
 3. Si package.json ou package-lock.json ont changé : `npm install`.
 4. Vérifie que Docker tourne, puis `npm run db:local`.
-5. Si de nouvelles migrations sont arrivées : `npm run db:migrate`
-   (base locale de développement uniquement).
+5. Si de nouvelles migrations sont arrivées : `npm run db:mettre-a-jour`
+   (démo et, sur le Mac de Louis, base réelle — sans rien effacer). Jamais
+   `db:migrate` pour cela : il refuse la base réelle, et c'est voulu.
+   Rappelle-moi aussi quelle base est active (`npm run base`), et sur le Mac
+   l'état des sauvegardes (`npm run sauvegarde:etat`).
 6. `npm test` pour vérifier que tout fonctionne sur cette machine.
 7. Résume-moi en 5 lignes : ce qui a changé depuis ma dernière session
    (derniers commits), et si la machine est prête. Propose de lancer

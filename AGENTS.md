@@ -131,10 +131,23 @@ décision, pas paraphraser le *quoi* du code.
 12. **Aucun secret en clair, aucune commande destructrice hors du poste.** Les
     secrets de production vivent dans Azure Key Vault et sont lus par l'identité
     managée de l'application ; aucun mot de passe ne figure dans le dépôt, dans
-    un `.env` versionné ni dans GitHub. `db:vider`, `db:reset` et `db:seed`
-    appellent `exigerBaseLocale()` (`src/lib/garde-base-locale.ts`) et refusent
-    de s'exécuter sur une base distante. Toute nouvelle commande qui détruit des
-    données fait de même.
+    un `.env` versionné ni dans GitHub. `db:vider`, `db:reset`, `db:seed`,
+    `test:import` et `test:ecrans` appellent `exigerBaseJetable()`
+    (`src/lib/garde-base-reelle.ts`) avant toute écriture, et refusent une base
+    distante comme la **base RÉELLE** du Mac de Louis (`vectio_reelle`, celle
+    qui sera restaurée dans Azure le jour J). Deux vérifications, et il faut
+    les deux : l'ADRESSE (où qu'y figure le nom — un `?db=` l'emporte sur le
+    chemin pour le pilote de Node), puis le SERVEUR, interrogé sur la base
+    qu'il sert et la marque `VECTIO-BASE-REELLE` posée dessus. **Aucune option
+    ne fait céder la garde**, `--force` compris : une option se tape par
+    réflexe. `prisma.config.ts` arrête aussi la CLI Prisma tapée à la main :
+    sur la base réelle, seules quelques commandes SÛRES passent (une liste
+    blanche, pour qu'une commande d'une future version soit refusée par
+    défaut). Toute nouvelle commande qui détruit ou fabrique des données
+    appelle `exigerBaseJetable` — `tests/garde-base-reelle.test.ts` lit les
+    scripts et le vérifie. La sauvegarde de la base réelle vit HORS de
+    l'application (launchd, `scripts/sauvegarde/`), conformément aux
+    règles 16 et 20.
 
 13. **Local d'abord, payer ensuite** (principe 10 de `docs/VISION.md`). Tout se
     développe et se teste sur le poste, avec les mêmes réglages qu'en ligne.
@@ -898,6 +911,22 @@ pas que l'écran dit la vérité.
 - La base de développement tourne dans Docker : sans `npm run db:local`, toute
   commande Prisma échoue sur un refus de connexion, ce qui ressemble à tort à
   un problème de configuration.
+- `docker compose down -v` supprime le VOLUME, donc la démo ET la base
+  réelle du Mac de Louis d'un coup. Sur ce poste, `npm run db:local:arret`
+  (sans `-v`), jamais autre chose ; la sauvegarde quotidienne est le filet.
+- Après `npm run base:reelle` ou `base:demo`, l'application reste branchée sur
+  l'ANCIENNE base jusqu'à ce qu'on relance `npm run dev` (`db.ts` garde sa
+  connexion sur `globalThis`). Le badge de base interroge donc la connexion
+  (`src/lib/base-active.ts`), jamais le `.env` — qui, lui, a déjà changé.
+- Un script lancé par **launchd** ne peut pas LISTER un dossier OneDrive
+  (« Operation not permitted »), mais peut y écrire un fichier nommé ; et il
+  ne peut pas supprimer un fichier qu'une autre application (le Terminal) y a
+  créé. D'où l'index local de `scripts/sauvegarde/commun.sh` et la rotation
+  qui tolère un refus. `2>/dev/null` avait masqué le premier : la sauvegarde
+  automatique se croyait sans sauvegarde et en refaisait une à chaque passage.
+- Dans un script shell lancé hors terminal (locale C), `"$NOM…"` colle le
+  premier octet de « … » au nom de la variable (« unbound variable ») : écrire
+  `${NOM}` devant tout caractère non ASCII.
 - Lucide v1 ne fournit plus les logos de marque : voir
   `src/components/ui/icone-linkedin.tsx`.
 - PostgreSQL tient compte de la casse là où SQLite l'ignorait : une recherche

@@ -199,23 +199,33 @@ et le contrôle doit se taire. C'est son silence qu'on vérifie.
 | `npm run db:apercu` | Affiche en une ligne le contenu de la base (diagnostic). |
 | `npm run db:vider` | **Vide toutes les données**, archives comprises (confirmation demandée), structure conservée. Seul moyen de supprimer une donnée métier. |
 | `npm run db:reset` | **Efface tout**, rejoue les migrations, puis recharge le jeu de démonstration. |
+| `npm run db:mettre-a-jour` | Applique les nouvelles migrations à la démo ET à la base réelle, sans rien effacer. |
+| `npm run base` | Quelle base est active (démo ou réelle), et ce qu'elle contient. |
+| `npm run base:demo` / `base:reelle` | Bascule de base (puis relancer `npm run dev`). |
+| `npm run base:creer-reelle` | Crée la base réelle — une fois, sur le Mac de Louis seulement. |
+| `npm run sauvegarde` | Sauvegarde chiffrée de la base réelle vers OneDrive (`sauvegarde:etat`, `sauvegarde:installer`, `sauvegarde:cle`). |
+| `npm run restaurer` | Restaure une sauvegarde dans une base NEUVE du poste. |
 
-> Les trois commandes destructrices — `db:vider`, `db:reset` et `db:seed` —
-> refusent de s'exécuter si `DATABASE_URL` ne désigne pas une base **locale**.
-> Un `.env` mal rempli ne peut donc pas effacer la base du groupe. Le détail de
-> la règle est dans `src/lib/garde-base-locale.ts`.
+> Les commandes destructrices — `db:vider`, `db:reset`, `db:seed` —
+> refusent de s'exécuter si `DATABASE_URL` ne désigne pas une base **locale**,
+> ou si elle désigne la **base réelle** du poste, sous aucune option. Un `.env`
+> mal rempli ne peut donc effacer ni la base du groupe ni les vraies données.
+> Le détail est dans `src/lib/garde-base-locale.ts` et `garde-base-reelle.ts` ;
+> les deux bases et la sauvegarde, dans `docs/EXPLOITATION.md`, section
+> 2 quinquies.
 
 ### Passer en conditions réelles
 
-Le jeu de démonstration n'a servi qu'à explorer l'application. Pour démarrer sur
-une base vierge avant d'importer vos vrais fichiers :
+On ne vide plus la démo pour y mettre de vraies données : les vraies données
+ont leur propre base, sauvegardée chaque jour et restaurée dans Azure le jour
+de la mise en ligne.
 
 ```bash
-npm run db:vider
+npm run base:reelle
 ```
 
-Le script affiche ce qu'il s'apprête à supprimer et exige de taper `SUPPRIMER`
-pour confirmer.
+Puis relancer `npm run dev`. Le badge en bas à droite dit « Base réelle ».
+Tout est dans `docs/EXPLOITATION.md`, section 2 quinquies.
 
 ---
 

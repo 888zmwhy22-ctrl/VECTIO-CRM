@@ -408,7 +408,8 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9b · Prospection et ouverture de compte | Vue de travail des listes de prospection, attribution en cascade des comptes, bascule prospect → client au premier D+, annonce d'ouverture en direct | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
-| 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
+| Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
+| 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 être déclenché à n'importe quel moment après le 3a.
@@ -448,8 +449,10 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
 5. Brancher le déploiement automatique depuis GitHub.
 6. Déployer sur `test`, vérifier la vraie connexion, importer un fichier Excel
    de contrôle.
-7. Déployer sur `prod`, importer les vrais fichiers FullEnrich, du plus ancien
-   au plus récent.
+7. Déployer sur `prod` : **restaurer la base réelle du Mac dans Azure, puis
+   appliquer les migrations** — on ne repart pas d'une base vide. Importer
+   ensuite les fichiers FullEnrich qui ne l'ont pas été, du plus ancien au
+   plus récent.
 8. Tester une restauration de sauvegarde.
 
 ## 6. Hébergement cible (lot 3b)
