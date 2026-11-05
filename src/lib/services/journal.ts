@@ -34,7 +34,7 @@ import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
-import { compteVisible, ficheVisible } from "@/lib/perimetre";
+import { compteVisible, ficheDansSonPerimetrePropre, ficheVisible } from "@/lib/perimetre";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -241,9 +241,8 @@ export async function lireJournal(
   // contact, un besoin ou une mission d'une autre société ne livre pas son
   // historique : un écran le refuse déjà avant de l'afficher, mais l'API, elle,
   // n'a pas d'écran — c'est donc ici que la règle tient.
-  if (!(await ficheDuJournalVisible(objet, objetId, contexte))) {
-    return { evenements: [], total: 0 };
-  }
+  const visibilite = await ficheDuJournalVisible(objet, objetId, contexte);
+  if (!visibilite.visible) return { evenements: [], total: 0 };
 
   const salaireVisible = contexte
     ? (await visibiliteFinanciereDe(contexte)).pour(await porteurDe(objet, objetId))
@@ -288,7 +287,11 @@ export async function lireJournal(
       const description = decrireChamp(objet, ligne.champ);
       // Le CHANGEMENT reste visible — savoir qu'un salaire a été modifié, par
       // qui et quand, relève de la traçabilité — mais pas les MONTANTS.
-      const masquer = estChampSensible(ligne.champ) && !salaireVisible;
+      // Et une fiche vue par un ACCÈS PARTAGÉ ne livre pas ses chiffres dans
+      // son historique, pas plus que sur sa fiche (règle 32).
+      const masquer =
+        (estChampSensible(ligne.champ) && !salaireVisible) ||
+        (visibilite.chiffresMasques && CHAMPS_CHIFFRES_D_AFFAIRE.includes(ligne.champ));
       evenement.changements.push({
         champ: ligne.champ,
         libelle: description.libelle,
@@ -385,11 +388,14 @@ async function resoudreNoms(
  * règle d'avant — le masque des montants, juste au-dessus. Sans contexte, on
  * n'accorde rien sur un objet cloisonné.
  */
+/** Les montants d'une affaire, qu'un accès partagé ne montre jamais (règle 32). */
+const CHAMPS_CHIFFRES_D_AFFAIRE = ["tjmVendu", "coutJournalier"];
+
 async function ficheDuJournalVisible(
   objet: ObjetJournalise,
   objetId: string,
   contexte: Contexte | undefined,
-): Promise<boolean> {
+): Promise<{ visible: boolean; chiffresMasques: boolean }> {
   const SELECTION = { id: true, proprietaireId: true, entite: true, compteId: true } as const;
   const lire = {
     COMPTE: () => db.compte.findUnique({ where: { id: objetId }, select: { id: true, proprietaireId: true, entite: true } }),
@@ -397,12 +403,20 @@ async function ficheDuJournalVisible(
     BESOIN: () => db.besoin.findUnique({ where: { id: objetId }, select: SELECTION }),
     MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
   } as const;
-  if (!(objet in lire)) return true;
-  if (!contexte) return false;
+  const OUVERTE = { visible: true, chiffresMasques: false };
+  if (!(objet in lire)) return OUVERTE;
+  if (!contexte) return { visible: false, chiffresMasques: true };
 
   const fiche = await lire[objet as keyof typeof lire]();
-  if (!fiche) return true; // une fiche disparue n'a plus rien à cacher
+  if (!fiche) return OUVERTE; // une fiche disparue n'a plus rien à cacher
   const perimetre = await perimetreDe(contexte);
-  if (objet === "COMPTE") return compteVisible(perimetre, fiche as { id: string; entite: string; proprietaireId: string | null });
-  return ficheVisible(perimetre, fiche as { proprietaireId: string | null; entite: string; compteId: string | null });
+  if (objet === "COMPTE") {
+    const visible = compteVisible(perimetre, fiche as { id: string; entite: string; proprietaireId: string | null });
+    return { visible, chiffresMasques: false };
+  }
+  const affaire = fiche as { proprietaireId: string | null; entite: string; compteId: string | null };
+  return {
+    visible: ficheVisible(perimetre, affaire),
+    chiffresMasques: !ficheDansSonPerimetrePropre(perimetre, affaire),
+  };
 }

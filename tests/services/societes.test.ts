@@ -152,6 +152,23 @@ describe("règle 32 — un compte d'une autre société", () => {
       ),
     );
 
+    // L'HISTORIQUE NON PLUS : un changement de TJM s'y lit « réservé ».
+    await db.journalModification.create({
+      data: {
+        evenementId: "evt-tjm",
+        objet: "MISSION",
+        objetId: mission.id,
+        action: "MODIFICATION",
+        champ: "tjmVendu",
+        ancienneValeur: "700",
+        nouvelleValeur: "750",
+      },
+    });
+    const historique = await lireJournal("MISSION", mission.id, contexteDirecteur);
+    const changement = historique.evenements[0].changements[0];
+    expect(changement.avant).not.toContain("700");
+    expect(changement.apres).not.toContain("750");
+
     // Révocation : plus rien, à la requête suivante.
     attendreReussite(await revoquerAcces(accord.id, contexteDUn(founder)));
     attendreEchec(await lireFicheCompte(atlas.id, {}, contexteDirecteur));
