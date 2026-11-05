@@ -30,8 +30,10 @@ utilisé.
    archivage + journal des modifications (traçabilité ISO 9001).
 6. **Données propres par construction** : dédoublonnage fait par l'outil,
    jamais par l'utilisateur (« ce candidat a déjà été contacté le 12/09 par X »).
-7. **Multi-société** : chaque besoin, mission et facture appartient à une
-   entité (mistral | consulting). Comptes, contacts et candidats sont partagés.
+7. **Multi-société** : les données appartiennent au groupe VECTIO ; l'accès
+   se règle par l'habilitation, le périmètre et la ou les sociétés de
+   chacun (section 3 ter). Chaque compte, contact, besoin, mission et
+   facture appartient à une société ; le vivier des disponibles est commun.
 8. **Prêt pour l'IA** : toute la logique métier vit dans `src/lib/services/`.
    L'interface, l'API et le serveur MCP appellent les mêmes services, avec les
    mêmes validations et le même journal.
@@ -184,21 +186,44 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   personnes situées sous lui, à n'importe quelle profondeur. Ajouter un
   niveau (directeur régional, etc.) ne demande aucun code : on renseigne
   simplement le responsable.
-- **Cloisonné par périmètre** (lecture et écriture) : besoins,
-  positionnements, missions, CA, marges, tableaux de bord.
-- **Partagé en lecture par tous** : les **comptes** seuls. On voit qu'une
+- **Les sociétés** (lot 9d) : VECTIO MISTRAL, VECTIO CONSULTING — et toute
+  société qu'on ajoutera depuis l'organigramme, sans livraison. Chaque
+  utilisateur est rattaché à **une ou plusieurs** (un ingénieur d'affaires en
+  région vend les deux). Le **Groupe VECTIO** ouvre toutes les sociétés — les
+  Founders y sont rattachés, agence « VECTIO » — mais ne porte aucune
+  affaire : un compte, un besoin, une mission naissent toujours dans une
+  société, celle de leur créateur. Chaque société a ses **Founders
+  référents**.
+- **Cloisonné par périmètre ET par société** (lecture et écriture) :
+  contacts, besoins, positionnements, missions, CA, marges, tableaux de
+  bord. Un Directeur a toute la pyramide, mais de ses seules sociétés : un
+  Directeur Mistral ne voit pas Consulting.
+- **Les comptes se voient dans toute leur société** : on voit qu'une
   entreprise existe et **qui la suit** (« suivi par X »), et c'est tout ce
-  qu'il faut pour ne pas la démarcher en double : on demande un transfert au
-  lieu d'ouvrir une seconde fiche. Ses **contacts**, eux, suivent le périmètre
-  comme ses besoins (lot 8) — qui est connu chez le client, à quel poste et où
-  en est la discussion est le travail d'un commercial, pas une information
-  d'annuaire.
-- **Le vivier est entre les deux** : les personnes **disponibles** sont
-  visibles de tous — savoir qu'un développeur est libre n'est pas une
-  information commerciale, c'est ce qui évite de le proposer deux fois ou de
-  le rater. Dès qu'une personne est **en mission**, son dossier appartient à
-  l'affaire, donc au périmètre de l'affaire. Une mission terminée la rend au
-  vivier commun.
+  qu'il faut pour ne pas la démarcher en double. Ses **contacts** et ses
+  affaires, eux, suivent le périmètre.
+- **Un compte ouvert dans une autre société** n'est pas visible, mais il est
+  **signalé** — à la recherche comme à la création : « Compte déjà ouvert chez
+  VECTIO CONSULTING, suivi par X — Founder référent : Y », avec un bouton
+  **Demander l'accès**. Aucun autre détail.
+- **L'accès partagé** : un Founder (ou COSMIC FOUNDER) ouvre à quelqu'un d'une
+  autre société un compte de la sienne, en **lecture seule** ou en **lecture
+  et écriture**, avec une date de fin facultative — en réponse à une demande
+  ou d'office, depuis la fiche du compte. Il ouvre le compte, ses contacts,
+  échanges, tâches, besoins, positionnements, **missions en cours et leurs
+  consultants** ; **jamais les chiffres** — CA, marge, TJM, coûts —, qui
+  n'entrent pas non plus dans les tableaux de bord de qui regarde. En
+  écriture, on y consigne, on y positionne ses candidats et on y crée des
+  besoins pour **sa** société. Demandes et accès sont listés dans **Demandes
+  d'accès** (avec le nombre en attente dans la navigation), journalisés et
+  révocables. Un accès prêté ne se reprête pas.
+- **Le vivier est commun au groupe** : les personnes **disponibles** ou en
+  **intercontrat** sont visibles de tous ceux qui voient le vivier, avec
+  « sourcé par X », « placé par X » ou « intercontrat chez [société, BM] » —
+  savoir qu'un développeur est libre n'est pas une information commerciale.
+  Dès qu'une personne est **en mission**, son dossier appartient à
+  l'affaire, donc au périmètre de la mission (ou à un accès partagé à son
+  compte). Une mission terminée la rend au vivier commun.
 - **Le dédoublonnage, lui, cherche dans TOUTE la base**, périmètre non
   compris, et c'est ce qui rend les deux règles ci-dessus tenables : créer une
   entreprise ou un contact qui existent déjà est refusé, et le message nomme
@@ -208,7 +233,8 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   cette entreprise ait refusé toute sollicitation n'est pas une information
   commerciale, c'est une protection (RGPD). Elle est signalée même quand la
   personne est suivie par une autre équipe.
-- **Direction** : périmètre total, deux entités, bascule « groupe ».
+- **Direction** : toute la pyramide de ses sociétés ; le périmètre total —
+  toutes les sociétés — est celui du Groupe, donc des Founders.
 - **Réattribution** : un responsable peut réattribuer les fiches de son
   périmètre (départ, congé, rééquilibrage), en masse si besoin ; le journal
   garde l'historique de qui suivait quoi.
@@ -378,6 +404,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9a · Connexion et listes | « Mon profil » en haut à droite, « Vous êtes » rangé en outil de développement, une seule liste à choix pour tout le CRM | Local | **Livré** |
 | 9b · Prospection et ouverture de compte | Vue de travail des listes de prospection, attribution en cascade des comptes, bascule prospect → client au premier D+, annonce d'ouverture en direct | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
+| 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, import des vrais fichiers | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

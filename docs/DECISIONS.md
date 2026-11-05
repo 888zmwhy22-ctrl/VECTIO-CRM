@@ -35,6 +35,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
 | 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
+| 05/11/2026 | **La liste de staffing des consultants doit-elle cacher ceux en mission dans une autre société ?** Elle montre de chacun ses seules dates d'occupation (« pris jusqu'au… »), sans client ni chiffre : la règle 19 la veut partagée, pour ne pas proposer deux fois la même personne. La demande du lot 9d (« en mission : visibles seulement dans le périmètre de la mission ») est tenue partout ailleurs — fiches, listes de candidats, API. | Le staffing croisé entre sociétés | Le propriétaire |
 | 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
 | 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
 
@@ -47,6 +48,20 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 ## 2 · Idées à étudier
 
 Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
+
+- **Les limites connues du lot 9d** (sociétés et accès partagés) :
+  - sur un compte partagé en LECTURE SEULE, les boutons « Modifier » et
+    « Ajouter un contact » restent affichés ; le service refuse, mais l'écran
+    ne grise pas encore ;
+  - un compte se crée dans l'ENTITÉ ACTIVE (le logo) quand elle est l'une de
+    vos sociétés : le formulaire de compte n'a pas encore de choix de
+    société, à la différence de celui du besoin ;
+  - une société AJOUTÉE prend le thème graphique par défaut : les couleurs de
+    Mistral et de Consulting sont dans la charte, pas en base ;
+  - un import qui rattache un contact au compte d'une autre société lui donne
+    la société de ce compte, sans le dire dans le bilan ;
+  - une demande d'accès n'envoie pas d'e-mail : le Founder la voit au
+    compteur de « Demandes d'accès ». Le CRM ne fait que LIRE Microsoft.
 
 - **Un navigateur piloté (Playwright) pour l'interactivité.** `npm run test:ecrans`
   couvre ce que le serveur rend ; il ne voit rien de ce qui se passe après
@@ -361,6 +376,26 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       par un test (`lireJournal` rend « Ancien utilisateur n°1 »), pas
       regardé en bas d'une fiche.
 
+### Lot 9d — Sociétés du groupe et accès partagés
+
+- [x] **Un compte d'une autre société, signalé puis ouvert** (05/11/2026).
+      En Camille Moreau (Manager, Mistral), la recherche « atlas » ne montre
+      pas la fiche mais la phrase « Compte déjà ouvert chez VECTIO
+      CONSULTING, suivi par Sofia Benali — Founder référent : Louis
+      Dubarry », et le bouton. Demande envoyée avec un motif ; en Louis, la
+      navigation affichait « 1 » et la demande ; accordée en lecture seule ;
+      en Camille, la fiche Atlas s'ouvre avec son contact. `test:ecrans`
+      (contrôle 10) le refait à chaque livraison.
+- [ ] **Une mission partagée vue à l'écran.** Le masque des chiffres est
+      couvert par un test (TJM, coût et marge vides, « réservé à sa
+      société ») ; la fiche mission n'a pas été ouverte par un accès
+      partagé dans le navigateur.
+- [ ] **L'administration des sociétés à l'écran** : ajouter une société,
+      changer les référents, rattacher une personne à deux sociétés. Le
+      service est couvert ; les écrans ont été construits, pas cliqués.
+- [ ] **La reprise sur la base du PC**, dont les données diffèrent de celles
+      du Mac. La migration applique les mêmes règles ; rien n'a été regardé.
+
 ### Transverse
 
 - [x] `/import/[id]` et `/documents/[id]` — vérifiés le 29/10/2026 : le détail
@@ -460,6 +495,11 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
+| 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |
+| 05/11/2026 | **Un compte se voit dans toute sa société**, pas seulement dans sa pyramide | La décision du lot 8 (voir qui suit une entreprise pour ne pas la démarcher deux fois), bornée à la société. Ses contacts et ses affaires restent dans la pyramide. |
+| 05/11/2026 | **Un accès partagé ouvre aussi besoins, missions en cours et consultants — jamais les chiffres** | Demande de Louis. Le TJM vendu, le coût, la marge et le CA restent à la société du compte, et un compte partagé n'entre dans aucun tableau de bord de qui le regarde. La fourchette de TJM d'un BESOIN reste visible : sans elle, on ne sait pas quel candidat proposer. |
+| 05/11/2026 | **Reprise des données (lot 9d)** | Founders au Groupe ; les autres dans la société de leur agence ; une Directrice sans agence dans les deux. Un compte prend la société de son porteur, ou de ses affaires si elles sont toutes au même endroit, Mistral sinon. Un porteur d'affaire sur le compte d'une autre société reçoit un accès en écriture, consigné. Choix de Louis. |
+| 05/11/2026 | **Un accès prêté ne se reprête pas** | Seul qui voit le compte par sa propre société peut l'ouvrir. Sinon un accès en lecture passerait de main en main sans que la société du compte le sache. |
 | 05/11/2026 | **Au départ d'un utilisateur, une mission CLOSE garde son porteur** | Seules les missions à démarrer ou en cours passent au repreneur, comme les seules tâches « À faire ». Changer le porteur d'une mission terminée ferait passer son chiffre d'affaires à quelqu'un d'autre dans tous les tableaux de bord par ingénieur d'affaires. Elle reste visible de son responsable : un désactivé reste dans la pyramide. |
 | 05/11/2026 | **Inviter sans habilitation reste possible**, même dans le formulaire court | Le formulaire du lot 9c place l'habilitation parmi les cinq champs courts, sans la rendre obligatoire : le lot 8 avait tranché qu'on peut inviter d'abord et décider du périmètre ensuite, et un test le garde. |
 | 05/11/2026 | **Le départ, la suppression et l'anonymisation d'un utilisateur restent hors de l'API** | Trois gestes qu'on ne défait pas, confirmés en retapant un nom. Derrière un jeton, ils se feraient en une requête, sans personne pour lire ce qu'ils touchent. `tests/architecture.test.ts` le vérifie. |

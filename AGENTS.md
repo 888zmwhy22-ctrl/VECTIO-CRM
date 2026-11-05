@@ -119,12 +119,14 @@ décision, pas paraphraser le *quoi* du code.
     `exigerBaseLocale` (règle 12) : il existe pour ouvrir la base en ligne le
     jour de la mise en service, et nomme la base visée avant d'écrire.
 
-11. **Multi-société** : un besoin (demain une mission, une facture) porte une
-    `entite` (mistral | consulting, `ENTITES` dans `src/lib/entite.ts`) ;
-    comptes et contacts sont partagés. Toute liste ou tout indicateur portant
-    sur ces objets filtre par portée (`lirePortee`, `filtreBesoinsParPortee`,
-    `filtreTachesParPortee`) : entité active par défaut, « groupe » sur
-    demande via `?portee=groupe`.
+11. **Multi-société** : un besoin, une mission, un compte, un contact et une
+    agence portent une `entite` — le CODE d'une société de la table
+    `societes` depuis le lot 9d (règle 32). `ENTITES` (`src/lib/entite.ts`) ne
+    sert plus qu'aux deux thèmes graphiques. Toute liste ou tout indicateur
+    portant sur ces objets filtre par portée (`lirePortee`,
+    `filtreBesoinsParPortee`, `filtreTachesParPortee`) : entité active par
+    défaut, « groupe » sur demande via `?portee=groupe` — dans les limites
+    des sociétés de la personne.
 
 12. **Aucun secret en clair, aucune commande destructrice hors du poste.** Les
     secrets de production vivent dans Azure Key Vault et sont lus par l'identité
@@ -243,15 +245,16 @@ décision, pas paraphraser le *quoi* du code.
     - **CLOISONNÉS** (`OBJETS_CLOISONNES` dans `droits.ts`) : besoins,
       positionnements, missions, renouvellements, et demain CA et marges. Leur **lecture** vit
       dans les services (`listerBesoins`, `lireFicheBesoin`,
-      `listerPositionnements`…), qui appliquent `filtrePerimetre`
-      (`src/lib/perimetre.ts`). **Aucune page ne lit `db.besoin` ni
+      `listerPositionnements`…), qui appliquent le filtre de l'objet —
+      `filtreBesoins`, `filtreMissions`, `filtreContacts`, `filtreComptes`,
+      `filtrePerimetrePositionnement` (`src/lib/perimetre.ts`). **Aucune page ne lit `db.besoin` ni
       `db.positionnement` en direct** : au lot 6, l'API et le serveur MCP
       n'auront pas d'écran, et un cloisonnement posé dans une page ne vaudrait
       que pour cette page. `tests/architecture.test.ts` le vérifie.
-    - **PARTAGÉS en lecture par tous** : les COMPTES seuls, depuis le lot 8.
-      On voit qu'une entreprise existe et QUI LA SUIT, ce qui suffit à ne pas
-      la démarcher en double (principe 6) — on demande un transfert plutôt que
-      d'ouvrir une seconde fiche. Les CONTACTS, eux, suivent le périmètre
+    - **LES COMPTES SE LISENT DANS TOUTE LEUR SOCIÉTÉ** (lot 9d, règle 32 ;
+      « par tous » jusqu'au lot 9c). On voit qu'une entreprise existe et QUI
+      LA SUIT, ce qui suffit à ne pas la démarcher en double (principe 6).
+      Les CONTACTS, eux, suivent le périmètre ET la société
       (`listerContacts`, `lireFicheContact`, et les contacts de
       `lireFicheCompte`, annoncés en nombre comme les besoins).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
@@ -802,6 +805,56 @@ décision, pas paraphraser le *quoi* du code.
     de son responsable. Toute nouvelle liste de personnes à CHOISIR filtre
     `actif: true` — un import qui le reconnaissait lui rendait des fiches.
 
+32. **Les données appartiennent au groupe ; les sociétés bornent l'accès**
+    (lot 9d, section 3 ter de `docs/VISION.md`). Trois dimensions, et
+    `perimetreDe` les tient toutes : la PYRAMIDE, les SOCIÉTÉS de la
+    personne (`utilisateurs_societes`, une ou plusieurs), et les ACCÈS
+    PARTAGÉS à des comptes d'une autre société.
+
+    - **LES SOCIÉTÉS SONT DES DONNÉES** (table `societes`, service
+      `src/lib/services/societes.ts`) : on en ajoute une depuis
+      l'organigramme, sans livraison.
+      Le `code` est la clé — recopié sur chaque fiche et dans le journal, il
+      ne change jamais (règle 14) ; un nouveau code se valide en base, pas
+      dans une liste fermée. Le Groupe VECTIO (`couvreLeGroupe`) OUVRE toutes
+      les sociétés et n'en PORTE aucune : un besoin, un compte, un contact
+      naissent dans l'une des sociétés de leur créateur
+      (`choisirSocietePorteuse`), jamais au Groupe.
+    - **LA PORTÉE « GROUPE » N'OUVRE PLUS TOUT** : elle ouvre toute la
+      pyramide, et les sociétés bornent le reste. Seul qui cumule portée
+      groupe et rattachement au Groupe a le périmètre `total`. Un raccourci
+      « portée groupe = tout voir » écrit ailleurs ferait voir Consulting à un
+      Directeur Mistral : c'était le cas à quatre endroits avant ce lot.
+    - **UN FILTRE PAR OBJET, et plus de `filtrePerimetre`** : il ignorait la
+      société, et un appel oublié l'aurait ignorée en silence. Le retirer a
+      fait désigner chaque appel par le compilateur. Ces filtres rendent leur
+      clause sous `AND` : beaucoup d'appelants l'étalent dans une clause qui
+      porte déjà un `OR`.
+    - **UN ACCÈS PARTAGÉ OUVRE LES FICHES, JAMAIS LES CHIFFRES**
+      (`acces_comptes`, `src/lib/services/acces-comptes.ts`) : le compte, ses
+      contacts, échanges, tâches, besoins, positionnements, missions en cours
+      et leurs consultants. TJM vendu, coût, marge, CA restent masqués
+      (`masquerChiffres`, `missions.ts` ; le TJM du R+ dans `besoins.ts` et
+      `positionnements.ts`), et tout CHIFFRE se calcule avec
+      `perimetreDe(contexte, { partages: false })` — pilotage, explorateur,
+      alertes. En écriture, on modifie le compte et ses contacts, on consigne,
+      on positionne, on y crée un besoin DE SA SOCIÉTÉ ; on ne touche pas aux
+      besoins ni aux missions de l'autre.
+    - **ON N'OUVRE UN COMPTE QU'EN LE VOYANT PAR SA SOCIÉTÉ** : un accès
+      prêté ne se reprête pas. Permission `ACCORDER_ACCES_COMPTES`.
+      L'échéance se constate à la lecture (`accesOuverts`), sans minuteur
+      (règle 20). Une demande et son accord sont la même ligne ; rien ne se
+      supprime, tout se journalise (objet `ACCES_COMPTE`).
+    - **CE QU'ON DIT D'UN COMPTE QU'ON NE VOIT PAS** : chez qui, suivi par
+      qui, quel Founder référent (`decrireCompteAilleurs`) — rien d'autre. Le
+      refus porte `compteDejaOuvert` pour que l'écran offre « Demander
+      l'accès » ; la recherche de comptes rend ces cas dans `ailleurs`.
+    - **LE JOURNAL ET LES MENUS AUSSI** : `lireJournal` rend vide l'historique
+      d'une fiche qu'on ne voit pas, et les listes d'options des formulaires
+      prennent le périmètre en premier paramètre, obligatoire.
+    - `tests/services/societes.test.ts` tient la frontière entre deux
+      sociétés, et `npm run test:ecrans` (contrôle 10) l'éprouve à l'écran.
+
 ## Avant de livrer
 
 ```bash
@@ -811,7 +864,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28 et 31 :
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31 et 32 :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
@@ -955,3 +1008,13 @@ pas que l'écran dit la vérité.
   après un échec précédent lui fait donc contrôler du code périmé, et le
   contrôle passe au VERT sans avoir rien vérifié. Avant de conclure qu'un
   contrôle « ne sait pas devenir rouge », vérifier CE QUI répond sur le port.
+- Un `OR` Prisma qui contient une clause vide (`OR: [{}, …]`) ne se lit PAS
+  comme « tout » : la liste des comptes revenait vide pour qui voyait toutes
+  les sociétés. Quand une branche n'a rien à restreindre, rendre `{}` pour le
+  filtre entier, pas pour la branche (`filtreComptes`).
+- Étaler un objet de type GÉNÉRIQUE en remplaçant un champ
+  (`{ ...mission, marge: null }`) produit une intersection où ce champ
+  devient impossible : TypeScript ne signale alors plus aucun écran qui le lit
+  sans vérifier. Écrire le type de retour à la main (`ChiffresMasquables`,
+  `missions.ts`) — la première version du masque compilait, et la fiche
+  mission aurait planté.

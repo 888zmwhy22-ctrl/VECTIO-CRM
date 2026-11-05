@@ -90,7 +90,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **RGPD** | Source et date de collecte sur chaque contact, opposition au démarchage bloquante. |
 | **Archivage** | Rien ne se supprime : fiches archivées, filtre « Archives », restauration en un clic. |
 | **Journal des modifications** | Qui a créé, modifié, archivé, restauré quoi, et quand, avec avant / après — en bas de chaque fiche. |
-| **Multi-société** | Chaque besoin appartient à une entité ; listes et tableau de bord suivent l'entité active, ou le groupe. |
+| **Multi-société** | Les sociétés du groupe sont des données ; chacun voit les affaires de ses sociétés, et un compte d'une autre société s'ouvre par un accès partagé, sans ses chiffres (règle 32). |
 | **Connexion Microsoft** | Entra ID avec MFA en ligne ; en local, la même identité fabriquée par l'écran `/connexion`. Depuis le lot 8, aucune fiche ne se crée toute seule : l'accès se donne sur invitation. |
 | **Habilitations et accès** | Les droits sont des données : le propriétaire du CRM compose ses habilitations depuis un écran, sans livraison. L'accès se donne sur invitation, et se vérifie dans la couche de services. |
 | **Candidats** | Le vivier : profil, conditions (disponibilité, autorisation de travail en France, prétention selon le statut salarié / freelance, leviers, mobilité), source et RGPD. Alerte « déjà contacté le … par … » dès la saisie. |
