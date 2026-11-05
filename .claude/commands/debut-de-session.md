@@ -1,0 +1,20 @@
+---
+description: Début de session — récupérer la dernière version depuis GitHub et remettre la machine à jour
+---
+
+Je commence une session de travail sur cette machine (PC Windows ou Mac).
+Remets-la à jour avec GitHub, sans rien perdre.
+
+1. `git status` : s'il reste des modifications non envoyées sur cette
+   machine, arrête-toi et montre-les-moi avant toute autre chose (elles
+   viennent d'une session précédente qui n'a pas été poussée).
+2. `git pull` sur la branche main. En cas de conflit, ne tranche rien
+   seul : explique-moi le conflit en termes simples et propose une solution.
+3. Si package.json ou package-lock.json ont changé : `npm install`.
+4. Vérifie que Docker tourne, puis `npm run db:local`.
+5. Si de nouvelles migrations sont arrivées : `npm run db:migrate`
+   (base locale de développement uniquement).
+6. `npm test` pour vérifier que tout fonctionne sur cette machine.
+7. Résume-moi en 5 lignes : ce qui a changé depuis ma dernière session
+   (derniers commits), et si la machine est prête. Propose de lancer
+   `npm run dev`.
