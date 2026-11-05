@@ -41,10 +41,12 @@ import {
   echecValidation,
   reussite,
   AUCUNE_HABILITATION,
+  AUCUNE_SOCIETE,
   type Contexte,
   type EchecService,
   type HabilitationEffective,
   type ResultatService,
+  type SocietesDuContexte,
 } from "@/lib/services/contexte";
 import {
   exigerDroit,
@@ -76,6 +78,12 @@ export type UtilisateurCourant = {
     accueil: AccueilDuRole;
     vuePilotage: VuePilotage;
   };
+  /**
+   * Ses sociétés (lot 9d, règle 32) : avec l'habilitation, ce qui décide de
+   * ce qu'elle voit. Lues en même temps, pour la même raison — chaque page en
+   * a besoin pour fabriquer son contexte.
+   */
+  societes: SocietesDuContexte;
   /**
    * Ce que la personne a réglé pour elle-même (lot 9a). Ils voyagent avec
    * l'identité parce que le gabarit en a besoin à CHAQUE page — couper les
@@ -121,6 +129,7 @@ const CHAMPS_UTILISATEUR = {
       permissions: { select: { permission: true } },
     },
   },
+  societes: { select: { societe: { select: { code: true, couvreLeGroupe: true } } } },
 } as const;
 
 const CHAMPS_ADMINISTRATION = {
@@ -135,6 +144,7 @@ const CHAMPS_ADMINISTRATION = {
 } as const;
 
 type FicheAvecHabilitation = {
+  societes: { societe: { code: string; couvreLeGroupe: boolean } }[];
   accueilPrefere: string | null;
   animationsReduites: boolean;
   habilitation: {
@@ -159,6 +169,7 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
   const source = fiche.habilitation;
   return {
     ...fiche,
+    societes: societesDe(fiche.societes),
     preferences: {
       // Une valeur inconnue — un réglage retiré du catalogue depuis — vaut
       // « rien réglé », donc l'accueil de l'habilitation : on ne renvoie
@@ -178,6 +189,21 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
           .filter(estPermission),
       ),
     },
+  };
+}
+
+/**
+ * Ses rattachements, au format du contexte. Le Groupe ouvre tout ; sinon, la
+ * liste des codes — vide pour une personne qu'on n'a rattachée à rien, qui ne
+ * voit alors aucune affaire, comme une personne sans habilitation n'en fait
+ * aucune.
+ */
+function societesDe(
+  rattachements: { societe: { code: string; couvreLeGroupe: boolean } }[],
+): SocietesDuContexte {
+  return {
+    codes: rattachements.map((ligne) => ligne.societe.code).sort(),
+    toutLeGroupe: rattachements.some((ligne) => ligne.societe.couvreLeGroupe),
   };
 }
 
@@ -219,6 +245,7 @@ function contexteDeConnexion(utilisateurId: string): Contexte {
     // donner ouvrirait un chemin par lequel la connexion en ferait plus que
     // se rattacher à un compte Microsoft.
     habilitation: AUCUNE_HABILITATION,
+    societes: AUCUNE_SOCIETE,
     entite: ENTITE_PAR_DEFAUT,
     origine: "CONNEXION",
   };

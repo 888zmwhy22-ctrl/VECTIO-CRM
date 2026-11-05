@@ -43,7 +43,13 @@
  * =============================================================================
  */
 
-import { estDansPerimetre, PERIMETRE_VIDE, type Perimetre } from "@/lib/perimetre";
+import {
+  comptesPartages,
+  estDansPerimetre,
+  PERIMETRE_VIDE,
+  societeVisible,
+  type Perimetre,
+} from "@/lib/perimetre";
 import {
   ACCUEILS,
   libellePermission,
@@ -100,6 +106,19 @@ export type FicheProtegee = {
    * client. Les deux doivent pouvoir faire avancer le même positionnement.
    */
   responsableBesoinId?: string | null;
+  /**
+   * LOT 9d (règle 32). La SOCIÉTÉ de la fiche : besoin, mission, compte,
+   * contact — n'importe quelle relecture complète la porte déjà. Absente pour
+   * les objets qui n'en ont pas (candidat, document…), et alors seule la
+   * pyramide compte.
+   */
+  entite?: string | null;
+  /**
+   * Le COMPTE de la fiche, par lequel un accès partagé l'ouvre. Pour un
+   * compte, c'est son propre identifiant (`id`).
+   */
+  compteId?: string | null;
+  id?: string;
 };
 
 /**
@@ -162,14 +181,18 @@ export function aLaPermission(contexte: Contexte, permission: Permission): boole
 }
 
 /**
- * Objets dont la LECTURE est cloisonnée par périmètre (règle 17). Les autres
- * — comptes, contacts, candidats — restent lisibles de tous.
+ * Objets dont la LECTURE est cloisonnée par périmètre (règle 17) et, depuis
+ * le lot 9d, par société (règle 32). Un COMPTE n'y figure pas : il se voit
+ * dans toute sa société, et sa lecture se décide par `compteVisible`. Les
+ * candidats restent au vivier commun (`filtreVivier`).
  *
  * Cette liste est la source unique : une lecture de service qui porte sur l'un
  * de ces objets applique `filtrePerimetre`, et `tests/architecture.test.ts`
  * vérifie qu'aucune page ne les lit directement en base.
  */
 export const OBJETS_CLOISONNES: readonly ObjetProtege[] = [
+  // Lot 9d : un contact suit son compte, donc sa société (règle 32).
+  "CONTACT",
   "BESOIN",
   "POSITIONNEMENT",
   "MISSION",
@@ -349,10 +372,51 @@ export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined):
   return porteursDe(fiche).includes(contexte.utilisateurId);
 }
 
-/** Vrai si la fiche est portée par quelqu'un du périmètre. */
+/**
+ * Vrai si la fiche est portée par quelqu'un du périmètre ET, quand elle a une
+ * société, si cette société est l'une des siennes (règle 32). Une fiche sans
+ * aucun porteur n'y entre que pour une portée groupe (`orphelins`).
+ */
 export function estDansSonPerimetre(perimetre: Perimetre, fiche: FicheProtegee | undefined): boolean {
   if (perimetre.total) return true;
-  return porteursDe(fiche).some((porteurId) => estDansPerimetre(perimetre, porteurId));
+  if (fiche?.entite !== undefined && !societeVisible(perimetre, fiche.entite)) return false;
+  const porteurs = porteursDe(fiche).filter(Boolean);
+  if (porteurs.length === 0) return perimetre.orphelins === true;
+  return porteurs.some((porteurId) => estDansPerimetre(perimetre, porteurId));
+}
+
+/**
+ * Les objets qu'un accès partagé en ÉCRITURE permet de modifier (règle 32) :
+ * le compte et ce qui s'y travaille au quotidien. Pas les besoins ni les
+ * missions de l'autre société — une mission porte ses chiffres, un besoin sa
+ * négociation —, mais on y POSITIONNE ses candidats, et on y crée ses
+ * propres besoins.
+ */
+const OBJETS_ECRITS_PAR_PARTAGE: readonly ObjetProtege[] = [
+  "COMPTE",
+  "CONTACT",
+  "ACTIVITE",
+  "TACHE",
+  "POSITIONNEMENT",
+];
+
+/** Le compte par lequel un accès partagé atteint cette fiche. */
+function compteDe(objet: ObjetProtege, fiche: FicheProtegee | undefined): string | null {
+  if (!fiche) return null;
+  if (objet === "COMPTE") return fiche.id ?? null;
+  return fiche.compteId ?? null;
+}
+
+/** Vrai si un accès partagé ouvre cette fiche — en lecture, ou en écriture. */
+export function ouvertParPartage(
+  perimetre: Perimetre,
+  objet: ObjetProtege,
+  fiche: FicheProtegee | undefined,
+  ecriture: boolean,
+): boolean {
+  if (ecriture && !OBJETS_ECRITS_PAR_PARTAGE.includes(objet)) return false;
+  const compteId = compteDe(objet, fiche);
+  return !!compteId && comptesPartages(perimetre, ecriture).includes(compteId);
 }
 
 /**
@@ -394,9 +458,17 @@ export function peut(
   // propriétaire sera la personne qui saisit (voir chaque service).
   if (action === "creer") return true;
 
-  if (contexte.habilitation.portee === "GROUPE") return true;
   if (estSienne(contexte, fiche)) return true;
-  return contexte.habilitation.portee === "EQUIPE" && estDansSonPerimetre(perimetre, fiche);
+  if (perimetre.total) return true;
+  // Le périmètre TOTAL se reconnaît aussi sans avoir été calculé : portée
+  // groupe ET rattachement au Groupe. Sans ce raccourci, un appelant qui
+  // n'a pas passé de périmètre refuserait tout à un Founder.
+  if (aPorteeGroupe(contexte) && contexte.societes.toutLeGroupe) return true;
+  // LOT 9d : la portée « groupe » ne suffit plus — elle ouvre toute la
+  // pyramide, et la société de la fiche doit encore être l'une des siennes
+  // (règle 32). Le périmètre calculé dit les deux.
+  if (contexte.habilitation.portee !== "SOI" && estDansSonPerimetre(perimetre, fiche)) return true;
+  return ouvertParPartage(perimetre, objet, fiche, true);
 }
 
 const NOMS_OBJETS: Record<ObjetProtege, string> = {
@@ -546,11 +618,14 @@ export function exigerLecture(
   perimetre: Perimetre,
 ): EchecService | null {
   if (!estCloisonne(objet)) return null;
-  if (aPorteeGroupe(contexte)) return null;
+  if (perimetre.total) return null;
+  if (aPorteeGroupe(contexte) && contexte.societes.toutLeGroupe) return null;
+  if (estSienne(contexte, fiche)) return null;
   if (estDansSonPerimetre(perimetre, fiche)) return null;
+  if (ouvertParPartage(perimetre, objet, fiche, false)) return null;
 
   return echecDroit(
-    `Cette fiche ne fait pas partie de votre périmètre : seuls son responsable, sa hiérarchie et la direction y ont accès.`,
+    `Cette fiche ne fait pas partie de votre périmètre : seuls son responsable, sa hiérarchie et la direction de sa société y ont accès — ou qui a reçu l'accès à son compte.`,
     "PERIMETRE",
   );
 }

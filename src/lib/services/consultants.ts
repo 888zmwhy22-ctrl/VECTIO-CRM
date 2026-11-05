@@ -34,7 +34,7 @@ import {
   finQuiFaitFoi,
   type Occupation,
 } from "@/lib/missions";
-import { filtrePerimetre } from "@/lib/perimetre";
+import { filtreMissions } from "@/lib/perimetre";
 import { contientTexte } from "@/lib/utils";
 import { schemaSalaire } from "@/lib/validations";
 import {
@@ -236,7 +236,7 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       },
     }),
     db.mission.findMany({
-      where: { candidatId: id, ...ACTIF, ...filtrePerimetre(perimetre) },
+      where: { candidatId: id, ...ACTIF, ...filtreMissions(perimetre) },
       orderBy: { demarragePrevuLe: "desc" },
       include: {
         compte: { select: { id: true, nom: true } },

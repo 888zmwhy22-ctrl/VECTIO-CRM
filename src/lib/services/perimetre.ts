@@ -23,7 +23,7 @@ import {
   PERIMETRE_TOTAL,
   PERIMETRE_VIDE,
   PROFONDEUR_MAX_PYRAMIDE,
-  perimetreDesUtilisateurs,
+  type ComptePartage,
   type Perimetre,
 } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
@@ -88,15 +88,68 @@ export async function descendanceDe(utilisateurId: string): Promise<string[]> {
  * Périmètre de lecture et d'écriture de la personne qui agit.
  *
  * À appeler dans chaque service qui touche un objet cloisonné, puis à passer
- * à `exigerDroit`, `exigerLecture` ou `filtrePerimetre`.
+ * à `exigerDroit`, `exigerLecture` ou au filtre de l'objet (`filtreBesoins`,
+ * `filtreMissions`…).
+ *
+ * DEPUIS LE LOT 9d (règle 32), LA PORTÉE « GROUPE » N'OUVRE PLUS TOUT : elle
+ * ouvre toute la PYRAMIDE, et ce sont les sociétés de la personne qui bornent
+ * le reste. Seul qui cumule la portée groupe et le rattachement au Groupe
+ * VECTIO — les Founders — reçoit le périmètre total.
+ *
+ * `partages: false` pour un CHIFFRE : un accès partagé ouvre les fiches d'un
+ * compte, jamais son CA ni sa marge. Le pilotage, l'explorateur et les
+ * tableaux financiers le demandent ainsi, et un compte partagé n'entre donc
+ * jamais dans les totaux de qui le regarde.
  */
-export async function perimetreDe(contexte: Contexte): Promise<Perimetre> {
-  if (aPorteeGroupe(contexte)) return PERIMETRE_TOTAL;
+export async function perimetreDe(
+  contexte: Contexte,
+  { partages = true }: { partages?: boolean } = {},
+): Promise<Perimetre> {
+  const groupe = aPorteeGroupe(contexte);
+  if (groupe && contexte.societes.toutLeGroupe) return PERIMETRE_TOTAL;
+
   // Aucune identité établie : rien n'est visible. Une base vide n'ouvre pas
-  // tout, elle ne montre rien.
+  // tout, elle ne montre rien. (Un visiteur sans identité n'a de toute façon
+  // aucune habilitation : la ligne au-dessus ne le concerne jamais.)
   if (!contexte.utilisateurId) return PERIMETRE_VIDE;
 
-  return perimetreDesUtilisateurs(await descendanceDe(contexte.utilisateurId));
+  const [utilisateurIds, ouverts] = await Promise.all([
+    // Portée groupe : toute la pyramide, ce qui revient à tout le monde.
+    groupe
+      ? db.utilisateur.findMany({ select: { id: true } }).then((tous) => tous.map((u) => u.id))
+      : descendanceDe(contexte.utilisateurId),
+    partages ? accesOuverts(contexte.utilisateurId) : Promise.resolve([]),
+  ]);
+
+  return {
+    total: false,
+    utilisateurIds,
+    soi: contexte.utilisateurId,
+    orphelins: groupe,
+    societes: contexte.societes.toutLeGroupe ? "TOUTES" : contexte.societes.codes,
+    partages: ouverts,
+  };
+}
+
+/**
+ * Les accès partagés EN VIGUEUR d'une personne : accordés, non révoqués, et
+ * pas encore échus. L'échéance se constate ICI, à chaque lecture — aucun
+ * minuteur ne passe les fermer (règle 20), et c'est ce qui les rend exacts :
+ * un accès « jusqu'au 30 » cesse le 30, sans que personne n'ait rien lancé.
+ */
+export async function accesOuverts(
+  utilisateurId: string,
+  maintenant: Date = new Date(),
+): Promise<ComptePartage[]> {
+  const lignes = await db.accesCompte.findMany({
+    where: {
+      utilisateurId,
+      statut: "ACCORDE",
+      OR: [{ expireLe: null }, { expireLe: { gt: maintenant } }],
+    },
+    select: { compteId: true, niveau: true },
+  });
+  return lignes.map((ligne) => ({ compteId: ligne.compteId, ecriture: ligne.niveau === "ECRITURE" }));
 }
 
 // -----------------------------------------------------------------------------

@@ -42,7 +42,7 @@ import {
   joursEntre,
   PALIERS_ALERTE_FIN,
 } from "@/lib/missions";
-import { filtrePerimetre } from "@/lib/perimetre";
+import { filtreMissions } from "@/lib/perimetre";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 
@@ -65,11 +65,13 @@ export async function lireAlertes(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
-  const perimetre = await perimetreDe(contexte);
+  // Sans les accès partagés (règle 32) : une alerte appelle un geste sur la
+  // mission, et la mission d'un compte partagé reste à sa société.
+  const perimetre = await perimetreDe(contexte, { partages: false });
   const dansLePerimetre = {
     ...ACTIF,
     ...filtreBesoinsParPortee(portee),
-    ...filtrePerimetre(perimetre),
+    ...filtreMissions(perimetre),
   };
 
   const [aDemarrer, enCours] = await Promise.all([
@@ -131,7 +133,7 @@ export async function lireAlertes(
       ...ACTIF,
       anonymiseLe: null,
       statut: "CONSULTANT",
-      missions: { some: { ...ACTIF, ...filtrePerimetre(perimetre) } },
+      missions: { some: { ...ACTIF, ...filtreMissions(perimetre) } },
     },
     select: {
       id: true,
@@ -284,11 +286,12 @@ export async function lireAlertesFinancieres(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<AlertesFinancieres> {
-  const perimetre = await perimetreDe(contexte);
+  // Des CHIFFRES : jamais à travers un accès partagé (règle 32).
+  const perimetre = await perimetreDe(contexte, { partages: false });
   const missionsDuPerimetre = {
     ...ACTIF,
     ...filtreBesoinsParPortee(portee),
-    ...filtrePerimetre(perimetre),
+    ...filtreMissions(perimetre),
   };
 
   const moisControle = moisClos(maintenant);

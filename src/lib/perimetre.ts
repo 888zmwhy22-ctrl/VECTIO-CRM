@@ -31,24 +31,76 @@
 
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 
+/** Un compte d'une autre société ouvert par un accès partagé (règle 32). */
+export type ComptePartage = { compteId: string; ecriture: boolean };
+
 /**
  * Périmètre de lecture et d'écriture, sous une forme explicite plutôt qu'un
  * `string[] | null` : « total » et « vide » sont deux situations opposées, et
  * les confondre ouvrirait tout à quelqu'un qui ne doit rien voir.
+ *
+ * DEPUIS LE LOT 9d, DEUX DIMENSIONS ET UNE EXCEPTION (règle 32) :
+ *
+ *   · la PYRAMIDE — `utilisateurIds`, soi et toute son équipe ;
+ *   · les SOCIÉTÉS — une fiche n'est visible que si sa société est l'une des
+ *     siennes. « TOUTES » pour qui est rattaché au Groupe ;
+ *   · les ACCÈS PARTAGÉS — des comptes d'une autre société, ouverts un par un
+ *     par un Founder. Ils ouvrent les fiches du compte, JAMAIS ses chiffres :
+ *     un périmètre « des chiffres » se calcule sans eux (`perimetreDe`).
+ *
+ * `total` n'est vrai que lorsque les deux dimensions sont ouvertes : un
+ * Directeur Mistral voit toute la pyramide, mais seulement côté Mistral.
  */
 export type Perimetre =
   | { total: true }
-  /** Identifiants des porteurs visibles : soi, plus toute son équipe. */
-  | { total: false; utilisateurIds: readonly string[] };
+  | {
+      total: false;
+      /** Identifiants des porteurs visibles : soi, plus toute son équipe. */
+      utilisateurIds: readonly string[];
+      /** Qui regarde : ses propres fiches lui restent visibles, quelle que soit leur société. */
+      soi?: string | null;
+      /**
+       * Les fiches SANS porteur sont-elles visibles ? Oui pour une portée
+       * « groupe » (la direction les réattribue), non sinon — règle 17.
+       */
+      orphelins?: boolean;
+      /** Codes des sociétés visibles, ou TOUTES (rattachement au Groupe). */
+      societes: readonly string[] | "TOUTES";
+      partages: readonly ComptePartage[];
+    };
 
-/** Périmètre sans limite : la direction, et le rôle technique ADMIN. */
+/** Périmètre sans limite : un Founder, rattaché au Groupe avec une portée groupe. */
 export const PERIMETRE_TOTAL: Perimetre = { total: true };
 
 /** Périmètre de personne : utilisé quand aucune identité n'est établie. */
-export const PERIMETRE_VIDE: Perimetre = { total: false, utilisateurIds: [] };
+export const PERIMETRE_VIDE: Perimetre = {
+  total: false,
+  utilisateurIds: [],
+  societes: [],
+  partages: [],
+};
 
+/**
+ * Un périmètre de pyramide seule, toutes sociétés : sert aux restrictions
+ * qu'on CROISE ensuite avec le périmètre réel (`intersection`, pilotage), et
+ * aux tests. Il n'ajoute aucune société ni aucun accès : il en retire.
+ */
 export function perimetreDesUtilisateurs(utilisateurIds: readonly string[]): Perimetre {
-  return { total: false, utilisateurIds };
+  return { total: false, utilisateurIds, societes: "TOUTES", partages: [] };
+}
+
+/** Les comptes ouverts par un accès partagé — tous, ou ceux où l'on écrit. */
+export function comptesPartages(perimetre: Perimetre, ecriture = false): string[] {
+  if (perimetre.total) return [];
+  return perimetre.partages
+    .filter((partage) => !ecriture || partage.ecriture)
+    .map((partage) => partage.compteId);
+}
+
+/** Vrai si cette société fait partie de celles qu'on voit. */
+export function societeVisible(perimetre: Perimetre, societe: string | null | undefined): boolean {
+  if (perimetre.total || perimetre.societes === "TOUTES") return true;
+  return !!societe && perimetre.societes.includes(societe);
 }
 
 /**
@@ -75,8 +127,41 @@ export function estDansPerimetre(
   porteurId: string | null | undefined,
 ): boolean {
   if (perimetre.total) return true;
-  if (!porteurId) return false;
+  if (!porteurId) return perimetre.orphelins === true;
   return perimetre.utilisateurIds.includes(porteurId);
+}
+
+/**
+ * Vrai si UNE fiche porteuse d'une société est visible : sa propre fiche, ou
+ * une fiche de la pyramide ET de ses sociétés, ou une fiche d'un compte
+ * partagé. Le jumeau en mémoire des filtres `filtre…` ci-dessous — les deux
+ * disent la même chose, l'un pour une liste, l'autre pour une fiche déjà lue.
+ */
+export function ficheVisible(
+  perimetre: Perimetre,
+  fiche: { proprietaireId: string | null; entite: string; compteId?: string | null },
+): boolean {
+  if (perimetre.total) return true;
+  if (perimetre.soi && fiche.proprietaireId === perimetre.soi) return true;
+  if (estDansPerimetre(perimetre, fiche.proprietaireId) && societeVisible(perimetre, fiche.entite)) {
+    return true;
+  }
+  return !!fiche.compteId && comptesPartages(perimetre).includes(fiche.compteId);
+}
+
+/**
+ * Vrai si la fiche est visible par la pyramide et les sociétés SEULES, accès
+ * partagés exclus. C'est la condition pour en voir les CHIFFRES (règle 32) :
+ * un accès partagé ouvre les besoins et les missions d'un compte, jamais leur
+ * TJM, leur marge ni leur CA.
+ */
+export function ficheDansSonPerimetrePropre(
+  perimetre: Perimetre,
+  fiche: { proprietaireId: string | null; entite: string },
+): boolean {
+  if (perimetre.total) return true;
+  if (perimetre.soi && fiche.proprietaireId === perimetre.soi) return true;
+  return estDansPerimetre(perimetre, fiche.proprietaireId) && societeVisible(perimetre, fiche.entite);
 }
 
 /**
@@ -88,12 +173,80 @@ export function estDansPerimetre(
  * celui à exclure. `in: []` ne renvoie aucune ligne, ce qui est exactement ce
  * qu'il faut pour un périmètre vide.
  */
-export function filtrePerimetre(
-  perimetre: Perimetre,
-): { proprietaireId?: { in: string[] } } {
-  if (perimetre.total) return {};
+function clausePyramide(perimetre: Exclude<Perimetre, { total: true }>) {
   // Copie mutable : Prisma refuse un `readonly string[]` dans un `in`.
-  return { proprietaireId: { in: [...perimetre.utilisateurIds] } };
+  const dans = { proprietaireId: { in: [...perimetre.utilisateurIds] } };
+  return perimetre.orphelins ? { OR: [dans, { proprietaireId: null }] } : dans;
+}
+
+function clauseSociete(perimetre: Exclude<Perimetre, { total: true }>) {
+  return perimetre.societes === "TOUTES" ? {} : { entite: { in: [...perimetre.societes] } };
+}
+
+/**
+ * La clause commune à tous les objets qui portent un porteur ET une société :
+ * (sa fiche) OU (pyramide ET société) OU (un compte partagé).
+ *
+ * TOUJOURS RENDUE SOUS `AND`, jamais à plat : la plupart des appelants
+ * l'étalent (`...filtre…`) dans une clause qui porte déjà un `OR` — une
+ * recherche, un statut —, et un `OR` à plat écraserait le leur en silence.
+ */
+function clauseFiche(
+  perimetre: Perimetre,
+  partage: (compteIds: string[]) => object,
+): { AND?: object[] } {
+  if (perimetre.total) return {};
+  const branches: object[] = [{ AND: [clausePyramide(perimetre), clauseSociete(perimetre)] }];
+  if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
+  const partages = comptesPartages(perimetre);
+  if (partages.length > 0) branches.push(partage(partages));
+  return { AND: [{ OR: branches }] };
+}
+
+/** Clause Prisma : les BESOINS visibles. */
+export function filtreBesoins(perimetre: Perimetre) {
+  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }));
+}
+
+/**
+ * Clause Prisma : les MISSIONS visibles. Pour un CHIFFRE, passer un périmètre
+ * calculé sans les accès partagés (`perimetreDe(contexte, { partages: false })`).
+ */
+export function filtreMissions(perimetre: Perimetre) {
+  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }));
+}
+
+/** Clause Prisma : les CONTACTS visibles. */
+export function filtreContacts(perimetre: Perimetre) {
+  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }));
+}
+
+/**
+ * Clause Prisma : les COMPTES visibles (règle 32).
+ *
+ * UN COMPTE SE VOIT DANS TOUTE SA SOCIÉTÉ, pas seulement dans sa pyramide :
+ * savoir qu'une entreprise est suivie, et par qui, évite de la démarcher deux
+ * fois — c'est la décision du lot 8, bornée à la société (choix de Louis,
+ * 05/11/2026). Ses contacts et ses affaires, eux, suivent la pyramide.
+ */
+export function filtreComptes(perimetre: Perimetre): { AND?: object[] } {
+  if (perimetre.total) return {};
+  const branches: object[] = [clauseSociete(perimetre)];
+  if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
+  const partages = comptesPartages(perimetre);
+  if (partages.length > 0) branches.push({ id: { in: partages } });
+  return { AND: [{ OR: branches }] };
+}
+
+/** Vrai si UN compte déjà lu est visible — le jumeau de `filtreComptes`. */
+export function compteVisible(
+  perimetre: Perimetre,
+  compte: { id: string; entite: string; proprietaireId: string | null },
+): boolean {
+  if (perimetre.total) return true;
+  if (perimetre.soi && compte.proprietaireId === perimetre.soi) return true;
+  if (societeVisible(perimetre, compte.entite)) return true;
+  return comptesPartages(perimetre).includes(compte.id);
 }
 
 /**
@@ -109,9 +262,15 @@ export function filtrePerimetre(
  */
 export function etiquetteBesoin(
   perimetre: Perimetre,
-  besoin: { id: string; titre: string; proprietaireId: string | null } | null,
+  besoin: {
+    id: string;
+    titre: string;
+    proprietaireId: string | null;
+    entite: string;
+    compteId: string;
+  } | null,
 ): { id: string; titre: string } | null {
-  if (!besoin || !estDansPerimetre(perimetre, besoin.proprietaireId)) return null;
+  if (!besoin || !ficheVisible(perimetre, besoin)) return null;
   return { id: besoin.id, titre: besoin.titre };
 }
 
@@ -134,22 +293,24 @@ export function etiquetteBesoin(
  * cents candidats pour les écarter ensuite. Les deux disent la même chose, et
  * un test le vérifie sur les mêmes données.
  */
-export function filtreVivier(perimetre: Perimetre): {
-  OR?: [
-    { missions: { none: { statut: { in: string[] } } } },
-    { proprietaireId: { in: string[] } },
-    { missions: { some: { statut: { in: string[] }; proprietaireId: { in: string[] } } } },
-  ];
-} {
+export function filtreVivier(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.total) return {};
   const dans = { in: [...perimetre.utilisateurIds] };
   const enMission = { in: [...STATUTS_MISSION_ACTIFS] };
 
   return {
-    OR: [
-      { missions: { none: { statut: enMission } } },
-      { proprietaireId: dans },
-      { missions: { some: { statut: enMission, proprietaireId: dans } } },
+    AND: [
+      {
+        OR: [
+          // Disponible ou en intercontrat : le vivier de tout le groupe.
+          { missions: { none: { statut: enMission } } },
+          // Suivi par quelqu'un de sa pyramide : son dossier lui appartient.
+          { proprietaireId: dans },
+          // En mission : visible de qui voit la MISSION — pyramide et société,
+          // ou accès partagé à son compte (règle 32).
+          { missions: { some: { statut: enMission, ...filtreMissions(perimetre) } } },
+        ],
+      },
     ],
   };
 }
@@ -165,18 +326,34 @@ export function filtrePerimetreAuteur(perimetre: Perimetre): { auteurId?: { in: 
 }
 
 /**
+ * Clause Prisma : les fiches portées par quelqu'un de la PYRAMIDE, sans
+ * condition de société. Réservée aux objets qui n'ont pas de société — un
+ * candidat, un échange — : pour un besoin, une mission, un contact ou un
+ * compte, utiliser le filtre de l'objet, qui ajoute la société.
+ */
+export function filtrePyramide(perimetre: Perimetre): object {
+  if (perimetre.total) return {};
+  return clausePyramide(perimetre);
+}
+
+/**
  * Clause Prisma pour un positionnement, qui a DEUX porteurs possibles : celui
  * qui le suit, et le responsable du besoin. Le recruteur présente le candidat,
  * le commercial du besoin obtient la réponse du client : les deux doivent le
  * voir (c'est déjà la règle de `droits.ts` pour l'écriture).
  */
-export function filtrePerimetrePositionnement(perimetre: Perimetre): {
-  OR?: [
-    { proprietaireId: { in: string[] } },
-    { besoin: { is: { proprietaireId: { in: string[] } } } },
-  ];
-} {
+export function filtrePerimetrePositionnement(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.total) return {};
   const dans = { in: [...perimetre.utilisateurIds] };
-  return { OR: [{ proprietaireId: dans }, { besoin: { is: { proprietaireId: dans } } }] };
+  const societe = clauseSociete(perimetre);
+  const partages = comptesPartages(perimetre);
+  // La SOCIÉTÉ d'un positionnement est celle de son besoin : un recruteur
+  // Mistral qui présente un candidat sur un besoin Consulting ne le voit que
+  // par le besoin — donc par un accès partagé à son compte.
+  const branches: object[] = [
+    { AND: [{ proprietaireId: dans }, { besoin: { is: societe } }] },
+    { besoin: { is: { proprietaireId: dans, ...societe } } },
+  ];
+  if (partages.length > 0) branches.push({ besoin: { is: { compteId: { in: partages } } } });
+  return { AND: [{ OR: branches }] };
 }

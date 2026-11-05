@@ -32,7 +32,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { ENTITES, filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { filtrePerimetre } from "@/lib/perimetre";
+import { filtreMissions } from "@/lib/perimetre";
 import {
   estDimensionTemporelle,
   fenetreDeComparaison,
@@ -511,7 +511,8 @@ async function filtreMissionsDuPerimetre(base: FiltresFinanciers, contexte: Cont
     ...ACTIF,
     ...filtreBesoinsParPortee(base.portee),
     ...(base.agenceId ? { agenceId: base.agenceId } : {}),
-    ...filtrePerimetre(await perimetreDe(contexte)),
+    // Des CHIFFRES : un accès partagé n'y entre jamais (règle 32).
+    ...filtreMissions(await perimetreDe(contexte, { partages: false })),
   };
 }
 

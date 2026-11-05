@@ -58,6 +58,15 @@ export async function creerUtilisateur(
       nom: "Martin",
       habilitationId: habilitation.id,
       ...pyramide,
+      // SES SOCIÉTÉS (lot 9d), comme dans la vraie vie : les Founders au
+      // Groupe, les autres dans les deux sociétés — ce qui laisse aux tests
+      // d'avant les sociétés exactement leur sens. Les tests de la règle 32
+      // posent les leurs avec `rattacherA`.
+      societes: {
+        create: (FONDATEURS.includes(code) ? ["groupe"] : ["mistral", "consulting"]).map(
+          (societeCode) => ({ societeCode }),
+        ),
+      },
     },
   });
   // Le CODE voyage avec la fiche : `contexteDUn` s'en sert pour fabriquer le
@@ -150,10 +159,29 @@ export function contexteDe(
   return {
     utilisateurId,
     ...contexteDuCode("COSMIC_FOUNDER"),
+    // TOUT LE GROUPE PAR DÉFAUT (lot 9d) : les tests écrits avant les sociétés
+    // gardent exactement leur sens — la pyramide seule cloisonne. Les tests
+    // de la règle 32 donnent leurs sociétés explicitement (`societesDe`).
+    societes: { codes: [], toutLeGroupe: true },
     entite: "mistral",
     origine: "INTERFACE",
     ...surcharge,
   };
+}
+
+const FONDATEURS = ["COSMIC_FOUNDER", "FOUNDER"];
+
+/** Remplace les sociétés d'un utilisateur de test : `rattacherA(id, "mistral")`. */
+export async function rattacherA(utilisateurId: string, ...codes: string[]) {
+  await db.utilisateurSociete.deleteMany({ where: { utilisateurId } });
+  await db.utilisateurSociete.createMany({
+    data: codes.map((societeCode) => ({ utilisateurId, societeCode })),
+  });
+}
+
+/** Les sociétés d'un contexte de test : `societesDe("mistral")`. */
+export function societesDe(...codes: string[]): Contexte["societes"] {
+  return { codes, toutLeGroupe: codes.includes("groupe") };
 }
 
 export async function creerCompte(nom = "Banque Exemple") {

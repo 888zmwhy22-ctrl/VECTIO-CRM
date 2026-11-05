@@ -60,6 +60,7 @@ function contexteAvec(
       permissions: new Set(permissions),
       portee,
     },
+    societes: { codes: [], toutLeGroupe: true },
     entite: "mistral",
     origine: "INTERFACE",
   };
@@ -89,6 +90,7 @@ async function enModeVoirComme(
   return {
     utilisateurId: consultation.vu.id,
     habilitation: consultation.vu.habilitation,
+    societes: consultation.vu.societes,
     entite: "mistral",
     origine: "INTERFACE",
     observateur: consultation.observateur,

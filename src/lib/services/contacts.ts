@@ -17,7 +17,7 @@
 
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { etiquetteBesoin, estDansPerimetre, filtrePerimetre } from "@/lib/perimetre";
+import { etiquetteBesoin, ficheVisible, filtreContacts } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import {
@@ -108,7 +108,7 @@ function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
 export async function listerContacts(filtres: FiltresContacts, contexte: Contexte) {
   const bornes = bornesPage(filtres);
   const perimetre = await perimetreDe(contexte);
-  const clause = { ...clauseContacts(filtres), ...filtrePerimetre(perimetre) };
+  const clause = { ...clauseContacts(filtres), ...filtreContacts(perimetre) };
 
   const [total, contacts, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
@@ -185,7 +185,7 @@ export async function lireFicheContact(
           include: {
             auteur: { select: { prenom: true, nom: true } },
             contact: { select: { id: true, prenom: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
           },
         },
         taches: {
@@ -194,7 +194,7 @@ export async function lireFicheContact(
           include: {
             contact: { select: { id: true, prenom: true, nom: true } },
             compte: { select: { id: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
             assigneA: { select: { prenom: true, nom: true } },
           },
         },
@@ -204,7 +204,8 @@ export async function lireFicheContact(
   ]);
 
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
-  if (!estDansPerimetre(perimetre, contact.proprietaireId)) return refusContact();
+  // Pyramide ET société, ou un accès partagé à son compte (règle 32).
+  if (!ficheVisible(perimetre, contact)) return refusContact();
 
   return reussite({
     ...contact,

@@ -42,6 +42,7 @@ import { habilitationInitiale } from "@/lib/habilitations-initiales";
 import { schemaPremierAcces } from "@/lib/validations";
 import {
   AUCUNE_HABILITATION,
+  AUCUNE_SOCIETE,
   echec,
   echecEtat,
   echecIntrouvable,
@@ -81,6 +82,7 @@ function contexteDInstallation(utilisateurId: string): Contexte {
   return {
     utilisateurId,
     habilitation: AUCUNE_HABILITATION,
+    societes: AUCUNE_SOCIETE,
     entite: ENTITE_PAR_DEFAUT,
     origine: "INSTALLATION",
   };

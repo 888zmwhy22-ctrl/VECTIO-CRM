@@ -62,6 +62,11 @@ export const AUCUNE_HABILITATION: HabilitationEffective = {
   portee: "SOI",
 };
 
+export type SocietesDuContexte = { codes: readonly string[]; toutLeGroupe: boolean };
+
+/** Aucune société : rien de cloisonné n'est visible. */
+export const AUCUNE_SOCIETE: SocietesDuContexte = { codes: [], toutLeGroupe: false };
+
 export type Contexte = {
   /**
    * Collaborateur à l'origine de l'écriture. `null` uniquement sur une base
@@ -87,6 +92,17 @@ export type Contexte = {
   habilitation: HabilitationEffective;
   /** Entité active, qui sert de valeur par défaut pour l'entité porteuse. */
   entite: Entite;
+  /**
+   * LES SOCIÉTÉS DE LA PERSONNE (lot 9d, règle 32) : avec la pyramide et
+   * l'habilitation, ce qui décide de ce qu'elle voit. Établies au même
+   * endroit que l'habilitation, et pour la même raison — un service ne lit
+   * pas la session.
+   *
+   * `toutLeGroupe` : rattachée au Groupe VECTIO, elle voit toutes les
+   * sociétés ; `codes` est alors sans objet. Il ne PORTE aucune affaire : un
+   * besoin se crée dans une société, jamais « au Groupe ».
+   */
+  societes: SocietesDuContexte;
   origine: OrigineEcriture;
   /**
    * MODE « VOIR COMME » (lot 8). `null` dans tous les cas sauf un.

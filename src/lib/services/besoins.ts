@@ -22,7 +22,7 @@
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
+import { filtreBesoins, type Perimetre } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
 import { schemaBesoin, schemaBesoinACreer, schemaStatutBesoin } from "@/lib/validations";
@@ -71,7 +71,7 @@ function clauseBesoins(filtres: FiltresBesoins, perimetre: Perimetre): Prisma.Be
   const clause: Prisma.BesoinWhereInput = {
     ...filtreArchives(filtres.vue ?? "actifs"),
     ...filtreBesoinsParPortee(filtres.portee),
-    ...filtrePerimetre(perimetre),
+    ...filtreBesoins(perimetre),
   };
 
   if (filtres.recherche) {

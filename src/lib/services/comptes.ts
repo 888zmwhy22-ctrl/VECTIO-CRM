@@ -10,7 +10,14 @@
 
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { etiquetteBesoin, filtrePerimetre } from "@/lib/perimetre";
+import {
+  compteVisible,
+  societeVisible,
+  etiquetteBesoin,
+  filtreBesoins,
+  filtreComptes,
+  filtreContacts,
+} from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
@@ -102,7 +109,7 @@ export async function listerComptes(filtres: FiltresComptes, contexte: Contexte)
         // vers une demande de transfert qu'on n'a pas les moyens de formuler.
         _count: {
           select: {
-            contacts: { where: { ...ACTIF, ...filtrePerimetre(perimetre) } },
+            contacts: { where: { ...ACTIF, ...filtreContacts(perimetre) } },
             filiales: { where: ACTIF },
           },
         },
@@ -145,7 +152,7 @@ export async function lireFicheCompte(
   // LE PÉRIMÈTRE SE CALCULE D'ABORD, et non plus en parallèle : depuis le
   // lot 8, les compteurs de contacts de la requête suivante en dépendent.
   const perimetre = await perimetreDe(contexte);
-  const contactsVisibles = { ...ACTIF, ...filtrePerimetre(perimetre) };
+  const contactsVisibles = { ...ACTIF, ...filtreContacts(perimetre) };
 
   const compte = await db.compte.findUnique({
     where: { id },
@@ -159,7 +166,7 @@ export async function lireFicheCompte(
         include: {
           auteur: { select: { prenom: true, nom: true } },
           contact: { select: { id: true, prenom: true, nom: true } },
-          besoin: { select: { id: true, titre: true, proprietaireId: true } },
+          besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
         },
       },
       taches: {
@@ -168,7 +175,7 @@ export async function lireFicheCompte(
         include: {
           contact: { select: { id: true, prenom: true, nom: true } },
           compte: { select: { id: true, nom: true } },
-          besoin: { select: { id: true, titre: true, proprietaireId: true } },
+          besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
           assigneA: { select: { prenom: true, nom: true } },
         },
       },
@@ -226,7 +233,7 @@ export async function lireFicheCompte(
 
   const [besoins, besoinsDuCompte] = await Promise.all([
     db.besoin.findMany({
-      where: { compteId: id, ...ACTIF, ...filtrePerimetre(perimetre) },
+      where: { compteId: id, ...ACTIF, ...filtreBesoins(perimetre) },
       orderBy: [{ statut: "asc" }, { modifieLe: "desc" }],
       select: {
         id: true,
@@ -484,7 +491,9 @@ export async function attribuerComptes(
   const refusPermission = exigerPermission(contexte, "REPARTIR_SES_COMPTES");
   if (refusPermission) return refusPermission;
 
-  const perimetre = await perimetreDe(contexte);
+  // Sans les accès partagés : on répartit ce qu'on PORTE, pas un compte
+  // qu'une autre société nous laisse travailler (règle 32).
+  const perimetre = await perimetreDe(contexte, { partages: false });
   const dansLePerimetre = (id: string | null) =>
     perimetre.total || (id !== null && perimetre.utilisateurIds.includes(id));
 
@@ -500,7 +509,13 @@ export async function attribuerComptes(
 
   const vers = await db.utilisateur.findUnique({
     where: { id: proprietaireId },
-    select: { id: true, prenom: true, nom: true, actif: true },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      actif: true,
+      societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } },
+    },
   });
   if (!vers) return echecIntrouvable("Ce collaborateur n'existe plus.");
   if (!vers.actif) {
@@ -523,11 +538,27 @@ export async function attribuerComptes(
   // Le périmètre vaut aussi pour la SOURCE : on ne se sert pas dans l'équipe
   // du voisin. Un compte sans propriétaire n'entre dans aucun périmètre
   // restreint — seule la direction le voit, et c'est elle qui le réattribue.
-  const horsPortee = comptes.find((compte) => !dansLePerimetre(compte.proprietaireId));
+  const horsPortee = comptes.find(
+    (compte) => !dansLePerimetre(compte.proprietaireId) || !societeVisible(perimetre, compte.entite),
+  );
   if (horsPortee) {
     return echecDroit(
       `« ${horsPortee.nom} » est suivi par un collaborateur qui n'est pas dans votre périmètre : son responsable ou la direction peut vous le transférer.`,
       "PERIMETRE",
+    );
+  }
+
+  // UN COMPTE RESTE DANS SA SOCIÉTÉ (règle 32) : le confier à quelqu'un qui
+  // n'y est pas rattaché le ferait suivre par une personne qui ne voit ni ses
+  // contacts ni ses affaires. Pour la faire travailler dessus, on lui donne un
+  // accès partagé ; on ne déplace pas le compte.
+  const siennes = vers.societes.map((ligne) => ligne.societeCode);
+  const auGroupe = vers.societes.some((ligne) => ligne.societe.couvreLeGroupe);
+  const horsSociete = comptes.find((compte) => !auGroupe && !siennes.includes(compte.entite));
+  if (horsSociete) {
+    return echec(
+      `${nomComplet(vers.prenom, vers.nom)} n'est pas rattaché à la société de « ${horsSociete.nom} » : donnez-lui plutôt un accès partagé à ce compte.`,
+      { proprietaireId: ["Cette personne n'est pas dans la société de ce compte."] },
     );
   }
 
@@ -553,7 +584,7 @@ export async function attribuerComptes(
         where: {
           compteId: { in: comptes.map((compte) => compte.id) },
           ...ACTIF,
-          ...filtrePerimetre(perimetre),
+          ...filtreContacts(perimetre),
         },
       });
 
@@ -582,7 +613,7 @@ export async function attribuerComptes(
       where: {
         compteId: { in: comptes.map((compte) => compte.id) },
         ...ACTIF,
-        ...filtrePerimetre(perimetre),
+        ...filtreContacts(perimetre),
       },
     });
 

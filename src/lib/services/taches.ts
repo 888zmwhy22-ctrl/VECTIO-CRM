@@ -51,7 +51,7 @@ import type { Prisma, Tache } from "@/generated/prisma/client";
 const RATTACHEMENTS = {
   contact: { select: { id: true, prenom: true, nom: true } },
   compte: { select: { id: true, nom: true } },
-  besoin: { select: { id: true, titre: true, proprietaireId: true } },
+  besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
   assigneA: { select: { prenom: true, nom: true } },
 } as const;
 

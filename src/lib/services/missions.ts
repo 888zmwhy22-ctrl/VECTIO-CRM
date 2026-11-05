@@ -36,7 +36,7 @@ import {
   reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
-import { filtrePerimetre, type Perimetre } from "@/lib/perimetre";
+import { filtreMissions, type Perimetre } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
 import { contientTexte } from "@/lib/utils";
 import {
@@ -101,7 +101,7 @@ function clauseMissions(filtres: FiltresMissions, perimetre: Perimetre): Prisma.
     // Une mission porte sa propre entité : le filtre de portée des besoins
     // s'applique tel quel, puisque la forme de la clause est la même.
     ...filtreBesoinsParPortee(filtres.portee),
-    ...filtrePerimetre(perimetre),
+    ...filtreMissions(perimetre),
   };
 
   if (filtres.recherche) {

@@ -26,6 +26,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { PERIMETRE_VIDE } from "@/lib/perimetre";
 import * as besoins from "@/lib/services/besoins";
 import * as positionnements from "@/lib/services/positionnements";
 import * as agences from "@/lib/services/agences";
@@ -138,7 +139,7 @@ describe("la descendance se calcule à n'importe quelle profondeur", () => {
   it("sans identité, le périmètre est vide — on ne montre rien", async () => {
     const perimetre = await perimetreDe(contexteDe(null, { ...contexteDuCode("MANAGER") }));
 
-    expect(perimetre).toEqual({ total: false, utilisateurIds: [] });
+    expect(perimetre).toEqual(PERIMETRE_VIDE);
   });
 });
 

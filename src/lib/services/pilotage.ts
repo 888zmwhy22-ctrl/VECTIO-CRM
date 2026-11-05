@@ -43,14 +43,15 @@ import {
 } from "@/lib/finance";
 import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import {
-  filtrePerimetre,
+  filtreBesoins,
+  filtreMissions,
   filtrePerimetreAuteur,
   filtrePerimetrePositionnement,
   type Perimetre,
 } from "@/lib/perimetre";
 import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { aPorteeGroupe, peutVoirCouts } from "@/lib/services/droits";
+import { peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 
 /** Nombre de semaines affichées par défaut dans l'entonnoir. */
@@ -73,19 +74,26 @@ export type FiltresPilotage = {
  */
 function perimetreRestreint(perimetre: Perimetre, proprietaireId: string | null | undefined): Perimetre {
   if (!proprietaireId) return perimetre;
-  if (perimetre.total) return { total: false, utilisateurIds: [proprietaireId] };
-  return {
-    total: false,
-    utilisateurIds: perimetre.utilisateurIds.includes(proprietaireId) ? [proprietaireId] : [],
-  };
+  return intersection(perimetre, [proprietaireId]);
 }
 
-/** Croise un périmètre avec une liste d'identifiants : jamais une union. */
+/**
+ * Croise un périmètre avec une liste d'identifiants : jamais une union.
+ *
+ * LES SOCIÉTÉS SONT GARDÉES (règle 32) : restreindre à une personne ou à une
+ * agence ne doit pas faire réapparaître la société qu'on ne voit pas. Et ce
+ * qu'on perd en restreignant — ses propres fiches, celles sans porteur, les
+ * accès partagés — ne revient pas non plus.
+ */
 function intersection(perimetre: Perimetre, ids: readonly string[]): Perimetre {
-  if (perimetre.total) return { total: false, utilisateurIds: [...ids] };
+  if (perimetre.total) {
+    return { total: false, utilisateurIds: [...ids], societes: "TOUTES", partages: [] };
+  }
   return {
     total: false,
     utilisateurIds: perimetre.utilisateurIds.filter((id) => ids.includes(id)),
+    societes: perimetre.societes,
+    partages: [],
   };
 }
 
@@ -108,7 +116,7 @@ export type SemaineEntonnoir = {
  * de dater l'entonnoir sans rien recalculer.
  */
 export async function lireEntonnoir(filtres: FiltresPilotage, contexte: Contexte, maintenant = new Date()) {
-  const perimetreComplet = await perimetreDe(contexte);
+  const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
   const semaines = filtres.semaines ?? SEMAINES_PAR_DEFAUT;
 
@@ -152,7 +160,7 @@ export async function lireEntonnoir(filtres: FiltresPilotage, contexte: Contexte
     db.mission.findMany({
       where: {
         ...ACTIF,
-        ...filtrePerimetre(perimetre),
+        ...filtreMissions(perimetre),
         ...besoinsDeLaPortee,
         ...agence,
         demarrageReelLe: surLaPeriode,
@@ -206,12 +214,12 @@ export type Entonnoir = Awaited<ReturnType<typeof lireEntonnoir>>;
  * pipeline pondéré. Tout ce que les trois écrans affichent, en un appel.
  */
 export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte, maintenant = new Date()) {
-  const perimetreComplet = await perimetreDe(contexte);
+  const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
 
   const besoinsDeLaPortee = filtreBesoinsParPortee(filtres.portee);
   const agence = filtres.agenceId ? { agenceId: filtres.agenceId } : {};
-  const dansLePerimetre = { ...ACTIF, ...besoinsDeLaPortee, ...filtrePerimetre(perimetre), ...agence };
+  const dansLePerimetre = { ...ACTIF, ...besoinsDeLaPortee, ...filtreMissions(perimetre), ...agence };
 
   /**
    * L'AGENCE SE FILTRE DE DEUX FAÇONS, et les confondre fausse la comparaison.
@@ -257,7 +265,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
       where: {
         ...ACTIF,
         ...besoinsDeLaPortee,
-        ...filtrePerimetre(perimetreDeLAgence),
+        ...filtreBesoins(perimetreDeLAgence),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
       select: { statut: true, tjmMin: true, tjmMax: true },
@@ -287,7 +295,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
           some: {
             ...ACTIF,
             ...besoinsDeLaPortee,
-            ...filtrePerimetre(perimetreDeLAgence),
+            ...filtreMissions(perimetreDeLAgence),
             ...agence,
           },
         },
@@ -376,7 +384,7 @@ export async function lireDetailParPersonne(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
-  const perimetre = await perimetreDe(contexte);
+  const perimetre = await perimetreDe(contexte, { partages: false });
 
   const personnes = await db.utilisateur.findMany({
     where: perimetre.total ? { actif: true } : { id: { in: [...perimetre.utilisateurIds] }, actif: true },
@@ -635,10 +643,15 @@ export async function lireChiffresFinanciers(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ChiffresFinanciers> {
-  const perimetreComplet = await perimetreDe(contexte);
+  const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
   const voitLesCouts = peutVoirCouts(contexte);
-  const voitTout = aPorteeGroupe(contexte);
+  // LES FACTURES NON AFFECTÉES n'ont ni mission ni société : on ne sait pas
+  // laquelle elles concernent. Depuis le lot 9d, seul le périmètre TOTAL —
+  // portée groupe ET rattachement au Groupe — les voit (règle 32) : un
+  // Directeur Mistral ne lit pas le chiffre d'affaires non affecté de
+  // Consulting.
+  const voitTout = perimetreComplet.total;
 
   const surLaPeriode = { gte: filtres.du, lte: filtres.au };
   const moisDeLaPeriode = moisEntre(filtres.du, filtres.au);
@@ -653,7 +666,7 @@ export async function lireChiffresFinanciers(
     ...ACTIF,
     ...filtreBesoinsParPortee(filtres.portee),
     ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
-    ...filtrePerimetre(perimetre),
+    ...filtreMissions(perimetre),
     ...surLesComptes,
     ...surLesConsultants,
   };
@@ -742,7 +755,7 @@ export async function lireChiffresFinanciers(
       where: {
         ...ACTIF,
         ...filtreBesoinsParPortee(filtres.portee),
-        ...filtrePerimetre(perimetre),
+        ...filtreBesoins(perimetre),
         ...surLesComptes,
         // Un besoin n'a pas de consultant : découper le pipeline par
         // consultant n'a pas de sens, et rendre zéro est la bonne réponse.
@@ -899,7 +912,7 @@ export async function lireFinancesParPersonne(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
-  const perimetre = await perimetreDe(contexte);
+  const perimetre = await perimetreDe(contexte, { partages: false });
 
   const personnes = await db.utilisateur.findMany({
     where: perimetre.total
@@ -955,7 +968,7 @@ export async function lireTopClients(
   maintenant = new Date(),
   limite = 5,
 ): Promise<ClientChiffre[]> {
-  const perimetreComplet = await perimetreDe(contexte);
+  const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
 
   const factures = await db.factureClient.findMany({
@@ -967,7 +980,7 @@ export async function lireTopClients(
           ...ACTIF,
           ...filtreBesoinsParPortee(filtres.portee),
           ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
-          ...filtrePerimetre(perimetre),
+          ...filtreMissions(perimetre),
           ...(filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {}),
         },
       },

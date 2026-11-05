@@ -51,6 +51,8 @@ const CONTEXTE_TEST = {
     permissions: new Set(habilitationInitiale("COSMIC_FOUNDER").permissions),
     portee: "GROUPE",
   },
+  // Le test exerce le moteur, pas le cloisonnement : il voit tout le groupe.
+  societes: { codes: [], toutLeGroupe: true },
   entite: "mistral",
   origine: "IMPORT",
 } as const;

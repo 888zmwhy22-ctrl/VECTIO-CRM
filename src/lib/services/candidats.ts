@@ -251,7 +251,7 @@ export async function lireFicheCandidat(
           include: {
             auteur: { select: { prenom: true, nom: true } },
             contact: { select: { id: true, prenom: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
           },
         },
         taches: {
@@ -260,7 +260,7 @@ export async function lireFicheCandidat(
           include: {
             contact: { select: { id: true, prenom: true, nom: true } },
             compte: { select: { id: true, nom: true } },
-            besoin: { select: { id: true, titre: true, proprietaireId: true } },
+            besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
             assigneA: { select: { prenom: true, nom: true } },
           },
         },

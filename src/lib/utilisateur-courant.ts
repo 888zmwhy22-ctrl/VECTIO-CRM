@@ -33,6 +33,7 @@ import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 import { EN_TETE_AUTORISATION, principalDuJeton } from "@/lib/api/jeton";
 import {
   AUCUNE_HABILITATION,
+  AUCUNE_SOCIETE,
   echecDroit,
   reussite,
   type Contexte,
@@ -174,6 +175,7 @@ export async function contexteCourant(
   return {
     utilisateurId: utilisateur.id,
     habilitation: utilisateur.habilitation,
+    societes: utilisateur.societes,
     entite,
     origine,
     observateur: identite.observateur,
@@ -208,6 +210,8 @@ export async function contexteLecture(): Promise<Contexte> {
     // état à part entière — celui d'une personne non invitée —, et c'est la
     // réponse juste : un visiteur anonyme ne voit rien.
     habilitation: utilisateur?.habilitation ?? AUCUNE_HABILITATION,
+    // Sans identité, aucune société : rien de cloisonné n'est visible.
+    societes: utilisateur?.societes ?? AUCUNE_SOCIETE,
     entite,
     origine: "INTERFACE",
     observateur: identite.observateur,
@@ -266,6 +270,9 @@ export async function contexteDeRequete(
     contexte: {
       utilisateurId: resultat.donnees.id,
       habilitation: resultat.donnees.habilitation,
+      // Les mêmes sociétés qu'à l'écran : l'API et le serveur MCP ne voient
+      // ni plus ni moins (règle 32).
+      societes: resultat.donnees.societes,
       entite: lireEntite(requete.headers.get(EN_TETE_ENTITE)),
       origine,
     },

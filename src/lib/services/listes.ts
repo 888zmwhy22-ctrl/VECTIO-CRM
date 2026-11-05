@@ -9,7 +9,7 @@
  *  lot 8 (règle 17) : un ingénieur d'affaires voyait, dans une liste, les
  *  interlocuteurs d'une autre équipe — leur nom, leur poste, leur téléphone et
  *  le commentaire du collègue qui les travaille. La lecture vit donc ICI, avec
- *  `filtrePerimetre`, et ceux qu'on ne montre pas sont ANNONCÉS en nombre.
+ *  `filtreContacts`, et ceux qu'on ne montre pas sont ANNONCÉS en nombre.
  *
  *  LES OPPOSÉS AU DÉMARCHAGE SORTENT DU TABLEAU, MAIS PAS DU COMPTEUR, et la
  *  nuance est la même qu'ailleurs (règle 17) : on ne les propose pas à
@@ -21,7 +21,7 @@
 
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { filtrePerimetre } from "@/lib/perimetre";
+import { filtreContacts } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
@@ -126,7 +126,7 @@ function clauseMembres(filtres: FiltresProspection): Prisma.ContactWhereInput {
  */
 export async function listerListes(contexte: Contexte) {
   const perimetre = await perimetreDe(contexte);
-  const visibles = { ...ACTIF, ...filtrePerimetre(perimetre) };
+  const visibles = { ...ACTIF, ...filtreContacts(perimetre) };
 
   const listes = await db.liste.findMany({
     orderBy: { modifieLe: "desc" },
@@ -190,7 +190,7 @@ export async function lireFicheListe(
   const bornes = bornesPage(filtres);
   const tri = lireTriProspection(filtres.tri);
   const perimetre = await perimetreDe(contexte);
-  const visibles = { ...ACTIF, ...filtrePerimetre(perimetre) };
+  const visibles = { ...ACTIF, ...filtreContacts(perimetre) };
 
   const laListe = await db.liste.findUnique({
     where: { id },
