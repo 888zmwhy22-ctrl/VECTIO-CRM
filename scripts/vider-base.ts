@@ -136,6 +136,9 @@ async function main() {
   await db.liste.deleteMany();
   await db.tag.deleteMany();
   await db.importBatch.deleteMany();
+  // Un accès partagé désigne un compte (lot 9d). Les sociétés restent : ce
+  // sont des réglages, comme les habilitations.
+  await db.accesCompte.deleteMany();
   await db.compte.deleteMany();
   // Ces trois-là pointent vers des UTILISATEURS en `Restrict`, et manquaient à
   // cette liste : `db:vider` échouait dès qu'une connexion Microsoft, un appel

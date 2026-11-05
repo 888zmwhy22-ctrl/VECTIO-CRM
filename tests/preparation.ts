@@ -76,6 +76,10 @@ beforeEach(async () => {
     db.liste.deleteMany(),
     db.tag.deleteMany(),
     db.importBatch.deleteMany(),
+    // Un accès partagé désigne un compte (lot 9d). Les rattachements aux
+    // sociétés, eux, partent avec les personnes (`onDelete: Cascade`), et les
+    // SOCIÉTÉS restent : comme les habilitations, c'est le décor de chaque test.
+    db.accesCompte.deleteMany(),
     db.compte.deleteMany(),
     // Les connexions Microsoft avant les utilisateurs : une connexion pointe
     // vers la personne qui l'a ouverte, en `onDelete: Restrict`.

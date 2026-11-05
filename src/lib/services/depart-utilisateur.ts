@@ -124,7 +124,17 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Renouvellement", colonne: "archiveParId", libelle: "renouvellement(s) archivé(s)", compter: (id) => db.renouvellement.count({ where: { archiveParId: id } }) },
   { modele: "Activite", colonne: "archiveParId", libelle: "échange(s) archivé(s)", compter: (id) => db.activite.count({ where: { archiveParId: id } }) },
   { modele: "Tache", colonne: "archiveParId", libelle: "tâche(s) archivée(s)", compter: (id) => db.tache.count({ where: { archiveParId: id } }) },
-  // Personnelles : elles partent avec la fiche.
+  // Les accès partagés aux comptes (lot 9d) : en avoir reçu, demandé, accordé
+  // ou révoqué un, c'est avoir agi dans le CRM.
+  { modele: "AccesCompte", colonne: "utilisateurId", libelle: "accès partagé(s) reçu(s)", compter: (id) => db.accesCompte.count({ where: { utilisateurId: id } }) },
+  { modele: "AccesCompte", colonne: "demandeParId", libelle: "accès demandé(s)", compter: (id) => db.accesCompte.count({ where: { demandeParId: id } }) },
+  { modele: "AccesCompte", colonne: "decideParId", libelle: "accès décidé(s)", compter: (id) => db.accesCompte.count({ where: { decideParId: id } }) },
+  { modele: "AccesCompte", colonne: "revoqueParId", libelle: "accès révoqué(s)", compter: (id) => db.accesCompte.count({ where: { revoqueParId: id } }) },
+  // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
+  // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
+  // emporte d'ailleurs avec elle (`onDelete: Cascade`).
+  { modele: "UtilisateurSociete", colonne: "utilisateurId", libelle: "rattachement(s) à une société", personnelle: true, compter: (id) => db.utilisateurSociete.count({ where: { utilisateurId: id } }) },
+  { modele: "SocieteReferent", colonne: "utilisateurId", libelle: "société(s) dont il est référent", personnelle: true, compter: (id) => db.societeReferent.count({ where: { utilisateurId: id } }) },
   { modele: "ConnexionMicrosoft", colonne: "utilisateurId", libelle: "connexion Microsoft", personnelle: true, compter: (id) => db.connexionMicrosoft.count({ where: { utilisateurId: id } }) },
   { modele: "VueFinanciere", colonne: "creeParId", libelle: "vue(s) financière(s) mise(s) de côté", personnelle: true, compter: (id) => db.vueFinanciere.count({ where: { creeParId: id } }) },
 ];

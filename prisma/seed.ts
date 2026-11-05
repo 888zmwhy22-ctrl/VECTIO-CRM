@@ -79,14 +79,32 @@ async function main() {
   await db.liste.deleteMany();
   await db.tag.deleteMany();
   await db.importBatch.deleteMany();
+  // Lot 9d : un accès partagé désigne un compte.
+  await db.accesCompte.deleteMany();
   await db.compte.deleteMany();
   // Elles pointent vers des UTILISATEURS en `Restrict`.
   await db.connexionMicrosoft.deleteMany();
   await db.appelIa.deleteMany();
   await db.voirComme.deleteMany();
+  // Lot 9d : les rattachements aux sociétés tiennent aux personnes.
+  await db.utilisateurSociete.deleteMany();
+  await db.societeReferent.deleteMany();
   await db.utilisateur.deleteMany();
   await db.habilitation.deleteMany();
   await db.agence.deleteMany();
+  await db.societe.deleteMany();
+
+  // ---------------------------------------------------------------------------
+  //  Sociétés (lot 9d) — avant tout le reste : agences, besoins, missions,
+  //  comptes et contacts désignent leur société par son code.
+  // ---------------------------------------------------------------------------
+  await db.societe.createMany({
+    data: [
+      { code: "groupe", nom: "Groupe VECTIO", couvreLeGroupe: true, ordre: 0 },
+      { code: "mistral", nom: "VECTIO MISTRAL", ordre: 1 },
+      { code: "consulting", nom: "VECTIO CONSULTING", ordre: 2 },
+    ],
+  });
 
   // ---------------------------------------------------------------------------
   //  Utilisateurs et organisation en pyramide
@@ -164,7 +182,7 @@ async function main() {
   // Créée mais jamais référencée ensuite : la direction ne porte ni besoin ni
   // mission (voir plus haut). Elle existe pour qu'on puisse se connecter en
   // DIRECTION depuis le menu « Vous êtes » et vérifier ce que ce rôle voit.
-  await db.utilisateur.create({
+  const sabine = await db.utilisateur.create({
     data: {
       email: "sabine.roussel@vectio-consulting.com",
       prenom: "Sabine",
@@ -261,8 +279,36 @@ async function main() {
     }),
   ]);
 
-  // Louis et Sabine restent SANS agence : la direction est au-dessus d'elles,
-  // et l'écran d'organigramme le signale comme un état normal.
+  // Louis rejoint l'agence VECTIO, celle du Groupe (lot 9d). Sabine reste SANS
+  // agence : l'organigramme le signale comme un état normal pour la direction.
+  const agenceGroupe = await db.agence.create({ data: { nom: "VECTIO", entite: "groupe" } });
+  await db.utilisateur.update({ where: { id: louis.id }, data: { agenceId: agenceGroupe.id } });
+
+  // LES SOCIÉTÉS DE CHACUN (lot 9d, règle 32) : Louis au Groupe, donc à tout ;
+  // Paris chez Mistral, Lyon chez Consulting ; Sabine, directrice, dans les
+  // deux — c'est le cas d'une personne qui vend pour les deux sociétés.
+  await db.utilisateurSociete.createMany({
+    data: [
+      { utilisateurId: louis.id, societeCode: "groupe" },
+      ...[directionParis, commercial, commercialParis2, recruteuse].map((personne) => ({
+        utilisateurId: personne.id,
+        societeCode: "mistral",
+      })),
+      ...[directionLyon, commercialLyon, commercialLyon2].map((personne) => ({
+        utilisateurId: personne.id,
+        societeCode: "consulting",
+      })),
+      { utilisateurId: sabine.id, societeCode: "mistral" },
+      { utilisateurId: sabine.id, societeCode: "consulting" },
+    ],
+  });
+  await db.societeReferent.createMany({
+    data: ["groupe", "mistral", "consulting"].map((societeCode) => ({
+      societeCode,
+      utilisateurId: louis.id,
+    })),
+  });
+
   await Promise.all([
     db.utilisateur.updateMany({
       where: {
@@ -387,7 +433,11 @@ async function main() {
       codePostal: "75008",
       statut: "PROSPECT",
       typeCompte: "CABINET_CONSEIL",
-      proprietaireId: louis.id,
+      // LE COMPTE CONSULTING DU JEU (lot 9d) : ouvert par Sofia, à Lyon. C'est
+      // lui qu'un commercial Mistral découvre « déjà ouvert chez VECTIO
+      // CONSULTING » sans en voir le détail, et pour lequel il demande l'accès.
+      entite: "consulting",
+      proprietaireId: directionLyon.id,
       notes: "Prescripteur potentiel sur les missions de transformation.",
     },
   });
@@ -554,10 +604,12 @@ async function main() {
       departement: "Direction",
       seniorite: "C_LEVEL",
       compteId: atlasConseil.id,
+      // Un contact prend la société de son compte (règle 32).
+      entite: "consulting",
       statut: "A_CONTACTER",
       scoreIcp: 68,
       source: "LINKEDIN",
-      proprietaireId: louis.id,
+      proprietaireId: directionLyon.id,
     },
   });
 
@@ -1782,6 +1834,38 @@ async function main() {
       db.factureClient.count(),
       db.rapprochementFinancier.count(),
     ]);
+
+  // ACCÈS PARTAGÉS (lot 9d) : la règle de la reprise, appliquée au jeu. Qui
+  // porte une affaire sur le compte d'une autre société reçoit l'accès à ce
+  // compte — sans lui, il perdrait le compte de ses propres besoins.
+  const affaires = [
+    ...(await db.besoin.findMany({ select: { compteId: true, proprietaireId: true, entite: true } })),
+    ...(await db.mission.findMany({ select: { compteId: true, proprietaireId: true, entite: true } })),
+  ];
+  const deja = new Set<string>();
+  for (const affaire of affaires) {
+    if (!affaire.proprietaireId) continue;
+    const compte = await db.compte.findUniqueOrThrow({ where: { id: affaire.compteId }, select: { entite: true } });
+    const siennes = await db.utilisateurSociete.findMany({
+      where: { utilisateurId: affaire.proprietaireId },
+      select: { societeCode: true },
+    });
+    const couvert = siennes.some((s) => s.societeCode === compte.entite || s.societeCode === "groupe");
+    const cle = `${affaire.compteId}:${affaire.proprietaireId}`;
+    if (affaire.entite === compte.entite || couvert || deja.has(cle)) continue;
+    deja.add(cle);
+    await db.accesCompte.create({
+      data: {
+        compteId: affaire.compteId,
+        utilisateurId: affaire.proprietaireId,
+        niveau: "ECRITURE",
+        statut: "ACCORDE",
+        motif: "Porte une affaire sur ce compte.",
+        decideParId: louis.id,
+        decideLe: new Date(),
+      },
+    });
+  }
 
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +

@@ -53,7 +53,6 @@ import {
 } from "@/lib/referentiels";
 import { ACCUEILS, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
-import { ENTITES } from "@/lib/entite";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
 export type CibleLien =
@@ -64,7 +63,9 @@ export type CibleLien =
   | "candidat"
   | "agence"
   | "mission"
-  | "habilitation";
+  | "habilitation"
+  /** Lot 9d : une société, désignée par son code (table `societes`). */
+  | "societe";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -102,6 +103,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     pays: texte("Pays"),
     compteParentId: lien("Maison-mère", "compte"),
     proprietaireId: lien("Propriétaire", "utilisateur"),
+    // Lot 9d : la société décide de qui voit la fiche (règle 32).
+    entite: lien("Société", "societe"),
     notes: texte("Notes"),
   },
   CONTACT: {
@@ -121,6 +124,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     statut: referentiel("Statut", STATUTS_CONTACT),
     scoreIcp: nombre("Score ICP"),
     proprietaireId: lien("Propriétaire", "utilisateur"),
+    // Lot 9d : la société décide de qui voit la fiche (règle 32).
+    entite: lien("Société", "societe"),
     notes: texte("Notes"),
     source: referentiel("Source", SOURCES_CONTACT),
     dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },
@@ -140,7 +145,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dureeMois: nombre("Durée (mois)"),
     lieu: texte("Lieu"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),
-    entite: referentiel("Entité porteuse", ENTITES),
+    entite: lien("Société porteuse", "societe"),
     statut: referentiel("Statut", STATUTS_BESOIN),
     priorite: referentiel("Priorité", PRIORITES),
     motifPerte: texte("Motif de perte"),
@@ -217,7 +222,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   AGENCE: {
     nom: texte("Nom"),
-    entite: referentiel("Entité", ENTITES),
+    entite: lien("Société", "societe"),
     responsableId: lien("Responsable", "utilisateur"),
     actif: { libelle: "Agence active", genre: "booleen" },
   },
@@ -301,7 +306,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     contactId: lien("Contact client", "contact"),
     besoinId: lien("Besoin d'origine", "besoin"),
     positionnementId: texte("Positionnement d'origine"),
-    entite: referentiel("Entité porteuse", ENTITES),
+    entite: lien("Société porteuse", "societe"),
     agenceId: lien("Agence", "agence"),
     proprietaireId: lien("Ingénieur d'affaires", "utilisateur"),
     // Les deux champs qui font la marge : toute correction doit être

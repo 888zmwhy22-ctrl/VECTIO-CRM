@@ -157,9 +157,10 @@ model Agence {
   id  String @id @default(cuid())
   nom String
 
-  /// Voir ENTITES dans src/lib/entite.ts — mistral | consulting.
-  /// Une agence appartient à une seule marque : c'est elle qui facture.
-  entite String @default("mistral")
+  /// Code de la SOCIÉTÉ (table `societes`) : une agence appartient à une
+  /// seule société porteuse, c'est elle qui facture.
+  entite  String  @default("mistral")
+  societe Societe @relation("SocieteAgence", fields: [entite], references: [code], onDelete: Restrict)
 
   /// Le responsable de l'agence. Facultatif, et c'est voulu : une agence peut
   /// être créée avant que quiconque soit nommé à sa tête, et un départ ne doit
@@ -321,6 +322,15 @@ model Utilisateur {
   @@map("utilisateurs")
   /// Les comptes que cette personne a ouverts (lot 9b).
   ouverturesDeCompte OuvertureDeCompte[] @relation("OuvertureDeCompte")
+
+  /// Lot 9d : ses sociétés, celles dont elle est référente, et les accès
+  /// partagés qui la concernent.
+  societes          UtilisateurSociete[]
+  societesReferees  SocieteReferent[]
+  accesRecus        AccesCompte[] @relation("BeneficiaireAcces")
+  accesDemandes     AccesCompte[] @relation("DemandeurAcces")
+  accesDecides      AccesCompte[] @relation("DecideurAcces")
+  accesRevoques     AccesCompte[] @relation("RevocateurAcces")
 }
 
 // =============================================================================
@@ -371,6 +381,14 @@ model Compte {
   proprietaireId String?
   proprietaire   Utilisateur? @relation("ProprietaireCompte", fields: [proprietaireId], references: [id], onDelete: SetNull)
   notes          String?
+
+  /// SOCIÉTÉ qui a ouvert ce compte (lot 9d, règle 32). Un compte appartient
+  /// à UNE société ; les autres y entrent par un accès partagé
+  /// (`acces_comptes`), jamais par une seconde fiche.
+  entite  String  @default("mistral")
+  societe Societe @relation("SocieteCompte", fields: [entite], references: [code], onDelete: Restrict)
+  /// Les accès donnés à des personnes d'une autre société.
+  acces   AccesCompte[]
 
   // --- Traçabilité ---
   creeLe    DateTime @default(now())
@@ -442,6 +460,13 @@ model Contact {
   // --- Rattachement entreprise ---
   compteId String?
   compte   Compte? @relation(fields: [compteId], references: [id], onDelete: SetNull)
+
+  /// SOCIÉTÉ du contact : celle de son compte, recopiée par le service à
+  /// chaque rattachement — ou celle de son porteur s'il n'a pas de compte.
+  /// Recopiée plutôt que lue à travers le compte, pour que TOUS les objets
+  /// cloisonnés se filtrent de la même façon (`entite in …`, règle 32).
+  entite  String  @default("mistral")
+  societe Societe @relation("SocieteContact", fields: [entite], references: [code], onDelete: Restrict)
 
   // --- Organigramme hiérarchique (qui reporte à qui) ---
   // Auto-relation : permet de cartographier la ligne de décision chez un client.
@@ -627,11 +652,10 @@ model Besoin {
   teletravail String?
 
   // --- Pilotage ---
-  /// Entité du groupe qui porte le besoin : mistral | consulting — voir
-  /// ENTITES dans src/lib/entite.ts. Comptes et contacts sont partagés par
-  /// les deux entités ; un besoin, lui, appartient à l'une d'elles, comme
-  /// demain la mission et la facture qui en découleront.
-  entite   String @default("mistral")
+  /// Code de la SOCIÉTÉ qui porte le besoin (table `societes`), choisie
+  /// parmi celles de son créateur. La mission qui en naît en hérite.
+  entite   String  @default("mistral")
+  societe  Societe @relation("SocieteBesoin", fields: [entite], references: [code], onDelete: Restrict)
   /// OUVERT | QUALIFIE | PROPOSITION | GAGNE | PERDU | ANNULE
   statut   String @default("OUVERT")
   /// BASSE | NORMALE | HAUTE | CRITIQUE
@@ -1048,8 +1072,9 @@ model Mission {
   positionnementId String?         @unique
   positionnement   Positionnement? @relation(fields: [positionnementId], references: [id], onDelete: SetNull)
 
-  /// Entité porteuse : c'est elle qui facture (règle 11).
-  entite String @default("mistral")
+  /// SOCIÉTÉ porteuse, héritée du besoin : c'est elle qui facture (règle 11).
+  entite  String  @default("mistral")
+  societe Societe @relation("SocieteMission", fields: [entite], references: [code], onDelete: Restrict)
 
   /// Agence porteuse, pour les comparaisons de tableau de bord. Facultative,
   /// comme le rattachement d'un collaborateur.
@@ -2171,4 +2196,109 @@ model OuvertureDeCompte {
   /// l'annonce demande « ce qui s'est passé depuis telle ouverture ».
   @@index([ouvertLe])
   @@map("ouvertures_de_compte")
+}
+
+// =============================================================================
+//  SOCIÉTÉS DU GROUPE (lot 9d, règle 32)
+// =============================================================================
+
+/// Une société du groupe : VECTIO MISTRAL, VECTIO CONSULTING… et le Groupe
+/// VECTIO lui-même. DES DONNÉES, PAS DU CODE : en ajouter une ne demande aucune
+/// livraison. Son `code` est la valeur stockée sur chaque besoin, mission,
+/// compte, contact et agence, et recopiée dans le journal : il ne change
+/// JAMAIS (règle 14). C'est pourquoi il sert de clé.
+///
+/// `couvreLeGroupe` : y être rattaché ouvre TOUTES les sociétés (les
+/// Founders). Elle ne PORTE aucune affaire — ce sont les sociétés qui
+/// facturent —, et aucun besoin ni compte ne peut lui être attribué.
+model Societe {
+  code           String  @id
+  nom            String
+  couvreLeGroupe Boolean @default(false)
+  /// Ordre d'affichage : la bascule de marque et les listes le suivent.
+  ordre          Int     @default(0)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  utilisateurs UtilisateurSociete[]
+  referents    SocieteReferent[]
+  agences      Agence[]  @relation("SocieteAgence")
+  comptes      Compte[]  @relation("SocieteCompte")
+  contacts     Contact[] @relation("SocieteContact")
+  besoins      Besoin[]  @relation("SocieteBesoin")
+  missions     Mission[] @relation("SocieteMission")
+
+  @@map("societes")
+}
+
+/// Les sociétés d'un utilisateur : UNE OU PLUSIEURS (un ingénieur d'affaires
+/// en région vend Mistral et Consulting). Table de liaison, jamais un tableau
+/// (règle 2). Le rattachement se journalise sur la fiche UTILISATEUR, comme un
+/// champ « Sociétés » : c'est lui qui décide de ce que la personne voit.
+model UtilisateurSociete {
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  societeCode   String
+  societe       Societe     @relation(fields: [societeCode], references: [code], onDelete: Restrict)
+
+  @@id([utilisateurId, societeCode])
+  @@index([societeCode])
+  @@map("utilisateurs_societes")
+}
+
+/// Les Founders référents d'une société : ceux qu'on nomme à qui découvre un
+/// compte déjà ouvert chez elle, et à qui s'adresse une demande d'accès.
+model SocieteReferent {
+  societeCode   String
+  societe       Societe     @relation(fields: [societeCode], references: [code], onDelete: Restrict)
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@id([societeCode, utilisateurId])
+  @@map("societes_referents")
+}
+
+/// L'accès d'une personne à un compte d'une AUTRE société (règle 32).
+///
+/// Il ouvre le compte, ses contacts, échanges, tâches, besoins,
+/// positionnements, missions en cours et leurs consultants — JAMAIS les
+/// chiffres financiers. Une demande et un accord sont la même ligne, qui
+/// change de statut : DEMANDE → ACCORDE | REFUSE, puis ACCORDE → REVOQUE.
+/// Rien ne se supprime (règle 8), et la fin d'un accès daté se constate à la
+/// lecture (`expireLe`), sans minuteur (règle 20).
+model AccesCompte {
+  id String @id @default(cuid())
+
+  compteId String
+  compte   Compte @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  /// À qui l'accès est donné.
+  utilisateurId String
+  utilisateur   Utilisateur @relation("BeneficiaireAcces", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// LECTURE | ECRITURE — voir NIVEAUX_ACCES dans `src/lib/referentiels.ts`.
+  niveau String @default("LECTURE")
+  /// DEMANDE | ACCORDE | REFUSE | REVOQUE — voir STATUTS_ACCES.
+  statut String @default("DEMANDE")
+  /// Pourquoi on le demande, ou pourquoi on le refuse.
+  motif  String?
+  /// Facultative : sans date, l'accès dure jusqu'à sa révocation.
+  expireLe DateTime?
+
+  demandeParId String?
+  demandePar   Utilisateur? @relation("DemandeurAcces", fields: [demandeParId], references: [id], onDelete: SetNull)
+  decideParId  String?
+  decidePar    Utilisateur? @relation("DecideurAcces", fields: [decideParId], references: [id], onDelete: SetNull)
+  decideLe     DateTime?
+  revoqueParId String?
+  revoquePar   Utilisateur? @relation("RevocateurAcces", fields: [revoqueParId], references: [id], onDelete: SetNull)
+  revoqueLe    DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([utilisateurId, statut])
+  @@index([compteId, statut])
+  @@map("acces_comptes")
 }

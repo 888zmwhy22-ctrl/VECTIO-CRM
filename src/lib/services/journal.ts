@@ -306,6 +306,7 @@ async function resoudreNoms(
     agence: new Set(),
     mission: new Set(),
     habilitation: new Set(),
+    societe: new Set(),
   };
 
   for (const ligne of lignes) {
@@ -318,7 +319,7 @@ async function resoudreNoms(
   }
 
   const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
-  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions, habilitations] =
+  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions, habilitations, societes] =
     await Promise.all([
     db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
     db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
@@ -343,6 +344,12 @@ async function resoudreNoms(
     }),
     // Une habilitation se nomme : « Responsable », et non un identifiant.
     db.habilitation.findMany({ where: ids("habilitation"), select: { id: true, nom: true } }),
+    // Une société se désigne par son CODE, qui ne change jamais : c'est son
+    // nom, lu ici, qui suit un renommage.
+    db.societe.findMany({
+      where: { code: { in: [...aResoudre.societe] } },
+      select: { code: true, nom: true },
+    }),
   ]);
 
   return new Map<string, string>([
@@ -356,5 +363,6 @@ async function resoudreNoms(
       (m) => [m.id, `${nomComplet(m.candidat.prenom, m.candidat.nom)} chez ${m.compte.nom}`] as const,
     ),
     ...habilitations.map((h) => [h.id, h.nom] as const),
+    ...societes.map((societe) => [societe.code, societe.nom] as const),
   ]);
 }
