@@ -113,6 +113,10 @@ async function main() {
   await db.activite.deleteMany();
   await db.renouvellement.deleteMany();
   await db.document.deleteMany();
+  // Les réunions Teams et leurs propositions pointent vers un compte, un
+  // contact et un organisateur en `Restrict` : elles manquaient ici.
+  await db.propositionIA.deleteMany();
+  await db.reunionTeams.deleteMany();
   // L'ouverture de compte (lot 9b) pointe vers son compte en `Restrict` :
   // c'est voulu — aucune donnée métier ne s'efface (règle 8), et cette trace
   // ne doit pas être le chemin par lequel on contournerait la règle. Elle part

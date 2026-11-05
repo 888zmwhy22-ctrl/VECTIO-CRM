@@ -57,6 +57,16 @@ async function main() {
   // Recrutement : ce qui se rattache à un candidat ou à un besoin d'abord.
   // Les fichiers de `.documents/` ne sont pas touchés : ce sont des fichiers
   // de démonstration orphelins, sans conséquence.
+  // Les traces TECHNIQUES qui pointent vers des fiches en `Restrict` : elles
+  // ne sont pas des données métier, mais la base refuse de supprimer ce
+  // qu'elles désignent tant qu'elles sont là. L'ouverture de compte (lot 9b)
+  // est volontairement en `Restrict` — aucune donnée métier ne s'efface
+  // (règle 8), et cette trace ne doit pas être le chemin qui contournerait la
+  // règle ; seuls les outils d'administration la suppriment, ici et dans
+  // `db:vider`.
+  await db.propositionIA.deleteMany();
+  await db.reunionTeams.deleteMany();
+  await db.ouvertureDeCompte.deleteMany();
   await db.entretien.deleteMany();
   await db.renouvellement.deleteMany();
   await db.document.deleteMany();
@@ -70,6 +80,10 @@ async function main() {
   await db.tag.deleteMany();
   await db.importBatch.deleteMany();
   await db.compte.deleteMany();
+  // Elles pointent vers des UTILISATEURS en `Restrict`.
+  await db.connexionMicrosoft.deleteMany();
+  await db.appelIa.deleteMany();
+  await db.voirComme.deleteMany();
   await db.utilisateur.deleteMany();
   await db.habilitation.deleteMany();
   await db.agence.deleteMany();
