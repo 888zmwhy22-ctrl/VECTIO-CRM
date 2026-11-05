@@ -13,6 +13,12 @@
 #  Alpine trient en ordre binaire, où « Zoé » passerait avant « Zoe » : les
 #  listes triées par nom n'auraient pas le même ordre en local et en ligne.
 #
+#  ⚠️ SUR LE MAC DE LOUIS, CE VOLUME PORTE AUSSI LA BASE RÉELLE (`vectio_reelle`,
+#  créée par `npm run base:creer-reelle`, pas par ce fichier). Ne jamais taper
+#  `docker compose down -v` sur ce poste : le `-v` efface le volume, donc les
+#  vraies données. La sauvegarde quotidienne chiffrée est le filet
+#  (docs/EXPLOITATION.md, section 2 quinquies).
+#
 #  POURQUOI LE PORT 5433 ET NON 5432 : un PostgreSQL déjà installé sur le poste
 #  occuperait 5432, et le conflit se révélerait au pire moment.
 # =============================================================================

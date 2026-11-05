@@ -13,6 +13,8 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
+import { IndicateurBase } from "@/components/layout/indicateur-base";
+import { lireBaseActive } from "@/lib/base-active";
 import { Navigation } from "@/components/layout/navigation";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import { MenuProfil } from "@/components/layout/menu-profil";
@@ -81,7 +83,7 @@ export default async function GabaritRacine({
   const contexte = await contexteLecture();
   const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
 
-  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -98,6 +100,8 @@ export default async function GabaritRacine({
     // Les demandes d'accès qui attendent cette personne (lot 9d) : zéro sans
     // la permission d'accorder, et sans requête dans ce cas.
     compterDemandesEnAttente(contexte),
+    // Démo ou réelle : sur le poste seulement, et une requête par démarrage.
+    lireBaseActive(),
   ]);
 
   const moi = profil.succes ? profil.donnees : null;
@@ -186,6 +190,9 @@ export default async function GabaritRacine({
             reste. Hors du conteneur de défilement : elle est posée sur la
             fenêtre, pas dans la page. */}
         <AnnonceOuverture actif={Boolean(utilisateur)} />
+        {/* Posé sur la fenêtre, comme l'annonce : il ne suit pas la page et
+            se voit donc sur chaque écran, y compris la 404. */}
+        {base ? <IndicateurBase base={base} /> : null}
       </body>
     </html>
   );
