@@ -14,7 +14,6 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
-import { ENTITES } from "@/lib/entite";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { enregistrerAgence } from "@/app/administration/organigramme/actions";
 
@@ -29,9 +28,12 @@ export type AgenceAffichee = {
 export function FormulaireAgence({
   agence,
   responsables,
+  societes,
 }: {
   agence?: AgenceAffichee;
   responsables: OptionSimple[];
+  /** Les sociétés du groupe, lues en base (lot 9d) : plus une liste en dur. */
+  societes: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -65,12 +67,12 @@ export function FormulaireAgence({
       />
       <ListeChoix
         name="entite"
-        options={ENTITES}
-        // `ENTITES[0]` et non « rien » : un `<select>` sans option vide
+        options={societes}
+        // La première société et non « rien » : un `<select>` sans option vide
         // retenait sa première ligne tout seul, et une agence se crée
-        // forcément dans une entité.
-        valeurInitiale={agence?.entite ?? ENTITES[0].valeur}
-        aria-label="Entité"
+        // forcément dans une société.
+        valeurInitiale={agence?.entite ?? societes[0]?.valeur ?? ""}
+        aria-label="Société"
         className="w-48"
       />
       <ListeChoix

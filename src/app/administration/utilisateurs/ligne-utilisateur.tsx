@@ -24,6 +24,7 @@ import { ListeChoix } from "@/components/ui/liste-choix";
 import { Td, LigneTableau } from "@/components/ui/tableau";
 import { formaterDateHeure } from "@/lib/utils";
 import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
+import { SocietesUtilisateur } from "@/app/administration/utilisateurs/societes-utilisateur";
 
 export type UtilisateurAffiche = {
   id: string;
@@ -36,6 +37,8 @@ export type UtilisateurAffiche = {
   actif: boolean;
   /** Figée : plus de formulaire, plus de geste (`rgpd-utilisateurs.ts`). */
   anonymise: boolean;
+  /** Codes de ses sociétés (lot 9d) — « groupe » pour qui les voit toutes. */
+  societes: string[];
   derniereConnexionLe: string | null;
 };
 
@@ -44,6 +47,7 @@ export function LigneUtilisateur({
   estMoi,
   habilitations,
   rattachement,
+  societes,
 }: {
   utilisateur: UtilisateurAffiche;
   estMoi: boolean;
@@ -51,6 +55,8 @@ export function LigneUtilisateur({
   habilitations: { id: string; nom: string; attribuable: boolean }[];
   /** Affiché seulement : il se change dans l'organigramme (cycles). */
   rattachement: { responsable: string | null; agence: string | null };
+  /** Toutes les sociétés du groupe, lues en base. */
+  societes: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -187,6 +193,9 @@ export function LigneUtilisateur({
             ? `sous ${rattachement.responsable}`
             : "sans responsable"}
         </p>
+        {utilisateur.anonymise ? null : (
+          <SocietesUtilisateur id={utilisateur.id} codes={utilisateur.societes} societes={societes} />
+        )}
       </Td>
       <Td className="whitespace-nowrap text-xs text-texte-doux">
         {utilisateur.derniereConnexionLe

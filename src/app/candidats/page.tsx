@@ -246,9 +246,19 @@ export default async function PageCandidats({
                           </span>
                         </Td>
                         <Td libelle="Suivi par" className="text-texte-doux">
-                          {candidat.proprietaire
-                            ? nomComplet(candidat.proprietaire.prenom, candidat.proprietaire.nom)
-                            : "—"}
+                          {candidat.sourcePar ? `sourcé par ${candidat.sourcePar}` : "—"}
+                          {/* Le vivier est commun au groupe : il dit d'où vient
+                              chacun (lot 9d, règle 32). */}
+                          {candidat.placePar ? (
+                            <p className="text-[11px] text-texte-faible">
+                              placé par {candidat.placePar} ({candidat.placeChez})
+                            </p>
+                          ) : candidat.intercontratChez ? (
+                            <p className="text-[11px] text-texte-faible">
+                              intercontrat chez {candidat.intercontratChez.societe}
+                              {candidat.intercontratChez.porteur ? `, ${candidat.intercontratChez.porteur}` : ""}
+                            </p>
+                          ) : null}
                         </Td>
                       </LigneTableau>
                     );

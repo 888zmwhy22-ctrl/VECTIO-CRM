@@ -15,6 +15,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { listerAgences } from "@/lib/services/agences";
+import { listerSocietes } from "@/lib/services/societes";
 import { listerHabilitations } from "@/lib/services/habilitations";
 import { listerUtilisateurs } from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
@@ -51,7 +52,7 @@ export default async function PageNouvelUtilisateur({
           { libelle: "Nouveau" },
         ]}
         titre="Nouvel utilisateur"
-        sousTitre="Cinq champs suffisent. La personne entre à sa première connexion Microsoft, avec cette adresse."
+        sousTitre="Six champs suffisent. La personne entre à sa première connexion Microsoft, avec cette adresse."
       />
       <div className="max-w-4xl px-8 py-6">
         <FormulaireInvitation
@@ -72,8 +73,13 @@ export default async function PageNouvelUtilisateur({
             habilitationId: personne.habilitationId,
             agenceId: personne.agenceId,
             responsableId: personne.responsableId,
+            societes: [...personne.societes.codes],
           }))}
           modeleInitial={comme}
+          societes={(await listerSocietes()).map((societe) => ({
+            valeur: societe.code,
+            libelle: societe.nom,
+          }))}
         />
       </div>
     </>

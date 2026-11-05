@@ -35,6 +35,8 @@ export type ModeleUtilisateur = OptionSimple & {
   habilitationId: string | null;
   agenceId: string | null;
   responsableId: string | null;
+  /** Ses sociétés (lot 9d) : reprises comme le reste. */
+  societes: string[];
 };
 
 type Rattachement = { habilitationId: string; responsableId: string; agenceId: string };
@@ -56,6 +58,7 @@ export function FormulaireInvitation({
   agences,
   modeles,
   modeleInitial,
+  societes,
 }: {
   /** `attribuable` : ce qu'on ne porte pas soi-même ne se donne pas. */
   habilitations: { id: string; nom: string; attribuable: boolean }[];
@@ -64,6 +67,8 @@ export function FormulaireInvitation({
   modeles: ModeleUtilisateur[];
   /** Arrivé par « Créer comme… » depuis une ligne de la liste. */
   modeleInitial?: string;
+  /** Toutes les sociétés du groupe (lot 9d, règle 32). */
+  societes: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -77,10 +82,13 @@ export function FormulaireInvitation({
   const initial = modeles.find((modele) => modele.id === modeleInitial);
   const [modeleId, setModeleId] = useState(initial?.id ?? "");
   const [rattachement, setRattachement] = useState<Rattachement>(rattachementDe(initial));
+  const [societesChoisies, setSocietesChoisies] = useState<string[]>(initial?.societes ?? []);
 
   function choisirModele(id: string) {
     setModeleId(id);
-    setRattachement(rattachementDe(modeles.find((modele) => modele.id === id)));
+    const modele = modeles.find((candidat) => candidat.id === id);
+    setRattachement(rattachementDe(modele));
+    setSocietesChoisies(modele?.societes ?? []);
   }
 
   function changer(champ: keyof Rattachement, valeur: string) {
@@ -167,6 +175,22 @@ export function FormulaireInvitation({
             valeur={rattachement.habilitationId}
             surChangement={(valeur) => changer("habilitationId", valeur)}
             libelleVide="Aucune pour l'instant"
+          />
+        </ChampFormulaire>
+
+        <ChampFormulaire
+          id="invitation-societes"
+          libelle="Sociétés"
+          aide="Une ou plusieurs. Sans société, la personne ne voit aucune affaire ; le Groupe les ouvre toutes."
+        >
+          <ListeChoix
+            id="invitation-societes"
+            multiple
+            name="societes"
+            options={societes}
+            valeur={societesChoisies}
+            surChangement={setSocietesChoisies}
+            placeholder="Choisir…"
           />
         </ChampFormulaire>
 

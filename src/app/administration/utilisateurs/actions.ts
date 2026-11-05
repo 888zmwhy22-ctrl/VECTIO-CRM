@@ -15,6 +15,7 @@ import { revalidatePath } from "next/cache";
 import { inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
 import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
 import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
+import { rattacherAuxSocietes } from "@/lib/services/societes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -33,8 +34,38 @@ export async function inviter(donnees: FormData): Promise<ResultatAction> {
 
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
+  // SES SOCIÉTÉS (lot 9d), dans la foulée : une personne rattachée à aucune
+  // ne voit aucune affaire. Le refus éventuel — rattacher à une société
+  // qu'on n'a pas soi-même — est dit, la fiche reste créée.
+  const codes = donnees.getAll("societes").map(String).filter(Boolean);
+  if (codes.length > 0) {
+    const rattachement = await appelerService(
+      async () => rattacherAuxSocietes(resultat.donnees.id, { codes }, await contexteCourant()),
+      "Les sociétés n'ont pas pu être enregistrées.",
+    );
+    if (!rattachement.succes) {
+      revalidatePath("/administration/utilisateurs");
+      return {
+        ...rattachement,
+        message: `La fiche est créée, mais pas ses sociétés : ${rattachement.message}`,
+      };
+    }
+  }
+
   revalidatePath("/administration/utilisateurs");
   return { succes: true, id: resultat.donnees.id };
+}
+
+/** Ses sociétés : une case par société retenue (règle 32). */
+export async function enregistrerSocietes(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      rattacherAuxSocietes(id, { codes: donnees.getAll("codes").map(String) }, await contexteCourant()),
+    "Les sociétés n'ont pas pu être enregistrées.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/", "layout");
+  return { succes: true, id };
 }
 
 export async function enregistrerUtilisateur(

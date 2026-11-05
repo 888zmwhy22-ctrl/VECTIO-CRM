@@ -58,6 +58,7 @@ import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
+import { dernieresMissions, origines, QUI_PORTE } from "@/lib/services/consultants";
 import {
   personneVisible,
   visibiliteFinanciere,
@@ -187,15 +188,27 @@ export async function listerCandidats(
       orderBy: [{ modifieLe: "desc" }],
       skip: bornes.skip,
       take: bornes.take,
-      include: { proprietaire: { select: { prenom: true, nom: true } } },
+      include: {
+        proprietaire: { select: { prenom: true, nom: true } },
+        // Ses missions en cours, réduites à QUI les porte et dans quelle
+        // société : le vivier dit d'où vient chacun (règle 32).
+        missions: { where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } }, select: QUI_PORTE },
+      },
     }),
   ]);
+  const dernieres = await dernieresMissions(candidats.map((candidat) => candidat.id));
 
   return {
     ...liste(
-      candidats.map((candidat) => ({
+      candidats.map(({ missions, ...candidat }) => ({
         ...candidat,
-        salaireAnnuel: salaireVisible ? candidat.salaireAnnuel : null,
+        // LIGNE PAR LIGNE, comme le dit le commentaire du haut : la permission
+        // ET le périmètre (règle 19). La liste montrait le salaire de tout le
+        // vivier à qui portait la permission, périmètre ignoré.
+        salaireAnnuel: visibilite.pour({ proprietaireId: candidat.proprietaireId })
+          ? candidat.salaireAnnuel
+          : null,
+        ...origines(candidat.proprietaire, missions, dernieres.get(candidat.id) ?? null),
       })),
       total,
       bornes,

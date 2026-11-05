@@ -36,7 +36,7 @@ import {
 } from "@/lib/missions";
 import { filtreMissions } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
-import { contientTexte } from "@/lib/utils";
+import { contientTexte, nomComplet } from "@/lib/utils";
 import { schemaSalaire } from "@/lib/validations";
 import {
   echec,
@@ -130,6 +130,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       typeContrat: true,
       localisation: true,
       consultantDepuisLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
       missions: {
         where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
         select: {
@@ -138,12 +139,14 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
           finPrevueLe: true,
           finReelleLe: true,
           renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+          ...QUI_PORTE,
         },
       },
     },
   });
+  const dernieres = await dernieresMissions(consultants.map((consultant) => consultant.id));
 
-  const avecOccupation = consultants.map(({ missions, ...consultant }) => {
+  const avecOccupation = consultants.map(({ missions, proprietaire, ...consultant }) => {
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
@@ -166,6 +169,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       /** Intercontrat en cours, s'il y en a un. */
       intercontrat: occupe ? null : enCours,
       nbMissions: missions.length,
+      ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null),
     };
   });
 
@@ -350,4 +354,55 @@ export async function renseignerSalaire(
   });
 
   return reussite(consultant);
+}
+
+// -----------------------------------------------------------------------------
+//  D'où vient une personne du vivier (lot 9d, règle 32)
+// -----------------------------------------------------------------------------
+
+/** Ce qu'on lit d'une mission pour dire qui a placé quelqu'un, et chez quelle société. */
+export const QUI_PORTE = {
+  proprietaire: { select: { prenom: true, nom: true } },
+  societe: { select: { nom: true } },
+} as const;
+
+/** La dernière mission TERMINÉE de chaque personne : là où elle est en intercontrat. */
+export async function dernieresMissions(candidatIds: string[]) {
+  const missions = await db.mission.findMany({
+    where: { candidatId: { in: candidatIds }, statut: "TERMINEE", ...ACTIF },
+    orderBy: [{ finReelleLe: { sort: "desc", nulls: "last" } }, { finPrevueLe: "desc" }],
+    select: { candidatId: true, ...QUI_PORTE },
+  });
+  const parCandidat = new Map<string, (typeof missions)[number]>();
+  for (const mission of missions) {
+    if (!parCandidat.has(mission.candidatId)) parCandidat.set(mission.candidatId, mission);
+  }
+  return parCandidat;
+}
+
+type Porteur = { prenom: string; nom: string } | null;
+type MissionPortee = { proprietaire: Porteur; societe: { nom: string } };
+
+/**
+ * LE VIVIER EST COMMUN AU GROUPE, ET IL DIT D'OÙ VIENT CHACUN (règle 32) :
+ * qui l'a sourcé, qui l'a placé, ou chez quelle société et quel ingénieur
+ * d'affaires il attend sa prochaine mission. Ce sont des noms, pas des
+ * affaires : ni client, ni TJM — juste à qui parler avant de le proposer.
+ */
+export function origines(
+  proprietaire: Porteur,
+  missionsEnCours: readonly MissionPortee[],
+  derniere: MissionPortee | null,
+) {
+  const nom = (porteur: Porteur) => (porteur ? nomComplet(porteur.prenom, porteur.nom) : null);
+  const enCours = missionsEnCours[0] ?? null;
+  return {
+    sourcePar: nom(proprietaire),
+    placePar: enCours ? nom(enCours.proprietaire) : null,
+    placeChez: enCours ? enCours.societe.nom : null,
+    intercontratChez:
+      !enCours && derniere
+        ? { societe: derniere.societe.nom, porteur: nom(derniere.proprietaire) }
+        : null,
+  };
 }

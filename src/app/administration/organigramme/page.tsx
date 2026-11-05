@@ -32,8 +32,8 @@ import {
   Td,
 } from "@/components/ui/tableau";
 import { lireOrganigramme } from "@/lib/services/agences";
-import { ENTITES } from "@/lib/entite";
-import { lireReferentiel } from "@/lib/referentiels";
+import { listerSocietes } from "@/lib/services/societes";
+import { SocietesDuGroupe } from "@/app/administration/organigramme/societes";
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
@@ -51,6 +51,10 @@ export default async function PageOrganigramme() {
   if (!resultat.succes) notFound();
 
   const { agences, collaborateurs } = resultat.donnees;
+  // Les sociétés du groupe (lot 9d) : des données, réglées ici.
+  const societes = await listerSocietes();
+  const nomsDesSocietes = new Map(societes.map((societe) => [societe.code, societe.nom]));
+  const optionsSocietes = societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom }));
 
   // Les listes déroulantes de responsable et d'agence ne proposent que des
   // personnes et des agences en poste : rattacher quelqu'un à une agence
@@ -66,7 +70,7 @@ export default async function PageOrganigramme() {
     .filter((agence) => agence.actif)
     .map((agence) => ({
       id: agence.id,
-      libelle: `${agence.nom} — ${lireReferentiel(ENTITES, agence.entite).libelle}`,
+      libelle: `${agence.nom} — ${nomsDesSocietes.get(agence.entite) ?? agence.entite}`,
     }));
 
   const nomsParId = new Map(
@@ -92,6 +96,22 @@ export default async function PageOrganigramme() {
       />
 
       <div className="space-y-6 px-8 py-6">
+        {/* ------------------------------------------------------------------ */}
+        {/*  0. Les sociétés (lot 9d, règle 32)                                 */}
+        {/* ------------------------------------------------------------------ */}
+        <Carte>
+          <EnTeteCarte
+            titre="Sociétés du groupe"
+            sousTitre="Chacun voit les affaires de SES sociétés ; le Groupe les ouvre toutes. Les Founders référents répondent aux demandes d'accès à leurs comptes."
+          />
+          <SocietesDuGroupe
+            societes={societes}
+            personnes={collaborateurs
+              .filter((personne) => personne.actif)
+              .map((personne) => ({ id: personne.id, libelle: nomComplet(personne.prenom, personne.nom) }))}
+          />
+        </Carte>
+
         {/* ------------------------------------------------------------------ */}
         {/*  1. Les agences                                                     */}
         {/* ------------------------------------------------------------------ */}
@@ -119,6 +139,7 @@ export default async function PageOrganigramme() {
                     <LigneTableau key={agence.id} className={agence.actif ? undefined : "opacity-60"}>
                       <Td>
                         <FormulaireAgence
+                          societes={optionsSocietes}
                           agence={{
                             id: agence.id,
                             nom: agence.nom,
@@ -140,7 +161,7 @@ export default async function PageOrganigramme() {
 
             <div className="border-t border-bordure pt-4">
               <p className="mb-2 text-xs font-medium text-texte-doux">Ajouter une agence</p>
-              <FormulaireAgence responsables={responsablesPossibles} />
+              <FormulaireAgence responsables={responsablesPossibles} societes={optionsSocietes} />
             </div>
           </div>
         </Carte>

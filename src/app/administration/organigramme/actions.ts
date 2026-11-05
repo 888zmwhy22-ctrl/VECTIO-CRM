@@ -19,6 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { creerAgence, modifierAgence, rattacherUtilisateur } from "@/lib/services/agences";
 import { reattribuerPortefeuille } from "@/lib/services/perimetre";
+import { definirReferents, enregistrerSociete } from "@/lib/services/societes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -81,4 +82,35 @@ export async function reattribuer(donnees: FormData): Promise<ResultatAction> {
   // transférés » est la seule preuve visible qu'il s'est passé quelque chose.
   const total = Object.values(resultat.donnees).reduce((somme, nombre) => somme + nombre, 0);
   return { succes: true, id: String(total) };
+}
+
+// -----------------------------------------------------------------------------
+//  Les sociétés du groupe (lot 9d, règle 32)
+// -----------------------------------------------------------------------------
+
+/** Ajoute une société, ou renomme celle qui porte ce code. */
+export async function enregistrerUneSociete(donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => enregistrerSociete(lireFormulaire(donnees), await contexteCourant()),
+    "La société n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/", "layout");
+  return { succes: true, id: resultat.donnees.code };
+}
+
+/** Les Founders référents d'une société : une case par personne retenue. */
+export async function enregistrerReferents(code: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      definirReferents(
+        code,
+        { utilisateurIds: donnees.getAll("utilisateurIds").map(String) },
+        await contexteCourant(),
+      ),
+    "Les référents n'ont pas pu être enregistrés.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/administration/organigramme");
+  return { succes: true, id: code };
 }

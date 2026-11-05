@@ -35,6 +35,7 @@ import {
   Th,
 } from "@/components/ui/tableau";
 import { listerAgences } from "@/lib/services/agences";
+import { listerSocietes } from "@/lib/services/societes";
 import { listerHabilitations } from "@/lib/services/habilitations";
 import {
   lireEtatUtilisateur,
@@ -89,6 +90,11 @@ export default async function PageUtilisateurs({
   const ouvertes = toutes.filter((habilitation) => habilitation.archiveLe === null);
 
   const tout = tous.succes ? tous.donnees : utilisateurs;
+  // Les sociétés du groupe (lot 9d), pour rattacher chacun aux siennes.
+  const optionsSocietes = (await listerSocietes()).map((societe) => ({
+    valeur: societe.code,
+    libelle: societe.nom,
+  }));
   const nomsParId = new Map(
     tout.map((utilisateur) => [
       utilisateur.id,
@@ -204,6 +210,7 @@ export default async function PageUtilisateurs({
                 <LigneUtilisateur
                   key={utilisateur.id}
                   estMoi={utilisateur.id === moi?.id}
+                  societes={optionsSocietes}
                   habilitations={optionsPour(utilisateur.habilitationId)}
                   rattachement={{
                     responsable: utilisateur.responsableId
@@ -223,6 +230,9 @@ export default async function PageUtilisateurs({
                     intitulePoste: utilisateur.intitulePoste,
                     actif: utilisateur.actif,
                     anonymise: utilisateur.anonymiseLe !== null,
+                    societes: utilisateur.societes.toutLeGroupe
+                      ? ["groupe"]
+                      : [...utilisateur.societes.codes],
                     // Les dates traversent la frontière serveur → client en
                     // texte : un objet Date ne se sérialise pas.
                     derniereConnexionLe:

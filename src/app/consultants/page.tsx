@@ -172,6 +172,19 @@ export default async function PageConsultants({
                               : ""}
                           </Badge>
                         )}
+                        {/* D'où il vient (lot 9d, règle 32) : à qui parler
+                            avant de le proposer — des noms, pas des affaires. */}
+                        <p className="mt-1 text-[11px] text-texte-faible">
+                          {consultant.placePar
+                            ? `placé par ${consultant.placePar} (${consultant.placeChez})`
+                            : consultant.intercontratChez
+                              ? `intercontrat chez ${consultant.intercontratChez.societe}${
+                                  consultant.intercontratChez.porteur ? `, ${consultant.intercontratChez.porteur}` : ""
+                                }`
+                              : consultant.sourcePar
+                                ? `sourcé par ${consultant.sourcePar}`
+                                : null}
+                        </p>
                       </Td>
                       <Td libelle="Libre le" className="whitespace-nowrap text-texte-doux">
                         {consultant.occupe ? (
