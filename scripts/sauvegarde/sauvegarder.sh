@@ -76,6 +76,16 @@ if [[ -d "$DOCUMENTS_REELLE" ]]; then
   cp -R "$DOCUMENTS_REELLE/." "$TRAVAIL/documents/"
 fi
 
+# Les documents de l'archive, confrontés aux fiches de la base. Un fichier
+# manquant n'arrête PAS la sauvegarde — le refuser ne le ferait pas
+# réapparaître, et l'on perdrait aussi la base —, mais il est notifié.
+if COMPTE_DOCS="$(controler_documents "$BASE_REELLE" "$TRAVAIL/documents")"; then
+  journaliser "Documents : ${COMPTE_DOCS% *} fiche(s), ${COMPTE_DOCS#* } fichier(s) dans la sauvegarde."
+else
+  journaliser "ATTENTION : ${COMPTE_DOCS% *} fiche(s) document mais ${COMPTE_DOCS#* } fichier(s) seulement."
+  notifier "Sauvegarde faite, mais des documents manquent dans .documents-reelle (voir le journal)."
+fi
+
 tar -C "$TRAVAIL" -cf - base.dump documents \
   | openssl enc -e "${CHIFFREMENT[@]}" -salt -pass env:CLE_SAUVEGARDE -out "$PARTIEL" \
   || echec "le chiffrement a échoué."
@@ -89,7 +99,7 @@ openssl enc -d "${CHIFFREMENT[@]}" -pass env:CLE_SAUVEGARDE -in "$PARTIEL" \
 mv "$PARTIEL" "$FINAL"
 indexer "$DOSSIER" "$NOM"
 TAILLE="$(du -h "$FINAL" | cut -f1 | tr -d ' ')"
-journaliser "OK : $NOM ($TAILLE), relue avec succès."
+journaliser "OK : $NOM ($TAILLE), relue avec succès, ${COMPTE_DOCS#* }/${COMPTE_DOCS% *} document(s)."
 echo "✅ Sauvegarde chiffrée : $FINAL ($TAILLE)"
 
 # --- Rotation : les 30 plus récentes ----------------------------------------

@@ -156,6 +156,30 @@ rappel_si_ancienne() {
   fi
 }
 
+# --- Chaque fiche document a-t-elle son fichier ? ---------------------------
+# CV, dossiers de compétences, contrats, ordres de mission : la base ne garde
+# qu'une CLÉ (`cleStockage`, « candidat/document.pdf »), le fichier vit à côté.
+# Une sauvegarde qui aurait la fiche sans le fichier aurait l'air complète et
+# ne le serait pas : on confronte donc les deux, à la sauvegarde comme à la
+# restauration. Un fichier effacé par l'anonymisation (`fichierEffaceLe`)
+# n'est pas attendu. Écrit `ATTENDUS PRESENTS` sur la sortie, et les clés
+# manquantes sur la sortie d'erreur ; échoue s'il en manque une.
+controler_documents() {
+  local base="$1" dossier="$2" attendus=0 presents=0 cle
+  while IFS= read -r cle; do
+    [[ -z "$cle" ]] && continue
+    attendus=$(( attendus + 1 ))
+    if [[ -f "$dossier/$cle" ]]; then
+      presents=$(( presents + 1 ))
+    else
+      echo "   document manquant : $cle" >&2
+    fi
+  done < <(docker exec "$CONTENEUR" psql -U "$UTILISATEUR_PG" -d "$base" -tAc \
+    'SELECT "cleStockage" FROM documents WHERE "fichierEffaceLe" IS NULL ORDER BY 1')
+  echo "$attendus $presents"
+  (( attendus == presents ))
+}
+
 exiger_docker() {
   if ! docker exec "$CONTENEUR" pg_isready -U "$UTILISATEUR_PG" -q >/dev/null 2>&1; then
     echo "La base locale ne répond pas : lancez Docker Desktop, puis npm run db:local." >&2

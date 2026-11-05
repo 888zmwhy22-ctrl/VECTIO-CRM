@@ -77,6 +77,15 @@ echo "Restauration dans ${CIBLE}…"
 docker exec -i "$CONTENEUR" pg_restore -U "$UTILISATEUR_PG" -d "$CIBLE" \
   --no-owner --no-privileges --exit-on-error < "$TRAVAIL/base.dump"
 
+# Chaque fiche document de la base restaurée retrouve-t-elle son fichier dans
+# la sauvegarde ? C'est ici qu'on le sait, pour TOUTE cible — une base d'essai
+# comprise, où les fichiers ne sont pas recopiés.
+if COMPTE_DOCS="$(controler_documents "$CIBLE" "$TRAVAIL/documents")"; then
+  echo "Documents : ${COMPTE_DOCS% *} fiche(s), chacune retrouve son fichier dans la sauvegarde."
+else
+  echo "⚠️  Documents : ${COMPTE_DOCS% *} fiche(s), ${COMPTE_DOCS#* } fichier(s) seulement (liste ci-dessus)."
+fi
+
 if [[ "$CIBLE" == "$BASE_REELLE" ]]; then
   docker exec "$CONTENEUR" psql -U "$UTILISATEUR_PG" -d postgres -qc \
     "COMMENT ON DATABASE \"$CIBLE\" IS '$MARQUE_BASE_REELLE'"

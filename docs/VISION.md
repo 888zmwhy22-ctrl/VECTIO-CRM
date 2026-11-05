@@ -450,9 +450,14 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
 6. Déployer sur `test`, vérifier la vraie connexion, importer un fichier Excel
    de contrôle.
 7. Déployer sur `prod` : **restaurer la base réelle du Mac dans Azure, puis
-   appliquer les migrations** — on ne repart pas d'une base vide. Importer
-   ensuite les fichiers FullEnrich qui ne l'ont pas été, du plus ancien au
-   plus récent.
+   appliquer les migrations** — on ne repart pas d'une base vide. **Envoyer
+   ensuite tous les documents de la base réelle vers SharePoint** (CV,
+   dossiers de compétences, contrats, ordres de mission), avec un contrôle
+   avant / après : autant de fichiers que de fiches, et chaque document
+   rattaché à la bonne fiche. Importer enfin les fichiers FullEnrich qui ne
+   l'ont pas été, du plus ancien au plus récent.
+   La base réelle du Mac et ses sauvegardes sont **conservées sans limite de
+   durée**, jusqu'à demande explicite de suppression par le propriétaire.
 8. Tester une restauration de sauvegarde.
 
 ## 6. Hébergement cible (lot 3b)
