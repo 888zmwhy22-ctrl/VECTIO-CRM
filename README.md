@@ -1042,8 +1042,16 @@ tire en option pour surveiller les fichiers). Il est livré déjà compilé, et
 son script ne ferait que le recompiler. Le refus explicite évite que chaque
 `npm install` sur le Mac le signale.
 
-⚠️ L'intégration continue et le déploiement installent encore avec le npm de
-Node 22 (`actions/setup-node`) : les scripts y sont donc tous exécutés.
+L'intégration continue et le déploiement installent la même version : leur
+première étape lit `packageManager` et l'installe par-dessus le npm de Node 22.
+**Changer de version de npm, c'est donc changer `packageManager`** (et
+`engines`, qui la recopie pour les postes) — nulle part ailleurs.
+L'intégration vérifie ensuite deux choses, et échoue sinon : que npm est bien
+à cette version, et que `npm install-scripts ls` ne trouve aucun paquet à
+script ni autorisé ni refusé. Un nouveau paquet qui en apporte un bloque donc
+l'intégration jusqu'à ce que quelqu'un tranche, par
+`npm install-scripts approve <paquet>` ou `npm install-scripts deny <paquet>`.
+Son journal (`npm ci --foreground-scripts`) montre les scripts exécutés.
 
 `better-sqlite3` en faisait partie jusqu'au lot 3 ; le pilote PostgreSQL, lui,
 est du JavaScript pur et ne demande aucune autorisation.

@@ -54,8 +54,36 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Installer la version de npm du projet
+        # Node 22 apporte npm 10, qui ignore `allowScripts` et exécute les
+        # scripts d'installation de TOUTES les dépendances. La version est lue
+        # dans `packageManager` (package.json) : c'est le seul endroit à
+        # changer, pour les postes comme pour la machine.
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+
       - name: Installer les dépendances
-        run: npm ci
+        # `--foreground-scripts` affiche la sortie de chaque script
+        # d'installation exécuté : le journal dit lesquels ont tourné.
+        run: npm ci --foreground-scripts
+
+      - name: Vérifier que seuls les scripts autorisés s'exécutent
+        # Deux conditions. La bonne version de npm, sans quoi `allowScripts`
+        # n'est même pas lu. Et aucun paquet à script qui ne soit ni autorisé
+        # ni refusé : npm l'aurait bloqué en silence, et la décision doit être
+        # prise par quelqu'un, pas par défaut. `npm install-scripts ls` rend 0
+        # dans les deux cas : on lit donc sa réponse.
+        run: |
+          attendu="$(node -p 'require("./package.json").packageManager')"
+          if [ "npm@$(npm -v)" != "$attendu" ]; then
+            echo "::error::npm $(npm -v) au lieu de $attendu"
+            exit 1
+          fi
+          sortie="$(npm install-scripts ls)"
+          echo "$sortie"
+          if ! grep -q '^No packages with unreviewed install scripts' <<< "$sortie"; then
+            echo "::error::Un script d'installation n'est ni autorisé ni refusé dans allowScripts (package.json)."
+            exit 1
+          fi
 
       - name: Générer le client Prisma
         # `src/generated/` n'est pas versionné : sans cette étape, ni les types

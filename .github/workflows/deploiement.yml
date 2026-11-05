@@ -65,6 +65,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Installer la version de npm du projet
+        # Lue dans `packageManager`, comme dans l'intégration : sans elle,
+        # le npm 10 de Node 22 exécuterait les scripts de toutes les
+        # dépendances, `allowScripts` ignoré.
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
 
       - name: Construire l'application
         run: |
@@ -155,6 +160,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Installer la version de npm du projet
+        # Lue dans `packageManager`, comme dans l'intégration : sans elle,
+        # le npm 10 de Node 22 exécuterait les scripts de toutes les
+        # dépendances, `allowScripts` ignoré.
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
 
       # ----------------------------------------------------------------------
       #  Quelle version est EN LIGNE en ce moment
