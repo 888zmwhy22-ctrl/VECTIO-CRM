@@ -21,6 +21,8 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { URL_BASE_TEST } from "./base-de-test.mjs";
+import { creerClientPrisma } from "../src/lib/client-prisma";
+import { lireIdentiteDeLaBase } from "../src/lib/garde-base-reelle";
 
 const CLI_PRISMA = path.resolve("node_modules/prisma/build/index.js");
 
@@ -36,7 +38,30 @@ function prisma(arguments_: string[], entree?: string) {
   });
 }
 
-export default function preparerBaseDeTest() {
+/**
+ * Le verrou qui précède l'effacement. `tests/preparation.ts` vérifie l'ADRESSE ;
+ * ici, on demande au SERVEUR quelle base il sert vraiment, avant le
+ * `DROP SCHEMA` qui suit. Une adresse de test mal écrite qui atteindrait la
+ * démo, ou la base réelle du poste, est arrêtée là — c'est le seul endroit
+ * des tests qui détruise une structure entière.
+ */
+async function exigerUneBaseDeTest() {
+  const client = creerClientPrisma(URL_BASE_TEST);
+  try {
+    const identite = await lireIdentiteDeLaBase(client);
+    if (identite.nature !== "test") {
+      throw new Error(
+        `Tests interrompus : le serveur sert « ${identite.nom} » (${identite.nature}), pas une base de test.`,
+      );
+    }
+  } finally {
+    await client.$disconnect();
+  }
+}
+
+export default async function preparerBaseDeTest() {
+  await exigerUneBaseDeTest();
+
   // `CASCADE` emporte les tables, les index et les contraintes : la base
   // revient à l'état d'une base neuve, sans la supprimer.
   prisma(["db", "execute", "--stdin"], "DROP SCHEMA public CASCADE; CREATE SCHEMA public;");

@@ -25,14 +25,10 @@ import { mkdir, rm } from "node:fs/promises";
 import ExcelJS from "exceljs";
 import { habilitationInitiale } from "../src/lib/habilitations-initiales";
 import { creerClientPrisma } from "../src/lib/client-prisma";
-import { exigerBaseLocale } from "../src/lib/garde-base-locale";
+import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { proposerCorrespondance } from "../src/lib/import/champs-importables";
 import { lireFichier } from "../src/lib/import/lecteur-fichier";
 import { executerImport } from "../src/lib/import/moteur-import";
-
-// Le test écrit de vraies fiches avant de les reprendre : il reste cantonné à
-// une base locale, pour ne jamais semer de contacts de test en ligne.
-exigerBaseLocale("npm run test:import");
 
 const db = creerClientPrisma();
 
@@ -103,6 +99,11 @@ function afficherTitre(titre: string) {
 }
 
 async function main() {
+  // Le test écrit de vraies fiches avant de les reprendre : il reste cantonné
+  // à une base jetable, pour ne jamais semer de contacts de test en ligne ni
+  // dans la base réelle du poste.
+  await exigerBaseJetable("npm run test:import");
+
   await fabriquerFichier();
 
   // ---------------------------------------------------------------------------

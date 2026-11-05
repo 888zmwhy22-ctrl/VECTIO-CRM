@@ -18,17 +18,18 @@
 
 import "dotenv/config";
 import { creerClientPrisma } from "../src/lib/client-prisma";
-import { exigerBaseLocale } from "../src/lib/garde-base-locale";
+import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
 import { HABILITATIONS_INITIALES } from "../src/lib/habilitations-initiales";
-
-// Des fiches fictives n'ont rien à faire dans une base en ligne : la commande
-// refuse de s'exécuter ailleurs que sur le poste (voir `garde-base-locale.ts`).
-exigerBaseLocale("npm run db:seed");
 
 const db = creerClientPrisma();
 
 async function main() {
+  // Des fiches fictives n'ont rien à faire dans une base en ligne, ni dans la
+  // base réelle du poste, que ce script commencerait par VIDER : il refuse
+  // l'une comme l'autre (voir `garde-base-reelle.ts`), avant toute écriture.
+  await exigerBaseJetable("npm run db:seed");
+
   console.log("🌱 Initialisation du jeu de démonstration VECTIO CRM…");
 
   // ---------------------------------------------------------------------------

@@ -20,16 +20,18 @@
 import "dotenv/config";
 import { createInterface } from "node:readline/promises";
 import { creerClientPrisma } from "../src/lib/client-prisma";
-import { exigerBaseLocale } from "../src/lib/garde-base-locale";
-
-// Seule commande qui supprime des données métier : elle s'arrête net si la base
-// visée n'est pas sur le poste. La confirmation à taper ne protège que d'un
-// geste distrait, pas d'un `.env` qui désigne la production.
-exigerBaseLocale("npm run db:vider");
+import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 
 const db = creerClientPrisma();
 
 async function main() {
+  // Seule commande qui supprime des données métier : elle s'arrête net si la
+  // base visée n'est pas sur le poste, ou si c'est la base réelle — `--force`
+  // n'y change rien, la garde passe AVANT la lecture des options. La
+  // confirmation à taper ne protège que d'un geste distrait, pas d'un `.env`
+  // qui désigne la mauvaise base.
+  await exigerBaseJetable("npm run db:vider");
+
   const [
     nbComptes,
     nbContacts,

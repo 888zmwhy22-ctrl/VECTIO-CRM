@@ -34,11 +34,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
-import { exigerBaseLocale } from "../src/lib/garde-base-locale";
+import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
-
-exigerBaseLocale("npm run test:ecrans");
 
 const db = creerClientPrisma();
 const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
@@ -690,6 +688,9 @@ async function laSocieteBorneLesComptes() {
 // -----------------------------------------------------------------------------
 
 async function main() {
+  // Le harnais crée des fiches et en archive : jamais sur la base réelle.
+  await exigerBaseJetable("npm run test:ecrans");
+
   console.log(`\n  Contrôle des écrans — ${BASE}\n`);
   const serveur = await demarrer();
 
