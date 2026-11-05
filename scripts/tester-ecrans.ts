@@ -641,6 +641,50 @@ async function leDepartResteReserve(admin: Personne, sansGestion: Personne, cibl
   }
 }
 
+/**
+ * 10. UN COMPTE D'UNE AUTRE SOCIÉTÉ NE S'OUVRE PAS (règle 32, lot 9d).
+ *
+ * On choisit dans la base un compte d'une société et une personne rattachée
+ * à une AUTRE seulement, sans accès partagé : la fiche doit dire chez qui le
+ * compte est ouvert et offrir de demander l'accès — sans un seul nom de
+ * contact. Le contrôle ne dépend d'aucune valeur du jeu de démonstration.
+ */
+async function laSocieteBorneLesComptes() {
+  titre("10. Un compte d'une autre société ne s'ouvre pas");
+
+  const comptes = await db.compte.findMany({
+    where: ACTIF,
+    select: { id: true, entite: true, contacts: { where: ACTIF, select: { nom: true } } },
+  });
+  for (const compte of comptes) {
+    const etranger = await db.utilisateur.findFirst({
+      where: {
+        actif: true,
+        habilitation: { isNot: null },
+        societes: { some: {}, none: { OR: [{ societeCode: compte.entite }, { societe: { couvreLeGroupe: true } }] } },
+        accesRecus: { none: { compteId: compte.id, statut: "ACCORDE" } },
+      },
+      select: { id: true, prenom: true, nom: true, email: true, habilitation: { select: { code: true } } },
+    });
+    if (!etranger || compte.contacts.length === 0) continue;
+
+    const personne = { ...etranger, habilitation: etranger.habilitation?.code ?? "" };
+    const page = await ouvrir(`/comptes/${compte.id}`, personne);
+    verifier(
+      `${personne.prenom} (autre société) : la fiche se refuse et propose de demander l'accès`,
+      page.statut === 200 && page.html.includes("Demander l") && page.html.includes("autre société"),
+      `Statut ${page.statut} — la fiche d'un compte d'une autre société ne dit pas où demander l'accès.`,
+    );
+    verifier(
+      `${personne.prenom} (autre société) : aucun contact du compte n'apparaît`,
+      !compte.contacts.some((contact) => page.texte.includes(contact.nom)),
+      "Un nom de contact d'une autre société est visible sans accès.",
+    );
+    return;
+  }
+  verifier("un compte et une personne d'une autre société existent pour ce contrôle", false, "Jeu de démonstration incomplet : `npm run db:seed`.");
+}
+
 // -----------------------------------------------------------------------------
 //  Programme
 // -----------------------------------------------------------------------------
@@ -735,6 +779,7 @@ async function main() {
     // Le recruteur ne porte pas « Répartir ses comptes » dans la grille livrée.
     await attribuerResteFerme(admin, sansSalaire, compte.id);
     await leDepartResteReserve(admin, sansGestion, cible);
+    await laSocieteBorneLesComptes();
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
