@@ -9,6 +9,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
 import { archiverContact, modifierContact } from "@/app/contacts/actions";
@@ -53,9 +54,11 @@ export default async function PageModifierContact({
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (contact.archiveLe) redirect(`/contacts/${id}`);
 
+  // Les menus ne proposent que ce que la personne voit (lot 9d, règle 32).
+  const perimetre = await perimetreDe(await contexteLecture());
   const [comptes, managersPossibles, utilisateurs] = await Promise.all([
-    listerOptionsComptes([contact.compteId]),
-    listerOptionsManagers(id, [contact.managerId]),
+    listerOptionsComptes(perimetre, [contact.compteId]),
+    listerOptionsManagers(perimetre, id, [contact.managerId]),
     listerOptionsUtilisateurs(),
   ]);
 

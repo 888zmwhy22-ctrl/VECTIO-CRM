@@ -18,6 +18,7 @@
 
 import { db } from "@/lib/db";
 import { nomComplet } from "@/lib/utils";
+import { filtreComptes, filtreContacts, type Perimetre } from "@/lib/perimetre";
 
 export type OptionSimple = { id: string; libelle: string };
 
@@ -36,12 +37,21 @@ function libelleArchive(libelle: string, archiveLe: Date | null): string {
   return archiveLe ? `${libelle} (archivé)` : libelle;
 }
 
-/** Les entreprises actives, par ordre alphabétique. */
+/**
+ * LE PÉRIMÈTRE DE QUI REMPLIT LE FORMULAIRE, en premier paramètre et
+ * obligatoire (lot 9d) : un menu déroulant montre des NOMS, et les noms des
+ * contacts d'une autre société sont précisément ce que la règle 32 cache. Ces
+ * listes lisaient toute la base ; c'était déjà vrai des contacts depuis le
+ * lot 8, que le cloisonnement des fiches n'avait pas atteint ici.
+ */
+
+/** Les entreprises visibles, par ordre alphabétique. */
 export async function listerOptionsComptes(
+  perimetre: Perimetre,
   conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
   const comptes = await db.compte.findMany({
-    where: activesOuConservees(conserver),
+    where: { AND: [activesOuConservees(conserver), filtreComptes(perimetre)] },
     orderBy: { nom: "asc" },
     select: { id: true, nom: true, archiveLe: true },
   });
@@ -95,6 +105,7 @@ const CHAMPS_CONTACT = {
  * dans l'organigramme.
  */
 export async function listerOptionsManagers(
+  perimetre: Perimetre,
   exclureId?: string,
   conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
@@ -103,6 +114,7 @@ export async function listerOptionsManagers(
       AND: [
         activesOuConservees(conserver),
         exclureId ? { id: { not: exclureId } } : {},
+        filtreContacts(perimetre),
       ],
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
@@ -117,12 +129,13 @@ export async function listerOptionsManagers(
  * ce qui évite de désigner par erreur quelqu'un d'une autre société.
  */
 export async function listerOptionsContacts(
+  perimetre: Perimetre,
   compteId?: string | null,
   conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
   const contacts = await db.contact.findMany({
     where: {
-      AND: [activesOuConservees(conserver), compteId ? { compteId } : {}],
+      AND: [activesOuConservees(conserver), compteId ? { compteId } : {}, filtreContacts(perimetre)],
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
     select: CHAMPS_CONTACT,
@@ -132,6 +145,7 @@ export async function listerOptionsContacts(
 
 /** Entreprises pouvant être désignées comme maison-mère. */
 export async function listerOptionsComptesParents(
+  perimetre: Perimetre,
   exclureId?: string,
   conserver: Identifiant[] = [],
 ): Promise<OptionSimple[]> {
@@ -140,6 +154,7 @@ export async function listerOptionsComptesParents(
       AND: [
         activesOuConservees(conserver),
         exclureId ? { id: { not: exclureId } } : {},
+        filtreComptes(perimetre),
       ],
     },
     orderBy: { nom: "asc" },

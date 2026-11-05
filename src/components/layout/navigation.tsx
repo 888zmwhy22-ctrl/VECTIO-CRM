@@ -98,6 +98,9 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   // L'annonce passe en quelques secondes : celui qui était en réunion la
   // retrouve ici (lot 9b).
   { libelle: "Ouvertures", href: "/comptes/ouvertures", icone: PartyPopper },
+  // Lot 9d : les comptes d'une autre société, demandés et accordés (règle 32).
+  // Le compteur dit combien de demandes attendent la personne qui regarde.
+  { libelle: "Demandes d'accès", href: "/acces", icone: KeyRound },
   { libelle: "Import", href: "/import", icone: Upload },
 ];
 
@@ -238,8 +241,15 @@ export function Navigation({
   entite,
   utilisateur,
   profil,
+  demandesEnAttente = 0,
 }: {
   entite: Entite;
+  /**
+   * Les demandes d'accès qui attendent CETTE personne (lot 9d). Comptées par
+   * le gabarit à chaque page — jamais par un minuteur (règle 20) : une
+   * demande arrivée pendant qu'on lit apparaît à la page suivante.
+   */
+  demandesEnAttente?: number;
   /** Sert à n'afficher que les rubriques d'administration qu'on peut ouvrir. */
   utilisateur: UtilisateurCourant | null;
   /**
@@ -365,7 +375,11 @@ export function Navigation({
         <ul className="space-y-0.5">
           {RUBRIQUES_PROSPECTION.map((rubrique) => (
             <li key={rubrique.href}>
-              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+              <LienRubrique
+                rubrique={rubrique}
+                active={estActive(rubrique.href)}
+                compteur={rubrique.href === "/acces" ? demandesEnAttente : 0}
+              />
             </li>
           ))}
         </ul>
@@ -452,9 +466,12 @@ export function Navigation({
 function LienRubrique({
   rubrique,
   active,
+  compteur = 0,
 }: {
   rubrique: Rubrique;
   active: boolean;
+  /** Un nombre à signaler à côté du libellé ; rien n'est affiché à zéro. */
+  compteur?: number;
 }) {
   const Icone = rubrique.icone;
 
@@ -462,6 +479,14 @@ function LienRubrique({
     <>
       <Icone className="size-4 shrink-0" strokeWidth={2} />
       <span className="truncate">{rubrique.libelle}</span>
+      {compteur > 0 ? (
+        <span
+          className="ml-auto rounded-full bg-attention/15 px-1.5 text-[10px] font-semibold tabular-nums text-attention"
+          aria-label={`${compteur} en attente`}
+        >
+          {compteur}
+        </span>
+      ) : null}
       {rubrique.aVenir ? (
         <span className="ml-auto rounded border border-bordure px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-texte-faible">
           BIENTÔT

@@ -182,6 +182,12 @@ export const PERMISSIONS = [
     aide: "Transférer un portefeuille à quelqu'un qu'on encadre — départ, congé, rééquilibrage. Ne modifie pas une fiche mais son porteur.",
   },
   {
+    valeur: "ACCORDER_ACCES_COMPTES",
+    domaine: "TRANSVERSE",
+    libelle: "Accorder l'accès à un compte d'une autre société",
+    aide: "Ouvrir un compte à quelqu'un d'une autre société, en lecture ou en écriture, avec une date de fin si besoin ; répondre aux demandes ; révoquer. Les chiffres du compte restent toujours à sa société.",
+  },
+  {
     valeur: "EXPORTER",
     domaine: "TRANSVERSE",
     libelle: "Exporter vers Excel ou CSV",

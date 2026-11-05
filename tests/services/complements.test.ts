@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import * as besoins from "@/lib/services/besoins";
 import * as activites from "@/lib/services/activites";
 import * as taches from "@/lib/services/taches";
@@ -137,7 +138,7 @@ describe("menus déroulants face aux fiches archivées", () => {
     const [active, archivee] = await Promise.all([creerCompte("Nova Retail"), creerCompte("Ancien client")]);
     await db.compte.update({ where: { id: archivee.id }, data: { archiveLe: new Date() } });
 
-    const options = await listerOptionsComptes();
+    const options = await listerOptionsComptes(PERIMETRE_TOTAL);
 
     expect(options.map((o) => o.id)).toEqual([active.id]);
   });
@@ -146,7 +147,7 @@ describe("menus déroulants face aux fiches archivées", () => {
     const archivee = await creerCompte("Ancien client");
     await db.compte.update({ where: { id: archivee.id }, data: { archiveLe: new Date() } });
 
-    const options = await listerOptionsComptes([archivee.id]);
+    const options = await listerOptionsComptes(PERIMETRE_TOTAL, [archivee.id]);
 
     // Sans cette option, enregistrer la fiche la détacherait silencieusement.
     expect(options).toEqual([{ id: archivee.id, libelle: "Ancien client (archivé)" }]);
@@ -160,8 +161,8 @@ describe("menus déroulants face aux fiches archivées", () => {
       db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine" } }),
     ]);
 
-    const managers = await listerOptionsManagers(moi.id);
-    const interlocuteurs = await listerOptionsContacts(compte.id);
+    const managers = await listerOptionsManagers(PERIMETRE_TOTAL, moi.id);
+    const interlocuteurs = await listerOptionsContacts(PERIMETRE_TOTAL, compte.id);
 
     expect(managers.map((o) => o.id)).not.toContain(moi.id);
     expect(interlocuteurs.map((o) => o.id).sort()).toEqual([collegue.id, moi.id].sort());

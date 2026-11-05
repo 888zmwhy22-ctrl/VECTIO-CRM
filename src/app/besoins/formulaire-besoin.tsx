@@ -21,7 +21,7 @@ import {
   STATUTS_BESOIN,
   TELETRAVAIL,
 } from "@/lib/referentiels";
-import { ENTITES, type Entite } from "@/lib/entite";
+import type { Entite } from "@/lib/entite";
 import type { ResultatAction } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -62,6 +62,7 @@ export function FormulaireBesoin({
   utilisateurs,
   compteParDefaut,
   entiteActive,
+  societes,
 }: {
   action: (
     etatPrecedent: ResultatAction | null,
@@ -74,6 +75,11 @@ export function FormulaireBesoin({
   compteParDefaut?: string;
   /** Entité active : valeur proposée pour un nouveau besoin. */
   entiteActive: Entite;
+  /**
+   * Les sociétés où CETTE personne peut faire naître un besoin (lot 9d,
+   * règle 32) : les siennes, jamais le Groupe. Le service le revérifie.
+   */
+  societes: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
@@ -279,16 +285,21 @@ export function FormulaireBesoin({
         <SectionFormulaire titre="Pilotage">
           <ChampFormulaire
             id="entite"
-            libelle="Entité porteuse"
+            libelle="Société porteuse"
             obligatoire
-            aide="L'entité du groupe qui répond à ce besoin. Proposée d'après l'entité active."
+            aide="La société du groupe qui répond à ce besoin, parmi les vôtres. Proposée d'après l'entité active."
             erreurs={erreurs?.entite}
           >
             <ListeChoix
               id="entite"
               name="entite"
-              options={ENTITES}
-              valeurInitiale={v("entite", besoin?.entite) || entiteActive}
+              options={societes}
+              valeurInitiale={
+                v("entite", besoin?.entite) ||
+                (societes.some((societe) => societe.valeur === entiteActive)
+                  ? entiteActive
+                  : (societes[0]?.valeur ?? ""))
+              }
             />
           </ChampFormulaire>
 

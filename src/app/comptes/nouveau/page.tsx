@@ -1,6 +1,8 @@
 /** Création d'une entreprise. */
 
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCompte } from "@/app/comptes/formulaire-compte";
 import { creerCompte } from "@/app/comptes/actions";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PageNouveauCompte() {
   const [comptesParents, utilisateurs] = await Promise.all([
-    listerOptionsComptesParents(),
+    listerOptionsComptesParents(await perimetreDe(await contexteLecture())),
     listerOptionsUtilisateurs(),
   ]);
 

@@ -24,6 +24,7 @@ import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiel
 import { domaineLisible, formaterNombre } from "@/lib/utils";
 import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
 import { listerComptes } from "@/lib/services/comptes";
+import { DemanderAcces } from "@/components/acces/demander-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
 import { peutReattribuer } from "@/lib/services/droits";
 import {
@@ -63,7 +64,7 @@ export default async function PageComptes({
   const contexte = await contexteLecture();
   const peutAttribuer = peutReattribuer(contexte);
 
-  const [{ lignes: comptes, total }, collaborateurs] = await Promise.all([
+  const [{ lignes: comptes, total, ailleurs }, collaborateurs] = await Promise.all([
     listerComptes(
       {
         vue,
@@ -109,7 +110,21 @@ export default async function PageComptes({
         />
       </EnTetePage>
 
-      <div className="p-8">
+      <div className="space-y-4 p-8">
+        {/* Lot 9d (règle 32) : ce que la recherche a trouvé dans une AUTRE
+            société, réduit à ce qu'on peut en dire — et un bouton pour en
+            demander l'accès, plutôt que d'ouvrir une seconde fiche. */}
+        {ailleurs.length > 0 ? (
+          <section aria-label="Comptes déjà ouverts dans une autre société" className="space-y-2">
+            {ailleurs.map((compte) => (
+              <DemanderAcces
+                key={compte.id}
+                compteId={compte.id}
+                phrase={`« ${compte.nom} » — ${compte.phrase}`}
+              />
+            ))}
+          </section>
+        ) : null}
         <Carte className="overflow-hidden">
           {comptes.length === 0 ? (
             <EtatVide

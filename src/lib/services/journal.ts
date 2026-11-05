@@ -31,6 +31,10 @@ import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { estChampSensible, VALEUR_MASQUEE } from "@/lib/services/droits";
 import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+// Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
+// Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
+import { perimetreDe } from "@/lib/services/perimetre";
+import { compteVisible, ficheVisible } from "@/lib/perimetre";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -233,6 +237,14 @@ export async function lireJournal(
   // masquer un salaire sur la fiche ne sert à rien si l'historique affiche
   // « Rémunération : 48 → 52 ». La permission ne suffit donc pas — il faut
   // que la fiche concernée soit dans le périmètre de qui lit.
+  // LA FICHE ELLE-MÊME DOIT ÊTRE VISIBLE (lot 9d, règle 32). Un compte, un
+  // contact, un besoin ou une mission d'une autre société ne livre pas son
+  // historique : un écran le refuse déjà avant de l'afficher, mais l'API, elle,
+  // n'a pas d'écran — c'est donc ici que la règle tient.
+  if (!(await ficheDuJournalVisible(objet, objetId, contexte))) {
+    return { evenements: [], total: 0 };
+  }
+
   const salaireVisible = contexte
     ? (await visibiliteFinanciereDe(contexte)).pour(await porteurDe(objet, objetId))
     : false;
@@ -365,4 +377,32 @@ async function resoudreNoms(
     ...habilitations.map((h) => [h.id, h.nom] as const),
     ...societes.map((societe) => [societe.code, societe.nom] as const),
   ]);
+}
+
+/**
+ * Vrai si qui lit voit la fiche dont on demande l'historique. Les objets qui
+ * portent une société sont jugés comme leurs listes ; les autres gardent leur
+ * règle d'avant — le masque des montants, juste au-dessus. Sans contexte, on
+ * n'accorde rien sur un objet cloisonné.
+ */
+async function ficheDuJournalVisible(
+  objet: ObjetJournalise,
+  objetId: string,
+  contexte: Contexte | undefined,
+): Promise<boolean> {
+  const SELECTION = { id: true, proprietaireId: true, entite: true, compteId: true } as const;
+  const lire = {
+    COMPTE: () => db.compte.findUnique({ where: { id: objetId }, select: { id: true, proprietaireId: true, entite: true } }),
+    CONTACT: () => db.contact.findUnique({ where: { id: objetId }, select: SELECTION }),
+    BESOIN: () => db.besoin.findUnique({ where: { id: objetId }, select: SELECTION }),
+    MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
+  } as const;
+  if (!(objet in lire)) return true;
+  if (!contexte) return false;
+
+  const fiche = await lire[objet as keyof typeof lire]();
+  if (!fiche) return true; // une fiche disparue n'a plus rien à cacher
+  const perimetre = await perimetreDe(contexte);
+  if (objet === "COMPTE") return compteVisible(perimetre, fiche as { id: string; entite: string; proprietaireId: string | null });
+  return ficheVisible(perimetre, fiche as { proprietaireId: string | null; entite: string; compteId: string | null });
 }

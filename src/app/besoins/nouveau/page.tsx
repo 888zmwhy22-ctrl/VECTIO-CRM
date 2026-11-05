@@ -1,6 +1,8 @@
 /** Création d'un besoin client. */
 
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
 import { creerBesoin } from "@/app/besoins/actions";
@@ -9,7 +11,7 @@ import {
   listerOptionsContacts,
   listerOptionsUtilisateurs,
 } from "@/lib/options-formulaire";
-import { entiteActive } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 
 export const metadata: Metadata = { title: "Nouveau besoin" };
 export const dynamic = "force-dynamic";
@@ -21,9 +23,17 @@ export default async function PageNouveauBesoin({
 }) {
   const parametres = await searchParams;
 
+  // Les menus ne proposent que ce que la personne voit (lot 9d, règle 32).
+  const contexte = await contexteLecture();
+  const perimetre = await perimetreDe(contexte);
+  // Les sociétés où l'on peut faire naître un besoin : les siennes (règle 32).
+  const societes = (await societesPorteusesDe(contexte)).map((societe) => ({
+    valeur: societe.code,
+    libelle: societe.nom,
+  }));
   const [comptes, contacts, utilisateurs, entite] = await Promise.all([
-    listerOptionsComptes(),
-    listerOptionsContacts(),
+    listerOptionsComptes(perimetre),
+    listerOptionsContacts(perimetre),
     listerOptionsUtilisateurs(),
     entiteActive(),
   ]);
@@ -43,6 +53,7 @@ export default async function PageNouveauBesoin({
           utilisateurs={utilisateurs}
           compteParDefaut={parametres.compte}
           entiteActive={entite}
+          societes={societes}
         />
       </div>
     </>

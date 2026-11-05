@@ -231,7 +231,9 @@ describe("lecture du journal pour la fiche", () => {
     );
     await comptes.archiverCompte(compte.id, contexte);
 
-    const { evenements, total } = await lireJournal("COMPTE", compte.id);
+    // Avec qui lit : depuis le lot 9d, le journal d'un compte ne se livre qu'à
+    // qui voit le compte (règle 32).
+    const { evenements, total } = await lireJournal("COMPTE", compte.id, contexte);
 
     expect(total).toBe(2);
     expect(evenements.map((e) => e.action)).toEqual(["ARCHIVAGE", "MODIFICATION"]);

@@ -8,6 +8,7 @@
 
 import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { DemanderAcces } from "@/components/acces/demander-acces";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
@@ -105,6 +106,13 @@ export function FormulaireCompte({
     <form action={envoyer}>
       <Carte className="overflow-hidden">
         {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+        {/* Lot 9d : l'entreprise existe dans une autre société — on en demande
+            l'accès au lieu d'en ouvrir une seconde fiche (règle 32). */}
+        {etat?.succes === false && etat.compteDejaOuvert ? (
+          <div className="mb-4">
+            <DemanderAcces compteId={etat.compteDejaOuvert.id} phrase={etat.compteDejaOuvert.phrase} />
+          </div>
+        ) : null}
 
         <SectionFormulaire
           titre="Identité de l'entreprise"

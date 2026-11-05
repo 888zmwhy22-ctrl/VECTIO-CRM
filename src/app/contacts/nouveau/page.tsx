@@ -6,6 +6,8 @@
  */
 
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
 import { creerContact } from "@/app/contacts/actions";
@@ -25,9 +27,11 @@ export default async function PageNouveauContact({
 }) {
   const parametres = await searchParams;
 
+  // Les menus ne proposent que ce que la personne voit (lot 9d, règle 32).
+  const perimetre = await perimetreDe(await contexteLecture());
   const [comptes, managersPossibles, utilisateurs] = await Promise.all([
-    listerOptionsComptes(),
-    listerOptionsManagers(),
+    listerOptionsComptes(perimetre),
+    listerOptionsManagers(perimetre),
     listerOptionsUtilisateurs(),
   ]);
 

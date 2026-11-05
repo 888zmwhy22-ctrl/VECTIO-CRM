@@ -14,6 +14,7 @@ import { cookies } from "next/headers";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { Navigation } from "@/components/layout/navigation";
+import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import { MenuProfil } from "@/components/layout/menu-profil";
 import { OutilsDeveloppement } from "@/components/layout/outils-developpement";
 import { COOKIE_ENTITE, infosEntite, lireEntite } from "@/lib/entite";
@@ -80,7 +81,7 @@ export default async function GabaritRacine({
   const contexte = await contexteLecture();
   const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
 
-  const [utilisateur, observateur, utilisateurs, profil] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -94,6 +95,9 @@ export default async function GabaritRacine({
     // l'identité courante ne porte pas : une lecture de plus par page, et la
     // seule du gabarit qui touche la base pour autre chose que l'identité.
     lireMonProfil(contexte),
+    // Les demandes d'accès qui attendent cette personne (lot 9d) : zéro sans
+    // la permission d'accorder, et sans requête dans ce cas.
+    compterDemandesEnAttente(contexte),
   ]);
 
   const moi = profil.succes ? profil.donnees : null;
@@ -140,7 +144,12 @@ export default async function GabaritRacine({
     >
       <body className="fond-vectio font-sans antialiased">
         <div className="flex h-dvh overflow-hidden">
-          <Navigation entite={entite} utilisateur={utilisateur} profil={menuProfil} />
+          <Navigation
+            entite={entite}
+            utilisateur={utilisateur}
+            profil={menuProfil}
+            demandesEnAttente={demandesEnAttente}
+          />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone.
               `pt-14` dégage la barre haute du mobile, qui est fixe pour rester

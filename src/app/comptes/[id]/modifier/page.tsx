@@ -2,6 +2,7 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCompte } from "@/app/comptes/formulaire-compte";
 import { archiverCompte, modifierCompte } from "@/app/comptes/actions";
@@ -44,7 +45,7 @@ export default async function PageModifierCompte({
   const [comptesParents, utilisateurs] = await Promise.all([
     // On exclut le compte lui-même de la liste des maisons-mères possibles :
     // une entreprise ne peut pas être sa propre filiale.
-    listerOptionsComptesParents(id, [compte.compteParentId]),
+    listerOptionsComptesParents(await perimetreDe(await contexteLecture()), id, [compte.compteParentId]),
     listerOptionsUtilisateurs(),
   ]);
 

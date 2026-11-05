@@ -43,6 +43,9 @@ import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte } from "@/lib/services/comptes";
+import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
+import { DemanderAcces } from "@/components/acces/demander-acces";
+import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
 import { peutReattribuer } from "@/lib/services/droits";
 import { BoutonAttribution } from "@/app/comptes/attribution";
@@ -101,10 +104,32 @@ export default async function FicheCompte({
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
   ]);
 
-  // La barrière est dans le service ; le « page introuvable » n'est qu'une
+  // UN COMPTE D'UNE AUTRE SOCIÉTÉ (lot 9d, règle 32) : on dit chez qui il est
+  // ouvert, et on offre de demander l'accès — rien d'autre. Toute autre
+  // barrière est dans le service ; le « page introuvable » n'est qu'une
   // politesse pour le navigateur.
-  if (!fiche.succes) notFound();
+  if (!fiche.succes) {
+    if (!fiche.compteDejaOuvert) notFound();
+    return (
+      <>
+        <EnTetePage
+          filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: "Autre société" }]}
+          titre="Compte d'une autre société"
+          sousTitre="Ses contacts, ses affaires et son historique appartiennent à sa société. Un Founder peut vous l'ouvrir."
+        />
+        <div className="max-w-2xl px-8 py-6">
+          <DemanderAcces compteId={fiche.compteDejaOuvert.id} phrase={fiche.compteDejaOuvert.phrase} />
+        </div>
+      </>
+    );
+  }
   const compte = fiche.donnees;
+  // Les accès partagés de ce compte, pour qui voit le compte par sa société
+  // et peut l'ouvrir à d'autres : le service rend une liste vide aux autres.
+  const [accesDuCompte, aQuiPartager] = await Promise.all([
+    listerAccesDuCompte(compte.id, contexte),
+    personnesAQuiPartager(compte.id, contexte),
+  ]);
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
   const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
@@ -375,6 +400,40 @@ export default async function FicheCompte({
               )}
             </div>
           </Carte>
+
+          {/* --- Accès partagés (lot 9d, règle 32) --- */}
+          {aQuiPartager.length > 0 || accesDuCompte.length > 0 ? (
+            <Carte>
+              <EnTeteCarte
+                titre="Accès partagés"
+                sousTitre="Ouvrir ce compte à quelqu'un d'une autre société : ses contacts, échanges, tâches, besoins et missions en cours — jamais leurs chiffres."
+              />
+              <div className="space-y-4 border-t border-bordure p-5">
+                {accesDuCompte.length > 0 ? (
+                  <ul className="space-y-2 text-sm">
+                    {accesDuCompte.map((acces) => (
+                      <li key={acces.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {acces.utilisateur.prenom} {acces.utilisateur.nom}{" "}
+                          <span className="text-xs text-texte-faible">
+                            {acces.statut === "DEMANDE"
+                              ? "· demande en attente (à décider dans « Demandes d'accès »)"
+                              : `· ${acces.niveau === "ECRITURE" ? "lecture et écriture" : "lecture seule"}${
+                                  acces.expireLe ? ` jusqu'au ${acces.expireLe.toLocaleDateString("fr-FR")}` : ""
+                                }`}
+                          </span>
+                        </span>
+                        {acces.statut === "ACCORDE" ? <Revoquer id={acces.id} /> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {aQuiPartager.length > 0 ? (
+                  <PartagerCompte compteId={compte.id} personnes={aQuiPartager} />
+                ) : null}
+              </div>
+            </Carte>
+          ) : null}
 
           {/* --- Journal des modifications --- */}
           <JournalModifications evenements={journal.evenements} total={journal.total} />

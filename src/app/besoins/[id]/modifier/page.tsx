@@ -2,6 +2,8 @@
 
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
 import { archiverBesoin, modifierBesoin } from "@/app/besoins/actions";
@@ -46,9 +48,17 @@ export default async function PageModifierBesoin({
   // Une fiche archivée est en lecture seule : sa fiche propose de la restaurer.
   if (besoin.archiveLe) redirect(`/besoins/${id}`);
 
+  // Les menus ne proposent que ce que la personne voit (lot 9d, règle 32).
+  const contexte = await contexteLecture();
+  const perimetre = await perimetreDe(contexte);
+  // Les sociétés où l'on peut faire naître un besoin : les siennes (règle 32).
+  const societes = (await societesPorteusesDe(contexte)).map((societe) => ({
+    valeur: societe.code,
+    libelle: societe.nom,
+  }));
   const [comptes, contacts, utilisateurs, entite] = await Promise.all([
-    listerOptionsComptes([besoin.compteId]),
-    listerOptionsContacts(null, [besoin.contactId]),
+    listerOptionsComptes(perimetre, [besoin.compteId]),
+    listerOptionsContacts(perimetre, null, [besoin.contactId]),
     listerOptionsUtilisateurs(),
     entiteActive(),
   ]);
@@ -71,6 +81,7 @@ export default async function PageModifierBesoin({
           contacts={contacts}
           utilisateurs={utilisateurs}
           entiteActive={entite}
+          societes={societes}
         />
 
         <Carte className="border-attention/25">
