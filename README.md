@@ -21,6 +21,21 @@ La feuille de route complète est dans `docs/VISION.md`.
 
 ```bash
 npm install
+```
+
+Puis créez le `.env` — sur Mac, ou dans Git Bash sous Windows :
+
+```bash
+cp .env.example .env
+```
+
+ou dans PowerShell, sous Windows :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```bash
 npm run db:local
 npm run db:migrate
 npm run db:seed
@@ -32,6 +47,19 @@ npm run dev
 > seul — `fnm use` ou `nvm use` dans le dossier. Sur une version plus récente,
 > rien n'échoue d'emblée : c'est précisément ce qui rend l'écart difficile à
 > voir, et c'est pourquoi la ligne est là.
+>
+> **npm 11.21.2**, pas celui que Node 22 apporte : écrit dans `packageManager`
+> et `engines`. Une fois Node 22 actif, une seule fois par poste :
+> `npm install -g npm@11.21.2`. Le npm 10 livré avec Node 22 ignore
+> `allowScripts` (voir *Sécurité : scripts d'installation*) et réécrit
+> `package-lock.json` à chaque installation : le verrou changerait de forme
+> d'un poste à l'autre.
+>
+> `npm run db:migrate` **génère aussi le client Prisma** (`src/generated/`,
+> exclu de Git). Prisma 7 ne le fait plus pendant la migration, et un dépôt
+> fraîchement cloné échouait sans lui dès `db:seed`. Il n'est pas généré par
+> un `postinstall` : la configuration Prisma exige `DATABASE_URL`, que le
+> `.env` n'apporte pas encore au moment du premier `npm install`.
 >
 > `npm run db:local` démarre la base PostgreSQL de développement dans Docker
 > (Docker Desktop doit être installé et lancé). Rien à installer d'autre : la
@@ -164,7 +192,8 @@ et le contrôle doit se taire. C'est son silence qu'on vérifie.
 | `npm run creer-fondateur` | Ouvre le **premier** accès d'une base qui n'a aucun utilisateur. Refuse dès qu'un accès fondateur existe. |
 | `npm run db:local` | Démarre la base PostgreSQL de développement (Docker). |
 | `npm run db:local:arret` | L'arrête, sans perdre les données. |
-| `npm run db:migrate` | Applique les changements de `schema.prisma` à la base. |
+| `npm run db:migrate` | Applique les changements de `schema.prisma` à la base, puis régénère le client Prisma. |
+| `npm run db:generate` | Régénère le client Prisma seul (sans toucher à la base). |
 | `npm run db:seed` | (Re)charge le jeu de démonstration. |
 | `npm run db:studio` | Ouvre une interface web pour inspecter la base. |
 | `npm run db:apercu` | Affiche en une ligne le contenu de la base (diagnostic). |
@@ -915,8 +944,13 @@ Le schéma reste volontairement portable (pas d'`enum`, pas de tableaux, pas de
 
 ### Sans Docker
 
-Docker Desktop exige WSL, donc des droits administrateur et un redémarrage. À
-défaut, PostgreSQL se lance très bien **sans rien installer** : téléchargez
+**Windows seulement.** Sur Mac, Docker Desktop s'installe sans droits
+particuliers ni redémarrage : la question ne se pose pas, et l'export de
+secours de la base (`docs/EXPLOITATION.md`, section 6) a de toute façon
+besoin du conteneur.
+
+Sous Windows, Docker Desktop exige WSL, donc des droits administrateur et un
+redémarrage. À défaut, PostgreSQL se lance très bien **sans rien installer** : téléchargez
 l'archive officielle « Windows x86-64 binaries » depuis
 <https://www.enterprisedb.com/download-postgresql-binaries>, dépliez-la dans
 `%USERPROFILE%\.vectio-postgres`, puis :
@@ -994,11 +1028,22 @@ exacte, et montent ensemble.
 
 ## Sécurité : scripts d'installation
 
-npm bloque par défaut les scripts d'installation des paquets. Quatre d'entre eux
-sont explicitement autorisés dans la section `allowScripts` de `package.json`
-(`prisma`, `@prisma/engines`, `esbuild`, `unrs-resolver`) : tous compilent ou
-téléchargent un binaire natif indispensable. Toute nouvelle demande
-d'autorisation doit être examinée avant d'être accordée.
+npm bloque par défaut les scripts d'installation des paquets — **à partir de
+npm 11**, d'où la version fixée dans `packageManager` : le npm 10 livré avec
+Node 22 ignore `allowScripts` et les exécute TOUS, sans un mot. Quatre d'entre
+eux sont explicitement autorisés dans la section `allowScripts` de
+`package.json` (`prisma`, `@prisma/engines`, `esbuild`, `unrs-resolver`) :
+tous compilent ou téléchargent un binaire natif indispensable. Toute nouvelle
+demande d'autorisation doit être examinée avant d'être accordée ;
+`npm install-scripts ls` liste celles qui attendent.
+
+Un refus y figure aussi : `fsevents`, que seul le Mac installe (l'outillage le
+tire en option pour surveiller les fichiers). Il est livré déjà compilé, et
+son script ne ferait que le recompiler. Le refus explicite évite que chaque
+`npm install` sur le Mac le signale.
+
+⚠️ L'intégration continue et le déploiement installent encore avec le npm de
+Node 22 (`actions/setup-node`) : les scripts y sont donc tous exécutés.
 
 `better-sqlite3` en faisait partie jusqu'au lot 3 ; le pilote PostgreSQL, lui,
 est du JavaScript pur et ne demande aucune autorisation.

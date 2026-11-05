@@ -43,8 +43,6 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 |---|---|---|
 | **Recopier `CLE_CHIFFREMENT_JETONS`** dans un gestionnaire de mots de passe | Elle ne vit que dans le `.env` du poste. Sa perte ne coûte qu'une reconnexion par personne, mais autant ne pas la payer. | Rien — deux minutes |
 | **Tester une restauration de sauvegarde**, puis remplir le journal des opérations (`EXPLOITATION.md` §9, toujours vide) | On découvre qu'une sauvegarde ne marche pas le jour où on en a besoin | Le lot 3b |
-| **Rendre la procédure de sauvegarde portable** | Elle dépend d'un `pg_dump.exe` propre au poste Windows | Rien |
-
 ## 2 · Idées à étudier
 
 Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
@@ -440,3 +438,5 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
+| 05/11/2026 | **npm est fixé en 11.21.2 sur les deux postes** (`packageManager` et `engines`) | Node 22 livre npm 10, qui ignore `allowScripts` et exécute les scripts d'installation de TOUTES les dépendances : la protection décrite au README n'existait sur aucun des deux postes. npm 11 bloque par défaut et n'exécute que les quatre autorisés. Il réécrit aussi le verrou au même format sur le PC et le Mac — npm 10 retirait les champs `libc` à chaque installation. `fsevents`, propre au Mac, est refusé explicitement : il est livré compilé. L'intégration continue et le déploiement restent sur le npm de Node 22. |
+| 05/11/2026 | **L'export de secours passe par le conteneur Docker** | `docker exec vectio-postgres pg_dump`, identique sur Mac et sous Git Bash : plus de `pg_dump.exe` propre au PC. Même version 17 que la base Azure. L'export sort par la sortie standard, parce que Git Bash réécrirait un chemin de conteneur. Vérifié par un aller-retour export puis restauration sur la base locale. |

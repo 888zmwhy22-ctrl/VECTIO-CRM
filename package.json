@@ -2,8 +2,10 @@
   "name": "vectio-crm",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.21.2",
   "engines": {
-    "node": "22.x"
+    "node": "22.x",
+    "npm": "11.21.2"
   },
   "scripts": {
     "dev": "next dev",
@@ -14,7 +16,7 @@
     "db:local": "docker compose up -d --wait",
     "db:local:arret": "docker compose stop",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "prisma migrate dev && prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "db:apercu": "tsx scripts/coup-oeil.ts",
@@ -69,6 +71,7 @@
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
     "esbuild@0.28.2": true,
-    "unrs-resolver@1.12.2": true
+    "unrs-resolver@1.12.2": true,
+    "fsevents": false
   }
 }
