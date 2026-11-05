@@ -18,7 +18,11 @@
  */
 
 import { stockageLocal } from "./stockage-local";
-import { stockageSharePoint } from "./stockage-sharepoint";
+import {
+  inventaireSharePoint,
+  stockageSharePoint,
+  type InventaireDocuments,
+} from "./stockage-sharepoint";
 
 export type DepotDocument = {
   candidatId: string;
@@ -55,4 +59,25 @@ export function typeStockage(): TypeStockage {
 
 export function stockageDocuments(): StockageDocuments {
   return typeStockage() === "sharepoint" ? stockageSharePoint() : stockageLocal();
+}
+
+/**
+ * Les deux stockages de l'envoi du jour J (`EXPLOITATION.md`, section 3,
+ * étape 8) : la base restaurée pointe vers des fichiers déposés sur le disque
+ * de l'application, et ils partent vers SharePoint.
+ *
+ * `null` tant que SharePoint n'est pas branché (étape 7 bis) : il n'y a alors
+ * nulle part où envoyer. La source reste le disque local MÊME UNE FOIS
+ * SharePoint branché — c'est tout l'objet de l'envoi —, d'où `DOSSIER_DOCUMENTS`
+ * conservé dans les deux configurations de `infra/main.bicep`.
+ */
+export type StockagesDuTransfert = {
+  source: StockageDocuments;
+  cible: StockageDocuments;
+  inventaire: InventaireDocuments;
+};
+
+export function stockagesDuTransfert(): StockagesDuTransfert | null {
+  if (typeStockage() !== "sharepoint") return null;
+  return { source: stockageLocal(), cible: stockageSharePoint(), inventaire: inventaireSharePoint() };
 }

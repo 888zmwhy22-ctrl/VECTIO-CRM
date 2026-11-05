@@ -223,6 +223,11 @@ var reglagesCommuns = {
 // survit aux redéploiements. Renseigner `idBibliothequeSharePoint` bascule
 // sur SharePoint, sans changer une ligne de code : le choix se fait dans
 // `src/lib/documents/stockage.ts`, à partir de ces réglages.
+//
+// DOSSIER_DOCUMENTS RESTE RENSEIGNÉ UNE FOIS SHAREPOINT BRANCHÉ : c'est là
+// que l'envoi du jour J lit les documents de la base réelle restaurée
+// (EXPLOITATION.md, section 3, étape 8). Sans lui, l'outil chercherait les
+// fichiers dans le dossier de l'application, et les dirait tous manquants.
 var reglagesDocuments = empty(idBibliothequeSharePoint)
   ? {
       STOCKAGE_DOCUMENTS: 'local'
@@ -230,6 +235,7 @@ var reglagesDocuments = empty(idBibliothequeSharePoint)
     }
   : {
       STOCKAGE_DOCUMENTS: 'sharepoint'
+      DOSSIER_DOCUMENTS: '/home/documents-candidats'
       SHAREPOINT_DRIVE_ID: idBibliothequeSharePoint
       SHAREPOINT_DOSSIER_RACINE: 'Candidats'
     }

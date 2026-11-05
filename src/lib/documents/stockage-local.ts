@@ -32,6 +32,15 @@ export function racineDocuments(): string {
 const FORME_CLE = /^[a-z0-9]+\/[a-z0-9]+\.[a-z0-9]{2,5}$/i;
 const FORME_IDENTIFIANT = /^[a-z0-9]+$/i;
 
+/**
+ * Cette clé désigne-t-elle un fichier du stockage local ? Une clé SharePoint
+ * est un identifiant d'élément, sans « / » : les deux formes ne se confondent
+ * pas, et c'est ce qui rend l'envoi du jour J reprenable là où il s'est arrêté.
+ */
+export function estCleLocale(cle: string): boolean {
+  return FORME_CLE.test(cle);
+}
+
 // `turbopackIgnore` : sans ce commentaire, le build ne sait pas jusqu'où ces
 // chemins calculés peuvent mener, et embarque TOUT le dossier du projet dans
 // l'application déployée — dossier `.documents/` compris, avec ses CV.

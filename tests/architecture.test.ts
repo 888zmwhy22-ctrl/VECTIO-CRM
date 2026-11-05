@@ -1080,3 +1080,17 @@ describe("le départ d'un utilisateur reste hors de l'API", () => {
     });
   }
 });
+
+describe("l'envoi des documents vers SharePoint reste hors de l'API", () => {
+  // Le geste du jour J (lot 3b) : il réécrit l'emplacement de TOUS les
+  // documents de la base, et se surveille à l'écran, contrôle avant et après
+  // sous les yeux. Derrière un jeton, il partirait sans personne pour lire les
+  // lignes en rouge.
+  const CATALOGUE = path.join("src", "lib", "api", "catalogue.ts");
+
+  for (const fonction of ["envoyerDocumentsVersSharePoint", "controlerAvantEnvoi", "controlerApresEnvoi"]) {
+    it(`${fonction} n'est pas au catalogue`, () => {
+      expect(codeSansCommentaires(CATALOGUE)).not.toContain(fonction);
+    });
+  }
+});

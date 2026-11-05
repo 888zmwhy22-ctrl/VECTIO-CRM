@@ -52,7 +52,11 @@ function cheminEncode(...segments: string[]): string {
   return segments.map((segment) => encodeURIComponent(segment)).join("/");
 }
 
-export function stockageSharePoint(options: OptionsSharePoint = {}): StockageDocuments {
+/**
+ * Le client Graph partagé par le stockage et par l'inventaire : un seul
+ * endroit qui obtient le jeton et sait où est la bibliothèque.
+ */
+function clientGraph(options: OptionsSharePoint) {
   const appeler = options.fetch ?? fetch;
   const driveId = options.driveId ?? process.env.SHAREPOINT_DRIVE_ID ?? "";
   const racine = options.racine ?? process.env.SHAREPOINT_DOSSIER_RACINE ?? "Candidats";
@@ -89,20 +93,40 @@ export function stockageSharePoint(options: OptionsSharePoint = {}): StockageDoc
     return jeton.valeur;
   }
 
+  /**
+   * Appel à Graph. Un chemin commence par « / » et se lit dans la
+   * bibliothèque ; une adresse complète est une page suivante que Graph nous
+   * a lui-même donnée (`@odata.nextLink`).
+   */
   async function graph(chemin: string, init: RequestInit = {}): Promise<Response> {
     if (!driveId) {
       throw new Error("SHAREPOINT_DRIVE_ID n'est pas renseigné : voir docs/EXPLOITATION.md.");
     }
-    const reponse = await appeler(`${GRAPH}/drives/${driveId}${chemin}`, {
+    const adresse = chemin.startsWith(GRAPH) ? chemin : `${GRAPH}/drives/${driveId}${chemin}`;
+    return appeler(adresse, {
       ...init,
       headers: { ...init.headers, Authorization: `Bearer ${await jetonGraph()}` },
     });
-    return reponse;
   }
 
-  function dossierDuCandidat(candidatId: string, nomDossier: string): string {
-    return nomCompatibleSharePoint(`${nomDossier} — ${candidatId.slice(-8)}`);
-  }
+  return { graph, racine };
+}
+
+function dossierDuCandidat(candidatId: string, nomDossier: string): string {
+  return nomCompatibleSharePoint(`${nomDossier} — ${candidatId.slice(-8)}`);
+}
+
+/**
+ * Ce dossier est-il celui de CE candidat ? On compare la fin du nom — son
+ * identifiant —, pas le nom entier : un candidat renommé après l'envoi garde
+ * son dossier, et ce n'est pas une erreur de rangement.
+ */
+export function estDossierDuCandidat(dossier: string, candidatId: string): boolean {
+  return dossier.endsWith(` — ${candidatId.slice(-8)}`);
+}
+
+export function stockageSharePoint(options: OptionsSharePoint = {}): StockageDocuments {
+  const { graph, racine } = clientGraph(options);
 
   return {
     async deposer(depot: DepotDocument) {
@@ -165,6 +189,81 @@ export function stockageSharePoint(options: OptionsSharePoint = {}): StockageDoc
       if (!reponse.ok && reponse.status !== 404) {
         throw new Error(`Effacement du dossier SharePoint impossible (${reponse.status}).`);
       }
+    },
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  L'inventaire de la bibliothèque (contrôle du jour J)
+// -----------------------------------------------------------------------------
+
+/** Où est un fichier, et combien il pèse, tel que SharePoint le dit. */
+export type DescriptionFichier = {
+  /** Nom du dossier qui le contient, ou `null` s'il n'est pas rangé
+   *  directement dans un dossier de candidat sous la racine. */
+  dossier: string | null;
+  taille: number;
+};
+
+/**
+ * Ce que SharePoint dit de lui-même. Séparé de `StockageDocuments` parce que
+ * seul le contrôle de l'envoi des documents (jour J) en a besoin : le stockage
+ * local n'a rien à inventorier, et l'application ne s'en sert jamais
+ * autrement.
+ */
+export interface InventaireDocuments {
+  /** Le fichier désigné par cette clé, ou `null` s'il n'existe pas. */
+  decrire(cle: string): Promise<DescriptionFichier | null>;
+  /** Nombre de fichiers dans toute l'arborescence des candidats. */
+  compterFichiers(): Promise<number>;
+}
+
+export function inventaireSharePoint(options: OptionsSharePoint = {}): InventaireDocuments {
+  const { graph, racine } = clientGraph(options);
+
+  return {
+    async decrire(cle) {
+      const reponse = await graph(
+        `/items/${encodeURIComponent(cle)}?$select=id,size,parentReference`,
+      );
+      if (reponse.status === 404) return null;
+      if (!reponse.ok) throw new Error(`Lecture de l'inventaire impossible (${reponse.status}).`);
+
+      const element = (await reponse.json()) as {
+        size: number;
+        parentReference?: { path?: string };
+      };
+      // Graph donne le chemin du PARENT : « /drives/…/root:/Candidats/NOM — x ».
+      // On ne retient le dossier que s'il est directement sous la racine.
+      const brut = element.parentReference?.path ?? "";
+      const chemin = decodeURIComponent(brut.slice(brut.indexOf("root:") + "root:".length));
+      const segments = chemin.split("/").filter(Boolean);
+      const dossier = segments.length === 2 && segments[0] === racine ? segments[1] : null;
+      return { dossier, taille: element.size };
+    },
+
+    async compterFichiers() {
+      // Un dossier annonce le nombre de ses éléments (`childCount`) : on les
+      // additionne, sans ouvrir chaque dossier. Un fichier posé directement à
+      // la racine compte aussi — il n'a rien à y faire, et c'est justement ce
+      // que le total doit trahir.
+      let total = 0;
+      let page: string | null =
+        `/root:/${cheminEncode(racine)}:/children?$select=name,folder,file&$top=999`;
+      while (page) {
+        const reponse = await graph(page);
+        if (reponse.status === 404) return 0;
+        if (!reponse.ok) throw new Error(`Lecture de l'inventaire impossible (${reponse.status}).`);
+        const corps = (await reponse.json()) as {
+          value: { folder?: { childCount: number }; file?: object }[];
+          "@odata.nextLink"?: string;
+        };
+        for (const element of corps.value) {
+          total += element.folder ? element.folder.childCount : 1;
+        }
+        page = corps["@odata.nextLink"] ?? null;
+      }
+      return total;
     },
   };
 }

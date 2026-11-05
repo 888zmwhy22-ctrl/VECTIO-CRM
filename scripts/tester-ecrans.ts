@@ -203,6 +203,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/administration/organigramme",
     "/administration/rgpd",
     "/administration/ia",
+    "/administration/documents-sharepoint",
     "/documentation-api",
     "/utilisateur/connexions",
     "/mon-profil",
@@ -380,6 +381,8 @@ async function lAdministrationNeSeTapePas(sansAdministration: Personne) {
     // Emprunter les yeux d'un autre est le plus court chemin vers ses
     // affaires : l'écran qui l'ouvre se tape aussi bien qu'il se clique.
     "/administration/voir-comme",
+    // Le geste du jour J réécrit l'emplacement de tous les documents.
+    "/administration/documents-sharepoint",
   ]) {
     const page = await ouvrir(chemin, sansAdministration);
     verifier(

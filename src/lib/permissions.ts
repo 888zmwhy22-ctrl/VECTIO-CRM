@@ -239,6 +239,12 @@ export const PERMISSIONS = [
     libelle: "Voir l'application comme un autre utilisateur",
     aide: "En lecture seule, avec un bandeau permanent, et consigné : qui a consulté qui, quand, et combien de temps.",
   },
+  {
+    valeur: "ENVOYER_DOCUMENTS_SHAREPOINT",
+    domaine: "ADMINISTRATION",
+    libelle: "Envoyer les documents vers SharePoint",
+    aide: "Le geste du jour J : déposer dans SharePoint les CV, contrats et titres de séjour de la base restaurée, puis contrôler que chacun est dans le dossier de son candidat. Il ne se refait pas : relancé, il n'envoie que ce qui manque.",
+  },
 ] as const satisfies readonly EntreePermission[];
 
 export type Permission = (typeof PERMISSIONS)[number]["valeur"];

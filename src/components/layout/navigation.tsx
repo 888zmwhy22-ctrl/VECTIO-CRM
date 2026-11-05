@@ -54,6 +54,7 @@ import {
   KeyRound,
   Network,
   Eye,
+  CloudUpload,
   Menu,
   X,
   type LucideIcon,
@@ -196,6 +197,14 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
     href: "/administration/voir-comme",
     icone: Eye,
     permission: "VOIR_COMME",
+  },
+  // Le geste du jour J (lot 3b) : un écran qui ne sert qu'une fois, réservé
+  // à qui porte la permission — COSMIC FOUNDER seul, à la livraison.
+  {
+    libelle: "Documents vers SharePoint",
+    href: "/administration/documents-sharepoint",
+    icone: CloudUpload,
+    permission: "ENVOYER_DOCUMENTS_SHAREPOINT",
   },
   // La preuve de ce qui est sorti du CRM vers un service d'IA.
   { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },
