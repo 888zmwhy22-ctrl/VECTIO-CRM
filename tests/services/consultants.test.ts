@@ -9,7 +9,7 @@
  *      une information commerciale, c'est ce qui empêche de le proposer deux
  *      fois ;
  *    · le DÉTAIL COMMERCIAL (client, TJM, marge) suit le périmètre ;
- *    · le SALAIRE n'est visible que de la direction et du support, à l'écran
+ *    · le SALAIRE n'est visible que de qui porte la permission des coûts, à l'écran
  *      ET dans le journal des modifications.
  * =============================================================================
  */

@@ -22,6 +22,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { libellePermission } from "@/lib/permissions";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
@@ -132,7 +133,7 @@ export default async function FicheConsultantPage({
                   Rémunération
                 </span>
               }
-              sousTitre="Direction et fonction support uniquement."
+              sousTitre={`Réservé à la permission « ${libellePermission("FINANCE_VOIR_COUTS")} », dans votre périmètre.`}
             />
             <div className="p-5">
               {salaireVisible ? (

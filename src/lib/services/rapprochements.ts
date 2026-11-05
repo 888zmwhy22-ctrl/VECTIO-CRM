@@ -28,7 +28,7 @@
  *     n'existe plus — le pire des deux états.
  *
  *  CE N'EST PAS L'ÉCRAN D'UN INGÉNIEUR D'AFFAIRES. Le droit exigé est
- *  `SYNCHRO_FINANCE` : direction, administrateur, fonction support. Tous ont
+ *  `SYNCHRO_FINANCE`, une permission des habilitations de pilotage. Toutes ont
  *  la lecture totale (`lectureTotale` dans `droits.ts`), donc aucun périmètre
  *  n'est à appliquer ici — et c'est cohérent, parce que rapprocher demande de
  *  voir TOUTES les factures, y compris celles des équipes voisines. Le

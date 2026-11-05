@@ -145,8 +145,8 @@ describe("l'accès se donne sur invitation, jamais tout seul", () => {
   });
 
   it("une personne invitée sans habilitation n'entre pas non plus", async () => {
-    // C'est l'état d'un ancien SUPPORT après la migration du lot 8 : la fiche
-    // existe, l'accès attend qu'un humain choisisse ce qu'elle peut faire.
+    // La fiche existe, l'accès attend qu'un humain choisisse ce qu'elle peut
+    // faire.
     const sansHabilitation = await db.utilisateur.create({
       data: { email: "en-attente@vectio.fr", prenom: "Alex", nom: "Martin" },
     });

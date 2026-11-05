@@ -19,8 +19,8 @@
  *       TJM, quelle marge. Un ingénieur d'affaires ne voit que les missions
  *       de son périmètre.
  *
- *  Et une donnée à part : LE SALAIRE, visible de la direction et de la
- *  fonction support seulement (`peutVoirCouts`). Le masque est posé ICI, pas
+ *  Et une donnée à part : LE SALAIRE, visible seulement de qui porte la
+ *  permission des coûts, dans son périmètre (`visibiliteFinanciere`). Le masque est posé ICI, pas
  *  à l'écran : au lot 6, l'API et l'assistant IA liront les mêmes fiches.
  * =============================================================================
  */

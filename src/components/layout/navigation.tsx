@@ -121,7 +121,7 @@ const RUBRIQUES_MISSIONS: Rubrique[] = [
 
 /**
  * Le pilotage financier (lot 7). Réservé à qui peut déclencher une lecture des
- * outils financiers — direction, administrateur, fonction support : ce n'est
+ * outils financiers — une permission des habilitations de pilotage : ce n'est
  * pas l'écran d'un ingénieur d'affaires, et rapprocher demande de voir TOUTES
  * les factures. Comme pour l'administration, ce filtrage n'est pas la
  * protection — elle est dans les services (règle 15) — mais une page
@@ -132,8 +132,8 @@ const RUBRIQUES_FINANCE: Rubrique[] = [
 ];
 
 /**
- * Les deux écrans réservés à qui peut lire les outils financiers — direction,
- * administrateur, fonction support.
+ * Les deux écrans réservés à qui peut lire les outils financiers — une
+ * permission des habilitations de pilotage.
  *
  * LE TABLEAU DE BORD, LUI, EST OUVERT À TOUT LE MONDE, et c'est toute la
  * différence : un ingénieur d'affaires doit voir le CA et la marge de SES

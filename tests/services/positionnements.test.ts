@@ -149,7 +149,7 @@ describe("R+ et refus", () => {
 
 describe("droits", () => {
   it("le responsable du besoin obtient le R+ d'un RT fait par un recruteur ; un autre commercial non ; l'alternant jamais", async () => {
-    const [recruteur, responsableBesoin, autreCommercial, support] = await Promise.all([
+    const [recruteur, responsableBesoin, autreCommercial, alternant] = await Promise.all([
       creerUtilisateur("RECRUTEUR"),
       creerUtilisateur("MANAGER"),
       creerUtilisateur("MANAGER"),
@@ -172,7 +172,7 @@ describe("droits", () => {
       );
 
     attendreEchec(await refuser(autreCommercial.id, "MANAGER"));
-    attendreEchec(await refuser(support.id, "ALTERNANT"));
+    attendreEchec(await refuser(alternant.id, "ALTERNANT"));
     attendreReussite(await refuser(responsableBesoin.id, "MANAGER"));
   });
 });

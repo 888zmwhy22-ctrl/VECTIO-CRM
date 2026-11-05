@@ -784,8 +784,8 @@ export const OPERATIONS: readonly Operation[] = [
   //  périmètre et masqués par le rôle (règle 21) : un ingénieur d'affaires doit
   //  voir ses CRA manquants et ses factures en retard, et savoir si le chiffre
   //  qu'il lit a trois jours. L'explorateur, le rapprochement et la
-  //  synchronisation exigent `SYNCHRO_FINANCE` — direction, administrateur,
-  //  fonction support. L'`objet` ne dit PAS lequel : il ne sert qu'à ranger la
+  //  synchronisation exigent `SYNCHRO_FINANCE`, une permission des
+  //  habilitations de pilotage. L'`objet` ne dit PAS lequel : il ne sert qu'à ranger la
   //  documentation, et les sept opérations se lisent ensemble sous « Pilotage
   //  financier ». Le droit, lui, reste dans le service appelé.
   //

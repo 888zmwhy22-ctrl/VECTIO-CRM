@@ -73,6 +73,7 @@ import {
 import { listerAgences } from "@/lib/services/agences";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
+import { libellePermission } from "@/lib/permissions";
 import type { EntreeReferentiel } from "@/lib/referentiels";
 
 export const metadata: Metadata = { title: "Finance" };
@@ -330,7 +331,7 @@ export default async function PageFinance({
             motifInconnu={
               voitLesCouts
                 ? "Aucun coût de paie synchronisé : la marge réelle n'est pas calculable."
-                : "Réservé à la direction et à la fonction support."
+                : `Réservé à la permission « ${libellePermission("FINANCE_VOIR_COUTS")} ».`
             }
           />
           <TuileFinanciere

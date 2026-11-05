@@ -163,8 +163,7 @@ describe("l'accueil mène chacun là où il agit", () => {
 describe("rôles sans écriture", () => {
   it("l'alternant saisit, mais ne place ni ne chiffre", async () => {
     // CE QUI A CHANGÉ AU LOT 8 : il n'y a plus d'habilitation en lecture
-    // seule. Une personne qui consulte sans jamais rien consigner n'existait
-    // que pour la fonction support, supprimée ; l'alternant, lui, prospecte
+    // seule ; l'alternant, lui, prospecte
     // et saisit — c'est ce qu'on attend de lui.
     const alternant = await creerUtilisateur("ALTERNANT");
     const contexte = contexteDe(alternant.id, { ...contexteDuCode("ALTERNANT") });

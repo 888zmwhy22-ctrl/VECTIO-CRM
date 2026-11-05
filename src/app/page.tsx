@@ -8,7 +8,7 @@
  *    · Ingénieur d'affaires, recruteur → SON écran du jour : ses tâches, ses
  *      RT en attente, ses besoins. Ce sont des gens qui ouvrent le CRM pour
  *      faire quelque chose, pas pour contempler des chiffres.
- *    · Responsable d'agence, direction, support → leur tableau de bord, parce
+ *    · Responsable d'agence, direction → leur tableau de bord, parce
  *      que leur travail commence par regarder où en est l'activité.
  *
  *  POURQUOI UNE REDIRECTION plutôt que deux rendus dans ce fichier : le

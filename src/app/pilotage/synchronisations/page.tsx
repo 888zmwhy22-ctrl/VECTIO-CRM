@@ -45,6 +45,7 @@ import { fraicheurHeures, lireEtatSynchro } from "@/lib/services/finance-synchro
 import { OBJETS_FINANCIERS, type ObjetFinancier } from "@/lib/referentiels";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure } from "@/lib/utils";
+import { libellePermission } from "@/lib/permissions";
 import { FormulaireDepot } from "./formulaire-depot";
 
 export const metadata: Metadata = { title: "Synchronisations" };
@@ -156,7 +157,7 @@ export default async function PageSynchronisations() {
             <EtatVide
               icone={<Lock className="size-5" />}
               titre="Déposer un export est réservé"
-              description="Direction, administrateur et fonction support. Une lecture réécrit les chiffres de tous les tableaux de bord : savoir quand ils datent est ouvert à tous, les rafraîchir ne l'est pas."
+              description={`Il faut la permission « ${libellePermission("FINANCE_SYNCHRONISER")} ». Une lecture réécrit les chiffres de tous les tableaux de bord : savoir quand ils datent est ouvert à tous, les rafraîchir ne l'est pas.`}
             />
           </Carte>
         )}

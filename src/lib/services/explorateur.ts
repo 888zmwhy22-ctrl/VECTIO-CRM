@@ -55,6 +55,7 @@ import {
   schemaVueFinanciere,
 } from "@/lib/validations";
 import { nomComplet } from "@/lib/utils";
+import { libellePermission } from "@/lib/permissions";
 import {
   echec,
   echecValidation,
@@ -121,8 +122,8 @@ export type Exploration = {
 /**
  * L'exploration demandée.
  *
- * LE DROIT EXIGÉ EST CELUI DE L'EXPLORATEUR (`FINANCE_EXPLORER`) — direction,
- * administrateur, fonction support. Ce n'est pas un écran d'ingénieur
+ * LE DROIT EXIGÉ EST CELUI DE L'EXPLORATEUR (`FINANCE_EXPLORER`), que portent
+ * les habilitations de pilotage. Ce n'est pas un écran d'ingénieur
  * d'affaires : son tableau de bord à lui arrive à l'étape suivante, borné à
  * ses affaires. Ici on croise librement toutes les dimensions, et c'est un
  * usage de pilotage.
@@ -641,7 +642,9 @@ export async function lireDetailIndicateur(
   // Un indicateur réservé ne s'ouvre pas sans le droit : le masque de la
   // règle 19 vaut pour le détail autant que pour le total.
   if (indicateur.reserve && !peutVoirCouts(contexte)) {
-    return echec("Cet indicateur est réservé à la direction et à la fonction support.");
+    return echec(
+      `Cet indicateur demande la permission « ${libellePermission("FINANCE_VOIR_COUTS")} ».`,
+    );
   }
 
   const famille = FAMILLE_PAR_INDICATEUR[indicateur.valeur] ?? "FACTURES";

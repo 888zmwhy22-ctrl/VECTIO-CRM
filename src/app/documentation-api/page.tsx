@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/tableau";
 import { OPERATIONS, type Operation } from "@/lib/api/catalogue";
 import { champsObligatoires, VERSION_API } from "@/lib/api/openapi";
+import { libellePermission } from "@/lib/permissions";
 import { libelle, OBJETS_JOURNALISES } from "@/lib/referentiels";
 
 export const metadata: Metadata = { title: "API" };
@@ -117,8 +118,8 @@ export default function PageDocumentationApi() {
             </li>
             <li>
               <strong className="text-texte">La rémunération d&apos;un consultant est
-              réservée</strong> à la direction, à l&apos;administrateur et à la fonction support.
-              Pour les autres, le champ revient vide.
+              réservée</strong> à qui porte la permission « {libellePermission("FINANCE_VOIR_COUTS")} »,
+              et seulement dans son périmètre. Pour les autres, le champ revient vide.
             </li>
             <li>
               Le document{" "}

@@ -193,9 +193,9 @@ export async function contexteCourant(
  *
  * SANS IDENTITÉ, LE PROFIL EST LE MOINS DOTÉ QUI SOIT : aucun identifiant,
  * donc un périmètre VIDE (voir `perimetreDe`), donc aucune affaire visible.
- * Le rôle retenu est celui d'un ingénieur d'affaires, et non la fonction
- * support : cette dernière lit tout le groupe, ce qui ouvrirait à un visiteur
- * anonyme exactement ce que le lot 5 vient de cloisonner.
+ * Le rôle retenu est celui d'un ingénieur d'affaires, et non une portée
+ * « groupe » : celle-ci lit tout, ce qui ouvrirait à un visiteur anonyme
+ * exactement ce que le lot 5 vient de cloisonner.
  */
 export async function contexteLecture(): Promise<Contexte> {
   const [identite, entite] = await Promise.all([identiteCourante(), entiteActive()]);
