@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Base de prospection</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1">
+        <span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span>
+        <span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">MISTRAL</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Ma journée</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>RT &amp; besoins</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18"/></svg>Comptes</a>
+      <a href="BaseProspection.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/></svg>Vivier</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.2L4 21l1.8-5.4A8 8 0 1 1 21 12"/></svg>Entretiens</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Mes chiffres</a>
+    </div>
+    <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #8391AA; text-decoration: none; font-size: 13px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>Plus (import, accès, réunions…)</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 32px; border-bottom: 1px solid #1E2A44; background: #0B1324">
+      <label style="flex: 1 1 320px; max-width: 560px; display: flex; align-items: center; gap: 10px; background: #121B30; border: 1px solid #24314F; border-radius: 10px; padding: 0 12px; height: 42px; color: #A3B0C6">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+        <span style="position: absolute; left: -9999px">Rechercher dans la base</span>
+        <input type="search" placeholder="Nom, entreprise, poste, ville, information…" style="flex: 1; min-width: 0; background: transparent; border: 0; color: #EAF0FA; font: inherit; outline: none">
+      </label>
+      <div style="margin-left: auto; display: flex; align-items: center; gap: 10px">
+        <div style="width: 36px; height: 36px; border-radius: 50%; background: #2A3A60; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">CM</div>
+        <div style="display: flex; flex-direction: column; line-height: 1.25">
+          <span style="font-weight: 600">Camille Moreau</span>
+          <span style="font-size: 12px; color: #A3B0C6">Business Manager · Mistral</span>
+        </div>
+      </div>
+    </header>
+
+    <div style="padding: 26px 32px 120px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box; width: 100%">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+        <div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.4px">Base de prospection</h1>
+          <span style="color: #A3B0C6">Toute la base Vectio, organisée par compte. Ce que tu vois dépend de tes droits.</span>
+        </div>
+        <div role="group" aria-label="Portée" style="display: flex; padding: 4px; border-radius: 11px; background: #121B30; border: 1px solid #24314F">
+          <sc-for list="{{portees}}" as="p" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{p.pressed}}" onClick="{{p.pick}}" style="height: 38px; padding: 0 14px; border-radius: 8px; border: 0; background: {{p.bg}}; color: {{p.color}}; font: inherit; font-weight: 700; cursor: pointer">{{p.label}}</button>
+          </sc-for>
+        </div>
+        <a href="ModeAppel.dc.html" style="display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px; border-radius: 10px; background: #2F6BFF; color: #FFFFFF; font-weight: 700; text-decoration: none"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Appeler cette sélection · {{nbContacts}} contacts</a>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
+        <sc-for list="{{filtres}}" as="f" hint-placeholder-count="7">
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #A3B0C6">{{f.label}}
+            <select style="height: 40px; min-width: 150px; padding: 0 10px; border-radius: 9px; border: 1px solid {{f.border}}; background: #121B30; color: #EAF0FA; font: inherit; font-size: 13px">
+              <option>{{f.val}}</option>
+            </select>
+          </label>
+        </sc-for>
+        <button type="button" style="height: 40px; padding: 0 12px; border-radius: 9px; border: 0; background: transparent; color: #8FB0FF; font: inherit; font-weight: 600; cursor: pointer">Réinitialiser</button>
+        <button type="button" style="height: 40px; padding: 0 12px; border-radius: 9px; border: 1px solid #33415F; background: transparent; color: #DCE4F2; font: inherit; font-weight: 600; cursor: pointer">Enregistrer ce filtre</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+          <div style="background: #121B30; border: 1px solid #24314F; border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 22px; font-weight: 800; color: {{s.color}}">{{s.val}}</span>
+            <span style="font-size: 12px; color: #A3B0C6">{{s.label}}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+      <section aria-label="Comptes et prospects" style="flex: 999 1 640px; min-width: 0; background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow-x: auto">
+        <div style="min-width: 700px">
+          <sc-for list="{{comptes}}" as="c" hint-placeholder-count="7">
+            <div style="border-bottom: 1px solid #1E2A44">
+              <div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: {{c.rowBg}}">
+                <button type="button" aria-expanded="{{c.expandedAttr}}" aria-label="Déplier le compte" onClick="{{c.toggle}}" style="width: 30px; height: 30px; flex: 0 0 30px; border-radius: 7px; border: 1px solid #2A3756; background: #17223B; color: #DCE4F2; font: inherit; font-weight: 800; cursor: pointer">{{c.chevron}}</button>
+                <div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                    <span style="font-weight: 800">{{c.nom}}</span>
+                    <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: {{c.tagBg}}; color: {{c.tagColor}}">{{c.tag}}</span>
+                  </div>
+                  <span style="font-size: 12px; color: #A3B0C6">{{c.sub}}</span>
+                  <span style="font-size: 12px; color: {{c.suiviColor}}">{{c.suivi}}</span>
+                </div>
+                <div style="width: 130px; flex: 0 0 130px; display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 700">{{c.reste}}</span>
+                  <div role="presentation" style="height: 5px; border-radius: 4px; background: #1E2A44; overflow: hidden"><div style="height: 100%; width: {{c.pct}}; background: #3D7BFF"></div></div>
+                </div>
+                <button type="button" style="height: 36px; flex: 0 0 140px; border-radius: 9px; border: 1px solid {{c.ctaBorder}}; background: #17223B; color: {{c.ctaColor}}; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer">{{c.cta}}</button>
+              </div>
+              <sc-if value="{{c.expanded}}" hint-placeholder-val="{{ false }}">
+                <div style="display: grid; grid-template-columns: 1.5fr 1.8fr 1.2fr 1fr 84px; gap: 12px; padding: 8px 16px 8px 58px; font-size: 11px; font-weight: 700; letter-spacing: 1.1px; color: #8391AA">
+                  <span>PROSPECT</span><span>INFORMATION</span><span>TÉLÉPHONE</span><span>STATUT</span><span>ACCÈS</span>
+                </div>
+                <sc-for list="{{c.contacts}}" as="p" hint-placeholder-count="2">
+                  <div style="display: grid; grid-template-columns: 1.5fr 1.8fr 1.2fr 1fr 84px; gap: 12px; align-items: center; padding: 10px 16px 10px 58px; border-top: 1px solid #1A2540; font-size: 13px; background: {{p.rowBg}}; box-shadow: inset 3px 0 0 {{p.mark}}">
+                    <button type="button" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: transparent; color: #EAF0FA; font: inherit; text-align: left; cursor: pointer">
+                      <span style="font-weight: 700">{{p.nom}}</span>
+                      <span style="font-size: 12px; color: #A3B0C6">{{p.poste}}</span>
+                    </button>
+                    <span style="color: #C3CDDD">{{p.info}}</span>
+                    <a href="tel:+33612000000" style="font-weight: 700; text-decoration: none">{{p.tel}}</a>
+                    <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700; color: {{p.statutColor}}">{{p.statut}}</span><span style="font-size: 11px; color: #8391AA">dernier appel : {{p.dernier}}</span></span>
+                    <span style="display: flex; gap: 6px">
+                      <a href="mailto:{{p.email}}" aria-label="Écrire un email" title="{{p.email}}" style="width: 34px; height: 34px; border-radius: 8px; background: #17223B; border: 1px solid #2A3756; color: #C3CDDD; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a>
+                      <a href="https://www.linkedin.com/" aria-label="Voir le profil LinkedIn" title="Profil LinkedIn" style="width: 34px; height: 34px; border-radius: 8px; background: #17223B; border: 1px solid #2A3756; color: #C3CDDD; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; text-decoration: none">in</a>
+                    </span>
+                  </div>
+                </sc-for>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <aside aria-label="Prospect sélectionné" style="flex: 1 1 300px; max-width: 360px; display: flex; flex-direction: column; gap: 14px">
+        <section style="background: #121B30; border: 1px solid #2E4A8C; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #9DBBFF">PROSPECT SÉLECTIONNÉ</span>
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-weight: 800; font-size: 18px">{{s.nom}}</span>
+            <span style="font-size: 13px; color: #C3CDDD">{{s.poste}}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+            <a href="tel:+33612000000" style="display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>{{s.tel}}</a>
+            <a href="mailto:{{s.email}}" style="display: flex; align-items: center; gap: 10px; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>{{s.email}}</a>
+            <span style="display: flex; align-items: center; gap: 10px; color: #C3CDDD"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>{{s.loc}}</span>
+            <a href="https://www.linkedin.com/" style="display: flex; align-items: center; gap: 10px; text-decoration: none"><span aria-hidden="true" style="width: 16px; text-align: center; font-weight: 800; font-size: 12px">in</span>Voir le profil LinkedIn</a>
+          </div>
+          <a href="ModeAppel.dc.html" style="display: flex; justify-content: center; align-items: center; height: 42px; border-radius: 10px; background: #2F6BFF; color: #FFFFFF; font-weight: 700; text-decoration: none">Appeler maintenant</a>
+        </section>
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">LE COMPTE</span>
+          <a href="FicheCompte.dc.html" style="font-weight: 800; font-size: 16px; color: #EAF0FA; text-decoration: none">{{s.compte}}</a>
+          <span style="font-size: 13px; color: #C3CDDD">{{s.compteSub}}</span>
+          <sc-if value="{{s.hasMission}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 9px; background: #17223B">
+              <span style="font-size: 12px; color: #A3B0C6">En mission</span>
+              <span style="font-weight: 600">{{s.mission}}</span>
+            </div>
+          </sc-if>
+        </section>
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">AUTRES CONTACTS DU COMPTE</span>
+          <sc-for list="{{s.autres}}" as="a" hint-placeholder-count="2">
+            <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>{{a.nom}}</span><span style="font-size: 12px; color: {{a.color}}">{{a.etat}}</span></div>
+          </sc-for>
+        </section>
+        <section style="background: rgba(169,139,255,0.08); border: 1px solid rgba(169,139,255,0.35); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #C4B2FF">ACCROCHE SUGGÉRÉE</span>
+          <span style="color: #DCE4F2; font-size: 13px; line-height: 1.5">{{s.accroche}}</span>
+        </section>
+      </aside>
+      </div>
+    </div>
+
+    <button type="button" aria-label="Actions rapides et recherche" style="position: fixed; right: 28px; bottom: 28px; display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 22px 0 18px; border-radius: 28px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; box-shadow: 0 10px 30px rgba(10,20,50,0.6); cursor: pointer">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Actions
+      <span style="font-size: 12px; font-weight: 600; opacity: 0.85; border: 1px solid rgba(255,255,255,0.45); border-radius: 6px; padding: 1px 6px">⌘K</span>
+    </button>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { portee: 'perimetre', ouverts: { meridien: true, nova: true }, sel: 'sarah' };
+  }
+  renderVals() {
+    const groupe = this.state.portee === 'groupe';
+    const portees = [
+      { id: 'perimetre', label: 'Mon périmètre · 312' },
+      { id: 'groupe', label: 'Toute la base Vectio · 1 248' }
+    ].map((p) => {
+      const on = p.id === this.state.portee;
+      return { label: p.label, pressed: on ? 'true' : 'false', bg: on ? '#2F6BFF' : 'transparent', color: on ? '#FFFFFF' : '#C3CDDD', pick: () => this.setState({ portee: p.id }) };
+    });
+    const actif = '#3D7BFF';
+    const filtres = [
+      { label: 'Métier du prospect', val: 'Data & IA', border: actif },
+      { label: 'Secteur', val: 'Tous les secteurs', border: '#2A3756' },
+      { label: 'Entreprise', val: 'Toutes', border: '#2A3756' },
+      { label: 'Localisation', val: 'Île-de-France', border: actif },
+      { label: 'Séniorité', val: 'Décideurs (C-level, directeurs)', border: actif },
+      { label: 'Statut', val: 'À appeler + à rappeler', border: actif },
+      { label: 'Comptes', val: 'Clients d’abord', border: actif }
+    ];
+    const meridienCtx = {
+      compte: 'Méridien Tech Services', compteSub: 'Client depuis le 28/09 · suivi par toi',
+      hasMission: true, mission: 'Nathan Perrin · Data Engineer · fin prévue 31/03'
+    };
+    const novaCtx = {
+      compte: 'Nova Retail', compteSub: 'Client depuis le 15/10 · suivi par toi',
+      hasMission: true, mission: 'Inès Morel · Architecte Cloud AWS · démarre le 9/11'
+    };
+    const P = {
+      sarah: Object.assign({ nom: 'Sarah Benali', poste: 'Directrice Data & IA', info: 'Recherche un Data Engineer senior', tel: '+33 6 12 00 00 12', email: 'sarah.benali@meridien-tech.example', loc: 'Issy-les-Moulineaux', dernier: 'jamais', statut: 'À appeler', statutColor: '#9DBBFF', compteId: 'meridien',
+        autres: [{ nom: 'Marc Lefèvre · DSI', etat: 'RDV le 02/10', color: '#7CE6B1' }, { nom: 'Paul Henry · Infrastructure', etat: 'à appeler', color: '#A3B0C6' }],
+        accroche: '« Nathan nous dit que le socle de données avance bien : où en êtes-vous sur la partie IA ? »' }, meridienCtx),
+      paul: Object.assign({ nom: 'Paul Henry', poste: 'Resp. Infrastructure', info: 'Arrivé en septembre', tel: '+33 6 12 00 00 31', email: 'paul.henry@meridien-tech.example', loc: 'Issy-les-Moulineaux', dernier: 'jamais', statut: 'À appeler', statutColor: '#9DBBFF', compteId: 'meridien',
+        autres: [{ nom: 'Marc Lefèvre · DSI', etat: 'RDV le 02/10', color: '#7CE6B1' }, { nom: 'Sarah Benali · Data & IA', etat: 'à appeler', color: '#A3B0C6' }],
+        accroche: '« Vous venez d’arriver : comment se passe la reprise de l’infrastructure ? Nous accompagnons déjà l’équipe Data de Marc. »' }, meridienCtx),
+      thomas: Object.assign({ nom: 'Thomas Girard', poste: 'Head of Engineering', info: 'Rappeler après son comité', tel: '+33 6 12 00 00 08', email: 'thomas.girard@nova-retail.example', loc: 'Lille', dernier: '29/10', statut: 'Rappeler jeudi', statutColor: '#FFC772', compteId: 'nova',
+        autres: [{ nom: 'Claire Fontaine · CTO', etat: 'répondeur le 03/11', color: '#A3B0C6' }, { nom: 'Julie Marchal · Achats', etat: 'à appeler', color: '#A3B0C6' }],
+        accroche: '« Votre comité a-t-il tranché ? Inès démarre lundi chez vous côté Cloud, on peut en profiter pour faire un point. »' }, novaCtx),
+      claire: Object.assign({ nom: 'Claire Fontaine', poste: 'Chief Technology Officer', info: 'Budget 2027 en cours', tel: '+33 6 12 00 00 07', email: 'claire.fontaine@nova-retail.example', loc: 'Lille', dernier: '03/11', statut: 'Répondeur', statutColor: '#A3B0C6', compteId: 'nova',
+        autres: [{ nom: 'Thomas Girard · Engineering', etat: 'rappeler jeudi', color: '#FFC772' }, { nom: 'Julie Marchal · Achats', etat: 'à appeler', color: '#A3B0C6' }],
+        accroche: '« Vous préparez le budget 2027 : quels chantiers techniques vont démarrer au premier trimestre ? »' }, novaCtx)
+    };
+    const sel = this.state.sel;
+    const contact = (id) => {
+      const d = P[id];
+      const on = id === sel;
+      return Object.assign({}, d, {
+        pressed: on ? 'true' : 'false',
+        rowBg: on ? 'rgba(61,123,255,0.12)' : 'transparent',
+        mark: on ? '#3D7BFF' : 'transparent',
+        pick: () => this.setState({ sel: id })
+      });
+    };
+    const C = (id, d) => {
+      const open = !!this.state.ouverts[id];
+      return Object.assign({}, d, {
+        expanded: open,
+        expandedAttr: open ? 'true' : 'false',
+        chevron: open ? '−' : '+',
+        rowBg: open ? '#152038' : 'transparent',
+        toggle: () => this.setState({ ouverts: Object.assign({}, this.state.ouverts, { [id]: !open }) })
+      });
+    };
+    const client = { tag: 'Client', tagBg: 'rgba(61,214,140,0.14)', tagColor: '#7CE6B1' };
+    const prospect = { tag: 'Prospect', tagBg: '#1E2A44', tagColor: '#C3CDDD' };
+    const moi = { suivi: 'suivi par toi', suiviColor: '#A3B0C6', cta: 'Appeler ce compte', ctaBorder: '#3D5BA8', ctaColor: '#DCE6FF' };
+    const comptes = [
+      C('meridien', Object.assign({}, client, moi, { nom: 'Méridien Tech Services', sub: 'Services numériques · Issy-les-Moulineaux', reste: '2 restants sur 5', pct: '60%', contacts: [contact('sarah'), contact('paul')] })),
+      C('nova', Object.assign({}, client, moi, { nom: 'Nova Retail', sub: 'Distribution · Lille', reste: '3 restants sur 5', pct: '40%', contacts: [contact('thomas'), contact('claire')] })),
+      C('gm', Object.assign({}, client, moi, { nom: 'Groupe Méridien', sub: 'Banque & assurance · Paris · 3 filiales', reste: '4 restants sur 6', pct: '33%', contacts: [] })),
+      C('ma', Object.assign({}, prospect, moi, { nom: 'Méridien Assurances', sub: 'Assurance · Paris · filiale du Groupe Méridien', reste: '5 restants sur 5', pct: '0%', contacts: [] })),
+      C('atlas', Object.assign({}, prospect, moi, { nom: 'Atlas Conseil', sub: 'Industrie · Nanterre', reste: '2 restants sur 2', pct: '0%', contacts: [] })),
+      C('lumen', Object.assign({}, prospect, { nom: 'Banque Lumen', sub: 'Banque · Paris La Défense', reste: '7 prospects', pct: '0%', contacts: [], suivi: 'suivi par Hugo Martin', suiviColor: '#FFC772', cta: 'Demander l’accès', ctaBorder: '#6B5530', ctaColor: '#FFC772' })),
+      C('orion', Object.assign({}, client, { nom: 'Orion Mobilités', sub: 'Transport · Lyon', reste: 'détail non visible', pct: '0%', contacts: [], tag: 'Ouvert chez Vectio Consulting', tagBg: 'rgba(169,139,255,0.16)', tagColor: '#C4B2FF', suivi: 'Founder référent : Louis Dubarry', suiviColor: '#C4B2FF', cta: 'Demander l’accès', ctaBorder: '#4A3F7A', ctaColor: '#C4B2FF' }))
+    ];
+    return {
+      portees,
+      filtres,
+      comptes,
+      s: P[sel] || P.sarah,
+      nbContacts: groupe ? 182 : 47,
+      stats: [
+        { val: groupe ? '182' : '47', label: 'contacts dans la sélection', color: '#EAF0FA' },
+        { val: groupe ? '41' : '9', label: 'comptes', color: '#EAF0FA' },
+        { val: '12', label: 'à rappeler aujourd’hui', color: '#FFC772' },
+        { val: groupe ? '58' : '14', label: 'jamais appelés', color: '#9DBBFF' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

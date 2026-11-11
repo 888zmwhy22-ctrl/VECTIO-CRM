@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tableau de bord</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1320px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span><span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">GROUPE</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Ma journée</a>
+      <a href="TableauDeBord.dc.html" aria-current="page" style="padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none">Tableau de bord</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="RtBesoins.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">RT &amp; besoins</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Comptes</a>
+      <a href="BaseProspection.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="Sourcing.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Sourcing</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Vivier</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="PointHebdo.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Point hebdo</a>
+      <a href="Challenge.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Challenge</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Chiffres et finances</a>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px 32px; border-bottom: 1px solid #1E2A44; background: #0B1324">
+      <div style="display: flex; flex-direction: column; flex: 1 1 260px">
+        <h1 style="margin: 0; font-size: 22px; font-weight: 800">Tableau de bord</h1>
+        <span style="font-size: 13px; color: #A3B0C6">Moi et mon équipe, en cascade · semaine 46, mercredi 11 novembre</span>
+      </div>
+      <sc-for list="{{filtres}}" as="f" hint-placeholder-count="3">
+        <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; color: #8391AA">{{f.label}}
+          <select style="height: 38px; min-width: 150px; padding: 0 10px; border-radius: 9px; border: 1px solid #2A3756; background: #121B30; color: #EAF0FA; font: inherit; font-size: 13px; font-weight: 500"><option>{{f.val}}</option></select>
+        </label>
+      </sc-for>
+      <button type="button" style="height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid #3D5BA8; background: #17223B; color: #DCE6FF; font: inherit; font-weight: 700; cursor: pointer">Fixer les objectifs</button>
+    </header>
+
+    <div style="padding: 24px 32px 120px; display: flex; flex-direction: column; gap: 22px">
+      <section aria-label="Objectifs du mois" style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+          <h2 style="margin: 0; font-size: 17px">Objectifs de novembre · équipe</h2>
+          <span style="font-size: 13px; color: #A3B0C6">fixés par toi · mis à jour en direct</span>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+          <sc-for list="{{jauges}}" as="j" hint-placeholder-count="6">
+            <div style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+              <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.1px; color: #A3B0C6">{{j.label}}</span>
+              <div style="display: flex; align-items: center; gap: 12px">
+                <svg role="img" aria-label="{{j.aria}}" width="64" height="64" viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r="26" fill="none" stroke="#1E2A44" stroke-width="7"></circle>
+                  <circle cx="32" cy="32" r="26" fill="none" stroke="{{j.color}}" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{j.dash}}" transform="rotate(-90 32 32)"></circle>
+                </svg>
+                <div style="display: flex; flex-direction: column">
+                  <span style="font-size: 20px; font-weight: 800">{{j.val}}</span>
+                  <span style="font-size: 12px; color: #A3B0C6">sur {{j.obj}}</span>
+                </div>
+              </div>
+              <svg aria-hidden="true" width="100%" height="26" viewBox="0 0 120 26" preserveAspectRatio="none"><polyline points="{{j.spark}}" fill="none" stroke="{{j.color}}" stroke-width="2"></polyline></svg>
+              <span style="font-size: 12px; font-weight: 700; color: {{j.color}}">{{j.mot}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section aria-label="Grille d’activité" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow-x: auto">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+          <h2 style="margin: 0; font-size: 17px">Grille d’activité</h2>
+          <span style="font-size: 13px; color: #A3B0C6">4 semaines passées · cette semaine · 8 semaines à venir</span>
+          <div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #A3B0C6">
+            <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #1F9D63"></span>objectif atteint</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #2C5B48"></span>en bonne voie</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #7A5420"></span>en retard</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 12px; border-radius: 3px; border: 1px solid #3D7BFF"></span>déjà planifié</span>
+          </div>
+        </div>
+
+        <div style="min-width: 1040px; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: grid; grid-template-columns: 170px repeat(13, minmax(0, 1fr)); gap: 4px; align-items: end">
+            <span></span>
+            <sc-for list="{{semaines}}" as="w" hint-placeholder-count="13">
+              <span style="display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border-radius: 7px; background: {{w.bg}}">
+                <span style="font-size: 10px; color: #8391AA">{{w.mois}}</span>
+                <span style="font-size: 12px; font-weight: 800; color: {{w.color}}">{{w.label}}</span>
+              </span>
+            </sc-for>
+          </div>
+
+          <sc-for list="{{personnes}}" as="p" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 12px">
+              <div style="display: flex; align-items: center; gap: 10px; padding: 0 0 4px">
+                <span style="width: 4px; height: 20px; border-radius: 2px; background: {{p.accent}}"></span>
+                <span style="font-weight: 800; font-size: 15px">{{p.nom}}</span>
+                <span style="font-size: 12px; color: #A3B0C6">{{p.role}}</span>
+                <a href="PointHebdo.dc.html" style="margin-left: auto; font-size: 12px; font-weight: 600; text-decoration: none">Points hebdo</a>
+              </div>
+              <sc-for list="{{p.lignes}}" as="l" hint-placeholder-count="6">
+                <div style="display: grid; grid-template-columns: 170px repeat(13, minmax(0, 1fr)); gap: 4px; align-items: center">
+                  <span style="font-size: 12px; color: #C3CDDD; padding-left: 14px">{{l.label}}</span>
+                  <sc-for list="{{l.cases}}" as="c" hint-placeholder-count="13">
+                    <button type="button" onClick="{{c.pick}}" aria-label="{{c.aria}}" style="height: 30px; border-radius: 6px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.color}}; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; padding: 0">{{c.v}}</button>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; background: #0F182B; border: 1px solid #2E4A8C">
+          <div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: #9DBBFF">DÉTAIL DE LA CASE</span>
+            <span style="font-weight: 800; font-size: 16px">{{detail.titre}}</span>
+            <span style="font-size: 13px; color: #A3B0C6">{{detail.sous}}</span>
+          </div>
+          <div style="flex: 2 1 360px; display: flex; flex-direction: column; gap: 6px">
+            <sc-for list="{{detail.items}}" as="d" hint-placeholder-count="3">
+              <div style="display: flex; gap: 12px; font-size: 13px"><span style="width: 44px; color: #FFC772; font-weight: 700">{{d.date}}</span><span>{{d.txt}}</span></div>
+            </sc-for>
+          </div>
+          <a href="PointHebdo.dc.html" style="align-self: center; height: 38px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 9px; border: 1px solid #3D5BA8; color: #DCE6FF; font-weight: 600; text-decoration: none">Ouvrir le point hebdo</a>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: { p: 1, l: 1, w: 3 } };
+  }
+  renderVals() {
+    const W = [['S42', 'oct.'], ['S43', 'oct.'], ['S44', 'oct.'], ['S45', 'nov.'], ['S46', 'nov.'], ['S47', 'nov.'], ['S48', 'nov.'], ['S49', 'déc.'], ['S50', 'déc.'], ['S51', 'déc.'], ['S52', 'déc.'], ['S53', 'déc.'], ['S01', 'janv.']];
+    const semaines = W.map((w, i) => ({ label: w[0], mois: w[1], bg: i === 4 ? '#2F6BFF' : 'transparent', color: i === 4 ? '#FFFFFF' : (i > 4 ? '#9DBBFF' : '#DCE4F2') }));
+    const LIG = ['Cold calls', 'P+ (RDV pris)', 'RDV (réalisés)', 'Besoins', 'RT', 'R+', 'D+'];
+    const P = [
+      { nom: 'Louis Dubarry', role: 'COSMIC FOUNDER · Groupe', accent: '#A98BFF', obj: [40, 3, 3, 2, 2, 1, 1], data: [
+        [38, 42, 25, 44, 18, null, null, null, null, null, null, null, null],
+        [3, 4, 2, 3, 1, null, null, null, null, null, null, null, null],
+        [2, 3, 3, 2, 2, 3, 2, 1, 1, null, null, null, null],
+        [1, 2, 0, 2, 1, null, null, null, null, null, null, null, null],
+        [2, 1, 2, 3, 1, null, null, null, null, null, null, null, null],
+        [0, 1, 0, 1, 0, null, null, null, null, null, null, null, null],
+        [1, 0, 0, 1, 0, 1, null, null, 1, null, null, null, null]] },
+      { nom: 'Camille Moreau', role: 'Manager · Vectio Mistral', accent: '#3D7BFF', obj: [60, 3, 3, 2, 3, 1, 1], data: [
+        [61, 58, 40, 64, 31, null, null, null, null, null, null, null, null],
+        [4, 3, 1, 3, 2, null, null, null, null, null, null, null, null],
+        [3, 2, 3, 1, 2, 2, 3, 1, null, null, null, null, null],
+        [2, 1, 1, 3, 1, null, null, null, null, null, null, null, null],
+        [3, 2, 1, 4, 2, null, null, null, null, null, null, null, null],
+        [1, 0, 0, 1, 1, null, null, null, null, null, null, null, null],
+        [0, 1, 0, 0, 1, null, null, 1, null, null, null, null, null]] },
+      { nom: 'Antoine Leroy', role: 'Alternant · tuteur Camille Moreau', accent: '#FFB547', obj: [50, 2, 1, 1, 1, 0, 0], data: [
+        [22, 35, 41, 52, 20, null, null, null, null, null, null, null, null],
+        [0, 1, 2, 2, 1, null, null, null, null, null, null, null, null],
+        [0, 0, 1, 1, 1, 2, 1, null, null, null, null, null, null],
+        [0, 0, 1, 0, 0, null, null, null, null, null, null, null, null],
+        [0, 0, 0, 1, 0, null, null, null, null, null, null, null, null],
+        [0, 0, 0, 0, 0, null, null, null, null, null, null, null, null],
+        [0, 0, 0, 0, 0, null, null, null, null, null, null, null, null]] }
+    ];
+    const sel = this.state.sel;
+    const cellStyle = (v, o, i, on) => {
+      if (v === null || v === undefined) return { v: '', bg: i > 4 ? 'transparent' : '#151F36', border: on ? '#FFFFFF' : (i > 4 ? '#1E2A44' : 'transparent'), color: '#8391AA' };
+      if (i > 4) return { v: String(v), bg: '#141F38', border: on ? '#FFFFFF' : '#3D7BFF', color: '#9DBBFF' };
+      if (o === 0) return { v: String(v), bg: v > 0 ? '#1F9D63' : '#151F36', border: on ? '#FFFFFF' : 'transparent', color: v > 0 ? '#FFFFFF' : '#8391AA' };
+      const r = v / o;
+      const partielle = i === 4;
+      const bg = r >= 1 ? '#1F9D63' : (r >= 0.6 || partielle ? '#2C5B48' : (v > 0 ? '#7A5420' : '#3A2430'));
+      return { v: String(v), bg, border: on ? '#FFFFFF' : 'transparent', color: '#FFFFFF' };
+    };
+    const personnes = P.map((p, pi) => ({
+      nom: p.nom, role: p.role, accent: p.accent,
+      lignes: LIG.map((lab, li) => ({
+        label: lab,
+        cases: p.data[li].map((v, wi) => {
+          const on = sel.p === pi && sel.l === li && sel.w === wi;
+          const s = cellStyle(v, p.obj[li], wi, on);
+          return Object.assign(s, { aria: p.nom + ', ' + lab + ', ' + W[wi][0] + ' : ' + (s.v || 'rien'), pick: () => this.setState({ sel: { p: pi, l: li, w: wi } }) });
+        })
+      }))
+    }));
+    const sp = P[sel.p];
+    const v = sp.data[sel.l][sel.w];
+    const futur = sel.w > 4;
+    const pool = [
+      { date: '02/11', txt: 'Nova Retail — Thomas Girard' },
+      { date: '04/11', txt: 'Méridien Tech Services — Sarah Benali' },
+      { date: '06/11', txt: 'Hélio Énergie — Nadia Chevalier' },
+      { date: '06/11', txt: 'Groupe Méridien — Étienne Vasseur' }
+    ];
+    const n = v ? Math.min(Number(v), 4) : 0;
+    const detail = {
+      titre: sp.nom + ' · ' + LIG[sel.l],
+      sous: W[sel.w][0] + (futur ? ' (à venir)' : '') + ' · ' + (v === null || v === undefined ? 'rien de prévu' : v + (futur ? ' planifié(s)' : ' réalisé(s)')) + ' · objectif ' + sp.obj[sel.l] + ' par semaine',
+      items: pool.slice(0, n)
+    };
+    const ring = (p, color) => (Math.round(163.4 * Math.min(p, 1) * 10) / 10) + ' 163.4';
+    const J = [
+      { label: 'P+ · RDV PRIS', val: '27', obj: 36, p: 0.75, mot: 'Dans les clous', color: '#3DD68C', spark: '0,20 20,16 40,18 60,10 80,12 100,6 120,8' },
+      { label: 'BESOINS', val: '14', obj: 20, p: 0.7, mot: 'Dans les clous', color: '#3DD68C', spark: '0,18 20,20 40,14 60,16 80,10 100,12 120,9' },
+      { label: 'RT', val: '9', obj: 24, p: 0.38, mot: 'À rattraper', color: '#FFB547', spark: '0,10 20,14 40,12 60,18 80,16 100,20 120,18' },
+      { label: 'R+', val: '4', obj: 6, p: 0.67, mot: 'En bonne voie', color: '#3DD68C', spark: '0,22 20,20 40,22 60,14 80,16 100,10 120,12' },
+      { label: 'D+', val: '3', obj: 3, p: 1, mot: 'Objectif atteint, bravo', color: '#5BE3A0', spark: '0,22 20,18 40,20 60,12 80,10 100,6 120,4' },
+      { label: 'CA DU MOIS', val: '68 k€', obj: '80 k€', p: 0.85, mot: 'En avance sur le rythme', color: '#3DD68C', spark: '0,20 20,18 40,15 60,13 80,10 100,8 120,6' }
+    ];
+    const jauges = J.map((j) => Object.assign({}, j, { dash: ring(j.p), aria: j.label + ' : ' + Math.round(j.p * 100) + ' % de l’objectif' }));
+    return {
+      filtres: [
+        { label: 'PÉRIODE', val: 'Novembre 2026' },
+        { label: 'ÉQUIPE', val: 'Moi + mon équipe (3)' },
+        { label: 'SOCIÉTÉ', val: 'Groupe VECTIO' }
+      ],
+      jauges,
+      semaines,
+      personnes,
+      detail
+    };
+  }
+}
+</script>
+</body>
+</html>

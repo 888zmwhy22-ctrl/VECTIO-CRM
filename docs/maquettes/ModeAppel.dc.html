@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mode appel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1">
+        <span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span>
+        <span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">MISTRAL</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Ma journée</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>RT &amp; besoins</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18"/></svg>Comptes</a>
+      <a href="BaseProspection.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/></svg>Vivier</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.2L4 21l1.8-5.4A8 8 0 1 1 21 12"/></svg>Entretiens</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Mes chiffres</a>
+    </div>
+    <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #8391AA; text-decoration: none; font-size: 13px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>Plus (import, accès, réunions…)</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 14px 32px; border-bottom: 1px solid #1E2A44; background: #0B1324">
+      <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; text-decoration: none"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 6l-6 6 6 6"/></svg>Ma journée</a>
+      <div style="display: flex; flex-direction: column">
+        <span style="font-size: 12px; color: #A3B0C6">Session d’appels</span>
+        <span style="font-weight: 700">Mes clients d’abord, puis les prospects · 6 comptes</span>
+      </div>
+      <div style="flex: 1 1 200px; max-width: 360px; display: flex; flex-direction: column; gap: 5px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px; color: #A3B0C6"><span>Contact 5 sur 18</span><span>objectif 15 appels</span></div>
+        <div role="presentation" style="height: 8px; border-radius: 5px; background: #1E2A44; overflow: hidden"><div style="height: 100%; width: 28%; background: #3D7BFF"></div></div>
+      </div>
+      <div style="display: flex; gap: 18px; margin-left: auto">
+        <div style="display: flex; flex-direction: column; align-items: center"><span style="font-size: 20px; font-weight: 800">4</span><span style="font-size: 11px; color: #A3B0C6">appels</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center"><span style="font-size: 20px; font-weight: 800">2</span><span style="font-size: 11px; color: #A3B0C6">décrochés</span></div>
+        <div style="display: flex; flex-direction: column; align-items: center"><span style="font-size: 20px; font-weight: 800; color: #3DD68C">1</span><span style="font-size: 11px; color: #A3B0C6">RDV posé</span></div>
+      </div>
+      <button type="button" style="height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid #33415F; background: transparent; color: #DCE4F2; font: inherit; font-weight: 600; cursor: pointer">Terminer la session</button>
+    </header>
+
+    <div style="padding: 24px 32px 120px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+      <section aria-label="Comptes de la session" style="flex: 1 1 250px; max-width: 290px; background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+        <div style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-bottom: 1px solid #1E2A44">
+          <span style="font-weight: 700">Comptes de la session</span>
+          <span style="font-size: 12px; color: #A3B0C6">Data &amp; IA · Île-de-France · décideurs</span>
+        </div>
+        <sc-for list="{{comptes}}" as="c" hint-placeholder-count="6">
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #1A2540; background: {{c.bg}}">
+            <div style="display: flex; align-items: center; gap: 8px">
+              <span style="font-weight: 700; font-size: 13px">{{c.nom}}</span>
+              <span style="font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: {{c.tagBg}}; color: {{c.tagColor}}">{{c.tag}}</span>
+              <span style="margin-left: auto; font-size: 12px; font-weight: 700; color: {{c.restColor}}">{{c.reste}}</span>
+            </div>
+            <div role="presentation" style="height: 5px; border-radius: 4px; background: #1E2A44; overflow: hidden"><div style="height: 100%; width: {{c.pct}}; background: #3D7BFF"></div></div>
+          </div>
+        </sc-for>
+        <a href="BaseProspection.dc.html" style="display: block; padding: 12px 16px; font-size: 13px; font-weight: 600; text-decoration: none">Changer la sélection dans la base</a>
+      </section>
+
+      <section aria-label="Contact en cours" style="flex: 999 1 460px; min-width: 0; background: #121B30; border: 1px solid #2E4A8C; border-radius: 16px; padding: 26px; display: flex; flex-direction: column; gap: 20px">
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #3A2E1E; color: #FFC772; font-weight: 800; font-size: 18px; display: flex; align-items: center; justify-content: center">SB</div>
+          <div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 26px; font-weight: 800; letter-spacing: -0.4px">Sarah Benali</span>
+            <span style="color: #C3CDDD">Directrice Data &amp; IA · <a href="FicheCompte.dc.html" style="font-weight: 600; text-decoration: none">Méridien Tech Services</a> · Issy-les-Moulineaux</span>
+            <span style="font-size: 12px; color: #A3B0C6">Dernier échange : 14/10 par email · jamais appelée</span>
+          </div>
+          <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: rgba(61,214,140,0.14); color: #7CE6B1">Compte client</span>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 12px">
+          <a href="tel:+33612000012" style="flex: 1 1 260px; display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 12px; background: #2F6BFF; color: #FFFFFF; text-decoration: none">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>
+            <span style="display: flex; flex-direction: column"><span style="font-size: 12px; opacity: 0.9">Mobile</span><span style="font-size: 22px; font-weight: 800; letter-spacing: 0.5px">+33 6 12 00 00 12</span></span>
+          </a>
+          <a href="mailto:sarah.benali@meridien-tech.example" style="flex: 1 1 220px; display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 12px; background: #17223B; border: 1px solid #24314F; color: #DCE6FF; text-decoration: none">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            <span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 12px; color: #A3B0C6">Email</span><span style="font-weight: 600">sarah.benali@meridien-tech.example</span></span>
+          </a>
+        </div>
+
+        <label style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">INFORMATION</span>
+          <textarea rows="2" style="background: #0F182B; border: 1px solid #24314F; border-radius: 10px; color: #EAF0FA; font: inherit; padding: 12px; resize: vertical">Recherche un Data Engineer senior pour un chantier de modernisation. Nathan (notre consultant) est chez eux depuis septembre, retour positif.</textarea>
+        </label>
+
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">RÉSULTAT DE L’APPEL</span>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+            <sc-for list="{{issues}}" as="i" hint-placeholder-count="6">
+              <button type="button" onClick="{{i.pick}}" aria-pressed="{{i.pressed}}" style="height: 54px; border-radius: 11px; border: 1px solid {{i.border}}; background: {{i.bg}}; color: {{i.color}}; font: inherit; font-weight: 700; cursor: pointer">{{i.label}}</button>
+            </sc-for>
+          </div>
+        </div>
+
+        <sc-if value="{{showRdv}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; border-radius: 12px; background: rgba(61,214,140,0.08); border: 1px solid rgba(61,214,140,0.35)">
+            <span style="flex: 1 1 100%; font-weight: 700; color: #7CE6B1">Rendez-vous pris : compté en P+ maintenant, puis en RDV une fois qu’il aura eu lieu</span>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Date<input type="text" value="Mar. 17/11" style="height: 40px; width: 130px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Heure<input type="text" value="10:00" style="height: 40px; width: 90px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Lieu<input type="text" value="Visio Teams" style="height: 40px; width: 150px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <span style="font-size: 12px; color: #A3B0C6">+ invitation Outlook envoyée</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{showBesoin}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; border-radius: 12px; background: rgba(61,123,255,0.08); border: 1px solid rgba(61,123,255,0.40)">
+            <label style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Besoin<input type="text" value="Data Engineer senior — modernisation" style="height: 40px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">TJM cible<input type="text" value="650 €/j" style="height: 40px; width: 110px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Démarrage<input type="text" value="Décembre" style="height: 40px; width: 120px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <span style="flex: 1 1 100%; font-size: 12px; color: #A3B0C6">3 champs, le reste se complète plus tard. 4 candidats disponibles correspondent déjà dans le vivier.</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{showRappel}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; border-radius: 12px; background: #17223B; border: 1px solid #24314F">
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Rappeler le<input type="text" value="Jeu. 12/11 · 9:30" style="height: 40px; width: 170px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+            <span style="font-size: 12px; color: #A3B0C6">La relance apparaîtra dans « Ma journée » ce jour-là.</span>
+          </div>
+        </sc-if>
+
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 4px">
+          <span style="font-size: 13px; color: #A3B0C6">L’appel est noté automatiquement dans l’historique du contact et du compte.</span>
+          <button type="button" style="display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 0 24px; border-radius: 11px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 800; cursor: pointer">Enregistrer et contact suivant<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        </div>
+      </section>
+
+      <aside aria-label="Contexte du compte" style="flex: 1 1 260px; max-width: 320px; display: flex; flex-direction: column; gap: 16px">
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">LE COMPTE</span>
+          <span style="font-weight: 800; font-size: 16px">Méridien Tech Services</span>
+          <span style="font-size: 13px; color: #C3CDDD">Client depuis le 28/09 · suivi par Camille Moreau</span>
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 9px; background: #17223B">
+            <span style="font-size: 12px; color: #A3B0C6">En mission</span>
+            <span style="font-weight: 600">Nathan Perrin · Data Engineer · fin prévue 31/03</span>
+          </div>
+        </section>
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">AUTRES CONTACTS DU COMPTE</span>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Marc Lefèvre · DSI</span><span style="font-size: 12px; color: #7CE6B1">RDV le 02/10</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Léa Giraud · Achats</span><span style="font-size: 12px; color: #A3B0C6">à contacter</span></div>
+        </section>
+        <section style="background: rgba(169,139,255,0.08); border: 1px solid rgba(169,139,255,0.35); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #C4B2FF">ACCROCHE SUGGÉRÉE</span>
+          <span style="color: #DCE4F2; font-size: 13px; line-height: 1.5">« Nathan nous dit que le socle de données avance bien : où en êtes-vous sur la partie IA ? »</span>
+        </section>
+      </aside>
+    </div>
+
+    <button type="button" aria-label="Actions rapides et recherche" style="position: fixed; right: 28px; bottom: 28px; display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 22px 0 18px; border-radius: 28px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; box-shadow: 0 10px 30px rgba(10,20,50,0.6); cursor: pointer">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Actions
+      <span style="font-size: 12px; font-weight: 600; opacity: 0.85; border: 1px solid rgba(255,255,255,0.45); border-radius: 6px; padding: 1px 6px">⌘K</span>
+    </button>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { issue: 'rdv' };
+  }
+  renderVals() {
+    const sel = this.state.issue;
+    const defs = [
+      { id: 'repondeur', label: 'Répondeur' },
+      { id: 'nrp', label: 'Ne répond pas' },
+      { id: 'pasint', label: 'Pas intéressé' },
+      { id: 'rappel', label: 'Rappeler le…' },
+      { id: 'rdv', label: 'RDV pris' },
+      { id: 'besoin', label: 'Besoin détecté' }
+    ];
+    const issues = defs.map((d) => {
+      const on = d.id === sel;
+      const strong = d.id === 'rdv' || d.id === 'besoin';
+      return {
+        label: d.label,
+        pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ issue: d.id }),
+        bg: on ? (d.id === 'besoin' ? '#2F6BFF' : (d.id === 'rdv' ? '#1F9D63' : '#2A3A60')) : '#17223B',
+        border: on ? 'transparent' : (strong ? '#2E6B52' : '#2A3756'),
+        color: on ? '#FFFFFF' : (strong ? '#9FF0C6' : '#DCE4F2')
+      };
+    });
+    issues[5].border = sel === 'besoin' ? 'transparent' : '#3D5BA8';
+    issues[5].color = sel === 'besoin' ? '#FFFFFF' : '#B9CCFF';
+    return {
+      issues,
+      showRdv: sel === 'rdv',
+      showBesoin: sel === 'besoin',
+      showRappel: sel === 'rappel',
+      comptes: [
+        { nom: 'Méridien Tech Services', tag: 'Client', tagBg: 'rgba(61,214,140,0.14)', tagColor: '#7CE6B1', reste: '2 restants', restColor: '#9DBBFF', pct: '60%', bg: 'rgba(61,123,255,0.12)' },
+        { nom: 'Nova Retail', tag: 'Client', tagBg: 'rgba(61,214,140,0.14)', tagColor: '#7CE6B1', reste: '3 restants', restColor: '#DCE4F2', pct: '40%', bg: 'transparent' },
+        { nom: 'Groupe Méridien', tag: 'Client', tagBg: 'rgba(61,214,140,0.14)', tagColor: '#7CE6B1', reste: '4 restants', restColor: '#DCE4F2', pct: '20%', bg: 'transparent' },
+        { nom: 'Méridien Assurances', tag: 'Prospect', tagBg: '#1E2A44', tagColor: '#C3CDDD', reste: '5 restants', restColor: '#DCE4F2', pct: '0%', bg: 'transparent' },
+        { nom: 'Atlas Conseil', tag: 'Prospect', tagBg: '#1E2A44', tagColor: '#C3CDDD', reste: '2 restants', restColor: '#DCE4F2', pct: '0%', bg: 'transparent' },
+        { nom: 'Hélio Énergie', tag: 'Prospect', tagBg: '#1E2A44', tagColor: '#C3CDDD', reste: 'terminé', restColor: '#7CE6B1', pct: '100%', bg: 'transparent' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -693,6 +693,295 @@ comptée en « À catégoriser », jamais ignorée.
 
 ---
 
+## Lot 10 · Expérience utilisateur et pilotage
+
+Les correctifs 10·0, puis sept parties à lancer dans l'ordre (10a d'abord : les autres en dépendent),
+chacune dans sa propre session, terminée par /fin-de-lot et testée avant la
+suivante.
+
+Les maquettes validées sont dans `docs/maquettes/` (une page HTML par écran,
+avec sa logique d'interaction dans le bloc `<script>`). Les données y sont
+fictives.
+
+---
+
+### Préambule commun (à garder en tête de chaque prompt)
+
+```
+Lis docs/VISION.md, AGENTS.md et docs/maquettes/LISEZMOI.md. Les maquettes
+de docs/maquettes/ sont la référence visuelle et fonctionnelle validée :
+reproduis leur structure, leur hiérarchie visuelle, leurs couleurs (via les
+jetons de la charte, aucune couleur en dur) et leurs interactions, avec les
+vraies données, les droits (habilitations, périmètre, sociétés) et la couche
+de services. Ne copie pas leur code tel quel. Toute écriture passe par les
+services et le journal. Ne code rien avant que j'aie validé ton plan.
+Termine par /fin-de-lot.
+```
+
+---
+
+### 10·0 · Correctifs préalables (à faire en premier)
+
+```
+Trois corrections. Lis AGENTS.md et les services utilisateurs, droits et
+sociétés. Ne code rien avant que j'aie validé ton plan.
+
+1. Rattachement aux sociétés :
+   - Le Groupe VECTIO englobe toutes les sociétés : un utilisateur
+     rattaché au Groupe peut rattacher quelqu'un à n'importe quelle
+     société du groupe.
+   - COSMIC FOUNDER est toujours considéré comme rattaché au Groupe.
+   - creer-fondateur rattache automatiquement le fondateur au Groupe.
+     Corrige aussi mon compte existant dans la base réelle (journalisé),
+     par une commande dédiée que je lancerai moi-même.
+   - Un COSMIC FOUNDER peut modifier ses propres sociétés (mais toujours
+     pas sa propre habilitation).
+2. Création d'utilisateur tout ou rien : fiche, sociétés et rattachements
+   dans une seule transaction. Si une partie échoue, rien n'est créé, et
+   le message dit précisément ce qui bloque, AVANT d'enregistrer.
+3. « Voir comme » : supprime l'écran « consultations passées » et la
+   table qui stocke ces consultations. Garde seulement une ligne dans le
+   journal général des modifications (qui a utilisé « voir comme » sur
+   qui, quand).
+
+Tests : je peux me rattacher au Groupe, à Mistral et à Consulting ; je
+peux créer un utilisateur rattaché à Mistral ; une création qui échoue
+ne laisse aucune fiche partielle. Termine par /fin-de-lot.
+```
+
+### 10a · Vocabulaire, pipeline et objectifs (fondations)
+
+```
+[Préambule commun]
+
+Lot 10a — Vocabulaire, pipeline des besoins et objectifs en cascade.
+
+1. P+ et RDV deviennent deux étapes distinctes, pour TOUS les comptes
+   (clients comme prospects) :
+   - P+ = rendez-vous PRIS (au téléphone, par email…) ;
+   - RDV = rendez-vous RÉALISÉ (il a eu lieu).
+   Un P+ devient RDV quand il a eu lieu, ou passe « annulé / non honoré ».
+   Chaque P+ et RDV porte automatiquement une étiquette « prospect » (le
+   compte n'a encore jamais eu de D+) ou « client » (au moins un D+),
+   FIGÉE au moment où le rendez-vous est pris : elle ne change pas si le
+   compte devient client ensuite. Aucune saisie supplémentaire.
+   Affichage : total + détail (« P+ : 5, dont 3 prospects ») dans les
+   jauges, la grille d'activité, le point hebdo et l'explorateur ; filtre
+   prospect / client partout. Les objectifs peuvent porter sur le total
+   ou sur les prospects seulement.
+   Ceci REMPLACE l'ancienne règle « P+ si prospect, RDV si client ».
+   Reprise des données existantes : propose-moi la correspondance avant
+   de migrer. Mets à jour docs/VISION.md (3 bis) et les entonnoirs.
+2. Pipeline des besoins : Besoin ouvert → Shooté (au moins un CV envoyé
+   au client) → RT → R+ → D+, plus « Perdu » et « Abandonné » avec motif
+   obligatoire, possibles à toute étape avant le D+. Règles de passage de
+   VISION 3 bis conservées (TJM et date au R+, ordre de mission et RH+ ou
+   contrat freelance au D+). Propose-moi la correspondance avec les statuts
+   actuels avant de migrer.
+3. Objectifs en cascade :
+   - par personne, par période (semaine ou mois), par indicateur : cold
+     calls, P+, RDV réalisés, besoins, shootés, RT, R+, D+, CA, marge ;
+   - COSMIC FOUNDER et FOUNDER fixent les leurs et ceux de leurs n-1 ;
+     chacun fixe ensuite ceux de ses n-1, en cascade ; personne ne fixe
+     les siens s'il a un responsable ;
+   - alerte si la somme des objectifs d'une équipe est inférieure à
+     l'objectif de son responsable ;
+   - historique conservé ; écran « Fixer les objectifs » (copier la
+     période précédente en un clic) ;
+   - nouvelle permission « fixer les objectifs de ses n-1 ».
+4. Réglages (COSMIC FOUNDER) : seuils de la jauge de charge (nombre de
+   besoins qui met la prospection en pause, RDV minimum sur 3 semaines,
+   appels par jour), ajustables par personne ; jour du point hebdo
+   (lundi par défaut).
+5. Les indicateurs sont calculés en un seul endroit de la couche de
+   services, réutilisé par tous les écrans des parties suivantes.
+
+Tests : P+ puis RDV réalisé comptés séparément ; P+ annulé non compté en
+RDV ; passage en Perdu refusé sans motif ; un Manager ne peut pas fixer
+ses propres objectifs ; un Directeur fixe ceux de ses n-1 mais pas ceux
+d'un autre Directeur ; alerte de cohérence.
+```
+
+### 10b · Ma journée et Tableau de bord
+
+```
+[Préambule commun]
+
+Lot 10b — Ma journée (maquette Main.dc.html) et Tableau de bord
+(maquette TableauDeBord.dc.html).
+
+Ma journée (moi seul) :
+- bannière d'état et jauge de charge (Équilibré / Agenda à remplir /
+  Focus besoins) selon les seuils de 10a ;
+- RDV planifiés sur 3 semaines ; objectifs de la semaine en jauges
+  (cold calls, P+, RDV réalisés, RT, R+), avec « fixés par … » ;
+- bloc « D+ cette semaine » s'il y a un démarrage (checklist : ordre de
+  mission, RH+ ou contrat freelance, accueil client) ;
+- files numérotées : RT à closer → besoins à staffer → RDV à préparer →
+  ma prospection du jour (taille et position selon la charge).
+
+Tableau de bord (moi + mes n-1 en cascade ; un BM sans équipe ne voit
+que lui) :
+- jauges rondes des objectifs de la période avec mini-courbe et petit
+  mot d'état (« Objectif atteint, bravo », « Dans les clous », « À
+  rattraper ») : le positif est mis en avant autant que les retards ;
+- grille d'activité : 4 semaines passées, la semaine en cours, 8
+  semaines à venir (calculées à partir d'aujourd'hui) ; une ligne par
+  personne et par indicateur ; cases colorées selon l'objectif ; à venir :
+  P+, RDV et D+ déjà planifiés ; clic sur une case = détail (date,
+  compte, contact) et lien vers le point hebdo ;
+- filtres période, équipe, société ; bouton « Fixer les objectifs ».
+Mise à jour en direct, sans recharger la page.
+
+Tests : chiffres justes sur le jeu de démonstration pour un Founder, un
+Directeur, un Manager et un Alternant ; aucune donnée hors périmètre.
+```
+
+### 10c · Prospection, fiche compte et navigation
+
+```
+[Préambule commun]
+
+Lot 10c — Base de prospection (BaseProspection.dc.html), mode appel
+(ModeAppel.dc.html), fiche compte (FicheCompte.dc.html), bulle d'actions
+et menu.
+
+1. Base de prospection : interrupteur « Mon périmètre / Toute la base
+   Vectio » (selon les droits) ; filtres métier du prospect, secteur,
+   entreprise, localisation, séniorité, statut, clients d'abord ; filtres
+   enregistrables et partageables ; prospects regroupés par compte avec
+   le nombre restant ; panneau de droite pour le prospect sélectionné
+   (téléphone, email, localisation, LinkedIn, le compte, autres contacts,
+   accroche suggérée) ; comptes suivis par un autre ou ouverts dans une
+   autre société affichés avec « Demander l'accès » ; bouton « Appeler
+   cette sélection ».
+2. Mode appel : comptes de la session avec prospects restants ; carte
+   centrale (numéro en gros bouton, information modifiable) ; résultats
+   Répondeur / NRP / Pas intéressé / Rappeler le… / RDV pris (= P+,
+   avec date, heure, lieu et invitation Outlook quand le lot 6 le
+   permet) / Besoin détecté (création en 3 champs) ; « Enregistrer et
+   contact suivant ». L'appel est journalisé automatiquement.
+3. Fiche compte : bande de résumé (statut, dernier contact, prochaine
+   action, en mission, CA du mois), onglets, besoins avec « Positionner »,
+   aperçu de l'organigramme, prochaine action, derniers échanges.
+4. Bulle d'actions (en bas à droite, partout) : actions rapides
+   pré-remplies selon la page, recherche universelle (⌘K / Ctrl+K), place
+   réservée à l'assistant IA. Elle remplace tout autre bouton « + »
+   flottant.
+5. Menu latéral : Ma journée, Tableau de bord ; BUSINESS (RT & besoins,
+   Rendez-vous, Comptes, Prospection) ; TALENTS (Sourcing, Vivier) ;
+   PILOTAGE (Point hebdo, Challenge, Chiffres et finances) ; « Plus »
+   replié pour le reste. Rubriques masquées si l'habilitation n'y donne
+   pas accès.
+
+Tests : la sélection filtrée est exactement celle appelée en mode appel ;
+« RDV pris » crée un P+ ; aucun détail visible d'un compte hors droits ;
+la bulle pré-remplit le compte de la page.
+```
+
+### 10d · RT & besoins en colonnes
+
+```
+[Préambule commun]
+
+Lot 10d — RT & besoins en colonnes (RtBesoins.dc.html).
+
+- Colonnes Besoin ouvert → Shooté → RT → R+ → Démarré (D+) → Perdu /
+  abandonné ; en tête : nombre, montant mensuel (TJM × 20 × postes) et
+  montant pondéré (probabilité par colonne, réglable par COSMIC FOUNDER).
+- Cartes : référence, titre, client, TJM, état, BM, prochaine relance,
+  alertes « Sans action depuis X j » et « Pas de prochaine action ».
+- Glisser-déposer entre colonnes, et alternative au clavier (bouton →
+  et bouton × pour Perdu / abandonné). Si l'étape exige une information
+  (TJM et date au R+, ordre de mission au D+, motif en Perdu), une fenêtre
+  la demande au lâcher ; annuler remet la carte à sa place.
+- Filtres BM, société, « seulement les besoins à réveiller ».
+
+Tests : chaque règle de passage appliquée par le service (pas seulement
+l'écran) ; un Manager ne déplace que les besoins de son périmètre ;
+montants pondérés justes.
+```
+
+### 10e · Sourcing éclair
+
+```
+[Préambule commun]
+
+Lot 10e — Sourcing éclair (Sourcing.dc.html). Objectif : enchaîner le
+sourcing sans effort administratif, avec la traçabilité ISO 9001.
+
+1. Un seul champ : nom, téléphone, email, ou un CV glissé (PDF, Word).
+   Recherche instantanée dans tout le vivier du groupe (avec dédoublonnage
+   tolérant : accents, formats de téléphone, email).
+2. Déjà connu → bandeau « Déjà dans le CRM » avec l'historique : échanges
+   (appel, SMS) et entretiens, par qui, quand, avis ; statut actuel ;
+   boutons « Ouvrir sa fiche », « Noter un échange », « Planifier l'EC ».
+3. Inconnu → lecture du CV SANS service d'IA externe (extraction du texte
+   et des coordonnées, compétences par correspondance avec le référentiel) :
+   champs pré-remplis modifiables ; choix CDI / Freelance / Portage ;
+   boutons « Échange (appel / SMS) », « Entretien », « Pas de réponse :
+   ne rien garder » (rien n'est enregistré, le fichier est effacé).
+4. Seuls les candidats avec au moins un échange réel sont enregistrés.
+   Chaque action est tracée (qui, quand, quoi). Le CV est rangé dans le
+   dossier du candidat (stockage local, SharePoint au lot 3b).
+5. RGPD : email d'information automatique au candidat enregistré
+   (modèle modifiable par COSMIC FOUNDER), date de collecte et source.
+6. Colonne de droite : stats de la semaine et « Sourcés récemment » ;
+   lien vers le vivier complet filtrable.
+
+Tests : un même candidat saisi par téléphone puis par email n'est jamais
+créé deux fois ; « Pas de réponse » ne laisse aucune trace ; un échange
+crée la fiche au statut Sourcing / Préqual ; un entretien crée l'EC.
+```
+
+### 10f · Point hebdo
+
+```
+[Préambule commun]
+
+Lot 10f — Point hebdo (PointHebdo.dc.html).
+
+- Un point par personne et par semaine, jour réglable (10a), rappel
+  automatique dans Ma journée.
+- Pré-rempli : chiffres de la semaine contre les objectifs et évolution
+  vs semaine précédente ; faits marquants (R+, D+, nouveaux besoins…).
+- La personne remplit : réussites, blocages, priorités de la semaine
+  suivante. Son responsable (ou n+2…) commente et valide.
+- Visible par la personne et toute sa ligne hiérarchique, jamais par
+  ses pairs. Historique conservé (trace ISO 9001), statut rempli /
+  validé / à remplir, et accès depuis la grille d'activité.
+
+Tests : un Alternant voit son point, son tuteur et Louis aussi, un autre
+Manager non ; les chiffres pré-remplis égalent ceux du tableau de bord.
+```
+
+### 10g · Challenge
+
+```
+[Préambule commun]
+
+Lot 10g — Challenge (Challenge.dc.html).
+
+- Création par COSMIC FOUNDER (et FOUNDER si la permission est activée) :
+  nom, indicateurs (P+, RDV réalisés, ouvertures de compte, RT, R+, CA
+  facturé, marge…), période (depuis le début, depuis une date, entre deux
+  dates), participants, mode individuel ou par équipe, récompense.
+- Visibilité : privé (COSMIC FOUNDER et FOUNDER) ou public (tous les
+  participants), modifiable à tout moment ; en public, bandeau discret
+  sur le tableau de bord des participants.
+- Podium, classement complet, évolution des places ; historique des
+  challenges terminés.
+- Les données financières (CA, marge) n'apparaissent dans un challenge
+  public qu'en classement, jamais en valeur, sauf pour ceux qui ont le
+  droit de les voir.
+
+Tests : un challenge privé est invisible pour un Manager ; les valeurs de
+CA d'un challenge public sont masquées pour un Manager ; classement juste
+sur le jeu de démonstration.
+```
+
+---
+
 ## Lot 3b · Mise en ligne (payant, quand je le décide)
 
 ```

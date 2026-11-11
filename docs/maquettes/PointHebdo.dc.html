@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Point hebdo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span><span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">GROUPE</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Ma journée</a>
+      <a href="TableauDeBord.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Tableau de bord</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="RtBesoins.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">RT &amp; besoins</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Comptes</a>
+      <a href="BaseProspection.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="Sourcing.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Sourcing</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Vivier</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="PointHebdo.dc.html" aria-current="page" style="padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none">Point hebdo</a>
+      <a href="Challenge.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Challenge</a>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: 24px 28px 80px; box-sizing: border-box">
+
+    <aside aria-label="Points de mon équipe" style="flex: 1 1 240px; max-width: 280px; display: flex; flex-direction: column; gap: 14px">
+      <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+        <div style="padding: 14px 16px; border-bottom: 1px solid #1E2A44; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-weight: 800">Semaine 46</span>
+          <span style="font-size: 12px; color: #A3B0C6">Point du lundi · rappel automatique (réglable)</span>
+        </div>
+        <sc-for list="{{equipe}}" as="e" hint-placeholder-count="3">
+          <button type="button" onClick="{{e.pick}}" aria-pressed="{{e.pressed}}" style="width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 0; border-bottom: 1px solid #1A2540; background: {{e.bg}}; color: #EAF0FA; font: inherit; text-align: left; cursor: pointer">
+            <span style="width: 32px; height: 32px; border-radius: 50%; background: #2A3A60; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">{{e.ini}}</span>
+            <span style="display: flex; flex-direction: column; flex: 1; min-width: 0"><span style="font-weight: 700; font-size: 13px">{{e.nom}}</span><span style="font-size: 12px; color: #A3B0C6">{{e.role}}</span></span>
+            <span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: {{e.stBg}}; color: {{e.stColor}}">{{e.statut}}</span>
+          </button>
+        </sc-for>
+      </section>
+      <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: #A3B0C6">HISTORIQUE · {{p.prenom}}</span>
+        <sc-for list="{{historique}}" as="h" hint-placeholder-count="4">
+          <a href="#" style="display: flex; justify-content: space-between; font-size: 13px; color: #DCE4F2; text-decoration: none; padding: 4px 0"><span>{{h.sem}}</span><span style="color: {{h.color}}; font-weight: 700">{{h.score}}</span></a>
+        </sc-for>
+      </section>
+    </aside>
+
+    <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <div style="display: flex; flex-direction: column; flex: 1 1 280px">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800">Point hebdo · {{p.nom}}</h1>
+          <span style="color: #A3B0C6">Semaine 46 · du lundi 9 au dimanche 15 novembre · responsable : {{p.resp}}</span>
+        </div>
+        <span style="font-size: 13px; font-weight: 800; padding: 6px 12px; border-radius: 20px; background: {{p.stBg}}; color: {{p.stColor}}">{{p.statutLong}}</span>
+      </div>
+
+      <section aria-label="Chiffres de la semaine" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-size: 16px">Ma semaine en chiffres</h2><span style="font-size: 12px; color: #A3B0C6">rempli automatiquement</span><span style="margin-left: auto; font-size: 13px; font-weight: 800; color: {{p.motColor}}">{{p.mot}}</span></div>
+        <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px">
+          <sc-for list="{{p.kpis}}" as="k" hint-placeholder-count="7">
+            <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; background: #17223B">
+              <span style="font-size: 11px; color: #A3B0C6">{{k.label}}</span>
+              <span style="font-size: 20px; font-weight: 800">{{k.val}} <span style="font-size: 12px; font-weight: 500; color: #8391AA">/ {{k.obj}}</span></span>
+              <div role="presentation" style="height: 6px; border-radius: 4px; background: #0F182B; overflow: hidden"><div style="height: 100%; width: {{k.pct}}; background: {{k.color}}"></div></div>
+              <span style="font-size: 11px; color: {{k.evoColor}}">{{k.evo}}</span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid #1E2A44">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.1px; color: #A3B0C6">FAITS MARQUANTS</span>
+          <sc-for list="{{p.faits}}" as="f" hint-placeholder-count="3">
+            <div style="display: flex; gap: 10px; font-size: 13px"><span style="font-weight: 800; color: {{f.color}}; width: 34px">{{f.tag}}</span><span>{{f.txt}}</span></div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section aria-label="Mon analyse" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px">
+        <label style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-weight: 700; color: #7CE6B1">Mes réussites
+          <textarea rows="5" style="background: #0F182B; border: 1px solid #24314F; border-radius: 10px; color: #EAF0FA; font: inherit; font-weight: 400; padding: 10px; resize: vertical">{{p.reussites}}</textarea>
+        </label>
+        <label style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-weight: 700; color: #FFC772">Mes blocages
+          <textarea rows="5" style="background: #0F182B; border: 1px solid #24314F; border-radius: 10px; color: #EAF0FA; font: inherit; font-weight: 400; padding: 10px; resize: vertical">{{p.blocages}}</textarea>
+        </label>
+        <label style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-weight: 700; color: #9DBBFF">Mes priorités de la semaine prochaine
+          <textarea rows="5" style="background: #0F182B; border: 1px solid #24314F; border-radius: 10px; color: #EAF0FA; font: inherit; font-weight: 400; padding: 10px; resize: vertical">{{p.priorites}}</textarea>
+        </label>
+      </section>
+
+      <section aria-label="Commentaire du responsable" style="background: rgba(169,139,255,0.07); border: 1px solid rgba(169,139,255,0.4); border-radius: 14px; padding: 16px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end">
+        <label style="flex: 1 1 420px; display: flex; flex-direction: column; gap: 8px; font-weight: 700; color: #C4B2FF">Commentaire de {{p.resp}}
+          <textarea rows="3" style="background: #0F182B; border: 1px solid #3A3466; border-radius: 10px; color: #EAF0FA; font: inherit; font-weight: 400; padding: 10px; resize: vertical">{{p.commentaire}}</textarea>
+        </label>
+        <button type="button" style="height: 46px; padding: 0 20px; border-radius: 10px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">Valider le point</button>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'camille' };
+  }
+  renderVals() {
+    const ST = {
+      valide: { statut: 'Validé', statutLong: 'Validé par le responsable', stBg: 'rgba(61,214,140,0.16)', stColor: '#7CE6B1' },
+      rempli: { statut: 'Rempli', statutLong: 'Rempli · à valider', stBg: 'rgba(61,123,255,0.18)', stColor: '#9DBBFF' },
+      afaire: { statut: 'À remplir', statutLong: 'À remplir avant lundi soir', stBg: 'rgba(255,181,71,0.16)', stColor: '#FFC772' }
+    };
+    const k = (label, val, obj, evo) => {
+      const r = obj ? val / obj : 1;
+      return { label, val, obj, pct: Math.min(100, Math.round(r * 100)) + '%', color: r >= 1 ? '#3DD68C' : (r >= 0.6 ? '#3D7BFF' : '#FFB547'), evo, evoColor: evo.indexOf('+') === 0 ? '#7CE6B1' : (evo.indexOf('−') === 0 ? '#FFB2A8' : '#A3B0C6') };
+    };
+    const P = {
+      louis: Object.assign({ nom: 'Louis Dubarry', prenom: 'Louis', ini: 'LD', role: 'COSMIC FOUNDER', resp: 'personne (tu es au sommet)', mot: 'Bonne semaine', motColor: '#7CE6B1',
+        kpis: [k('Cold calls', 44, 40, '+12 vs S44'), k('P+ (pris)', 3, 3, '+1'), k('RDV réalisés', 2, 3, '−1'), k('Besoins', 2, 2, '+2'), k('RT', 3, 2, '+1'), k('R+', 1, 1, '+1'), k('D+', 1, 1, '=')],
+        faits: [{ tag: 'R+', color: '#FFC772', txt: 'Hélio Énergie retient Hugo Lambert (Data Analyst, 560 €/j)' }, { tag: 'D+', color: '#7CE6B1', txt: 'Démarrage de Léa Fournier chez Groupe Méridien' }],
+        reussites: 'Ouverture du compte Hélio Énergie.', blocages: 'Peu de temps pour la prospection avec le recrutement.', priorites: '2 RDV grands comptes, finaliser les objectifs de décembre.', commentaire: '' }, ST.rempli),
+      camille: Object.assign({ nom: 'Camille Moreau', prenom: 'Camille', ini: 'CM', role: 'Manager · Mistral', resp: 'Louis Dubarry', mot: 'Dans les clous', motColor: '#9DBBFF',
+        kpis: [k('Cold calls', 64, 60, '+6 vs S44'), k('P+ (pris)', 3, 3, '='), k('RDV réalisés', 1, 3, '−2'), k('Besoins', 3, 2, '+2'), k('RT', 4, 3, '+3'), k('R+', 1, 1, '+1'), k('D+', 0, 1, '−1')],
+        faits: [{ tag: 'R+', color: '#FFC772', txt: 'Nova Retail retient Inès Morel (Architecte Cloud AWS, 720 €/j)' }, { tag: 'Besoin', color: '#9DBBFF', txt: 'Nouveau besoin Data Engineer chez Méridien Tech Services' }, { tag: 'RT', color: '#C4B2FF', txt: '4 RT présentés, dont 2 chez Méridien' }],
+        reussites: 'R+ d’Inès chez Nova Retail, et 3 nouveaux besoins.', blocages: 'Retour client lent sur le RT d’Inès chez Méridien. Pas assez de candidats Data disponibles.', priorites: 'Sécuriser le démarrage d’Inès lundi. Sourcer 2 Data Engineers. Relancer Marc Lefèvre.', commentaire: 'Très belle semaine sur les RT. Attention aux RDV réalisés : bloque deux créneaux terrain.' }, ST.valide),
+      antoine: Object.assign({ nom: 'Antoine Leroy', prenom: 'Antoine', ini: 'AL', role: 'Alternant · tuteur Camille', resp: 'Camille Moreau', mot: 'À rattraper', motColor: '#FFC772',
+        kpis: [k('Cold calls', 52, 50, '+11 vs S44'), k('P+ (pris)', 2, 2, '='), k('RDV réalisés', 1, 1, '='), k('Besoins', 0, 1, '−1'), k('RT', 1, 1, '+1'), k('R+', 0, 0, '='), k('D+', 0, 0, '=')],
+        faits: [{ tag: 'P+', color: '#7CE6B1', txt: '2 premiers rendez-vous posés : Atlas Conseil et Méridien Assurances' }],
+        reussites: '', blocages: '', priorites: '', commentaire: '' }, ST.afaire)
+    };
+    const ordre = ['louis', 'camille', 'antoine'];
+    const equipe = ordre.map((id) => ({ nom: P[id].nom, ini: P[id].ini, role: P[id].role, statut: P[id].statut, stBg: P[id].stBg, stColor: P[id].stColor, pressed: id === this.state.sel ? 'true' : 'false', bg: id === this.state.sel ? 'rgba(61,123,255,0.12)' : 'transparent', pick: () => this.setState({ sel: id }) }));
+    return {
+      equipe,
+      p: P[this.state.sel],
+      historique: [
+        { sem: 'Semaine 45', score: 'objectifs 6/7', color: '#7CE6B1' },
+        { sem: 'Semaine 44', score: 'objectifs 3/7', color: '#FFC772' },
+        { sem: 'Semaine 43', score: 'objectifs 5/7', color: '#9DBBFF' },
+        { sem: 'Semaine 42', score: 'objectifs 6/7', color: '#7CE6B1' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

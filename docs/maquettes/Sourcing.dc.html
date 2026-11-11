@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Sourcing éclair</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span><span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">GROUPE</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Ma journée</a>
+      <a href="TableauDeBord.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Tableau de bord</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="RtBesoins.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">RT &amp; besoins</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Comptes</a>
+      <a href="BaseProspection.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="Sourcing.dc.html" aria-current="page" style="padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none">Sourcing</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Vivier</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="PointHebdo.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Point hebdo</a>
+      <a href="Challenge.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Challenge</a>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <div style="padding: 26px 32px 80px; display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.4px">Sourcing éclair</h1>
+          <span style="color: #A3B0C6">Un nom, un numéro, un email ou un CV : le CRM te dit tout de suite si on le connaît déjà.</span>
+        </div>
+
+        <label style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 26px; border-radius: 16px; border: 2px dashed #3D5BA8; background: #0F1A30; text-align: center">
+          <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#9DBBFF" stroke-width="1.8"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15l3-3 3 3"/></svg>
+          <span style="font-weight: 700; font-size: 16px">Glisse un CV ici, ou tape un nom, un téléphone, un email</span>
+          <input type="search" value="{{saisie}}" aria-label="Rechercher un candidat" style="width: 100%; max-width: 560px; height: 50px; border-radius: 12px; border: 1px solid #2E4A8C; background: #121B30; color: #EAF0FA; font: inherit; font-size: 16px; padding: 0 16px; box-sizing: border-box">
+        </label>
+
+        <sc-if value="{{connu}}" hint-placeholder-val="{{ true }}">
+          <section aria-label="Candidat déjà connu" style="background: rgba(169,139,255,0.07); border: 1px solid rgba(169,139,255,0.5); border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+              <span style="font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 20px; background: #A98BFF; color: #160F2E">DÉJÀ DANS LE CRM</span>
+              <span style="font-size: 22px; font-weight: 800">Julie Martin</span>
+              <span style="color: #C3CDDD">Data Engineer · 7 ans · Freelance · Lyon</span>
+              <span style="margin-left: auto; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: rgba(61,123,255,0.18); color: #9DBBFF">EC2 à planifier</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0; border-left: 2px solid #4A3F7A; margin-left: 6px">
+              <sc-for list="{{historique}}" as="h" hint-placeholder-count="4">
+                <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; padding: 6px 0 6px 16px; position: relative">
+                  <span style="position: absolute; left: -7px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: {{h.dot}}"></span>
+                  <span style="width: 64px; font-weight: 700; color: #FFC772">{{h.date}}</span>
+                  <span style="font-weight: 700">{{h.type}}</span>
+                  <span style="color: #C3CDDD">{{h.txt}}</span>
+                </div>
+              </sc-for>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px">
+              <button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">Ouvrir sa fiche</button>
+              <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #3D5BA8; background: #17223B; color: #DCE6FF; font: inherit; font-weight: 600; cursor: pointer">Noter un échange</button>
+              <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #3D5BA8; background: #17223B; color: #DCE6FF; font: inherit; font-weight: 600; cursor: pointer">Planifier l’EC2</button>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{nouveau}}" hint-placeholder-val="{{ false }}">
+          <section aria-label="Nouveau candidat" style="background: #121B30; border: 1px solid #2E4A8C; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+              <span style="font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 20px; background: rgba(61,214,140,0.18); color: #7CE6B1">NOUVEAU · LU DANS LE CV</span>
+              <span style="font-size: 13px; color: #A3B0C6">Personne de ce nom, ce téléphone ou cet email dans le CRM. Vérifie, puis choisis ce qui s’est passé.</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+              <sc-for list="{{champs}}" as="f" hint-placeholder-count="6">
+                <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">{{f.label}}<input type="text" value="{{f.val}}" style="height: 40px; background: #0F182B; border: 1px solid #24314F; border-radius: 9px; color: #EAF0FA; font: inherit; padding: 0 10px"></label>
+              </sc-for>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <span style="font-size: 12px; color: #A3B0C6; margin-right: 4px">Compétences détectées</span>
+              <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E2A44">Kubernetes</span>
+              <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E2A44">Terraform</span>
+              <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E2A44">AWS</span>
+              <span style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E2A44">GitLab CI</span>
+            </div>
+            <div role="group" aria-label="Statut souhaité" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <span style="font-size: 12px; color: #A3B0C6; margin-right: 4px">Il veut être</span>
+              <sc-for list="{{contrats}}" as="c" hint-placeholder-count="3">
+                <button type="button" aria-pressed="{{c.pressed}}" onClick="{{c.pick}}" style="height: 38px; padding: 0 16px; border-radius: 20px; border: 1px solid {{c.border}}; background: {{c.bg}}; color: {{c.color}}; font: inherit; font-weight: 700; cursor: pointer">{{c.label}}</button>
+              </sc-for>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+              <button type="button" onClick="{{faireEchange}}" style="height: 58px; border-radius: 12px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer">Échange (appel / SMS)</button>
+              <button type="button" onClick="{{faireEntretien}}" style="height: 58px; border-radius: 12px; border: 0; background: #1F9D63; color: #FFFFFF; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer">Entretien</button>
+              <button type="button" onClick="{{rien}}" style="height: 58px; border-radius: 12px; border: 1px solid #33415F; background: transparent; color: #C3CDDD; font: inherit; font-weight: 600; cursor: pointer">Pas de réponse : ne rien garder</button>
+            </div>
+            <sc-if value="{{confirme}}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px 16px; border-radius: 12px; background: rgba(61,214,140,0.10); border: 1px solid rgba(61,214,140,0.45); display: flex; flex-direction: column; gap: 4px">
+                <span style="font-weight: 800; color: #7CE6B1">{{confirmeTitre}}</span>
+                <span style="font-size: 13px; color: #C3CDDD">Tracé pour l’ISO 9001 : Louis Dubarry, mer. 11/11 à 21:32. Email d’information RGPD envoyé au candidat. CV rangé dans son dossier.</span>
+              </div>
+            </sc-if>
+            <sc-if value="{{rienGarde}}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px 16px; border-radius: 12px; background: #17223B; border: 1px solid #24314F; font-size: 13px; color: #C3CDDD">Rien n’a été enregistré. Le CV est effacé.</div>
+            </sc-if>
+          </section>
+        </sc-if>
+      </div>
+
+      <aside aria-label="Mon sourcing" style="flex: 1 1 300px; max-width: 360px; display: flex; flex-direction: column; gap: 14px">
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="display: flex; flex-direction: column"><span style="font-size: 22px; font-weight: 800">18</span><span style="font-size: 12px; color: #A3B0C6">échanges cette semaine</span></div>
+          <div style="display: flex; flex-direction: column"><span style="font-size: 22px; font-weight: 800; color: #7CE6B1">4</span><span style="font-size: 12px; color: #A3B0C6">entretiens</span></div>
+          <div style="display: flex; flex-direction: column"><span style="font-size: 22px; font-weight: 800; color: #FFC772">2</span><span style="font-size: 12px; color: #A3B0C6">RT issus du sourcing</span></div>
+        </section>
+        <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+          <div style="display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid #1E2A44"><h2 style="margin: 0; font-size: 15px">Sourcés récemment</h2><a href="#" style="margin-left: auto; font-size: 13px; font-weight: 600; text-decoration: none">Tout le vivier</a></div>
+          <sc-for list="{{recents}}" as="r" hint-placeholder-count="6">
+            <div style="display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid #1A2540">
+              <div style="display: flex; flex-direction: column; min-width: 0; flex: 1">
+                <span style="font-weight: 700; font-size: 13px">{{r.nom}}</span>
+                <span style="font-size: 12px; color: #A3B0C6">{{r.sub}}</span>
+              </div>
+              <span style="font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: {{r.bg}}; color: {{r.color}}">{{r.statut}}</span>
+            </div>
+          </sc-for>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cas":{"editor":"enum","options":["connu","nouveau"],"default":"connu","section":"Simulation"},"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { contrat: 'Freelance', action: null };
+  }
+  renderVals() {
+    const cas = this.props.cas ?? 'connu';
+    const contrats = ['CDI', 'Freelance', 'Portage'].map((c) => {
+      const on = c === this.state.contrat;
+      return { label: c, pressed: on ? 'true' : 'false', bg: on ? '#2F6BFF' : 'transparent', border: on ? 'transparent' : '#33415F', color: on ? '#FFFFFF' : '#C3CDDD', pick: () => this.setState({ contrat: c }) };
+    });
+    const act = this.state.action;
+    return {
+      connu: cas === 'connu',
+      nouveau: cas === 'nouveau',
+      saisie: cas === 'connu' ? '06 12 34 56 78' : 'CV_Kevin_Weber_DevOps.pdf',
+      historique: [
+        { date: '02/10', type: 'SMS', txt: 'par Antoine Leroy · intéressée, dispo début janvier', dot: '#9DBBFF' },
+        { date: '05/10', type: 'Appel', txt: 'par Antoine Leroy · TJM demandé 620 €/j, mobile Lyon + télétravail', dot: '#9DBBFF' },
+        { date: '12/10', type: 'EC1', txt: 'avec Louis Dubarry · avis GO · très bon profil Spark / Databricks', dot: '#3DD68C' },
+        { date: '28/10', type: 'RT', txt: 'proposée par Camille Moreau chez Nova Retail · refusée (budget)', dot: '#FFB547' }
+      ],
+      champs: [
+        { label: 'Prénom et nom', val: 'Kevin Weber' },
+        { label: 'Téléphone', val: '06 98 76 54 32' },
+        { label: 'Email', val: 'kevin.weber@exemple.fr' },
+        { label: 'Poste', val: 'Ingénieur DevOps' },
+        { label: 'Ville', val: 'Nantes' },
+        { label: 'Expérience', val: '6 ans' }
+      ],
+      contrats,
+      faireEchange: () => this.setState({ action: 'echange' }),
+      faireEntretien: () => this.setState({ action: 'entretien' }),
+      rien: () => this.setState({ action: 'rien' }),
+      confirme: act === 'echange' || act === 'entretien',
+      confirmeTitre: act === 'entretien' ? 'Kevin Weber ajouté au vivier · entretien enregistré (' + this.state.contrat + ')' : 'Kevin Weber ajouté au vivier · statut Sourcing / Préqual (' + this.state.contrat + ')',
+      rienGarde: act === 'rien',
+      recents: [
+        { nom: 'Sofia Benamar', sub: 'Data Analyst · CDI · par Antoine, hier', statut: 'Échange', bg: 'rgba(61,123,255,0.16)', color: '#9DBBFF' },
+        { nom: 'Hugo Lambert', sub: 'Architecte Cloud · Freelance · par toi, hier', statut: 'EC1', bg: 'rgba(61,214,140,0.16)', color: '#7CE6B1' },
+        { nom: 'Inès Morel', sub: 'Architecte AWS · Portage · par Camille', statut: 'RH+', bg: 'rgba(255,181,71,0.16)', color: '#FFC772' },
+        { nom: 'Marc Dupuis', sub: 'Chef de projet · CDI · par Antoine, 09/11', statut: 'Échange', bg: 'rgba(61,123,255,0.16)', color: '#9DBBFF' },
+        { nom: 'Léa Fournier', sub: 'Scrum Master · Freelance · par toi, 09/11', statut: 'EC2', bg: 'rgba(61,214,140,0.16)', color: '#7CE6B1' },
+        { nom: 'Yanis Haddad', sub: 'Dev Java · CDI · par Antoine, 06/11', statut: 'Échange', bg: 'rgba(61,123,255,0.16)', color: '#9DBBFF' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

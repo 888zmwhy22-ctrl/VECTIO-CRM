@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche compte</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 22px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1">
+        <span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span>
+        <span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">MISTRAL</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Ma journée</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>RT &amp; besoins</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Rendez-vous</a>
+      <a href="FicheCompte.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18"/></svg>Comptes</a>
+      <a href="ModeAppel.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 4a4 4 0 0 1 0 8M22 21a6 6 0 0 0-4-5.6"/></svg>Vivier</a>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.2L4 21l1.8-5.4A8 8 0 1 1 21 12"/></svg>Entretiens</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Mes chiffres</a>
+    </div>
+    <a href="#" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: #8391AA; text-decoration: none; font-size: 13px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>Plus (import, accès, réunions…)</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+    <header style="display: flex; flex-direction: column; gap: 16px; padding: 18px 32px 0; border-bottom: 1px solid #1E2A44; background: #0B1324">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+        <div style="width: 46px; height: 46px; border-radius: 12px; background: #16305E; color: #9DBBFF; font-weight: 800; display: flex; align-items: center; justify-content: center">MT</div>
+        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 280px">
+          <span style="font-size: 12px; color: #A3B0C6"><a href="#" style="text-decoration: none">Comptes</a> / Méridien Tech Services</span>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+            <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.4px">Méridien Tech Services</h1>
+            <span style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: rgba(61,214,140,0.14); color: #7CE6B1">Client</span>
+            <span style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: #1E2A44; color: #C3CDDD">Vectio Mistral</span>
+            <span style="font-size: 13px; color: #A3B0C6">Services numériques · Issy-les-Moulineaux · suivi par <strong style="color: #DCE4F2">Camille Moreau</strong></span>
+          </div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px">
+          <button type="button" style="height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid #33415F; background: transparent; color: #DCE4F2; font: inherit; font-weight: 600; cursor: pointer">Préparer un RDV</button>
+          <button type="button" style="height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid #33415F; background: transparent; color: #DCE4F2; font: inherit; font-weight: 600; cursor: pointer">Nouveau besoin</button>
+          <button type="button" style="height: 42px; padding: 0 18px; border-radius: 10px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">Noter un appel</button>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px">
+        <sc-for list="{{resume}}" as="r" hint-placeholder-count="5">
+          <div style="background: #121B30; border: 1px solid #24314F; border-radius: 11px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.1px; color: #A3B0C6">{{r.label}}</span>
+            <span style="font-weight: 800; font-size: 16px; color: {{r.color}}">{{r.val}}</span>
+            <span style="font-size: 12px; color: #A3B0C6">{{r.sub}}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <div role="tablist" aria-label="Sections du compte" style="display: flex; flex-wrap: wrap; gap: 4px">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+          <button type="button" role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid {{t.line}}; background: transparent; color: {{t.color}}; font: inherit; font-weight: 700; cursor: pointer">{{t.label}}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <sc-if value="{{isOverview}}" hint-placeholder-val="{{ true }}">
+      <div style="padding: 24px 32px 140px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+        <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+          <section aria-label="Besoins ouverts" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+            <div style="display: flex; align-items: center; padding: 15px 18px; border-bottom: 1px solid #1E2A44"><h2 style="margin: 0; font-size: 16px">Besoins ouverts</h2><span style="margin-left: auto; font-size: 13px; color: #A3B0C6">2</span></div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #1A2540">
+              <div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 700">Data Engineer senior — modernisation</span><span style="font-size: 13px; color: #A3B0C6">650 €/j · démarrage décembre · demandé par Sarah Benali</span></div>
+              <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: rgba(255,122,122,0.14); color: #FF9C9C">0 candidat</span>
+              <button type="button" style="height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid #3D5BA8; background: #17223B; color: #DCE6FF; font: inherit; font-weight: 600; cursor: pointer">Positionner</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 18px">
+              <div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 700">Architecte Cloud AWS</span><span style="font-size: 13px; color: #A3B0C6">720 €/j · démarrage janvier · demandé par Marc Lefèvre</span></div>
+              <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: rgba(169,139,255,0.16); color: #C4B2FF">1 RT en cours</span>
+              <button type="button" style="height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid #3D5BA8; background: #17223B; color: #DCE6FF; font: inherit; font-weight: 600; cursor: pointer">Voir le RT</button>
+            </div>
+          </section>
+
+          <section aria-label="Organigramme" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+            <div style="display: flex; align-items: center; padding: 15px 18px; border-bottom: 1px solid #1E2A44"><h2 style="margin: 0; font-size: 16px">Organigramme</h2><a href="#" style="margin-left: auto; font-size: 13px; font-weight: 600; text-decoration: none">Ouvrir la carte interactive</a></div>
+            <div style="padding: 22px 18px; display: flex; flex-direction: column; align-items: center; gap: 0; overflow-x: auto">
+              <div style="padding: 10px 14px; border-radius: 10px; background: #17223B; border: 1px solid #2A3756; text-align: center; display: flex; flex-direction: column"><span style="font-weight: 700">Anne Rousseau</span><span style="font-size: 12px; color: #A3B0C6">Directrice générale</span></div>
+              <div style="width: 2px; height: 18px; background: #33415F"></div>
+              <div style="display: flex; gap: 28px; border-top: 2px solid #33415F; padding-top: 18px">
+                <div style="display: flex; flex-direction: column; align-items: center">
+                  <div style="padding: 10px 14px; border-radius: 10px; background: #17223B; border: 2px solid #3DD68C; text-align: center; display: flex; flex-direction: column"><span style="font-weight: 700">Marc Lefèvre</span><span style="font-size: 12px; color: #A3B0C6">DSI · décideur</span></div>
+                  <div style="width: 2px; height: 18px; background: #33415F"></div>
+                  <div style="display: flex; gap: 14px; border-top: 2px solid #33415F; padding-top: 18px">
+                    <div style="padding: 10px 14px; border-radius: 10px; background: #17223B; border: 1px solid #3D7BFF; text-align: center; display: flex; flex-direction: column"><span style="font-weight: 700">Sarah Benali</span><span style="font-size: 12px; color: #A3B0C6">Data &amp; IA</span></div>
+                    <div style="padding: 10px 14px; border-radius: 10px; background: #17223B; border: 1px dashed #4A587A; text-align: center; display: flex; flex-direction: column"><span style="font-weight: 700; color: #A3B0C6">+ Ajouter</span><span style="font-size: 12px; color: #8391AA">Infrastructure ?</span></div>
+                  </div>
+                </div>
+                <div style="padding: 10px 14px; border-radius: 10px; background: #17223B; border: 1px solid #2A3756; text-align: center; display: flex; flex-direction: column; align-self: flex-start"><span style="font-weight: 700">Léa Giraud</span><span style="font-size: 12px; color: #A3B0C6">Achats</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside style="flex: 1 1 300px; max-width: 380px; display: flex; flex-direction: column; gap: 18px">
+          <section aria-label="Prochaine action" style="background: rgba(61,123,255,0.08); border: 1px solid rgba(61,123,255,0.40); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #9DBBFF">PROCHAINE ACTION</span>
+            <span style="font-weight: 700">Relancer Marc Lefèvre sur le RT d’Inès Morel</span>
+            <span style="font-size: 13px; color: #C3CDDD">Prévue le sam. 7/11 · retour client attendu depuis 3 jours</span>
+            <div style="display: flex; gap: 8px; margin-top: 4px">
+              <a href="tel:+33144000001" style="display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 9px; background: #2F6BFF; color: #FFFFFF; font-weight: 700; text-decoration: none">Appeler</a>
+              <button type="button" style="height: 38px; padding: 0 14px; border-radius: 9px; border: 1px solid #33415F; background: transparent; color: #DCE4F2; font: inherit; font-weight: 600; cursor: pointer">Reporter</button>
+            </div>
+          </section>
+          <section aria-label="Missions en cours" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">EN MISSION</span>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700">Nathan Perrin · Data Engineer senior</span><span style="font-size: 13px; color: #A3B0C6">640 €/j · depuis le 28/09 · fin prévue le 31/03</span></div>
+            <span style="font-size: 12px; color: #FFB547; font-weight: 600">Renouvellement à discuter dans 60 jours</span>
+          </section>
+          <section aria-label="Derniers échanges" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">DERNIERS ÉCHANGES</span>
+            <sc-for list="{{echanges}}" as="e" hint-placeholder-count="3">
+              <div style="display: flex; gap: 10px">
+                <span style="width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex: 0 0 8px; background: {{e.dot}}"></span>
+                <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600; font-size: 13px">{{e.title}}</span><span style="font-size: 12px; color: #A3B0C6">{{e.sub}}</span></div>
+              </div>
+            </sc-for>
+            <a href="#" style="font-size: 13px; font-weight: 600; text-decoration: none">Tout l’historique</a>
+          </section>
+        </aside>
+      </div>
+    </sc-if>
+    <sc-if value="{{isOther}}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 40px 32px; color: #A3B0C6">Onglet « {{tabLabel}} » : contenu détaillé de la section, sur toute la largeur.</div>
+    </sc-if>
+
+    <div style="position: fixed; right: 28px; bottom: 28px; display: flex; flex-direction: column; align-items: flex-end; gap: 12px">
+      <sc-if value="{{bubbleOpen}}" hint-placeholder-val="{{ true }}">
+        <div role="dialog" aria-label="Actions rapides" style="width: 330px; background: #131D33; border: 1px solid #2E3D60; border-radius: 16px; box-shadow: 0 18px 50px rgba(5,10,25,0.7); padding: 14px; display: flex; flex-direction: column; gap: 10px">
+          <label style="display: flex; align-items: center; gap: 8px; background: #0F182B; border: 1px solid #24314F; border-radius: 10px; padding: 0 10px; height: 40px; color: #A3B0C6">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+            <span style="position: absolute; left: -9999px">Rechercher</span>
+            <input type="search" placeholder="Rechercher ou demander…" style="flex: 1; min-width: 0; background: transparent; border: 0; color: #EAF0FA; font: inherit; outline: none">
+          </label>
+          <span style="font-size: 12px; color: #A3B0C6">Sur <strong style="color: #DCE4F2">Méridien Tech Services</strong></span>
+          <sc-for list="{{actions}}" as="a" hint-placeholder-count="5">
+            <button type="button" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border-radius: 10px; border: 0; background: #17223B; color: #EAF0FA; font: inherit; font-weight: 600; text-align: left; cursor: pointer"><span style="width: 26px; height: 26px; border-radius: 7px; background: {{a.bg}}; color: {{a.color}}; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px">{{a.key}}</span>{{a.label}}</button>
+          </sc-for>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px dashed #4A3F7A; color: #C4B2FF; font-size: 13px">Bientôt : « Prépare mon RDV avec Marc Lefèvre » (assistant IA)</div>
+        </div>
+      </sc-if>
+      <button type="button" aria-label="Actions rapides et recherche" aria-expanded="{{bubbleExpanded}}" onClick="{{toggleBubble}}" style="display: inline-flex; align-items: center; gap: 10px; height: 54px; padding: 0 22px 0 18px; border-radius: 28px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; box-shadow: 0 10px 30px rgba(10,20,50,0.6); cursor: pointer">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        {{bubbleLabel}}
+        <span style="font-size: 12px; font-weight: 600; opacity: 0.85; border: 1px solid rgba(255,255,255,0.45); border-radius: 6px; padding: 1px 6px">⌘K</span>
+      </button>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'apercu', open: true };
+  }
+  renderVals() {
+    const defs = [
+      { id: 'apercu', label: 'Vue d’ensemble' },
+      { id: 'orga', label: 'Organigramme' },
+      { id: 'besoins', label: 'Besoins (2)' },
+      { id: 'missions', label: 'Missions (1)' },
+      { id: 'echanges', label: 'Échanges (8)' }
+    ];
+    const cur = this.state.tab;
+    const tabs = defs.map((d) => ({
+      label: d.label,
+      selected: d.id === cur ? 'true' : 'false',
+      line: d.id === cur ? '#3D7BFF' : 'transparent',
+      color: d.id === cur ? '#EAF0FA' : '#A3B0C6',
+      pick: () => this.setState({ tab: d.id })
+    }));
+    const curDef = defs.find((d) => d.id === cur) || defs[0];
+    return {
+      tabs,
+      isOverview: cur === 'apercu',
+      isOther: cur !== 'apercu',
+      tabLabel: curDef.label,
+      bubbleOpen: this.state.open,
+      bubbleExpanded: this.state.open ? 'true' : 'false',
+      bubbleLabel: this.state.open ? 'Fermer' : 'Actions',
+      toggleBubble: () => this.setState({ open: !this.state.open }),
+      resume: [
+        { label: 'STATUT', val: 'Client', sub: 'depuis le 28/09 (1er D+)', color: '#7CE6B1' },
+        { label: 'DERNIER CONTACT', val: 'il y a 3 j', sub: 'appel · Marc Lefèvre', color: '#EAF0FA' },
+        { label: 'PROCHAINE ACTION', val: 'Sam. 7/11', sub: 'relancer sur le RT', color: '#9DBBFF' },
+        { label: 'EN MISSION', val: '1 consultant', sub: '1 RT en cours', color: '#EAF0FA' },
+        { label: 'CA DU MOIS', val: '13 440 €', sub: 'marge 33 %', color: '#EAF0FA' }
+      ],
+      echanges: [
+        { title: 'Appel — Marc Lefèvre', sub: 'il y a 3 j · RT Inès présenté, décision sous 1 semaine', dot: '#3D7BFF' },
+        { title: 'Email — Sarah Benali', sub: '14/10 · nouveau besoin Data Engineer', dot: '#A98BFF' },
+        { title: 'RDV — Marc Lefèvre', sub: '02/10 · point de suivi de Nathan', dot: '#3DD68C' }
+      ],
+      actions: [
+        { key: 'A', label: 'Noter un appel', bg: 'rgba(61,123,255,0.20)', color: '#9DBBFF' },
+        { key: 'R', label: 'Créer un rendez-vous', bg: 'rgba(61,214,140,0.18)', color: '#7CE6B1' },
+        { key: 'B', label: 'Créer un besoin', bg: 'rgba(169,139,255,0.20)', color: '#C4B2FF' },
+        { key: 'P', label: 'Positionner un candidat', bg: 'rgba(255,181,71,0.18)', color: '#FFC772' },
+        { key: 'C', label: 'Ajouter un contact', bg: '#24314F', color: '#DCE4F2' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Challenge</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0;background:#0A1020}
+a{color:#8FB0FF}a:hover{color:#C9D8FF}
+</style>
+</helmet>
+<div style="position: relative; display: flex; flex-wrap: wrap; min-height: 1120px; background: #0A1020; color: #EAF0FA; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px">
+
+  <nav aria-label="Navigation principale" style="flex: 1 1 232px; max-width: 272px; box-sizing: border-box; background: #0D1528; border-right: 1px solid #1E2A44; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px">
+      <div style="width: 34px; height: 34px; border-radius: 9px; background: #2F6BFF; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #FFFFFF">V</div>
+      <div style="display: flex; flex-direction: column; line-height: 1.1"><span style="font-weight: 800; letter-spacing: 3px; font-size: 15px">VECTIO</span><span style="font-size: 10px; letter-spacing: 2px; color: #A3B0C6">GROUPE</span></div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="Main.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Ma journée</a>
+      <a href="TableauDeBord.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Tableau de bord</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">BUSINESS</span>
+      <a href="RtBesoins.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">RT &amp; besoins</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Rendez-vous</a>
+      <a href="FicheCompte.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Comptes</a>
+      <a href="BaseProspection.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Prospection</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">TALENTS</span>
+      <a href="Sourcing.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Sourcing</a>
+      <a href="#" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Vivier</a>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: #8391AA; padding: 0 12px 6px">PILOTAGE</span>
+      <a href="PointHebdo.dc.html" style="padding: 9px 12px; border-radius: 8px; color: #B4C0D4; text-decoration: none">Point hebdo</a>
+      <a href="Challenge.dc.html" aria-current="page" style="padding: 9px 12px; border-radius: 8px; background: rgba(61,123,255,0.16); color: #DCE6FF; font-weight: 600; text-decoration: none">Challenge</a>
+    </div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; padding: 24px 28px 80px; box-sizing: border-box">
+    <div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <div style="display: flex; flex-direction: column; flex: 1 1 300px; gap: 4px">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: #FFC772">CHALLENGE EN COURS · J-50</span>
+          <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.4px">Rush de fin d’année</h1>
+          <span style="color: #A3B0C6">du 1er novembre au 31 décembre 2026 · tout le groupe</span>
+        </div>
+        <div role="group" aria-label="Visibilité" style="display: flex; padding: 4px; border-radius: 11px; background: #121B30; border: 1px solid #24314F">
+          <sc-for list="{{visibilites}}" as="v" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{v.pressed}}" onClick="{{v.pick}}" style="height: 38px; padding: 0 14px; border-radius: 8px; border: 0; background: {{v.bg}}; color: {{v.color}}; font: inherit; font-weight: 700; cursor: pointer">{{v.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <span style="font-size: 13px; color: {{visiColor}}">{{visiTxt}}</span>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <div role="tablist" aria-label="Indicateur" style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{indicateurs}}" as="i" hint-placeholder-count="6">
+            <button type="button" role="tab" aria-selected="{{i.selected}}" onClick="{{i.pick}}" style="height: 38px; padding: 0 14px; border-radius: 20px; border: 1px solid {{i.border}}; background: {{i.bg}}; color: {{i.color}}; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer">{{i.label}}</button>
+          </sc-for>
+        </div>
+        <div role="group" aria-label="Mode" style="margin-left: auto; display: flex; padding: 4px; border-radius: 11px; background: #121B30; border: 1px solid #24314F">
+          <sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{m.pressed}}" onClick="{{m.pick}}" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 0; background: {{m.bg}}; color: {{m.color}}; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer">{{m.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+
+      <section aria-label="Podium" style="background: linear-gradient(180deg, #16213D, #121B30); border: 1px solid #2E3D60; border-radius: 16px; padding: 24px 20px 0; display: flex; justify-content: center; align-items: flex-end; gap: 18px">
+        <sc-for list="{{podium}}" as="p" hint-placeholder-count="3">
+          <div style="width: 190px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <span style="width: 56px; height: 56px; border-radius: 50%; background: {{p.ring}}; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0A1020; font-size: 18px">{{p.ini}}</span>
+            <span style="font-weight: 800; text-align: center">{{p.nom}}</span>
+            <span style="font-size: 12px; color: #A3B0C6">{{p.sub}}</span>
+            <span style="font-size: 22px; font-weight: 800; color: {{p.ring}}">{{p.val}}</span>
+            <div style="width: 100%; height: {{p.h}}; border-radius: 12px 12px 0 0; background: {{p.socle}}; display: flex; justify-content: center; padding-top: 10px; box-sizing: border-box"><span style="font-size: 28px; font-weight: 800; color: rgba(255,255,255,0.85)">{{p.rang}}</span></div>
+          </div>
+        </sc-for>
+      </section>
+
+      <section aria-label="Classement complet" style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; overflow: hidden">
+        <sc-for list="{{classement}}" as="c" hint-placeholder-count="7">
+          <div style="display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid #1A2540; background: {{c.bg}}">
+            <span style="width: 26px; font-weight: 800; color: #A3B0C6">{{c.rang}}</span>
+            <div style="width: 220px; display: flex; flex-direction: column"><span style="font-weight: 700">{{c.nom}}</span><span style="font-size: 12px; color: #A3B0C6">{{c.sub}}</span></div>
+            <div role="presentation" style="flex: 1; height: 10px; border-radius: 6px; background: #1E2A44; overflow: hidden"><div style="height: 100%; width: {{c.pct}}; background: {{c.color}}; border-radius: 6px"></div></div>
+            <span style="width: 90px; text-align: right; font-weight: 800">{{c.val}}</span>
+            <span style="width: 70px; text-align: right; font-size: 12px; color: {{c.evoColor}}">{{c.evo}}</span>
+          </div>
+        </sc-for>
+      </section>
+    </div>
+
+    <aside aria-label="Paramètres du challenge" style="flex: 1 1 280px; max-width: 330px; display: flex; flex-direction: column; gap: 14px">
+      <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">PARAMÈTRES</span>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Période<select style="height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid #2A3756; background: #0F182B; color: #EAF0FA; font: inherit; font-size: 13px"><option>Entre deux dates · 01/11 → 31/12</option><option>Depuis le début</option><option>Depuis une date</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Participants<select style="height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid #2A3756; background: #0F182B; color: #EAF0FA; font: inherit; font-size: 13px"><option>Tout le groupe (7 BM)</option></select></label>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #A3B0C6">Récompense (facultatif)<input type="text" value="Dîner d’équipe pour le podium" style="height: 40px; padding: 0 10px; border-radius: 9px; border: 1px solid #2A3756; background: #0F182B; color: #EAF0FA; font: inherit; font-size: 13px"></label>
+        <button type="button" style="height: 42px; border-radius: 10px; border: 0; background: #2F6BFF; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">+ Créer un challenge</button>
+      </section>
+      <section style="background: #121B30; border: 1px solid #24314F; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 12px; font-weight: 700; letter-spacing: 1.2px; color: #A3B0C6">AUTRES CHALLENGES</span>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Roi du RT · octobre</span><span style="color: #7CE6B1">terminé</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Sprint ouvertures · T1 2027</span><span style="color: #9DBBFF">en préparation</span></div>
+      </section>
+    </aside>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { visi: 'prive', ind: 'pplus', mode: 'indiv' };
+  }
+  renderVals() {
+    const tog = (list, cur, key) => list.map((x) => {
+      const on = x.id === cur;
+      return { label: x.label, pressed: on ? 'true' : 'false', selected: on ? 'true' : 'false', bg: on ? '#2F6BFF' : 'transparent', color: on ? '#FFFFFF' : '#C3CDDD', border: on ? 'transparent' : '#33415F', pick: () => this.setState({ [key]: x.id }) };
+    });
+    const IND = [
+      { id: 'pplus', label: 'P+ (RDV pris)', unit: '' },
+      { id: 'rdv', label: 'RDV réalisés', unit: '' },
+      { id: 'ouv', label: 'Ouvertures de compte', unit: '' },
+      { id: 'rt', label: 'RT', unit: '' },
+      { id: 'rplus', label: 'R+', unit: '' },
+      { id: 'ca', label: 'CA facturé', unit: ' k€' },
+      { id: 'marge', label: 'Marge', unit: ' k€' }
+    ];
+    const indiv = [
+      { nom: 'Camille Moreau', ini: 'CM', sub: 'Manager · Mistral', v: { pplus: 28, rdv: 21, ouv: 2, rt: 14, rplus: 3, ca: 96, marge: 31 }, evo: '+3' },
+      { nom: 'Nora Belkacem', ini: 'NB', sub: 'Manager · Consulting', v: { pplus: 24, rdv: 18, ouv: 3, rt: 9, rplus: 2, ca: 74, marge: 24 }, evo: '+1' },
+      { nom: 'Hugo Martin', ini: 'HM', sub: 'Manager · Mistral', v: { pplus: 22, rdv: 16, ouv: 1, rt: 11, rplus: 2, ca: 88, marge: 27 }, evo: '−1' },
+      { nom: 'Louis Dubarry', ini: 'LD', sub: 'Founder', v: { pplus: 16, rdv: 12, ouv: 2, rt: 8, rplus: 2, ca: 120, marge: 41 }, evo: '=' },
+      { nom: 'Antoine Leroy', ini: 'AL', sub: 'Alternant · Mistral', v: { pplus: 12, rdv: 9, ouv: 0, rt: 2, rplus: 0, ca: 0, marge: 0 }, evo: '+2' },
+      { nom: 'Julien Roche', ini: 'JR', sub: 'Responsable · Consulting', v: { pplus: 11, rdv: 8, ouv: 1, rt: 6, rplus: 1, ca: 61, marge: 19 }, evo: '−2' },
+      { nom: 'Emma Garnier', ini: 'EG', sub: 'Recrutement-business · Mistral', v: { pplus: 8, rdv: 6, ouv: 0, rt: 5, rplus: 1, ca: 22, marge: 7 }, evo: '+1' }
+    ];
+    const equipes = [
+      { nom: 'Agence Paris · Mistral', ini: 'PA', sub: '4 personnes', v: { pplus: 70, rdv: 52, ouv: 3, rt: 32, rplus: 6, ca: 206, marge: 66 }, evo: '+4' },
+      { nom: 'Agence Lyon · Consulting', ini: 'LY', sub: '2 personnes', v: { pplus: 35, rdv: 26, ouv: 4, rt: 15, rplus: 3, ca: 135, marge: 43 }, evo: '+1' },
+      { nom: 'Direction · Groupe', ini: 'DG', sub: '1 personne', v: { pplus: 16, rdv: 12, ouv: 2, rt: 8, rplus: 2, ca: 120, marge: 41 }, evo: '=' }
+    ];
+    const ind = this.state.ind;
+    const unit = (IND.find((x) => x.id === ind) || IND[0]).unit;
+    const src = (this.state.mode === 'equipe' ? equipes : indiv).slice().sort((a, b) => b.v[ind] - a.v[ind]);
+    const max = Math.max(1, src[0].v[ind]);
+    const classement = src.map((p, i) => ({
+      rang: i + 1, nom: p.nom, sub: p.sub, val: p.v[ind] + unit,
+      pct: Math.round((p.v[ind] / max) * 100) + '%',
+      color: i === 0 ? '#FFC94D' : (i < 3 ? '#3D7BFF' : '#4A5A80'),
+      bg: p.nom === 'Louis Dubarry' ? 'rgba(61,123,255,0.08)' : 'transparent',
+      evo: p.evo + ' place', evoColor: p.evo.indexOf('+') === 0 ? '#7CE6B1' : (p.evo.indexOf('−') === 0 ? '#FFB2A8' : '#A3B0C6')
+    }));
+    const RG = [
+      { ring: '#C9D2E3', socle: 'linear-gradient(180deg, #5C6A88, #2A3550)', h: '110px', rang: '2' },
+      { ring: '#FFC94D', socle: 'linear-gradient(180deg, #B08A2E, #4A3A14)', h: '150px', rang: '1' },
+      { ring: '#E3A06B', socle: 'linear-gradient(180deg, #8A5A36, #3A2616)', h: '80px', rang: '3' }
+    ];
+    const ordrePodium = [1, 0, 2];
+    const podium = ordrePodium.filter((i) => src[i]).map((i, k) => Object.assign({ nom: src[i].nom, ini: src[i].ini, sub: src[i].sub, val: src[i].v[ind] + unit }, RG[k]));
+    const prive = this.state.visi === 'prive';
+    return {
+      visibilites: tog([{ id: 'prive', label: 'Privé · Founders' }, { id: 'public', label: 'Visible par tous' }], this.state.visi, 'visi'),
+      visiTxt: prive ? 'Seuls toi et tes associés voyez ce classement. Rends-le public quand tu veux lancer la compétition.' : 'Toute l’équipe voit ce classement, sur cette page et en bandeau sur son tableau de bord.',
+      visiColor: prive ? '#A3B0C6' : '#7CE6B1',
+      indicateurs: tog(IND, ind, 'ind'),
+      modes: tog([{ id: 'indiv', label: 'Individuel' }, { id: 'equipe', label: 'Par équipe' }], this.state.mode, 'mode'),
+      podium,
+      classement
+    };
+  }
+}
+</script>
+</body>
+</html>
