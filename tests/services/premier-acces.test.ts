@@ -72,12 +72,45 @@ describe("créer le premier accès", () => {
     expect(fiche.entraOid).toBeNull();
 
     const lignes = await journal();
-    expect(lignes).toHaveLength(1);
-    expect(lignes[0].action).toBe("CREATION");
+    expect(lignes.map((ligne) => ligne.action)).toEqual(["CREATION", "MODIFICATION"]);
     // L'origine dit que l'écriture vient d'un terminal, et l'auteur est la
     // personne elle-même : il n'y avait personne d'autre pour en répondre.
-    expect(lignes[0].origine).toBe("INSTALLATION");
-    expect(lignes[0].auteurId).toBe(fiche.id);
+    expect(lignes.every((ligne) => ligne.origine === "INSTALLATION")).toBe(true);
+    expect(lignes.every((ligne) => ligne.auteurId === fiche.id)).toBe(true);
+    // Lot 10·0 : rattachée au Groupe, et le journal le dit.
+    expect(lignes[1].champ).toBe("societes");
+    expect(lignes[1].nouvelleValeur).toBe("groupe");
+    expect(ouverture.changements).toBe(2);
+  });
+
+  it("rattache le fondateur au Groupe : il voit tout, et peut rattacher n'importe qui", async () => {
+    await ouvrirLePremierAcces(LOUIS);
+
+    const connecte = attendreReussite(
+      await resoudreUtilisateurConnecte(identiteDe(LOUIS.email)),
+    );
+    expect(connecte.societes.codes).toEqual(["groupe"]);
+    expect(connecte.societes.toutLeGroupe).toBe(true);
+  });
+
+  it("une fiche fondatrice d'avant le lot 10·0 reçoit le Groupe, sans --rouvrir, une seule fois", async () => {
+    // C'est la réparation de la base réelle : un fondateur actif, créé par
+    // l'ancienne commande, rattaché à aucune société.
+    const fondatrice = await db.habilitation.findUniqueOrThrow({ where: { code: "COSMIC_FOUNDER" } });
+    const fiche = await db.utilisateur.create({
+      data: { ...LOUIS, habilitationId: fondatrice.id },
+    });
+
+    const reparation = attendreReussite(await ouvrirLePremierAcces({ email: LOUIS.email }));
+    expect(reparation.operation).toBe("RATTACHEMENT_GROUPE");
+    expect(reparation.changements).toBe(1);
+    expect(
+      await db.utilisateurSociete.count({ where: { utilisateurId: fiche.id, societeCode: "groupe" } }),
+    ).toBe(1);
+
+    const relance = attendreReussite(await ouvrirLePremierAcces({ email: LOUIS.email }));
+    expect(relance.operation).toBe("DEJA_FAIT");
+    expect(relance.changements).toBe(0);
   });
 
   it("la personne créée peut effectivement entrer, et administrer", async () => {
@@ -219,6 +252,7 @@ describe("rouvrir un accès perdu", () => {
     expect(apres.habilitation?.code).toBe("COSMIC_FOUNDER");
 
     const champs = (await journal()).map((ligne) => ligne.champ);
+    expect(champs).toContain("societes");
     expect(champs).toContain("actif");
     expect(champs).toContain("habilitationId");
     // Le nom n'a pas bougé : un terminal est le plus mauvais endroit pour

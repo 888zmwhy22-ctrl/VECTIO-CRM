@@ -131,7 +131,7 @@ const LIBELLE_PORTEE: Record<Portee, string> = {
  * décocher la bonne case, là où un refus général enverrait chercher partout.
  */
 export function refusAuDelaDeSesDroits(
-  contexte: Contexte,
+  contexte: Pick<Contexte, "habilitation">,
   permissions: readonly Permission[],
   portee: Portee,
 ): EchecService | null {

@@ -136,7 +136,7 @@ describe("enregistrerMesPreferences", () => {
         { accueil: "pipeline" },
         contexteDUn(vu, {
           observateur: {
-            consultationId: "consultation_de_test",
+            traceId: "trace_de_test",
             utilisateurId: observateur.id,
             prenom: observateur.prenom,
             nom: observateur.nom,

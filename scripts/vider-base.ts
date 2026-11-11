@@ -142,13 +142,12 @@ async function main() {
   // sont des réglages, comme les habilitations.
   await db.accesCompte.deleteMany();
   await db.compte.deleteMany();
-  // Ces trois-là pointent vers des UTILISATEURS en `Restrict`, et manquaient à
-  // cette liste : `db:vider` échouait dès qu'une connexion Microsoft, un appel
-  // d'IA ou une consultation « voir comme » existait. Trouvé en ajoutant
-  // l'ouverture de compte juste au-dessus — le même oubli, deux lots plus tôt.
+  // Ces deux-là pointent vers des UTILISATEURS en `Restrict`, et manquaient à
+  // cette liste : `db:vider` échouait dès qu'une connexion Microsoft ou un
+  // appel d'IA existait. Trouvé en ajoutant l'ouverture de compte juste
+  // au-dessus — le même oubli, deux lots plus tôt.
   await db.connexionMicrosoft.deleteMany();
   await db.appelIa.deleteMany();
-  await db.voirComme.deleteMany();
   await db.utilisateur.deleteMany();
   await db.agence.deleteMany();
 

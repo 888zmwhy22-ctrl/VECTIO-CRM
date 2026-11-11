@@ -25,6 +25,7 @@
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { estPermission, lirePortee } from "@/lib/permissions";
+import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { contientTexte } from "@/lib/utils";
 import {
   schemaChoixUtilisateur,
@@ -56,6 +57,7 @@ import {
   type VuePilotage,
 } from "@/lib/services/droits";
 import { refusDAttribution } from "@/lib/services/habilitations";
+import { verifierSocietesAttribuables } from "@/lib/services/societes";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 
 /** Le message d'un refus d'accès, le même dans tous les cas (voir plus bas). */
@@ -126,6 +128,7 @@ const CHAMPS_UTILISATEUR = {
       portee: true,
       accueil: true,
       vuePilotage: true,
+      verrouillee: true,
       permissions: { select: { permission: true } },
     },
   },
@@ -153,6 +156,7 @@ type FicheAvecHabilitation = {
     portee: string;
     accueil: string;
     vuePilotage: string;
+    verrouillee: boolean;
     permissions: { permission: string }[];
   } | null;
 };
@@ -169,7 +173,7 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
   const source = fiche.habilitation;
   return {
     ...fiche,
-    societes: societesDe(fiche.societes),
+    societes: societesDe(fiche),
     preferences: {
       // Une valeur inconnue — un réglage retiré du catalogue depuis — vaut
       // « rien réglé », donc l'accueil de l'habilitation : on ne renvoie
@@ -193,17 +197,16 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
 }
 
 /**
- * Ses rattachements, au format du contexte. Le Groupe ouvre tout ; sinon, la
- * liste des codes — vide pour une personne qu'on n'a rattachée à rien, qui ne
- * voit alors aucune affaire, comme une personne sans habilitation n'en fait
- * aucune.
+ * Ses rattachements, au format du contexte. Le Groupe ouvre tout — et
+ * l'habilitation verrouillée y rattache d'office (`rattachement-groupe.ts`) ;
+ * sinon, la liste des codes — vide pour une personne qu'on n'a rattachée à
+ * rien, qui ne voit alors aucune affaire, comme une personne sans
+ * habilitation n'en fait aucune.
  */
-function societesDe(
-  rattachements: { societe: { code: string; couvreLeGroupe: boolean } }[],
-): SocietesDuContexte {
+function societesDe(fiche: FicheAvecHabilitation): SocietesDuContexte {
   return {
-    codes: rattachements.map((ligne) => ligne.societe.code).sort(),
-    toutLeGroupe: rattachements.some((ligne) => ligne.societe.couvreLeGroupe),
+    codes: fiche.societes.map((ligne) => ligne.societe.code).sort(),
+    toutLeGroupe: estRattacheAuGroupe(fiche),
   };
 }
 
@@ -483,6 +486,14 @@ export async function listerUtilisateurs(
  * n'est pas « qui travaille ici ». Désormais Entra prouve QUI est là, et cette
  * fonction seule décide si cette personne entre.
  *
+ * TOUT OU RIEN (lot 10·0). La fiche, ses sociétés et leur journal s'écrivent
+ * dans UNE transaction, après que TOUT a été vérifié. Avant, la fiche naissait
+ * d'abord et ses sociétés ensuite, par un second appel : un refus sur la
+ * société laissait une personne invitée, sans société — donc qui ne voit
+ * rien — et l'écran disait « la fiche est créée, mais pas ses sociétés ».
+ * Le refus nomme désormais TOUS les blocages d'un coup : corriger un champ
+ * pour découvrir le suivant au clic d'après est la pire façon de l'apprendre.
+ *
  * La fiche est créée AVANT la première connexion : l'identifiant Microsoft
  * (`entraOid`) reste vide et se posera tout seul au premier passage, par
  * l'adresse e-mail.
@@ -492,12 +503,20 @@ export async function inviterUtilisateur(
   contexte: Contexte,
 ): Promise<ResultatService<UtilisateurAdministre>> {
   const analyse = schemaInvitation.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
+  if (!analyse.success) {
+    const refus = echecValidation(analyse.error);
+    const motifs = Object.values(refus.erreurs ?? {}).flat();
+    return {
+      ...refus,
+      message: `Rien n'a été créé : ${motifs.join(" ; ") || refus.message}`,
+    };
+  }
 
   const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
   if (refusDroit) return refusDroit;
 
   const donnees = analyse.data;
+  const blocages: { champ: string; motif: string }[] = [];
 
   // UNE ADRESSE, UNE FICHE. Le message dit laquelle existe déjà — nous sommes
   // entre administrateurs, et un refus muet enverrait créer un doublon avec
@@ -508,21 +527,36 @@ export async function inviterUtilisateur(
     select: { prenom: true, nom: true, actif: true },
   });
   if (existante) {
-    return echecEtat(
-      existante.actif
-        ? `${existante.prenom} ${existante.nom} utilise déjà cette adresse.`
-        : `${existante.prenom} ${existante.nom} a déjà une fiche à cette adresse, désactivée : réactivez-la plutôt que d'en créer une seconde.`,
-    );
+    blocages.push({
+      champ: "email",
+      motif: existante.actif
+        ? `${existante.prenom} ${existante.nom} utilise déjà cette adresse`
+        : `${existante.prenom} ${existante.nom} a déjà une fiche à cette adresse, désactivée : réactivez-la plutôt que d'en créer une seconde`,
+    });
   }
 
   // ON N'ATTRIBUE PAS PLUS LARGE QUE SOI (garde-fou du service des
   // habilitations) : sans ce contrôle, inviter serait le chemin le plus court
   // pour fabriquer un COSMIC FOUNDER complaisant.
   const refusAttribution = await refusDAttribution(donnees.habilitationId, contexte);
-  if (refusAttribution) return refusAttribution;
+  if (refusAttribution) {
+    blocages.push({ champ: "habilitationId", motif: sansPoint(refusAttribution.message) });
+  }
 
-  const refusRattachement = await verifierRattachement(donnees);
-  if (refusRattachement) return refusRattachement;
+  for (const blocage of await verifierRattachement(donnees)) blocages.push(blocage);
+
+  const societes = await verifierSocietesAttribuables(donnees.societes, contexte);
+  if (societes.refus !== null) blocages.push({ champ: "societes", motif: societes.refus });
+
+  if (blocages.length > 0 || societes.codes === null) {
+    const erreurs: Record<string, string[]> = {};
+    for (const { champ, motif } of blocages) (erreurs[champ] ??= []).push(motif);
+    return echec(
+      `Rien n'a été créé : ${blocages.map((blocage) => blocage.motif).join(" ; ")}.`,
+      erreurs,
+    );
+  }
+  const codes = societes.codes;
 
   const creee = await db.$transaction(async (transaction) => {
     const fiche = await transaction.utilisateur.create({
@@ -534,18 +568,35 @@ export async function inviterUtilisateur(
         habilitationId: donnees.habilitationId,
         responsableId: donnees.responsableId,
         agenceId: donnees.agenceId,
+        societes: { create: codes.map((societeCode) => ({ societeCode })) },
       },
       select: CHAMPS_ADMINISTRATION,
     });
     await journaliserCreation(transaction, "UTILISATEUR", fiche.id, contexte);
+    // Ses sociétés de départ, comme le ferait un rattachement ultérieur : ce
+    // n'est pas une colonne de la fiche, donc la ligne de création ne le dit pas.
+    await journaliserModification(
+      transaction,
+      "UTILISATEUR",
+      fiche.id,
+      { societes: "" },
+      { societes: codes.join(", ") },
+      contexte,
+    );
     return fiche;
   });
 
   return reussite(versUtilisateur(creee));
 }
 
+/** Un message de service sans son point final, pour le joindre à d'autres. */
+function sansPoint(message: string): string {
+  return message.replace(/[.\s]+$/, "");
+}
+
 /**
- * Le responsable et l'agence doivent exister et être en poste.
+ * Le responsable et l'agence doivent exister et être en poste. Rend TOUS les
+ * blocages, pas le premier : l'invitation les annonce ensemble.
  *
  * AUCUN CYCLE À VÉRIFIER ICI, à la différence de `verifierResponsable`
  * (règle 17) : une personne qu'on vient d'inviter n'a encore personne sous
@@ -554,14 +605,19 @@ export async function inviterUtilisateur(
 async function verifierRattachement(donnees: {
   responsableId: string | null;
   agenceId: string | null;
-}): Promise<EchecService | null> {
+}): Promise<{ champ: string; motif: string }[]> {
+  const blocages: { champ: string; motif: string }[] = [];
+
   if (donnees.responsableId) {
     const responsable = await db.utilisateur.findFirst({
       where: { id: donnees.responsableId, actif: true },
       select: { id: true },
     });
     if (!responsable) {
-      return echec("Le responsable choisi n'existe pas ou n'est plus en poste.");
+      blocages.push({
+        champ: "responsableId",
+        motif: "le responsable choisi n'existe pas ou n'est plus en poste",
+      });
     }
   }
 
@@ -570,10 +626,12 @@ async function verifierRattachement(donnees: {
       where: { id: donnees.agenceId, actif: true },
       select: { id: true },
     });
-    if (!agence) return echec("L'agence choisie n'existe pas ou n'est plus ouverte.");
+    if (!agence) {
+      blocages.push({ champ: "agenceId", motif: "l'agence choisie n'existe pas ou n'est plus ouverte" });
+    }
   }
 
-  return null;
+  return blocages;
 }
 
 /**

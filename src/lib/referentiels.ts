@@ -900,6 +900,25 @@ export const OBJETS_JOURNALISES = [
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
 
+/**
+ * Pourquoi l'on emprunte les yeux de quelqu'un (« voir comme », lot 10·0).
+ *
+ * UNE LISTE COURTE, et non un texte libre : le motif est consigné au journal
+ * à chaque entrée dans le mode, et un texte obligatoire se remplissait d'un
+ * « test » ou d'un « . » — une trace qui ne disait plus rien. Quatre choix
+ * se comparent ; « Autre » dit honnêtement qu'aucun ne convenait.
+ *
+ * ⚠️ Les consultations antérieures, recopiées depuis l'ancienne table
+ * `voir_comme`, gardent leur texte libre : `libelle()` affiche tel quel une
+ * valeur qu'il ne connaît pas.
+ */
+export const MOTIFS_VOIR_COMME = [
+  { valeur: "AIDE_UTILISATEUR", libelle: "Aide à un utilisateur", ton: "neutre" },
+  { valeur: "VERIFICATION_DROITS", libelle: "Vérification des droits", ton: "neutre" },
+  { valeur: "DEMONSTRATION", libelle: "Démonstration", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
 export const ACTIONS_JOURNAL = [
   { valeur: "CREATION", libelle: "Création", ton: "succes" },
   { valeur: "MODIFICATION", libelle: "Modification", ton: "info" },
@@ -913,6 +932,11 @@ export const ACTIONS_JOURNAL = [
   // ancienne valeur — sans elle, l'historique dirait qu'on a supprimé
   // « quelqu'un », et personne ne saurait qui.
   { valeur: "SUPPRESSION", libelle: "Suppression", ton: "danger" },
+  // Quelqu'un a regardé le CRM avec les yeux de cette personne (lot 10·0).
+  // La ligne est posée sur la fiche REGARDÉE, son auteur est celui qui
+  // regarde, et son seul champ est le motif. C'est toute la trace du mode :
+  // la table `voir_comme` qui la tenait avant a été retirée.
+  { valeur: "VOIR_COMME", libelle: "Voir comme", ton: "accent" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

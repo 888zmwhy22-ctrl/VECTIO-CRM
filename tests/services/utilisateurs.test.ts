@@ -229,6 +229,7 @@ describe("inviter, et modifier une invitation", () => {
     prenom: "Camille",
     nom: "Rivière",
     intitulePoste: "Ingénieure d'affaires",
+    societes: ["mistral"],
   };
 
   it("crée une fiche qui ouvre l'accès à la première connexion", async () => {
@@ -290,8 +291,9 @@ describe("inviter, et modifier une invitation", () => {
 
     // Un refus muet enverrait créer un doublon avec une adresse légèrement
     // différente, qui détacherait la personne de son historique.
-    expect(refus.code).toBe("ETAT");
+    expect(refus.message).toContain("Rien n'a été créé");
     expect(refus.message).toContain("Martin");
+    expect(refus.erreurs?.email).toHaveLength(1);
   });
 
   it("n'attribue pas une habilitation plus large que la sienne", async () => {
@@ -315,7 +317,7 @@ describe("inviter, et modifier une invitation", () => {
         contexte,
       ),
     );
-    expect(refus.code).toBe("DROIT");
+    expect(refus.message).toContain("Rien n'a été créé");
 
     // Sans habilitation, en revanche, l'invitation passe : la personne entre
     // dans la liste, pas dans le CRM.

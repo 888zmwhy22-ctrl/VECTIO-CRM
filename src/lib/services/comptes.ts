@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import {
@@ -589,6 +590,7 @@ export async function attribuerComptes(
       nom: true,
       actif: true,
       societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } },
+      habilitation: { select: { verrouillee: true } },
     },
   });
   if (!vers) return echecIntrouvable("Ce collaborateur n'existe plus.");
@@ -627,7 +629,7 @@ export async function attribuerComptes(
   // contacts ni ses affaires. Pour la faire travailler dessus, on lui donne un
   // accès partagé ; on ne déplace pas le compte.
   const siennes = vers.societes.map((ligne) => ligne.societeCode);
-  const auGroupe = vers.societes.some((ligne) => ligne.societe.couvreLeGroupe);
+  const auGroupe = estRattacheAuGroupe(vers);
   const horsSociete = comptes.find((compte) => !auGroupe && !siennes.includes(compte.entite));
   if (horsSociete) {
     return echec(

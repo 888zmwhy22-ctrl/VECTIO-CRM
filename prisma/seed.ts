@@ -86,7 +86,6 @@ async function main() {
   // Elles pointent vers des UTILISATEURS en `Restrict`.
   await db.connexionMicrosoft.deleteMany();
   await db.appelIa.deleteMany();
-  await db.voirComme.deleteMany();
   // Lot 9d : les rattachements aux sociétés tiennent aux personnes.
   await db.utilisateurSociete.deleteMany();
   await db.societeReferent.deleteMany();

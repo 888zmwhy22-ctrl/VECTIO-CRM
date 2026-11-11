@@ -27,9 +27,12 @@
  *       d'emprunter les yeux du COSMIC FOUNDER pour tout lire.
  *    3. UN BANDEAU PERMANENT, sur chaque écran, qui nomme la personne
  *       regardée et permet de sortir en un clic.
- *    4. UNE TRACE, la table `voir_comme` : qui, qui, quand, combien de temps,
- *       et POURQUOI. L'écran `/administration/voir-comme` en est la preuve,
- *       comme `/administration/ia` l'est pour les appels à l'IA (règle 23).
+ *    4. UNE TRACE, au journal général des modifications (lot 10·0) : une
+ *       ligne « Voir comme » sur la fiche de la personne regardée, dont
+ *       l'auteur est celui qui regarde, avec la date et le motif — choisi
+ *       dans une liste courte. Une table et un écran à eux la tenaient
+ *       jusqu'au lot 9 ; le journal suffit, et c'est là qu'on cherche déjà
+ *       « qui a touché à cette fiche ».
  *
  *  AUCUN MINUTEUR, AUCUNE EXPIRATION (règle 20). Le cookie qui porte le mode
  *  meurt avec la fenêtre du navigateur, et le bandeau est là pour qu'on ne
@@ -49,22 +52,14 @@ import {
   echecValidation,
   reussite,
   type Contexte,
+  type HabilitationEffective,
   type Observateur,
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
 import { refusAuDelaDeSesDroits } from "@/lib/services/habilitations";
+import { journaliserVoirComme } from "@/lib/services/journal";
 import { lireIdentite, type UtilisateurCourant } from "@/lib/services/utilisateurs";
-
-/** Une consultation, telle que l'écran de preuve l'affiche. */
-export type ConsultationListee = {
-  id: string;
-  motif: string;
-  debutLe: Date;
-  finLe: Date | null;
-  observateur: { prenom: string; nom: string };
-  vu: { prenom: string; nom: string };
-};
 
 /** La consultation en cours, telle que l'établissement de l'identité la lit. */
 export type ConsultationEnCours = {
@@ -80,7 +75,7 @@ export type ConsultationEnCours = {
 export async function commencerConsultation(
   entree: unknown,
   contexte: Contexte,
-): Promise<ResultatService<{ consultationId: string; vu: UtilisateurCourant }>> {
+): Promise<ResultatService<{ traceId: string; vu: UtilisateurCourant }>> {
   const analyse = schemaVoirComme.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -120,64 +115,18 @@ export async function commencerConsultation(
     );
   }
 
-  // Une consultation encore ouverte est CLOSE plutôt que laissée en double :
-  // deux lignes ouvertes pour la même personne rendraient la trace ambiguë, et
-  // la seconde ne serait qu'un changement d'yeux sans sortie du mode.
-  await db.voirComme.updateMany({
-    where: { observateurId: contexte.utilisateurId ?? "", finLe: null },
-    data: { finLe: new Date() },
-  });
+  // LA TRACE EST ÉCRITE AVANT D'ENTRER, et c'est elle qui ouvre la porte : le
+  // cookie ne porte que l'identifiant de cette ligne. Pas de ligne, pas de
+  // mode — on ne peut donc pas regarder sans laisser de trace.
+  const traceId = await db.$transaction((transaction) =>
+    journaliserVoirComme(transaction, vu.id, motif, contexte),
+  );
 
-  const consultation = await db.voirComme.create({
-    data: {
-      // `utilisateurId` ne peut pas être vide ici : `exigerPermission` a déjà
-      // refusé une habilitation sans permission, et personne n'en a sans fiche.
-      observateurId: contexte.utilisateurId!,
-      vuId: vu.id,
-      motif,
-    },
-    select: { id: true },
-  });
-
-  return reussite({ consultationId: consultation.id, vu });
+  return reussite({ traceId, vu });
 }
 
 // -----------------------------------------------------------------------------
-//  2. En sortir
-// -----------------------------------------------------------------------------
-
-/**
- * Clôt la consultation en cours, et renvoie `null` s'il n'y en avait pas.
- *
- * LA SEULE ÉCRITURE DU CRM QUI NE PASSE PAS PAR `exigerDroit` NI PAR
- * `exigerPermission`, et il faut que ce soit ainsi : ces deux fonctions
- * refusent précisément parce qu'on est en mode « voir comme », donc les
- * appeler ici enfermerait dans le mode sans porte de sortie. Ce qu'elle écrit
- * n'est pas une donnée métier : c'est la fin de la trace de celui qui regarde,
- * et elle n'accepte que la consultation que le contexte nomme — un appelant ne
- * choisit pas la ligne à clore.
- */
-export async function terminerConsultation(
-  contexte: Contexte,
-): Promise<ResultatService<{ termineeLe: Date } | null>> {
-  const observateur = contexte.observateur;
-  if (!observateur) return reussite(null);
-
-  const termineeLe = new Date();
-  await db.voirComme.updateMany({
-    where: {
-      id: observateur.consultationId,
-      observateurId: observateur.utilisateurId,
-      finLe: null,
-    },
-    data: { finLe: termineeLe },
-  });
-
-  return reussite({ termineeLe });
-}
-
-// -----------------------------------------------------------------------------
-//  3. La relire à chaque requête
+//  2. La relire à chaque requête
 // -----------------------------------------------------------------------------
 
 /**
@@ -191,73 +140,56 @@ export async function terminerConsultation(
  * doivent jamais pouvoir emprunter une identité.
  *
  * TOUT EST REVÉRIFIÉ ICI, à chaque requête, et non une fois pour toutes à
- * l'entrée : la consultation doit être ouverte, appartenir à qui présente le
- * cookie, et la personne regardée doit toujours pouvoir entrer dans le CRM.
- * Un cookie fabriqué à la main ne donne donc rien, et une consultation close
- * depuis un autre onglet cesse d'agir sur celui-ci.
+ * l'entrée : la ligne de journal doit être une entrée « Voir comme » ÉCRITE
+ * PAR qui présente le cookie, et la personne regardée doit toujours pouvoir
+ * entrer dans le CRM — et ne pas voir plus loin que l'observateur, dont
+ * l'habilitation a pu changer depuis. Un cookie recopié d'un autre poste ne
+ * donne donc rien, et une désactivation coupe aussi les yeux empruntés.
+ *
+ * SORTIR DU MODE N'ÉCRIT PLUS RIEN : le cookie s'efface, et c'est tout. La
+ * ligne de journal dit QUAND on est entré ; combien de temps on est resté
+ * n'était qu'une estimation — un navigateur refermé ne prévient personne.
  */
 export async function lireConsultationEnCours(
-  consultationId: string,
-  observateurReel: { id: string; prenom: string; nom: string },
+  traceId: string,
+  observateurReel: { id: string; prenom: string; nom: string; habilitation: HabilitationEffective },
 ): Promise<ConsultationEnCours | null> {
-  const consultation = await db.voirComme.findFirst({
-    where: { id: consultationId, observateurId: observateurReel.id, finLe: null },
-    select: { id: true, vuId: true, debutLe: true },
+  const trace = await db.journalModification.findFirst({
+    where: {
+      id: traceId,
+      auteurId: observateurReel.id,
+      action: "VOIR_COMME",
+      objet: "UTILISATEUR",
+    },
+    select: { id: true, objetId: true, creeLe: true },
   });
-  if (!consultation) return null;
+  if (!trace) return null;
 
-  const vu = await lireIdentite(consultation.vuId);
+  const vu = await lireIdentite(trace.objetId);
   if (!vu) return null;
+
+  const refusPortee = refusAuDelaDeSesDroits(
+    { habilitation: observateurReel.habilitation },
+    [...vu.habilitation.permissions],
+    vu.habilitation.portee,
+  );
+  if (refusPortee) return null;
 
   return {
     observateur: {
-      consultationId: consultation.id,
+      traceId: trace.id,
       utilisateurId: observateurReel.id,
       prenom: observateurReel.prenom,
       nom: observateurReel.nom,
-      depuisLe: consultation.debutLe,
+      depuisLe: trace.creeLe,
     },
     vu,
   };
 }
 
 // -----------------------------------------------------------------------------
-//  4. La preuve
+//  3. Qui l'on peut regarder
 // -----------------------------------------------------------------------------
-
-/**
- * Les dernières consultations, pour l'écran d'administration.
- *
- * DEUX PERMISSIONS OUVRENT CETTE LECTURE, comme pour les habilitations : celle
- * qui permet d'utiliser le mode, et celle qui administre les accès. Séparer
- * l'usage de l'audit n'a d'intérêt que si quelqu'un peut auditer sans utiliser.
- */
-export async function listerConsultations(
-  contexte: Contexte,
-  limite = 100,
-): Promise<ResultatService<ConsultationListee[]>> {
-  const permissions = contexte.habilitation.permissions;
-  if (!permissions.has("VOIR_COMME") && !permissions.has("GERER_UTILISATEURS")) {
-    return echecDroit(
-      `Votre habilitation (${contexte.habilitation.nom}) ne permet pas de consulter l'historique du mode « voir comme ».`,
-    );
-  }
-
-  const consultations = await db.voirComme.findMany({
-    orderBy: { debutLe: "desc" },
-    take: limite,
-    select: {
-      id: true,
-      motif: true,
-      debutLe: true,
-      finLe: true,
-      observateur: { select: { prenom: true, nom: true } },
-      vu: { select: { prenom: true, nom: true } },
-    },
-  });
-
-  return reussite(consultations);
-}
 
 /**
  * Les personnes qu'on peut observer : actives, habilitées, et dont

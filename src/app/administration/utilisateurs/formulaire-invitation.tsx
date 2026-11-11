@@ -30,6 +30,19 @@ import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { inviter } from "@/app/administration/utilisateurs/actions";
 
+/** Un responsable possible, avec ses sociétés pour pré-remplir les siennes. */
+export type ResponsablePossible = OptionSimple & { societes: string[] };
+
+/** Une société telle que la liste la propose. */
+export type SocieteProposee = {
+  valeur: string;
+  libelle: string;
+  /** Le Groupe : jamais pré-rempli, il ouvre tout. */
+  groupe: boolean;
+  /** Faux : le service la refuserait, la liste la grise. */
+  attribuable: boolean;
+};
+
 /** Un collègue dont on peut reprendre le rattachement. */
 export type ModeleUtilisateur = OptionSimple & {
   habilitationId: string | null;
@@ -59,17 +72,39 @@ export function FormulaireInvitation({
   modeles,
   modeleInitial,
   societes,
+  societesDuCreateur,
 }: {
   /** `attribuable` : ce qu'on ne porte pas soi-même ne se donne pas. */
   habilitations: { id: string; nom: string; attribuable: boolean }[];
-  responsables: OptionSimple[];
+  responsables: ResponsablePossible[];
   agences: OptionSimple[];
   modeles: ModeleUtilisateur[];
   /** Arrivé par « Créer comme… » depuis une ligne de la liste. */
   modeleInitial?: string;
   /** Toutes les sociétés du groupe (lot 9d, règle 32). */
-  societes: { valeur: string; libelle: string }[];
+  societes: SocieteProposee[];
+  /** Les sociétés de qui crée la fiche, pour le pré-remplissage. */
+  societesDuCreateur: string[];
 }) {
+  /**
+   * PRÉ-REMPLIR QUAND C'EST ÉVIDENT (lot 10·0), et seulement alors : les
+   * sociétés du responsable choisi, sinon celle du créateur s'il n'en a
+   * qu'une. Jamais le Groupe — il ouvre tout, et cela se décide, ça ne se
+   * déduit pas —, et jamais une société que le service refuserait. Dès qu'on
+   * a touché la liste à la main, on ne la réécrit plus.
+   */
+  function evidentes(codes: string[]): string[] {
+    return codes.filter((code) =>
+      societes.some((societe) => societe.valeur === code && !societe.groupe && societe.attribuable),
+    );
+  }
+  const parDefaut = evidentes(societesDuCreateur).length === 1 ? evidentes(societesDuCreateur) : [];
+  function deduire(responsableId: string): string[] {
+    const responsable = responsables.find((personne) => personne.id === responsableId);
+    const siennes = evidentes(responsable?.societes ?? []);
+    return siennes.length > 0 ? siennes : parDefaut;
+  }
+
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -82,17 +117,27 @@ export function FormulaireInvitation({
   const initial = modeles.find((modele) => modele.id === modeleInitial);
   const [modeleId, setModeleId] = useState(initial?.id ?? "");
   const [rattachement, setRattachement] = useState<Rattachement>(rattachementDe(initial));
-  const [societesChoisies, setSocietesChoisies] = useState<string[]>(initial?.societes ?? []);
+  const [societesChoisies, setSocietesChoisies] = useState<string[]>(
+    initial?.societes ?? deduire(rattachementDe(initial).responsableId),
+  );
+  const [societesTouchees, setSocietesTouchees] = useState(Boolean(initial));
 
   function choisirModele(id: string) {
     setModeleId(id);
     const modele = modeles.find((candidat) => candidat.id === id);
     setRattachement(rattachementDe(modele));
-    setSocietesChoisies(modele?.societes ?? []);
+    setSocietesChoisies(modele?.societes ?? deduire(""));
+    setSocietesTouchees(Boolean(modele));
   }
 
   function changer(champ: keyof Rattachement, valeur: string) {
     setRattachement((actuel) => ({ ...actuel, [champ]: valeur }));
+    if (champ === "responsableId" && !societesTouchees) setSocietesChoisies(deduire(valeur));
+  }
+
+  function choisirSocietes(codes: string[]) {
+    setSocietesChoisies(codes);
+    setSocietesTouchees(true);
   }
 
   function soumettre(donnees: FormData) {
@@ -107,6 +152,10 @@ export function FormulaireInvitation({
       }
       setInvite(String(donnees.get("email") ?? ""));
       setGeneration((valeur) => valeur + 1);
+      // Après une création, on repart des sociétés évidentes : enchaîner une
+      // seconde arrivée ne doit pas hériter d'un choix fait pour la première.
+      setSocietesTouchees(false);
+      setSocietesChoisies(deduire(rattachement.responsableId));
       router.refresh();
     });
   }
@@ -181,15 +230,23 @@ export function FormulaireInvitation({
         <ChampFormulaire
           id="invitation-societes"
           libelle="Sociétés"
-          aide="Une ou plusieurs. Sans société, la personne ne voit aucune affaire ; le Groupe les ouvre toutes."
+          obligatoire
+          aide="Une ou plusieurs. Pré-remplies d'après le responsable quand c'est évident ; le Groupe les ouvre toutes."
         >
           <ListeChoix
             id="invitation-societes"
             multiple
             name="societes"
-            options={societes}
+            options={societes.map((societe) => ({
+              valeur: societe.valeur,
+              libelle: societe.libelle,
+              desactive: !societe.attribuable,
+              aide: societe.attribuable
+                ? undefined
+                : "Vous n'y êtes pas rattaché : vous ne pouvez pas la donner.",
+            }))}
             valeur={societesChoisies}
-            surChangement={setSocietesChoisies}
+            surChangement={choisirSocietes}
             placeholder="Choisir…"
           />
         </ChampFormulaire>

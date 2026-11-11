@@ -291,13 +291,56 @@ export async function definirReferents(
 }
 
 /**
+ * Les sociétés qu'on peut donner à quelqu'un, ou la raison du refus.
+ *
+ * ON NE DONNE PAS CE QU'ON N'A PAS (règle 15) : rattacher quelqu'un au Groupe,
+ * ou à une société qu'on ne voit pas soi-même, est refusé — sinon gérer les
+ * utilisateurs ouvrirait toutes les sociétés à un complice. Qui est au Groupe
+ * — par rattachement ou par l'habilitation verrouillée — les donne toutes.
+ *
+ * ÉCRITE UNE FOIS pour les deux portes : rattacher une fiche existante, et
+ * créer une fiche avec ses sociétés (`inviterUtilisateur`). Écrite deux fois,
+ * l'une aurait fini par laisser passer ce que l'autre refuse.
+ */
+export async function verifierSocietesAttribuables(
+  codesDemandes: readonly string[],
+  contexte: Contexte,
+): Promise<{ codes: string[]; refus: null } | { codes: null; refus: string }> {
+  const codes = [...new Set(codesDemandes)].sort();
+  const societes = await db.societe.findMany({ where: { code: { in: codes } } });
+
+  const inconnue = codes.find((code) => !societes.some((societe) => societe.code === code));
+  if (inconnue) return { codes: null, refus: `la société « ${inconnue} » n'existe pas` };
+
+  const auDela = societes.find(
+    (societe) =>
+      !contexte.societes.toutLeGroupe &&
+      (societe.couvreLeGroupe || !contexte.societes.codes.includes(societe.code)),
+  );
+  if (auDela) {
+    return {
+      codes: null,
+      refus: `vous ne pouvez pas rattacher quelqu'un à ${auDela.nom} : vous n'y êtes pas rattaché vous-même`,
+    };
+  }
+  return { codes, refus: null };
+}
+
+/** Met la première lettre d'un motif de refus en capitale, pour un message seul. */
+function phrase(motif: string): string {
+  return `${motif.charAt(0).toUpperCase()}${motif.slice(1)}.`;
+}
+
+/**
  * Rattache une personne à ses sociétés — une ou plusieurs. C'est ce qui
  * décide de ce qu'elle voit : le changement est journalisé sur sa fiche,
  * comme un champ « Sociétés ».
  *
- * ON NE DONNE PAS CE QU'ON N'A PAS (règle 15) : rattacher quelqu'un au Groupe,
- * ou à une société qu'on ne voit pas soi-même, est refusé — sinon gérer les
- * utilisateurs ouvrirait toutes les sociétés à un complice.
+ * SES PROPRES SOCIÉTÉS, seul le COSMIC FOUNDER les règle (lot 10·0) — reconnu
+ * à son verrou, jamais à son nom (règle 15). Il est au Groupe d'office, donc
+ * ne s'ouvre rien qu'il ne voie déjà : il range sa fiche. Pour tout autre,
+ * c'est la même règle que l'habilitation — on ne décide pas soi-même de ce
+ * qu'on voit.
  */
 export async function rattacherAuxSocietes(
   utilisateurId: string,
@@ -310,27 +353,27 @@ export async function rattacherAuxSocietes(
   const refus = exigerDroit(contexte, "gerer", "UTILISATEUR");
   if (refus) return refus;
 
-  const codes = [...new Set(analyse.data.codes)].sort();
-  const societes = await db.societe.findMany({ where: { code: { in: codes } } });
-  if (societes.length !== codes.length) return echec("Une société choisie n'existe pas.");
-
-  const auDela = societes.find(
-    (societe) =>
-      !contexte.societes.toutLeGroupe &&
-      (societe.couvreLeGroupe || !contexte.societes.codes.includes(societe.code)),
-  );
-  if (auDela) {
-    return echecDroit(
-      `Vous ne pouvez pas rattacher quelqu'un à ${auDela.nom} : vous n'y êtes pas rattaché vous-même.`,
-    );
-  }
+  const verification = await verifierSocietesAttribuables(analyse.data.codes, contexte);
+  if (verification.refus !== null) return echecDroit(phrase(verification.refus));
+  const { codes } = verification;
 
   const fiche = await db.utilisateur.findUnique({
     where: { id: utilisateurId },
-    select: { id: true, anonymiseLe: true, societes: { select: { societeCode: true } } },
+    select: {
+      id: true,
+      anonymiseLe: true,
+      societes: { select: { societeCode: true } },
+      habilitation: { select: { verrouillee: true } },
+    },
   });
   if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
   if (fiche.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+
+  if (utilisateurId === contexte.utilisateurId && fiche.habilitation?.verrouillee !== true) {
+    return echecDroit(
+      "Vous ne pouvez pas changer vos propres sociétés : demandez-le à quelqu'un qui gère les utilisateurs.",
+    );
+  }
 
   const avant = fiche.societes.map((ligne) => ligne.societeCode).sort().join(", ");
   const apres = codes.join(", ");

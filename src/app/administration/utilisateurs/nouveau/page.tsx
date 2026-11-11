@@ -52,7 +52,7 @@ export default async function PageNouvelUtilisateur({
           { libelle: "Nouveau" },
         ]}
         titre="Nouvel utilisateur"
-        sousTitre="Six champs suffisent. La personne entre à sa première connexion Microsoft, avec cette adresse."
+        sousTitre="Sept champs suffisent. La personne entre à sa première connexion Microsoft, avec cette adresse."
       />
       <div className="max-w-4xl px-8 py-6">
         <FormulaireInvitation
@@ -63,7 +63,11 @@ export default async function PageNouvelUtilisateur({
               attribuable: habilitation.attribuable,
             }),
           )}
-          responsables={actifs.map((personne) => ({ id: personne.id, libelle: libelle(personne) }))}
+          responsables={actifs.map((personne) => ({
+            id: personne.id,
+            libelle: libelle(personne),
+            societes: [...personne.societes.codes],
+          }))}
           agences={agences
             .filter((agence) => agence.actif)
             .map((agence) => ({ id: agence.id, libelle: agence.nom }))}
@@ -79,7 +83,14 @@ export default async function PageNouvelUtilisateur({
           societes={(await listerSocietes()).map((societe) => ({
             valeur: societe.code,
             libelle: societe.nom,
+            groupe: societe.couvreLeGroupe,
+            // Ce que le service refuserait se grise ici (règle 15) : on ne
+            // rattache qu'aux sociétés qu'on a soi-même, sauf depuis le Groupe.
+            attribuable:
+              contexte.societes.toutLeGroupe ||
+              (!societe.couvreLeGroupe && contexte.societes.codes.includes(societe.code)),
           }))}
+          societesDuCreateur={[...contexte.societes.codes]}
         />
       </div>
     </>

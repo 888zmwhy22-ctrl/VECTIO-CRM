@@ -27,6 +27,15 @@
  *    3. elle est IDEMPOTENTE : relancée à l'identique, elle ne touche rien et
  *       le dit. Une commande d'installation se relance toujours, par doute.
  *
+ *  ELLE RATTACHE AU GROUPE (lot 10·0). Un fondateur rattaché à aucune société
+ *  ne voyait aucune affaire et ne pouvait rattacher personne — pas même
+ *  lui-même. L'habilitation verrouillée vaut désormais rattachement au Groupe
+ *  (`src/lib/rattachement-groupe.ts`), mais la fiche le dit aussi, en
+ *  données : c'est ce que montre l'écran des utilisateurs, et ce qui reste
+ *  vrai si l'habilitation lui est un jour retirée par quelqu'un d'autre. Une
+ *  fiche fondatrice déjà en place sans ce rattachement le reçoit, sans
+ *  `rouvrir` : cela n'ouvre rien que son habilitation n'ouvre déjà.
+ *
  *  Et elle laisse une trace, comme toute écriture (règle 9) : l'origine
  *  INSTALLATION dit que l'écriture ne vient ni d'un écran, ni de l'API, mais
  *  d'un terminal — et l'auteur de la ligne est la personne elle-même, faute
@@ -51,7 +60,11 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 
 /** L'habilitation qu'on attribue, désignée par son code stable (jamais son nom). */
 const FONDATEUR = habilitationInitiale("COSMIC_FOUNDER");
@@ -61,7 +74,7 @@ export type OuvertureDuPremierAcces = {
    * Ce qui a été fait, et c'est tout l'intérêt du retour : la commande dit
    * laquelle des trois situations elle a rencontrée, plutôt que « terminé ».
    */
-  operation: "CREATION" | "REOUVERTURE" | "DEJA_FAIT";
+  operation: "CREATION" | "REOUVERTURE" | "RATTACHEMENT_GROUPE" | "DEJA_FAIT";
   utilisateur: { id: string; email: string; prenom: string; nom: string };
   /** Nom de l'habilitation attribuée, pour l'afficher au terminal. */
   habilitation: string;
@@ -88,6 +101,36 @@ function contexteDInstallation(utilisateurId: string): Contexte {
   };
 }
 
+/**
+ * Rattache la fiche au Groupe si elle ne l'est pas, sans toucher à ses autres
+ * sociétés, et le journalise comme le ferait l'écran — un champ « Sociétés »,
+ * avant et après. Rend le nombre de lignes de journal écrites : zéro si elle
+ * l'était déjà, ce qui garde la commande idempotente.
+ */
+async function rattacherAuGroupe(
+  transaction: ClientTransaction,
+  utilisateurId: string,
+  groupe: string,
+  contexte: Contexte,
+): Promise<number> {
+  const actuelles = await transaction.utilisateurSociete.findMany({
+    where: { utilisateurId },
+    select: { societeCode: true },
+  });
+  const avant = actuelles.map((ligne) => ligne.societeCode).sort();
+  if (avant.includes(groupe)) return 0;
+
+  await transaction.utilisateurSociete.create({ data: { utilisateurId, societeCode: groupe } });
+  return journaliserModification(
+    transaction,
+    "UTILISATEUR",
+    utilisateurId,
+    { societes: avant.join(", ") },
+    { societes: [...avant, groupe].sort().join(", ") },
+    contexte,
+  );
+}
+
 export async function ouvrirLePremierAcces(
   entree: unknown,
 ): Promise<ResultatService<OuvertureDuPremierAcces>> {
@@ -111,6 +154,20 @@ export async function ouvrirLePremierAcces(
   if (fondatrice.archiveLe) {
     return echecEtat(
       `L'habilitation « ${fondatrice.nom} » est archivée, ce qui ne devrait pas pouvoir arriver : restaurez-la avant d'ouvrir un accès.`,
+    );
+  }
+
+  // Le Groupe est posé par la migration du lot 9d. Même raisonnement que pour
+  // l'habilitation : s'il manque, mieux vaut le dire que créer un fondateur
+  // qui ne verrait rien.
+  const groupe = await db.societe.findFirst({
+    where: { couvreLeGroupe: true },
+    select: { code: true },
+    orderBy: { ordre: "asc" },
+  });
+  if (!groupe) {
+    return echecEtat(
+      "La société qui couvre le Groupe est absente de cette base : les migrations n'ont pas toutes été appliquées (prisma migrate deploy).",
     );
   }
 
@@ -146,18 +203,22 @@ export async function ouvrirLePremierAcces(
 
   // RELANCE À L'IDENTIQUE : rien à faire, et surtout rien à écrire. Une
   // commande d'installation se relance par doute, et un doute ne doit pas
-  // produire une ligne de journal de plus.
+  // produire une ligne de journal de plus. Seul manque possible : le
+  // rattachement au Groupe, qu'une fiche créée avant le lot 10·0 n'a pas.
   if (
     visee &&
     visee.actif &&
     visee.habilitationId === fondatrice.id &&
     visee.email === email
   ) {
+    const changements = await db.$transaction((transaction) =>
+      rattacherAuGroupe(transaction, visee.id, groupe.code, contexteDInstallation(visee.id)),
+    );
     return reussite({
-      operation: "DEJA_FAIT",
+      operation: changements > 0 ? "RATTACHEMENT_GROUPE" : "DEJA_FAIT",
       utilisateur: { id: visee.id, email: visee.email, prenom: visee.prenom, nom: visee.nom },
       habilitation: fondatrice.nom,
-      changements: 0,
+      changements,
     });
   }
 
@@ -184,14 +245,20 @@ export async function ouvrirLePremierAcces(
         fiche.id,
         contexteDInstallation(fiche.id),
       );
-      return fiche;
+      const rattachement = await rattacherAuGroupe(
+        transaction,
+        fiche.id,
+        groupe.code,
+        contexteDInstallation(fiche.id),
+      );
+      return { fiche, changements: 1 + rattachement };
     });
 
     return reussite({
       operation: "CREATION",
-      utilisateur: creee,
+      utilisateur: creee.fiche,
       habilitation: fondatrice.nom,
-      changements: 1,
+      changements: creee.changements,
     });
   }
 
@@ -243,7 +310,13 @@ export async function ouvrirLePremierAcces(
       modifiee,
       contexteDInstallation(visee.id),
     );
-    return { modifiee, changements };
+    const rattachement = await rattacherAuGroupe(
+      transaction,
+      visee.id,
+      groupe.code,
+      contexteDInstallation(visee.id),
+    );
+    return { modifiee, changements: changements + rattachement };
   });
 
   return reussite({

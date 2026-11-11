@@ -6,7 +6,7 @@
  * =============================================================================
  *  Comme partout : lire le formulaire, appeler le service, rafraîchir les
  *  écrans (règle 7). La seule particularité est le cookie : il porte
- *  l'identifiant de la consultation que le service vient d'ouvrir, et c'est
+ *  l'identifiant de la ligne de journal que le service vient d'écrire, et c'est
  *  `src/lib/utilisateur-courant.ts` qui le relit à chaque requête — lui seul
  *  décide « qui agit » (règle 10).
  *
@@ -18,10 +18,7 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import {
-  commencerConsultation,
-  terminerConsultation,
-} from "@/lib/services/voir-comme";
+import { commencerConsultation } from "@/lib/services/voir-comme";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { COOKIE_VOIR_COMME, contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -38,7 +35,7 @@ export async function commencer(donnees: FormData): Promise<ResultatAction> {
   // Ce n'est pas un minuteur (règle 20), c'est le comportement par défaut d'un
   // cookie de session — et une garantie de plus que le mode ne traîne pas d'un
   // jour sur l'autre. Illisible par un script de la page, comme la session.
-  (await cookies()).set(COOKIE_VOIR_COMME, resultat.donnees.consultationId, {
+  (await cookies()).set(COOKIE_VOIR_COMME, resultat.donnees.traceId, {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
@@ -57,20 +54,13 @@ export async function commencer(donnees: FormData): Promise<ResultatAction> {
  * écran : c'est pourquoi elle ne redirige pas — la page courante se recharge
  * avec les bons yeux, ce qui est exactement ce qu'on attend en cliquant
  * « Quitter ».
+ *
+ * AUCUN SERVICE À APPELER (lot 10·0) : la trace est la ligne de journal
+ * écrite à l'entrée, et sortir n'y ajoute rien. Effacer le cookie suffit, et
+ * rien ne peut donc empêcher de sortir.
  */
 export async function quitter(): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => terminerConsultation(await contexteCourant()),
-    "Le mode « voir comme » n'a pas pu être quitté.",
-  );
-
-  // LE COOKIE PART DANS TOUS LES CAS, même si la trace n'a pas pu être close :
-  // rester enfermé dans les yeux de quelqu'un d'autre parce qu'une écriture a
-  // échoué serait le pire des deux maux. Une consultation sans date de fin se
-  // lit « jamais close » à l'écran, ce qui est la vérité.
   (await cookies()).delete(COOKIE_VOIR_COMME);
   revalidatePath("/", "layout");
-
-  if (!resultat.succes) return resultat;
   return { succes: true, id: "" };
 }

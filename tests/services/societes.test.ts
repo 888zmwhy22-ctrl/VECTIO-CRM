@@ -22,6 +22,8 @@ import { lireJournal } from "@/lib/services/journal";
 import { lireFicheMission } from "@/lib/services/missions";
 import { lireChiffresFinanciers } from "@/lib/services/pilotage";
 import { rattacherAuxSocietes } from "@/lib/services/societes";
+import { inviterUtilisateur, lireIdentite, modifierUtilisateur } from "@/lib/services/utilisateurs";
+import type { Contexte } from "@/lib/services/contexte";
 import { creerTache } from "@/lib/services/taches";
 import {
   attendreEchec,
@@ -335,5 +337,157 @@ describe("règle 32 — les rattachements", () => {
       where: { objet: "UTILISATEUR", objetId: recrue.id, champ: "societes" },
     });
     expect(ligne.nouvelleValeur).toBe("mistral");
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Lot 10·0 — le fondateur au Groupe, et la création tout ou rien
+// -----------------------------------------------------------------------------
+
+/**
+ * Le contexte qu'établirait la connexion : LU EN BASE, et non fabriqué à la
+ * main. C'est tout le sujet — le fondateur doit être au Groupe par son
+ * habilitation, même quand sa fiche n'est rattachée à rien.
+ */
+async function contexteConnecte(
+  utilisateurId: string,
+  /** Une permission de plus : seul COSMIC FOUNDER gère les utilisateurs dans la grille livrée. */
+  enPlus?: "GERER_UTILISATEURS",
+): Promise<Contexte> {
+  const identite = await lireIdentite(utilisateurId);
+  if (!identite) throw new Error("Cette fiche devrait pouvoir entrer.");
+  const permissions = new Set(identite.habilitation.permissions);
+  if (enPlus) permissions.add(enPlus);
+  return {
+    utilisateurId,
+    habilitation: { ...identite.habilitation, permissions },
+    societes: identite.societes,
+    entite: "mistral",
+    origine: "INTERFACE",
+  };
+}
+
+describe("lot 10·0 — le COSMIC FOUNDER est toujours au Groupe", () => {
+  it("rattaché à RIEN, il se rattache au Groupe, à Mistral et à Consulting", async () => {
+    // L'état exact de la base réelle avant ce lot : un fondateur sans société,
+    // à qui tout rattachement était refusé — même le sien.
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    await rattacherA(fondateur.id);
+
+    const contexte = await contexteConnecte(fondateur.id);
+    expect(contexte.societes.toutLeGroupe).toBe(true);
+
+    attendreReussite(
+      await rattacherAuxSocietes(fondateur.id, { codes: ["groupe", "mistral", "consulting"] }, contexte),
+    );
+    const siennes = await db.utilisateurSociete.findMany({ where: { utilisateurId: fondateur.id } });
+    expect(siennes.map((ligne) => ligne.societeCode).sort()).toEqual(["consulting", "groupe", "mistral"]);
+  });
+
+  it("au Groupe, on rattache quelqu'un à n'importe quelle société", async () => {
+    const directeur = await creerUtilisateur("DIRECTEUR");
+    await rattacherA(directeur.id, "groupe");
+    const recrue = await creerUtilisateur("MANAGER");
+
+    const contexte = await contexteConnecte(directeur.id, "GERER_UTILISATEURS");
+    attendreReussite(await rattacherAuxSocietes(recrue.id, { codes: ["consulting"] }, contexte));
+    attendreReussite(await rattacherAuxSocietes(recrue.id, { codes: ["mistral", "groupe"] }, contexte));
+  });
+
+  it("personne d'autre ne change ses propres sociétés", async () => {
+    const directeur = await creerUtilisateur("DIRECTEUR");
+    await rattacherA(directeur.id, "groupe");
+
+    const refus = attendreEchec(
+      await rattacherAuxSocietes(
+        directeur.id,
+        { codes: ["mistral"] },
+        await contexteConnecte(directeur.id, "GERER_UTILISATEURS"),
+      ),
+    );
+    expect(refus.code).toBe("DROIT");
+    expect(refus.message).toContain("vos propres sociétés");
+  });
+
+  it("le fondateur change ses sociétés, mais toujours pas sa propre habilitation", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const contexte = await contexteConnecte(fondateur.id);
+    const manager = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" } });
+
+    attendreReussite(await rattacherAuxSocietes(fondateur.id, { codes: ["mistral"] }, contexte));
+    attendreEchec(
+      await modifierUtilisateur(
+        fondateur.id,
+        { prenom: fondateur.prenom, nom: fondateur.nom, habilitationId: manager.id, actif: true },
+        contexte,
+      ),
+    );
+  });
+});
+
+describe("lot 10·0 — créer un utilisateur, tout ou rien", () => {
+  const INVITATION = { prenom: "Camille", nom: "Rivière" };
+
+  it("crée la fiche ET ses sociétés en une fois", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    await rattacherA(fondateur.id);
+
+    const creee = attendreReussite(
+      await inviterUtilisateur(
+        { ...INVITATION, email: "camille@vectio.test", societes: ["mistral"] },
+        await contexteConnecte(fondateur.id),
+      ),
+    );
+
+    expect(creee.societes.codes).toEqual(["mistral"]);
+    const ligne = await db.journalModification.findFirstOrThrow({
+      where: { objet: "UTILISATEUR", objetId: creee.id, champ: "societes" },
+    });
+    expect(ligne.nouvelleValeur).toBe("mistral");
+  });
+
+  it("une création refusée ne laisse AUCUNE fiche, et nomme TOUS les blocages", async () => {
+    const gestionnaire = await creerUtilisateur("DIRECTEUR");
+    await rattacherA(gestionnaire.id, "mistral");
+    const parti = await creerUtilisateur("MANAGER");
+    await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
+    const avant = await db.utilisateur.count();
+
+    const refus = attendreEchec(
+      await inviterUtilisateur(
+        {
+          ...INVITATION,
+          email: "refusee@vectio.test",
+          responsableId: parti.id,
+          // Une société où le gestionnaire n'est pas : c'était le cas qui
+          // laissait une fiche créée « mais pas ses sociétés ».
+          societes: ["consulting"],
+        },
+        await contexteConnecte(gestionnaire.id, "GERER_UTILISATEURS"),
+      ),
+    );
+
+    expect(refus.message).toContain("Rien n'a été créé");
+    expect(refus.message).toContain("responsable");
+    expect(refus.message).toMatch(/consulting/i);
+    expect(Object.keys(refus.erreurs ?? {}).sort()).toEqual(["responsableId", "societes"]);
+    expect(await db.utilisateur.count()).toBe(avant);
+    expect(await db.utilisateur.findUnique({ where: { email: "refusee@vectio.test" } })).toBeNull();
+  });
+
+  it("exige une société, et le dit avant de rien créer", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const avant = await db.utilisateur.count();
+
+    for (const societes of [undefined, []]) {
+      const refus = attendreEchec(
+        await inviterUtilisateur(
+          { ...INVITATION, email: "sans-societe@vectio.test", societes },
+          await contexteConnecte(fondateur.id),
+        ),
+      );
+      expect(refus.message).toContain("société au moins");
+    }
+    expect(await db.utilisateur.count()).toBe(avant);
   });
 });

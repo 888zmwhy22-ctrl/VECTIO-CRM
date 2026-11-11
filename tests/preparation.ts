@@ -85,9 +85,6 @@ beforeEach(async () => {
     // vers la personne qui l'a ouverte, en `onDelete: Restrict`.
     db.connexionMicrosoft.deleteMany(),
     db.appelIa.deleteMany(),
-    // Les consultations « voir comme » pointent vers DEUX utilisateurs en
-    // `Restrict` : sans cette ligne, vider les utilisateurs échouerait.
-    db.voirComme.deleteMany(),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.

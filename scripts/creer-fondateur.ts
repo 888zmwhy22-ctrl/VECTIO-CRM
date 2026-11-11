@@ -37,7 +37,7 @@ import { baseVisee, estBaseLocale } from "../src/lib/garde-base-locale";
 import { ouvrirLePremierAcces } from "../src/lib/services/premier-acces";
 
 const AIDE = `
-Ouvre le premier accès au CRM — l'habilitation COSMIC FOUNDER.
+Ouvre le premier accès au CRM — l'habilitation COSMIC FOUNDER, rattachée au Groupe.
 
   --email <adresse>              Adresse Microsoft de la personne (obligatoire)
   --prenom <prénom>              Obligatoire pour créer une fiche
@@ -143,7 +143,13 @@ async function main() {
   const qui = `${utilisateur.prenom} ${utilisateur.nom} <${utilisateur.email}>`;
 
   if (operation === "DEJA_FAIT") {
-    console.log(`\n✅ Rien à faire : ${qui} porte déjà « ${habilitation} ».\n`);
+    console.log(`\n✅ Rien à faire : ${qui} porte déjà « ${habilitation} », rattaché(e) au Groupe.\n`);
+    return;
+  }
+
+  if (operation === "RATTACHEMENT_GROUPE") {
+    console.log(`\n✅ ${qui} porte déjà « ${habilitation} » : sa fiche est maintenant rattachée au Groupe.`);
+    console.log(`   ${changements} ligne(s) de journal écrite(s), origine « Installation ».\n`);
     return;
   }
 

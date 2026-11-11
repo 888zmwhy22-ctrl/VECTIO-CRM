@@ -125,6 +125,29 @@ export async function journaliserSuppression(
 }
 
 /**
+ * Quelqu'un vient d'entrer dans le mode « voir comme » (lot 10·0) : une ligne
+ * sur la fiche de la personne REGARDÉE, dont l'auteur est celui qui regarde,
+ * avec le motif choisi. Rend l'identifiant de la ligne : c'est lui que porte
+ * le cookie du mode, et lui qu'on relit à chaque requête.
+ */
+export async function journaliserVoirComme(
+  client: ClientTransaction,
+  vuId: string,
+  motif: string,
+  contexte: Contexte,
+): Promise<string> {
+  const ligne = await client.journalModification.create({
+    data: {
+      ...ligneEvenement(randomUUID(), "UTILISATEUR", vuId, "VOIR_COMME", contexte),
+      champ: "motifVoirComme",
+      nouvelleValeur: tronquer(motif),
+    },
+    select: { id: true },
+  });
+  return ligne.id;
+}
+
+/**
  * Compare la fiche avant et après écriture, et consigne une ligne par champ
  * suivi dont la valeur a réellement changé. Renvoie le nombre de champs
  * modifiés : 0 si la sauvegarde n'a rien changé, auquel cas rien n'est écrit

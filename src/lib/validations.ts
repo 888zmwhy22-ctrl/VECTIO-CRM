@@ -41,6 +41,7 @@ import {
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
+  MOTIFS_VOIR_COMME,
   MOYENS_CONSENTEMENT_REUNION,
   OBJETS_FINANCIERS,
   SOURCES_FINANCIERES,
@@ -723,6 +724,16 @@ export const schemaInvitation = z.object({
   habilitationId: texteOptionnel,
   responsableId: texteOptionnel,
   agenceId: texteOptionnel,
+  /**
+   * Ses sociétés (lot 10·0) : OBLIGATOIRES, et enregistrées dans la même
+   * transaction que la fiche. Une personne rattachée à aucune société ne voit
+   * aucune affaire ; la créer ainsi, c'était créer une fiche à moitié.
+   */
+  societes: z
+    .array(z.string().trim().min(1), {
+      error: "Rattachez la personne à une société au moins.",
+    })
+    .min(1, "Rattachez la personne à une société au moins."),
 });
 
 /** Adresse e-mail, nettoyée et vérifiée — le même traitement partout. */
@@ -772,14 +783,10 @@ export const schemaPremierAcces = z.object({
  */
 export const schemaVoirComme = z.object({
   utilisateurId: z.string().trim().min(1, "Choisissez la personne à observer."),
-  motif: z
-    .string()
-    .trim()
-    .min(
-      3,
-      "Dites en quelques mots pourquoi : c'est ce que la trace devra expliquer.",
-    )
-    .max(200),
+  /** Une valeur de la liste courte (lot 10·0), consignée au journal. */
+  motif: z.enum(valeursAutorisees(MOTIFS_VOIR_COMME), {
+    error: "Choisissez pourquoi : c'est ce que la trace devra expliquer.",
+  }),
 });
 
 /**

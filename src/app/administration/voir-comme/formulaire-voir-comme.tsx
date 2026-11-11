@@ -6,8 +6,8 @@
  * =============================================================================
  *  Deux champs, et le second n'est pas une formalité : le MOTIF est ce que la
  *  trace devra expliquer le jour où quelqu'un demandera « pourquoi es-tu entré
- *  dans mes dossiers ? ». Dix secondes d'écriture contre une réponse qu'on ne
- *  saurait plus donner six mois après.
+ *  dans mes dossiers ? ». Depuis le lot 10·0, il se CHOISIT dans une liste
+ *  courte : un texte libre obligatoire finissait en « test ».
  *
  *  La liste ne propose que les personnes dont l'habilitation ne va pas plus
  *  loin que la sienne : le service refuserait les autres, et proposer un nom
@@ -18,15 +18,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, Loader2 } from "lucide-react";
-import { Bouton, Champ } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { commencer } from "@/app/administration/voir-comme/actions";
 
 export function FormulaireVoirComme({
   observables,
+  motifs,
 }: {
   observables: { id: string; prenom: string; nom: string; habilitation: string }[];
+  motifs: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -83,14 +85,13 @@ export function FormulaireVoirComme({
           id="voir-comme-motif"
           libelle="Pourquoi"
           obligatoire
-          aide="Consigné avec la consultation. « Ne voit pas le besoin Méridien » suffit."
+          aide="Consigné au journal de sa fiche, avec votre nom et l'heure."
         >
-          <Champ
+          <ListeChoix
             id="voir-comme-motif"
             name="motif"
-            maxLength={200}
-            required
-            placeholder="Ne voit pas le besoin dont elle me parle"
+            options={motifs}
+            placeholder="— Choisir —"
           />
         </ChampFormulaire>
       </div>

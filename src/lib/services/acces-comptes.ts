@@ -21,6 +21,11 @@
  * =============================================================================
  */
 
+import {
+  CLAUSE_HORS_GROUPE,
+  SELECTION_RATTACHEMENT,
+  estRattacheAuGroupe,
+} from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
 import { compteVisible } from "@/lib/perimetre";
 import { schemaAccordAcces, schemaDemandeAcces } from "@/lib/validations";
@@ -60,12 +65,14 @@ async function voitParSaSociete(
 /** Le bénéficiaire voit-il déjà ce compte par l'une de ses sociétés ? */
 async function voitDejaLeCompte(utilisateurId: string, compte: { entite: string; proprietaireId: string | null }) {
   if (compte.proprietaireId === utilisateurId) return true;
-  const rattachements = await db.utilisateurSociete.findMany({
-    where: { utilisateurId },
-    select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } },
+  const fiche = await db.utilisateur.findUnique({
+    where: { id: utilisateurId },
+    select: { ...SELECTION_RATTACHEMENT, societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } } },
   });
-  return rattachements.some(
-    (ligne) => ligne.societe.couvreLeGroupe || ligne.societeCode === compte.entite,
+  if (!fiche) return false;
+  return (
+    estRattacheAuGroupe(fiche) ||
+    fiche.societes.some((ligne) => ligne.societeCode === compte.entite)
   );
 }
 
@@ -398,7 +405,10 @@ export async function personnesAQuiPartager(compteId: string, contexte: Contexte
     where: {
       actif: true,
       id: contexte.utilisateurId ? { not: contexte.utilisateurId } : undefined,
-      societes: { none: { OR: [{ societeCode: compte.entite }, { societe: { couvreLeGroupe: true } }] } },
+      // Ceux qui voient déjà le compte n'ont rien à recevoir : sa société, ou
+      // le Groupe — par rattachement comme par habilitation verrouillée.
+      societes: { none: { societeCode: compte.entite } },
+      ...CLAUSE_HORS_GROUPE,
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
     select: { id: true, prenom: true, nom: true, societes: { select: { societe: { select: { nom: true } } } } },
