@@ -112,7 +112,10 @@ décision, pas paraphraser le *quoi* du code.
     tant qu'un accès fondateur actif existe (sinon elle fabriquerait des
     fondateurs à la demande), elle n'écrit sur une fiche existante que si on
     le demande explicitement, et elle est IDEMPOTENTE — une commande
-    d'installation se relance toujours, par doute. Elle reste HORS du
+    d'installation se relance toujours, par doute. Elle RATTACHE AU GROUPE
+    (lot 10·0), y compris une fiche fondatrice déjà en place qui ne l'était
+    pas — sans `rouvrir`, puisque l'habilitation verrouillée y donne déjà
+    droit (règle 32). Elle reste HORS du
     catalogue d'API (règle 22) et hors de la vérification mécanique de la
     règle 15 ; `tests/architecture.test.ts` la nomme aux deux endroits, avec
     la raison. C'est aussi le seul script qui n'appelle PAS
@@ -223,12 +226,17 @@ décision, pas paraphraser le *quoi* du code.
     ouvrirait sa messagerie, ce que le CRM ne doit jamais voir (règle 25) ; et
     tout est revérifié à CHAQUE requête, de sorte qu'un cookie recopié ne donne
     rien et qu'une désactivation coupe aussi les yeux empruntés.
-    La table `voir_comme` est la trace — qui, qui, quand, combien de temps, et
-    POURQUOI (motif obligatoire, même raison qu'une prolongation de
-    conservation) ; elle est technique, donc ni archivée ni journalisée, et
-    `/administration/voir-comme` en est la preuve. Quitter le mode est la SEULE
-    écriture du CRM qui ne passe pas par les deux portes ci-dessus : les
-    appeler enfermerait dans le mode sans porte de sortie.
+    **LA TRACE EST UNE LIGNE DU JOURNAL GÉNÉRAL** (lot 10·0 ; une table
+    `voir_comme` et son écran la tenaient avant) : action `VOIR_COMME`, sur la
+    fiche de la personne REGARDÉE, auteur = qui regarde, et pour seul champ le
+    motif — choisi dans une liste courte (`MOTIFS_VOIR_COMME`), jamais un
+    texte libre obligatoire, qui finissait en « test ». La ligne est écrite
+    AVANT d'entrer, et le cookie ne porte que son identifiant : pas de ligne,
+    pas de mode. À chaque requête, `lireConsultationEnCours` exige une ligne
+    `VOIR_COMME` écrite PAR qui présente le cookie, et refait le contrôle
+    `refusAuDelaDeSesDroits` avec l'habilitation ACTUELLE de l'observateur.
+    Quitter le mode n'écrit rien : on efface le cookie, donc rien ne peut
+    empêcher de sortir.
     Aucun minuteur (règle 20) : le cookie meurt avec la fenêtre, et le bandeau
     permanent est la vraie garantie — il vit dans `layout.tsx`, donc jusque sur
     la page 404, parce qu'une sortie qu'un écran pourrait ne pas offrir
@@ -833,6 +841,24 @@ décision, pas paraphraser le *quoi* du code.
       les sociétés et n'en PORTE aucune : un besoin, un compte, un contact
       naissent dans l'une des sociétés de leur créateur
       (`choisirSocietePorteuse`), jamais au Groupe.
+    - **LE COSMIC FOUNDER EST TOUJOURS AU GROUPE** (lot 10·0), qu'une ligne
+      de `utilisateurs_societes` le dise ou non : l'habilitation VERROUILLÉE
+      vaut rattachement au Groupe. Sans cela, un fondateur rattaché à rien ne
+      voyait rien et ne pouvait rattacher personne, pas même lui — c'était
+      l'état de la base réelle. La règle est écrite UNE fois,
+      `src/lib/rattachement-groupe.ts`, en fonction (fiche lue) et en clause
+      Prisma (liste) : toute question « est-il au Groupe ? » y passe.
+      `creer-fondateur` pose aussi le rattachement en données. Et seul le
+      COSMIC FOUNDER modifie SES PROPRES sociétés (toujours pas sa propre
+      habilitation) ; pour tout autre, c'est la règle de l'habilitation.
+    - **UNE FICHE NAÎT AVEC SES SOCIÉTÉS, OU PAS DU TOUT** (lot 10·0) :
+      `inviterUtilisateur` vérifie TOUT avant d'écrire — adresse,
+      habilitation, responsable, agence, sociétés (`verifierSocietesAttribuables`,
+      la même fonction que pour rattacher une fiche existante) — et nomme
+      TOUS les blocages d'un coup. Puis fiche, sociétés et journal dans UNE
+      transaction. Une société au moins est obligatoire ; l'écran la
+      pré-remplit quand c'est évident (sociétés du responsable, sinon l'unique
+      société du créateur), jamais le Groupe.
     - **LA PORTÉE « GROUPE » N'OUVRE PLUS TOUT** : elle ouvre toute la
       pyramide, et les sociétés bornent le reste. Seul qui cumule portée
       groupe et rattachement au Groupe a le périmètre `total`. Un raccourci

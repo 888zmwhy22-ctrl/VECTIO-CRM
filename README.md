@@ -189,7 +189,7 @@ et le contrôle doit se taire. C'est son silence qu'on vérifie.
 | `npm run test:couverture` | Idem, avec la part du code de `src/lib` exécutée par les tests. |
 | `npm run test:import` | Test de bout en bout du moteur d'import (9 contrôles). |
 | `npm run test:ecrans` | Ouvre chaque écran de l'application réelle et vérifie ses invariants. |
-| `npm run creer-fondateur` | Ouvre le **premier** accès d'une base qui n'a aucun utilisateur. Refuse dès qu'un accès fondateur existe. |
+| `npm run creer-fondateur` | Ouvre le **premier** accès d'une base qui n'a aucun utilisateur, rattaché au Groupe. Refuse dès qu'un accès fondateur existe ; relancé sur le fondateur en place, ne fait que compléter son rattachement au Groupe. |
 | `npm run db:local` | Démarre la base PostgreSQL de développement (Docker). |
 | `npm run db:local:arret` | L'arrête, sans perdre les données. |
 | `npm run db:migrate` | Applique les changements de `schema.prisma` à la base, puis régénère le client Prisma. |

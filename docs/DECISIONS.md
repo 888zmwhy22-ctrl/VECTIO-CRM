@@ -396,6 +396,29 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] **La reprise sur la base du PC**, dont les données diffèrent de celles
       du Mac. La migration applique les mêmes règles ; rien n'a été regardé.
 
+### Lot 10·0 — Correctifs préalables (11/11/2026)
+
+- [x] **La base réelle réparée** : la fiche de Louis, COSMIC FOUNDER rattaché
+      à aucune société, a reçu le Groupe par `creer-fondateur` (une ligne au
+      journal, origine Installation), après une sauvegarde chiffrée. Les deux
+      consultations « voir comme » de la base réelle sont dans le journal, la
+      table a disparu. Vérifié en base, pas à l'écran.
+- [ ] **Sophie Carisey et Antoine Cerf n'ont aucune société** dans la base
+      réelle : ils ne voient aucune affaire. À rattacher depuis
+      *Administration → Utilisateurs* — c'est aussi le premier test du lot.
+- [ ] **Le pré-remplissage des sociétés à la création**, à l'écran : choisir
+      un responsable doit proposer ses sociétés, toucher la liste doit
+      l'arrêter. Logique d'écran, sans test automatique.
+- [ ] **Le mode « voir comme » à l'écran** : motif en liste, bandeau, sortie,
+      puis la ligne « Voir comme » dans l'historique de la fiche regardée.
+      Couvert par les tests du service ; non cliqué.
+- **Choix pris en route.** « Le COSMIC FOUNDER est au Groupe » se reconnaît
+  au VERROU de l'habilitation, jamais à son nom (règle 15), et vaut partout
+  où l'on pose la question — périmètre, attribution de comptes, accès
+  partagés (`src/lib/rattachement-groupe.ts`). La sortie du mode « voir
+  comme » n'écrit plus rien : sa durée n'était qu'une estimation, un
+  navigateur refermé ne prévenant personne.
+
 ### Lot 3b — Envoi des documents vers SharePoint
 
 - [ ] **L'écran `/administration/documents-sharepoint` contre un vrai

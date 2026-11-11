@@ -190,10 +190,14 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   société qu'on ajoutera depuis l'organigramme, sans livraison. Chaque
   utilisateur est rattaché à **une ou plusieurs** (un ingénieur d'affaires en
   région vend les deux). Le **Groupe VECTIO** ouvre toutes les sociétés — les
-  Founders y sont rattachés, agence « VECTIO » — mais ne porte aucune
+  Founders y sont rattachés, agence « VECTIO », et le COSMIC FOUNDER l'est
+  toujours, par son habilitation même (lot 10·0) — mais ne porte aucune
   affaire : un compte, un besoin, une mission naissent toujours dans une
   société, celle de leur créateur. Chaque société a ses **Founders
-  référents**.
+  référents**. On ne rattache quelqu'un qu'aux sociétés qu'on a soi-même
+  (le Groupe les donne toutes) ; un nouvel utilisateur naît avec au moins une
+  société, ou n'est pas créé du tout ; et seul le COSMIC FOUNDER change ses
+  propres sociétés.
 - **Cloisonné par périmètre ET par société** (lecture et écriture) :
   contacts, besoins, positionnements, missions, CA, marges, tableaux de
   bord. Un Directeur a toute la pyramide, mais de ses seules sociétés : un
@@ -409,7 +413,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | À faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; 10a à 10g à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
