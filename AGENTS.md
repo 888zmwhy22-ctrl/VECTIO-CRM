@@ -933,12 +933,21 @@ décision, pas paraphraser le *quoi* du code.
       seulement sans responsable. Jamais le nom d'une habilitation (règle 15).
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
-      marge est en centimes, lue par `lireMontantCentimes` (règle 27). Une
-      cible vidée archive, refixée restaure : l'historique est le journal.
-    - **L'ALERTE DE COHÉRENCE** (somme des objectifs personnels de l'équipe <
-      objectif d'équipe) se calcule à la lecture, comme toute alerte. On ne
-      somme que ce qui se compare : un objectif « prospects seulement » ne
-      s'additionne pas à un objectif total.
+      marge est en centimes, d'ETP en centièmes (règle 27). Une cible vidée
+      archive, refixée restaure : l'historique est le journal.
+    - **LA PART D'UNE PERSONNE N'EST JAMAIS STOCKÉE** (correction du
+      12/11/2026) : l'objectif de qui a des n-1 porte sur son périmètre, et
+      sa part = objectif − somme attribuée à ses n-1 DIRECTS
+      (`repartirObjectifs`, pure). Stockée, elle contredirait la somme au
+      premier changement. L'alerte ne crie que sur une part NÉGATIVE. On ne
+      somme que ce qui se compare (« prospects seulement » contre total). Le
+      suivi relit les chiffres là où ils se calculent (`indicateurs.ts`,
+      `lireChiffresFinanciers`) : périmètre contre objectif, soi contre part.
+    - **LES ETP EN MISSION** (`lireEtpEnMission`) se comptent au dernier jour
+      de la période, pour qui porte la mission, au prorata de
+      `tauxOccupation` (vide = plein temps), salariés et freelances. Le taux
+      a son propre chemin (`changerTauxOccupation`), journalisé :
+      `modifierMission` remplace la fiche entière.
 
 ## Avant de livrer
 

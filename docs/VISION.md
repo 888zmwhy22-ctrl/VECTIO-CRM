@@ -188,21 +188,35 @@ Les **besoins** et les **CV envoyés** se comptent comme indicateurs par
 personne ; un CV envoyé s'affiche avec le nombre de besoins distincts
 (« 7 CV sur 4 besoins »).
 
-### Objectifs en cascade (lot 10a)
+### Objectifs répartis en cascade (lot 10a, corrigé le 12/11/2026)
 
-- Par personne, par période (semaine ou mois), par indicateur : cold calls,
-  P+, RDV réalisés, besoins, CV envoyés, RT, R+, D+, CA, marge. Le CA et la
-  marge se fixent au mois (ils se mesurent sur des CRA mensuels).
-- **Deux niveaux** pour qui a des n-1 : **personnel** (sa propre production)
-  et **équipe** (lui et tous ses n-1, en cascade).
-- **Qui fixe** : chacun fixe ceux de ses n-1 directs ; on ne fixe les siens
-  que si l'on n'a pas de responsable (le sommet de la pyramide). La règle
-  se lit dans l'organigramme. Permission : « Fixer les objectifs de ses n-1 ».
-- **Alerte** quand la somme des objectifs personnels d'une équipe n'atteint
-  pas son objectif d'équipe.
+- Par personne, par période, par indicateur : cold calls, P+, RDV réalisés,
+  besoins, RT, R+, D+ (à la semaine ou au mois), CA et marge (au mois), et
+  **ETP en mission** (au mois, au trimestre ou à l'année). Les CV envoyés
+  (« shootés ») restent dans les statistiques mais ne reçoivent pas de cible.
+- **Répartition de haut en bas.** L'objectif d'une personne qui a des n-1
+  porte sur **tout son périmètre** (elle et ses n-1 en cascade) ; celui d'une
+  personne sans n-1 est personnel. Elle le répartit entre ses n-1 directs, et
+  **sa part = son objectif − la somme attribuée à ses n-1 directs** :
+  calculée, jamais saisie. Chaque n-1 répartit à son tour ce qu'il a reçu.
+  Affichage : « 10 · réparti 4 · ta part 6 ».
+- **Alerte seulement** si la somme attribuée dépasse l'objectif (part
+  négative).
+- **Suivi** : la production du périmètre se compare à l'objectif, la
+  production personnelle à la part.
+- **Qui fixe** : quelqu'un sans responsable (Founder, COSMIC FOUNDER) fixe
+  son propre objectif ; les autres le reçoivent de leur responsable, qui
+  porte la permission « Fixer les objectifs de ses n-1 ». La règle se lit
+  dans l'organigramme.
 - Historique conservé : un objectif retiré s'archive, chaque changement est
   au journal. Écran « Fixer les objectifs », avec « copier la période
   précédente ».
+- **ETP en mission** (croissance organique) : consultants salariés et
+  freelances en mission au dernier jour de la période, comptés pour la
+  personne qui porte la mission ; un temps partiel compte au prorata de son
+  taux d'occupation (saisi sur la mission), sinon pour 1. Affichage : ETP
+  actuels / cible, croissance nette de la période (D+ moins fins de
+  mission), détail salariés / freelances.
 
 ### Réglages du pilotage (lot 10a)
 
@@ -473,7 +487,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs personnel et équipe en cascade, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; 10b à 10g à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; 10b à 10g à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

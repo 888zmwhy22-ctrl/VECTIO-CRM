@@ -431,16 +431,22 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] **Perdre puis rouvrir un besoin** depuis la carte « Pipeline » de sa
       fiche, avec un motif ; vérifier qu'il reprend l'étape de ses
       positionnements.
-- [ ] **L'écran « Fixer les objectifs »** (`/pilotage/objectifs`) : saisie
-      au clavier, case « prospects », copie de la période précédente,
-      alerte de cohérence (visible sur la démo pour l'équipe de Louis et de
-      Thomas). En particulier sur téléphone, où la grille défile.
+- [ ] **L'écran « Fixer les objectifs »** (`/pilotage/objectifs`), en Louis
+      puis en Thomas : attribuer, lire « réparti · part », l'alerte de part
+      négative (visible sur la démo pour Sofia), le passage au trimestre
+      pour les ETP, la copie de la période précédente. Sur téléphone aussi.
+- [ ] **Le taux d'occupation** sur une fiche mission, puis son effet sur les
+      ETP du trimestre.
 - [ ] **« Charge et point hebdo »** (`/administration/pilotage`) en COSMIC
       FOUNDER : réglage général et une exception personnelle.
 - [ ] **La case « Déjà client avant le CRM »** sur une fiche compte, en
       Founder (modifiable) puis en Manager (lecture seule).
 - [ ] **L'explorateur** avec les nouveaux indicateurs (P+, RDV, CV envoyés…)
       par mois et par ingénieur d'affaires.
+- **Limite connue.** Le suivi du CA et de la marge rappelle
+  `lireChiffresFinanciers` une fois par personne affichée : sur un
+  organigramme de quelques dizaines de personnes, l'écran du mois sera
+  lent. À revoir au lot 10b si cela se sent.
 - **Limite connue.** Dans l'explorateur, les lignes d'une dimension se
   DÉCOUVRENT dans les données financières (missions, factures) : un
   ingénieur d'affaires sans mission n'a pas de ligne, même s'il a des P+.
@@ -563,7 +569,8 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 11/11/2026 | **« Client » = un D+ ou la case « Déjà client avant le CRM »**, pas le statut saisi | Le statut client est calculé depuis le lot 9b ; mais les vrais clients arriveront par import, sans aucun D+. Plutôt que de faire confiance à un statut que n'importe qui saisit, Louis a voulu une case explicite, réservée aux Founders et journalisée, et sa colonne à l'import. |
 | 11/11/2026 | **« Shootés » compte les CV envoyés**, affichés « sur N besoins » | Un objectif « 10 shootés par semaine » mesure de l'activité, comme les cold calls ; trois CV sur un même besoin sont trois envois. Le nombre de besoins distincts dit si l'on arrose ou si l'on cible. |
 | 11/11/2026 | **La relance du lendemain se calcule, elle ne se pose pas** | Louis la voulait « automatique ». Une tâche posée le lendemain demanderait un minuteur, interdit par les règles 16 et 20 ; calculée à l'affichage, elle apparaît au même moment, ne laisse aucun doublon et disparaît dès qu'on répond. |
-| 11/11/2026 | **Deux niveaux d'objectifs : personnel et équipe** | Demande de Louis. Un Founder ou un Directeur a sa propre production à tenir ET celle de son équipe ; un seul chiffre aurait mélangé les deux. L'alerte compare la somme des objectifs personnels de l'équipe (lui compris) à l'objectif d'équipe. |
+| 12/11/2026 | **Objectifs répartis de haut en bas, part calculée** — remplace les deux niveaux « personnel / équipe » du 11/11 | Louis a retiré sa demande de deux niveaux : deux chiffres saisis séparément finissaient par se contredire. L'objectif de qui a des n-1 porte sur son périmètre, il le répartit, et sa part est le reste — calculé, jamais saisi. L'alerte ne crie que si l'on a attribué plus que reçu. Les 5 objectifs « équipe » de la démo ont été supprimés (journalisés, origine MIGRATION) ; la base réelle n'en avait aucun. |
+| 12/11/2026 | **« ETP en mission » mesure la croissance, « Shootés » n'a plus de cible** | Demande de Louis. Un ETP se compte au dernier jour de la période, pour qui porte la mission — comme le D+ —, salariés et freelances, au prorata d'un taux d'occupation ajouté à la mission (vide = plein temps). Salarié ou freelance se lit sur ce qui a été proposé au consultant, à défaut sur sa préférence ; « ouvert aux deux » reste « non précisé ». La croissance nette compte des missions (D+ moins fins), pas des ETP. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |
 | 05/11/2026 | **Un compte se voit dans toute sa société**, pas seulement dans sa pyramide | La décision du lot 8 (voir qui suit une entreprise pour ne pas la démarcher deux fois), bornée à la société. Ses contacts et ses affaires restent dans la pyramide. |
