@@ -16,6 +16,7 @@ import {
   motDEtat,
   objectifHebdoDerive,
   prorataEcoule,
+  tauxDeTransformation,
 } from "@/lib/rythme";
 
 const SEUILS = { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15 };
@@ -152,5 +153,13 @@ describe("une valeur d'objectif lisible", () => {
     expect(formaterValeurIndicateur("CENTIMES", 6_800_000, true)).toBe("68 k€");
     expect(formaterValeurIndicateur("CENTIEMES", 1250)).toBe("12,5");
     expect(formaterValeurIndicateur("NOMBRE", 46)).toBe("46");
+  });
+});
+
+describe("le taux de transformation des rendez-vous", () => {
+  it("rapporte les effectués aux planifiés, et se tait sans planifié", () => {
+    expect(tauxDeTransformation(2, 4)).toBe(0.5);
+    expect(tauxDeTransformation(0, 3)).toBe(0);
+    expect(tauxDeTransformation(0, 0)).toBeNull();
   });
 });

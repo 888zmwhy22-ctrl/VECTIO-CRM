@@ -65,6 +65,7 @@ import {
   motDEtat,
   objectifHebdoDerive,
   prorataEcoule,
+  tauxDeTransformation,
   type EtatCase,
   type MotDEtat,
 } from "@/lib/rythme";
@@ -94,10 +95,22 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { lireChiffresFinanciers } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
-export const INDICATEURS_GRILLE = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"] as const;
+export const INDICATEURS_GRILLE = [
+  "COLD_CALL",
+  "P_PLUS",
+  // DEUX LIGNES POUR LES RENDEZ-VOUS (demande du 12/11/2026) : ceux qui
+  // tombaient dans la semaine, quelle que soit leur issue, puis ceux qui ont
+  // eu lieu. L'une face à l'autre, elles donnent le taux de transformation.
+  "RDV_PLANIFIE",
+  "RDV",
+  "BESOIN",
+  "RT",
+  "R_PLUS",
+  "D_PLUS",
+] as const;
 
 /** Ce que la grille sait déjà de l'avenir : les rendez-vous pris, les démarrages prévus. */
-const INDICATEURS_PLANIFIABLES: readonly string[] = ["RDV", "D_PLUS"];
+const INDICATEURS_PLANIFIABLES: readonly string[] = ["RDV_PLANIFIE", "D_PLUS"];
 
 export const SEMAINES_PASSEES = 4;
 export const SEMAINES_A_VENIR = 8;
@@ -109,7 +122,8 @@ export const EQUIPE_MOI = "moi";
 const LIBELLES_GRILLE: Record<(typeof INDICATEURS_GRILLE)[number], string> = {
   COLD_CALL: "Cold calls",
   P_PLUS: "P+ (RDV pris)",
-  RDV: "RDV (réalisés)",
+  RDV_PLANIFIE: "RDV planifiés",
+  RDV: "RDV effectués",
   BESOIN: "Besoins",
   RT: "RT",
   R_PLUS: "R+",
@@ -251,6 +265,11 @@ export type CaseGrille = {
   objectif: number | null;
   objectifDerive: boolean;
   etat: EtatCase;
+  /**
+   * Sur la ligne « RDV effectués » : effectués ÷ planifiés de la même
+   * semaine, de 0 à 1. `null` sans rendez-vous planifié.
+   */
+  tauxTransformation: number | null;
 };
 
 export async function lireTableauDeBord(
@@ -720,12 +739,26 @@ async function lireGrille(p: {
       const cases: CaseGrille[] = semaines.map((semaine) => {
         if (semaine.aVenir) {
           if (!INDICATEURS_PLANIFIABLES.includes(indicateur)) {
-            return { valeur: null, compare: null, objectif: null, objectifDerive: false, etat: "NEUTRE" };
+            return {
+              valeur: null,
+              compare: null,
+              objectif: null,
+              objectifDerive: false,
+              etat: "NEUTRE",
+              tauxTransformation: null,
+            };
           }
           const n = planifies.filter(
             (e) => e.indicateur === indicateur && e.personneId === id && clePeriode(e.date, "SEMAINE") === semaine.cle,
           ).length;
-          return { valeur: n, compare: n, objectif: null, objectifDerive: false, etat: n > 0 ? "PLANIFIE" : "NEUTRE" };
+          return {
+            valeur: n,
+            compare: n,
+            objectif: null,
+            objectifDerive: false,
+            etat: n > 0 ? "PLANIFIE" : "NEUTRE",
+            tauxTransformation: null,
+          };
         }
 
         const dela = realises.filter(
@@ -755,6 +788,18 @@ async function lireGrille(p: {
           objectif,
           objectifDerive,
           etat: etatCase(compare, objectif, prorata),
+          tauxTransformation:
+            indicateur === "RDV"
+              ? tauxDeTransformation(
+                  dela.length,
+                  realises.filter(
+                    (e) =>
+                      e.personneId === id &&
+                      e.indicateur === "RDV_PLANIFIE" &&
+                      clePeriode(e.date, "SEMAINE") === semaine.cle,
+                  ).length,
+                )
+              : null,
         };
       });
       return { indicateur, libelle: LIBELLES_GRILLE[indicateur], cases };

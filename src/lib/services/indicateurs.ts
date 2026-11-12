@@ -14,6 +14,8 @@
  *  |------------|----------------|--------------------|-------------------|
  *  | Cold call  | échange        | `dateActivite`     | son auteur        |
  *  | P+         | rendez-vous    | `rendezVousPrisLe` | son auteur        |
+ *  | RDV        | rendez-vous    | `dateActivite`     | son auteur        |
+ *  | planifié   | (toute issue)  |                    |                   |
  *  | RDV        | rendez-vous    | `dateActivite`,    | son auteur        |
  *  |            | réalisé        | une fois réalisé   |                   |
  *  | Besoin     | besoin         | `creeLe`           | son porteur       |
@@ -56,6 +58,11 @@ import { perimetreDe } from "@/lib/services/perimetre";
 export const INDICATEURS_ACTIVITE = [
   "COLD_CALL",
   "P_PLUS",
+  // Lot 10b : tout rendez-vous tombé (ou à tomber) dans la période, quelle
+  // que soit son issue. Face aux RDV réalisés, il donne le taux de
+  // transformation « planifié → effectué » : un annulé ou un non honoré
+  // compte ici, jamais là.
+  "RDV_PLANIFIE",
   "RDV",
   "BESOIN",
   "SHOOTE",
@@ -148,6 +155,12 @@ function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIndicateu
   return {
     COLD_CALL: (periode: Borne) => ({ ...activite, etapeBusiness: "COLD_CALL", dateActivite: periode }),
     P_PLUS: (periode: Borne) => ({ ...activite, ...nature, etapeBusiness: "P_PLUS", rendezVousPrisLe: periode }),
+    RDV_PLANIFIE: (periode: Borne) => ({
+      ...activite,
+      ...nature,
+      etapeBusiness: "P_PLUS",
+      dateActivite: periode,
+    }),
     RDV: (periode: Borne) => ({
       ...activite,
       ...nature,
@@ -212,7 +225,7 @@ export async function lireEvenementsActivite(
   const surLaPeriode = { gte: filtres.debut, lte: filtres.fin };
   const clauses = clausesIndicateurs(perimetre, filtres);
 
-  const [coldCalls, rendezVousPris, rendezVousRealises, besoins, cvEnvoyes, rt, rPlus, dPlus] =
+  const [coldCalls, rendezVousPris, rendezVousPlanifies, rendezVousRealises, besoins, cvEnvoyes, rt, rPlus, dPlus] =
     await Promise.all([
       db.activite.findMany({
         where: clauses.COLD_CALL(surLaPeriode),
@@ -221,6 +234,10 @@ export async function lireEvenementsActivite(
       db.activite.findMany({
         where: clauses.P_PLUS(surLaPeriode),
         select: { rendezVousPrisLe: true, auteurId: true, natureCompte: true },
+      }),
+      db.activite.findMany({
+        where: clauses.RDV_PLANIFIE(surLaPeriode),
+        select: { dateActivite: true, auteurId: true, natureCompte: true },
       }),
       db.activite.findMany({
         where: clauses.RDV(surLaPeriode),
@@ -252,6 +269,9 @@ export async function lireEvenementsActivite(
     ...coldCalls.flatMap((e) => evenement("COLD_CALL", e.dateActivite, e.auteurId)),
     ...rendezVousPris.flatMap((e) =>
       evenement("P_PLUS", e.rendezVousPrisLe, e.auteurId, { nature: e.natureCompte }),
+    ),
+    ...rendezVousPlanifies.flatMap((e) =>
+      evenement("RDV_PLANIFIE", e.dateActivite, e.auteurId, { nature: e.natureCompte }),
     ),
     ...rendezVousRealises.flatMap((e) =>
       evenement("RDV", e.dateActivite, e.auteurId, { nature: e.natureCompte }),
@@ -285,7 +305,7 @@ function evenement(
 
 /**
  * LOT 10b — Ce qui est DÉJÀ PLANIFIÉ sur la fenêtre : les rendez-vous pris à
- * venir (rangés sous « RDV », qu'ils deviendront s'ils ont lieu) et les
+ * venir (rangés sous « RDV planifiés ») et les
  * démarrages prévus (sous « D+ »). La grille d'activité les montre dans les
  * semaines à venir, « Ma journée » en tire son agenda à trois semaines.
  *
@@ -309,7 +329,9 @@ export async function lireEvenementsPlanifies(
     }),
   ]);
   return [
-    ...rendezVous.flatMap((e) => evenement("RDV", e.dateActivite, e.auteurId, { nature: e.natureCompte })),
+    ...rendezVous.flatMap((e) =>
+      evenement("RDV_PLANIFIE", e.dateActivite, e.auteurId, { nature: e.natureCompte }),
+    ),
     ...demarrages.flatMap((e) => evenement("D_PLUS", e.demarragePrevuLe, e.proprietaireId)),
   ];
 }
@@ -432,7 +454,7 @@ export async function lireDetailIndicateur(
   };
 
   if (filtres.planifie) {
-    if (filtres.indicateur === "RDV") return activites(clauses.RDV_PREVU(periode), "dateActivite");
+    if (filtres.indicateur === "RDV_PLANIFIE") return activites(clauses.RDV_PREVU(periode), "dateActivite");
     if (filtres.indicateur === "D_PLUS") return missions(clauses.D_PLUS_PREVU(periode), "demarragePrevuLe");
     return [];
   }
@@ -442,6 +464,8 @@ export async function lireDetailIndicateur(
       return activites(clauses.COLD_CALL(periode), "dateActivite");
     case "P_PLUS":
       return activites(clauses.P_PLUS(periode), "rendezVousPrisLe");
+    case "RDV_PLANIFIE":
+      return activites(clauses.RDV_PLANIFIE(periode), "dateActivite");
     case "RDV":
       return activites(clauses.RDV(periode), "dateActivite");
     case "BESOIN": {

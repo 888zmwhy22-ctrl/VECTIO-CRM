@@ -278,5 +278,6 @@ export async function confirmerAccueilClient(id: string, confirme: boolean): Pro
 
   rafraichirMission(id);
   revalidatePath("/");
+  revalidatePath("/ma-journee");
   return { succes: true, id };
 }

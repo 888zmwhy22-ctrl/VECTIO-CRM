@@ -186,10 +186,43 @@ describe("les chiffres de la grille", () => {
     const tableau = await lire(manager);
     const suivante = indexSemaine(tableau, clePeriode(new Date(2026, 10, 18), "SEMAINE"));
     const decembre = indexSemaine(tableau, clePeriode(new Date(2026, 11, 1), "SEMAINE"));
-    expect(ligne(tableau, alternant.id, "RDV")?.cases[suivante]).toMatchObject({ valeur: 1, etat: "PLANIFIE" });
+    expect(ligne(tableau, alternant.id, "RDV_PLANIFIE")?.cases[suivante]).toMatchObject({ valeur: 1, etat: "PLANIFIE" });
+    // L'avenir est sur la ligne « planifiés », jamais sur « effectués ».
+    expect(ligne(tableau, alternant.id, "RDV")?.cases[suivante].valeur).toBeNull();
     expect(ligne(tableau, manager.id, "D_PLUS")?.cases[decembre]).toMatchObject({ valeur: 1, etat: "PLANIFIE" });
     // Un P+ se date à sa prise : il n'a pas d'avenir.
     expect(ligne(tableau, alternant.id, "P_PLUS")?.cases[suivante].valeur).toBeNull();
+  });
+
+  it("deux lignes de rendez-vous : planifiés (toute issue) et effectués, d'où le taux", async () => {
+    const { manager } = await pyramide();
+    const compte = await creerCompte();
+    const lundi = new Date(2026, 10, 9, 10);
+    const issue = async (etat: string) =>
+      db.activite.create({
+        data: {
+          type: "RDV",
+          sujet: "Rendez-vous",
+          dateActivite: lundi,
+          etapeBusiness: "P_PLUS",
+          etatRendezVous: etat,
+          rendezVousPrisLe: new Date(2026, 10, 2, 9),
+          natureCompte: "PROSPECT",
+          auteurId: manager.id,
+          compteId: compte.id,
+        },
+      });
+    await issue("REALISE");
+    await issue("REALISE");
+    await issue("ANNULE");
+    await issue("NON_HONORE");
+
+    const tableau = await lire(manager);
+    const courante = indexSemaine(tableau, SEMAINE);
+    expect(ligne(tableau, manager.id, "RDV_PLANIFIE")?.cases[courante].valeur).toBe(4);
+    expect(ligne(tableau, manager.id, "RDV")?.cases[courante]).toMatchObject({ valeur: 2, tauxTransformation: 0.5 });
+    // Sans rendez-vous planifié, pas de taux : 0 sur 0 n'est pas 0 %.
+    expect(ligne(tableau, manager.id, "RDV")?.cases[courante - 1].tauxTransformation).toBeNull();
   });
 
   it("une case se colore selon la PART de la personne, pas selon l'objectif de son équipe", async () => {

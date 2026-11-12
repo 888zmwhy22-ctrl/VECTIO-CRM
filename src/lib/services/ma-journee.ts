@@ -170,7 +170,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireDetailIndicateur(moiSeul, {
       debut: startOfDay(maintenant),
       fin: endOfDay(addDays(maintenant, 7)),
-      indicateur: "RDV",
+      indicateur: "RDV_PLANIFIE",
       personneId: moi,
       planifie: true,
     }),
@@ -181,7 +181,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   ]);
 
   const rdvParSemaine = semaines.map(
-    (cle) => planifies.filter((e) => e.indicateur === "RDV" && clePeriode(e.date, "SEMAINE") === cle).length,
+    (cle) => planifies.filter((e) => e.indicateur === "RDV_PLANIFIE" && clePeriode(e.date, "SEMAINE") === cle).length,
   );
 
   const aStaffer = besoins

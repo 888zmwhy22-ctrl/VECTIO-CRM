@@ -86,10 +86,10 @@ type Rubrique = {
 };
 
 const RUBRIQUES_PROSPECTION: Rubrique[] = [
-  // Lot 10b : « Ma journée ». Cette adresse mène toujours chacun là où il
-  // agit — sa journée pour un ingénieur d'affaires, le tableau de bord pour
-  // qui a l'accueil « pilotage », le pipeline pour un recruteur.
-  { libelle: "Ma journée", href: "/", icone: LayoutDashboard },
+  // Lot 10b : « Ma journée » a SA propre adresse. `/` est l'accueil, qui
+  // redirige selon le réglage de chacun : y pointer faisait mener ce bouton
+  // au tableau de bord pour un Founder.
+  { libelle: "Ma journée", href: "/ma-journee", icone: LayoutDashboard },
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
   // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
   { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },

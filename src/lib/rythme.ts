@@ -123,6 +123,18 @@ export function etatCase(valeur: number, objectif: number | null, prorata: numbe
   return "EN_RETARD";
 }
 
+/**
+ * Le taux de transformation « planifié → effectué » : les rendez-vous qui ont
+ * eu lieu, rapportés à tous ceux qui tombaient dans la période (annulés et
+ * non honorés compris). `null` sans rendez-vous planifié : 0 sur 0 n'est pas
+ * un taux de 0 %. La semaine en cours compte aussi les rendez-vous encore à
+ * venir : son taux monte jusqu'au vendredi.
+ */
+export function tauxDeTransformation(effectues: number, planifies: number): number | null {
+  if (planifies <= 0) return null;
+  return Math.min(1, effectues / planifies);
+}
+
 // -----------------------------------------------------------------------------
 //  L'objectif d'une semaine, quand seul le mois en a un
 // -----------------------------------------------------------------------------

@@ -45,6 +45,11 @@ const LIBELLES_ETAT: Record<EtatCase, string> = {
   PLANIFIE: "déjà planifié",
 };
 
+/** « 67 % » : effectués ÷ planifiés, arrondi à l'unité. */
+function pourcent(taux: number): string {
+  return `${Math.round(taux * 100)} %`;
+}
+
 const DATE = new Intl.DateTimeFormat("fr-FR", {
   day: "2-digit",
   month: "2-digit",
@@ -185,7 +190,16 @@ export function GrilleActivite({
                           aria-pressed={choisie}
                           aria-label={`${personne.nom}, ${ligne.libelle}, ${semaine.libelle} : ${
                             cellule.valeur ?? "rien"
-                          }${cellule.objectif !== null ? `, objectif ${cellule.objectif}` : ""}, ${LIBELLES_ETAT[cellule.etat]}`}
+                          }${cellule.objectif !== null ? `, objectif ${cellule.objectif}` : ""}, ${LIBELLES_ETAT[cellule.etat]}${
+                            cellule.tauxTransformation !== null
+                              ? `, ${pourcent(cellule.tauxTransformation)} des RDV planifiés`
+                              : ""
+                          }`}
+                          title={
+                            cellule.tauxTransformation !== null
+                              ? `Taux de transformation : ${pourcent(cellule.tauxTransformation)}`
+                              : undefined
+                          }
                           className={cn(
                             "h-7 w-full rounded-md border text-xs tabular-nums transition-colors",
                             vide && semaine.aVenir
@@ -238,6 +252,9 @@ export function GrilleActivite({
                   ? ` · objectif ${caseChoisie.objectif.toLocaleString("fr-FR")}${
                       caseChoisie.objectifDerive ? " (dérivé du mois)" : ""
                     }`
+                  : ""}
+                {caseChoisie.tauxTransformation !== null
+                  ? ` · taux de transformation ${pourcent(caseChoisie.tauxTransformation)}`
                   : ""}
               </span>
             </>

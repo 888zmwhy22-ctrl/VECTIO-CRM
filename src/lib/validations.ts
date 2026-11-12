@@ -1706,7 +1706,7 @@ export const schemaTableauDeBord = z.object({
 /** LOT 10b — Une case de la grille d'activité : qui, quoi, quelle semaine. */
 export const schemaCaseTableauDeBord = z.object({
   personneId: z.string().trim().min(1, "Pour qui ?"),
-  indicateur: z.enum(["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "SHOOTE", "RT", "R_PLUS", "D_PLUS"]),
+  indicateur: z.enum(["COLD_CALL", "P_PLUS", "RDV_PLANIFIE", "RDV", "BESOIN", "SHOOTE", "RT", "R_PLUS", "D_PLUS"]),
   semaine: debutPeriode,
   portee: z.string().trim().max(32).optional().nullable(),
 });

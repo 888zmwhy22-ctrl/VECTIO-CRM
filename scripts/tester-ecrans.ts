@@ -200,6 +200,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     // Lot 10a.
     "/pilotage/objectifs",
     // Lot 10b.
+    "/ma-journee",
     "/pilotage/tableau-de-bord",
     "/pilotage/tableau-de-bord?periodicite=SEMAINE",
     "/pilotage/tableau-de-bord?periodicite=TRIMESTRE",
@@ -778,7 +779,14 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
   const lecteurs = utilisateurs.filter((u) => u.habilitation && fiches.some((f) => f.id === u.id));
 
   for (const lecteur of lecteurs) {
-    const journee = await ouvrir("/", lecteur);
+    // « Ma journée » s'ouvre par SON adresse pour tout le monde, quel que
+    // soit l'accueil : le bouton du menu menait un Founder au tableau de bord.
+    const journee = await ouvrir("/ma-journee", lecteur);
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : « Ma journée » s'ouvre sans redirection`,
+      journee.statut === 200 && journee.texte.includes("Ma charge business"),
+      `Statut ${journee.statut}.`,
+    );
     if (journee.statut === 200 && journee.texte.includes("Ma charge business")) {
       // La bannière est la PREMIÈRE ligne d'état : on lit ce qui suit le sous-titre.
       const etats = BANNIERES.filter((b) => new RegExp(`\\n${b}\\n`).test(journee.texte));

@@ -349,7 +349,7 @@ export function lirePortee(valeur: string | null | undefined): Portee {
  */
 export const ACCUEILS = [
   { valeur: "pilotage", libelle: "Tableau de bord", ton: "neutre" },
-  { valeur: "jour", libelle: "Mes actions du jour", ton: "neutre" },
+  { valeur: "jour", libelle: "Ma journée", ton: "neutre" },
   { valeur: "pipeline", libelle: "Pipeline recrutement", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
