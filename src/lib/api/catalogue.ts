@@ -61,7 +61,9 @@ import {
   schemaSansFiltre,
   schemaTachesDuJour,
   schemaFiltresIndicateurs,
+  schemaFiltresProspection,
 } from "@/lib/filtres";
+import { lireFiltresBase } from "@/lib/filtres-prospection";
 import {
   schemaActivite,
   schemaBasculeTache,
@@ -97,10 +99,16 @@ import {
   schemaCorrectionTache,
   schemaTache,
   schemaTacheACreer,
+  schemaResultatAppel,
+  schemaFiltreProspection,
 } from "@/lib/validations";
 import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import type { ObjetProtege } from "@/lib/services/droits";
 import * as activites from "@/lib/services/activites";
+import * as appels from "@/lib/services/appels";
+import * as filtresProspection from "@/lib/services/filtres-prospection";
+import * as prospection from "@/lib/services/prospection";
+import * as recherche from "@/lib/services/recherche";
 import * as alertes from "@/lib/services/alertes";
 import * as besoins from "@/lib/services/besoins";
 import * as candidats from "@/lib/services/candidats";
@@ -547,6 +555,64 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaActivite,
     appeler: ({ entree }, contexte) => activites.creerActivite(entree, contexte),
+  },
+  // ---------------------------------------------------------------------------
+  //  Lot 10c — base de prospection, mode appel, recherche
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_base_prospection",
+    methode: "GET",
+    chemin: "/prospection",
+    resume:
+      "La base de prospection : les prospects qui répondent aux critères (métier, secteur, compte, localisation, séniorité, statut, clients d'abord, liste, porteur), regroupés par compte dans l'ordre d'appel. « portee=BASE » ajoute, en nombre seulement, les comptes de ses sociétés suivis par un collègue.",
+    objet: "CONTACT",
+    ecrit: false,
+    entree: schemaFiltresProspection,
+    appeler: ({ entree }, contexte) => {
+      const { page, ...criteres } = entree as { page?: number | null } & Record<string, string | string[]>;
+      return prospection.lireBaseProspection(lireFiltresBase(criteres), { page: page ?? 1 }, contexte);
+    },
+  },
+  {
+    nom: "enregistrer_resultat_appel",
+    methode: "POST",
+    chemin: "/appels",
+    resume:
+      "Consigne un appel et ce qu'il a donné, en une transaction : Répondeur / Ne répond pas (NRP), Pas intéressé, Rappeler le… (une relance datée), RDV pris (un P+ à venir, avec lieu), Besoin détecté (un besoin ouvert en trois champs).",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaResultatAppel,
+    appeler: ({ entree }, contexte) => appels.enregistrerResultatAppel(entree, contexte),
+  },
+  {
+    nom: "lister_filtres_prospection",
+    methode: "GET",
+    chemin: "/prospection/filtres",
+    resume: "Ses filtres enregistrés de la base de prospection, et ceux qu'on partage avec ses sociétés.",
+    objet: "CONTACT",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: async (_, contexte) => reussite(await filtresProspection.listerFiltresProspection(contexte)),
+  },
+  {
+    nom: "enregistrer_filtre_prospection",
+    methode: "POST",
+    chemin: "/prospection/filtres",
+    resume: "Enregistre un filtre de la base de prospection, pour soi ou pour ses sociétés. On partage des critères, pas des contacts.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaFiltreProspection,
+    appeler: ({ entree }, contexte) => filtresProspection.enregistrerFiltreProspection(entree, contexte),
+  },
+  {
+    nom: "rechercher",
+    methode: "GET",
+    chemin: "/recherche",
+    resume: "La recherche universelle (⌘K) : comptes, contacts, besoins, missions et candidats, chacun dans son périmètre et selon l'habilitation.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: recherche.schemaRecherche,
+    appeler: ({ entree }, contexte) => recherche.rechercherPartout(entree, contexte),
   },
   {
     nom: "conclure_rendez_vous",

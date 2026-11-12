@@ -31,7 +31,7 @@ import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
-import { filtreBesoins, filtreContacts, filtreMissions, intersection } from "@/lib/perimetre";
+import { filtreBesoins, filtreMissions, intersection } from "@/lib/perimetre";
 import { bornesPeriode, clePeriode, libellePeriode, periodeSuivante } from "@/lib/periodes";
 import { INDICATEURS_OBJECTIF, libelle } from "@/lib/referentiels";
 import { chargeBusiness, prorataEcoule, type Charge } from "@/lib/rythme";
@@ -47,6 +47,7 @@ import {
 import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
 import { compterPourObjectif, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { compterProspectionDuJour } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
 import { seuilsDe, type SeuilsDeCharge } from "@/lib/services/reglages-pilotage";
 
@@ -60,12 +61,6 @@ const BESOINS_AFFICHES = 3;
 const STATUTS_A_STAFFER = ["OUVERT", "SHOOTE"];
 /** Ce qui occupe un ingénieur d'affaires : à staffer, ou en attente de réponse. */
 const STATUTS_OCCUPANTS = [...STATUTS_A_STAFFER, "RT"];
-
-/** Un contact client resté sans échange depuis ce délai est « à rappeler ». */
-export const JOURS_SANS_NOUVELLES_CLIENT = 30;
-
-/** Les statuts d'un contact de liste qu'on appelle encore. */
-const STATUTS_A_APPELER = ["A_CONTACTER", "NRP"];
 
 export type ObjectifDeLaSemaine = {
   indicateur: string;
@@ -177,7 +172,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireObjectifsDeLaSemaine(moi, semaine),
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
     lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
-    lireProspectionDuJour(perimetreComplet, moi, maintenant),
+    compterProspectionDuJour(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -355,61 +350,3 @@ async function lireDemarragesDeLaSemaine(
   );
 }
 
-/**
- * Ma prospection du jour, d'où viennent les appels :
- *
- *   · D'ABORD MES CLIENTS — mes contacts chez un compte client, sans
- *     nouvelles depuis trente jours. Un client qu'on n'appelle plus est un
- *     client qu'un concurrent appelle ;
- *   · PUIS MES LISTES — celles que j'ai créées, leurs contacts encore à
- *     appeler (à contacter, ou NRP).
- *
- * Jamais un opposé au démarchage (règle 4), et seulement les contacts du
- * périmètre (règle 17), comme dans la vue de travail des listes.
- */
-async function lireProspectionDuJour(
-  perimetre: Awaited<ReturnType<typeof perimetreDe>>,
-  moi: string,
-  maintenant: Date,
-) {
-  const visibles = { ...ACTIF, ...filtreContacts(perimetre), optOut: false };
-  const seuil = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
-
-  const [clientsARappeler, listes] = await Promise.all([
-    db.contact.count({
-      where: {
-        AND: [
-          visibles,
-          { proprietaireId: moi },
-          {
-            compte: {
-              is: { ...ACTIF, OR: [{ ouverture: { isNot: null } }, { dejaClientAvantCrm: true }] },
-            },
-          },
-          { OR: [{ dernierContactLe: null }, { dernierContactLe: { lt: seuil } }] },
-        ],
-      },
-    }),
-    db.liste.findMany({
-      where: { creeParId: moi },
-      orderBy: { modifieLe: "desc" },
-      select: {
-        id: true,
-        nom: true,
-        _count: {
-          select: {
-            membres: { where: { contact: { is: { ...visibles, statut: { in: STATUTS_A_APPELER } } } } },
-          },
-        },
-      },
-    }),
-  ]);
-
-  return {
-    clientsARappeler,
-    listes: listes
-      .map((liste) => ({ id: liste.id, nom: liste.nom, aAppeler: liste._count.membres }))
-      .filter((liste) => liste.aAppeler > 0)
-      .slice(0, 3),
-  };
-}

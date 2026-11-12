@@ -74,6 +74,7 @@ beforeEach(async () => {
     db.candidat.deleteMany(),
     db.contact.deleteMany(),
     db.liste.deleteMany(),
+    db.filtreProspection.deleteMany(),
     db.tag.deleteMany(),
     db.importBatch.deleteMany(),
     // Un accès partagé désigne un compte (lot 9d). Les rattachements aux

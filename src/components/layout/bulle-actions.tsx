@@ -1,0 +1,299 @@
+"use client";
+
+/**
+ * =============================================================================
+ *  La bulle d'actions (lot 10c)
+ * =============================================================================
+ *  EN BAS À DROITE, SUR CHAQUE ÉCRAN, ET LE SEUL BOUTON FLOTTANT DU CRM. Elle
+ *  porte trois choses :
+ *
+ *    · les ACTIONS RAPIDES de la page — sur un compte, « Noter un appel »
+ *      ouvre le mode appel sur CE compte, « Créer un besoin » arrive
+ *      pré-rempli. Le compte est reconnu dans l'adresse, puis RELU par le
+ *      service (`lireContexteBulle`) : une fiche qu'on ne voit pas ne prête
+ *      pas son nom ;
+ *    · la RECHERCHE UNIVERSELLE, au clavier par ⌘K (Ctrl+K), qui rappelle les
+ *      listes de chaque objet avec leur périmètre ;
+ *    · la place de l'ASSISTANT IA, annoncée et rien de plus : aucun appel ne
+ *      part tant que rien n'est autorisé (règle 23).
+ *
+ *  MONTÉE UNE FOIS DANS `layout.tsx`, comme l'annonce d'ouverture : elle ne
+ *  remonte pas en changeant de page, et ne provoque aucun rendu de la page
+ *  au-dessous — une saisie en cours ne se perd pas en l'ouvrant.
+ * =============================================================================
+ */
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Briefcase,
+  Building2,
+  CalendarPlus,
+  Contact,
+  Loader2,
+  Phone,
+  Plus,
+  Search,
+  Sparkles,
+  Target,
+  UserPlus,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
+import { cn } from "@/lib/utils";
+import { contexteDeLaPage, rechercher } from "@/app/recherche/actions";
+
+type Action = { libelle: string; href: string; icone: LucideIcon };
+
+/** Les actions rapides, pré-remplies selon la fiche affichée. */
+function actionsDe(contexte: ContexteBulle | null): Action[] {
+  const compte = contexte?.compte;
+  if (contexte?.archive) return [];
+  if (contexte?.contact && compte) {
+    const contact = contexte.contact;
+    return [
+      ...(contact.optOut
+        ? []
+        : [{ libelle: `Appeler ${contact.nom}`, href: `/prospection/appel?compte=${compte.id}&statut=TOUS&contact=${contact.id}`, icone: Phone }]),
+      { libelle: "Créer un rendez-vous", href: `/contacts/${contact.id}?saisie=RDV`, icone: CalendarPlus },
+      { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
+      { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
+    ];
+  }
+  if (contexte?.besoin && compte) {
+    return [
+      { libelle: "Positionner un candidat", href: `/besoins/${contexte.besoin.id}#positionner`, icone: UserPlus },
+      { libelle: "Noter un appel", href: `/prospection/appel?compte=${compte.id}&statut=TOUS`, icone: Phone },
+      { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
+    ];
+  }
+  if (compte) {
+    return [
+      { libelle: "Noter un appel", href: `/prospection/appel?compte=${compte.id}&statut=TOUS`, icone: Phone },
+      { libelle: "Créer un rendez-vous", href: `/comptes/${compte.id}?onglet=echanges&saisie=RDV`, icone: CalendarPlus },
+      { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
+      { libelle: "Positionner un candidat", href: `/comptes/${compte.id}?onglet=besoins`, icone: UserPlus },
+      { libelle: "Ajouter un contact", href: `/contacts/nouveau?compte=${compte.id}`, icone: Users },
+    ];
+  }
+  return [
+    { libelle: "Base de prospection", href: "/prospection", icone: Phone },
+    { libelle: "Nouveau compte", href: "/comptes/nouveau", icone: Building2 },
+    { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
+    { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
+  ];
+}
+
+const ICONES: Record<ResultatRecherche["type"], LucideIcon> = {
+  COMPTE: Building2,
+  CONTACT: Users,
+  BESOIN: Target,
+  MISSION: Briefcase,
+  CANDIDAT: Contact,
+};
+
+const LIBELLES: Record<ResultatRecherche["type"], string> = {
+  COMPTE: "Comptes",
+  CONTACT: "Contacts",
+  BESOIN: "Besoins",
+  MISSION: "Missions",
+  CANDIDAT: "Candidats",
+};
+
+export function BulleActions({ actif }: { actif: boolean }) {
+  const chemin = usePathname();
+  const router = useRouter();
+  const [ouverte, setOuverte] = useState(false);
+  const [contexte, setContexte] = useState<ContexteBulle | null>(null);
+  const [requete, setRequete] = useState("");
+  const [resultats, setResultats] = useState<Awaited<ReturnType<typeof rechercher>> | null>(null);
+  const [indexActif, setIndexActif] = useState(0);
+  const [enCours, demarrer] = useTransition();
+  const champ = useRef<HTMLInputElement>(null);
+
+  // ⌘K / Ctrl+K ouvre ou ferme la bulle, Échap la ferme.
+  useEffect(() => {
+    if (!actif) return;
+    function auClavier(evenement: KeyboardEvent) {
+      if ((evenement.metaKey || evenement.ctrlKey) && evenement.key.toLowerCase() === "k") {
+        evenement.preventDefault();
+        setOuverte((o) => !o);
+      } else if (evenement.key === "Escape") {
+        setOuverte(false);
+      }
+    }
+    window.addEventListener("keydown", auClavier);
+    return () => window.removeEventListener("keydown", auClavier);
+  }, [actif]);
+
+  // À l'ouverture : la fiche de la page (relue par le service) et le curseur
+  // dans la recherche. On ne relit rien tant que la bulle est fermée.
+  useEffect(() => {
+    if (!ouverte) return;
+    champ.current?.focus();
+    let annule = false;
+    contexteDeLaPage(chemin).then((lu) => {
+      if (!annule) setContexte(lu);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [ouverte, chemin]);
+
+  // Changer de page referme la bulle : elle a fait son travail.
+  const [cheminPrecedent, setCheminPrecedent] = useState(chemin);
+  if (cheminPrecedent !== chemin) {
+    setCheminPrecedent(chemin);
+    setOuverte(false);
+    setRequete("");
+    setResultats(null);
+  }
+
+  // La recherche suit la frappe, après une courte pause.
+  useEffect(() => {
+    const terme = requete.trim();
+    if (terme.length < 2) return;
+    const pause = setTimeout(() => {
+      demarrer(async () => {
+        const trouves = await rechercher(terme);
+        setResultats(trouves);
+        setIndexActif(0);
+      });
+    }, 250);
+    return () => clearTimeout(pause);
+  }, [requete]);
+
+  if (!actif) return null;
+
+  const actions = actionsDe(contexte);
+  const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
+  const liens = recherche ? recherche.resultats.map((r) => r.href) : actions.map((a) => a.href);
+
+  function auClavierDansLaRecherche(evenement: React.KeyboardEvent<HTMLInputElement>) {
+    if (evenement.key === "ArrowDown") {
+      evenement.preventDefault();
+      setIndexActif((i) => Math.min(i + 1, liens.length - 1));
+    } else if (evenement.key === "ArrowUp") {
+      evenement.preventDefault();
+      setIndexActif((i) => Math.max(i - 1, 0));
+    } else if (evenement.key === "Enter" && liens[indexActif]) {
+      evenement.preventDefault();
+      router.push(liens[indexActif]);
+    }
+  }
+
+  return (
+    <div className="fixed right-6 bottom-12 z-40 flex flex-col items-end gap-3">
+      {ouverte ? (
+        <div
+          role="dialog"
+          aria-label="Actions rapides et recherche"
+          className="flex max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-bordure-forte bg-surface-haute shadow-2xl shadow-black/50"
+        >
+          <label className="flex items-center gap-2.5 border-b border-bordure px-4">
+            <Search aria-hidden className="size-4 shrink-0 text-texte-faible" />
+            <span className="sr-only">Rechercher</span>
+            <input
+              ref={champ}
+              type="search"
+              value={requete}
+              onChange={(e) => setRequete(e.target.value)}
+              onKeyDown={auClavierDansLaRecherche}
+              placeholder="Rechercher un compte, un contact, un besoin…"
+              className="h-12 min-w-0 flex-1 bg-transparent text-sm text-texte placeholder:text-texte-faible focus:outline-none"
+            />
+            {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-300" /> : null}
+          </label>
+
+          <div className="min-h-0 flex-1 overflow-y-auto py-2">
+            {recherche ? (
+              recherche.resultats.length === 0 && recherche.ailleurs.length === 0 ? (
+                <p className="px-4 py-3 text-sm text-texte-doux">Rien ne correspond dans ce que vous voyez.</p>
+              ) : (
+                <>
+                  {(Object.keys(LIBELLES) as ResultatRecherche["type"][]).map((type) => {
+                    const duType = recherche.resultats.filter((r) => r.type === type);
+                    if (duType.length === 0) return null;
+                    return (
+                      <div key={type} className="py-1">
+                        <span className="block px-4 py-1 text-xs font-bold tracking-wider text-texte-doux uppercase">{LIBELLES[type]}</span>
+                        {duType.map((resultat) => {
+                          const index = recherche.resultats.indexOf(resultat);
+                          const Icone = ICONES[type];
+                          return (
+                            <Link
+                              key={`${type}-${resultat.id}`}
+                              href={resultat.href}
+                              onMouseEnter={() => setIndexActif(index)}
+                              className={cn("flex items-center gap-3 px-4 py-2", index === indexActif && "bg-marque/15")}
+                            >
+                              <Icone aria-hidden className="size-4 shrink-0 text-texte-doux" />
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate text-sm font-semibold text-texte">{resultat.titre}</span>
+                                {resultat.detail ? <span className="truncate text-xs text-texte-doux">{resultat.detail}</span> : null}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                  {recherche.ailleurs.map((compte) => (
+                    <p key={compte.id} className="px-4 py-2 text-xs text-attention">
+                      {compte.phrase}
+                    </p>
+                  ))}
+                </>
+              )
+            ) : (
+              <>
+                <span className="block px-4 py-1 text-xs text-texte-doux">
+                  {contexte?.compte ? (
+                    <>
+                      Sur <strong className="font-semibold text-texte">{contexte.contact?.nom ?? contexte.besoin?.titre ?? contexte.compte.nom}</strong>
+                    </>
+                  ) : (
+                    "Actions rapides"
+                  )}
+                </span>
+                {actions.map((action, index) => (
+                  <Link
+                    key={action.href}
+                    href={action.href}
+                    onMouseEnter={() => setIndexActif(index)}
+                    className={cn("flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-texte", index === indexActif && "bg-marque/15")}
+                  >
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque/20 text-marque-300">
+                      <action.icone className="size-4" />
+                    </span>
+                    {action.libelle}
+                  </Link>
+                ))}
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+            <Sparkles aria-hidden className="size-3.5 text-accent-profond" />
+            Bientôt : l&apos;assistant IA (« Prépare mon RDV avec… »)
+          </div>
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        aria-label="Actions rapides et recherche"
+        aria-expanded={ouverte}
+        onClick={() => setOuverte((o) => !o)}
+        className="inline-flex h-13 items-center gap-2.5 rounded-full bg-marque pr-5 pl-4 font-bold text-white shadow-[0_10px_30px] shadow-black/50 hover:bg-marque-600"
+      >
+        {ouverte ? <X aria-hidden className="size-5" /> : <Plus aria-hidden className="size-5" />}
+        {ouverte ? "Fermer" : "Actions"}
+        <kbd className="rounded-md border border-white/45 px-1.5 py-px text-xs font-semibold opacity-90">⌘K</kbd>
+      </button>
+    </div>
+  );
+}

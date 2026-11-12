@@ -120,6 +120,7 @@ export function JournalActivite({
   titre = "Historique des échanges",
   nombreArchives = 0,
   lectureSeule = false,
+  saisieInitiale = null,
 }: {
   activites: ActiviteAffichee[];
   rattachements: Rattachements;
@@ -129,8 +130,13 @@ export function JournalActivite({
   nombreArchives?: number;
   /** Fiche archivée : on consulte l'historique, on n'y ajoute rien. */
   lectureSeule?: boolean;
+  /**
+   * LOT 10c — le formulaire s'ouvre déjà, sur ce type d'échange : c'est la
+   * bulle d'actions qui l'a demandé (« Créer un rendez-vous »).
+   */
+  saisieInitiale?: string | null;
 }) {
-  const [formulaireOuvert, setFormulaireOuvert] = useState(false);
+  const [formulaireOuvert, setFormulaireOuvert] = useState(!lectureSeule && !!saisieInitiale);
   // Le compteur ne parle que des échanges actifs : les archives affichées à
   // la demande ne doivent pas gonfler le chiffre.
   const nombreActifs = activites.filter((activite) => !activite.archiveLe).length;
@@ -171,6 +177,7 @@ export function JournalActivite({
         <FormulaireActivite
           rattachements={rattachements}
           utilisateurs={utilisateurs}
+          typeInitial={saisieInitiale ?? "APPEL"}
           onTermine={() => setFormulaireOuvert(false)}
         />
       ) : null}
@@ -368,10 +375,12 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
 function FormulaireActivite({
   rattachements,
   utilisateurs,
+  typeInitial = "APPEL",
   onTermine,
 }: {
   rattachements: Rattachements;
   utilisateurs: { id: string; libelle: string }[];
+  typeInitial?: string;
   onTermine: () => void;
 }) {
   const router = useRouter();
@@ -386,7 +395,7 @@ function FormulaireActivite({
    * c'est le service qui l'impose (règle 15), et un rendez-vous daté dans le
    * futur est toujours « pris ».
    */
-  const [type, setType] = useState("APPEL");
+  const [type, setType] = useState(typeInitial);
   // Un entretien avec un CANDIDAT n'est pas un rendez-vous business : il n'a
   // ni P+, ni état, ni compte rendu exigé.
   const estUnRendezVous = (type === "RDV" || type === "VISIO") && !rattachements.candidatId;

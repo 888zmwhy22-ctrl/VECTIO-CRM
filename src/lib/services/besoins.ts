@@ -289,6 +289,22 @@ export async function creerBesoin(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Besoin>> {
+  const preparation = await preparerCreationBesoin(entree, contexte);
+  if (!preparation.succes) return preparation;
+  const besoin = await db.$transaction(preparation.donnees);
+  signalerActivite();
+  return reussite(besoin);
+}
+
+/**
+ * Les vérifications de `creerBesoin`, sans rien écrire : rend l'écriture à
+ * lancer dans une transaction. Le mode appel (lot 10c) crée le besoin détecté
+ * dans la MÊME transaction que l'appel qui l'a fait naître.
+ */
+export async function preparerCreationBesoin(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Besoin>>> {
   const analyse = schemaBesoinACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -310,7 +326,7 @@ export async function creerBesoin(
   const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
   if (refusCompte) return refusCompte;
 
-  const besoin = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.besoin.create({
@@ -327,8 +343,6 @@ export async function creerBesoin(
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
     return cree;
   });
-  signalerActivite();
-  return reussite(besoin);
 }
 
 /** Remplace la fiche complète, comme le fait le formulaire de modification. */

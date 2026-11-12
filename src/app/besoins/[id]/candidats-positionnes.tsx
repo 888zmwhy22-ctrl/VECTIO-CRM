@@ -78,7 +78,8 @@ export function CandidatsPositionnes({
 
   return (
     <>
-      <Carte>
+      {/* L'ancre que vise « Positionner un candidat » de la bulle d'actions. */}
+      <Carte id="positionner" className="scroll-mt-20">
         <EnTeteCarte
           titre="Candidats positionnés"
           sousTitre={

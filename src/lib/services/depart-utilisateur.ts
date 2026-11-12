@@ -92,6 +92,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Mission", colonne: "proprietaireId", libelle: "mission(s)", compter: (id) => db.mission.count({ where: { proprietaireId: id } }) },
   { modele: "Tache", colonne: "assigneAId", libelle: "tâche(s)", compter: (id) => db.tache.count({ where: { assigneAId: id } }) },
   { modele: "Liste", colonne: "creeParId", libelle: "liste(s) créée(s)", compter: (id) => db.liste.count({ where: { creeParId: id } }) },
+  { modele: "FiltreProspection", colonne: "auteurId", libelle: "filtre(s) de prospection enregistré(s)", compter: (id) => db.filtreProspection.count({ where: { auteurId: id } }) },
   // Ce qu'elle a fait.
   { modele: "Activite", colonne: "auteurId", libelle: "échange(s) saisi(s)", compter: (id) => db.activite.count({ where: { auteurId: id } }) },
   { modele: "Entretien", colonne: "intervieweurId", libelle: "entretien(s) mené(s)", compter: (id) => db.entretien.count({ where: { intervieweurId: id } }) },

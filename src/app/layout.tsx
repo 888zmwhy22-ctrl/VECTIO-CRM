@@ -13,6 +13,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
+import { BulleActions } from "@/components/layout/bulle-actions";
 import { IndicateurBase } from "@/components/layout/indicateur-base";
 import { lireBaseActive } from "@/lib/base-active";
 import { Navigation } from "@/components/layout/navigation";
@@ -190,6 +191,9 @@ export default async function GabaritRacine({
             reste. Hors du conteneur de défilement : elle est posée sur la
             fenêtre, pas dans la page. */}
         <AnnonceOuverture actif={Boolean(utilisateur)} />
+        {/* LA BULLE D'ACTIONS (lot 10c) : montée une fois, posée sur la
+            fenêtre, le seul bouton flottant du CRM. */}
+        <BulleActions actif={Boolean(utilisateur)} />
         {/* Posé sur la fenêtre, comme l'annonce : il ne suit pas la page et
             se voit donc sur chaque écran, y compris la 404. */}
         {base ? <IndicateurBase base={base} /> : null}

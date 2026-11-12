@@ -459,18 +459,14 @@ function LigneFile({
 function BlocProspection({ journee, enTete = false, numero }: { journee: MaJournee; enTete?: boolean; numero?: number }) {
   const { prospection, charge } = journee;
   const objectifDuBloc = `${pluriel(charge.appelsDuJour, "appel")} pour poser ${pluriel(charge.rdvAPoser, "RDV", "RDV")}`;
+  // LA MÊME SÉLECTION QUE LE MODE APPEL (lot 10c) : mes contacts à appeler ou
+  // à rappeler, comptés par `selectionnerProspects`. Le nombre annoncé ici
+  // est celui de la session que « Démarrer mes appels » ouvre.
   const sources = [
-    ...(prospection.clientsARappeler > 0
-      ? [{ cle: "clients", libelle: "Mes clients — contacts à rappeler", n: prospection.clientsARappeler, href: "/contacts" }]
-      : []),
-    ...prospection.listes.map((liste) => ({
-      cle: liste.id,
-      libelle: `Liste « ${liste.nom} »`,
-      n: liste.aAppeler,
-      href: `/listes/${liste.id}`,
-    })),
-  ];
-  const premiere = sources[0]?.href ?? "/listes";
+    { cle: "clients", libelle: "Mes clients à rappeler", n: prospection.clients, href: prospection.adresses.clients },
+    { cle: "prospects", libelle: "Mes prospects à appeler", n: prospection.prospects, href: prospection.adresses.prospects },
+  ].filter((source) => source.n > 0);
+  const premiere = prospection.adresses.appel;
 
   if (enTete) {
     return (
@@ -482,7 +478,7 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
           <span className="text-lg font-bold text-texte">{objectifDuBloc}</span>
           <span className="text-sm text-texte-doux">
             {sources.length === 0
-              ? "Aucun contact à appeler dans tes listes : crée une liste ou importe un fichier."
+              ? "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : ouvre la base de prospection pour en choisir."
               : sources.map((source, index) => `${index === 0 ? "D'abord" : "puis"} ${source.libelle.toLowerCase()} (${source.n})`).join(", ")}
           </span>
         </div>
@@ -498,7 +494,7 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
   return (
     <File numero={numero ?? 4} titre="Ma prospection du jour" compte={objectifDuBloc}>
       {sources.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-texte-doux">Aucun contact à appeler dans tes listes.</p>
+        <p className="px-4 py-3 text-sm text-texte-doux">Personne à appeler ni à rappeler dans tes contacts.</p>
       ) : (
         sources.map((source) => (
           <Link key={source.cle} href={source.href} className="flex justify-between px-4 py-2.5 text-sm text-texte hover:bg-white/5">

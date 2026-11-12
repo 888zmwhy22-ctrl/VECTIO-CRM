@@ -265,6 +265,36 @@ export async function creerActivite(
    */
   provenance?: { source: SourceEchange; sourceId: string },
 ): Promise<ResultatService<Activite>> {
+  const preparation = await preparerCreationActivite(entree, contexte, provenance);
+  if (!preparation.succes) return preparation;
+  const activite = await db.$transaction(preparation.donnees);
+  signalerActivite();
+  return reussite(activite);
+}
+
+/**
+ * Tout ce que `creerActivite` vérifie, SANS RIEN ÉCRIRE ; rend l'écriture à
+ * faire, à lancer dans une transaction.
+ *
+ * POURQUOI CE DÉCOUPAGE (lot 10c) : le mode appel écrit en une fois l'appel,
+ * le rendez-vous qu'il a obtenu, le besoin qu'il a détecté ou la relance
+ * qu'il a promise. Deux transactions laisseraient, à la première panne, un
+ * appel « RDV pris » sans rendez-vous. Les règles de l'entonnoir restent ici,
+ * à un seul endroit : le mode appel ne les recopie pas, il les appelle.
+ */
+export async function preparerCreationActivite(
+  entree: unknown,
+  contexte: Contexte,
+  /**
+   * D'où vient l'échange, quand il n'a pas été saisi à la main.
+   *
+   * HORS DU SCHÉMA ZOD, VOLONTAIREMENT : la provenance est posée par le code
+   * qui la connaît — la remontée Outlook —, jamais par l'appelant. Dans le
+   * schéma, elle permettrait à qui a un jeton d'API de faire passer une saisie
+   * pour un email remonté, et l'historique mentirait.
+   */
+  provenance?: { source: SourceEchange; sourceId: string },
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Activite>>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -312,7 +342,7 @@ export async function creerActivite(
 
   // Les écritures vont ensemble : un appel consigné sur un contact resté
   // « à contacter » laisserait une fiche qui se contredit.
-  const activite = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     // L'auteur d'un échange est, à défaut de précision, celui qui le consigne.
     const creee = await transaction.activite.create({
       data: {
@@ -412,9 +442,6 @@ export async function creerActivite(
 
     return creee;
   });
-
-  signalerActivite();
-  return reussite(activite);
 }
 
 // -----------------------------------------------------------------------------

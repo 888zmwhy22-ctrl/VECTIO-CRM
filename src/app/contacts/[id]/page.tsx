@@ -71,10 +71,11 @@ export default async function FicheContact({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ archives?: string }>;
+  searchParams: Promise<{ archives?: string; saisie?: string }>;
 }) {
   const { id } = await params;
-  const afficherArchives = (await searchParams).archives === "tous";
+  const { archives, saisie } = await searchParams;
+  const afficherArchives = archives === "tous";
 
   const contexte = await contexteLecture();
   const [fiche, toutesLesListes, utilisateurs, journal] = await Promise.all([
@@ -279,6 +280,8 @@ export default async function FicheContact({
               utilisateurs={utilisateurs}
               nombreArchives={contact._count.activites}
               lectureSeule={contact.archiveLe !== null}
+              // La bulle d'actions (lot 10c) ouvre la saisie d'un rendez-vous.
+              saisieInitiale={saisie === "RDV" || saisie === "APPEL" ? saisie : null}
             />
 
             {/* --- Notes --- */}

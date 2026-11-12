@@ -281,13 +281,14 @@ model Utilisateur {
   modifieLe DateTime @updatedAt
 
   // Ce que cet utilisateur possède / a créé
-  comptesPossedes  Compte[]      @relation("ProprietaireCompte")
-  contactsPossedes Contact[]     @relation("ProprietaireContact")
-  importsRealises  ImportBatch[]
-  listesCreees     Liste[]
-  besoinsPilotes   Besoin[]      @relation("ProprietaireBesoin")
-  activitesSaisies Activite[]
-  tachesAssignees  Tache[]       @relation("AssigneTache")
+  comptesPossedes    Compte[]            @relation("ProprietaireCompte")
+  contactsPossedes   Contact[]           @relation("ProprietaireContact")
+  importsRealises    ImportBatch[]
+  listesCreees       Liste[]
+  filtresProspection FiltreProspection[]
+  besoinsPilotes     Besoin[]            @relation("ProprietaireBesoin")
+  activitesSaisies   Activite[]
+  tachesAssignees    Tache[]             @relation("AssigneTache")
 
   // Recrutement
   candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
@@ -312,14 +313,32 @@ model Utilisateur {
   renouvellementsArchives Renouvellement[] @relation("ArchivageRenouvellement")
 
   // Ce que cet utilisateur a fait, d'après le journal des modifications
-  modificationsJournalisees JournalModification[] @relation("AuteurJournal")
+  modificationsJournalisees JournalModification[]    @relation("AuteurJournal")
   connexionMicrosoft        ConnexionMicrosoft?
-  reunionsAnalysees         ReunionTeams[]        @relation("OrganisateurReunion")
-  propositionsDecidees      PropositionIA[]       @relation("DecideurProposition")
+  reunionsAnalysees         ReunionTeams[]           @relation("OrganisateurReunion")
+  propositionsDecidees      PropositionIA[]          @relation("DecideurProposition")
   appelsIa                  AppelIa[]
   synchrosFinancieres       SynchroFinanciere[]
   rapprochementsConfirmes   RapprochementFinancier[]
   vuesFinancieres           VueFinanciere[]
+  /// Les comptes que cette personne a ouverts (lot 9b).
+  ouverturesDeCompte        OuvertureDeCompte[]      @relation("OuvertureDeCompte")
+
+  /// Lot 9d : ses sociétés, celles dont elle est référente, et les accès
+  /// partagés qui la concernent.
+  societes         UtilisateurSociete[]
+  societesReferees SocieteReferent[]
+  accesRecus       AccesCompte[]        @relation("BeneficiaireAcces")
+  accesDemandes    AccesCompte[]        @relation("DemandeurAcces")
+  accesDecides     AccesCompte[]        @relation("DecideurAcces")
+  accesRevoques    AccesCompte[]        @relation("RevocateurAcces")
+
+  /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
+  /// et le réglage général qu'elle a modifié en dernier.
+  objectifs          Objectif[]           @relation("ObjectifDe")
+  objectifsFixes     Objectif[]           @relation("ObjectifFixePar")
+  objectifsArchives  Objectif[]           @relation("ArchivageObjectif")
+  parametresModifies ParametresPilotage[] @relation("ParametresModifiesPar")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -327,24 +346,6 @@ model Utilisateur {
   @@index([responsableId])
   @@index([agenceId])
   @@map("utilisateurs")
-  /// Les comptes que cette personne a ouverts (lot 9b).
-  ouverturesDeCompte OuvertureDeCompte[] @relation("OuvertureDeCompte")
-
-  /// Lot 9d : ses sociétés, celles dont elle est référente, et les accès
-  /// partagés qui la concernent.
-  societes          UtilisateurSociete[]
-  societesReferees  SocieteReferent[]
-  accesRecus        AccesCompte[] @relation("BeneficiaireAcces")
-  accesDemandes     AccesCompte[] @relation("DemandeurAcces")
-  accesDecides      AccesCompte[] @relation("DecideurAcces")
-  accesRevoques     AccesCompte[] @relation("RevocateurAcces")
-
-  /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
-  /// et le réglage général qu'elle a modifié en dernier.
-  objectifs            Objectif[]           @relation("ObjectifDe")
-  objectifsFixes       Objectif[]           @relation("ObjectifFixePar")
-  objectifsArchives    Objectif[]           @relation("ArchivageObjectif")
-  parametresModifies   ParametresPilotage[] @relation("ParametresModifiesPar")
 }
 
 // =============================================================================
@@ -405,8 +406,8 @@ model Compte {
   /// SOCIÉTÉ qui a ouvert ce compte (lot 9d, règle 32). Un compte appartient
   /// à UNE société ; les autres y entrent par un accès partagé
   /// (`acces_comptes`), jamais par une seconde fiche.
-  entite  String  @default("mistral")
-  societe Societe @relation("SocieteCompte", fields: [entite], references: [code], onDelete: Restrict)
+  entite  String        @default("mistral")
+  societe Societe       @relation("SocieteCompte", fields: [entite], references: [code], onDelete: Restrict)
   /// Les accès donnés à des personnes d'une autre société.
   acces   AccesCompte[]
 
@@ -419,18 +420,19 @@ model Compte {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageCompte", fields: [archiveParId], references: [id], onDelete: SetNull)
 
-  contacts  Contact[]
-  tags      TagSurCompte[]
-  besoins   Besoin[]
-  activites Activite[]
-  taches    Tache[]
-  missions  Mission[]
+  contacts       Contact[]
+  tags           TagSurCompte[]
+  besoins        Besoin[]
+  activites      Activite[]
+  taches         Tache[]
+  missions       Mission[]
   /// Factures rapprochées de ce compte (lot 7), et les règles qui les y mènent.
   rapprochements RapprochementFinancier[]
-  factures  FactureClient[]
+  factures       FactureClient[]
 
   /// L'ouverture du compte : son premier D+ (lot 9b).
-  ouverture OuvertureDeCompte?
+  ouverture     OuvertureDeCompte?
+  reunionsTeams ReunionTeams[]
 
   @@index([statut])
   @@index([nom])
@@ -438,7 +440,6 @@ model Compte {
   @@index([proprietaireId])
   @@index([archiveLe])
   @@map("comptes")
-  reunionsTeams ReunionTeams[]
 }
 
 // =============================================================================
@@ -537,8 +538,9 @@ model Contact {
 
   activites       Activite[]
   taches          Tache[]
-  besoinsDemandes Besoin[]   @relation("DemandeurDuBesoin")
-  missionsSuivies Mission[]  @relation("ContactMission")
+  besoinsDemandes Besoin[]       @relation("DemandeurDuBesoin")
+  missionsSuivies Mission[]      @relation("ContactMission")
+  reunionsTeams   ReunionTeams[]
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -551,7 +553,6 @@ model Contact {
   @@index([archiveLe])
   @@index([dernierContactLe])
   @@map("contacts")
-  reunionsTeams ReunionTeams[]
 }
 
 // =============================================================================
@@ -588,6 +589,35 @@ model ContactDansListe {
 
   @@id([contactId, listeId])
   @@map("contacts_listes")
+}
+
+/// LOT 10c — UN FILTRE DE LA BASE DE PROSPECTION, ENREGISTRÉ.
+///
+/// IL PORTE DES CRITÈRES, JAMAIS DES CONTACTS : partager un filtre, c'est
+/// partager une façon de chercher. Chacun l'applique avec SON périmètre
+/// (règle 17), et un filtre partagé par un Directeur ne montre rien de plus à
+/// un Business Manager que ce qu'il voyait déjà.
+///
+/// Les critères sont rangés comme ils voyagent dans l'adresse
+/// (« metier=DATA_IA&seniorite=C_LEVEL ») : un TEXTE, pas un `Json` (règle 2).
+/// Une préférence de travail, pas une donnée métier : ni archivée ni
+/// journalisée, son auteur la supprime — comme une liste de prospection.
+model FiltreProspection {
+  id         String @id @default(cuid())
+  nom        String
+  parametres String
+  /// PRIVE | SOCIETES (`PARTAGES_FILTRE`) : pour soi, ou pour toutes les
+  /// personnes de ses sociétés.
+  partage    String @default("PRIVE")
+
+  auteurId String
+  auteur   Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([auteurId])
+  @@map("filtres_prospection")
 }
 
 // =============================================================================
@@ -680,9 +710,9 @@ model Besoin {
   /// à partir des positionnements et des missions (`statutBesoinCalcule`,
   /// `src/lib/business.ts`) ; PERDU | ANNULE (« Abandonné ») se décident à la
   /// main, avec un motif. Voir `STATUTS_BESOIN`.
-  statut   String @default("OUVERT")
+  statut   String  @default("OUVERT")
   /// BASSE | NORMALE | HAUTE | CRITIQUE
-  priorite String @default("NORMALE")
+  priorite String  @default("NORMALE")
 
   /// Pourquoi le besoin est perdu ou abandonné : une valeur de
   /// `MOTIFS_PERTE_BESOIN` ou `MOTIFS_ABANDON_BESOIN`. Obligatoire pour
@@ -1165,17 +1195,19 @@ model Mission {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageMission", fields: [archiveParId], references: [id], onDelete: SetNull)
 
-  renouvellements Renouvellement[]
+  renouvellements   Renouvellement[]
   /// L'ordre de mission, et les avenants signés.
-  documents       Document[]
+  documents         Document[]
   /// Les alertes de renouvellement posées au D+.
-  taches          Tache[]
+  taches            Tache[]
   /// Ce qui a été facturé sur cette mission (lot 7), rapproché à l'un des deux
   /// niveaux : la facture entière, ou ligne par ligne quand elle en regroupe
   /// plusieurs.
-  factures        FactureClient[]
-  lignesFacturees LigneFactureClient[]
-  rapprochements  RapprochementFinancier[]
+  factures          FactureClient[]
+  lignesFacturees   LigneFactureClient[]
+  rapprochements    RapprochementFinancier[]
+  /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
+  ouvertureDeCompte OuvertureDeCompte?
 
   @@index([statut])
   @@index([candidatId])
@@ -1185,8 +1217,6 @@ model Mission {
   @@index([finPrevueLe])
   @@index([archiveLe])
   @@map("missions")
-  /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
-  ouvertureDeCompte OuvertureDeCompte?
 }
 
 /// Un avenant : la mission est prolongée, parfois à un nouveau tarif.
@@ -1281,6 +1311,16 @@ model Activite {
   /// « P+ prospects » de la semaine dernière changerait tout seul.
   natureCompte     String?
 
+  /// LOT 10c — CE QU'A DONNÉ UN APPEL DU MODE APPEL : REPONDEUR | NRP |
+  /// PAS_INTERESSE | RAPPELER | RDV_PRIS | BESOIN (`ISSUES_APPEL`). Vide pour
+  /// un appel consigné ailleurs. C'est elle qui fait les compteurs
+  /// « décrochés » et « RDV posés » d'une session d'appels : sans elle, on
+  /// saurait qu'on a appelé, pas ce que l'appel a donné.
+  issueAppel String?
+  /// Où se tient un rendez-vous (« Visio Teams », « chez le client »). Texte
+  /// libre : un lieu ne se range pas dans une liste.
+  lieu       String?
+
   // --- Rattachements (tous facultatifs, au moins un attendu) ---
   contactId  String?
   contact    Contact?  @relation(fields: [contactId], references: [id], onDelete: Restrict)
@@ -1298,7 +1338,7 @@ model Activite {
 
   /// D'où vient cet échange, quand il n'a pas été saisi à la main :
   /// OUTLOOK_EMAIL | OUTLOOK_RDV | TEAMS (`SOURCES_ECHANGE`).
-  sourceExterne String?
+  sourceExterne   String?
   /// Identifiant de l'échange chez son émetteur — l'identifiant du message
   /// Outlook, par exemple.
   ///
@@ -1379,7 +1419,7 @@ model Tache {
 
   /// D'où vient cette tâche, quand elle n'a pas été décidée devant l'écran :
   /// RADAR (`SOURCES_TACHE`), pour un signal de prospection importé.
-  sourceExterne String?
+  sourceExterne   String?
   /// Identifiant du signal qui a produit la tâche. Quand le fichier n'en
   /// porte pas, il est reconstruit à partir de l'entreprise, de la date et du
   /// type du signal — la même ligne donne donc toujours la même clé.
@@ -1576,12 +1616,12 @@ model ReunionTeams {
 
   /// Identifiant de l'événement d'agenda chez Microsoft. UNIQUE : analyser
   /// deux fois la même réunion ne crée pas deux comptes rendus.
-  graphEvenementId String @unique
+  graphEvenementId     String  @unique
   /// Identifiant de la transcription utilisée, pour pouvoir dire laquelle.
   graphTranscriptionId String?
 
-  sujet    String
-  debutLe  DateTime
+  sujet   String
+  debutLe DateTime
 
   /// Qui a demandé l'analyse, et au nom de qui la transcription a été lue.
   organisateurId String
@@ -1632,9 +1672,9 @@ model PropositionIA {
   reunion   ReunionTeams @relation(fields: [reunionId], references: [id], onDelete: Restrict)
 
   /// RESUME | BESOIN | TACHE (`TYPES_PROPOSITION`).
-  type String
+  type        String
   /// Une ligne, lisible, qui dit ce qui est proposé.
-  libelle String
+  libelle     String
   /// L'entrée du service, sérialisée en JSON (règle 2 : aucun `Json` natif).
   /// Même procédé que `ImportBatch.mappingJson`.
   donneesJson String
@@ -1677,7 +1717,7 @@ model AppelIa {
   id String @id @default(cuid())
 
   /// Ce que l'appel servait à faire, p. ex. « extraction de réunion ».
-  sujet String
+  sujet   String
   /// Objet du CRM concerné, pour retrouver l'appel depuis une fiche.
   objet   String?
   objetId String?
@@ -1753,7 +1793,7 @@ model CraMensuel {
 
   /// Le salarié tel que l'outil de paie le désigne : le `contractId` de Payfit,
   /// ou son nom normalisé quand l'export ne porte pas de matricule.
-  salarieExterneId String
+  salarieExterneId  String
   /// Son nom tel qu'écrit par l'outil. C'est par là que le rapprochement
   /// commence, et c'est ce qu'on affiche tant qu'il n'est pas fait.
   salarieExterneNom String?
@@ -1772,13 +1812,13 @@ model CraMensuel {
   quantiteCentiemes Int
   /// JOURS | HEURES (`UNITES_TEMPS`). Un temps en heures est gardé tel quel :
   /// la conversion en jours demande une convention que le CRM n'invente pas.
-  unite String @default("JOURS")
+  unite             String @default("JOURS")
   /// SAISI | VALIDE (`STATUTS_CRA`). Validé = passé en paie, donc facturable.
-  statut String @default("SAISI")
+  statut            String @default("SAISI")
 
   /// PAYFIT | QONTO | PENNYLANE (`SOURCES_FINANCIERES`). Elle nomme l'OUTIL et
   /// non le tuyau : un export CSV de Qonto porte la même source que son API.
-  sourceExterne String
+  sourceExterne   String
   /// Clé d'idempotence, construite par `cleCra` (`src/lib/finance/source.ts`).
   sourceExterneId String   @unique
   synchroniseLe   DateTime
@@ -1873,7 +1913,7 @@ model FactureClient {
   /// Numéro affiché. Vide sur un brouillon, que Qonto n'a pas encore numéroté.
   numero String?
 
-  emiseLe DateTime
+  emiseLe    DateTime
   /// Sans elle, aucun retard de paiement ni DSO ne peut être calculé.
   echeanceLe DateTime?
 
@@ -1919,7 +1959,7 @@ model FactureClient {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  lignes LigneFactureClient[]
+  lignes    LigneFactureClient[]
   /// Les encaissements rattachés, quand l'outil les relie à la facture.
   paiements Paiement[]
 
@@ -1960,14 +2000,14 @@ model LigneFactureClient {
 
   /// Quantité en CENTIÈMES : 20,5 jours → 2050. Sur une facture de prestation,
   /// c'est un nombre de jours.
-  quantiteCentiemes Int
+  quantiteCentiemes    Int
   /// « jour », « unité »… tel que l'outil l'écrit.
-  unite String?
+  unite                String?
   /// Prix unitaire en CENTIMES. Sur une facture de prestation, c'est le TJM.
   prixUnitaireCentimes Int
   montantHtCentimes    Int
   /// Taux de TVA en centièmes de point : 20 % → 2000.
-  tauxTvaCentiemes Int?
+  tauxTvaCentiemes     Int?
 
   sourceExterne   String
   sourceExterneId String   @unique
@@ -2005,7 +2045,7 @@ model Paiement {
   recuLe          DateTime
   montantCentimes Int
   /// Libellé de l'encaissement : souvent le seul indice du payeur.
-  libelle String?
+  libelle         String?
 
   sourceExterne   String
   sourceExterneId String   @unique
@@ -2039,11 +2079,11 @@ model SynchroFinanciere {
   /// Par quel chemin : « fichier », ou le nom du connecteur d'API. Deux
   /// synchronisations du même outil peuvent venir de deux chemins, et comparer
   /// leurs résultats est précisément ce qui valide une bascule.
-  connecteur String
+  connecteur    String
   /// Ce qui a été lu : CRA | COUTS | FACTURES | PAIEMENTS
   /// (`OBJETS_FINANCIERS`). Pas les clients : ils ne sont pas copiés, ils
   /// servent à proposer un rapprochement et se lisent à ce moment-là.
-  objet String
+  objet         String
 
   /// Qui l'a demandée. `null` seulement sur une base sans utilisateur.
   demandeParId String?
@@ -2058,9 +2098,9 @@ model SynchroFinanciere {
   /// Lignes que le connecteur n'a pas su lire. Comptées ET nommées à l'écran :
   /// un connecteur qui rend « 47 lignes » sans dire qu'il en a jeté trois fait
   /// croire à un chiffre complet.
-  lignesEcartees Int @default(0)
+  lignesEcartees   Int @default(0)
 
-  succes Boolean @default(false)
+  succes  Boolean @default(false)
   /// Motif du refus ou de l'échec, tel que le connecteur l'a formulé.
   message String?
 
@@ -2172,7 +2212,6 @@ model VueFinanciere {
   @@map("vues_financieres")
 }
 
-
 /// =============================================================================
 ///  L'ouverture d'un compte (lot 9b)
 /// =============================================================================
@@ -2242,11 +2281,11 @@ model Societe {
 
   utilisateurs UtilisateurSociete[]
   referents    SocieteReferent[]
-  agences      Agence[]  @relation("SocieteAgence")
-  comptes      Compte[]  @relation("SocieteCompte")
-  contacts     Contact[] @relation("SocieteContact")
-  besoins      Besoin[]  @relation("SocieteBesoin")
-  missions     Mission[] @relation("SocieteMission")
+  agences      Agence[]             @relation("SocieteAgence")
+  comptes      Compte[]             @relation("SocieteCompte")
+  contacts     Contact[]            @relation("SocieteContact")
+  besoins      Besoin[]             @relation("SocieteBesoin")
+  missions     Mission[]            @relation("SocieteMission")
 
   @@map("societes")
 }
@@ -2297,11 +2336,11 @@ model AccesCompte {
   utilisateur   Utilisateur @relation("BeneficiaireAcces", fields: [utilisateurId], references: [id], onDelete: Restrict)
 
   /// LECTURE | ECRITURE — voir NIVEAUX_ACCES dans `src/lib/referentiels.ts`.
-  niveau String @default("LECTURE")
+  niveau   String    @default("LECTURE")
   /// DEMANDE | ACCORDE | REFUSE | REVOQUE — voir STATUTS_ACCES.
-  statut String @default("DEMANDE")
+  statut   String    @default("DEMANDE")
   /// Pourquoi on le demande, ou pourquoi on le refuse.
-  motif  String?
+  motif    String?
   /// Facultative : sans date, l'accès dure jusqu'à sa révocation.
   expireLe DateTime?
 
@@ -2349,22 +2388,22 @@ model Objectif {
   utilisateur   Utilisateur @relation("ObjectifDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
 
   /// SEMAINE | MOIS | TRIMESTRE | ANNEE (`PERIODICITES_OBJECTIF`).
-  periodicite String
+  periodicite        String
   /// Premier jour de la période, en TEXTE « AAAA-MM-JJ » : le lundi d'une
   /// semaine, le 1er d'un mois, d'un trimestre ou d'une année. Un texte plutôt qu'une date : une date à
   /// minuit heure de Paris est la veille à 23 h en UTC, et une période se
   /// retrouverait un jour trop tôt selon qui la lit. Un texte ne bouge pas,
   /// et se trie dans l'ordre chronologique.
-  debutPeriode String
+  debutPeriode       String
   /// COLD_CALL | P_PLUS | RDV | BESOIN | RT | R_PLUS | D_PLUS | CA | MARGE |
   /// ETP (`INDICATEURS_OBJECTIF`).
-  indicateur  String
+  indicateur         String
   /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS. Faux partout
   /// ailleurs.
   prospectsSeulement Boolean @default(false)
   /// La cible : un NOMBRE, des CENTIMES pour le CA et la marge, des
   /// CENTIÈMES pour les ETP — un temps partiel en fait des fractions (règle 27).
-  cible       Int
+  cible              Int
 
   fixeParId String?
   fixePar   Utilisateur? @relation("ObjectifFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)

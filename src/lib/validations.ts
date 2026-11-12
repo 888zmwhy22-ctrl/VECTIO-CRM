@@ -21,6 +21,8 @@ import {
   TYPES_COMPTE,
   STATUTS_CONTACT,
   SENIORITES,
+  ISSUES_APPEL,
+  PARTAGES_FILTRE,
   SOURCES_CONTACT,
   PRIORITES,
   TELETRAVAIL,
@@ -501,6 +503,11 @@ export const schemaActivite = z
      * n'est pas encore connue.
      */
     etatRendezVous: enumOptionnel(["PRIS", "REALISE"]),
+
+    /** LOT 10c — ce qu'a donné un appel du mode appel (`ISSUES_APPEL`). */
+    issueAppel: enumOptionnel(valeursAutorisees(ISSUES_APPEL)),
+    /** Où se tient un rendez-vous. */
+    lieu: texteOptionnel,
   })
   // Une activité rattachée à rien serait introuvable : elle n'apparaîtrait sur
   // aucune fiche et n'aurait donc aucune utilité.
@@ -608,6 +615,51 @@ export const schemaBesoinACreer = z
 export const schemaTacheACreer = schemaTache.extend({
   statut: parmiReferentiel(STATUTS_TACHE).default(STATUT_TACHE_PAR_DEFAUT),
   priorite: parmiReferentiel(PRIORITES).default(PRIORITE_PAR_DEFAUT),
+});
+
+// -----------------------------------------------------------------------------
+//  Lot 10c — le résultat d'un appel du mode appel
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce que l'écran envoie après un appel. Chaque issue exige ce qu'elle va
+ * écrire : une date pour « Rappeler le… », une date de rendez-vous pour
+ * « RDV pris », un intitulé pour « Besoin détecté » — trois champs, le reste
+ * se complète plus tard depuis la fiche du besoin.
+ */
+export const schemaResultatAppel = z
+  .object({
+    contactId: z.string().trim().min(1, "Choisissez le contact appelé."),
+    issue: parmiReferentiel(ISSUES_APPEL),
+    /** La colonne « Information » du contact. ABSENTE = inchangée. */
+    information: z.string().max(4000, "4 000 caractères maximum.").optional(),
+    rappelLe: dateHeureOptionnelle,
+    rdvLe: dateHeureOptionnelle,
+    lieu: texteOptionnel,
+    besoinTitre: texteOptionnel,
+    besoinTjm: entierOptionnel(5000, "Le TJM"),
+    besoinDebut: dateOptionnelle,
+  })
+  .superRefine((donnees, ctx) => {
+    if (donnees.issue === "RAPPELER" && !donnees.rappelLe) {
+      ctx.addIssue({ code: "custom", path: ["rappelLe"], message: "Quand faut-il rappeler ?" });
+    }
+    if (donnees.issue === "RDV_PRIS" && !donnees.rdvLe) {
+      ctx.addIssue({ code: "custom", path: ["rdvLe"], message: "La date et l'heure du rendez-vous sont obligatoires." });
+    }
+    if (donnees.issue === "BESOIN" && !donnees.besoinTitre) {
+      ctx.addIssue({ code: "custom", path: ["besoinTitre"], message: "Décrivez le besoin en quelques mots." });
+    }
+  });
+
+export type DonneesResultatAppel = z.infer<typeof schemaResultatAppel>;
+
+/** Un filtre de la base de prospection, enregistré (lot 10c). */
+export const schemaFiltreProspection = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à ce filtre.").max(80, "80 caractères maximum."),
+  /** Les critères, au format de l'adresse — relus et réécrits par le service. */
+  parametres: z.string().max(4000, "Ce filtre est trop long."),
+  partage: parmiReferentiel(PARTAGES_FILTRE).default("PRIVE"),
 });
 
 // -----------------------------------------------------------------------------

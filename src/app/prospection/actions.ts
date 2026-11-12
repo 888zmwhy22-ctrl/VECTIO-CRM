@@ -1,0 +1,71 @@
+"use server";
+
+/**
+ * =============================================================================
+ *  Actions serveur — Base de prospection et mode appel (lot 10c)
+ * =============================================================================
+ *  Transport uniquement : ce qu'un appel écrit, et pourquoi, vit dans
+ *  `services/appels.ts` ; ce qu'un filtre enregistré garde, dans
+ *  `services/filtres-prospection.ts`.
+ * =============================================================================
+ */
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import * as serviceAppels from "@/lib/services/appels";
+import * as serviceFiltres from "@/lib/services/filtres-prospection";
+import { contexteCourant } from "@/lib/utilisateur-courant";
+import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
+import type { ResultatAction } from "@/lib/validations";
+
+/**
+ * « Enregistrer et contact suivant ».
+ *
+ * `suite` est l'adresse de la session SANS le contact en cours : une fois
+ * l'appel consigné, il n'est plus « restant », et la session ouvre d'elle-même
+ * le suivant. L'adresse est construite par la page, jamais lue du formulaire —
+ * un champ caché modifié n'enverrait personne ailleurs.
+ */
+export async function enregistrerAppel(
+  suite: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceAppels.enregistrerResultatAppel(lireFormulaire(donnees), await contexteCourant()),
+    "L'appel n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  const contactId = String(donnees.get("contactId") ?? "");
+  revalidatePath(`/contacts/${contactId}`);
+  revalidatePath("/ma-journee");
+  revalidatePath("/echanges");
+  revalidatePath("/taches");
+  // Une adresse interne seulement : la page la fabrique, mais une action
+  // serveur est une requête POST qu'on peut forger.
+  redirect(suite.startsWith("/prospection/appel") ? suite : "/prospection/appel");
+}
+
+export async function enregistrerFiltre(
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceFiltres.enregistrerFiltreProspection(lireFormulaire(donnees), await contexteCourant()),
+    "Le filtre n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/prospection");
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function supprimerFiltre(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceFiltres.supprimerFiltreProspection(id, await contexteCourant()),
+    "Le filtre n'a pas pu être supprimé.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/prospection");
+  return { succes: true };
+}

@@ -408,7 +408,9 @@ describe("Ma journée", () => {
     await creerContact({ compteId: client.id, proprietaireId: manager.id, optOut: true });
 
     const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
-    expect(journee.prospection.clientsARappeler).toBe(1);
+    expect(journee.prospection.clients).toBe(1);
+    // Lot 10c : « Démarrer mes appels » ouvre la session de cette même sélection.
+    expect(journee.prospection.adresses.appel).toBe(`/prospection/appel?porteur=${manager.id}`);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   CornerDownRight,
   ShieldOff,
   Target,
+  Phone,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import {
@@ -42,7 +43,7 @@ import { restaurerCompte } from "@/app/comptes/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournal } from "@/lib/services/journal";
-import { lireFicheCompte } from "@/lib/services/comptes";
+import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, type ResumeCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
 import { DemanderAcces } from "@/components/acces/demander-acces";
@@ -51,6 +52,7 @@ import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
 import { aLaPermission, peutReattribuer } from "@/lib/services/droits";
 import { BoutonAttribution } from "@/app/comptes/attribution";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { formaterValeurIndicateur } from "@/lib/rythme";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
@@ -58,11 +60,14 @@ import {
   STATUTS_BESOIN,
   SENIORITES,
   PRIORITES,
+  TYPES_ACTIVITE,
+  libelle,
   lireReferentiel,
 } from "@/lib/referentiels";
 import {
   cn,
   domaineLisible,
+  formaterDate,
   formaterDateHeure,
   formaterNombre,
   initiales,
@@ -70,6 +75,17 @@ import {
 } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+
+/** Les onglets de la fiche (lot 10c, maquette FicheCompte.dc.html). */
+const ONGLETS = [
+  { valeur: "apercu", libelle: "Vue d'ensemble" },
+  { valeur: "organigramme", libelle: "Organigramme" },
+  { valeur: "besoins", libelle: "Besoins" },
+  { valeur: "missions", libelle: "Missions" },
+  { valeur: "echanges", libelle: "Échanges et tâches" },
+  { valeur: "informations", libelle: "Informations" },
+] as const;
+type Onglet = (typeof ONGLETS)[number]["valeur"];
 
 export async function generateMetadata({
   params,
@@ -86,9 +102,13 @@ export default async function FicheCompte({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ archives?: string }>;
+  searchParams: Promise<{ archives?: string; onglet?: string; saisie?: string }>;
 }) {
   const { id } = await params;
+  const { onglet: ongletDemande, saisie } = await searchParams;
+  // LOT 10c : la fiche se lit par onglets. Une valeur inconnue ramène à la vue
+  // d'ensemble plutôt qu'à une page vide.
+  const onglet = ONGLETS.some((o) => o.valeur === ongletDemande) ? (ongletDemande as Onglet) : "apercu";
 
   // Échanges et tâches archivés : masqués, sauf demande explicite
   // (?archives=tous). Ce que « archives » recouvre exactement est décidé par
@@ -97,12 +117,13 @@ export default async function FicheCompte({
 
   const contexte = await contexteLecture();
   const peutAttribuer = peutReattribuer(contexte);
-  const [fiche, utilisateurs, journal, collaborateurs] = await Promise.all([
+  const [fiche, utilisateurs, journal, collaborateurs, resume] = await Promise.all([
     lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("COMPTE", id, contexte),
     // On n'interroge pas la base pour une liste qu'on n'affichera pas.
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
+    lireResumeCompte(id, contexte),
   ]);
 
   // UN COMPTE D'UNE AUTRE SOCIÉTÉ (lot 9d, règle 32) : on dit chez qui il est
@@ -153,67 +174,8 @@ export default async function FicheCompte({
     }
   }
 
-  return (
+  const blocInterlocuteurs = (
     <>
-      <EnTetePage
-        filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: compte.nom }]}
-        titre={
-          <span className="flex items-center gap-3">
-            <Avatar texte={compte.nom.slice(0, 2).toUpperCase()} taille="lg" />
-            {compte.nom}
-          </span>
-        }
-        sousTitre={
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge ton={statut.ton} petit title={statut.aide}>
-              {statut.libelle}
-            </Badge>
-            <Badge ton={type.ton} petit title={type.aide}>
-              {type.libelle}
-            </Badge>
-            {compte.secteur ? <span>{compte.secteur}</span> : null}
-          </span>
-        }
-        actions={
-          <>
-            {/* La préparation est une LECTURE : elle reste offerte sur une
-                fiche archivée, où tout le reste est refusé. */}
-            <BoutonLien href={`/comptes/${compte.id}/preparation`}>
-              Préparer un rendez-vous
-            </BoutonLien>
-            {/* Une fiche archivée est en lecture seule : aucune action d'écriture. */}
-            {compte.archiveLe ? null : (
-            <>
-              <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
-                Nouveau besoin
-              </BoutonLien>
-              <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
-                Ajouter un contact
-              </BoutonLien>
-              <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
-                Modifier
-              </BoutonLien>
-            </>
-            )}
-          </>
-        }
-      />
-
-      {compte.archiveLe ? (
-        <div className="px-8 pt-8">
-          <BandeauArchive
-            archiveLe={compte.archiveLe}
-            archivePar={compte.archivePar}
-            restaurer={restaurerCompte.bind(null, compte.id)}
-          />
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 p-8 lg:grid-cols-3">
-        {/* ------------------------------------------------------------------ */}
-        {/*  Colonne principale                                                 */}
-        {/* ------------------------------------------------------------------ */}
-        <div className="space-y-6 lg:col-span-2">
           {/* --- Cartographie des interlocuteurs --- */}
           <Carte>
             <EnTeteCarte
@@ -296,7 +258,10 @@ export default async function FicheCompte({
               ) : null}
             </div>
           </Carte>
-
+    </>
+  );
+  const blocBesoins = (
+    <>
           {/* --- Besoins du compte --- */}
           <Carte>
             <EnTeteCarte
@@ -377,17 +342,24 @@ export default async function FicheCompte({
               </p>
             ) : null}
           </Carte>
-
+    </>
+  );
+  const blocEchanges = (
+    <>
           {/* --- Journal des échanges --- */}
           <JournalActivite
             activites={compte.activites}
             rattachements={{ compteId: compte.id }}
             utilisateurs={utilisateurs}
             titre="Historique des échanges du compte"
+            saisieInitiale={saisie === "RDV" || saisie === "APPEL" ? saisie : null}
             nombreArchives={compte._count.activites}
             lectureSeule={compte.archiveLe !== null}
           />
-
+    </>
+  );
+  const blocNotes = (
+    <>
           {/* --- Notes --- */}
           <Carte>
             <EnTeteCarte titre="Notes" />
@@ -401,7 +373,10 @@ export default async function FicheCompte({
               )}
             </div>
           </Carte>
-
+    </>
+  );
+  const blocAcces = (
+    <>
           {/* --- Accès partagés (lot 9d, règle 32) --- */}
           {aQuiPartager.length > 0 || accesDuCompte.length > 0 ? (
             <Carte>
@@ -435,15 +410,16 @@ export default async function FicheCompte({
               </div>
             </Carte>
           ) : null}
-
+    </>
+  );
+  const blocJournalModifs = (
+    <>
           {/* --- Journal des modifications --- */}
           <JournalModifications evenements={journal.evenements} total={journal.total} />
-        </div>
-
-        {/* ------------------------------------------------------------------ */}
-        {/*  Colonne latérale                                                   */}
-        {/* ------------------------------------------------------------------ */}
-        <div className="space-y-6">
+    </>
+  );
+  const blocTaches = (
+    <>
           {/* --- Tâches --- */}
           <Carte>
             <EnTeteCarte
@@ -455,7 +431,10 @@ export default async function FicheCompte({
               messageVide="Aucune tâche en cours"
             />
           </Carte>
-
+    </>
+  );
+  const blocStructure = (
+    <>
           {/* --- Structure du groupe --- */}
           {compte.compteParent || compte.filiales.length > 0 ? (
             <Carte>
@@ -502,7 +481,10 @@ export default async function FicheCompte({
               />
             </Carte>
           )}
-
+    </>
+  );
+  const blocInformations = (
+    <>
           {/* --- Informations --- */}
           <Carte>
             <EnTeteCarte titre="Informations" />
@@ -604,7 +586,10 @@ export default async function FicheCompte({
               </LigneInfo>
             </div>
           </Carte>
-
+    </>
+  );
+  const blocEtiquettes = (
+    <>
           {/* --- Étiquettes --- */}
           {compte.tags.length > 0 ? (
             <Carte>
@@ -626,7 +611,173 @@ export default async function FicheCompte({
               </div>
             </Carte>
           ) : null}
+    </>
+  );
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: compte.nom }]}
+        titre={
+          <span className="flex items-center gap-3">
+            <Avatar texte={compte.nom.slice(0, 2).toUpperCase()} taille="lg" />
+            {compte.nom}
+          </span>
+        }
+        sousTitre={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Badge ton={statut.ton} petit title={statut.aide}>
+              {statut.libelle}
+            </Badge>
+            <Badge ton={type.ton} petit title={type.aide}>
+              {type.libelle}
+            </Badge>
+            {compte.secteur ? <span>{compte.secteur}</span> : null}
+          </span>
+        }
+        actions={
+          <>
+            {/* La préparation est une LECTURE : elle reste offerte sur une
+                fiche archivée, où tout le reste est refusé. */}
+            <BoutonLien href={`/comptes/${compte.id}/preparation`}>
+              Préparer un rendez-vous
+            </BoutonLien>
+            {/* « Noter un appel » OUVRE LE MODE APPEL sur ce compte (lot 10c) :
+                tous ses contacts démarchables, quel que soit leur statut. */}
+            {compte.archiveLe ? null : (
+              <BoutonLien href={`/prospection/appel?compte=${compte.id}&statut=TOUS`}>
+                <Phone aria-hidden className="size-4" />
+                Noter un appel
+              </BoutonLien>
+            )}
+            {/* Une fiche archivée est en lecture seule : aucune action d'écriture. */}
+            {compte.archiveLe ? null : (
+            <>
+              <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
+                Nouveau besoin
+              </BoutonLien>
+              <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
+                Ajouter un contact
+              </BoutonLien>
+              <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
+                Modifier
+              </BoutonLien>
+            </>
+            )}
+          </>
+        }
+      >
+        {resume ? <BandeResume resume={resume} /> : null}
+        <nav aria-label="Sections du compte" className="mt-5 -mb-6 flex gap-1 overflow-x-auto">
+          {ONGLETS.map((entree) => {
+            const actif = entree.valeur === onglet;
+            const nombre =
+              entree.valeur === "besoins"
+                ? compte.besoins.length
+                : entree.valeur === "missions"
+                  ? (resume?.missions.length ?? 0)
+                  : entree.valeur === "organigramme"
+                    ? compte.contacts.length
+                    : null;
+            return (
+              <Link
+                key={entree.valeur}
+                href={entree.valeur === "apercu" ? `/comptes/${compte.id}` : `/comptes/${compte.id}?onglet=${entree.valeur}`}
+                aria-current={actif ? "page" : undefined}
+                className={cn(
+                  "border-b-2 px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap",
+                  actif ? "border-marque text-texte" : "border-transparent text-texte-doux hover:text-texte",
+                )}
+              >
+                {entree.libelle}
+                {nombre !== null ? ` (${nombre})` : ""}
+              </Link>
+            );
+          })}
+        </nav>
+      </EnTetePage>
+
+      {compte.archiveLe ? (
+        <div className="px-8 pt-8">
+          <BandeauArchive
+            archiveLe={compte.archiveLe}
+            archivePar={compte.archivePar}
+            restaurer={restaurerCompte.bind(null, compte.id)}
+          />
         </div>
+      ) : null}
+
+      <div className="px-8 pt-6 pb-28">
+        {onglet === "apercu" ? (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <BesoinsOuverts compte={compte} />
+              <ApercuOrganigramme compteId={compte.id} racines={racines} subordonnesPar={subordonnesPar} horsPerimetre={compte.contactsHorsPerimetre} />
+            </div>
+            <div className="space-y-6">
+              <Carte className="border-marque/40">
+                <EnTeteCarte titre="Prochaine action" sousTitre="La plus proche des relances ouvertes sur ce compte et ses contacts" />
+                {/* « Reporter » est la correction de la tâche, offerte par sa ligne. */}
+                <ListeTaches
+                  taches={resume?.prochaineAction ? [resume.prochaineAction] : []}
+                  messageVide="Aucune prochaine action datée"
+                />
+                {resume?.contactAppelable && !compte.archiveLe ? (
+                  <div className="border-t border-bordure px-5 py-3">
+                    <BoutonLien
+                      href={`/prospection/appel?compte=${compte.id}&statut=TOUS&contact=${resume.contactAppelable.id}`}
+                      variante="principal"
+                      taille="sm"
+                    >
+                      <Phone aria-hidden className="size-3.5" />
+                      Appeler {resume.contactAppelable.nom}
+                    </BoutonLien>
+                  </div>
+                ) : null}
+              </Carte>
+              <MissionsEnCours resume={resume} />
+              <DerniersEchanges compteId={compte.id} activites={compte.activites} />
+            </div>
+          </div>
+        ) : null}
+
+        {onglet === "organigramme" ? (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="lg:col-span-2">{blocInterlocuteurs}</div>
+            <div className="space-y-6">{blocStructure}</div>
+          </div>
+        ) : null}
+
+        {onglet === "besoins" ? <div className="max-w-5xl">{blocBesoins}</div> : null}
+
+        {onglet === "missions" ? (
+          <div className="max-w-5xl">
+            <MissionsEnCours resume={resume} detaille />
+          </div>
+        ) : null}
+
+        {onglet === "echanges" ? (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              {blocEchanges}
+              {blocNotes}
+            </div>
+            <div className="space-y-6">{blocTaches}</div>
+          </div>
+        ) : null}
+
+        {onglet === "informations" ? (
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              {blocAcces}
+              {blocJournalModifs}
+            </div>
+            <div className="space-y-6">
+              {blocInformations}
+              {blocEtiquettes}
+            </div>
+          </div>
+        ) : null}
       </div>
     </>
   );
@@ -737,5 +888,236 @@ function NoeudCompte({
     </Link>
   ) : (
     contenu
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 10c — résumé et vue d'ensemble
+// -----------------------------------------------------------------------------
+
+const TITRE_BANDE = "text-xs font-bold tracking-wider text-texte-doux uppercase";
+
+/** Les cinq cases du haut : ce qu'on veut savoir avant d'appeler ce client. */
+function BandeResume({ resume }: { resume: ResumeCompte }) {
+  const enMission = resume.missions.filter((m) => m.statut === "EN_COURS").length;
+  const cases = [
+    {
+      libelle: "Statut",
+      valeur: resume.client ? "Client" : "Prospect",
+      detail: resume.clientDepuis ? `depuis le ${formaterDate(resume.clientDepuis)} (1er D+)` : resume.client ? "déclaré client avant le CRM" : "aucun D+ pour l'instant",
+      ton: resume.client ? "text-succes" : "text-texte",
+    },
+    {
+      libelle: "Dernier contact",
+      valeur: resume.dernierContact ? formaterDate(resume.dernierContact.le) : "Jamais",
+      detail: resume.dernierContact
+        ? [libelle(TYPES_ACTIVITE, resume.dernierContact.type).toLowerCase(), resume.dernierContact.avec].filter(Boolean).join(" · ")
+        : "aucun échange consigné",
+      ton: "text-texte",
+    },
+    {
+      libelle: "En mission",
+      valeur: `${enMission} consultant${enMission > 1 ? "s" : ""}`,
+      detail: `${resume.rtEnCours} RT en cours${resume.missions.length > enMission ? ` · ${resume.missions.length - enMission} à démarrer` : ""}`,
+      ton: "text-texte",
+    },
+    {
+      libelle: "CA du mois",
+      valeur: resume.caDuMois ? formaterValeurIndicateur("CENTIMES", resume.caDuMois.caRealiseCentimes) : "—",
+      detail: resume.caDuMois
+        ? resume.caDuMois.margePourcent !== null
+          ? `marge ${resume.caDuMois.margePourcent.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`
+          : "réalisé, d'après les CRA"
+        : "réservé à la société qui suit ce compte",
+      ton: "text-texte",
+    },
+  ];
+  return (
+    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {cases.map((c) => (
+        <div key={c.libelle} className="flex flex-col gap-0.5 rounded-xl border border-bordure bg-surface px-4 py-3">
+          <span className={TITRE_BANDE}>{c.libelle}</span>
+          <span className={cn("text-lg font-extrabold", c.ton)}>{c.valeur}</span>
+          <span className="truncate text-xs text-texte-doux">{c.detail}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Les besoins ouverts, et ce qu'il faut faire de chacun : positionner, ou relancer le RT. */
+function BesoinsOuverts({ compte }: { compte: DonneesFiche }) {
+  const ouverts = compte.besoins.filter((b) => !["PERDU", "ANNULE", "D_PLUS"].includes(b.statut));
+  return (
+    <Carte>
+      <EnTeteCarte
+        titre={`Besoins ouverts (${ouverts.length})`}
+        action={
+          compte.archiveLe ? undefined : (
+            <Link href={`/besoins/nouveau?compte=${compte.id}`} className="text-xs text-marque-300 hover:text-marque-100">
+              Nouveau besoin
+            </Link>
+          )
+        }
+      />
+      {ouverts.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-texte-doux">
+          {compte.besoinsHorsPerimetre > 0
+            ? "Aucun besoin dans votre périmètre : ceux de ce compte sont suivis par une autre équipe."
+            : "Aucun besoin ouvert sur ce compte."}
+        </p>
+      ) : (
+        <ul className="divide-y divide-bordure">
+          {ouverts.map((besoin) => {
+            const rt = besoin.positionnements.filter((p) => p.etape === "RT").length;
+            const positionnes = besoin.positionnements.length;
+            return (
+              <li key={besoin.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                <Link href={`/besoins/${besoin.id}`} className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-texte hover:text-marque-300">{besoin.titre}</span>
+                  <span className="block truncate text-xs text-texte-doux">
+                    {[
+                      besoin.tjmMax ? `${besoin.tjmMax} €/j` : null,
+                      besoin.dateDebut ? `démarrage ${formaterDate(besoin.dateDebut)}` : null,
+                      besoin.contact ? `demandé par ${nomComplet(besoin.contact.prenom, besoin.contact.nom)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Détails à compléter"}
+                  </span>
+                </Link>
+                <span className={cn("text-xs font-semibold", rt > 0 ? "text-attention" : "text-texte-doux")}>
+                  {rt > 0 ? `${rt} RT en cours` : `${positionnes} candidat${positionnes > 1 ? "s" : ""}`}
+                </span>
+                <BoutonLien href={`/besoins/${besoin.id}`} taille="sm" variante={rt > 0 ? "secondaire" : "principal"}>
+                  {rt > 0 ? "Voir le RT" : "Positionner"}
+                </BoutonLien>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Carte>
+  );
+}
+
+/** L'aperçu de l'organigramme : deux niveaux, le reste dans l'onglet. */
+function ApercuOrganigramme({
+  compteId,
+  racines,
+  subordonnesPar,
+  horsPerimetre,
+}: {
+  compteId: string;
+  racines: DonneesFiche["contacts"];
+  subordonnesPar: Map<string, DonneesFiche["contacts"]>;
+  horsPerimetre: number;
+}) {
+  return (
+    <Carte>
+      <EnTeteCarte
+        titre="Organigramme"
+        action={
+          <Link href={`/comptes/${compteId}?onglet=organigramme`} className="text-xs text-marque-300 hover:text-marque-100">
+            Ouvrir l&apos;organigramme
+          </Link>
+        }
+      />
+      {racines.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-texte-doux">
+          {horsPerimetre > 0 ? "Les interlocuteurs de ce compte sont suivis par une autre équipe." : "Aucun interlocuteur identifié."}
+        </p>
+      ) : (
+        <ul className="flex flex-wrap gap-4 p-5">
+          {racines.slice(0, 4).map((racine) => (
+            <li key={racine.id} className="flex flex-col gap-2">
+              <NoeudPersonne contact={racine} />
+              {(subordonnesPar.get(racine.id) ?? []).slice(0, 3).map((sub) => (
+                <div key={sub.id} className="ml-4 flex items-start gap-1.5">
+                  <CornerDownRight aria-hidden className="mt-2.5 size-3.5 shrink-0 text-texte-faible" />
+                  <NoeudPersonne contact={sub} />
+                </div>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Carte>
+  );
+}
+
+function NoeudPersonne({ contact }: { contact: DonneesFiche["contacts"][number] }) {
+  return (
+    <Link
+      href={`/contacts/${contact.id}`}
+      className="flex min-w-[10rem] flex-col rounded-lg border border-bordure bg-surface-haute px-3 py-2 hover:border-marque/60"
+    >
+      <span className="text-sm font-semibold text-texte">{nomComplet(contact.prenom, contact.nom)}</span>
+      <span className="text-xs text-texte-doux">{contact.intitulePoste ?? "Poste non renseigné"}</span>
+    </Link>
+  );
+}
+
+/** Les missions en cours et à démarrer. Le TJM est masqué sur un compte vu par un partage (règle 32). */
+function MissionsEnCours({ resume, detaille = false }: { resume: ResumeCompte | null; detaille?: boolean }) {
+  const missions = resume?.missions ?? [];
+  return (
+    <Carte>
+      <EnTeteCarte titre="En mission" />
+      {missions.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-texte-doux">Aucune mission en cours dans votre périmètre.</p>
+      ) : (
+        <ul className="divide-y divide-bordure">
+          {missions.map((mission) => (
+            <li key={mission.id}>
+              <Link href={`/missions/${mission.id}`} className="flex flex-col gap-0.5 px-5 py-3 hover:bg-white/[0.03]">
+                <span className="text-sm font-semibold text-texte">
+                  {mission.consultant} · {mission.poste}
+                </span>
+                <span className="text-xs text-texte-doux">
+                  {[
+                    mission.tjmVendu !== null ? `${mission.tjmVendu} €/j` : detaille ? "TJM réservé à la société du compte" : null,
+                    mission.statut === "A_DEMARRER" ? `démarre le ${formaterDate(mission.depuisLe)}` : `depuis le ${formaterDate(mission.depuisLe)}`,
+                    mission.finLe ? `fin prévue le ${formaterDate(mission.finLe)}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Carte>
+  );
+}
+
+/** Les trois derniers échanges, et le chemin vers tout l'historique. */
+function DerniersEchanges({ compteId, activites }: { compteId: string; activites: DonneesFiche["activites"] }) {
+  const maintenant = new Date();
+  const passes = activites.filter((a) => a.dateActivite <= maintenant).slice(0, 3);
+  return (
+    <Carte>
+      <EnTeteCarte titre="Derniers échanges" />
+      {passes.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-texte-doux">Aucun échange consigné.</p>
+      ) : (
+        <ul className="divide-y divide-bordure">
+          {passes.map((a) => (
+            <li key={a.id} className="flex flex-col gap-0.5 px-5 py-3">
+              <span className="text-sm font-semibold text-texte">
+                {libelle(TYPES_ACTIVITE, a.type)}
+                {a.contact ? ` — ${nomComplet(a.contact.prenom, a.contact.nom)}` : ""}
+              </span>
+              <span className="truncate text-xs text-texte-doux">
+                {formaterDate(a.dateActivite)} · {a.sujet}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link href={`/comptes/${compteId}?onglet=echanges`} className="block border-t border-bordure px-5 py-3 text-xs font-semibold text-marque-300 hover:text-marque-100">
+        Tout l&apos;historique
+      </Link>
+    </Carte>
   );
 }

@@ -45,6 +45,7 @@ import {
   MOTIFS_CLOTURE_BESOIN,
   ETATS_RENDEZ_VOUS,
   NATURES_COMPTE,
+  ISSUES_APPEL,
   PERIODICITES_OBJECTIF,
   INDICATEURS_OBJECTIF,
   JOURS_POINT_HEBDO,
@@ -179,6 +180,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot 10a : le passage d'un P+ en RDV réalisé, annulé ou non honoré.
     etatRendezVous: referentiel("État du rendez-vous", ETATS_RENDEZ_VOUS),
     natureCompte: referentiel("Prospect ou client", NATURES_COMPTE),
+    // Lot 10c : ce qu'a donné l'appel, et où se tient le rendez-vous.
+    issueAppel: referentiel("Issue de l'appel", ISSUES_APPEL),
+    lieu: texte("Lieu"),
     sujet: texte("Sujet"),
     compteRendu: texte("Compte rendu"),
     dateActivite: { libelle: "Date de l'échange", genre: "dateHeure" },

@@ -79,6 +79,7 @@ async function main() {
   await db.besoin.deleteMany();
   await db.contact.deleteMany();
   await db.liste.deleteMany();
+  await db.filtreProspection.deleteMany();
   await db.tag.deleteMany();
   await db.importBatch.deleteMany();
   // Lot 9d : un accès partagé désigne un compte.

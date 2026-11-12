@@ -1,0 +1,935 @@
+/**
+ * =============================================================================
+ *  Service — Base de prospection et sessions d'appels (lot 10c)
+ * =============================================================================
+ *  UNE SÉLECTION, UN SEUL CALCUL. La base de prospection l'affiche, le mode
+ *  appel l'appelle, « Ma journée » la compte : les trois passent par
+ *  `selectionnerProspects`. Écrite trois fois, « Appeler cette sélection ·
+ *  47 contacts » aurait ouvert une session de 45 — et personne n'aurait su
+ *  lequel des deux nombres croire (règle 21).
+ *
+ *  CE QU'ON NE VOIT PAS EST ANNONCÉ, PAS MONTRÉ (règles 17 et 32) :
+ *    · en « Mon périmètre », les contacts du périmètre, et rien d'autre ;
+ *    · en « Toute la base Vectio », s'y ajoutent les comptes de ses sociétés
+ *      dont les prospects sont suivis par un collègue — leur NOMBRE et le nom
+ *      de qui les suit, jamais un nom, un poste ni un téléphone. La
+ *      visibilité se décide par `ficheVisible`, le jumeau en mémoire de
+ *      `filtreContacts` : les deux disent la même chose ;
+ *    · un compte d'une AUTRE société n'apparaît que sur une recherche, réduit
+ *      à `decrireCompteAilleurs` — comme dans la liste des comptes. Le lister
+ *      d'office révélerait tout le portefeuille de l'autre société.
+ *
+ *  JAMAIS UN OPPOSÉ AU DÉMARCHAGE (règle 4), dans aucune portée.
+ *
+ *  LE MÉTIER SE FILTRE EN MÉMOIRE : il se déduit du poste (`metiersDuPoste`),
+ *  par mots entiers, ce que SQL ne sait pas faire sans ignorer les accents.
+ *  La sélection lit donc des lignes LÉGÈRES (identité, compte, dates), et les
+ *  coordonnées ne sont lues que pour la page affichée.
+ * =============================================================================
+ */
+
+import { addDays, endOfDay, startOfDay } from "date-fns";
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { suggererAccroche, type Accroche } from "@/lib/accroche";
+import { compteEstClient } from "@/lib/business";
+import {
+  filtresProspectionDuJour,
+  metiersDuPoste,
+  versRequete,
+  type FiltresBase,
+} from "@/lib/filtres-prospection";
+import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
+import {
+  ficheVisible,
+  filtreComptes,
+  filtreContacts,
+  filtreMissions,
+  type Perimetre,
+} from "@/lib/perimetre";
+import {
+  ISSUES_DECROCHEES,
+  libelle,
+  METIERS_PROSPECT,
+  SENIORITES,
+  STATUTS_CONTACT,
+} from "@/lib/referentiels";
+import { contientTexte, nomComplet } from "@/lib/utils";
+import { reussite, type Contexte } from "@/lib/services/contexte";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { decrireCompteAilleurs } from "@/lib/services/societes";
+import type { Prisma } from "@/generated/prisma/client";
+
+/**
+ * Un client sans nouvelles depuis ce nombre de jours est « à appeler », quel
+ * que soit son statut. La même règle que « Ma journée » depuis le lot 10b —
+ * c'est désormais elle qui la tient.
+ */
+export const JOURS_SANS_NOUVELLES_CLIENT = 30;
+
+/** Statuts d'un prospect qu'on n'a pas encore eu, ou pas réussi à avoir. */
+const STATUTS_A_APPELER = ["A_CONTACTER", "NRP"];
+
+/**
+ * Les statuts d'un contact CLIENT qu'on relance après trente jours de
+ * silence : tous, sauf qui a dit non ou reste injoignable. Écrit comme un
+ * ensemble à inclure, jamais comme une négation (pièges connus).
+ */
+const STATUTS_CLIENT_A_RELANCER = STATUTS_CONTACT.map((s) => s.valeur as string).filter(
+  (statut) => statut !== "PAS_INTERESSE" && statut !== "INJOIGNABLE",
+);
+
+/** Les métiers qu'une accroche peut citer : ceux où l'on place des consultants. */
+const METIERS_TECHNIQUES: readonly string[] = ["DATA_IA", "CLOUD_INFRA", "DEV", "CYBER"];
+
+/** Comptes affichés par page de la base. */
+export const COMPTES_PAR_PAGE = 20;
+
+/** Une relance ouverte : à faire, non archivée. */
+const RELANCE_OUVERTE = { ...ACTIF, statut: "A_FAIRE" } as const;
+
+/** Clause : le compte est client — un D+, ou déclaré client avant le CRM. */
+const COMPTE_CLIENT: Prisma.CompteWhereInput = {
+  OR: [{ ouverture: { isNot: null } }, { dejaClientAvantCrm: true }],
+};
+
+/**
+ * Clause : le compte est un prospect. Écrite comme un ensemble à INCLURE
+ * (`is: null`, `false`), jamais comme `NOT (client)` — une négation SQL perd
+ * les lignes aux colonnes vides (pièges connus).
+ */
+const COMPTE_PROSPECT: Prisma.CompteWhereInput = {
+  ouverture: { is: null },
+  dejaClientAvantCrm: false,
+};
+
+// -----------------------------------------------------------------------------
+//  La clause SQL des critères
+// -----------------------------------------------------------------------------
+
+/**
+ * Les critères qui se disent en SQL — tous sauf le métier. Le statut est à
+ * part (`clauseStatut`) : la session d'appels a besoin de la même sélection
+ * SANS lui, pour retrouver ceux qu'elle vient d'appeler.
+ */
+function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
+  const et: Prisma.ContactWhereInput[] = [ACTIF, { optOut: false }];
+
+  if (filtres.recherche) {
+    const q = filtres.recherche;
+    et.push({
+      OR: [
+        { prenom: contientTexte(q) },
+        { nom: contientTexte(q) },
+        { email: contientTexte(q) },
+        { intitulePoste: contientTexte(q) },
+        { localisation: contientTexte(q) },
+        { notes: contientTexte(q) },
+        { compte: { is: { nom: contientTexte(q) } } },
+        { compte: { is: { ville: contientTexte(q) } } },
+      ],
+    });
+  }
+  if (filtres.secteurs.length > 0) et.push({ compte: { is: { secteur: { in: filtres.secteurs } } } });
+  if (filtres.compteId) et.push({ compteId: filtres.compteId });
+  if (filtres.localisation) {
+    // La personne d'abord (un décideur basé à Lyon d'un siège parisien), et
+    // la ville du compte quand la personne n'en dit rien.
+    et.push({
+      OR: [
+        { localisation: contientTexte(filtres.localisation) },
+        { compte: { is: { ville: contientTexte(filtres.localisation) } } },
+      ],
+    });
+  }
+  if (filtres.seniorites.length > 0) et.push({ seniorite: { in: filtres.seniorites } });
+  if (filtres.listeId) et.push({ listes: { some: { listeId: filtres.listeId } } });
+  if (filtres.porteurId) et.push({ proprietaireId: filtres.porteurId });
+  if (filtres.comptes === "CLIENTS") et.push({ compte: { is: COMPTE_CLIENT } });
+  if (filtres.comptes === "PROSPECTS") {
+    // Un contact sans entreprise n'est pas chez un client : il reste un prospect.
+    et.push({ OR: [{ compteId: null }, { compte: { is: COMPTE_PROSPECT } }] });
+  }
+  return et;
+}
+
+/** « À appeler » et « à rappeler », tels que le référentiel les décrit. */
+function clauseStatut(filtres: FiltresBase, maintenant: Date): Prisma.ContactWhereInput | null {
+  const finDuJour = endOfDay(maintenant);
+  const seuilClient = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
+
+  const aRappeler: Prisma.ContactWhereInput = {
+    taches: { some: { ...RELANCE_OUVERTE, echeanceLe: { lte: finDuJour } } },
+  };
+  const aAppeler: Prisma.ContactWhereInput = {
+    AND: [
+      {
+        OR: [
+          // Chez un PROSPECT, c'est le statut qui dit qu'on ne l'a pas encore eu.
+          {
+            AND: [
+              { OR: [{ compteId: null }, { compte: { is: COMPTE_PROSPECT } }] },
+              { statut: { in: STATUTS_A_APPELER } },
+            ],
+          },
+          // Chez un CLIENT, c'est le silence : trente jours sans nouvelles,
+          // quel que soit le statut — sauf qui a dit non ou reste injoignable.
+          {
+            AND: [
+              { compte: { is: COMPTE_CLIENT } },
+              { statut: { in: STATUTS_CLIENT_A_RELANCER } },
+              { OR: [{ dernierContactLe: null }, { dernierContactLe: { lt: seuilClient } }] },
+            ],
+          },
+        ],
+      },
+      // On lui a dit quand on rappellerait : il n'est pas « à appeler » avant.
+      // `none` est un NOT EXISTS, sans le piège du NULL d'une négation.
+      { taches: { none: { ...RELANCE_OUVERTE, echeanceLe: { gt: finDuJour } } } },
+    ],
+  };
+
+  switch (filtres.statut) {
+    case "A_APPELER":
+      return aAppeler;
+    case "A_RAPPELER":
+      return aRappeler;
+    case "A_APPELER_ET_RAPPELER":
+      return { OR: [aAppeler, aRappeler] };
+    case "TOUS":
+      return null;
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  La sélection
+// -----------------------------------------------------------------------------
+
+const CHAMPS_LEGERS = {
+  id: true,
+  prenom: true,
+  nom: true,
+  intitulePoste: true,
+  departement: true,
+  seniorite: true,
+  dernierContactLe: true,
+  proprietaireId: true,
+  entite: true,
+  compteId: true,
+  compte: {
+    select: {
+      id: true,
+      nom: true,
+      ville: true,
+      secteur: true,
+      dejaClientAvantCrm: true,
+      proprietaireId: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+      ouverture: { select: { id: true } },
+    },
+  },
+} satisfies Prisma.ContactSelect;
+
+type LigneLegere = Prisma.ContactGetPayload<{ select: typeof CHAMPS_LEGERS }>;
+
+/** Un prospect de la sélection : de quoi le classer et l'afficher en liste. */
+export type ProspectSelectionne = {
+  id: string;
+  compteId: string | null;
+  /** Échéance de la relance arrivée à terme, s'il y en a une. */
+  relanceLe: Date | null;
+  dernierContactLe: Date | null;
+};
+
+export type CompteDeLaSelection = {
+  id: string | null;
+  nom: string;
+  ville: string | null;
+  secteur: string | null;
+  client: boolean;
+  suiviPar: string | null;
+  suiviParMoi: boolean;
+  prospects: ProspectSelectionne[];
+  /**
+   * « Toute la base » : les prospects retenus de CE compte que suit un
+   * collègue — un nombre, jamais une personne. Le compte n'apparaît pas une
+   * seconde fois plus bas : vu à l'écran, le doublon faisait croire à deux
+   * entreprises.
+   */
+  suivisAilleurs: number;
+};
+
+/** Un compte de ses sociétés dont les prospects sont suivis par un collègue. */
+export type CompteSuiviAilleurs = {
+  id: string;
+  nom: string;
+  ville: string | null;
+  secteur: string | null;
+  client: boolean;
+  suiviPar: string | null;
+  prospects: number;
+};
+
+export type Selection = {
+  filtres: FiltresBase;
+  /** Vrai si l'interrupteur n'a pas d'objet : on voit déjà toute la base. */
+  perimetreTotal: boolean;
+  comptes: CompteDeLaSelection[];
+  /** Tous les prospects, dans l'ordre d'appel. C'est CETTE liste que le mode appel parcourt. */
+  ordre: string[];
+  suivisAilleurs: CompteSuiviAilleurs[];
+  ailleurs: NonNullable<Awaited<ReturnType<typeof decrireCompteAilleurs>>>[];
+  stats: {
+    contacts: number;
+    comptes: number;
+    aRappelerAujourdhui: number;
+    jamaisAppeles: number;
+    /** Prospects de la sélection suivis par un collègue (« Toute la base » seulement). */
+    horsPerimetre: number;
+  };
+};
+
+/** Le rang d'une séniorité : les décideurs d'abord. */
+const RANG_SENIORITE = new Map<string, number>(SENIORITES.map((s, index) => [s.valeur, index]));
+
+function horodatage(date: Date | null): number {
+  // Jamais appelé = le plus ancien de tous.
+  return date ? date.getTime() : Number.NEGATIVE_INFINITY;
+}
+
+/**
+ * L'ordre des prospects d'un compte : la relance due d'abord, puis le moins
+ * récemment touché (jamais appelé en tête), puis le plus décideur.
+ */
+function comparerProspects(
+  a: ProspectSelectionne & { seniorite: string | null; nom: string },
+  b: ProspectSelectionne & { seniorite: string | null; nom: string },
+): number {
+  if (a.relanceLe || b.relanceLe) {
+    if (!a.relanceLe) return 1;
+    if (!b.relanceLe) return -1;
+    if (a.relanceLe.getTime() !== b.relanceLe.getTime()) return a.relanceLe.getTime() - b.relanceLe.getTime();
+  }
+  const ecart = horodatage(a.dernierContactLe) - horodatage(b.dernierContactLe);
+  if (ecart !== 0 && Number.isFinite(ecart)) return ecart;
+  if (!a.dernierContactLe !== !b.dernierContactLe) return a.dernierContactLe ? 1 : -1;
+  const rang = (RANG_SENIORITE.get(a.seniorite ?? "") ?? 99) - (RANG_SENIORITE.get(b.seniorite ?? "") ?? 99);
+  if (rang !== 0) return rang;
+  return a.nom.localeCompare(b.nom, "fr");
+}
+
+/**
+ * La sélection : les prospects qui répondent aux critères, regroupés par
+ * compte et rangés dans l'ordre où il faut les appeler.
+ *
+ * `sansStatut` lève le seul critère de statut : c'est ce dont la session
+ * d'appels a besoin pour reconnaître ceux qu'elle vient d'appeler, et qui ne
+ * sont plus « à appeler » précisément parce qu'on les a appelés.
+ */
+export async function selectionnerProspects(
+  filtres: FiltresBase,
+  contexte: Contexte,
+  { maintenant = new Date(), sansStatut = false }: { maintenant?: Date; sansStatut?: boolean } = {},
+): Promise<Selection> {
+  const perimetre = await perimetreDe(contexte);
+  const toutLaBase = filtres.portee === "BASE" && !perimetre.total;
+
+  const et = clauseCriteres(filtres);
+  const statut = sansStatut ? null : clauseStatut(filtres, maintenant);
+  if (statut) et.push(statut);
+
+  // La portée borne la REQUÊTE : en « Toute la base », les contacts des
+  // comptes de ses sociétés s'ajoutent — pour être COMPTÉS, jamais montrés.
+  const portee: Prisma.ContactWhereInput = toutLaBase
+    ? { OR: [filtreContacts(perimetre), { compte: { is: { ...ACTIF, ...filtreComptes(perimetre) } } }] }
+    : filtreContacts(perimetre);
+
+  const lignes = await db.contact.findMany({
+    where: { AND: [...et, portee] },
+    select: {
+      ...CHAMPS_LEGERS,
+      taches: {
+        where: { ...RELANCE_OUVERTE, echeanceLe: { lte: endOfDay(maintenant) } },
+        select: { echeanceLe: true },
+        orderBy: { echeanceLe: "asc" },
+        take: 1,
+      },
+    },
+  });
+
+  // Le métier, en mémoire (voir l'en-tête).
+  const retenues =
+    filtres.metiers.length === 0
+      ? lignes
+      : lignes.filter((ligne) =>
+          metiersDuPoste(ligne.intitulePoste, ligne.departement).some((m) => filtres.metiers.includes(m)),
+        );
+
+  const visibles: (typeof retenues)[number][] = [];
+  const caches: LigneLegere[] = [];
+  for (const ligne of retenues) {
+    if (ficheVisible(perimetre, ligne)) visibles.push(ligne);
+    else caches.push(ligne);
+  }
+
+  const comptes = regrouper(visibles, filtres, contexte.utilisateurId);
+  const ordre = comptes.flatMap((compte) => compte.prospects.map((prospect) => prospect.id));
+  const ailleursParCompte = toutLaBase ? suivisAilleurs(caches, filtres) : [];
+  const parId = new Map(comptes.map((compte) => [compte.id, compte]));
+  for (const compte of ailleursParCompte) {
+    const visible = parId.get(compte.id);
+    if (visible) visible.suivisAilleurs = compte.prospects;
+  }
+
+  return {
+    filtres,
+    perimetreTotal: perimetre.total,
+    comptes,
+    ordre,
+    // Seulement les comptes dont on ne voit AUCUN prospect retenu : les autres
+    // portent leur nombre sur leur propre ligne.
+    suivisAilleurs: ailleursParCompte.filter((compte) => !parId.has(compte.id)),
+    ailleurs: filtres.recherche && !perimetre.total ? await comptesAilleurs(filtres.recherche, perimetre) : [],
+    stats: {
+      contacts: ordre.length,
+      comptes: comptes.length,
+      aRappelerAujourdhui: visibles.filter((ligne) => ligne.taches.length > 0).length,
+      jamaisAppeles: visibles.filter((ligne) => !ligne.dernierContactLe).length,
+      horsPerimetre: caches.length,
+    },
+  };
+}
+
+function regrouper(
+  lignes: (LigneLegere & { taches: { echeanceLe: Date }[] })[],
+  filtres: FiltresBase,
+  moi: string | null,
+): CompteDeLaSelection[] {
+  const groupes = new Map<string, CompteDeLaSelection & { cles: (ProspectSelectionne & { seniorite: string | null; nom: string })[] }>();
+
+  for (const ligne of lignes) {
+    const cle = ligne.compteId ?? "";
+    let groupe = groupes.get(cle);
+    if (!groupe) {
+      const compte = ligne.compte;
+      groupe = {
+        id: compte?.id ?? null,
+        nom: compte?.nom ?? "Sans entreprise",
+        ville: compte?.ville ?? null,
+        secteur: compte?.secteur ?? null,
+        client: compte ? compteEstClient({ ouvert: !!compte.ouverture, dejaClientAvantCrm: compte.dejaClientAvantCrm }) : false,
+        suiviPar: compte?.proprietaire ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom) : null,
+        suiviParMoi: !!moi && compte?.proprietaireId === moi,
+        prospects: [],
+        suivisAilleurs: 0,
+        cles: [],
+      };
+      groupes.set(cle, groupe);
+    }
+    groupe.cles.push({
+      id: ligne.id,
+      compteId: ligne.compteId,
+      relanceLe: ligne.taches[0]?.echeanceLe ?? null,
+      dernierContactLe: ligne.dernierContactLe,
+      seniorite: ligne.seniorite,
+      nom: ligne.nom,
+    });
+  }
+
+  const liste = [...groupes.values()].map((groupe) => {
+    groupe.cles.sort(comparerProspects);
+    const { cles, ...reste } = groupe;
+    return {
+      ...reste,
+      prospects: cles.map(({ id, compteId, relanceLe, dernierContactLe }) => ({ id, compteId, relanceLe, dernierContactLe })),
+      _tete: cles[0],
+    };
+  });
+
+  // L'ordre des comptes : clients d'abord si demandé, puis celui dont le
+  // prospect de tête est le plus urgent, puis l'alphabet. Les contacts sans
+  // entreprise ferment la marche.
+  liste.sort((a, b) => {
+    if (!a.id !== !b.id) return a.id ? -1 : 1;
+    if (filtres.comptes === "CLIENTS_DABORD" && a.client !== b.client) return a.client ? -1 : 1;
+    const urgence = comparerProspects(a._tete, b._tete);
+    if (urgence !== 0) return urgence;
+    return a.nom.localeCompare(b.nom, "fr");
+  });
+
+  return liste.map(({ _tete: _ignore, ...compte }) => compte);
+}
+
+/** Les comptes visibles dont les prospects retenus sont suivis par un collègue — en NOMBRE. */
+function suivisAilleurs(caches: LigneLegere[], filtres: FiltresBase): CompteSuiviAilleurs[] {
+  const parCompte = new Map<string, CompteSuiviAilleurs>();
+  for (const ligne of caches) {
+    const compte = ligne.compte;
+    // Un contact sans entreprise hors périmètre ne se décrit d'aucune façon.
+    if (!compte) continue;
+    const deja = parCompte.get(compte.id);
+    if (deja) {
+      deja.prospects += 1;
+      continue;
+    }
+    parCompte.set(compte.id, {
+      id: compte.id,
+      nom: compte.nom,
+      ville: compte.ville,
+      secteur: compte.secteur,
+      client: compteEstClient({ ouvert: !!compte.ouverture, dejaClientAvantCrm: compte.dejaClientAvantCrm }),
+      suiviPar: compte.proprietaire ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom) : null,
+      prospects: 1,
+    });
+  }
+  return [...parCompte.values()].sort((a, b) => {
+    if (filtres.comptes === "CLIENTS_DABORD" && a.client !== b.client) return a.client ? -1 : 1;
+    return a.nom.localeCompare(b.nom, "fr");
+  });
+}
+
+/** Les comptes d'une autre société qui répondent à la recherche — cinq au plus. */
+async function comptesAilleurs(recherche: string, perimetre: Perimetre) {
+  const candidats = await db.compte.findMany({
+    where: { ...ACTIF, OR: [{ nom: contientTexte(recherche) }, { ville: contientTexte(recherche) }] },
+    select: { id: true, entite: true, proprietaireId: true },
+    orderBy: { nom: "asc" },
+    take: 50,
+  });
+  const visibles = await db.compte.findMany({
+    where: { id: { in: candidats.map((c) => c.id) }, ...filtreComptes(perimetre) },
+    select: { id: true },
+  });
+  const vus = new Set(visibles.map((c) => c.id));
+  const decrits = await Promise.all(
+    candidats.filter((c) => !vus.has(c.id)).slice(0, 5).map((c) => decrireCompteAilleurs(c.id)),
+  );
+  return decrits.filter((compte) => compte !== null);
+}
+
+// -----------------------------------------------------------------------------
+//  La base de prospection : la page affichée
+// -----------------------------------------------------------------------------
+
+const CHAMPS_PROSPECT = {
+  id: true,
+  prenom: true,
+  nom: true,
+  intitulePoste: true,
+  departement: true,
+  seniorite: true,
+  statut: true,
+  email: true,
+  telephone: true,
+  mobile: true,
+  linkedinUrl: true,
+  localisation: true,
+  notes: true,
+  dernierContactLe: true,
+  proprietaireId: true,
+  entite: true,
+  compteId: true,
+} satisfies Prisma.ContactSelect;
+
+export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
+  relanceLe: Date | null;
+  metiers: string[];
+};
+
+/**
+ * La base de prospection : la sélection, ses chiffres, et le détail des
+ * comptes de la page — coordonnées comprises, lues pour eux seuls.
+ */
+export async function lireBaseProspection(
+  filtres: FiltresBase,
+  { page = 1 }: { page?: number },
+  contexte: Contexte,
+) {
+  const selection = await selectionnerProspects(filtres, contexte);
+  const pages = Math.max(1, Math.ceil(selection.comptes.length / COMPTES_PAR_PAGE));
+  const pageCourante = Math.min(Math.max(1, page), pages);
+  const comptesDeLaPage = selection.comptes.slice(
+    (pageCourante - 1) * COMPTES_PAR_PAGE,
+    pageCourante * COMPTES_PAR_PAGE,
+  );
+
+  const ids = comptesDeLaPage.flatMap((compte) => compte.prospects.map((p) => p.id));
+  const compteIds = comptesDeLaPage.map((compte) => compte.id).filter((id): id is string => !!id);
+  const perimetre = await perimetreDe(contexte);
+
+  const [details, demarchables] = await Promise.all([
+    db.contact.findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT }),
+    // « N restants sur M » : M compte les prospects VISIBLES et démarchables
+    // du compte, tous statuts confondus — la taille du compte pour soi.
+    db.contact.groupBy({
+      by: ["compteId"],
+      where: { ...ACTIF, optOut: false, compteId: { in: compteIds }, ...filtreContacts(perimetre) },
+      _count: { _all: true },
+    }),
+  ]);
+  const parId = new Map(details.map((contact) => [contact.id, contact]));
+  const taille = new Map(demarchables.map((ligne) => [ligne.compteId, ligne._count._all]));
+
+  return reussite({
+    ...selection,
+    page: pageCourante,
+    pages,
+    comptesDeLaPage: comptesDeLaPage.map((compte) => ({
+      ...compte,
+      demarchables: compte.id ? (taille.get(compte.id) ?? compte.prospects.length) : compte.prospects.length,
+      prospects: compte.prospects
+        .map((prospect) => {
+          const detail = parId.get(prospect.id);
+          return detail
+            ? {
+                ...detail,
+                relanceLe: prospect.relanceLe,
+                metiers: metiersDuPoste(detail.intitulePoste, detail.departement).map((m) =>
+                  libelle(METIERS_PROSPECT, m),
+                ),
+              }
+            : null;
+        })
+        .filter((p): p is ProspectAffiche => p !== null),
+    })),
+  });
+}
+
+export type BaseProspection = Extract<
+  Awaited<ReturnType<typeof lireBaseProspection>>,
+  { succes: true }
+>["donnees"];
+
+// -----------------------------------------------------------------------------
+//  Le prospect sélectionné : panneau de la base et carte du mode appel
+// -----------------------------------------------------------------------------
+
+/**
+ * Tout ce qu'il faut savoir avant de décrocher : la personne, son compte, la
+ * mission qu'on y a, ses collègues qu'on connaît, et une accroche.
+ *
+ * Rend `null` si le contact n'est pas visible : un identifiant tapé dans
+ * l'adresse n'ouvre rien (règle 17).
+ */
+export async function lireProspect(contactId: string, contexte: Contexte, maintenant = new Date()) {
+  const perimetre = await perimetreDe(contexte);
+  const contact = await db.contact.findFirst({
+    where: { id: contactId, ...ACTIF, ...filtreContacts(perimetre) },
+    select: {
+      ...CHAMPS_PROSPECT,
+      optOut: true,
+      compte: {
+        select: {
+          id: true,
+          nom: true,
+          ville: true,
+          secteur: true,
+          dejaClientAvantCrm: true,
+          proprietaire: { select: { prenom: true, nom: true } },
+          ouverture: { select: { ouvertLe: true } },
+        },
+      },
+      activites: {
+        where: ACTIF,
+        orderBy: { dateActivite: "desc" },
+        take: 1,
+        select: { type: true, dateActivite: true, sujet: true },
+      },
+      taches: {
+        where: RELANCE_OUVERTE,
+        orderBy: { echeanceLe: "asc" },
+        take: 1,
+        select: { titre: true, echeanceLe: true },
+      },
+    },
+  });
+  if (!contact || contact.optOut) return null;
+
+  const compte = contact.compte;
+  const client = compte
+    ? compteEstClient({ ouvert: !!compte.ouverture, dejaClientAvantCrm: compte.dejaClientAvantCrm })
+    : false;
+
+  const [missions, collegues, collegesCaches] = compte
+    ? await Promise.all([
+        db.mission.findMany({
+          where: { ...ACTIF, compteId: compte.id, statut: { in: [...STATUTS_MISSION_ACTIFS] }, ...filtreMissions(perimetre) },
+          orderBy: { demarragePrevuLe: "asc" },
+          take: 3,
+          select: {
+            id: true,
+            statut: true,
+            demarragePrevuLe: true,
+            finPrevueLe: true,
+            candidat: { select: { prenom: true, nom: true } },
+            besoin: { select: { titre: true } },
+            renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+          },
+        }),
+        db.contact.findMany({
+          where: { ...ACTIF, compteId: compte.id, id: { not: contact.id }, ...filtreContacts(perimetre) },
+          orderBy: [{ dernierContactLe: { sort: "desc", nulls: "last" } }, { nom: "asc" }],
+          take: 6,
+          select: {
+            id: true,
+            prenom: true,
+            nom: true,
+            intitulePoste: true,
+            statut: true,
+            optOut: true,
+            dernierContactLe: true,
+            activites: {
+              where: { ...ACTIF, etapeBusiness: "P_PLUS" },
+              orderBy: { dateActivite: "desc" },
+              take: 1,
+              select: { dateActivite: true, etatRendezVous: true },
+            },
+          },
+        }),
+        db.contact.count({ where: { ...ACTIF, compteId: compte.id } }),
+      ])
+    : [[], [], 0];
+
+  // Le collègue « rencontré » : un rendez-vous réalisé dans les 90 derniers
+  // jours. Plus ancien, le citer sonnerait faux au téléphone.
+  const seuilRencontre = addDays(maintenant, -90);
+  const rencontre = collegues.find(
+    (c) => c.activites[0]?.etatRendezVous === "REALISE" && c.activites[0].dateActivite >= seuilRencontre,
+  );
+  const mission = missions[0];
+  const metiers = metiersDuPoste(contact.intitulePoste, contact.departement);
+  const metierCitable = metiers.find((m) => METIERS_TECHNIQUES.includes(m));
+
+  const accroche: Accroche = suggererAccroche({
+    client,
+    // « Data Engineer — socle de données clients » : au téléphone, le poste
+    // suffit, le détail du chantier reste dans le CRM.
+    consultant: mission ? { prenom: mission.candidat.prenom, poste: mission.besoin.titre.split(" — ")[0] } : null,
+    collegueRencontre: rencontre
+      ? { nom: nomComplet(rencontre.prenom, rencontre.nom), poste: rencontre.intitulePoste }
+      : null,
+    information: contact.notes,
+    // Seul un métier TECHNIQUE se cite : « vos chantiers sur la partie
+    // Ressources humaines » sonne faux face à une recruteuse — vérifié à
+    // l'écran, sur le jeu de démonstration.
+    metier: metierCitable ? libelle(METIERS_PROSPECT, metierCitable) : null,
+  });
+
+  return {
+    ...contact,
+    client,
+    metiers: metiers.map((m) => libelle(METIERS_PROSPECT, m)),
+    dernierEchange: contact.activites[0] ?? null,
+    relance: contact.taches[0] ?? null,
+    compte: compte
+      ? {
+          id: compte.id,
+          nom: compte.nom,
+          ville: compte.ville,
+          secteur: compte.secteur,
+          clientDepuis: compte.ouverture?.ouvertLe ?? null,
+          suiviPar: compte.proprietaire ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom) : null,
+        }
+      : null,
+    missions: missions.map((m) => ({
+      id: m.id,
+      statut: m.statut,
+      consultant: nomComplet(m.candidat.prenom, m.candidat.nom),
+      poste: m.besoin.titre,
+      demarrageLe: m.demarragePrevuLe,
+      finLe: finQuiFaitFoi(m),
+    })),
+    collegues: collegues.map((c) => ({
+      id: c.id,
+      nom: nomComplet(c.prenom, c.nom),
+      poste: c.intitulePoste,
+      etat: c.optOut
+        ? "opposé au démarchage"
+        : c.activites[0]
+          ? c.activites[0].etatRendezVous === "PRIS"
+            ? "RDV prévu"
+            : "RDV passé"
+          : libelle(STATUTS_CONTACT, c.statut).toLowerCase(),
+      rdvLe: c.activites[0]?.dateActivite ?? null,
+    })),
+    // Déduit du total, jamais compté par une négation (règle 17).
+    colleguesCaches: Math.max(0, collegesCaches - 1 - collegues.length),
+    accroche,
+  };
+}
+
+export type Prospect = NonNullable<Awaited<ReturnType<typeof lireProspect>>>;
+
+// -----------------------------------------------------------------------------
+//  La session d'appels
+// -----------------------------------------------------------------------------
+
+/**
+ * Une session d'appels : la sélection, moins ceux qu'on a déjà appelés depuis
+ * son début, et ce que ces appels ont donné.
+ *
+ * RIEN N'EST STOCKÉ (choix de Louis, 12/11/2026). Une session, c'est une
+ * adresse — les critères et l'heure de début. Ceux qu'on a traités, ce sont
+ * les appels consignés par le mode appel depuis cette heure, PAR SOI, sur des
+ * contacts qui répondent aux critères hors statut. Les restants, c'est la
+ * sélection d'aujourd'hui, moins ceux-là. Ainsi la session ne se périme pas,
+ * ne se nettoie pas, et deux onglets ouverts sur la même adresse disent la
+ * même chose. La conséquence voulue : un contact appelé reste dans la
+ * session même si l'appel l'a sorti de « à appeler ».
+ */
+export async function lireSessionAppel(
+  filtres: FiltresBase,
+  { debut, contactId }: { debut: Date; contactId?: string | null },
+  contexte: Contexte,
+  maintenant = new Date(),
+) {
+  const [selection, elargie, appels] = await Promise.all([
+    selectionnerProspects(filtres, contexte, { maintenant }),
+    selectionnerProspects(filtres, contexte, { maintenant, sansStatut: true }),
+    contexte.utilisateurId
+      ? db.activite.findMany({
+          where: {
+            ...ACTIF,
+            type: "APPEL",
+            auteurId: contexte.utilisateurId,
+            issueAppel: { not: null },
+            contactId: { not: null },
+            creeLe: { gte: debut },
+          },
+          orderBy: { creeLe: "asc" },
+          select: { contactId: true, issueAppel: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const dansLaSession = new Set(elargie.ordre);
+  const traites = new Map<string, string>();
+  for (const appel of appels) {
+    if (appel.contactId && dansLaSession.has(appel.contactId)) traites.set(appel.contactId, appel.issueAppel ?? "");
+  }
+  const restants = selection.ordre.filter((id) => !traites.has(id));
+
+  // Les comptes de la session : ceux de la sélection, plus ceux dont tous les
+  // prospects ont été appelés (« terminé »), dans l'ordre de la sélection.
+  const comptesParId = new Map(elargie.comptes.map((compte) => [compte.id ?? "", compte]));
+  const restantsParCompte = new Map<string, number>();
+  for (const compte of selection.comptes) {
+    restantsParCompte.set(compte.id ?? "", compte.prospects.filter((p) => !traites.has(p.id)).length);
+  }
+  const traitesParCompte = new Map<string, number>();
+  for (const compte of elargie.comptes) {
+    const n = compte.prospects.filter((p) => traites.has(p.id)).length;
+    if (n > 0) traitesParCompte.set(compte.id ?? "", n);
+  }
+  const cles = [
+    ...selection.comptes.map((c) => c.id ?? ""),
+    ...[...traitesParCompte.keys()].filter((cle) => !restantsParCompte.has(cle)),
+  ];
+  const comptes = [...new Set(cles)]
+    .map((cle) => {
+      const compte = comptesParId.get(cle) ?? selection.comptes.find((c) => (c.id ?? "") === cle);
+      if (!compte) return null;
+      const reste = restantsParCompte.get(cle) ?? 0;
+      const faits = traitesParCompte.get(cle) ?? 0;
+      return { id: compte.id, nom: compte.nom, client: compte.client, restants: reste, traites: faits };
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null && c.restants + c.traites > 0);
+
+  // Le contact en cours : celui qu'on a demandé, s'il est de la session, sinon
+  // le premier restant.
+  const demande = contactId && (restants.includes(contactId) || traites.has(contactId)) ? contactId : null;
+  const courantId = demande ?? restants[0] ?? null;
+  const courant = courantId ? await lireProspect(courantId, contexte, maintenant) : null;
+
+  const issues = [...traites.values()];
+  return {
+    filtres,
+    debut,
+    comptes,
+    total: restants.length + traites.size,
+    traites: traites.size,
+    restants,
+    // La position du contact en cours dans la session, à partir de 1.
+    position: courantId ? traites.size + Math.max(1, restants.indexOf(courantId) + 1) : null,
+    dejaAppele: courantId ? traites.get(courantId) ?? null : null,
+    courant,
+    // Le suivant : le premier restant qui n'est pas celui en cours.
+    suivantId: restants.find((id) => id !== courantId) ?? null,
+    compteurs: {
+      appels: traites.size,
+      decroches: issues.filter((issue) => ISSUES_DECROCHEES.includes(issue)).length,
+      rdv: issues.filter((issue) => issue === "RDV_PRIS").length,
+    },
+  };
+}
+
+export type SessionAppel = Awaited<ReturnType<typeof lireSessionAppel>>;
+
+// -----------------------------------------------------------------------------
+//  Les options des filtres
+// -----------------------------------------------------------------------------
+
+/**
+ * Les secteurs et entreprises proposés dans les filtres, DÉCOUVERTS dans ce
+ * qu'on voit — comme les lignes de l'explorateur. Les énumérer depuis toute
+ * la base proposerait des choix qui ne rendent rien, et nommerait des
+ * comptes d'autres sociétés.
+ */
+export async function lireOptionsFiltresProspection(contexte: Contexte) {
+  const perimetre = await perimetreDe(contexte);
+  const comptes = await db.compte.findMany({
+    where: { ...ACTIF, ...filtreComptes(perimetre), contacts: { some: { ...ACTIF, optOut: false, ...filtreContacts(perimetre) } } },
+    select: { id: true, nom: true, secteur: true },
+    orderBy: { nom: "asc" },
+  });
+  const secteurs = [...new Set(comptes.map((c) => c.secteur?.trim()).filter((s): s is string => !!s))].sort(
+    (a, b) => a.localeCompare(b, "fr"),
+  );
+  const [listes, porteurs] = await Promise.all([
+    db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } }),
+    perimetre.total
+      ? db.utilisateur.findMany({ where: { actif: true }, orderBy: [{ prenom: "asc" }, { nom: "asc" }], select: { id: true, prenom: true, nom: true } })
+      : db.utilisateur.findMany({
+          where: { actif: true, id: { in: [...perimetre.utilisateurIds] } },
+          orderBy: [{ prenom: "asc" }, { nom: "asc" }],
+          select: { id: true, prenom: true, nom: true },
+        }),
+  ]);
+  return {
+    secteurs,
+    comptes: comptes.map((c) => ({ id: c.id, libelle: c.nom })),
+    listes: listes.map((l) => ({ id: l.id, libelle: l.nom })),
+    porteurs: porteurs.map((u) => ({ id: u.id, libelle: nomComplet(u.prenom, u.nom) })),
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  « Ma journée » : la prospection du jour, comptée ici
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce que « Démarrer mes appels » ouvrira : mes contacts à appeler ou à
+ * rappeler. Compté par `selectionnerProspects`, donc le nombre affiché dans
+ * « Ma journée » est celui de la session qu'il lance.
+ */
+export async function compterProspectionDuJour(contexte: Contexte, maintenant = new Date()) {
+  const vide = { total: 0, clients: 0, prospects: 0, aRappeler: 0, adresses: { appel: "/prospection/appel", clients: "/prospection", prospects: "/prospection" } };
+  if (!contexte.utilisateurId) return vide;
+  const filtres = filtresProspectionDuJour(contexte.utilisateurId);
+  const selection = await selectionnerProspects(filtres, contexte, { maintenant });
+  // Clients et prospects PARTAGENT la sélection : un contact sans entreprise
+  // est un prospect (`clauseCriteres`). Les deux nombres font donc le total,
+  // et chaque lien ouvre exactement sa part.
+  const clients = selection.comptes.filter((c) => c.client).reduce((n, c) => n + c.prospects.length, 0);
+  return {
+    total: selection.stats.contacts,
+    clients,
+    prospects: selection.stats.contacts - clients,
+    aRappeler: selection.stats.aRappelerAujourdhui,
+    adresses: {
+      appel: `/prospection/appel?${versRequete(filtres)}`,
+      clients: `/prospection?${versRequete({ ...filtres, comptes: "CLIENTS" })}`,
+      prospects: `/prospection?${versRequete({ ...filtres, comptes: "PROSPECTS" })}`,
+    },
+  };
+}

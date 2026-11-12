@@ -1518,3 +1518,152 @@ export const JOURS_POINT_HEBDO = [
   { valeur: "4", libelle: "Jeudi", ton: "neutre" },
   { valeur: "5", libelle: "Vendredi", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Lot 10c — base de prospection et mode appel
+// -----------------------------------------------------------------------------
+
+/**
+ * LE MÉTIER D'UN PROSPECT SE DÉDUIT, IL NE SE SAISIT PAS (choix de Louis,
+ * 12/11/2026). Aucun export LinkedIn ne le fournit, et une colonne de plus
+ * resterait vide sur les milliers de contacts déjà importés. Il se lit donc
+ * dans l'intitulé du poste et le département, par MOTS-CLÉS — et ces mots
+ * appartiennent au métier (règle 14) : en ajouter un ici élargit le filtre
+ * sans migration ni reprise.
+ *
+ * Un mot est cherché au DÉBUT D'UN MOT, sans tenir compte des accents ni de
+ * la casse (`metiersDuPoste`, `src/lib/filtres-prospection.ts`) : « data »
+ * retrouve « Directrice Data & IA » comme « Head of Data Platform », « achat »
+ * retrouve « Acheteuse » et « Achats ». Un mot de trois lettres ou moins doit
+ * être un mot ENTIER : « it » en début de mot attraperait « Itinéraires ».
+ */
+export const METIERS_PROSPECT = [
+  {
+    valeur: "DATA_IA",
+    libelle: "Data & IA",
+    ton: "neutre",
+    motsCles: ["data", "donnée", "ia", "intelligence artificielle", "machine learning", "analytics", "décisionnel", "bi"],
+  },
+  {
+    valeur: "CLOUD_INFRA",
+    libelle: "Cloud & infrastructure",
+    ton: "neutre",
+    motsCles: ["cloud", "infra", "devops", "production", "réseau", "exploitation", "sre", "plateforme"],
+  },
+  {
+    valeur: "DEV",
+    libelle: "Développement & produit",
+    ton: "neutre",
+    motsCles: ["développement", "developpement", "engineering", "ingénierie", "logiciel", "software", "produit", "product", "digital", "numérique"],
+  },
+  {
+    valeur: "CYBER",
+    libelle: "Cybersécurité",
+    ton: "neutre",
+    motsCles: ["sécurité", "securite", "security", "cyber", "rssi", "ciso"],
+  },
+  {
+    valeur: "DSI",
+    libelle: "Direction des systèmes d'information",
+    ton: "neutre",
+    motsCles: ["dsi", "système d'information", "systèmes d'information", "cio", "cto", "technique", "technology", "it"],
+  },
+  {
+    valeur: "PROJET",
+    libelle: "Projet & transformation",
+    ton: "neutre",
+    motsCles: ["projet", "project", "pmo", "programme", "transformation", "delivery"],
+  },
+  {
+    valeur: "ACHATS",
+    libelle: "Achats",
+    ton: "neutre",
+    motsCles: ["achat", "procurement", "purchasing", "sourcing", "acheteu"],
+  },
+  {
+    valeur: "RH",
+    libelle: "Ressources humaines",
+    ton: "neutre",
+    motsCles: ["ressources humaines", "rrh", "drh", "talent", "recrutement", "human resources", "people"],
+  },
+  {
+    valeur: "DIRECTION",
+    libelle: "Direction générale",
+    ton: "neutre",
+    motsCles: ["directeur général", "directrice générale", "président", "ceo", "fondat", "founder", "gérant", "dirigeant"],
+  },
+] as const satisfies readonly (EntreeReferentiel<string> & { motsCles: readonly string[] })[];
+
+export type MetierProspect = (typeof METIERS_PROSPECT)[number]["valeur"];
+
+/** « Mon périmètre » ou « Toute la base Vectio » (selon les droits). */
+export const PORTEES_PROSPECTION = [
+  { valeur: "PERIMETRE", libelle: "Mon périmètre", ton: "neutre" },
+  { valeur: "BASE", libelle: "Toute la base Vectio", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PorteeProspection = (typeof PORTEES_PROSPECTION)[number]["valeur"];
+
+/**
+ * CE QU'IL Y A À FAIRE avec un contact, et non son statut d'avancement brut.
+ *
+ * « À appeler » : chez un prospect, à contacter ou en NRP ; chez un CLIENT,
+ * sans nouvelles depuis trente jours, quel que soit son statut — sauf « pas
+ * intéressé » et « injoignable » (un client qu'on n'appelle plus est un client
+ * qu'un concurrent appelle). « À rappeler » : une relance
+ * ouverte arrivée à échéance. Un contact dont la relance est fixée plus tard
+ * n'est PAS « à appeler » : on lui a dit quand on rappellerait.
+ */
+export const STATUTS_SELECTION_PROSPECTION = [
+  { valeur: "A_APPELER_ET_RAPPELER", libelle: "À appeler + à rappeler", ton: "neutre" },
+  { valeur: "A_APPELER", libelle: "À appeler", ton: "neutre" },
+  { valeur: "A_RAPPELER", libelle: "À rappeler aujourd'hui", ton: "attention" },
+  { valeur: "TOUS", libelle: "Tous les statuts", ton: "neutre", aide: "Opposés au démarchage exceptés (règle 4)." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutSelectionProspection = (typeof STATUTS_SELECTION_PROSPECTION)[number]["valeur"];
+
+/** L'ordre des comptes : clients d'abord, ou l'un des deux seulement. */
+export const ORDRES_COMPTES_PROSPECTION = [
+  { valeur: "CLIENTS_DABORD", libelle: "Clients d'abord", ton: "neutre" },
+  { valeur: "CLIENTS", libelle: "Clients seulement", ton: "succes" },
+  { valeur: "PROSPECTS", libelle: "Prospects seulement", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type OrdreComptesProspection = (typeof ORDRES_COMPTES_PROSPECTION)[number]["valeur"];
+
+/**
+ * CE QU'A DONNÉ UN APPEL (mode appel). Chaque issue fait une chose de plus que
+ * consigner l'appel, et ce qu'elle fait vit dans `services/appels.ts`.
+ * `decroche` dit si quelqu'un a répondu : c'est le compteur « décrochés ».
+ * `statutContact` est le statut d'avancement qu'elle pose — vide, on laisse
+ * le statut que l'appel lui-même a fait avancer.
+ */
+export const ISSUES_APPEL = [
+  { valeur: "REPONDEUR", libelle: "Répondeur", ton: "neutre", decroche: false, statutContact: "NRP" },
+  { valeur: "NRP", libelle: "Ne répond pas", ton: "neutre", decroche: false, statutContact: "NRP" },
+  { valeur: "PAS_INTERESSE", libelle: "Pas intéressé", ton: "danger", decroche: true, statutContact: "PAS_INTERESSE" },
+  { valeur: "RAPPELER", libelle: "Rappeler le…", ton: "attention", decroche: true, statutContact: "EN_DISCUSSION" },
+  { valeur: "RDV_PRIS", libelle: "RDV pris", ton: "succes", decroche: true, statutContact: "INTERESSE" },
+  { valeur: "BESOIN", libelle: "Besoin détecté", ton: "accent", decroche: true, statutContact: "INTERESSE" },
+] as const satisfies readonly (EntreeReferentiel<string> & { decroche: boolean; statutContact: string })[];
+
+export type IssueAppel = (typeof ISSUES_APPEL)[number]["valeur"];
+
+/** Les issues où quelqu'un a décroché. */
+export const ISSUES_DECROCHEES: readonly string[] = ISSUES_APPEL.filter((issue) => issue.decroche).map(
+  (issue) => issue.valeur,
+);
+
+/** Un filtre enregistré : pour soi, ou pour ses sociétés. */
+export const PARTAGES_FILTRE = [
+  { valeur: "PRIVE", libelle: "Pour moi", ton: "neutre" },
+  {
+    valeur: "SOCIETES",
+    libelle: "Partagé avec mes sociétés",
+    ton: "info",
+    aide: "Chacun l'applique avec son propre périmètre : on partage des critères, pas des contacts.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PartageFiltre = (typeof PARTAGES_FILTRE)[number]["valeur"];

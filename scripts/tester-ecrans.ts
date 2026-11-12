@@ -205,6 +205,12 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/tableau-de-bord?periodicite=SEMAINE",
     "/pilotage/tableau-de-bord?periodicite=TRIMESTRE",
     "/administration/pilotage",
+    // Lot 10c. Le mode appel reçoit son heure de début, sinon il redirige
+    // pour la poser — et une redirection n'est pas un écran qui répond.
+    "/prospection",
+    "/prospection?portee=BASE",
+    "/prospection?statut=TOUS&comptes=PROSPECTS",
+    `/prospection/appel?depuis=${encodeURIComponent(new Date().toISOString())}`,
     "/administration/utilisateurs",
     "/administration/habilitations",
     "/administration/voir-comme",
@@ -218,6 +224,11 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/connexion",
     `/comptes/${ids.compte}`,
     `/comptes/${ids.compte}/preparation`,
+    `/comptes/${ids.compte}?onglet=organigramme`,
+    `/comptes/${ids.compte}?onglet=besoins`,
+    `/comptes/${ids.compte}?onglet=missions`,
+    `/comptes/${ids.compte}?onglet=echanges&saisie=RDV`,
+    `/comptes/${ids.compte}?onglet=informations`,
     `/contacts/${ids.contact}`,
     `/besoins/${ids.besoin}`,
     `/candidats/${ids.candidat}`,
@@ -594,9 +605,11 @@ async function attribuerResteFerme(admin: Personne, sansRepartition: Personne, c
   // contrôle échouait pour cette seule raison — un faux rouge, mais qui fait
   // chercher un défaut qui n'existe pas.
   const LIBELLE = "de votre équipe";
+  // LOT 10c : la ligne « Propriétaire », et son bouton, vivent dans l'onglet
+  // « Informations » de la fiche compte.
   const [pageAdmin, pageAutre] = await Promise.all([
-    ouvrir(`/comptes/${compteId}`, admin),
-    ouvrir(`/comptes/${compteId}`, sansRepartition),
+    ouvrir(`/comptes/${compteId}?onglet=informations`, admin),
+    ouvrir(`/comptes/${compteId}?onglet=informations`, sansRepartition),
   ]);
 
   verifier(
@@ -836,6 +849,114 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
   }
 }
 
+
+/**
+ * 13. LA BASE DE PROSPECTION ET LE MODE APPEL (lot 10c).
+ *
+ * DEUX INVARIANTS, pour chaque actif :
+ *
+ *   · « Appeler cette sélection · N contacts » ouvre une session de N
+ *     contacts — pour la sélection par défaut et pour une sélection filtrée.
+ *     C'est le premier test du lot, éprouvé ici sur l'application réelle :
+ *     la base et le mode appel sont deux pages, et rien d'autre que le
+ *     service ne les tient ensemble ;
+ *   · en « Toute la base Vectio », aucun NOM d'un contact suivi hors de sa
+ *     cascade (et hors d'un accès partagé) n'apparaît — un nombre, oui.
+ */
+async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
+  titre("13. Base de prospection et mode appel");
+
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true, anonymiseLe: null },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      responsableId: true,
+      habilitation: { select: { portee: true } },
+      societes: { select: { societeCode: true } },
+    },
+  });
+  // Un contact qui porte le nom d'un collaborateur ne prouve rien : la barre
+  // haute affiche le nom de qui regarde (vu en l'écrivant).
+  const nomsDeCollaborateurs = new Set(fiches.map((f) => `${f.prenom} ${f.nom}`));
+  const cascade = (id: string): Set<string> => {
+    const vus = new Set([id]);
+    const pile = [id];
+    while (pile.length > 0) {
+      const courant = pile.pop() as string;
+      for (const f of fiches) {
+        if (f.responsableId === courant && !vus.has(f.id)) {
+          vus.add(f.id);
+          pile.push(f.id);
+        }
+      }
+    }
+    return vus;
+  };
+  const lecteurs = utilisateurs.filter((u) => u.habilitation && fiches.some((f) => f.id === u.id));
+  const depuis = encodeURIComponent(new Date().toISOString());
+  // React sépare le texte et la valeur insérée par un commentaire : le texte
+  // lu porte donc des retours à la ligne au milieu de la phrase.
+  const nombreBase = (texte: string) => Number(/Appeler cette sélection ·\s*(\d[\d  ]*)\s*contact/.exec(texte)?.[1]?.replace(/[^\d]/g, "") ?? 0);
+  const nombreSession = (texte: string) => {
+    const enCours = /Contact\s*\d+\s*sur\s*(\d+)/.exec(texte);
+    if (enCours) return Number(enCours[1]);
+    return /Personne à appeler dans cette sélection/.test(texte) ? 0 : -1;
+  };
+
+  for (const lecteur of lecteurs) {
+    for (const criteres of ["", "statut=TOUS&comptes=PROSPECTS"]) {
+      const base = await ouvrir(`/prospection${criteres ? `?${criteres}` : ""}`, lecteur);
+      if (base.statut !== 200) {
+        verifier(`${lecteur.prenom} : la base de prospection s'ouvre`, false, `Statut ${base.statut}.`);
+        continue;
+      }
+      const session = await ouvrir(`/prospection/appel?${criteres ? `${criteres}&` : ""}depuis=${depuis}`, lecteur);
+      const n = nombreBase(base.texte);
+      verifier(
+        `${lecteur.prenom} (${lecteur.habilitation}) : la sélection${criteres ? " filtrée" : ""} (${n}) est celle du mode appel`,
+        nombreSession(session.texte) === n,
+        `Base : ${n} ; mode appel : ${nombreSession(session.texte)}.`,
+      );
+    }
+
+    // Les noms qu'on ne doit pas lire, d'après les DONNÉES et non le code :
+    //   · une portée « soi » ou « équipe » ne voit que sa cascade ; une portée
+    //     « groupe » toute la pyramide (règle 32) ;
+    //   · hors du Groupe, une société qui n'est pas la sienne reste fermée ;
+    //   · un compte qui lui est partagé ouvre ses contacts.
+    const fiche = fiches.find((f) => f.id === lecteur.id);
+    const portee = fiche?.habilitation?.portee ?? "SOI";
+    const societes = fiche?.societes.map((s) => s.societeCode) ?? [];
+    const visibles = cascade(lecteur.id);
+    const partages = (await db.accesCompte.findMany({ where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })).map((a) => a.compteId);
+    const horsPyramide = portee === "GROUPE" ? [] : [{ proprietaireId: { notIn: [...visibles] } }];
+    const horsSociete = societes.includes("groupe") ? [] : [{ entite: { notIn: societes } }];
+    const caches = horsPyramide.length + horsSociete.length === 0 ? [] : await db.contact.findMany({
+      where: {
+        archiveLe: null,
+        NOT: [{ proprietaireId: null }, { proprietaireId: lecteur.id }],
+        OR: [...horsPyramide, ...horsSociete],
+        ...(partages.length > 0 ? { AND: [{ OR: [{ compteId: null }, { compteId: { notIn: partages } }] }] } : {}),
+      },
+      select: { prenom: true, nom: true },
+    });
+    const toutLaBase = await ouvrir("/prospection?portee=BASE&statut=TOUS", lecteur);
+    const contenu = (toutLaBase.html.split("<main")[1] ?? "").split("</main>")[0].replace(/<[^>]+>/g, "\n");
+    // Le Founder voit tout : son périmètre est total, il n'y a rien à cacher.
+    const total = toutLaBase.texte.includes("Mon périmètre") === false;
+    const lus = total
+      ? []
+      : caches.map((c) => `${c.prenom} ${c.nom}`).filter((nom) => !nomsDeCollaborateurs.has(nom) && contenu.includes(nom));
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : « Toute la base » ne nomme personne hors de sa cascade`,
+      lus.length === 0,
+      `Lus à tort : ${lus.join(", ")}.`,
+    );
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -932,6 +1053,7 @@ async function main() {
     await laSocieteBorneLesComptes();
     await lesObjectifsEtLaCharge(admin, sansGestion);
     await laJourneeEtLeTableauDeBord(utilisateurs);
+    await laBaseEtLeModeAppel(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

@@ -287,3 +287,14 @@ export const schemaAlertesFinancieres = z.object({ portee });
 export const schemaSansFiltre = z.object({});
 
 export { PAR_PAGE_DEFAUT, PAR_PAGE_MAX };
+
+/**
+ * LOT 10c — les critères de la base de prospection, tels que l'adresse les
+ * porte (`metier=DATA_IA&seniorite=C_LEVEL…`). Le schéma ne fait que les
+ * laisser passer : c'est `lireFiltresBase` qui les lit, et qui écarte une
+ * valeur inconnue — la même fonction que l'écran, pour que l'API sélectionne
+ * exactement ce que l'écran aurait sélectionné.
+ */
+export const schemaFiltresProspection = z
+  .object({ page: entier })
+  .catchall(z.union([z.string(), z.array(z.string())]));

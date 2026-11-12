@@ -33,6 +33,8 @@ import {
   PartyPopper,
   Upload,
   LayoutDashboard,
+  Phone,
+  PhoneCall,
   Activity,
   CheckSquare,
   UserSearch,
@@ -90,6 +92,10 @@ const RUBRIQUES_PROSPECTION: Rubrique[] = [
   // redirige selon le réglage de chacun : y pointer faisait mener ce bouton
   // au tableau de bord pour un Founder.
   { libelle: "Ma journée", href: "/ma-journee", icone: LayoutDashboard },
+  // Lot 10c : les deux seules entrées que ce lot ajoute (règle 34). Le mode
+  // appel ouvre MES contacts à appeler — « moi » est résolu par la page.
+  { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: PhoneCall },
+  { libelle: "Base de prospection", href: "/prospection", icone: Phone },
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
   // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
   { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },
@@ -318,7 +324,10 @@ export function Navigation({
    * elle en est une sous-page (`/comptes/abc` active bien « Comptes »).
    * L'accueil « / » est traité à part, sans quoi il resterait toujours actif.
    */
-  function correspond(href: string) {
+  function correspond(lien: string) {
+    // Une rubrique peut porter des paramètres (« Mode appel » : `?porteur=moi`) :
+    // seule l'adresse compte pour savoir où l'on est.
+    const href = lien.split("?")[0];
     if (href === "/") return chemin === "/";
     return chemin === href || chemin.startsWith(`${href}/`);
   }
@@ -332,7 +341,7 @@ export function Navigation({
     // La rubrique la plus précise l'emporte : sur /candidats/pipeline, c'est
     // « Pipeline » qui s'allume, pas aussi « Candidats ».
     return !TOUTES_LES_RUBRIQUES.some(
-      (rubrique) => rubrique.href.length > href.length && correspond(rubrique.href),
+      (rubrique) => rubrique.href.split("?")[0].length > href.split("?")[0].length && correspond(rubrique.href),
     );
   }
 

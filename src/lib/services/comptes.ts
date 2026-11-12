@@ -13,13 +13,20 @@ import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import {
   compteVisible,
+  ficheVisible,
   societeVisible,
   etiquetteBesoin,
   filtreBesoins,
   filtreComptes,
   filtreContacts,
+  filtreMissions,
   type Perimetre,
 } from "@/lib/perimetre";
+import { compteEstClient } from "@/lib/business";
+import { PORTEE_GROUPE } from "@/lib/entite";
+import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
+import { masquerChiffres } from "@/lib/services/missions";
+import { lireChiffresFinanciers } from "@/lib/services/pilotage";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
@@ -278,6 +285,12 @@ export async function lireFicheCompte(
         tjmMin: true,
         tjmMax: true,
         entite: true,
+        // Lot 10c : la fiche dit, pour chaque besoin, où en est le staffing —
+        // « 0 candidat » appelle « Positionner », « 1 RT en cours » appelle
+        // la relance.
+        dateDebut: true,
+        contact: { select: { prenom: true, nom: true } },
+        positionnements: { where: ACTIF, select: { etape: true } },
       },
     }),
     db.besoin.count({ where: { compteId: id, ...ACTIF } }),
@@ -787,3 +800,129 @@ export async function restaurerCompte(
     "Ce compte n'existe plus.",
   );
 }
+
+// -----------------------------------------------------------------------------
+//  Lot 10c — la bande de résumé de la fiche compte
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce que la fiche compte dit d'un coup d'œil : statut, dernier contact,
+ * prochaine action, missions en cours, CA du mois.
+ *
+ * CHAQUE CASE RELIT LÀ OÙ ÇA SE CALCULE. Le statut client par
+ * `compteEstClient` (règle 33), le CA par `lireChiffresFinanciers` (règle 21)
+ * — jamais une somme refaite ici. Et ce qu'on lit des contacts suit le
+ * périmètre (règle 17) : le « dernier contact » d'un collègue d'une autre
+ * équipe ne s'affiche pas.
+ *
+ * UN ACCÈS PARTAGÉ N'OUVRE PAS LES CHIFFRES (règle 32) : sur un compte vu
+ * par un partage, le CA vaut `null` et l'écran dit pourquoi. Le calculer avec
+ * le périmètre des chiffres donnerait 0 €, et un zéro se croit.
+ */
+export async function lireResumeCompte(id: string, contexte: Contexte, maintenant = new Date()) {
+  const [perimetre, perimetreChiffres] = await Promise.all([
+    perimetreDe(contexte),
+    perimetreDe(contexte, { partages: false }),
+  ]);
+  const compte = await db.compte.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      entite: true,
+      proprietaireId: true,
+      dejaClientAvantCrm: true,
+      ouverture: { select: { ouvertLe: true } },
+    },
+  });
+  if (!compte || !compteVisible(perimetre, compte)) return null;
+
+  const surLeCompte = {
+    OR: [{ compteId: id }, { contact: { is: { compteId: id, ...ACTIF, ...filtreContacts(perimetre) } } }],
+  };
+  const debutDuMois = new Date(maintenant.getFullYear(), maintenant.getMonth(), 1);
+  const finDuMois = new Date(maintenant.getFullYear(), maintenant.getMonth() + 1, 0, 23, 59, 59, 999);
+  const chiffresOuverts = compteVisible(perimetreChiffres, compte);
+
+  const [dernier, prochaine, missions, rtEnCours, chiffres] = await Promise.all([
+    db.activite.findFirst({
+      where: { ...ACTIF, ...surLeCompte, type: { not: "NOTE" }, dateActivite: { lte: maintenant } },
+      orderBy: { dateActivite: "desc" },
+      select: { type: true, dateActivite: true, sujet: true, contact: { select: { prenom: true, nom: true } } },
+    }),
+    db.tache.findFirst({
+      where: { ...ACTIF, ...surLeCompte, statut: "A_FAIRE" },
+      orderBy: { echeanceLe: "asc" },
+      include: {
+        contact: { select: { id: true, prenom: true, nom: true, proprietaireId: true, entite: true, compteId: true, optOut: true } },
+        compte: { select: { id: true, nom: true } },
+        besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
+        assigneA: { select: { prenom: true, nom: true } },
+      },
+    }),
+    db.mission.findMany({
+      where: { ...ACTIF, compteId: id, statut: { in: [...STATUTS_MISSION_ACTIFS] }, ...filtreMissions(perimetre) },
+      orderBy: { demarragePrevuLe: "asc" },
+      select: {
+        id: true,
+        statut: true,
+        tjmVendu: true,
+        coutJournalier: true,
+        proprietaireId: true,
+        entite: true,
+        demarragePrevuLe: true,
+        demarrageReelLe: true,
+        finPrevueLe: true,
+        candidat: { select: { prenom: true, nom: true } },
+        besoin: { select: { titre: true } },
+        renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
+      },
+    }),
+    db.positionnement.count({
+      where: { ...ACTIF, etape: "RT", besoin: { is: { ...ACTIF, compteId: id, ...filtreBesoins(perimetre) } } },
+    }),
+    chiffresOuverts
+      ? lireChiffresFinanciers({ portee: PORTEE_GROUPE, du: debutDuMois, au: finDuMois, compteIds: [id] }, contexte, maintenant)
+      : Promise.resolve(null),
+  ]);
+
+  return {
+    client: compteEstClient({ ouvert: !!compte.ouverture, dejaClientAvantCrm: compte.dejaClientAvantCrm }),
+    clientDepuis: compte.ouverture?.ouvertLe ?? null,
+    dernierContact: dernier
+      ? {
+          le: dernier.dateActivite,
+          type: dernier.type,
+          avec: dernier.contact ? nomComplet(dernier.contact.prenom, dernier.contact.nom) : null,
+          sujet: dernier.sujet,
+        }
+      : null,
+    // Le titre d'un besoin ne voyage pas hors de son périmètre par une tâche.
+    prochaineAction: prochaine ? { ...prochaine, besoin: etiquetteBesoin(perimetre, prochaine.besoin) } : null,
+    // LES TÂCHES SONT PARTAGÉES, LES CONTACTS NON : la prochaine action peut
+    // viser un contact suivi par une autre équipe. On ne propose alors pas de
+    // l'appeler — le mode appel ne l'ouvrirait pas, et passerait en silence
+    // à quelqu'un d'autre (vu à l'écran, sur le jeu de démonstration).
+    contactAppelable:
+      prochaine?.contact && !prochaine.contact.optOut && ficheVisible(perimetre, prochaine.contact)
+        ? { id: prochaine.contact.id, nom: nomComplet(prochaine.contact.prenom, prochaine.contact.nom) }
+        : null,
+    missions: missions.map((mission) => {
+      const masque = masquerChiffres({ ...mission, marge: null }, perimetre);
+      return {
+        id: mission.id,
+        statut: mission.statut,
+        consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
+        poste: mission.besoin.titre,
+        tjmVendu: masque.tjmVendu,
+        depuisLe: mission.demarrageReelLe ?? mission.demarragePrevuLe,
+        finLe: finQuiFaitFoi(mission),
+      };
+    }),
+    rtEnCours,
+    caDuMois: chiffres
+      ? { caRealiseCentimes: chiffres.caRealiseCentimes, margePourcent: chiffres.margeTheoriquePourcent }
+      : null,
+  };
+}
+
+export type ResumeCompte = NonNullable<Awaited<ReturnType<typeof lireResumeCompte>>>;

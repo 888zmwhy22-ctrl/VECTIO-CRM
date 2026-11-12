@@ -37,7 +37,11 @@ import {
   referencesDUnSuivi,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -194,6 +198,19 @@ export async function creerTache(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Tache>> {
+  const preparation = await preparerCreationTache(entree, contexte);
+  if (!preparation.succes) return preparation;
+  return reussite(await db.$transaction(preparation.donnees));
+}
+
+/**
+ * Les vérifications de `creerTache`, sans rien écrire : rend l'écriture à
+ * lancer dans une transaction (le « Rappeler le… » du mode appel, lot 10c).
+ */
+export async function preparerCreationTache(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Tache>>> {
   const analyse = schemaTacheACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -223,7 +240,7 @@ export async function creerTache(
     }
   }
 
-  const tache = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     const creee = await transaction.tache.create({
       data: {
         ...analyse.data,
@@ -236,7 +253,6 @@ export async function creerTache(
     await journaliserCreation(transaction, "TACHE", creee.id, contexte);
     return creee;
   });
-  return reussite(tache);
 }
 
 /**
