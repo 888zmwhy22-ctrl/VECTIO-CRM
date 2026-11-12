@@ -31,18 +31,23 @@ export function formaterDate(date: Date | string | null | undefined): string {
   }).format(d);
 }
 
-/** Formate une date avec l'heure : « 15 sept. 2026 à 14:32 ». */
+/**
+ * Formate une date avec l'heure : « 15 sept. 2026 à 14:32 ».
+ *
+ * LA LIAISON « à » EST ÉCRITE ICI, pas laissée à `Intl`. Selon la version des
+ * données de langue, `Intl` écrit « 15 sept. 2026 à 14:32 » (Node) ou
+ * « 15 sept. 2026, 14:32 » (un navigateur) : la page rendue par le serveur et
+ * celle que reconstruit le navigateur ne disaient pas la même chose, et React
+ * refusait l'écran (« Hydration failed », vu sur la relance du lendemain de
+ * « Ma journée », 13/11/2026). La date et l'heure, prises séparément, ne
+ * varient pas.
+ */
 export function formaterDateHeure(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("fr-FR", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(d);
+  const heure = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${formaterDate(d)} à ${heure}`;
 }
 
 /**
