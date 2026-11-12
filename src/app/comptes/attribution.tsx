@@ -21,6 +21,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, UserRoundCog, X } from "lucide-react";
+import { Flottant } from "@/components/ui/flottant";
 import { Bouton, Libelle } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
@@ -162,11 +163,12 @@ export function BoutonAttribution({
   collaborateurs: readonly OptionSimple[];
 }) {
   const [ouvert, setOuvert] = useState(false);
-  const zone = useRef<HTMLDivElement>(null);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   return (
-    <div ref={zone} className="relative">
+    <div className="relative">
       <Bouton
+        ref={bouton}
         type="button"
         onClick={() => setOuvert((etait) => !etait)}
         aria-expanded={ouvert}
@@ -180,16 +182,24 @@ export function BoutonAttribution({
         Attribuer
       </Bouton>
       {ouvert ? (
-        // `z-40` : au-dessus du tableau et des cartes, sous la barre haute du
-        // gabarit, qui porte déjà `z-30` et doit rester atteignable.
-        <div className="absolute top-full right-0 z-40 mt-2">
+        // Dans le portail partagé (règle 28) : la ligne « Propriétaire » vit
+        // dans une carte, qui rognait le panneau. Il se ferme au clic
+        // ailleurs et à Échap — sauf dans la liste de collaborateurs qu'il
+        // contient, ouverte après lui.
+        <Flottant
+          ancre={bouton}
+          alignement="fin"
+          largeurDuBouton={false}
+          surFermeture={() => setOuvert(false)}
+          className="overflow-y-auto"
+        >
           <FormulaireAttribution
             compteIds={[compteId]}
             collaborateurs={collaborateurs}
             resume={nom}
             fermer={() => setOuvert(false)}
           />
-        </div>
+        </Flottant>
       ) : null}
     </div>
   );

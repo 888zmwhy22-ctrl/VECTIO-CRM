@@ -41,6 +41,7 @@ import {
 } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { cn, normaliser } from "@/lib/utils";
+import { Flottant } from "@/components/ui/flottant";
 
 /**
  * Un choix proposé. La forme est celle des référentiels
@@ -129,12 +130,6 @@ type ProprietesMultiple = ProprietesCommunes & {
 
 export type ProprietesListeChoix = ProprietesSimple | ProprietesMultiple;
 
-/** Où le panneau s'ouvre : vers le bas, ou vers le haut s'il n'y a pas la place. */
-type Cote = "bas" | "haut";
-
-/** Hauteur maximale du panneau, en pixels — sert aussi à décider du côté. */
-const HAUTEUR_PANNEAU = 288;
-
 export function ListeChoix(proprietes: ProprietesListeChoix) {
   const {
     id,
@@ -164,11 +159,9 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
   const choisies = controle ? enTableau(proprietes.valeur) : selectionLocale;
 
   const [ouvert, setOuvert] = useState(false);
-  const [cote, setCote] = useState<Cote>("bas");
   const [recherche, setRecherche] = useState("");
   const [indexActif, setIndexActif] = useState(0);
 
-  const conteneur = useRef<HTMLDivElement>(null);
   const bouton = useRef<HTMLDivElement>(null);
   const champRecherche = useRef<HTMLInputElement>(null);
   const liste = useRef<HTMLUListElement>(null);
@@ -215,22 +208,8 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
     [filtrees],
   );
 
-  // --- Fermer sur un clic ailleurs -------------------------------------------
-  // On ferme SANS rendre le focus au bouton : le clic avait une cible, et la
-  // lui reprendre serait désobligeant. Fermeture par état local plutôt que par
-  // `fermer()`, pour que l'écouteur n'ait rien d'autre en dépendance que
-  // l'ouverture — sinon il se réabonnerait à chaque rendu.
-  useEffect(() => {
-    if (!ouvert) return;
-
-    function surClicAilleurs(evenement: PointerEvent) {
-      if (conteneur.current?.contains(evenement.target as Node)) return;
-      setOuvert(false);
-      setRecherche("");
-    }
-    document.addEventListener("pointerdown", surClicAilleurs);
-    return () => document.removeEventListener("pointerdown", surClicAilleurs);
-  }, [ouvert]);
+  // --- Fermer sur un clic ailleurs : c'est le panneau partagé qui écoute
+  // (`Flottant`), parce que le panneau vit désormais hors de ce conteneur.
 
   // Le focus va dans le panneau dès qu'il s'ouvre : au champ de recherche s'il
   // existe, à la liste sinon. Sans cela, les flèches continueraient de piloter
@@ -251,14 +230,8 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
 
   function ouvrir() {
     if (desactive) return;
-    // Le côté est décidé À L'OUVERTURE, d'après la place réellement
-    // disponible : sur la dernière liste d'un formulaire long, un panneau qui
-    // s'ouvre vers le bas sort de l'écran et il faut faire défiler à l'aveugle.
-    const cadre = bouton.current?.getBoundingClientRect();
-    if (cadre) {
-      const dessous = window.innerHeight - cadre.bottom;
-      setCote(dessous < HAUTEUR_PANNEAU && cadre.top > dessous ? "haut" : "bas");
-    }
+    // Le côté (au-dessous, ou au-dessus faute de place) est décidé par le
+    // panneau partagé, à l'ouverture, d'après la place réellement disponible.
     setRecherche("");
     // On arrive sur le premier choix retenu : c'est là qu'on veut repartir.
     const depart = options.findIndex((option) => choisies.includes(option.valeur));
@@ -321,11 +294,19 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
       return;
     }
 
-    if (touche === "Escape" || touche === "Tab") {
-      // Échap rend le focus au bouton ; Tab laisse le navigateur continuer sa
-      // course vers le champ suivant, ce qui est ce qu'on attend d'un Tab.
-      if (touche === "Escape") evenement.preventDefault();
-      fermer(touche === "Escape");
+    if (touche === "Escape") {
+      evenement.preventDefault();
+      fermer(true);
+      return;
+    }
+    if (touche === "Tab") {
+      // LE PANNEAU VIT DANS UN PORTAIL, en fin de page : laissé à lui-même,
+      // Tab partirait de là. On rend donc le focus au bouton AVANT que le
+      // navigateur n'avance — Tab continue vers le champ suivant du
+      // formulaire, comme avant. Maj+Tab s'arrête sur le bouton, qui est le
+      // champ précédent du panneau.
+      if (evenement.shiftKey) evenement.preventDefault();
+      fermer(true);
       return;
     }
 
@@ -363,7 +344,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
     ouvert && options[indexEffectif] ? `${idPanneau}-${indexEffectif}` : undefined;
 
   return (
-    <div ref={conteneur} className={cn("relative", className)}>
+    <div className={cn("relative", className)}>
       {/* --- Ce que le formulaire enverra ---
           Un champ caché par valeur retenue : `FormData.getAll(name)` en
           choix multiple, `get(name)` en choix simple. En choix simple, le
@@ -450,17 +431,27 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
       </div>
 
       {/* --- Le panneau --- */}
+      {/* --- Le panneau ---
+          Dans le portail partagé (règle 28), jamais en `absolute` ici : un
+          en-tête de page, une carte ou un tableau qui coupe ce qui dépasse le
+          rognait sans erreur. */}
       {ouvert ? (
-        <div
+        <Flottant
+          ancre={bouton}
           id={idPanneau}
           onKeyDown={surTouche}
-          className={cn(
-            "absolute z-50 w-full min-w-[14rem] overflow-hidden rounded-lg border border-bordure-forte bg-surface shadow-[0_18px_40px_-12px] shadow-fond",
-            cote === "bas" ? "top-full mt-1" : "bottom-full mb-1",
-          )}
+          surFermeture={() => {
+            // Clic ailleurs : on ferme SANS rendre le focus au bouton — le
+            // clic avait une cible, et la lui reprendre serait désobligeant.
+            setOuvert(false);
+            setRecherche("");
+          }}
+          // Échap est déjà traité par `surTouche`, qui rend le focus.
+          fermerAEchap={false}
+          className="min-w-[14rem] overflow-hidden rounded-lg border border-bordure-forte bg-surface shadow-[0_18px_40px_-12px] shadow-fond"
         >
           {avecRecherche ? (
-            <div className="relative border-b border-bordure">
+            <div className="relative shrink-0 border-b border-bordure">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-texte-faible" />
               <input
                 ref={champRecherche}
@@ -488,7 +479,9 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
             // Focalisable UNIQUEMENT sans champ de recherche : c'est alors la
             // liste qui reçoit les touches.
             tabIndex={avecRecherche ? -1 : 0}
-            className="max-h-72 overflow-y-auto overscroll-contain py-1 focus:outline-none"
+            // `min-h-0 flex-1` : quand la place manque, c'est la liste qui
+            // raccourcit et défile, jamais le champ de recherche.
+            className="max-h-72 min-h-0 flex-1 overflow-y-auto overscroll-contain py-1 focus:outline-none"
           >
             {/* L'option « aucun » n'est pas une option du métier : elle efface.
                 Elle n'existe qu'en choix simple — en multiple, on retire les
@@ -547,7 +540,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
               })
             )}
           </ul>
-        </div>
+        </Flottant>
       ) : null}
 
       {messageErreur ? (

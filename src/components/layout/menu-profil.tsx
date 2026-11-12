@@ -18,11 +18,12 @@
  * =============================================================================
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, ChevronDown, Network, ShieldCheck, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
+import { Flottant } from "@/components/ui/flottant";
 import { cn, initiales, nomComplet } from "@/lib/utils";
 import { BoutonDeconnexion } from "@/components/layout/bouton-deconnexion";
 
@@ -63,23 +64,11 @@ export function MenuProfil({
    */
   const [ouvertSur, setOuvertSur] = useState<string | null>(null);
   const ouvert = ouvertSur === chemin;
-  const conteneur = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!ouvert) return;
-    function surClicAilleurs(evenement: PointerEvent) {
-      if (!conteneur.current?.contains(evenement.target as Node)) setOuvertSur(null);
-    }
-    function surTouche(evenement: KeyboardEvent) {
-      if (evenement.key === "Escape") setOuvertSur(null);
-    }
-    document.addEventListener("pointerdown", surClicAilleurs);
-    document.addEventListener("keydown", surTouche);
-    return () => {
-      document.removeEventListener("pointerdown", surClicAilleurs);
-      document.removeEventListener("keydown", surTouche);
-    };
-  }, [ouvert]);
+  // Le bouton : le panneau s'y accroche, et un clic dessus n'est pas un clic
+  // « ailleurs ». Clic ailleurs et Échap sont écoutés par le panneau partagé
+  // (`Flottant`, règle 28), qui sait aussi qu'une liste ouverte DANS ce menu
+  // (« Vous êtes ») n'est pas « ailleurs ».
+  const bouton = useRef<HTMLButtonElement>(null);
 
   if (!profil) {
     return (
@@ -96,8 +85,9 @@ export function MenuProfil({
   const nom = nomComplet(profil.prenom, profil.nom);
 
   return (
-    <div ref={conteneur} className="relative">
+    <div className="relative">
       <button
+        ref={bouton}
         type="button"
         onClick={() => setOuvertSur(ouvert ? null : chemin)}
         aria-expanded={ouvert}
@@ -126,10 +116,14 @@ export function MenuProfil({
       </button>
 
       {ouvert ? (
-        <div
+        <Flottant
+          ancre={bouton}
+          alignement="fin"
+          largeurDuBouton={false}
+          surFermeture={() => setOuvertSur(null)}
           role="menu"
           aria-label="Mon profil"
-          className="absolute top-full right-0 z-50 mt-1 w-72 overflow-hidden rounded-xl border border-bordure-forte bg-surface shadow-[0_18px_40px_-12px] shadow-fond"
+          className="w-72 overflow-x-hidden overflow-y-auto rounded-xl border border-bordure-forte bg-surface shadow-[0_18px_40px_-12px] shadow-fond"
         >
           <div className="flex items-center gap-3 border-b border-bordure px-4 py-3.5">
             <Avatar texte={initiales(profil.prenom, profil.nom)} taille="lg" />
@@ -173,7 +167,7 @@ export function MenuProfil({
           <div className="border-t border-bordure p-1.5">
             <BoutonDeconnexion connexionLocale={connexionLocale} />
           </div>
-        </div>
+        </Flottant>
       ) : null}
     </div>
   );

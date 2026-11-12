@@ -44,6 +44,7 @@ import {
 } from "lucide-react";
 import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
 import { cn } from "@/lib/utils";
+import { Flottant } from "@/components/ui/flottant";
 import { contexteDeLaPage, rechercher } from "@/app/recherche/actions";
 
 type Action = { libelle: string; href: string; icone: LucideIcon };
@@ -113,16 +114,16 @@ export function BulleActions({ actif }: { actif: boolean }) {
   const [indexActif, setIndexActif] = useState(0);
   const [enCours, demarrer] = useTransition();
   const champ = useRef<HTMLInputElement>(null);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   // ⌘K / Ctrl+K ouvre ou ferme la bulle, Échap la ferme.
   useEffect(() => {
     if (!actif) return;
     function auClavier(evenement: KeyboardEvent) {
+      // Échap et le clic ailleurs sont écoutés par le panneau partagé.
       if ((evenement.metaKey || evenement.ctrlKey) && evenement.key.toLowerCase() === "k") {
         evenement.preventDefault();
         setOuverte((o) => !o);
-      } else if (evenement.key === "Escape") {
-        setOuverte(false);
       }
     }
     window.addEventListener("keydown", auClavier);
@@ -187,13 +188,22 @@ export function BulleActions({ actif }: { actif: boolean }) {
 
   return (
     <div className="fixed right-6 bottom-12 z-40 flex flex-col items-end gap-3">
+      {/* Le panneau passe par le portail partagé (règle 28), comme toute
+          liste ou tout menu : au-dessus du bouton, aligné sur son bord droit,
+          et sa hauteur se règle sur la place qui reste. */}
       {ouverte ? (
-        <div
+        <Flottant
+          ancre={bouton}
+          cotePrefere="haut"
+          alignement="fin"
+          largeurDuBouton={false}
+          hauteurMax={Math.round(typeof window === "undefined" ? 600 : window.innerHeight * 0.7)}
+          surFermeture={() => setOuverte(false)}
           role="dialog"
           aria-label="Actions rapides et recherche"
-          className="flex max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-bordure-forte bg-surface-haute shadow-2xl shadow-black/50"
+          className="w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-bordure-forte bg-surface-haute shadow-2xl shadow-black/50"
         >
-          <label className="flex items-center gap-2.5 border-b border-bordure px-4">
+          <label className="flex shrink-0 items-center gap-2.5 border-b border-bordure px-4">
             <Search aria-hidden className="size-4 shrink-0 text-texte-faible" />
             <span className="sr-only">Rechercher</span>
             <input
@@ -276,14 +286,15 @@ export function BulleActions({ actif }: { actif: boolean }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2 border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+          <div className="flex shrink-0 items-center gap-2 border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
             <Sparkles aria-hidden className="size-3.5 text-accent-profond" />
             Bientôt : l&apos;assistant IA (« Prépare mon RDV avec… »)
           </div>
-        </div>
+        </Flottant>
       ) : null}
 
       <button
+        ref={bouton}
         type="button"
         aria-label="Actions rapides et recherche"
         aria-expanded={ouverte}

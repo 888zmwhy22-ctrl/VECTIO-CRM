@@ -538,6 +538,19 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   session : à relancer (`npm run dev`) avant de regarder en local. Les
   contrôles d'écran ont tourné sur la version construite, port 3100.
 
+### Correction — menus flottants rognés (13/11/2026)
+
+- [ ] **Les listes à choix et les menus, à l'œil** : vérifiés par script le
+      13/11 (22 listes des écrans Comptes, Contacts, Besoins, Candidats et
+      Tableau de bord ouvertes en entier ; listes du bas de « Nouveau
+      besoin » ouvertes vers le haut ; « Attribuer » et sa liste en Thomas ;
+      bulle, clavier, défilement). Pas regardé sur téléphone ni dans
+      Safari.
+- **Un défaut trouvé en vérifiant** : le panneau, invisible le temps d'être
+  placé, refusait le focus — la recherche d'une liste longue et celle de la
+  bulle ne recevaient pas le curseur. Il est désormais transparent, pas
+  invisible.
+
 ### Lot 3b — Envoi des documents vers SharePoint
 
 - [ ] **L'écran `/administration/documents-sharepoint` contre un vrai
@@ -655,6 +668,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 12/11/2026 | **« ETP en mission » mesure la croissance, « Shootés » n'a plus de cible** | Demande de Louis. Un ETP se compte au dernier jour de la période, pour qui porte la mission — comme le D+ —, salariés et freelances, au prorata d'un taux d'occupation ajouté à la mission (vide = plein temps). Salarié ou freelance se lit sur ce qui a été proposé au consultant, à défaut sur sa préférence ; « ouvert aux deux » reste « non précisé ». La croissance nette compte des missions (D+ moins fins), pas des ETP. |
 | 12/11/2026 | **Lot 10c : le métier du prospect se calcule, l'accroche n'appelle pas l'IA, une session d'appels n'est pas stockée** | Choix de Louis sur le plan. Un champ « métier » serait resté vide sur les contacts déjà importés ; des mots-clés valent pour toute la base. L'accroche utile parle de missions et de contacts : les envoyer à un modèle contredirait la règle 23. Une session stockée se périmerait et se nettoierait ; une adresse (critères + heure de début) ne demande ni l'un ni l'autre. |
 | 12/11/2026 | **Lot 10c : un filtre enregistré n'est ni archivé ni journalisé** | C'est une préférence de travail, comme une liste de prospection : il ne contient aucune donnée, seulement des critères relus avec le périmètre de qui l'ouvre. Son auteur le supprime ; il compte comme une trace au départ d'un utilisateur (règle 31). |
+| 13/11/2026 | **Un menu flottant sort de son conteneur par un portail, le conteneur garde son `overflow-hidden`** | Demande de Louis. L'`overflow-hidden` de l'en-tête de page protège son motif de fond, celui des cartes leurs coins arrondis : l'ouvrir aurait réglé une liste et abîmé tous les écrans. Un seul composant (`Flottant`) place tous les panneaux, et sa pile règle le cas que deux positionnements écrits à part auraient fini par traiter différemment — une liste ouverte dans un menu, qui n'est pas un clic « ailleurs ». |
 | 12/11/2026 | **Lot 10c : le menu ne gagne que deux entrées** | Décision de Louis (règle 34, lot 10h) : « Mode appel » et « Base de prospection » dans la section Prospection actuelle ; la refonte du menu attend le 10h. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |

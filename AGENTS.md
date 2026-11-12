@@ -731,6 +731,19 @@ décision, pas paraphraser le *quoi* du code.
       formulaire natif, et un `<div role="combobox">` n'est pas « étiquetable ».
       Le libellé reste le nom accessible de la liste — les lecteurs d'écran le
       lisent —, mais cliquer dessus ne fait rien. On clique la liste.
+    - **Un menu flottant s'ouvre toujours dans le portail partagé, jamais en
+      `absolute` dans son conteneur** (`Flottant`,
+      `src/components/ui/flottant.tsx`, 13/11/2026). L'en-tête de page, les
+      cartes et les tableaux portent `overflow-hidden` pour leur décor : un
+      panneau `absolute` y était rogné, sans erreur. `Flottant` rend le
+      panneau dans `<body>`, l'accroche à son bouton (au-dessous, au-dessus
+      faute de place), règle sa hauteur sur la place disponible et le
+      replace au défilement. Liste à choix, menu « Mon profil », panneau
+      « Attribuer », bulle d'actions : tous passent par lui, et sa PILE sait
+      qu'une liste ouverte dans un menu n'est pas un clic « ailleurs ».
+      `tests/architecture.test.ts` refuse `top-full`, `bottom-full` et tout
+      autre `createPortal`. On ne retire pas l'`overflow-hidden` d'un
+      conteneur : c'est le menu qui sort.
     - **Une liste sans option vide ne retient plus rien toute seule.** Un
       `<select>` sélectionnait sa première ligne par défaut, et deux champs en
       vivaient sans le dire. Une liste obligatoire sans `libelleVide` reçoit
@@ -1141,7 +1154,9 @@ pas que l'écran dit la vérité.
   du projet sont tous dans des composants client, et c'est la convention.
 - Le `<header>` d'`EnTetePage` porte `overflow-hidden` : un panneau en
   position absolue ouvert depuis un bouton d'en-tête de page est COUPÉ, sans
-  la moindre erreur. Il n'apparaît tout simplement pas.
+  la moindre erreur. Depuis le 13/11/2026, tout panneau passe par `Flottant`
+  (règle 28), qui sort du conteneur ; le piège ne revient que si l'on écrit
+  un panneau à la main.
 - Une réponse en flux (SSE) n'est pas considérée comme ouverte par le
   navigateur tant qu'AUCUN octet n'a été écrit : `EventSource` rouvre alors en
   boucle. Écrire une ligne de commentaire (`: …`) à la connexion suffit. Ce

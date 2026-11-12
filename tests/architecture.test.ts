@@ -1002,6 +1002,31 @@ describe("lot 9a — une seule liste à choix, et aucune liste native", () => {
     expect(natives).toEqual([]);
   });
 
+  it("un menu flottant s'ouvre dans le portail partagé, jamais en absolute dans son conteneur", () => {
+    /**
+     * LE DÉFAUT DU 13/11/2026. Les listes à choix de l'en-tête de page
+     * s'ouvraient en `absolute` dans un conteneur `overflow-hidden` (celui du
+     * motif de fond) : elles étaient rognées, sans la moindre erreur. Le
+     * remède est un seul composant, `Flottant`, qui rend le panneau dans
+     * `<body>` et le place d'après son bouton.
+     *
+     * Deux signes, volontairement grossiers :
+     *   · un panneau posé SOUS ou SUR son bouton (`top-full`, `bottom-full`)
+     *     est un menu flottant écrit à la main ;
+     *   · `createPortal` n'existe qu'à un endroit — un second portail serait
+     *     un second positionnement, qui finirait par ne plus se comporter
+     *     pareil (la pile des panneaux imbriqués, Échap, le clic ailleurs).
+     */
+    const fautifs = INTERFACE.flatMap((fichier) => {
+      const code = codeSansCommentaires(fichier);
+      const enAbsolu = /\b(top-full|bottom-full)\b/.test(code);
+      const portail = /createPortal/.test(code) && !fichier.endsWith(path.join("ui", "flottant.tsx"));
+      return enAbsolu || portail ? [path.relative(".", fichier)] : [];
+    });
+
+    expect(fautifs).toEqual([]);
+  });
+
   it("la liste à choix écrit bien un champ caché, sinon aucun formulaire n'enverrait rien", () => {
     // `ListeChoix` n'est pas un `<select>` : c'est un conteneur
     // `role="combobox"`. Ce qui fait qu'un formulaire continue de fonctionner,
