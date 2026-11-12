@@ -471,7 +471,8 @@ la seule source de la marge.
 Principe 4 de la vision : un écran d'accueil par rôle. L'adresse `/` n'affiche
 donc pas la même chose pour tout le monde.
 
-- **Par défaut** → **Ma journée** (lot 10b) : la charge business et son état
+- **Par défaut** → **Ma journée** (lot 10b ; le bouton du menu l'ouvre
+  toujours, à `/ma-journee`) : la charge business et son état
   (équilibré, agenda à remplir, focus besoins), les rendez-vous des trois
   semaines, les objectifs de la semaine, le D+ de la semaine avec sa
   checklist, puis quatre files dans l'ordre — RT à closer, besoins à staffer,

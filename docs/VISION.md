@@ -227,7 +227,8 @@ hebdo (lundi). Réservés au COSMIC FOUNDER.
 
 ### Ma journée et tableau de bord (lot 10b)
 
-**Ma journée** (l'accueil, moi seul, toutes mes sociétés) :
+**Ma journée** (moi seul, toutes mes sociétés ; le bouton du menu l'ouvre
+toujours, l'accueil `/` y mène quand c'est l'accueil choisi) :
 
 - **Trois états**, recalculés à chaque affichage : **Focus besoins** dès que
   mes besoins non retenus (ouverts, shootés, en RT) atteignent le seuil de
@@ -263,9 +264,16 @@ que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
   passée compare la production de la personne à **sa part** de la semaine —
   à défaut, à la part de son mois ramenée à la semaine (signalé « dérivé du
   mois ») ; atteint, en bonne voie (≥ 60 % de l'attendu), en retard. Les
-  semaines à venir montrent ce qui est déjà planifié : rendez-vous pris (ligne
-  RDV) et démarrages prévus (ligne D+) ; un P+ se date à sa prise et n'a pas
-  d'avenir.
+  semaines à venir montrent ce qui est déjà planifié : rendez-vous (ligne RDV
+  planifiés) et démarrages prévus (ligne D+) ; un P+ se date à sa prise et
+  n'a pas d'avenir.
+- **Deux lignes de rendez-vous** : **RDV planifiés** — tous ceux dont le jour
+  tombe dans la semaine, quelle que soit leur issue (réalisé, annulé, non
+  honoré, encore pris) — et **RDV effectués** — ceux qui ont eu lieu. Le
+  **taux de transformation** de la semaine (effectués ÷ planifiés) se lit au
+  survol d'une case « RDV effectués » et dans son détail ; sans rendez-vous
+  planifié, il n'y a pas de taux. La semaine en cours compte aussi les
+  rendez-vous encore à venir.
 - **Filtre société** : il porte aussi sur les cold calls, P+ et RDV, par la
   société de leur compte (à défaut, de leur contact) — dans l'entonnoir et
   l'explorateur aussi.

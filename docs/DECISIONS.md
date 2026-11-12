@@ -464,6 +464,11 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       l'historique de la mission. Puis en **Antoine** (Alternant) : « Agenda à
       remplir », prospection en tête ; en **Nour** : « Focus besoins »,
       prospection en pause (seuil personnel à 2 besoins).
+- [ ] **Le bouton « Ma journée » en Louis** (COSMIC FOUNDER) : il ouvre
+      désormais `/ma-journee`, jamais le tableau de bord (corrigé le
+      12/11/2026, contrôlé par `test:ecrans` pour chaque profil).
+- [ ] **Les lignes « RDV planifiés » / « RDV effectués »** : survoler une case
+      « effectués » pour lire le taux de transformation.
 - [ ] **Le tableau de bord en Thomas** (Responsable) : jauges, filtre
       Équipe (« Moi seul », Camille), clic sur une case puis sur une ligne du
       détail ; passer au trimestre pour la jauge ETP.
@@ -488,6 +493,10 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   calls, P+ et RDV des autres sociétés **dans l'entonnoir et l'explorateur**
   (même service) : un échange sans compte ni contact disparaît d'une vue
   restreinte à une société, il ne reste visible qu'en « Groupe ».
+- **À trancher plus tard.** Le taux de transformation des rendez-vous se
+  lit au survol et dans le détail d'une case, pas en clair dans la grille ni
+  en jauge : une troisième ligne « taux » ou une jauge sur la période
+  s'ajoutent sans toucher aux calculs (`tauxDeTransformation`, `rythme.ts`).
 - **Limite connue.** Les objectifs ne sont pas fixés par société : filtrer
   une société compare sa seule production à un objectif tous groupes
   confondus.
