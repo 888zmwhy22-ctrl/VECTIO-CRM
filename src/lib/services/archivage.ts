@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import {
   echecEtat,
@@ -103,6 +104,9 @@ export async function changerArchivage<
     await acces.apres?.(transaction, ecrite);
     return ecrite;
   });
+  // Un archivage retire un fait des indicateurs (un RDV, un RT…) : les
+  // tableaux de bord ouverts se recalculent. Un signal vide, après le commit.
+  signalerActivite();
   return reussite(fiche);
 }
 

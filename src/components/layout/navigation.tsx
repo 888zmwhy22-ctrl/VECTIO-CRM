@@ -33,6 +33,7 @@ import {
   PartyPopper,
   Upload,
   LayoutDashboard,
+  Activity,
   CheckSquare,
   UserSearch,
   Banknote,
@@ -85,10 +86,10 @@ type Rubrique = {
 };
 
 const RUBRIQUES_PROSPECTION: Rubrique[] = [
-  // « Accueil » et non « Tableau de bord » : depuis le lot 5, cette adresse
-  // mène chacun là où il agit — l'écran du jour pour un ingénieur d'affaires,
-  // le pilotage pour un responsable ou la direction.
-  { libelle: "Accueil", href: "/", icone: LayoutDashboard },
+  // Lot 10b : « Ma journée ». Cette adresse mène toujours chacun là où il
+  // agit — sa journée pour un ingénieur d'affaires, le tableau de bord pour
+  // qui a l'accueil « pilotage », le pipeline pour un recruteur.
+  { libelle: "Ma journée", href: "/", icone: LayoutDashboard },
   { libelle: "À faire", href: "/taches", icone: CheckSquare },
   // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
   { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },
@@ -120,6 +121,9 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
 
 /** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
 const RUBRIQUES_MISSIONS: Rubrique[] = [
+  // Lot 10b : moi et mes n-1 en cascade — jauges d'objectifs et grille
+  // d'activité. Ouvert à tous : un BM sans équipe y voit ses propres chiffres.
+  { libelle: "Tableau de bord", href: "/pilotage/tableau-de-bord", icone: Activity },
   { libelle: "Pilotage", href: "/pilotage", icone: Gauge },
   // Lot 10a : ouvert à tous — chacun y lit ses objectifs et qui les a fixés ;
   // seuls ceux qui encadrent y écrivent (le service décide, règle 15).

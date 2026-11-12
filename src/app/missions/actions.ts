@@ -22,6 +22,7 @@ import {
   archiverMission,
   archiverRenouvellement,
   changerTauxOccupation as changerTauxOccupationService,
+  confirmerAccueilClient as confirmerAccueilClientService,
   demarrerMission,
   modifierMission,
   modifierRenouvellement,
@@ -263,3 +264,19 @@ export async function changerTauxOccupation(id: string, taux: string): Promise<R
   return { succes: true, id };
 }
 
+
+/**
+ * LOT 10b — L'accueil du consultant chez le client, coché depuis la
+ * checklist du D+ de « Ma journée ». Le service vérifie et journalise.
+ */
+export async function confirmerAccueilClient(id: string, confirme: boolean): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => confirmerAccueilClientService(id, { confirme }, await contexteCourant()),
+    "L'accueil client n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirMission(id);
+  revalidatePath("/");
+  return { succes: true, id };
+}

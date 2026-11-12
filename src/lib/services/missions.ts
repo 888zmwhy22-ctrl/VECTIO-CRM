@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { diffuserAnnonce } from "@/lib/annonces";
@@ -42,7 +43,7 @@ import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
 import {
   schemaAnnulationMission,
-  schemaTauxOccupation,
+  schemaAccueilClient, schemaTauxOccupation,
   schemaDemarrageMission,
   schemaFinMission,
   schemaMission,
@@ -359,6 +360,7 @@ export async function modifierMission(
     return modifiee;
   });
 
+  signalerActivite();
   return reussite(mission);
 }
 
@@ -556,6 +558,7 @@ export async function demarrerMission(
   // relit la base et décide de ce qu'elle envoie (voir `src/lib/annonces.ts`).
   if (ouvertureAAnnoncer) diffuserAnnonce({ ouvertureId: ouvertureAAnnoncer });
 
+  signalerActivite();
   return reussite(demarree);
 }
 
@@ -566,7 +569,24 @@ export async function demarrerMission(
  * LA RÈGLE DE JONCTION : pas de D+ sans RH+. Un freelance, lui, n'a pas de
  * parcours RH interne : son contrat signé en pièce jointe en tient lieu.
  */
-async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
+/**
+ * LES PIÈCES DU D+, une par une (lot 10b) : ce que la checklist de « Ma
+ * journée » coche, et ce que `manquesPourLeDPlus` transforme en refus. Une
+ * seule lecture pour les deux — une checklist qui cocherait « RH+ » quand le
+ * service refuse le D+ pour RH+ manquant serait pire que pas de checklist.
+ */
+export type PiecesDuDPlus = {
+  ordreDeMission: boolean;
+  /** RH+ du consultant, ou contrat freelance signé. */
+  rhPlusOuContrat: boolean;
+  estFreelance: boolean;
+  /** `null` si la fiche consultant manque ou est anonymisée. */
+  consultantUtilisable: boolean;
+};
+
+export async function piecesDuDPlus(
+  mission: Pick<Mission, "id" | "candidatId">,
+): Promise<PiecesDuDPlus> {
   const [candidat, ordreDeMission, contrat] = await Promise.all([
     db.candidat.findUnique({
       where: { id: mission.candidatId },
@@ -579,30 +599,73 @@ async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
       where: { candidatId: mission.candidatId, type: "CONTRAT", ...ACTIF, fichierEffaceLe: null },
     }),
   ]);
+  const estFreelance = candidat?.typeContrat === "FREELANCE";
+  return {
+    ordreDeMission: ordreDeMission > 0,
+    rhPlusOuContrat: Boolean(candidat) && (candidat?.etape === "RH_PLUS" || (estFreelance && contrat > 0)),
+    estFreelance,
+    consultantUtilisable: Boolean(candidat) && !candidat?.anonymiseLe,
+  };
+}
 
+async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
+  const pieces = await piecesDuDPlus(mission);
   const manques: string[] = [];
 
-  if (ordreDeMission === 0) manques.push("l'ordre de mission en pièce jointe");
+  if (!pieces.ordreDeMission) manques.push("l'ordre de mission en pièce jointe");
 
-  if (!candidat) {
-    manques.push("un consultant (sa fiche a disparu)");
-    return manques;
-  }
-  if (candidat.anonymiseLe) {
-    manques.push("un consultant non anonymisé");
+  if (!pieces.consultantUtilisable) {
+    const candidat = await db.candidat.findUnique({ where: { id: mission.candidatId }, select: { id: true } });
+    manques.push(candidat ? "un consultant non anonymisé" : "un consultant (sa fiche a disparu)");
     return manques;
   }
 
-  const estFreelance = candidat.typeContrat === "FREELANCE";
-  if (candidat.etape !== "RH_PLUS" && !(estFreelance && contrat > 0)) {
+  if (!pieces.rhPlusOuContrat) {
     manques.push(
-      estFreelance
+      pieces.estFreelance
         ? "le contrat freelance signé en pièce jointe (ou le passage en RH+)"
         : "le passage du candidat en RH+ (pas de D+ sans RH+)",
     );
   }
 
   return manques;
+}
+
+/**
+ * LOT 10b — L'accueil du consultant chez le client est confirmé (ou ne
+ * l'est plus). Dernier point de la checklist du D+ ; il ne conditionne pas
+ * le D+ lui-même. Son propre chemin, comme le taux d'occupation :
+ * `modifierMission` remplace la fiche entière.
+ */
+export async function confirmerAccueilClient(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaAccueilClient.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { confirme } = analyse.data;
+
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  // Rien à changer, rien à journaliser : un double clic ne laisse pas deux
+  // lignes dans l'historique.
+  if (Boolean(mission.accueilClientConfirmeLe) === confirme) return reussite(mission);
+
+  const modifiee = await db.$transaction(async (transaction) => {
+    const ecrite = await transaction.mission.update({
+      where: { id },
+      data: { accueilClientConfirmeLe: confirme ? new Date() : null },
+    });
+    await journaliserModification(transaction, "MISSION", id, mission, ecrite, contexte);
+    return ecrite;
+  });
+  return reussite(modifiee);
 }
 
 // -----------------------------------------------------------------------------
@@ -911,6 +974,7 @@ export async function annulerMission(
     return modifiee;
   });
 
+  signalerActivite();
   return reussite(annulee);
 }
 
@@ -945,6 +1009,7 @@ export async function changerTauxOccupation(
     await journaliserModification(transaction, "MISSION", id, mission, ecrite, contexte);
     return ecrite;
   });
+  signalerActivite();
   return reussite(modifiee);
 }
 
@@ -1001,6 +1066,7 @@ export async function terminerMission(
     return modifiee;
   });
 
+  signalerActivite();
   return reussite(terminee);
 }
 

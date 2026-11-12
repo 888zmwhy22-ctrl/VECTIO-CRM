@@ -199,6 +199,10 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/explorateur",
     // Lot 10a.
     "/pilotage/objectifs",
+    // Lot 10b.
+    "/pilotage/tableau-de-bord",
+    "/pilotage/tableau-de-bord?periodicite=SEMAINE",
+    "/pilotage/tableau-de-bord?periodicite=TRIMESTRE",
     "/administration/pilotage",
     "/administration/utilisateurs",
     "/administration/habilitations",
@@ -725,6 +729,105 @@ async function laSocieteBorneLesComptes() {
 //  Programme
 // -----------------------------------------------------------------------------
 
+/**
+ * 12. MA JOURNÉE ET LE TABLEAU DE BORD (lot 10b).
+ *
+ * TROIS INVARIANTS, vérifiés pour chacun des actifs qui a une journée :
+ *
+ *   · la bannière de « Ma journée » dit UN état parmi trois, et la
+ *     prospection n'est « en pause » que sous la bannière « Focus besoins » ;
+ *   · le tableau de bord ne montre AUCUNE personne hors de la cascade de qui
+ *     regarde — ses ancêtres peuvent apparaître (« fixé par »), jamais ses
+ *     collègues ni leurs équipes ; un BM sans équipe ne voit que lui ;
+ *   · l'équipe d'une personne hors de sa cascade ne s'obtient pas en tapant
+ *     son identifiant dans l'adresse.
+ */
+async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
+  titre("12. Ma journée et le tableau de bord");
+
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true, anonymiseLe: null },
+    select: { id: true, prenom: true, nom: true, responsableId: true },
+  });
+  const enfants = (id: string) => fiches.filter((f) => f.responsableId === id).map((f) => f.id);
+  const cascade = (id: string): Set<string> => {
+    const vus = new Set([id]);
+    const pile = [id];
+    while (pile.length > 0) {
+      for (const enfant of enfants(pile.pop() as string)) {
+        if (!vus.has(enfant)) {
+          vus.add(enfant);
+          pile.push(enfant);
+        }
+      }
+    }
+    return vus;
+  };
+  const ancetres = (id: string): Set<string> => {
+    const vus = new Set<string>();
+    let courant = fiches.find((f) => f.id === id)?.responsableId ?? null;
+    while (courant && !vus.has(courant)) {
+      vus.add(courant);
+      courant = fiches.find((f) => f.id === courant)?.responsableId ?? null;
+    }
+    return vus;
+  };
+
+  const BANNIERES = ["Équilibré", "Agenda à remplir", "Focus besoins"];
+  // Le lecteur : chacun des actifs qui a une habilitation et une journée.
+  const lecteurs = utilisateurs.filter((u) => u.habilitation && fiches.some((f) => f.id === u.id));
+
+  for (const lecteur of lecteurs) {
+    const journee = await ouvrir("/", lecteur);
+    if (journee.statut === 200 && journee.texte.includes("Ma charge business")) {
+      // La bannière est la PREMIÈRE ligne d'état : on lit ce qui suit le sous-titre.
+      const etats = BANNIERES.filter((b) => new RegExp(`\\n${b}\\n`).test(journee.texte));
+      verifier(
+        `${lecteur.prenom} (${lecteur.habilitation}) : un seul état de charge`,
+        etats.length === 1,
+        `États lus : ${etats.join(", ") || "aucun"}.`,
+      );
+      verifier(
+        `${lecteur.prenom} : prospection en pause seulement en focus besoins`,
+        journee.texte.includes("Prospection en pause") === (etats[0] === "Focus besoins"),
+        "La prospection s'affiche en pause hors du focus besoins, ou l'inverse.",
+      );
+    }
+
+    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    if (tableau.statut !== 200) {
+      verifier(`${lecteur.prenom} : le tableau de bord s'ouvre`, false, `Statut ${tableau.statut}.`);
+      continue;
+    }
+    const visibles = cascade(lecteur.id);
+    const toleres = ancetres(lecteur.id);
+    // Le CONTENU de la page seulement : le menu « Mon profil » d'un
+    // administrateur liste tout le monde (outil de développement), et ce
+    // n'est pas le tableau de bord qui parle.
+    const contenu = (tableau.html.split("<main")[1] ?? "").split("</main>")[0].replace(/<[^>]+>/g, "\n");
+    const intrus = fiches
+      .filter((f) => !visibles.has(f.id) && !toleres.has(f.id))
+      .map((f) => `${f.prenom} ${f.nom}`)
+      .filter((nom) => contenu.includes(nom));
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : personne hors de sa cascade dans le tableau de bord`,
+      intrus.length === 0,
+      `Visibles à tort : ${intrus.join(", ")}.`,
+    );
+
+    // Une personne hors de la cascade, tapée dans l'adresse.
+    const ailleurs = fiches.find((f) => !visibles.has(f.id));
+    if (ailleurs) {
+      const tape = await ouvrir(`/pilotage/tableau-de-bord?equipe=${ailleurs.id}`, lecteur);
+      verifier(
+        `${lecteur.prenom} : l'équipe de ${ailleurs.prenom} ne s'ouvre pas par l'adresse`,
+        tape.texte.includes("pas dans votre équipe") && !tape.texte.includes("Grille d'activité"),
+        "Le tableau de bord d'une autre équipe s'est ouvert.",
+      );
+    }
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -820,6 +923,7 @@ async function main() {
     await leDepartResteReserve(admin, sansGestion, cible);
     await laSocieteBorneLesComptes();
     await lesObjectifsEtLaCharge(admin, sansGestion);
+    await laJourneeEtLeTableauDeBord(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

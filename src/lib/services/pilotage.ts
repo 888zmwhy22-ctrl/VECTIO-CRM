@@ -519,6 +519,12 @@ export type FiltresFinanciers = FiltresPilotage & {
   compteIds?: readonly string[] | null;
   /** Même mécanisme, côté consultants. */
   candidatIds?: readonly string[] | null;
+  /**
+   * LOT 10b — restreint aux affaires de ces personnes (une équipe du tableau
+   * de bord), à l'intérieur du périmètre : un seul appel pour toute une
+   * équipe, au lieu d'un par personne additionné ensuite.
+   */
+  utilisateurIds?: readonly string[] | null;
 };
 
 export type ChiffresFinanciers = {
@@ -597,7 +603,8 @@ export async function lireChiffresFinanciers(
   maintenant = new Date(),
 ): Promise<ChiffresFinanciers> {
   const perimetreComplet = await perimetreDe(contexte, { partages: false });
-  const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
+  const restreint = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
+  const perimetre = filtres.utilisateurIds ? intersection(restreint, filtres.utilisateurIds) : restreint;
   const voitLesCouts = peutVoirCouts(contexte);
   // LES FACTURES NON AFFECTÉES n'ont ni mission ni société : on ne sait pas
   // laquelle elles concernent. Depuis le lot 9d, seul le périmètre TOTAL —

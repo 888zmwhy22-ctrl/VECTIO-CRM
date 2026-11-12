@@ -1140,6 +1140,11 @@ model Mission {
   /// mission » la comptent au prorata.
   tauxOccupation Int?
 
+  /// Lot 10b — l'accueil du consultant chez le client est confirmé (qui
+  /// l'attend, à quelle heure, avec quel badge). Dernier point de la
+  /// checklist du D+ dans « Ma journée » ; ce n'est PAS une condition du D+.
+  accueilClientConfirmeLe DateTime?
+
   /// Voir STATUTS_MISSION : A_DEMARRER | EN_COURS | TERMINEE |
   /// ANNULEE_AVANT_DEMARRAGE.
   statut String @default("A_DEMARRER")

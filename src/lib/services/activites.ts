@@ -11,6 +11,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
@@ -412,6 +413,7 @@ export async function creerActivite(
     return creee;
   });
 
+  signalerActivite();
   return reussite(activite);
 }
 
@@ -499,6 +501,7 @@ export async function conclureRendezVous(
     return modifiee;
   });
 
+  signalerActivite();
   return reussite(activite);
 }
 

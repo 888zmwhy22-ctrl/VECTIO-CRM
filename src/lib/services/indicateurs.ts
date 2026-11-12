@@ -38,7 +38,7 @@
 
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
+import { filtreBesoinsParPortee, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import {
   filtreBesoins,
   filtreMissions,
@@ -103,6 +103,103 @@ export type FiltresIndicateurs = {
 };
 
 /**
+ * LES CLAUSES DE CHAQUE INDICATEUR, écrites UNE fois (règle 21 : « un filtre
+ * ne s'écrit qu'une fois »). Le décompte, le détail d'une case de la grille
+ * et les faits planifiés les relisent : un détail qui filtrerait autrement
+ * que son total finirait par afficher « 3 » au-dessus de deux lignes.
+ *
+ * `periode` est la borne de date propre à chaque indicateur — la date qui le
+ * COMPTE (voir le tableau en tête de fichier).
+ */
+function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIndicateurs, "debut" | "fin">) {
+  const besoinsDeLaPortee = filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {};
+  const agence = filtres.agenceId ? { agenceId: filtres.agenceId } : {};
+  const nature =
+    filtres.nature && filtres.nature !== "TOUS" ? { natureCompte: filtres.nature } : {};
+  const auteurs = filtrePerimetreAuteur(perimetre);
+  // LOT 10b — un échange n'a pas de société à lui : il prend celle de son
+  // compte, à défaut celle de son contact. Sans cela, filtrer « Consulting »
+  // comptait les cold calls passés pour Mistral par la même personne.
+  const activitesDeLaPortee =
+    filtres.portee && filtres.portee !== PORTEE_GROUPE
+      ? {
+          OR: [
+            { compte: { is: { entite: filtres.portee } } },
+            { compteId: null, contact: { is: { entite: filtres.portee } } },
+          ],
+        }
+      : {};
+  // Un filtre restreint, il n'ouvre jamais (règle 21) : sans consultant, un
+  // échange ou un besoin ne peut appartenir à « ce consultant » — `id: {in:
+  // []}` ne rend rien, ce qui est exact.
+  const surLesComptes = filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {};
+  const sansConsultant = filtres.candidatIds ? { id: { in: [] as string[] } } : {};
+  const surLesConsultants = filtres.candidatIds ? { candidatId: { in: [...filtres.candidatIds] } } : {};
+  const besoinDesComptes = filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {};
+  const activite = { ...ACTIF, ...auteurs, ...activitesDeLaPortee, ...surLesComptes, ...sansConsultant };
+  const positionnement = {
+    ...ACTIF,
+    ...filtrePerimetrePositionnement(perimetre),
+    ...surLesConsultants,
+    besoin: { is: { ...ACTIF, ...besoinsDeLaPortee, ...besoinDesComptes } },
+  };
+  type Borne = { gte: Date; lte: Date };
+
+  return {
+    COLD_CALL: (periode: Borne) => ({ ...activite, etapeBusiness: "COLD_CALL", dateActivite: periode }),
+    P_PLUS: (periode: Borne) => ({ ...activite, ...nature, etapeBusiness: "P_PLUS", rendezVousPrisLe: periode }),
+    RDV: (periode: Borne) => ({
+      ...activite,
+      ...nature,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "REALISE",
+      dateActivite: periode,
+    }),
+    BESOIN: (periode: Borne) => ({
+      ...ACTIF,
+      ...filtreBesoins(perimetre),
+      ...besoinsDeLaPortee,
+      ...besoinDesComptes,
+      ...sansConsultant,
+      creeLe: periode,
+    }),
+    SHOOTE: (periode: Borne) => ({ ...positionnement, creeLe: periode }),
+    RT: (periode: Borne) => ({ ...positionnement, rtLe: periode }),
+    R_PLUS: (periode: Borne) => ({ ...positionnement, rPlusLe: periode }),
+    D_PLUS: (periode: Borne) => ({
+      ...ACTIF,
+      ...filtreMissions(perimetre),
+      ...besoinsDeLaPortee,
+      ...agence,
+      ...surLesComptes,
+      ...surLesConsultants,
+      demarrageReelLe: periode,
+    }),
+    // LOT 10b — CE QUI EST DÉJÀ PLANIFIÉ, pour les semaines à venir : un
+    // rendez-vous pris dont le jour n'est pas passé, une mission « à démarrer »
+    // à sa date prévue. Un P+, lui, se date à sa prise : il n'a pas d'avenir.
+    RDV_PREVU: (periode: Borne) => ({
+      ...activite,
+      ...nature,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+      dateActivite: periode,
+    }),
+    D_PLUS_PREVU: (periode: Borne) => ({
+      ...ACTIF,
+      ...filtreMissions(perimetre),
+      ...besoinsDeLaPortee,
+      ...agence,
+      ...surLesComptes,
+      ...surLesConsultants,
+      statut: "A_DEMARRER",
+      demarrageReelLe: null,
+      demarragePrevuLe: periode,
+    }),
+  };
+}
+
+/**
  * Les faits bruts de la période, dans le périmètre DÉJÀ restreint.
  *
  * Exportée pour l'entonnoir du pilotage, qui la lit sans découpage par
@@ -113,129 +210,43 @@ export async function lireEvenementsActivite(
   filtres: FiltresIndicateurs,
 ): Promise<EvenementActivite[]> {
   const surLaPeriode = { gte: filtres.debut, lte: filtres.fin };
-  const besoinsDeLaPortee = filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {};
-  const agence = filtres.agenceId ? { agenceId: filtres.agenceId } : {};
-  const nature =
-    filtres.nature && filtres.nature !== "TOUS" ? { natureCompte: filtres.nature } : {};
-  const auteurs = filtrePerimetreAuteur(perimetre);
-  // Un filtre restreint, il n'ouvre jamais (règle 21) : sans consultant, un
-  // échange ou un besoin ne peut appartenir à « ce consultant » — `id: {in:
-  // []}` ne rend rien, ce qui est exact.
-  const surLesComptes = filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {};
-  const sansConsultant = filtres.candidatIds ? { id: { in: [] as string[] } } : {};
-  const surLesConsultants = filtres.candidatIds ? { candidatId: { in: [...filtres.candidatIds] } } : {};
-  const besoinDesComptes = filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {};
+  const clauses = clausesIndicateurs(perimetre, filtres);
 
   const [coldCalls, rendezVousPris, rendezVousRealises, besoins, cvEnvoyes, rt, rPlus, dPlus] =
     await Promise.all([
       db.activite.findMany({
-        where: {
-          ...ACTIF,
-          ...auteurs,
-          ...surLesComptes,
-          ...sansConsultant,
-          etapeBusiness: "COLD_CALL",
-          dateActivite: surLaPeriode,
-        },
+        where: clauses.COLD_CALL(surLaPeriode),
         select: { dateActivite: true, auteurId: true },
       }),
       db.activite.findMany({
-        where: {
-          ...ACTIF,
-          ...auteurs,
-          ...nature,
-          ...surLesComptes,
-          ...sansConsultant,
-          etapeBusiness: "P_PLUS",
-          rendezVousPrisLe: surLaPeriode,
-        },
+        where: clauses.P_PLUS(surLaPeriode),
         select: { rendezVousPrisLe: true, auteurId: true, natureCompte: true },
       }),
       db.activite.findMany({
-        where: {
-          ...ACTIF,
-          ...auteurs,
-          ...nature,
-          ...surLesComptes,
-          ...sansConsultant,
-          etapeBusiness: "P_PLUS",
-          etatRendezVous: "REALISE",
-          dateActivite: surLaPeriode,
-        },
+        where: clauses.RDV(surLaPeriode),
         select: { dateActivite: true, auteurId: true, natureCompte: true },
       }),
       db.besoin.findMany({
-        where: {
-          ...ACTIF,
-          ...filtreBesoins(perimetre),
-          ...besoinsDeLaPortee,
-          ...besoinDesComptes,
-          ...sansConsultant,
-          creeLe: surLaPeriode,
-        },
+        where: clauses.BESOIN(surLaPeriode),
         select: { creeLe: true, proprietaireId: true },
       }),
       db.positionnement.findMany({
-        where: {
-          ...ACTIF,
-          ...filtrePerimetrePositionnement(perimetre),
-          ...surLesConsultants,
-          besoin: { is: { ...ACTIF, ...besoinsDeLaPortee, ...besoinDesComptes } },
-          creeLe: surLaPeriode,
-        },
+        where: clauses.SHOOTE(surLaPeriode),
         select: { creeLe: true, proprietaireId: true, besoinId: true },
       }),
       db.positionnement.findMany({
-        where: {
-          ...ACTIF,
-          ...filtrePerimetrePositionnement(perimetre),
-          ...surLesConsultants,
-          besoin: { is: { ...ACTIF, ...besoinsDeLaPortee, ...besoinDesComptes } },
-          rtLe: surLaPeriode,
-        },
+        where: clauses.RT(surLaPeriode),
         select: { rtLe: true, proprietaireId: true },
       }),
       db.positionnement.findMany({
-        where: {
-          ...ACTIF,
-          ...filtrePerimetrePositionnement(perimetre),
-          ...surLesConsultants,
-          besoin: { is: { ...ACTIF, ...besoinsDeLaPortee, ...besoinDesComptes } },
-          rPlusLe: surLaPeriode,
-        },
+        where: clauses.R_PLUS(surLaPeriode),
         select: { rPlusLe: true, proprietaireId: true },
       }),
       db.mission.findMany({
-        where: {
-          ...ACTIF,
-          ...filtreMissions(perimetre),
-          ...besoinsDeLaPortee,
-          ...agence,
-          ...surLesComptes,
-          ...surLesConsultants,
-          demarrageReelLe: surLaPeriode,
-        },
+        where: clauses.D_PLUS(surLaPeriode),
         select: { demarrageReelLe: true, proprietaireId: true },
       }),
     ]);
-
-  const evenement = (
-    indicateur: IndicateurActivite,
-    date: Date | null,
-    personneId: string | null,
-    extra: { nature?: string | null; besoinId?: string | null } = {},
-  ): EvenementActivite[] =>
-    date
-      ? [
-          {
-            indicateur,
-            date,
-            personneId,
-            nature: (extra.nature as NatureCompte | null | undefined) ?? null,
-            besoinId: extra.besoinId ?? null,
-          },
-        ]
-      : [];
 
   return [
     ...coldCalls.flatMap((e) => evenement("COLD_CALL", e.dateActivite, e.auteurId)),
@@ -251,6 +262,219 @@ export async function lireEvenementsActivite(
     ...rPlus.flatMap((e) => evenement("R_PLUS", e.rPlusLe, e.proprietaireId)),
     ...dPlus.flatMap((e) => evenement("D_PLUS", e.demarrageReelLe, e.proprietaireId)),
   ];
+}
+
+function evenement(
+  indicateur: IndicateurActivite,
+  date: Date | null,
+  personneId: string | null,
+  extra: { nature?: string | null; besoinId?: string | null } = {},
+): EvenementActivite[] {
+  return date
+    ? [
+        {
+          indicateur,
+          date,
+          personneId,
+          nature: (extra.nature as NatureCompte | null | undefined) ?? null,
+          besoinId: extra.besoinId ?? null,
+        },
+      ]
+    : [];
+}
+
+/**
+ * LOT 10b — Ce qui est DÉJÀ PLANIFIÉ sur la fenêtre : les rendez-vous pris à
+ * venir (rangés sous « RDV », qu'ils deviendront s'ils ont lieu) et les
+ * démarrages prévus (sous « D+ »). La grille d'activité les montre dans les
+ * semaines à venir, « Ma journée » en tire son agenda à trois semaines.
+ *
+ * Mêmes clauses que le décompte : un rendez-vous qu'on ne verrait pas dans
+ * le passé n'apparaît pas davantage dans l'avenir.
+ */
+export async function lireEvenementsPlanifies(
+  perimetre: Perimetre,
+  filtres: FiltresIndicateurs,
+): Promise<EvenementActivite[]> {
+  const surLaPeriode = { gte: filtres.debut, lte: filtres.fin };
+  const clauses = clausesIndicateurs(perimetre, filtres);
+  const [rendezVous, demarrages] = await Promise.all([
+    db.activite.findMany({
+      where: clauses.RDV_PREVU(surLaPeriode),
+      select: { dateActivite: true, auteurId: true, natureCompte: true },
+    }),
+    db.mission.findMany({
+      where: clauses.D_PLUS_PREVU(surLaPeriode),
+      select: { demarragePrevuLe: true, proprietaireId: true },
+    }),
+  ]);
+  return [
+    ...rendezVous.flatMap((e) => evenement("RDV", e.dateActivite, e.auteurId, { nature: e.natureCompte })),
+    ...demarrages.flatMap((e) => evenement("D_PLUS", e.demarragePrevuLe, e.proprietaireId)),
+  ];
+}
+
+/** Une ligne du détail d'une case : quand, chez qui, avec qui, et où cliquer. */
+export type LigneDetailIndicateur = {
+  date: Date;
+  compte: string | null;
+  contact: string | null;
+  /** Ce qui précise la ligne : le besoin, le consultant. */
+  precision: string | null;
+  /** Prospect ou client, pour un rendez-vous : l'étiquette figée à la prise. */
+  nature: string | null;
+  lien: string;
+};
+
+/**
+ * LOT 10b — Le DÉTAIL d'une case de la grille : les faits d'une personne,
+ * pour un indicateur, sur une période. Mêmes clauses que le décompte (le
+ * total et son détail comptent la même chose), restreintes à la personne.
+ *
+ * `planifie` lit l'avenir (rendez-vous pris à venir, démarrages prévus) au
+ * lieu du réalisé.
+ */
+export async function lireDetailIndicateur(
+  perimetre: Perimetre,
+  filtres: FiltresIndicateurs & {
+    indicateur: IndicateurActivite;
+    personneId: string;
+    planifie: boolean;
+  },
+): Promise<LigneDetailIndicateur[]> {
+  const periode = { gte: filtres.debut, lte: filtres.fin };
+  const clauses = clausesIndicateurs(perimetre, filtres);
+  const nom = (personne: { prenom: string | null; nom: string } | null) =>
+    personne ? [personne.prenom, personne.nom].filter(Boolean).join(" ") : null;
+  const LIMITE = 50;
+
+  const activites = async (where: object, date: "dateActivite" | "rendezVousPrisLe") => {
+    const lignes = await db.activite.findMany({
+      where: { ...where, auteurId: filtres.personneId },
+      orderBy: { [date]: "asc" },
+      take: LIMITE,
+      select: {
+        id: true,
+        dateActivite: true,
+        rendezVousPrisLe: true,
+        sujet: true,
+        natureCompte: true,
+        compte: { select: { id: true, nom: true } },
+        contact: { select: { id: true, prenom: true, nom: true } },
+      },
+    });
+    return lignes.map((ligne) => ({
+      date: (date === "rendezVousPrisLe" ? ligne.rendezVousPrisLe : ligne.dateActivite) ?? ligne.dateActivite,
+      compte: ligne.compte?.nom ?? null,
+      contact: nom(ligne.contact),
+      precision: ligne.sujet,
+      nature: ligne.natureCompte,
+      lien: ligne.compte
+        ? `/comptes/${ligne.compte.id}`
+        : ligne.contact
+          ? `/contacts/${ligne.contact.id}`
+          : "/activites",
+    }));
+  };
+
+  const positionnements = async (where: object, date: "creeLe" | "rtLe" | "rPlusLe") => {
+    const lignes = await db.positionnement.findMany({
+      where: { ...where, proprietaireId: filtres.personneId },
+      orderBy: { [date]: "asc" },
+      take: LIMITE,
+      select: {
+        creeLe: true,
+        rtLe: true,
+        rPlusLe: true,
+        candidat: { select: { prenom: true, nom: true } },
+        besoin: {
+          select: {
+            id: true,
+            titre: true,
+            compte: { select: { nom: true } },
+            contact: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    });
+    return lignes.map((ligne) => ({
+      date: ligne[date] ?? ligne.creeLe,
+      compte: ligne.besoin.compte.nom,
+      contact: nom(ligne.besoin.contact),
+      precision: `${nom(ligne.candidat)} · ${ligne.besoin.titre}`,
+      nature: null,
+      lien: `/besoins/${ligne.besoin.id}`,
+    }));
+  };
+
+  const missions = async (where: object, date: "demarrageReelLe" | "demarragePrevuLe") => {
+    const lignes = await db.mission.findMany({
+      where: { ...where, proprietaireId: filtres.personneId },
+      orderBy: { [date]: "asc" },
+      take: LIMITE,
+      select: {
+        id: true,
+        demarrageReelLe: true,
+        demarragePrevuLe: true,
+        compte: { select: { nom: true } },
+        contact: { select: { prenom: true, nom: true } },
+        candidat: { select: { prenom: true, nom: true } },
+      },
+    });
+    return lignes.map((ligne) => ({
+      date: ligne[date] ?? ligne.demarragePrevuLe,
+      compte: ligne.compte.nom,
+      contact: nom(ligne.contact),
+      precision: nom(ligne.candidat),
+      nature: null,
+      lien: `/missions/${ligne.id}`,
+    }));
+  };
+
+  if (filtres.planifie) {
+    if (filtres.indicateur === "RDV") return activites(clauses.RDV_PREVU(periode), "dateActivite");
+    if (filtres.indicateur === "D_PLUS") return missions(clauses.D_PLUS_PREVU(periode), "demarragePrevuLe");
+    return [];
+  }
+
+  switch (filtres.indicateur) {
+    case "COLD_CALL":
+      return activites(clauses.COLD_CALL(periode), "dateActivite");
+    case "P_PLUS":
+      return activites(clauses.P_PLUS(periode), "rendezVousPrisLe");
+    case "RDV":
+      return activites(clauses.RDV(periode), "dateActivite");
+    case "BESOIN": {
+      const lignes = await db.besoin.findMany({
+        where: { ...clauses.BESOIN(periode), proprietaireId: filtres.personneId },
+        orderBy: { creeLe: "asc" },
+        take: LIMITE,
+        select: {
+          id: true,
+          titre: true,
+          creeLe: true,
+          compte: { select: { nom: true } },
+          contact: { select: { prenom: true, nom: true } },
+        },
+      });
+      return lignes.map((ligne) => ({
+        date: ligne.creeLe,
+        compte: ligne.compte.nom,
+        contact: nom(ligne.contact),
+        precision: ligne.titre,
+        nature: null,
+        lien: `/besoins/${ligne.id}`,
+      }));
+    }
+    case "SHOOTE":
+      return positionnements(clauses.SHOOTE(periode), "creeLe");
+    case "RT":
+      return positionnements(clauses.RT(periode), "rtLe");
+    case "R_PLUS":
+      return positionnements(clauses.R_PLUS(periode), "rPlusLe");
+    case "D_PLUS":
+      return missions(clauses.D_PLUS(periode), "demarrageReelLe");
+  }
 }
 
 /** Un compte : le total, et pour P+ et RDV le détail prospect / client. */

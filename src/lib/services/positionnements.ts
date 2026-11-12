@@ -28,6 +28,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
@@ -288,6 +289,7 @@ export async function positionnerCandidat(
     return cree;
   });
 
+  signalerActivite();
   return reussite(positionnement);
 }
 
@@ -380,6 +382,7 @@ export async function changerEtapePositionnement(
     return modifie;
   });
 
+  signalerActivite();
   return reussite(positionnement);
 }
 
@@ -407,6 +410,7 @@ export async function modifierPositionnement(
     return modifie;
   });
 
+  signalerActivite();
   return reussite(positionnement);
 }
 

@@ -72,6 +72,18 @@
   --color-attention: #f5a524;
   --color-danger: #f5455c;
 
+  /* --- Rythme et objectifs (lot 10b, maquettes du 11/11/2026) ------------- */
+  /* Ici, un VERT franc même dans le monde bleu : « objectif atteint » doit se
+     lire d'un coup d'œil dans une grille de cent cases, et le succès bleuté
+     du thème s'y confondrait avec « déjà planifié », qui porte la marque. */
+  --color-atteint: #1f9d63;
+  --color-en-voie: #2c5b48;
+  --color-en-retard: #7a5420;
+  /* Les trois états de « Ma journée » : équilibré, agenda à remplir (le ton
+     attention du thème), focus besoins. */
+  --color-equilibre: #3dd68c;
+  --color-focus: #a98bff;
+
   /* --- Typographie ------------------------------------------------------- */
   --font-sans: var(--police-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
@@ -128,6 +140,15 @@
      paraîtraient criardes par contraste complémentaire. */
   --color-attention: #f2b01e;
   --color-danger: #f4626f;
+
+  /* Sur fond vert, l'« atteint » prend un vert plus clair que la marque, et
+     le « en bonne voie » un jade sourd : sinon les deux se confondraient
+     avec les surfaces. */
+  --color-atteint: #2fbf73;
+  --color-en-voie: #1d5a44;
+  --color-en-retard: #7d5a1c;
+  --color-equilibre: #6fe79e;
+  --color-focus: #b49cff;
 }
 
 @keyframes apparition {

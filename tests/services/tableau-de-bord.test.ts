@@ -1,0 +1,405 @@
+/**
+ * =============================================================================
+ *  Ma journée et tableau de bord (lot 10b)
+ * =============================================================================
+ *  Les chiffres justes pour un Founder, un Directeur, un Manager et un
+ *  Alternant ; aucune donnée hors périmètre — ni dans les lignes de la
+ *  grille, ni dans le détail d'une case demandé à la main ; la part de chacun
+ *  telle que le lot 10a la définit ; et le signal en direct, émis après le
+ *  commit seulement.
+ * =============================================================================
+ */
+
+import { afterEach, describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { clePeriode } from "@/lib/periodes";
+import { ecouterActivite } from "@/lib/signaux-activite";
+import * as activites from "@/lib/services/activites";
+import * as maJournee from "@/lib/services/ma-journee";
+import * as missions from "@/lib/services/missions";
+import * as tableauDeBord from "@/lib/services/tableau-de-bord";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDUn,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
+  creerCompte,
+  creerContact,
+  creerMissionEnBase,
+  creerUtilisateur,
+} from "../outils";
+
+/** Un jeudi : la semaine du 9 au 15 novembre 2026 est aux quatre cinquièmes. */
+const MAINTENANT = new Date(2026, 10, 12, 18, 0);
+const SEMAINE = clePeriode(MAINTENANT, "SEMAINE");
+const MOIS = clePeriode(MAINTENANT, "MOIS");
+
+/** Founder → Directeur → Manager → Alternant ; un autre Directeur et son Manager à côté. */
+async function pyramide() {
+  const founder = await creerUtilisateur("FOUNDER", { prenom: "Fanny" });
+  const directeur = await creerUtilisateur("DIRECTEUR", { responsableId: founder.id, prenom: "Dora" });
+  const autreDirecteur = await creerUtilisateur("DIRECTEUR", { responsableId: founder.id, prenom: "Didier" });
+  const manager = await creerUtilisateur("MANAGER", { responsableId: directeur.id, prenom: "Camille" });
+  const alternant = await creerUtilisateur("ALTERNANT", { responsableId: manager.id, prenom: "Antoine" });
+  const collegue = await creerUtilisateur("MANAGER", { responsableId: autreDirecteur.id, prenom: "Colin" });
+  return { founder, directeur, autreDirecteur, manager, alternant, collegue };
+}
+
+async function coldCalls(auteurId: string, nombre: number, date: Date, compteId?: string) {
+  for (let i = 0; i < nombre; i += 1) {
+    await db.activite.create({
+      data: { type: "APPEL", sujet: "Cold call", dateActivite: date, etapeBusiness: "COLD_CALL", auteurId, compteId },
+    });
+  }
+}
+
+async function rendezVousPris(auteurId: string, le: Date, compteId: string, nature = "PROSPECT") {
+  return db.activite.create({
+    data: {
+      type: "RDV",
+      sujet: "Premier rendez-vous",
+      dateActivite: le,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+      rendezVousPrisLe: new Date(2026, 10, 10, 9),
+      natureCompte: nature,
+      auteurId,
+      compteId,
+    },
+  });
+}
+
+async function objectifEnBase(
+  utilisateurId: string,
+  fixeParId: string,
+  indicateur: string,
+  cible: number,
+  periodicite = "SEMAINE",
+  debutPeriode = SEMAINE,
+) {
+  return db.objectif.create({
+    data: { utilisateurId, fixeParId, periodicite, debutPeriode, indicateur, cible },
+  });
+}
+
+const lire = async (
+  personne: { id: string; code: string },
+  entree: Record<string, unknown> = { periodicite: "SEMAINE" },
+) => attendreReussite(await tableauDeBord.lireTableauDeBord(entree, contexteDUn(personne), MAINTENANT))!;
+
+const ligne = (
+  tableau: Awaited<ReturnType<typeof lire>>,
+  personneId: string,
+  indicateur: string,
+) => tableau.grille.personnes.find((p) => p.id === personneId)?.lignes.find((l) => l.indicateur === indicateur);
+
+const indexSemaine = (tableau: Awaited<ReturnType<typeof lire>>, cle: string) =>
+  tableau.grille.semaines.findIndex((s) => s.cle === cle);
+
+describe("qui apparaît dans le tableau de bord", () => {
+  it("chacun voit sa cascade — ni au-dessus, ni à côté ; un BM sans équipe ne voit que lui", async () => {
+    const { founder, directeur, autreDirecteur, manager, alternant, collegue } = await pyramide();
+
+    const ids = async (personne: { id: string; code: string }) =>
+      (await lire(personne)).grille.personnes.map((p) => p.id).sort();
+
+    expect(await ids(founder)).toEqual(
+      [founder, directeur, autreDirecteur, manager, alternant, collegue].map((p) => p.id).sort(),
+    );
+    expect(await ids(directeur)).toEqual([directeur, manager, alternant].map((p) => p.id).sort());
+    expect(await ids(manager)).toEqual([manager, alternant].map((p) => p.id).sort());
+    expect(await ids(alternant)).toEqual([alternant.id]);
+
+    const pourAlternant = await lire(alternant);
+    expect(pourAlternant.options.equipes.map((e) => e.valeur)).toEqual(["equipe"]);
+    expect(pourAlternant.enEquipe).toBe(false);
+  });
+
+  it("l'équipe d'un autre Directeur ne s'ouvre pas en tapant son identifiant", async () => {
+    const { directeur, autreDirecteur, founder } = await pyramide();
+
+    const refus = attendreEchec(
+      await tableauDeBord.lireTableauDeBord({ equipe: autreDirecteur.id }, contexteDUn(directeur), MAINTENANT),
+    );
+    expect(refus.code).toBe("DROIT");
+    // Son propre responsable non plus : on ne regarde pas vers le haut.
+    attendreEchec(await tableauDeBord.lireTableauDeBord({ equipe: founder.id }, contexteDUn(directeur), MAINTENANT));
+  });
+
+  it("le détail d'une case hors de son équipe est refusé, même demandé à la main", async () => {
+    const { directeur, collegue } = await pyramide();
+    const compte = await creerCompte();
+    await coldCalls(collegue.id, 3, new Date(2026, 10, 10, 10), compte.id);
+
+    const refus = attendreEchec(
+      await tableauDeBord.lireCaseTableauDeBord(
+        { personneId: collegue.id, indicateur: "COLD_CALL", semaine: SEMAINE },
+        contexteDUn(directeur),
+        MAINTENANT,
+      ),
+    );
+    expect(refus.code).toBe("DROIT");
+  });
+});
+
+describe("les chiffres de la grille", () => {
+  it("compte chaque personne à sa semaine, et le détail compte la même chose", async () => {
+    const { directeur, manager, alternant } = await pyramide();
+    const compte = await creerCompte("Nova Retail");
+    await coldCalls(manager.id, 4, new Date(2026, 10, 10, 10), compte.id);
+    await coldCalls(manager.id, 2, new Date(2026, 10, 3, 10), compte.id);
+    await coldCalls(alternant.id, 1, new Date(2026, 10, 11, 10), compte.id);
+
+    const tableau = await lire(directeur);
+    const courante = indexSemaine(tableau, SEMAINE);
+    expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[courante].valeur).toBe(4);
+    expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[courante - 1].valeur).toBe(2);
+    expect(ligne(tableau, alternant.id, "COLD_CALL")?.cases[courante].valeur).toBe(1);
+
+    const detail = attendreReussite(
+      await tableauDeBord.lireCaseTableauDeBord(
+        { personneId: manager.id, indicateur: "COLD_CALL", semaine: SEMAINE },
+        contexteDUn(directeur),
+        MAINTENANT,
+      ),
+    );
+    expect(detail.lignes).toHaveLength(4);
+    expect(detail.lignes[0].compte).toBe("Nova Retail");
+  });
+
+  it("les semaines à venir montrent les rendez-vous déjà pris et les démarrages prévus", async () => {
+    const { manager, alternant } = await pyramide();
+    const compte = await creerCompte();
+    await rendezVousPris(alternant.id, new Date(2026, 10, 18, 10), compte.id);
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "R_PLUS" });
+    const candidat = await creerCandidatEnBase();
+    await creerMissionEnBase({
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: manager.id,
+      statut: "A_DEMARRER",
+      demarragePrevuLe: new Date(2026, 11, 1),
+    });
+
+    const tableau = await lire(manager);
+    const suivante = indexSemaine(tableau, clePeriode(new Date(2026, 10, 18), "SEMAINE"));
+    const decembre = indexSemaine(tableau, clePeriode(new Date(2026, 11, 1), "SEMAINE"));
+    expect(ligne(tableau, alternant.id, "RDV")?.cases[suivante]).toMatchObject({ valeur: 1, etat: "PLANIFIE" });
+    expect(ligne(tableau, manager.id, "D_PLUS")?.cases[decembre]).toMatchObject({ valeur: 1, etat: "PLANIFIE" });
+    // Un P+ se date à sa prise : il n'a pas d'avenir.
+    expect(ligne(tableau, alternant.id, "P_PLUS")?.cases[suivante].valeur).toBeNull();
+  });
+
+  it("une case se colore selon la PART de la personne, pas selon l'objectif de son équipe", async () => {
+    const { directeur, manager, alternant } = await pyramide();
+    const compte = await creerCompte();
+    // Le Manager reçoit 10 cold calls, en confie 6 à l'Alternant : sa part est 4.
+    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 10);
+    await objectifEnBase(alternant.id, manager.id, "COLD_CALL", 6);
+    await coldCalls(manager.id, 4, new Date(2026, 10, 10, 10), compte.id);
+
+    const tableau = await lire(directeur);
+    const courante = indexSemaine(tableau, SEMAINE);
+    expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[courante]).toMatchObject({
+      valeur: 4,
+      objectif: 4,
+      etat: "ATTEINT",
+    });
+    expect(ligne(tableau, alternant.id, "COLD_CALL")?.cases[courante]).toMatchObject({ objectif: 6, etat: "EN_RETARD" });
+  });
+
+  it("sans objectif de semaine, la case se juge sur la part du mois ramenée à la semaine", async () => {
+    const { directeur, manager } = await pyramide();
+    // 42 RT en novembre (21 jours ouvrés) → 10 la semaine.
+    await objectifEnBase(manager.id, directeur.id, "RT", 42, "MOIS", MOIS);
+
+    const tableau = await lire(directeur);
+    expect(ligne(tableau, manager.id, "RT")?.cases[indexSemaine(tableau, SEMAINE)]).toMatchObject({
+      objectif: 10,
+      objectifDerive: true,
+    });
+  });
+
+  it("filtrer une société retire les cold calls passés pour l'autre", async () => {
+    const { manager } = await pyramide();
+    const mistral = await db.compte.create({ data: { nom: "Client Mistral", entite: "mistral" } });
+    const consulting = await db.compte.create({ data: { nom: "Client Consulting", entite: "consulting" } });
+    await coldCalls(manager.id, 2, new Date(2026, 10, 10, 10), mistral.id);
+    await coldCalls(manager.id, 3, new Date(2026, 10, 10, 11), consulting.id);
+
+    const courante = (t: Awaited<ReturnType<typeof lire>>) =>
+      ligne(t, manager.id, "COLD_CALL")?.cases[indexSemaine(t, SEMAINE)].valeur;
+    expect(courante(await lire(manager, { periodicite: "SEMAINE" }))).toBe(5);
+    expect(courante(await lire(manager, { periodicite: "SEMAINE", portee: "mistral" }))).toBe(2);
+  });
+});
+
+describe("les jauges", () => {
+  it("une équipe face à l'objectif du responsable, avec « réparti · ta part »", async () => {
+    const { founder, directeur, manager, alternant } = await pyramide();
+    const compte = await creerCompte();
+    await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
+    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 12);
+    await coldCalls(manager.id, 5, new Date(2026, 10, 10, 10), compte.id);
+    await coldCalls(alternant.id, 3, new Date(2026, 10, 11, 10), compte.id);
+    await coldCalls(directeur.id, 1, new Date(2026, 10, 11, 10), compte.id);
+
+    const equipe = (await lire(directeur)).jauges.find((j) => j.indicateur === "COLD_CALL")!;
+    expect(equipe).toMatchObject({ cible: 20, realise: 9, reparti: 12, part: 8, realisePersonnel: 1 });
+    expect(equipe.fixePar).toBeTruthy();
+
+    // « Moi seul » : sa production face à SA PART.
+    const seul = (await lire(directeur, { periodicite: "SEMAINE", equipe: "moi" })).jauges.find(
+      (j) => j.indicateur === "COLD_CALL",
+    )!;
+    expect(seul).toMatchObject({ cible: 8, realise: 1, reparti: null });
+  });
+
+  it("un indicateur sans objectif n'a pas de jauge ; l'ETP en a une au mois, même sans cible", async () => {
+    const { manager } = await pyramide();
+    const semaine = await lire(manager);
+    expect(semaine.jauges).toHaveLength(0);
+
+    const mois = await lire(manager, { periodicite: "MOIS" });
+    expect(mois.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
+    expect(mois.jauges[0].cible).toBeNull();
+  });
+
+  it("la cible ETP d'un mois sans objectif mensuel vient du trimestre", async () => {
+    const { founder, directeur, manager } = await pyramide();
+    const compte = await creerCompte();
+    await objectifEnBase(directeur.id, founder.id, "ETP", 300, "TRIMESTRE", clePeriode(MAINTENANT, "TRIMESTRE"));
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "D_PLUS" });
+    const candidat = await creerCandidatEnBase();
+    const mission = await creerMissionEnBase({
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: manager.id,
+    });
+    await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: new Date(2026, 10, 2) } });
+
+    const etp = (await lire(directeur, { periodicite: "MOIS" })).jauges.find((j) => j.indicateur === "ETP")!;
+    expect(etp.cible).toBe(300);
+    expect(etp.realise).toBe(100);
+    expect(etp.cibleDe).toContain("trimestre");
+    expect(etp.etp?.demarrages).toBe(1);
+  });
+});
+
+describe("Ma journée", () => {
+  it("donne ma part des objectifs de la semaine, et qui les a fixés", async () => {
+    const { directeur, manager, alternant } = await pyramide();
+    const compte = await creerCompte();
+    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 60);
+    await objectifEnBase(alternant.id, manager.id, "COLD_CALL", 25);
+    await coldCalls(manager.id, 7, new Date(2026, 10, 10, 10), compte.id);
+    await coldCalls(alternant.id, 9, new Date(2026, 10, 10, 10), compte.id);
+
+    const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(journee.objectifs.lignes).toEqual([
+      expect.objectContaining({ indicateur: "COLD_CALL", cible: 35, realise: 7, reparti: 25 }),
+    ]);
+    expect(journee.objectifs.fixePar).toContain("Dora");
+  });
+
+  it("passe en focus besoins au seuil, et en agenda à remplir sans rendez-vous", async () => {
+    const { manager } = await pyramide();
+    const compte = await creerCompte();
+
+    const vide = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(vide.charge.etat).toBe("AGENDA_A_REMPLIR");
+
+    await db.utilisateur.update({ where: { id: manager.id }, data: { seuilBesoinsPause: 2 } });
+    await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id });
+    await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "SHOOTE" });
+    const pleine = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(pleine.charge.etat).toBe("FOCUS_BESOINS");
+    expect(pleine.besoinsAStafferTotal).toBe(2);
+  });
+
+  it("compte l'agenda sur trois semaines et liste les rendez-vous à préparer", async () => {
+    const { manager, alternant } = await pyramide();
+    const compte = await creerCompte("Hélio Énergie");
+    await rendezVousPris(manager.id, new Date(2026, 10, 13, 10), compte.id);
+    await rendezVousPris(manager.id, new Date(2026, 10, 17, 14), compte.id, "CLIENT");
+    await rendezVousPris(manager.id, new Date(2026, 10, 26, 9), compte.id);
+    // Celui de l'Alternant n'est pas dans MA journée.
+    await rendezVousPris(alternant.id, new Date(2026, 10, 13, 11), compte.id);
+
+    const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(journee.agenda.map((s) => s.rdv)).toEqual([1, 1, 1]);
+    expect(journee.rdvAPreparer.map((r) => r.nature)).toEqual(["PROSPECT", "CLIENT"]);
+    expect(journee.rdvAPreparer[0].compte).toBe("Hélio Énergie");
+  });
+
+  it("montre le D+ de la semaine avec sa checklist, et l'accueil client se coche au journal", async () => {
+    const { manager, collegue } = await pyramide();
+    const compte = await creerCompte("Nova Retail");
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "R_PLUS" });
+    const candidat = await creerCandidatEnBase();
+    const mission = await creerMissionEnBase({
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: manager.id,
+      statut: "A_DEMARRER",
+      demarragePrevuLe: new Date(2026, 10, 13),
+    });
+
+    const avant = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(avant.demarrages).toHaveLength(1);
+    expect(avant.demarrages[0]).toMatchObject({
+      compte: "Nova Retail",
+      accueilClientConfirme: false,
+      pieces: { ordreDeMission: false },
+    });
+
+    // Un collègue d'une autre équipe ne coche pas l'accueil de ma mission.
+    attendreEchec(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(collegue)));
+
+    attendreReussite(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(manager)));
+    const apres = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(apres.demarrages[0].accueilClientConfirme).toBe(true);
+    const trace = await db.journalModification.findMany({ where: { objetId: mission.id } });
+    expect(trace.some((ligneJournal) => ligneJournal.champ === "accueilClientConfirmeLe")).toBe(true);
+  });
+
+  it("propose d'abord mes clients sans nouvelles, jamais un opposé au démarchage", async () => {
+    const { manager } = await pyramide();
+    const client = await db.compte.create({ data: { nom: "Client historique", dejaClientAvantCrm: true } });
+    await creerContact({ compteId: client.id, proprietaireId: manager.id, dernierContactLe: new Date(2026, 8, 1) });
+    await creerContact({ compteId: client.id, proprietaireId: manager.id, dernierContactLe: new Date(2026, 10, 10) });
+    await creerContact({ compteId: client.id, proprietaireId: manager.id, optOut: true });
+
+    const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    expect(journee.prospection.clientsARappeler).toBe(1);
+  });
+});
+
+describe("le signal « l'activité a bougé »", () => {
+  let arreter: (() => void) | null = null;
+  afterEach(() => arreter?.());
+
+  it("part après une écriture réussie, et pas après un refus", async () => {
+    const { manager } = await pyramide();
+    const contact = await creerContact({ proprietaireId: manager.id });
+    let recus = 0;
+    arreter = ecouterActivite(() => {
+      recus += 1;
+    });
+
+    attendreEchec(await activites.creerActivite({ type: "APPEL" }, contexteDUn(manager)));
+    expect(recus).toBe(0);
+
+    attendreReussite(
+      await activites.creerActivite(
+        { type: "APPEL", sujet: "Cold call", dateActivite: "2026-11-12T10:00", contactId: contact.id },
+        contexteDUn(manager),
+      ),
+    );
+    expect(recus).toBe(1);
+  });
+});

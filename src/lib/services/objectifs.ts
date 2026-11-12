@@ -35,6 +35,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
@@ -70,7 +71,12 @@ import {
   journaliserCreation,
   journaliserModification,
 } from "@/lib/services/journal";
-import { lireEtpEnMission, lireEvenementsActivite, type EtpEnMission } from "@/lib/services/indicateurs";
+import {
+  lireEtpEnMission,
+  lireEvenementsActivite,
+  type EtpEnMission,
+  type EvenementActivite,
+} from "@/lib/services/indicateurs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireChiffresFinanciers } from "@/lib/services/pilotage";
 import type { Objectif } from "@/generated/prisma/client";
@@ -228,6 +234,7 @@ export async function fixerObjectif(
       await journaliserArchivage(transaction, "OBJECTIF", actuel.id, "ARCHIVAGE", contexte);
       return archive;
     });
+    signalerActivite();
     return reussite(retire);
   }
 
@@ -251,6 +258,7 @@ export async function fixerObjectif(
     return modifie;
   });
 
+  signalerActivite();
   return reussite(objectif);
 }
 
@@ -376,6 +384,27 @@ export type Realise = {
 };
 
 /**
+ * Ce que ces personnes ont produit sur un indicateur d'activité, tel qu'un
+ * OBJECTIF le compte : « prospects seulement » ne retient que les P+ et RDV
+ * étiquetés prospect. PURE, et seul endroit qui le sait : l'écran des
+ * objectifs, le tableau de bord et « Ma journée » (lot 10b) passent par elle.
+ */
+export function compterPourObjectif(
+  evenements: readonly EvenementActivite[],
+  personneIds: readonly string[],
+  indicateur: string,
+  prospectsSeulement: boolean,
+): number {
+  return evenements.filter(
+    (e) =>
+      e.personneId !== null &&
+      personneIds.includes(e.personneId) &&
+      e.indicateur === indicateur &&
+      (!prospectsSeulement || e.nature === "PROSPECT"),
+  ).length;
+}
+
+/**
  * Ce que chaque personne a produit sur la période, indicateur par
  * indicateur. Le PÉRIMÈTRE d'une personne se compare à son objectif, sa
  * production PERSONNELLE à sa part.
@@ -427,12 +456,7 @@ async function lireRealise(
         return etp.parPersonne.get(id)?.etpCentiemes ?? 0;
       default:
         if (periodicite !== "SEMAINE" && periodicite !== "MOIS") return null;
-        return evenements.filter(
-          (e) =>
-            e.personneId === id &&
-            e.indicateur === indicateur &&
-            (!prospectsSeulement || e.nature === "PROSPECT"),
-        ).length;
+        return compterPourObjectif(evenements, [id], indicateur, prospectsSeulement);
     }
   };
 

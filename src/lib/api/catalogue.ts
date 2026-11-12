@@ -74,6 +74,9 @@ import {
   schemaObjectif,
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
+  schemaTableauDeBord,
+  schemaCaseTableauDeBord,
+  schemaAccueilClient,
   schemaSeuilsPersonnels,
   schemaTauxOccupation,
   schemaCompte,
@@ -107,6 +110,8 @@ import * as contacts from "@/lib/services/contacts";
 import * as explorateur from "@/lib/services/explorateur";
 import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
+import * as maJournee from "@/lib/services/ma-journee";
+import * as tableauDeBord from "@/lib/services/tableau-de-bord";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
@@ -818,6 +823,17 @@ export const OPERATIONS: readonly Operation[] = [
     appeler: ({ id, entree }, contexte) => missions.changerTauxOccupation(id, entree, contexte),
   },
   {
+    nom: "confirmer_accueil_client_mission",
+    methode: "POST",
+    chemin: "/missions/{id}/accueil-client",
+    resume:
+      "Confirme (ou retire la confirmation de) l'accueil du consultant chez le client : dernier point de la checklist du D+. Ne conditionne pas le D+.",
+    objet: "MISSION",
+    ecrit: true,
+    entree: schemaAccueilClient,
+    appeler: ({ id, entree }, contexte) => missions.confirmerAccueilClient(id, entree, contexte),
+  },
+  {
     nom: "lire_consultant",
     methode: "GET",
     chemin: "/consultants/{id}",
@@ -1005,6 +1021,42 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaCopieObjectifs,
     appeler: ({ entree }, contexte) => objectifs.copierObjectifsPeriodePrecedente(entree, contexte),
+  },
+  // ---------------------------------------------------------------------------
+  //  Ma journée et tableau de bord (lot 10b)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_ma_journee",
+    methode: "GET",
+    chemin: "/ma-journee",
+    resume:
+      "La journée de qui demande : charge business et état (équilibré, agenda à remplir, focus besoins), rendez-vous des trois semaines, objectifs de la semaine (sa part), démarrages de la semaine, RT à closer, besoins à staffer, rendez-vous à préparer, prospection du jour.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_, contexte) => maJournee.lireMaJournee(contexte),
+  },
+  {
+    nom: "lire_tableau_de_bord",
+    methode: "GET",
+    chemin: "/tableau-de-bord",
+    resume:
+      "Jauges des objectifs de la période (équipe face à l'objectif, réparti et part du responsable, ETP en mission) et grille d'activité (4 semaines passées, la semaine en cours, 8 à venir) pour soi et ses n-1 en cascade.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaTableauDeBord,
+    appeler: ({ entree }, contexte) => tableauDeBord.lireTableauDeBord(entree, contexte),
+  },
+  {
+    nom: "lire_case_tableau_de_bord",
+    methode: "GET",
+    chemin: "/tableau-de-bord/case",
+    resume:
+      "Le détail d'une case de la grille d'activité : pour une personne de son équipe, un indicateur et une semaine, les faits datés avec compte et contact.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaCaseTableauDeBord,
+    appeler: ({ entree }, contexte) => tableauDeBord.lireCaseTableauDeBord(entree, contexte),
   },
   {
     nom: "lire_reglages_pilotage",

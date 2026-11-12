@@ -1950,6 +1950,214 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
+  //  Ma journée et tableau de bord (lot 10b)
+  // ---------------------------------------------------------------------------
+  //  De quoi voir les trois états de « Ma journée » et une grille d'activité
+  //  remplie, dates toujours relatives à aujourd'hui :
+  //    · Camille (Manager) — ÉQUILIBRÉE : six rendez-vous sur trois semaines,
+  //      un D+ cette semaine, des objectifs de semaine fixés par Thomas, et un
+  //      Alternant sous elle (Antoine), donc une équipe dans son tableau de bord ;
+  //    · Antoine (Alternant) — AGENDA À REMPLIR : aucun rendez-vous à venir ;
+  //    · Nour (Manager) — FOCUS BESOINS : un seuil personnel de pause à deux
+  //      besoins (réglage du lot 10a), et deux besoins ouverts.
+  // ---------------------------------------------------------------------------
+  const alternant = await db.utilisateur.create({
+    data: {
+      email: "antoine.leroy@vectio-mistral.com",
+      prenom: "Antoine",
+      nom: "Leroy",
+      intitulePoste: "Alternant business",
+      habilitationId: habilitation("ALTERNANT"),
+      responsableId: commercial.id,
+      agenceId: agenceParis.id,
+      societes: { create: [{ societeCode: "mistral" }] },
+    },
+  });
+  await db.utilisateur.update({ where: { id: commercial.id }, data: { intitulePoste: "Business Manager" } });
+
+  /** Le lundi de la semaine en cours, à minuit. */
+  const lundiCourant = (() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+    return date;
+  })();
+  const jourDeSemaine = (semaine: number, jour: number, heure: number) => {
+    const date = new Date(lundiCourant);
+    date.setDate(date.getDate() + semaine * 7 + jour);
+    date.setHours(heure, 0, 0, 0);
+    return date;
+  };
+  const maintenantSeed = new Date();
+
+  // L'HISTORIQUE DES COLD CALLS, semaine par semaine (quatre passées et la
+  // semaine en cours, jusqu'à aujourd'hui) : de quoi colorer la grille.
+  const appelsParSemaine: [string, number[]][] = [
+    [commercial.id, [61, 58, 40, 64, 31]],
+    [alternant.id, [22, 35, 41, 52, 20]],
+    [commercialParis2.id, [38, 42, 25, 44, 18]],
+  ];
+  const appels: {
+    type: string;
+    sens: string;
+    sujet: string;
+    dateActivite: Date;
+    etapeBusiness: string;
+    auteurId: string;
+    compteId: string;
+  }[] = [];
+  for (const [auteurId, volumes] of appelsParSemaine) {
+    volumes.forEach((volume, index) => {
+      const semaine = index - 4;
+      // Les jours ouvrés déjà passés de la semaine (tous, pour une semaine close).
+      const jours = [0, 1, 2, 3, 4].filter((jour) => jourDeSemaine(semaine, jour, 9) <= maintenantSeed);
+      if (jours.length === 0) return;
+      for (let i = 0; i < volume; i += 1) {
+        appels.push({
+          type: "APPEL",
+          sens: "SORTANT",
+          sujet: "Cold call",
+          dateActivite: jourDeSemaine(semaine, jours[i % jours.length], 9 + (i % 8)),
+          etapeBusiness: "COLD_CALL",
+          auteurId,
+          compteId: i % 2 === 0 ? helioEnergie.id : novaRetail.id,
+        });
+      }
+    });
+  }
+  await db.activite.createMany({ data: appels });
+
+  // DES RENDEZ-VOUS PRIS ces dernières semaines (des P+), réalisés pour
+  // ceux dont le jour est passé — et ceux de Camille à venir (son agenda).
+  const rendezVous: {
+    auteurId: string;
+    prisLe: Date;
+    le: Date;
+    compteId: string;
+    nature: string;
+  }[] = [
+    { auteurId: commercial.id, prisLe: jourDeSemaine(-3, 1, 10), le: jourDeSemaine(-2, 2, 10), compteId: helioEnergie.id, nature: "PROSPECT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(-2, 0, 11), le: jourDeSemaine(-1, 3, 14), compteId: novaRetail.id, nature: "CLIENT" },
+    { auteurId: alternant.id, prisLe: jourDeSemaine(-1, 2, 15), le: jourDeSemaine(-1, 4, 10), compteId: helioEnergie.id, nature: "PROSPECT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(-1, 1, 9), le: jourDeSemaine(1, 0, 10), compteId: helioEnergie.id, nature: "PROSPECT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(-1, 4, 9), le: jourDeSemaine(1, 3, 14), compteId: novaRetail.id, nature: "CLIENT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(0, 0, 9), le: jourDeSemaine(2, 1, 11), compteId: helioEnergie.id, nature: "PROSPECT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(0, 0, 10), le: jourDeSemaine(2, 3, 9), compteId: novaRetail.id, nature: "CLIENT" },
+    { auteurId: commercial.id, prisLe: jourDeSemaine(0, 0, 11), le: jourDeSemaine(0, 4, 16), compteId: helioEnergie.id, nature: "PROSPECT" },
+  ];
+  await db.activite.createMany({
+    data: rendezVous.map((rdv) => ({
+      type: "RDV",
+      sens: "SORTANT",
+      sujet: "Rendez-vous de découverte",
+      dateActivite: rdv.le,
+      etapeBusiness: "P_PLUS",
+      // Un rendez-vous dont le jour est passé a eu lieu ; les autres sont pris.
+      etatRendezVous: rdv.le < maintenantSeed ? "REALISE" : "PRIS",
+      compteRendu: rdv.le < maintenantSeed ? "Besoin data identifié, à relancer en fin de mois." : null,
+      rendezVousPrisLe: rdv.prisLe,
+      natureCompte: rdv.nature,
+      auteurId: rdv.auteurId,
+      compteId: rdv.compteId,
+    })),
+  });
+
+  // UN D+ CETTE SEMAINE pour Camille : un consultant en RH+, une mission
+  // « à démarrer » vendredi. Pas d'ordre de mission déposé : la checklist le
+  // montre à cocher, comme l'accueil client.
+  const ines = await db.candidat.create({
+    data: {
+      prenom: "Inès",
+      nom: "Morel",
+      email: "ines.morel@exemple.test",
+      ...clesDeDedoublonnage({ prenom: "Inès", nom: "Morel" }),
+      titre: "Architecte Cloud AWS",
+      seniorite: "SENIOR",
+      typeContrat: "SALARIE",
+      etape: "RH_PLUS",
+      autorisationTravail: "UE",
+      rhPlusLe: dansNJours(-10),
+      dateCollecte: dansNJours(-40),
+      proprietaireId: recruteuse.id,
+    },
+  });
+  const besoinCloud = await db.besoin.create({
+    data: {
+      titre: "Architecte Cloud AWS — plateforme e-commerce",
+      compteId: novaRetail.id,
+      contactId: ctoNova.id,
+      entite: "mistral",
+      statut: "R_PLUS",
+      proprietaireId: commercial.id,
+      dateDebut: jourDeSemaine(0, 4, 9),
+    },
+  });
+  await db.mission.create({
+    data: {
+      candidatId: ines.id,
+      compteId: novaRetail.id,
+      contactId: ctoNova.id,
+      besoinId: besoinCloud.id,
+      entite: "mistral",
+      agenceId: agenceParis.id,
+      proprietaireId: commercial.id,
+      tjmVendu: 720,
+      coutJournalier: 480,
+      demarragePrevuLe: jourDeSemaine(0, 4, 9),
+      finPrevueLe: jourDeSemaine(52, 4, 9),
+      statut: "A_DEMARRER",
+    },
+  });
+
+  // NOUR EN FOCUS BESOINS : un seuil personnel bas, et deux besoins ouverts.
+  await db.utilisateur.update({ where: { id: commercialParis2.id }, data: { seuilBesoinsPause: 2 } });
+  await db.besoin.createMany({
+    data: [
+      { titre: "DevOps AWS", compteId: meridienAssurance.id, entite: "mistral", statut: "OUVERT", proprietaireId: commercialParis2.id },
+      { titre: "Chef de projet Data", compteId: meridienAssurance.id, entite: "mistral", statut: "OUVERT", proprietaireId: commercialParis2.id },
+    ],
+  });
+
+  // LES OBJECTIFS DE LA SEMAINE de Camille (fixés par Thomas, en plus des
+  // cold calls et RDV déjà posés) et ceux qu'elle confie à Antoine — sa part
+  // se calcule. Et un objectif MENSUEL de besoins : la grille le ramène à la
+  // semaine.
+  await db.objectif.createMany({
+    data: [
+      objectif(commercial.id, directionParis.id, "SEMAINE", "P_PLUS", 3),
+      objectif(commercial.id, directionParis.id, "SEMAINE", "RT", 4),
+      objectif(commercial.id, directionParis.id, "SEMAINE", "R_PLUS", 1),
+      objectif(commercial.id, directionParis.id, "MOIS", "BESOIN", 8),
+      objectif(alternant.id, commercial.id, "SEMAINE", "COLD_CALL", 25),
+      objectif(alternant.id, commercial.id, "SEMAINE", "P_PLUS", 1),
+    ],
+  });
+  // Les mêmes objectifs de semaine sur les quatre semaines passées : sans
+  // eux, l'historique de la grille resterait sans couleur.
+  await db.objectif.createMany({
+    data: [-4, -3, -2, -1].flatMap((semaine) =>
+      (
+        [
+          [commercial.id, directionParis.id, "COLD_CALL", 60],
+          [commercial.id, directionParis.id, "P_PLUS", 3],
+          [commercial.id, directionParis.id, "RDV", 3],
+          [alternant.id, commercial.id, "COLD_CALL", 25 + (semaine + 4) * 5],
+          [alternant.id, commercial.id, "P_PLUS", 1],
+          [commercialParis2.id, directionParis.id, "COLD_CALL", 50],
+        ] as const
+      ).map(([utilisateurId, fixeParId, indicateur, cible]) => ({
+        utilisateurId,
+        fixeParId,
+        periodicite: "SEMAINE",
+        debutPeriode: clePeriode(jourDeSemaine(semaine, 0, 9), "SEMAINE"),
+        indicateur,
+        cible,
+        prospectsSeulement: false,
+      })),
+    ),
+  });
+
+  // ---------------------------------------------------------------------------
   //  Récapitulatif
   // ---------------------------------------------------------------------------
   const [

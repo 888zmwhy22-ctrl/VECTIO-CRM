@@ -4,13 +4,31 @@
     {
       "name": "vectio-crm",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
     },
     {
       "name": "vectio-crm-construit",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "start", "--", "-p", "3100"],
+      "runtimeArgs": [
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
+    },
+    {
+      "name": "vectio-crm-demo",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export DATABASE_URL=$(grep '^DATABASE_URL' .env | head -1 | cut -d= -f2- | tr -d '\"' | sed 's#/vectio_reelle#/vectio_dev#'); exec npx next start -p 3100"
+      ],
       "port": 3100
     }
   ]

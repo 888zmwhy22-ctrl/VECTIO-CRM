@@ -1687,6 +1687,31 @@ export const schemaPeriodeObjectifs = z.object({
 export const schemaCopieObjectifs = schemaPeriodeObjectifs;
 
 /**
+ * LOT 10b — Le tableau de bord. Tout est facultatif : sans rien, c'est le
+ * mois en cours, moi et toute mon équipe, toutes mes sociétés. Une API
+ * appelée sans paramètre doit répondre la même chose que l'écran ouvert sans
+ * filtre.
+ *
+ * `equipe` : « moi » (moi seul), « equipe » (moi et toute ma cascade), ou
+ * l'identifiant d'une personne de mon équipe (elle et sa cascade). Le
+ * service vérifie qu'elle est bien sous moi.
+ */
+export const schemaTableauDeBord = z.object({
+  periodicite: parmiReferentiel(PERIODICITES_OBJECTIF).optional().nullable(),
+  debutPeriode: debutPeriode.optional().nullable(),
+  equipe: z.string().trim().max(64).optional().nullable(),
+  portee: z.string().trim().max(32).optional().nullable(),
+});
+
+/** LOT 10b — Une case de la grille d'activité : qui, quoi, quelle semaine. */
+export const schemaCaseTableauDeBord = z.object({
+  personneId: z.string().trim().min(1, "Pour qui ?"),
+  indicateur: z.enum(["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "SHOOTE", "RT", "R_PLUS", "D_PLUS"]),
+  semaine: debutPeriode,
+  portee: z.string().trim().max(32).optional().nullable(),
+});
+
+/**
  * Un objectif. La CIBLE arrive en texte ou en nombre, telle qu'on l'écrit :
  * un nombre de rendez-vous, des EUROS pour le CA et la marge, des ETP
  * (« 12,5 ») — c'est le service qui la convertit en centimes ou en
@@ -1753,6 +1778,11 @@ export const schemaSeuilsPersonnels = z.object({
  * Le taux d'occupation d'une mission à temps partiel, en pourcent. VIDE =
  * plein temps : c'est aussi ce qui le remet à zéro.
  */
+/** LOT 10b — l'accueil du consultant chez le client, confirmé ou non. */
+export const schemaAccueilClient = z.object({
+  confirme: z.boolean(),
+});
+
 export const schemaTauxOccupation = z.object({
   tauxOccupation: z.preprocess(
     (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" ? null : valeur),

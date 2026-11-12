@@ -19,6 +19,7 @@
  * =============================================================================
  */
 
+import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
@@ -326,6 +327,7 @@ export async function creerBesoin(
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);
     return cree;
   });
+  signalerActivite();
   return reussite(besoin);
 }
 
@@ -373,6 +375,7 @@ export async function modifierBesoin(
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;
   });
+  signalerActivite();
   return reussite(besoin);
 }
 
@@ -415,6 +418,7 @@ export async function changerStatutBesoin(
       // lequel un RT est en cours est en RT, pas « ouvert ».
       return (await recalculerStatutBesoin(transaction, id, contexte)) ?? rouvert;
     });
+    signalerActivite();
     return reussite(besoin);
   }
 
@@ -437,6 +441,7 @@ export async function changerStatutBesoin(
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;
   });
+  signalerActivite();
   return reussite(besoin);
 }
 

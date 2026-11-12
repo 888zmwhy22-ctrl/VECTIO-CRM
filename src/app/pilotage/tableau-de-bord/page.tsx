@@ -1,0 +1,202 @@
+/**
+ * =============================================================================
+ *  Tableau de bord (lot 10b, maquette TableauDeBord.dc.html)
+ * =============================================================================
+ *  Moi et mon équipe, en cascade : les jauges des objectifs de la période,
+ *  puis la grille d'activité. Un BM sans équipe ne voit que lui.
+ *
+ *  LE POSITIF EST MIS EN AVANT AUTANT QUE LES RETARDS : chaque jauge porte
+ *  un petit mot (« Objectif atteint, bravo », « Dans les clous », « À
+ *  rattraper »), et la grille colore l'atteint aussi franchement que le
+ *  retard.
+ *
+ *  TOUT VIENT DE `lireTableauDeBord` (`src/lib/services/tableau-de-bord.ts`),
+ *  qui ne compte rien lui-même : les chiffres sortent des services qui les
+ *  calculent pour tout le CRM (règle 21). L'écran affiche, et se met à jour
+ *  en direct quand une activité bouge — sans recharger la page.
+ * =============================================================================
+ */
+
+import type { Metadata } from "next";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { JaugeRonde } from "@/components/pilotage/jauge-ronde";
+import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement-en-direct";
+import { FiltresTableauDeBord } from "@/app/pilotage/tableau-de-bord/filtres";
+import { GrilleActivite } from "@/app/pilotage/tableau-de-bord/grille-activite";
+import { formaterValeurIndicateur } from "@/lib/rythme";
+import { lireTableauDeBord, type Jauge } from "@/lib/services/tableau-de-bord";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Tableau de bord" };
+
+/** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
+function premier(valeur: string | string[] | undefined): string | undefined {
+  return Array.isArray(valeur) ? valeur[0] : valeur;
+}
+
+function detailsDe(jauge: Jauge) {
+  const lignes: string[] = [];
+  const lire = (valeur: number) => formaterValeurIndicateur(jauge.unite, valeur);
+  if (jauge.dontProspects !== null) lignes.push(`dont ${jauge.dontProspects} prospect${jauge.dontProspects > 1 ? "s" : ""}`);
+  if (jauge.reparti !== null && jauge.part !== null) {
+    lignes.push(
+      `réparti ${lire(jauge.reparti)} · ta part ${lire(jauge.part)}${
+        jauge.realisePersonnel !== null ? ` (toi : ${lire(jauge.realisePersonnel)})` : ""
+      }`,
+    );
+  }
+  if (jauge.etp) {
+    const net = jauge.etp.demarrages - jauge.etp.fins;
+    lignes.push(
+      `salariés ${lire(jauge.etp.salariesCentiemes)} · freelances ${lire(jauge.etp.freelancesCentiemes)}${
+        jauge.etp.nonPrecisesCentiemes > 0 ? ` · non précisés ${lire(jauge.etp.nonPrecisesCentiemes)}` : ""
+      }`,
+    );
+    lignes.push(
+      `croissance nette ${net >= 0 ? "+" : ""}${net} (${jauge.etp.demarrages} D+, ${jauge.etp.fins} fin${jauge.etp.fins > 1 ? "s" : ""})`,
+    );
+  }
+  if (jauge.cibleDe) lignes.push(`cible : ${jauge.cibleDe}`);
+  if (jauge.fixePar) lignes.push(`fixé par ${jauge.fixePar}`);
+  return lignes.length > 0 ? lignes.map((ligne) => <p key={ligne}>{ligne}</p>) : null;
+}
+
+export default async function TableauDeBordPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const parametres = await searchParams;
+  const contexte = await contexteLecture();
+  const resultat = await lireTableauDeBord(
+    {
+      periodicite: premier(parametres.periodicite) || null,
+      debutPeriode: premier(parametres.debut) || null,
+      equipe: premier(parametres.equipe) || null,
+      portee: premier(parametres.portee) || null,
+    },
+    contexte,
+  );
+
+  if (!resultat.succes) {
+    return (
+      <>
+        <EnTetePage titre="Tableau de bord" filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Tableau de bord" }]} />
+        <div className="p-4 sm:p-8">
+          <EtatVide titre="Tableau de bord indisponible" description={resultat.message} />
+        </div>
+      </>
+    );
+  }
+
+  const tableau = resultat.donnees;
+  if (!tableau) {
+    return (
+      <>
+        <EnTetePage titre="Tableau de bord" />
+        <div className="p-4 sm:p-8">
+          <EtatVide titre="Personne n'est connecté" description="Le tableau de bord apparaît dès que vous êtes identifié." />
+        </div>
+      </>
+    );
+  }
+
+  const quiEtQuoi = tableau.enEquipe
+    ? tableau.racine.id === contexte.utilisateurId
+      ? "Moi et mon équipe, en cascade"
+      : `${tableau.racine.nom} et son équipe`
+    : tableau.equipe === "moi" && tableau.tailleEquipe === 1
+      ? "Moi seul"
+      : tableau.racine.nom;
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Tableau de bord" }]}
+        titre="Tableau de bord"
+        sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
+        actions={
+          tableau.peutFixer ? (
+            <BoutonLien
+              href={`/pilotage/objectifs?periodicite=${tableau.periodicite}&debut=${tableau.debutPeriode}`}
+              variante="principal"
+            >
+              Fixer les objectifs
+            </BoutonLien>
+          ) : null
+        }
+      />
+
+      <div className="space-y-6 p-4 sm:p-8">
+        <FiltresTableauDeBord
+          periodicite={tableau.periodicite}
+          libellePeriode={tableau.libellePeriode}
+          precedente={tableau.precedente}
+          suivante={tableau.suivante}
+          equipe={tableau.equipe}
+          portee={tableau.portee}
+          equipes={tableau.options.equipes}
+          portees={tableau.options.portees}
+        />
+
+        <Carte aria-label="Objectifs de la période" className="p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-texte">
+              Objectifs · {tableau.libellePeriode.toLowerCase()}
+              {tableau.enEquipe ? " · équipe" : ""}
+            </h2>
+            <RafraichissementEnDirect />
+          </div>
+          {tableau.jauges.length === 0 ? (
+            <p className="text-sm text-texte-doux">
+              Aucun objectif fixé pour cette période.
+              {tableau.peutFixer ? " Le bouton « Fixer les objectifs » permet d'en poser." : ""}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {tableau.jauges.map((jauge) => (
+                <JaugeRonde
+                  key={jauge.indicateur + jauge.libelle}
+                  libelle={jauge.libelle}
+                  valeur={formaterValeurIndicateur(jauge.unite, jauge.realise, true)}
+                  sur={jauge.cible !== null ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}` : null}
+                  ratio={jauge.cible !== null && jauge.cible > 0 ? jauge.realise / jauge.cible : jauge.cible === 0 ? 1 : null}
+                  cible={jauge.cible}
+                  serie={jauge.serie}
+                  mot={jauge.mot}
+                  details={detailsDe(jauge)}
+                />
+              ))}
+            </div>
+          )}
+        </Carte>
+
+        <Carte aria-label="Grille d'activité" className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
+            <span className="text-xs text-texte-doux">4 semaines passées · cette semaine · 8 semaines à venir</span>
+            <div className="flex flex-wrap gap-3 text-[0.7rem] text-texte-doux sm:ml-auto">
+              <Legende classe="bg-atteint">objectif atteint</Legende>
+              <Legende classe="bg-en-voie">en bonne voie</Legende>
+              <Legende classe="bg-en-retard">en retard</Legende>
+              <Legende classe="border border-marque-400 bg-marque/10">déjà planifié</Legende>
+            </div>
+          </div>
+          <GrilleActivite grille={tableau.grille} portee={tableau.portee} />
+        </Carte>
+      </div>
+    </>
+  );
+}
+
+function Legende({ classe, children }: { classe: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden className={`size-2.5 rounded-sm ${classe}`} />
+      {children}
+    </span>
+  );
+}
