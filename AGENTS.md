@@ -417,10 +417,20 @@ décision, pas paraphraser le *quoi* du code.
     `src/lib/missions.ts` et `src/lib/business.ts`). Depuis le lot 10a, les
     cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ se comptent dans
     `src/lib/services/indicateurs.ts` (`lireEvenementsActivite`), que
-    l'entonnoir, `lireChiffresFinanciers` — donc l'explorateur — et demain
-    les jauges, la grille et le point hebdo lisent. Trois écrans qui
-    recalculeraient chacun leur CA finiraient par en afficher trois
-    différents, et personne ne saurait lequel croire.
+    l'entonnoir, `lireChiffresFinanciers` — donc l'explorateur —, « Ma
+    journée » et le tableau de bord (lot 10b) lisent, et demain le point
+    hebdo. Trois écrans qui recalculeraient chacun leur CA finiraient par en
+    afficher trois différents, et personne ne saurait lequel croire.
+
+    - **Les clauses de chaque indicateur sont écrites UNE fois**
+      (`clausesIndicateurs`, `indicateurs.ts`) : le décompte, le détail d'une
+      case de la grille (`lireDetailIndicateur`) et ce qui est déjà planifié
+      (`lireEvenementsPlanifies`) les relisent. Une case et son détail
+      comptent donc la même chose.
+    - **Le jugement aussi a un seul endroit** : « Dans les clous », la
+      couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
+      (fonctions pures, testées sans base). `ma-journee.ts` et
+      `tableau-de-bord.ts` assemblent, ils ne comptent ni ne jugent.
 
     - Les **filtres de tableau de bord** (ingénieur d'affaires, agence,
       période, portée) s'AJOUTENT au périmètre, ils ne l'élargissent jamais :
@@ -793,6 +803,16 @@ décision, pas paraphraser le *quoi* du code.
       focus (`aria-live="polite"`), ne bloque aucun clic
       (`pointer-events-none` sur le conteneur) et se tait quand on a demandé
       moins d'animation.
+
+    **Le second flux, `/api/activite` (lot 10b), ne porte AUCUNE donnée** :
+    « une activité a bougé », émis par `signalerActivite()`
+    (`src/lib/signaux-activite.ts`) APRÈS le commit des services qui changent
+    un indicateur, et par `changerArchivage`. Le tableau de bord, qui l'écoute,
+    relance son rendu serveur (`router.refresh()`, regroupé sur une seconde) et
+    recalcule avec le périmètre de qui regarde — un signal vide n'apprend rien
+    à personne. Ce rafraîchissement est réservé aux écrans de LECTURE : il
+    ferait perdre une saisie partout ailleurs. Une nouvelle écriture qui
+    change un indicateur appelle `signalerActivite()` après sa transaction.
 
 31. **Un utilisateur part, il ne disparaît pas**
     (`src/lib/services/depart-utilisateur.ts`). Trois gestes, et l'écran

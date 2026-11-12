@@ -225,6 +225,52 @@ prospection en pause (10), RDV minimum planifiés sur trois semaines (6),
 appels par jour (15) —, ajustables personne par personne, et jour du point
 hebdo (lundi). Réservés au COSMIC FOUNDER.
 
+### Ma journée et tableau de bord (lot 10b)
+
+**Ma journée** (l'accueil, moi seul, toutes mes sociétés) :
+
+- **Trois états**, recalculés à chaque affichage : **Focus besoins** dès que
+  mes besoins non retenus (ouverts, shootés, en RT) atteignent le seuil de
+  pause — la prospection se met en pause ; sinon **Agenda à remplir** si j'ai
+  moins de RDV planifiés sur trois semaines que le seuil — la prospection
+  passe en tête et double ses appels ; sinon **Équilibré**. La prospection
+  reprend dès qu'on repasse **sous** le seuil (pas de seuil de reprise
+  distinct : il faudrait se souvenir qu'on était en pause).
+- **Jauge de charge** = (besoins + RT en cours) ÷ seuil de pause.
+- **Objectifs de la semaine** : ma **part** (objectif − ce que j'ai réparti à
+  mes n-1), et qui les a fixés.
+- **D+ cette semaine** : checklist ordre de mission, RH+ (ou contrat
+  freelance) — les pièces exigées au D+ — et **accueil client**, confirmé d'un
+  clic (tracé au journal ; ne conditionne pas le D+).
+- **Files, dans l'ordre** : RT à closer, besoins à staffer (démarrage le plus
+  proche, puis sans candidat), rendez-vous des sept prochains jours (étiquette
+  prospect / client), prospection du jour — d'abord mes contacts clients sans
+  échange depuis 30 jours, puis les listes que j'ai créées. Jamais un opposé
+  au démarchage.
+
+**Tableau de bord** (moi et mes n-1 en cascade ; un BM sans équipe ne voit
+que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
+
+- **Jauges** : une par objectif fixé sur la période. En équipe, la
+  production de l'équipe face à l'objectif du responsable, avec « réparti ·
+  ta part » ; en « moi seul », ma production face à ma part. Une jauge **ETP
+  en mission** au mois, au trimestre et à l'année, même sans cible (la cible
+  d'un mois sans objectif mensuel vient du trimestre, puis de l'année).
+- **Petit mot** comparé au rythme, en jours ouvrés : atteint (« bravo »),
+  en avance (≥ 110 % du rythme), dans les clous (≥ 90 %), à rattraper ; une
+  période close est atteinte ou non.
+- **Grille** : 4 semaines passées, la semaine en cours, 8 à venir. Une case
+  passée compare la production de la personne à **sa part** de la semaine —
+  à défaut, à la part de son mois ramenée à la semaine (signalé « dérivé du
+  mois ») ; atteint, en bonne voie (≥ 60 % de l'attendu), en retard. Les
+  semaines à venir montrent ce qui est déjà planifié : rendez-vous pris (ligne
+  RDV) et démarrages prévus (ligne D+) ; un P+ se date à sa prise et n'a pas
+  d'avenir.
+- **Filtre société** : il porte aussi sur les cold calls, P+ et RDV, par la
+  société de leur compte (à défaut, de leur contact) — dans l'entonnoir et
+  l'explorateur aussi.
+- **Mise à jour en direct**, sans recharger la page.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**
@@ -487,7 +533,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; 10b à 10g à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; 10c à 10g à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

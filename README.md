@@ -471,16 +471,18 @@ la seule source de la marge.
 Principe 4 de la vision : un écran d'accueil par rôle. L'adresse `/` n'affiche
 donc pas la même chose pour tout le monde.
 
-- **Ingénieur d'affaires, recruteur** → leur **écran du jour** : « Bonjour
-  Camille », leurs tâches dues et en retard, leurs RT en attente de réponse,
-  leurs besoins prioritaires, puis la vue d'ensemble de la prospection. Ce
-  sont des gens qui ouvrent le CRM pour *faire* quelque chose.
-- **Responsable d'agence, direction, administrateur, fonction support** →
-  redirigés vers **leur tableau de bord**, dans la vue qui correspond à leur
-  rôle. Leur travail commence par regarder où en est l'activité.
+- **Par défaut** → **Ma journée** (lot 10b) : la charge business et son état
+  (équilibré, agenda à remplir, focus besoins), les rendez-vous des trois
+  semaines, les objectifs de la semaine, le D+ de la semaine avec sa
+  checklist, puis quatre files dans l'ordre — RT à closer, besoins à staffer,
+  rendez-vous à préparer, prospection du jour.
+- **Accueil « pilotage »** (habilitation ou « Mon profil ») → le **tableau de
+  bord** (`/pilotage/tableau-de-bord`) : jauges d'objectifs et grille
+  d'activité, pour soi et ses n-1 en cascade. **Accueil « pipeline »** → le
+  pipeline de recrutement.
 
-La règle vit dans `accueilDuRole()` et `vuePilotageParDefaut()`
-(`src/lib/services/droits.ts`), et nulle part ailleurs : deux listes de rôles
+L'accueil se lit dans « Mon profil », sinon dans l'habilitation (`src/app/page.tsx`) ; le contenu de Ma journée vient de `lireMaJournee`
+(`src/lib/services/ma-journee.ts`), et nulle part ailleurs : deux listes de rôles
 finiraient par diverger, et quelqu'un arriverait sur un écran vide.
 
 ### Le pilotage : trois tableaux de bord, un seul calcul

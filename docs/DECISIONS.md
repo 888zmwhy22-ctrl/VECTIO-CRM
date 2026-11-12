@@ -452,9 +452,50 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   ingénieur d'affaires sans mission n'a pas de ligne, même s'il a des P+.
   Le total, lui, les compte. À revoir si le tableau de bord du lot 10b ne
   suffit pas à les montrer.
-- **La base réelle n'a pas encore reçu la migration** : `npm run
-  db:mettre-a-jour` après la livraison. Elle n'a ni rendez-vous ni besoin :
-  la reprise n'y change aucune donnée.
+- **La base réelle a reçu les migrations du lot 10a** (constaté le
+  12/11/2026 dans `_prisma_migrations`). Elle n'avait ni rendez-vous ni
+  besoin : la reprise n'y a changé aucune donnée.
+
+### Lot 10b — Ma journée et tableau de bord (12/11/2026)
+
+- [ ] **Ma journée en Camille** (Manager, démo) : bannière « Équilibré »,
+      agenda 2 · 2 · 2, « Cold calls … · ta part », D+ d'Inès Morel vendredi —
+      cocher puis décocher « Accueil client », et vérifier la ligne dans
+      l'historique de la mission. Puis en **Antoine** (Alternant) : « Agenda à
+      remplir », prospection en tête ; en **Nour** : « Focus besoins »,
+      prospection en pause (seuil personnel à 2 besoins).
+- [ ] **Le tableau de bord en Thomas** (Responsable) : jauges, filtre
+      Équipe (« Moi seul », Camille), clic sur une case puis sur une ligne du
+      détail ; passer au trimestre pour la jauge ETP.
+- [ ] **La mise à jour en direct** : tableau de bord ouvert dans un onglet,
+      un cold call consigné dans l'autre — la case change sans recharger.
+      Vérifié une fois au réseau (un rendu relancé), pas à l'œil.
+- [ ] **Sur téléphone** : la grille défile horizontalement, les jauges
+      passent sur deux colonnes. Non regardé.
+- **Migration appliquée à la base RÉELLE pendant le développement** : la
+  colonne `missions.accueilClientConfirmeLe` (ajout d'une colonne vide, sans
+  effet sur les données), parce que le `.env` du Mac pointait sur la base
+  réelle. La démo (`vectio_dev`) l'a reçue aussi.
+- **Choix pris en route.** Ma journée lit mes affaires de TOUTES mes
+  sociétés (le logo ne change rien) : masquer un RT Consulting à qui vend
+  pour les deux ferait oublier une relance. « Démarrer mes appels » ouvre la
+  première liste à appeler, en attendant le mode appel du lot 10c ; « Points
+  hebdo » est affiché grisé jusqu'au lot 10f. Les jours fériés ne sont pas
+  retirés des jours ouvrés (un jour d'écart par mois au pire). La
+  mini-courbe du CA est hebdomadaire (au plus cinq lectures financières), les
+  autres sont quotidiennes ; l'ETP n'en a pas.
+- **Limite connue.** Le filtre société retire désormais aussi les cold
+  calls, P+ et RDV des autres sociétés **dans l'entonnoir et l'explorateur**
+  (même service) : un échange sans compte ni contact disparaît d'une vue
+  restreinte à une société, il ne reste visible qu'en « Groupe ».
+- **Limite connue.** Les objectifs ne sont pas fixés par société : filtrer
+  une société compare sa seule production à un objectif tous groupes
+  confondus.
+- **Outil.** `.claude/launch.json` gagne « vectio-crm-demo » : la version
+  construite sur la base de démo, port 3100, sans toucher au `.env` ni au
+  serveur de développement du port 3000. `npm run test:ecrans` s'y lance
+  avec `URL_ECRANS=http://localhost:3100` et `DATABASE_URL` pointé sur
+  `vectio_dev`.
 
 ### Lot 3b — Envoi des documents vers SharePoint
 
