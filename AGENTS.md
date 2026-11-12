@@ -969,6 +969,15 @@ décision, pas paraphraser le *quoi* du code.
       a son propre chemin (`changerTauxOccupation`), journalisé :
       `modifierMission` remplace la fiche entière.
 
+34. **Lisible d'abord, et un menu court** (décision du 12/11/2026, mise en
+    œuvre au lot 10h). Aucun texte sous 12 px ; l'échelle des textes, des
+    graisses et des contrastes se règle par les jetons de
+    `src/app/globals.css`, jamais écran par écran. Le menu latéral cible
+    est fixé dans `docs/PROMPTS-LOTS.md` (lot 10h) : une nouvelle page ne
+    crée pas d'entrée de menu de sa propre initiative ; elle s'ouvre depuis
+    une entrée existante, un onglet, la bulle d'actions ou la recherche ⌘K,
+    sauf décision contraire de Louis.
+
 ## Avant de livrer
 
 ```bash

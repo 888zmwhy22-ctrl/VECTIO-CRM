@@ -982,6 +982,58 @@ sur le jeu de démonstration.
 
 ---
 
+### 10h · Navigation et lisibilité (après le 10g)
+
+```
+[Préambule commun]
+
+Lot 10h — Navigation et lisibilité. Lis aussi src/app/globals.css et
+src/components/layout/navigation.tsx, et la règle 34 d'AGENTS.md.
+
+1. Menu latéral, dans cet ordre (une entrée n'apparaît que si
+   l'habilitation y donne accès) :
+   - sans titre : Ma journée · Tableau de bord · Point hebdo · Challenge
+     (Challenge seulement si un challenge visible existe) ;
+   - PROSPECTION : Mode appel · Base de prospection · Besoins & RT ·
+     Comptes & contacts ;
+   - RECRUTEMENT : Sourcing éclair · Candidats ;
+   - MANAGEMENT : Objectifs · Missions · Consultants ;
+   - FINANCE : Explorateur ;
+   - en bas : Administration.
+2. Tableau de bord unique : onglets Prospection / Recrutement /
+   Management / Finance, chacun visible selon les droits, dernier onglet
+   mémorisé par utilisateur. Il remplace les tableaux de bord séparés
+   (recrutement, pilotage, finance) ; leurs adresses redirigent vers le
+   bon onglet.
+3. Fusions :
+   - Comptes & contacts : une page, deux onglets ; filtre « Ouverts
+     récemment » ; la page « Ouvertures » disparaît (l'historique des
+     annonces reste consultable via ce filtre).
+   - Candidats : liste et pipeline sur une seule page (bouton Liste /
+     Colonnes), filtre par défaut « En process · mon agence ».
+   - « Mes RT » disparaît : filtre « Mes RT » dans Besoins & RT.
+4. Retirés du menu mais accessibles : À faire (dans Ma journée), Mes
+   échanges et Réunions (sur les fiches, dans la bulle et ⌘K), Demandes
+   d'accès (depuis la fiche compte ; notification dans Ma journée du
+   Founder concerné).
+5. Administration : une page de tuiles (Utilisateurs et habilitations,
+   Synchronisation, À rapprocher, Demandes d'accès, Import, IA, API,
+   Réglages, Journal), selon les droits.
+6. Lisibilité, réglée par les jetons de globals.css : texte courant
+   15-16 px, minimum 12 px partout ; libellés en 600 ; chiffres clés en
+   800 et 28-36 px ; titres de page 28-30 px ; texte secondaire plus
+   clair (contraste AA minimum) ; espacements plus généreux dans les
+   cartes et les listes. Réglage « Taille du texte : normale / grande »
+   dans Mon profil.
+7. Aucune ancienne adresse ne casse : redirections. Vérifie visuellement
+   chaque écran dans le navigateur, pour chaque habilitation.
+
+Tests : chaque habilitation voit exactement les entrées prévues ; les
+anciennes adresses redirigent ; aucun texte sous 12 px.
+```
+
+---
+
 ## Lot 3b · Mise en ligne (payant, quand je le décide)
 
 ```
