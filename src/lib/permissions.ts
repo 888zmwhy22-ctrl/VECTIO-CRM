@@ -188,6 +188,18 @@ export const PERMISSIONS = [
     aide: "Ouvrir un compte à quelqu'un d'une autre société, en lecture ou en écriture, avec une date de fin si besoin ; répondre aux demandes ; révoquer. Les chiffres du compte restent toujours à sa société.",
   },
   {
+    valeur: "FIXER_OBJECTIFS",
+    domaine: "TRANSVERSE",
+    libelle: "Fixer les objectifs de ses n-1",
+    aide: "Objectifs personnels et d'équipe, par semaine ou par mois, de ses n-1 directs — et les siens si l'on n'a pas de responsable. Chacun fixe ensuite ceux de son équipe, en cascade.",
+  },
+  {
+    valeur: "DECLARER_CLIENT_HISTORIQUE",
+    domaine: "TRANSVERSE",
+    libelle: "Déclarer un client d'avant le CRM",
+    aide: "La case « Déjà client avant le CRM » d'un compte, et sa colonne à l'import. Un compte coché compte comme client pour l'étiquette des rendez-vous, comme un compte qui a eu un D+.",
+  },
+  {
     valeur: "EXPORTER",
     domaine: "TRANSVERSE",
     libelle: "Exporter vers Excel ou CSV",
@@ -226,6 +238,12 @@ export const PERMISSIONS = [
     domaine: "ADMINISTRATION",
     libelle: "Régler les connecteurs",
     aide: "Clés, fréquences, activation des services extérieurs (Microsoft, IA, Payfit, Qonto).",
+  },
+  {
+    valeur: "REGLER_PILOTAGE",
+    domaine: "ADMINISTRATION",
+    libelle: "Régler la charge et le point hebdo",
+    aide: "Les seuils de la jauge de charge (besoins qui mettent la prospection en pause, RDV minimum sur trois semaines, appels par jour), pour tous ou personne par personne, et le jour du point hebdo.",
   },
   {
     valeur: "GERER_RGPD",

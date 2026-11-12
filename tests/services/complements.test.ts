@@ -30,33 +30,36 @@ describe("besoins : statut, lecture seule et restauration", () => {
     const besoin = await creerBesoin();
 
     const modifie = attendreReussite(
-      await besoins.changerStatutBesoin(besoin.id, { statut: "QUALIFIE" }, contexte),
+      await besoins.changerStatutBesoin(
+        besoin.id,
+        { statut: "ANNULE", motifCloture: "BUDGET_COUPE" },
+        contexte,
+      ),
     );
 
-    expect(modifie.statut).toBe("QUALIFIE");
-    const ligne = await db.journalModification.findFirstOrThrow({ where: { objetId: besoin.id } });
-    expect([ligne.champ, ligne.ancienneValeur, ligne.nouvelleValeur]).toEqual([
-      "statut",
-      "OUVERT",
-      "QUALIFIE",
-    ]);
+    expect(modifie.statut).toBe("ANNULE");
+    const ligne = await db.journalModification.findFirstOrThrow({
+      where: { objetId: besoin.id, champ: "statut" },
+    });
+    expect([ligne.ancienneValeur, ligne.nouvelleValeur]).toEqual(["OUVERT", "ANNULE"]);
   });
 
   it("refuse de modifier ou de changer le statut d'un besoin archivé, puis l'accepte une fois restauré", async () => {
     const besoin = await creerBesoin();
     attendreReussite(await besoins.archiverBesoin(besoin.id, contexte));
 
-    attendreEchec(await besoins.changerStatutBesoin(besoin.id, { statut: "GAGNE" }, contexte));
+    const perdu = { statut: "PERDU", motifCloture: "CONCURRENT" };
+    attendreEchec(await besoins.changerStatutBesoin(besoin.id, perdu, contexte));
     attendreEchec(
       await besoins.modifierBesoin(
         besoin.id,
-        { titre: "Autre", compteId: besoin.compteId, statut: "OUVERT", priorite: "NORMALE" },
+        { titre: "Autre", compteId: besoin.compteId, priorite: "NORMALE" },
         contexte,
       ),
     );
 
     attendreReussite(await besoins.restaurerBesoin(besoin.id, contexte));
-    attendreReussite(await besoins.changerStatutBesoin(besoin.id, { statut: "GAGNE" }, contexte));
+    attendreReussite(await besoins.changerStatutBesoin(besoin.id, perdu, contexte));
   });
 });
 

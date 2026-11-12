@@ -77,7 +77,10 @@ export type ObjetProtege =
   | "IMPORT_CANDIDATS"
   | "UTILISATEUR"
   | "AGENCE"
-  | "SYNCHRO_FINANCE";
+  | "SYNCHRO_FINANCE"
+  /** Lot 10a : les objectifs en cascade. La règle fine (n-1 directs,
+   *  soi-même au sommet) vit dans `objectifs.ts`. */
+  | "OBJECTIF";
 
 /**
  * - `creer`   : ajouter une fiche (aucune notion de propriétaire encore) ;
@@ -161,6 +164,7 @@ const PERMISSION_REQUISE: Record<ObjetProtege, Permission> = {
   UTILISATEUR: "GERER_UTILISATEURS",
   AGENCE: "GERER_ORGANIGRAMME",
   SYNCHRO_FINANCE: "FINANCE_SYNCHRONISER",
+  OBJECTIF: "FIXER_OBJECTIFS",
 };
 
 /**
@@ -489,6 +493,7 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   UTILISATEUR: "les utilisateurs",
   AGENCE: "l'organigramme",
   SYNCHRO_FINANCE: "une synchronisation financière",
+  OBJECTIF: "un objectif",
 };
 
 const VERBES: Record<ActionProtegee, string> = {

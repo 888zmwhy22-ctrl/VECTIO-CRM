@@ -2,7 +2,7 @@
 
 /** Formulaire de besoin client (création et modification). */
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
@@ -17,8 +17,6 @@ import {
   PRIORITE_PAR_DEFAUT,
   PRIORITES,
   SENIORITES,
-  STATUT_BESOIN_PAR_DEFAUT,
-  STATUTS_BESOIN,
   TELETRAVAIL,
 } from "@/lib/referentiels";
 import type { Entite } from "@/lib/entite";
@@ -40,9 +38,7 @@ export type BesoinModifiable = {
   lieu: string | null;
   teletravail: string | null;
   entite: string;
-  statut: string;
   priorite: string;
-  motifPerte: string | null;
   proprietaireId: string | null;
   notes: string | null;
 };
@@ -91,14 +87,9 @@ export function FormulaireBesoin({
     return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
   }
 
-  /**
-   * Le motif de perte ne s'affiche que si le besoin est perdu : un champ
-   * permanent inviterait à le remplir dans tous les cas, ce qui fausserait
-   * l'analyse des échecs.
-   */
-  const [statut, setStatut] = useState(
-    saisie?.statut ?? besoin?.statut ?? STATUT_BESOIN_PAR_DEFAUT,
-  );
+  // LOT 10a : plus de statut dans ce formulaire. Il se CALCULE (CV envoyés,
+  // RT, R+, D+), et la clôture — perdu ou abandonné, avec son motif — se fait
+  // depuis la fiche, par son propre geste (`ClotureBesoin`).
 
   useEffect(() => {
     if (etat?.succes && etat.id) {
@@ -303,16 +294,6 @@ export function FormulaireBesoin({
             />
           </ChampFormulaire>
 
-          <ChampFormulaire id="statut" libelle="Statut" obligatoire erreurs={erreurs?.statut}>
-            <ListeChoix
-              id="statut"
-              name="statut"
-              options={STATUTS_BESOIN}
-              valeur={statut}
-              surChangement={setStatut}
-            />
-          </ChampFormulaire>
-
           <ChampFormulaire id="priorite" libelle="Priorité" obligatoire erreurs={erreurs?.priorite}>
             <ListeChoix
               id="priorite"
@@ -338,23 +319,6 @@ export function FormulaireBesoin({
               libelleVide={besoin ? "Non attribué" : "Vous-même (par défaut)"}
             />
           </ChampFormulaire>
-
-          {statut === "PERDU" ? (
-            <ChampFormulaire
-              id="motifPerte"
-              libelle="Motif de la perte"
-              obligatoire
-              aide="C'est ce champ qui, cumulé, vous dira pourquoi vous perdez."
-              erreurs={erreurs?.motifPerte}
-            >
-              <Champ
-                id="motifPerte"
-                name="motifPerte"
-                defaultValue={v("motifPerte", besoin?.motifPerte)}
-                placeholder="TJM trop élevé, concurrent déjà référencé…"
-              />
-            </ChampFormulaire>
-          ) : null}
 
           <ChampFormulaire
             id="notes"

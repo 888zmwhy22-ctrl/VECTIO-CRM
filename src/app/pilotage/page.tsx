@@ -33,6 +33,7 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Indicateur } from "@/components/ui/indicateur";
+import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { BlocEntonnoir } from "@/components/pilotage/entonnoir";
 import {
@@ -62,7 +63,7 @@ import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } fro
 import { PALIERS_ALERTE_FIN } from "@/lib/missions";
 import { formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
-import type { EntreeReferentiel } from "@/lib/referentiels";
+import { FILTRES_NATURE, type EntreeReferentiel, type FiltreNature } from "@/lib/referentiels";
 
 export const metadata: Metadata = { title: "Pilotage" };
 export const dynamic = "force-dynamic";
@@ -91,6 +92,8 @@ export default async function PagePilotage({
     agence?: string;
     bm?: string;
     periode?: string;
+    /** Lot 10a : P+ et RDV des prospects, des clients, ou des deux. */
+    nature?: string;
   }>;
 }) {
   const parametres = await searchParams;
@@ -114,6 +117,9 @@ export default async function PagePilotage({
     // décider. Le service intersecte toujours avec le périmètre.
     proprietaireId: vue === "affaires" ? moi.id : parametres.bm || null,
     semaines: Number(parametres.periode) || SEMAINES_PAR_DEFAUT,
+    nature: FILTRES_NATURE.some((entree) => entree.valeur === parametres.nature)
+      ? (parametres.nature as FiltreNature)
+      : null,
   };
 
   const [chiffres, entonnoir, actions, equipe, agences, parAgence, parEntite, optionsAgences] =
@@ -143,6 +149,12 @@ export default async function PagePilotage({
           filtres={[
             { parametre: "vue", libelle: "Vue", libelleVide: "Selon mon rôle", options: vuesAutorisees },
             { parametre: "periode", libelle: "Période", libelleVide: "8 semaines", options: PERIODES },
+            {
+              parametre: "nature",
+              libelle: "P+ et RDV",
+              libelleVide: "Prospects et clients",
+              options: FILTRES_NATURE.filter((entree) => entree.valeur !== "TOUS"),
+            },
             ...(vue === "affaires"
               ? []
               : [
@@ -260,6 +272,7 @@ export default async function PagePilotage({
                 titre="Mes actions du jour"
                 sousTitre="Échéances du jour et retards."
               />
+              <RelanceRendezVous rendezVous={actions.rendezVousAConclure} />
               <ListeTaches taches={actions.taches} messageVide="Rien à traiter aujourd'hui" />
             </Carte>
 

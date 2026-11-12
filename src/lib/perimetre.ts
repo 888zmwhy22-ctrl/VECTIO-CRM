@@ -89,6 +89,40 @@ export function perimetreDesUtilisateurs(utilisateurIds: readonly string[]): Per
   return { total: false, utilisateurIds, societes: "TOUTES", partages: [] };
 }
 
+/**
+ * Restreint un périmètre à une seule personne.
+ *
+ * ON NE REMPLACE PAS LE PÉRIMÈTRE, on l'intersecte : demander le tableau d'un
+ * collègue hors de son équipe ne doit rien montrer, pas tout montrer.
+ */
+export function perimetreRestreint(perimetre: Perimetre, proprietaireId: string | null | undefined): Perimetre {
+  if (!proprietaireId) return perimetre;
+  return intersection(perimetre, [proprietaireId]);
+}
+
+/**
+ * Croise un périmètre avec une liste d'identifiants : jamais une union.
+ *
+ * LES SOCIÉTÉS SONT GARDÉES (règle 32) : restreindre à une personne ou à une
+ * agence ne doit pas faire réapparaître la société qu'on ne voit pas. Et ce
+ * qu'on perd en restreignant — ses propres fiches, celles sans porteur, les
+ * accès partagés — ne revient pas non plus.
+ *
+ * Partagée par le pilotage et les indicateurs du lot 10a : écrite deux fois,
+ * l'une aurait fini par rendre ce que l'autre retirait.
+ */
+export function intersection(perimetre: Perimetre, ids: readonly string[]): Perimetre {
+  if (perimetre.total) {
+    return { total: false, utilisateurIds: [...ids], societes: "TOUTES", partages: [] };
+  }
+  return {
+    total: false,
+    utilisateurIds: perimetre.utilisateurIds.filter((id) => ids.includes(id)),
+    societes: perimetre.societes,
+    partages: [],
+  };
+}
+
 /** Les comptes ouverts par un accès partagé — tous, ou ceux où l'on écrit. */
 export function comptesPartages(perimetre: Perimetre, ecriture = false): string[] {
   if (perimetre.total) return [];

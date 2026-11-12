@@ -34,7 +34,6 @@ import {
   Upload,
   LayoutDashboard,
   CheckSquare,
-  Target,
   UserSearch,
   Banknote,
   Link2,
@@ -46,6 +45,9 @@ import {
   PlugZap,
   ShieldAlert,
   Sparkles,
+  SlidersHorizontal,
+  Flag,
+  Target,
   Contact,
   Columns3,
   GitPullRequestArrow,
@@ -119,6 +121,9 @@ const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
 /** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
 const RUBRIQUES_MISSIONS: Rubrique[] = [
   { libelle: "Pilotage", href: "/pilotage", icone: Gauge },
+  // Lot 10a : ouvert à tous — chacun y lit ses objectifs et qui les a fixés ;
+  // seuls ceux qui encadrent y écrivent (le service décide, règle 15).
+  { libelle: "Objectifs", href: "/pilotage/objectifs", icone: Flag },
   { libelle: "Missions", href: "/missions", icone: Briefcase },
   { libelle: "Consultants", href: "/consultants", icone: UserSearch },
 ];
@@ -205,6 +210,13 @@ const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
     href: "/administration/documents-sharepoint",
     icone: CloudUpload,
     permission: "ENVOYER_DOCUMENTS_SHAREPOINT",
+  },
+  // Lot 10a : les seuils de la jauge de charge et le jour du point hebdo.
+  {
+    libelle: "Charge et point hebdo",
+    href: "/administration/pilotage",
+    icone: SlidersHorizontal,
+    permission: "REGLER_PILOTAGE",
   },
   // La preuve de ce qui est sorti du CRM vers un service d'IA.
   { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },

@@ -23,7 +23,7 @@
 import { eachWeekOfInterval, endOfDay, endOfWeek, startOfWeek, subWeeks } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { construireEntonnoir, pipelinePondere } from "@/lib/business";
+import { construireEntonnoir, MARCHES_ENTONNOIR, pipelinePondere } from "@/lib/business";
 import { filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
 import {
   caFacture,
@@ -43,16 +43,21 @@ import {
 } from "@/lib/finance";
 import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import {
+  intersection,
+  perimetreRestreint,
   filtreBesoins,
   filtreMissions,
-  filtrePerimetreAuteur,
-  filtrePerimetrePositionnement,
-  type Perimetre,
 } from "@/lib/perimetre";
-import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
+import { STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
+import {
+  decompterActivite,
+  lireEvenementsActivite,
+  type DecompteActivite,
+} from "@/lib/services/indicateurs";
+import { listerRendezVousAConclure } from "@/lib/services/activites";
 
 /** Nombre de semaines affichées par défaut dans l'entonnoir. */
 export const SEMAINES_PAR_DEFAUT = 8;
@@ -64,38 +69,9 @@ export type FiltresPilotage = {
   /** Restreint à un ingénieur d'affaires, à l'intérieur du périmètre. */
   proprietaireId?: string | null;
   semaines?: number;
+  /** Lot 10a : P+ et RDV des prospects, des clients, ou des deux. */
+  nature?: FiltreNature | null;
 };
-
-/**
- * Restreint un périmètre à une seule personne.
- *
- * ON NE REMPLACE PAS LE PÉRIMÈTRE, on l'intersecte : demander le tableau d'un
- * collègue hors de son équipe ne doit rien montrer, pas tout montrer.
- */
-function perimetreRestreint(perimetre: Perimetre, proprietaireId: string | null | undefined): Perimetre {
-  if (!proprietaireId) return perimetre;
-  return intersection(perimetre, [proprietaireId]);
-}
-
-/**
- * Croise un périmètre avec une liste d'identifiants : jamais une union.
- *
- * LES SOCIÉTÉS SONT GARDÉES (règle 32) : restreindre à une personne ou à une
- * agence ne doit pas faire réapparaître la société qu'on ne voit pas. Et ce
- * qu'on perd en restreignant — ses propres fiches, celles sans porteur, les
- * accès partagés — ne revient pas non plus.
- */
-function intersection(perimetre: Perimetre, ids: readonly string[]): Perimetre {
-  if (perimetre.total) {
-    return { total: false, utilisateurIds: [...ids], societes: "TOUTES", partages: [] };
-  }
-  return {
-    total: false,
-    utilisateurIds: perimetre.utilisateurIds.filter((id) => ids.includes(id)),
-    societes: perimetre.societes,
-    partages: [],
-  };
-}
 
 // -----------------------------------------------------------------------------
 //  L'entonnoir, par semaine
@@ -125,66 +101,32 @@ export async function lireEntonnoir(filtres: FiltresPilotage, contexte: Contexte
   const debut = startOfWeek(subWeeks(maintenant, semaines - 1), { weekStartsOn: 1 });
   const fin = endOfWeek(maintenant, { weekStartsOn: 1 });
 
-  const surLaPeriode = { gte: debut, lte: fin };
-  const besoinsDeLaPortee = filtreBesoinsParPortee(filtres.portee);
-  const agence = filtres.agenceId ? { agenceId: filtres.agenceId } : {};
-
-  const [echanges, rt, rPlus, dPlus] = await Promise.all([
-    db.activite.findMany({
-      where: {
-        ...ACTIF,
-        ...filtrePerimetreAuteur(perimetre),
-        etapeBusiness: { not: null },
-        dateActivite: surLaPeriode,
-      },
-      select: { etapeBusiness: true, dateActivite: true },
-    }),
-    db.positionnement.findMany({
-      where: {
-        ...ACTIF,
-        ...filtrePerimetrePositionnement(perimetre),
-        besoin: { is: { ...ACTIF, ...besoinsDeLaPortee } },
-        creeLe: surLaPeriode,
-      },
-      select: { creeLe: true },
-    }),
-    db.positionnement.findMany({
-      where: {
-        ...ACTIF,
-        ...filtrePerimetrePositionnement(perimetre),
-        besoin: { is: { ...ACTIF, ...besoinsDeLaPortee } },
-        rPlusLe: surLaPeriode,
-      },
-      select: { rPlusLe: true },
-    }),
-    db.mission.findMany({
-      where: {
-        ...ACTIF,
-        ...filtreMissions(perimetre),
-        ...besoinsDeLaPortee,
-        ...agence,
-        demarrageReelLe: surLaPeriode,
-      },
-      select: { demarrageReelLe: true },
-    }),
-  ]);
+  // LOT 10a : les marches se comptent dans `indicateurs.ts`, et nulle part
+  // ailleurs. L'entonnoir n'en garde que les six qu'il affiche ; les besoins
+  // et les CV envoyés y sont comptés aussi, mais servent aux objectifs.
+  const evenements = await lireEvenementsActivite(perimetre, {
+    debut,
+    fin,
+    portee: filtres.portee,
+    agenceId: filtres.agenceId,
+    nature: filtres.nature,
+  });
 
   const parSemaine = new Map<number, Record<string, number>>();
   const bornes = eachWeekOfInterval({ start: debut, end: fin }, { weekStartsOn: 1 });
   for (const lundi of bornes) parSemaine.set(lundi.getTime(), {});
 
-  const compter = (date: Date | null, marche: string) => {
-    if (!date) return;
-    const lundi = startOfWeek(date, { weekStartsOn: 1 }).getTime();
+  const prospects: Record<string, number> = {};
+  for (const evenement of evenements) {
+    if (!MARCHES_ENTONNOIR.some((marche) => marche.valeur === evenement.indicateur)) continue;
+    const lundi = startOfWeek(evenement.date, { weekStartsOn: 1 }).getTime();
     const semaine = parSemaine.get(lundi);
-    if (!semaine) return;
-    semaine[marche] = (semaine[marche] ?? 0) + 1;
-  };
-
-  for (const echange of echanges) compter(echange.dateActivite, echange.etapeBusiness!);
-  for (const ligne of rt) compter(ligne.creeLe, "RT");
-  for (const ligne of rPlus) compter(ligne.rPlusLe, "R_PLUS");
-  for (const ligne of dPlus) compter(ligne.demarrageReelLe, "D_PLUS");
+    if (!semaine) continue;
+    semaine[evenement.indicateur] = (semaine[evenement.indicateur] ?? 0) + 1;
+    if (evenement.nature === "PROSPECT") {
+      prospects[evenement.indicateur] = (prospects[evenement.indicateur] ?? 0) + 1;
+    }
+  }
 
   const total: Record<string, number> = {};
   for (const semaine of parSemaine.values()) {
@@ -198,7 +140,7 @@ export async function lireEntonnoir(filtres: FiltresPilotage, contexte: Contexte
       debut: lundi,
       parMarche: parSemaine.get(lundi.getTime()) ?? {},
     })),
-    entonnoir: construireEntonnoir(total),
+    entonnoir: construireEntonnoir(total, prospects),
     depuis: debut,
   };
 }
@@ -463,9 +405,9 @@ export async function lireActionsDuJour(
   maintenant = new Date(),
 ) {
   const moi = filtres.proprietaireId ?? contexte.utilisateurId;
-  if (!moi) return { taches: [], rtEnAttente: [] };
+  if (!moi) return { taches: [], rtEnAttente: [], rendezVousAConclure: [] };
 
-  const [taches, rtEnAttente] = await Promise.all([
+  const [taches, rtEnAttente, rendezVousAConclure] = await Promise.all([
     db.tache.findMany({
       where: {
         ...ACTIF,
@@ -498,6 +440,9 @@ export async function lireActionsDuJour(
         besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
       },
     }),
+    // LOT 10a — LA RELANCE DU LENDEMAIN : « Ton RDV a-t-il eu lieu ? ». La
+    // question ne se pose qu'à son auteur, jamais sur la journée d'un autre.
+    moi === contexte.utilisateurId ? listerRendezVousAConclure(contexte, maintenant) : Promise.resolve([]),
   ]);
 
   return {
@@ -505,9 +450,11 @@ export async function lireActionsDuJour(
     rtEnAttente: rtEnAttente.map((positionnement) => ({
       ...positionnement,
       // Même raison : ramener les deux bornes à minuit ne suffit pas si l'une
-      // des journées de l'intervalle ne fait pas 24 heures.
-      joursDAttente: joursEntre(positionnement.creeLe, maintenant),
+      // des journées de l'intervalle ne fait pas 24 heures. Le RT a sa date
+      // depuis le lot 10a ; il peut avoir suivi l'envoi du CV de loin.
+      joursDAttente: joursEntre(positionnement.rtLe ?? positionnement.creeLe, maintenant),
     })),
+    rendezVousAConclure,
   };
 }
 
@@ -576,6 +523,12 @@ export type FiltresFinanciers = FiltresPilotage & {
 
 export type ChiffresFinanciers = {
   periode: { du: Date; au: Date; joursOuvres: number };
+
+  /**
+   * Lot 10a : cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ de la
+   * période, comptés par `indicateurs.ts` — le seul endroit qui les compte.
+   */
+  activite: DecompteActivite;
 
   /** Ce qui est sorti en facture sur la période. */
   caFactureHtCentimes: number;
@@ -670,6 +623,19 @@ export async function lireChiffresFinanciers(
     ...surLesComptes,
     ...surLesConsultants,
   };
+
+  // LOT 10a : les décomptes d'activité de la même période, dans le même
+  // périmètre et sous les mêmes filtres — c'est ce qui permet à
+  // l'explorateur de les découper comme le CA, sans rien agréger lui-même.
+  const activite = lireEvenementsActivite(perimetre, {
+    debut: filtres.du,
+    fin: filtres.au,
+    portee: filtres.portee,
+    agenceId: filtres.agenceId,
+    nature: filtres.nature,
+    compteIds: filtres.compteIds,
+    candidatIds: filtres.candidatIds,
+  });
 
   const [factures, nonAffectees, missions, consultants] = await Promise.all([
     /**
@@ -839,6 +805,8 @@ export async function lireChiffresFinanciers(
     missionsTerminees: duree.nombre,
     tauxRenouvellement: renouvellement.pourcent,
     missionsAEcheance: renouvellement.aEcheance,
+
+    activite: decompterActivite(await activite),
   };
 }
 

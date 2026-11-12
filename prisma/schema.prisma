@@ -256,6 +256,15 @@ model Utilisateur {
   /// ordinateur pour que notre application cesse de bouger.
   animationsReduites Boolean @default(false)
 
+  /// SEUILS DE CHARGE PERSONNELS (lot 10a), réglés par qui porte
+  /// `REGLER_PILOTAGE` — pas par la personne elle-même : ils décident de ce
+  /// que « Ma journée » lui demande. VIDES = elle suit le réglage général
+  /// (`parametres_pilotage`). Un seuil ne se recopie pas : le jour où le
+  /// réglage général change, ceux qui le suivent changent avec lui.
+  seuilBesoinsPause     Int?
+  seuilRdvTroisSemaines Int?
+  seuilAppelsParJour    Int?
+
   /// ANONYMISATION (RGPD), décidée par un humain sur une fiche DÉSACTIVÉE —
   /// voir `src/lib/services/rgpd-utilisateurs.ts`. Le numéro fait le nom
   /// affiché, « Ancien utilisateur n°X » : unique, pour que deux anciens ne
@@ -329,6 +338,13 @@ model Utilisateur {
   accesDemandes     AccesCompte[] @relation("DemandeurAcces")
   accesDecides      AccesCompte[] @relation("DecideurAcces")
   accesRevoques     AccesCompte[] @relation("RevocateurAcces")
+
+  /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
+  /// et le réglage général qu'elle a modifié en dernier.
+  objectifs            Objectif[]           @relation("ObjectifDe")
+  objectifsFixes       Objectif[]           @relation("ObjectifFixePar")
+  objectifsArchives    Objectif[]           @relation("ArchivageObjectif")
+  parametresModifies   ParametresPilotage[] @relation("ParametresModifiesPar")
 }
 
 // =============================================================================
@@ -379,6 +395,12 @@ model Compte {
   proprietaireId String?
   proprietaire   Utilisateur? @relation("ProprietaireCompte", fields: [proprietaireId], references: [id], onDelete: SetNull)
   notes          String?
+
+  /// LOT 10a — CLIENT AVANT LE CRM. Un compte devient client à son premier
+  /// D+ ; un client de dix ans n'a pourtant aucun D+ saisi ici, et tous ses
+  /// rendez-vous partiraient en « prospect ». Cette case le dit, une fois —
+  /// réservée à la permission `DECLARER_CLIENT_HISTORIQUE`, journalisée.
+  dejaClientAvantCrm Boolean @default(false)
 
   /// SOCIÉTÉ qui a ouvert ce compte (lot 9d, règle 32). Un compte appartient
   /// à UNE société ; les autres y entrent par un accès partagé
@@ -654,13 +676,22 @@ model Besoin {
   /// parmi celles de son créateur. La mission qui en naît en hérite.
   entite   String  @default("mistral")
   societe  Societe @relation("SocieteBesoin", fields: [entite], references: [code], onDelete: Restrict)
-  /// OUVERT | QUALIFIE | PROPOSITION | GAGNE | PERDU | ANNULE
+  /// Pipeline du lot 10a : OUVERT | SHOOTE | RT | R_PLUS | D_PLUS, CALCULÉ
+  /// à partir des positionnements et des missions (`statutBesoinCalcule`,
+  /// `src/lib/business.ts`) ; PERDU | ANNULE (« Abandonné ») se décident à la
+  /// main, avec un motif. Voir `STATUTS_BESOIN`.
   statut   String @default("OUVERT")
   /// BASSE | NORMALE | HAUTE | CRITIQUE
   priorite String @default("NORMALE")
 
-  /// Renseigné quand le besoin est perdu : sert à analyser les échecs.
-  motifPerte String?
+  /// Pourquoi le besoin est perdu ou abandonné : une valeur de
+  /// `MOTIFS_PERTE_BESOIN` ou `MOTIFS_ABANDON_BESOIN`. Obligatoire pour
+  /// clore (lot 10a) — c'est le motif qui dit, dans trois mois, si l'on perd
+  /// sur le prix ou sur le profil.
+  motifCloture       String?
+  commentaireCloture String?
+  /// Quand il a été perdu ou abandonné. Effacé s'il est rouvert.
+  clotureLe          DateTime?
 
   proprietaireId String?
   proprietaire   Utilisateur? @relation("ProprietaireBesoin", fields: [proprietaireId], references: [id], onDelete: SetNull)
@@ -927,8 +958,12 @@ model Positionnement {
   candidatId String
   candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
 
-  /// RT | R_PLUS | REFUSE — voir ETAPES_POSITIONNEMENT.
+  /// SHOOTE | RT | R_PLUS | REFUSE — voir ETAPES_POSITIONNEMENT. SHOOTE
+  /// (lot 10a) : le CV est parti chez le client, il n'y a pas encore de RT.
   etape            String    @default("RT")
+  /// Date du RT. Le CV, lui, part à la création (`creeLe`) : un
+  /// positionnement créé directement en RT a donc aussi été « shooté ».
+  rtLe             DateTime?
   /// Exigés pour le R+ : ce qui permettra au lot 5 de créer la mission.
   tjmVendu         Int?
   demarragePrevuLe DateTime?
@@ -1218,6 +1253,24 @@ model Activite {
   /// l'entonnoir des semaines passées changerait tout seul.
   etapeBusiness String?
 
+  /// LOT 10a — UN RENDEZ-VOUS A UNE VIE : PRIS | REALISE | ANNULE |
+  /// NON_HONORE (`ETATS_RENDEZ_VOUS`). Vide pour tout ce qui n'est pas un
+  /// rendez-vous business (un email, un appel, un entretien de candidat).
+  ///
+  /// Le P+, c'est le rendez-vous PRIS ; le RDV, c'est le rendez-vous RÉALISÉ.
+  /// Les deux se comptent donc sur la MÊME fiche, à deux dates différentes :
+  /// un P+ annulé reste un P+ — on a bien obtenu le rendez-vous —, jamais un
+  /// RDV. `dateActivite` reste la date du rendez-vous lui-même.
+  etatRendezVous   String?
+  /// Quand le rendez-vous a été obtenu : c'est la date du P+. Posée à la
+  /// saisie, jamais réécrite.
+  rendezVousPrisLe DateTime?
+  /// PROSPECT | CLIENT : ce qu'était le compte QUAND LE RENDEZ-VOUS A ÉTÉ
+  /// PRIS, FIGÉ. Même raison que `etapeBusiness` : un prospect devenu client
+  /// depuis réécrirait sinon l'histoire de ses rendez-vous, et l'objectif
+  /// « P+ prospects » de la semaine dernière changerait tout seul.
+  natureCompte     String?
+
   // --- Rattachements (tous facultatifs, au moins un attendu) ---
   contactId  String?
   contact    Contact?  @relation(fields: [contactId], references: [id], onDelete: Restrict)
@@ -1262,6 +1315,10 @@ model Activite {
   /// L'entonnoir compte les marches par semaine : un index sur le couple
   /// étape + date évite de balayer tout l'historique à chaque affichage.
   @@index([etapeBusiness, dateActivite])
+  /// Le P+ se compte à sa date de prise, et la relance cherche les
+  /// rendez-vous encore « pris » dont la date est passée.
+  @@index([rendezVousPrisLe])
+  @@index([etatRendezVous, dateActivite])
   @@index([archiveLe])
   @@map("activites")
 }
@@ -2253,4 +2310,88 @@ model AccesCompte {
   @@index([utilisateurId, statut])
   @@index([compteId, statut])
   @@map("acces_comptes")
+}
+
+// =============================================================================
+//  LOT 10a — OBJECTIFS EN CASCADE ET RÉGLAGES DU PILOTAGE
+// =============================================================================
+
+/// Un objectif : une personne, une période, un indicateur, une cible.
+///
+/// DEUX NIVEAUX pour qui a des n-1 : PERSONNEL (sa propre production) et
+/// EQUIPE (lui et tous ses n-1, en cascade). L'alerte de cohérence compare la
+/// somme des objectifs personnels de l'équipe à l'objectif d'équipe ; elle se
+/// CALCULE à l'affichage (règle 20), rien n'est stocké.
+///
+/// QUI FIXE : le responsable de la personne, s'il porte la permission
+/// `FIXER_OBJECTIFS` ; et pour soi-même, seulement si l'on n'a PAS de
+/// responsable. La règle se lit dans l'organigramme, jamais dans le nom de
+/// l'habilitation (règle 15) — voir `src/lib/services/objectifs.ts`.
+///
+/// RIEN NE S'EFFACE : un objectif retiré s'archive, une cible changée se lit
+/// au journal. C'est l'historique demandé, sans table de plus.
+model Objectif {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("ObjectifDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// PERSONNEL | EQUIPE (`NIVEAUX_OBJECTIF`).
+  niveau      String
+  /// SEMAINE | MOIS (`PERIODICITES_OBJECTIF`).
+  periodicite String
+  /// Premier jour de la période, en TEXTE « AAAA-MM-JJ » : le lundi d'une
+  /// semaine, le 1er d'un mois. Un texte plutôt qu'une date : une date à
+  /// minuit heure de Paris est la veille à 23 h en UTC, et une période se
+  /// retrouverait un jour trop tôt selon qui la lit. Un texte ne bouge pas,
+  /// et se trie dans l'ordre chronologique.
+  debutPeriode String
+  /// COLD_CALL | P_PLUS | RDV | BESOIN | SHOOTE | RT | R_PLUS | D_PLUS | CA |
+  /// MARGE (`INDICATEURS_OBJECTIF`).
+  indicateur  String
+  /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS. Faux partout
+  /// ailleurs.
+  prospectsSeulement Boolean @default(false)
+  /// La cible : un NOMBRE, ou des CENTIMES pour le CA et la marge (règle 27).
+  cible       Int
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("ObjectifFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageObjectif", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  /// UN objectif par personne, niveau, période et indicateur — archivé
+  /// compris : le refixer le restaure, et le journal garde toute l'histoire.
+  @@unique([utilisateurId, niveau, periodicite, debutPeriode, indicateur])
+  @@index([periodicite, debutPeriode])
+  @@map("objectifs")
+}
+
+/// Le réglage GÉNÉRAL du pilotage : une seule ligne, d'identifiant
+/// « GENERAL ». Les seuils personnels vivent sur la fiche Utilisateur et
+/// prennent le pas quand ils sont renseignés.
+model ParametresPilotage {
+  id String @id @default("GENERAL")
+
+  /// Au-delà de ce nombre de besoins ouverts, la prospection se met en
+  /// pause : on staffe d'abord.
+  seuilBesoinsPause     Int @default(10)
+  /// En dessous de ce nombre de rendez-vous planifiés sur trois semaines,
+  /// l'agenda est « à remplir ».
+  seuilRdvTroisSemaines Int @default(6)
+  /// Appels de prospection attendus par jour.
+  seuilAppelsParJour    Int @default(15)
+  /// Jour du point hebdo : 1 = lundi … 5 = vendredi.
+  jourPointHebdo        Int @default(1)
+
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("ParametresModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("parametres_pilotage")
 }

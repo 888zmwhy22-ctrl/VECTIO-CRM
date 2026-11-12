@@ -82,19 +82,22 @@ describe("pipeline pondéré", () => {
     // Deux postes identiques font deux besoins, donc deux lignes ici.
     const total = pipelinePondere([
       { statut: "OUVERT", tjmMin: 500, tjmMax: 600 }, // 600 × 0,1 = 60
-      { statut: "QUALIFIE", tjmMin: 500, tjmMax: 600 }, // 600 × 0,3 = 180
-      { statut: "QUALIFIE", tjmMin: 500, tjmMax: 600 }, // le second poste, son jumeau
-      { statut: "PROPOSITION", tjmMin: 500, tjmMax: null }, // 500 × 0,6 = 300
+      { statut: "SHOOTE", tjmMin: 500, tjmMax: 600 }, // 600 × 0,25 = 150
+      { statut: "SHOOTE", tjmMin: 500, tjmMax: 600 }, // le second poste, son jumeau
+      { statut: "RT", tjmMin: 500, tjmMax: null }, // 500 × 0,5 = 250
+      { statut: "R_PLUS", tjmMin: 500, tjmMax: 700 }, // 700 × 0,9 = 630
     ]);
 
-    expect(total).toBe(720);
+    // Lot 10a : les probabilités de la maquette validée « RT & besoins ».
+    expect(total).toBe(1240);
   });
 
   it("ignore les besoins qui ne sont plus dans le pipeline", () => {
     expect(
       pipelinePondere([
-        { statut: "GAGNE", tjmMin: 500, tjmMax: 600 },
+        { statut: "D_PLUS", tjmMin: 500, tjmMax: 600 },
         { statut: "PERDU", tjmMin: 500, tjmMax: 600 },
+        { statut: "ANNULE", tjmMin: 500, tjmMax: 600 },
       ]),
     ).toBe(0);
   });
@@ -303,7 +306,12 @@ describe("l'entonnoir compte chaque marche à sa date", () => {
           dateActivite: ilYA(2),
           compteId: compte.id,
           auteurId: ia1.id,
+          // Lot 10a : un P+ se compte à sa date de PRISE ; il n'est RDV
+          // qu'une fois réalisé.
           etapeBusiness: "P_PLUS",
+          etatRendezVous: "PRIS",
+          rendezVousPrisLe: ilYA(2),
+          natureCompte: "PROSPECT",
         },
       ],
     });
@@ -313,6 +321,7 @@ describe("l'entonnoir compte chaque marche à sa date", () => {
         candidatId: candidat.id,
         proprietaireId: ia1.id,
         creeLe: ilYA(1),
+        rtLe: ilYA(1),
         rPlusLe: ilYA(1),
         etape: "R_PLUS",
       },
@@ -430,7 +439,7 @@ describe("les comparaisons", () => {
         titre: "Besoin d'une autre agence",
         compteId: compte.id,
         proprietaireId: ailleurs.id,
-        statut: "QUALIFIE",
+        statut: "SHOOTE",
         tjmMax: 1000,
       },
     });

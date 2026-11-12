@@ -25,6 +25,8 @@ import { z } from "zod";
 import { ENTITES, PORTEE_GROUPE } from "@/lib/entite";
 import {
   ETAPES_POSITIONNEMENT,
+  FILTRES_NATURE,
+  PERIODICITES_OBJECTIF,
   ETAPES_RECRUTEMENT,
   PRIORITES,
   SENIORITES,
@@ -257,6 +259,20 @@ export const schemaFiltresFinanciers = z.object({
   proprietaireId: texte,
   compteIds: listeIdentifiants,
   candidatIds: listeIdentifiants,
+});
+
+/**
+ * Les indicateurs d'activité (lot 10a) : une période, un découpage, et au
+ * besoin des personnes — qui restreignent, jamais n'élargissent (règle 21).
+ */
+export const schemaFiltresIndicateurs = z.object({
+  portee,
+  debut: dateObligatoire("La date de début est obligatoire."),
+  fin: dateObligatoire("La date de fin est obligatoire."),
+  periodicite: parmiValeurs(valeursAutorisees(PERIODICITES_OBJECTIF)),
+  nature: parmi(valeursAutorisees(FILTRES_NATURE)),
+  agenceId: texte,
+  utilisateurIds: listeIdentifiants,
 });
 
 /** Les cinq contrôles financiers : la portée, et rien d'autre. */

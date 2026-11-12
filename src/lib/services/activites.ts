@@ -15,21 +15,30 @@ import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
-import { etapeBusinessDe, exigeCompteRenduEtAction } from "@/lib/business";
 import {
-  ETAPES_BUSINESS,
+  compteEstClient,
+  etapeBusinessDe,
+  etatInitialRendezVous,
+  exigeCompteRenduEtAction,
+  natureDuCompte,
+} from "@/lib/business";
+import {
+  ETATS_RENDEZ_VOUS,
   libelle,
   PRIORITE_PAR_DEFAUT,
   STATUT_TACHE_PAR_DEFAUT,
   type SourceEchange,
   type VueArchives,
 } from "@/lib/referentiels";
-import { schemaActivite } from "@/lib/validations";
+import { schemaActivite, schemaIssueRendezVous } from "@/lib/validations";
 import {
   echec,
+  echecEtat,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
+  type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
@@ -37,10 +46,14 @@ import {
   referencesDUnSuivi,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Activite, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -69,7 +82,13 @@ function clauseActivites(filtres: FiltresActivites): Prisma.ActiviteWhereInput {
 
   if (filtres.type) clause.type = filtres.type;
   if (filtres.sens) clause.sens = filtres.sens;
-  if (filtres.etapeBusiness) clause.etapeBusiness = filtres.etapeBusiness;
+  // Le RDV n'est plus une étape STOCKÉE (lot 10a) : c'est un P+ réalisé.
+  if (filtres.etapeBusiness === "RDV") {
+    clause.etapeBusiness = "P_PLUS";
+    clause.etatRendezVous = "REALISE";
+  } else if (filtres.etapeBusiness) {
+    clause.etapeBusiness = filtres.etapeBusiness;
+  }
   if (filtres.contactId) clause.contactId = filtres.contactId;
   if (filtres.compteId) clause.compteId = filtres.compteId;
   if (filtres.besoinId) clause.besoinId = filtres.besoinId;
@@ -138,43 +157,98 @@ export type Rattachements = {
 };
 
 /**
- * Le statut du compte concerné, qui décide entre P+ et RDV.
+ * Le compte concerné par un échange, et s'il est CLIENT au sens de
+ * `compteEstClient` : au moins un D+, ou déclaré client avant le CRM.
  *
  * L'échange peut ne porter que sur un contact ou un besoin : on remonte
  * jusqu'à l'entreprise, parce que c'est elle qui est prospect ou cliente. Un
  * échange rattaché à rien de tout cela n'a pas de compte, et sera traité
  * comme une prospection.
  */
-async function lireStatutDuCompte(donnees: {
+async function lireClienteleDuCompte(donnees: {
   compteId: string | null;
   contactId: string | null;
   besoinId: string | null;
-}): Promise<string | null> {
-  if (donnees.compteId) {
-    const compte = await db.compte.findUnique({
-      where: { id: donnees.compteId },
-      select: { statut: true },
-    });
-    return compte?.statut ?? null;
-  }
+}): Promise<{ ouvert: boolean; dejaClientAvantCrm: boolean } | null> {
+  let compteId = donnees.compteId;
 
-  if (donnees.contactId) {
+  if (!compteId && donnees.contactId) {
     const contact = await db.contact.findUnique({
       where: { id: donnees.contactId },
-      select: { compte: { select: { statut: true } } },
+      select: { compteId: true },
     });
-    return contact?.compte?.statut ?? null;
+    compteId = contact?.compteId ?? null;
   }
-
-  if (donnees.besoinId) {
+  if (!compteId && donnees.besoinId) {
     const besoin = await db.besoin.findUnique({
       where: { id: donnees.besoinId },
-      select: { compte: { select: { statut: true } } },
+      select: { compteId: true },
     });
-    return besoin?.compte.statut ?? null;
+    compteId = besoin?.compteId ?? null;
   }
+  if (!compteId) return null;
 
-  return null;
+  const compte = await db.compte.findUnique({
+    where: { id: compteId },
+    select: { dejaClientAvantCrm: true, ouverture: { select: { id: true } } },
+  });
+  return compte ? { ouvert: Boolean(compte.ouverture), dejaClientAvantCrm: compte.dejaClientAvantCrm } : null;
+}
+
+/** Les champs manquants d'un rendez-vous réalisé, et le message qui les nomme. */
+function manquesDuRealise(donnees: {
+  compteRendu: string | null | undefined;
+  prochaineActionTitre: string | null | undefined;
+  prochaineActionEcheanceLe: Date | null | undefined;
+}): EchecService | null {
+  const manques = [
+    ...(donnees.compteRendu?.trim() ? [] : ["un compte rendu, même court"]),
+    ...(donnees.prochaineActionTitre?.trim() ? [] : ["une prochaine action"]),
+    ...(donnees.prochaineActionEcheanceLe ? [] : ["une date pour cette action"]),
+  ];
+  if (manques.length === 0) return null;
+
+  // Le message dit QUELLE marche est en jeu : « il manque un compte rendu »
+  // sans contexte donne l'impression d'une exigence arbitraire.
+  return echec(
+    `Pour un rendez-vous réalisé (RDV), il manque : ${manques.join(" ; ")}. C'est ce qui rend le pilotage possible.`,
+    {
+      ...(donnees.compteRendu?.trim() ? {} : { compteRendu: ["Obligatoire sur un rendez-vous réalisé."] }),
+      ...(donnees.prochaineActionTitre?.trim()
+        ? {}
+        : { prochaineActionTitre: ["Qu'avez-vous prévu de faire ensuite ?"] }),
+      ...(donnees.prochaineActionEcheanceLe
+        ? {}
+        : { prochaineActionEcheanceLe: ["Une action sans date ne remonte jamais."] }),
+    },
+  );
+}
+
+/** La prochaine action d'un échange, créée dans SA transaction. */
+async function creerProchaineAction(
+  transaction: ClientTransaction,
+  action: { titre: string; echeanceLe: Date },
+  rattachements: Rattachements,
+  assigneAId: string | null,
+  contexte: Contexte,
+): Promise<void> {
+  const tache = await transaction.tache.create({
+    data: {
+      titre: action.titre.trim(),
+      echeanceLe: action.echeanceLe,
+      // Les mêmes valeurs que l'API et les formulaires : une tâche
+      // n'est pas « à faire » parce que ce service le dit, mais parce que
+      // le métier le dit (règle 14).
+      statut: STATUT_TACHE_PAR_DEFAUT,
+      priorite: PRIORITE_PAR_DEFAUT,
+      contactId: rattachements.contactId,
+      compteId: rattachements.compteId,
+      besoinId: rattachements.besoinId,
+      candidatId: rattachements.candidatId,
+      assigneAId,
+    },
+  });
+  await journaliserCreation(transaction, "TACHE", tache.id, contexte);
 }
 
 export async function creerActivite(
@@ -212,36 +286,27 @@ export async function creerActivite(
   // ---------------------------------------------------------------------------
   //  L'entonnoir business : quelle marche, et ce qu'elle exige
   // ---------------------------------------------------------------------------
-  const statutCompte = await lireStatutDuCompte(donnees);
+  const { etatRendezVous: etatDemande, ...champs } = donnees;
+  const clientele = await lireClienteleDuCompte(champs);
   const etapeBusiness = etapeBusinessDe({
-    type: donnees.type,
-    sens: donnees.sens,
-    statutCompte,
-    surUnCandidat: Boolean(donnees.candidatId),
+    type: champs.type,
+    sens: champs.sens,
+    compteClient: compteEstClient(clientele),
+    surUnCandidat: Boolean(champs.candidatId),
   });
 
-  if (exigeCompteRenduEtAction(etapeBusiness)) {
-    const manques = [
-      ...(donnees.compteRendu?.trim() ? [] : ["un compte rendu, même court"]),
-      ...(prochaineActionTitre?.trim() ? [] : ["une prochaine action"]),
-      ...(prochaineActionEcheanceLe ? [] : ["une date pour cette action"]),
-    ];
-    if (manques.length > 0) {
-      // Le message dit QUELLE marche est en jeu : « il manque un compte
-      // rendu » sans contexte donne l'impression d'une exigence arbitraire.
-      return echec(
-        `Pour un ${libelle(ETAPES_BUSINESS, etapeBusiness)}, il manque : ${manques.join(" ; ")}. C'est ce qui rend le pilotage possible.`,
-        {
-          ...(donnees.compteRendu?.trim() ? {} : { compteRendu: ["Obligatoire sur un rendez-vous."] }),
-          ...(prochaineActionTitre?.trim()
-            ? {}
-            : { prochaineActionTitre: ["Qu'avez-vous prévu de faire ensuite ?"] }),
-          ...(prochaineActionEcheanceLe
-            ? {}
-            : { prochaineActionEcheanceLe: ["Une action sans date ne remonte jamais."] }),
-        },
-      );
-    }
+  // LOT 10a : un rendez-vous business a un ÉTAT et une ÉTIQUETTE, posés ici
+  // et nulle part ailleurs. L'étiquette est figée maintenant : si le compte
+  // devient client demain, ce rendez-vous reste celui d'un prospect.
+  const maintenant = new Date();
+  const estRendezVous = etapeBusiness === "P_PLUS";
+  const etatRendezVous = estRendezVous
+    ? etatInitialRendezVous(champs.dateActivite, etatDemande, maintenant)
+    : null;
+
+  if (exigeCompteRenduEtAction(etatRendezVous)) {
+    const refus = manquesDuRealise({ ...champs, prochaineActionTitre, prochaineActionEcheanceLe });
+    if (refus) return refus;
   }
 
   // Les écritures vont ensemble : un appel consigné sur un contact resté
@@ -250,9 +315,18 @@ export async function creerActivite(
     // L'auteur d'un échange est, à défaut de précision, celui qui le consigne.
     const creee = await transaction.activite.create({
       data: {
-        ...donnees,
+        ...champs,
         etapeBusiness,
-        auteurId: donnees.auteurId ?? contexte.utilisateurId,
+        etatRendezVous,
+        // Le P+ se compte à sa date de prise. Un rendez-vous saisi après coup
+        // a été pris au plus tard le jour où il a eu lieu.
+        rendezVousPrisLe: estRendezVous
+          ? champs.dateActivite < maintenant
+            ? champs.dateActivite
+            : maintenant
+          : null,
+        natureCompte: estRendezVous ? natureDuCompte(clientele) : null,
+        auteurId: champs.auteurId ?? contexte.utilisateurId,
         sourceExterne: provenance?.source ?? null,
         sourceExterneId: provenance?.sourceId ?? null,
       },
@@ -261,34 +335,24 @@ export async function creerActivite(
 
     // LA PROCHAINE ACTION EST CRÉÉE ICI, dans la MÊME transaction que
     // l'échange. Jusqu'au lot 5, l'écran la créait après coup, par un second
-    // appel : une panne entre les deux laissait un P+ sans sa prochaine
+    // appel : une panne entre les deux laissait un RDV sans sa prochaine
     // action, c'est-à-dire exactement ce que la règle interdit.
     if (prochaineActionTitre?.trim() && prochaineActionEcheanceLe) {
-      const tache = await transaction.tache.create({
-        data: {
-          titre: prochaineActionTitre.trim(),
-          echeanceLe: prochaineActionEcheanceLe,
-          // Les mêmes valeurs que l'API et les formulaires : une tâche
-          // n'est pas « à faire » parce que ce service le dit, mais parce que
-          // le métier le dit (règle 14).
-          statut: STATUT_TACHE_PAR_DEFAUT,
-          priorite: PRIORITE_PAR_DEFAUT,
-          contactId: donnees.contactId,
-          compteId: donnees.compteId,
-          besoinId: donnees.besoinId,
-          candidatId: donnees.candidatId,
-          assigneAId: donnees.auteurId ?? contexte.utilisateurId,
-        },
-      });
-      await journaliserCreation(transaction, "TACHE", tache.id, contexte);
+      await creerProchaineAction(
+        transaction,
+        { titre: prochaineActionTitre, echeanceLe: prochaineActionEcheanceLe },
+        champs,
+        champs.auteurId ?? contexte.utilisateurId,
+        contexte,
+      );
     }
 
     // Ce qu'un échange change sur le CONTACT : son statut d'avancement, et la
     // date de son dernier échange. Une simple NOTE n'est pas un échange avec
     // la personne, et ne touche donc ni l'un ni l'autre.
-    if (donnees.contactId && donnees.type !== "NOTE") {
+    if (champs.contactId && champs.type !== "NOTE") {
       const contact = await transaction.contact.findUnique({
-        where: { id: donnees.contactId },
+        where: { id: champs.contactId },
       });
 
       // LA DATE DU DERNIER ÉCHANGE, pour le tri « à relancer d'abord » de la
@@ -298,7 +362,7 @@ export async function creerActivite(
       // que la piste a refroidi.
       const reculerait =
         contact?.dernierContactLe != null &&
-        contact.dernierContactLe >= donnees.dateActivite;
+        contact.dernierContactLe >= champs.dateActivite;
 
       // Si l'activité concerne un contact encore « à contacter », son statut
       // n'est plus vrai : on le fait avancer automatiquement. Consigner un
@@ -310,7 +374,7 @@ export async function creerActivite(
           where: { id: contact.id },
           data: {
             ...(aFaireAvancer ? { statut: "CONTACTE" } : {}),
-            ...(reculerait ? {} : { dernierContactLe: donnees.dateActivite }),
+            ...(reculerait ? {} : { dernierContactLe: champs.dateActivite }),
           },
         });
         // Ce changement de statut n'a pas été saisi à la main : il doit
@@ -332,15 +396,15 @@ export async function creerActivite(
     // à tort un candidat que l'on suit activement. Une note n'est pas un
     // échange avec la personne, et une date antérieure (un appel de la semaine
     // dernière noté aujourd'hui) ne doit pas faire reculer une date plus récente.
-    if (donnees.candidatId && donnees.type !== "NOTE") {
+    if (champs.candidatId && champs.type !== "NOTE") {
       const candidat = await transaction.candidat.findUnique({
-        where: { id: donnees.candidatId },
+        where: { id: champs.candidatId },
         select: { dernierContactLe: true },
       });
-      if (candidat && (!candidat.dernierContactLe || candidat.dernierContactLe < donnees.dateActivite)) {
+      if (candidat && (!candidat.dernierContactLe || candidat.dernierContactLe < champs.dateActivite)) {
         await transaction.candidat.update({
-          where: { id: donnees.candidatId },
-          data: { dernierContactLe: donnees.dateActivite },
+          where: { id: champs.candidatId },
+          data: { dernierContactLe: champs.dateActivite },
         });
       }
     }
@@ -350,6 +414,133 @@ export async function creerActivite(
 
   return reussite(activite);
 }
+
+// -----------------------------------------------------------------------------
+//  Lot 10a — un rendez-vous pris a-t-il eu lieu ?
+// -----------------------------------------------------------------------------
+
+/**
+ * L'issue d'un rendez-vous : RÉALISÉ, ANNULÉ ou NON HONORÉ.
+ *
+ * C'est le geste de la relance du lendemain (« Ton RDV avec X a-t-il eu
+ * lieu ? »), et le seul chemin qui fasse d'un P+ un RDV. Réalisé, il exige ce
+ * qu'exige tout rendez-vous tenu : un compte rendu et une prochaine action
+ * datée, créée dans la même transaction.
+ *
+ * ON PEUT SE RAVISER : un « annulé » cliqué par erreur se corrige en
+ * « réalisé ». Le journal garde les deux gestes. Un rendez-vous à venir, lui,
+ * ne peut pas avoir été réalisé.
+ *
+ * L'ÉTIQUETTE ET LA DATE DE PRISE NE BOUGENT PAS : elles disent ce qui était
+ * vrai quand le rendez-vous a été obtenu.
+ */
+export async function conclureRendezVous(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Activite>> {
+  const analyse = schemaIssueRendezVous.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  // La fiche COMPLÈTE : c'est elle que le journal compare.
+  const actuelle = await db.activite.findUnique({ where: { id } });
+  if (!actuelle) return echecIntrouvable("Ce rendez-vous n'existe plus.");
+  if (actuelle.archiveLe) return echecEtat("Ce rendez-vous est archivé : il est en lecture seule.");
+  if (actuelle.etapeBusiness !== "P_PLUS" || !actuelle.etatRendezVous) {
+    return echecEtat("Cet échange n'est pas un rendez-vous business : il n'a pas d'issue à donner.");
+  }
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "ACTIVITE", actuelle);
+  if (refusDroit) return refusDroit;
+
+  const { issue, compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = analyse.data;
+  const dateRendezVous = analyse.data.dateActivite ?? actuelle.dateActivite;
+
+  if (issue === actuelle.etatRendezVous) {
+    return echecEtat(`Ce rendez-vous est déjà « ${libelle(ETATS_RENDEZ_VOUS, issue)} ».`);
+  }
+  if (issue === "REALISE" && dateRendezVous > new Date()) {
+    return echec(
+      "Ce rendez-vous est à venir : il ne peut pas encore avoir eu lieu. Corrigez sa date s'il a été avancé.",
+      { dateActivite: ["Date à venir."] },
+    );
+  }
+
+  const compteRenduRetenu = compteRendu?.trim() ? compteRendu : actuelle.compteRendu;
+  if (issue === "REALISE") {
+    const refus = manquesDuRealise({
+      compteRendu: compteRenduRetenu,
+      prochaineActionTitre,
+      prochaineActionEcheanceLe,
+    });
+    if (refus) return refus;
+  }
+
+  const activite = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.activite.update({
+      where: { id },
+      data: {
+        etatRendezVous: issue,
+        compteRendu: compteRenduRetenu,
+        dateActivite: dateRendezVous,
+      },
+    });
+    await journaliserModification(transaction, "ACTIVITE", id, actuelle, modifiee, contexte);
+
+    if (issue === "REALISE" && prochaineActionTitre?.trim() && prochaineActionEcheanceLe) {
+      await creerProchaineAction(
+        transaction,
+        { titre: prochaineActionTitre, echeanceLe: prochaineActionEcheanceLe },
+        actuelle,
+        actuelle.auteurId ?? contexte.utilisateurId,
+        contexte,
+      );
+    }
+    return modifiee;
+  });
+
+  return reussite(activite);
+}
+
+/**
+ * LA RELANCE DU LENDEMAIN : les rendez-vous encore « pris » de cette personne
+ * dont le JOUR est passé.
+ *
+ * CALCULÉE À LA LECTURE, jamais posée comme une tâche (règles 16 et 20) :
+ * aucun minuteur ne pourrait la créer le lendemain, et rien n'est à nettoyer
+ * quand on y répond — elle disparaît d'elle-même dès que le rendez-vous a une
+ * issue. Le jour même, un rendez-vous de 14 h n'est pas encore « en retard » :
+ * on attend minuit, comme l'a demandé Louis.
+ *
+ * L'AUTEUR SEULEMENT : c'est lui qui sait s'il a eu lieu. Son responsable
+ * verra l'effet dans les chiffres, pas la question.
+ */
+export async function listerRendezVousAConclure(contexte: Contexte, maintenant = new Date()) {
+  if (!contexte.utilisateurId) return [];
+
+  const ceMatin = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+
+  return db.activite.findMany({
+    where: {
+      ...filtreArchives("actifs"),
+      auteurId: contexte.utilisateurId,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+      dateActivite: { lt: ceMatin },
+    },
+    orderBy: { dateActivite: "asc" },
+    select: {
+      id: true,
+      sujet: true,
+      dateActivite: true,
+      natureCompte: true,
+      contact: { select: { id: true, prenom: true, nom: true } },
+      compte: { select: { id: true, nom: true } },
+    },
+  });
+}
+
+export type RendezVousAConclure = Awaited<ReturnType<typeof listerRendezVousAConclure>>[number];
 
 export async function archiverActivite(
   id: string,

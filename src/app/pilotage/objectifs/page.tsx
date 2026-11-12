@@ -1,0 +1,78 @@
+/**
+ * =============================================================================
+ *  Fixer les objectifs (lot 10a)
+ * =============================================================================
+ *  Une période (semaine ou mois), et pour soi et toute sa descendance les
+ *  objectifs PERSONNELS et d'ÉQUIPE, indicateur par indicateur. On n'écrit
+ *  que dans les cases qu'on a le droit de fixer — ses n-1 directs, et soi
+ *  si l'on n'a pas de responsable — ; le reste se lit, avec qui l'a fixé.
+ *
+ *  L'alerte de cohérence s'affiche sur la ligne d'équipe : la somme des
+ *  objectifs personnels de l'équipe n'atteint pas l'objectif de l'équipe.
+ *  Calculée à l'affichage, comme toutes les alertes (règle 20).
+ * =============================================================================
+ */
+
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { BoutonLien } from "@/components/ui/primitives";
+import { lireObjectifs } from "@/lib/services/objectifs";
+import { clePeriode, periodeSuivante } from "@/lib/periodes";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+import type { PeriodiciteObjectif } from "@/lib/referentiels";
+import { GrilleObjectifs } from "@/app/pilotage/objectifs/grille-objectifs";
+
+export const metadata: Metadata = { title: "Objectifs" };
+export const dynamic = "force-dynamic";
+
+export default async function PageObjectifs({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodicite?: string; debut?: string }>;
+}) {
+  const parametres = await searchParams;
+  const periodicite: PeriodiciteObjectif = parametres.periodicite === "SEMAINE" ? "SEMAINE" : "MOIS";
+  // Une date quelconque se ramène au début de SA période : un lien vers le
+  // « 12 novembre » ouvre la semaine ou le mois qui le contient.
+  const debutDemande = parametres.debut && /^\d{4}-\d{2}-\d{2}$/.test(parametres.debut)
+    ? clePeriode(new Date(`${parametres.debut}T12:00:00`), periodicite)
+    : clePeriode(new Date(), periodicite);
+
+  const resultat = await lireObjectifs({ periodicite, debutPeriode: debutDemande }, await contexteLecture());
+  if (!resultat.succes) notFound();
+  const donnees = resultat.donnees;
+
+  const lien = (p: PeriodiciteObjectif, debut: string) => `/pilotage/objectifs?periodicite=${p}&debut=${debut}`;
+  const autre: PeriodiciteObjectif = periodicite === "MOIS" ? "SEMAINE" : "MOIS";
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Objectifs" }]}
+        titre="Fixer les objectifs"
+        sousTitre={`${donnees.libelle} — les vôtres et ceux de votre équipe, en cascade.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <BoutonLien href={lien(periodicite, donnees.precedente)} taille="sm">
+              ← Précédent
+            </BoutonLien>
+            <BoutonLien href={lien(periodicite, clePeriode(new Date(), periodicite))} taille="sm">
+              {periodicite === "MOIS" ? "Ce mois-ci" : "Cette semaine"}
+            </BoutonLien>
+            <BoutonLien href={lien(periodicite, periodeSuivante(donnees.debutPeriode, periodicite))} taille="sm">
+              Suivant →
+            </BoutonLien>
+            <BoutonLien href={lien(autre, clePeriode(new Date(), autre))} taille="sm" variante="fantome">
+              {autre === "MOIS" ? "Objectifs du mois" : "Objectifs de la semaine"}
+            </BoutonLien>
+          </div>
+        }
+      />
+
+      <div className="space-y-6 p-4 sm:p-8">
+        <GrilleObjectifs donnees={donnees} />
+      </div>
+    </>
+  );
+}

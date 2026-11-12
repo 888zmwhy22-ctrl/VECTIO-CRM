@@ -123,7 +123,7 @@ export function CycleMission({
       {ouverte === "demarrer" ? (
         <form action={soumettre(demarrer)} className="space-y-3 rounded-lg border border-bordure p-4">
           <p className="text-xs leading-relaxed text-texte-doux">
-            Le D+ fait passer la mission « En cours », le besoin « Gagné », le candidat
+            Le D+ fait passer la mission « En cours », le besoin « D+ », le candidat
             « Consultant » et le compte « Client ». Ces trois derniers sont calculés : vous
             n&apos;avez rien d&apos;autre à saisir.
           </p>

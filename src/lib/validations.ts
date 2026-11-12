@@ -22,7 +22,6 @@ import {
   STATUTS_CONTACT,
   SENIORITES,
   SOURCES_CONTACT,
-  STATUTS_BESOIN,
   PRIORITES,
   TELETRAVAIL,
   TYPES_ACTIVITE,
@@ -42,6 +41,12 @@ import {
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
   MOTIFS_VOIR_COMME,
+  MOTIFS_PERTE_BESOIN,
+  MOTIFS_ABANDON_BESOIN,
+  ISSUES_RENDEZ_VOUS,
+  NIVEAUX_OBJECTIF,
+  PERIODICITES_OBJECTIF,
+  INDICATEURS_OBJECTIF,
   MOYENS_CONSENTEMENT_REUNION,
   OBJETS_FINANCIERS,
   SOURCES_FINANCIERES,
@@ -50,7 +55,6 @@ import {
   valeursAutorisees,
   PRIORITE_PAR_DEFAUT,
   SOURCE_CONTACT_PAR_DEFAUT,
-  STATUT_BESOIN_PAR_DEFAUT,
   STATUT_COMPTE_PAR_DEFAUT,
   STATUT_CONTACT_PAR_DEFAUT,
   STATUT_TACHE_PAR_DEFAUT,
@@ -61,7 +65,7 @@ import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/imp
 import {
   COMPARAISONS,
   DIMENSIONS_EXPLORABLES,
-  INDICATEURS_EXPLORABLES,
+  TOUS_LES_INDICATEURS_EXPLORABLES,
   type Comparaison,
   type Dimension,
 } from "@/lib/finance/explorateur";
@@ -388,9 +392,12 @@ const champsBesoin = {
     codeSociete.optional(),
   ),
 
-  statut: parmiReferentiel(STATUTS_BESOIN),
+  // LOT 10a : PLUS DE STATUT NI DE MOTIF ICI. Le statut se CALCULE
+  // (positionnements, missions), et la clôture a son propre chemin
+  // (`schemaStatutBesoin`), qui exige un motif. Un formulaire complet qui
+  // portait encore le statut aurait pu faire passer un besoin en « Perdu »
+  // sans motif, ou le ramener en « Ouvert » sous un RT en cours.
   priorite: parmiReferentiel(PRIORITES),
-  motifPerte: texteOptionnel,
 
   proprietaireId: texteOptionnel,
   notes: texteOptionnel,
@@ -487,6 +494,14 @@ export const schemaActivite = z
      */
     prochaineActionTitre: texteOptionnel,
     prochaineActionEcheanceLe: dateHeureOptionnelle,
+
+    /**
+     * LOT 10a — pour un rendez-vous : « pris » ou « réalisé ». FACULTATIF :
+     * le service le déduit de la date (à venir = pris, passé = réalisé). On
+     * ne le précise que pour consigner un rendez-vous passé dont l'issue
+     * n'est pas encore connue.
+     */
+    etatRendezVous: enumOptionnel(["PRIS", "REALISE"]),
   })
   // Une activité rattachée à rien serait introuvable : elle n'apparaîtrait sur
   // aucune fiche et n'aurait donc aucune utilité.
@@ -500,6 +515,20 @@ export const schemaActivite = z
   );
 
 export type DonneesActivite = z.infer<typeof schemaActivite>;
+
+/**
+ * L'issue d'un rendez-vous pris (lot 10a). Le compte rendu et la prochaine
+ * action ne sont exigés que pour « réalisé » — par le service, qui sait ce
+ * que la fiche porte déjà.
+ */
+export const schemaIssueRendezVous = z.object({
+  issue: parmiValeurs([...ISSUES_RENDEZ_VOUS]),
+  compteRendu: texteOptionnel,
+  /** La vraie date, s'il a été déplacé. */
+  dateActivite: dateHeureOptionnelle,
+  prochaineActionTitre: texteOptionnel,
+  prochaineActionEcheanceLe: dateHeureOptionnelle,
+});
 
 // -----------------------------------------------------------------------------
 //  Tâche (ce qui reste à faire)
@@ -572,7 +601,6 @@ export const schemaContactACreer = schemaContact.extend({
 export const schemaBesoinACreer = z
   .object({
     ...champsBesoin,
-    statut: parmiReferentiel(STATUTS_BESOIN).default(STATUT_BESOIN_PAR_DEFAUT),
     priorite: parmiReferentiel(PRIORITES).default(PRIORITE_PAR_DEFAUT),
   })
   .refine(fourchetteCoherente, MESSAGE_FOURCHETTE);
@@ -608,8 +636,49 @@ export const schemaNotesContact = z.object({
   notes: texteOptionnel,
 });
 
-export const schemaStatutBesoin = z.object({
-  statut: parmiReferentiel(STATUTS_BESOIN),
+/**
+ * Les SEULS statuts qu'une personne décide (lot 10a) : perdre ou abandonner
+ * un besoin, avec un motif, ou le ROUVRIR — il reprend alors le statut que
+ * ses positionnements lui donnent. Tous les autres se calculent.
+ */
+export const schemaStatutBesoin = z
+  .object({
+    statut: parmiValeurs(["PERDU", "ANNULE", "OUVERT"]),
+    motifCloture: enumOptionnel([
+      ...new Set([
+        ...valeursAutorisees(MOTIFS_PERTE_BESOIN),
+        ...valeursAutorisees(MOTIFS_ABANDON_BESOIN),
+      ]),
+    ] as [string, ...string[]]),
+    commentaireCloture: texteOptionnel,
+  })
+  // Le motif doit appartenir à la BONNE liste : « Budget coupé » ne dit rien
+  // d'un besoin perdu face à un concurrent.
+  .superRefine((donnees, ctx) => {
+    if (donnees.statut === "OUVERT") return;
+    const liste = valeursAutorisees(
+      donnees.statut === "PERDU" ? MOTIFS_PERTE_BESOIN : MOTIFS_ABANDON_BESOIN,
+    ) as readonly string[];
+    if (!donnees.motifCloture) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          donnees.statut === "PERDU"
+            ? "Indiquez pourquoi le besoin est perdu."
+            : "Indiquez pourquoi le besoin est abandonné.",
+        path: ["motifCloture"],
+      });
+    } else if (!liste.includes(donnees.motifCloture)) {
+      ctx.addIssue({ code: "custom", message: "Ce motif ne correspond pas à ce statut.", path: ["motifCloture"] });
+    }
+  });
+
+/** Lot 10a : la case « Déjà client avant le CRM ». */
+export const schemaClientHistorique = z.object({
+  dejaClientAvantCrm: z.preprocess(
+    (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
+    z.boolean({ error: "Cochez ou décochez la case." }),
+  ),
 });
 
 export const schemaBasculeTache = z.object({
@@ -1173,6 +1242,15 @@ export const schemaRechercheDoublons = z.object({
 export const schemaPositionnement = z.object({
   besoinId: z.string().trim().min(1, "Choisissez un besoin."),
   candidatId: z.string().trim().min(1, "Choisissez un candidat."),
+  /**
+   * LOT 10a : on peut d'abord SHOOTER le CV (il part chez le client), puis
+   * passer en RT. Absente, l'étape reste le RT, comme avant : un appelant qui
+   * l'ignore présente le candidat — et le CV, forcément, est parti aussi.
+   */
+  etape: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? "RT" : valeur),
+    parmiValeurs(["SHOOTE", "RT"]),
+  ),
   proprietaireId: texteOptionnel,
   notes: texteOptionnel,
 });
@@ -1300,7 +1378,7 @@ export const schemaSynchroFinance = z
  * ÉCARTER ce qu'on ne reconnaît pas plutôt qu'à refuser l'URL entière.
  */
 const CLES_INDICATEURS = new Set(
-  INDICATEURS_EXPLORABLES.map((indicateur) => indicateur.valeur),
+  TOUS_LES_INDICATEURS_EXPLORABLES.map((indicateur) => indicateur.valeur),
 );
 const CLES_DIMENSIONS = new Set<string>(
   DIMENSIONS_EXPLORABLES.map((dimension) => dimension.valeur),
@@ -1591,3 +1669,84 @@ export const schemaAccordAcces = z.object({
   ),
   motif: texteOptionnel,
 });
+
+// -----------------------------------------------------------------------------
+//  Objectifs en cascade et réglages du pilotage (lot 10a)
+// -----------------------------------------------------------------------------
+
+const debutPeriode = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date de début attendue au format AAAA-MM-JJ.");
+
+/** Une période : sa périodicité et son premier jour. */
+export const schemaPeriodeObjectifs = z.object({
+  periodicite: parmiReferentiel(PERIODICITES_OBJECTIF),
+  debutPeriode,
+});
+
+export const schemaCopieObjectifs = schemaPeriodeObjectifs;
+
+/**
+ * Un objectif. La CIBLE arrive en texte ou en nombre, telle qu'on l'écrit :
+ * un nombre de rendez-vous, ou des EUROS pour le CA et la marge — c'est le
+ * service qui la convertit en centimes, par le seul lecteur de montants du
+ * CRM (règle 27). VIDE, elle retire l'objectif.
+ */
+export const schemaObjectif = z.object({
+  utilisateurId: z.string().trim().min(1, "Pour qui ?"),
+  niveau: parmiReferentiel(NIVEAUX_OBJECTIF),
+  periodicite: parmiReferentiel(PERIODICITES_OBJECTIF),
+  debutPeriode,
+  indicateur: parmiReferentiel(INDICATEURS_OBJECTIF),
+  prospectsSeulement: z.preprocess(
+    (valeur) =>
+      valeur === undefined || valeur === null || valeur === "" || valeur === "false"
+        ? false
+        : valeur === "true" || valeur === "on"
+          ? true
+          : valeur,
+    z.boolean(),
+  ),
+  cible: z.preprocess(
+    (valeur) =>
+      valeur === undefined || valeur === null
+        ? null
+        : typeof valeur === "number"
+          ? String(valeur)
+          : typeof valeur === "string" && valeur.trim() === ""
+            ? null
+            : valeur,
+    z.string().trim().max(30).nullable(),
+  ),
+});
+
+/** Un seuil : un entier positif ou nul, raisonnable. */
+const seuil = (max: number) =>
+  z.coerce
+    .number({ error: "Un nombre entier, s'il vous plaît." })
+    .int("Un nombre entier, s'il vous plaît.")
+    .min(0, "Pas de seuil négatif.")
+    .max(max, `Au plus ${max}.`);
+
+/** Le réglage GÉNÉRAL : tous les champs, comme un formulaire complet. */
+export const schemaParametresPilotage = z.object({
+  seuilBesoinsPause: seuil(200),
+  seuilRdvTroisSemaines: seuil(200),
+  seuilAppelsParJour: seuil(500),
+  jourPointHebdo: z.coerce.number().int().min(1, "Du lundi au vendredi.").max(5, "Du lundi au vendredi."),
+});
+
+/** Seuil personnel facultatif : VIDE = suivre le réglage général. */
+const seuilPersonnel = (max: number) =>
+  z.preprocess(
+    (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" ? null : valeur),
+    seuil(max).nullable(),
+  );
+
+export const schemaSeuilsPersonnels = z.object({
+  seuilBesoinsPause: seuilPersonnel(200),
+  seuilRdvTroisSemaines: seuilPersonnel(200),
+  seuilAppelsParJour: seuilPersonnel(500),
+});
+

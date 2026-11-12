@@ -148,6 +148,8 @@ async function main() {
   // au-dessus — le même oubli, deux lots plus tôt.
   await db.connexionMicrosoft.deleteMany();
   await db.appelIa.deleteMany();
+  // Lot 10a : un objectif désigne une personne en `Restrict`.
+  await db.objectif.deleteMany();
   await db.utilisateur.deleteMany();
   await db.agence.deleteMany();
 

@@ -44,10 +44,11 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
+import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
-import { peutReattribuer } from "@/lib/services/droits";
+import { aLaPermission, peutReattribuer } from "@/lib/services/droits";
 import { BoutonAttribution } from "@/app/comptes/attribution";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
@@ -588,6 +589,15 @@ export default async function FicheCompte({
                     />
                   ) : null}
                 </span>
+              </LigneInfo>
+              {/* Lot 10a : un client d'avant le CRM n'a aucun D+ ici ; cette
+                  case fait étiqueter ses rendez-vous « client ». */}
+              <LigneInfo libelle="Déjà client avant le CRM">
+                <CaseClientHistorique
+                  compteId={compte.id}
+                  coche={compte.dejaClientAvantCrm}
+                  modifiable={!compte.archiveLe && aLaPermission(contexte, "DECLARER_CLIENT_HISTORIQUE")}
+                />
               </LigneInfo>
               <LigneInfo libelle="Modifié le">
                 {formaterDateHeure(compte.modifieLe)}

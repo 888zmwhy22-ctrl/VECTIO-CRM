@@ -81,7 +81,7 @@ describe("chaque refus dit de quelle nature il est", () => {
 
     const refusLecture = attendreEchec(await besoins.lireBesoin(besoin.id, contexte));
     const refusEcriture = attendreEchec(
-      await besoins.changerStatutBesoin(besoin.id, { statut: "GAGNE" }, contexte),
+      await besoins.changerStatutBesoin(besoin.id, { statut: "PERDU", motifCloture: "PRIX" }, contexte),
     );
 
     expect(refusLecture.code).toBe("PERIMETRE");

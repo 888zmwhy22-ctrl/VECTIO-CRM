@@ -41,6 +41,14 @@ import {
   SENS_ACTIVITE,
   SOURCES_CONTACT,
   STATUTS_BESOIN,
+  STATUTS_BESOIN_HISTORIQUES,
+  MOTIFS_CLOTURE_BESOIN,
+  ETATS_RENDEZ_VOUS,
+  NATURES_COMPTE,
+  NIVEAUX_OBJECTIF,
+  PERIODICITES_OBJECTIF,
+  INDICATEURS_OBJECTIF,
+  JOURS_POINT_HEBDO,
   STATUTS_COMPTE,
   STATUTS_CONTACT,
   STATUTS_TACHE,
@@ -109,6 +117,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot 9d : la société décide de qui voit la fiche (règle 32).
     entite: lien("Société", "societe"),
     notes: texte("Notes"),
+    // Lot 10a : elle change l'étiquette de tous les rendez-vous à venir.
+    dejaClientAvantCrm: { libelle: "Déjà client avant le CRM", genre: "booleen" },
   },
   CONTACT: {
     prenom: texte("Prénom"),
@@ -149,9 +159,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     lieu: texte("Lieu"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),
     entite: lien("Société porteuse", "societe"),
-    statut: referentiel("Statut", STATUTS_BESOIN),
+    // Les anciens statuts restent lisibles dans l'historique d'avant le lot 10a.
+    statut: referentiel("Statut", [...STATUTS_BESOIN, ...STATUTS_BESOIN_HISTORIQUES]),
     priorite: referentiel("Priorité", PRIORITES),
-    motifPerte: texte("Motif de perte"),
+    motifCloture: referentiel("Motif de clôture", MOTIFS_CLOTURE_BESOIN),
+    commentaireCloture: texte("Commentaire de clôture"),
+    // Colonne retirée au lot 10a : décrite pour que l'historique antérieur
+    // reste lisible. Aucune fiche ne la porte plus.
+    motifPerte: texte("Motif de perte (avant le lot 10a)"),
     proprietaireId: lien("Propriétaire", "utilisateur"),
     notes: texte("Notes"),
   },
@@ -162,6 +177,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // l'échange : une correction manuelle doit se voir, puisqu'elle déplace
     // une marche de l'entonnoir.
     etapeBusiness: referentiel("Étape business", ETAPES_BUSINESS),
+    // Lot 10a : le passage d'un P+ en RDV réalisé, annulé ou non honoré.
+    etatRendezVous: referentiel("État du rendez-vous", ETATS_RENDEZ_VOUS),
+    natureCompte: referentiel("Prospect ou client", NATURES_COMPTE),
     sujet: texte("Sujet"),
     compteRendu: texte("Compte rendu"),
     dateActivite: { libelle: "Date de l'échange", genre: "dateHeure" },
@@ -209,6 +227,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot 10·0 : pas une colonne non plus. C'est le seul champ d'une ligne
     // « Voir comme », pour qu'elle s'affiche avec son libellé et non son code.
     motifVoirComme: referentiel("Motif", MOTIFS_VOIR_COMME),
+    // Lot 10a : ses seuils de charge personnels, réglés par un autre.
+    seuilBesoinsPause: nombre("Seuil personnel : besoins qui mettent la prospection en pause"),
+    seuilRdvTroisSemaines: nombre("Seuil personnel : RDV minimum sur trois semaines"),
+    seuilAppelsParJour: nombre("Seuil personnel : appels par jour"),
   },
   HABILITATION: {
     nom: texte("Nom"),
@@ -371,6 +393,23 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     decideLe: { libelle: "Décidé le", genre: "dateHeure" },
     revoqueParId: lien("Révoqué par", "utilisateur"),
     revoqueLe: { libelle: "Révoqué le", genre: "dateHeure" },
+  },
+  OBJECTIF: {
+    utilisateurId: lien("Pour", "utilisateur"),
+    niveau: referentiel("Niveau", NIVEAUX_OBJECTIF),
+    periodicite: referentiel("Période", PERIODICITES_OBJECTIF),
+    debutPeriode: texte("Début de période"),
+    indicateur: referentiel("Indicateur", INDICATEURS_OBJECTIF),
+    prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
+    cible: nombre("Cible"),
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  PARAMETRES_PILOTAGE: {
+    seuilBesoinsPause: nombre("Besoins qui mettent la prospection en pause"),
+    seuilRdvTroisSemaines: nombre("RDV minimum sur trois semaines"),
+    seuilAppelsParJour: nombre("Appels par jour"),
+    jourPointHebdo: referentiel("Jour du point hebdo", JOURS_POINT_HEBDO),
+    modifieParId: lien("Modifié par", "utilisateur"),
   },
   SOCIETE: {
     nom: texte("Nom"),

@@ -1,0 +1,186 @@
+"use client";
+
+/**
+ * Le réglage général, puis une ligne par personne : une case VIDE suit le
+ * général. Le service valide et journalise ; l'écran ne fait que transmettre.
+ */
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
+import { ListeChoix } from "@/components/ui/liste-choix";
+import { JOURS_POINT_HEBDO } from "@/lib/referentiels";
+import { cn } from "@/lib/utils";
+import { modifierReglageGeneral, modifierSeuilsPersonnels } from "@/app/administration/pilotage/actions";
+
+type Seuils = {
+  seuilBesoinsPause: number | null;
+  seuilRdvTroisSemaines: number | null;
+  seuilAppelsParJour: number | null;
+};
+
+const COLONNES = [
+  {
+    cle: "seuilBesoinsPause",
+    libelle: "Besoins ouverts qui mettent la prospection en pause",
+    court: "Pause prospection (besoins)",
+  },
+  { cle: "seuilRdvTroisSemaines", libelle: "RDV minimum planifiés sur 3 semaines", court: "RDV sur 3 sem." },
+  { cle: "seuilAppelsParJour", libelle: "Appels de prospection par jour", court: "Appels / jour" },
+] as const;
+
+const texte = (valeur: number | null | undefined) => (valeur === null || valeur === undefined ? "" : String(valeur));
+
+export function FormulairesReglages({
+  general,
+  personnes,
+}: {
+  general: Seuils & { jourPointHebdo: number };
+  personnes: (Seuils & { id: string; nomComplet: string; intitulePoste: string | null })[];
+}) {
+  const router = useRouter();
+  const [enCours, demarrer] = useTransition();
+  const [valeurs, setValeurs] = useState({
+    seuilBesoinsPause: texte(general.seuilBesoinsPause),
+    seuilRdvTroisSemaines: texte(general.seuilRdvTroisSemaines),
+    seuilAppelsParJour: texte(general.seuilAppelsParJour),
+    jourPointHebdo: String(general.jourPointHebdo),
+  });
+  const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
+
+  function enregistrerGeneral() {
+    setMessage(null);
+    demarrer(async () => {
+      const resultat = await modifierReglageGeneral(valeurs);
+      setMessage(
+        resultat.succes
+          ? { ton: "succes", texte: resultat.message ?? "Enregistré." }
+          : { ton: "danger", texte: resultat.message },
+      );
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <Carte>
+        <EnTeteCarte titre="Réglage général" sousTitre="Il vaut pour tous ceux qui n'ont pas de seuil personnel." />
+        <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
+          {COLONNES.map((colonne) => (
+            <label key={colonne.cle} className="flex flex-col gap-1.5 text-sm text-texte-doux">
+              {colonne.libelle}
+              <Champ
+                inputMode="numeric"
+                value={valeurs[colonne.cle]}
+                onChange={(evenement) => setValeurs({ ...valeurs, [colonne.cle]: evenement.target.value })}
+              />
+            </label>
+          ))}
+          <div className="flex flex-col gap-1.5 text-sm text-texte-doux">
+            <span id="libelle-jour-point-hebdo">Jour du point hebdo</span>
+            <ListeChoix
+              aria-labelledby="libelle-jour-point-hebdo"
+              options={JOURS_POINT_HEBDO}
+              valeur={valeurs.jourPointHebdo}
+              surChangement={(jour) => setValeurs({ ...valeurs, jourPointHebdo: jour })}
+            />
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-3 border-t border-bordure px-5 py-3">
+          {message ? (
+            <p role={message.ton === "danger" ? "alert" : "status"} className={cn("text-xs", message.ton === "danger" ? "text-danger" : "text-succes")}>
+              {message.texte}
+            </p>
+          ) : null}
+          <Bouton type="button" variante="principal" taille="sm" disabled={enCours} onClick={enregistrerGeneral}>
+            {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            Enregistrer
+          </Bouton>
+        </div>
+      </Carte>
+
+      <Carte>
+        <EnTeteCarte
+          titre="Seuils personnels"
+          sousTitre="Une case vide suit le réglage général ; le jour où il change, elle change avec lui."
+        />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr className="border-b border-bordure">
+                <th className="px-5 py-2 text-left text-[11px] font-medium tracking-wide text-texte-faible uppercase">Personne</th>
+                {COLONNES.map((colonne) => (
+                  <th key={colonne.cle} className="px-3 py-2 text-right text-[11px] font-medium tracking-wide text-texte-faible uppercase">
+                    {colonne.court}
+                  </th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-bordure">
+              {personnes.map((personne) => (
+                <LignePersonne key={personne.id} personne={personne} general={general} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Carte>
+    </>
+  );
+}
+
+function LignePersonne({
+  personne,
+  general,
+}: {
+  personne: Seuils & { id: string; nomComplet: string; intitulePoste: string | null };
+  general: Seuils;
+}) {
+  const router = useRouter();
+  const [enCours, demarrer] = useTransition();
+  const [valeurs, setValeurs] = useState({
+    seuilBesoinsPause: texte(personne.seuilBesoinsPause),
+    seuilRdvTroisSemaines: texte(personne.seuilRdvTroisSemaines),
+    seuilAppelsParJour: texte(personne.seuilAppelsParJour),
+  });
+  const [erreur, setErreur] = useState<string | null>(null);
+  const modifie = COLONNES.some((colonne) => valeurs[colonne.cle] !== texte(personne[colonne.cle]));
+
+  function enregistrer() {
+    setErreur(null);
+    demarrer(async () => {
+      const resultat = await modifierSeuilsPersonnels(personne.id, valeurs);
+      if (!resultat.succes) setErreur(resultat.message);
+      router.refresh();
+    });
+  }
+
+  return (
+    <tr>
+      <td className="px-5 py-2">
+        <span className="font-medium text-texte">{personne.nomComplet}</span>
+        {personne.intitulePoste ? <span className="block text-[11px] text-texte-faible">{personne.intitulePoste}</span> : null}
+        {erreur ? <span role="alert" className="block text-[11px] text-danger">{erreur}</span> : null}
+      </td>
+      {COLONNES.map((colonne) => (
+        <td key={colonne.cle} className="px-3 py-1.5 text-right">
+          <input
+            inputMode="numeric"
+            aria-label={`${colonne.libelle} — ${personne.nomComplet}`}
+            value={valeurs[colonne.cle]}
+            placeholder={texte(general[colonne.cle])}
+            onChange={(evenement) => setValeurs({ ...valeurs, [colonne.cle]: evenement.target.value })}
+            className="h-8 w-20 rounded-md border border-bordure bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none placeholder:text-texte-faible focus:border-marque"
+          />
+        </td>
+      ))}
+      <td className="px-3 py-1.5 text-right">
+        <Bouton type="button" taille="sm" disabled={!modifie || enCours} onClick={enregistrer}>
+          {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          Enregistrer
+        </Bouton>
+      </td>
+    </tr>
+  );
+}

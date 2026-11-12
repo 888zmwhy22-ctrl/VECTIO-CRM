@@ -45,10 +45,13 @@ import {
 } from "@/components/ui/champ-formulaire";
 import {
   ETAPES_BUSINESS,
+  ETATS_RENDEZ_VOUS,
+  NATURES_COMPTE,
   TYPES_ACTIVITE,
   SENS_ACTIVITE,
   lireReferentiel,
 } from "@/lib/referentiels";
+import { ConclusionRendezVous } from "@/components/activite/conclusion-rendez-vous";
 import { archiverActivite, creerActivite, restaurerActivite } from "@/app/activites/actions";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { cn, formaterDateHeure, nomComplet } from "@/lib/utils";
@@ -62,6 +65,10 @@ export type ActiviteAffichee = {
   dateActivite: Date;
   /** Marche de l'entonnoir business, posée à la saisie. */
   etapeBusiness?: string | null;
+  /** Lot 10a : pris, réalisé, annulé, non honoré — pour un rendez-vous. */
+  etatRendezVous?: string | null;
+  /** Lot 10a : prospect ou client, figé à la prise du rendez-vous. */
+  natureCompte?: string | null;
   /** Renseignée si l'échange est archivé : il s'affiche alors grisé. */
   archiveLe: Date | null;
   auteur: { prenom: string; nom: string } | null;
@@ -198,6 +205,14 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
     activite.type === "LINKEDIN" ? null : (ICONES[activite.type] ?? MessageSquare);
 
   const archivee = activite.archiveLe !== null;
+  // Un rendez-vous réalisé s'affiche « RDV » : c'est la marche qu'il compte.
+  const marcheAffichee =
+    activite.etapeBusiness === "P_PLUS" && activite.etatRendezVous === "REALISE"
+      ? "RDV"
+      : (activite.etapeBusiness ?? "");
+  // Un rendez-vous encore « pris » dont l'heure est passée attend son issue.
+  const issueAttendue =
+    !archivee && activite.etatRendezVous === "PRIS" && new Date(activite.dateActivite) < new Date();
 
   function basculerArchivage() {
     demarrerTransition(async () => {
@@ -229,11 +244,27 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
               l'échange a bien été pris en compte. */}
           {activite.etapeBusiness ? (
             <Badge
-              ton={lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).ton}
+              ton={lireReferentiel(ETAPES_BUSINESS, marcheAffichee).ton}
               petit
-              title={lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).aide}
+              title={lireReferentiel(ETAPES_BUSINESS, marcheAffichee).aide}
             >
-              {lireReferentiel(ETAPES_BUSINESS, activite.etapeBusiness).libelle}
+              {lireReferentiel(ETAPES_BUSINESS, marcheAffichee).libelle}
+            </Badge>
+          ) : null}
+          {/* Lot 10a : l'état d'un rendez-vous, et l'étiquette figée à sa
+              prise. Un P+ « réalisé » est un RDV ; annulé, il reste un P+. */}
+          {activite.etatRendezVous && activite.etatRendezVous !== "REALISE" ? (
+            <Badge
+              ton={lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).ton}
+              petit
+              title={lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).aide}
+            >
+              {lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).libelle}
+            </Badge>
+          ) : null}
+          {activite.natureCompte ? (
+            <Badge ton="neutre" petit title={lireReferentiel(NATURES_COMPTE, activite.natureCompte).aide}>
+              {lireReferentiel(NATURES_COMPTE, activite.natureCompte).libelle.toLowerCase()}
             </Badge>
           ) : null}
           {archivee ? (
@@ -295,6 +326,13 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
             </Link>
           ) : null}
         </p>
+
+        {issueAttendue ? (
+          <div className="mt-2.5">
+            <p className="mb-1.5 text-xs text-attention">Ce rendez-vous a-t-il eu lieu ?</p>
+            <ConclusionRendezVous activiteId={activite.id} compact />
+          </div>
+        ) : null}
       </div>
 
       {/* Archiver un échange se fait d'un clic, sans confirmation : l'action
@@ -342,19 +380,25 @@ function FormulaireActivite({
 
   /**
    * Le type choisi pilote l'affichage, parce qu'un RENDEZ-VOUS est une marche
-   * de l'entonnoir (P+ chez un prospect, RDV chez un client) et exige alors
-   * un compte rendu ET une prochaine action datée. L'écran l'annonce ; c'est
-   * le service qui l'impose (règle 15).
+   * de l'entonnoir. Depuis le lot 10a, on dit s'il est PRIS (un P+ : la date
+   * est celle du rendez-vous à venir, rien d'autre n'est exigé) ou RÉALISÉ
+   * (un RDV : compte rendu ET prochaine action datée). L'écran l'annonce ;
+   * c'est le service qui l'impose (règle 15), et un rendez-vous daté dans le
+   * futur est toujours « pris ».
    */
   const [type, setType] = useState("APPEL");
-  const estUnRendezVous = type === "RDV" || type === "VISIO";
+  // Un entretien avec un CANDIDAT n'est pas un rendez-vous business : il n'a
+  // ni P+, ni état, ni compte rendu exigé.
+  const estUnRendezVous = (type === "RDV" || type === "VISIO") && !rattachements.candidatId;
+  const [etatRendezVous, setEtatRendezVous] = useState("PRIS");
+  const exigeCompteRendu = estUnRendezVous && etatRendezVous === "REALISE";
 
   // La prochaine action fait maintenant partie du MÊME formulaire : elle est
   // créée dans la même transaction que l'échange. Jusqu'au lot 5, un second
   // appel la créait après coup, et une panne entre les deux laissait un P+
   // sans sa prochaine action — exactement ce que la règle interdit.
   const [avecRelance, setAvecRelance] = useState(false);
-  const relanceVisible = avecRelance || estUnRendezVous;
+  const relanceVisible = avecRelance || exigeCompteRendu;
 
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
 
@@ -400,6 +444,28 @@ function FormulaireActivite({
           />
         </ChampFormulaire>
 
+        {estUnRendezVous ? (
+          <ChampFormulaire
+            id="etatRendezVous"
+            libelle="Ce rendez-vous"
+            obligatoire
+            className="sm:col-span-2"
+            aide="Pris : il est posé, il aura lieu (P+). Réalisé : il a eu lieu (RDV), compte rendu exigé."
+            erreurs={erreurs?.etatRendezVous}
+          >
+            <ListeChoix
+              id="etatRendezVous"
+              name="etatRendezVous"
+              options={[
+                { valeur: "PRIS", libelle: "Est pris — il aura lieu" },
+                { valeur: "REALISE", libelle: "A eu lieu" },
+              ]}
+              valeur={etatRendezVous}
+              surChangement={setEtatRendezVous}
+            />
+          </ChampFormulaire>
+        ) : null}
+
         <ChampFormulaire id="sens" libelle="Sens" erreurs={erreurs?.sens}>
           <ListeChoix
             id="sens"
@@ -429,10 +495,10 @@ function FormulaireActivite({
         <ChampFormulaire
           id="compteRendu"
           libelle="Compte rendu"
-          obligatoire={estUnRendezVous}
+          obligatoire={exigeCompteRendu}
           aide={
-            estUnRendezVous
-              ? "Obligatoire sur un rendez-vous : c'est lui qui rend le pilotage possible."
+            exigeCompteRendu
+              ? "Obligatoire sur un rendez-vous réalisé : c'est lui qui rend le pilotage possible."
               : undefined
           }
           className="sm:col-span-2"
@@ -442,7 +508,7 @@ function FormulaireActivite({
             id="compteRendu"
             name="compteRendu"
             rows={3}
-            required={estUnRendezVous}
+            required={exigeCompteRendu}
             aria-invalid={Boolean(erreurs?.compteRendu)}
             placeholder="Ce qui s'est dit, ce qui a été décidé, ce qu'il reste à faire…"
           />
@@ -450,9 +516,13 @@ function FormulaireActivite({
 
         <ChampFormulaire
           id="dateActivite"
-          libelle="Date de l'échange"
+          libelle={estUnRendezVous ? "Date du rendez-vous" : "Date de l'échange"}
           obligatoire
-          aide="Pas la date de saisie : celle où l'échange a réellement eu lieu."
+          aide={
+            estUnRendezVous && etatRendezVous === "PRIS"
+              ? "Le jour et l'heure où il aura lieu. Le lendemain, on vous demandera s'il a eu lieu."
+              : "Pas la date de saisie : celle où l'échange a réellement eu lieu."
+          }
           erreurs={erreurs?.dateActivite}
         >
           <Champ
@@ -477,11 +547,11 @@ function FormulaireActivite({
 
       {/* --- La prochaine action, dans le même enregistrement --- */}
       <div className="border-t border-bordure px-5 py-4">
-        {estUnRendezVous ? (
+        {exigeCompteRendu ? (
           <p className="text-sm font-medium text-texte">
             Prochaine action
             <span className="ml-2 text-xs font-normal text-attention">
-              obligatoire sur un rendez-vous
+              obligatoire sur un rendez-vous réalisé
             </span>
           </p>
         ) : (
@@ -514,7 +584,7 @@ function FormulaireActivite({
                 id="prochaineActionTitre"
                 name="prochaineActionTitre"
                 defaultValue="Relancer"
-                required={estUnRendezVous}
+                required={exigeCompteRendu}
                 aria-invalid={Boolean(erreurs?.prochaineActionTitre)}
                 placeholder="Rappeler pour la proposition"
               />
@@ -531,7 +601,7 @@ function FormulaireActivite({
                 name="prochaineActionEcheanceLe"
                 type="datetime-local"
                 defaultValue={dansUneSemainePourChamp()}
-                required={estUnRendezVous}
+                required={exigeCompteRendu}
                 aria-invalid={Boolean(erreurs?.prochaineActionEcheanceLe)}
               />
             </ChampFormulaire>

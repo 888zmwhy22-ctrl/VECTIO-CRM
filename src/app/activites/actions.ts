@@ -56,6 +56,30 @@ export async function creerActivite(
   return { succes: true, id: resultat.donnees.id };
 }
 
+/**
+ * L'issue d'un rendez-vous pris (lot 10a) : réalisé — avec compte rendu et
+ * prochaine action —, annulé ou non honoré. Le geste de la relance.
+ */
+export async function conclureRendezVous(
+  id: string,
+  details: {
+    issue: string;
+    compteRendu?: string;
+    prochaineActionTitre?: string;
+    prochaineActionEcheanceLe?: string;
+  },
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceActivites.conclureRendezVous(id, details, await contexteCourant()),
+    "L'issue du rendez-vous n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirRattachements(resultat.donnees);
+  revalidatePath("/pilotage");
+  return { succes: true, id };
+}
+
 export async function archiverActivite(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceActivites.archiverActivite(id, await contexteCourant()),

@@ -60,6 +60,7 @@ import {
   schemaPreparation,
   schemaSansFiltre,
   schemaTachesDuJour,
+  schemaFiltresIndicateurs,
 } from "@/lib/filtres";
 import {
   schemaActivite,
@@ -67,6 +68,13 @@ import {
   schemaBesoin,
   schemaBesoinACreer,
   schemaCandidat,
+  schemaClientHistorique,
+  schemaCopieObjectifs,
+  schemaIssueRendezVous,
+  schemaObjectif,
+  schemaParametresPilotage,
+  schemaPeriodeObjectifs,
+  schemaSeuilsPersonnels,
   schemaCompte,
   schemaCompteACreer,
   schemaContact,
@@ -96,6 +104,9 @@ import * as comptes from "@/lib/services/comptes";
 import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
 import * as explorateur from "@/lib/services/explorateur";
+import * as indicateurs from "@/lib/services/indicateurs";
+import * as objectifs from "@/lib/services/objectifs";
+import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
 import * as pilotage from "@/lib/services/pilotage";
@@ -224,6 +235,17 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaCompte,
     appeler: ({ id, entree }, contexte) => comptes.modifierCompte(id, entree, contexte),
+  },
+  {
+    nom: "declarer_client_historique",
+    methode: "POST",
+    chemin: "/comptes/{id}/client-historique",
+    resume:
+      "Coche ou décoche « Déjà client avant le CRM » : le compte compte alors comme client pour l'étiquette des rendez-vous. Permission dédiée.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaClientHistorique,
+    appeler: ({ id, entree }, contexte) => comptes.declarerClientHistorique(id, entree, contexte),
   },
   {
     nom: "archiver_compte",
@@ -377,7 +399,8 @@ export const OPERATIONS: readonly Operation[] = [
     nom: "changer_statut_besoin",
     methode: "POST",
     chemin: "/besoins/{id}/statut",
-    resume: "Fait avancer un besoin, ou le clôt avec son motif de perte.",
+    resume:
+      "Perd ou abandonne un besoin, avec son motif (statut PERDU ou ANNULE), ou le rouvre (OUVERT). Les autres statuts — Shooté, RT, R+, D+ — se calculent d'après les positionnements et les missions.",
     objet: "BESOIN",
     ecrit: true,
     entree: schemaStatutBesoin,
@@ -518,6 +541,27 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaActivite,
     appeler: ({ entree }, contexte) => activites.creerActivite(entree, contexte),
+  },
+  {
+    nom: "conclure_rendez_vous",
+    methode: "POST",
+    chemin: "/activites/{id}/issue",
+    resume:
+      "Donne son issue à un rendez-vous pris : REALISE (compte rendu et prochaine action datée exigés), ANNULE ou NON_HONORE.",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaIssueRendezVous,
+    appeler: ({ id, entree }, contexte) => activites.conclureRendezVous(id, entree, contexte),
+  },
+  {
+    nom: "lister_rendez_vous_a_conclure",
+    methode: "GET",
+    chemin: "/activites/a-conclure",
+    resume: "Mes rendez-vous encore « pris » dont le jour est passé : la relance du lendemain.",
+    objet: "ACTIVITE",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_appel, contexte) => donnees(activites.listerRendezVousAConclure(contexte)),
   },
   {
     nom: "archiver_activite",
@@ -668,7 +712,8 @@ export const OPERATIONS: readonly Operation[] = [
     nom: "positionner_candidat",
     methode: "POST",
     chemin: "/positionnements",
-    resume: "Présente un candidat sur un besoin (RT). Exige un CV et une fiche validée.",
+    resume:
+      "Envoie le CV d'un candidat sur un besoin (etape SHOOTE) ou le présente directement (RT, par défaut). Exige un CV et une fiche validée.",
     objet: "POSITIONNEMENT",
     ecrit: true,
     entree: schemaPositionnement,
@@ -897,6 +942,87 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaRapprochement,
     appeler: ({ entree }, contexte) => rapprochements.confirmerRapprochement(entree, contexte),
+  },
+  // ---------------------------------------------------------------------------
+  //  Indicateurs d'activité et objectifs en cascade (lot 10a)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_indicateurs_activite",
+    methode: "GET",
+    chemin: "/indicateurs/activite",
+    resume:
+      "Cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ par personne et par semaine ou mois, avec le détail prospect / client. Dans le périmètre de qui demande.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaFiltresIndicateurs,
+    appeler: ({ entree }, contexte) => {
+      const filtres = entree as z.infer<typeof schemaFiltresIndicateurs>;
+      return donnees(
+        indicateurs.lireIndicateursActivite(contexte, { ...filtres, portee: porteeDe(filtres, contexte) }),
+      );
+    },
+  },
+  {
+    nom: "lire_objectifs",
+    methode: "GET",
+    chemin: "/objectifs",
+    resume:
+      "Les objectifs personnels et d'équipe d'une période, pour soi et toute sa descendance, avec ce que l'on peut fixer et les alertes de cohérence.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaPeriodeObjectifs,
+    appeler: ({ entree }, contexte) => objectifs.lireObjectifs(entree, contexte),
+  },
+  {
+    nom: "fixer_objectif",
+    methode: "POST",
+    chemin: "/objectifs",
+    resume:
+      "Fixe, change ou retire (cible vide) un objectif d'un n-1 direct — ou le sien si l'on n'a pas de responsable. CA et marge en euros, au mois.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaObjectif,
+    appeler: ({ entree }, contexte) => objectifs.fixerObjectif(entree, contexte),
+  },
+  {
+    nom: "copier_objectifs_periode_precedente",
+    methode: "POST",
+    chemin: "/objectifs/copier",
+    resume: "Recopie les objectifs de la période précédente que l'on peut fixer, sans écraser ceux déjà fixés.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaCopieObjectifs,
+    appeler: ({ entree }, contexte) => objectifs.copierObjectifsPeriodePrecedente(entree, contexte),
+  },
+  {
+    nom: "lire_reglages_pilotage",
+    methode: "GET",
+    chemin: "/reglages-pilotage",
+    resume: "Les seuils de charge (général et personnels) et le jour du point hebdo.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_appel, contexte) => reglages.lireReglagesPilotage(contexte),
+  },
+  {
+    nom: "modifier_reglages_pilotage",
+    methode: "PATCH",
+    chemin: "/reglages-pilotage",
+    resume: "Change les seuils de charge généraux et le jour du point hebdo (1 = lundi … 5 = vendredi).",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaParametresPilotage,
+    appeler: ({ entree }, contexte) => reglages.modifierParametresPilotage(entree, contexte),
+  },
+  {
+    nom: "modifier_seuils_personnels",
+    methode: "PATCH",
+    chemin: "/utilisateurs/{id}/seuils",
+    resume: "Les seuils de charge propres à une personne ; vides, elle suit le réglage général.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaSeuilsPersonnels,
+    appeler: ({ id, entree }, contexte) => reglages.modifierSeuilsPersonnels(id, entree, contexte),
   },
 ];
 

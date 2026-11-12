@@ -4,13 +4,15 @@
  * =============================================================================
  *  La partie « Business » du processus (docs/VISION.md, section 3 bis) :
  *
- *    RT  — un candidat est présenté au client sur un besoin. Créer le
- *          positionnement, c'est faire le RT.
+ *    CV envoyé (lot 10a) — le CV part chez le client : le besoin est
+ *          « shooté ». On peut aussi créer directement au RT.
+ *    RT  — un candidat est présenté au client sur un besoin.
  *    R+  — le client retient le candidat.
  *    Refus — le client l'écarte, avec un motif.
  *
  *  RÈGLES DE PASSAGE, appliquées ici pour tous les canaux :
- *    - RT : besoin actif, et candidat dont la fiche est validée (CV joint) ;
+ *    - CV envoyé ou RT : besoin actif, et candidat dont la fiche est validée
+ *      (CV joint) ;
  *    - R+ : TJM vendu et date de démarrage prévue — ce qu'il faudra au lot 5
  *      pour créer la mission ;
  *    - Refus : un motif.
@@ -58,6 +60,7 @@ import {
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { creerMissionDuRPlus } from "@/lib/services/missions";
+import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import {
   exigerDroitSurFiche,
   exigerLectureDansPerimetre,
@@ -238,7 +241,7 @@ export async function positionnerCandidat(
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (!STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) {
-    return echec("Ce besoin n'est plus actif (gagné, perdu ou annulé) : on n'y présente plus personne.");
+    return echec("Ce besoin n'est plus actif (pourvu, perdu ou abandonné) : on n'y présente plus personne.");
   }
 
   // RÈGLE 32 : on présente un candidat sur un besoin de l'une de SES sociétés
@@ -257,7 +260,9 @@ export async function positionnerCandidat(
   }
   if (cv === 0) {
     return echec(
-      "Pour le RT, il manque : le CV du candidat. Une fiche sans CV n'est pas validée, et on ne présente pas un candidat sans son CV.",
+      analyse.data.etape === "SHOOTE"
+        ? "Pour envoyer le CV, il manque : le CV du candidat. Joignez-le d'abord à sa fiche."
+        : "Pour le RT, il manque : le CV du candidat. Une fiche sans CV n'est pas validée, et on ne présente pas un candidat sans son CV.",
     );
   }
   if (existant) {
@@ -272,17 +277,25 @@ export async function positionnerCandidat(
     const cree = await transaction.positionnement.create({
       data: {
         ...analyse.data,
+        // Le CV part à la création (c'est le « shooté » des indicateurs) ;
+        // le RT a sa date à lui, posée ici s'il est fait d'emblée.
+        rtLe: analyse.data.etape === "RT" ? new Date() : null,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
       },
     });
     await journaliserCreation(transaction, "POSITIONNEMENT", cree.id, contexte);
+    await recalculerStatutBesoin(transaction, besoinId, contexte);
     return cree;
   });
 
   return reussite(positionnement);
 }
 
-/** Réponse du client : R+ ou refus — ou retour au RT pour corriger une erreur. */
+/**
+ * Le positionnement avance : du CV envoyé au RT, puis la réponse du client —
+ * R+ ou refus —, ou retour au RT pour corriger une erreur. On ne revient pas
+ * au « CV envoyé » : le RT a eu lieu.
+ */
 export async function changerEtapePositionnement(
   id: string,
   entree: unknown,
@@ -302,6 +315,10 @@ export async function changerEtapePositionnement(
   // Les conditions du R+ peuvent arriver avec la demande ou être déjà saisies.
   const tjmVendu = analyse.data.tjmVendu ?? actuel.tjmVendu;
   const demarragePrevuLe = analyse.data.demarragePrevuLe ?? actuel.demarragePrevuLe;
+
+  if (etape === "SHOOTE" && actuel.etape !== "SHOOTE") {
+    return echec("Ce candidat est déjà passé en RT : on ne revient pas au simple envoi de CV.");
+  }
 
   if (etape === "R_PLUS") {
     const manques = [
@@ -344,6 +361,9 @@ export async function changerEtapePositionnement(
         // elles disent ce qui a eu lieu, et les indicateurs s'en servent.
         rPlusLe: actuel.rPlusLe ?? (etape === "R_PLUS" ? maintenant : null),
         refuseLe: actuel.refuseLe ?? (refuse ? maintenant : null),
+        // Le RT date de son premier passage. Un R+ obtenu sur un CV envoyé
+        // sans RT formel a eu son RT au même moment : il le compte aussi.
+        rtLe: actuel.rtLe ?? (etape === "RT" || etape === "R_PLUS" ? maintenant : null),
       },
     });
     await journaliserModification(transaction, "POSITIONNEMENT", id, actuel, modifie, contexte);
@@ -355,6 +375,7 @@ export async function changerEtapePositionnement(
     if (etape === "R_PLUS") {
       await creerMissionDuRPlus(transaction, { ...modifie, id }, contexte);
     }
+    await recalculerStatutBesoin(transaction, actuel.besoinId, contexte);
 
     return modifie;
   });
@@ -389,7 +410,7 @@ export async function modifierPositionnement(
   return reussite(positionnement);
 }
 
-function accesArchivage(id: string) {
+function accesArchivage(id: string, contexte: Contexte) {
   return {
     lire: () => lirePositionnement(id),
     ecrire: async (
@@ -401,6 +422,9 @@ function accesArchivage(id: string) {
         data,
         include: { besoin: { select: { proprietaireId: true } } },
       });
+      // Archiver le seul CV parti d'un besoin le ramène à « ouvert » ; le
+      // restaurer le refait avancer.
+      await recalculerStatutBesoin(client, ecrit.besoinId, contexte);
       const { besoin, ...fiche } = ecrit;
       return { ...fiche, responsableBesoinId: besoin.proprietaireId };
     },
@@ -411,7 +435,7 @@ export async function archiverPositionnement(id: string, contexte: Contexte) {
   return changerArchivage(
     "archiver",
     "POSITIONNEMENT",
-    accesArchivage(id),
+    accesArchivage(id, contexte),
     contexte,
     "Ce positionnement n'existe plus.",
   );
@@ -421,7 +445,7 @@ export async function restaurerPositionnement(id: string, contexte: Contexte) {
   return changerArchivage(
     "restaurer",
     "POSITIONNEMENT",
-    accesArchivage(id),
+    accesArchivage(id, contexte),
     contexte,
     "Ce positionnement n'existe plus.",
   );

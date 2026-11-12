@@ -118,7 +118,7 @@ export async function creerBesoinEnBase(donnees: {
       compteId: donnees.compteId,
       proprietaireId: donnees.proprietaireId ?? null,
       entite: donnees.entite ?? "mistral",
-      statut: donnees.statut ?? "QUALIFIE",
+      statut: donnees.statut ?? "OUVERT",
     },
   });
 }

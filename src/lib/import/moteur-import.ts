@@ -38,6 +38,7 @@ import {
   type LigneEnErreur,
 } from "@/lib/import/noyau-import";
 import type { Contexte } from "@/lib/services/contexte";
+import { aLaPermission } from "@/lib/services/droits";
 import {
   journaliserArchivage,
   journaliserCreation,
@@ -160,6 +161,16 @@ export async function executerImport({
   const comptesArchives = new Map<string, string>();
   const comptesRestaures: string[] = [];
 
+  /**
+   * LOT 10a — « Déjà client avant le CRM ». La colonne n'est lue que si qui
+   * importe porte la permission : un import ne doit pas être un détour pour
+   * cocher une case réservée. NON DESTRUCTIF (règle 5) : un « oui » coche une
+   * case vide, rien ne la décoche jamais.
+   */
+  const peutDeclarerClients = aLaPermission(contexte, "DECLARER_CLIENT_HISTORIQUE");
+  const clientsHistoriquesIgnores = new Set<string>();
+  const clientsHistoriquesDeclares = new Set<string>();
+
   const comptesExistants = await db.compte.findMany({
     select: { id: true, nom: true, archiveLe: true },
     // Les fiches actives d'abord : face à deux homonymes, l'une active et
@@ -255,8 +266,26 @@ export async function executerImport({
         const cle = normaliser(nomEntreprise);
         const depuisIndex = cacheComptes.get(cle);
 
+        const clientHistorique = estUnOui(valeurChamp(ligne, correspondance, "compte.dejaClientAvantCrm"));
+        if (clientHistorique && !peutDeclarerClients) clientsHistoriquesIgnores.add(nomEntreprise);
+        const declarerClient = clientHistorique && peutDeclarerClients;
+
         if (depuisIndex) {
           compteId = depuisIndex;
+
+          if (declarerClient && !clientsHistoriquesDeclares.has(compteId)) {
+            const idCompte = compteId;
+            await db.$transaction(async (transaction) => {
+              const actuel = await transaction.compte.findUnique({ where: { id: idCompte } });
+              if (!actuel || actuel.dejaClientAvantCrm) return;
+              const modifie = await transaction.compte.update({
+                where: { id: idCompte },
+                data: { dejaClientAvantCrm: true },
+              });
+              await journaliserModification(transaction, "COMPTE", idCompte, actuel, modifie, contexte);
+            });
+            clientsHistoriquesDeclares.add(compteId);
+          }
 
           const nomArchive = comptesArchives.get(compteId);
           if (nomArchive !== undefined) {
@@ -296,6 +325,7 @@ export async function executerImport({
                 pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
                 statut: "PROSPECT",
                 typeCompte: "CLIENT_FINAL",
+                dejaClientAvantCrm: declarerClient,
                 entite: societes.societeImport,
                 proprietaireId: proprietaireParDefaut,
               },
@@ -482,6 +512,12 @@ export async function executerImport({
     }
   }
 
+  if (clientsHistoriquesIgnores.size > 0) {
+    resultat.avertissements.push(
+      `Colonne « Déjà client avant le CRM » non appliquée — votre habilitation ne permet pas de déclarer un client historique : ${[...clientsHistoriquesIgnores].join(", ")}.`,
+    );
+  }
+
   if (comptesIgnoresPourLaListe.size > 0) {
     // NOMMÉ, jamais compté en silence : un import qui annonce « 312 contacts
     // ajoutés » sans dire qu'il en a écarté quarante fait croire à une liste
@@ -512,4 +548,13 @@ export async function executerImport({
   }
 
   return resultat;
+}
+
+/**
+ * « Oui » dans une cellule : oui, o, x, vrai, true, 1, yes. Tout le reste —
+ * vide compris — vaut non. Une case ne se coche pas sur un doute.
+ */
+function estUnOui(valeur: string | null): boolean {
+  if (!valeur) return false;
+  return ["oui", "o", "x", "vrai", "true", "1", "yes", "y"].includes(valeur.trim().toLowerCase());
 }

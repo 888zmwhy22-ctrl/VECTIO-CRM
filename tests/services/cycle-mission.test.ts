@@ -47,7 +47,7 @@ async function situationAvantRPlus(options: { dureeMois?: number } = {}) {
         titre: "Data Engineer senior",
         compteId: compte.id,
         proprietaireId: porteur.id,
-        statut: "PROPOSITION",
+        statut: "OUVERT",
         entite: "mistral",
         dureeMois: options.dureeMois,
       },
@@ -269,11 +269,11 @@ describe("le D+ change quatre fiches d'un coup", () => {
     expect(mission.demarrageReelLe).toEqual(new Date("2026-12-07T00:00:00"));
   });
 
-  it("fait passer le besoin à « Gagné »", async () => {
+  it("fait passer le besoin en D+", async () => {
     const { besoin } = await missionDemarree();
 
     const relu = await db.besoin.findUniqueOrThrow({ where: { id: besoin.id } });
-    expect(relu.statut).toBe("GAGNE");
+    expect(relu.statut).toBe("D_PLUS");
   });
 
   it("fait du candidat un CONSULTANT, daté de son premier démarrage", async () => {
@@ -302,7 +302,7 @@ describe("le D+ change quatre fiches d'un coup", () => {
       db.journalModification.findMany({ where: { objet: "COMPTE", objetId: compte.id, champ: "statut" } }),
     ]);
 
-    expect(surLeBesoin[0]?.nouvelleValeur).toBe("GAGNE");
+    expect(surLeBesoin.at(-1)?.nouvelleValeur).toBe("D_PLUS");
     expect(surLeCandidat[0]?.nouvelleValeur).toBe("CONSULTANT");
     expect(surLeCompte[0]?.nouvelleValeur).toBe("CLIENT");
   });
@@ -385,9 +385,8 @@ describe("annulation avant démarrage", () => {
     expect(refus.erreurs?.motifAnnulation).toBeDefined();
   });
 
-  it("rouvre le besoin, et le remet en « Proposition envoyée »", async () => {
+  it("rouvre le besoin, et le remet en « Shooté »", async () => {
     const { mission, besoin, contexte } = await missionADemarrer();
-    await db.besoin.update({ where: { id: besoin.id }, data: { statut: "GAGNE" } });
 
     attendreReussite(
       await missions.annulerMission(mission.id, { motifAnnulation: "PROJET_GELE" }, contexte),
@@ -396,7 +395,7 @@ describe("annulation avant démarrage", () => {
     const relu = await db.besoin.findUniqueOrThrow({ where: { id: besoin.id } });
     // Des profils ONT été présentés : repartir d'« Ouvert » fausserait
     // l'entonnoir et le délai moyen de staffing.
-    expect(relu.statut).toBe("PROPOSITION");
+    expect(relu.statut).toBe("SHOOTE");
   });
 
   it("laisse le R+ en place : il a eu lieu", async () => {
@@ -493,7 +492,7 @@ async function secondeMissionChez(
 ) {
   const [candidat, besoin] = await Promise.all([
     candidatPretPourEc1(),
-    creerBesoinEnBase({ compteId, proprietaireId: autre.id, statut: "PROPOSITION" }),
+    creerBesoinEnBase({ compteId, proprietaireId: autre.id, statut: "SHOOTE" }),
   ]);
   const contexte = contexteDUn(autre);
   const positionnement = attendreReussite(

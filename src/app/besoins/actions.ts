@@ -52,13 +52,18 @@ export async function modifierBesoin(
   return { succes: true, id };
 }
 
-/** Changement de statut depuis la fiche ou le pipeline. */
+/**
+ * Perdre, abandonner (avec un motif) ou rouvrir un besoin — les seuls
+ * statuts qu'on décide depuis le lot 10a.
+ */
 export async function changerStatutBesoin(
   id: string,
   statut: string,
+  motif?: { motifCloture?: string; commentaireCloture?: string },
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceBesoins.changerStatutBesoin(id, { statut }, await contexteCourant()),
+    async () =>
+      serviceBesoins.changerStatutBesoin(id, { statut, ...motif }, await contexteCourant()),
     "Le statut n'a pas pu être modifié.",
   );
   if (!resultat.succes) return resultat;

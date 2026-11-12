@@ -272,7 +272,6 @@ describe("écriture des besoins : le périmètre vaut aussi pour écrire", () =>
   const modification = {
     titre: "Titre corrigé",
     compteId: "",
-    statut: "QUALIFIE",
     priorite: "NORMALE",
   };
 
@@ -334,7 +333,7 @@ describe("écriture des besoins : le périmètre vaut aussi pour écrire", () =>
     attendreEchec(
       await besoins.changerStatutBesoin(
         org.besoinCollegue.id,
-        { statut: "GAGNE" },
+        { statut: "PERDU", motifCloture: "PRIX" },
         contexteDUn(org.ingenieur),
       ),
     );

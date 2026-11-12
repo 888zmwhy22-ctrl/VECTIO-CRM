@@ -267,6 +267,12 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "rhPlusLe",
     "rPlusLe",
     "refuseLe",
+    // Lot 10a : la date du RT, celle de la prise d'un rendez-vous et celle
+    // d'une clôture de besoin — posées au passage d'étape, que le journal
+    // trace déjà (étape, état du rendez-vous, statut).
+    "rtLe",
+    "rendezVousPrisLe",
+    "clotureLe",
     // Identifiant interne du fichier dans le stockage : jamais montré.
     "cleStockage",
     // D'où vient un échange remonté d'Outlook, et son identifiant chez
@@ -319,6 +325,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     DOCUMENT: Prisma.DocumentScalarFieldEnum,
     ENTRETIEN: Prisma.EntretienScalarFieldEnum,
     RAPPROCHEMENT: Prisma.RapprochementFinancierScalarFieldEnum,
+    // Lot 10a : l'historique des objectifs EST le journal ; un champ oublié
+    // y serait une cible changée sans trace.
+    OBJECTIF: Prisma.ObjectifScalarFieldEnum,
+    PARAMETRES_PILOTAGE: Prisma.ParametresPilotageScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

@@ -24,6 +24,7 @@ import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
   schemaAttributionComptes,
+  schemaClientHistorique,
   schemaCompte,
   schemaCompteACreer,
 } from "@/lib/validations";
@@ -500,6 +501,51 @@ export async function modifierCompte(
 
   const compte = await db.$transaction(async (transaction) => {
     const modifie = await transaction.compte.update({ where: { id }, data: analyse.data });
+    await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(compte);
+}
+
+/**
+ * LOT 10a — « Déjà client avant le CRM ».
+ *
+ * Un compte devient client à son premier D+ ; un client de dix ans n'en a
+ * aucun dans le CRM, et tous ses rendez-vous partiraient en « prospect ».
+ * Cette case le dit. Elle a SA permission (`DECLARER_CLIENT_HISTORIQUE`),
+ * distincte de la modification d'un compte : elle change l'étiquette de tous
+ * les rendez-vous à venir, donc des objectifs « prospects » de toute une
+ * équipe. Et il faut AUSSI pouvoir modifier ce compte : la permission ne
+ * franchit pas le périmètre.
+ *
+ * Les rendez-vous DÉJÀ PRIS gardent leur étiquette : elle est figée à la
+ * prise (règle du lot 10a), et cocher la case ne réécrit pas l'histoire.
+ */
+export async function declarerClientHistorique(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Compte>> {
+  const analyse = schemaClientHistorique.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusPermission = exigerPermission(contexte, "DECLARER_CLIENT_HISTORIQUE");
+  if (refusPermission) return refusPermission;
+
+  const actuel = await db.compte.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce compte n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);
+  if (refusDroit) return refusDroit;
+
+  if (actuel.dejaClientAvantCrm === analyse.data.dejaClientAvantCrm) return reussite(actuel);
+
+  const compte = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.compte.update({
+      where: { id },
+      data: { dejaClientAvantCrm: analyse.data.dejaClientAvantCrm },
+    });
     await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
     return modifie;
   });

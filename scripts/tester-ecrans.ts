@@ -197,6 +197,9 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/synchronisations",
     "/pilotage/rapprochement",
     "/pilotage/explorateur",
+    // Lot 10a.
+    "/pilotage/objectifs",
+    "/administration/pilotage",
     "/administration/utilisateurs",
     "/administration/habilitations",
     "/administration/voir-comme",
@@ -643,6 +646,36 @@ async function leDepartResteReserve(admin: Personne, sansGestion: Personne, cibl
 }
 
 /**
+ * 11. LES RÉGLAGES DE CHARGE RESTENT RÉSERVÉS, LES OBJECTIFS S'OUVRENT À TOUS
+ * (lot 10a).
+ *
+ * « Charge et point hebdo » décide de ce que la journée de chacun demande :
+ * qui ne porte pas `REGLER_PILOTAGE` ne l'obtient pas en tapant l'adresse.
+ * « Fixer les objectifs », lui, se LIT par tous — on y voit qui a fixé les
+ * siens —, mais on n'écrit que dans les cases de ses n-1 : la page envoie des
+ * champs de saisie à qui peut fixer, aucun à qui ne peut rien fixer.
+ */
+async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
+  titre("11. Objectifs ouverts à tous, réglages de charge réservés");
+
+  const pourAdmin = await ouvrir("/administration/pilotage", admin);
+  verifier(`${admin.habilitation} ouvre « Charge et point hebdo »`, pourAdmin.statut === 200, `Statut ${pourAdmin.statut}.`);
+  const pourAutre = await ouvrir("/administration/pilotage", sansReglage);
+  verifier(
+    `${sansReglage.prenom} (${sansReglage.habilitation}) reçoit un refus sur « Charge et point hebdo »`,
+    pourAutre.statut === 404,
+    `L'écran répond ${pourAutre.statut} à qui ne règle pas la charge.`,
+  );
+
+  const objectifsAdmin = await ouvrir("/pilotage/objectifs", admin);
+  verifier(
+    `${admin.habilitation} : la grille des objectifs propose des cases à saisir`,
+    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes("— personnel"),
+    "Aucune case modifiable pour qui est au sommet de la pyramide.",
+  );
+}
+
+/**
  * 10. UN COMPTE D'UNE AUTRE SOCIÉTÉ NE S'OUVRE PAS (règle 32, lot 9d).
  *
  * On choisit dans la base un compte d'une société et une personne rattachée
@@ -784,6 +817,7 @@ async function main() {
     await attribuerResteFerme(admin, sansSalaire, compte.id);
     await leDepartResteReserve(admin, sansGestion, cible);
     await laSocieteBorneLesComptes();
+    await lesObjectifsEtLaCharge(admin, sansGestion);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

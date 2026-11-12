@@ -23,10 +23,17 @@ import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import { ficheDansSonPerimetrePropre, filtreBesoins, type Perimetre } from "@/lib/perimetre";
-import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
+import {
+  STATUT_BESOIN_PAR_DEFAUT,
+  STATUTS_BESOIN_ACTIFS,
+  STATUTS_BESOIN_CLOS,
+  type VueArchives,
+} from "@/lib/referentiels";
+import { statutBesoinCalcule } from "@/lib/business";
 import { contientTexte } from "@/lib/utils";
 import { schemaBesoin, schemaBesoinACreer, schemaStatutBesoin } from "@/lib/validations";
 import {
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -38,7 +45,11 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 import { exigerDroit, exigerLecture } from "@/lib/services/droits";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre, perimetreDe } from "@/lib/services/perimetre";
 import { choisirSocietePorteuse, exigerAccesAuCompte } from "@/lib/services/societes";
@@ -304,6 +315,8 @@ export async function creerBesoin(
     const cree = await transaction.besoin.create({
       data: {
         ...analyse.data,
+        // Un besoin NAÎT OUVERT (lot 10a) : son statut se calcule ensuite.
+        statut: STATUT_BESOIN_PAR_DEFAUT,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
         // Un besoin saisi « depuis » VECTIO CONSULTING lui appartient, sauf
         // choix contraire explicite — parmi les sociétés de qui le saisit.
@@ -364,8 +377,10 @@ export async function modifierBesoin(
 }
 
 /**
- * Change uniquement le statut, depuis la fiche ou le pipeline.
- * C'est l'action la plus fréquente sur un besoin : elle mérite un chemin court.
+ * Les seuls statuts qu'une personne décide (lot 10a) : PERDU ou ABANDONNÉ,
+ * avec un motif, possibles à toute étape avant le D+ — et la RÉOUVERTURE d'un
+ * besoin clos, qui reprend alors le statut que ses positionnements lui
+ * donnent. Tout le reste se calcule (`recalculerStatutBesoin`).
  */
 export async function changerStatutBesoin(
   id: string,
@@ -382,15 +397,103 @@ export async function changerStatutBesoin(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);
   if (refusDroit) return refusDroit;
 
+  const { statut, motifCloture, commentaireCloture } = analyse.data;
+
+  if (statut === "OUVERT") {
+    if (!STATUTS_BESOIN_CLOS.includes(actuel.statut)) {
+      return echecEtat(
+        "Ce besoin n'est ni perdu ni abandonné : il n'y a rien à rouvrir. Son statut suit ses positionnements.",
+      );
+    }
+    const besoin = await db.$transaction(async (transaction) => {
+      const rouvert = await transaction.besoin.update({
+        where: { id },
+        data: { statut: "OUVERT", motifCloture: null, commentaireCloture: null, clotureLe: null },
+      });
+      await journaliserModification(transaction, "BESOIN", id, actuel, rouvert, contexte);
+      // Il reprend sa place exacte dans le pipeline : un besoin rouvert sur
+      // lequel un RT est en cours est en RT, pas « ouvert ».
+      return (await recalculerStatutBesoin(transaction, id, contexte)) ?? rouvert;
+    });
+    return reussite(besoin);
+  }
+
+  // Après le D+, l'affaire est faite : on termine une mission, on ne perd
+  // pas un besoin pourvu.
+  if (actuel.statut === "D_PLUS") {
+    return echecEtat("Un consultant a démarré sur ce besoin (D+) : il ne peut plus être perdu ni abandonné.");
+  }
+
   const besoin = await db.$transaction(async (transaction) => {
     const modifie = await transaction.besoin.update({
       where: { id },
-      data: { statut: analyse.data.statut },
+      data: {
+        statut,
+        motifCloture,
+        commentaireCloture,
+        clotureLe: actuel.statut === statut ? actuel.clotureLe : new Date(),
+      },
     });
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;
   });
   return reussite(besoin);
+}
+
+/**
+ * RECALCULE le statut d'un besoin d'après ses positionnements et ses
+ * missions, et l'écrit s'il a changé — journalisé, dans la transaction de
+ * l'écriture qui l'a provoqué : un CV envoyé, un RT, un R+, un D+, une
+ * mission annulée, un positionnement archivé.
+ *
+ * Ce changement n'a été saisi par personne : il doit d'autant plus figurer au
+ * journal, sinon nul ne comprendrait d'où il vient. La règle elle-même vit
+ * dans `statutBesoinCalcule` (`src/lib/business.ts`), sans requête.
+ *
+ * Appelée par les services qui ont DÉJÀ vérifié leur droit : elle n'en
+ * vérifie aucun, et n'est pas exposée au catalogue.
+ */
+export async function recalculerStatutBesoin(
+  client: ClientTransaction,
+  besoinId: string,
+  contexte: Contexte,
+): Promise<Besoin | null> {
+  const besoin = await client.besoin.findUnique({
+    where: { id: besoinId },
+    include: {
+      positionnements: {
+        select: { etape: true, archiveLe: true, mission: { select: { statut: true } } },
+      },
+      missions: { where: { ...ACTIF, demarrageReelLe: { not: null } }, select: { id: true } },
+    },
+  });
+  if (!besoin) return null;
+
+  const statut = statutBesoinCalcule({
+    statut: besoin.statut,
+    missionDemarree: besoin.missions.length > 0,
+    positionnements: besoin.positionnements.map((positionnement) => ({
+      etape: positionnement.etape,
+      archiveLe: positionnement.archiveLe,
+      missionAnnulee: positionnement.mission?.statut === "ANNULEE_AVANT_DEMARRAGE",
+    })),
+  });
+
+  const { positionnements: _positionnements, missions: _missions, ...actuel } = besoin;
+  if (statut === actuel.statut) return actuel;
+
+  // Un D+ l'emporte sur une clôture : le motif d'un « perdu » ne dirait plus
+  // rien d'un besoin pourvu.
+  const sortDeCloture = STATUTS_BESOIN_CLOS.includes(actuel.statut);
+  const modifie = await client.besoin.update({
+    where: { id: besoinId },
+    data: {
+      statut,
+      ...(sortDeCloture ? { motifCloture: null, commentaireCloture: null, clotureLe: null } : {}),
+    },
+  });
+  await journaliserModification(client, "BESOIN", besoinId, actuel, modifie, contexte);
+  return modifie;
 }
 
 /** Archive un besoin. Ses échanges et ses tâches restent tels quels. */

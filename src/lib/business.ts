@@ -14,19 +14,31 @@
  * =============================================================================
  */
 
-import type { EtapeBusiness } from "@/lib/referentiels";
+import type { EtapeBusiness, EtatRendezVous, NatureCompte } from "@/lib/referentiels";
 
 /**
- * Statuts de compte qui font de lui un CLIENT pour l'entonnoir.
+ * UN COMPTE EST CLIENT s'il a eu au moins un D+ (son OUVERTURE, lot 9b), ou
+ * s'il a été déclaré client avant le CRM (lot 10a). Rien d'autre : ni le
+ * statut saisi sur la fiche, ni une impression.
  *
- * « Client inactif » en fait partie, et c'est voulu : il a déjà travaillé
- * avec nous, le rendez-vous n'est pas une première rencontre. Compter un P+
- * là-dessus gonflerait la prospection d'un contact qui n'en est pas une.
+ * C'est la règle qui étiquette un rendez-vous « prospect » ou « client », et
+ * qui décide qu'un appel sortant est un cold call. Elle est écrite UNE fois :
+ * deux définitions de « client » finiraient par étiqueter le même rendez-vous
+ * de deux façons selon l'écran.
  */
-const STATUTS_CLIENT: readonly string[] = ["CLIENT", "CLIENT_INACTIF"];
+export function compteEstClient(compte: { ouvert: boolean; dejaClientAvantCrm: boolean } | null): boolean {
+  return compte ? compte.ouvert || compte.dejaClientAvantCrm : false;
+}
 
-export function estClient(statutCompte: string | null | undefined): boolean {
-  return statutCompte ? STATUTS_CLIENT.includes(statutCompte) : false;
+export function natureDuCompte(
+  compte: { ouvert: boolean; dejaClientAvantCrm: boolean } | null,
+): NatureCompte {
+  return compteEstClient(compte) ? "CLIENT" : "PROSPECT";
+}
+
+/** Un rendez-vous business, quel que soit son canal. */
+export function estUnRendezVous(type: string): boolean {
+  return type === "RDV" || type === "VISIO";
 }
 
 /**
@@ -36,8 +48,9 @@ export function estClient(statutCompte: string | null | undefined): boolean {
  *
  *   1. Un échange avec un CANDIDAT n'est jamais une marche business. C'est du
  *      recrutement, qui a son propre entonnoir.
- *   2. Un RENDEZ-VOUS (sur place ou en visio) vaut P+ chez un prospect, RDV
- *      chez un client. Le BM saisit « rendez-vous », l'outil tranche.
+ *   2. Un RENDEZ-VOUS (sur place ou en visio) est un P+ — chez un prospect
+ *      comme chez un client, depuis le lot 10a. Il deviendra RDV quand il
+ *      aura eu lieu (`etatRendezVous`), sans changer de marche stockée.
  *   3. Un APPEL SORTANT chez un compte qui n'est pas client est un COLD CALL.
  *      Un appel sortant à un client n'en est pas un : il n'y a plus rien à
  *      ouvrir. Un appel ENTRANT non plus — ce n'est pas nous qui prospectons.
@@ -49,17 +62,15 @@ export function estClient(statutCompte: string | null | undefined): boolean {
 export function etapeBusinessDe(echange: {
   type: string;
   sens: string | null | undefined;
-  statutCompte: string | null | undefined;
+  compteClient: boolean;
   /** Vrai si l'échange porte sur un candidat. */
   surUnCandidat: boolean;
 }): EtapeBusiness | null {
   if (echange.surUnCandidat) return null;
 
-  if (echange.type === "RDV" || echange.type === "VISIO") {
-    return estClient(echange.statutCompte) ? "RDV" : "P_PLUS";
-  }
+  if (estUnRendezVous(echange.type)) return "P_PLUS";
 
-  if (echange.type === "APPEL" && echange.sens === "SORTANT" && !estClient(echange.statutCompte)) {
+  if (echange.type === "APPEL" && echange.sens === "SORTANT" && !echange.compteClient) {
     return "COLD_CALL";
   }
 
@@ -67,14 +78,68 @@ export function etapeBusinessDe(echange: {
 }
 
 /**
- * Les marches qui exigent un compte rendu ET une prochaine action datée
- * (section 3 bis). Un cold call, lui, se saisit en deux clics : l'exiger
- * ferait renoncer à le consigner, et l'entonnoir perdrait sa première marche.
+ * L'état d'un rendez-vous qu'on vient de saisir.
+ *
+ * À VENIR, il est forcément PRIS : il n'a pas pu avoir lieu. PASSÉ, il est
+ * RÉALISÉ par défaut — on consigne d'ordinaire un rendez-vous après l'avoir
+ * tenu —, sauf si la saisie dit explicitement qu'il est seulement pris : la
+ * relance du lendemain demandera alors ce qu'il en est.
  */
-const ETAPES_EXIGEANTES: readonly string[] = ["P_PLUS", "RDV"];
+export function etatInitialRendezVous(
+  dateRendezVous: Date,
+  demande: EtatRendezVous | null | undefined,
+  maintenant: Date,
+): EtatRendezVous {
+  if (dateRendezVous > maintenant) return "PRIS";
+  return demande ?? "REALISE";
+}
 
-export function exigeCompteRenduEtAction(etape: string | null): boolean {
-  return etape !== null && ETAPES_EXIGEANTES.includes(etape);
+/**
+ * Ce qu'exige chaque état. Le PRIS se pose en deux clics : on l'obtient au
+ * téléphone, il n'y a encore rien à raconter. Le RÉALISÉ exige un compte
+ * rendu et une prochaine action datée (section 3 bis) — c'est là que le
+ * pilotage se nourrit.
+ */
+export function exigeCompteRenduEtAction(etat: string | null | undefined): boolean {
+  return etat === "REALISE";
+}
+
+// -----------------------------------------------------------------------------
+//  Le statut d'un besoin (lot 10a)
+// -----------------------------------------------------------------------------
+
+/**
+ * LE STATUT D'UN BESOIN SE CALCULE, et c'est le plus avancé qui gagne :
+ *
+ *   · une mission démarrée (D+)                       → D+ ;
+ *   · un R+ dont la mission n'a pas été annulée       → R+ ;
+ *   · un positionnement en RT                         → RT ;
+ *   · au moins un CV parti (positionnement non archivé,
+ *     refusé compris : le CV est bien parti)          → Shooté ;
+ *   · rien                                            → Besoin ouvert.
+ *
+ * « Perdu » et « Abandonné » sont des DÉCISIONS : un besoin clos le reste,
+ * jusqu'à ce qu'on le rouvre. Une seule exception, et c'est un fait : un D+
+ * l'emporte sur tout — un consultant a démarré, l'affaire est faite.
+ *
+ * Écrite UNE fois. La migration du lot 10a la recopie en SQL pour la reprise,
+ * et c'est la seule autre écriture.
+ */
+export function statutBesoinCalcule(besoin: {
+  statut: string;
+  positionnements: readonly { etape: string; archiveLe: Date | null; missionAnnulee: boolean }[];
+  missionDemarree: boolean;
+}): string {
+  if (besoin.missionDemarree) return "D_PLUS";
+  if (besoin.statut === "PERDU" || besoin.statut === "ANNULE") return besoin.statut;
+
+  const actifs = besoin.positionnements.filter((positionnement) => !positionnement.archiveLe);
+  if (actifs.some((positionnement) => positionnement.etape === "R_PLUS" && !positionnement.missionAnnulee)) {
+    return "R_PLUS";
+  }
+  if (actifs.some((positionnement) => positionnement.etape === "RT")) return "RT";
+  if (actifs.length > 0) return "SHOOTE";
+  return "OUVERT";
 }
 
 // -----------------------------------------------------------------------------
@@ -91,8 +156,8 @@ export function exigeCompteRenduEtAction(etape: string | null): boolean {
  */
 export const MARCHES_ENTONNOIR = [
   { valeur: "COLD_CALL", libelle: "Cold calls", aide: "Appels de prospection sortants." },
-  { valeur: "P_PLUS", libelle: "P+", aide: "Premiers rendez-vous chez un prospect." },
-  { valeur: "RDV", libelle: "RDV", aide: "Rendez-vous chez un client." },
+  { valeur: "P_PLUS", libelle: "P+", aide: "Rendez-vous pris, chez un prospect ou un client." },
+  { valeur: "RDV", libelle: "RDV", aide: "Rendez-vous réalisés." },
   { valeur: "RT", libelle: "RT", aide: "Candidats présentés sur un besoin." },
   { valeur: "R_PLUS", libelle: "R+", aide: "Candidats retenus par le client." },
   { valeur: "D_PLUS", libelle: "D+", aide: "Démarrages effectifs." },
@@ -105,6 +170,11 @@ export type MarcheComptee = {
   libelle: string;
   aide: string;
   nombre: number;
+  /**
+   * Pour P+ et RDV (lot 10a) : combien portaient l'étiquette « prospect ».
+   * `null` pour les autres marches, qui n'en ont pas.
+   */
+  dontProspects: number | null;
   /** Part de la marche PRÉCÉDENTE arrivée jusqu'ici, en %. */
   tauxDePassage: number | null;
 };
@@ -125,7 +195,10 @@ export type MarcheComptee = {
  * possible et n'est pas une anomalie : il dit simplement que la marche se
  * nourrit d'un travail plus ancien.
  */
-export function construireEntonnoir(parMarche: Record<string, number>): MarcheComptee[] {
+export function construireEntonnoir(
+  parMarche: Record<string, number>,
+  prospectsParMarche: Record<string, number> = {},
+): MarcheComptee[] {
   return MARCHES_ENTONNOIR.map((marche, index) => {
     const nombre = parMarche[marche.valeur] ?? 0;
     const precedente = index > 0 ? (parMarche[MARCHES_ENTONNOIR[index - 1].valeur] ?? 0) : null;
@@ -133,6 +206,10 @@ export function construireEntonnoir(parMarche: Record<string, number>): MarcheCo
     return {
       ...marche,
       nombre,
+      dontProspects:
+        marche.valeur === "P_PLUS" || marche.valeur === "RDV"
+          ? (prospectsParMarche[marche.valeur] ?? 0)
+          : null,
       tauxDePassage:
         precedente === null ? null : precedente === 0 ? null : Math.round((nombre / precedente) * 100),
     };
@@ -153,9 +230,12 @@ export function construireEntonnoir(parMarche: Record<string, number>): MarcheCo
  * changer, et le seul chiffre du CRM qui soit une estimation.
  */
 export const PONDERATIONS_PIPELINE: Record<string, number> = {
+  // Lot 10a : les probabilités de la maquette validée « RT & besoins ». Un
+  // besoin en D+ est pourvu : il n'est plus du pipeline, il est du CA.
   OUVERT: 0.1,
-  QUALIFIE: 0.3,
-  PROPOSITION: 0.6,
+  SHOOTE: 0.25,
+  RT: 0.5,
+  R_PLUS: 0.9,
 };
 
 /**

@@ -21,6 +21,7 @@ import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
 import { HABILITATIONS_INITIALES } from "../src/lib/habilitations-initiales";
+import { clePeriode } from "../src/lib/periodes";
 
 const db = creerClientPrisma();
 
@@ -86,6 +87,8 @@ async function main() {
   // Elles pointent vers des UTILISATEURS en `Restrict`.
   await db.connexionMicrosoft.deleteMany();
   await db.appelIa.deleteMany();
+  // Lot 10a : les objectifs désignent des personnes en `Restrict`.
+  await db.objectif.deleteMany();
   // Lot 9d : les rattachements aux sociétés tiennent aux personnes.
   await db.utilisateurSociete.deleteMany();
   await db.societeReferent.deleteMany();
@@ -354,6 +357,9 @@ async function main() {
       codePostal: "75009",
       statut: "CLIENT",
       typeCompte: "CLIENT_FINAL",
+      // Lot 10a : client depuis 2025, bien avant le CRM — sans cette case,
+      // ses rendez-vous seraient étiquetés « prospect ».
+      dejaClientAvantCrm: true,
       proprietaireId: louis.id,
       notes:
         "Compte historique. Référencement cadre signé en 2025, renouvelable tous les 3 ans.",
@@ -371,6 +377,7 @@ async function main() {
       codePostal: "92130",
       statut: "CLIENT",
       typeCompte: "CLIENT_FINAL",
+      dejaClientAvantCrm: true,
       compteParentId: groupeMeridien.id,
       proprietaireId: louis.id,
       notes: "Filiale IT du groupe. C'est ici que se décident les achats de prestation.",
@@ -703,7 +710,8 @@ async function main() {
       dureeMois: 12,
       lieu: "Issy-les-Moulineaux",
       teletravail: "HYBRIDE",
-      statut: "QUALIFIE",
+      // Lot 10a : un RT est en cours dessus (voir plus bas).
+      statut: "RT",
       priorite: "HAUTE",
       proprietaireId: commercial.id,
       notes: "Budget validé. Sarah souhaite des profils disponibles sous 6 semaines.",
@@ -724,14 +732,15 @@ async function main() {
       dureeMois: 9,
       lieu: "Lille",
       teletravail: "PARTIEL",
-      statut: "OUVERT",
+      // Un CV est parti, puis a été refusé : le besoin reste « shooté ».
+      statut: "SHOOTE",
       priorite: "NORMALE",
       proprietaireId: commercial.id,
       notes: "Budget 2027 en cours d'arbitrage. À relancer en novembre.",
     },
   });
 
-  await db.besoin.create({
+  const besoinDataAnalyst = await db.besoin.create({
     data: {
       titre: "Data Analyst — pilotage de la performance",
       compteId: meridienAssurance.id,
@@ -743,7 +752,7 @@ async function main() {
       dureeMois: 6,
       lieu: "Paris",
       teletravail: "HYBRIDE",
-      statut: "PROPOSITION",
+      statut: "SHOOTE",
       priorite: "HAUTE",
       proprietaireId: commercial.id,
       notes: "Deux profils présentés le mois dernier. En attente de retour.",
@@ -759,7 +768,9 @@ async function main() {
       tjmMax: 700,
       statut: "PERDU",
       priorite: "NORMALE",
-      motifPerte: "TJM jugé trop élevé, prestataire déjà référencé retenu.",
+      motifCloture: "PRIX",
+      commentaireCloture: "TJM jugé trop élevé, prestataire déjà référencé retenu.",
+      clotureLe: dansNJours(-21),
       proprietaireId: commercial.id,
     },
   });
@@ -783,7 +794,7 @@ async function main() {
       lieu: "Lyon",
       teletravail: "HYBRIDE",
       entite: "consulting",
-      statut: "QUALIFIE",
+      statut: "OUVERT",
       priorite: "HAUTE",
       proprietaireId: commercialLyon.id,
       notes: "Besoin remonté par l'agence de Lyon. Camille ne doit pas le voir.",
@@ -807,10 +818,14 @@ async function main() {
         compteId: meridienTech.id,
         besoinId: besoinLakehouse.id,
         auteurId: louis.id,
-        // Méridien Tech est CLIENT : un rendez-vous chez lui compte RDV, pas
-        // P+. Le service le pose tout seul ; ici, on l'écrit à la main
-        // puisque le jeu de démonstration écrit directement en base.
-        etapeBusiness: "RDV",
+        // Lot 10a : un rendez-vous est un P+ quand il est pris, un RDV quand
+        // il a eu lieu. Méridien Tech est client (avant le CRM) : étiquette
+        // « client ». Le service le pose tout seul ; ici, on l'écrit à la
+        // main puisque le jeu de démonstration écrit directement en base.
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "REALISE",
+        rendezVousPrisLe: dansNJours(-19, 10),
+        natureCompte: "CLIENT",
       },
       {
         type: "EMAIL",
@@ -858,8 +873,67 @@ async function main() {
         compteId: novaRetail.id,
         besoinId: besoinArchitecte.id,
         auteurId: commercial.id,
-        // Nova Retail n'est encore que prospect qualifié : c'est un P+.
+        // Nova Retail n'a pas encore de D+ : le rendez-vous est celui d'un
+        // prospect, et cette étiquette restera.
         etapeBusiness: "P_PLUS",
+        etatRendezVous: "REALISE",
+        rendezVousPrisLe: dansNJours(-15, 11),
+        natureCompte: "PROSPECT",
+      },
+      {
+        // Lot 10a : un P+ PRIS, à venir — il se comptera P+ cette semaine,
+        // RDV le jour où il aura eu lieu.
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Premier rendez-vous — DSI Hélio Énergie",
+        dateActivite: dansNJours(3, 10),
+        contactId: respTransfo.id,
+        compteId: helioEnergie.id,
+        auteurId: commercial.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: dansNJours(-1, 16),
+        natureCompte: "PROSPECT",
+      },
+      {
+        // Un rendez-vous d'hier encore « pris » : il remonte dans la relance
+        // du lendemain de Camille (« Ton RDV a-t-il eu lieu ? »).
+        type: "VISIO",
+        sens: "SORTANT",
+        sujet: "Point d'étape — Atlas Conseil",
+        dateActivite: dansNJours(-1, 14),
+        compteId: atlasConseil.id,
+        auteurId: commercial.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: dansNJours(-8, 9),
+        natureCompte: "PROSPECT",
+      },
+      {
+        // Et un pour Louis, qui ouvre la démonstration en COSMIC FOUNDER.
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Revue du référencement — Groupe Méridien",
+        dateActivite: dansNJours(-2, 11),
+        compteId: groupeMeridien.id,
+        auteurId: louis.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: dansNJours(-10, 9),
+        natureCompte: "CLIENT",
+      },
+      {
+        // Un P+ annulé : il compte P+ (le rendez-vous a été obtenu), jamais RDV.
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Présentation VECTIO — Méridien Assurances",
+        dateActivite: dansNJours(-6, 15),
+        compteId: meridienAssurance.id,
+        auteurId: commercialParis2.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "ANNULE",
+        rendezVousPrisLe: dansNJours(-13, 10),
+        natureCompte: "PROSPECT",
       },
       {
         type: "APPEL",
@@ -1129,7 +1203,7 @@ async function main() {
       tjmMax: 680,
       dureeMois: 18,
       lieu: "Issy-les-Moulineaux",
-      statut: "GAGNE",
+      statut: "D_PLUS",
       priorite: "NORMALE",
       proprietaireId: commercial.id,
     },
@@ -1148,7 +1222,7 @@ async function main() {
       dureeMois: 12,
       lieu: "Lyon",
       entite: "consulting",
-      statut: "GAGNE",
+      statut: "D_PLUS",
       priorite: "NORMALE",
       proprietaireId: commercialLyon.id,
     },
@@ -1161,7 +1235,7 @@ async function main() {
       seniorite: "SENIOR",
       tjmMin: 550,
       tjmMax: 600,
-      statut: "GAGNE",
+      statut: "D_PLUS",
       priorite: "NORMALE",
       proprietaireId: commercial.id,
     },
@@ -1768,6 +1842,7 @@ async function main() {
         tjmVendu: 640,
         demarragePrevuLe: ilYAMois(14),
         creeLe: dansNJours(-38),
+        rtLe: dansNJours(-38),
         rPlusLe: dansNJours(-31),
       },
       {
@@ -1778,6 +1853,7 @@ async function main() {
         tjmVendu: 560,
         demarragePrevuLe: ilYAMois(5),
         creeLe: dansNJours(-24),
+        rtLe: dansNJours(-24),
         rPlusLe: dansNJours(-17),
       },
       {
@@ -1787,7 +1863,17 @@ async function main() {
         candidatId: awa.id,
         proprietaireId: commercial.id,
         etape: "RT",
-        creeLe: dansNJours(-11),
+        // Le CV est parti trois jours avant le RT (lot 10a).
+        creeLe: dansNJours(-14),
+        rtLe: dansNJours(-11),
+      },
+      {
+        // Lot 10a : un CV envoyé, sans RT encore — le besoin est « shooté ».
+        besoinId: besoinDataAnalyst.id,
+        candidatId: awa.id,
+        proprietaireId: commercial.id,
+        etape: "SHOOTE",
+        creeLe: dansNJours(-4),
       },
       {
         // Un refus, pour que le pipeline ne soit pas qu'une suite de succès.
@@ -1798,8 +1884,65 @@ async function main() {
         motifRefus: "TARIF",
         commentaireRefus: "Le client visait 150 € de moins par jour.",
         creeLe: dansNJours(-18),
+        rtLe: dansNJours(-18),
         refuseLe: dansNJours(-9),
       },
+    ],
+  });
+
+  // ---------------------------------------------------------------------------
+  //  Objectifs en cascade et réglages du pilotage (lot 10a)
+  // ---------------------------------------------------------------------------
+  //  Louis, au sommet, fixe les siens et ceux de ses n-1 ; Thomas fixe ceux
+  //  de son équipe. L'objectif d'ÉQUIPE de Louis sur les P+ dépasse la somme
+  //  des objectifs personnels : l'alerte de cohérence est visible dès
+  //  l'ouverture de l'écran « Fixer les objectifs ».
+  // ---------------------------------------------------------------------------
+  await db.parametresPilotage.upsert({
+    where: { id: "GENERAL" },
+    create: { id: "GENERAL" },
+    update: { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1 },
+  });
+
+  const moisCourant = clePeriode(new Date(), "MOIS");
+  const semaineCourante = clePeriode(new Date(), "SEMAINE");
+  const objectif = (
+    utilisateurId: string,
+    fixeParId: string,
+    niveau: "PERSONNEL" | "EQUIPE",
+    periodicite: "SEMAINE" | "MOIS",
+    indicateur: string,
+    cible: number,
+    prospectsSeulement = false,
+  ) => ({
+    utilisateurId,
+    fixeParId,
+    niveau,
+    periodicite,
+    debutPeriode: periodicite === "MOIS" ? moisCourant : semaineCourante,
+    indicateur,
+    cible,
+    prospectsSeulement,
+  });
+
+  await db.objectif.createMany({
+    data: [
+      // Louis, sans responsable : il fixe les siens.
+      objectif(louis.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
+      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 40),
+      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "D_PLUS", 3),
+      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "CA", 8_000_000),
+      // Ses n-1 directs, fixés par lui.
+      objectif(directionParis.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
+      objectif(directionParis.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 20),
+      objectif(directionLyon.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
+      objectif(directionLyon.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 12),
+      // L'équipe de Thomas, fixée par lui — en cascade.
+      objectif(commercial.id, directionParis.id, "PERSONNEL", "MOIS", "P_PLUS", 8, true),
+      objectif(commercial.id, directionParis.id, "PERSONNEL", "SEMAINE", "COLD_CALL", 60),
+      objectif(commercial.id, directionParis.id, "PERSONNEL", "SEMAINE", "RDV", 3),
+      objectif(commercialParis2.id, directionParis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
+      objectif(commercialParis2.id, directionParis.id, "PERSONNEL", "SEMAINE", "COLD_CALL", 50),
     ],
   });
 

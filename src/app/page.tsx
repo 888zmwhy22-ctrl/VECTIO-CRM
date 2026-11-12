@@ -35,6 +35,7 @@ import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import {
   STATUTS_CONTACT,
@@ -215,7 +216,7 @@ export default async function TableauDeBord({
             icone={Target}
             libelle="Besoins actifs"
             valeur={nbBesoinsActifs}
-            precision="ouverts, qualifiés ou en proposition"
+            precision="ouverts, shootés, en RT ou en R+"
             href={`/besoins${suffixePortee}`}
             ton="succes"
           />
@@ -246,6 +247,9 @@ export default async function TableauDeBord({
                 </Link>
               }
             />
+            {/* Lot 10a : la relance du lendemain, en tête — un rendez-vous dont
+                on ne sait pas s'il a eu lieu fausse les chiffres de la semaine. */}
+            <RelanceRendezVous rendezVous={actions.rendezVousAConclure} />
             <ListeTaches
               taches={actions.taches}
               messageVide="Rien à traiter aujourd'hui"

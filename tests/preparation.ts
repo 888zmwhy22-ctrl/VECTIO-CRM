@@ -85,6 +85,8 @@ beforeEach(async () => {
     // vers la personne qui l'a ouverte, en `onDelete: Restrict`.
     db.connexionMicrosoft.deleteMany(),
     db.appelIa.deleteMany(),
+    // Lot 10a : un objectif désigne une personne en `Restrict`.
+    db.objectif.deleteMany(),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.

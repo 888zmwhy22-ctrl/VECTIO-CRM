@@ -2,17 +2,19 @@
 
 /**
  * =============================================================================
- *  Candidats présentés sur un besoin — RT, R+, refus
+ *  Candidats positionnés sur un besoin — CV envoyé, RT, R+, refus
  * =============================================================================
- *  Trois colonnes : présentés (RT), retenus (R+), refusés. Chaque carte porte
- *  la réponse du client sur place :
+ *  Quatre colonnes : CV envoyés (lot 10a), présentés (RT), retenus (R+),
+ *  refusés. Chaque carte porte la suite sur place :
+ *    - un CV envoyé passe en RT quand le client reçoit le candidat ;
  *    - R+ demande le TJM vendu et la date de démarrage prévue (ce qu'il
  *      faudra au lot 5 pour créer la mission) ;
  *    - un refus demande son motif.
  *  Le service vérifie les mêmes règles : l'écran ne fait que les annoncer.
  *
- *  Sous les colonnes, deux façons de faire un RT : chercher un candidat, ou
- *  piocher dans les suggestions calculées pour ce besoin.
+ *  Sous les colonnes, deux façons de positionner : chercher un candidat, ou
+ *  piocher dans les suggestions calculées pour ce besoin — et pour chacun,
+ *  envoyer son CV ou le présenter directement en RT.
  * =============================================================================
  */
 
@@ -62,10 +64,10 @@ export function CandidatsPositionnes({
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
 
-  function presenter(candidatId: string) {
+  function presenter(candidatId: string, etape: "SHOOTE" | "RT") {
     setErreur(null);
     demarrer(async () => {
-      const resultat = await positionnerCandidat(besoinId, candidatId);
+      const resultat = await positionnerCandidat(besoinId, candidatId, etape);
       if (!resultat.succes) {
         setErreur(resultat.message);
         return;
@@ -78,13 +80,13 @@ export function CandidatsPositionnes({
     <>
       <Carte>
         <EnTeteCarte
-          titre="Candidats présentés"
+          titre="Candidats positionnés"
           sousTitre={
             positionnements.length > 0
-              ? // Le total compte tous les candidats présentés, quelle que soit
-                // leur issue : « 1 RT » resterait faux une fois le R+ obtenu.
-                `${positionnements.length} candidat${positionnements.length > 1 ? "s" : ""} présenté${positionnements.length > 1 ? "s" : ""} au client`
-              : "Aucun RT pour l'instant"
+              ? // Le total compte tous les CV partis, quelle que soit leur
+                // issue : « 1 RT » resterait faux une fois le R+ obtenu.
+                `${positionnements.length} CV envoyé${positionnements.length > 1 ? "s" : ""} au client`
+              : "Aucun CV envoyé pour l'instant"
           }
         />
 
@@ -95,7 +97,7 @@ export function CandidatsPositionnes({
         ) : null}
 
         {positionnements.length > 0 ? (
-          <div className="grid gap-3 p-4 sm:grid-cols-3">
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
             {ETAPES_POSITIONNEMENT.map((etape) => {
               const dansEtape = positionnements.filter((p) => p.etape === etape.valeur);
               return (
@@ -150,16 +152,11 @@ export function CandidatsPositionnes({
                   ) : null}
                   <p className="mt-0.5 text-[11px] text-texte-doux">{suggestion.raisons.join(" · ")}</p>
                 </div>
-                <Bouton
-                  type="button"
-                  taille="sm"
-                  disabled={enCours || !suggestion.aUnCv}
-                  title={suggestion.aUnCv ? undefined : "Joignez d'abord son CV : pas de RT sans CV."}
-                  onClick={() => presenter(suggestion.candidat.id)}
-                >
-                  <Plus className="size-3.5" />
-                  Présenter (RT)
-                </Bouton>
+                <BoutonsPositionner
+                  desactive={enCours || !suggestion.aUnCv}
+                  titre={suggestion.aUnCv ? undefined : "Joignez d'abord son CV : on n'envoie pas un candidat sans CV."}
+                  onChoisir={(etape) => presenter(suggestion.candidat.id, etape)}
+                />
               </li>
             ))}
           </ul>
@@ -227,7 +224,16 @@ function CartePositionnement({
 
       {lectureSeule ? null : (
         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-          {positionnement.etape === "RT" ? (
+          {positionnement.etape === "SHOOTE" ? (
+            <>
+              <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-marque-300/30 px-1.5 py-0.5 text-marque-300 hover:bg-marque-500/10">
+                Passer en RT
+              </button>
+              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger/10">
+                Refus
+              </button>
+            </>
+          ) : positionnement.etape === "RT" ? (
             <>
               <button type="button" onClick={() => setSaisie("R_PLUS")} className="rounded border border-succes/30 px-1.5 py-0.5 text-succes hover:bg-succes/10">
                 R+
@@ -300,13 +306,39 @@ function CartePositionnement({
 
 // -----------------------------------------------------------------------------
 
+/**
+ * Les deux façons de positionner un candidat (lot 10a) : envoyer son CV —
+ * le besoin passe « shooté » — ou le présenter directement en RT.
+ */
+function BoutonsPositionner({
+  desactive,
+  titre,
+  onChoisir,
+}: {
+  desactive: boolean;
+  titre?: string;
+  onChoisir: (etape: "SHOOTE" | "RT") => void;
+}) {
+  return (
+    <span className="flex shrink-0 gap-1.5">
+      <Bouton type="button" taille="sm" variante="secondaire" disabled={desactive} title={titre} onClick={() => onChoisir("SHOOTE")}>
+        Envoyer le CV
+      </Bouton>
+      <Bouton type="button" taille="sm" variante="principal" disabled={desactive} title={titre} onClick={() => onChoisir("RT")}>
+        <Plus className="size-3.5" />
+        RT
+      </Bouton>
+    </span>
+  );
+}
+
 function RechercheCandidat({
   besoinId,
   onChoisir,
   enCours,
 }: {
   besoinId: string;
-  onChoisir: (candidatId: string) => void;
+  onChoisir: (candidatId: string, etape: "SHOOTE" | "RT") => void;
   enCours: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -332,7 +364,7 @@ function RechercheCandidat({
           className="flex items-center gap-1.5 text-xs text-marque-300 transition-colors hover:text-marque-100"
         >
           <Plus className="size-3.5" />
-          Présenter un candidat (RT)
+          Positionner un candidat (CV ou RT)
         </button>
       </div>
     );
@@ -347,7 +379,7 @@ function RechercheCandidat({
           value={recherche}
           onChange={(evenement) => setRecherche(evenement.target.value)}
           placeholder="Nom, poste ou compétence…"
-          aria-label="Rechercher un candidat à présenter"
+          aria-label="Rechercher un candidat à positionner"
           className="h-8 text-sm"
         />
         <button
@@ -380,9 +412,7 @@ function RechercheCandidat({
                   {candidat.libelle}
                   {candidat.detail ? <span className="text-xs text-texte-doux"> · {candidat.detail}</span> : null}
                 </span>
-                <Bouton type="button" taille="sm" disabled={enCours} onClick={() => onChoisir(candidat.id)}>
-                  Présenter
-                </Bouton>
+                <BoutonsPositionner desactive={enCours} onChoisir={(etape) => onChoisir(candidat.id, etape)} />
               </li>
             ))}
           </ul>

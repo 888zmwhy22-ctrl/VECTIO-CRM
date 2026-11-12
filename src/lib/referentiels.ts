@@ -280,51 +280,114 @@ export function lireTriProspection(valeur: string | null | undefined): TriProspe
 //  Besoins clients
 // -----------------------------------------------------------------------------
 
+/**
+ * LE PIPELINE D'UN BESOIN (lot 10a) :
+ *
+ *   Besoin ouvert → Shooté → RT → R+ → D+, plus Perdu et Abandonné.
+ *
+ * LES CINQ PREMIERS SE CALCULENT, ils ne se choisissent pas : le statut suit
+ * les positionnements et les missions du besoin (`statutBesoinCalcule`,
+ * `src/lib/business.ts`), et c'est le plus avancé qui gagne. Seuls « Perdu »
+ * et « Abandonné » se décident à la main, avec un motif, et jamais après le
+ * D+ — un consultant a démarré, l'affaire n'est pas perdue.
+ *
+ * « Abandonné » garde la valeur `ANNULE` : le libellé a changé, la valeur
+ * stockée et recopiée au journal non (règle 14).
+ */
 export const STATUTS_BESOIN = [
   {
     valeur: "OUVERT",
-    libelle: "Ouvert",
+    libelle: "Besoin ouvert",
     ton: "info",
-    aide: "Besoin exprimé, pas encore qualifié en détail.",
+    aide: "Besoin exprimé : aucun CV n'est encore parti chez le client.",
   },
   {
-    valeur: "QUALIFIE",
-    libelle: "Qualifié",
+    valeur: "SHOOTE",
+    libelle: "Shooté",
     ton: "accent",
-    aide: "Profil, budget et délai connus. On peut sourcer.",
+    aide: "Au moins un CV a été envoyé au client.",
   },
   {
-    valeur: "PROPOSITION",
-    libelle: "Proposition envoyée",
+    valeur: "RT",
+    libelle: "RT",
     ton: "premium",
-    aide: "Un ou plusieurs profils ont été présentés au client.",
+    aide: "Un candidat est en RT chez le client.",
   },
   {
-    valeur: "GAGNE",
-    libelle: "Gagné",
+    valeur: "R_PLUS",
+    libelle: "R+",
     ton: "succes",
-    aide: "Consultant retenu, mission démarrée ou à démarrer.",
+    aide: "Le client a retenu un candidat : la mission est à démarrer.",
+  },
+  {
+    valeur: "D_PLUS",
+    libelle: "D+",
+    ton: "succes",
+    aide: "Le consultant a démarré : le besoin est pourvu.",
   },
   {
     valeur: "PERDU",
     libelle: "Perdu",
     ton: "danger",
-    aide: "Le client a retenu un concurrent ou n'a pas donné suite.",
+    aide: "Le client a retenu un concurrent ou n'a pas donné suite — motif exigé.",
   },
   {
     valeur: "ANNULE",
-    libelle: "Annulé",
+    libelle: "Abandonné",
     ton: "neutre",
-    aide: "Le besoin n'existe plus (projet reporté, budget coupé).",
+    aide: "Le besoin n'existe plus (projet gelé, budget coupé) — motif exigé.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutBesoin = (typeof STATUTS_BESOIN)[number]["valeur"];
 export const STATUT_BESOIN_PAR_DEFAUT = "OUVERT" satisfies StatutBesoin;
 
+/**
+ * Les statuts d'AVANT le lot 10a, pour le seul affichage du journal : une
+ * ligne d'historique « Qualifié → RT » doit rester lisible. Aucune fiche ne
+ * les porte plus (reprise du 11/11/2026).
+ */
+export const STATUTS_BESOIN_HISTORIQUES = [
+  { valeur: "QUALIFIE", libelle: "Qualifié (avant le lot 10a)", ton: "neutre" },
+  { valeur: "PROPOSITION", libelle: "Proposition envoyée (avant le lot 10a)", ton: "neutre" },
+  { valeur: "GAGNE", libelle: "Gagné (avant le lot 10a)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
 
-/** Statuts considérés comme encore actifs dans le pipeline. */
-export const STATUTS_BESOIN_ACTIFS = ["OUVERT", "QUALIFIE", "PROPOSITION"];
+/** Statuts encore dans le pipeline : on peut y envoyer un CV. */
+export const STATUTS_BESOIN_ACTIFS: string[] = ["OUVERT", "SHOOTE", "RT", "R_PLUS"];
+
+/** Les deux statuts qu'une personne décide, avec un motif. */
+export const STATUTS_BESOIN_CLOS: string[] = ["PERDU", "ANNULE"];
+
+/** Pourquoi un besoin est perdu. Validé par Louis le 11/11/2026. */
+export const MOTIFS_PERTE_BESOIN = [
+  { valeur: "CONCURRENT", libelle: "Concurrent retenu", ton: "danger" },
+  { valeur: "PRIX", libelle: "Prix", ton: "attention" },
+  { valeur: "PROFIL_NON_TROUVE", libelle: "Profil non trouvé à temps", ton: "attention" },
+  { valeur: "CANDIDAT_DESISTE", libelle: "Candidat désisté", ton: "attention" },
+  { valeur: "CLIENT_INJOIGNABLE", libelle: "Client injoignable", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Pourquoi un besoin est abandonné. */
+export const MOTIFS_ABANDON_BESOIN = [
+  { valeur: "PROJET_GELE", libelle: "Projet gelé ou reporté", ton: "neutre" },
+  { valeur: "BUDGET_COUPE", libelle: "Budget coupé", ton: "attention" },
+  { valeur: "INTERNALISE", libelle: "Internalisé par le client", ton: "neutre" },
+  { valeur: "DOUBLON", libelle: "Doublon d'un autre besoin", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Tous les motifs de clôture, pour l'affichage. « Non renseigné » n'est
+ * proposé nulle part : il ne vient que de la reprise des besoins clos avant
+ * le lot 10a, où aucun motif de liste n'existait.
+ */
+export const MOTIFS_CLOTURE_BESOIN = [
+  ...MOTIFS_PERTE_BESOIN,
+  ...MOTIFS_ABANDON_BESOIN.filter((motif) => motif.valeur !== "AUTRE"),
+  { valeur: "NON_RENSEIGNE", libelle: "Non renseigné (reprise)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
 
 export const PRIORITES = [
   { valeur: "BASSE", libelle: "Basse", ton: "neutre" },
@@ -525,10 +588,17 @@ export const MOTIFS_NO_GO = [
 export type MotifNoGo = (typeof MOTIFS_NO_GO)[number]["valeur"];
 
 /**
- * Positionnement sur un besoin client (section 3 bis, « Business ») : le RT
- * présente le candidat, le client le retient (R+) ou le refuse.
+ * Positionnement sur un besoin client (section 3 bis, « Business ») : le CV
+ * part chez le client (lot 10a), le RT présente le candidat, le client le
+ * retient (R+) ou le refuse.
  */
 export const ETAPES_POSITIONNEMENT = [
+  {
+    valeur: "SHOOTE",
+    libelle: "CV envoyé",
+    ton: "info",
+    aide: "Le CV est parti chez le client ; pas encore de RT.",
+  },
   { valeur: "RT", libelle: "RT", ton: "accent", aide: "Candidat présenté au client sur ce besoin." },
   { valeur: "R_PLUS", libelle: "R+", ton: "succes", aide: "Le client retient le candidat." },
   { valeur: "REFUSE", libelle: "Refusé", ton: "danger", aide: "Le client écarte le candidat — motif exigé." },
@@ -677,16 +747,16 @@ export type TypeActivite = (typeof TYPES_ACTIVITE)[number]["valeur"];
  *
  *   Cold call → P+ → RDV → RT → R+ → D+
  *
- * Les TROIS PREMIÈRES marches viennent des échanges consignés, et sont
- * stockées sur l'activité. Les trois suivantes viennent des positionnements
- * (RT, R+) et des missions (D+) : elles ne sont pas dans ce référentiel
- * parce qu'elles ne se saisissent pas, elles se déduisent de l'état de ces
- * fiches.
+ * DEPUIS LE LOT 10a, P+ ET RDV SONT LES DEUX MOMENTS D'UN MÊME RENDEZ-VOUS :
+ * le P+ quand il est PRIS, le RDV quand il est RÉALISÉ — chez un prospect
+ * comme chez un client. L'étape stockée sur l'échange est donc `P_PLUS` pour
+ * tout rendez-vous business, et le RDV se lit sur son état
+ * (`ETATS_RENDEZ_VOUS`). La valeur `RDV` reste ici pour l'affichage et les
+ * filtres : aucune fiche ne la porte plus.
  *
- * LE BM NE CHOISIT PAS ENTRE P+ ET RDV : il saisit « rendez-vous », et
- * l'outil tranche selon que le compte est prospect ou client. C'est tout
- * l'intérêt — un BM qui devrait choisir lui-même se tromperait, et le jour
- * où un prospect devient client, personne ne penserait à changer d'étiquette.
+ * Ce qui distingue un prospect d'un client est l'ÉTIQUETTE du rendez-vous
+ * (`NATURES_COMPTE`), figée quand il est pris. Ceci remplace l'ancienne
+ * règle « P+ chez un prospect, RDV chez un client ».
  */
 export const ETAPES_BUSINESS = [
   {
@@ -699,15 +769,53 @@ export const ETAPES_BUSINESS = [
     valeur: "P_PLUS",
     libelle: "P+",
     ton: "accent",
-    aide: "Rendez-vous avec un PROSPECT.",
+    aide: "Rendez-vous PRIS (au téléphone, par email…), chez un prospect ou un client.",
   },
   {
     valeur: "RDV",
     libelle: "RDV",
     ton: "info",
-    aide: "Rendez-vous avec un CLIENT.",
+    aide: "Rendez-vous RÉALISÉ : il a eu lieu.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * La vie d'un rendez-vous (lot 10a). Un P+ devient RDV quand il a eu lieu,
+ * ou passe « annulé » / « non honoré » — il reste alors compté comme P+
+ * (on a bien obtenu le rendez-vous), jamais comme RDV.
+ */
+export const ETATS_RENDEZ_VOUS = [
+  { valeur: "PRIS", libelle: "Pris", ton: "accent", aide: "Le rendez-vous est posé ; il n'a pas encore eu lieu." },
+  { valeur: "REALISE", libelle: "Réalisé", ton: "succes", aide: "Le rendez-vous a eu lieu." },
+  { valeur: "ANNULE", libelle: "Annulé", ton: "neutre", aide: "Annulé avant d'avoir lieu." },
+  { valeur: "NON_HONORE", libelle: "Non honoré", ton: "danger", aide: "Le client n'est pas venu." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtatRendezVous = (typeof ETATS_RENDEZ_VOUS)[number]["valeur"];
+
+/** Les issues d'un rendez-vous pris, que la relance propose. */
+export const ISSUES_RENDEZ_VOUS = ["REALISE", "ANNULE", "NON_HONORE"] as const;
+export type IssueRendezVous = (typeof ISSUES_RENDEZ_VOUS)[number];
+
+/**
+ * L'étiquette d'un rendez-vous : ce qu'était le compte QUAND il a été pris.
+ * Client = au moins un D+, ou déclaré client avant le CRM. Aucune saisie.
+ */
+export const NATURES_COMPTE = [
+  { valeur: "PROSPECT", libelle: "Prospect", ton: "accent", aide: "Le compte n'avait encore jamais eu de D+." },
+  { valeur: "CLIENT", libelle: "Client", ton: "succes", aide: "Le compte avait déjà eu un D+, ou était client avant le CRM." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type NatureCompte = (typeof NATURES_COMPTE)[number]["valeur"];
+
+/** Le filtre prospect / client des écrans de pilotage. */
+export const FILTRES_NATURE = [
+  { valeur: "TOUS", libelle: "Prospects et clients", ton: "neutre" },
+  { valeur: "PROSPECT", libelle: "Prospects", ton: "accent" },
+  { valeur: "CLIENT", libelle: "Clients", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type FiltreNature = (typeof FILTRES_NATURE)[number]["valeur"];
 
 export type EtapeBusiness = (typeof ETAPES_BUSINESS)[number]["valeur"];
 
@@ -896,6 +1004,12 @@ export const OBJETS_JOURNALISES = [
   { valeur: "ACCES_COMPTE", libelle: "Accès partagé", ton: "accent" },
   // Les sociétés elles-mêmes : leur nom et leurs Founders référents.
   { valeur: "SOCIETE", libelle: "Société", ton: "neutre" },
+  // Lot 10a : qui a fixé quel objectif à qui, et quand il a changé — c'est
+  // l'historique des objectifs, sans table de plus.
+  { valeur: "OBJECTIF", libelle: "Objectif", ton: "accent" },
+  // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
+  // que « Ma journée » demande à chacun.
+  { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1314,4 +1428,79 @@ export const STATUTS_ACCES = [
   { valeur: "ACCORDE", libelle: "Accordé", ton: "succes" },
   { valeur: "REFUSE", libelle: "Refusé", ton: "neutre" },
   { valeur: "REVOQUE", libelle: "Révoqué", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Objectifs en cascade (lot 10a)
+// -----------------------------------------------------------------------------
+
+/**
+ * Deux niveaux pour qui a des n-1 : sa propre production, et celle de son
+ * équipe (lui compris, en cascade). Une personne sans équipe n'a qu'un
+ * objectif personnel.
+ */
+export const NIVEAUX_OBJECTIF = [
+  { valeur: "PERSONNEL", libelle: "Personnel", ton: "neutre", aide: "Sa propre production." },
+  { valeur: "EQUIPE", libelle: "Équipe", ton: "premium", aide: "Sa production et celle de tous ses n-1, en cascade." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type NiveauObjectif = (typeof NIVEAUX_OBJECTIF)[number]["valeur"];
+
+export const PERIODICITES_OBJECTIF = [
+  { valeur: "SEMAINE", libelle: "Semaine", ton: "neutre" },
+  { valeur: "MOIS", libelle: "Mois", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PeriodiciteObjectif = (typeof PERIODICITES_OBJECTIF)[number]["valeur"];
+
+/**
+ * Ce sur quoi un objectif peut porter. `montant` : la cible est en CENTIMES
+ * (règle 27), saisie en euros. `prospects` : la cible peut ne porter que sur
+ * les prospects. `moisSeulement` : le CA et la marge se lisent sur des CRA
+ * mensuels — un objectif de CA à la semaine ne se mesurerait pas.
+ */
+export const INDICATEURS_OBJECTIF = [
+  { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre" },
+  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", prospects: true },
+  { valeur: "RDV", libelle: "RDV réalisés", ton: "info", prospects: true },
+  { valeur: "BESOIN", libelle: "Besoins", ton: "info" },
+  { valeur: "SHOOTE", libelle: "CV envoyés (shootés)", ton: "accent" },
+  { valeur: "RT", libelle: "RT", ton: "premium" },
+  { valeur: "R_PLUS", libelle: "R+", ton: "succes" },
+  { valeur: "D_PLUS", libelle: "D+", ton: "succes" },
+  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", montant: true, moisSeulement: true },
+  { valeur: "MARGE", libelle: "Marge", ton: "succes", montant: true, moisSeulement: true },
+] as const satisfies readonly (EntreeReferentiel<string> & {
+  prospects?: boolean;
+  montant?: boolean;
+  moisSeulement?: boolean;
+})[];
+
+export type IndicateurObjectif = (typeof INDICATEURS_OBJECTIF)[number]["valeur"];
+
+/** Vrai si la cible de cet indicateur est un montant en centimes. */
+export function indicateurEnMontant(indicateur: string): boolean {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return Boolean(entree && "montant" in entree && entree.montant);
+}
+
+/** Vrai si cet indicateur accepte une cible « prospects seulement ». */
+export function indicateurAvecProspects(indicateur: string): boolean {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return Boolean(entree && "prospects" in entree && entree.prospects);
+}
+
+/** Vrai si cet indicateur ne se fixe qu'au mois. */
+export function indicateurAuMoisSeulement(indicateur: string): boolean {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return Boolean(entree && "moisSeulement" in entree && entree.moisSeulement);
+}
+
+/** Jour du point hebdo (1 = lundi). Le week-end n'en est pas un. */
+export const JOURS_POINT_HEBDO = [
+  { valeur: "1", libelle: "Lundi", ton: "neutre" },
+  { valeur: "2", libelle: "Mardi", ton: "neutre" },
+  { valeur: "3", libelle: "Mercredi", ton: "neutre" },
+  { valeur: "4", libelle: "Jeudi", ton: "neutre" },
+  { valeur: "5", libelle: "Vendredi", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];

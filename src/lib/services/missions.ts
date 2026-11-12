@@ -37,7 +37,8 @@ import {
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
 import { ficheDansSonPerimetrePropre, filtreMissions, type Perimetre } from "@/lib/perimetre";
-import { STATUTS_BESOIN_ACTIFS, type VueArchives } from "@/lib/referentiels";
+import { type VueArchives } from "@/lib/referentiels";
+import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
 import {
   schemaAnnulationMission,
@@ -469,7 +470,7 @@ function ajouterMois(date: Date, mois: number): Date {
  * conséquences du CRM, parce qu'il change QUATRE fiches d'un coup :
  *
  *   - la mission passe « En cours » ;
- *   - le besoin passe « Gagné » ;
+ *   - le besoin passe en D+ (lot 10a ; « Gagné » auparavant) ;
  *   - le candidat devient CONSULTANT ;
  *   - le compte devient CLIENT.
  *
@@ -521,7 +522,8 @@ export async function demarrerMission(
     });
     await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
 
-    await gagnerLeBesoin(transaction, mission.besoinId, contexte);
+    // Le besoin passe en D+ : son statut se recalcule, il ne se saisit pas.
+    await recalculerStatutBesoin(transaction, mission.besoinId, contexte);
     await faireDuCandidatUnConsultant(
       transaction,
       mission.candidatId,
@@ -735,24 +737,6 @@ export async function verifierDPlus(
   return reussite(await manquesPourLeDPlus(mission));
 }
 
-/** Le besoin est gagné. Son statut est calculé, jamais saisi. */
-async function gagnerLeBesoin(
-  client: Prisma.TransactionClient,
-  besoinId: string,
-  contexte: Contexte,
-): Promise<void> {
-  const besoin = await client.besoin.findUnique({ where: { id: besoinId } });
-  if (!besoin || besoin.statut === "GAGNE") return;
-
-  const modifie = await client.besoin.update({
-    where: { id: besoinId },
-    data: { statut: "GAGNE" },
-  });
-  // Ce changement n'a été saisi par personne : il doit d'autant plus figurer
-  // au journal, sinon nul ne comprendrait d'où il vient.
-  await journaliserModification(client, "BESOIN", besoinId, besoin, modifie, contexte);
-}
-
 /**
  * Le candidat devient consultant à son PREMIER D+, et le reste. La date de
  * ce premier démarrage ne se réécrit jamais : c'est son ancienneté.
@@ -916,34 +900,17 @@ export async function annulerMission(
     });
     await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
 
-    await rouvrirLeBesoin(transaction, mission.besoinId, contexte);
+    // LE BESOIN EST ROUVERT : sans ce R+, il redescend à l'étape que ses
+    // autres positionnements lui donnent — « Shooté » au moins, puisque des
+    // CV sont partis. L'effacer fausserait l'entonnoir comme le délai de
+    // staffing.
+    await recalculerStatutBesoin(transaction, mission.besoinId, contexte);
     // Plus rien à renouveler : les alertes ouvertes sont archivées.
     await synchroniserAlertesDeFin(transaction, modifiee, null, contexte, new Date());
     return modifiee;
   });
 
   return reussite(annulee);
-}
-
-/**
- * Remet un besoin dans le pipeline. Il repart en « Proposition envoyée » et
- * non en « Ouvert » : des profils ONT été présentés, et l'effacer fausserait
- * autant l'entonnoir que le délai moyen de staffing.
- */
-async function rouvrirLeBesoin(
-  client: Prisma.TransactionClient,
-  besoinId: string,
-  contexte: Contexte,
-): Promise<void> {
-  const besoin = await client.besoin.findUnique({ where: { id: besoinId } });
-  if (!besoin) return;
-  if (STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) return;
-
-  const modifie = await client.besoin.update({
-    where: { id: besoinId },
-    data: { statut: "PROPOSITION", motifPerte: null },
-  });
-  await journaliserModification(client, "BESOIN", besoinId, besoin, modifie, contexte);
 }
 
 /**

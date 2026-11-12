@@ -50,6 +50,20 @@ export type ChiffresExplorables = {
   tjmMoyen: number | null;
   dureeMoyenneMissionJours: number | null;
   tauxRenouvellement: number | null;
+  /** Lot 10a : les décomptes d'activité (voir `DecompteActivite`). */
+  activite: {
+    coldCalls: number;
+    pPlus: number;
+    pPlusProspects: number;
+    rdv: number;
+    rdvProspects: number;
+    besoins: number;
+    cvEnvoyes: number;
+    besoinsShootes: number;
+    rt: number;
+    rPlus: number;
+    dPlus: number;
+  };
 };
 
 /**
@@ -227,13 +241,36 @@ export const INDICATEURS_EXPLORABLES: readonly IndicateurExplorable[] = [
   },
 ];
 
+/**
+ * LOT 10a — les indicateurs d'activité. Comptés par `indicateurs.ts`, lus
+ * ici comme le reste : l'explorateur ne compte rien lui-même. P+ et RDV ont
+ * leur part « prospects », l'étiquette figée à la prise du rendez-vous.
+ */
+const INDICATEURS_ACTIVITE: readonly IndicateurExplorable[] = [
+  { valeur: "COLD_CALLS", libelle: "Cold calls", unite: "NOMBRE", aide: "Appels de prospection sortants.", lire: (c) => c.activite.coldCalls },
+  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", unite: "NOMBRE", aide: "Rendez-vous obtenus, comptés à leur date de prise — prospects et clients.", lire: (c) => c.activite.pPlus },
+  { valeur: "P_PLUS_PROSPECTS", libelle: "P+ chez des prospects", unite: "NOMBRE", aide: "Les P+ étiquetés « prospect » à leur prise.", lire: (c) => c.activite.pPlusProspects },
+  { valeur: "RDV", libelle: "RDV réalisés", unite: "NOMBRE", aide: "Rendez-vous qui ont eu lieu, comptés à leur date. Un P+ annulé n'en est pas un.", lire: (c) => c.activite.rdv },
+  { valeur: "RDV_PROSPECTS", libelle: "RDV réalisés chez des prospects", unite: "NOMBRE", aide: "Les RDV étiquetés « prospect » à leur prise.", lire: (c) => c.activite.rdvProspects },
+  { valeur: "BESOINS", libelle: "Besoins", unite: "NOMBRE", aide: "Besoins créés sur la période.", lire: (c) => c.activite.besoins },
+  { valeur: "CV_ENVOYES", libelle: "CV envoyés (shootés)", unite: "NOMBRE", aide: "CV partis chez un client, à leur date d'envoi.", lire: (c) => c.activite.cvEnvoyes },
+  { valeur: "RT", libelle: "RT", unite: "NOMBRE", aide: "Candidats présentés, à la date du RT.", lire: (c) => c.activite.rt },
+  { valeur: "R_PLUS", libelle: "R+", unite: "NOMBRE", aide: "Candidats retenus par le client.", lire: (c) => c.activite.rPlus },
+  { valeur: "D_PLUS", libelle: "D+", unite: "NOMBRE", aide: "Démarrages effectifs.", lire: (c) => c.activite.dPlus },
+];
+
+export const TOUS_LES_INDICATEURS_EXPLORABLES: readonly IndicateurExplorable[] = [
+  ...INDICATEURS_EXPLORABLES,
+  ...INDICATEURS_ACTIVITE,
+];
+
 export function indicateurExplorable(valeur: string): IndicateurExplorable | null {
-  return INDICATEURS_EXPLORABLES.find((entree) => entree.valeur === valeur) ?? null;
+  return TOUS_LES_INDICATEURS_EXPLORABLES.find((entree) => entree.valeur === valeur) ?? null;
 }
 
 /** Les indicateurs proposés à quelqu'un, selon ce qu'il a le droit de voir. */
 export function indicateursAutorises(voitLesCouts: boolean): IndicateurExplorable[] {
-  return INDICATEURS_EXPLORABLES.filter((entree) => voitLesCouts || !entree.reserve);
+  return TOUS_LES_INDICATEURS_EXPLORABLES.filter((entree) => voitLesCouts || !entree.reserve);
 }
 
 // -----------------------------------------------------------------------------

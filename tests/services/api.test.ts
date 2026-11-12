@@ -227,7 +227,7 @@ describe("les droits sont ceux des services, pour toutes les habilitations", () 
     const ecriture = await appelerSur(
       "changer_statut_besoin",
       besoin.id,
-      { statut: "GAGNE" },
+      { statut: "PERDU", motifCloture: "PRIX" },
       "MANAGER",
       moi.id,
     );

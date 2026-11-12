@@ -46,7 +46,7 @@ async function pretPourLeDPlus(prenom = "Louis") {
     creerBesoinEnBase({
       compteId: compte.id,
       proprietaireId: porteur.id,
-      statut: "PROPOSITION",
+      statut: "SHOOTE",
     }),
   ]);
 

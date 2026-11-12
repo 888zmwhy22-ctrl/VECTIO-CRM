@@ -30,10 +30,15 @@ function rafraichir(liens: { besoinId: string; candidatId: string }) {
 export async function positionnerCandidat(
   besoinId: string,
   candidatId: string,
+  /** Lot 10a : « SHOOTE » envoie seulement le CV ; « RT » présente. */
+  etape: "SHOOTE" | "RT" = "RT",
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () =>
-      servicePositionnements.positionnerCandidat({ besoinId, candidatId }, await contexteCourant()),
+      servicePositionnements.positionnerCandidat(
+        { besoinId, candidatId, etape },
+        await contexteCourant(),
+      ),
     "Le candidat n'a pas pu être positionné.",
   );
   if (!resultat.succes) return resultat;

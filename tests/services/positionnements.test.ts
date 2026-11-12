@@ -69,7 +69,7 @@ describe("RT", () => {
   it("refuse un besoin qui n'est plus actif, et un candidat opposé au démarchage", async () => {
     const [actif, gagne, oppose, candidat] = await Promise.all([
       creerBesoin(),
-      creerBesoin({ statut: "GAGNE" }),
+      creerBesoin({ statut: "D_PLUS" }),
       candidatAvecCv({ optOut: true }),
       candidatAvecCv(),
     ]);

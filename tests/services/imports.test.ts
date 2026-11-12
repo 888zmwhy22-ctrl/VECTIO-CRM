@@ -17,7 +17,7 @@ import {
   lireFichier,
   supprimerFichierDepose,
 } from "@/lib/import/lecteur-fichier";
-import { attendreEchec, attendreReussite, contexteDe, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDe, contexteDuCode, creerUtilisateur } from "../outils";
 
 const EN_TETES = "First Name,Last Name,Job Title,Company,Work Email";
 
@@ -221,5 +221,46 @@ describe("une date déposée ne perd pas un jour", () => {
     expect(await lireUneDate("local.xlsx", enXlsx(new Date(2026, 9, 22)))).toBe(JOUR);
     // Une cellule qui porte une heure garde le jour qu'un humain y a écrit.
     expect(await lireUneDate("heure.xlsx", enXlsx(new Date(2026, 9, 22, 14, 30)))).toBe(JOUR);
+  });
+});
+
+describe("lot 10a — la colonne « Déjà client avant le CRM »", () => {
+  function fichierClients(lignes: string[]) {
+    const contenu = new TextEncoder().encode(
+      ["First Name,Last Name,Company,Work Email,Déjà client avant le CRM", ...lignes].join("\n"),
+    );
+    return {
+      nom: `clients-${lignes.length}.csv`,
+      tailleOctets: contenu.byteLength,
+      contenu: contenu.buffer.slice(contenu.byteOffset, contenu.byteOffset + contenu.byteLength),
+    };
+  }
+
+  async function importer(code: string, lignes: string[]) {
+    const moi = await creerUtilisateur(code);
+    const contexte = contexteDe(moi.id, { ...contexteDuCode(code), origine: "IMPORT" });
+    const analyse = attendreReussite(await imports.analyserFichier(fichierClients(lignes), contexte));
+    expect(Object.values(analyse.correspondanceProposee)).toContain("compte.dejaClientAvantCrm");
+    return attendreReussite(
+      await imports.confirmerImport(
+        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee },
+        contexte,
+      ),
+    );
+  }
+
+  it("coche la case pour qui en a la permission, sur un compte neuf comme existant", async () => {
+    await db.compte.create({ data: { nom: "Méridien Tech" } });
+    await importer("FOUNDER", ["Léa,Fontaine,Nova Retail,lea@nova.test,oui", "Hugo,Lemoine,Méridien Tech,hugo@m.test,x"]);
+
+    const comptes = await db.compte.findMany({ select: { nom: true, dejaClientAvantCrm: true } });
+    expect(comptes.every((compte) => compte.dejaClientAvantCrm)).toBe(true);
+  });
+
+  it("ignore la colonne, et le dit, pour qui n'a pas la permission", async () => {
+    const bilan = await importer("MANAGER", ["Léa,Fontaine,Nova Retail,lea@nova.test,oui"]);
+
+    expect((await db.compte.findFirstOrThrow()).dejaClientAvantCrm).toBe(false);
+    expect(JSON.stringify(bilan)).toContain("Déjà client avant le CRM");
   });
 });

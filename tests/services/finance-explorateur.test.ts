@@ -613,3 +613,42 @@ describe("les vues mises de côté", () => {
     ).toBe("DROIT");
   });
 });
+
+describe("lot 10a — l'activité dans l'explorateur", () => {
+  it("découpe les P+ par mois, avec leur part de prospects, comme le CA", async () => {
+    const moi = await creerUtilisateur("COSMIC_FOUNDER");
+    const compte = await creerCompte();
+    const contexte = contexteDe(moi.id);
+    const rendezVous = (prisLe: string, natureCompte: string) => ({
+      type: "RDV",
+      sujet: "Rendez-vous",
+      compteId: compte.id,
+      auteurId: moi.id,
+      dateActivite: new Date(prisLe),
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+      rendezVousPrisLe: new Date(prisLe),
+      natureCompte,
+    });
+    await db.activite.createMany({
+      data: [
+        rendezVous("2026-10-06T10:00", "PROSPECT"),
+        rendezVous("2026-10-20T10:00", "CLIENT"),
+        rendezVous("2026-09-15T10:00", "PROSPECT"),
+      ],
+    });
+
+    const exploration = attendreReussite(
+      await explorerIndicateurs(
+        { ...ANNEE, indicateurs: "P_PLUS,P_PLUS_PROSPECTS", dimension: "MOIS" },
+        contexte,
+        MAINTENANT,
+      ),
+    );
+
+    const octobre = exploration.lignes.find((ligne) => ligne.cle === "2026-10")!;
+    const septembre = exploration.lignes.find((ligne) => ligne.cle === "2026-09")!;
+    expect(octobre.cellules.map((cellule) => cellule.valeur)).toEqual([2, 1]);
+    expect(septembre.cellules.map((cellule) => cellule.valeur)).toEqual([1, 1]);
+  });
+});

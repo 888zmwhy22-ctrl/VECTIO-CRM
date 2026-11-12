@@ -29,7 +29,9 @@ import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
+import { ClotureBesoin } from "@/app/besoins/[id]/cloture-besoin";
 import {
+  MOTIFS_CLOTURE_BESOIN,
   STATUTS_BESOIN,
   STATUTS_BESOIN_ACTIFS,
   PRIORITES,
@@ -245,11 +247,29 @@ export default async function FicheBesoin({
                   <Vide />
                 )}
               </LigneInfo>
-              {besoin.motifPerte ? (
-                <LigneInfo libelle="Motif de la perte">
-                  <span className="text-danger">{besoin.motifPerte}</span>
-                </LigneInfo>
+            </div>
+          </Carte>
+
+          {/* --- Pipeline (lot 10a) : le statut se calcule ; seule la
+              clôture se décide, avec son motif. --- */}
+          <Carte>
+            <EnTeteCarte
+              titre="Pipeline"
+              sousTitre="Ouvert → Shooté → RT → R+ → D+ : l'étape suit les CV envoyés, les RT et les missions."
+            />
+            <div className="space-y-3 px-5 py-4">
+              {besoin.motifCloture ? (
+                <p className="text-sm text-danger">
+                  {statut.libelle} : {lireReferentiel(MOTIFS_CLOTURE_BESOIN, besoin.motifCloture).libelle}
+                  {besoin.commentaireCloture ? (
+                    <span className="text-texte-doux"> — {besoin.commentaireCloture}</span>
+                  ) : null}
+                  {besoin.clotureLe ? (
+                    <span className="text-xs text-texte-faible"> · le {formaterDate(besoin.clotureLe)}</span>
+                  ) : null}
+                </p>
               ) : null}
+              {besoin.archiveLe ? null : <ClotureBesoin besoinId={besoin.id} statut={besoin.statut} />}
             </div>
           </Carte>
 

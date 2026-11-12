@@ -44,6 +44,13 @@ export function BlocEntonnoir({
             <div className="mb-1.5 flex items-baseline justify-between gap-3">
               <span className="truncate text-sm text-texte-doux" title={marche.aide}>
                 {marche.libelle}
+                {/* Lot 10a : « P+ : 5, dont 3 prospects ». L'étiquette est
+                    figée à la prise du rendez-vous. */}
+                {marche.dontProspects !== null && marche.nombre > 0 ? (
+                  <span className="ml-2 text-xs text-texte-faible">
+                    dont {formaterNombre(marche.dontProspects)} prospect{marche.dontProspects > 1 ? "s" : ""}
+                  </span>
+                ) : null}
               </span>
               <span className="shrink-0 text-sm font-semibold text-texte tabular-nums">
                 {formaterNombre(marche.nombre)}

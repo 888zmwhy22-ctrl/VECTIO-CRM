@@ -240,6 +240,13 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     groupe: "Entreprise",
     alias: ["country", "pays", "company country"],
   },
+  {
+    cle: "compte.dejaClientAvantCrm",
+    libelle: "Déjà client avant le CRM",
+    groupe: "Entreprise",
+    aide: "« Oui » coche la case sur le compte : ses rendez-vous seront étiquetés « client ». Réservé à qui peut déclarer un client historique ; un « non » ne décoche jamais une case déjà cochée.",
+    alias: ["deja client avant le crm", "deja client", "client avant le crm", "client historique", "ancien client"],
+  },
 ];
 
 // -----------------------------------------------------------------------------
