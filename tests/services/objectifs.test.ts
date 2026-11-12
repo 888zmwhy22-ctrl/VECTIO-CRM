@@ -1,10 +1,10 @@
 /**
  * =============================================================================
- *  Objectifs en cascade et réglages du pilotage (lot 10a)
+ *  Objectifs répartis en cascade et réglages du pilotage (lot 10a, corrigé)
  * =============================================================================
  *  QUI FIXE QUOI se lit dans l'organigramme : ses n-1 directs, et soi-même
- *  seulement au sommet. Un Manager ne fixe pas les siens ; un Directeur fixe
- *  ceux de ses n-1, pas ceux d'un autre Directeur.
+ *  seulement au sommet. L'objectif de qui a des n-1 porte sur son périmètre ;
+ *  sa PART est ce qui reste après répartition — calculée, jamais saisie.
  * =============================================================================
  */
 
@@ -14,16 +14,22 @@ import { clePeriode, periodePrecedente } from "@/lib/periodes";
 import * as objectifs from "@/lib/services/objectifs";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as comptes from "@/lib/services/comptes";
+import * as missions from "@/lib/services/missions";
+import { natureDuContrat, poidsEtp } from "@/lib/services/indicateurs";
 import {
   attendreEchec,
   attendreReussite,
   contexteDUn,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
   creerCompte,
+  creerMissionEnBase,
   creerUtilisateur,
 } from "../outils";
 
 const MOIS = clePeriode(new Date("2026-11-12T12:00"), "MOIS");
 const SEMAINE = clePeriode(new Date("2026-11-12T12:00"), "SEMAINE");
+const TRIMESTRE = clePeriode(new Date("2026-11-12T12:00"), "TRIMESTRE");
 
 /** Un Founder au sommet, deux Directeurs, et un Manager sous le premier. */
 async function pyramide() {
@@ -40,7 +46,6 @@ async function pyramide() {
 function objectif(utilisateurId: string, surcharge: Record<string, unknown> = {}) {
   return {
     utilisateurId,
-    niveau: "PERSONNEL",
     periodicite: "MOIS",
     debutPeriode: MOIS,
     indicateur: "P_PLUS",
@@ -49,8 +54,11 @@ function objectif(utilisateurId: string, surcharge: Record<string, unknown> = {}
   };
 }
 
-describe("qui fixe quels objectifs", () => {
-  it("un Manager ne fixe pas ses propres objectifs : il a un responsable", async () => {
+const lire = async (contexte: ReturnType<typeof contexteDUn>, periode = { periodicite: "MOIS", debutPeriode: MOIS }) =>
+  attendreReussite(await objectifs.lireObjectifs(periode, contexte));
+
+describe("qui attribue quels objectifs", () => {
+  it("un Manager ne fixe pas son propre objectif : il le reçoit de son responsable", async () => {
     const { manager } = await pyramide();
 
     const refus = attendreEchec(await objectifs.fixerObjectif(objectif(manager.id), contexteDUn(manager)));
@@ -58,7 +66,7 @@ describe("qui fixe quels objectifs", () => {
     expect(refus.message).toContain("responsable");
   });
 
-  it("un Directeur fixe ceux de ses n-1, mais pas ceux d'un autre Directeur ni de son équipe", async () => {
+  it("un Directeur attribue à ses n-1, pas à un autre Directeur ni à son équipe", async () => {
     const { directeur, autreDirecteur, manager, collegueDAutre } = await pyramide();
 
     attendreReussite(await objectifs.fixerObjectif(objectif(manager.id), contexteDUn(directeur)));
@@ -66,24 +74,16 @@ describe("qui fixe quels objectifs", () => {
     attendreEchec(await objectifs.fixerObjectif(objectif(collegueDAutre.id), contexteDUn(directeur)));
   });
 
-  it("au sommet, on fixe les siens, et ceux de ses n-1 — pas ceux des n-2", async () => {
+  it("au sommet, on fixe le sien et on attribue à ses n-1 — pas aux n-2", async () => {
     const { founder, directeur, manager } = await pyramide();
 
     attendreReussite(await objectifs.fixerObjectif(objectif(founder.id), contexteDUn(founder)));
     attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id), contexteDUn(founder)));
-    // La cascade : le Manager relève de son Directeur.
+    // La cascade : le Manager reçoit le sien de son Directeur.
     attendreEchec(await objectifs.fixerObjectif(objectif(manager.id), contexteDUn(founder)));
   });
 
-  it("un objectif d'équipe ne se fixe qu'à qui a des n-1", async () => {
-    const { directeur, manager } = await pyramide();
-
-    attendreEchec(
-      await objectifs.fixerObjectif(objectif(manager.id, { niveau: "EQUIPE" }), contexteDUn(directeur)),
-    );
-  });
-
-  it("sans la permission, rien ne se fixe, même pour ses n-1", async () => {
+  it("sans la permission, rien ne s'attribue, même à ses n-1", async () => {
     const recruteur = await creerUtilisateur("RECRUTEUR");
     const alternant = await creerUtilisateur("ALTERNANT", { responsableId: recruteur.id });
 
@@ -106,6 +106,30 @@ describe("la forme d'un objectif", () => {
       await objectifs.fixerObjectif(objectif(directeur.id, { indicateur: "CA", cible: "80 000" }), contexteDUn(founder)),
     );
     expect(fixe?.cible).toBe(8_000_000);
+  });
+
+  it("les ETP se fixent au trimestre en centièmes, jamais à la semaine", async () => {
+    const { founder, directeur } = await pyramide();
+
+    attendreEchec(
+      await objectifs.fixerObjectif(
+        objectif(directeur.id, { indicateur: "ETP", periodicite: "SEMAINE", debutPeriode: SEMAINE }),
+        contexteDUn(founder),
+      ),
+    );
+    const fixe = attendreReussite(
+      await objectifs.fixerObjectif(
+        objectif(directeur.id, { indicateur: "ETP", periodicite: "TRIMESTRE", debutPeriode: TRIMESTRE, cible: "12,5" }),
+        contexteDUn(founder),
+      ),
+    );
+    expect(fixe?.cible).toBe(1250);
+  });
+
+  it("« Shootés » n'est plus un indicateur d'objectif", async () => {
+    const { founder, directeur } = await pyramide();
+
+    attendreEchec(await objectifs.fixerObjectif(objectif(directeur.id, { indicateur: "SHOOTE" }), contexteDUn(founder)));
   });
 
   it("refuse une semaine qui ne commence pas un lundi, et « prospects » hors P+ et RDV", async () => {
@@ -149,45 +173,151 @@ describe("la forme d'un objectif", () => {
   });
 });
 
-describe("l'alerte de cohérence", () => {
-  it("signale une équipe dont les objectifs personnels n'atteignent pas l'objectif d'équipe", async () => {
-    const { founder, directeur, manager } = await pyramide();
+describe("la répartition en cascade", () => {
+  it("la part est l'objectif moins ce qui est attribué aux n-1 directs, et se calcule", async () => {
+    const { founder, directeur, autreDirecteur, manager } = await pyramide();
     const ctxFounder = contexteDUn(founder);
-    const ctxDirecteur = contexteDUn(directeur);
 
-    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { niveau: "EQUIPE", cible: "20" }), ctxFounder));
-    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { cible: "6" }), ctxFounder));
-    attendreReussite(await objectifs.fixerObjectif(objectif(manager.id, { cible: "8" }), ctxDirecteur));
+    attendreReussite(await objectifs.fixerObjectif(objectif(founder.id, { cible: "10" }), ctxFounder));
+    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { cible: "3" }), ctxFounder));
+    attendreReussite(await objectifs.fixerObjectif(objectif(autreDirecteur.id, { cible: "1" }), ctxFounder));
+    // Le n-2 ne compte pas dans la part du Founder : il est dans les 3 du Directeur.
+    attendreReussite(await objectifs.fixerObjectif(objectif(manager.id, { cible: "2" }), contexteDUn(directeur)));
 
-    const lu = attendreReussite(
-      await objectifs.lireObjectifs({ periodicite: "MOIS", debutPeriode: MOIS }, ctxFounder),
-    );
-    expect(lu.alertes).toEqual([
-      expect.objectContaining({ utilisateurId: directeur.id, indicateur: "P_PLUS", cibleEquipe: 20, sommePersonnels: 14 }),
-    ]);
-
-    // L'équipe atteint son objectif : l'alerte se tait d'elle-même.
-    attendreReussite(await objectifs.fixerObjectif(objectif(manager.id, { cible: "14" }), ctxDirecteur));
-    const apres = attendreReussite(
-      await objectifs.lireObjectifs({ periodicite: "MOIS", debutPeriode: MOIS }, ctxFounder),
-    );
-    expect(apres.alertes).toEqual([]);
+    const lu = await lire(ctxFounder);
+    const de = (id: string) => lu.objectifs.find((o) => o.utilisateurId === id)!;
+    expect([de(founder.id).cible, de(founder.id).reparti, de(founder.id).part]).toEqual([10, 4, 6]);
+    expect([de(directeur.id).reparti, de(directeur.id).part]).toEqual([2, 1]);
+    expect(de(manager.id).part).toBe(2);
+    // Aucune colonne de part : elle n'existe qu'à la lecture.
+    expect(Object.keys(await db.objectif.findFirstOrThrow())).not.toContain("part");
+    expect(lu.alertes).toEqual([]);
   });
 
-  it("montre à chacun ce qu'il peut fixer, case par case", async () => {
+  it("alerte seulement quand la somme attribuée dépasse l'objectif (part négative)", async () => {
+    const { founder, directeur, autreDirecteur } = await pyramide();
+    const ctx = contexteDUn(founder);
+
+    attendreReussite(await objectifs.fixerObjectif(objectif(founder.id, { cible: "5" }), ctx));
+    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { cible: "4" }), ctx));
+    expect((await lire(ctx)).alertes).toEqual([]);
+
+    attendreReussite(await objectifs.fixerObjectif(objectif(autreDirecteur.id, { cible: "3" }), ctx));
+    expect((await lire(ctx)).alertes).toEqual([
+      expect.objectContaining({ utilisateurId: founder.id, indicateur: "P_PLUS", cible: 5, reparti: 7, part: -2 }),
+    ]);
+  });
+
+  it("ne somme pas un objectif « prospects » avec un objectif total, et le dit", async () => {
+    const { founder, directeur } = await pyramide();
+    const ctx = contexteDUn(founder);
+
+    attendreReussite(await objectifs.fixerObjectif(objectif(founder.id, { cible: "5" }), ctx));
+    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { cible: "9", prospectsSeulement: true }), ctx));
+
+    const sien = (await lire(ctx)).objectifs.find((o) => o.utilisateurId === founder.id)!;
+    expect([sien.reparti, sien.part, sien.nonComparables]).toEqual([0, 5, 1]);
+  });
+
+  it("montre à chacun à qui il peut attribuer", async () => {
     const { directeur, manager } = await pyramide();
 
-    const lu = attendreReussite(
-      await objectifs.lireObjectifs({ periodicite: "MOIS", debutPeriode: MOIS }, contexteDUn(directeur)),
+    const lu = await lire(contexteDUn(directeur));
+    const peut = new Map(lu.personnes.map((personne) => [personne.id, personne.peutFixer]));
+    expect(peut.get(directeur.id)).toBe(false);
+    expect(peut.get(manager.id)).toBe(true);
+  });
+});
+
+describe("le suivi : le périmètre face à l'objectif, soi face à sa part", () => {
+  it("compte les D+ de chacun, et ceux de tout le périmètre", async () => {
+    const { founder, directeur, manager } = await pyramide();
+    const ctx = contexteDUn(founder);
+    const compte = await creerCompte();
+    const besoin = await creerBesoinEnBase({ compteId: compte.id });
+    const demarre = async (proprietaireId: string) => {
+      const candidat = await creerCandidatEnBase({});
+      const mission = await creerMissionEnBase({ candidatId: candidat.id, compteId: compte.id, besoinId: besoin.id, proprietaireId });
+      await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: new Date("2026-11-05T00:00:00") } });
+    };
+    await demarre(directeur.id);
+    await demarre(manager.id);
+    await demarre(manager.id);
+
+    attendreReussite(await objectifs.fixerObjectif(objectif(directeur.id, { indicateur: "D_PLUS", cible: "4" }), ctx));
+    attendreReussite(
+      await objectifs.fixerObjectif(objectif(manager.id, { indicateur: "D_PLUS", cible: "2" }), contexteDUn(directeur)),
     );
-    const parId = new Map(lu.personnes.map((personne) => [personne.id, personne.peutFixer]));
-    expect(parId.get(directeur.id)).toEqual({ PERSONNEL: false, EQUIPE: false });
-    expect(parId.get(manager.id)).toEqual({ PERSONNEL: true, EQUIPE: false });
+
+    const lu = await lire(ctx);
+    const sien = lu.objectifs.find((o) => o.utilisateurId === directeur.id && o.indicateur === "D_PLUS")!;
+    // Le périmètre (3) se compare à l'objectif (4), sa production (1) à sa part (2).
+    expect([sien.realise.perimetre, sien.realise.personnel, sien.part]).toEqual([3, 1, 2]);
+  });
+});
+
+describe("ETP en mission", () => {
+  it("un temps partiel compte au prorata, plein temps sinon ; salarié ou freelance par le contrat", () => {
+    expect(poidsEtp(60)).toBe(60);
+    expect(poidsEtp(null)).toBe(100);
+    expect(natureDuContrat({ propositionContrat: "FREELANCE", typeContrat: "SALARIE" })).toBe("FREELANCE");
+    expect(natureDuContrat({ propositionContrat: null, typeContrat: "LES_DEUX" })).toBeNull();
+  });
+
+  it("compte au dernier jour de la période, avec la croissance nette et le détail", async () => {
+    const { founder, directeur, manager } = await pyramide();
+    const compte = await creerCompte();
+    const besoin = await creerBesoinEnBase({ compteId: compte.id });
+    const mission = async (
+      proprietaireId: string,
+      contrat: string,
+      dates: { debut: string; fin?: string },
+      taux?: number,
+    ) => {
+      const candidat = await creerCandidatEnBase({});
+      await db.candidat.update({ where: { id: candidat.id }, data: { propositionContrat: contrat } });
+      const creee = await creerMissionEnBase({ candidatId: candidat.id, compteId: compte.id, besoinId: besoin.id, proprietaireId });
+      await db.mission.update({
+        where: { id: creee.id },
+        data: {
+          demarrageReelLe: new Date(`${dates.debut}T00:00:00`),
+          finReelleLe: dates.fin ? new Date(`${dates.fin}T00:00:00`) : null,
+          statut: dates.fin ? "TERMINEE" : "EN_COURS",
+          tauxOccupation: taux ?? null,
+        },
+      });
+      return creee;
+    };
+    // Avant le trimestre, toujours en mission : compte, sans être une croissance.
+    await mission(manager.id, "SALARIE", { debut: "2026-06-01" });
+    // Démarrée dans le trimestre, à 60 % : 0,6 ETP et un D+.
+    const partiel = await mission(manager.id, "FREELANCE", { debut: "2026-10-15" }, 60);
+    // Terminée dans le trimestre : plus en mission au 31 décembre, une fin.
+    await mission(directeur.id, "SALARIE", { debut: "2026-03-01", fin: "2026-11-30" });
+
+    const lu = await lire(contexteDUn(founder), { periodicite: "TRIMESTRE", debutPeriode: TRIMESTRE });
+    expect(lu.indicateurs).toEqual(["ETP"]);
+    const etpDuDirecteur = lu.personnes.find((p) => p.id === directeur.id)!.etp!;
+    expect(etpDuDirecteur.perimetre).toEqual({
+      etpCentiemes: 160,
+      salariesCentiemes: 100,
+      freelancesCentiemes: 60,
+      nonPrecisesCentiemes: 0,
+      demarrages: 1,
+      fins: 1,
+    });
+    expect(etpDuDirecteur.personnel.etpCentiemes).toBe(0);
+
+    // Le taux se règle par son propre chemin, journalisé.
+    attendreReussite(await missions.changerTauxOccupation(partiel.id, { tauxOccupation: "" }, contexteDUn(founder)));
+    const apres = await lire(contexteDUn(founder), { periodicite: "TRIMESTRE", debutPeriode: TRIMESTRE });
+    expect(apres.personnes.find((p) => p.id === directeur.id)!.etp!.perimetre.etpCentiemes).toBe(200);
+    attendreEchec(await missions.changerTauxOccupation(partiel.id, { tauxOccupation: "140" }, contexteDUn(founder)));
   });
 });
 
 describe("copier la période précédente", () => {
-  it("recopie ce qu'on peut fixer, sans écraser ce qui est déjà fixé", async () => {
+  it("recopie ce qu'on peut attribuer, sans écraser ce qui est déjà fixé", async () => {
     const { founder, directeur, autreDirecteur } = await pyramide();
     const ctx = contexteDUn(founder);
     const avant = periodePrecedente(MOIS, "MOIS");

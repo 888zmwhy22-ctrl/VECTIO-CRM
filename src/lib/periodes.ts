@@ -19,13 +19,20 @@
 
 import {
   addMonths,
+  addQuarters,
   addWeeks,
+  addYears,
   endOfMonth,
+  endOfQuarter,
   endOfWeek,
+  endOfYear,
   format,
   getISOWeek,
+  getQuarter,
   startOfMonth,
+  startOfQuarter,
   startOfWeek,
+  startOfYear,
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import type { PeriodiciteObjectif } from "@/lib/referentiels";
@@ -47,11 +54,39 @@ export function estCleJour(texte: string): boolean {
   return cleJour(dateDeCle(texte)) === texte;
 }
 
-/** La clé de la période qui contient cette date. La semaine commence le lundi. */
+/** Le premier jour de la période qui contient cette date. */
+function debut(date: Date, periodicite: PeriodiciteObjectif): Date {
+  switch (periodicite) {
+    case "SEMAINE":
+      // La semaine commence le LUNDI : par défaut date-fns démarre le
+      // dimanche, ce qui couperait chaque semaine commerciale en deux.
+      return startOfWeek(date, { weekStartsOn: 1 });
+    case "MOIS":
+      return startOfMonth(date);
+    case "TRIMESTRE":
+      return startOfQuarter(date);
+    case "ANNEE":
+      return startOfYear(date);
+  }
+}
+
+/** Avance (ou recule) d'un nombre de périodes. */
+function decaler(date: Date, periodicite: PeriodiciteObjectif, n: number): Date {
+  switch (periodicite) {
+    case "SEMAINE":
+      return addWeeks(date, n);
+    case "MOIS":
+      return addMonths(date, n);
+    case "TRIMESTRE":
+      return addQuarters(date, n);
+    case "ANNEE":
+      return addYears(date, n);
+  }
+}
+
+/** La clé de la période qui contient cette date. */
 export function clePeriode(date: Date, periodicite: PeriodiciteObjectif): string {
-  return cleJour(
-    periodicite === "SEMAINE" ? startOfWeek(date, { weekStartsOn: 1 }) : startOfMonth(date),
-  );
+  return cleJour(debut(date, periodicite));
 }
 
 /** Vrai si la clé désigne bien le DÉBUT d'une période de ce type. */
@@ -61,22 +96,23 @@ export function estDebutDePeriode(cle: string, periodicite: PeriodiciteObjectif)
 
 /** Premier et dernier instant de la période. */
 export function bornesPeriode(cle: string, periodicite: PeriodiciteObjectif): { debut: Date; fin: Date } {
-  const debut = dateDeCle(cle);
-  return {
-    debut,
-    fin: periodicite === "SEMAINE" ? endOfWeek(debut, { weekStartsOn: 1 }) : endOfMonth(debut),
+  const premier = dateDeCle(cle);
+  const fins: Record<PeriodiciteObjectif, Date> = {
+    SEMAINE: endOfWeek(premier, { weekStartsOn: 1 }),
+    MOIS: endOfMonth(premier),
+    TRIMESTRE: endOfQuarter(premier),
+    ANNEE: endOfYear(premier),
   };
+  return { debut: premier, fin: fins[periodicite] };
 }
 
 /** La période d'avant — celle que « copier la période précédente » recopie. */
 export function periodePrecedente(cle: string, periodicite: PeriodiciteObjectif): string {
-  const debut = dateDeCle(cle);
-  return cleJour(periodicite === "SEMAINE" ? addWeeks(debut, -1) : addMonths(debut, -1));
+  return cleJour(decaler(dateDeCle(cle), periodicite, -1));
 }
 
 export function periodeSuivante(cle: string, periodicite: PeriodiciteObjectif): string {
-  const debut = dateDeCle(cle);
-  return cleJour(periodicite === "SEMAINE" ? addWeeks(debut, 1) : addMonths(debut, 1));
+  return cleJour(decaler(dateDeCle(cle), periodicite, 1));
 }
 
 /** Les clés de toutes les périodes qui touchent l'intervalle, dans l'ordre. */
@@ -91,12 +127,19 @@ export function periodesEntre(debut: Date, fin: Date, periodicite: PeriodiciteOb
   return cles;
 }
 
-/** « Semaine 46 (du 9 nov.) » ou « Novembre 2026 ». */
+/** « Semaine 46 (du 9 nov.) », « Novembre 2026 », « 4e trimestre 2026 », « Année 2026 ». */
 export function libellePeriode(cle: string, periodicite: PeriodiciteObjectif): string {
-  const debut = dateDeCle(cle);
-  if (periodicite === "SEMAINE") {
-    return `Semaine ${getISOWeek(debut)} (du ${format(debut, "d MMM", { locale: fr })})`;
+  const premier = dateDeCle(cle);
+  switch (periodicite) {
+    case "SEMAINE":
+      return `Semaine ${getISOWeek(premier)} (du ${format(premier, "d MMM", { locale: fr })})`;
+    case "TRIMESTRE":
+      return `${getQuarter(premier)}${getQuarter(premier) === 1 ? "er" : "e"} trimestre ${format(premier, "yyyy")}`;
+    case "ANNEE":
+      return `Année ${format(premier, "yyyy")}`;
+    case "MOIS": {
+      const mois = format(premier, "MMMM yyyy", { locale: fr });
+      return mois.charAt(0).toUpperCase() + mois.slice(1);
+    }
   }
-  const mois = format(debut, "MMMM yyyy", { locale: fr });
-  return mois.charAt(0).toUpperCase() + mois.slice(1);
 }

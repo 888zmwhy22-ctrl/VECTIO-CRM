@@ -653,7 +653,8 @@ async function leDepartResteReserve(admin: Personne, sansGestion: Personne, cibl
  * qui ne porte pas `REGLER_PILOTAGE` ne l'obtient pas en tapant l'adresse.
  * « Fixer les objectifs », lui, se LIT par tous — on y voit qui a fixé les
  * siens —, mais on n'écrit que dans les cases de ses n-1 : la page envoie des
- * champs de saisie à qui peut fixer, aucun à qui ne peut rien fixer.
+ * champs de saisie à qui peut fixer — au sommet de la pyramide, on fixe le
+ * sien.
  */
 async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
   titre("11. Objectifs ouverts à tous, réglages de charge réservés");
@@ -670,7 +671,8 @@ async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
   const objectifsAdmin = await ouvrir("/pilotage/objectifs", admin);
   verifier(
     `${admin.habilitation} : la grille des objectifs propose des cases à saisir`,
-    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes("— personnel"),
+    // La case « Cold calls » de quelqu'un : la première colonne du mois.
+    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes('aria-label="Cold calls — '),
     "Aucune case modifiable pour qui est au sommet de la pyramide.",
   );
 }

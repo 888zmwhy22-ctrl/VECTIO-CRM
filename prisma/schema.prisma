@@ -1135,6 +1135,11 @@ model Mission {
   finPrevueLe      DateTime?
   finReelleLe      DateTime?
 
+  /// Correction du lot 10a : la part d'un plein temps, en POURCENT (1 à 100),
+  /// pour une mission à temps partiel. VIDE = plein temps. Les « ETP en
+  /// mission » la comptent au prorata.
+  tauxOccupation Int?
+
   /// Voir STATUTS_MISSION : A_DEMARRER | EN_COURS | TERMINEE |
   /// ANNULEE_AVANT_DEMARRAGE.
   statut String @default("A_DEMARRER")
@@ -2318,10 +2323,12 @@ model AccesCompte {
 
 /// Un objectif : une personne, une période, un indicateur, une cible.
 ///
-/// DEUX NIVEAUX pour qui a des n-1 : PERSONNEL (sa propre production) et
-/// EQUIPE (lui et tous ses n-1, en cascade). L'alerte de cohérence compare la
-/// somme des objectifs personnels de l'équipe à l'objectif d'équipe ; elle se
-/// CALCULE à l'affichage (règle 20), rien n'est stocké.
+/// RÉPARTITION DE HAUT EN BAS (correction du lot 10a, 12/11/2026). L'objectif
+/// d'une personne qui a des n-1 porte sur TOUT SON PÉRIMÈTRE (elle et ses n-1
+/// en cascade) ; elle le répartit entre ses n-1 directs, et SA PART est ce
+/// qui reste — CALCULÉE à la lecture, jamais stockée : une part saisie à côté
+/// finirait par contredire la somme. Une personne sans n-1 a un objectif
+/// personnel, ce qui revient au même.
 ///
 /// QUI FIXE : le responsable de la personne, s'il porte la permission
 /// `FIXER_OBJECTIFS` ; et pour soi-même, seulement si l'on n'a PAS de
@@ -2336,23 +2343,22 @@ model Objectif {
   utilisateurId String
   utilisateur   Utilisateur @relation("ObjectifDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
 
-  /// PERSONNEL | EQUIPE (`NIVEAUX_OBJECTIF`).
-  niveau      String
-  /// SEMAINE | MOIS (`PERIODICITES_OBJECTIF`).
+  /// SEMAINE | MOIS | TRIMESTRE | ANNEE (`PERIODICITES_OBJECTIF`).
   periodicite String
   /// Premier jour de la période, en TEXTE « AAAA-MM-JJ » : le lundi d'une
-  /// semaine, le 1er d'un mois. Un texte plutôt qu'une date : une date à
+  /// semaine, le 1er d'un mois, d'un trimestre ou d'une année. Un texte plutôt qu'une date : une date à
   /// minuit heure de Paris est la veille à 23 h en UTC, et une période se
   /// retrouverait un jour trop tôt selon qui la lit. Un texte ne bouge pas,
   /// et se trie dans l'ordre chronologique.
   debutPeriode String
-  /// COLD_CALL | P_PLUS | RDV | BESOIN | SHOOTE | RT | R_PLUS | D_PLUS | CA |
-  /// MARGE (`INDICATEURS_OBJECTIF`).
+  /// COLD_CALL | P_PLUS | RDV | BESOIN | RT | R_PLUS | D_PLUS | CA | MARGE |
+  /// ETP (`INDICATEURS_OBJECTIF`).
   indicateur  String
   /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS. Faux partout
   /// ailleurs.
   prospectsSeulement Boolean @default(false)
-  /// La cible : un NOMBRE, ou des CENTIMES pour le CA et la marge (règle 27).
+  /// La cible : un NOMBRE, des CENTIMES pour le CA et la marge, des
+  /// CENTIÈMES pour les ETP — un temps partiel en fait des fractions (règle 27).
   cible       Int
 
   fixeParId String?
@@ -2365,9 +2371,9 @@ model Objectif {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageObjectif", fields: [archiveParId], references: [id], onDelete: SetNull)
 
-  /// UN objectif par personne, niveau, période et indicateur — archivé
-  /// compris : le refixer le restaure, et le journal garde toute l'histoire.
-  @@unique([utilisateurId, niveau, periodicite, debutPeriode, indicateur])
+  /// UN objectif par personne, période et indicateur — archivé compris : le
+  /// refixer le restaure, et le journal garde toute l'histoire.
+  @@unique([utilisateurId, periodicite, debutPeriode, indicateur])
   @@index([periodicite, debutPeriode])
   @@map("objectifs")
 }

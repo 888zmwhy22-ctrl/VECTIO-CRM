@@ -44,7 +44,6 @@ import {
   MOTIFS_PERTE_BESOIN,
   MOTIFS_ABANDON_BESOIN,
   ISSUES_RENDEZ_VOUS,
-  NIVEAUX_OBJECTIF,
   PERIODICITES_OBJECTIF,
   INDICATEURS_OBJECTIF,
   MOYENS_CONSENTEMENT_REUNION,
@@ -1689,13 +1688,13 @@ export const schemaCopieObjectifs = schemaPeriodeObjectifs;
 
 /**
  * Un objectif. La CIBLE arrive en texte ou en nombre, telle qu'on l'écrit :
- * un nombre de rendez-vous, ou des EUROS pour le CA et la marge — c'est le
- * service qui la convertit en centimes, par le seul lecteur de montants du
- * CRM (règle 27). VIDE, elle retire l'objectif.
+ * un nombre de rendez-vous, des EUROS pour le CA et la marge, des ETP
+ * (« 12,5 ») — c'est le service qui la convertit en centimes ou en
+ * centièmes, par les seuls lecteurs de valeurs du CRM (règle 27). VIDE, elle
+ * retire l'objectif.
  */
 export const schemaObjectif = z.object({
   utilisateurId: z.string().trim().min(1, "Pour qui ?"),
-  niveau: parmiReferentiel(NIVEAUX_OBJECTIF),
   periodicite: parmiReferentiel(PERIODICITES_OBJECTIF),
   debutPeriode,
   indicateur: parmiReferentiel(INDICATEURS_OBJECTIF),
@@ -1748,5 +1747,21 @@ export const schemaSeuilsPersonnels = z.object({
   seuilBesoinsPause: seuilPersonnel(200),
   seuilRdvTroisSemaines: seuilPersonnel(200),
   seuilAppelsParJour: seuilPersonnel(500),
+});
+
+/**
+ * Le taux d'occupation d'une mission à temps partiel, en pourcent. VIDE =
+ * plein temps : c'est aussi ce qui le remet à zéro.
+ */
+export const schemaTauxOccupation = z.object({
+  tauxOccupation: z.preprocess(
+    (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" ? null : valeur),
+    z.coerce
+      .number({ error: "Un pourcentage entier, de 1 à 100." })
+      .int("Un pourcentage entier, de 1 à 100.")
+      .min(1, "Au moins 1 %.")
+      .max(100, "Au plus 100 % : au-delà, c'est une seconde mission.")
+      .nullable(),
+  ),
 });
 

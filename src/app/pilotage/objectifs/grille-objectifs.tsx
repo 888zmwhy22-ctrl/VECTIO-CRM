@@ -2,14 +2,19 @@
 
 /**
  * =============================================================================
- *  La grille des objectifs (lot 10a)
+ *  La grille des objectifs (lot 10a, corrigé le 12/11/2026)
  * =============================================================================
- *  Une ligne par personne et par niveau (personnel, puis équipe pour qui a des
- *  n-1), une colonne par indicateur. Une case se modifie si l'on peut la
- *  fixer, et s'enregistre en la quittant ; vidée, elle retire l'objectif.
+ *  Une ligne par personne, une colonne par indicateur. L'objectif d'une
+ *  personne qui a des n-1 porte sur tout son périmètre ; sous la case, ce
+ *  qu'elle en a réparti entre ses n-1 directs et SA PART — « 10 · réparti 4 ·
+ *  ta part 6 ». La part se calcule, elle ne se saisit jamais.
  *
- *  Ce que l'écran grise, le service le refuserait de toute façon (règle 15) :
- *  il ne fait que ne pas offrir ce qui serait refusé.
+ *  Puis le suivi : ce que le périmètre a fait face à l'objectif, et ce que la
+ *  personne a fait elle-même face à sa part.
+ *
+ *  Une case se modifie si l'on peut l'attribuer (ses n-1 directs, et soi au
+ *  sommet), et s'enregistre en la quittant ; vidée, elle retire l'objectif.
+ *  Ce que l'écran grise, le service le refuserait de toute façon (règle 15).
  * =============================================================================
  */
 
@@ -17,24 +22,36 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Copy, Loader2 } from "lucide-react";
 import { Bouton, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
-import { Badge } from "@/components/ui/badge";
 import {
   INDICATEURS_OBJECTIF,
-  indicateurAuMoisSeulement,
   indicateurAvecProspects,
-  indicateurEnMontant,
   libelle,
+  uniteObjectif,
 } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import type { ObjectifsDeLaPeriode } from "@/lib/services/objectifs";
 import { copierPeriodePrecedente, fixerObjectif } from "@/app/pilotage/objectifs/actions";
 
-type Niveau = "PERSONNEL" | "EQUIPE";
+type Personne = ObjectifsDeLaPeriode["personnes"][number];
+type ObjectifAffiche = ObjectifsDeLaPeriode["objectifs"][number];
 
-/** Ce qu'une case affiche : un nombre, ou des euros pour un montant stocké en centimes. */
+/** Une valeur stockée, lisible : euros et ETP repassent par la virgule. */
+function lisible(indicateur: string, valeur: number): string {
+  const unite = uniteObjectif(indicateur);
+  if (unite === "NOMBRE") return formaterNombre(valeur);
+  const enUnites = valeur / 100;
+  return unite === "CENTIMES"
+    ? `${formaterNombre(Math.round(enUnites))} €`
+    : enUnites.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+}
+
+/** Ce qu'une case affiche à la saisie. */
 function versSaisie(indicateur: string, cible: number | undefined): string {
   if (cible === undefined) return "";
-  return indicateurEnMontant(indicateur) ? String(Math.round(cible / 100)) : String(cible);
+  const unite = uniteObjectif(indicateur);
+  if (unite === "NOMBRE") return String(cible);
+  if (unite === "CENTIMES") return String(Math.round(cible / 100));
+  return (cible / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) {
@@ -42,10 +59,8 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
   const [enCours, demarrer] = useTransition();
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
 
-  const indicateurs = INDICATEURS_OBJECTIF.filter(
-    (indicateur) => donnees.periodicite === "MOIS" || !indicateurAuMoisSeulement(indicateur.valeur),
-  );
-  const peutCopier = donnees.personnes.some((personne) => personne.peutFixer.PERSONNEL || personne.peutFixer.EQUIPE);
+  const indicateurs = INDICATEURS_OBJECTIF.filter((indicateur) => donnees.indicateurs.includes(indicateur.valeur));
+  const peutCopier = donnees.personnes.some((personne) => personne.peutFixer);
 
   function copier() {
     setMessage(null);
@@ -72,7 +87,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
     <Carte>
       <EnTeteCarte
         titre={`Objectifs — ${donnees.libelle}`}
-        sousTitre="Personnel : sa propre production. Équipe : lui et tous ses n-1, en cascade. Une case vidée retire l'objectif ; rien ne s'efface, tout se lit au journal."
+        sousTitre="Qui a des n-1 porte l'objectif de tout son périmètre, le répartit entre ses n-1 directs, et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal."
         action={
           peutCopier ? (
             <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
@@ -105,74 +120,56 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
               {indicateurs.map((indicateur) => (
                 <th
                   key={indicateur.valeur}
+                  title={"aide" in indicateur ? indicateur.aide : undefined}
                   className="px-2 py-2 text-right text-[11px] font-medium tracking-wide text-texte-faible uppercase"
                 >
                   {indicateur.libelle}
-                  {"montant" in indicateur && indicateur.montant ? " (€)" : ""}
+                  {indicateur.unite === "CENTIMES" ? " (€)" : ""}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-bordure">
-            {donnees.personnes.flatMap((personne) => {
-              const niveaux: Niveau[] = personne.aDesN1 ? ["PERSONNEL", "EQUIPE"] : ["PERSONNEL"];
-              return niveaux.map((niveau) => (
-                <tr key={`${personne.id}-${niveau}`} className={cn(niveau === "EQUIPE" && "bg-surface-basse")}>
-                  <td
-                    className="sticky left-0 bg-inherit px-4 py-2 whitespace-nowrap"
-                    style={{ paddingLeft: `${16 + personne.profondeur * 16}px` }}
-                  >
-                    {niveau === "PERSONNEL" ? (
-                      <span className="font-medium text-texte">{personne.nom}</span>
-                    ) : (
-                      <span className="flex items-center gap-2 text-texte-doux">
-                        <Badge ton="premium" petit>
-                          Équipe
-                        </Badge>
-                        <span className="text-xs">{personne.tailleEquipe} pers.</span>
-                      </span>
-                    )}
-                    {niveau === "PERSONNEL" && personne.intitulePoste ? (
-                      <span className="block text-[11px] text-texte-faible">{personne.intitulePoste}</span>
-                    ) : null}
-                  </td>
-                  {indicateurs.map((indicateur) => (
-                    <CaseObjectif
-                      key={indicateur.valeur}
-                      donnees={donnees}
-                      utilisateurId={personne.id}
-                      niveau={niveau}
-                      indicateur={indicateur.valeur}
-                      modifiable={personne.peutFixer[niveau]}
-                    />
-                  ))}
-                </tr>
-              ));
-            })}
+            {donnees.personnes.map((personne) => (
+              <tr key={personne.id}>
+                <td
+                  className="sticky left-0 bg-surface px-4 py-2 align-top whitespace-nowrap"
+                  style={{ paddingLeft: `${16 + personne.profondeur * 16}px` }}
+                >
+                  <span className="font-medium text-texte">{personne.nom}</span>
+                  <span className="block text-[11px] text-texte-faible">
+                    {personne.aDesN1 ? `Périmètre de ${personne.tailleEquipe} pers.` : "Objectif personnel"}
+                    {personne.intitulePoste ? ` · ${personne.intitulePoste}` : ""}
+                  </span>
+                </td>
+                {indicateurs.map((indicateur) => (
+                  <CaseObjectif
+                    key={indicateur.valeur}
+                    donnees={donnees}
+                    personne={personne}
+                    indicateur={indicateur.valeur}
+                  />
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
       {donnees.alertes.length > 0 ? (
         <div className="border-t border-bordure px-5 py-3">
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-attention">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-danger">
             <AlertTriangle className="size-3.5" />
-            Objectifs d&apos;équipe non couverts par les objectifs personnels
+            Plus a été attribué aux n-1 que l&apos;objectif reçu
           </p>
           <ul className="space-y-1 text-xs text-texte-doux">
             {donnees.alertes.map((alerte) => {
               const personne = donnees.personnes.find((p) => p.id === alerte.utilisateurId);
-              const enEuros = indicateurEnMontant(alerte.indicateur);
-              const montrer = (valeur: number) =>
-                enEuros ? `${formaterNombre(Math.round(valeur / 100))} €` : formaterNombre(valeur);
               return (
                 <li key={`${alerte.utilisateurId}-${alerte.indicateur}`}>
-                  Équipe de {personne?.nom ?? "—"} · {libelle(INDICATEURS_OBJECTIF, alerte.indicateur)} : objectif{" "}
-                  {montrer(alerte.cibleEquipe)}, somme des objectifs personnels {montrer(alerte.sommePersonnels)}
-                  {alerte.sansObjectif > 0
-                    ? ` — ${alerte.sansObjectif} personne${alerte.sansObjectif > 1 ? "s" : ""} sans objectif personnel`
-                    : ""}
-                  .
+                  {personne?.nom ?? "—"} · {libelle(INDICATEURS_OBJECTIF, alerte.indicateur)} : objectif{" "}
+                  {lisible(alerte.indicateur, alerte.cible)}, réparti {lisible(alerte.indicateur, alerte.reparti)} — part
+                  négative de {lisible(alerte.indicateur, -alerte.part)}.
                 </li>
               );
             })}
@@ -185,29 +182,25 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
 
 function CaseObjectif({
   donnees,
-  utilisateurId,
-  niveau,
+  personne,
   indicateur,
-  modifiable,
 }: {
   donnees: ObjectifsDeLaPeriode;
-  utilisateurId: string;
-  niveau: Niveau;
+  personne: Personne;
   indicateur: string;
-  modifiable: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
-  const objectif = donnees.objectifs.find(
-    (o) => o.utilisateurId === utilisateurId && o.niveau === niveau && o.indicateur === indicateur,
+  const objectif: ObjectifAffiche | undefined = donnees.objectifs.find(
+    (o) => o.utilisateurId === personne.id && o.indicateur === indicateur,
   );
   const initiale = versSaisie(indicateur, objectif?.cible);
   const [valeur, setValeur] = useState(initiale);
   const [prospects, setProspects] = useState(objectif?.prospectsSeulement ?? false);
   const [erreur, setErreur] = useState<string | null>(null);
   // Le serveur a pu changer la case (copie de la période précédente) : on
-  // suit sa valeur tant qu'on n'est pas en train d'écrire — ajustement PENDANT
-  // le rendu, motif officiel de React (piège connu, `SelecteurRapide`).
+  // suit sa valeur — ajustement PENDANT le rendu, motif officiel de React
+  // (piège connu, `SelecteurRapide`).
   const [suivie, setSuivie] = useState(initiale);
   if (initiale !== suivie) {
     setSuivie(initiale);
@@ -215,17 +208,12 @@ function CaseObjectif({
     setProspects(objectif?.prospectsSeulement ?? false);
   }
 
-  const alerte =
-    niveau === "EQUIPE" &&
-    donnees.alertes.some((a) => a.utilisateurId === utilisateurId && a.indicateur === indicateur);
-
   function enregistrer(cible: string, prospectsSeulement: boolean) {
     if (cible === initiale && prospectsSeulement === (objectif?.prospectsSeulement ?? false)) return;
     setErreur(null);
     demarrer(async () => {
       const resultat = await fixerObjectif({
-        utilisateurId,
-        niveau,
+        utilisateurId: personne.id,
         periodicite: donnees.periodicite,
         debutPeriode: donnees.debutPeriode,
         indicateur,
@@ -240,39 +228,34 @@ function CaseObjectif({
     });
   }
 
-  if (!modifiable) {
-    return (
-      <td
-        className={cn("px-2 py-2 text-right tabular-nums", alerte ? "text-attention" : "text-texte-doux")}
-        title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}
-      >
-        {initiale === "" ? <span className="text-texte-faible">·</span> : formaterNombre(Number(initiale))}
-        {objectif?.prospectsSeulement ? <span className="block text-[10px] text-texte-faible">prospects</span> : null}
-      </td>
-    );
-  }
+  const negative = objectif !== undefined && objectif.part < 0;
 
   return (
-    <td className="px-1.5 py-1.5 text-right align-top">
-      <input
-        type="text"
-        inputMode="numeric"
-        aria-label={`${libelle(INDICATEURS_OBJECTIF, indicateur)} — ${niveau === "EQUIPE" ? "équipe" : "personnel"}`}
-        value={valeur}
-        disabled={enCours}
-        onChange={(evenement) => setValeur(evenement.target.value)}
-        onBlur={() => enregistrer(valeur, prospects)}
-        onKeyDown={(evenement) => {
-          if (evenement.key === "Enter") (evenement.target as HTMLInputElement).blur();
-        }}
-        title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}
-        className={cn(
-          "h-8 w-20 rounded-md border bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque",
-          alerte ? "border-attention" : "border-bordure",
-          erreur && "border-danger",
-        )}
-      />
-      {indicateurAvecProspects(indicateur) ? (
+    <td className="px-1.5 py-1.5 text-right align-top" title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}>
+      {personne.peutFixer ? (
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`${libelle(INDICATEURS_OBJECTIF, indicateur)} — ${personne.nom}`}
+          value={valeur}
+          disabled={enCours}
+          onChange={(evenement) => setValeur(evenement.target.value)}
+          onBlur={() => enregistrer(valeur, prospects)}
+          onKeyDown={(evenement) => {
+            if (evenement.key === "Enter") (evenement.target as HTMLInputElement).blur();
+          }}
+          className={cn(
+            "h-8 w-20 rounded-md border bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque",
+            negative || erreur ? "border-danger" : "border-bordure",
+          )}
+        />
+      ) : (
+        <span className="tabular-nums text-texte">
+          {objectif ? lisible(indicateur, objectif.cible) : <span className="text-texte-faible">·</span>}
+        </span>
+      )}
+
+      {personne.peutFixer && indicateurAvecProspects(indicateur) ? (
         <label className="mt-0.5 flex cursor-pointer items-center justify-end gap-1 text-[10px] text-texte-faible">
           <input
             type="checkbox"
@@ -286,12 +269,54 @@ function CaseObjectif({
           />
           prospects
         </label>
+      ) : objectif?.prospectsSeulement ? (
+        <span className="block text-[10px] text-texte-faible">prospects</span>
       ) : null}
+
+      {/* « 10 · réparti 4 · ta part 6 » : la part se calcule. */}
+      {objectif && objectif.aDesN1 ? (
+        <span className={cn("block text-[10px] whitespace-nowrap tabular-nums", negative ? "text-danger" : "text-texte-doux")}>
+          réparti {lisible(indicateur, objectif.reparti)} · part {lisible(indicateur, objectif.part)}
+          {objectif.nonComparables > 0 ? ` (${objectif.nonComparables} non comparable${objectif.nonComparables > 1 ? "s" : ""})` : ""}
+        </span>
+      ) : null}
+
+      {/* Le suivi : le périmètre face à l'objectif, soi face à sa part. */}
+      {objectif && objectif.realise.personnel !== null ? (
+        <span className="block text-[10px] whitespace-nowrap text-texte-faible tabular-nums">
+          {objectif.aDesN1
+            ? `fait ${lisible(indicateur, objectif.realise.perimetre ?? 0)} · toi ${lisible(indicateur, objectif.realise.personnel)}`
+            : `fait ${lisible(indicateur, objectif.realise.personnel)}`}
+        </span>
+      ) : null}
+
+      {indicateur === "ETP" && personne.etp ? <DetailEtp personne={personne} /> : null}
+
       {erreur ? (
         <span role="alert" className="mt-0.5 block max-w-[10rem] text-[10px] text-danger">
           {erreur}
         </span>
       ) : null}
     </td>
+  );
+}
+
+/**
+ * Les ETP actuels, même sans objectif : la croissance nette de la période
+ * (D+ moins fins de mission) et le détail salariés / freelances.
+ */
+function DetailEtp({ personne }: { personne: Personne }) {
+  const etp = personne.aDesN1 ? personne.etp!.perimetre : personne.etp!.personnel;
+  const ent = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const net = etp.demarrages - etp.fins;
+  return (
+    <span className="block text-[10px] whitespace-nowrap text-texte-faible tabular-nums">
+      {ent(etp.etpCentiemes)} ETP · {net >= 0 ? "+" : ""}
+      {net} ({etp.demarrages} D+, {etp.fins} fin{etp.fins > 1 ? "s" : ""})
+      <span className="block">
+        {ent(etp.salariesCentiemes)} sal. · {ent(etp.freelancesCentiemes)} free.
+        {etp.nonPrecisesCentiemes > 0 ? ` · ${ent(etp.nonPrecisesCentiemes)} ?` : ""}
+      </span>
+    </span>
   );
 }

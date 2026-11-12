@@ -20,7 +20,7 @@ import { BoutonLien } from "@/components/ui/primitives";
 import { lireObjectifs } from "@/lib/services/objectifs";
 import { clePeriode, periodeSuivante } from "@/lib/periodes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import type { PeriodiciteObjectif } from "@/lib/referentiels";
+import { PERIODICITES_OBJECTIF, type PeriodiciteObjectif } from "@/lib/referentiels";
 import { GrilleObjectifs } from "@/app/pilotage/objectifs/grille-objectifs";
 
 export const metadata: Metadata = { title: "Objectifs" };
@@ -32,7 +32,11 @@ export default async function PageObjectifs({
   searchParams: Promise<{ periodicite?: string; debut?: string }>;
 }) {
   const parametres = await searchParams;
-  const periodicite: PeriodiciteObjectif = parametres.periodicite === "SEMAINE" ? "SEMAINE" : "MOIS";
+  const periodicite: PeriodiciteObjectif = PERIODICITES_OBJECTIF.some(
+    (entree) => entree.valeur === parametres.periodicite,
+  )
+    ? (parametres.periodicite as PeriodiciteObjectif)
+    : "MOIS";
   // Une date quelconque se ramène au début de SA période : un lien vers le
   // « 12 novembre » ouvre la semaine ou le mois qui le contient.
   const debutDemande = parametres.debut && /^\d{4}-\d{2}-\d{2}$/.test(parametres.debut)
@@ -44,28 +48,37 @@ export default async function PageObjectifs({
   const donnees = resultat.donnees;
 
   const lien = (p: PeriodiciteObjectif, debut: string) => `/pilotage/objectifs?periodicite=${p}&debut=${debut}`;
-  const autre: PeriodiciteObjectif = periodicite === "MOIS" ? "SEMAINE" : "MOIS";
+  const maintenant = { SEMAINE: "Cette semaine", MOIS: "Ce mois-ci", TRIMESTRE: "Ce trimestre", ANNEE: "Cette année" };
 
   return (
     <>
       <EnTetePage
         filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Objectifs" }]}
         titre="Fixer les objectifs"
-        sousTitre={`${donnees.libelle} — les vôtres et ceux de votre équipe, en cascade.`}
+        sousTitre={`${donnees.libelle} — l'objectif de votre périmètre, et sa répartition en cascade.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <BoutonLien href={lien(periodicite, donnees.precedente)} taille="sm">
               ← Précédent
             </BoutonLien>
             <BoutonLien href={lien(periodicite, clePeriode(new Date(), periodicite))} taille="sm">
-              {periodicite === "MOIS" ? "Ce mois-ci" : "Cette semaine"}
+              {maintenant[periodicite]}
             </BoutonLien>
             <BoutonLien href={lien(periodicite, periodeSuivante(donnees.debutPeriode, periodicite))} taille="sm">
               Suivant →
             </BoutonLien>
-            <BoutonLien href={lien(autre, clePeriode(new Date(), autre))} taille="sm" variante="fantome">
-              {autre === "MOIS" ? "Objectifs du mois" : "Objectifs de la semaine"}
-            </BoutonLien>
+            {/* La semaine et le mois pour l'activité, le trimestre et l'année
+                pour la croissance (ETP en mission). */}
+            {PERIODICITES_OBJECTIF.filter((entree) => entree.valeur !== periodicite).map((entree) => (
+              <BoutonLien
+                key={entree.valeur}
+                href={lien(entree.valeur, clePeriode(new Date(), entree.valeur))}
+                taille="sm"
+                variante="fantome"
+              >
+                {entree.libelle}
+              </BoutonLien>
+            ))}
           </div>
         }
       />

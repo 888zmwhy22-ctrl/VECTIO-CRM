@@ -1891,12 +1891,12 @@ async function main() {
   });
 
   // ---------------------------------------------------------------------------
-  //  Objectifs en cascade et réglages du pilotage (lot 10a)
+  //  Objectifs répartis en cascade et réglages du pilotage (lot 10a)
   // ---------------------------------------------------------------------------
-  //  Louis, au sommet, fixe les siens et ceux de ses n-1 ; Thomas fixe ceux
-  //  de son équipe. L'objectif d'ÉQUIPE de Louis sur les P+ dépasse la somme
-  //  des objectifs personnels : l'alerte de cohérence est visible dès
-  //  l'ouverture de l'écran « Fixer les objectifs ».
+  //  Louis, au sommet, fixe l'objectif de son périmètre et le répartit entre
+  //  Thomas et Sofia ; chacun répartit à son tour. Sa PART se calcule.
+  //  Sofia a attribué plus qu'elle n'a reçu sur les P+ : l'alerte (part
+  //  négative) est visible dès l'ouverture de « Fixer les objectifs ».
   // ---------------------------------------------------------------------------
   await db.parametresPilotage.upsert({
     where: { id: "GENERAL" },
@@ -1904,22 +1904,22 @@ async function main() {
     update: { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1 },
   });
 
-  const moisCourant = clePeriode(new Date(), "MOIS");
-  const semaineCourante = clePeriode(new Date(), "SEMAINE");
+  // Une mission à temps partiel : elle compte pour 0,6 ETP.
+  await db.mission.update({ where: { id: missionLyon.id }, data: { tauxOccupation: 60 } });
+
+  const debutDe = (periodicite: "SEMAINE" | "MOIS" | "TRIMESTRE") => clePeriode(new Date(), periodicite);
   const objectif = (
     utilisateurId: string,
     fixeParId: string,
-    niveau: "PERSONNEL" | "EQUIPE",
-    periodicite: "SEMAINE" | "MOIS",
+    periodicite: "SEMAINE" | "MOIS" | "TRIMESTRE",
     indicateur: string,
     cible: number,
     prospectsSeulement = false,
   ) => ({
     utilisateurId,
     fixeParId,
-    niveau,
     periodicite,
-    debutPeriode: periodicite === "MOIS" ? moisCourant : semaineCourante,
+    debutPeriode: debutDe(periodicite),
     indicateur,
     cible,
     prospectsSeulement,
@@ -1927,22 +1927,25 @@ async function main() {
 
   await db.objectif.createMany({
     data: [
-      // Louis, sans responsable : il fixe les siens.
-      objectif(louis.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
-      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 40),
-      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "D_PLUS", 3),
-      objectif(louis.id, louis.id, "EQUIPE", "MOIS", "CA", 8_000_000),
-      // Ses n-1 directs, fixés par lui.
-      objectif(directionParis.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
-      objectif(directionParis.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 20),
-      objectif(directionLyon.id, louis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
-      objectif(directionLyon.id, louis.id, "EQUIPE", "MOIS", "P_PLUS", 12),
-      // L'équipe de Thomas, fixée par lui — en cascade.
-      objectif(commercial.id, directionParis.id, "PERSONNEL", "MOIS", "P_PLUS", 8, true),
-      objectif(commercial.id, directionParis.id, "PERSONNEL", "SEMAINE", "COLD_CALL", 60),
-      objectif(commercial.id, directionParis.id, "PERSONNEL", "SEMAINE", "RDV", 3),
-      objectif(commercialParis2.id, directionParis.id, "PERSONNEL", "MOIS", "P_PLUS", 6),
-      objectif(commercialParis2.id, directionParis.id, "PERSONNEL", "SEMAINE", "COLD_CALL", 50),
+      // Louis, sans responsable : il fixe l'objectif de tout son périmètre.
+      objectif(louis.id, louis.id, "MOIS", "P_PLUS", 40),
+      objectif(louis.id, louis.id, "MOIS", "D_PLUS", 3),
+      objectif(louis.id, louis.id, "MOIS", "CA", 8_000_000),
+      objectif(louis.id, louis.id, "TRIMESTRE", "ETP", 600),
+      // Ce qu'il attribue à ses n-1 directs : sa part est le reste.
+      objectif(directionParis.id, louis.id, "MOIS", "P_PLUS", 20),
+      objectif(directionLyon.id, louis.id, "MOIS", "P_PLUS", 12),
+      objectif(directionParis.id, louis.id, "TRIMESTRE", "ETP", 300),
+      objectif(directionLyon.id, louis.id, "TRIMESTRE", "ETP", 200),
+      // Thomas répartit ce qu'il a reçu — en cascade.
+      objectif(commercial.id, directionParis.id, "MOIS", "P_PLUS", 8),
+      objectif(commercialParis2.id, directionParis.id, "MOIS", "P_PLUS", 6),
+      objectif(commercial.id, directionParis.id, "SEMAINE", "COLD_CALL", 60),
+      objectif(commercial.id, directionParis.id, "SEMAINE", "RDV", 3),
+      objectif(commercialParis2.id, directionParis.id, "SEMAINE", "COLD_CALL", 50),
+      // Sofia attribue 14 sur 12 reçus : part négative, alerte.
+      objectif(commercialLyon.id, directionLyon.id, "MOIS", "P_PLUS", 8),
+      objectif(commercialLyon2.id, directionLyon.id, "MOIS", "P_PLUS", 6),
     ],
   });
 

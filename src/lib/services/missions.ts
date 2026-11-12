@@ -42,6 +42,7 @@ import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
 import {
   schemaAnnulationMission,
+  schemaTauxOccupation,
   schemaDemarrageMission,
   schemaFinMission,
   schemaMission,
@@ -911,6 +912,40 @@ export async function annulerMission(
   });
 
   return reussite(annulee);
+}
+
+/**
+ * Le taux d'occupation d'une mission à temps partiel (correction du lot 10a).
+ *
+ * UN CHEMIN À PART, et non un champ de plus dans `modifierMission` : ce
+ * dernier remplace la fiche entière, et l'écran de la mission n'a pas de
+ * formulaire complet. Il ne touche qu'à ce taux : il pèse dans les ETP en
+ * mission, donc dans les objectifs de croissance.
+ */
+export async function changerTauxOccupation(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaTauxOccupation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const mission = await db.mission.findUnique({ where: { id } });
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  const modifiee = await db.$transaction(async (transaction) => {
+    const ecrite = await transaction.mission.update({
+      where: { id },
+      data: { tauxOccupation: analyse.data.tauxOccupation },
+    });
+    await journaliserModification(transaction, "MISSION", id, mission, ecrite, contexte);
+    return ecrite;
+  });
+  return reussite(modifiee);
 }
 
 /**

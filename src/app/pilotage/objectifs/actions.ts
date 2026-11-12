@@ -17,7 +17,6 @@ import type { ResultatAction } from "@/lib/validations";
 
 export async function fixerObjectif(entree: {
   utilisateurId: string;
-  niveau: string;
   periodicite: string;
   debutPeriode: string;
   indicateur: string;

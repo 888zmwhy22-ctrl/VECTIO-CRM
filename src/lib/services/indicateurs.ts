@@ -391,3 +391,133 @@ export function decompterActivite(evenements: readonly EvenementActivite[]): Dec
   };
 }
 
+
+// -----------------------------------------------------------------------------
+//  ETP en mission — la croissance organique (correction du lot 10a)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les ETP d'une personne, en CENTIÈMES (règle 27) : 100 = un consultant à
+ * plein temps.
+ */
+export type EtpEnMission = {
+  /** En mission au dernier jour de la période. */
+  etpCentiemes: number;
+  salariesCentiemes: number;
+  freelancesCentiemes: number;
+  /** Ni salarié ni freelance connu : le contrat n'est pas renseigné. */
+  nonPrecisesCentiemes: number;
+  /** Missions démarrées (D+) dans la période. */
+  demarrages: number;
+  /** Missions terminées dans la période. */
+  fins: number;
+};
+
+const ETP_VIDE: EtpEnMission = {
+  etpCentiemes: 0,
+  salariesCentiemes: 0,
+  freelancesCentiemes: 0,
+  nonPrecisesCentiemes: 0,
+  demarrages: 0,
+  fins: 0,
+};
+
+/**
+ * Le poids d'une mission en ETP, en centièmes : son taux d'occupation s'il
+ * est renseigné (un pourcentage, donc déjà des centièmes d'ETP), sinon un
+ * plein temps.
+ */
+export function poidsEtp(tauxOccupation: number | null): number {
+  return tauxOccupation ?? 100;
+}
+
+/**
+ * Salarié ou freelance : ce qui a été PROPOSÉ au consultant d'abord, sa
+ * préférence ensuite. « Ouvert aux deux » ne dit rien du contrat signé.
+ */
+export function natureDuContrat(candidat: {
+  propositionContrat: string | null;
+  typeContrat: string | null;
+}): "SALARIE" | "FREELANCE" | null {
+  for (const valeur of [candidat.propositionContrat, candidat.typeContrat]) {
+    if (valeur === "SALARIE" || valeur === "FREELANCE") return valeur;
+  }
+  return null;
+}
+
+/**
+ * LES ETP EN MISSION, par porteur de mission.
+ *
+ * EN MISSION AU DERNIER JOUR DE LA PÉRIODE : démarrée (D+) au plus tard ce
+ * jour-là, et pas terminée avant. Une mission annulée avant démarrage n'a
+ * jamais occupé personne (règle 19) ; une mission « à démarrer » pas encore.
+ * Salariés ET freelances : c'est la croissance du groupe qu'on mesure.
+ *
+ * Compté pour QUI PORTE LA MISSION, comme le D+ : c'est l'ingénieur
+ * d'affaires qui fait grandir son périmètre. Le périmètre est celui des
+ * CHIFFRES — sans les accès partagés (règle 32).
+ *
+ * La croissance nette de la période se lit à côté : les D+ moins les fins
+ * de mission, en nombre de missions.
+ */
+export async function lireEtpEnMission(
+  perimetre: Perimetre,
+  filtres: Pick<FiltresIndicateurs, "debut" | "fin" | "portee" | "agenceId" | "compteIds" | "candidatIds">,
+): Promise<{ parPersonne: Map<string | null, EtpEnMission>; ensemble: EtpEnMission }> {
+  const debutDuDernierJour = new Date(filtres.fin.getFullYear(), filtres.fin.getMonth(), filtres.fin.getDate());
+  const missions = await db.mission.findMany({
+    where: {
+      ...ACTIF,
+      ...filtreMissions(perimetre),
+      ...(filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {}),
+      ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
+      ...(filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {}),
+      ...(filtres.candidatIds ? { candidatId: { in: [...filtres.candidatIds] } } : {}),
+      statut: { not: "ANNULEE_AVANT_DEMARRAGE" },
+      demarrageReelLe: { not: null, lte: filtres.fin },
+      // Utile à l'un ou l'autre décompte : en mission à la fin, démarrée ou
+      // terminée pendant la période.
+      OR: [{ finReelleLe: null }, { finReelleLe: { gte: filtres.debut } }],
+    },
+    select: {
+      proprietaireId: true,
+      tauxOccupation: true,
+      demarrageReelLe: true,
+      finReelleLe: true,
+      candidat: { select: { propositionContrat: true, typeContrat: true } },
+    },
+  });
+
+  const parPersonne = new Map<string | null, EtpEnMission>();
+  const ensemble: EtpEnMission = { ...ETP_VIDE };
+
+  for (const mission of missions) {
+    const ajouts: Partial<EtpEnMission> = {};
+    const enMission = !mission.finReelleLe || mission.finReelleLe >= debutDuDernierJour;
+    if (enMission) {
+      const poids = poidsEtp(mission.tauxOccupation);
+      const nature = natureDuContrat(mission.candidat);
+      ajouts.etpCentiemes = poids;
+      if (nature === "SALARIE") ajouts.salariesCentiemes = poids;
+      else if (nature === "FREELANCE") ajouts.freelancesCentiemes = poids;
+      else ajouts.nonPrecisesCentiemes = poids;
+    }
+    if (mission.demarrageReelLe && mission.demarrageReelLe >= filtres.debut) ajouts.demarrages = 1;
+    if (mission.finReelleLe && mission.finReelleLe >= filtres.debut && mission.finReelleLe <= filtres.fin) {
+      ajouts.fins = 1;
+    }
+
+    const cumul = parPersonne.get(mission.proprietaireId) ?? { ...ETP_VIDE };
+    for (const [cle, valeur] of Object.entries(ajouts) as [keyof EtpEnMission, number][]) {
+      cumul[cle] += valeur;
+      ensemble[cle] += valeur;
+    }
+    parPersonne.set(mission.proprietaireId, cumul);
+  }
+
+  return { parPersonne, ensemble };
+}
+
+export function etpVide(): EtpEnMission {
+  return { ...ETP_VIDE };
+}

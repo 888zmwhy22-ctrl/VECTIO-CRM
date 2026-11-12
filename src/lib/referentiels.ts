@@ -1434,66 +1434,80 @@ export const STATUTS_ACCES = [
 //  Objectifs en cascade (lot 10a)
 // -----------------------------------------------------------------------------
 
-/**
- * Deux niveaux pour qui a des n-1 : sa propre production, et celle de son
- * équipe (lui compris, en cascade). Une personne sans équipe n'a qu'un
- * objectif personnel.
- */
-export const NIVEAUX_OBJECTIF = [
-  { valeur: "PERSONNEL", libelle: "Personnel", ton: "neutre", aide: "Sa propre production." },
-  { valeur: "EQUIPE", libelle: "Équipe", ton: "premium", aide: "Sa production et celle de tous ses n-1, en cascade." },
-] as const satisfies readonly EntreeReferentiel<string>[];
-
-export type NiveauObjectif = (typeof NIVEAUX_OBJECTIF)[number]["valeur"];
-
 export const PERIODICITES_OBJECTIF = [
   { valeur: "SEMAINE", libelle: "Semaine", ton: "neutre" },
   { valeur: "MOIS", libelle: "Mois", ton: "neutre" },
+  { valeur: "TRIMESTRE", libelle: "Trimestre", ton: "neutre" },
+  { valeur: "ANNEE", libelle: "Année", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type PeriodiciteObjectif = (typeof PERIODICITES_OBJECTIF)[number]["valeur"];
 
+/** Les périodes de l'activité : on pilote les appels à la semaine ou au mois. */
+const ACTIVITE: readonly PeriodiciteObjectif[] = ["SEMAINE", "MOIS"];
+
 /**
- * Ce sur quoi un objectif peut porter. `montant` : la cible est en CENTIMES
- * (règle 27), saisie en euros. `prospects` : la cible peut ne porter que sur
- * les prospects. `moisSeulement` : le CA et la marge se lisent sur des CRA
- * mensuels — un objectif de CA à la semaine ne se mesurerait pas.
+ * Ce sur quoi un objectif peut porter, et à quelles périodes.
+ *
+ * `unite` : NOMBRE, CENTIMES (le CA et la marge, saisis en euros — règle 27)
+ * ou CENTIEMES (les ETP : un temps partiel en fait des fractions).
+ * `prospects` : la cible peut ne porter que sur les prospects.
+ * `periodicites` : le CA et la marge se lisent sur des CRA mensuels ; les
+ * ETP se comptent au dernier jour d'un mois, d'un trimestre ou d'une année.
+ *
+ * « CV envoyés (shootés) » N'EN FAIT PLUS PARTIE (correction du 12/11/2026) :
+ * l'indicateur reste dans les statistiques, on ne lui fixe plus de cible.
  */
 export const INDICATEURS_OBJECTIF = [
-  { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre" },
-  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", prospects: true },
-  { valeur: "RDV", libelle: "RDV réalisés", ton: "info", prospects: true },
-  { valeur: "BESOIN", libelle: "Besoins", ton: "info" },
-  { valeur: "SHOOTE", libelle: "CV envoyés (shootés)", ton: "accent" },
-  { valeur: "RT", libelle: "RT", ton: "premium" },
-  { valeur: "R_PLUS", libelle: "R+", ton: "succes" },
-  { valeur: "D_PLUS", libelle: "D+", ton: "succes" },
-  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", montant: true, moisSeulement: true },
-  { valeur: "MARGE", libelle: "Marge", ton: "succes", montant: true, moisSeulement: true },
+  { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre", unite: "NOMBRE", periodicites: ACTIVITE },
+  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", unite: "NOMBRE", periodicites: ACTIVITE, prospects: true },
+  { valeur: "RDV", libelle: "RDV réalisés", ton: "info", unite: "NOMBRE", periodicites: ACTIVITE, prospects: true },
+  { valeur: "BESOIN", libelle: "Besoins", ton: "info", unite: "NOMBRE", periodicites: ACTIVITE },
+  { valeur: "RT", libelle: "RT", ton: "premium", unite: "NOMBRE", periodicites: ACTIVITE },
+  { valeur: "R_PLUS", libelle: "R+", ton: "succes", unite: "NOMBRE", periodicites: ACTIVITE },
+  { valeur: "D_PLUS", libelle: "D+", ton: "succes", unite: "NOMBRE", periodicites: ACTIVITE },
+  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", unite: "CENTIMES", periodicites: ["MOIS"] },
+  { valeur: "MARGE", libelle: "Marge", ton: "succes", unite: "CENTIMES", periodicites: ["MOIS"] },
+  {
+    valeur: "ETP",
+    libelle: "ETP en mission",
+    ton: "premium",
+    unite: "CENTIEMES",
+    periodicites: ["MOIS", "TRIMESTRE", "ANNEE"],
+    aide: "Consultants salariés et freelances en mission au dernier jour de la période, rattachés à qui porte la mission — un temps partiel au prorata.",
+  },
 ] as const satisfies readonly (EntreeReferentiel<string> & {
+  unite: "NOMBRE" | "CENTIMES" | "CENTIEMES";
+  periodicites: readonly PeriodiciteObjectif[];
   prospects?: boolean;
-  montant?: boolean;
-  moisSeulement?: boolean;
 })[];
 
 export type IndicateurObjectif = (typeof INDICATEURS_OBJECTIF)[number]["valeur"];
 
+function indicateurObjectif(indicateur: string) {
+  return INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+}
+
+/** L'unité de stockage d'une cible. */
+export function uniteObjectif(indicateur: string): "NOMBRE" | "CENTIMES" | "CENTIEMES" {
+  return indicateurObjectif(indicateur)?.unite ?? "NOMBRE";
+}
+
 /** Vrai si la cible de cet indicateur est un montant en centimes. */
 export function indicateurEnMontant(indicateur: string): boolean {
-  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
-  return Boolean(entree && "montant" in entree && entree.montant);
+  return uniteObjectif(indicateur) === "CENTIMES";
 }
 
 /** Vrai si cet indicateur accepte une cible « prospects seulement ». */
 export function indicateurAvecProspects(indicateur: string): boolean {
-  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  const entree = indicateurObjectif(indicateur);
   return Boolean(entree && "prospects" in entree && entree.prospects);
 }
 
-/** Vrai si cet indicateur ne se fixe qu'au mois. */
-export function indicateurAuMoisSeulement(indicateur: string): boolean {
-  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
-  return Boolean(entree && "moisSeulement" in entree && entree.moisSeulement);
+/** Vrai si cet indicateur se fixe à cette périodicité. */
+export function indicateurAPeriodicite(indicateur: string, periodicite: string): boolean {
+  const entree = indicateurObjectif(indicateur);
+  return Boolean(entree && (entree.periodicites as readonly string[]).includes(periodicite));
 }
 
 /** Jour du point hebdo (1 = lundi). Le week-end n'en est pas un. */

@@ -21,6 +21,7 @@ import {
   annulerMission,
   archiverMission,
   archiverRenouvellement,
+  changerTauxOccupation as changerTauxOccupationService,
   demarrerMission,
   modifierMission,
   modifierRenouvellement,
@@ -248,3 +249,17 @@ export async function deposerPieceDeMission(
   revalidatePath(`/candidats/${candidatId}`);
   return { succes: true, id: resultat.donnees.id };
 }
+
+/** Le taux d'occupation d'une mission à temps partiel (vide = plein temps). */
+export async function changerTauxOccupation(id: string, taux: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => changerTauxOccupationService(id, { tauxOccupation: taux }, await contexteCourant()),
+    "Le taux d'occupation n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirMission(id);
+  revalidatePath("/pilotage/objectifs");
+  return { succes: true, id };
+}
+

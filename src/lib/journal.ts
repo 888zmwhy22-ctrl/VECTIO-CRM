@@ -45,7 +45,6 @@ import {
   MOTIFS_CLOTURE_BESOIN,
   ETATS_RENDEZ_VOUS,
   NATURES_COMPTE,
-  NIVEAUX_OBJECTIF,
   PERIODICITES_OBJECTIF,
   INDICATEURS_OBJECTIF,
   JOURS_POINT_HEBDO,
@@ -349,6 +348,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     demarrageReelLe: { libelle: "Démarrage réel le", genre: "date" },
     finPrevueLe: { libelle: "Fin prévue le", genre: "date" },
     finReelleLe: { libelle: "Fin réelle le", genre: "date" },
+    // Il pèse dans les ETP en mission, donc dans les objectifs.
+    tauxOccupation: nombre("Taux d'occupation (%)"),
     statut: referentiel("Statut", STATUTS_MISSION),
     motifAnnulation: referentiel("Motif d'annulation", MOTIFS_ANNULATION_MISSION),
     motifFin: referentiel("Motif de fin", MOTIFS_FIN_MISSION),
@@ -396,7 +397,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   OBJECTIF: {
     utilisateurId: lien("Pour", "utilisateur"),
-    niveau: referentiel("Niveau", NIVEAUX_OBJECTIF),
+    // Colonne retirée le 12/11/2026 (objectifs répartis de haut en bas) :
+    // décrite pour que l'historique antérieur reste lisible.
+    niveau: texte("Niveau (avant la répartition en cascade)"),
     periodicite: referentiel("Période", PERIODICITES_OBJECTIF),
     debutPeriode: texte("Début de période"),
     indicateur: referentiel("Indicateur", INDICATEURS_OBJECTIF),

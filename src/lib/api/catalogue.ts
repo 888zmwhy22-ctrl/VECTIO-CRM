@@ -75,6 +75,7 @@ import {
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
   schemaSeuilsPersonnels,
+  schemaTauxOccupation,
   schemaCompte,
   schemaCompteACreer,
   schemaContact,
@@ -806,6 +807,17 @@ export const OPERATIONS: readonly Operation[] = [
     appeler: ({ id }, contexte) => missions.lireFicheMission(id, contexte),
   },
   {
+    nom: "changer_taux_occupation_mission",
+    methode: "POST",
+    chemin: "/missions/{id}/taux-occupation",
+    resume:
+      "Le taux d'occupation d'une mission à temps partiel, en pourcent (1 à 100) ; vide = plein temps. Il pèse dans les ETP en mission.",
+    objet: "MISSION",
+    ecrit: true,
+    entree: schemaTauxOccupation,
+    appeler: ({ id, entree }, contexte) => missions.changerTauxOccupation(id, entree, contexte),
+  },
+  {
     nom: "lire_consultant",
     methode: "GET",
     chemin: "/consultants/{id}",
@@ -967,7 +979,7 @@ export const OPERATIONS: readonly Operation[] = [
     methode: "GET",
     chemin: "/objectifs",
     resume:
-      "Les objectifs personnels et d'équipe d'une période, pour soi et toute sa descendance, avec ce que l'on peut fixer et les alertes de cohérence.",
+      "Les objectifs d'une période, pour soi et toute sa descendance : la cible, ce qui est réparti aux n-1, la part de chacun (calculée), le réalisé, et les répartitions qui dépassent l'objectif.",
     objet: "OBJECTIF",
     ecrit: false,
     entree: schemaPeriodeObjectifs,
@@ -978,7 +990,7 @@ export const OPERATIONS: readonly Operation[] = [
     methode: "POST",
     chemin: "/objectifs",
     resume:
-      "Fixe, change ou retire (cible vide) un objectif d'un n-1 direct — ou le sien si l'on n'a pas de responsable. CA et marge en euros, au mois.",
+      "Fixe, change ou retire (cible vide) l'objectif d'un n-1 direct — ou le sien si l'on n'a pas de responsable. CA et marge en euros au mois ; ETP en mission au mois, au trimestre ou à l'année.",
     objet: "OBJECTIF",
     ecrit: true,
     entree: schemaObjectif,

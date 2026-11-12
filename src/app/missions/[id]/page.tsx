@@ -28,6 +28,7 @@ import {
 } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
 
 export const dynamic = "force-dynamic";
 
@@ -125,6 +126,15 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
               </LigneInfo>
               <LigneInfo libelle="Démarrage réel">
                 {mission.demarrageReelLe ? formaterDate(mission.demarrageReelLe) : <Vide />}
+              </LigneInfo>
+              {/* Correction du lot 10a : un temps partiel compte au prorata
+                  dans les ETP en mission. */}
+              <LigneInfo libelle="Taux d'occupation">
+                <TauxOccupation
+                  missionId={mission.id}
+                  taux={mission.tauxOccupation}
+                  modifiable={mission.archiveLe === null}
+                />
               </LigneInfo>
               <LigneInfo libelle="Fin qui fait foi">
                 {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : <Vide />}
