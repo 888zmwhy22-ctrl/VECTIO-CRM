@@ -427,6 +427,13 @@ décision, pas paraphraser le *quoi* du code.
       case de la grille (`lireDetailIndicateur`) et ce qui est déjà planifié
       (`lireEvenementsPlanifies`) les relisent. Une case et son détail
       comptent donc la même chose.
+    - **Une sélection de prospection aussi** (lot 10c) :
+      `selectionnerProspects` (`src/lib/services/prospection.ts`), que la
+      base de prospection affiche, que le mode appel parcourt et que « Ma
+      journée » compte. Les critères voyagent dans l'adresse et ne se lisent
+      et s'écrivent qu'avec `lireFiltresBase` / `versRequete`
+      (`src/lib/filtres-prospection.ts`). `npm run test:ecrans` (contrôle 13)
+      vérifie que « Appeler cette sélection · N » ouvre une session de N.
     - **Le jugement aussi a un seul endroit** : « Dans les clous », la
       couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
       (fonctions pures, testées sans base). `ma-journee.ts` et
@@ -1142,6 +1149,17 @@ pas que l'écran dit la vérité.
 - React échappe l'apostrophe en `&#x27;` dans le HTML envoyé : un contrôle de
   `npm run test:ecrans` qui cherche « à quelqu'un » ne trouvera jamais rien.
   Chercher un fragment sans apostrophe.
+- Dans le HTML envoyé, React sépare un texte et la valeur qu'on y insère par
+  un commentaire (`<!-- -->`) : « Appeler cette sélection · 4 contacts » se
+  lit en trois morceaux une fois les balises retirées. Un contrôle de
+  `npm run test:ecrans` qui lit un nombre dans une phrase doit tolérer des
+  blancs (`\s*`) de part et d'autre.
+- Une écriture qui en compose plusieurs (le résultat d'un appel : appel,
+  rendez-vous, besoin, relance) passe par les `preparerCreation…` des
+  services (`activites.ts`, `besoins.ts`, `taches.ts`) : ils vérifient tout
+  sans écrire et rendent l'écriture à lancer dans UNE transaction. Appeler
+  `creerActivite` puis `creerBesoin` laisserait, à la première panne, un
+  appel « besoin détecté » sans besoin.
 - `npm run test:ecrans` se sert de l'application qui répond déjà sur le port,
   quelle que soit la version qu'elle sert. Un `next start` resté en arrière-plan
   après un échec précédent lui fait donc contrôler du code périmé, et le

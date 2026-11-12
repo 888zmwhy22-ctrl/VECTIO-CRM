@@ -245,9 +245,10 @@ toujours, l'accueil `/` y mène quand c'est l'accueil choisi) :
   clic (tracé au journal ; ne conditionne pas le D+).
 - **Files, dans l'ordre** : RT à closer, besoins à staffer (démarrage le plus
   proche, puis sans candidat), rendez-vous des sept prochains jours (étiquette
-  prospect / client), prospection du jour — d'abord mes contacts clients sans
-  échange depuis 30 jours, puis les listes que j'ai créées. Jamais un opposé
-  au démarchage.
+  prospect / client), prospection du jour — depuis le lot 10c, **la même
+  sélection que le mode appel** : mes contacts à appeler ou à rappeler,
+  clients d'abord. « Démarrer mes appels » ouvre le mode appel sur elle.
+  Jamais un opposé au démarchage.
 
 **Tableau de bord** (moi et mes n-1 en cascade ; un BM sans équipe ne voit
 que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
@@ -278,6 +279,46 @@ que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
   société de leur compte (à défaut, de leur contact) — dans l'entonnoir et
   l'explorateur aussi.
 - **Mise à jour en direct**, sans recharger la page.
+
+### Base de prospection et mode appel (lot 10c)
+
+- **« À appeler »** : chez un **prospect** (ou sans entreprise), un contact
+  « à contacter » ou en NRP ; chez un **client**, un contact sans échange
+  depuis **30 jours**, quel que soit son statut — sauf « pas intéressé » et
+  « injoignable ». **« À rappeler »** : une relance ouverte arrivée à
+  échéance. Un contact dont la relance est fixée plus tard n'est pas « à
+  appeler » : on lui a dit quand on rappellerait. Jamais un opposé au
+  démarchage.
+- **Le métier du prospect se déduit de son poste**, par mots-clés
+  (`METIERS_PROSPECT`), jamais saisi : un mot ajouté au référentiel vaut pour
+  toute la base, sans reprise.
+- **« Mon périmètre » / « Toute la base Vectio »** : la seconde ajoute les
+  comptes de mes sociétés dont les prospects sont suivis par un collègue —
+  leur **nombre** et qui les suit, jamais un nom. Un compte d'une autre
+  société n'apparaît que sur une recherche, avec « Demander l'accès ».
+- **Un filtre enregistré partage des critères, pas des contacts** : pour
+  soi, ou pour ses sociétés ; chacun l'applique avec son périmètre. Seul son
+  auteur le supprime.
+- **La sélection affichée est exactement celle que le mode appel
+  parcourt.** Une session d'appels n'est pas enregistrée : c'est la
+  sélection et son heure de début. Un contact appelé pendant la session y
+  reste, compté comme traité.
+- **Chaque résultat consigne l'appel** (un cold call chez un prospect), puis :
+  Répondeur / Ne répond pas → NRP ; Pas intéressé ; Rappeler le… → une
+  relance datée ; **RDV pris → un P+** (rendez-vous à venir, avec son lieu) ;
+  Besoin détecté → un besoin ouvert en trois champs (intitulé, TJM cible,
+  démarrage). Tout ou rien : une seule transaction.
+- **L'accroche suggérée ne passe pas par l'IA** : elle s'appuie sur un fait
+  déjà connu (consultant en mission chez eux, collègue rencontré depuis
+  moins de 90 jours, information notée) et dit lequel ; sans fait, une
+  question d'ouverture présentée comme générique.
+- **La fiche compte** se lit par onglets ; sa bande de résumé donne statut,
+  dernier contact, missions en cours et RT, et **CA du mois** — masqué sur
+  un compte vu par un accès partagé (règle 32). On ne propose d'appeler le
+  contact de la prochaine action que s'il est dans son périmètre.
+- **La bulle d'actions** (en bas à droite, ⌘K) : actions pré-remplies selon
+  la fiche affichée, recherche universelle bornée par le périmètre et
+  l'habilitation, place réservée à l'assistant IA.
 
 ### Cycle de vie d'une mission
 
@@ -541,7 +582,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; 10c à 10g à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; 10d à 10h à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

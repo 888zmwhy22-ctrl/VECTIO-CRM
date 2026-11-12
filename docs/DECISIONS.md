@@ -8,7 +8,7 @@
 | Ce document | Ce qu'il contient | Qui fait autorité |
 |---|---|---|
 | `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
-| `AGENTS.md` | Comment on code : 33 règles, dont 16 vérifiées par un test | **Le code** |
+| `AGENTS.md` | Comment on code : 34 règles, dont 16 vérifiées par un test | **Le code** |
 | `README.md` | Comment on s'en sert | — |
 | `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
 | **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
@@ -483,8 +483,8 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   réelle. La démo (`vectio_dev`) l'a reçue aussi.
 - **Choix pris en route.** Ma journée lit mes affaires de TOUTES mes
   sociétés (le logo ne change rien) : masquer un RT Consulting à qui vend
-  pour les deux ferait oublier une relance. « Démarrer mes appels » ouvre la
-  première liste à appeler, en attendant le mode appel du lot 10c ; « Points
+  pour les deux ferait oublier une relance. « Démarrer mes appels » ouvrait la
+  première liste à appeler (remplacé au lot 10c : il ouvre le mode appel) ; « Points
   hebdo » est affiché grisé jusqu'au lot 10f. Les jours fériés ne sont pas
   retirés des jours ouvrés (un jour d'écart par mois au pire). La
   mini-courbe du CA est hebdomadaire (au plus cinq lectures financières), les
@@ -505,6 +505,38 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   serveur de développement du port 3000. `npm run test:ecrans` s'y lance
   avec `URL_ECRANS=http://localhost:3100` et `DATABASE_URL` pointé sur
   `vectio_dev`.
+
+### Lot 10c — Prospection, mode appel, fiche compte (12/11/2026)
+
+- [ ] **La base en Camille** (Manager, démo) : filtrer « Data & IA » puis
+      « Clients seulement », enregistrer le filtre « partagé avec mes
+      sociétés », le rouvrir en **Marc** (Manager) — il n'y voit que ses
+      propres contacts. Passer en « Toute la base Vectio » : Méridien Tech
+      annonce « + 2 prospects suivis par un collègue », sans un seul nom.
+- [ ] **Une session d'appels complète en Camille** : « Démarrer mes appels »
+      depuis Ma journée, un « RDV pris » (vérifié une fois le 12/11 sur Inès
+      Rousseau : P+ et appel consignés), puis un « Rappeler le… » et un
+      « Besoin détecté » ; la relance doit apparaître dans « À faire », le
+      besoin sur la fiche du compte, et les compteurs du haut avancer.
+- [ ] **La fiche compte et la bulle** : chaque onglet de Méridien Tech, la
+      bulle sur la fiche (« Sur Méridien Tech Services »), puis ⌘K « nova ».
+      Vérifié à l'écran une fois ; pas sur téléphone.
+- **Trois défauts trouvés à l'écran, et corrigés avec un test** : l'accroche
+  citait « la partie Ressources humaines » à une recruteuse (seuls les
+  métiers techniques se citent désormais) ; en « Toute la base », un compte
+  apparaissait deux fois quand on en voyait une partie ; la fiche compte
+  proposait d'appeler un contact suivi par une autre équipe.
+- **Limites connues.** Pas d'invitation Outlook (le CRM ne lit l'agenda
+  qu'en lecture, `Calendars.Read`) : le RDV est créé, l'invitation part de
+  Outlook. L'objectif d'appels du jour n'est pas rappelé dans l'en-tête du
+  mode appel. Le « CA du mois » vaut 0 € tant que les CRA du mois ne sont pas
+  synchronisés. Les raccourcis A / R / B de la maquette ne sont pas branchés
+  (une lettre tapée commence une recherche). Le contrôle « personne hors de
+  sa cascade » de `test:ecrans` écarte les homonymes d'un collaborateur.
+- **Outil.** Le serveur `next dev` du port 3000 tournait avec l'ancien client
+  Prisma (lancé avant la migration) et n'a pas pu être arrêté depuis la
+  session : à relancer (`npm run dev`) avant de regarder en local. Les
+  contrôles d'écran ont tourné sur la version construite, port 3100.
 
 ### Lot 3b — Envoi des documents vers SharePoint
 
@@ -621,6 +653,9 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 11/11/2026 | **La relance du lendemain se calcule, elle ne se pose pas** | Louis la voulait « automatique ». Une tâche posée le lendemain demanderait un minuteur, interdit par les règles 16 et 20 ; calculée à l'affichage, elle apparaît au même moment, ne laisse aucun doublon et disparaît dès qu'on répond. |
 | 12/11/2026 | **Objectifs répartis de haut en bas, part calculée** — remplace les deux niveaux « personnel / équipe » du 11/11 | Louis a retiré sa demande de deux niveaux : deux chiffres saisis séparément finissaient par se contredire. L'objectif de qui a des n-1 porte sur son périmètre, il le répartit, et sa part est le reste — calculé, jamais saisi. L'alerte ne crie que si l'on a attribué plus que reçu. Les 5 objectifs « équipe » de la démo ont été supprimés (journalisés, origine MIGRATION) ; la base réelle n'en avait aucun. |
 | 12/11/2026 | **« ETP en mission » mesure la croissance, « Shootés » n'a plus de cible** | Demande de Louis. Un ETP se compte au dernier jour de la période, pour qui porte la mission — comme le D+ —, salariés et freelances, au prorata d'un taux d'occupation ajouté à la mission (vide = plein temps). Salarié ou freelance se lit sur ce qui a été proposé au consultant, à défaut sur sa préférence ; « ouvert aux deux » reste « non précisé ». La croissance nette compte des missions (D+ moins fins), pas des ETP. |
+| 12/11/2026 | **Lot 10c : le métier du prospect se calcule, l'accroche n'appelle pas l'IA, une session d'appels n'est pas stockée** | Choix de Louis sur le plan. Un champ « métier » serait resté vide sur les contacts déjà importés ; des mots-clés valent pour toute la base. L'accroche utile parle de missions et de contacts : les envoyer à un modèle contredirait la règle 23. Une session stockée se périmerait et se nettoierait ; une adresse (critères + heure de début) ne demande ni l'un ni l'autre. |
+| 12/11/2026 | **Lot 10c : un filtre enregistré n'est ni archivé ni journalisé** | C'est une préférence de travail, comme une liste de prospection : il ne contient aucune donnée, seulement des critères relus avec le périmètre de qui l'ouvre. Son auteur le supprime ; il compte comme une trace au départ d'un utilisateur (règle 31). |
+| 12/11/2026 | **Lot 10c : le menu ne gagne que deux entrées** | Décision de Louis (règle 34, lot 10h) : « Mode appel » et « Base de prospection » dans la section Prospection actuelle ; la refonte du menu attend le 10h. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |
 | 05/11/2026 | **Un compte se voit dans toute sa société**, pas seulement dans sa pyramide | La décision du lot 8 (voir qui suit une entreprise pour ne pas la démarcher deux fois), bornée à la société. Ses contacts et ses affaires restent dans la pyramide. |
