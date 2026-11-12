@@ -414,7 +414,11 @@ décision, pas paraphraser le *quoi* du code.
 21. **Un chiffre ne se calcule qu'à un endroit.** CA, marge, taux
     d'intercontrat, pipeline pondéré, entonnoir : tout vient de
     `src/lib/services/pilotage.ts` (et des fonctions pures de
-    `src/lib/missions.ts` et `src/lib/business.ts`). Trois écrans qui
+    `src/lib/missions.ts` et `src/lib/business.ts`). Depuis le lot 10a, les
+    cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ se comptent dans
+    `src/lib/services/indicateurs.ts` (`lireEvenementsActivite`), que
+    l'entonnoir, `lireChiffresFinanciers` — donc l'explorateur — et demain
+    les jauges, la grille et le point hebdo lisent. Trois écrans qui
     recalculeraient chacun leur CA finiraient par en afficher trois
     différents, et personne ne saurait lequel croire.
 
@@ -893,6 +897,48 @@ décision, pas paraphraser le *quoi* du code.
       prennent le périmètre en premier paramètre, obligatoire.
     - `tests/services/societes.test.ts` tient la frontière entre deux
       sociétés, et `npm run test:ecrans` (contrôle 10) l'éprouve à l'écran.
+
+33. **Un rendez-vous a une vie, un besoin a un pipeline calculé, un
+    objectif se fixe en cascade** (lot 10a, section 3 bis de
+    `docs/VISION.md`).
+
+    - **P+ = rendez-vous PRIS, RDV = rendez-vous RÉALISÉ**, chez un prospect
+      comme chez un client. L'étape stockée est `P_PLUS` pour tout
+      rendez-vous business ; le RDV se lit sur `etatRendezVous` (PRIS,
+      REALISE, ANNULE, NON_HONORE). Un P+ se compte à `rendezVousPrisLe`, un
+      RDV à `dateActivite` une fois réalisé ; un P+ annulé reste un P+. La
+      valeur `RDV` de `ETAPES_BUSINESS` ne sert plus qu'à l'affichage et aux
+      filtres.
+    - **L'ÉTIQUETTE `natureCompte` EST FIGÉE À LA PRISE**, comme
+      `etapeBusiness` l'était : recalculée, elle réécrirait les objectifs
+      « prospects » des semaines passées. « Client » = une ouverture (D+) OU
+      `dejaClientAvantCrm` — `compteEstClient`, `src/lib/business.ts`, écrit
+      une fois. Le STATUT saisi sur le compte n'y entre pas. La case
+      `dejaClientAvantCrm` a sa permission (`DECLARER_CLIENT_HISTORIQUE`), y
+      compris à l'import, où un « oui » coche et rien ne décoche (règle 5).
+    - **LA RELANCE DU LENDEMAIN N'EST PAS UNE TÂCHE** : `listerRendezVousAConclure`
+      la calcule à l'affichage (règles 16 et 20). Elle n'est posée qu'à
+      l'auteur du rendez-vous. Le seul chemin qui fasse d'un P+ un RDV est
+      `conclureRendezVous`, qui exige compte rendu et prochaine action.
+    - **LE STATUT D'UN BESOIN SE CALCULE** (`statutBesoinCalcule`, pur) et
+      s'écrit par `recalculerStatutBesoin`, dans la transaction de
+      l'écriture qui le change — CV envoyé, RT, R+, D+, mission annulée,
+      positionnement archivé —, journalisé. Seuls PERDU et ANNULE
+      (« Abandonné ») se décident, avec un motif de LA BONNE liste, jamais
+      après le D+ ; `modifierBesoin` ne touche plus au statut. La migration du
+      lot 10a recopie la règle en SQL pour la reprise : c'est la seule autre
+      écriture, et elle ne doit pas en avoir de troisième.
+    - **QUI FIXE UN OBJECTIF SE LIT DANS L'ORGANIGRAMME** (`refusFixation`,
+      `objectifs.ts`) : ses n-1 directs avec `FIXER_OBJECTIFS`, et soi-même
+      seulement sans responsable. Jamais le nom d'une habilitation (règle 15).
+      Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
+      date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
+      marge est en centimes, lue par `lireMontantCentimes` (règle 27). Une
+      cible vidée archive, refixée restaure : l'historique est le journal.
+    - **L'ALERTE DE COHÉRENCE** (somme des objectifs personnels de l'équipe <
+      objectif d'équipe) se calcule à la lecture, comme toute alerte. On ne
+      somme que ce qui se compare : un objectif « prospects seulement » ne
+      s'additionne pas à un objectif total.
 
 ## Avant de livrer
 

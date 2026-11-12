@@ -63,7 +63,7 @@ utilisé.
 | **Contact** | Une personne chez un compte. Hiérarchie « reporte à ». |
 | **Besoin** | Une recherche de profil exprimée par un client (« 2 Data Engineers senior »). Objet central de la vente. |
 | **Candidat** | Une personne sourcée par Vectio. Suit le processus de recrutement (Sourcing/Préqual → EC → Propal → RH+). Devient **consultant** à son premier D+. |
-| **Prospect / Client** | Calculé, jamais saisi : un compte devient **client** à son premier D+ et le reste. Avant, c'est un **prospect**. |
+| **Prospect / Client** | Calculé, jamais saisi : un compte devient **client** à son premier D+ et le reste. Avant, c'est un **prospect**. Un client d'avant le CRM, qui n'a aucun D+ saisi ici, se déclare par la case **« Déjà client avant le CRM »** (lot 10a, réservée aux Founders). |
 | **Positionnement** | Le lien entre un besoin et un candidat. Commence au **RT**, se conclut en **R+** (retenu) ou refus, puis **D+** au démarrage. |
 | **Mission** | Un consultant placé chez un client : TJM vendu, coût journalier, dates, entité porteuse. Source de la marge. |
 | **Marge** | TJM vendu − coût journalier complet du consultant. |
@@ -118,9 +118,24 @@ Précisions sur les champs :
 **Cold call → P+ → RDV → RT → R+ → D+**
 
 - **Cold call** : appel de prospection.
-- **P+** : 1er rendez-vous avec un **prospect**.
-- **RDV** : rendez-vous avec un **client**. P+ ou RDV est déterminé
-  automatiquement selon le statut du compte : le BM saisit « rendez-vous ».
+- **P+** : rendez-vous **PRIS** (au téléphone, par email…), chez un prospect
+  comme chez un client (lot 10a).
+- **RDV** : rendez-vous **RÉALISÉ** — il a eu lieu. Un P+ devient RDV quand il
+  a eu lieu, ou passe « annulé » / « non honoré » : il reste alors un P+
+  (le rendez-vous a bien été obtenu), jamais un RDV.
+- **Étiquette prospect / client** : chaque rendez-vous la porte, posée
+  automatiquement et **figée au moment où il est pris** — « client » si le
+  compte a déjà eu un D+ ou est déclaré client avant le CRM, « prospect »
+  sinon. Elle ne change pas si le compte devient client ensuite. Les
+  indicateurs donnent le total et le détail (« P+ : 5, dont 3 prospects »),
+  et un objectif peut porter sur le total ou sur les prospects seulement.
+  *Ceci remplace, depuis le 12/11/2026, l'ancienne règle « P+ si prospect,
+  RDV si client ».*
+- **La relance du lendemain** : un rendez-vous encore « pris » dont le jour
+  est passé apparaît dans la journée de son auteur — « Ton RDV avec X
+  a-t-il eu lieu ? » — avec trois réponses : réalisé (compte rendu et
+  prochaine action), annulé, non honoré. Elle se **calcule** à l'affichage :
+  aucune tâche n'est posée par un minuteur.
 - **RT** : présentation d'un candidat ou consultant sur un besoin.
 - **R+** : le client retient le consultant.
 - **D+** : démarrage effectif du consultant en mission.
@@ -128,7 +143,8 @@ Précisions sur les champs :
 | Étape | Rattachée à | Conditions |
 |---|---|---|
 | Cold call | Contact | Aucune (saisie en 2 clics) |
-| P+ / RDV | Contact + compte | Compte-rendu (même court) + prochaine action datée |
+| P+ (rendez-vous pris) | Contact + compte | Une date — rien d'autre : on vient de l'obtenir |
+| RDV (rendez-vous réalisé) | Contact + compte | Compte-rendu (même court) + prochaine action datée |
 | **RT** | Besoin + candidat | Besoin existant + candidat avec CV et fiche validée |
 | **R+** | Besoin + candidat | TJM vendu + date de démarrage prévue |
 | **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) |
@@ -152,8 +168,48 @@ statut. Dans le même geste :
 Une ouverture ne se rejoue pas : un second D+ chez le même client ne change
 rien à tout cela, et le compte reste à qui l'a ouvert.
 
-À décider : une étape « Besoin » entre RDV et RT, pour compter les besoins
-remontés par BM.
+### Pipeline d'un besoin (lot 10a)
+
+**Besoin ouvert → Shooté → RT → R+ → D+**, plus **Perdu** et **Abandonné**.
+
+- **Besoin ouvert** : exprimé, aucun CV n'est encore parti.
+- **Shooté** : au moins un CV envoyé au client (un positionnement « CV
+  envoyé », ou directement en RT).
+- **RT**, **R+**, **D+** : comme ci-dessus.
+- Ces cinq étapes **se calculent** d'après les positionnements et les
+  missions — la plus avancée l'emporte. On ne les choisit pas.
+- **Perdu** et **Abandonné** se décident à la main, **avec un motif
+  obligatoire** pris dans une liste, à toute étape avant le D+. Un besoin clos
+  se rouvre : il reprend l'étape que ses positionnements lui donnent.
+- Les règles de passage ci-dessus restent : TJM et date au R+, ordre de
+  mission et RH+ (ou contrat freelance) au D+.
+
+Les **besoins** et les **CV envoyés** se comptent comme indicateurs par
+personne ; un CV envoyé s'affiche avec le nombre de besoins distincts
+(« 7 CV sur 4 besoins »).
+
+### Objectifs en cascade (lot 10a)
+
+- Par personne, par période (semaine ou mois), par indicateur : cold calls,
+  P+, RDV réalisés, besoins, CV envoyés, RT, R+, D+, CA, marge. Le CA et la
+  marge se fixent au mois (ils se mesurent sur des CRA mensuels).
+- **Deux niveaux** pour qui a des n-1 : **personnel** (sa propre production)
+  et **équipe** (lui et tous ses n-1, en cascade).
+- **Qui fixe** : chacun fixe ceux de ses n-1 directs ; on ne fixe les siens
+  que si l'on n'a pas de responsable (le sommet de la pyramide). La règle
+  se lit dans l'organigramme. Permission : « Fixer les objectifs de ses n-1 ».
+- **Alerte** quand la somme des objectifs personnels d'une équipe n'atteint
+  pas son objectif d'équipe.
+- Historique conservé : un objectif retiré s'archive, chaque changement est
+  au journal. Écran « Fixer les objectifs », avec « copier la période
+  précédente ».
+
+### Réglages du pilotage (lot 10a)
+
+Seuils de la jauge de charge — nombre de besoins ouverts qui met la
+prospection en pause (10), RDV minimum planifiés sur trois semaines (6),
+appels par jour (15) —, ajustables personne par personne, et jour du point
+hebdo (lundi). Réservés au COSMIC FOUNDER.
 
 ### Cycle de vie d'une mission
 
@@ -270,8 +326,12 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
 
 ## 4. Indicateurs visés
 
-- **Entonnoir business** par BM et par semaine : Cold calls → P+ → RDV →
-  RT → R+ → D+, avec le taux de transformation entre chaque étape.
+- **Entonnoir business** par BM et par semaine : Cold calls → P+ (pris) →
+  RDV (réalisés) → RT → R+ → D+, avec le taux de transformation entre chaque
+  étape, et pour P+ et RDV le détail prospect / client. Chaque indicateur se
+  compte à SA date : le P+ à sa prise, le RDV au jour où il a eu lieu, le RT
+  à sa date, le CV envoyé à son envoi. Tous viennent d'un seul service
+  (`src/lib/services/indicateurs.ts`).
 - **Entonnoir recrutement** : Sourcing/Préqual → EC1 → EC2 (→ EC3) → Propal
   → RH+, avec les taux de passage et les motifs de no go.
 
@@ -413,7 +473,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; 10a à 10g à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs personnel et équipe en cascade, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; 10b à 10g à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

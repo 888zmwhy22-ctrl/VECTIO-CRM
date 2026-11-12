@@ -8,7 +8,7 @@
 | Ce document | Ce qu'il contient | Qui fait autorité |
 |---|---|---|
 | `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
-| `AGENTS.md` | Comment on code : 30 règles, dont 14 vérifiées par un test | **Le code** |
+| `AGENTS.md` | Comment on code : 33 règles, dont 16 vérifiées par un test | **Le code** |
 | `README.md` | Comment on s'en sert | — |
 | `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
 | **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
@@ -419,6 +419,37 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   comme » n'écrit plus rien : sa durée n'était qu'une estimation, un
   navigateur refermé ne prévenant personne.
 
+### Lot 10a — Vocabulaire, pipeline et objectifs (12/11/2026)
+
+- [ ] **Saisir un rendez-vous « pris » puis le conclure** depuis la relance
+      du lendemain (accueil et « Mes affaires ») : « Réalisé » ouvre le
+      compte rendu et la prochaine action, « Annulé » et « Non honoré »
+      répondent en un clic. Couvert par les tests du service ; non cliqué.
+- [ ] **Positionner un candidat** depuis la fiche d'un besoin : « Envoyer le
+      CV » puis « Passer en RT » ; vérifier que le badge du besoin suit
+      (Shooté → RT).
+- [ ] **Perdre puis rouvrir un besoin** depuis la carte « Pipeline » de sa
+      fiche, avec un motif ; vérifier qu'il reprend l'étape de ses
+      positionnements.
+- [ ] **L'écran « Fixer les objectifs »** (`/pilotage/objectifs`) : saisie
+      au clavier, case « prospects », copie de la période précédente,
+      alerte de cohérence (visible sur la démo pour l'équipe de Louis et de
+      Thomas). En particulier sur téléphone, où la grille défile.
+- [ ] **« Charge et point hebdo »** (`/administration/pilotage`) en COSMIC
+      FOUNDER : réglage général et une exception personnelle.
+- [ ] **La case « Déjà client avant le CRM »** sur une fiche compte, en
+      Founder (modifiable) puis en Manager (lecture seule).
+- [ ] **L'explorateur** avec les nouveaux indicateurs (P+, RDV, CV envoyés…)
+      par mois et par ingénieur d'affaires.
+- **Limite connue.** Dans l'explorateur, les lignes d'une dimension se
+  DÉCOUVRENT dans les données financières (missions, factures) : un
+  ingénieur d'affaires sans mission n'a pas de ligne, même s'il a des P+.
+  Le total, lui, les compte. À revoir si le tableau de bord du lot 10b ne
+  suffit pas à les montrer.
+- **La base réelle n'a pas encore reçu la migration** : `npm run
+  db:mettre-a-jour` après la livraison. Elle n'a ni rendez-vous ni besoin :
+  la reprise n'y change aucune donnée.
+
 ### Lot 3b — Envoi des documents vers SharePoint
 
 - [ ] **L'écran `/administration/documents-sharepoint` contre un vrai
@@ -528,6 +559,11 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 29/10/2026 | **Un tableau devient des cartes sur demande, pas par défaut** | Le mécanisme vit dans le seul `tableau.tsx` ; un écran s'y range avec `enCartes` et nomme ses colonnes. Il n'est pas appliqué partout parce qu'une valeur empilée sans le nom de sa colonne ne veut rien dire : les six listes qu'on consulte en déplacement sont converties, l'administration et les tableaux de chiffres gardent le défilement horizontal. Un test vérifie qu'aucun écran ne refabrique la règle chez lui — c'est ainsi que deux listes finiraient par ne plus se ressembler. |
 | 29/10/2026 | **L'identifiant local se fabrique à UN endroit** | `oidLocal`, dans `principal-client.ts`. L'adresse e-mail, et non l'identifiant de la fiche : c'est la seule chose que les deux portes connaissent — un jeton déclaré dans `.env` nomme une adresse, pas une ligne de la base. En minuscules, sans quoi « Louis@… » et « louis@… » fabriqueraient deux identités de plus. En ligne, cette fonction n'est jamais appelée : Entra ID donne l'identifiant, et il est le même pour les deux portes — c'est exactement ce que le développement doit imiter. |
 | 29/10/2026 | **Les avenants ARCHIVÉS restent affichés sur la fiche mission** | Ils sont tenus à part des actifs, qui seuls entrent dans `finQuiFaitFoi`. Sans cette liste, `restaurerRenouvellement` n'aurait eu aucune porte et un archivage par erreur serait devenu définitif — ce que la règle 8 refuse précisément. |
+| 11/11/2026 | **Reprise du lot 10a : rendez-vous et besoins** | Validée ligne à ligne par Louis. Un ancien P+ ou RDV passé devient réalisé (prospect pour un P+, client pour un RDV), à venir devient pris ; sa date de prise, jamais saisie, vaut la plus ancienne de la saisie et du rendez-vous. Un besoin en cours est recalculé (le plus avancé de ses positionnements et missions) ; « Gagné » devient D+ si la mission a démarré, R+ sinon ; « Annulé » garde sa valeur et s'appelle « Abandonné » ; un besoin clos sans motif de liste reçoit « Autre » (son texte devient le commentaire) ou « Non renseigné (reprise) ». Tout est consigné au journal, origine MIGRATION. |
+| 11/11/2026 | **« Client » = un D+ ou la case « Déjà client avant le CRM »**, pas le statut saisi | Le statut client est calculé depuis le lot 9b ; mais les vrais clients arriveront par import, sans aucun D+. Plutôt que de faire confiance à un statut que n'importe qui saisit, Louis a voulu une case explicite, réservée aux Founders et journalisée, et sa colonne à l'import. |
+| 11/11/2026 | **« Shootés » compte les CV envoyés**, affichés « sur N besoins » | Un objectif « 10 shootés par semaine » mesure de l'activité, comme les cold calls ; trois CV sur un même besoin sont trois envois. Le nombre de besoins distincts dit si l'on arrose ou si l'on cible. |
+| 11/11/2026 | **La relance du lendemain se calcule, elle ne se pose pas** | Louis la voulait « automatique ». Une tâche posée le lendemain demanderait un minuteur, interdit par les règles 16 et 20 ; calculée à l'affichage, elle apparaît au même moment, ne laisse aucun doublon et disparaît dès qu'on répond. |
+| 11/11/2026 | **Deux niveaux d'objectifs : personnel et équipe** | Demande de Louis. Un Founder ou un Directeur a sa propre production à tenir ET celle de son équipe ; un seul chiffre aurait mélangé les deux. L'alerte compare la somme des objectifs personnels de l'équipe (lui compris) à l'objectif d'équipe. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |
 | 05/11/2026 | **Un compte se voit dans toute sa société**, pas seulement dans sa pyramide | La décision du lot 8 (voir qui suit une entreprise pour ne pas la démarcher deux fois), bornée à la société. Ses contacts et ses affaires restent dans la pyramide. |
