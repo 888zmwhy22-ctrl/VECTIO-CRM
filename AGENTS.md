@@ -389,6 +389,19 @@ décision, pas paraphraser le *quoi* du code.
       les cinq contrôles financiers (`lireAlertesFinancieres`). Rien n'est
       stocké, donc rien ne peut être périmé — et aucun de ces contrôles ne
       pose de tâche, un test le vérifie en comptant les tâches avant et après.
+    - **Un troisième mécanisme, pour une donnée qui doit se figer une fois
+      pour toutes** (lot 10g, la clôture d'un challenge à son échéance) :
+      ÉCRITE depuis une simple LECTURE — pas un minuteur, mais pas non plus
+      une action humaine comme les deux mécanismes ci-dessus — et IDEMPOTENTE
+      PAR LA BASE : une mise à jour conditionnelle (`clotureLe IS NULL`) dans
+      la même transaction que l'écriture, plus une contrainte d'unicité sur
+      ce qui en résulte. Deux lectures concurrentes après l'échéance ne
+      figent qu'une fois (`figerChallengeSiEcheance`,
+      `services/challenges.ts`). N'étant l'action de personne, elle
+      FONCTIONNE MÊME EN MODE « VOIR COMME » — elle ne passe ni par
+      `exigerDroit` ni par `exigerPermission` — et se journalise sous
+      l'origine dédiée `SYSTEME` plutôt que sous le nom de qui a déclenché la
+      lecture.
 
     Trois choses qu'un contrôle financier doit respecter, apprises en les
     écrivant :

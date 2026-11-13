@@ -433,6 +433,50 @@ vendredi** de la semaine elle-même (avant un congé).
   livrées) et « Commenter et valider les points hebdo de sa ligne » (celles
   qui encadrent).
 
+### Challenge (lot 10g)
+
+Un classement commercial, sur une période, créé par qui a la permission
+« Créer et gérer les challenges » (le COSMIC FOUNDER, activable pour un
+FOUNDER).
+
+- **Indicateurs et barème** : un ou plusieurs indicateurs non financiers
+  (P+, RDV, ouvertures de compte, RT, R+, D+), chacun avec ses points —
+  **ou** un seul indicateur financier (CA facturé ou marge), classé en
+  valeur. Les deux ne se combinent jamais.
+- **Aucun score n'est stocké** tant que le challenge tourne : il se lit à
+  la demande, aux mêmes endroits que partout ailleurs dans le CRM (règle
+  21). Un challenge financier calcule ses scores avec un accès complet aux
+  données — le masquage ne s'applique qu'à la sortie, pour le lecteur réel.
+- **Individuel ou par équipe** composée à la main (jamais une branche
+  figée de l'organigramme) : un bouton pré-remplit une équipe avec un
+  responsable et sa descendance active, modifiable ensuite. **Une personne
+  ne peut appartenir qu'à une seule équipe du même challenge.** Le score
+  d'une équipe se calcule en TOTAL ou en MOYENNE par membre, au choix de la
+  création.
+- **Classement identique pour tous les participants** : même rang pour
+  tous, ex æquo compris (même score → même rang, le suivant sauté). SEULES
+  les valeurs financières sont masquées, ligne par ligne, selon le droit du
+  lecteur (le CA suit le périmètre seul — aucune permission ne le garde
+  aujourd'hui ; la marge suit en plus « Voir les salaires et les TJM
+  d'achat ») et son périmètre sur la cible. Masqué, le rang et la barre
+  relative restent visibles.
+- **Visibilité** : privée (réservée à qui gère les challenges) ou publique
+  (ses participants seulement), modifiable à tout moment ; un challenge
+  privé est invisible partout pour qui n'y a pas accès — écran, liste,
+  bulle d'actions, ⌘K.
+- **Un indicateur financier sans source branchée** (règle 26) n'affiche
+  jamais un calcul approximatif : le challenge se crée avec un message
+  d'indisponibilité, et un challenge existant l'affiche de même si la
+  source vient à manquer.
+- **Clôture** : à l'échéance de sa période, le classement se FIGE —
+  déclenché par une simple lecture (règle 20 : rien ne se réveille), de
+  façon idempotente (contrainte en base), même en mode « voir comme »,
+  puisque ce n'est l'action de personne (origine « Système » au journal). Un
+  classement figé ne bouge plus si une donnée source est corrigée après
+  coup ; un participant parti (règle 31) y reste.
+- **Accès** : bandeau autonome et lien sur le tableau de bord, bulle
+  d'actions, recherche ⌘K. Aucune entrée de menu.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**
@@ -700,7 +744,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; **10f livré** le 13/11/2026 (point hebdo : chiffres de la grille figés à l'envoi, faits marquants en liens, validation par la ligne hiérarchique et « à la place de », verrou et réouverture motivée, semaine non concernée, rappels dans Ma journée, pastilles dans la grille ; l'application refuse de démarrer hors de l'heure de Paris) ; 10g et 10h à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; **10f livré** le 13/11/2026 (point hebdo : chiffres de la grille figés à l'envoi, faits marquants en liens, validation par la ligne hiérarchique et « à la place de », verrou et réouverture motivée, semaine non concernée, rappels dans Ma journée, pastilles dans la grille ; l'application refuse de démarrer hors de l'heure de Paris) ; **10g livré** le 13/11/2026 (challenge : barème multi-indicateurs à points, ou un seul indicateur financier classé en valeur ; individuel ou par équipe composée à la main, calcul total ou moyenne, une personne dans une seule équipe du challenge ; classement identique pour tous, valeurs financières masquées ligne à ligne selon le droit et le périmètre du lecteur ; privé réservé à qui gère les challenges, public à ses participants ; clôture figée à l'échéance, déclenchée par une lecture et idempotente par la base, même en « voir comme » ; bandeau autonome sur le tableau de bord, accès par la bulle d'actions et ⌘K, sans entrée de menu) ; 10h à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
