@@ -602,6 +602,50 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   port 3100 (`PORT=3100 URL_ECRANS=http://localhost:3100`). Redémarrer
   `npm run dev` avant d'ouvrir l'écran RGPD sur le port 3000.
 
+### Lot 10f — Point hebdo (13/11/2026)
+
+- [x] Vu à l'écran le 13/11 en Thomas (Responsable), version construite :
+      point de Camille (S45) ouvert depuis la grille, chiffres égaux aux
+      cases, « Valider le point » → « Validé par Thomas Vidal » et l'équipe à
+      gauche à jour ; son propre point S46 envoyé un vendredi → « Chiffres
+      arrêtés le 13 nov. 2026 à 10:45 », objectif dérivé 1,4 conservé,
+      « à valider par Louis Dubarry » ; rappel de Ma journée ; pastilles de
+      la grille. Deux défauts corrigés en route : un `null` refusé par le
+      schéma de désignation (piège ajouté à AGENTS.md), un objectif dérivé
+      (1,9) qui n'entrait pas dans une colonne entière (figé en centièmes).
+- [ ] **En Antoine (Alternant) puis en Camille (Manager)** : remplir,
+      envoyer, voir la validation arriver ; déclarer une semaine « non
+      concernée » pour Antoine, puis rouvrir un point validé avec un motif et
+      le lire dans l'historique de la fiche. Couvert par des tests, pas vu.
+- [ ] **En Louis** : valider le point d'Antoine « à la place de Camille ».
+- [ ] **Sur téléphone** : la colonne de l'équipe passe au-dessus du point.
+      Non regardé.
+- **Choix pris en route.**
+  · Les chiffres du point sont LES 8 LIGNES DE LA GRILLE (RDV planifiés
+    compris, la maquette en montrait 7), calculés par le même code.
+  · Les chiffres sont lus dans le périmètre de QUI REGARDE, comme la grille,
+    puis figés par la personne à l'envoi : si son responsable ne voit pas
+    l'une de ses sociétés, il peut voir un chiffre vivant plus bas que le
+    chiffre figé. Le figé fait foi.
+  · Une semaine « non concernée » ne fige pas de chiffres (rien n'a été
+    envoyé) ; un point rouvert garde les chiffres de son premier envoi.
+  · Le rappel de Ma journée surveille les quatre dernières semaines ; il
+    montre deux lignes puis « et N autres semaines ».
+  · La date de désactivation n'est pas une colonne : elle se lit au journal
+    (`actif : true → false`). Sans trace (démo, reprise), on prend la
+    dernière modification de la fiche.
+  · Le jeu de démonstration date l'arrivée de tout le monde d'il y a un an,
+    et ses points ne sont pas figés (l'écran le dit : « recalculés à
+    l'affichage »).
+- **Limite connue.** La visibilité suit la pyramide : quelqu'un SANS
+  responsable n'est vu que de lui-même. Dans la démo, Sabine Roussel n'a pas
+  de responsable — Louis ne voit donc pas son point. Sur la base réelle, il
+  suffit que tout le monde descende du COSMIC FOUNDER dans l'organigramme.
+- **Outil.** Comme au lot 10e, le `next dev` du port 3000 tourne avec
+  l'ancien client Prisma : contrôles d'écran et vérification sur la version
+  construite (`URL_ECRANS=http://localhost:3100`). Redémarrer `npm run dev`
+  avant d'ouvrir le point hebdo sur le port 3000.
+
 ### Correction — menus flottants rognés (13/11/2026)
 
 - [ ] **Les listes à choix et les menus, à l'œil** : vérifiés par script le

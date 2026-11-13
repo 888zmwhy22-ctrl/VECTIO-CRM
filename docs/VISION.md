@@ -388,6 +388,51 @@ que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
   la fiche affichée, recherche universelle bornée par le périmètre et
   l'habilitation, place réservée à l'assistant IA.
 
+### Point hebdo (lot 10f)
+
+Un point par personne et par semaine, **du lundi au dimanche, heure de
+Paris** — la semaine de la grille d'activité. Il porte sur la semaine
+écoulée et se fait le jour réglé (lundi par défaut) de la semaine suivante :
+c'est son **échéance**, en fin de journée. On peut l'**envoyer dès le
+vendredi** de la semaine elle-même (avant un congé).
+
+- **Pré-rempli** : les huit lignes de la grille (cold calls, P+, RDV
+  planifiés, RDV effectués, besoins, RT, R+, D+) contre la part d'objectif
+  de la personne, avec l'évolution sur la semaine précédente ; et les
+  **faits marquants** — R+, D+, nouveaux besoins, ouvertures de compte, RT
+  perdus et besoins perdus ou abandonnés avec leur motif —, qui sont des
+  **liens vers les fiches**, jamais du texte recopié.
+- **La personne écrit** ses réussites, ses blocages et ses priorités de la
+  semaine suivante.
+- **À l'envoi, chiffres et faits sont FIGÉS** dans le point (« chiffres
+  arrêtés le … ») : un point de l'historique montre ce qu'on savait ce
+  jour-là, même si une donnée est corrigée ensuite (trace ISO 9001).
+- **Statuts** : à remplir, rempli, validé, non concerné. « En retard » se
+  calcule : un point non envoyé après son échéance. **Non concerné**
+  (congés, absence, formation, arrivée en cours de semaine, autre — aucune
+  catégorie de santé) est posé par la ligne hiérarchique avec un motif
+  court, et ne compte jamais en retard.
+- **Validation** : le n+1 commente et valide ; quiconque est plus haut dans
+  la ligne peut valider à sa place (« validé par X, à la place de Y ») ; si
+  le n+1 est désactivé, le suivant actif devient le validateur normal. Qui
+  est au sommet de l'organigramme remplit son point, que personne ne valide.
+- **Validé, le point est verrouillé.** Toute modification passe par une
+  **réouverture motivée**, inscrite au journal ; le point repasse « rempli »,
+  ses chiffres restent ceux de l'envoi.
+- **Visibilité** : la personne et toute sa ligne hiérarchique, jamais un
+  pair ni une autre branche — c'est la pyramide qui décide, pas la portée de
+  l'habilitation : un Founder ne voit pas le point d'un autre Founder.
+- **Arrivées et départs** : aucun point n'est dû pour une semaine qui se
+  termine avant l'arrivée de la personne, ni pour une semaine qui commence
+  après sa désactivation.
+- **Accès** : depuis la grille d'activité (pastille devant chaque nom, et le
+  détail d'une case), « Ma journée » (mon point à remplir, les points à
+  valider, les retards de mon équipe) et la bulle d'actions. Aucune entrée
+  de menu.
+- **Permissions** : « Remplir son point hebdo » (toutes les habilitations
+  livrées) et « Commenter et valider les points hebdo de sa ligne » (celles
+  qui encadrent).
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**
@@ -655,7 +700,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; 10f à 10h à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; **10f livré** le 13/11/2026 (point hebdo : chiffres de la grille figés à l'envoi, faits marquants en liens, validation par la ligne hiérarchique et « à la place de », verrou et réouverture motivée, semaine non concernée, rappels dans Ma journée, pastilles dans la grille ; l'application refuse de démarrer hors de l'heure de Paris) ; 10g et 10h à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

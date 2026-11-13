@@ -419,8 +419,8 @@ décision, pas paraphraser le *quoi* du code.
     cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ se comptent dans
     `src/lib/services/indicateurs.ts` (`lireEvenementsActivite`), que
     l'entonnoir, `lireChiffresFinanciers` — donc l'explorateur —, « Ma
-    journée » et le tableau de bord (lot 10b) lisent, et demain le point
-    hebdo. Trois écrans qui recalculeraient chacun leur CA finiraient par en
+    journée », le tableau de bord (lot 10b) et le point hebdo (lot 10f)
+    lisent. Trois écrans qui recalculeraient chacun leur CA finiraient par en
     afficher trois différents, et personne ne saurait lequel croire.
 
     - **Les clauses de chaque indicateur sont écrites UNE fois**
@@ -1027,6 +1027,38 @@ décision, pas paraphraser le *quoi* du code.
     un nouveau type de contrat ne compile pas tant qu'on n'a pas dit comment
     il se paie.
 
+36. **Le point hebdo lit la grille, se fige à l'envoi et se voit par la
+    ligne hiérarchique** (lot 10f, `src/lib/services/points-hebdo.ts`,
+    section 3 bis de `docs/VISION.md`).
+
+    - **SES CHIFFRES SONT LES CASES DE LA GRILLE** : `lireCasesDesSemaines`
+      (`tableau-de-bord.ts`), appelée par la grille ET par le point. Ne pas
+      réécrire de calcul à côté — `test:ecrans` (contrôle 16) compare les
+      deux à l'écran. Les faits marquants passent par `lireFaitsMarquants`
+      (`indicateurs.ts`), sur les mêmes clauses que le décompte.
+    - **FIGÉ AU PREMIER ENVOI**, dans la même transaction : chiffres
+      (`points_hebdo_chiffres`, objectif en CENTIÈMES — un objectif dérivé
+      du mois vaut 1,9) et faits (`points_hebdo_faits`, des RÉFÉRENCES de
+      fiches, jamais du texte). Une réouverture ne les recalcule pas.
+    - **QUI VOIT ET QUI VALIDE SE LIT DANS LA PYRAMIDE**, jamais dans la
+      portée : `ascendantsDe`, `validateurAttendu`, `roleDansLaLigne`
+      (`src/lib/point-hebdo.ts`, pur). `perimetreDe` avec une portée
+      « groupe » ouvre tout le monde — il ferait voir à un Founder le point
+      d'un autre Founder. Le n+1 valide, plus haut on valide « à la place
+      de », un n+1 désactivé cède au suivant actif.
+    - **RIEN N'EST CRÉÉ D'AVANCE** (règle 20) : « à remplir » est l'absence
+      de ligne, « en retard » et « hors période » se calculent
+      (`etatDuPoint`). La date de désactivation se lit au JOURNAL (`actif :
+      true → false`) — la fiche ne la garde pas.
+    - **AUCUNE SUPPRESSION, AUCUN ARCHIVAGE** : un point validé se rouvre
+      avec un motif, au journal. `rgpd-utilisateurs.ts` vide ses textes
+      libres à l'anonymisation d'un partant.
+
+    **L'APPLICATION REFUSE DE DÉMARRER HORS DE `Europe/Paris`**
+    (`src/instrumentation.ts`, `src/lib/fuseau.ts`) : toutes les semaines du
+    CRM se calculent en heure locale, et Azure tourne en UTC. `TZ` est posé
+    dans `infra/main.bicep` et dans la CI.
+
 ## Avant de livrer
 
 ```bash
@@ -1133,6 +1165,15 @@ pas que l'écran dit la vérité.
   et l'alerte est posée un jour trop tôt. Le fuseau des tests est fixé à
   `Europe/Paris` (`vitest.config.mts`) : sans lui, ces régressions ne se
   voient pas sur une machine réglée en UTC.
+- `normaliserVide` (`validations.ts`) ramène `null` à la chaîne VIDE :
+  combinée à `.nullable()` sur un champ à format (une date « AAAA-MM-JJ »),
+  elle fait REFUSER un `null` légitime — « Certains champs sont invalides »,
+  sans dire lequel. Pour « absent = par défaut », passer par une conversion
+  vers `null` (`versNull`, schémas du point hebdo).
+- Le cookie d'identité posé par l'application est `httpOnly` : dans le
+  navigateur de prévisualisation, `document.cookie` ne peut pas changer
+  d'identité une fois qu'il existe. `test:ecrans` envoie le cookie
+  lui-même, à chaque requête.
 - `prisma migrate dev` devient INTERACTIF dès qu'il veut confirmer une
   contrainte d'unicité, et il crée alors parfois plusieurs dossiers pour une
   seule modification. Écrire le SQL à la main dans un dossier daté, puis
