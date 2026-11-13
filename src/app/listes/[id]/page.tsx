@@ -183,9 +183,14 @@ export default async function DetailListe({
           </span>
         }
         actions={
-          <BoutonLien href="/import" variante="principal">
-            Alimenter par import
-          </BoutonLien>
+          <>
+            {/* Lot 10h : la page de modification n'avait aucun lien — le test
+                des points d'accès l'a trouvée orpheline. */}
+            <BoutonLien href={`/listes/${liste.id}/modifier`}>Modifier</BoutonLien>
+            <BoutonLien href="/import" variante="principal">
+              Alimenter par import
+            </BoutonLien>
+          </>
         }
       />
 
@@ -296,7 +301,7 @@ export default async function DetailListe({
                             <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
                               {nom}
                             </p>
-                            <p className="text-[11px] text-texte-faible">
+                            <p className="text-xs text-texte-faible">
                               {contact.dernierContactLe
                                 ? `vu le ${formaterDate(contact.dernierContactLe)}`
                                 : "jamais contacté"}

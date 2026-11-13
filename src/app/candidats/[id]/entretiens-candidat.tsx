@@ -102,7 +102,7 @@ export function EntretiensCandidat({
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 text-[11px] text-texte-faible">
+                <p className="mt-0.5 text-xs text-texte-faible">
                   {formaterDateHeure(entretien.dateEntretien)}
                   {entretien.intervieweur ? ` · mené par ${entretien.intervieweur}` : ""}
                 </p>

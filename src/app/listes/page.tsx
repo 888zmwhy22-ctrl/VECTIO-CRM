@@ -79,10 +79,10 @@ export default async function PageListes() {
 
                 <div className="mt-5 flex items-end justify-between gap-3">
                   <div>
-                    <p className="text-2xl font-bold text-texte tabular-nums">
+                    <p className="text-chiffre font-extrabold text-texte tabular-nums">
                       {formaterNombre(liste.demarchables)}
                     </p>
-                    <p className="text-[11px] text-texte-doux">
+                    <p className="text-xs text-texte-doux">
                       contact{liste.demarchables > 1 ? "s" : ""} démarchable
                       {liste.demarchables > 1 ? "s" : ""}
                     </p>
@@ -91,7 +91,7 @@ export default async function PageListes() {
                     {liste.opposes > 0 ? (
                       <span
                         title={`${liste.opposes} contact(s) en opposition RGPD, exclus des campagnes`}
-                        className="flex items-center gap-1 text-[11px] text-danger"
+                        className="flex items-center gap-1 text-xs text-danger"
                       >
                         <ShieldOff className="size-3" />
                         {formaterNombre(liste.opposes)} exclu
@@ -104,7 +104,7 @@ export default async function PageListes() {
                     {liste.horsPerimetre > 0 ? (
                       <span
                         title="Contacts suivis par des collaborateurs qui ne sont pas dans votre périmètre"
-                        className="flex items-center gap-1 text-[11px] text-texte-faible"
+                        className="flex items-center gap-1 text-xs text-texte-faible"
                       >
                         <EyeOff className="size-3" />
                         {formaterNombre(liste.horsPerimetre)} hors périmètre
@@ -113,7 +113,7 @@ export default async function PageListes() {
                   </div>
                 </div>
 
-                <p className="mt-4 border-t border-bordure pt-3 text-[11px] text-texte-faible">
+                <p className="mt-4 border-t border-bordure pt-3 text-xs text-texte-faible">
                   Créée le {formaterDate(liste.creeLe)}
                   {liste.creePar
                     ? ` par ${nomComplet(liste.creePar.prenom, liste.creePar.nom)}`

@@ -31,7 +31,6 @@ export async function remonterMesEchanges(jours: number): Promise<ResultatRemont
   if (!resultat.succes) return { succes: false, message: resultat.message };
 
   // Les échanges consignés apparaissent sur les fiches concernées.
-  revalidatePath("/contacts");
   revalidatePath("/comptes");
   revalidatePath("/taches");
   revalidatePath("/");
@@ -54,7 +53,7 @@ export async function consignerUnRendezVous(
 
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath("/taches");
   revalidatePath("/");
 

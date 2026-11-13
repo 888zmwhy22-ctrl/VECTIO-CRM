@@ -22,8 +22,8 @@ import type { ResultatAction } from "@/lib/validations";
 function rafraichir(liens: { besoinId: string; candidatId: string }) {
   revalidatePath(`/besoins/${liens.besoinId}`);
   revalidatePath(`/candidats/${liens.candidatId}`);
-  revalidatePath("/positionnements");
-  revalidatePath("/recrutement");
+  revalidatePath("/besoins");
+  revalidatePath("/tableau-de-bord");
   revalidatePath("/candidats");
 }
 

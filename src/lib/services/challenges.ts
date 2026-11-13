@@ -37,7 +37,7 @@ import {
   type LigneClassement,
   type ScorePourClassement,
 } from "@/lib/challenges";
-import { dateDeCle } from "@/lib/periodes";
+import { cleJour, dateDeCle } from "@/lib/periodes";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { typeConnecteurFacturation, typeConnecteurPaie } from "@/lib/finance/source";
 import { TOUTES_LES_PERMISSIONS } from "@/lib/permissions";
@@ -512,6 +512,19 @@ export async function lireChallengesVisibles(contexte: Contexte): Promise<Classe
     },
   });
   return challenges.map((c) => ({ ...c, clos: Boolean(c.clotureLe) }));
+}
+
+/**
+ * Terminé : figé, OU dont la dernière journée est passée sans qu'une lecture
+ * du classement l'ait encore figé (la clôture se fait à la lecture du
+ * détail, règle 20). La liste ne doit pas annoncer « en cours » un challenge
+ * fini depuis hier.
+ */
+export function challengeTermine(
+  challenge: { clos: boolean; periodeFin: string | null },
+  maintenant: Date = new Date(),
+): boolean {
+  return challenge.clos || (challenge.periodeFin !== null && challenge.periodeFin < cleJour(maintenant));
 }
 
 /** Le premier challenge public et en cours à mettre en avant (bandeau, bulle, ⌘K). */

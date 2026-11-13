@@ -306,6 +306,11 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // celles qui disent qui a changé une habilitation.
     "accueilPrefere",
     "animationsReduites",
+    // Lot 10h : deux réglages de plus, de même nature — le dernier onglet
+    // ouvert du tableau de bord (écrit à l'affichage, il remplirait le
+    // journal à chaque clic) et la taille du texte.
+    "ongletTableauDeBord",
+    "tailleTexte",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -775,14 +780,18 @@ describe("transverse — l'application tient sur un téléphone", () => {
   const navigation = () =>
     codeSansCommentaires(path.join("src", "components", "layout", "navigation.tsx"));
 
-  /** Les listes qu'on consulte en déplacement, et elles seules. */
+  /**
+   * Les listes qu'on consulte en déplacement, et elles seules. Depuis le lot
+   * 10h, les contacts et « Mes RT » sont des affichages d'une autre page : on
+   * nomme le FICHIER qui porte le tableau.
+   */
   const LISTES_PRINCIPALES = [
-    "comptes",
-    "contacts",
-    "candidats",
-    "missions",
-    "positionnements",
-    "consultants",
+    "comptes/page.tsx",
+    "comptes/liste-contacts.tsx",
+    "candidats/page.tsx",
+    "missions/page.tsx",
+    "besoins/mes-rt.tsx",
+    "consultants/page.tsx",
   ];
 
   it("la barre latérale sort du flux sous `lg`, et le reprend au-dessus", () => {
@@ -809,7 +818,7 @@ describe("transverse — l'application tient sur un téléphone", () => {
     // que chaque cellule porte le nom de sa colonne, sans quoi on empile des
     // valeurs anonymes.
     for (const ecran of LISTES_PRINCIPALES) {
-      const code = codeSansCommentaires(path.join("src", "app", ecran, "page.tsx"));
+      const code = codeSansCommentaires(path.join("src", "app", ecran));
 
       expect(code, ecran).toContain("<Tableau enCartes");
       expect(code, ecran).toContain('libelle="');
@@ -824,7 +833,7 @@ describe("transverse — l'application tient sur un téléphone", () => {
     expect(tableau).toContain("[&_tr]:max-sm:block");
 
     for (const ecran of LISTES_PRINCIPALES) {
-      const code = codeSansCommentaires(path.join("src", "app", ecran, "page.tsx"));
+      const code = codeSansCommentaires(path.join("src", "app", ecran));
       expect(code, ecran).not.toContain("max-sm:");
     }
   });
@@ -1151,4 +1160,69 @@ describe("l'envoi des documents vers SharePoint reste hors de l'API", () => {
       expect(codeSansCommentaires(CATALOGUE)).not.toContain(fonction);
     });
   }
+});
+
+describe("règle 34 — lisible d'abord : aucun texte sous 12 px", () => {
+  const css = readFileSync(path.join("src", "app", "globals.css"), "utf8");
+
+  /** Une taille CSS en pixels (base 16), ou `null` si ce n'est pas une longueur fixe. */
+  function enPixels(valeur: string): number | null {
+    const lu = /^(\d*\.?\d+)(px|rem|em)$/.exec(valeur.trim());
+    if (!lu) return null;
+    return lu[2] === "px" ? Number(lu[1]) : Number(lu[1]) * 16;
+  }
+
+  it("aucun composant n'écrit sa propre taille de texte", () => {
+    // La taille se règle par les jetons de `globals.css`, jamais écran par
+    // écran : un `text-[11px]` échappe au réglage suivant, et au plancher.
+    const ecrites = [
+      ...occurrences(INTERFACE, /text-\[\d*\.?\d+(px|rem|em)\]/),
+      ...occurrences([...INTERFACE, ...BIBLIOTHEQUE], /fontSize\s*[:=]/),
+    ];
+    expect(ecrites).toEqual([]);
+  });
+
+  it("aucun jeton de taille ni aucune règle de la charte ne descend sous 12 px", () => {
+    const tailles = [
+      ...[...css.matchAll(/--text-[a-z0-9-]+(?<!line-height):\s*([^;]+);/g)].map((m) => m[1]),
+      ...[...css.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]),
+    ];
+    expect(tailles.length).toBeGreaterThan(3);
+    const tropPetites = tailles.filter((valeur) => {
+      const px = enPixels(valeur);
+      return px !== null && px < 12;
+    });
+    expect(tropPetites).toEqual([]);
+    // Le plancher lui-même : `text-xs` vaut 12 px, et le texte courant 15.
+    expect(css).toMatch(/--text-xs:\s*0\.75rem;/);
+    expect(css).toMatch(/--text-sm:\s*0\.9375rem;/);
+  });
+
+  it("le texte secondaire tient le contraste AA sur toutes les surfaces, dans les deux thèmes", () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    const contraste = (a: string, b: string) => {
+      const [clair, sombre] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (clair + 0.05) / (sombre + 0.05);
+    };
+    const bloc = (debut: string) => {
+      const i = css.indexOf(debut);
+      return css.slice(i, css.indexOf("}", i));
+    };
+    const couleur = (texte: string, nom: string) => new RegExp(`--color-${nom}:\\s*(#[0-9a-fA-F]{6})`).exec(texte)?.[1];
+
+    for (const theme of [bloc("@theme {"), bloc(':root[data-entite="consulting"]')]) {
+      for (const texte of ["texte-doux", "texte-faible"]) {
+        for (const fond of ["fond", "surface-basse", "surface", "surface-haute"]) {
+          const t = couleur(theme, texte);
+          const f = couleur(theme, fond);
+          expect(t && f, `${texte} / ${fond}`).toBeTruthy();
+          expect(contraste(t!, f!), `${texte} sur ${fond}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
 });

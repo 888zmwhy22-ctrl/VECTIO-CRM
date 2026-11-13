@@ -22,7 +22,7 @@ import type { ResultatAction } from "@/lib/validations";
 function rafraichir(id?: string) {
   revalidatePath("/administration/rgpd");
   revalidatePath("/candidats");
-  revalidatePath("/recrutement");
+  revalidatePath("/tableau-de-bord");
   if (id) revalidatePath(`/candidats/${id}`);
 }
 

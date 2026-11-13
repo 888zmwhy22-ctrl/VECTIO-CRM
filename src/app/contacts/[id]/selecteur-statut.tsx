@@ -62,7 +62,7 @@ export function SelecteurStatut({
         ) : null}
       </div>
       {erreur ? (
-        <p role="alert" className="text-[11px] text-danger">
+        <p role="alert" className="text-xs text-danger">
           {erreur}
         </p>
       ) : null}

@@ -285,7 +285,7 @@ export function AssistantImport({
                           {exemples.map((exemple, i) => (
                             <p
                               key={i}
-                              className="truncate font-mono text-[11px] text-texte-faible"
+                              className="truncate font-mono text-xs text-texte-faible"
                               title={exemple}
                             >
                               {exemple}
@@ -293,7 +293,7 @@ export function AssistantImport({
                           ))}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-texte-faible">Colonne vide</span>
+                        <span className="text-xs text-texte-faible">Colonne vide</span>
                       )}
                     </Td>
                     <Td>
@@ -362,12 +362,12 @@ export function AssistantImport({
                   libelleVide="Aucune liste"
                   messageVide="Aucune liste de prospection pour l'instant."
                 />
-                <p className="mt-1.5 text-[11px] leading-relaxed text-texte-faible">
+                <p className="mt-1.5 text-xs leading-relaxed text-texte-faible">
                   Les contacts en opposition RGPD sont automatiquement exclus de la liste.
                 </p>
               </div>
             ) : (
-              <p className="self-end text-[11px] leading-relaxed text-texte-faible">
+              <p className="self-end text-xs leading-relaxed text-texte-faible">
                 Les candidats importés entrent en Sourcing / Préqual, « En veille » sauf
                 colonne de statut : ils rejoignent le vivier sans encombrer le pipeline.
                 Les fiches retrouvées par email, LinkedIn ou téléphone sont complétées,
@@ -670,8 +670,8 @@ function TuileResultat({
 
   return (
     <div className={cn("rounded-lg border px-3 py-3.5", TONS[ton])}>
-      <p className="text-2xl font-bold tabular-nums">{formaterNombre(valeur)}</p>
-      <p className="mt-0.5 text-[11px] leading-tight text-texte-doux">{libelle}</p>
+      <p className="text-chiffre font-extrabold tabular-nums">{formaterNombre(valeur)}</p>
+      <p className="mt-0.5 text-xs leading-tight text-texte-doux">{libelle}</p>
     </div>
   );
 }

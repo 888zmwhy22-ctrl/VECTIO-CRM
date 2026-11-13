@@ -165,11 +165,11 @@ export default function PageDocumentationApi() {
                         <p className="text-sm text-texte-doux">{operation.resume}</p>
                       </Td>
                       <Td>
-                        <code className="text-[11px] text-texte-faible">{operation.nom}</code>
+                        <code className="text-xs text-texte-faible">{operation.nom}</code>
                       </Td>
                       <Td>
                         {operation.ecrit ? (
-                          <code className="text-[11px] text-texte-faible">
+                          <code className="text-xs text-texte-faible">
                             {requis.length > 0 ? requis.join(", ") : "aucun"}
                           </code>
                         ) : (

@@ -147,10 +147,10 @@ function CelluleChiffre({
           <span
             className={
               variation.favorable === null
-                ? "ml-2 block text-[11px] text-texte-faible"
+                ? "ml-2 block text-xs text-texte-faible"
                 : variation.favorable
-                  ? "ml-2 block text-[11px] text-succes"
-                  : "ml-2 block text-[11px] text-danger"
+                  ? "ml-2 block text-xs text-succes"
+                  : "ml-2 block text-xs text-danger"
             }
           >
             {variation.ecart > 0 ? "+" : ""}

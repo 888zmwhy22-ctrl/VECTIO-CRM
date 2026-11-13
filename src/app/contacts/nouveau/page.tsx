@@ -38,7 +38,7 @@ export default async function PageNouveauContact({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Contacts", href: "/contacts" }, { libelle: "Nouveau" }]}
+        filAriane={[{ libelle: "Contacts", href: "/comptes?onglet=contacts" }, { libelle: "Nouveau" }]}
         titre="Nouveau contact"
         sousTitre="Ajoutez une personne à votre base de prospection."
       />

@@ -226,7 +226,7 @@ export function Avatar({
   const teinte = TEINTES[somme % TEINTES.length];
 
   const TAILLES = {
-    sm: "size-6 text-[10px]",
+    sm: "size-6 text-xs",
     md: "size-8 text-xs",
     lg: "size-11 text-sm",
   };

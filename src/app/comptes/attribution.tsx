@@ -83,7 +83,7 @@ export function FormulaireAttribution({
       <div className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-texte">Attribuer</p>
-          <p className="mt-0.5 text-[11px] text-texte-doux">{resume}</p>
+          <p className="mt-0.5 text-xs text-texte-doux">{resume}</p>
         </div>
         <button
           type="button"
@@ -104,7 +104,7 @@ export function FormulaireAttribution({
       {etat && !etat.succes ? (
         <p
           role="alert"
-          className="mb-3 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-[11px] leading-relaxed text-danger"
+          className="mb-3 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs leading-relaxed text-danger"
         >
           {etat.message}
         </p>
@@ -122,7 +122,7 @@ export function FormulaireAttribution({
         className="mb-3 w-full"
       />
 
-      <label className="mb-4 flex items-start gap-2 text-[11px] leading-relaxed text-texte-doux">
+      <label className="mb-4 flex items-start gap-2 text-xs leading-relaxed text-texte-doux">
         <input
           type="checkbox"
           name="avecContacts"

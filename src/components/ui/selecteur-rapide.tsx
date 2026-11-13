@@ -107,7 +107,7 @@ export function SelecteurRapide({
         <p
           role="alert"
           className={cn(
-            "max-w-xs text-[11px] text-danger",
+            "max-w-xs text-xs text-danger",
             versLaFin ? "text-right" : "text-left",
           )}
         >

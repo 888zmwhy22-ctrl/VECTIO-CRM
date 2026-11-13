@@ -1,8 +1,9 @@
 /**
  * =============================================================================
- *  Liste des contacts
+ *  Liste des contacts — onglet « Contacts » de Comptes & contacts (lot 10h)
  * =============================================================================
- *  Écran de travail quotidien du commercial. Tous les filtres transitent par
+ *  Écran de travail quotidien du commercial. Ancienne adresse `/contacts`,
+ *  qui redirige ici (`/comptes?onglet=contacts`). Tous les filtres transitent par
  *  l'URL (voir `BarreFiltres`), ce qui rend chaque vue partageable par simple
  *  copier-coller du lien.
  * =============================================================================
@@ -11,7 +12,7 @@
 import Link from "next/link";
 import { Users, Mail, Phone, ShieldOff } from "lucide-react";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -36,12 +37,10 @@ import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
-export const metadata: Metadata = { title: "Contacts" };
-export const dynamic = "force-dynamic";
-
 const PAR_PAGE = 25;
 
 type ParametresRecherche = {
+  onglet?: string;
   q?: string;
   statut?: string;
   seniorite?: string;
@@ -52,14 +51,13 @@ type ParametresRecherche = {
   page?: string;
 };
 
-export default async function PageContacts({
-  searchParams,
+export async function ListeContacts({
+  parametres,
+  onglets,
 }: {
-  // Depuis Next.js 15, `searchParams` est une promesse : cela permet au serveur
-  // de commencer à rendre la page avant même de connaître les paramètres.
-  searchParams: Promise<ParametresRecherche>;
+  parametres: ParametresRecherche;
+  onglets: ReactNode;
 }) {
-  const parametres = await searchParams;
   const page = Math.max(1, Number(parametres.page) || 1);
 
   // Sans filtre explicite, seules les fiches actives sont listées.
@@ -91,7 +89,8 @@ export default async function PageContacts({
   return (
     <>
       <EnTetePage
-        titre="Contacts"
+        onglets={onglets}
+        titre="Comptes & contacts"
         sousTitre={
           compteFiltre
             ? `Contacts rattachés à ${compteFiltre.nom}.`
@@ -153,7 +152,7 @@ export default async function PageContacts({
                     return (
                       <LigneTableau key={contact.id}>
                         {/* --- Identité --- */}
-                        <Td>
+                        <Td className="max-w-[17rem]">
                           <Link
                             href={`/contacts/${contact.id}`}
                             className="group flex items-center gap-3"
@@ -173,7 +172,7 @@ export default async function PageContacts({
                                 {nomComplet(contact.prenom, contact.nom)}
                               </p>
                               {contact.optOut ? (
-                                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-danger">
+                                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-danger">
                                   <ShieldOff className="size-3" />
                                   Opposition au démarchage
                                 </span>
@@ -201,7 +200,7 @@ export default async function PageContacts({
                         </Td>
 
                         {/* --- Poste --- */}
-                        <Td libelle="Poste" className="max-w-[240px]">
+                        <Td libelle="Poste" className="max-w-[12rem]">
                           <p className="truncate text-texte-doux">
                             {contact.intitulePoste ?? "—"}
                           </p>

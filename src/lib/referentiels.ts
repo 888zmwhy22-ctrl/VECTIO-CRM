@@ -1620,6 +1620,24 @@ export function libelle<T extends string>(
 }
 
 /** Extrait les valeurs autorisées, pour construire les schémas Zod. */
+/**
+ * LOT 10h — la taille du texte, réglée par chacun dans « Mon profil ». Toute
+ * la charte est en `rem` : « grande » agrandit la base du document
+ * (`globals.css`, `[data-taille-texte="grande"]`), et tout suit, marges
+ * comprises. Un réglage par écran aurait oublié la moitié des écrans.
+ */
+export const TAILLES_TEXTE = [
+  { valeur: "normale", libelle: "Normale", ton: "neutre" },
+  { valeur: "grande", libelle: "Grande", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TailleTexte = (typeof TAILLES_TEXTE)[number]["valeur"];
+
+/** Une valeur inconnue vaut « normale » : on n'agrandit pas par erreur. */
+export function lireTailleTexte(valeur: string | null | undefined): TailleTexte {
+  return valeur === "grande" ? "grande" : "normale";
+}
+
 export function valeursAutorisees<T extends string>(
   referentiel: readonly EntreeReferentiel<T>[],
 ): [T, ...T[]] {

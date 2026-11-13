@@ -50,7 +50,7 @@ export function BoutonAction({
         {libelle}
       </Bouton>
       {erreur ? (
-        <span role="alert" className="text-[11px] text-danger">
+        <span role="alert" className="text-xs text-danger">
           {erreur}
         </span>
       ) : null}

@@ -23,8 +23,7 @@ import type { ResultatService } from "@/lib/services/contexte";
 function rafraichir(candidatId?: string) {
   revalidatePath("/candidats");
   revalidatePath("/candidats/sourcing");
-  revalidatePath("/recrutement");
-  revalidatePath("/ma-journee");
+  revalidatePath("/tableau-de-bord");
   if (candidatId) revalidatePath(`/candidats/${candidatId}`);
 }
 

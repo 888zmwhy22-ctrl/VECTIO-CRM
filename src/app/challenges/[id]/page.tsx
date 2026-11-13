@@ -2,8 +2,8 @@
  * =============================================================================
  *  Challenge — classement (lot 10g)
  * =============================================================================
- *  Aucune entrée de menu (règle 34) : on arrive ici depuis le bandeau et le
- *  lien du tableau de bord, la bulle d'actions ou ⌘K.
+ *  On arrive ici depuis la liste `/challenges` (entrée de menu depuis le lot
+ *  10h), le bandeau du tableau de bord, la bulle d'actions ou ⌘K.
  * =============================================================================
  */
 
@@ -59,7 +59,7 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Challenge" }]}
+        filAriane={[{ libelle: "Challenges", href: "/challenges" }, { libelle: "Classement" }]}
         titre={
           <span className="inline-flex items-center gap-2">
             <Trophy className="h-6 w-6 text-attention" aria-hidden />
@@ -132,7 +132,7 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
                       {ligne.valeur === null ? "—" : financier ? `${formaterNombre(euros(ligne.valeur))} €` : formaterNombre(ligne.valeur)}
                     </span>
                     <div className={`flex w-full ${hauteur} items-start justify-center rounded-t-lg bg-surface-basse pt-2`}>
-                      <span className="text-2xl font-extrabold text-texte-faible">{ligne.rang}</span>
+                      <span className="text-titre font-extrabold text-texte-faible">{ligne.rang}</span>
                     </div>
                   </div>
                 );

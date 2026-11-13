@@ -98,7 +98,7 @@ export function JournalModifications({
                       </Badge>
                     ) : null}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-texte-faible">
+                  <p className="mt-0.5 text-xs text-texte-faible">
                     {formaterDateHeure(evenement.date)}
                   </p>
 
@@ -107,7 +107,7 @@ export function JournalModifications({
                       open={evenement.changements.length <= CHANGEMENTS_DEPLIES}
                       className="group mt-2"
                     >
-                      <summary className="cursor-pointer text-[11px] text-texte-doux transition-colors hover:text-texte">
+                      <summary className="cursor-pointer text-xs text-texte-doux transition-colors hover:text-texte">
                         Détail des changements
                       </summary>
                       <ul className="mt-1.5 space-y-1 rounded-lg border border-bordure bg-surface-basse px-3 py-2">

@@ -35,7 +35,7 @@ function lireFormulaireCandidat(donnees: FormData): Record<string, unknown> {
 
 function rafraichir(id?: string) {
   revalidatePath("/candidats");
-  revalidatePath("/recrutement");
+  revalidatePath("/tableau-de-bord");
   if (id) revalidatePath(`/candidats/${id}`);
 }
 
@@ -128,7 +128,7 @@ export async function changerEtapeCandidat(
   if (!resultat.succes) return resultat;
 
   rafraichir(id);
-  revalidatePath("/candidats/pipeline");
+  revalidatePath("/candidats");
   return { succes: true, id };
 }
 
@@ -149,7 +149,7 @@ export async function enregistrerEntretien(
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
   rafraichir(candidatId);
-  revalidatePath("/candidats/pipeline");
+  revalidatePath("/candidats");
   return { succes: true, id: resultat.donnees.id };
 }
 

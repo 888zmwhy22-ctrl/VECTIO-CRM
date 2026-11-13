@@ -10,7 +10,7 @@
  */
 
 import Link from "next/link";
-import { ShieldOff, UserSearch } from "lucide-react";
+import { Columns3, List, ShieldOff, UserSearch } from "lucide-react";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
@@ -37,7 +37,10 @@ import {
   type EntreeReferentiel,
 } from "@/lib/referentiels";
 import { etatConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
-import { listerCandidats } from "@/lib/services/candidats";
+import { listerCandidats, listerPipelineCandidats } from "@/lib/services/candidats";
+import { listerAgences } from "@/lib/services/agences";
+import { lireMonProfil } from "@/lib/services/utilisateurs";
+import { ColonnesCandidats } from "@/app/candidats/colonnes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
 import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
@@ -59,6 +62,8 @@ const CONSERVATION = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 type ParametresRecherche = {
+  affichage?: string;
+  agence?: string;
   q?: string;
   etape?: string;
   statut?: string;
@@ -71,6 +76,9 @@ type ParametresRecherche = {
   page?: string;
 };
 
+/** « Tous les statuts » : sans lui, le défaut « En process » ne s'enlèverait pas. */
+const TOUS = "TOUS";
+
 export default async function PageCandidats({
   searchParams,
 }: {
@@ -79,8 +87,109 @@ export default async function PageCandidats({
   const parametres = await searchParams;
   const page = Math.max(1, Number(parametres.page) || 1);
   const maintenant = new Date();
+  const contexte = await contexteLecture();
+  const colonnes = parametres.affichage === "colonnes";
 
   const vue = lireVueArchives(parametres.archives);
+
+  /**
+   * LOT 10h — PAR DÉFAUT, « EN PROCESS · MON AGENCE ». Un défaut et non un
+   * filtre forcé : la liste à choix affiche le défaut comme son « vide », et
+   * « Tous les statuts » ou « Toutes les agences » l'enlèvent. Sans agence
+   * (la direction), il n'y a pas d'agence à retenir : tout le groupe.
+   */
+  const [profil, agences] = await Promise.all([lireMonProfil(contexte), listerAgences()]);
+  const monAgenceId = profil.succes ? (profil.donnees.agence?.id ?? null) : null;
+  const statut = parametres.statut === TOUS ? null : (parametres.statut ?? "EN_PROCESS");
+  const agenceId = parametres.agence === TOUS ? null : (parametres.agence ?? monAgenceId);
+
+  const optionsAgences = [
+    { valeur: TOUS, libelle: "Toutes les agences", ton: "neutre" as const },
+    ...agences
+      .filter((agence) => agence.actif)
+      .map((agence) => ({ valeur: agence.id, libelle: agence.nom, ton: "neutre" as const })),
+  ];
+  const libelleMonAgence = monAgenceId
+    ? `Mon agence (${agences.find((agence) => agence.id === monAgenceId)?.nom ?? "—"})`
+    : "Toutes les agences";
+
+  const entete = (sousTitre: string) => (
+    <EnTetePage
+      titre="Candidats"
+      sousTitre={sousTitre}
+      actions={
+        <>
+          {/* Lot 10h : la liste et le pipeline sont deux affichages d'une
+              même page, et les filtres valent pour les deux. */}
+          <div role="group" aria-label="Affichage" className="inline-flex rounded-lg border border-bordure p-0.5">
+            <Link
+              href={adresse(parametres, { affichage: null })}
+              aria-current={colonnes ? undefined : "page"}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
+                colonnes ? "text-texte-doux hover:text-texte" : "bg-marque/15 text-texte",
+              )}
+            >
+              <List className="size-4" /> Liste
+            </Link>
+            <Link
+              href={adresse(parametres, { affichage: "colonnes", page: null })}
+              aria-current={colonnes ? "page" : undefined}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
+                colonnes ? "bg-marque/15 text-texte" : "text-texte-doux hover:text-texte",
+              )}
+            >
+              <Columns3 className="size-4" /> Colonnes
+            </Link>
+          </div>
+          <BoutonLien href="/import?objet=CANDIDAT">Importer</BoutonLien>
+          <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
+          <BoutonLien href="/candidats/nouveau" variante="principal">
+            Nouveau candidat
+          </BoutonLien>
+        </>
+      }
+    >
+      <BarreFiltres
+        placeholderRecherche="Rechercher un nom, un email, un poste, une compétence…"
+        filtres={[
+          ...(colonnes ? [] : [{ parametre: "etape", libelle: "Étape", options: ETAPES_RECRUTEMENT_EN_USAGE }]),
+          ...(colonnes
+            ? []
+            : [
+                {
+                  parametre: "statut",
+                  libelle: "Statut",
+                  libelleVide: "En process",
+                  options: [{ valeur: TOUS, libelle: "Tous les statuts", ton: "neutre" as const }, ...STATUTS_CANDIDAT],
+                },
+              ]),
+          { parametre: "agence", libelle: "Agence", libelleVide: libelleMonAgence, options: optionsAgences },
+          ...(colonnes
+            ? []
+            : [
+                { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
+                { parametre: "typeContrat", libelle: "Contrat", options: TYPES_CONTRAT },
+                { parametre: "dispo", libelle: "Disponibilité", options: DISPONIBILITES },
+                { parametre: "source", libelle: "Source", options: SOURCES_CANDIDAT },
+                { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
+                FILTRE_ARCHIVES,
+              ]),
+        ]}
+      />
+    </EnTetePage>
+  );
+
+  if (colonnes) {
+    const enProcess = await listerPipelineCandidats(contexte, { agenceId, recherche: parametres.q });
+    return (
+      <>
+        {entete(`${enProcess.length} candidat(s) en process, de Sourcing / Préqual à RH+.`)}
+        <ColonnesCandidats candidats={enProcess} />
+      </>
+    );
+  }
 
   // La liste vient du SERVICE : c'est lui qui porte les filtres, le plafond de
   // pagination et le masque de la rémunération (règle 19).
@@ -89,7 +198,8 @@ export default async function PageCandidats({
       vue,
       recherche: parametres.q,
       etape: parametres.etape,
-      statut: parametres.statut,
+      statut,
+      agenceId,
       seniorite: parametres.seniorite,
       typeContrat: parametres.typeContrat,
       source: parametres.source,
@@ -102,7 +212,7 @@ export default async function PageCandidats({
       page,
       parPage: PAR_PAGE,
     },
-    await contexteLecture(),
+    contexte,
     maintenant,
   );
 
@@ -110,34 +220,7 @@ export default async function PageCandidats({
 
   return (
     <>
-      <EnTetePage
-        titre="Candidats"
-        sousTitre="Le vivier du groupe : chaque personne sourcée, et où elle en est."
-        actions={
-          <>
-            <BoutonLien href="/candidats/pipeline">Vue pipeline</BoutonLien>
-            <BoutonLien href="/import?objet=CANDIDAT">Importer</BoutonLien>
-            <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
-            <BoutonLien href="/candidats/nouveau" variante="principal">
-              Nouveau candidat
-            </BoutonLien>
-          </>
-        }
-      >
-        <BarreFiltres
-          placeholderRecherche="Rechercher un nom, un email, un poste, une compétence…"
-          filtres={[
-            { parametre: "etape", libelle: "Étape", options: ETAPES_RECRUTEMENT_EN_USAGE },
-            { parametre: "statut", libelle: "Statut", options: STATUTS_CANDIDAT },
-            { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
-            { parametre: "typeContrat", libelle: "Contrat", options: TYPES_CONTRAT },
-            { parametre: "dispo", libelle: "Disponibilité", options: DISPONIBILITES },
-            { parametre: "source", libelle: "Source", options: SOURCES_CANDIDAT },
-            { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
-            FILTRE_ARCHIVES,
-          ]}
-        />
-      </EnTetePage>
+      {entete("Le vivier du groupe : chaque personne sourcée, et où elle en est.")}
 
       <div className="p-8">
         <Carte className="overflow-hidden">
@@ -146,9 +229,14 @@ export default async function PageCandidats({
               icone={<UserSearch className="size-5" />}
               titre="Aucun candidat ne correspond"
               description={
-                total === 0 && !parametres.q && vue === "actifs"
-                  ? "Le vivier est vide. Saisissez un premier candidat, ou importez votre fichier de suivi."
-                  : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
+                // Lot 10h : le filtre par défaut (« En process · mon agence »)
+                // peut vider la liste à lui seul — ne pas annoncer alors un
+                // vivier vide.
+                statut || agenceId
+                  ? "Aucun candidat en process suivi par votre agence. Choisissez « Tous les statuts » ou « Toutes les agences » pour élargir."
+                  : total === 0 && !parametres.q && vue === "actifs"
+                    ? "Le vivier est vide. Saisissez un premier candidat, ou importez votre fichier de suivi."
+                    : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
               action={
                 <BoutonLien href="/candidats/nouveau" variante="principal" taille="sm">
@@ -192,7 +280,7 @@ export default async function PageCandidats({
                                 {nomComplet(candidat.prenom, candidat.nom)}
                               </p>
                               {candidat.optOut ? (
-                                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-danger">
+                                <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-danger">
                                   <ShieldOff className="size-3" />
                                   Opposé au démarchage
                                 </span>
@@ -204,7 +292,7 @@ export default async function PageCandidats({
                             </div>
                           </Link>
                         </Td>
-                        <Td libelle="Compétences" className="max-w-[280px]">
+                        <Td libelle="Compétences" className="max-w-[15rem]">
                           <p className="truncate text-texte-doux">{candidat.competences ?? "—"}</p>
                         </Td>
                         <Td libelle="Séniorité">
@@ -251,11 +339,11 @@ export default async function PageCandidats({
                           {/* Le vivier est commun au groupe : il dit d'où vient
                               chacun (lot 9d, règle 32). */}
                           {candidat.placePar ? (
-                            <p className="text-[11px] text-texte-faible">
+                            <p className="text-xs text-texte-faible">
                               placé par {candidat.placePar} ({candidat.placeChez})
                             </p>
                           ) : candidat.intercontratChez ? (
-                            <p className="text-[11px] text-texte-faible">
+                            <p className="text-xs text-texte-faible">
                               intercontrat chez {candidat.intercontratChez.societe}
                               {candidat.intercontratChez.porteur ? `, ${candidat.intercontratChez.porteur}` : ""}
                             </p>
@@ -279,4 +367,16 @@ export default async function PageCandidats({
       </div>
     </>
   );
+}
+
+/** L'adresse de la page avec quelques paramètres changés, les autres gardés. */
+function adresse(parametres: ParametresRecherche, changements: Partial<Record<keyof ParametresRecherche, string | null>>) {
+  const suivants = new URLSearchParams();
+  for (const [cle, valeur] of Object.entries(parametres)) if (typeof valeur === "string" && valeur) suivants.set(cle, valeur);
+  for (const [cle, valeur] of Object.entries(changements)) {
+    if (valeur) suivants.set(cle, valeur);
+    else suivants.delete(cle);
+  }
+  const texte = suivants.toString();
+  return texte ? `/candidats?${texte}` : "/candidats";
 }

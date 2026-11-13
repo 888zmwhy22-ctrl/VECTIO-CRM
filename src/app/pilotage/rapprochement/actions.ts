@@ -33,7 +33,7 @@ import type { ResultatAction } from "@/lib/validations";
 
 function rafraichir(): void {
   revalidatePath("/pilotage/rapprochement");
-  revalidatePath("/pilotage");
+  revalidatePath("/tableau-de-bord");
 }
 
 /** Le chemin commun : confirmer une règle, puis rafraîchir. */

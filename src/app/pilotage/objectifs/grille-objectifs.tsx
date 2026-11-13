@@ -114,14 +114,14 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b border-bordure">
-              <th className="sticky left-0 bg-surface px-4 py-2 text-left text-[11px] font-medium tracking-wide text-texte-faible uppercase">
+              <th className="sticky left-0 bg-surface px-4 py-2 text-left text-xs font-medium tracking-wide text-texte-faible uppercase">
                 Personne
               </th>
               {indicateurs.map((indicateur) => (
                 <th
                   key={indicateur.valeur}
                   title={"aide" in indicateur ? indicateur.aide : undefined}
-                  className="px-2 py-2 text-right text-[11px] font-medium tracking-wide text-texte-faible uppercase"
+                  className="px-2 py-2 text-right text-xs font-medium tracking-wide text-texte-faible uppercase"
                 >
                   {indicateur.libelle}
                   {indicateur.unite === "CENTIMES" ? " (€)" : ""}
@@ -137,7 +137,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
                   style={{ paddingLeft: `${16 + personne.profondeur * 16}px` }}
                 >
                   <span className="font-medium text-texte">{personne.nom}</span>
-                  <span className="block text-[11px] text-texte-faible">
+                  <span className="block text-xs text-texte-faible">
                     {personne.aDesN1 ? `Périmètre de ${personne.tailleEquipe} pers.` : "Objectif personnel"}
                     {personne.intitulePoste ? ` · ${personne.intitulePoste}` : ""}
                   </span>
@@ -256,7 +256,7 @@ function CaseObjectif({
       )}
 
       {personne.peutFixer && indicateurAvecProspects(indicateur) ? (
-        <label className="mt-0.5 flex cursor-pointer items-center justify-end gap-1 text-[10px] text-texte-faible">
+        <label className="mt-0.5 flex cursor-pointer items-center justify-end gap-1 text-xs text-texte-faible">
           <input
             type="checkbox"
             checked={prospects}
@@ -270,12 +270,12 @@ function CaseObjectif({
           prospects
         </label>
       ) : objectif?.prospectsSeulement ? (
-        <span className="block text-[10px] text-texte-faible">prospects</span>
+        <span className="block text-xs text-texte-faible">prospects</span>
       ) : null}
 
       {/* « 10 · réparti 4 · ta part 6 » : la part se calcule. */}
       {objectif && objectif.aDesN1 ? (
-        <span className={cn("block text-[10px] whitespace-nowrap tabular-nums", negative ? "text-danger" : "text-texte-doux")}>
+        <span className={cn("block text-xs whitespace-nowrap tabular-nums", negative ? "text-danger" : "text-texte-doux")}>
           réparti {lisible(indicateur, objectif.reparti)} · part {lisible(indicateur, objectif.part)}
           {objectif.nonComparables > 0 ? ` (${objectif.nonComparables} non comparable${objectif.nonComparables > 1 ? "s" : ""})` : ""}
         </span>
@@ -283,7 +283,7 @@ function CaseObjectif({
 
       {/* Le suivi : le périmètre face à l'objectif, soi face à sa part. */}
       {objectif && objectif.realise.personnel !== null ? (
-        <span className="block text-[10px] whitespace-nowrap text-texte-faible tabular-nums">
+        <span className="block text-xs whitespace-nowrap text-texte-faible tabular-nums">
           {objectif.aDesN1
             ? `fait ${lisible(indicateur, objectif.realise.perimetre ?? 0)} · toi ${lisible(indicateur, objectif.realise.personnel)}`
             : `fait ${lisible(indicateur, objectif.realise.personnel)}`}
@@ -293,7 +293,7 @@ function CaseObjectif({
       {indicateur === "ETP" && personne.etp ? <DetailEtp personne={personne} /> : null}
 
       {erreur ? (
-        <span role="alert" className="mt-0.5 block max-w-[10rem] text-[10px] text-danger">
+        <span role="alert" className="mt-0.5 block max-w-[10rem] text-xs text-danger">
           {erreur}
         </span>
       ) : null}
@@ -310,7 +310,7 @@ function DetailEtp({ personne }: { personne: Personne }) {
   const ent = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   const net = etp.demarrages - etp.fins;
   return (
-    <span className="block text-[10px] whitespace-nowrap text-texte-faible tabular-nums">
+    <span className="block text-xs whitespace-nowrap text-texte-faible tabular-nums">
       {ent(etp.etpCentiemes)} ETP · {net >= 0 ? "+" : ""}
       {net} ({etp.demarrages} D+, {etp.fins} fin{etp.fins > 1 ? "s" : ""})
       <span className="block">

@@ -105,7 +105,7 @@ export function GestesLigne({
       </div>
 
       {erreur ? (
-        <p role="alert" className="max-w-[18rem] text-right text-[11px] text-danger">
+        <p role="alert" className="max-w-[18rem] text-right text-xs text-danger">
           {erreur}
         </p>
       ) : null}
@@ -184,7 +184,7 @@ function FormulaireRelance({
       {etat && !etat.succes ? (
         <p
           role="alert"
-          className="mb-2 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-[11px] leading-relaxed text-danger"
+          className="mb-2 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs leading-relaxed text-danger"
         >
           {etat.message}
         </p>

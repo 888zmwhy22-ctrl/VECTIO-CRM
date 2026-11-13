@@ -106,6 +106,9 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FINANCE_MODIFIER_COUTS",
       "FINANCE_EXPLORER",
       "FINANCE_RAPPROCHER",
+      // Lot 10h : « Synchronisations » est devenue une tuile sous SA permission ;
+      // le Founder la voyait dans le menu avec « À rapprocher », il la garde.
+      "FINANCE_SYNCHRONISER",
       "REPARTIR_SES_COMPTES",
       "ACCORDER_ACCES_COMPTES",
       "FIXER_OBJECTIFS",

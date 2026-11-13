@@ -18,6 +18,7 @@ import { IndicateurBase } from "@/components/layout/indicateur-base";
 import { lireBaseActive } from "@/lib/base-active";
 import { Navigation } from "@/components/layout/navigation";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
+import { lireChallengesVisibles } from "@/lib/services/challenges";
 import { MenuProfil } from "@/components/layout/menu-profil";
 import { OutilsDeveloppement } from "@/components/layout/outils-developpement";
 import { COOKIE_ENTITE, infosEntite, lireEntite } from "@/lib/entite";
@@ -84,7 +85,7 @@ export default async function GabaritRacine({
   const contexte = await contexteLecture();
   const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
 
-  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base, challenges] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -103,7 +104,11 @@ export default async function GabaritRacine({
     compterDemandesEnAttente(contexte),
     // Démo ou réelle : sur le poste seulement, et une requête par démarrage.
     lireBaseActive(),
+    // Lot 10h : l'entrée « Challenge » n'apparaît que s'il y a quelque chose
+    // à y voir. Une lecture par page, comme le compteur des demandes.
+    contexte.utilisateurId ? lireChallengesVisibles(contexte) : Promise.resolve([]),
   ]);
+  const participeAUnChallengePublic = challenges.some((challenge) => challenge.visibilite === "PUBLIC");
 
   const moi = profil.succes ? profil.donnees : null;
 
@@ -145,6 +150,9 @@ export default async function GabaritRacine({
       // le JavaScript, la première page s'animerait sous les yeux de
       // quelqu'un qui a précisément demandé qu'elle ne le fasse pas.
       data-animations={moi?.preferences.animationsReduites ? "reduites" : undefined}
+      // Lot 10h : « Grande » agrandit la base du document (`globals.css`) ;
+      // toute la charte est en `rem`, donc tout suit.
+      data-taille-texte={moi?.preferences.tailleTexte === "grande" ? "grande" : undefined}
       className={policeSans.variable}
     >
       <body className="fond-vectio font-sans antialiased">
@@ -154,6 +162,7 @@ export default async function GabaritRacine({
             utilisateur={utilisateur}
             profil={menuProfil}
             demandesEnAttente={demandesEnAttente}
+            participeAUnChallengePublic={participeAUnChallengePublic}
           />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone.

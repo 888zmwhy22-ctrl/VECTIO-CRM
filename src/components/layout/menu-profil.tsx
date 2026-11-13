@@ -21,7 +21,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronDown, Network, ShieldCheck, UserRound } from "lucide-react";
+import { Building2, ChevronDown, Network, PlugZap, ShieldCheck, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import { Flottant } from "@/components/ui/flottant";
 import { cn, initiales, nomComplet } from "@/lib/utils";
@@ -103,7 +103,7 @@ export function MenuProfil({
             seul suffit à reconnaître le bouton, et la place manque. */}
         <span className="hidden min-w-0 text-left sm:block">
           <span className="block truncate text-xs font-medium text-texte">{nom}</span>
-          <span className="block truncate text-[11px] text-texte-faible">
+          <span className="block truncate text-xs text-texte-faible">
             {profil.intitulePoste ?? profil.habilitation}
           </span>
         </span>
@@ -132,7 +132,7 @@ export function MenuProfil({
               <p className="truncate text-xs text-texte-doux">
                 {profil.intitulePoste ?? "Poste non renseigné"}
               </p>
-              <p className="truncate text-[11px] text-texte-faible">{profil.email}</p>
+              <p className="truncate text-xs text-texte-faible">{profil.email}</p>
             </div>
           </div>
 
@@ -159,6 +159,16 @@ export function MenuProfil({
             >
               <UserRound className="size-4" />
               Mon profil et mes préférences
+            </Link>
+            {/* Lot 10h : quitte le pied du menu latéral. Brancher son Outlook
+                est un réglage de SOI, pas une rubrique du CRM. */}
+            <Link
+              href="/utilisateur/connexions"
+              role="menuitem"
+              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-white/5 hover:text-texte pointer-coarse:h-11"
+            >
+              <PlugZap className="size-4" />
+              Mes connexions
             </Link>
           </div>
 

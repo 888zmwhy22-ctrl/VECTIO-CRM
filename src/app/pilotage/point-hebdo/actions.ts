@@ -19,8 +19,7 @@ import type { ResultatAction } from "@/lib/validations";
 
 function rafraichir() {
   revalidatePath("/pilotage/point-hebdo");
-  revalidatePath("/ma-journee");
-  revalidatePath("/pilotage/tableau-de-bord");
+  revalidatePath("/tableau-de-bord");
 }
 
 type Textes = { semaine: string; reussites: string; blocages: string; priorites: string };

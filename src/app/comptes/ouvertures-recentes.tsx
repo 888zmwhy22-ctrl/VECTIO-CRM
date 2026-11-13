@@ -1,6 +1,7 @@
 /**
  * =============================================================================
- *  L'historique des ouvertures de compte (lot 9b)
+ *  L'historique des ouvertures de compte (lot 9b) — filtre « Ouverts
+ *  récemment » de Comptes & contacts depuis le lot 10h
  * =============================================================================
  *  L'annonce passe en quelques secondes ; celui qui était en réunion ne l'a
  *  pas vue. Cet écran est sa trace : qui a ouvert quoi, et quand.
@@ -9,11 +10,17 @@
  *  compte et la personne qui le suit sont partagés par tout le monde
  *  (règle 17), et une ouverture de compte est une nouvelle du GROUPE. La
  *  masquer à qui n'est pas dans le périmètre la viderait de son sens.
+ *
+ *  C'EST POURQUOI LE FILTRE NE PASSE PAS PAR `listerComptes` : la liste des
+ *  comptes est bornée par la société (règle 32), l'historique ne l'était pas.
+ *  Filtrer la liste aurait fait disparaître des ouvertures que tout le monde
+ *  voyait avant la fusion. Le filtre affiche donc ce même historique, lu par
+ *  le même service. Ancienne adresse : `/comptes/ouvertures`.
  * =============================================================================
  */
 
 import Link from "next/link";
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { PartyPopper } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, Vide } from "@/components/ui/primitives";
@@ -30,17 +37,15 @@ import { formaterDateHeure, formaterNombre } from "@/lib/utils";
 import { listerOuvertures } from "@/lib/services/ouvertures";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
-export const metadata: Metadata = { title: "Ouvertures de compte" };
-export const dynamic = "force-dynamic";
-
 const PAR_PAGE = 25;
 
-export default async function PageOuvertures({
-  searchParams,
+export async function OuverturesRecentes({
+  parametres,
+  onglets,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  parametres: { page?: string; filtre?: string };
+  onglets: ReactNode;
 }) {
-  const parametres = await searchParams;
   const page = Math.max(1, Number(parametres.page) || 1);
 
   const { lignes, total } = await listerOuvertures(
@@ -51,14 +56,23 @@ export default async function PageOuvertures({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: "Ouvertures" }]}
-        titre="Ouvertures de compte"
+        onglets={onglets}
+        titre="Comptes & contacts"
         sousTitre={
           total === 0
-            ? "Chaque premier D+ ouvre un compte. La liste se remplira toute seule."
-            : `${formaterNombre(total)} compte${total > 1 ? "s" : ""} ouvert${total > 1 ? "s" : ""} depuis la mise en service.`
+            ? "Ouverts récemment : chaque premier D+ ouvre un compte. La liste se remplira toute seule."
+            : `Ouverts récemment : ${formaterNombre(total)} compte${total > 1 ? "s" : ""} ouvert${total > 1 ? "s" : ""} depuis la mise en service.`
         }
-      />
+      >
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-marque/40 bg-marque/10 px-3 font-semibold text-texte">
+            <PartyPopper className="size-4" /> Ouverts récemment
+          </span>
+          <Link href="/comptes" className="text-marque-300 hover:text-marque-100">
+            Revenir à tous les comptes
+          </Link>
+        </div>
+      </EnTetePage>
 
       <div className="p-8">
         <Carte className="overflow-hidden">

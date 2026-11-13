@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PageNouveauChallenge() {
   const contexte = await contexteLecture();
-  if (!aLaPermission(contexte, "GERER_CHALLENGES")) redirect("/tableau-de-bord");
+  if (!aLaPermission(contexte, "GERER_CHALLENGES")) redirect("/challenges");
 
   const collaborateurs = await listerPerimetre(contexte);
   const participants = collaborateurs.map((u) => ({ id: u.id, libelle: nomComplet(u.prenom, u.nom) }));

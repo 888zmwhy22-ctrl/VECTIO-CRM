@@ -146,9 +146,9 @@ export function FormulairesReglages({
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-bordure">
-                <th className="px-5 py-2 text-left text-[11px] font-medium tracking-wide text-texte-faible uppercase">Personne</th>
+                <th className="px-5 py-2 text-left text-xs font-medium tracking-wide text-texte-faible uppercase">Personne</th>
                 {COLONNES.map((colonne) => (
-                  <th key={colonne.cle} className="px-3 py-2 text-right text-[11px] font-medium tracking-wide text-texte-faible uppercase">
+                  <th key={colonne.cle} className="px-3 py-2 text-right text-xs font-medium tracking-wide text-texte-faible uppercase">
                     {colonne.court}
                   </th>
                 ))}
@@ -197,8 +197,8 @@ function LignePersonne({
     <tr>
       <td className="px-5 py-2">
         <span className="font-medium text-texte">{personne.nomComplet}</span>
-        {personne.intitulePoste ? <span className="block text-[11px] text-texte-faible">{personne.intitulePoste}</span> : null}
-        {erreur ? <span role="alert" className="block text-[11px] text-danger">{erreur}</span> : null}
+        {personne.intitulePoste ? <span className="block text-xs text-texte-faible">{personne.intitulePoste}</span> : null}
+        {erreur ? <span role="alert" className="block text-xs text-danger">{erreur}</span> : null}
       </td>
       {COLONNES.map((colonne) => (
         <td key={colonne.cle} className="px-3 py-1.5 text-right">

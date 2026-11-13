@@ -14,12 +14,9 @@
  *  change de page : sans cela, on choisit une rubrique et l'on reste devant
  *  le menu, à se demander s'il s'est passé quelque chose.
  *
- *  Une rubrique peut être affichée mais désactivée (`aVenir`) : voir la cible
- *  dès le premier jour rassure les utilisateurs et évite la question « est-ce
- *  que ça fera aussi… ? ». Aucune ne l'est aujourd'hui — « CRA (Payfit) » et
- *  « Facturation (Qonto) » annonçaient ce que « Synchronisations » fait
- *  désormais vraiment, et une promesse tenue n'a plus à être affichée comme
- *  promesse. Le mécanisme reste là pour le prochain lot.
+ *  LES ENTRÉES VIENNENT DU PLAN DU SITE (`src/lib/plan-du-site.ts`, lot 10h) :
+ *  un menu court (règle 34), l'administration en bas, « Mes connexions »
+ *  rangé dans le menu « Mon profil ».
  * =============================================================================
  */
 
@@ -27,262 +24,123 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Briefcase,
   Building2,
-  Users,
-  ListChecks,
-  PartyPopper,
-  Upload,
+  Contact,
+  Flag,
   LayoutDashboard,
+  Menu,
   Phone,
   PhoneCall,
-  Activity,
-  CheckSquare,
-  UserSearch,
-  Banknote,
-  Link2,
+  Settings,
   TableProperties,
-  FolderSync,
-  ShieldCheck,
-  MailPlus,
-  Plug,
-  PlugZap,
-  ShieldAlert,
-  Sparkles,
-  SlidersHorizontal,
-  Flag,
   Target,
-  Contact,
-  Columns3,
-  GitPullRequestArrow,
-  Briefcase,
-  Gauge,
-  KeyRound,
-  Network,
-  Eye,
-  CloudUpload,
-  Menu,
+  Trophy,
+  UserSearch,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
 import type { Entite } from "@/lib/entite";
-import type { Permission } from "@/lib/permissions";
+import {
+  administrationVisible,
+  ENTREE_ADMINISTRATION,
+  MENU,
+  satisfait,
+  type CleMenu,
+  type EntreeMenu,
+  type Situation,
+} from "@/lib/plan-du-site";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
-type Rubrique = {
-  libelle: string;
-  href: string;
-  icone: LucideIcon;
-  /** Rubrique prévue mais non développée : affichée en grisé, non cliquable. */
-  aVenir?: boolean;
-  /**
-   * Permission sans laquelle la rubrique n'apparaît pas.
-   *
-   * CE N'EST PAS LA PROTECTION — elle est dans les services (règle 15) — mais
-   * depuis le lot 8 les habilitations se composent librement, et une
-   * administration affichée en bloc promettait quatre écrans à qui n'en ouvre
-   * qu'un : un Founder voit l'historique complet sans gérer les utilisateurs.
-   */
-  permission?: Permission;
+/**
+ * LE MENU EST LU DANS LE PLAN DU SITE (`src/lib/plan-du-site.ts`, lot 10h) :
+ * les entrées, leur ordre et la condition qui les affiche y sont écrits une
+ * fois, avec les onglets, les tuiles et les raccourcis ⌘K. Ce composant n'y
+ * ajoute que les icônes et la règle « quelle entrée s'allume ».
+ */
+const ICONES: Record<CleMenu, LucideIcon> = {
+  "tableau-de-bord": LayoutDashboard,
+  "mode-appel": PhoneCall,
+  prospection: Phone,
+  besoins: Target,
+  comptes: Building2,
+  candidats: Contact,
+  objectifs: Flag,
+  challenges: Trophy,
+  missions: Briefcase,
+  consultants: UserSearch,
+  explorateur: TableProperties,
+  administration: Settings,
 };
 
-const RUBRIQUES_PROSPECTION: Rubrique[] = [
-  // Lot 10b : « Ma journée » a SA propre adresse. `/` est l'accueil, qui
-  // redirige selon le réglage de chacun : y pointer faisait mener ce bouton
-  // au tableau de bord pour un Founder.
-  { libelle: "Ma journée", href: "/ma-journee", icone: LayoutDashboard },
-  // Lot 10c : les deux seules entrées que ce lot ajoute (règle 34). Le mode
-  // appel ouvre MES contacts à appeler — « moi » est résolu par la page.
-  { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: PhoneCall },
-  { libelle: "Base de prospection", href: "/prospection", icone: Phone },
-  { libelle: "À faire", href: "/taches", icone: CheckSquare },
-  // Ce qu'Outlook sait déjà, consigné sans ressaisie (principe 2).
-  { libelle: "Mes échanges", href: "/echanges", icone: MailPlus },
-  // Une transcription Teams devient un compte rendu — que l'on valide.
-  { libelle: "Réunions", href: "/reunions", icone: Sparkles },
-  { libelle: "Comptes", href: "/comptes", icone: Building2 },
-  { libelle: "Contacts", href: "/contacts", icone: Users },
-  { libelle: "Besoins", href: "/besoins", icone: Target },
-  { libelle: "Listes", href: "/listes", icone: ListChecks },
-  // L'annonce passe en quelques secondes : celui qui était en réunion la
-  // retrouve ici (lot 9b).
-  { libelle: "Ouvertures", href: "/comptes/ouvertures", icone: PartyPopper },
-  // Lot 9d : les comptes d'une autre société, demandés et accordés (règle 32).
-  // Le compteur dit combien de demandes attendent la personne qui regarde.
-  { libelle: "Demandes d'accès", href: "/acces", icone: KeyRound },
-  { libelle: "Import", href: "/import", icone: Upload },
-];
-
 /**
- * Le recrutement a sa section : c'est un autre métier que la prospection, et
- * le recruteur y trouve tout ce qui le concerne sans chercher.
+ * Les pages sans entrée s'allument sous celle d'où on les ouvre : sur une
+ * fiche contact, c'est « Comptes & contacts » ; sur le point hebdo, le tableau
+ * de bord. Le plus long préfixe l'emporte.
  */
-const RUBRIQUES_RECRUTEMENT: Rubrique[] = [
-  { libelle: "Tableau de bord", href: "/recrutement", icone: Gauge },
-  { libelle: "Pipeline", href: "/candidats/pipeline", icone: Columns3 },
-  { libelle: "Candidats", href: "/candidats", icone: Contact },
-  { libelle: "Mes RT", href: "/positionnements", icone: GitPullRequestArrow },
+const RATTACHEMENTS: readonly [string, CleMenu][] = [
+  ["/tableau-de-bord", "tableau-de-bord"],
+  ["/pilotage/point-hebdo", "tableau-de-bord"],
+  ["/taches", "tableau-de-bord"],
+  ["/prospection/appel", "mode-appel"],
+  ["/prospection", "prospection"],
+  ["/listes", "prospection"],
+  ["/besoins", "besoins"],
+  ["/comptes", "comptes"],
+  ["/contacts", "comptes"],
+  ["/echanges", "comptes"],
+  ["/reunions", "comptes"],
+  ["/candidats", "candidats"],
+  ["/pilotage/objectifs", "objectifs"],
+  ["/challenges", "challenges"],
+  ["/missions", "missions"],
+  ["/consultants", "consultants"],
+  ["/pilotage/explorateur", "explorateur"],
+  ["/administration", "administration"],
+  ["/pilotage/synchronisations", "administration"],
+  ["/pilotage/rapprochement", "administration"],
+  ["/acces", "administration"],
+  ["/import", "administration"],
+  ["/documentation-api", "administration"],
 ];
 
-/** Le placement, une fois le client convaincu : c'est là que la marge se lit. */
-const RUBRIQUES_MISSIONS: Rubrique[] = [
-  // Lot 10b : moi et mes n-1 en cascade — jauges d'objectifs et grille
-  // d'activité. Ouvert à tous : un BM sans équipe y voit ses propres chiffres.
-  { libelle: "Tableau de bord", href: "/pilotage/tableau-de-bord", icone: Activity },
-  { libelle: "Pilotage", href: "/pilotage", icone: Gauge },
-  // Lot 10a : ouvert à tous — chacun y lit ses objectifs et qui les a fixés ;
-  // seuls ceux qui encadrent y écrivent (le service décide, règle 15).
-  { libelle: "Objectifs", href: "/pilotage/objectifs", icone: Flag },
-  { libelle: "Missions", href: "/missions", icone: Briefcase },
-  { libelle: "Consultants", href: "/consultants", icone: UserSearch },
-];
-
-/**
- * Le pilotage financier (lot 7). Réservé à qui peut déclencher une lecture des
- * outils financiers — une permission des habilitations de pilotage : ce n'est
- * pas l'écran d'un ingénieur d'affaires, et rapprocher demande de voir TOUTES
- * les factures. Comme pour l'administration, ce filtrage n'est pas la
- * protection — elle est dans les services (règle 15) — mais une page
- * inaccessible n'a pas à encombrer la navigation des autres.
- */
-const RUBRIQUES_FINANCE: Rubrique[] = [
-  { libelle: "Tableau de bord", href: "/pilotage/finance", icone: Banknote },
-];
-
-/**
- * Les deux écrans réservés à qui peut lire les outils financiers — une
- * permission des habilitations de pilotage.
- *
- * LE TABLEAU DE BORD, LUI, EST OUVERT À TOUT LE MONDE, et c'est toute la
- * différence : un ingénieur d'affaires doit voir le CA et la marge de SES
- * missions, ses CRA manquants et ses factures en retard, sinon les contrôles
- * ne servent qu'à faire des reproches en réunion. Le périmètre borne ce qu'il
- * voit (règle 17), et la marge réelle lui reste masquée (règle 19).
- *
- * Rapprocher, en revanche, demande de voir TOUTES les factures, y compris
- * celles des équipes voisines ; et l'explorateur croise librement toutes les
- * dimensions. Ce filtrage n'est pas la protection — elle est dans les services
- * (règle 15) — mais une page inaccessible n'a pas à encombrer la navigation.
- */
-const RUBRIQUES_FINANCE_RESERVEES: Rubrique[] = [
-  // La porte par laquelle une donnée financière ENTRE : on y dépose un export
-  // Payfit ou Qonto. Réservée pour la même raison que les deux suivantes —
-  // une lecture réécrit les miroirs dont TOUS les tableaux de bord dépendent.
-  { libelle: "Synchronisations", href: "/pilotage/synchronisations", icone: FolderSync },
-  { libelle: "À rapprocher", href: "/pilotage/rapprochement", icone: Link2 },
-  { libelle: "Explorateur", href: "/pilotage/explorateur", icone: TableProperties },
-];
-
-const RUBRIQUES_ADMINISTRATION: Rubrique[] = [
-  {
-    libelle: "Utilisateurs",
-    href: "/administration/utilisateurs",
-    icone: ShieldCheck,
-    permission: "GERER_UTILISATEURS",
-  },
-  // Les droits sont devenus une donnée (lot 8) : cet écran remplace une
-  // livraison, et c'est le plus lourd de conséquences du CRM.
-  {
-    libelle: "Habilitations",
-    href: "/administration/habilitations",
-    icone: KeyRound,
-    permission: "GERER_HABILITATIONS",
-  },
-  // Agences et rattachements : c'est ce qui décide de qui voit quelles
-  // affaires (règle 17).
-  {
-    libelle: "Organigramme",
-    href: "/administration/organigramme",
-    icone: Network,
-    permission: "GERER_ORGANIGRAMME",
-  },
-  // Rien n'y est automatique : c'est là qu'un humain décide, à la main, du
-  // sort des candidats dont la conservation arrive à échéance.
-  {
-    libelle: "Conservation RGPD",
-    href: "/administration/rgpd",
-    icone: ShieldAlert,
-    permission: "GERER_RGPD",
-  },
-  // Emprunter les yeux de quelqu'un pour comprendre ce qu'il voit — et la
-  // trace de l'avoir fait, qui est la contrepartie de ce pouvoir.
-  {
-    libelle: "Voir comme",
-    href: "/administration/voir-comme",
-    icone: Eye,
-    permission: "VOIR_COMME",
-  },
-  // Le geste du jour J (lot 3b) : un écran qui ne sert qu'une fois, réservé
-  // à qui porte la permission — COSMIC FOUNDER seul, à la livraison.
-  {
-    libelle: "Documents vers SharePoint",
-    href: "/administration/documents-sharepoint",
-    icone: CloudUpload,
-    permission: "ENVOYER_DOCUMENTS_SHAREPOINT",
-  },
-  // Lot 10a : les seuils de la jauge de charge et le jour du point hebdo.
-  {
-    libelle: "Charge et point hebdo",
-    href: "/administration/pilotage",
-    icone: SlidersHorizontal,
-    permission: "REGLER_PILOTAGE",
-  },
-  // La preuve de ce qui est sorti du CRM vers un service d'IA.
-  { libelle: "Appels à l'IA", href: "/administration/ia", icone: Sparkles },
-  // L'API est réservée à l'administration de l'outil : c'est là qu'on va
-  // chercher ce qu'un script ou un assistant IA peut appeler, et avec quels
-  // droits. Les opérations, elles, obéissent au rôle de qui présente le jeton.
-  { libelle: "API", href: "/documentation-api", icone: Plug },
-];
-
-/**
- * Les rubriques d'administration visibles pour ces permissions-ci.
- *
- * DEUX RÈGLES, et la seconde est la plus utile : une rubrique qui déclare une
- * permission ne s'affiche qu'avec elle ; une rubrique qui n'en déclare aucune
- * (la documentation de l'API, les appels à l'IA) s'affiche dès qu'une autre
- * l'est — sinon la section entière apparaîtrait pour une page de
- * documentation, ou disparaîtrait pour qui administre vraiment.
- */
-function rubriquesAdministration(permissions: ReadonlySet<Permission>): Rubrique[] {
-  const administrateurDeQuelqueChose =
-    RUBRIQUES_ADMINISTRATION.some(
-      (rubrique) => rubrique.permission && permissions.has(rubrique.permission),
-    ) || permissions.has("JOURNAL_COMPLET");
-
-  if (!administrateurDeQuelqueChose) return [];
-
-  return RUBRIQUES_ADMINISTRATION.filter(
-    (rubrique) => !rubrique.permission || permissions.has(rubrique.permission),
-  );
+function rubriqueActive(chemin: string): CleMenu | null {
+  let meilleure: [string, CleMenu] | null = null;
+  for (const rattachement of RATTACHEMENTS) {
+    const [prefixe] = rattachement;
+    if (chemin === prefixe || chemin.startsWith(`${prefixe}/`)) {
+      if (!meilleure || prefixe.length > meilleure[0].length) meilleure = rattachement;
+    }
+  }
+  return meilleure ? meilleure[1] : null;
 }
 
-/** Pour départager deux rubriques qui correspondent à la même adresse. */
-const TOUTES_LES_RUBRIQUES: Rubrique[] = [
-  ...RUBRIQUES_PROSPECTION,
-  ...RUBRIQUES_RECRUTEMENT,
-  ...RUBRIQUES_MISSIONS,
-  ...RUBRIQUES_FINANCE,
-  ...RUBRIQUES_FINANCE_RESERVEES,
-  ...RUBRIQUES_ADMINISTRATION,
-];
+type Rubrique = { cle: CleMenu; libelle: string; href: string };
 
 export function Navigation({
   entite,
   utilisateur,
   profil,
   demandesEnAttente = 0,
+  participeAUnChallengePublic = false,
 }: {
   entite: Entite;
   /**
    * Les demandes d'accès qui attendent CETTE personne (lot 9d). Comptées par
    * le gabarit à chaque page — jamais par un minuteur (règle 20) : une
-   * demande arrivée pendant qu'on lit apparaît à la page suivante.
+   * demande arrivée pendant qu'on lit apparaît à la page suivante. Depuis le
+   * lot 10h, elles s'annoncent sur l'entrée « Administration ».
    */
   demandesEnAttente?: number;
-  /** Sert à n'afficher que les rubriques d'administration qu'on peut ouvrir. */
+  /** Sert à n'afficher que les entrées que la personne peut ouvrir. */
   utilisateur: UtilisateurCourant | null;
+  /**
+   * Calculé par le gabarit (`lireChallengesVisibles`) : l'entrée « Challenge »
+   * s'affiche pour qui gère les challenges ou participe à un challenge public.
+   */
+  participeAUnChallengePublic?: boolean;
   /**
    * Le bouton « Mon profil », fabriqué par le gabarit. Sous `lg`, la barre
    * haute appartient à la navigation (c'est elle qui ouvre le tiroir) : le
@@ -319,31 +177,21 @@ export function Navigation({
     return () => document.removeEventListener("keydown", surTouche);
   }, [ouvert]);
 
-  /**
-   * Une rubrique est active si l'URL courante lui correspond exactement, ou si
-   * elle en est une sous-page (`/comptes/abc` active bien « Comptes »).
-   * L'accueil « / » est traité à part, sans quoi il resterait toujours actif.
-   */
-  function correspond(lien: string) {
-    // Une rubrique peut porter des paramètres (« Mode appel » : `?porteur=moi`) :
-    // seule l'adresse compte pour savoir où l'on est.
-    const href = lien.split("?")[0];
-    if (href === "/") return chemin === "/";
-    return chemin === href || chemin.startsWith(`${href}/`);
-  }
-
-  const administration = utilisateur
-    ? rubriquesAdministration(utilisateur.habilitation.permissions)
+  const situation: Situation = {
+    permissions: utilisateur?.habilitation.permissions ?? new Set(),
+    participeAUnChallengePublic,
+  };
+  // Sans identité, aucune entrée : l'écran de connexion dit quoi faire.
+  const sections = utilisateur
+    ? MENU.map((section) => ({
+        titre: section.titre,
+        rubriques: (section.entrees as readonly EntreeMenu[])
+          .filter((entree) => satisfait(entree.condition, situation))
+          .map((entree) => ({ cle: entree.cle as CleMenu, libelle: entree.libelle, href: entree.href })),
+      })).filter((section) => section.rubriques.length > 0)
     : [];
-
-  function estActive(href: string) {
-    if (!correspond(href)) return false;
-    // La rubrique la plus précise l'emporte : sur /candidats/pipeline, c'est
-    // « Pipeline » qui s'allume, pas aussi « Candidats ».
-    return !TOUTES_LES_RUBRIQUES.some(
-      (rubrique) => rubrique.href.split("?")[0].length > href.split("?")[0].length && correspond(rubrique.href),
-    );
-  }
+  const administration = utilisateur && administrationVisible(situation);
+  const active = rubriqueActive(chemin);
 
   return (
     <>
@@ -404,89 +252,38 @@ export function Navigation({
       </div>
 
       {/* --- Rubriques --- */}
-      <nav className="flex-1 overflow-y-auto px-3 py-5">
-        <p className="label-vectio mb-2 px-2">Prospection</p>
-        <ul className="space-y-0.5">
-          {RUBRIQUES_PROSPECTION.map((rubrique) => (
-            <li key={rubrique.href}>
-              <LienRubrique
-                rubrique={rubrique}
-                active={estActive(rubrique.href)}
-                compteur={rubrique.href === "/acces" ? demandesEnAttente : 0}
-              />
-            </li>
-          ))}
-        </ul>
-
-        <p className="label-vectio mt-7 mb-2 px-2">Recrutement</p>
-        <ul className="space-y-0.5">
-          {RUBRIQUES_RECRUTEMENT.map((rubrique) => (
-            <li key={rubrique.href}>
-              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
-            </li>
-          ))}
-        </ul>
-
-        <p className="label-vectio mt-7 mb-2 px-2">Placement</p>
-        <ul className="space-y-0.5">
-          {RUBRIQUES_MISSIONS.map((rubrique) => (
-            <li key={rubrique.href}>
-              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
-            </li>
-          ))}
-        </ul>
-
-        <p className="label-vectio mt-7 mb-2 px-2">Finance</p>
-        <ul className="space-y-0.5">
-          {RUBRIQUES_FINANCE.map((rubrique) => (
-            <li key={rubrique.href}>
-              <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
-            </li>
-          ))}
-          {/* Rapprocher et explorer demandent de voir au-delà de son
-              périmètre : ces deux-là restent au pilotage financier. */}
-          {utilisateur?.habilitation.permissions.has("FINANCE_RAPPROCHER")
-            ? RUBRIQUES_FINANCE_RESERVEES.map((rubrique) => (
-                <li key={rubrique.href}>
-                  <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
-                </li>
-              ))
-            : null}
-        </ul>
-
-        {/* L'administration s'affiche RUBRIQUE PAR RUBRIQUE, chacune selon sa
-            permission. Ce n'est pas la protection — elle est dans les services
-            (règle 15) — mais une page inaccessible n'a pas à encombrer la
-            navigation des autres, et depuis le lot 8 une habilitation peut
-            porter « gérer les habilitations » sans « gérer les utilisateurs ».
-            Les rubriques sans permission déclarée (l'API, les appels à l'IA)
-            restent visibles dès qu'une autre l'est : elles ne font que lire. */}
-        {administration.length > 0 ? (
-          <>
-            <p className="label-vectio mt-7 mb-2 px-2">Administration</p>
+      <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 py-5">
+        {sections.map((section, index) => (
+          <div key={section.titre ?? "tete"} className={cn(index > 0 && "mt-7")}>
+            {section.titre ? <p className="label-vectio mb-2 px-2">{section.titre}</p> : null}
             <ul className="space-y-0.5">
-              {administration.map((rubrique) => (
-                <li key={rubrique.href}>
-                  <LienRubrique rubrique={rubrique} active={estActive(rubrique.href)} />
+              {section.rubriques.map((rubrique) => (
+                <li key={rubrique.cle}>
+                  <LienRubrique rubrique={rubrique} active={active === rubrique.cle} />
                 </li>
               ))}
             </ul>
-          </>
-        ) : null}
-
+          </div>
+        ))}
       </nav>
 
-      {/* --- Son propre compte : les services extérieurs qu'on y branche --- */}
-      <div className="border-t border-bordure px-3 py-2">
-        <LienRubrique
-          rubrique={{ libelle: "Mes connexions", href: "/utilisateur/connexions", icone: PlugZap }}
-          active={estActive("/utilisateur/connexions")}
-        />
-      </div>
+      {/* --- En bas : l'administration, une page de tuiles ---
+          Elle n'apparaît que si une tuile au moins le justifie
+          (`administrationVisible`). Les demandes d'accès en attente s'y
+          annoncent : c'est là que la tuile les ouvre. */}
+      {administration ? (
+        <div className="border-t border-bordure px-3 py-2">
+          <LienRubrique
+            rubrique={{ ...ENTREE_ADMINISTRATION }}
+            active={active === "administration"}
+            compteur={demandesEnAttente}
+          />
+        </div>
+      ) : null}
 
       {/* --- Pied : rappel RGPD, volontairement toujours visible --- */}
       <div className="border-t border-bordure px-5 py-4">
-        <p className="text-[11px] leading-relaxed text-texte-faible">
+        <p className="text-xs leading-relaxed text-texte-faible">
           Données personnelles soumises au RGPD.
           <br />
           Aucun contact en opposition n&apos;est démarché.
@@ -507,48 +304,16 @@ function LienRubrique({
   /** Un nombre à signaler à côté du libellé ; rien n'est affiché à zéro. */
   compteur?: number;
 }) {
-  const Icone = rubrique.icone;
-
-  const contenu = (
-    <>
-      <Icone className="size-4 shrink-0" strokeWidth={2} />
-      <span className="truncate">{rubrique.libelle}</span>
-      {compteur > 0 ? (
-        <span
-          className="ml-auto rounded-full bg-attention/15 px-1.5 text-[10px] font-semibold tabular-nums text-attention"
-          aria-label={`${compteur} en attente`}
-        >
-          {compteur}
-        </span>
-      ) : null}
-      {rubrique.aVenir ? (
-        <span className="ml-auto rounded border border-bordure px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-texte-faible">
-          BIENTÔT
-        </span>
-      ) : null}
-    </>
-  );
-
-  if (rubrique.aVenir) {
-    return (
-      <span
-        aria-disabled="true"
-        title="Prévu dans un prochain lot"
-        className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm text-texte-faible/60"
-      >
-        {contenu}
-      </span>
-    );
-  }
+  const Icone = ICONES[rubrique.cle];
 
   return (
     <Link
       href={rubrique.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
+        "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
         active
-          ? "bg-marque/12 font-medium text-marque-300"
+          ? "bg-marque/12 text-marque-300"
           : "text-texte-doux hover:bg-white/5 hover:text-texte",
       )}
     >
@@ -556,7 +321,16 @@ function LienRubrique({
       {active ? (
         <span className="absolute top-1/2 -left-3 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-marque" />
       ) : null}
-      {contenu}
+      <Icone className="size-4 shrink-0" strokeWidth={2} />
+      <span className="truncate">{rubrique.libelle}</span>
+      {compteur > 0 ? (
+        <span
+          className="ml-auto rounded-full bg-attention/15 px-1.5 text-xs font-semibold tabular-nums text-attention"
+          aria-label={`${compteur} en attente`}
+        >
+          {compteur}
+        </span>
+      ) : null}
     </Link>
   );
 }

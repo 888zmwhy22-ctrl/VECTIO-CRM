@@ -27,12 +27,14 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Briefcase,
   Building2,
   ClipboardCheck,
   CalendarPlus,
   Contact,
   Loader2,
+  MailPlus,
   Phone,
   Plus,
   Search,
@@ -61,9 +63,22 @@ const SOURCER: Action = { libelle: "Sourcing éclair", href: "/candidats/sourcin
  */
 const POINT_HEBDO: Action = { libelle: "Mon point hebdo", href: "/pilotage/point-hebdo", icone: ClipboardCheck };
 
+/**
+ * Lot 10h : « Mes échanges » et « Réunions » quittent le menu. Ils se
+ * rattachent à un compte ou à un contact : c'est sur leurs fiches que la
+ * bulle les propose.
+ */
+const ECHANGES: Action[] = [
+  { libelle: "Remonter mes échanges Outlook", href: "/echanges", icone: MailPlus },
+  { libelle: "Analyser une réunion Teams", href: "/reunions", icone: Sparkles },
+];
+
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
 function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
-  if (/^\/(pilotage|ma-journee)(\/|$)/.test(chemin) && !contexte?.compte) {
+  // Lot 10h : le tableau de bord unique remplace `/pilotage` et `/ma-journee`
+  // — sans lui, « Mon point hebdo » disparaissait de la bulle sur l'écran
+  // même d'où on l'ouvre.
+  if (/^\/(tableau-de-bord|pilotage)(\/|$)/.test(chemin) && !contexte?.compte) {
     return [
       POINT_HEBDO,
       { libelle: "Base de prospection", href: "/prospection", icone: Phone },
@@ -71,11 +86,11 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
       SOURCER,
     ];
   }
-  if (/^\/(candidats|recrutement|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
+  if (/^\/(candidats|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
     return [
       SOURCER,
       { libelle: "Nouveau candidat", href: "/candidats/nouveau", icone: UserPlus },
-      { libelle: "Pipeline du recrutement", href: "/candidats/pipeline", icone: Contact },
+      { libelle: "Pipeline du recrutement", href: "/candidats?affichage=colonnes", icone: Contact },
     ];
   }
   const compte = contexte?.compte;
@@ -89,6 +104,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
       { libelle: "Créer un rendez-vous", href: `/contacts/${contact.id}?saisie=RDV`, icone: CalendarPlus },
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
+      ...ECHANGES,
     ];
   }
   if (contexte?.besoin && compte) {
@@ -105,6 +121,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: "Positionner un candidat", href: `/comptes/${compte.id}?onglet=besoins`, icone: UserPlus },
       { libelle: "Ajouter un contact", href: `/contacts/nouveau?compte=${compte.id}`, icone: Users },
+      ...ECHANGES,
     ];
   }
   return [
@@ -118,6 +135,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
 }
 
 const ICONES: Record<ResultatRecherche["type"], LucideIcon> = {
+  PAGE: ArrowRight,
   COMPTE: Building2,
   CONTACT: Users,
   BESOIN: Target,
@@ -127,6 +145,7 @@ const ICONES: Record<ResultatRecherche["type"], LucideIcon> = {
 };
 
 const LIBELLES: Record<ResultatRecherche["type"], string> = {
+  PAGE: "Aller à",
   COMPTE: "Comptes",
   CONTACT: "Contacts",
   BESOIN: "Besoins",
@@ -204,8 +223,8 @@ export function BulleActions({ actif }: { actif: boolean }) {
 
   if (!actif) return null;
 
-  // Lot 10g : le challenge n'a pas d'entrée de menu (règle 34) — la bulle est
-  // l'un des deux seuls chemins, avec ⌘K.
+  // Lot 10g : le challenge en cours est mis en avant ; depuis le lot 10h, la
+  // liste des challenges a aussi son entrée de menu.
   const actions = challenge
     ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }, ...actionsDe(contexte, chemin)]
     : actionsDe(contexte, chemin);

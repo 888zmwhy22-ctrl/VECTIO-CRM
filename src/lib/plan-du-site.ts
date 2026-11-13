@@ -1,0 +1,489 @@
+/**
+ * =============================================================================
+ *  Le plan du site (lot 10h)
+ * =============================================================================
+ *  UN SEUL ENDROIT DIT PAR OÙ L'ON ARRIVE À CHAQUE PAGE. Le menu latéral, les
+ *  onglets du tableau de bord, les tuiles de l'administration, la rubrique
+ *  « Aller à… » de la recherche ⌘K et les redirections des anciennes adresses
+ *  sont tous lus ici. Écrits chacun dans son composant, ils divergeaient au
+ *  premier lot : une page retirée du menu restait accessible « par la bulle »
+ *  dans la tête de quelqu'un, et nulle part dans le code.
+ *
+ *  `ROUTES` déclare, pour CHAQUE page de `src/app`, ses points d'accès.
+ *  `tests/plan-du-site.test.ts` parcourt le disque et échoue si une page n'y
+ *  figure pas, si elle n'a plus aucun point d'accès, ou si un point d'accès
+ *  déclaré n'existe pas vraiment (le lien est cherché dans le fichier cité).
+ *  Une page qu'on ne peut plus atteindre n'existe plus, même si son code est
+ *  encore là.
+ *
+ *  CE N'EST PAS LA PROTECTION. Qu'une entrée soit masquée n'empêche personne
+ *  de taper l'adresse : les droits sont dans les services (règle 15). Masquer
+ *  évite seulement de promettre un écran qui refusera.
+ *
+ *  Fichier PUR : ni React, ni base, ni `next/*`. Le menu (client), le gabarit
+ *  (serveur), `next.config.ts` et les tests l'importent tous.
+ * =============================================================================
+ */
+
+import type { Permission } from "./permissions";
+
+// -----------------------------------------------------------------------------
+//  Conditions d'affichage
+// -----------------------------------------------------------------------------
+
+/**
+ * Quand une entrée s'affiche. Jamais le NOM d'une habilitation (règle 15) :
+ * des permissions, et un seul fait calculé, la participation à un challenge.
+ */
+export type Condition =
+  | { type: "toujours" }
+  | { type: "permission"; permission: Permission }
+  | { type: "une-parmi"; permissions: readonly Permission[] }
+  /** `GERER_CHALLENGES`, ou participer à au moins un challenge public. */
+  | { type: "challenges" };
+
+/** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
+export type Situation = {
+  permissions: ReadonlySet<Permission>;
+  /** Calculé par `lireChallengesVisibles` : en cours OU terminé. */
+  participeAUnChallengePublic: boolean;
+};
+
+const TOUJOURS: Condition = { type: "toujours" };
+const permission = (valeur: Permission): Condition => ({ type: "permission", permission: valeur });
+const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parmi", permissions });
+
+export function satisfait(condition: Condition, situation: Situation): boolean {
+  switch (condition.type) {
+    case "toujours":
+      return true;
+    case "permission":
+      return situation.permissions.has(condition.permission);
+    case "une-parmi":
+      return condition.permissions.some((valeur) => situation.permissions.has(valeur));
+    case "challenges":
+      return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Le menu latéral
+// -----------------------------------------------------------------------------
+
+/**
+ * LE MENU EST COURT (règle 34) : une nouvelle page ne s'y ajoute pas d'elle-
+ * même. Elle s'ouvre depuis un onglet, une tuile, la bulle ou ⌘K. Seule
+ * exception décidée par Louis : « Challenge », qui a sa propre entrée.
+ */
+export const MENU = [
+  {
+    titre: null,
+    entrees: [{ cle: "tableau-de-bord", libelle: "Tableau de bord", href: "/tableau-de-bord", condition: TOUJOURS }],
+  },
+  {
+    titre: "Prospection",
+    entrees: [
+      // MES contacts à appeler — « moi » est résolu par la page.
+      { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: permission("PROSPECTION_VOIR") },
+      { cle: "prospection", libelle: "Base de prospection", href: "/prospection", condition: permission("PROSPECTION_VOIR") },
+      { cle: "besoins", libelle: "Besoins & RT", href: "/besoins", condition: permission("PROSPECTION_VOIR") },
+      { cle: "comptes", libelle: "Comptes & contacts", href: "/comptes", condition: permission("PROSPECTION_VOIR") },
+    ],
+  },
+  {
+    titre: "Recrutement",
+    entrees: [{ cle: "candidats", libelle: "Candidats", href: "/candidats", condition: permission("RECRUTEMENT_VOIR") }],
+  },
+  {
+    titre: "Management",
+    entrees: [
+      // Ouvert à tous : chacun y lit ses objectifs ; le service décide qui écrit.
+      { cle: "objectifs", libelle: "Objectifs", href: "/pilotage/objectifs", condition: TOUJOURS },
+      // Absente plutôt qu'une page vide : qui n'a aucun challenge à voir ne
+      // voit pas l'entrée (décision de Louis, exception à la règle 34).
+      { cle: "challenges", libelle: "Challenge", href: "/challenges", condition: { type: "challenges" } as Condition },
+      { cle: "missions", libelle: "Missions", href: "/missions", condition: permission("PLACEMENT_VOIR") },
+      { cle: "consultants", libelle: "Consultants", href: "/consultants", condition: permission("PLACEMENT_VOIR") },
+    ],
+  },
+  {
+    titre: "Finance",
+    entrees: [
+      { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: permission("FINANCE_EXPLORER") },
+    ],
+  },
+] as const satisfies readonly { titre: string | null; entrees: readonly EntreeMenu[] }[];
+
+export type EntreeMenu = { cle: string; libelle: string; href: string; condition: Condition };
+export type CleMenu = (typeof MENU)[number]["entrees"][number]["cle"] | "administration";
+
+/** L'entrée du bas : elle n'apparaît que si une tuile au moins le justifie. */
+export const ENTREE_ADMINISTRATION = {
+  cle: "administration",
+  libelle: "Administration",
+  href: "/administration",
+} as const;
+
+// -----------------------------------------------------------------------------
+//  Les onglets du tableau de bord
+// -----------------------------------------------------------------------------
+
+/**
+ * Chaque onglet a SA PROPRE ADRESSE (`/tableau-de-bord?onglet=…`) : un lien,
+ * le bouton retour et une redirection ramènent au bon onglet. Le serveur ne
+ * calcule QUE l'onglet affiché.
+ */
+export const ONGLETS_TABLEAU_DE_BORD = [
+  { valeur: "journee", libelle: "Ma journée", condition: TOUJOURS },
+  { valeur: "activite", libelle: "Activité & objectifs", condition: TOUJOURS },
+  { valeur: "business", libelle: "Business", condition: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
+  { valeur: "recrutement", libelle: "Recrutement", condition: permission("RECRUTEMENT_VOIR") },
+  // Ouvert à tous (règle 21) : le périmètre borne, la marge réelle reste masquée.
+  { valeur: "finance", libelle: "Finance", condition: TOUJOURS },
+] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
+
+export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];
+
+export function estOngletTableauDeBord(valeur: unknown): valeur is OngletTableauDeBord {
+  return ONGLETS_TABLEAU_DE_BORD.some((onglet) => onglet.valeur === valeur);
+}
+
+export function adresseOnglet(onglet: OngletTableauDeBord): string {
+  return `/tableau-de-bord?onglet=${onglet}`;
+}
+
+/** L'onglet qu'ouvre l'accueil de l'habilitation (ou de Mon profil). */
+export function ongletDAccueil(accueil: string | null | undefined): OngletTableauDeBord {
+  if (accueil === "pilotage") return "activite";
+  if (accueil === "pipeline") return "recrutement";
+  return "journee";
+}
+
+// -----------------------------------------------------------------------------
+//  Les tuiles de l'administration
+// -----------------------------------------------------------------------------
+
+export type Tuile = {
+  cle: string;
+  libelle: string;
+  description: string;
+  href: string;
+  condition: Condition;
+  /**
+   * La tuile justifie-t-elle, à elle seule, d'afficher « Administration » ?
+   * Non pour l'API et les appels à l'IA, qui ne font que lire : sans cette
+   * nuance, l'entrée apparaîtrait chez tout le monde pour une page de
+   * documentation. Non plus pour l'import, qui a ses boutons « Importer » dans
+   * les listes : un Manager qui importe n'administre pas le CRM.
+   */
+  ouvreLAdministration: boolean;
+};
+
+export const TUILES_ADMINISTRATION: readonly Tuile[] = [
+  {
+    cle: "utilisateurs",
+    libelle: "Utilisateurs",
+    description: "Inviter, désactiver, organiser un départ.",
+    href: "/administration/utilisateurs",
+    condition: permission("GERER_UTILISATEURS"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "habilitations",
+    libelle: "Habilitations",
+    description: "Composer les jeux de permissions, sans livraison.",
+    href: "/administration/habilitations",
+    condition: permission("GERER_HABILITATIONS"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "organigramme",
+    libelle: "Organigramme",
+    description: "Agences, sociétés et rattachements : qui voit quelles affaires.",
+    href: "/administration/organigramme",
+    condition: permission("GERER_ORGANIGRAMME"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "voir-comme",
+    libelle: "Voir comme",
+    description: "Regarder le CRM avec les yeux d'un collaborateur, sans rien écrire.",
+    href: "/administration/voir-comme",
+    condition: permission("VOIR_COMME"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "synchronisations",
+    libelle: "Synchronisations",
+    description: "Lire Payfit et Qonto, ou déposer un export.",
+    href: "/pilotage/synchronisations",
+    condition: permission("FINANCE_SYNCHRONISER"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "rapprochement",
+    libelle: "À rapprocher",
+    description: "Rattacher CRA et factures à un client et à une mission.",
+    href: "/pilotage/rapprochement",
+    condition: permission("FINANCE_RAPPROCHER"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "acces",
+    libelle: "Demandes d'accès",
+    description: "Les comptes d'une autre société, demandés et accordés.",
+    href: "/acces",
+    condition: permission("ACCORDER_ACCES_COMPTES"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "import",
+    libelle: "Import",
+    description: "Contacts, candidats ou listes depuis un fichier.",
+    href: "/import",
+    condition: uneParmi("PROSPECTION_IMPORTER", "RECRUTEMENT_IMPORTER"),
+    ouvreLAdministration: false,
+  },
+  {
+    cle: "rgpd",
+    libelle: "Conservation RGPD",
+    description: "Les candidats dont la durée de conservation arrive à échéance.",
+    href: "/administration/rgpd",
+    condition: permission("GERER_RGPD"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "reglages",
+    libelle: "Réglages",
+    description: "Seuils de la jauge de charge et jour du point hebdo.",
+    href: "/administration/pilotage",
+    condition: permission("REGLER_PILOTAGE"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "sharepoint",
+    libelle: "Documents vers SharePoint",
+    description: "Le geste de la mise en service : envoyer les documents.",
+    href: "/administration/documents-sharepoint",
+    condition: permission("ENVOYER_DOCUMENTS_SHAREPOINT"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "ia",
+    libelle: "Appels à l'IA",
+    description: "La preuve de ce qui est sorti du CRM vers un service d'IA.",
+    href: "/administration/ia",
+    condition: TOUJOURS,
+    ouvreLAdministration: false,
+  },
+  {
+    cle: "api",
+    libelle: "API",
+    description: "Ce qu'un script ou un assistant IA peut appeler, et avec quels droits.",
+    href: "/documentation-api",
+    condition: TOUJOURS,
+    ouvreLAdministration: false,
+  },
+];
+
+/**
+ * L'administration s'ouvre si une tuile au moins le justifie, ou pour qui lit
+ * le journal complet (aucune page de journal n'existe : ce droit ouvrait déjà
+ * la section avant le lot 10h, il continue de l'ouvrir).
+ */
+export function administrationVisible(situation: Situation): boolean {
+  return (
+    situation.permissions.has("JOURNAL_COMPLET") ||
+    TUILES_ADMINISTRATION.some((tuile) => tuile.ouvreLAdministration && satisfait(tuile.condition, situation))
+  );
+}
+
+export function tuilesVisibles(situation: Situation): Tuile[] {
+  if (!administrationVisible(situation)) return [];
+  return TUILES_ADMINISTRATION.filter((tuile) => satisfait(tuile.condition, situation));
+}
+
+// -----------------------------------------------------------------------------
+//  « Aller à… » : les pages sans entrée de menu, trouvées par ⌘K
+// -----------------------------------------------------------------------------
+
+export type Raccourci = { libelle: string; motsCles: string; href: string; condition: Condition };
+
+export const ALLER_A: readonly Raccourci[] = [
+  { libelle: "Mon point hebdo", motsCles: "point hebdo semaine bilan", href: "/pilotage/point-hebdo", condition: TOUJOURS },
+  { libelle: "Sourcing éclair", motsCles: "sourcing cv candidat", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
+  { libelle: "À faire", motsCles: "taches a faire relances", href: "/taches", condition: TOUJOURS },
+  { libelle: "Mes échanges", motsCles: "echanges outlook emails", href: "/echanges", condition: TOUJOURS },
+  { libelle: "Réunions", motsCles: "reunions teams transcription compte rendu", href: "/reunions", condition: TOUJOURS },
+  { libelle: "Listes de prospection", motsCles: "listes campagne", href: "/listes", condition: TOUJOURS },
+  { libelle: "Contacts", motsCles: "contacts interlocuteurs", href: "/comptes?onglet=contacts", condition: permission("PROSPECTION_VOIR") },
+  { libelle: "Comptes ouverts récemment", motsCles: "ouvertures nouveaux clients d+", href: "/comptes?filtre=ouverts", condition: TOUJOURS },
+  { libelle: "Mes RT", motsCles: "rt positionnements", href: "/besoins?affichage=mes-rt", condition: TOUJOURS },
+  { libelle: "Pipeline du recrutement", motsCles: "pipeline colonnes candidats", href: "/candidats?affichage=colonnes", condition: TOUJOURS },
+  { libelle: "Demandes d'accès", motsCles: "acces comptes autre societe", href: "/acces", condition: TOUJOURS },
+  { libelle: "Import", motsCles: "import fichier excel csv", href: "/import", condition: TOUJOURS },
+  { libelle: "Mes connexions", motsCles: "connexions microsoft outlook", href: "/utilisateur/connexions", condition: TOUJOURS },
+  { libelle: "Mon profil", motsCles: "profil reglages taille texte", href: "/mon-profil", condition: TOUJOURS },
+];
+
+/**
+ * Tout ce qu'une personne peut ouvrir par son nom : menu, onglets, tuiles et
+ * raccourcis. La recherche ⌘K y cherche ; le test « aucune page perdue »
+ * s'en sert pour dire ce qui est accessible.
+ */
+export function destinationsVisibles(situation: Situation): { libelle: string; motsCles: string; href: string }[] {
+  const menu = MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
+    .filter((entree) => satisfait(entree.condition, situation))
+    .map((entree) => ({ libelle: entree.libelle, motsCles: "", href: entree.href }));
+  const onglets = ONGLETS_TABLEAU_DE_BORD.filter((onglet) => satisfait(onglet.condition, situation)).map((onglet) => ({
+    libelle: `Tableau de bord · ${onglet.libelle}`,
+    motsCles: "tableau de bord",
+    href: adresseOnglet(onglet.valeur),
+  }));
+  const tuiles = tuilesVisibles(situation).map((tuile) => ({ libelle: tuile.libelle, motsCles: "administration", href: tuile.href }));
+  const administration = administrationVisible(situation)
+    ? [{ libelle: ENTREE_ADMINISTRATION.libelle, motsCles: "", href: ENTREE_ADMINISTRATION.href }]
+    : [];
+  const raccourcis = ALLER_A.filter((raccourci) => satisfait(raccourci.condition, situation));
+  return [...menu, ...onglets, ...administration, ...tuiles, ...raccourcis];
+}
+
+// -----------------------------------------------------------------------------
+//  Les anciennes adresses
+// -----------------------------------------------------------------------------
+
+/**
+ * Lues par `next.config.ts`. TEMPORAIRES (307) et non permanentes : un
+ * navigateur garde une 308 en cache pour toujours, et ces adresses pourraient
+ * encore servir à autre chose. Les paramètres de l'adresse d'origine sont
+ * transmis (`?portee=groupe` suit `/pilotage`).
+ */
+export const REDIRECTIONS = [
+  { source: "/ma-journee", destination: "/tableau-de-bord?onglet=journee" },
+  { source: "/pilotage/tableau-de-bord", destination: "/tableau-de-bord?onglet=activite" },
+  { source: "/pilotage", destination: "/tableau-de-bord?onglet=business" },
+  { source: "/recrutement", destination: "/tableau-de-bord?onglet=recrutement" },
+  { source: "/pilotage/finance", destination: "/tableau-de-bord?onglet=finance" },
+  { source: "/contacts", destination: "/comptes?onglet=contacts" },
+  { source: "/comptes/ouvertures", destination: "/comptes?filtre=ouverts" },
+  { source: "/candidats/pipeline", destination: "/candidats?affichage=colonnes" },
+  { source: "/positionnements", destination: "/besoins?affichage=mes-rt" },
+] as const;
+
+// -----------------------------------------------------------------------------
+//  Chaque page, et par où on y arrive
+// -----------------------------------------------------------------------------
+
+/**
+ * Un point d'accès. `lien` nomme le fichier où le lien est écrit : le test
+ * vérifie qu'il y est vraiment, sans quoi la déclaration serait une promesse.
+ */
+export type PointAcces =
+  | { type: "menu"; cle: CleMenu }
+  | { type: "onglet" }
+  | { type: "tuile"; cle: string }
+  | { type: "aller-a" }
+  | { type: "bulle" }
+  | { type: "lien"; depuis: string }
+  /** Une route technique : API, fichier, retour d'authentification. */
+  | { type: "technique"; raison: string };
+
+const menu = (cle: CleMenu): PointAcces => ({ type: "menu", cle });
+const tuile = (cle: string): PointAcces => ({ type: "tuile", cle });
+const lien = (depuis: string): PointAcces => ({ type: "lien", depuis });
+const ALLER: PointAcces = { type: "aller-a" };
+const BULLE: PointAcces = { type: "bulle" };
+const technique = (raison: string): PointAcces => ({ type: "technique", raison });
+
+/** Clé = le chemin tel que le disque l'écrit (`/comptes/[id]`). */
+export const ROUTES: Record<string, readonly PointAcces[]> = {
+  "/": [technique("L'accueil : redirige vers l'onglet du tableau de bord choisi dans Mon profil.")],
+  "/connexion": [technique("L'écran de qui n'est pas connecté, et la sortie du menu Mon profil.")],
+
+  // --- Tableau de bord et pilotage ---
+  "/tableau-de-bord": [menu("tableau-de-bord"), { type: "onglet" }],
+  "/pilotage/objectifs": [menu("objectifs"), lien("src/app/tableau-de-bord/onglets/activite.tsx")],
+  "/pilotage/point-hebdo": [
+    lien("src/app/tableau-de-bord/grille-activite.tsx"),
+    lien("src/components/journee/ma-journee.tsx"),
+    BULLE,
+    ALLER,
+  ],
+  "/challenges": [menu("challenges")],
+  "/challenges/[id]": [lien("src/app/challenges/page.tsx"), lien("src/components/challenges/bandeau-challenge.tsx"), BULLE],
+  "/challenges/nouveau": [lien("src/app/challenges/page.tsx"), lien("src/app/challenges/[id]/page.tsx")],
+
+  // --- Prospection ---
+  "/prospection": [menu("prospection"), BULLE],
+  "/prospection/appel": [menu("mode-appel"), BULLE],
+  "/listes": [lien("src/app/prospection/page.tsx"), lien("src/components/journee/ma-journee.tsx"), ALLER],
+  "/listes/nouveau": [lien("src/app/listes/page.tsx")],
+  "/listes/[id]": [lien("src/app/listes/page.tsx"), lien("src/app/listes/formulaire-liste.tsx")],
+  "/listes/[id]/modifier": [lien("src/app/listes/[id]/page.tsx")],
+  "/besoins": [menu("besoins")],
+  "/besoins/nouveau": [lien("src/app/besoins/page.tsx"), BULLE],
+  "/besoins/[id]": [lien("src/app/besoins/tableau-besoins.tsx"), lien("src/app/besoins/mes-rt.tsx")],
+  "/besoins/[id]/modifier": [lien("src/app/besoins/[id]/page.tsx")],
+  "/comptes": [menu("comptes")],
+  "/comptes/nouveau": [lien("src/app/comptes/page.tsx"), BULLE],
+  "/comptes/[id]": [lien("src/app/comptes/page.tsx"), BULLE],
+  "/comptes/[id]/modifier": [lien("src/app/comptes/[id]/page.tsx")],
+  "/comptes/[id]/preparation": [lien("src/app/comptes/[id]/page.tsx")],
+  "/contacts/nouveau": [lien("src/app/comptes/liste-contacts.tsx"), BULLE],
+  "/contacts/[id]": [lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/comptes/[id]/page.tsx")],
+  "/contacts/[id]/modifier": [lien("src/app/contacts/[id]/page.tsx")],
+  "/acces": [lien("src/components/activite/raccourcis-fiche.tsx"), lien("src/components/journee/ma-journee.tsx"), tuile("acces"), ALLER],
+  "/taches": [lien("src/components/journee/ma-journee.tsx"), ALLER],
+  "/echanges": [lien("src/components/activite/raccourcis-fiche.tsx"), BULLE, ALLER],
+  "/reunions": [lien("src/components/activite/raccourcis-fiche.tsx"), BULLE, ALLER],
+  "/import": [tuile("import"), lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
+  "/import/[id]": [lien("src/app/import/page.tsx")],
+
+  // --- Recrutement ---
+  "/candidats": [menu("candidats")],
+  "/candidats/sourcing": [lien("src/app/candidats/page.tsx"), lien("src/app/tableau-de-bord/onglets/recrutement.tsx"), BULLE, ALLER],
+  "/candidats/nouveau": [lien("src/app/candidats/page.tsx"), BULLE],
+  "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
+  "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
+
+  // --- Management ---
+  "/missions": [menu("missions")],
+  "/missions/[id]": [lien("src/app/missions/page.tsx")],
+  "/consultants": [menu("consultants")],
+  "/consultants/[id]": [lien("src/app/consultants/page.tsx")],
+
+  // --- Finance ---
+  "/pilotage/explorateur": [menu("explorateur")],
+  "/pilotage/synchronisations": [tuile("synchronisations")],
+  "/pilotage/rapprochement": [tuile("rapprochement"), lien("src/app/tableau-de-bord/onglets/finance.tsx")],
+
+  // --- Administration ---
+  "/administration": [menu("administration")],
+  "/administration/utilisateurs": [tuile("utilisateurs")],
+  "/administration/utilisateurs/nouveau": [lien("src/app/administration/utilisateurs/page.tsx")],
+  "/administration/utilisateurs/[id]/depart": [lien("src/app/administration/utilisateurs/ligne-utilisateur.tsx")],
+  "/administration/habilitations": [tuile("habilitations")],
+  "/administration/organigramme": [tuile("organigramme")],
+  "/administration/rgpd": [tuile("rgpd")],
+  "/administration/voir-comme": [tuile("voir-comme")],
+  "/administration/documents-sharepoint": [tuile("sharepoint")],
+  "/administration/pilotage": [tuile("reglages")],
+  "/administration/ia": [tuile("ia")],
+  "/documentation-api": [tuile("api")],
+
+  // --- Soi ---
+  "/mon-profil": [lien("src/components/layout/menu-profil.tsx"), ALLER],
+  "/utilisateur/connexions": [lien("src/components/layout/menu-profil.tsx"), ALLER],
+
+  // --- Routes techniques ---
+  "/api/activite": [technique("Flux SSE du tableau de bord (règle 30).")],
+  "/api/annonces": [technique("Flux SSE des ouvertures de compte (règle 30).")],
+  "/api/mcp": [technique("Serveur MCP (lot 6).")],
+  "/api/v1/[...chemin]": [technique("API HTTP (lot 6).")],
+  "/api/v1/openapi.json": [technique("Description OpenAPI, lue par la documentation de l'API.")],
+  "/documents/[id]": [technique("Téléchargement d'un document depuis une fiche.")],
+  "/sante": [technique("Sonde de santé de l'hébergement.")],
+  "/pilotage/explorateur/export": [technique("Export CSV, ouvert depuis l'explorateur.")],
+  "/utilisateur/connexions/demarrer": [technique("Départ de la connexion Microsoft.")],
+  "/utilisateur/connexions/retour": [technique("Retour de la connexion Microsoft.")],
+};

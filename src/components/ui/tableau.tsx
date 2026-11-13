@@ -83,7 +83,7 @@ export function Th({ className, ...reste }: ComponentProps<"th">) {
     <th
       scope="col"
       className={cn(
-        "px-4 py-3 text-left text-[11px] font-semibold tracking-[0.12em] text-texte-doux uppercase whitespace-nowrap",
+        "px-3.5 py-3.5 text-left text-xs font-semibold tracking-[0.08em] text-texte-doux uppercase whitespace-nowrap",
         className,
       )}
       {...reste}
@@ -107,11 +107,11 @@ export function Td({
   ...reste
 }: ComponentProps<"td"> & { libelle?: string }) {
   return (
-    <td className={cn("px-4 py-3 align-middle text-texte", className)} {...reste}>
+    <td className={cn("px-3.5 py-3.5 align-middle text-texte", className)} {...reste}>
       {libelle ? (
         <span
           aria-hidden
-          className="hidden text-[11px] font-semibold tracking-[0.1em] text-texte-faible uppercase max-sm:inline"
+          className="hidden text-xs font-semibold tracking-[0.1em] text-texte-faible uppercase max-sm:inline"
         >
           {libelle}
         </span>

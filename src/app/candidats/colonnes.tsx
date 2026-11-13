@@ -1,6 +1,7 @@
 /**
  * =============================================================================
- *  Pipeline du recrutement — une colonne par étape
+ *  Pipeline du recrutement — une colonne par étape (affichage « Colonnes » de
+ *  la page Candidats depuis le lot 10h ; ancienne adresse `/candidats/pipeline`)
  * =============================================================================
  *  Sourcing / Préqual → EC1 → EC2 (→ EC3) → Propal → RH+ : les candidats EN
  *  PROCESS, là où ils en sont. Les colonnes suivent le paramètre
@@ -14,43 +15,20 @@
  */
 
 import Link from "next/link";
-import type { Metadata } from "next";
 import { differenceInDays } from "date-fns";
-import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { ETAPES_RECRUTEMENT_EN_USAGE } from "@/lib/referentiels";
 import { formaterDate, nomComplet } from "@/lib/utils";
-import { listerPipelineCandidats } from "@/lib/services/candidats";
-import { contexteLecture } from "@/lib/utilisateur-courant";
-
-export const metadata: Metadata = { title: "Pipeline du recrutement" };
-export const dynamic = "force-dynamic";
+import type { CandidatDuPipeline } from "@/lib/services/candidats";
 
 /** Au-delà, une carte est signalée : le candidat attend peut-être un appel. */
 const JOURS_SANS_MOUVEMENT = 14;
 
-export default async function PagePipeline() {
-  const candidats = await listerPipelineCandidats(await contexteLecture());
-
+export function ColonnesCandidats({ candidats }: { candidats: CandidatDuPipeline[] }) {
   const maintenant = new Date();
 
   return (
     <>
-      <EnTetePage
-        titre="Pipeline du recrutement"
-        sousTitre={`${candidats.length} candidat(s) en process, de Sourcing / Préqual à RH+.`}
-        actions={
-          <>
-            <BoutonLien href="/candidats">Liste</BoutonLien>
-            <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
-            <BoutonLien href="/candidats/nouveau" variante="principal">
-              Nouveau candidat
-            </BoutonLien>
-          </>
-        }
-      />
-
       <div className="flex gap-4 overflow-x-auto p-8">
         {ETAPES_RECRUTEMENT_EN_USAGE.map((etape) => {
           const dansEtape = candidats.filter((candidat) => candidat.etape === etape.valeur);
@@ -80,7 +58,7 @@ export default async function PagePipeline() {
                         {nomComplet(candidat.prenom, candidat.nom)}
                       </p>
                       {candidat.titre ? <p className="truncate text-xs text-texte-doux">{candidat.titre}</p> : null}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-texte-faible">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-texte-faible">
                         {candidat._count.documents === 0 ? (
                           <Badge ton="attention" petit title="Sans CV : ni EC1, ni RT.">
                             Fiche incomplète
@@ -94,7 +72,7 @@ export default async function PagePipeline() {
                         {candidat.disponibleLe ? <span>dispo le {formaterDate(candidat.disponibleLe)}</span> : null}
                       </div>
                       {candidat.proprietaire ? (
-                        <p className="mt-1.5 text-[11px] text-texte-faible">
+                        <p className="mt-1.5 text-xs text-texte-faible">
                           {nomComplet(candidat.proprietaire.prenom, candidat.proprietaire.nom)}
                         </p>
                       ) : null}

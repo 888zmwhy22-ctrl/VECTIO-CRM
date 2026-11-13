@@ -395,7 +395,7 @@ export function FormulaireContact({
 
         {/* ------------------------------------------------------------------ */}
         <div className="flex items-center justify-end gap-2.5 bg-surface-basse px-6 py-4">
-          <BoutonLien href={contact ? `/contacts/${contact.id}` : "/contacts"} variante="fantome">
+          <BoutonLien href={contact ? `/contacts/${contact.id}` : "/comptes?onglet=contacts"} variante="fantome">
             Annuler
           </BoutonLien>
           <BoutonEnvoi libelle={enModification ? "Enregistrer" : "Créer le contact"} />

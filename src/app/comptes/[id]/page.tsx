@@ -23,6 +23,7 @@ import {
   Phone,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { RaccourcisFiche } from "@/components/activite/raccourcis-fiche";
 import {
   Carte,
   EnTeteCarte,
@@ -191,7 +192,7 @@ export default async function FicheCompte({
               action={
                 compte.contacts.length > 0 ? (
                   <Link
-                    href={`/contacts?compte=${compte.id}`}
+                    href={`/comptes?onglet=contacts&compte=${compte.id}`}
                     className="text-xs text-marque-300 transition-colors hover:text-marque-100"
                   >
                     Vue tableau
@@ -762,7 +763,10 @@ export default async function FicheCompte({
               {blocEchanges}
               {blocNotes}
             </div>
-            <div className="space-y-6">{blocTaches}</div>
+            <div className="space-y-6">
+              {blocTaches}
+              <RaccourcisFiche />
+            </div>
           </div>
         ) : null}
 
@@ -775,6 +779,7 @@ export default async function FicheCompte({
             <div className="space-y-6">
               {blocInformations}
               {blocEtiquettes}
+              <RaccourcisFiche acces />
             </div>
           </div>
         ) : null}
@@ -874,7 +879,7 @@ function NoeudCompte({
         >
           {nom}
         </p>
-        <p className="truncate text-[11px] text-texte-doux">{role}</p>
+        <p className="truncate text-xs text-texte-doux">{role}</p>
       </div>
       <Badge ton={entree.ton} petit>
         {entree.libelle}

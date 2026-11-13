@@ -45,7 +45,7 @@ export async function contexteDeLaPage(chemin: string) {
   for (const fiche of FICHES) {
     if (!chemin.startsWith(fiche.prefixe)) continue;
     const id = chemin.slice(fiche.prefixe.length).split("/")[0];
-    if (!id || id === "nouveau" || id === "ouvertures" || id === "pipeline") return null;
+    if (!id || id === "nouveau") return null;
     return serviceRecherche.lireContexteBulle({ type: fiche.type, id }, await contexteLecture());
   }
   return null;

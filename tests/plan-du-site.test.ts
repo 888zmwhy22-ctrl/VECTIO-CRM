@@ -1,0 +1,383 @@
+/**
+ * =============================================================================
+ *  Le plan du site (lot 10h) — aucune page ne devient inaccessible
+ * =============================================================================
+ *  Le menu a été raccourci (règle 34) : ce qui l'a quitté doit rester
+ *  atteignable. Ce fichier le vérifie sans navigateur, en lisant le disque et
+ *  `src/lib/plan-du-site.ts` :
+ *
+ *    1. chaque page de `src/app` est déclarée, avec au moins un point d'accès ;
+ *    2. chaque point d'accès déclaré EXISTE — le lien est cherché dans le
+ *       fichier cité, l'entrée dans le menu, la tuile dans l'administration ;
+ *    3. chaque ancienne adresse redirige vers une page qui existe ;
+ *    4. chaque habilitation livrée voit exactement les entrées prévues ;
+ *    5. aucune habilitation livrée ne perd l'accès à une page qu'elle avait
+ *       avant le lot 10h.
+ *
+ *  Ce test ne lit aucune base : il échoue dès qu'une page est créée sans être
+ *  déclarée, ou qu'un lien déclaré disparaît d'un fichier.
+ * =============================================================================
+ */
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
+import type { Permission } from "@/lib/permissions";
+import {
+  ALLER_A,
+  administrationVisible,
+  destinationsVisibles,
+  ENTREE_ADMINISTRATION,
+  MENU,
+  ONGLETS_TABLEAU_DE_BORD,
+  REDIRECTIONS,
+  ROUTES,
+  satisfait,
+  TUILES_ADMINISTRATION,
+  tuilesVisibles,
+  type EntreeMenu,
+  type Situation,
+} from "@/lib/plan-du-site";
+
+// -----------------------------------------------------------------------------
+//  Outils
+// -----------------------------------------------------------------------------
+
+/** Toutes les pages et routes de `src/app`, au format du disque (`/comptes/[id]`). */
+function routesDuDisque(dossier = "src/app"): string[] {
+  return readdirSync(dossier).flatMap((nom) => {
+    const chemin = path.join(dossier, nom);
+    if (statSync(chemin).isDirectory()) return routesDuDisque(chemin);
+    if (nom !== "page.tsx" && nom !== "route.ts") return [];
+    const route = path.dirname(chemin).slice("src/app".length).split(path.sep).join("/");
+    return [route || "/"];
+  });
+}
+
+function codeSansCommentaires(fichier: string): string {
+  return readFileSync(fichier, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+}
+
+/**
+ * Le motif d'un lien vers une route : chaque segment `[id]` se lit comme une
+ * valeur insérée (`${compte.id}`), et la fin doit être une vraie fin d'adresse
+ * — `/comptes` ne doit pas se satisfaire de `/comptes/nouveau`.
+ */
+function motifDeLien(route: string): RegExp {
+  const corps = route
+    .split("/")
+    .map((segment) => (/^\[.*\]$/.test(segment) ? "\\$\\{[^}]+\\}" : segment.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")))
+    .join("/");
+  return new RegExp(`${corps}(?=["'\`?#&]|\\$\\{)`);
+}
+
+function cheminDe(href: string): string {
+  return href.split("?")[0];
+}
+
+/** Une destination couvre une cible si elle a le même chemin et tous ses paramètres. */
+function couvre(destination: string, cible: string): boolean {
+  if (cheminDe(destination) !== cheminDe(cible)) return false;
+  const voulus = new URLSearchParams(cible.split("?")[1] ?? "");
+  const offerts = new URLSearchParams(destination.split("?")[1] ?? "");
+  return [...voulus.entries()].every(([cle, valeur]) => offerts.get(cle) === valeur);
+}
+
+const ENTREES_MENU = MENU.flatMap((section) => section.entrees as readonly EntreeMenu[]);
+
+// -----------------------------------------------------------------------------
+//  1 à 3 : chaque page a un point d'accès réel
+// -----------------------------------------------------------------------------
+
+describe("plan du site — chaque page a un point d'accès", () => {
+  const surLeDisque = routesDuDisque();
+
+  it("chaque page du disque est déclarée dans ROUTES", () => {
+    const oubliees = surLeDisque.filter((route) => !(route in ROUTES));
+    expect(oubliees, "pages à déclarer dans src/lib/plan-du-site.ts").toEqual([]);
+  });
+
+  it("ROUTES ne déclare aucune page qui n'existe plus", () => {
+    const fantomes = Object.keys(ROUTES).filter((route) => !surLeDisque.includes(route));
+    expect(fantomes).toEqual([]);
+  });
+
+  it("chaque page non technique a au moins un point d'accès d'interface", () => {
+    const orphelines = Object.entries(ROUTES)
+      .filter(([, acces]) => acces.length === 0 || !acces.some((point) => point.type !== "technique"))
+      .filter(([, acces]) => !acces.some((point) => point.type === "technique"))
+      .map(([route]) => route);
+    expect(orphelines).toEqual([]);
+  });
+
+  it("chaque point d'accès déclaré existe vraiment", () => {
+    const bulle = codeSansCommentaires("src/components/layout/bulle-actions.tsx");
+    const faux: string[] = [];
+
+    for (const [route, acces] of Object.entries(ROUTES)) {
+      for (const point of acces) {
+        switch (point.type) {
+          case "menu": {
+            const href =
+              point.cle === "administration"
+                ? ENTREE_ADMINISTRATION.href
+                : ENTREES_MENU.find((entree) => entree.cle === point.cle)?.href;
+            if (!href || cheminDe(href) !== route) faux.push(`${route} : entrée de menu « ${point.cle} »`);
+            break;
+          }
+          case "onglet":
+            if (route !== "/tableau-de-bord") faux.push(`${route} : seul le tableau de bord a des onglets`);
+            break;
+          case "tuile": {
+            const tuile = TUILES_ADMINISTRATION.find((candidate) => candidate.cle === point.cle);
+            if (!tuile || cheminDe(tuile.href) !== route) faux.push(`${route} : tuile « ${point.cle} »`);
+            break;
+          }
+          case "aller-a":
+            if (!ALLER_A.some((raccourci) => cheminDe(raccourci.href) === route)) {
+              faux.push(`${route} : absent de « Aller à… » (⌘K)`);
+            }
+            break;
+          case "bulle":
+            if (!motifDeLien(route).test(bulle)) faux.push(`${route} : absent de la bulle d'actions`);
+            break;
+          case "lien":
+            if (!motifDeLien(route).test(codeSansCommentaires(point.depuis))) {
+              faux.push(`${route} : aucun lien dans ${point.depuis}`);
+            }
+            break;
+          case "technique":
+            break;
+        }
+      }
+    }
+    expect(faux).toEqual([]);
+  });
+
+  it("le test sait devenir rouge : un lien inventé n'est pas trouvé", () => {
+    // Un contrôle qui ne sait pas échouer ne prouve rien (AGENTS.md).
+    expect(motifDeLien("/comptes/[id]/modifier").test("href={`/comptes/${compte.id}/modifier`}")).toBe(true);
+    expect(motifDeLien("/comptes").test('href="/comptes/nouveau"')).toBe(false);
+    expect(motifDeLien("/listes").test('href="/listes"')).toBe(true);
+  });
+
+  it("chaque ancienne adresse redirige vers une page qui existe, et n'en est plus une", () => {
+    for (const { source, destination } of REDIRECTIONS) {
+      expect(surLeDisque, `${source} a encore une page : la redirection ne servirait jamais`).not.toContain(source);
+      expect(surLeDisque, `${source} → ${destination}`).toContain(cheminDe(destination));
+    }
+    expect(codeSansCommentaires("next.config.ts")).toContain("REDIRECTIONS");
+  });
+
+  it("chaque onglet du tableau de bord a son composant dans la page", () => {
+    const page = codeSansCommentaires("src/app/tableau-de-bord/page.tsx");
+    for (const onglet of ONGLETS_TABLEAU_DE_BORD) expect(page, onglet.valeur).toContain(`case "${onglet.valeur}"`);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  4 : chaque habilitation voit exactement ce qui est prévu
+// -----------------------------------------------------------------------------
+
+function permissionsDe(code: string): Set<Permission> {
+  const habilitation = HABILITATIONS_INITIALES.find((candidate) => candidate.code === code);
+  if (!habilitation) throw new Error(`habilitation ${code} inconnue`);
+  return new Set(habilitation.permissions);
+}
+
+function menuDe(situation: Situation): string[] {
+  return [
+    ...ENTREES_MENU.filter((entree) => satisfait(entree.condition, situation)).map((entree) => entree.cle),
+    ...(administrationVisible(situation) ? ["administration"] : []),
+  ];
+}
+
+const SOCLE_DU_MENU = [
+  "tableau-de-bord",
+  "mode-appel",
+  "prospection",
+  "besoins",
+  "comptes",
+  "candidats",
+  "objectifs",
+  "missions",
+  "consultants",
+];
+
+/** Le menu attendu, entrée par entrée — la liste validée par Louis. */
+const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
+  COSMIC_FOUNDER: {
+    menu: [...SOCLE_DU_MENU.slice(0, 7), "challenges", "missions", "consultants", "explorateur", "administration"],
+    tuiles: [
+      "utilisateurs",
+      "habilitations",
+      "organigramme",
+      "voir-comme",
+      "synchronisations",
+      "rapprochement",
+      "acces",
+      "import",
+      "rgpd",
+      "reglages",
+      "sharepoint",
+      "ia",
+      "api",
+    ],
+  },
+  FOUNDER: {
+    menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
+    tuiles: ["synchronisations", "rapprochement", "acces", "import", "ia", "api"],
+  },
+  DIRECTEUR: {
+    menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
+    tuiles: ["organigramme", "synchronisations", "rapprochement", "import", "ia", "api"],
+  },
+  RESPONSABLE: { menu: SOCLE_DU_MENU, tuiles: [] },
+  MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
+  RECRUTEUR: { menu: SOCLE_DU_MENU, tuiles: [] },
+  ALTERNANT: { menu: SOCLE_DU_MENU, tuiles: [] },
+};
+
+describe("plan du site — chaque habilitation voit exactement les entrées prévues", () => {
+  it("les sept habilitations livrées sont toutes décrites", () => {
+    expect(Object.keys(MENUS_ATTENDUS).sort()).toEqual(HABILITATIONS_INITIALES.map((h) => h.code).sort());
+  });
+
+  for (const [code, attendu] of Object.entries(MENUS_ATTENDUS)) {
+    it(`${code} : menu et tuiles, sans challenge public`, () => {
+      const situation = { permissions: permissionsDe(code), participeAUnChallengePublic: false };
+      expect(menuDe(situation)).toEqual(attendu.menu);
+      expect(tuilesVisibles(situation).map((tuile) => tuile.cle)).toEqual(attendu.tuiles);
+    });
+  }
+
+  it("« Challenge » apparaît pour qui participe à un challenge public, à sa place dans MANAGEMENT", () => {
+    for (const code of Object.keys(MENUS_ATTENDUS)) {
+      const menu = menuDe({ permissions: permissionsDe(code), participeAUnChallengePublic: true });
+      expect(menu, code).toContain("challenges");
+      expect(menu.indexOf("challenges"), code).toBe(menu.indexOf("objectifs") + 1);
+    }
+  });
+
+  it("« Challenge » est absent pour qui ne gère rien et ne participe à rien", () => {
+    expect(menuDe({ permissions: permissionsDe("MANAGER"), participeAUnChallengePublic: false })).not.toContain(
+      "challenges",
+    );
+  });
+
+  it("l'ordre des sections est celui de la cible : sans titre, Prospection, Recrutement, Management, Finance", () => {
+    expect(MENU.map((section) => section.titre)).toEqual([null, "Prospection", "Recrutement", "Management", "Finance"]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  5 : aucune page perdue par rapport à l'avant lot 10h
+// -----------------------------------------------------------------------------
+
+/**
+ * LE MENU D'AVANT LE LOT 10h, FIGÉ ICI. C'est la référence : chaque page
+ * qu'une habilitation y trouvait doit lui rester accessible — par le menu,
+ * un onglet, une tuile ou « Aller à… ».
+ */
+const ANCIEN_MENU: { href: string; visible: (permissions: Set<Permission>) => boolean }[] = (() => {
+  const tous = () => true;
+  const avec = (permission: Permission) => (permissions: Set<Permission>) => permissions.has(permission);
+  const ADMIN_AVANT: Permission[] = [
+    "GERER_UTILISATEURS",
+    "GERER_HABILITATIONS",
+    "GERER_ORGANIGRAMME",
+    "GERER_RGPD",
+    "VOIR_COMME",
+    "ENVOYER_DOCUMENTS_SHAREPOINT",
+    "REGLER_PILOTAGE",
+    "JOURNAL_COMPLET",
+  ];
+  const admin = (permissions: Set<Permission>) => ADMIN_AVANT.some((permission) => permissions.has(permission));
+  const adminAvec = (permission: Permission) => (permissions: Set<Permission>) =>
+    admin(permissions) && permissions.has(permission);
+  return [
+    ...[
+      "/ma-journee",
+      "/prospection/appel",
+      "/prospection",
+      "/taches",
+      "/echanges",
+      "/reunions",
+      "/comptes",
+      "/contacts",
+      "/besoins",
+      "/listes",
+      "/comptes/ouvertures",
+      "/acces",
+      "/import",
+      "/recrutement",
+      "/candidats/pipeline",
+      "/candidats",
+      "/positionnements",
+      "/pilotage/tableau-de-bord",
+      "/pilotage",
+      "/pilotage/objectifs",
+      "/missions",
+      "/consultants",
+      "/pilotage/finance",
+      "/utilisateur/connexions",
+    ].map((href) => ({ href, visible: tous })),
+    ...["/pilotage/synchronisations", "/pilotage/rapprochement", "/pilotage/explorateur"].map((href) => ({
+      href,
+      visible: avec("FINANCE_RAPPROCHER"),
+    })),
+    { href: "/administration/utilisateurs", visible: adminAvec("GERER_UTILISATEURS") },
+    { href: "/administration/habilitations", visible: adminAvec("GERER_HABILITATIONS") },
+    { href: "/administration/organigramme", visible: adminAvec("GERER_ORGANIGRAMME") },
+    { href: "/administration/rgpd", visible: adminAvec("GERER_RGPD") },
+    { href: "/administration/voir-comme", visible: adminAvec("VOIR_COMME") },
+    { href: "/administration/documents-sharepoint", visible: adminAvec("ENVOYER_DOCUMENTS_SHAREPOINT") },
+    { href: "/administration/pilotage", visible: adminAvec("REGLER_PILOTAGE") },
+    { href: "/administration/ia", visible: admin },
+    { href: "/documentation-api", visible: admin },
+  ];
+})();
+
+/** La SEULE permission que le lot 10h ajoute à une habilitation livrée. */
+function avantLot10h(code: string): Set<Permission> {
+  const permissions = permissionsDe(code);
+  if (code === "FOUNDER") permissions.delete("FINANCE_SYNCHRONISER");
+  return permissions;
+}
+
+/** Ce que fait la migration du lot 10h : FINANCE_RAPPROCHER entraîne FINANCE_SYNCHRONISER. */
+function apresMigration(permissions: Set<Permission>): Set<Permission> {
+  const suite = new Set(permissions);
+  if (suite.has("FINANCE_RAPPROCHER")) suite.add("FINANCE_SYNCHRONISER");
+  return suite;
+}
+
+describe("plan du site — aucune habilitation ne perd une page", () => {
+  for (const habilitation of HABILITATIONS_INITIALES) {
+    it(`${habilitation.code} garde l'accès à chaque page qu'il avait`, () => {
+      const avant = avantLot10h(habilitation.code);
+      const apres = apresMigration(avant);
+      // La migration rend exactement l'habilitation livrée : les deux sources
+      // ne divergent pas.
+      expect([...apres].sort()).toEqual([...permissionsDe(habilitation.code)].sort());
+
+      const destinations = destinationsVisibles({ permissions: apres, participeAUnChallengePublic: false }).map(
+        (destination) => destination.href,
+      );
+      const perdues = ANCIEN_MENU.filter((entree) => entree.visible(avant))
+        .map((entree) => REDIRECTIONS.find((r) => r.source === entree.href)?.destination ?? entree.href)
+        .filter((cible) => !destinations.some((destination) => couvre(destination, cible)));
+      expect(perdues).toEqual([]);
+    });
+  }
+
+  it("le test sait devenir rouge : retirer « Aller à → Mes échanges » fait perdre une page", () => {
+    const sansEchanges = destinationsVisibles({ permissions: permissionsDe("MANAGER"), participeAUnChallengePublic: false })
+      .map((destination) => destination.href)
+      .filter((href) => href !== "/echanges");
+    expect(sansEchanges.some((destination) => couvre(destination, "/echanges"))).toBe(false);
+  });
+});

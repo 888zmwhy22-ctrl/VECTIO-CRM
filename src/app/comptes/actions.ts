@@ -96,7 +96,6 @@ export async function restaurerCompte(id: string): Promise<ResultatAction> {
 function rafraichirCompte(id: string) {
   revalidatePath("/comptes");
   revalidatePath(`/comptes/${id}`);
-  revalidatePath("/contacts");
   revalidatePath("/besoins");
   revalidatePath("/");
 }
@@ -134,7 +133,7 @@ export async function attribuerComptes(
     revalidatePath(`/comptes/${String(compteId)}`);
   }
   // Les contacts changent de main avec leurs comptes : leurs écrans aussi.
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath("/listes");
 
   const { comptes, contacts, contactsHorsPerimetre, versQui } = resultat.donnees;

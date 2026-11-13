@@ -39,7 +39,7 @@ export async function enregistrerAppel(
 
   const contactId = String(donnees.get("contactId") ?? "");
   revalidatePath(`/contacts/${contactId}`);
-  revalidatePath("/ma-journee");
+  revalidatePath("/tableau-de-bord");
   revalidatePath("/echanges");
   revalidatePath("/taches");
   // Une adresse interne seulement : la page la fabrique, mais une action

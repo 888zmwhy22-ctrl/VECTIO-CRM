@@ -1,11 +1,13 @@
 import type { NextConfig } from "next";
+import { REDIRECTIONS } from "./src/lib/plan-du-site";
 
 /**
  * =============================================================================
  *  Configuration Next.js
  * =============================================================================
- *  Trois sujets : le format du build déployé, les fichiers que Next doit
- *  embarquer avec lui, et les en-têtes de sécurité.
+ *  Quatre sujets : le format du build déployé, les fichiers que Next doit
+ *  embarquer avec lui, les redirections des anciennes adresses et les
+ *  en-têtes de sécurité.
  *
  *  La politique de sécurité du contenu (CSP) n'est PAS ici : elle a besoin
  *  d'un jeton différent à chaque requête, donc elle est posée par
@@ -44,6 +46,17 @@ const nextConfig: NextConfig = {
       // service revérifie de toute façon la taille de ce qu'il reçoit.
       bodySizeLimit: "16mb",
     },
+  },
+
+  /**
+   * LOT 10h — les anciennes adresses des écrans fusionnés. Écrites UNE fois,
+   * dans le plan du site, que le test des points d'accès lit aussi : une
+   * adresse retirée sans redirection casserait les favoris et les liens déjà
+   * partagés. Temporaires (307) : une 308 resterait dans le cache des
+   * navigateurs pour toujours. Les paramètres d'origine suivent.
+   */
+  async redirects() {
+    return REDIRECTIONS.map((redirection) => ({ ...redirection, permanent: false }));
   },
 
   async headers() {

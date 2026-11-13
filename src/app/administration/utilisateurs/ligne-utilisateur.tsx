@@ -82,23 +82,23 @@ export function LigneUtilisateur({
     <LigneTableau className={utilisateur.actif ? undefined : "opacity-60"}>
       <Td>
         <p className="font-medium">{utilisateur.email}</p>
-        {estMoi ? <p className="text-[11px] text-texte-faible">C&apos;est vous</p> : null}
+        {estMoi ? <p className="text-xs text-texte-faible">C&apos;est vous</p> : null}
         {!utilisateur.habilitationId && utilisateur.actif ? (
-          <p className="mt-1 text-[11px] text-attention">Aucun accès</p>
+          <p className="mt-1 text-xs text-attention">Aucun accès</p>
         ) : null}
         {utilisateur.anonymise ? (
-          <p className="mt-1 text-[11px] leading-relaxed text-texte-faible">
+          <p className="mt-1 text-xs leading-relaxed text-texte-faible">
             Anonymisé. Son historique est intact, sous ce nom.
           </p>
         ) : !utilisateur.actif ? (
-          <p className="mt-1 text-[11px] leading-relaxed text-texte-faible">
+          <p className="mt-1 text-xs leading-relaxed text-texte-faible">
             Désactivé. Ce qu&apos;il porte encore se réattribue depuis « Départ… ».
           </p>
         ) : null}
         {/* Deux gestes, deux liens. Le départ est caché sur sa propre ligne :
             le service le refuserait, et le lien enverrait sur un écran grisé. */}
         {utilisateur.anonymise ? null : (
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
             <Link
               href={`/administration/utilisateurs/nouveau?comme=${utilisateur.id}`}
               className="inline-flex items-center gap-1 text-marque-300 hover:underline"
@@ -118,7 +118,7 @@ export function LigneUtilisateur({
           </p>
         )}
         {erreur ? (
-          <p role="alert" className="mt-1 text-[11px] text-danger">
+          <p role="alert" className="mt-1 text-xs text-danger">
             {erreur}
           </p>
         ) : null}
@@ -188,7 +188,7 @@ export function LigneUtilisateur({
       </Td>
       <Td className="text-xs text-texte-doux">
         <p>{rattachement.agence ?? "Aucune agence"}</p>
-        <p className="text-[11px] text-texte-faible">
+        <p className="text-xs text-texte-faible">
           {rattachement.responsable
             ? `sous ${rattachement.responsable}`
             : "sans responsable"}

@@ -39,7 +39,7 @@ export async function creerContact(
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
   const contact = resultat.donnees;
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath("/");
   if (contact.compteId) revalidatePath(`/comptes/${contact.compteId}`);
   return { succes: true, id: contact.id };
@@ -62,7 +62,7 @@ export async function modifierContact(
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
   const { contact, compteIdPrecedent } = resultat.donnees;
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath(`/contacts/${id}`);
   revalidatePath("/");
   if (compteIdPrecedent) revalidatePath(`/comptes/${compteIdPrecedent}`);
@@ -82,7 +82,7 @@ export async function changerStatutContact(
   );
   if (!resultat.succes) return resultat;
 
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath(`/contacts/${id}`);
   revalidatePath("/");
   return { succes: true, id };
@@ -112,7 +112,7 @@ export async function restaurerContact(id: string): Promise<ResultatAction> {
 
 /** Un contact archivé ou restauré apparaît ou disparaît aussi des listes. */
 function rafraichirContact(id: string, compteId: string | null) {
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   revalidatePath(`/contacts/${id}`);
   revalidatePath("/listes");
   revalidatePath("/");

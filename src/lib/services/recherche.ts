@@ -35,6 +35,7 @@ import { listerComptes } from "@/lib/services/comptes";
 import { listerContacts } from "@/lib/services/contacts";
 import { listerMissions } from "@/lib/services/missions";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { destinationsVisibles } from "@/lib/plan-du-site";
 
 /** Résultats par type : au-delà, on ouvre la liste de l'objet. */
 const PAR_TYPE = 5;
@@ -44,7 +45,7 @@ export const schemaRecherche = z.object({
 });
 
 export type ResultatRecherche = {
-  type: "COMPTE" | "CONTACT" | "BESOIN" | "MISSION" | "CANDIDAT" | "CHALLENGE";
+  type: "PAGE" | "COMPTE" | "CONTACT" | "BESOIN" | "MISSION" | "CANDIDAT" | "CHALLENGE";
   id: string;
   titre: string;
   detail: string | null;
@@ -76,7 +77,23 @@ export async function rechercherPartout(
   ]);
   const challengesTrouves = challenges.filter((c) => normaliser(c.nom).includes(normaliser(q)));
 
+  // LOT 10h — « ALLER À… » : les pages, par leur nom. Le menu a été raccourci
+  // (règle 34) ; ce qui l'a quitté se retrouve ici, filtré par les MÊMES
+  // conditions que le menu, les onglets et les tuiles (`plan-du-site.ts`).
+  const terme = normaliser(q);
+  const pages = destinationsVisibles({
+    permissions: contexte.habilitation.permissions,
+    participeAUnChallengePublic: challenges.some((c) => c.visibilite === "PUBLIC"),
+  }).filter((page) => normaliser(`${page.libelle} ${page.motsCles}`).includes(terme));
+
   const resultats: ResultatRecherche[] = [
+    ...pages.slice(0, PAR_TYPE).map((page) => ({
+      type: "PAGE" as const,
+      id: page.href,
+      titre: page.libelle,
+      detail: null,
+      href: page.href,
+    })),
     ...(comptes?.lignes ?? []).map((c) => ({
       type: "COMPTE" as const,
       id: c.id,

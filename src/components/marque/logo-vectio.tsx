@@ -85,7 +85,7 @@ export function LogoVectio({
           className="h-[15px] w-auto"
         />
         {avecBaseline ? (
-          <span className="mt-1.5 text-[9px] leading-none font-bold tracking-[0.3em] text-marque-300">
+          <span className="mt-1.5 text-xs leading-none font-bold tracking-[0.3em] text-marque-300">
             {infos.baseline}
           </span>
         ) : null}

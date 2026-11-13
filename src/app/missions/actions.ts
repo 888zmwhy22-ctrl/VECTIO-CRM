@@ -278,6 +278,6 @@ export async function confirmerAccueilClient(id: string, confirme: boolean): Pro
 
   rafraichirMission(id);
   revalidatePath("/");
-  revalidatePath("/ma-journee");
+  revalidatePath("/tableau-de-bord");
   return { succes: true, id };
 }

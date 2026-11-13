@@ -13,7 +13,7 @@
  */
 
 import Link from "next/link";
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { differenceInDays } from "date-fns";
 import {
   AlertTriangle,
@@ -39,16 +39,15 @@ import { PARAMETRE_PORTEE, libellePortee, lirePortee } from "@/lib/entite";
 import { entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Tableau de bord du recrutement" };
-export const dynamic = "force-dynamic";
-
-export default async function TableauDeBordRecrutement({
-  searchParams,
+export async function OngletRecrutement({
+  parametres,
+  onglets,
 }: {
-  searchParams: Promise<{ portee?: string }>;
+  parametres: { portee?: string };
+  onglets: ReactNode;
 }) {
   const entite = await entiteActive();
-  const parametrePortee = (await searchParams).portee;
+  const parametrePortee = parametres.portee;
   const portee = lirePortee(parametrePortee, entite);
   const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
   const maintenant = new Date();
@@ -63,6 +62,7 @@ export default async function TableauDeBordRecrutement({
   return (
     <>
       <EnTetePage
+        onglets={onglets}
         titre="Recrutement"
         sousTitre={`Le vivier du groupe ; RT et besoins : ${libellePortee(portee)}.`}
         actions={
@@ -99,7 +99,7 @@ export default async function TableauDeBordRecrutement({
             libelle="En process"
             valeur={indicateurs.enProcess}
             precision="Candidats suivis activement"
-            href="/candidats/pipeline"
+            href="/candidats?affichage=colonnes"
             ton="marque"
           />
           <Indicateur
@@ -115,7 +115,7 @@ export default async function TableauDeBordRecrutement({
             libelle="RT en cours"
             valeur={indicateurs.rtEnCours}
             precision="Présentés au client, en attente"
-            href={`/positionnements${suffixePortee}`}
+            href={`/besoins?affichage=mes-rt${suffixePortee.replace("?", "&")}`}
             ton="attention"
           />
           <Indicateur
@@ -123,7 +123,7 @@ export default async function TableauDeBordRecrutement({
             libelle="R+"
             valeur={indicateurs.rPlus30j}
             precision={`Retenus par le client sur ${JOURS_RECENTS} jours`}
-            href={`/positionnements${suffixePortee}`}
+            href={`/besoins?affichage=mes-rt${suffixePortee.replace("?", "&")}`}
             ton="succes"
           />
         </div>

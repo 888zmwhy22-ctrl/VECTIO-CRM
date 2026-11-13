@@ -256,6 +256,16 @@ model Utilisateur {
   /// ordinateur pour que notre application cesse de bouger.
   animationsReduites Boolean @default(false)
 
+  /// LOT 10h — le dernier onglet ouvert du tableau de bord. Il ne sert QUE
+  /// quand on ouvre `/tableau-de-bord` sans préciser l'onglet : un lien, le
+  /// bouton retour ou une redirection disent toujours lequel. VIDE = l'onglet
+  /// qui correspond à la page d'accueil.
+  ongletTableauDeBord String?
+
+  /// LOT 10h — « normale » ou « grande » (`TAILLES_TEXTE`). Toute la charte
+  /// est en `rem` : la grande taille agrandit la base, le reste suit.
+  tailleTexte String @default("normale")
+
   /// SEUILS DE CHARGE PERSONNELS (lot 10a), réglés par qui porte
   /// `REGLER_PILOTAGE` — pas par la personne elle-même : ils décident de ce
   /// que « Ma journée » lui demande. VIDES = elle suit le réglage général

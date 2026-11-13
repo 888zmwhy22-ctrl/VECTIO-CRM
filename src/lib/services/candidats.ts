@@ -86,6 +86,11 @@ export type FiltresCandidats = {
   disponibleSousJours?: number | null;
   /** Échéance de conservation RGPD : déjà passée, ou qui approche. */
   conservation?: "echue" | "bientot" | null;
+  /**
+   * Lot 10h : l'agence de la personne qui SUIT le candidat. Un candidat n'a
+   * pas d'agence à lui : il en hérite par son porteur (règle 21).
+   */
+  agenceId?: string | null;
   page?: number | null;
   parPage?: number | null;
 };
@@ -112,6 +117,7 @@ function clauseCandidats(
   if (filtres.seniorite) conditions.push({ seniorite: filtres.seniorite });
   if (filtres.typeContrat) conditions.push({ typeContrat: filtres.typeContrat });
   if (filtres.source) conditions.push({ source: filtres.source });
+  if (filtres.agenceId) conditions.push({ proprietaire: { is: { agenceId: filtres.agenceId } } });
   if (filtres.disponibleSousJours) {
     // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
     // remonter dans une recherche de disponibilités (règle 4).
@@ -364,9 +370,28 @@ export type FicheCandidat = Extract<
  * ne sert à rien — une colonne « EC2 » tronquée à la page 2 ne veut rien dire.
  * Le vivier complet, lui, se parcourt par `listerCandidats`.
  */
-export async function listerPipelineCandidats(_contexte: Contexte) {
+export async function listerPipelineCandidats(
+  _contexte: Contexte,
+  filtres: { agenceId?: string | null; recherche?: string | null } = {},
+) {
   return db.candidat.findMany({
-    where: { ...ACTIF, anonymiseLe: null, statut: "EN_PROCESS" },
+    where: {
+      ...ACTIF,
+      anonymiseLe: null,
+      statut: "EN_PROCESS",
+      // Lot 10h : les colonnes suivent les filtres de la page Candidats.
+      ...(filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {}),
+      ...(filtres.recherche
+        ? {
+            OR: [
+              { prenom: contientTexte(filtres.recherche) },
+              { nom: contientTexte(filtres.recherche) },
+              { titre: contientTexte(filtres.recherche) },
+              { competences: contientTexte(filtres.recherche) },
+            ],
+          }
+        : {}),
+    },
     orderBy: { modifieLe: "asc" },
     select: {
       id: true,

@@ -75,7 +75,7 @@ export function JaugeRonde({
 
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-bordure bg-surface-basse p-3">
-      <span className="truncate text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">
+      <span className="text-xs leading-tight font-semibold tracking-wider text-texte-doux uppercase">
         {libelle}
       </span>
       <div className="flex items-center gap-3">
@@ -105,7 +105,7 @@ export function JaugeRonde({
           />
         </svg>
         <div className="flex min-w-0 flex-col">
-          <span className="text-xl font-bold text-texte tabular-nums">{valeur}</span>
+          <span className="text-titre font-extrabold text-texte tabular-nums">{valeur}</span>
           {sur ? <span className="text-xs text-texte-doux tabular-nums">{sur}</span> : null}
         </div>
       </div>
@@ -121,7 +121,7 @@ export function JaugeRonde({
         </svg>
       ) : null}
       {mot ? <span className={cn("text-xs font-semibold", COULEUR_MOT[code])}>{mot.libelle}</span> : null}
-      {details ? <div className="text-[0.7rem] leading-snug text-texte-doux">{details}</div> : null}
+      {details ? <div className="text-xs leading-snug text-texte-doux">{details}</div> : null}
     </div>
   );
 }

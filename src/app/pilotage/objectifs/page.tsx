@@ -53,7 +53,7 @@ export default async function PageObjectifs({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Objectifs" }]}
+        filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Objectifs" }]}
         titre="Fixer les objectifs"
         sousTitre={`${donnees.libelle} — l'objectif de votre périmètre, et sa répartition en cascade.`}
         actions={

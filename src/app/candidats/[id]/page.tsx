@@ -250,7 +250,7 @@ export default async function FicheCandidat({
                     <li key={positionnement.id} className="flex items-center justify-between gap-3 px-5 py-3">
                       <Link href={`/besoins/${positionnement.besoin.id}`} className="min-w-0 transition-colors hover:text-marque-300">
                         <p className="truncate text-sm text-texte">{positionnement.besoin.titre}</p>
-                        <p className="truncate text-[11px] text-texte-doux">
+                        <p className="truncate text-xs text-texte-doux">
                           {positionnement.besoin.compte.nom} · présenté le {formaterDate(positionnement.creeLe)}
                         </p>
                       </Link>
@@ -363,7 +363,7 @@ export default async function FicheCandidat({
                   <span className="text-right">
                     {libelle(AUTORISATIONS_TRAVAIL, candidat.autorisationTravail)}
                     {candidat.titreSejourJusquau ? (
-                      <span className="block text-[11px] text-texte-doux">jusqu&apos;au {formaterDate(candidat.titreSejourJusquau)}</span>
+                      <span className="block text-xs text-texte-doux">jusqu&apos;au {formaterDate(candidat.titreSejourJusquau)}</span>
                     ) : null}
                   </span>
                 ) : (
@@ -402,7 +402,7 @@ export default async function FicheCandidat({
                 {candidat.mobilite ? (
                   <span className="text-right">
                     {libelle(MOBILITES, candidat.mobilite)}
-                    {candidat.mobiliteDetail ? <span className="block text-[11px] text-texte-doux">{candidat.mobiliteDetail}</span> : null}
+                    {candidat.mobiliteDetail ? <span className="block text-xs text-texte-doux">{candidat.mobiliteDetail}</span> : null}
                   </span>
                 ) : (
                   <Vide />
@@ -443,7 +443,7 @@ export default async function FicheCandidat({
                 <LigneInfo libelle="Prolongé jusqu'au">
                   <span className="text-right">
                     {formaterDate(candidat.conservationJusquau)}
-                    {candidat.conservationMotif ? <span className="block text-[11px] text-texte-doux">{candidat.conservationMotif}</span> : null}
+                    {candidat.conservationMotif ? <span className="block text-xs text-texte-doux">{candidat.conservationMotif}</span> : null}
                   </span>
                 </LigneInfo>
               ) : null}

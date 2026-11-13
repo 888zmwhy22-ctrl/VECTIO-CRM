@@ -73,7 +73,6 @@ export async function confirmerImport(
   if (!resultat.succes) return { succes: false, message: resultat.message };
 
   revalidatePath("/import");
-  revalidatePath("/contacts");
   revalidatePath("/comptes");
   revalidatePath("/candidats");
   revalidatePath("/");

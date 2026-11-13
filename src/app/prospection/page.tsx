@@ -18,7 +18,7 @@
 
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Building2, ChevronLeft, ChevronRight, Mail, MapPin, Phone } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, ListChecks, Mail, MapPin, Phone } from "lucide-react";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
@@ -103,6 +103,12 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                 })}
               </div>
             ) : null}
+            {/* Lot 10h : les listes de prospection quittent le menu ; elles
+                s'ouvrent d'ici, de Ma journée, d'une fiche contact ou de ⌘K. */}
+            <BoutonLien href="/listes" className="h-11">
+              <ListChecks aria-hidden className="size-4" />
+              Listes
+            </BoutonLien>
             {base.stats.contacts > 0 ? (
               <BoutonLien href={adresseAppel} variante="principal" className="h-11">
                 <Phone aria-hidden className="size-4" />
@@ -352,7 +358,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
 function Chiffre({ valeur, libelle, ton = "text-texte" }: { valeur: number; libelle: string; ton?: string }) {
   return (
     <Carte className="flex flex-col gap-0.5 px-4 py-3">
-      <span className={cn("text-2xl font-extrabold tabular-nums", ton)}>{formaterNombre(valeur)}</span>
+      <span className={cn("text-chiffre font-extrabold tabular-nums", ton)}>{formaterNombre(valeur)}</span>
       <span className="text-xs text-texte-doux">{libelle}</span>
     </Carte>
   );

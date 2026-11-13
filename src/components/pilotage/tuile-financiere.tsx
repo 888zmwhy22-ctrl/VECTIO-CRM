@@ -75,7 +75,7 @@ export function TuileFinanciere({
       </div>
 
       {/* `tabular-nums` aligne les chiffres d'une tuile à l'autre. */}
-      <p className="mt-3 text-3xl font-bold tracking-tight text-texte tabular-nums">
+      <p className="mt-3 text-chiffre font-extrabold tracking-tight text-texte tabular-nums">
         {valeur === null ? (
           <span className="text-texte-faible" title={motifInconnu}>
             —

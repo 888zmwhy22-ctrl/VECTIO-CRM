@@ -58,7 +58,7 @@ export async function supprimerListe(id: string): Promise<ResultatAction> {
   if (!resultat.succes) return resultat;
 
   revalidatePath("/listes");
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   return { succes: true };
 }
 

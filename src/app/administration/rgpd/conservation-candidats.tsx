@@ -217,8 +217,8 @@ function LigneTableauConservation({
         </td>
         <td className="px-3 py-3 whitespace-nowrap">
           <p className="text-texte">{ligne.fin}</p>
-          <p className="text-[11px] text-texte-faible">{ligne.depart}</p>
-          {ligne.prolongation ? <p className="text-[11px] text-texte-faible">{ligne.prolongation}</p> : null}
+          <p className="text-xs text-texte-faible">{ligne.depart}</p>
+          {ligne.prolongation ? <p className="text-xs text-texte-faible">{ligne.prolongation}</p> : null}
         </td>
         <td className="px-3 py-3 text-texte-doux">{ligne.responsable ?? "—"}</td>
         <td className="px-5 py-3">

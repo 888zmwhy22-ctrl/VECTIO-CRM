@@ -151,7 +151,7 @@ export function CandidatsPositionnes({
                   {suggestion.candidat.titre ? (
                     <span className="text-xs text-texte-doux"> · {suggestion.candidat.titre}</span>
                   ) : null}
-                  <p className="mt-0.5 text-[11px] text-texte-doux">{suggestion.raisons.join(" · ")}</p>
+                  <p className="mt-0.5 text-xs text-texte-doux">{suggestion.raisons.join(" · ")}</p>
                 </div>
                 <BoutonsPositionner
                   desactive={enCours || !suggestion.aUnCv}
@@ -213,18 +213,18 @@ function CartePositionnement({
         {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
       </Link>
       {positionnement.candidat.titre ? (
-        <p className="truncate text-[11px] text-texte-doux">{positionnement.candidat.titre}</p>
+        <p className="truncate text-xs text-texte-doux">{positionnement.candidat.titre}</p>
       ) : null}
       {positionnement.etape === "R_PLUS" ? (
-        <p className="text-[11px] text-succes tabular-nums">
+        <p className="text-xs text-succes tabular-nums">
           {positionnement.tjmVendu ? `${formaterNombre(positionnement.tjmVendu)} € / jour` : null}
           {positionnement.demarragePrevuLe ? ` · démarrage le ${formaterDate(positionnement.demarragePrevuLe)}` : null}
         </p>
       ) : null}
-      {motifAffiche ? <p className="mt-1 text-[11px] text-danger">{motifAffiche}</p> : null}
+      {motifAffiche ? <p className="mt-1 text-xs text-danger">{motifAffiche}</p> : null}
 
       {lectureSeule ? null : (
-        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
           {positionnement.etape === "SHOOTE" ? (
             <>
               <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-marque-300/30 px-1.5 py-0.5 text-marque-300 hover:bg-marque-500/10">
@@ -257,7 +257,7 @@ function CartePositionnement({
           <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM vendu (€)" className="h-7 text-xs" />
           <Champ aria-label="Démarrage prévu" type="date" value={demarrage} onChange={(e) => setDemarrage(e.target.value)} className="h-7 text-xs" />
           <div className="flex justify-end gap-1.5">
-            <button type="button" onClick={() => setSaisie(null)} className="text-[11px] text-texte-doux hover:text-texte">Annuler</button>
+            <button type="button" onClick={() => setSaisie(null)} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
             <Bouton
               type="button"
               taille="sm"
@@ -282,7 +282,7 @@ function CartePositionnement({
           />
           <Champ aria-label="Commentaire" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} placeholder="Précision (facultatif)" className="h-7 text-xs" />
           <div className="flex justify-end gap-1.5">
-            <button type="button" onClick={() => setSaisie(null)} className="text-[11px] text-texte-doux hover:text-texte">Annuler</button>
+            <button type="button" onClick={() => setSaisie(null)} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
             <Bouton
               type="button"
               taille="sm"
@@ -297,7 +297,7 @@ function CartePositionnement({
       ) : null}
 
       {erreur ? (
-        <p role="alert" className="mt-1.5 text-[11px] text-danger">
+        <p role="alert" className="mt-1.5 text-xs text-danger">
           {erreur}
         </p>
       ) : null}

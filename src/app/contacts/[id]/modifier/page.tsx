@@ -66,7 +66,7 @@ export default async function PageModifierContact({
     <>
       <EnTetePage
         filAriane={[
-          { libelle: "Contacts", href: "/contacts" },
+          { libelle: "Contacts", href: "/comptes?onglet=contacts" },
           { libelle: nomComplet(contact.prenom, contact.nom), href: `/contacts/${id}` },
           { libelle: "Modifier" },
         ]}
@@ -100,7 +100,7 @@ export default async function PageModifierContact({
                     ? "Son opposition au démarchage est conservée, avec sa date : un futur import ne pourra pas le réactiver."
                     : "S'il figure dans un fichier que vous réimporterez, il sera restauré automatiquement.",
                 ]}
-                redirectionApres="/contacts"
+                redirectionApres="/comptes?onglet=contacts"
               />
             }
           />

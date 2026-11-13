@@ -1,11 +1,16 @@
 /**
  * =============================================================================
- *  Liste des comptes (entreprises)
+ *  Comptes & contacts (lot 10h)
+ * =============================================================================
+ *  UNE PAGE, DEUX ONGLETS : les comptes (les entreprises) et les contacts (les
+ *  personnes), plus le filtre « Ouverts récemment » qui remplace l'ancienne
+ *  page des ouvertures. Chaque onglet a son adresse (`?onglet=contacts`), et
+ *  seul celui qu'on regarde est lu en base.
  * =============================================================================
  */
 
 import Link from "next/link";
-import { Building2, Globe, Network } from "lucide-react";
+import { Building2, Globe, Network, PartyPopper } from "lucide-react";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
@@ -33,13 +38,20 @@ import {
   FournisseurSelection,
 } from "@/app/comptes/selection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { OngletsPage } from "@/components/ui/onglets-page";
+import { ListeContacts } from "@/app/comptes/liste-contacts";
+import { OuverturesRecentes } from "@/app/comptes/ouvertures-recentes";
 
-export const metadata: Metadata = { title: "Comptes" };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<ParametresRecherche> }): Promise<Metadata> {
+  return { title: (await searchParams).onglet === "contacts" ? "Contacts" : "Comptes" };
+}
 export const dynamic = "force-dynamic";
 
 const PAR_PAGE = 25;
 
 type ParametresRecherche = {
+  onglet?: string;
+  filtre?: string;
   q?: string;
   statut?: string;
   type?: string;
@@ -50,9 +62,23 @@ type ParametresRecherche = {
 export default async function PageComptes({
   searchParams,
 }: {
-  searchParams: Promise<ParametresRecherche>;
+  searchParams: Promise<ParametresRecherche & Record<string, string | undefined>>;
 }) {
   const parametres = await searchParams;
+  const onglet = parametres.onglet === "contacts" ? "contacts" : "comptes";
+  const onglets = (
+    <OngletsPage
+      libelle="Comptes & contacts"
+      actif={onglet}
+      onglets={[
+        { cle: "comptes", libelle: "Comptes", href: "/comptes" },
+        { cle: "contacts", libelle: "Contacts", href: "/comptes?onglet=contacts" },
+      ]}
+    />
+  );
+  if (onglet === "contacts") return <ListeContacts parametres={parametres} onglets={onglets} />;
+  if (parametres.filtre === "ouverts") return <OuverturesRecentes parametres={parametres} onglets={onglets} />;
+
   const page = Math.max(1, Number(parametres.page) || 1);
 
   // Sans filtre explicite, seules les fiches actives sont listées.
@@ -92,7 +118,8 @@ export default async function PageComptes({
   return (
     <>
       <EnTetePage
-        titre="Comptes"
+        onglets={onglets}
+        titre="Comptes & contacts"
         sousTitre="Les entreprises que vous adressez : prospects, clients et partenaires."
         actions={
           <BoutonLien href="/comptes/nouveau" variante="principal">
@@ -108,6 +135,14 @@ export default async function PageComptes({
             FILTRE_ARCHIVES,
           ]}
         />
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <Link
+            href="/comptes?filtre=ouverts"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-bordure bg-surface px-3 text-texte-doux transition-colors hover:text-texte"
+          >
+            <PartyPopper className="size-4" /> Ouverts récemment
+          </Link>
+        </div>
       </EnTetePage>
 
       <div className="space-y-4 p-8">
@@ -176,7 +211,7 @@ export default async function PageComptes({
                             )}
                           </Td>
                         ) : null}
-                        <Td>
+                        <Td className="max-w-[16rem]">
                           <Link
                             href={`/comptes/${compte.id}`}
                             className="group flex items-center gap-3"
@@ -186,7 +221,10 @@ export default async function PageComptes({
                               <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
                                 {compte.nom}
                               </p>
-                              <div className="flex items-center gap-2.5 text-xs text-texte-doux">
+                              {/* Lot 10h : les détails passent à la ligne plutôt
+                                  que d'élargir la colonne — le texte à 15 px
+                                  faisait déborder le tableau à 1 280 px. */}
+                              <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-texte-doux">
                                 {/* Rattachement à une maison-mère : information
                                     structurante, on l'affiche dès la liste. */}
                                 {compte.compteParent ? (
@@ -217,7 +255,7 @@ export default async function PageComptes({
                           </Link>
                         </Td>
 
-                        <Td libelle="Secteur" className="max-w-[200px]">
+                        <Td libelle="Secteur" className="max-w-[9rem]">
                           <p className="truncate text-texte-doux">
                             {compte.secteur ?? "—"}
                           </p>
@@ -259,7 +297,7 @@ export default async function PageComptes({
                             <span className="text-texte-faible">—</span>
                           ) : (
                             <Link
-                              href={`/contacts?compte=${compte.id}`}
+                              href={`/comptes?onglet=contacts&compte=${compte.id}`}
                               className="text-texte-doux transition-colors hover:text-marque-300"
                             >
                               {formaterNombre(compte._count.contacts)}

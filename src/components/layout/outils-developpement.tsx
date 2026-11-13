@@ -45,7 +45,7 @@ export function OutilsDeveloppement({
         utilisateurCourantId={utilisateurCourantId}
         libelleBouton="Endosser"
       />
-      <p className="mt-2 text-[10px] leading-relaxed text-texte-faible">
+      <p className="mt-2 text-xs leading-relaxed text-texte-faible">
         Travailler sous une autre fiche, en local uniquement. Pour voir ce que voit un collègue
         sans écrire sous son nom, utilisez « Voir comme ».
       </p>

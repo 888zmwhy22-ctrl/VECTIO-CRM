@@ -45,7 +45,9 @@
   /* --- Texte : teinté lui aussi, pour éviter le gris « inhabité » -------- */
   --color-texte: #eaf0fc;
   --color-texte-doux: #95a7c8;
-  --color-texte-faible: #61749a;
+  /* Lot 10h : relevé de #61749a (3,5:1 sur une surface haute) à 4,65:1 —
+     le minimum AA pour un texte courant, vérifié par un test. */
+  --color-texte-faible: #7688ac;
 
   /* --- Gamme de marque, du plus clair au plus profond -------------------- */
   /* Les tons clairs (50 à 300) portent les textes d'accent et les nuances sur
@@ -88,6 +90,30 @@
   --font-sans: var(--police-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
 
+  /* --- Échelle des textes (lot 10h, règle 34) ------------------------------
+     LISIBLE D'ABORD. C'est ICI, et nulle part ailleurs, que la taille des
+     textes se règle : un écran qui écrirait sa propre taille échapperait au
+     réglage suivant. `tests/architecture.test.ts` refuse toute taille écrite
+     à la main dans un composant, et tout jeton sous 12 px.
+       · `text-xs`  12 px — LE PLANCHER : légendes, étiquettes, badges ;
+       · `text-sm`  15 px — le texte courant (Tailwind le met à 14 : trop
+         petit pour une journée entière devant l'écran) ;
+       · `text-base` 16 px ;
+       · `text-titre` 28 px — le titre d'une page ;
+       · `text-chiffre` 32 px — un chiffre clé, en graisse 800.
+     Tout est en `rem` : le réglage « Taille du texte : grande » de Mon profil
+     agrandit la base du document, et l'échelle entière suit. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-titre: 1.75rem;
+  --text-titre--line-height: 2.125rem;
+  --text-chiffre: 2rem;
+  --text-chiffre--line-height: 2.375rem;
+
   /* --- Rayons ------------------------------------------------------------ */
   --radius-vectio: 0.75rem;
 
@@ -116,7 +142,7 @@
 
   --color-texte: #e9f8ee;
   --color-texte-doux: #93c3a4;
-  --color-texte-faible: #5e9072;
+  --color-texte-faible: #6b9d7e;
 
   /* --- Gamme de marque : l'émeraude du logo ------------------------------ */
   --color-marque-50: #ecfdf2;
@@ -259,6 +285,13 @@ html {
   color-scheme: dark;
 }
 
+/* Lot 10h — « Taille du texte : grande » (Mon profil). La base passe de 16 à
+   18 px ; tout ce qui est en `rem` — textes, marges, icônes dimensionnées —
+   grandit d'autant. */
+html[data-taille-texte="grande"] {
+  font-size: 112.5%;
+}
+
 body {
   background-color: var(--color-fond);
   color: var(--color-texte);
@@ -300,7 +333,8 @@ body {
    ========================================================================== */
 
 @utility label-vectio {
-  font-size: 0.6875rem;
+  /* 12 px, le plancher de la règle 34 (11 px jusqu'au lot 10h). */
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;

@@ -37,7 +37,7 @@ export async function modifierReglageGeneral(
   revalidatePath("/administration/pilotage");
   // Les probabilités changent les montants pondérés de ces écrans-là.
   revalidatePath("/besoins");
-  revalidatePath("/pilotage");
+  revalidatePath("/tableau-de-bord");
   return { succes: true, message: "Réglage général enregistré." };
 }
 

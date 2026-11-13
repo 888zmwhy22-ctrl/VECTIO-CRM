@@ -52,7 +52,7 @@ export async function creerActivite(
 
   rafraichirRattachements(resultat.donnees);
   // Le statut du contact a pu avancer automatiquement : la liste le montre.
-  revalidatePath("/contacts");
+  revalidatePath("/comptes");
   return { succes: true, id: resultat.donnees.id };
 }
 
@@ -76,7 +76,7 @@ export async function conclureRendezVous(
   if (!resultat.succes) return resultat;
 
   rafraichirRattachements(resultat.donnees);
-  revalidatePath("/pilotage");
+  revalidatePath("/tableau-de-bord");
   return { succes: true, id };
 }
 

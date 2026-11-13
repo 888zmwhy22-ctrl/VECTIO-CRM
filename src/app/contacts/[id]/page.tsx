@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { RaccourcisFiche } from "@/components/activite/raccourcis-fiche";
 import {
   Carte,
   EnTeteCarte,
@@ -100,7 +101,7 @@ export default async function FicheContact({
     <>
       <EnTetePage
         filAriane={[
-          { libelle: "Contacts", href: "/contacts" },
+          { libelle: "Contacts", href: "/comptes?onglet=contacts" },
           { libelle: nomComplet(contact.prenom, contact.nom) },
         ]}
         titre={
@@ -308,6 +309,7 @@ export default async function FicheContact({
           {/*  Colonne latérale                                                */}
           {/* ---------------------------------------------------------------- */}
           <div className="space-y-6">
+            <RaccourcisFiche />
             {/* --- Tâches --- */}
             <Carte>
               <EnTeteCarte
@@ -514,7 +516,7 @@ function BlocContact({
         {icone}
       </span>
       <span className="min-w-0">
-        <span className="block text-[11px] text-texte-faible">{libelle}</span>
+        <span className="block text-xs text-texte-faible">{libelle}</span>
         <span className="block truncate text-sm text-texte">
           {valeur ?? <span className="text-texte-faible">Non renseigné</span>}
         </span>
@@ -582,7 +584,7 @@ function NoeudOrganigramme({
         </p>
         <p className="truncate text-xs text-texte-doux">{poste ?? "Poste non renseigné"}</p>
       </div>
-      <span className="label-vectio shrink-0 text-[9px]">{role}</span>
+      <span className="label-vectio shrink-0 text-xs">{role}</span>
     </div>
   );
 

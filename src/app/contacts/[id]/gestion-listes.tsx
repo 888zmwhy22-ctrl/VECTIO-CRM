@@ -72,13 +72,13 @@ export function GestionListes({
   return (
     <div>
       {optOut ? (
-        <p className="mb-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-danger">
+        <p className="mb-3 flex items-start gap-1.5 text-xs leading-relaxed text-danger">
           <ShieldOff className="mt-px size-3 shrink-0" />
           Ce contact s&apos;est opposé au démarchage : il ne peut être ajouté à
           aucune liste.
         </p>
       ) : archive ? (
-        <p className="mb-3 text-[11px] leading-relaxed text-texte-doux">
+        <p className="mb-3 text-xs leading-relaxed text-texte-doux">
           Fiche archivée : ses listes sont conservées mais ne se modifient plus.
           Restaurez la fiche pour la remettre en campagne.
         </p>
@@ -114,14 +114,14 @@ export function GestionListes({
       </ul>
 
       {enCours ? (
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-texte-doux">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-texte-doux">
           <Loader2 className="size-3 animate-spin" />
           Enregistrement…
         </p>
       ) : null}
 
       {erreur ? (
-        <p role="alert" className="mt-2 text-[11px] text-danger">
+        <p role="alert" className="mt-2 text-xs text-danger">
           {erreur}
         </p>
       ) : null}

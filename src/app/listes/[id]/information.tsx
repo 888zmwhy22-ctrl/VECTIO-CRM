@@ -163,7 +163,7 @@ export function Information({
         ) : null}
       </button>
       {erreur ? (
-        <p role="alert" className="max-w-[22rem] text-[11px] text-danger">
+        <p role="alert" className="max-w-[22rem] text-xs text-danger">
           {erreur}
         </p>
       ) : null}

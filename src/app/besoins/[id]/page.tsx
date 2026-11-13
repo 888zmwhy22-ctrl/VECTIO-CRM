@@ -297,7 +297,7 @@ export default async function FicheBesoin({
                   <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-300">
                     {besoin.compte.nom}
                   </p>
-                  <p className="truncate text-[11px] text-texte-doux">
+                  <p className="truncate text-xs text-texte-doux">
                     {besoin.compte.secteur ?? "Secteur non renseigné"}
                   </p>
                 </div>
@@ -316,7 +316,7 @@ export default async function FicheBesoin({
                     <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-300">
                       {nomComplet(besoin.contact.prenom, besoin.contact.nom)}
                     </p>
-                    <p className="truncate text-[11px] text-texte-doux">
+                    <p className="truncate text-xs text-texte-doux">
                       Demandeur · {besoin.contact.intitulePoste ?? "Poste non renseigné"}
                     </p>
                   </div>

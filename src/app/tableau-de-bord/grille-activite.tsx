@@ -27,7 +27,7 @@ import type { TableauDeBord } from "@/lib/services/tableau-de-bord";
 import {
   lireCase,
   type DetailCase,
-} from "@/app/pilotage/tableau-de-bord/actions";
+} from "@/app/tableau-de-bord/actions";
 
 type Grille = TableauDeBord["grille"];
 
@@ -119,7 +119,7 @@ export function GrilleActivite({
                 key={semaine.cle}
                 role="columnheader"
                 className={cn(
-                  "flex flex-col items-center rounded-md py-1 text-[0.65rem] leading-tight",
+                  "flex flex-col items-center rounded-md py-1 text-xs leading-tight",
                   semaine.courante
                     ? "bg-marque text-texte font-semibold"
                     : semaine.aVenir
@@ -249,7 +249,7 @@ export function GrilleActivite({
         className="flex flex-col gap-3 rounded-lg border border-bordure bg-surface-basse p-4 sm:flex-row sm:items-start"
       >
         <div className="flex min-w-0 flex-col gap-0.5 sm:w-64 sm:shrink-0">
-          <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">
+          <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
             Détail de la case
           </span>
           {selection &&

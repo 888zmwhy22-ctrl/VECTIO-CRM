@@ -283,7 +283,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
             <span
               title={lireReferentiel(SENS_ACTIVITE, activite.sens).aide}
               className={cn(
-                "inline-flex items-center gap-0.5 text-[11px]",
+                "inline-flex items-center gap-0.5 text-xs",
                 activite.sens === "ENTRANT" ? "text-succes" : "text-texte-doux",
               )}
             >
@@ -303,7 +303,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           </p>
         ) : null}
 
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-texte-faible">
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-texte-faible">
           <span>{formaterDateHeure(activite.dateActivite)}</span>
           {activite.auteur ? (
             <span>· {nomComplet(activite.auteur.prenom, activite.auteur.nom)}</span>

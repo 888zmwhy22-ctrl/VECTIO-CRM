@@ -73,7 +73,7 @@ export function RelanceRendezVous({ rendezVous }: { rendezVous: RendezVousARelan
                   </Badge>
                 ) : null}
               </div>
-              <p className="text-[11px] text-texte-faible">
+              <p className="text-xs text-texte-faible">
                 {rdv.sujet} · prévu le {formaterDateHeure(rdv.dateActivite)}
               </p>
               <ConclusionRendezVous activiteId={rdv.id} />

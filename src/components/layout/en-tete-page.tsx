@@ -15,12 +15,19 @@ export function EnTetePage({
   titre,
   sousTitre,
   actions,
+  onglets,
   children,
 }: {
   filAriane?: MiettePain[];
   titre: ReactNode;
   sousTitre?: ReactNode;
   actions?: ReactNode;
+  /**
+   * Les onglets d'une page qui en a (lot 10h : tableau de bord, comptes &
+   * contacts), posés au-dessus du titre : ils disent où l'on est avant ce
+   * qu'on y voit, et restent à la même place d'un onglet à l'autre.
+   */
+  onglets?: ReactNode;
   /** Contenu additionnel affiché sous le titre (onglets, statistiques…). */
   children?: ReactNode;
 }) {
@@ -35,6 +42,7 @@ export function EnTetePage({
       <div className="motif-vectio pointer-events-none absolute inset-0 opacity-40" />
 
       <div className="relative px-8 py-6">
+        {onglets ? <div className="mb-4 border-b border-bordure">{onglets}</div> : null}
         {filAriane && filAriane.length > 0 ? (
           <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-1.5 text-xs">
             {filAriane.map((miette, index) => (
@@ -59,7 +67,7 @@ export function EnTetePage({
 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold tracking-tight text-texte">
+            <h1 className="truncate text-titre font-bold tracking-tight text-texte">
               {titre}
             </h1>
             {sousTitre ? (

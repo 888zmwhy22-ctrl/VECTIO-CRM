@@ -59,7 +59,7 @@ export function Indicateur({
         </span>
       </div>
       {/* `tabular-nums` aligne les chiffres verticalement d'une tuile à l'autre. */}
-      <p className="mt-3 text-3xl font-bold tracking-tight text-texte tabular-nums">
+      <p className="mt-3 text-chiffre font-extrabold tracking-tight text-texte tabular-nums">
         {formaterNombre(valeur)}
         {suffixe ? (
           <span className="ml-1 text-lg font-semibold text-texte-doux">{suffixe}</span>

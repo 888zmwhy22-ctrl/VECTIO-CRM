@@ -88,13 +88,13 @@ export function BlocEntonnoir({
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="border-b border-bordure">
-                <th className="px-5 py-2 text-left text-[11px] font-medium tracking-wide text-texte-faible uppercase">
+                <th className="px-5 py-2 text-left text-xs font-medium tracking-wide text-texte-faible uppercase">
                   Semaine du
                 </th>
                 {entonnoir.entonnoir.map((marche) => (
                   <th
                     key={marche.valeur}
-                    className="px-3 py-2 text-right text-[11px] font-medium tracking-wide text-texte-faible uppercase"
+                    className="px-3 py-2 text-right text-xs font-medium tracking-wide text-texte-faible uppercase"
                   >
                     {marche.libelle}
                   </th>

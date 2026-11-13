@@ -54,7 +54,7 @@ export default async function PageSourcing() {
       <EnTetePage
         titre="Sourcing éclair"
         sousTitre="Un nom, un numéro, un email ou un CV : le CRM te dit tout de suite si on le connaît déjà."
-        filAriane={[{ libelle: "Recrutement", href: "/recrutement" }, { libelle: "Sourcing éclair" }]}
+        filAriane={[{ libelle: "Candidats", href: "/candidats" }, { libelle: "Sourcing éclair" }]}
       />
 
       <div className="flex flex-wrap items-start gap-6 p-4 sm:p-8">
@@ -131,7 +131,7 @@ export default async function PageSourcing() {
 function Chiffre({ valeur, libelle: texte, ton = "text-texte" }: { valeur: number; libelle: string; ton?: string }) {
   return (
     <div className="flex flex-col">
-      <span className={`text-2xl font-extrabold ${ton}`}>{valeur}</span>
+      <span className={`text-chiffre font-extrabold ${ton}`}>{valeur}</span>
       <span className="text-xs text-texte-doux">{texte}</span>
     </div>
   );

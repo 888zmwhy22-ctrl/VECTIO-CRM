@@ -25,6 +25,9 @@
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { estPermission, lirePortee } from "@/lib/permissions";
+import { estOngletTableauDeBord, type OngletTableauDeBord } from "@/lib/plan-du-site";
+import { lireTailleTexte, type TailleTexte } from "@/lib/referentiels";
+import { autresOnglets, schemaOngletTableauDeBord } from "@/lib/validations";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { contientTexte } from "@/lib/utils";
 import {
@@ -97,6 +100,10 @@ export type UtilisateurCourant = {
     /** Vide : on suit la page d'accueil de l'habilitation. */
     accueil: AccueilDuRole | null;
     animationsReduites: boolean;
+    /** Lot 10h : le dernier onglet ouvert, pour `/tableau-de-bord` sans paramètre. */
+    ongletTableauDeBord: OngletTableauDeBord | null;
+    /** Lot 10h : « normale » ou « grande ». */
+    tailleTexte: TailleTexte;
   };
 };
 
@@ -121,6 +128,8 @@ const CHAMPS_UTILISATEUR = {
   intitulePoste: true,
   accueilPrefere: true,
   animationsReduites: true,
+  ongletTableauDeBord: true,
+  tailleTexte: true,
   habilitation: {
     select: {
       id: true,
@@ -150,6 +159,8 @@ type FicheAvecHabilitation = {
   societes: { societe: { code: string; couvreLeGroupe: boolean } }[];
   accueilPrefere: string | null;
   animationsReduites: boolean;
+  ongletTableauDeBord: string | null;
+  tailleTexte: string;
   habilitation: {
     id: string;
     nom: string;
@@ -180,6 +191,8 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
       // personne sur un écran qui n'existe plus.
       accueil: estAccueil(fiche.accueilPrefere) ? fiche.accueilPrefere : null,
       animationsReduites: fiche.animationsReduites,
+      ongletTableauDeBord: estOngletTableauDeBord(fiche.ongletTableauDeBord) ? fiche.ongletTableauDeBord : null,
+      tailleTexte: lireTailleTexte(fiche.tailleTexte),
     },
     habilitation: {
       id: source?.id ?? null,
@@ -753,7 +766,7 @@ export async function refusDernierFondateur(id: string): Promise<EchecService | 
 export type MonProfil = UtilisateurCourant & {
   /** Vide pour la direction : la pyramide se ferme par le haut (règle 17). */
   responsable: { prenom: string; nom: string } | null;
-  agence: { nom: string } | null;
+  agence: { id: string; nom: string } | null;
   derniereConnexionLe: Date | null;
 };
 
@@ -772,7 +785,7 @@ export async function lireMonProfil(
       ...CHAMPS_UTILISATEUR,
       derniereConnexionLe: true,
       responsable: { select: { prenom: true, nom: true } },
-      agence: { select: { nom: true } },
+      agence: { select: { id: true, nom: true } },
     },
   });
 
@@ -811,9 +824,41 @@ export async function enregistrerMesPreferences(
     data: {
       accueilPrefere: analyse.data.accueil,
       animationsReduites: analyse.data.animationsReduites,
+      tailleTexte: analyse.data.tailleTexte,
     },
     select: { ...CHAMPS_UTILISATEUR },
   });
 
   return reussite(versUtilisateur(ecrit));
+}
+
+/**
+ * Retient le dernier onglet ouvert du tableau de bord (lot 10h).
+ *
+ * APPELÉ PAR LA PAGE, À L'AFFICHAGE d'un onglet : c'est la seule façon de
+ * savoir « le dernier ouvert » sans minuteur ni bouton. N'écrit que si la
+ * valeur change — sinon chaque clic serait une écriture. Mêmes garde-fous que
+ * `enregistrerMesPreferences` : sa propre fiche seulement, rien en mode « voir
+ * comme » (on ne règle pas l'écran de la personne qu'on observe), et rien au
+ * journal — un réglage d'affichage n'est pas une donnée métier.
+ */
+export async function memoriserOngletTableauDeBord(
+  onglet: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<true>> {
+  const analyse = schemaOngletTableauDeBord.safeParse(onglet);
+  if (!analyse.success) return echecValidation(analyse.error);
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+  const refus = exigerEcriture(contexte);
+  if (refus) return refus;
+  await db.utilisateur.updateMany({
+    // Un ensemble à inclure, pas un `NOT` : sur une colonne vide, la négation
+    // vaut NULL et la première mémorisation n'aurait jamais lieu.
+    where: {
+      id: contexte.utilisateurId,
+      OR: [{ ongletTableauDeBord: null }, { ongletTableauDeBord: { in: autresOnglets(analyse.data) } }],
+    },
+    data: { ongletTableauDeBord: analyse.data },
+  });
+  return reussite(true);
 }

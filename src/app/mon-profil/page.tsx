@@ -155,6 +155,7 @@ export default async function PageMonProfil() {
             accueil={moi.preferences.accueil}
             accueilDeLHabilitation={accueilDeLHabilitation}
             animationsReduites={moi.preferences.animationsReduites}
+            tailleTexte={moi.preferences.tailleTexte}
           />
         </Carte>
       </div>

@@ -266,7 +266,7 @@ function TuileBilan({
     <div className="rounded-xl border border-bordure bg-surface p-5">
       <p className="label-vectio">{libelle}</p>
       <p
-        className={`mt-2.5 text-3xl font-bold tracking-tight tabular-nums ${ton ? TONS[ton] : "text-texte"}`}
+        className={`mt-2.5 text-chiffre font-extrabold tracking-tight tabular-nums ${ton ? TONS[ton] : "text-texte"}`}
       >
         {formaterNombre(valeur)}
       </p>

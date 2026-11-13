@@ -86,10 +86,9 @@ export async function deposerExport(
   // dépendent. Ne rafraîchir que celui-ci laisserait les tableaux de bord
   // afficher les chiffres d'avant le dépôt, et le bandeau « périmé » avec.
   revalidatePath("/pilotage/synchronisations");
-  revalidatePath("/pilotage/finance");
+  revalidatePath("/tableau-de-bord");
   revalidatePath("/pilotage/rapprochement");
   revalidatePath("/pilotage/explorateur");
-  revalidatePath("/pilotage");
 
   return { succes: true, ...resultat.donnees };
 }

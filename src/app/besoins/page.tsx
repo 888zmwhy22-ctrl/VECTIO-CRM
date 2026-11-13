@@ -14,12 +14,17 @@
  *  un besoin — dont les services appliquent les règles de passage.
  *
  *  Même adresse que l'ancienne liste : le menu ne change pas (règle 34).
+ *
+ *  LOT 10h — « Mes RT » (ancienne page `/positionnements`) devient un second
+ *  affichage de cette page (`?affichage=mes-rt`) : les candidats présentés,
+ *  un par ligne, en attente du client. Les gestes R+ et refus restent où ils
+ *  étaient — glisser la carte ici, ou la fiche du besoin.
  * =============================================================================
  */
 
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Target } from "lucide-react";
+import { Columns3, GitPullRequestArrow, Target } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
@@ -29,11 +34,15 @@ import { BM_MOI, JOURS_COLONNES_FINALES, lireTableauBesoins } from "@/lib/servic
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { cn } from "@/lib/utils";
 import { TableauBesoins } from "@/app/besoins/tableau-besoins";
+import { MesRt } from "@/app/besoins/mes-rt";
 
 export const metadata: Metadata = { title: "RT & besoins" };
 export const dynamic = "force-dynamic";
 
 type ParametresRecherche = {
+  affichage?: string;
+  responsable?: string;
+  etape?: string;
   q?: string;
   bm?: string;
   portee?: string;
@@ -48,6 +57,10 @@ export default async function PageBesoins({
   searchParams: Promise<ParametresRecherche>;
 }) {
   const parametres = await searchParams;
+  const mesRt = parametres.affichage === "mes-rt";
+  const bascule = <BasculeAffichage mesRt={mesRt} />;
+  if (mesRt) return <MesRt parametres={parametres} bascule={bascule} />;
+
   // Sans société choisie, l'entité active (règle 11) — le service la
   // remplace par « toutes mes sociétés » si elle n'est pas des miennes.
   const entite = await entiteActive();
@@ -120,6 +133,7 @@ export default async function PageBesoins({
           ]}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          {bascule}
           <Link
             href={adresse("reveiller", filtres.reveiller ? null : "1")}
             aria-pressed={filtres.reveiller}
@@ -172,5 +186,27 @@ export default async function PageBesoins({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Le choix d'affichage : les colonnes du pipeline, ou mes RT un par ligne.
+ * Deux liens, pas un état : chacun a son adresse.
+ */
+function BasculeAffichage({ mesRt }: { mesRt: boolean }) {
+  const classe = (actif: boolean) =>
+    cn(
+      "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
+      actif ? "bg-marque/15 text-texte" : "text-texte-doux hover:text-texte",
+    );
+  return (
+    <div role="group" aria-label="Affichage" className="inline-flex rounded-lg border border-bordure p-0.5">
+      <Link href="/besoins" aria-current={mesRt ? undefined : "page"} className={classe(!mesRt)}>
+        <Columns3 className="size-4" /> Colonnes
+      </Link>
+      <Link href="/besoins?affichage=mes-rt" aria-current={mesRt ? "page" : undefined} className={classe(mesRt)}>
+        <GitPullRequestArrow className="size-4" /> Mes RT
+      </Link>
+    </div>
   );
 }

@@ -68,7 +68,7 @@ export function RafraichissementEnDirect() {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-[0.7rem]",
+        "inline-flex items-center gap-1.5 text-xs",
         connecte ? "text-equilibre" : "text-texte-faible",
       )}
       title={connecte ? "Les chiffres se mettent à jour sans recharger la page." : "Reconnexion en cours…"}

@@ -15,7 +15,7 @@
  * =============================================================================
  */
 
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import {
   AlarmClock,
@@ -65,8 +65,6 @@ import { formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { FILTRES_NATURE, type EntreeReferentiel, type FiltreNature } from "@/lib/referentiels";
 
-export const metadata: Metadata = { title: "Pilotage" };
-export const dynamic = "force-dynamic";
 
 type Vue = "affaires" | "equipe" | "direction";
 
@@ -83,10 +81,11 @@ const PERIODES = [
   { valeur: "26", libelle: "Six mois", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
-export default async function PagePilotage({
-  searchParams,
+export async function OngletBusiness({
+  parametres,
+  onglets,
 }: {
-  searchParams: Promise<{
+  parametres: {
     vue?: string;
     portee?: string;
     agence?: string;
@@ -94,9 +93,9 @@ export default async function PagePilotage({
     periode?: string;
     /** Lot 10a : P+ et RDV des prospects, des clients, ou des deux. */
     nature?: string;
-  }>;
+  };
+  onglets: ReactNode;
 }) {
-  const parametres = await searchParams;
   const [moi, contexte] = await Promise.all([utilisateurCourant(), contexteLecture()]);
 
   // Sans identité, il n'y a aucun périmètre et donc rien à piloter.
@@ -141,7 +140,8 @@ export default async function PagePilotage({
   return (
     <>
       <EnTetePage
-        titre="Pilotage"
+        onglets={onglets}
+        titre="Business"
         sousTitre={`${VUES.find((entree) => entree.valeur === vue)?.libelle} — ${libellePortee(portee)}.`}
         actions={<SelecteurPortee portee={portee} entiteActive={contexte.entite} />}
       >

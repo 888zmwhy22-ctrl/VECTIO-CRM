@@ -40,6 +40,10 @@ export async function BandeauChallenge() {
   return (
     <Link
       href={`/challenges/${challenge.id}`}
+      // Repère pour `test:ecrans` (contrôle 12) : le nom de qui mène un
+      // challenge PUBLIC est partagé entre ses participants par décision du
+      // lot 10g ; ce n'est pas une fuite de la cascade du tableau de bord.
+      data-bandeau-challenge=""
       className="flex flex-wrap items-center gap-3 rounded-lg border border-attention/30 bg-attention/10 px-4 py-2.5 text-sm text-texte transition-colors hover:border-attention/50"
     >
       <Trophy className="h-4 w-4 shrink-0 text-attention" aria-hidden />

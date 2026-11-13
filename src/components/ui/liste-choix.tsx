@@ -518,7 +518,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
                     {changeDeGroupe ? (
                       <li
                         role="presentation"
-                        className="px-3 pt-2.5 pb-1 text-[10px] font-semibold tracking-wider text-texte-faible uppercase"
+                        className="px-3 pt-2.5 pb-1 text-xs font-semibold tracking-wider text-texte-faible uppercase"
                       >
                         {option.groupe}
                       </li>
@@ -544,7 +544,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
       ) : null}
 
       {messageErreur ? (
-        <p role="alert" className="mt-1.5 text-[11px] leading-relaxed text-danger">
+        <p role="alert" className="mt-1.5 text-xs leading-relaxed text-danger">
           {messageErreur}
         </p>
       ) : null}
@@ -611,7 +611,7 @@ function LigneOption({
       <span className="min-w-0">
         <span className="block">{libelle}</span>
         {aide ? (
-          <span className="mt-0.5 block text-[11px] leading-relaxed text-texte-faible">
+          <span className="mt-0.5 block text-xs leading-relaxed text-texte-faible">
             {aide}
           </span>
         ) : null}

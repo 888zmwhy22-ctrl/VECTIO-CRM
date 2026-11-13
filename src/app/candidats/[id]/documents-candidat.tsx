@@ -105,7 +105,7 @@ function LigneDocument({
               {document.nomFichier}
             </a>
           )}
-          <p className="text-[11px] text-texte-faible">
+          <p className="text-xs text-texte-faible">
             {type.libelle} · {formaterDate(document.creeLe)} · {taille(document.tailleOctets)}
           </p>
         </div>
@@ -170,7 +170,7 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
         />
         <BoutonDepot />
       </div>
-      <p className="text-[11px] text-texte-faible">PDF, Word, OpenDocument ou image — 10 Mo au plus.</p>
+      <p className="text-xs text-texte-faible">PDF, Word, OpenDocument ou image — 10 Mo au plus.</p>
       {etat?.succes === false ? (
         <p role="alert" className="text-xs text-danger">
           {etat.message}

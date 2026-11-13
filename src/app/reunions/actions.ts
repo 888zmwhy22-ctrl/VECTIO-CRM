@@ -21,7 +21,6 @@ import type { ResultatAction } from "@/lib/validations";
 
 function rafraichir(): void {
   revalidatePath("/reunions");
-  revalidatePath("/contacts");
   revalidatePath("/comptes");
   revalidatePath("/besoins");
   revalidatePath("/taches");

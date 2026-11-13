@@ -120,7 +120,7 @@ export function SocietesDuGroupe({
           {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
           Ajouter ou renommer
         </Bouton>
-        <p className="w-full text-[11px] text-texte-faible">
+        <p className="w-full text-xs text-texte-faible">
           Le code ne change plus jamais : il est recopié sur chaque fiche. Un code déjà pris renomme la société.
         </p>
       </form>

@@ -102,7 +102,7 @@ export function FormulaireAgence({
         {agence ? "Enregistrer" : "Ajouter"}
       </Bouton>
       {erreur ? (
-        <p role="alert" className="w-full text-[11px] text-danger">
+        <p role="alert" className="w-full text-xs text-danger">
           {erreur}
         </p>
       ) : null}

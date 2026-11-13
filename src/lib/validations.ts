@@ -60,6 +60,7 @@ import {
   SOURCES_FINANCIERES,
   TYPES_RAPPROCHEMENT,
   estObjetDePaie,
+  TAILLES_TEXTE,
   valeursAutorisees,
   PRIORITE_PAR_DEFAUT,
   SOURCE_CONTACT_PAR_DEFAUT,
@@ -85,6 +86,7 @@ import {
  */
 const codeSociete = z.string().trim().min(1, "La société est obligatoire.").max(40);
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
+import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du-site";
 
 /**
  * =============================================================================
@@ -973,6 +975,8 @@ export const schemaRattachement = z.object({
  */
 export const schemaPreferences = z.object({
   accueil: enumOptionnel(valeursAutorisees(ACCUEILS)),
+  // Lot 10h. ABSENT VAUT « normale », comme la case décochée plus bas.
+  tailleTexte: enumOptionnel(valeursAutorisees(TAILLES_TEXTE)).transform((valeur) => valeur ?? "normale"),
   animationsReduites: z.preprocess(
     normaliserVide,
     z
@@ -988,6 +992,15 @@ export const schemaPreferences = z.object({
 });
 
 export type DonneesPreferences = z.infer<typeof schemaPreferences>;
+
+/** Lot 10h : un onglet du tableau de bord, et seulement l'un d'eux. */
+export const schemaOngletTableauDeBord = z.enum(
+  ONGLETS_TABLEAU_DE_BORD.map((onglet) => onglet.valeur) as [OngletTableauDeBord, ...OngletTableauDeBord[]],
+);
+
+export function autresOnglets(onglet: OngletTableauDeBord): OngletTableauDeBord[] {
+  return ONGLETS_TABLEAU_DE_BORD.map((entree) => entree.valeur).filter((valeur) => valeur !== onglet);
+}
 
 /**
  * Une agence du groupe. L'entité est obligatoire : c'est elle qui facture, et

@@ -56,7 +56,7 @@ export function FiltresTableauDeBord({
   return (
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1">
-        <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">Période</span>
+        <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Période</span>
         <div className="flex items-center gap-1.5">
           <ListeChoix
             aria-label="Périodicité"
@@ -85,7 +85,7 @@ export function FiltresTableauDeBord({
         </div>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">Équipe</span>
+        <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Équipe</span>
         <ListeChoix
           aria-label="Équipe"
           options={equipes}
@@ -95,7 +95,7 @@ export function FiltresTableauDeBord({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">Société</span>
+        <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Société</span>
         <ListeChoix
           aria-label="Société"
           options={portees}

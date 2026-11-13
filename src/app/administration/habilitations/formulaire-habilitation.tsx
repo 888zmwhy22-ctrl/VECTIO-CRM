@@ -193,7 +193,7 @@ export function FormulaireHabilitation({
                       />
                       <span className="min-w-0">
                         <span className="font-medium">{permission.libelle}</span>
-                        <span className="mt-0.5 block text-[11px] text-texte-faible">
+                        <span className="mt-0.5 block text-xs text-texte-faible">
                           {permission.aide}
                         </span>
                       </span>

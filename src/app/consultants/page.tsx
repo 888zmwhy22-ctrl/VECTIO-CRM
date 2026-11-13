@@ -174,7 +174,7 @@ export default async function PageConsultants({
                         )}
                         {/* D'où il vient (lot 9d, règle 32) : à qui parler
                             avant de le proposer — des noms, pas des affaires. */}
-                        <p className="mt-1 text-[11px] text-texte-faible">
+                        <p className="mt-1 text-xs text-texte-faible">
                           {consultant.placePar
                             ? `placé par ${consultant.placePar} (${consultant.placeChez})`
                             : consultant.intercontratChez

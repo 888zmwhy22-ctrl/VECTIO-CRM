@@ -59,7 +59,7 @@ export function ChampFormulaire({
       </div>
 
       {aide && !enErreur ? (
-        <p id={idAide} className="mt-1.5 text-[11px] leading-relaxed text-texte-faible">
+        <p id={idAide} className="mt-1.5 text-xs leading-relaxed text-texte-faible">
           {aide}
         </p>
       ) : null}
@@ -68,7 +68,7 @@ export function ChampFormulaire({
         <p
           id={idErreur}
           role="alert"
-          className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-danger"
+          className="mt-1.5 flex items-start gap-1.5 text-xs leading-relaxed text-danger"
         >
           <AlertCircle className="mt-px size-3 shrink-0" />
           <span>{erreurs!.join(" ")}</span>

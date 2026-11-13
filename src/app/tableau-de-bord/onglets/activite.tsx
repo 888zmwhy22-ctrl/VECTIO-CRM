@@ -1,6 +1,7 @@
 /**
  * =============================================================================
- *  Tableau de bord (lot 10b, maquette TableauDeBord.dc.html)
+ *  Onglet « Activité & objectifs » du tableau de bord (lot 10b, maquette
+ *  TableauDeBord.dc.html ; onglet depuis le lot 10h)
  * =============================================================================
  *  Moi et mon équipe, en cascade : les jauges des objectifs de la période,
  *  puis la grille d'activité. Un BM sans équipe ne voit que lui.
@@ -17,25 +18,20 @@
  * =============================================================================
  */
 
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BandeauChallenge } from "@/components/challenges/bandeau-challenge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { JaugeRonde } from "@/components/pilotage/jauge-ronde";
 import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement-en-direct";
-import { FiltresTableauDeBord } from "@/app/pilotage/tableau-de-bord/filtres";
-import { GrilleActivite } from "@/app/pilotage/tableau-de-bord/grille-activite";
+import { FiltresTableauDeBord } from "@/app/tableau-de-bord/filtres";
+import { GrilleActivite } from "@/app/tableau-de-bord/grille-activite";
 import { formaterValeurIndicateur } from "@/lib/rythme";
 import { lireTableauDeBord, type Jauge } from "@/lib/services/tableau-de-bord";
 import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
-import { lireChallengesVisibles } from "@/lib/services/challenges";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-
-export const dynamic = "force-dynamic";
-
-export const metadata: Metadata = { title: "Tableau de bord" };
 
 /** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
 function premier(valeur: string | string[] | undefined): string | undefined {
@@ -69,18 +65,15 @@ function detailsDe(jauge: Jauge) {
   return lignes.length > 0 ? lignes.map((ligne) => <p key={ligne}>{ligne}</p>) : null;
 }
 
-export default async function TableauDeBordPage({
-  searchParams,
+export async function OngletActivite({
+  parametres,
+  onglets,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  parametres: Record<string, string | string[] | undefined>;
+  onglets: ReactNode;
 }) {
-  const parametres = await searchParams;
   const contexte = await contexteLecture();
   const peutGererChallenges = aLaPermission(contexte, "GERER_CHALLENGES");
-  // Un lien vers le premier challenge géré, sinon vers sa création — ni l'un
-  // ni l'autre n'a d'entrée de menu (règle 34).
-  const challenges = peutGererChallenges ? await lireChallengesVisibles(contexte) : [];
-  const lienChallenge = challenges[0] ? `/challenges/${challenges[0].id}` : "/challenges/nouveau";
   const resultat = await lireTableauDeBord(
     {
       periodicite: premier(parametres.periodicite) || null,
@@ -94,7 +87,7 @@ export default async function TableauDeBordPage({
   if (!resultat.succes) {
     return (
       <>
-        <EnTetePage titre="Tableau de bord" filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Tableau de bord" }]} />
+        <EnTetePage onglets={onglets} titre="Activité & objectifs" />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Tableau de bord indisponible" description={resultat.message} />
         </div>
@@ -106,7 +99,7 @@ export default async function TableauDeBordPage({
   if (!tableau) {
     return (
       <>
-        <EnTetePage titre="Tableau de bord" />
+        <EnTetePage onglets={onglets} titre="Activité & objectifs" />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Personne n'est connecté" description="Le tableau de bord apparaît dès que vous êtes identifié." />
         </div>
@@ -135,13 +128,14 @@ export default async function TableauDeBordPage({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Tableau de bord" }]}
-        titre="Tableau de bord"
+        onglets={onglets}
+        titre="Activité & objectifs"
         sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
         actions={
           <div className="flex items-center gap-2">
             {peutGererChallenges ? (
-              <BoutonLien href={lienChallenge} variante="secondaire">
+              // Depuis le lot 10h, les challenges ont leur liste et leur entrée de menu.
+              <BoutonLien href="/challenges" variante="secondaire">
                 Challenge
               </BoutonLien>
             ) : null}
@@ -184,7 +178,7 @@ export default async function TableauDeBordPage({
               {tableau.peutFixer ? " Le bouton « Fixer les objectifs » permet d'en poser." : ""}
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-3">
               {tableau.jauges.map((jauge) => (
                 <JaugeRonde
                   key={jauge.indicateur + jauge.libelle}
@@ -206,7 +200,7 @@ export default async function TableauDeBordPage({
           <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
             <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
             <span className="text-xs text-texte-doux">4 semaines passées · cette semaine · 8 semaines à venir</span>
-            <div className="flex flex-wrap gap-3 text-[0.7rem] text-texte-doux sm:ml-auto">
+            <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
               <Legende classe="bg-atteint">objectif atteint</Legende>
               <Legende classe="bg-en-voie">en bonne voie</Legende>
               <Legende classe="bg-en-retard">en retard</Legende>

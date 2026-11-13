@@ -90,7 +90,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <header className="flex shrink-0 flex-wrap items-center gap-4 border-b border-bordure bg-surface-basse px-8 py-4">
-        <Link href="/ma-journee" className="inline-flex items-center gap-1.5 text-sm text-marque-300 hover:text-marque-200">
+        <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1.5 text-sm text-marque-300 hover:text-marque-200">
           <ChevronLeft aria-hidden className="size-4" />
           Ma journée
         </Link>

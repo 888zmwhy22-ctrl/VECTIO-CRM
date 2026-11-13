@@ -92,7 +92,7 @@ export default async function PointHebdoPage({
     { personneId: premier(parametres.personne) || null, semaine: premier(parametres.semaine) || null },
     contexte,
   );
-  const filAriane = [{ libelle: "Pilotage", href: "/pilotage" }, { libelle: "Point hebdo" }];
+  const filAriane = [{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Point hebdo" }];
 
   if (!resultat.succes) {
     return (
@@ -259,7 +259,7 @@ export default async function PointHebdoPage({
                 return (
                   <div key={chiffre.indicateur} className="flex flex-col gap-1.5 rounded-lg border border-bordure bg-surface-basse p-3">
                     <span className="text-xs font-semibold text-texte-doux">{chiffre.libelle}</span>
-                    <span className="text-2xl font-extrabold text-texte tabular-nums">
+                    <span className="text-chiffre font-extrabold text-texte tabular-nums">
                       {chiffre.valeur}
                       {chiffre.objectif !== null ? (
                         <span className="ml-1 text-sm font-medium text-texte-doux">

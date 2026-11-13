@@ -37,6 +37,16 @@ import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
+import { estPermission } from "../src/lib/permissions";
+import {
+  administrationVisible,
+  ENTREE_ADMINISTRATION,
+  MENU,
+  ONGLETS_TABLEAU_DE_BORD,
+  REDIRECTIONS,
+  satisfait,
+  type EntreeMenu,
+} from "../src/lib/plan-du-site";
 
 const db = creerClientPrisma();
 const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
@@ -180,32 +190,38 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/taches",
     "/echanges",
     "/reunions",
+    // Lot 10h : les écrans fusionnés, à leur nouvelle adresse. Les anciennes
+    // sont contrôlées par le contrôle 17 (elles redirigent).
     "/comptes",
-    "/contacts",
+    "/comptes?onglet=contacts",
+    "/comptes?filtre=ouverts",
     "/besoins",
+    "/besoins?affichage=mes-rt",
     "/listes",
-    "/comptes/ouvertures",
     "/import",
-    "/recrutement",
     "/candidats",
-    "/candidats/pipeline",
+    "/candidats?affichage=colonnes",
+    "/candidats?statut=TOUS&agence=TOUS",
     // Lot 10e.
     "/candidats/sourcing",
-    "/positionnements",
     "/missions",
     "/consultants",
-    "/pilotage",
-    "/pilotage/finance",
     "/pilotage/synchronisations",
     "/pilotage/rapprochement",
     "/pilotage/explorateur",
     // Lot 10a.
     "/pilotage/objectifs",
-    // Lot 10b.
-    "/ma-journee",
-    "/pilotage/tableau-de-bord",
-    "/pilotage/tableau-de-bord?periodicite=SEMAINE",
-    "/pilotage/tableau-de-bord?periodicite=TRIMESTRE",
+    // Lot 10b, puis 10h : le tableau de bord unique et ses cinq onglets.
+    "/tableau-de-bord?onglet=journee",
+    "/tableau-de-bord?onglet=activite",
+    "/tableau-de-bord?onglet=activite&periodicite=SEMAINE",
+    "/tableau-de-bord?onglet=activite&periodicite=TRIMESTRE",
+    "/tableau-de-bord?onglet=business",
+    "/tableau-de-bord?onglet=recrutement",
+    "/tableau-de-bord?onglet=finance",
+    // Lot 10h.
+    "/challenges",
+    "/administration",
     "/administration/pilotage",
     // Lot 10c. Le mode appel reçoit son heure de début, sinon il redirige
     // pour la poser — et une redirection n'est pas un écran qui répond.
@@ -273,8 +289,8 @@ async function loutilDIdentiteResteFerme(admin: Personne, autre: Personne) {
   titre("1 bis. L'outil qui change d'identité reste fermé");
 
   const RUBRIQUE = "Outils de développement";
-  const pageAdmin = await ouvrir("/", admin);
-  const pageAutre = await ouvrir("/", autre);
+  const pageAdmin = await ouvrir("/tableau-de-bord?onglet=journee", admin);
+  const pageAutre = await ouvrir("/tableau-de-bord?onglet=journee", autre);
 
   verifier(
     `${admin.habilitation} : la rubrique est proposée`,
@@ -306,7 +322,7 @@ async function loutilDIdentiteResteFerme(admin: Personne, autre: Personne) {
 async function totalEtDetailSAccordent(admin: Personne) {
   titre("2. Un total non nul n'a jamais un détail vide");
 
-  const page = await ouvrir("/pilotage/finance?portee=groupe", admin);
+  const page = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", admin);
   const annuel = euros(fragment(page.texte, "CA facturé — année", "Marge théorique"));
   const total = annuel[0] ?? 0;
 
@@ -339,8 +355,8 @@ async function totalEtDetailSAccordent(admin: Personne) {
 async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
   titre("3. La marge réelle reste masquée pour qui n'y a pas droit");
 
-  const vue = await ouvrir("/pilotage/finance?portee=groupe", direction);
-  const masquee = await ouvrir("/pilotage/finance?portee=groupe", sansSalaire);
+  const vue = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", direction);
+  const masquee = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", sansSalaire);
 
   const compter = (texte: string) => (texte.match(/Marge réelle/g) ?? []).length;
 
@@ -374,11 +390,11 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
 async function uneVueNeSeTapePas(sansDirection: Personne) {
   titre("4. Une vue de direction ne s'obtient pas par l'adresse");
 
-  for (const chemin of ["/pilotage", "/pilotage/finance"]) {
-    const page = await ouvrir(`${chemin}?vue=direction`, sansDirection);
+  for (const chemin of ["/tableau-de-bord?onglet=business", "/tableau-de-bord?onglet=finance"]) {
+    const page = await ouvrir(`${chemin}&vue=direction`, sansDirection);
     const titreDeLaVue = page.texte.split("\n").find((l) => /^(Direction|Mon équipe|Mes affaires)\b/.test(l.trim()));
     verifier(
-      `${chemin}?vue=direction → ${sansDirection.prenom} (${sansDirection.habilitation}) reste sur sa vue`,
+      `${chemin}&vue=direction → ${sansDirection.prenom} (${sansDirection.habilitation}) reste sur sa vue`,
       !/^Direction/.test((titreDeLaVue ?? "").trim()),
       `L'écran annonce « ${titreDeLaVue?.trim()} » : la vue s'obtient en tapant l'adresse.`,
     );
@@ -435,7 +451,7 @@ async function laPorteeBorne(admin: Personne) {
   }
 
   const nom = `${ailleurs.candidat.prenom} ${ailleurs.candidat.nom}`;
-  const adresse = `/positionnements?responsable=tous&etape=${ailleurs.etape}`;
+  const adresse = `/besoins?affichage=mes-rt&responsable=tous&etape=${ailleurs.etape}`;
 
   const entiteSeule = await ouvrir(adresse, admin, "mistral");
   const groupe = await ouvrir(`${adresse}&portee=groupe`, admin, "mistral");
@@ -461,7 +477,7 @@ async function laPorteeBorne(admin: Personne) {
 async function chaqueChiffreDitSaPeriode(admin: Personne) {
   titre("6. Les cartes financières annoncent leur période");
 
-  const page = await ouvrir("/pilotage/finance", admin);
+  const page = await ouvrir("/tableau-de-bord?onglet=finance", admin);
 
   /*
     SEULES LES CARTES SONT CONCERNÉES, et la distinction n'est pas un détail :
@@ -795,8 +811,8 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
 
   for (const lecteur of lecteurs) {
     // « Ma journée » s'ouvre par SON adresse pour tout le monde, quel que
-    // soit l'accueil : le bouton du menu menait un Founder au tableau de bord.
-    const journee = await ouvrir("/ma-journee", lecteur);
+    // soit l'accueil — depuis le lot 10h, celle de son onglet.
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", lecteur);
     verifier(
       `${lecteur.prenom} (${lecteur.habilitation}) : « Ma journée » s'ouvre sans redirection`,
       journee.statut === 200 && journee.texte.includes("Ma charge business"),
@@ -817,7 +833,7 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
       );
     }
 
-    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    const tableau = await ouvrir("/tableau-de-bord?onglet=activite", lecteur);
     if (tableau.statut !== 200) {
       verifier(`${lecteur.prenom} : le tableau de bord s'ouvre`, false, `Statut ${tableau.statut}.`);
       continue;
@@ -827,7 +843,14 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
     // Le CONTENU de la page seulement : le menu « Mon profil » d'un
     // administrateur liste tout le monde (outil de développement), et ce
     // n'est pas le tableau de bord qui parle.
-    const contenu = (tableau.html.split("<main")[1] ?? "").split("</main>")[0].replace(/<[^>]+>/g, "\n");
+    // Le bandeau d'un challenge PUBLIC nomme qui mène, à tous ses participants
+    // (lot 10g) : c'est voulu, et ce n'est pas la cascade. On le retire avant
+    // de chercher des noms — sans quoi un challenge de démonstration fait
+    // échouer ce contrôle chez tout le monde, comme le 13/11/2026.
+    const contenu = (tableau.html.split("<main")[1] ?? "")
+      .split("</main>")[0]
+      .replace(/<a [^>]*data-bandeau-challenge[^>]*>[\s\S]*?<\/a>/, "")
+      .replace(/<[^>]+>/g, "\n");
     const intrus = fiches
       .filter((f) => !visibles.has(f.id) && !toleres.has(f.id))
       .map((f) => `${f.prenom} ${f.nom}`)
@@ -841,7 +864,7 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
     // Une personne hors de la cascade, tapée dans l'adresse.
     const ailleurs = fiches.find((f) => !visibles.has(f.id));
     if (ailleurs) {
-      const tape = await ouvrir(`/pilotage/tableau-de-bord?equipe=${ailleurs.id}`, lecteur);
+      const tape = await ouvrir(`/tableau-de-bord?onglet=activite&equipe=${ailleurs.id}`, lecteur);
       verifier(
         `${lecteur.prenom} : l'équipe de ${ailleurs.prenom} ne s'ouvre pas par l'adresse`,
         tape.texte.includes("pas dans votre équipe") && !tape.texte.includes("Grille d'activité"),
@@ -1095,7 +1118,7 @@ async function leSourcingEclair(utilisateurs: Personne[]) {
 
   const admin = lecteurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? lecteurs[0];
   const portes: string[] = [];
-  for (const chemin of ["/recrutement", "/candidats", "/candidats/pipeline"]) {
+  for (const chemin of ["/tableau-de-bord?onglet=recrutement", "/candidats", "/candidats?affichage=colonnes"]) {
     const page = await ouvrir(chemin, admin);
     if (!page.html.includes('href="/candidats/sourcing"')) portes.push(chemin);
   }
@@ -1147,7 +1170,7 @@ async function lePointHebdo(utilisateurs: Personne[]) {
   const horsLigne: string[] = [];
   const liens: { lecteur: Personne; personneId: string; semaine: string }[] = [];
   for (const lecteur of lecteurs) {
-    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    const tableau = await ouvrir("/tableau-de-bord?onglet=activite", lecteur);
     for (const m of tableau.html.matchAll(/href="\/pilotage\/point-hebdo\?personne=([^&"]+)&amp;semaine=(\d{4}-\d{2}-\d{2})"/g)) {
       const personneId = decodeURIComponent(m[1]);
       if (personneId !== lecteur.id && !ascendants(personneId).includes(lecteur.id)) {
@@ -1176,7 +1199,7 @@ async function lePointHebdo(utilisateurs: Personne[]) {
     }
     // 3. Les chiffres d'un point non figé contre les cases de la grille.
     if (point.texte.includes("Chiffres arrêtés le")) continue;
-    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    const tableau = await ouvrir("/tableau-de-bord?onglet=activite", lecteur);
     const numeroSemaine = /Semaine (\d+)/.exec(point.texte)?.[1];
     for (const libelle of ["Cold calls", "P+ (RDV pris)", "RDV planifiés", "RDV effectués", "Besoins", "RT", "R+", "D+"]) {
       const debut = point.texte.indexOf(`\n${libelle}\n`, point.texte.indexOf("en chiffres"));
@@ -1213,7 +1236,7 @@ async function lePointHebdo(utilisateurs: Personne[]) {
   const validateurId = envoye ? ascendants(envoye.utilisateurId).find((id) => parId.get(id)?.actif) : undefined;
   const validateur = validateurId ? lecteurs.find((l) => l.id === validateurId) : undefined;
   if (envoye && validateur) {
-    const journee = await ouvrir("/ma-journee", validateur);
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", validateur);
     verifier(
       `un point envoyé remonte dans Ma journée de ${validateur.prenom}`,
       // React sépare le texte et le nom par un commentaire : tolérer les blancs.
@@ -1226,12 +1249,109 @@ async function lePointHebdo(utilisateurs: Personne[]) {
   // 5. Pas d'entrée de menu.
   const avecEntree: string[] = [];
   for (const lecteur of lecteurs) {
-    const page = await ouvrir("/ma-journee", lecteur);
+    const page = await ouvrir("/tableau-de-bord?onglet=journee", lecteur);
     const debut = page.html.indexOf('id="navigation-principale"');
     const menu = debut < 0 ? "" : page.html.slice(debut, page.html.indexOf("</aside>", debut));
     if (menu.includes('href="/pilotage/point-hebdo')) avecEntree.push(lecteur.prenom);
   }
   verifier("aucune entrée de menu « Point hebdo » (règle 34)", avecEntree.length === 0, avecEntree.join(", "));
+}
+
+/**
+ * 17. NAVIGATION (lot 10h) : LES ANCIENNES ADRESSES REDIRIGENT, ET CHACUN
+ * VOIT EXACTEMENT LES ENTRÉES PRÉVUES.
+ *
+ * Les redirections sont lues dans le plan du site, celui que `next.config.ts`
+ * déclare : le contrôle vérifie que le serveur les applique VRAIMENT, et que
+ * les paramètres d'origine suivent (`?portee=groupe`). Puis, pour une
+ * personne de chaque habilitation, il lit le menu RÉELLEMENT envoyé et le
+ * compare à ce que le plan du site prévoit pour ses permissions — challenge
+ * public compris.
+ */
+async function laNavigation(utilisateurs: Personne[]) {
+  titre("17. Navigation : anciennes adresses et menu de chacun");
+
+  const admin = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? utilisateurs[0];
+  for (const { source, destination } of REDIRECTIONS) {
+    const reponse = await fetch(`${BASE}${source}?portee=groupe`, {
+      headers: { cookie: cookiesDe(admin, "mistral") },
+      redirect: "manual",
+    });
+    const vers = reponse.headers.get("location") ?? "";
+    const attendus = new URLSearchParams(destination.split("?")[1] ?? "");
+    const lus = new URL(vers, BASE);
+    verifier(
+      `${source} → ${destination}`,
+      reponse.status === 307 &&
+        lus.pathname === destination.split("?")[0] &&
+        [...attendus.entries()].every(([cle, valeur]) => lus.searchParams.get(cle) === valeur) &&
+        lus.searchParams.get("portee") === "groupe",
+      `Statut ${reponse.status}, vers « ${vers} ».`,
+    );
+  }
+
+  const parCode = new Map<string, Personne>();
+  for (const personne of utilisateurs) {
+    if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
+  }
+  for (const [code, personne] of parCode) {
+    const fiche = await db.utilisateur.findUnique({
+      where: { id: personne.id },
+      select: { actif: true, habilitation: { select: { permissions: { select: { permission: true } } } } },
+    });
+    if (!fiche?.actif) continue;
+    const permissions = new Set(
+      (fiche.habilitation?.permissions ?? []).map((ligne) => ligne.permission).filter(estPermission),
+    );
+    const participe =
+      (await db.challenge.count({
+        where: {
+          archiveLe: null,
+          visibilite: "PUBLIC",
+          OR: [
+            { participants: { some: { utilisateurId: personne.id } } },
+            { membres: { some: { utilisateurId: personne.id } } },
+          ],
+        },
+      })) > 0;
+    const situation = { permissions, participeAUnChallengePublic: participe };
+    const attendu = [
+      ...MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
+        .filter((entree) => satisfait(entree.condition, situation))
+        .map((entree) => entree.libelle),
+      ...(administrationVisible(situation) ? [ENTREE_ADMINISTRATION.libelle] : []),
+    ];
+
+    const page = await ouvrir("/tableau-de-bord?onglet=journee", personne);
+    const aside = (page.html.split('id="navigation-principale"')[1] ?? "").split("</aside>")[0];
+    const lus = [...aside.matchAll(/<a [^>]*href="[^"]*"[^>]*>([\s\S]*?)<\/a>/g)]
+      .map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").trim())
+      .filter(Boolean);
+    verifier(
+      `${personne.prenom} (${code}) : le menu porte exactement ${attendu.length} entrées prévues`,
+      JSON.stringify(lus) === JSON.stringify(attendu),
+      `Lu : ${lus.join(" · ")}  —  attendu : ${attendu.join(" · ")}`,
+    );
+
+    // Un onglet interdit n'apparaît pas, et le demander ramène ailleurs.
+    const onglets = ONGLETS_TABLEAU_DE_BORD.filter((onglet) => !satisfait(onglet.condition, situation));
+    for (const onglet of onglets) {
+      const tape = await ouvrir(`/tableau-de-bord?onglet=${onglet.valeur}`, personne);
+      verifier(`${personne.prenom} (${code}) : l'onglet « ${onglet.libelle} » ne s'obtient pas par l'adresse`, tape.statut === 307);
+    }
+  }
+
+  // Sans onglet, le tableau de bord rouvre le DERNIER consulté.
+  await ouvrir("/tableau-de-bord?onglet=finance", admin);
+  const reponse = await fetch(`${BASE}/tableau-de-bord`, {
+    headers: { cookie: cookiesDe(admin, "mistral") },
+    redirect: "manual",
+  });
+  verifier(
+    "/tableau-de-bord sans onglet rouvre le dernier consulté",
+    (reponse.headers.get("location") ?? "").includes("onglet=finance"),
+    `Vers « ${reponse.headers.get("location")} ».`,
+  );
 }
 
 async function main() {
@@ -1334,6 +1454,7 @@ async function main() {
     await lesBesoinsEnColonnes(utilisateurs);
     await leSourcingEclair(utilisateurs);
     await lePointHebdo(utilisateurs);
+    await laNavigation(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

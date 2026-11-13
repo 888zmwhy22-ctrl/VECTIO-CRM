@@ -26,7 +26,7 @@
  * =============================================================================
  */
 
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import {
   AlertTriangle,
@@ -76,8 +76,6 @@ import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { libellePermission } from "@/lib/permissions";
 import type { EntreeReferentiel } from "@/lib/referentiels";
 
-export const metadata: Metadata = { title: "Finance" };
-export const dynamic = "force-dynamic";
 
 type Vue = "affaires" | "equipe" | "direction";
 
@@ -133,12 +131,13 @@ function ecart(valeur: number | null, reference: number | null, moinsEstMieux = 
   };
 }
 
-export default async function PageFinance({
-  searchParams,
+export async function OngletFinance({
+  parametres,
+  onglets,
 }: {
-  searchParams: Promise<{ vue?: string; portee?: string; agence?: string; bm?: string }>;
+  parametres: { vue?: string; portee?: string; agence?: string; bm?: string };
+  onglets: ReactNode;
 }) {
-  const parametres = await searchParams;
   const [moi, contexte] = await Promise.all([utilisateurCourant(), contexteLecture()]);
 
   // Sans identité, il n'y a aucun périmètre et donc rien à piloter.
@@ -198,7 +197,7 @@ export default async function PageFinance({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Finance" }, { libelle: "Tableau de bord" }]}
+        onglets={onglets}
         titre="Finance"
         sousTitre={`${VUES.find((entree) => entree.valeur === vue)?.libelle} — ${libellePortee(portee)}. Mois en cours et année, sur votre périmètre.`}
         actions={

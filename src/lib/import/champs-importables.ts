@@ -637,7 +637,7 @@ export const MOTS_IMPORT: Record<
     fiches: "Contacts",
     creees: "Contacts créés",
     completees: "Contacts complétés",
-    lien: "/contacts",
+    lien: "/comptes?onglet=contacts",
     colonneResponsable: "BM",
   },
   CANDIDAT: {

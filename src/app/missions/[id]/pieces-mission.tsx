@@ -78,7 +78,7 @@ export function FormulairePieceMission({
         />
         <BoutonDepot />
       </div>
-      <p className="text-[11px] text-texte-faible">
+      <p className="text-xs text-texte-faible">
         PDF, Word, OpenDocument ou image — 10 Mo au plus. La pièce reste dans le dossier du
         consultant : c&apos;est de là qu&apos;une anonymisation RGPD l&apos;effacera.
       </p>

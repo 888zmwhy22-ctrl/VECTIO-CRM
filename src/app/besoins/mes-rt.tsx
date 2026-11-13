@@ -1,6 +1,7 @@
 /**
  * =============================================================================
- *  Mes RT en cours
+ *  Mes RT en cours — affichage « Mes RT » de Besoins & RT (lot 10h ;
+ *  ancienne adresse `/positionnements`)
  * =============================================================================
  *  L'écran du matin de qui staffe : les candidats présentés au client (RT)
  *  dont on attend la réponse — R+ ou refus. « Les miens » = ceux que je suis,
@@ -15,7 +16,7 @@
  */
 
 import Link from "next/link";
-import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { GitPullRequestArrow } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
@@ -36,20 +37,19 @@ import { ETAPES_POSITIONNEMENT, type EntreeReferentiel } from "@/lib/referentiel
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Positionnements" };
-export const dynamic = "force-dynamic";
-
 const RESPONSABLES = [
   // « Toute l'équipe » = tout le périmètre de la personne, pas tout le groupe.
   { valeur: "tous", libelle: "Toute mon équipe", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
-export default async function PagePositionnements({
-  searchParams,
+export async function MesRt({
+  parametres,
+  bascule,
 }: {
-  searchParams: Promise<{ responsable?: string; etape?: string; portee?: string }>;
+  parametres: { responsable?: string; etape?: string; portee?: string };
+  /** Le choix « Colonnes / Mes RT », posé par la page Besoins & RT. */
+  bascule: ReactNode;
 }) {
-  const parametres = await searchParams;
   const [contexte, entite] = await Promise.all([contexteLecture(), entiteActive()]);
   const portee = lirePortee(parametres.portee, entite);
   const tous = parametres.responsable === "tous";
@@ -81,6 +81,7 @@ export default async function PagePositionnements({
             { parametre: "etape", libelle: "Étape", libelleVide: "RT", options: ETAPES_POSITIONNEMENT },
           ]}
         />
+        <div className="mt-3">{bascule}</div>
       </EnTetePage>
 
       <div className="space-y-6 p-8">

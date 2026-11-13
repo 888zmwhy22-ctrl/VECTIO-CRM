@@ -16,12 +16,14 @@ import { Bouton } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { ACCUEILS } from "@/lib/permissions";
+import { TAILLES_TEXTE } from "@/lib/referentiels";
 import { enregistrerPreferences } from "@/app/mon-profil/actions";
 
 export function PreferencesProfil({
   accueil,
   accueilDeLHabilitation,
   animationsReduites,
+  tailleTexte,
 }: {
   /** Vide : on suit l'habilitation. */
   accueil: string | null;
@@ -29,6 +31,8 @@ export function PreferencesProfil({
    *  de laisser deviner où l'on atterrira. */
   accueilDeLHabilitation: string;
   animationsReduites: boolean;
+  /** Lot 10h : « normale » ou « grande ». */
+  tailleTexte: string;
 }) {
   const [resultat, agir] = useActionState(enregistrerPreferences, null);
 
@@ -47,6 +51,15 @@ export function PreferencesProfil({
           valeurInitiale={accueil ?? ""}
           libelleVide={`Selon mon habilitation (${accueilDeLHabilitation})`}
         />
+      </ChampFormulaire>
+
+      <ChampFormulaire
+        id="tailleTexte"
+        libelle="Taille du texte"
+        aide="« Grande » agrandit tout le CRM d'un cran : textes, chiffres et espacements, sur chaque écran."
+        erreurs={resultat?.succes === false ? resultat.erreurs?.tailleTexte : undefined}
+      >
+        <ListeChoix id="tailleTexte" name="tailleTexte" options={TAILLES_TEXTE} valeurInitiale={tailleTexte} />
       </ChampFormulaire>
 
       {/* Une case à cocher, et non une liste : c'est oui ou non. Le libellé

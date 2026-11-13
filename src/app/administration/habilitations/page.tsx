@@ -263,7 +263,7 @@ export default async function PageHabilitations({
                 ) : null}
 
                 {habilitation.verrouillee ? (
-                  <p className="border-t border-bordure pt-4 text-[11px] leading-relaxed text-texte-faible">
+                  <p className="border-t border-bordure pt-4 text-xs leading-relaxed text-texte-faible">
                     Cette habilitation est verrouillée : c&apos;est elle qui garantit
                     qu&apos;il reste toujours quelqu&apos;un pour rouvrir le CRM. Pour en
                     composer une variante, dupliquez-la.

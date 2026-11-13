@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ClipboardCheck,
@@ -41,6 +42,7 @@ import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
 import { cn, formaterNombre } from "@/lib/utils";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
+import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import type { EtatDeCharge } from "@/lib/rythme";
@@ -93,20 +95,24 @@ function texteBanniere(journee: MaJournee): string {
 }
 
 /**
- * L'écran « Ma journée », monté par deux adresses : `/ma-journee`, que le
- * menu ouvre TOUJOURS, et `/` quand l'accueil de la personne est « Ma
- * journée ». Le bouton du menu ne doit pas dépendre de l'accueil : en
- * COSMIC FOUNDER, il menait au tableau de bord (corrigé le 12/11/2026).
+ * L'écran « Ma journée », premier onglet du tableau de bord depuis le lot
+ * 10h (`/tableau-de-bord?onglet=journee`).
  */
-export async function MaJournee() {
+export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
   const contexte = await contexteLecture();
-  const resultat = await lireMaJournee(contexte);
+  const [resultat, demandesEnAttente] = await Promise.all([
+    lireMaJournee(contexte),
+    // Lot 10h : les demandes d'accès n'ont plus d'entrée de menu. Celui qui
+    // doit en décider les voit ici, dès le matin — et le service ne compte
+    // que celles qui l'attendent, LUI.
+    compterDemandesEnAttente(contexte),
+  ]);
   const journee = resultat.succes ? resultat.donnees : null;
 
   if (!journee) {
     return (
       <>
-        <EnTetePage titre="Ma journée" sousTitre="Connectez-vous pour voir votre journée." />
+        <EnTetePage onglets={onglets} titre="Ma journée" sousTitre="Connectez-vous pour voir votre journée." />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Personne n'est connecté" description="Votre journée apparaît dès que vous êtes identifié." />
         </div>
@@ -122,11 +128,27 @@ export async function MaJournee() {
   return (
     <>
       <EnTetePage
+        onglets={onglets}
         titre={journee.prenom ? `Bonjour ${journee.prenom}` : "Ma journée"}
         sousTitre={`${JOUR.format(journee.maintenant).replace(/^./, (c) => c.toUpperCase())} · voici ce qui rapporte le plus aujourd'hui`}
       />
 
       <div className="space-y-5 p-4 sm:p-8">
+        {demandesEnAttente > 0 ? (
+          <Link
+            href="/acces"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-attention/40 bg-attention/10 px-4 py-3 text-sm text-texte transition-colors hover:border-attention"
+          >
+            <ShieldAlert className="size-4 shrink-0 text-attention" />
+            <span className="font-semibold">
+              {pluriel(demandesEnAttente, "demande d'accès", "demandes d'accès")} à un compte
+              {demandesEnAttente > 1 ? " attendent" : " attend"} votre décision
+            </span>
+            <span className="ml-auto inline-flex items-center gap-1 text-marque-300">
+              Décider <ArrowRight className="size-3.5" />
+            </span>
+          </Link>
+        ) : null}
         {/* --- La bannière d'état ------------------------------------------ */}
         <div role="status" className={cn("flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border px-4 py-3", banniere.classes)}>
           <span className={cn("text-sm font-bold", banniere.accent)}>{banniere.titre}</span>
@@ -178,7 +200,7 @@ export async function MaJournee() {
         {/* --- Charge, agenda, objectifs ------------------------------------ */}
         <div className="grid gap-4 lg:grid-cols-3">
           <Carte className="flex flex-col gap-3 p-4">
-            <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">Ma charge business</span>
+            <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Ma charge business</span>
             <span className={cn("text-lg font-bold", banniere.accent)}>{LIBELLES_NIVEAU[journee.charge.niveau]}</span>
             <div
               role="meter"
@@ -194,14 +216,14 @@ export async function MaJournee() {
               {pluriel(journee.rtEnCours, "RT")} · {pluriel(journee.besoinsOuverts, "besoin")} ·{" "}
               {pluriel(journee.rdvAPreparer.length, "RDV à préparer", "RDV à préparer")}
             </span>
-            <span className="text-[0.7rem] text-texte-faible">
+            <span className="text-xs text-texte-faible">
               Pause de la prospection à {journee.seuils.seuilBesoinsPause} besoins
               {journee.seuils.personnalises ? " (seuils personnels)" : ""}.
             </span>
           </Carte>
 
           <Carte className="flex flex-col gap-3 p-4" aria-label="Agenda à trois semaines">
-            <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">
+            <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
               RDV planifiés · 3 semaines
             </span>
             <div className="flex h-20 items-end gap-4">
@@ -229,11 +251,11 @@ export async function MaJournee() {
 
           <Carte className="flex flex-col gap-2.5 p-4" aria-label="Objectifs de la semaine">
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-[0.65rem] font-semibold tracking-wider text-texte-doux uppercase">
+              <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
                 Mes objectifs de la semaine
               </span>
               {journee.objectifs.fixePar ? (
-                <span className="text-[0.7rem] text-texte-faible">fixés par {journee.objectifs.fixePar}</span>
+                <span className="text-xs text-texte-faible">fixés par {journee.objectifs.fixePar}</span>
               ) : null}
             </div>
             {journee.objectifs.lignes.length === 0 ? (
@@ -277,7 +299,7 @@ export async function MaJournee() {
               <span className="text-xs font-semibold capitalize">{JOUR_COURT.format(demarrage.date)}</span>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[0.65rem] font-semibold tracking-wider text-atteint uppercase">
+              <span className="text-xs font-semibold tracking-wider text-atteint uppercase">
                 D+ cette semaine{demarrage.demarre ? " · démarré" : ""}
               </span>
               <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-300">
@@ -537,7 +559,7 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
     return (
       <Carte aria-label="Ma prospection du jour" className="flex flex-col gap-4 border-attention/40 p-5 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-[0.65rem] font-semibold tracking-wider text-attention uppercase">
+          <span className="text-xs font-semibold tracking-wider text-attention uppercase">
             Priorité du jour · ma prospection
           </span>
           <span className="text-lg font-bold text-texte">{objectifDuBloc}</span>
