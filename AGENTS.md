@@ -434,6 +434,10 @@ décision, pas paraphraser le *quoi* du code.
       et s'écrivent qu'avec `lireFiltresBase` / `versRequete`
       (`src/lib/filtres-prospection.ts`). `npm run test:ecrans` (contrôle 13)
       vérifie que « Appeler cette sélection · N » ouvre une session de N.
+    - **Le tarif d'un besoin aussi** (lot 10d) : `tarifDuBesoin`
+      (`src/lib/business.ts`) — TJM vendu d'un R+, sinon TJM haut —, lu par
+      les colonnes « RT & besoins » et par `pipelinePondere`, avec les
+      probabilités RÉGLÉES (`lirePonderations`, jamais la constante).
     - **Le jugement aussi a un seul endroit** : « Dans les clous », la
       couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
       (fonctions pures, testées sans base). `ma-journee.ts` et

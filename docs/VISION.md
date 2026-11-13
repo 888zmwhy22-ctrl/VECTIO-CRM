@@ -184,6 +184,36 @@ rien à tout cela, et le compte reste à qui l'a ouvert.
 - Les règles de passage ci-dessus restent : TJM et date au R+, ordre de
   mission et RH+ (ou contrat freelance) au D+.
 
+**L'écran « RT & besoins » (lot 10d)** montre ce pipeline en six colonnes —
+Besoin ouvert, Shooté, RT, R+, Démarré (D+), Perdu / abandonné. Comme les
+étapes se calculent, **glisser une carte ne change pas son statut** : cela
+ouvre le geste qui fait avancer l'affaire, avec ses conditions — choisir le
+candidat dont le CV part (Shooté) ou qui est présenté (RT), le candidat
+retenu avec TJM vendu et date prévue (R+), la mission qui démarre avec
+ordre de mission et RH+ ou contrat (D+), le motif (Perdu / Abandonné).
+Annuler remet la carte à sa place. Les boutons → et × font la même chose au
+clavier ou au doigt. Un besoin ne recule pas d'une colonne, et ne saute pas
+d'étape qu'il faudrait deux gestes pour franchir ; un besoin clos se rouvre.
+
+- Chaque besoin a une **référence** (« B-0041 »), attribuée par la base.
+- **Montant mensuel** d'une colonne = tarif × 20 jours ; le tarif est le
+  **TJM vendu** d'un R+ quand il existe, sinon le TJM haut (un besoin sans
+  TJM est annoncé « sans TJM », jamais compté zéro en silence). **Montant
+  pondéré** = mensuel × probabilité de l'étape : 10 / 25 / 50 / 90 % par
+  défaut, **réglables par le COSMIC FOUNDER** ; D+ compte 100 %, Perdu 0 %.
+  Le pipeline pondéré des tableaux de bord lit les mêmes tarif et
+  probabilités.
+- **À réveiller** : un besoin du pipeline sans action depuis **5 jours**
+  (échange, CV, RT, R+ ou création) ou **sans prochaine action** (aucune
+  tâche ouverte, aucun rendez-vous à venir).
+- Les colonnes D+ et Perdu ne gardent que les **30 derniers jours** ; les
+  plus anciens restent à un clic.
+- **Vente croisée** : quand quelqu'un d'autre que le BM d'un besoin envoie un
+  CV ou fait un RT dessus, « Ma journée » du BM le dit pendant sept jours
+  (« Antoine a envoyé le CV de Julie Martin sur ton besoin B-0041 »), et la
+  carte nomme qui a positionné. Rien n'est stocké : c'est le journal qui le
+  dit.
+
 Les **besoins** et les **CV envoyés** se comptent comme indicateurs par
 personne ; un CV envoyé s'affiche avec le nombre de besoins distincts
 (« 7 CV sur 4 besoins »).
@@ -472,7 +502,7 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **CA réalisé** | Jours **validés** en paie × TJM en vigueur au mois concerné. Un CRA encore « saisi » n'y entre pas : il peut changer. | Ce qui est facturé. L'écart entre les deux est un contrôle. |
 | **Jours non ventilés** | Jours travaillés qu'on n'a pas su attribuer à une mission — plusieurs missions le même mois, aucune mission, temps compté en heures. Comptés à part, **jamais à zéro**. | — |
 | **CA prévisionnel** | Jours **ouvrés** restants des missions en cours et à démarrer, d'ici leur fin qui fait foi, × TJM. **Majorant** : les congés et les jours fériés ne sont pas déduits. | Un encaissement promis. Il sert à dimensionner l'effort. |
-| **Pipeline pondéré** | TJM haut × postes × probabilité du statut du besoin (`PONDERATIONS_PIPELINE`). Le seul chiffre du CRM qui soit une estimation. | — |
+| **Pipeline pondéré** | Tarif du besoin (TJM vendu d'un R+, sinon TJM haut) × probabilité de son étape, réglée par le COSMIC FOUNDER (10 / 25 / 50 / 90 % par défaut). Le seul chiffre du CRM qui soit une estimation. | — |
 | **Marge théorique** | CA réalisé − (jours × coût journalier **saisi** sur la mission). Celle qu'on a vendue, connue dès le R+. | Ce que l'entreprise a réellement gagné. |
 | **Marge réelle** | CA réalisé − coût employeur **de la paie**, sur les seuls mois dont le coût est connu. Réservée à qui porte la permission « Voir les salaires et les TJM d'achat », dans son périmètre. | — |
 | **Encours client** | Reste à encaisser (TTC − payé) sur les factures qui comptent. | — |
@@ -582,7 +612,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9c · Gestion des utilisateurs | Création rapide (« Créer comme… »), départ avec réattribution puis désactivation, suppression d'une fiche sans trace, anonymisation RGPD d'un utilisateur parti, fin des restes du rôle SUPPORT | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
-| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; 10d à 10h à faire |
+| 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; 10e à 10h à faire |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

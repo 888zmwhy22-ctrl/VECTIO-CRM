@@ -538,6 +538,37 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   session : à relancer (`npm run dev`) avant de regarder en local. Les
   contrôles d'écran ont tourné sur la version construite, port 3100.
 
+### Lot 10d — RT & besoins en colonnes (13/11/2026)
+
+- [ ] **Un passage complet au glisser en Camille** (Manager, démo) : un CV
+      envoyé (Shooté), puis RT, puis R+ avec TJM et date — la mission doit
+      naître « À démarrer » —, puis D+ en joignant l'ordre de mission dans
+      la fenêtre. Vérifié à l'écran le 13/11 : fenêtres Shooté (refus « pas
+      de CV » affiché), RT (glisser réel), Perdu avec motif puis Rouvrir.
+      R+ et D+ ne l'ont été que par les tests.
+- [ ] **Vente croisée** : en Inès (Recruteur), envoyer un CV sur un besoin
+      de Camille ; en Camille, « Ma journée » doit afficher « Sur tes
+      besoins ». Couvert par un test, pas regardé à l'écran.
+- [ ] **Les probabilités** : en Louis, changer « RT » dans Administration ›
+      Charge et point hebdo, et voir changer le pondéré de la colonne RT et
+      celui du tableau de bord pilotage.
+- **Un défaut trouvé par un test et corrigé** : un CV envoyé puis présenté
+  en RT dans la même minute était annoncé au BM comme « RT d'emblée ». Le
+  geste se lit désormais au journal, pas aux dates.
+- **Choix d'écran.** La fenêtre de passage n'est pas un `<dialog>` modal :
+  il rendrait inerte le portail des listes à choix (règle 28), et le motif
+  de perte ne se choisirait plus. Le pipeline pondéré des tableaux de bord
+  retient désormais le TJM vendu des R+ : son chiffre bouge un peu pour les
+  besoins retenus, et c'est voulu.
+- **Limites connues.** Un recruteur ou une alternante sans besoin dans son
+  périmètre voit l'écran vide, comme l'ancienne liste. Le seuil « sans
+  action depuis 5 jours » n'est pas réglable. La recherche de candidat de la
+  fenêtre est celle de la fiche du besoin (dix résultats).
+- **Outil.** Le port 3000 sert le `next dev` d'une autre session, le 3100 une
+  ancienne construction : les contrôles ont tourné sur le port 3200
+  (`URL_ECRANS=http://localhost:3200`, configuration « vectio-crm-lot10d »).
+  Le contrôle 14 a été rendu rouge en retirant le périmètre, puis remis.
+
 ### Correction — menus flottants rognés (13/11/2026)
 
 - [ ] **Les listes à choix et les menus, à l'œil** : vérifiés par script le

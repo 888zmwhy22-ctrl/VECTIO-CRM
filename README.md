@@ -513,10 +513,10 @@ n'est pas un suivi de cohorte. Un R+ de cette semaine peut venir d'un cold
 call du trimestre dernier, et un taux supérieur à 100 % n'est donc pas une
 anomalie.
 
-Le **pipeline pondéré** applique une probabilité par statut de besoin (10 %
-ouvert, 30 % qualifié, 60 % proposition). C'est le seul chiffre du CRM qui
-soit une estimation : il vit dans `PONDERATIONS_PIPELINE`, à ajuster quand
-l'historique le permettra.
+Le **pipeline pondéré** applique une probabilité par étape de besoin (10 %
+ouvert, 25 % shooté, 50 % RT, 90 % R+ par défaut). C'est le seul chiffre du
+CRM qui soit une estimation : le COSMIC FOUNDER l'ajuste dans
+Administration › Charge et point hebdo.
 
 ### Les alertes, sans rien d'automatique
 
