@@ -991,15 +991,20 @@ Lot 10h — Navigation et lisibilité. Lis aussi src/app/globals.css et
 src/components/layout/navigation.tsx, et la règle 34 d'AGENTS.md.
 
 1. Menu latéral, dans cet ordre (une entrée n'apparaît que si
-   l'habilitation y donne accès) :
-   - sans titre : Ma journée · Tableau de bord · Point hebdo · Challenge
-     (Challenge seulement si un challenge visible existe) ;
+   l'habilitation y donne accès) — liste validée par Louis le 13/11/2026,
+   tenue dans `src/lib/plan-du-site.ts` :
+   - sans titre : Tableau de bord (onglets Ma journée · Activité &
+     objectifs · Business · Recrutement · Finance) ;
    - PROSPECTION : Mode appel · Base de prospection · Besoins & RT ·
      Comptes & contacts ;
-   - RECRUTEMENT : Sourcing éclair · Candidats ;
-   - MANAGEMENT : Objectifs · Missions · Consultants ;
+   - RECRUTEMENT : Candidats ;
+   - MANAGEMENT : Objectifs · Challenge · Missions · Consultants
+     (Challenge pour qui a GERER_CHALLENGES ou participe à au moins un
+     challenge public — sinon absent, jamais une page vide) ;
    - FINANCE : Explorateur ;
    - en bas : Administration.
+   Point hebdo et Sourcing éclair n'ont PAS d'entrée de menu : bulle
+   d'actions, ⌘K, onglets du tableau de bord et page Candidats.
 2. Tableau de bord unique : onglets Prospection / Recrutement /
    Management / Finance, chacun visible selon les droits, dernier onglet
    mémorisé par utilisateur. Il remplace les tableaux de bord séparés

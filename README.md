@@ -471,16 +471,19 @@ la seule source de la marge.
 Principe 4 de la vision : un écran d'accueil par rôle. L'adresse `/` n'affiche
 donc pas la même chose pour tout le monde.
 
-- **Par défaut** → **Ma journée** (lot 10b ; le bouton du menu l'ouvre
-  toujours, à `/ma-journee`) : la charge business et son état
+- **Par défaut** → **Ma journée** (lot 10b ; depuis le lot 10h, premier
+  onglet du tableau de bord, `/tableau-de-bord?onglet=journee`) : la charge business et son état
   (équilibré, agenda à remplir, focus besoins), les rendez-vous des trois
   semaines, les objectifs de la semaine, le D+ de la semaine avec sa
   checklist, puis quatre files dans l'ordre — RT à closer, besoins à staffer,
   rendez-vous à préparer, prospection du jour.
-- **Accueil « pilotage »** (habilitation ou « Mon profil ») → le **tableau de
-  bord** (`/pilotage/tableau-de-bord`) : jauges d'objectifs et grille
-  d'activité, pour soi et ses n-1 en cascade. **Accueil « pipeline »** → le
-  pipeline de recrutement.
+- **Accueil « pilotage »** (habilitation ou « Mon profil ») → l'onglet
+  **Activité & objectifs** du tableau de bord : jauges d'objectifs et grille
+  d'activité, pour soi et ses n-1 en cascade. **Accueil « pipeline »** → la
+  page Candidats en colonnes.
+
+Le menu, les onglets, les tuiles de l'administration, ⌘K et les redirections
+des anciennes adresses sont décrits dans `src/lib/plan-du-site.ts` (lot 10h).
 
 L'accueil se lit dans « Mon profil », sinon dans l'habilitation (`src/app/page.tsx`) ; le contenu de Ma journée vient de `lireMaJournee`
 (`src/lib/services/ma-journee.ts`), et nulle part ailleurs : deux listes de rôles
@@ -554,7 +557,7 @@ comptabilité qui tranche contre nous.
 | Synchronisation | `src/lib/services/finance-synchro.ts` | Le **seul** service qui écrit dans les miroirs. N'écrit que ce qui a changé, et ne touche jamais aux colonnes de rapprochement. |
 | Rapprochement | `src/lib/services/rapprochements.ts` | Propose, puis mémorise la décision d'une personne. |
 | Chiffres | `src/lib/finance.ts`, `lireChiffresFinanciers` | Les calculs purs d'un côté, la lecture de l'autre. Aucune page n'importe `@/lib/finance`. |
-| Écrans | `/pilotage/finance`, `/pilotage/explorateur`, `/pilotage/rapprochement` | Trois tableaux de bord, l'explorateur, l'écran « À rapprocher ». |
+| Écrans | `/tableau-de-bord?onglet=finance`, `/pilotage/explorateur`, `/pilotage/rapprochement` | Trois tableaux de bord, l'explorateur, l'écran « À rapprocher ». |
 
 Quelques décisions qui expliquent ce qu'on voit à l'écran :
 

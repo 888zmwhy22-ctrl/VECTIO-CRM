@@ -344,7 +344,8 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       « Louis a ouvert le compte : NOVA RETAIL » apparu dans l'autre sans
       qu'on y touche. Le formulaire à moitié rempli de ce second onglet
       (« Raison sociale ») était INTACT après l'annonce — c'est la garantie
-      que le lot demandait. L'historique `/comptes/ouvertures` montre la ligne.
+      que le lot demandait. L'historique (aujourd'hui le filtre « Ouverts
+      récemment » de Comptes & contacts) montre la ligne.
 - [ ] **L'annonce à plusieurs personnes RÉELLES, sur deux machines.** Vérifiée
       avec deux onglets du même navigateur, donc une seule session. Rien ne
       laisse penser que ce soit différent — le bus ne connaît pas les
@@ -470,9 +471,9 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       l'historique de la mission. Puis en **Antoine** (Alternant) : « Agenda à
       remplir », prospection en tête ; en **Nour** : « Focus besoins »,
       prospection en pause (seuil personnel à 2 besoins).
-- [ ] **Le bouton « Ma journée » en Louis** (COSMIC FOUNDER) : il ouvre
-      désormais `/ma-journee`, jamais le tableau de bord (corrigé le
-      12/11/2026, contrôlé par `test:ecrans` pour chaque profil).
+- [ ] **« Ma journée » en Louis** (COSMIC FOUNDER) : depuis le lot 10h,
+      c'est l'onglet du tableau de bord (`/tableau-de-bord?onglet=journee`),
+      contrôlé par `test:ecrans` pour chaque profil.
 - [ ] **Les lignes « RDV planifiés » / « RDV effectués »** : survoler une case
       « effectués » pour lire le taux de transformation.
 - [ ] **Le tableau de bord en Thomas** (Responsable) : jauges, filtre
@@ -737,6 +738,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       poste 3, et l'explorateur comme le rapprochement seraient à repenser.
       `docs/VISION.md` n'en dit toujours rien
 
+### Lot 10h — Navigation et lisibilité (13/11/2026)
+
+- [ ] **Le menu de chaque profil, à l'œil** : contrôlé par `test:ecrans`
+      (contrôle 17) pour les six habilitations présentes dans la démo — il
+      n'y a pas de Founder dans la base de démonstration ; le Founder n'est
+      vérifié que par `tests/plan-du-site.test.ts`.
+- [ ] **« Taille du texte : grande »** : mesurée (texte courant 15 → 16,9 px,
+      rien sous 12), pas regardée écran par écran.
+- [x] **Les écrans denses en 1 440 et 1 280 px** (grille d'activité, RT &
+      besoins, classement d'un challenge, point hebdo, explorateur) :
+      captures avant / après, plus petit texte mesuré à 12 px sur 37 écrans.
+      Les jauges et les tableaux Comptes, Contacts et Candidats ont été
+      élargis ou resserrés pour tenir à 1 280 px.
+- **Limite connue.** La fiche d'une liste de prospection (grille éditable de
+  1 370 px) défile en largeur à 1 280 px — c'était déjà le cas avant le lot.
+- **Trouvé en vérifiant.** `/listes/[id]/modifier` n'avait plus aucun lien
+  depuis un lot précédent ; le test des points d'accès l'a signalé, un
+  bouton « Modifier » est revenu sur la fiche de la liste. Et le contrôle 12
+  de `test:ecrans` échouait AVANT le lot (vérifié sur l'ancienne version) :
+  le bandeau d'un challenge public nomme qui mène, ce que le contrôle prenait
+  pour une fuite de la cascade ; il ignore désormais ce bandeau.
+
 ---
 
 ## 1 et 5 · Ce qui est tranché
@@ -777,6 +800,10 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 12/11/2026 | **Lot 10c : le métier du prospect se calcule, l'accroche n'appelle pas l'IA, une session d'appels n'est pas stockée** | Choix de Louis sur le plan. Un champ « métier » serait resté vide sur les contacts déjà importés ; des mots-clés valent pour toute la base. L'accroche utile parle de missions et de contacts : les envoyer à un modèle contredirait la règle 23. Une session stockée se périmerait et se nettoierait ; une adresse (critères + heure de début) ne demande ni l'un ni l'autre. |
 | 12/11/2026 | **Lot 10c : un filtre enregistré n'est ni archivé ni journalisé** | C'est une préférence de travail, comme une liste de prospection : il ne contient aucune donnée, seulement des critères relus avec le périmètre de qui l'ouvre. Son auteur le supprime ; il compte comme une trace au départ d'un utilisateur (règle 31). |
 | 13/11/2026 | **Un menu flottant sort de son conteneur par un portail, le conteneur garde son `overflow-hidden`** | Demande de Louis. L'`overflow-hidden` de l'en-tête de page protège son motif de fond, celui des cartes leurs coins arrondis : l'ouvrir aurait réglé une liste et abîmé tous les écrans. Un seul composant (`Flottant`) place tous les panneaux, et sa pile règle le cas que deux positionnements écrits à part auraient fini par traiter différemment — une liste ouverte dans un menu, qui n'est pas un clic « ailleurs ». |
+| 13/11/2026 | **Lot 10h : le plan du site est un fichier, et un test garde chaque page atteignable** | Le menu raccourci, des pages ne s'ouvrent plus que par un onglet, une fiche, la bulle ou ⌘K. Écrits chacun dans son composant, ces chemins auraient divergé sans que rien le dise. `src/lib/plan-du-site.ts` les déclare tous ; le test lit le disque, cherche chaque lien dans le fichier cité et compare, habilitation par habilitation, les pages accessibles avant et après le lot. |
+| 13/11/2026 | **Lot 10h : un onglet a son adresse, seul l'onglet affiché est calculé, le dernier ouvert ne vaut que sans paramètre** | Demande de Louis. Des onglets en état local auraient cassé le bouton retour et les redirections, et calculer les cinq à chaque ouverture aurait coûté cinq tableaux de bord. Le dernier onglet est une préférence (colonne technique, non journalisée), écrite à l'affichage seulement s'il change. |
+| 13/11/2026 | **Lot 10h : FINANCE_SYNCHRONISER donné à qui a FINANCE_RAPPROCHER** | « Synchronisations » et « À rapprocher » deviennent deux tuiles, chacune sous sa permission ; le menu les montrait toutes deux à qui pouvait rapprocher. Décision de Louis : la séparation ne retire aucun accès. La migration l'écrit (journalisé, origine MIGRATION) ; l'habilitation Founder livrée suit. |
+| 13/11/2026 | **Lot 10h : l'historique des ouvertures reste non cloisonné** | « Ouverts récemment » remplace la page Ouvertures mais relit le même historique, pas la liste des comptes bornée par société : une ouverture est une nouvelle du groupe (lot 9b), et filtrer la liste l'aurait fait disparaître pour qui la voyait. |
 | 12/11/2026 | **Lot 10c : le menu ne gagne que deux entrées** | Décision de Louis (règle 34, lot 10h) : « Mode appel » et « Base de prospection » dans la section Prospection actuelle ; la refonte du menu attend le 10h. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |

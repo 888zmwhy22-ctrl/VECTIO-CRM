@@ -514,7 +514,7 @@ décision, pas paraphraser le *quoi* du code.
       au mois entier précédent, pas aux 31 jours qui précèdent — du 31 août au
       30 septembre est juste et incompréhensible.
     - **Les tableaux de bord financiers sont OUVERTS À TOUT LE MONDE**
-      (`/pilotage/finance`), à la différence de l'explorateur et du
+      (onglet Finance du tableau de bord), à la différence de l'explorateur et du
       rapprochement. C'est voulu : un ingénieur d'affaires doit voir ses CRA
       manquants et ses factures en retard, sinon les contrôles ne servent qu'à
       faire des reproches en réunion. Le périmètre borne ce qu'il voit
@@ -1031,6 +1031,30 @@ décision, pas paraphraser le *quoi* du code.
     une entrée existante, un onglet, la bulle d'actions ou la recherche ⌘K,
     sauf décision contraire de Louis.
 
+    **UNE EXCEPTION DÉCIDÉE PAR LOUIS** (13/11/2026) : « Challenge » a son
+    entrée, dans MANAGEMENT après Objectifs, pour qui porte
+    `GERER_CHALLENGES` ou participe à au moins un challenge public ; pour
+    les autres elle est ABSENTE, jamais une page vide.
+
+    **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
+    le menu, les onglets du tableau de bord, les tuiles de l'administration,
+    la rubrique « Aller à… » de ⌘K et les redirections des anciennes
+    adresses y sont écrits une fois. `ROUTES` y déclare, pour CHAQUE page de
+    `src/app`, ses points d'accès ; `tests/plan-du-site.test.ts` échoue si
+    une page n'y figure pas, si un lien déclaré n'existe pas dans le fichier
+    cité, ou si une habilitation livrée perd une page qu'elle avait. **Créer
+    une page = la déclarer là, avec au moins un point d'accès réel.** Une
+    adresse qui change reçoit une redirection (`REDIRECTIONS`), temporaire.
+
+    **LA TAILLE DU TEXTE SE RÈGLE DANS `globals.css`** : `text-xs` 12 px (le
+    plancher), `text-sm` 15 px (le texte courant), `text-titre` 28 px,
+    `text-chiffre` 32 px en 800. Aucun `text-[…px]` ni `fontSize` dans un
+    composant — `tests/architecture.test.ts` les refuse, comme un jeton sous
+    12 px ou un texte secondaire sous le contraste AA. Si un écran déborde,
+    on corrige la mise en page (largeurs, retours à la ligne), jamais la
+    taille. « Taille du texte : grande » (Mon profil) agrandit la base du
+    document : tout est en `rem`.
+
 35. **Comment un contrat se paie ne se décide qu'à un endroit** (lot 10e) :
     `remunerationDuContrat` / `remunerationDe` (`src/lib/referentiels.ts`),
     salaire, TJM ou l'un ou l'autre. Prétention exigée à l'EC1, montant de la
@@ -1081,7 +1105,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31 et 32 :
+mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32 et 34 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
