@@ -38,6 +38,7 @@ import {
   Search,
   Sparkles,
   Target,
+  Trophy,
   UserPlus,
   Users,
   X,
@@ -47,7 +48,7 @@ import {
 import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
 import { cn } from "@/lib/utils";
 import { Flottant } from "@/components/ui/flottant";
-import { contexteDeLaPage, rechercher } from "@/app/recherche/actions";
+import { challengeAMettreEnAvant, contexteDeLaPage, rechercher } from "@/app/recherche/actions";
 
 type Action = { libelle: string; href: string; icone: LucideIcon };
 
@@ -122,6 +123,7 @@ const ICONES: Record<ResultatRecherche["type"], LucideIcon> = {
   BESOIN: Target,
   MISSION: Briefcase,
   CANDIDAT: Contact,
+  CHALLENGE: Trophy,
 };
 
 const LIBELLES: Record<ResultatRecherche["type"], string> = {
@@ -130,6 +132,7 @@ const LIBELLES: Record<ResultatRecherche["type"], string> = {
   BESOIN: "Besoins",
   MISSION: "Missions",
   CANDIDAT: "Candidats",
+  CHALLENGE: "Challenges",
 };
 
 export function BulleActions({ actif }: { actif: boolean }) {
@@ -137,6 +140,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
   const router = useRouter();
   const [ouverte, setOuverte] = useState(false);
   const [contexte, setContexte] = useState<ContexteBulle | null>(null);
+  const [challenge, setChallenge] = useState<Awaited<ReturnType<typeof challengeAMettreEnAvant>>>(null);
   const [requete, setRequete] = useState("");
   const [resultats, setResultats] = useState<Awaited<ReturnType<typeof rechercher>> | null>(null);
   const [indexActif, setIndexActif] = useState(0);
@@ -166,6 +170,9 @@ export function BulleActions({ actif }: { actif: boolean }) {
     let annule = false;
     contexteDeLaPage(chemin).then((lu) => {
       if (!annule) setContexte(lu);
+    });
+    challengeAMettreEnAvant().then((lu) => {
+      if (!annule) setChallenge(lu);
     });
     return () => {
       annule = true;
@@ -197,7 +204,11 @@ export function BulleActions({ actif }: { actif: boolean }) {
 
   if (!actif) return null;
 
-  const actions = actionsDe(contexte, chemin);
+  // Lot 10g : le challenge n'a pas d'entrée de menu (règle 34) — la bulle est
+  // l'un des deux seuls chemins, avec ⌘K.
+  const actions = challenge
+    ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }, ...actionsDe(contexte, chemin)]
+    : actionsDe(contexte, chemin);
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
   const liens = recherche ? recherche.resultats.map((r) => r.href) : actions.map((a) => a.href);
 

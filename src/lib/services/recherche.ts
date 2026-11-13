@@ -25,7 +25,8 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { compteVisible, filtreBesoins, filtreContacts } from "@/lib/perimetre";
-import { nomComplet } from "@/lib/utils";
+import { nomComplet, normaliser } from "@/lib/utils";
+import { lireChallengesVisibles } from "@/lib/services/challenges";
 import { echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission } from "@/lib/services/droits";
 import { listerBesoins } from "@/lib/services/besoins";
@@ -43,7 +44,7 @@ export const schemaRecherche = z.object({
 });
 
 export type ResultatRecherche = {
-  type: "COMPTE" | "CONTACT" | "BESOIN" | "MISSION" | "CANDIDAT";
+  type: "COMPTE" | "CONTACT" | "BESOIN" | "MISSION" | "CANDIDAT" | "CHALLENGE";
   id: string;
   titre: string;
   detail: string | null;
@@ -62,13 +63,18 @@ export async function rechercherPartout(
   const placement = aLaPermission(contexte, "PLACEMENT_VOIR");
   const recrutement = aLaPermission(contexte, "RECRUTEMENT_VOIR");
 
-  const [comptes, contacts, besoins, missions, candidats] = await Promise.all([
+  const [comptes, contacts, besoins, missions, candidats, challenges] = await Promise.all([
     prospection ? listerComptes({ recherche: q, parPage: PAR_TYPE }, contexte) : null,
     prospection ? listerContacts({ recherche: q, parPage: PAR_TYPE }, contexte) : null,
     placement ? listerBesoins({ portee: PORTEE_GROUPE, recherche: q }, contexte) : null,
     placement ? listerMissions({ portee: PORTEE_GROUPE, recherche: q }, contexte) : null,
     recrutement ? listerCandidats({ recherche: q, parPage: PAR_TYPE }, contexte) : null,
+    // Lot 10g : pas d'entrée de menu (règle 34) — déjà cloisonné par
+    // `lireChallengesVisibles`, qui ne rend que ce que cette personne peut
+    // voir (privé réservé à qui gère les challenges, public à ses participants).
+    lireChallengesVisibles(contexte),
   ]);
+  const challengesTrouves = challenges.filter((c) => normaliser(c.nom).includes(normaliser(q)));
 
   const resultats: ResultatRecherche[] = [
     ...(comptes?.lignes ?? []).map((c) => ({
@@ -105,6 +111,13 @@ export async function rechercherPartout(
       titre: nomComplet(c.prenom, c.nom),
       detail: c.titre ?? null,
       href: `/candidats/${c.id}`,
+    })),
+    ...challengesTrouves.slice(0, PAR_TYPE).map((c) => ({
+      type: "CHALLENGE" as const,
+      id: c.id,
+      titre: c.nom,
+      detail: c.clos ? "Terminé" : null,
+      href: `/challenges/${c.id}`,
     })),
   ];
 

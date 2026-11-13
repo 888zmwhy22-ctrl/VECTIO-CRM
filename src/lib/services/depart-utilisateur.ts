@@ -144,6 +144,13 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "PointHebdo", colonne: "valideALaPlaceDeId", libelle: "point(s) hebdo validé(s) à sa place", compter: (id) => db.pointHebdo.count({ where: { valideALaPlaceDeId: id } }) },
   { modele: "PointHebdo", colonne: "nonConcerneParId", libelle: "point(s) hebdo déclaré(s) non concerné(s)", compter: (id) => db.pointHebdo.count({ where: { nonConcerneParId: id } }) },
   { modele: "PointHebdo", colonne: "rouvertParId", libelle: "point(s) hebdo rouvert(s)", compter: (id) => db.pointHebdo.count({ where: { rouvertParId: id } }) },
+  // Les challenges (lot 10g) : les avoir créés ou archivés, en avoir fait
+  // partie (individuellement ou dans une équipe) — un participant parti
+  // reste dans le classement (règle 31), mais reste une trace pour autant.
+  { modele: "Challenge", colonne: "creeParId", libelle: "challenge(s) créé(s)", compter: (id) => db.challenge.count({ where: { creeParId: id } }) },
+  { modele: "Challenge", colonne: "archiveParId", libelle: "challenge(s) archivé(s)", compter: (id) => db.challenge.count({ where: { archiveParId: id } }) },
+  { modele: "ChallengeParticipant", colonne: "utilisateurId", libelle: "participation(s) à un challenge", compter: (id) => db.challengeParticipant.count({ where: { utilisateurId: id } }) },
+  { modele: "ChallengeEquipeMembre", colonne: "utilisateurId", libelle: "équipe(s) de challenge", compter: (id) => db.challengeEquipeMembre.count({ where: { utilisateurId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).

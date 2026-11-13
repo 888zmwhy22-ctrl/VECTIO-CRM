@@ -83,6 +83,10 @@ import {
   schemaReouverturePoint,
   schemaNonConcerne,
   schemaPointDe,
+  schemaChallenge,
+  schemaModificationChallenge,
+  schemaVisibiliteChallenge,
+  schemaBrancheChallenge,
   schemaTableauBesoins,
   schemaCaseTableauDeBord,
   schemaAccueilClient,
@@ -128,6 +132,7 @@ import * as objectifs from "@/lib/services/objectifs";
 import * as maJournee from "@/lib/services/ma-journee";
 import * as tableauDeBord from "@/lib/services/tableau-de-bord";
 import * as pointsHebdo from "@/lib/services/points-hebdo";
+import * as challenges from "@/lib/services/challenges";
 import * as tableauBesoins from "@/lib/services/tableau-besoins";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
@@ -1261,6 +1266,89 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaPointDe,
     appeler: ({ entree }, contexte) => pointsHebdo.annulerNonConcerne(entree, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Challenge (lot 10g)
+  // ---------------------------------------------------------------------------
+  //
+  //  AUCUNE ENTRÉE DÉDIÉE DANS `ObjetProtege` (règle 15 bis — « pour la
+  //  documentation, le droit reste au service ») : comme le point hebdo, un
+  //  challenge n'est pas un objet de périmètre protégé par `exigerDroit`,
+  //  mais une permission transversale (`GERER_CHALLENGES`) vérifiée par
+  //  `exigerPermission` à l'intérieur de `services/challenges.ts`.
+  {
+    nom: "chercher_challenges",
+    methode: "GET",
+    chemin: "/challenges",
+    resume: "Les challenges visibles : tous pour qui gère les challenges, les publics dont on est participant pour les autres. Un challenge privé n'apparaît ici pour personne d'autre.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_appel, contexte) => donnees(challenges.lireChallengesVisibles(contexte)),
+  },
+  {
+    // Chemin STATIQUE, déclaré AVANT `/challenges/{id}` : l'aiguillage
+    // retient la première correspondance, et `{id}` matcherait sinon
+    // « branche » comme un identifiant de challenge.
+    nom: "preremplir_equipe_challenge",
+    methode: "GET",
+    chemin: "/challenges/branche",
+    resume: "Les membres actifs d'une branche de l'organigramme (un responsable et sa descendance), dans son propre périmètre — pour pré-remplir une équipe de challenge, modifiable ensuite.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaBrancheChallenge,
+    appeler: ({ entree }, contexte) => challenges.membresDeLaBranche(entree, contexte),
+  },
+  {
+    nom: "lire_classement_challenge",
+    methode: "GET",
+    chemin: "/challenges/{id}",
+    resume: "Le classement d'un challenge : podium, ex æquo compris, détail par indicateur, évolution des places sur 7 jours. Les valeurs financières sont masquées (rang et barre seulement) sans le droit de les voir ou hors du périmètre du lecteur.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: ({ id }, contexte) => challenges.lireClassementChallenge(id, contexte),
+  },
+  {
+    nom: "creer_challenge",
+    methode: "POST",
+    chemin: "/challenges",
+    resume: "Crée un challenge : nom, barème d'indicateurs (CA et marge ne se combinent pas avec d'autres), période, participants ou équipes, visibilité, récompense. Réservé à qui gère les challenges.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaChallenge,
+    appeler: ({ entree }, contexte) => challenges.creerChallenge(entree, contexte),
+  },
+  {
+    nom: "modifier_challenge",
+    methode: "PATCH",
+    chemin: "/challenges/{id}",
+    resume: "Remplace la fiche d'un challenge non clôturé.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaModificationChallenge,
+    appeler: ({ id, entree }, contexte) => challenges.modifierChallenge(id, entree, contexte),
+  },
+  {
+    nom: "changer_visibilite_challenge",
+    methode: "POST",
+    chemin: "/challenges/{id}/visibilite",
+    resume: "Rend un challenge public ou privé, à tout moment.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaVisibiliteChallenge,
+    appeler: ({ id, entree }, contexte) => challenges.changerVisibiliteChallenge(id, entree, contexte),
+  },
+  {
+    nom: "archiver_challenge",
+    methode: "POST",
+    chemin: "/challenges/{id}/archiver",
+    resume: "Archive un challenge. Rien n'est effacé.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaSansFiltre,
+    appeler: ({ id }, contexte) => challenges.archiverChallenge(id, contexte),
   },
 ];
 

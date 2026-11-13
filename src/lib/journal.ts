@@ -61,6 +61,10 @@ import {
   MOTIFS_VOIR_COMME,
   NIVEAUX_ACCES,
   STATUTS_ACCES,
+  VISIBILITES_CHALLENGE,
+  MODES_CHALLENGE,
+  CALCULS_EQUIPE_CHALLENGE,
+  PERIODES_CHALLENGE,
   type EntreeReferentiel,
   type ObjetJournalise,
 } from "@/lib/referentiels";
@@ -457,6 +461,21 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     rouvertLe: { libelle: "Rouvert le", genre: "dateHeure" },
     rouvertParId: lien("Rouvert par", "utilisateur"),
     motifReouverture: texte("Motif de réouverture"),
+  },
+  CHALLENGE: {
+    nom: texte("Nom"),
+    creeParId: lien("Créé par", "utilisateur"),
+    entite: lien("Société porteuse", "societe"),
+    visibilite: referentiel("Visibilité", VISIBILITES_CHALLENGE),
+    mode: referentiel("Mode", MODES_CHALLENGE),
+    calculEquipe: referentiel("Calcul d'équipe", CALCULS_EQUIPE_CHALLENGE),
+    periodeType: referentiel("Période", PERIODES_CHALLENGE),
+    periodeDebut: texte("Début de période"),
+    periodeFin: texte("Fin de période"),
+    recompense: texte("Récompense"),
+    // Posée par la clôture elle-même (origine SYSTEME) : c'est le seul champ
+    // de cette fiche qu'une personne ne modifie jamais directement.
+    clotureLe: { libelle: "Clôturé le", genre: "dateHeure" },
   },
   SOCIETE: {
     nom: texte("Nom"),

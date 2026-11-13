@@ -13,11 +13,21 @@
  */
 
 import * as serviceRecherche from "@/lib/services/recherche";
+import { lireChallengeAMettreEnAvant } from "@/lib/services/challenges";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export async function rechercher(q: string) {
   const resultat = await serviceRecherche.rechercherPartout({ q }, await contexteLecture());
   return resultat.succes ? resultat.donnees : { q, resultats: [], ailleurs: [] };
+}
+
+/**
+ * Lot 10g : le challenge public en cours à proposer dans la bulle d'actions
+ * — `null` s'il n'y en a aucun de visible pour cette personne. Pas d'entrée
+ * de menu (règle 34), donc c'est l'un des deux seuls chemins avec ⌘K.
+ */
+export async function challengeAMettreEnAvant() {
+  return lireChallengeAMettreEnAvant(await contexteLecture());
 }
 
 /** Les fiches que la bulle sait reconnaître dans une adresse. */

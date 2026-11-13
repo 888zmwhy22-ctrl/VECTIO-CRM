@@ -69,6 +69,10 @@ export const INDICATEURS_ACTIVITE = [
   "RT",
   "R_PLUS",
   "D_PLUS",
+  // Lot 10g : une ouverture de compte (règle 29) comptée ici — à l'endroit
+  // unique où elle se compte (règle 21) — pour que le challenge puisse la
+  // prendre comme n'importe quel autre indicateur, sans second calcul.
+  "OUVERTURE",
 ] as const;
 
 export type IndicateurActivite = (typeof INDICATEURS_ACTIVITE)[number];
@@ -179,6 +183,14 @@ function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIndicateu
     SHOOTE: (periode: Borne) => ({ ...positionnement, creeLe: periode }),
     RT: (periode: Borne) => ({ ...positionnement, rtLe: periode }),
     R_PLUS: (periode: Borne) => ({ ...positionnement, rPlusLe: periode }),
+    // Lot 10g : qui l'a ouvert, sur la pyramide seule (une ouverture n'a pas
+    // de société à elle — règle 29, la sortie des listes de prospection
+    // ignore déjà le périmètre, et l'ouverture elle-même se lit « pour qui a
+    // fait le D+ », sans filtre de société).
+    OUVERTURE: (periode: Borne) => ({
+      ouvertLe: periode,
+      ...(perimetre.total ? {} : { ouvertParId: { in: [...perimetre.utilisateurIds] } }),
+    }),
     D_PLUS: (periode: Borne) => ({
       ...ACTIF,
       ...filtreMissions(perimetre),
@@ -225,7 +237,7 @@ export async function lireEvenementsActivite(
   const surLaPeriode = { gte: filtres.debut, lte: filtres.fin };
   const clauses = clausesIndicateurs(perimetre, filtres);
 
-  const [coldCalls, rendezVousPris, rendezVousPlanifies, rendezVousRealises, besoins, cvEnvoyes, rt, rPlus, dPlus] =
+  const [coldCalls, rendezVousPris, rendezVousPlanifies, rendezVousRealises, besoins, cvEnvoyes, rt, rPlus, dPlus, ouvertures] =
     await Promise.all([
       db.activite.findMany({
         where: clauses.COLD_CALL(surLaPeriode),
@@ -263,6 +275,10 @@ export async function lireEvenementsActivite(
         where: clauses.D_PLUS(surLaPeriode),
         select: { demarrageReelLe: true, proprietaireId: true },
       }),
+      db.ouvertureDeCompte.findMany({
+        where: clauses.OUVERTURE(surLaPeriode),
+        select: { ouvertLe: true, ouvertParId: true },
+      }),
     ]);
 
   return [
@@ -281,6 +297,7 @@ export async function lireEvenementsActivite(
     ...rt.flatMap((e) => evenement("RT", e.rtLe, e.proprietaireId)),
     ...rPlus.flatMap((e) => evenement("R_PLUS", e.rPlusLe, e.proprietaireId)),
     ...dPlus.flatMap((e) => evenement("D_PLUS", e.demarrageReelLe, e.proprietaireId)),
+    ...ouvertures.flatMap((e) => evenement("OUVERTURE", e.ouvertLe, e.ouvertParId)),
   ];
 }
 
@@ -574,6 +591,22 @@ export async function lireDetailIndicateur(
       return positionnements(clauses.R_PLUS(periode), "rPlusLe");
     case "D_PLUS":
       return missions(clauses.D_PLUS(periode), "demarrageReelLe");
+    case "OUVERTURE": {
+      const lignes = await db.ouvertureDeCompte.findMany({
+        where: { ...clauses.OUVERTURE(periode), ouvertParId: filtres.personneId },
+        orderBy: { ouvertLe: "asc" },
+        take: LIMITE,
+        select: { ouvertLe: true, compte: { select: { id: true, nom: true } } },
+      });
+      return lignes.map((ligne) => ({
+        date: ligne.ouvertLe,
+        compte: ligne.compte.nom,
+        contact: null,
+        precision: null,
+        nature: null,
+        lien: `/comptes/${ligne.compte.id}`,
+      }));
+    }
   }
 }
 

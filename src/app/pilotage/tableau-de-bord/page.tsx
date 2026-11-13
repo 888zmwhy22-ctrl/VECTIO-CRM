@@ -19,6 +19,7 @@
 
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { BandeauChallenge } from "@/components/challenges/bandeau-challenge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { JaugeRonde } from "@/components/pilotage/jauge-ronde";
 import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement-en-direct";
@@ -27,6 +28,8 @@ import { GrilleActivite } from "@/app/pilotage/tableau-de-bord/grille-activite";
 import { formaterValeurIndicateur } from "@/lib/rythme";
 import { lireTableauDeBord, type Jauge } from "@/lib/services/tableau-de-bord";
 import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
+import { lireChallengesVisibles } from "@/lib/services/challenges";
+import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -73,6 +76,11 @@ export default async function TableauDeBordPage({
 }) {
   const parametres = await searchParams;
   const contexte = await contexteLecture();
+  const peutGererChallenges = aLaPermission(contexte, "GERER_CHALLENGES");
+  // Un lien vers le premier challenge géré, sinon vers sa création — ni l'un
+  // ni l'autre n'a d'entrée de menu (règle 34).
+  const challenges = peutGererChallenges ? await lireChallengesVisibles(contexte) : [];
+  const lienChallenge = challenges[0] ? `/challenges/${challenges[0].id}` : "/challenges/nouveau";
   const resultat = await lireTableauDeBord(
     {
       periodicite: premier(parametres.periodicite) || null,
@@ -131,18 +139,26 @@ export default async function TableauDeBordPage({
         titre="Tableau de bord"
         sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
         actions={
-          tableau.peutFixer ? (
-            <BoutonLien
-              href={`/pilotage/objectifs?periodicite=${tableau.periodicite}&debut=${tableau.debutPeriode}`}
-              variante="principal"
-            >
-              Fixer les objectifs
-            </BoutonLien>
-          ) : null
+          <div className="flex items-center gap-2">
+            {peutGererChallenges ? (
+              <BoutonLien href={lienChallenge} variante="secondaire">
+                Challenge
+              </BoutonLien>
+            ) : null}
+            {tableau.peutFixer ? (
+              <BoutonLien
+                href={`/pilotage/objectifs?periodicite=${tableau.periodicite}&debut=${tableau.debutPeriode}`}
+                variante="principal"
+              >
+                Fixer les objectifs
+              </BoutonLien>
+            ) : null}
+          </div>
         }
       />
 
       <div className="space-y-6 p-4 sm:p-8">
+        <BandeauChallenge />
         <FiltresTableauDeBord
           periodicite={tableau.periodicite}
           libellePeriode={tableau.libellePeriode}

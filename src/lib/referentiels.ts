@@ -1223,6 +1223,9 @@ export const OBJETS_JOURNALISES = [
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert
   // (et pourquoi), déclaré une semaine non concernée.
   { valeur: "POINT_HEBDO", libelle: "Point hebdo", ton: "info" },
+  // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge —
+  // et la clôture, posée par le système lui-même (origine SYSTEME).
+  { valeur: "CHALLENGE", libelle: "Challenge", ton: "premium" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1386,6 +1389,12 @@ export const ORIGINES_ECRITURE = [
     libelle: "Installation",
     ton: "attention",
     aide: "Écriture faite par la commande d'ouverture du premier accès, lancée en ligne de commande par qui détient les clés de la base. Aucune habilitation ne l'a autorisée : c'est le seul cas, et c'est pourquoi il porte son propre nom.",
+  },
+  {
+    valeur: "SYSTEME",
+    libelle: "Calcul automatique",
+    ton: "attention",
+    aide: "Écriture déclenchée par une simple lecture, décidée par personne — par exemple la clôture d'un challenge arrivé à échéance (règle 20 : rien ne se réveille tout seul, mais rien n'empêche qu'une lecture la constate). Elle fonctionne même en mode « voir comme », puisqu'elle n'est l'action de personne.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
@@ -1789,6 +1798,69 @@ export const FAITS_MARQUANTS = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type FaitMarquant = (typeof FAITS_MARQUANTS)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Challenge (lot 10g)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les indicateurs qu'un challenge peut porter. LE CA ET LA MARGE NE SE
+ * COMBINENT PAS avec d'autres indicateurs (un challenge financier porte un
+ * seul indicateur, classé en VALEUR plutôt qu'en points) — `financier: true`
+ * le distingue, et `src/lib/challenges.ts` s'en sert pour refuser un barème
+ * qui mélangerait les deux.
+ *
+ * Aucun second calcul ici : CA et marge sortent de `lireChiffresFinanciers`
+ * (pilotage.ts), les autres de `lireEvenementsActivite` (indicateurs.ts) —
+ * règle 21.
+ */
+export const INDICATEURS_CHALLENGE = [
+  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent" },
+  { valeur: "RDV", libelle: "RDV réalisés", ton: "info" },
+  { valeur: "OUVERTURE", libelle: "Ouvertures de compte", ton: "succes" },
+  { valeur: "RT", libelle: "RT", ton: "premium" },
+  { valeur: "R_PLUS", libelle: "R+", ton: "succes" },
+  { valeur: "D_PLUS", libelle: "D+", ton: "succes" },
+  { valeur: "CA", libelle: "Chiffre d'affaires facturé", ton: "succes", financier: true },
+  { valeur: "MARGE", libelle: "Marge", ton: "succes", financier: true },
+] as const satisfies readonly (EntreeReferentiel<string> & { financier?: boolean })[];
+
+export type IndicateurChallenge = (typeof INDICATEURS_CHALLENGE)[number]["valeur"];
+
+export function indicateurChallengeEstFinancier(indicateur: string): boolean {
+  const entree = INDICATEURS_CHALLENGE.find((i) => i.valeur === indicateur);
+  return Boolean(entree && "financier" in entree && entree.financier);
+}
+
+export const PERIODES_CHALLENGE = [
+  { valeur: "DEPUIS_DEBUT", libelle: "Depuis le début", ton: "neutre" },
+  { valeur: "DEPUIS_DATE", libelle: "Depuis une date", ton: "neutre" },
+  { valeur: "ENTRE_DEUX_DATES", libelle: "Entre deux dates", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PeriodeChallenge = (typeof PERIODES_CHALLENGE)[number]["valeur"];
+
+export const VISIBILITES_CHALLENGE = [
+  { valeur: "PRIVE", libelle: "Privé", ton: "neutre" },
+  { valeur: "PUBLIC", libelle: "Visible par tous les participants", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type VisibiliteChallenge = (typeof VISIBILITES_CHALLENGE)[number]["valeur"];
+
+export const MODES_CHALLENGE = [
+  { valeur: "INDIVIDUEL", libelle: "Individuel", ton: "neutre" },
+  { valeur: "EQUIPE", libelle: "Par équipe", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type ModeChallenge = (typeof MODES_CHALLENGE)[number]["valeur"];
+
+/** Comment le score d'une équipe se calcule à partir de ses membres. */
+export const CALCULS_EQUIPE_CHALLENGE = [
+  { valeur: "TOTAL", libelle: "Total de l'équipe", ton: "neutre" },
+  { valeur: "MOYENNE", libelle: "Moyenne par membre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type CalculEquipeChallenge = (typeof CALCULS_EQUIPE_CHALLENGE)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Lot 10c — base de prospection et mode appel

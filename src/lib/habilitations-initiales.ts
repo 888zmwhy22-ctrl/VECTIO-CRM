@@ -70,6 +70,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REPARTIR_SES_COMPTES",
       "ACCORDER_ACCES_COMPTES",
       "FIXER_OBJECTIFS",
+      "GERER_CHALLENGES",
       "POINT_HEBDO_VALIDER",
       "DECLARER_CLIENT_HISTORIQUE",
       "EXPORTER",

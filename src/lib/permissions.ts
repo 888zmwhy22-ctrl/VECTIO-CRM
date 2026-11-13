@@ -194,6 +194,12 @@ export const PERMISSIONS = [
     aide: "Objectifs personnels et d'équipe, par semaine ou par mois, de ses n-1 directs — et les siens si l'on n'a pas de responsable. Chacun fixe ensuite ceux de son équipe, en cascade.",
   },
   {
+    valeur: "GERER_CHALLENGES",
+    domaine: "TRANSVERSE",
+    libelle: "Créer et gérer les challenges",
+    aide: "Créer un challenge, choisir ses indicateurs et son barème, ses participants, sa visibilité (privée ou publique) et sa récompense ; le modifier ou l'archiver. Donnée au COSMIC FOUNDER, activable pour un FOUNDER.",
+  },
+  {
     valeur: "POINT_HEBDO_REMPLIR",
     domaine: "TRANSVERSE",
     libelle: "Remplir son point hebdo",

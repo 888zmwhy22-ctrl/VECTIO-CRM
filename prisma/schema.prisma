@@ -345,6 +345,13 @@ model Utilisateur {
   pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
   pointsHebdoValides         PointHebdo[] @relation("PointHebdoValidePar")
   pointsHebdoValidesALaPlace PointHebdo[] @relation("PointHebdoValideALaPlaceDe")
+
+  /// Lot 10g : les challenges qu'elle a créés ou archivés, et ceux où elle
+  /// participe (individuellement ou dans une équipe composée à la main).
+  challengesCrees     Challenge[]             @relation("ChallengeCreePar")
+  challengesArchives  Challenge[]             @relation("ChallengeArchivePar")
+  challengeEquipes    ChallengeEquipeMembre[] @relation("ChallengeEquipeMembreDe")
+  challengeIndividuel ChallengeParticipant[]  @relation("ChallengeParticipantDe")
   pointsHebdoCommentes       PointHebdo[] @relation("PointHebdoCommentePar")
   pointsHebdoNonConcernes    PointHebdo[] @relation("PointHebdoNonConcernePar")
   pointsHebdoRouverts        PointHebdo[] @relation("PointHebdoRouvertPar")
@@ -2617,4 +2624,192 @@ model ParametresPilotage {
   modifiePar   Utilisateur? @relation("ParametresModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
 
   @@map("parametres_pilotage")
+}
+
+/// =============================================================================
+///  Challenge (lot 10g)
+/// =============================================================================
+///  Un classement commercial, sur une période, individuel ou par équipe —
+///  voir `src/lib/services/challenges.ts`. AUCUN SCORE N'EST STOCKÉ ICI : il
+///  se lit à la demande dans `indicateurs.ts` et `pilotage.ts` (règle 21),
+///  jusqu'à la clôture, où il est figé UNE fois (`ChallengeClassementFige`).
+model Challenge {
+  id String @id @default(cuid())
+
+  nom String
+
+  creeParId String?
+  creePar   Utilisateur? @relation("ChallengeCreePar", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  /// Code de la société porteuse (`choisirSocietePorteuse`), comme un besoin.
+  entite String
+
+  /// PRIVE | PUBLIC (`VISIBILITES_CHALLENGE`). Modifiable à tout moment.
+  visibilite String @default("PRIVE")
+
+  /// INDIVIDUEL | EQUIPE (`MODES_CHALLENGE`).
+  mode String @default("INDIVIDUEL")
+
+  /// TOTAL | MOYENNE (`CALCULS_EQUIPE_CHALLENGE`) : ne compte qu'en mode
+  /// EQUIPE, fixé à la création.
+  calculEquipe String?
+
+  /// DEPUIS_DEBUT | DEPUIS_DATE | ENTRE_DEUX_DATES (`PERIODES_CHALLENGE`).
+  periodeType String
+
+  /// Bornes en TEXTE « AAAA-MM-JJ » (même raison que les objectifs, lot 10a :
+  /// une date à minuit heure de Paris est la veille à 23 h en UTC). `null`
+  /// pour `periodeFin` tant que le mode est DEPUIS_DEBUT ou DEPUIS_DATE : le
+  /// challenge n'a pas encore de fin, donc rien à figer.
+  periodeDebut String
+  periodeFin   String?
+
+  recompense String?
+
+  /// Posée par la clôture elle-même (origine SYSTEME), jamais par une
+  /// personne : dès qu'elle est posée, le classement ne se recalcule plus.
+  clotureLe DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ChallengeArchivePar", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  indicateurs ChallengeIndicateur[]
+  equipes     ChallengeEquipe[]
+  membres     ChallengeEquipeMembre[]
+  participants ChallengeParticipant[]
+  classementFige ChallengeClassementFige[]
+
+  @@index([visibilite, archiveLe])
+  @@map("challenges")
+}
+
+/// Le barème : un challenge peut porter plusieurs indicateurs non financiers
+/// (chacun avec ses points), ou un SEUL indicateur financier (CA ou marge),
+/// classé en valeur plutôt qu'en points — `src/lib/challenges.ts` le refuse
+/// de les mélanger.
+model ChallengeIndicateur {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  /// `INDICATEURS_CHALLENGE`.
+  indicateur String
+  /// Points par occurrence. Sans objet pour un indicateur financier, classé
+  /// en valeur (toujours à 0 dans ce cas, ignoré par le calcul).
+  points     Int     @default(1)
+  /// Pour P+ et RDV seulement : la cible ne porte que sur les prospects.
+  prospectsSeulement Boolean @default(false)
+
+  @@unique([challengeId, indicateur])
+  @@map("challenge_indicateurs")
+}
+
+/// Une équipe composée à la main (mode EQUIPE) : un nom libre, et ses membres
+/// dans `ChallengeEquipeMembre`. Pas une branche de l'organigramme — un
+/// bouton de l'écran peut en pré-remplir une à partir d'une branche
+/// (`descendanceDe`), modifiable ensuite.
+model ChallengeEquipe {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  nom String
+
+  membres ChallengeEquipeMembre[]
+
+  @@unique([challengeId, nom])
+  @@map("challenge_equipes")
+}
+
+/// Un membre d'une équipe. `challengeId` est RECOPIÉ depuis l'équipe
+/// (dénormalisé) : c'est ce qui permet la contrainte d'unicité ci-dessous,
+/// qui dit qu'on ne peut pas être dans deux équipes du MÊME challenge — une
+/// contrainte entre deux lignes de deux tables différentes ne s'écrit pas
+/// autrement en SQL portable.
+model ChallengeEquipeMembre {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  equipeId String
+  equipe   ChallengeEquipe @relation(fields: [equipeId], references: [id], onDelete: Restrict)
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("ChallengeEquipeMembreDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Une personne, deux équipes du même challenge : refusé en base.
+  @@unique([challengeId, utilisateurId])
+  @@index([equipeId])
+  @@map("challenge_equipe_membres")
+}
+
+/// Un participant, en mode INDIVIDUEL.
+model ChallengeParticipant {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("ChallengeParticipantDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  @@unique([challengeId, utilisateurId])
+  @@map("challenge_participants")
+}
+
+/// Le classement FIGÉ à la clôture — une ligne par cible (utilisateur ou
+/// équipe), jamais recalculée ensuite (règle 20, comme le point hebdo).
+///
+/// L'ÉCRITURE EST IDEMPOTENTE PAR LA BASE : la contrainte d'unicité ci-dessous
+/// empêche deux clôtures concurrentes de doubler les lignes, en plus de la
+/// mise à jour conditionnelle de `Challenge.clotureLe` (IS NULL) dans la même
+/// transaction — voir `figerChallenge` (`services/challenges.ts`).
+model ChallengeClassementFige {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  rang Int
+
+  /// UTILISATEUR | EQUIPE.
+  cibleType String
+  cibleId   String
+  /// Nom au moment de la clôture : un participant parti (règle 31) garde son
+  /// nom affiché tel qu'il était alors, même anonymisé depuis.
+  cibleNom  String
+
+  /// Total de points (challenge non financier), `null` pour un challenge
+  /// financier.
+  points Int?
+  /// Montant en CENTIMES (règle 27), `null` pour un challenge non financier.
+  valeurCentimes Int?
+
+  details ChallengeClassementFigeDetail[]
+
+  @@unique([challengeId, rang, cibleId])
+  @@index([challengeId])
+  @@map("challenge_classements_figes")
+}
+
+/// Le détail par indicateur d'une ligne figée — jamais un `Json` (règle 2).
+model ChallengeClassementFigeDetail {
+  id String @id @default(cuid())
+
+  classementId String
+  classement   ChallengeClassementFige @relation(fields: [classementId], references: [id], onDelete: Restrict)
+
+  /// `INDICATEURS_CHALLENGE`.
+  indicateur String
+  valeur     Int
+
+  @@unique([classementId, indicateur])
+  @@map("challenge_classements_figes_details")
 }

@@ -46,6 +46,11 @@ import {
   MOTIFS_VOIR_COMME,
   MOTIFS_NON_CONCERNE,
   MOTIFS_PERTE_BESOIN,
+  INDICATEURS_CHALLENGE,
+  PERIODES_CHALLENGE,
+  VISIBILITES_CHALLENGE,
+  MODES_CHALLENGE,
+  CALCULS_EQUIPE_CHALLENGE,
   MOTIFS_ABANDON_BESOIN,
   ISSUES_RENDEZ_VOUS,
   PERIODICITES_OBJECTIF,
@@ -2027,3 +2032,87 @@ export const schemaNonConcerne = z.object({
 });
 
 export const schemaPointDe = z.object(pointDe);
+
+// -----------------------------------------------------------------------------
+//  Challenge (lot 10g)
+// -----------------------------------------------------------------------------
+
+const identifiantsChallenge = (message: string) =>
+  z.preprocess(
+    (valeur) => normaliserIdentifiants(valeur) ?? [],
+    z.array(z.string().min(1).max(64)).min(1, message).max(LISTE_IDS_MAX),
+  );
+
+export const schemaBaremeChallenge = z.object({
+  indicateur: parmiReferentiel(INDICATEURS_CHALLENGE),
+  points: z.coerce.number().int().min(1, "Un point au moins.").max(1000),
+  prospectsSeulement: z.preprocess(
+    (valeur) =>
+      valeur === undefined || valeur === null || valeur === "" || valeur === "false"
+        ? false
+        : valeur === "true" || valeur === "on"
+          ? true
+          : valeur,
+    z.boolean(),
+  ),
+});
+
+export const schemaEquipeChallenge = z.object({
+  nom: z.string().trim().min(1, "Nommez l'équipe.").max(80),
+  utilisateurIds: identifiantsChallenge("Une équipe a besoin d'au moins un membre."),
+});
+
+/**
+ * `periodeFin` est obligatoire pour ENTRE_DEUX_DATES, absente des deux
+ * autres — vérifié par `.refine`, pas par le schéma seul : Zod ne sait pas
+ * croiser deux champs autrement.
+ */
+export const schemaChallenge = z
+  .object({
+    nom: z.string().trim().min(1, "Donnez un nom au challenge.").max(120),
+    visibilite: parmiReferentiel(VISIBILITES_CHALLENGE),
+    mode: parmiReferentiel(MODES_CHALLENGE),
+    calculEquipe: z.preprocess(versNull, parmiReferentiel(CALCULS_EQUIPE_CHALLENGE).nullable()),
+    periodeType: parmiReferentiel(PERIODES_CHALLENGE),
+    periodeDebut: debutPeriode,
+    periodeFin: z.preprocess(versNull, debutPeriode.nullable()),
+    recompense: z.preprocess(versNull, z.string().trim().max(200).nullable()),
+    bareme: z
+      .array(schemaBaremeChallenge)
+      .min(1, "Choisissez au moins un indicateur.")
+      .max(INDICATEURS_CHALLENGE.length),
+    // Mode INDIVIDUEL.
+    utilisateurIds: z.preprocess(
+      (valeur) => normaliserIdentifiants(valeur) ?? [],
+      z.array(z.string().min(1).max(64)).max(LISTE_IDS_MAX),
+    ),
+    // Mode EQUIPE.
+    equipes: z.array(schemaEquipeChallenge).max(50).default([]),
+  })
+  .refine((valeur) => valeur.periodeType !== "ENTRE_DEUX_DATES" || valeur.periodeFin !== null, {
+    message: "Donnez la date de fin.",
+    path: ["periodeFin"],
+  })
+  .refine((valeur) => valeur.mode !== "INDIVIDUEL" || valeur.utilisateurIds.length > 0, {
+    message: "Choisissez au moins un participant.",
+    path: ["utilisateurIds"],
+  })
+  .refine((valeur) => valeur.mode !== "EQUIPE" || valeur.equipes.length > 0, {
+    message: "Composez au moins une équipe.",
+    path: ["equipes"],
+  })
+  .refine((valeur) => valeur.mode !== "EQUIPE" || valeur.calculEquipe !== null, {
+    message: "Choisissez comment le score d'une équipe se calcule.",
+    path: ["calculEquipe"],
+  });
+
+export const schemaModificationChallenge = schemaChallenge;
+
+export const schemaVisibiliteChallenge = z.object({
+  visibilite: parmiReferentiel(VISIBILITES_CHALLENGE),
+});
+
+/** Pré-remplir une équipe à partir d'une branche de l'organigramme. */
+export const schemaBrancheChallenge = z.object({
+  responsableId: z.string().trim().min(1, "Choisissez un responsable."),
+});

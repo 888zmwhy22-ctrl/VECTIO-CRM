@@ -331,6 +331,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     PARAMETRES_PILOTAGE: Prisma.ParametresPilotageScalarFieldEnum,
     // Lot 10f : la trace ISO 9001 du point hebdo.
     POINT_HEBDO: Prisma.PointHebdoScalarFieldEnum,
+    // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge.
+    CHALLENGE: Prisma.ChallengeScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {
