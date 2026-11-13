@@ -17,7 +17,17 @@ import type { ResultatAction } from "@/lib/validations";
 
 type Seuils = { seuilBesoinsPause: string; seuilRdvTroisSemaines: string; seuilAppelsParJour: string };
 
-export async function modifierReglageGeneral(entree: Seuils & { jourPointHebdo: string }): Promise<ResultatAction> {
+/** Lot 10d : les probabilités d'aboutir par étape, en pourcents. */
+type Probabilites = {
+  probabiliteOuvert: string;
+  probabiliteShoote: string;
+  probabiliteRt: string;
+  probabiliteRPlus: string;
+};
+
+export async function modifierReglageGeneral(
+  entree: Seuils & Probabilites & { jourPointHebdo: string },
+): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceReglages.modifierParametresPilotage(entree, await contexteCourant()),
     "Le réglage n'a pas pu être enregistré.",
@@ -25,6 +35,9 @@ export async function modifierReglageGeneral(entree: Seuils & { jourPointHebdo: 
   if (!resultat.succes) return resultat;
 
   revalidatePath("/administration/pilotage");
+  // Les probabilités changent les montants pondérés de ces écrans-là.
+  revalidatePath("/besoins");
+  revalidatePath("/pilotage");
   return { succes: true, message: "Réglage général enregistré." };
 }
 

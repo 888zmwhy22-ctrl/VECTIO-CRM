@@ -2,7 +2,8 @@
  * =============================================================================
  *  Service — Réglages du pilotage (lot 10a)
  * =============================================================================
- *  Les seuils de la jauge de charge et le jour du point hebdo :
+ *  Les seuils de la jauge de charge, le jour du point hebdo et — depuis le
+ *  lot 10d — les probabilités d'aboutir d'un besoin par étape :
  *
  *    · nombre de besoins ouverts qui met la prospection EN PAUSE ;
  *    · nombre minimum de RDV planifiés sur trois semaines ;
@@ -21,6 +22,7 @@
  */
 
 import { db } from "@/lib/db";
+import { PONDERATIONS_PIPELINE, ponderationsDe, type Ponderations } from "@/lib/business";
 import { nomComplet } from "@/lib/utils";
 import { schemaParametresPilotage, schemaSeuilsPersonnels } from "@/lib/validations";
 import {
@@ -43,12 +45,40 @@ const ID_GENERAL = "GENERAL";
  * sans rien écrire : une lecture n'écrit pas.
  */
 export async function lireParametresPilotage(): Promise<
-  Pick<ParametresPilotage, "seuilBesoinsPause" | "seuilRdvTroisSemaines" | "seuilAppelsParJour" | "jourPointHebdo">
+  Pick<
+    ParametresPilotage,
+    | "seuilBesoinsPause"
+    | "seuilRdvTroisSemaines"
+    | "seuilAppelsParJour"
+    | "jourPointHebdo"
+    | "probabiliteOuvert"
+    | "probabiliteShoote"
+    | "probabiliteRt"
+    | "probabiliteRPlus"
+  >
 > {
   const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
   return (
-    parametres ?? { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1 }
+    parametres ?? {
+      seuilBesoinsPause: 10,
+      seuilRdvTroisSemaines: 6,
+      seuilAppelsParJour: 15,
+      jourPointHebdo: 1,
+      probabiliteOuvert: PONDERATIONS_PIPELINE.OUVERT,
+      probabiliteShoote: PONDERATIONS_PIPELINE.SHOOTE,
+      probabiliteRt: PONDERATIONS_PIPELINE.RT,
+      probabiliteRPlus: PONDERATIONS_PIPELINE.R_PLUS,
+    }
   );
+}
+
+/**
+ * Les probabilités d'aboutir réglées (lot 10d), pour le pipeline pondéré et
+ * les colonnes « RT & besoins ». Une LECTURE sans droit : tout le monde voit
+ * un montant pondéré, seul le COSMIC FOUNDER le règle.
+ */
+export async function lirePonderations(): Promise<Ponderations> {
+  return ponderationsDe(await lireParametresPilotage());
 }
 
 export type SeuilsDeCharge = {

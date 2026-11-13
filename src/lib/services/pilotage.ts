@@ -23,7 +23,8 @@
 import { eachWeekOfInterval, endOfDay, endOfWeek, startOfWeek, subWeeks } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { construireEntonnoir, MARCHES_ENTONNOIR, pipelinePondere } from "@/lib/business";
+import { construireEntonnoir, MARCHES_ENTONNOIR, pipelinePondere, SELECTION_TARIF_BESOIN } from "@/lib/business";
+import { lirePonderations } from "@/lib/services/reglages-pilotage";
 import { filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
 import {
   caFacture,
@@ -210,7 +211,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
         ...filtreBesoins(perimetreDeLAgence),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
-      select: { statut: true, tjmMin: true, tjmMax: true },
+      select: SELECTION_TARIF_BESOIN,
     }),
     /**
      * Consultants du périmètre : ceux qui ont au moins une mission suivie ici.
@@ -305,7 +306,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     enIntercontrat: libres,
     tauxIntercontrat: consultants.length === 0 ? 0 : Math.round((libres / consultants.length) * 100),
     besoinsActifs: besoinsActifs.length,
-    pipelinePondere: pipelinePondere(besoinsActifs),
+    pipelinePondere: pipelinePondere(besoinsActifs, await lirePonderations()),
   };
 }
 
@@ -735,7 +736,7 @@ export async function lireChiffresFinanciers(
         ...(filtres.candidatIds ? { id: { in: [] } } : {}),
         statut: { in: STATUTS_BESOIN_ACTIFS },
       },
-      select: { statut: true, tjmMin: true, tjmMax: true },
+      select: SELECTION_TARIF_BESOIN,
     }),
   ]);
 
@@ -782,7 +783,7 @@ export async function lireChiffresFinanciers(
     craNonVentiles: realise.nonVentiles,
 
     caPrevisionnelCentimes: previsionnel.centimes,
-    pipelinePondereParJour: pipelinePondere(besoinsActifs),
+    pipelinePondereParJour: pipelinePondere(besoinsActifs, await lirePonderations()),
 
     margeTheoriqueCentimes: marges.theoriqueCentimes,
     margeTheoriquePourcent: marges.theoriquePourcent,

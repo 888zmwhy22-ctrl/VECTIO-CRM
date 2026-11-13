@@ -77,6 +77,7 @@ import {
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
   schemaTableauDeBord,
+  schemaTableauBesoins,
   schemaCaseTableauDeBord,
   schemaAccueilClient,
   schemaSeuilsPersonnels,
@@ -120,6 +121,7 @@ import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
 import * as maJournee from "@/lib/services/ma-journee";
 import * as tableauDeBord from "@/lib/services/tableau-de-bord";
+import * as tableauBesoins from "@/lib/services/tableau-besoins";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
@@ -1124,11 +1126,25 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaCaseTableauDeBord,
     appeler: ({ entree }, contexte) => tableauDeBord.lireCaseTableauDeBord(entree, contexte),
   },
+  // ---------------------------------------------------------------------------
+  //  RT & besoins en colonnes (lot 10d)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_tableau_besoins",
+    methode: "GET",
+    chemin: "/tableau-besoins",
+    resume:
+      "Les besoins du périmètre en six colonnes (ouvert, shooté, RT, R+, démarré, perdu ou abandonné) : nombre, montant mensuel (TJM × 20 jours) et montant pondéré par la probabilité de l'étape ; pour chaque besoin, sa référence, son état, son BM, sa prochaine relance et ses alertes (« sans action depuis », « pas de prochaine action »). Filtres : bm (« moi » ou un identifiant), portee, reveiller, recherche, anciens, archives. Le déplacement d'un besoin passe par les opérations de positionnement, de mission et de clôture.",
+    objet: "BESOIN",
+    ecrit: false,
+    entree: schemaTableauBesoins,
+    appeler: ({ entree }, contexte) => tableauBesoins.lireTableauBesoins(entree, contexte),
+  },
   {
     nom: "lire_reglages_pilotage",
     methode: "GET",
     chemin: "/reglages-pilotage",
-    resume: "Les seuils de charge (général et personnels) et le jour du point hebdo.",
+    resume: "Les seuils de charge (général et personnels), le jour du point hebdo et les probabilités d'aboutir d'un besoin par étape (en pourcents).",
     objet: "OBJECTIF",
     ecrit: false,
     entree: schemaSansFiltre,

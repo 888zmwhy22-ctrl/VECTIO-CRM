@@ -185,7 +185,7 @@ async function lirePyramide() {
  * miennes. « Groupe » veut dire « toutes MES sociétés » : le périmètre borne
  * le reste (règle 32).
  */
-function portees(contexte: Contexte): { valeur: Portee; libelle: string }[] {
+export function porteesChoisissables(contexte: Contexte): { valeur: Portee; libelle: string }[] {
   const miennes = ENTITES.filter(
     (entite) => contexte.societes.toutLeGroupe || contexte.societes.codes.includes(entite.valeur),
   ).map((entite) => ({ valeur: entite.valeur as Portee, libelle: entite.libelle }));
@@ -199,7 +199,7 @@ function portees(contexte: Contexte): { valeur: Portee; libelle: string }[] {
 }
 
 function lirePorteeDemandee(valeur: string | null | undefined, contexte: Contexte): Portee {
-  return portees(contexte).find((portee) => portee.valeur === valeur)?.valeur ?? PORTEE_GROUPE;
+  return porteesChoisissables(contexte).find((portee) => portee.valeur === valeur)?.valeur ?? PORTEE_GROUPE;
 }
 
 // -----------------------------------------------------------------------------
@@ -369,7 +369,7 @@ export async function lireTableauDeBord(
           libelle: `${nomDe(pyramide.parId.get(id))} (${pyramide.cascade(id).length})`,
         })),
       ],
-      portees: portees(contexte),
+      portees: porteesChoisissables(contexte),
     },
     // Le bouton « Fixer les objectifs » : la permission, et quelqu'un à qui
     // en fixer — ses n-1, ou soi-même au sommet. Le service des objectifs

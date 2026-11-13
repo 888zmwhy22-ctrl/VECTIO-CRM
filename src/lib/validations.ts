@@ -1755,6 +1755,27 @@ export const schemaTableauDeBord = z.object({
   portee: z.string().trim().max(32).optional().nullable(),
 });
 
+/**
+ * LOT 10d — Le tableau « RT & besoins » : BM (« moi », un identifiant, ou
+ * vide pour moi et mon équipe), société, besoins à réveiller, recherche, et
+ * les colonnes finales au complet plutôt que les trente derniers jours.
+ */
+/** Un drapeau d'adresse (« ?reveiller=1 ») : absent = faux. */
+const drapeauDAdresse = z
+  .union([z.boolean(), z.string()])
+  .optional()
+  .nullable()
+  .transform((valeur) => valeur === true || valeur === "1" || valeur === "true");
+
+export const schemaTableauBesoins = z.object({
+  bm: z.string().trim().max(64).optional().nullable(),
+  portee: z.string().trim().max(32).optional().nullable(),
+  reveiller: drapeauDAdresse,
+  recherche: z.string().trim().max(200).optional().nullable(),
+  anciens: drapeauDAdresse,
+  archives: z.string().trim().max(16).optional().nullable(),
+});
+
 /** LOT 10b — Une case de la grille d'activité : qui, quoi, quelle semaine. */
 export const schemaCaseTableauDeBord = z.object({
   personneId: z.string().trim().min(1, "Pour qui ?"),
@@ -1806,11 +1827,26 @@ const seuil = (max: number) =>
     .max(max, `Au plus ${max}.`);
 
 /** Le réglage GÉNÉRAL : tous les champs, comme un formulaire complet. */
+/** Une probabilité d'aboutir, en pourcents entiers de 0 à 100. */
+const probabilite = () =>
+  z.coerce
+    .number({ message: "Un pourcentage entier, de 0 à 100." })
+    .int("Un pourcentage entier, de 0 à 100.")
+    .min(0, "Un pourcentage entier, de 0 à 100.")
+    .max(100, "Un pourcentage entier, de 0 à 100.");
+
 export const schemaParametresPilotage = z.object({
   seuilBesoinsPause: seuil(200),
   seuilRdvTroisSemaines: seuil(200),
   seuilAppelsParJour: seuil(500),
   jourPointHebdo: z.coerce.number().int().min(1, "Du lundi au vendredi.").max(5, "Du lundi au vendredi."),
+  // Lot 10d : en pourcents entiers (règle 27 : aucun flottant). ABSENTES,
+  // elles ne changent pas — un appel d'API écrit avant le lot 10d, qui ne
+  // les connaît pas, ne les remet pas à zéro.
+  probabiliteOuvert: probabilite().optional(),
+  probabiliteShoote: probabilite().optional(),
+  probabiliteRt: probabilite().optional(),
+  probabiliteRPlus: probabilite().optional(),
 });
 
 /** Seuil personnel facultatif : VIDE = suivre le réglage général. */

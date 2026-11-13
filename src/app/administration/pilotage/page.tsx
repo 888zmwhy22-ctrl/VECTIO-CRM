@@ -31,7 +31,7 @@ export default async function PageReglagesPilotage() {
       <EnTetePage
         filAriane={[{ libelle: "Administration" }, { libelle: "Charge et point hebdo" }]}
         titre="Charge et point hebdo"
-        sousTitre="Les seuils qui disent à chacun s'il faut prospecter ou staffer, et le jour du point hebdo."
+        sousTitre="Les seuils qui disent à chacun s'il faut prospecter ou staffer, le jour du point hebdo et la probabilité qu'un besoin aboutisse à chaque étape."
       />
       <div className="space-y-6 p-4 sm:p-8">
         <FormulairesReglages general={resultat.donnees.general} personnes={resultat.donnees.personnes} />

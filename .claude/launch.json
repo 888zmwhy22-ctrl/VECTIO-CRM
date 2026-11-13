@@ -30,6 +30,18 @@
         "export DATABASE_URL=$(grep '^DATABASE_URL' .env | head -1 | cut -d= -f2- | tr -d '\"' | sed 's#/vectio_reelle#/vectio_dev#'); exec npx next start -p 3100"
       ],
       "port": 3100
+    },
+    {
+      "name": "vectio-crm-lot10d",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "start",
+        "--",
+        "-p",
+        "3200"
+      ],
+      "port": 3200
     }
   ]
 }

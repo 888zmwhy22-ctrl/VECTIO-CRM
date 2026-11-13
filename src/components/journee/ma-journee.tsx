@@ -30,6 +30,7 @@ import {
   Phone,
   PauseCircle,
   Rocket,
+  Users,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
@@ -261,6 +262,34 @@ export async function MaJournee() {
             />
           </Carte>
         ))}
+
+        {/* --- Vente croisée : ce que d'autres ont fait sur mes besoins ------ */}
+        {journee.avisVenteCroisee.length > 0 ? (
+          <Carte className="p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <Users className="h-4 w-4 text-marque-300" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Sur tes besoins</h2>
+              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.avisVenteCroisee.map((avis, index) => (
+                <li key={`${avis.besoinId}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <span className="text-texte">
+                    <strong className="font-semibold">{avis.auteur}</strong>{" "}
+                    {avis.geste === "CV" ? "a envoyé le CV de" : "a présenté en RT"}{" "}
+                    <strong className="font-semibold">{avis.candidat}</strong> sur ton besoin{" "}
+                    <Link href={`/besoins/${avis.besoinId}`} className="text-marque-300 hover:text-marque-100">
+                      {avis.reference}
+                    </Link>
+                  </span>
+                  <span className="text-xs text-texte-doux">
+                    {avis.titre} · {DATE_COURTE.format(avis.date)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        ) : null}
 
         {/* --- Prospection EN TÊTE quand l'agenda est à remplir ------------- */}
         {prospectionEnTete ? <BlocProspection journee={journee} enTete /> : null}

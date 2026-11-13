@@ -146,6 +146,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     optOutLe: { libelle: "Date d'opposition", genre: "dateHeure" },
   },
   BESOIN: {
+    // Lot 10d : attribué par la base, il ne change jamais — suivi quand même,
+    // pour que rien ne le change sans trace si un jour quelqu'un l'essayait.
+    numero: nombre("Numéro"),
     titre: texte("Titre"),
     description: texte("Description"),
     compteId: lien("Entreprise", "compte"),
@@ -417,6 +420,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     seuilRdvTroisSemaines: nombre("RDV minimum sur trois semaines"),
     seuilAppelsParJour: nombre("Appels par jour"),
     jourPointHebdo: referentiel("Jour du point hebdo", JOURS_POINT_HEBDO),
+    probabiliteOuvert: nombre("Probabilité · besoin ouvert (%)"),
+    probabiliteShoote: nombre("Probabilité · shooté (%)"),
+    probabiliteRt: nombre("Probabilité · RT (%)"),
+    probabiliteRPlus: nombre("Probabilité · R+ (%)"),
     modifieParId: lien("Modifié par", "utilisateur"),
   },
   SOCIETE: {

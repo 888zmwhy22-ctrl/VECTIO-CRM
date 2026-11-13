@@ -30,13 +30,27 @@ const COLONNES = [
   { cle: "seuilAppelsParJour", libelle: "Appels de prospection par jour", court: "Appels / jour" },
 ] as const;
 
+/**
+ * Lot 10d : les probabilités d'aboutir d'un besoin par étape, en pourcents.
+ * Elles pondèrent les colonnes « RT & besoins » et le pipeline des tableaux
+ * de bord. D+ (100 %) et Perdu (0 %) ne s'estiment pas : ils n'y sont pas.
+ */
+const PROBABILITES = [
+  { cle: "probabiliteOuvert", libelle: "Besoin ouvert" },
+  { cle: "probabiliteShoote", libelle: "Shooté" },
+  { cle: "probabiliteRt", libelle: "RT" },
+  { cle: "probabiliteRPlus", libelle: "R+" },
+] as const;
+
+type Probabilites = Record<(typeof PROBABILITES)[number]["cle"], number>;
+
 const texte = (valeur: number | null | undefined) => (valeur === null || valeur === undefined ? "" : String(valeur));
 
 export function FormulairesReglages({
   general,
   personnes,
 }: {
-  general: Seuils & { jourPointHebdo: number };
+  general: Seuils & Probabilites & { jourPointHebdo: number };
   personnes: (Seuils & { id: string; nomComplet: string; intitulePoste: string | null })[];
 }) {
   const router = useRouter();
@@ -46,6 +60,10 @@ export function FormulairesReglages({
     seuilRdvTroisSemaines: texte(general.seuilRdvTroisSemaines),
     seuilAppelsParJour: texte(general.seuilAppelsParJour),
     jourPointHebdo: String(general.jourPointHebdo),
+    probabiliteOuvert: String(general.probabiliteOuvert),
+    probabiliteShoote: String(general.probabiliteShoote),
+    probabiliteRt: String(general.probabiliteRt),
+    probabiliteRPlus: String(general.probabiliteRPlus),
   });
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
 
@@ -85,6 +103,25 @@ export function FormulairesReglages({
               valeur={valeurs.jourPointHebdo}
               surChangement={(jour) => setValeurs({ ...valeurs, jourPointHebdo: jour })}
             />
+          </div>
+        </div>
+        <div className="border-t border-bordure px-5 pt-4 pb-5">
+          <p className="text-sm font-semibold text-texte">Probabilité qu&apos;un besoin aboutisse, par étape</p>
+          <p className="mt-0.5 text-xs text-texte-doux">
+            En pourcents. Elles font le montant pondéré de « RT &amp; besoins » et le pipeline pondéré des tableaux
+            de bord. Démarré (D+) compte toujours pour 100 %, Perdu pour 0 %.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {PROBABILITES.map((probabilite) => (
+              <label key={probabilite.cle} className="flex flex-col gap-1.5 text-sm text-texte-doux">
+                {probabilite.libelle} (%)
+                <Champ
+                  inputMode="numeric"
+                  value={valeurs[probabilite.cle]}
+                  onChange={(evenement) => setValeurs({ ...valeurs, [probabilite.cle]: evenement.target.value })}
+                />
+              </label>
+            ))}
           </div>
         </div>
         <div className="flex items-center justify-end gap-3 border-t border-bordure px-5 py-3">

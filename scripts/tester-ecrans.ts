@@ -957,6 +957,105 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 14. RT & BESOINS EN COLONNES (lot 10d).
+ *
+ * TROIS INVARIANTS, pour chaque actif :
+ *
+ *   · les six colonnes sont là, et le NOMBRE en tête de chacune est celui
+ *     de ses cartes — un total et son détail comptent la même chose ;
+ *   · « Seulement les besoins à réveiller » ne montre QUE des cartes qui
+ *     portent une alerte ;
+ *   · pour qui n'a pas la portée groupe, en « toutes mes sociétés », aucune
+ *     référence d'un besoin porté hors de sa cascade (et hors d'un compte
+ *     partagé) n'apparaît.
+ */
+async function lesBesoinsEnColonnes(utilisateurs: Personne[]) {
+  titre("14. RT & besoins en colonnes");
+
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true, anonymiseLe: null },
+    select: { id: true, responsableId: true, habilitation: { select: { portee: true } } },
+  });
+  const cascade = (id: string): Set<string> => {
+    const vus = new Set([id]);
+    const pile = [id];
+    while (pile.length > 0) {
+      const courant = pile.pop() as string;
+      for (const f of fiches) {
+        if (f.responsableId === courant && !vus.has(f.id)) {
+          vus.add(f.id);
+          pile.push(f.id);
+        }
+      }
+    }
+    return vus;
+  };
+  const COLONNES = ["Besoin ouvert", "Shooté", "RT", "R+", "Démarré (D+)", "Perdu / abandonné"];
+
+  /** Chaque colonne du HTML : son nombre annoncé et ses cartes. */
+  const colonnesDe = (html: string) =>
+    COLONNES.map((libelle) => {
+      const debut = html.indexOf(`<section aria-label="${libelle}"`);
+      const fin = html.indexOf("</section>", debut);
+      const morceau = debut < 0 ? "" : html.slice(debut, fin);
+      const annonce = Number(/font-bold text-texte-doux">(\d+)</.exec(morceau)?.[1] ?? NaN);
+      const cartes = morceau.split("<article").slice(1);
+      return { libelle, trouvee: debut >= 0, annonce, cartes };
+    });
+
+  const lecteurs = utilisateurs.filter((u) => u.habilitation && fiches.some((f) => f.id === u.id));
+  for (const lecteur of lecteurs) {
+    const page = await ouvrir("/besoins?portee=groupe&anciens=1", lecteur);
+    if (page.statut !== 200) {
+      verifier(`${lecteur.prenom} : « RT & besoins » s'ouvre`, false, `Statut ${page.statut}.`);
+      continue;
+    }
+    const colonnes = colonnesDe(page.html);
+    // Un périmètre sans aucun besoin (un recruteur, une alternante) montre
+    // l'état vide à la place des colonnes : c'est juste, s'il ne cache rien.
+    const vide = page.texte.includes("Aucun besoin dans le pipeline") && !page.html.includes("<article");
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : les six colonnes, chacune avec autant de cartes qu'annoncé`,
+      vide || colonnes.every((c) => c.trouvee && c.annonce === c.cartes.length),
+      colonnes.map((c) => `${c.libelle} : ${c.annonce} annoncé(s), ${c.cartes.length} carte(s)`).join(" · "),
+    );
+
+    const reveil = colonnesDe((await ouvrir("/besoins?portee=groupe&reveiller=1", lecteur)).html);
+    const muettes = reveil.flatMap((c) => c.cartes).filter(
+      (carte) => !carte.includes("Sans action depuis") && !carte.includes("Pas de prochaine action"),
+    );
+    verifier(
+      `${lecteur.prenom} : « à réveiller » ne montre que des cartes en alerte`,
+      muettes.length === 0,
+      `${muettes.length} carte(s) sans alerte.`,
+    );
+
+    const portee = fiches.find((f) => f.id === lecteur.id)?.habilitation?.portee;
+    if (portee === "GROUPE") continue;
+    const miens = cascade(lecteur.id);
+    const partages = (
+      await db.accesCompte.findMany({ where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })
+    ).map((a) => a.compteId);
+    const horsCascade = await db.besoin.findMany({
+      where: {
+        archiveLe: null,
+        OR: [{ proprietaireId: null }, { proprietaireId: { notIn: [...miens] } }],
+        compteId: { notIn: partages },
+      },
+      select: { numero: true },
+    });
+    const intrus = horsCascade
+      .map((b) => `B-${String(b.numero).padStart(4, "0")}`)
+      .filter((reference) => page.texte.includes(`\n${reference}\n`));
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : aucun besoin porté hors de sa cascade`,
+      intrus.length === 0,
+      `Visibles à tort : ${intrus.join(", ")}.`,
+    );
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1054,6 +1153,7 @@ async function main() {
     await lesObjectifsEtLaCharge(admin, sansGestion);
     await laJourneeEtLeTableauDeBord(utilisateurs);
     await laBaseEtLeModeAppel(utilisateurs);
+    await lesBesoinsEnColonnes(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

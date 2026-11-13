@@ -672,6 +672,11 @@ model TagSurCompte {
 /// positionnés et la facturation.
 model Besoin {
   id          String  @id @default(cuid())
+  /// Référence lisible (« B-0041 », lot 10d) : un numéro séquentiel attribué
+  /// par la base, jamais saisi ni modifié. Les besoins d'avant le lot 10d ont
+  /// été numérotés dans l'ordre de leur création. Suivi par le journal comme
+  /// tout champ du besoin, bien qu'aucun service ne l'écrive.
+  numero      Int     @unique @default(autoincrement())
   titre       String
   description String?
 
@@ -2438,6 +2443,15 @@ model ParametresPilotage {
   seuilAppelsParJour    Int @default(15)
   /// Jour du point hebdo : 1 = lundi … 5 = vendredi.
   jourPointHebdo        Int @default(1)
+
+  /// Probabilités d'aboutir d'un besoin, EN POURCENTS ENTIERS (lot 10d) :
+  /// elles font le montant pondéré des colonnes « RT & besoins » et le
+  /// pipeline pondéré des tableaux de bord. D+ (100 %) et Perdu (0 %) ne
+  /// sont pas des estimations : ils ne se règlent pas.
+  probabiliteOuvert Int @default(10)
+  probabiliteShoote Int @default(25)
+  probabiliteRt     Int @default(50)
+  probabiliteRPlus  Int @default(90)
 
   modifieLe    DateTime     @updatedAt
   modifieParId String?

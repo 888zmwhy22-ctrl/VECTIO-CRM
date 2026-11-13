@@ -23,6 +23,7 @@
 
 import { addDays, isWeekend } from "date-fns";
 import { cleJour } from "@/lib/periodes";
+import { joursEntre } from "@/lib/missions";
 
 // -----------------------------------------------------------------------------
 //  Jours ouvrés
@@ -261,4 +262,48 @@ export function formaterValeurIndicateur(
     return `${(enUnites / 1000).toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(enUnites) >= 100_000 ? 0 : 1 })} k€`;
   }
   return `${new Intl.NumberFormat("fr-FR").format(Math.round(enUnites))} €`;
+}
+
+// -----------------------------------------------------------------------------
+//  Un besoin à réveiller (lot 10d)
+// -----------------------------------------------------------------------------
+
+/**
+ * Au-delà de ce nombre de jours CIVILS sans action, un besoin du pipeline
+ * est « à réveiller ». Civils et non ouvrés : un client qu'on n'a pas relancé
+ * depuis le jeudi précédent l'a remarqué, week-end compris.
+ */
+export const JOURS_SANS_ACTION = 5;
+
+export type AlerteBesoin = {
+  code: "SANS_ACTION" | "SANS_PROCHAINE_ACTION";
+  libelle: string;
+};
+
+/**
+ * Ce que la carte d'un besoin crie, et donc ce que retient le filtre
+ * « Seulement les besoins à réveiller » : les deux disent la même chose.
+ *
+ * Seuls les besoins ENCORE DANS LE PIPELINE (ouvert, shooté, RT, R+) sont
+ * jugés : un besoin démarré ou clos n'a plus d'action à attendre.
+ *
+ * `derniereAction` est la plus récente des traces du besoin — un échange, un
+ * positionnement qui bouge, sa création —, jamais sa date de modification :
+ * le recalcul automatique du statut la fait avancer sans que personne n'ait
+ * rien fait.
+ */
+export function alertesDuBesoin(
+  besoin: { statut: string; derniereAction: Date; prochaineAction: Date | null },
+  maintenant: Date,
+): AlerteBesoin[] {
+  if (!["OUVERT", "SHOOTE", "RT", "R_PLUS"].includes(besoin.statut)) return [];
+  const alertes: AlerteBesoin[] = [];
+  const jours = joursEntre(besoin.derniereAction, maintenant);
+  if (jours >= JOURS_SANS_ACTION) {
+    alertes.push({ code: "SANS_ACTION", libelle: `Sans action depuis ${jours} j` });
+  }
+  if (!besoin.prochaineAction) {
+    alertes.push({ code: "SANS_PROCHAINE_ACTION", libelle: "Pas de prochaine action" });
+  }
+  return alertes;
 }

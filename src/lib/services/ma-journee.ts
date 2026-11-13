@@ -50,6 +50,7 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { compterProspectionDuJour } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
 import { seuilsDe, type SeuilsDeCharge } from "@/lib/services/reglages-pilotage";
+import { lireAvisVenteCroisee } from "@/lib/services/tableau-besoins";
 
 /** Les indicateurs des jauges de la semaine, dans l'ordre de la maquette. */
 export const INDICATEURS_DE_LA_SEMAINE = ["COLD_CALL", "P_PLUS", "RDV", "RT", "R_PLUS"] as const;
@@ -132,6 +133,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     evenementsSemaine,
     demarrages,
     prospection,
+    avisVenteCroisee,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -173,6 +175,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
     lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
     compterProspectionDuJour(contexte, maintenant),
+    // Lot 10d : ce que d'autres ont fait sur mes besoins (vente croisée).
+    lireAvisVenteCroisee(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -232,6 +236,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     },
     demarrages,
     rtACloser: actions.rtEnAttente,
+    avisVenteCroisee,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

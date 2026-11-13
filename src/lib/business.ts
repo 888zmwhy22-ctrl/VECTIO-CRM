@@ -221,29 +221,109 @@ export function construireEntonnoir(
 // -----------------------------------------------------------------------------
 
 /**
- * Probabilité d'aboutir, par statut de besoin. Elles ne viennent d'aucune
- * statistique — il n'y en a pas encore — mais du bon sens du métier : un
- * besoin sur lequel des profils ont été présentés se conclut bien plus
- * souvent qu'un besoin tout juste exprimé.
+ * Probabilité d'aboutir, par statut de besoin, EN POURCENTS. Elles ne
+ * viennent d'aucune statistique — il n'y en a pas encore — mais du bon sens
+ * du métier : un besoin sur lequel des profils ont été présentés se conclut
+ * bien plus souvent qu'un besoin tout juste exprimé.
  *
- * À AJUSTER quand l'historique le permettra : c'est le seul endroit à
- * changer, et le seul chiffre du CRM qui soit une estimation.
+ * DEPUIS LE LOT 10d, ELLES SE RÈGLENT (COSMIC FOUNDER, réglages du
+ * pilotage) : ces valeurs ne sont plus que celles d'une base sans réglage, et
+ * les défauts de la migration. Les services lisent `ponderationsDe(reglages)`.
+ *
+ * D+ et les clôtures n'y sont pas : un besoin en D+ est pourvu (100 %, il
+ * n'est plus du pipeline, il est du CA), un besoin perdu ne pèse rien.
  */
-export const PONDERATIONS_PIPELINE: Record<string, number> = {
-  // Lot 10a : les probabilités de la maquette validée « RT & besoins ». Un
-  // besoin en D+ est pourvu : il n'est plus du pipeline, il est du CA.
-  OUVERT: 0.1,
-  SHOOTE: 0.25,
-  RT: 0.5,
-  R_PLUS: 0.9,
+export const PONDERATIONS_PIPELINE: Ponderations = {
+  OUVERT: 10,
+  SHOOTE: 25,
+  RT: 50,
+  R_PLUS: 90,
 };
 
+/** Une probabilité en pourcents par statut ENCORE DANS LE PIPELINE. */
+export type Ponderations = Record<"OUVERT" | "SHOOTE" | "RT" | "R_PLUS", number>;
+
+/** Les pondérations d'après la ligne de réglages (ses quatre colonnes). */
+export function ponderationsDe(reglages: {
+  probabiliteOuvert: number;
+  probabiliteShoote: number;
+  probabiliteRt: number;
+  probabiliteRPlus: number;
+}): Ponderations {
+  return {
+    OUVERT: reglages.probabiliteOuvert,
+    SHOOTE: reglages.probabiliteShoote,
+    RT: reglages.probabiliteRt,
+    R_PLUS: reglages.probabiliteRPlus,
+  };
+}
+
 /**
- * Chiffre d'affaires journalier pondéré d'un besoin : son tarif haut, par la
- * probabilité de son statut.
+ * La probabilité d'un statut, en pourcents, pour les colonnes de l'écran :
+ * D+ vaut 100 (c'est fait), une clôture 0, le reste vient du réglage.
+ */
+export function probabiliteDuStatut(statut: string, ponderations: Ponderations): number {
+  if (statut === "D_PLUS") return 100;
+  return ponderations[statut as keyof Ponderations] ?? 0;
+}
+
+/** Jours facturés dans un mois, pour passer d'un TJM à un montant mensuel. */
+export const JOURS_FACTURES_PAR_MOIS = 20;
+
+/**
+ * Ce que l'on retient COMME TARIF d'un besoin, en euros par jour.
  *
- * Le TJM HAUT et non le bas : c'est celui qu'on vise, et le pipeline sert à
- * dimensionner l'effort, pas à promettre un encaissement.
+ * Le TJM VENDU d'un candidat retenu (R+) quand il existe — c'est le chiffre
+ * réel, négocié — sinon le TJM HAUT du besoin, celui qu'on vise, sinon le
+ * bas. `null` si le besoin n'en porte aucun : il n'est jamais compté pour
+ * zéro, il est annoncé « sans TJM ».
+ *
+ * ÉCRITE UNE FOIS (règle 21) : l'en-tête des colonnes « RT & besoins » et le
+ * pipeline pondéré des tableaux de bord la lisent tous les deux, sans quoi
+ * deux écrans afficheraient deux pipelines pour les mêmes besoins.
+ */
+export function tarifDuBesoin(besoin: {
+  tjmMin: number | null;
+  tjmMax: number | null;
+  /** Les TJM vendus de ses positionnements en R+ (actifs). */
+  tjmVendus?: readonly (number | null)[];
+}): number | null {
+  const vendu = besoin.tjmVendus?.find((tjm): tjm is number => typeof tjm === "number" && tjm > 0);
+  return vendu ?? besoin.tjmMax ?? besoin.tjmMin ?? null;
+}
+
+/**
+ * Ce que doit sélectionner une requête pour que `tarifDuBesoin` voie le TJM
+ * vendu : les positionnements ACTIFS en R+. Un objet partagé, pour que le
+ * pilotage et l'écran des colonnes lisent la même chose.
+ */
+export const SELECTION_TARIF_BESOIN = {
+  statut: true,
+  tjmMin: true,
+  tjmMax: true,
+  positionnements: { where: { archiveLe: null, etape: "R_PLUS" }, select: { tjmVendu: true } },
+} as const;
+
+/** Un besoin tel que `SELECTION_TARIF_BESOIN` le lit. */
+export type BesoinTarife = {
+  statut: string;
+  tjmMin: number | null;
+  tjmMax: number | null;
+  positionnements?: readonly { tjmVendu: number | null }[];
+};
+
+/** Le tarif d'un besoin lu avec `SELECTION_TARIF_BESOIN`. */
+export function tarifDUnBesoinLu(besoin: BesoinTarife): number | null {
+  return tarifDuBesoin({
+    tjmMin: besoin.tjmMin,
+    tjmMax: besoin.tjmMax,
+    tjmVendus: besoin.positionnements?.map((positionnement) => positionnement.tjmVendu),
+  });
+}
+
+/**
+ * Chiffre d'affaires journalier pondéré : le tarif de chaque besoin
+ * (`tarifDuBesoin`), par la probabilité de son statut.
  *
  * PLUS DE NOMBRE DE POSTES depuis le 28/10/2026 : un besoin est unique. Deux
  * postes identiques font deux besoins, et chacun pèse pour lui-même — ce qui
@@ -251,14 +331,31 @@ export const PONDERATIONS_PIPELINE: Record<string, number> = {
  * D+ et n'en a jamais pourvu deux.
  */
 export function pipelinePondere(
-  besoins: readonly { statut: string; tjmMin: number | null; tjmMax: number | null }[],
+  besoins: readonly BesoinTarife[],
+  ponderations: Ponderations = PONDERATIONS_PIPELINE,
 ): number {
   return Math.round(
     besoins.reduce((total, besoin) => {
-      const poids = PONDERATIONS_PIPELINE[besoin.statut];
+      const poids = ponderations[besoin.statut as keyof Ponderations];
       if (!poids) return total;
-      const tarif = besoin.tjmMax ?? besoin.tjmMin ?? 0;
-      return total + tarif * poids;
+      return total + ((tarifDUnBesoinLu(besoin) ?? 0) * poids) / 100;
     }, 0),
   );
+}
+
+/**
+ * Le total d'une colonne « RT & besoins » : montant mensuel (tarif × 20
+ * jours) et montant pondéré, en euros, et combien de besoins n'ont aucun
+ * tarif visible — annoncés, jamais comptés pour zéro en silence.
+ */
+export function totalDeColonne(
+  besoins: readonly { tarif: number | null }[],
+  probabilite: number,
+): { mensuel: number; pondere: number; sansTarif: number } {
+  const mensuel = besoins.reduce((total, besoin) => total + (besoin.tarif ?? 0) * JOURS_FACTURES_PAR_MOIS, 0);
+  return {
+    mensuel,
+    pondere: Math.round((mensuel * probabilite) / 100),
+    sansTarif: besoins.filter((besoin) => besoin.tarif === null).length,
+  };
 }
