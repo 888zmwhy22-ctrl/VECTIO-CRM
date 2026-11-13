@@ -30,6 +30,8 @@ import { DUREE_CONSERVATION_MOIS, PREAVIS_CONSERVATION_JOURS } from "@/lib/conse
 import { ETAPES_RECRUTEMENT, STATUTS_CANDIDAT, libelle } from "@/lib/referentiels";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterDateHeure, nomComplet } from "@/lib/utils";
+import { ModeleInformation } from "@/app/administration/rgpd/modele-information";
+import { lireReglageInformation } from "@/lib/services/information-rgpd";
 import {
   TableauConservation,
   type LigneConservationAffichee,
@@ -68,7 +70,11 @@ function versAffichage(ligne: LigneConservation): LigneConservationAffichee {
 }
 
 export default async function PageConservation() {
-  const resultat = await listerConservation(await contexteLecture());
+  const contexte = await contexteLecture();
+  const [resultat, reglageInformation] = await Promise.all([
+    listerConservation(contexte),
+    lireReglageInformation(contexte),
+  ]);
   if (!resultat.succes) notFound();
 
   const { echus, bientot, anonymises } = resultat.donnees;
@@ -184,6 +190,26 @@ export default async function PageConservation() {
             </ul>
           )}
         </Carte>
+        {/* Lot 10e : le texte qui informe les candidats sourcés (article 14). */}
+        {reglageInformation.succes ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Email d'information des candidats sourcés"
+              sousTitre={
+                reglageInformation.donnees.modifieLe
+                  ? `Modifié le ${formaterDateHeure(reglageInformation.donnees.modifieLe)}${
+                      reglageInformation.donnees.modifiePar ? ` par ${reglageInformation.donnees.modifiePar}` : ""
+                    }`
+                  : "Modèle livré, jamais modifié. Il part après un aperçu et un clic, jamais tout seul."
+              }
+            />
+            <ModeleInformation
+              objet={reglageInformation.donnees.objet}
+              corps={reglageInformation.donnees.corps}
+              contactRgpd={reglageInformation.donnees.contactRgpd}
+            />
+          </Carte>
+        ) : null}
       </div>
     </>
   );

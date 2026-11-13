@@ -31,6 +31,7 @@ import {
   NIVEAUX_ENTRETIEN,
   etapeEntretien,
   libelle,
+  remunerationDe,
   type EtapeRecrutement,
 } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
@@ -48,7 +49,8 @@ import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
-import type { Candidat, Entretien } from "@/generated/prisma/client";
+import type { z } from "zod";
+import type { Candidat, Entretien, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
 //  Ce que l'on sait d'un candidat pour juger d'un passage
@@ -116,8 +118,26 @@ export function etapeSuivante(etape: string): EtapeRecrutement | null {
  * passage est permis. Fonction pure : elle se teste sans base, et l'écran
  * s'en sert pour annoncer ce qui manque AVANT qu'on clique.
  */
+/**
+ * Ce que les règles lisent d'une fiche — et rien d'autre. Le sourcing éclair
+ * (lot 10e) les applique ainsi à un candidat qui n'existe PAS ENCORE : on
+ * vérifie l'entrée en EC1 avant d'écrire quoi que ce soit.
+ */
+export type CandidatPourRegles = Pick<
+  Candidat,
+  | "disponibleLe"
+  | "autorisationTravail"
+  | "titreSejourJusquau"
+  | "typeContrat"
+  | "pretentionSalaire"
+  | "pretentionTjm"
+  | "localisation"
+  | "propositionContrat"
+  | "propositionMontant"
+>;
+
 export function manquesPourEtape(
-  etat: EtatRecrutement,
+  etat: Omit<EtatRecrutement, "candidat"> & { candidat: CandidatPourRegles },
   cible: EtapeRecrutement,
   maintenant: Date = new Date(),
 ): string[] {
@@ -155,15 +175,17 @@ export function manquesPourEtape(
         }
       }
 
-      // La prétention qui compte dépend du statut recherché.
-      if (!candidat.typeContrat) {
-        manques.push("le statut recherché (salarié ou freelance)");
-      } else if (candidat.typeContrat === "SALARIE" && !candidat.pretentionSalaire) {
+      // La prétention qui compte dépend de la façon dont le contrat se paie
+      // (`remunerationDe`) : le portage se paie au TJM, comme un freelance.
+      const remuneration = remunerationDe(candidat.typeContrat);
+      if (!remuneration) {
+        manques.push("le statut recherché (salarié, freelance ou portage)");
+      } else if (remuneration === "SALAIRE" && !candidat.pretentionSalaire) {
         manques.push("la prétention salariale");
-      } else if (candidat.typeContrat === "FREELANCE" && !candidat.pretentionTjm) {
+      } else if (remuneration === "TJM" && !candidat.pretentionTjm) {
         manques.push("la prétention en TJM");
       } else if (
-        candidat.typeContrat === "LES_DEUX" &&
+        remuneration === "LES_DEUX" &&
         !candidat.pretentionSalaire &&
         !candidat.pretentionTjm
       ) {
@@ -337,29 +359,49 @@ export async function enregistrerEntretien(
     );
   }
 
-  const entretien = await db.$transaction(async (transaction) => {
-    const cree = await transaction.entretien.create({
-      data: { ...analyse.data, candidatId },
-    });
-    await journaliserCreation(transaction, "ENTRETIEN", cree.id, contexte);
-
-    const miseAJour: Partial<Candidat> = {};
-    if (!candidat.dernierContactLe || candidat.dernierContactLe < analyse.data.dateEntretien) {
-      miseAJour.dernierContactLe = analyse.data.dateEntretien;
-    }
-    // Un no go arrête le processus, à l'étape où il a été rendu.
-    if (analyse.data.avis === "NO_GO" && candidat.statut === "EN_PROCESS") {
-      miseAJour.statut = "ECARTE";
-    }
-
-    if (Object.keys(miseAJour).length > 0) {
-      const modifie = await transaction.candidat.update({ where: { id: candidatId }, data: miseAJour });
-      await journaliserModification(transaction, "CANDIDAT", candidatId, candidat, modifie, contexte);
-    }
-    return cree;
-  });
+  const entretien = await db.$transaction((transaction) =>
+    ecrireEntretien(transaction, candidat, analyse.data, contexte),
+  );
 
   return reussite(entretien);
+}
+
+export type EntretienValide = z.output<typeof schemaEntretien>;
+
+/**
+ * L'écriture d'un entretien, dans la transaction de l'appelant : l'entretien,
+ * son journal, et ce qu'il change sur la fiche. Écrite UNE fois, pour
+ * `enregistrerEntretien` et pour le sourcing éclair (lot 10e), qui crée le
+ * candidat et son EC1 d'un seul geste.
+ *
+ * `candidat` est la fiche TELLE QU'ELLE EST dans la transaction : le journal
+ * compare avant/après à partir d'elle.
+ */
+export async function ecrireEntretien(
+  transaction: Prisma.TransactionClient,
+  candidat: Candidat,
+  donnees: EntretienValide,
+  contexte: Contexte,
+): Promise<Entretien> {
+  const cree = await transaction.entretien.create({
+    data: { ...donnees, candidatId: candidat.id },
+  });
+  await journaliserCreation(transaction, "ENTRETIEN", cree.id, contexte);
+
+  const miseAJour: Partial<Candidat> = {};
+  if (!candidat.dernierContactLe || candidat.dernierContactLe < donnees.dateEntretien) {
+    miseAJour.dernierContactLe = donnees.dateEntretien;
+  }
+  // Un no go arrête le processus, à l'étape où il a été rendu.
+  if (donnees.avis === "NO_GO" && candidat.statut === "EN_PROCESS") {
+    miseAJour.statut = "ECARTE";
+  }
+
+  if (Object.keys(miseAJour).length > 0) {
+    const modifie = await transaction.candidat.update({ where: { id: candidat.id }, data: miseAJour });
+    await journaliserModification(transaction, "CANDIDAT", candidat.id, candidat, modifie, contexte);
+  }
+  return cree;
 }
 
 /** Un entretien saisi par erreur s'archive ; on en enregistre alors un autre. */

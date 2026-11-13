@@ -66,6 +66,26 @@ export function cleTelephone(valeur: string | null | undefined): string | null {
 }
 
 /**
+ * Clé d'une adresse email : sans espaces, sans « mailto: », en minuscules.
+ * `null` si ce qui reste n'a pas la forme d'une adresse.
+ *
+ * LA VALEUR STOCKÉE N'EST JAMAIS RÉÉCRITE (lot 10e) : la clé sert à COMPARER.
+ * Le schéma Zod écrit déjà les emails en minuscules ; la clé protège des
+ * écritures venues d'ailleurs (un CV, un copier-coller « Jean.Dupont@X.FR »)
+ * et la comparaison en base se fait sans tenir compte de la casse.
+ */
+export function cleEmail(valeur: string | null | undefined): string | null {
+  if (!valeur) return null;
+  const nettoye = valeur
+    .trim()
+    .replace(/^mailto:/i, "")
+    .replace(/\s+/g, "")
+    .replace(/^[<(\[]+|[>)\].,;:]+$/g, "")
+    .toLowerCase();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(nettoye) ? nettoye : null;
+}
+
+/**
  * Clé d'un profil LinkedIn : l'identifiant qui suit `/in/`, en minuscules et
  * décodé (« jean-dupont-1a2b3c »). `null` si l'adresse n'est pas celle d'un
  * profil public — une page d'entreprise ou un lien Sales Navigator

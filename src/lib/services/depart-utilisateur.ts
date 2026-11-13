@@ -135,6 +135,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Objectif", colonne: "fixeParId", libelle: "objectif(s) fixé(s)", compter: (id) => db.objectif.count({ where: { fixeParId: id } }) },
   { modele: "Objectif", colonne: "archiveParId", libelle: "objectif(s) retiré(s)", compter: (id) => db.objectif.count({ where: { archiveParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
+  { modele: "ModeleInformationRgpd", colonne: "modifieParId", libelle: "modèle d'email RGPD modifié", compter: (id) => db.modeleInformationRgpd.count({ where: { modifieParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).

@@ -71,6 +71,26 @@ export async function graphTexte(
   return { succes: false, echec: await lireEchec(reponse) };
 }
 
+/**
+ * Une ÉCRITURE dans Graph — aujourd'hui, l'envoi d'un seul email (lot 10e).
+ * Rend `true` sans corps : Graph répond « 202 Accepted » à un `sendMail`.
+ */
+export async function graphPost(
+  chemin: string,
+  corps: unknown,
+  { jeton, appeler = fetch }: OptionsGraph,
+): Promise<{ succes: true } | { succes: false; echec: EchecGraph }> {
+  const reponse = await appeler(`${GRAPH}${chemin}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" },
+    body: JSON.stringify(corps),
+  });
+
+  if (reponse.ok) return { succes: true };
+
+  return { succes: false, echec: await lireEchec(reponse) };
+}
+
 type ErreurGraph = {
   error?: { code?: string; message?: string; innerError?: { code?: string } };
 };

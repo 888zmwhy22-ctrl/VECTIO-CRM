@@ -313,6 +313,9 @@ export async function anonymiserCandidat(
         notes: null,
         consentementMoyen: null,
         conservationMotif: null,
+        // L'adresse à laquelle l'information est partie EST une donnée
+        // d'identité ; la DATE d'envoi, elle, reste : c'est la preuve.
+        informationRgpdEnvoyeeA: null,
         // Les clés de rapprochement aussi : une fiche anonymisée ne doit plus
         // jamais « ressembler » à personne.
         cleTelephone: null,

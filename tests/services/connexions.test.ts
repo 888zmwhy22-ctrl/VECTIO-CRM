@@ -190,7 +190,7 @@ describe("connecter un compte", () => {
     const utilisateur = await creerUtilisateur("MANAGER");
     // L'administrateur a refusé l'accès aux transcriptions.
     const faux = fauxMicrosoft({
-      portees: "offline_access User.Read Mail.Read Calendars.Read OnlineMeetings.Read",
+      portees: "offline_access User.Read Mail.Read Mail.Send Calendars.Read OnlineMeetings.Read",
     });
 
     const etat = attendreReussite(
@@ -386,6 +386,8 @@ describe("l'écran sait quoi dire avant toute connexion", () => {
 
   it("porteesManquantes ignore la casse, que Microsoft ne garantit pas", () => {
     expect(porteesManquantes("OFFLINE_ACCESS user.read Mail.Read")).toEqual([
+      // Lot 10e : l'email d'information RGPD des candidats sourcés.
+      "Mail.Send",
       "Calendars.Read",
       "OnlineMeetings.Read",
       "OnlineMeetingTranscript.Read.All",

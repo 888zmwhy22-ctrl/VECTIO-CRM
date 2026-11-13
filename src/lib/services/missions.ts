@@ -38,7 +38,7 @@ import {
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
 import { ficheDansSonPerimetrePropre, filtreMissions, type Perimetre } from "@/lib/perimetre";
-import { type VueArchives } from "@/lib/referentiels";
+import { remunerationDe, type VueArchives } from "@/lib/referentiels";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
 import {
@@ -599,7 +599,9 @@ export async function piecesDuDPlus(
       where: { candidatId: mission.candidatId, type: "CONTRAT", ...ACTIF, fichierEffaceLe: null },
     }),
   ]);
-  const estFreelance = candidat?.typeContrat === "FREELANCE";
+  // Le portage se contractualise comme un freelance : un contrat suffit, sans
+  // RH+ (`remunerationDe`, écrit une fois dans les référentiels).
+  const estFreelance = remunerationDe(candidat?.typeContrat) === "TJM";
   return {
     ordreDeMission: ordreDeMission > 0,
     rhPlusOuContrat: Boolean(candidat) && (candidat?.etape === "RH_PLUS" || (estFreelance && contrat > 0)),

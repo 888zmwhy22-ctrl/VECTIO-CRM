@@ -13,6 +13,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceRgpd from "@/lib/services/rgpd-candidats";
+import * as serviceInformation from "@/lib/services/information-rgpd";
 import type { BilanAnonymisation } from "@/lib/services/rgpd-candidats";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
@@ -71,4 +72,23 @@ export async function anonymiserCandidats(ids: string[]): Promise<ResultatAnonym
   rafraichir();
   for (const id of ids) revalidatePath(`/candidats/${id}`);
   return { succes: true, ...resultat.donnees };
+}
+
+/**
+ * Lot 10e : le modèle de l'email d'information des candidats sourcés.
+ * Réservé à `GERER_RGPD` — le service le vérifie.
+ */
+export async function modifierModeleInformation(
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      serviceInformation.modifierModeleInformation(lireFormulaire(donnees), await contexteCourant()),
+    "Le modèle n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  revalidatePath("/administration/rgpd");
+  return { succes: true, message: "Modèle enregistré : les prochains emails partiront avec ce texte." };
 }

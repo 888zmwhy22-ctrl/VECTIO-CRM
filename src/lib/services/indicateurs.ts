@@ -49,8 +49,8 @@ import {
   intersection,
   type Perimetre,
 } from "@/lib/perimetre";
-import { clePeriode, periodesEntre } from "@/lib/periodes";
-import type { FiltreNature, NatureCompte, PeriodiciteObjectif } from "@/lib/referentiels";
+import { bornesPeriode, clePeriode, periodesEntre } from "@/lib/periodes";
+import { remunerationDe, type FiltreNature, type NatureCompte, type PeriodiciteObjectif } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 
@@ -687,8 +687,12 @@ export function natureDuContrat(candidat: {
   propositionContrat: string | null;
   typeContrat: string | null;
 }): "SALARIE" | "FREELANCE" | null {
+  // Le portage compte avec les freelances : il se paie au TJM
+  // (`remunerationDe`). « Ouvert aux deux » ne dit toujours rien.
   for (const valeur of [candidat.propositionContrat, candidat.typeContrat]) {
-    if (valeur === "SALARIE" || valeur === "FREELANCE") return valeur;
+    const remuneration = remunerationDe(valeur);
+    if (remuneration === "SALAIRE") return "SALARIE";
+    if (remuneration === "TJM") return "FREELANCE";
   }
   return null;
 }
@@ -768,4 +772,47 @@ export async function lireEtpEnMission(
 
 export function etpVide(): EtpEnMission {
   return { ...ETP_VIDE };
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 10e — les chiffres du sourcing de la semaine
+// -----------------------------------------------------------------------------
+
+/** Les échanges qui comptent comme un contact RÉEL avec un candidat. */
+export const TYPES_ECHANGE_SOURCING = ["APPEL", "SMS", "EMAIL", "LINKEDIN", "VISIO", "ENTRETIEN"] as const;
+
+/**
+ * « Mon sourcing » de la semaine, pour la colonne de droite du sourcing
+ * éclair. LA SEMAINE EST CELLE DE LA GRILLE D'ACTIVITÉ — du lundi au
+ * dimanche, `clePeriode` et `bornesPeriode`, les mêmes fonctions — pour qu'un
+ * chiffre ne change pas d'un écran à l'autre. Définitions : `docs/VISION.md`,
+ * section 4 bis.
+ *
+ *   · échanges : appels, SMS, emails… que J'AI consignés sur un candidat ;
+ *   · entretiens : les EC que J'AI menés ;
+ *   · RT issus du sourcing : les RT posés cette semaine — par n'importe qui —
+ *     sur des candidats que JE suis. C'est ce que mon sourcing a rapporté.
+ */
+export async function lireStatsSourcing(contexte: Contexte, maintenant: Date = new Date()) {
+  const { debut, fin } = bornesPeriode(clePeriode(maintenant, "SEMAINE"), "SEMAINE");
+  const moi = contexte.utilisateurId;
+  if (!moi) return { debut, fin, echanges: 0, entretiens: 0, rtIssusDuSourcing: 0 };
+
+  const dansLaSemaine = { gte: debut, lte: fin };
+  const [echanges, entretiens, rtIssusDuSourcing] = await Promise.all([
+    db.activite.count({
+      where: {
+        ...ACTIF,
+        auteurId: moi,
+        candidatId: { not: null },
+        type: { in: [...TYPES_ECHANGE_SOURCING] },
+        dateActivite: dansLaSemaine,
+      },
+    }),
+    db.entretien.count({ where: { ...ACTIF, intervieweurId: moi, dateEntretien: dansLaSemaine } }),
+    db.positionnement.count({
+      where: { ...ACTIF, rtLe: dansLaSemaine, candidat: { proprietaireId: moi } },
+    }),
+  ]);
+  return { debut, fin, echanges, entretiens, rtIssusDuSourcing };
 }

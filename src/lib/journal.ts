@@ -301,6 +301,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     optOutLe: { libelle: "Date d'opposition", genre: "dateHeure" },
     consentementLe: { libelle: "Consentement recueilli le", genre: "date" },
     consentementMoyen: texte("Moyen du consentement"),
+    informationRgpdAvantLe: { libelle: "À informer (RGPD) avant le", genre: "date" },
+    informationRgpdEnvoyeeLe: { libelle: "Information RGPD envoyée le", genre: "dateHeure" },
+    informationRgpdEnvoyeeA: texte("Information RGPD envoyée à"),
     conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
     conservationMotif: texte("Motif de la prolongation"),
     consultantDepuisLe: { libelle: "Consultant depuis le", genre: "date" },
@@ -424,6 +427,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     probabiliteShoote: nombre("Probabilité · shooté (%)"),
     probabiliteRt: nombre("Probabilité · RT (%)"),
     probabiliteRPlus: nombre("Probabilité · R+ (%)"),
+    modifieParId: lien("Modifié par", "utilisateur"),
+  },
+  MODELE_INFORMATION_RGPD: {
+    objet: texte("Objet"),
+    corps: texte("Texte"),
+    contactRgpd: texte("Contact pour exercer ses droits"),
     modifieParId: lien("Modifié par", "utilisateur"),
   },
   SOCIETE: {

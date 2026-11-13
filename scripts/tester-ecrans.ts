@@ -189,6 +189,8 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/recrutement",
     "/candidats",
     "/candidats/pipeline",
+    // Lot 10e.
+    "/candidats/sourcing",
     "/positionnements",
     "/missions",
     "/consultants",
@@ -1056,6 +1058,61 @@ async function lesBesoinsEnColonnes(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 15. LE SOURCING ÉCLAIR (lot 10e).
+ *
+ * Il s'ouvre pour chacun, SANS entrée de menu (règle 34) : on y arrive par le
+ * recrutement, la liste des candidats et le pipeline. Ses chiffres de la
+ * semaine commencent un LUNDI, comme la grille d'activité. Et la fiche d'un
+ * candidat sourcé montre son information RGPD.
+ */
+async function leSourcingEclair(utilisateurs: Personne[]) {
+  titre("15. Sourcing éclair");
+
+  const lecteurs = utilisateurs.filter((u) => u.habilitation);
+  const tombes: string[] = [];
+  for (const lecteur of lecteurs) {
+    const page = await ouvrir("/candidats/sourcing", lecteur);
+    if (page.statut !== 200 || !page.texte.includes("Sourcing éclair")) tombes.push(`${lecteur.prenom} → ${page.statut}`);
+
+    // Le menu latéral ne porte pas d'entrée « Sourcing » : il commence à
+    // `id="navigation-principale"` et finit à la fermeture de son `<aside>`.
+    const debut = page.html.indexOf('id="navigation-principale"');
+    const menu = debut < 0 ? "" : page.html.slice(debut, page.html.indexOf("</aside>", debut));
+    if (menu.includes('href="/candidats/sourcing"')) tombes.push(`${lecteur.prenom} : entrée de menu`);
+
+    const semaine = /data-debut-semaine="(\d{4})-(\d{2})-(\d{2})"/.exec(page.html);
+    if (page.statut === 200) {
+      const lundi = semaine ? new Date(Number(semaine[1]), Number(semaine[2]) - 1, Number(semaine[3])) : null;
+      if (!lundi || lundi.getDay() !== 1) tombes.push(`${lecteur.prenom} : semaine ${semaine?.[0] ?? "introuvable"}`);
+    }
+  }
+  verifier(
+    `${lecteurs.length} personnes ouvrent le sourcing, sans entrée de menu, sur une semaine du lundi`,
+    tombes.length === 0,
+    tombes.join(" · "),
+  );
+
+  const admin = lecteurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? lecteurs[0];
+  const portes: string[] = [];
+  for (const chemin of ["/recrutement", "/candidats", "/candidats/pipeline"]) {
+    const page = await ouvrir(chemin, admin);
+    if (!page.html.includes('href="/candidats/sourcing"')) portes.push(chemin);
+  }
+  verifier("le sourcing s'ouvre depuis le recrutement, la liste et le pipeline", portes.length === 0, `Sans lien : ${portes.join(", ")}.`);
+
+  const source = await db.candidat.findFirst({
+    where: { archiveLe: null, anonymiseLe: null, informationRgpdAvantLe: { not: null } },
+    select: { id: true },
+  });
+  if (source) {
+    const fiche = await ouvrir(`/candidats/${source.id}`, admin);
+    verifier("la fiche d'un candidat sourcé montre son information RGPD", fiche.texte.includes("Information RGPD du candidat"));
+  } else {
+    console.log("  (aucun candidat sourcé en base : contrôle de la fiche sauté)");
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1154,6 +1211,7 @@ async function main() {
     await laJourneeEtLeTableauDeBord(utilisateurs);
     await laBaseEtLeModeAppel(utilisateurs);
     await lesBesoinsEnColonnes(utilisateurs);
+    await leSourcingEclair(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

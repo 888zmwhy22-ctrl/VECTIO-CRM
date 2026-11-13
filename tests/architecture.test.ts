@@ -432,6 +432,25 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
     expect(imports).toEqual([]);
   });
 
+  it("un CV se lit sur place : la lecture ne parle ni à l'IA ni au réseau (lot 10e)", () => {
+    // Un CV porte l'identité et le parcours d'une personne qui n'a encore rien
+    // accepté. La lecture, et le service qui l'appelle, n'ont aucun chemin
+    // vers un service d'IA ni vers l'extérieur : ni import, ni appel réseau.
+    const lecture = [
+      ...fichiersSource(path.join("src", "lib", "cv")),
+      path.join("src", "lib", "services", "sourcing.ts"),
+    ];
+    const sorties = lecture.flatMap((fichier) =>
+      codeSansCommentaires(fichier)
+        .split("\n")
+        .filter((ligne) => /@\/lib\/ia|@\/lib\/services\/ia|@\/lib\/graph|@anthropic-ai|\bfetch\(|https?:\/\/[\w-]+\./.test(ligne))
+        .map((ligne) => `${fichier} ${ligne.trim()}`),
+    );
+
+    expect(lecture.length).toBeGreaterThan(2);
+    expect(sorties).toEqual([]);
+  });
+
   it("l'adaptateur par défaut refuse, et il est le défaut", () => {
     // Le test lit le code plutôt que d'appeler la fabrique : c'est la valeur
     // écrite dans le fichier qui décide, et une inversion de cette condition

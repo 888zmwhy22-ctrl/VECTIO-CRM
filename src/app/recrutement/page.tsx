@@ -65,7 +65,15 @@ export default async function TableauDeBordRecrutement({
       <EnTetePage
         titre="Recrutement"
         sousTitre={`Le vivier du groupe ; RT et besoins : ${libellePortee(portee)}.`}
-        actions={<SelecteurPortee portee={portee} entiteActive={entite} />}
+        actions={
+          <>
+            {/* Lot 10e : le sourcing s'ouvre d'ici, pas du menu (règle 34). */}
+            <BoutonLien href="/candidats/sourcing" variante="principal">
+              Sourcing éclair
+            </BoutonLien>
+            <SelecteurPortee portee={portee} entiteActive={entite} />
+          </>
+        }
       />
 
       <div className="space-y-6 p-8">

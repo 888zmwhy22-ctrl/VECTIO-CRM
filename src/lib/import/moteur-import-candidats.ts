@@ -83,6 +83,10 @@ export function lireTypeContrat(valeur: string | null): string | null {
   const texte = normaliser(valeur);
   const salarie = /salari|cdi|cdd|interne/.test(texte);
   const freelance = /free|independant|portage|auto.?entrepreneur|sasu|eurl/.test(texte);
+  // Le portage est un contrat à part (lot 10e) : « portage salarial » ne doit
+  // pas devenir « ouvert aux deux » parce qu'il contient « salari ». Il n'est
+  // reconnu seul que s'il n'est accompagné d'aucune autre option.
+  if (/portage/.test(texte) && !/cdi|cdd|free|independant|deux|ouvert|ou\b/.test(texte)) return "PORTAGE";
   if ((salarie && freelance) || /deux|indifferent|ouvert/.test(texte)) return "LES_DEUX";
   if (salarie) return "SALARIE";
   if (freelance) return "FREELANCE";

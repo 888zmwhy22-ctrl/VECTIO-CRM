@@ -43,6 +43,7 @@ export default async function PagePipeline() {
         actions={
           <>
             <BoutonLien href="/candidats">Liste</BoutonLien>
+            <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
             <BoutonLien href="/candidats/nouveau" variante="principal">
               Nouveau candidat
             </BoutonLien>

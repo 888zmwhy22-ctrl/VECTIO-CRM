@@ -27,6 +27,7 @@ import {
   filtreVivier,
 } from "@/lib/perimetre";
 import {
+  cleEmail,
   cleNom,
   clesDeDedoublonnage,
   cleTelephone,
@@ -331,6 +332,26 @@ export async function lireFicheCandidat(
   });
 }
 
+/**
+ * La fiche d'un candidat, BRUTE, si la personne du contexte a le droit de la
+ * voir — le même verdict que `lireFicheCandidat`, sans tout ce que la fiche
+ * affiche. Sert au sourcing éclair et à l'information RGPD (lot 10e), qui
+ * n'ont besoin que de la fiche elle-même.
+ */
+export async function lireCandidatVisible(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<Candidat>> {
+  const [lu, perimetre] = await Promise.all([
+    db.candidat.findUnique({ where: { id }, include: { missions: MISSIONS_QUI_OCCUPENT } }),
+    perimetreDe(contexte),
+  ]);
+  if (!lu) return echecIntrouvable("Ce candidat n'existe plus.");
+  const { missions, ...candidat } = lu;
+  if (!personneVisible(contexte, perimetre, candidat, missions)) return refusVivier();
+  return reussite(candidat);
+}
+
 export type FicheCandidat = Extract<
   Awaited<ReturnType<typeof lireFicheCandidat>>,
   { succes: true }
@@ -428,7 +449,10 @@ async function trouverCorrespondances(
   idExclu?: string | null,
 ): Promise<CorrespondanceCandidat[]> {
   const conditions: Prisma.CandidatWhereInput[] = [];
-  if (criteres.email) conditions.push({ email: criteres.email });
+  // L'email se compare par sa clé, sans tenir compte de la casse : une adresse
+  // écrite « Jean.Dupont@X.FR » dans un CV est la même personne (lot 10e).
+  const email = cleEmail(criteres.email);
+  if (email) conditions.push({ email: { equals: email, mode: "insensitive" } });
   if (criteres.cleTelephone) conditions.push({ cleTelephone: criteres.cleTelephone });
   if (criteres.cleLinkedin) conditions.push({ cleLinkedin: criteres.cleLinkedin });
   if (criteres.cleNom) conditions.push({ cleNom: criteres.cleNom });
@@ -469,7 +493,7 @@ async function trouverCorrespondances(
 
   return fiches.map((fiche) => {
     const motifs: MotifRapprochement[] = [];
-    if (criteres.email && fiche.email === criteres.email) motifs.push("EMAIL");
+    if (email && cleEmail(fiche.email) === email) motifs.push("EMAIL");
     if (criteres.cleTelephone && fiche.cleTelephone === criteres.cleTelephone) motifs.push("TELEPHONE");
     if (criteres.cleLinkedin && fiche.cleLinkedin === criteres.cleLinkedin) motifs.push("LINKEDIN");
     if (criteres.cleNom && fiche.cleNom === criteres.cleNom) motifs.push("NOM");

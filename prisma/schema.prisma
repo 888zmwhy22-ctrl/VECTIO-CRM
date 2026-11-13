@@ -335,10 +335,11 @@ model Utilisateur {
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
-  objectifs          Objectif[]           @relation("ObjectifDe")
-  objectifsFixes     Objectif[]           @relation("ObjectifFixePar")
-  objectifsArchives  Objectif[]           @relation("ArchivageObjectif")
-  parametresModifies ParametresPilotage[] @relation("ParametresModifiesPar")
+  objectifs           Objectif[]              @relation("ObjectifDe")
+  objectifsFixes      Objectif[]              @relation("ObjectifFixePar")
+  objectifsArchives   Objectif[]              @relation("ArchivageObjectif")
+  parametresModifies  ParametresPilotage[]    @relation("ParametresModifiesPar")
+  modelesRgpdModifies ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -852,23 +853,34 @@ model Candidat {
   //  La conservation se calcule à partir de ces dates (voir
   //  src/lib/conservation.ts). Rien n'est jamais effacé automatiquement :
   //  l'outil signale l'échéance, un administrateur décide.
-  dateCollecte        DateTime     @default(now())
-  optOut              Boolean      @default(false)
-  optOutLe            DateTime?
+  dateCollecte             DateTime     @default(now())
+  optOut                   Boolean      @default(false)
+  optOutLe                 DateTime?
   /// Dernier échange réel (appel, email, entretien), mis à jour quand on en
   /// consigne un. C'est le point de départ des 2 ans de conservation.
-  dernierContactLe    DateTime?
+  dernierContactLe         DateTime?
+  /// INFORMATION DU CANDIDAT (article 14 du RGPD, lot 10e). Un candidat
+  /// sourcé n'a pas donné ses données lui-même : il doit en être informé
+  /// dans le mois. `informationRgpdAvantLe` est l'échéance, posée à la
+  /// création par le sourcing éclair — et seulement là, pour ne pas mettre
+  /// en alerte d'un coup tout l'historique. L'alerte se CALCULE à
+  /// l'affichage (règle 20) : échéance passée, aucun envoi.
+  informationRgpdAvantLe   DateTime?
+  /// Quand l'email d'information est parti, et vers quelle adresse : la
+  /// preuve, avec la ligne du journal qui dit qui l'a envoyé.
+  informationRgpdEnvoyeeLe DateTime?
+  informationRgpdEnvoyeeA  String?
   /// Consentement à la conservation, recueilli ou renouvelé.
-  consentementLe      DateTime?
+  consentementLe           DateTime?
   /// Comment il a été recueilli (« email du 12/09 », « entretien »).
-  consentementMoyen   String?
+  consentementMoyen        String?
   /// Prolongation décidée par un administrateur, avec sa justification : la
   /// trace qu'une conservation au-delà du délai a été pesée, pas oubliée.
-  conservationJusquau DateTime?
-  conservationMotif   String?
-  anonymiseLe         DateTime?
-  anonymiseParId      String?
-  anonymisePar        Utilisateur? @relation("AnonymisationCandidat", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  conservationJusquau      DateTime?
+  conservationMotif        String?
+  anonymiseLe              DateTime?
+  anonymiseParId           String?
+  anonymisePar             Utilisateur? @relation("AnonymisationCandidat", fields: [anonymiseParId], references: [id], onDelete: SetNull)
 
   /// Renseigné au premier D+ (lot 5). Un consultant n'est jamais concerné
   /// par l'échéance de conservation d'un candidat : la relation de travail
@@ -2425,6 +2437,27 @@ model Objectif {
   @@unique([utilisateurId, periodicite, debutPeriode, indicateur])
   @@index([periodicite, debutPeriode])
   @@map("objectifs")
+}
+
+/// LE MODÈLE DE L'EMAIL D'INFORMATION RGPD (lot 10e) : une seule ligne,
+/// « GENERAL ». Modifiable par qui porte GERER_RGPD (le COSMIC FOUNDER au
+/// départ), journalisé. Le texte contient des repères remplacés à l'envoi :
+/// {{prenom}}, {{nom}}, {{source}}, {{duree}}, {{contact}}, {{expediteur}}.
+model ModeleInformationRgpd {
+  id String @id @default("GENERAL")
+
+  objet       String
+  corps       String
+  /// Adresse à laquelle exercer ses droits. VIDE tant que personne ne l'a
+  /// renseignée : l'envoi est alors refusé, plutôt que de promettre un
+  /// contact qui n'existe pas.
+  contactRgpd String?
+
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("ModeleRgpdModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("modele_information_rgpd")
 }
 
 /// Le réglage GÉNÉRAL du pilotage : une seule ligne, d'identifiant

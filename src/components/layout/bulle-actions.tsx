@@ -40,6 +40,7 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
@@ -49,8 +50,18 @@ import { contexteDeLaPage, rechercher } from "@/app/recherche/actions";
 
 type Action = { libelle: string; href: string; icone: LucideIcon };
 
+/** Lot 10e : le sourcing, première action sur les écrans du recrutement. */
+const SOURCER: Action = { libelle: "Sourcing éclair", href: "/candidats/sourcing", icone: Zap };
+
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
-function actionsDe(contexte: ContexteBulle | null): Action[] {
+function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
+  if (/^\/(candidats|recrutement|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
+    return [
+      SOURCER,
+      { libelle: "Nouveau candidat", href: "/candidats/nouveau", icone: UserPlus },
+      { libelle: "Pipeline du recrutement", href: "/candidats/pipeline", icone: Contact },
+    ];
+  }
   const compte = contexte?.compte;
   if (contexte?.archive) return [];
   if (contexte?.contact && compte) {
@@ -85,6 +96,7 @@ function actionsDe(contexte: ContexteBulle | null): Action[] {
     { libelle: "Nouveau compte", href: "/comptes/nouveau", icone: Building2 },
     { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
     { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
+    SOURCER,
   ];
 }
 
@@ -169,7 +181,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
 
   if (!actif) return null;
 
-  const actions = actionsDe(contexte);
+  const actions = actionsDe(contexte, chemin);
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
   const liens = recherche ? recherche.resultats.map((r) => r.href) : actions.map((a) => a.href);
 

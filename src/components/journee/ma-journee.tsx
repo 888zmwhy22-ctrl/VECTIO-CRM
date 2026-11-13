@@ -30,6 +30,7 @@ import {
   Phone,
   PauseCircle,
   Rocket,
+  ShieldAlert,
   Users,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -136,6 +137,34 @@ export async function MaJournee() {
         {journee.relance.length > 0 ? (
           <Carte>
             <RelanceRendezVous rendezVous={journee.relance} />
+          </Carte>
+        ) : null}
+
+        {/* Lot 10e : l'information RGPD d'un candidat sourcé est due dans le
+            mois (article 14). En retard, elle remonte ici, en rouge, chez qui
+            le suit — c'est une obligation légale, pas une relance. */}
+        {journee.informationsRgpdEnRetard.length > 0 ? (
+          <Carte aria-label="Information RGPD en retard" className="border-danger/40 p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <ShieldAlert className="h-4 w-4 text-danger" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Information RGPD en retard</h2>
+              <span className="ml-auto text-xs text-texte-doux">
+                {pluriel(journee.informationsRgpdEnRetard.length, "candidat")} à informer
+              </span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.informationsRgpdEnRetard.map((candidat) => (
+                <li key={candidat.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <Link href={`/candidats/${candidat.id}#information-rgpd`} className="font-semibold text-texte hover:text-marque-300">
+                    {candidat.prenom} {candidat.nom}
+                  </Link>
+                  <span className="text-xs text-danger">
+                    dû le {candidat.informationRgpdAvantLe ? DATE_COURTE.format(candidat.informationRgpdAvantLe) : "—"}
+                  </span>
+                  <span className="text-xs text-texte-doux">{candidat.email ?? "aucune adresse email sur la fiche"}</span>
+                </li>
+              ))}
+            </ul>
           </Carte>
         ) : null}
 

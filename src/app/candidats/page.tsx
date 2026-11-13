@@ -117,6 +117,7 @@ export default async function PageCandidats({
           <>
             <BoutonLien href="/candidats/pipeline">Vue pipeline</BoutonLien>
             <BoutonLien href="/import?objet=CANDIDAT">Importer</BoutonLien>
+            <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
             <BoutonLien href="/candidats/nouveau" variante="principal">
               Nouveau candidat
             </BoutonLien>

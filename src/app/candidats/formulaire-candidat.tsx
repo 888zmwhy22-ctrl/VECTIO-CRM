@@ -37,6 +37,7 @@ import {
   STATUTS_CANDIDAT,
   TELETRAVAIL,
   TYPES_CONTRAT,
+  remunerationDe,
 } from "@/lib/referentiels";
 import type { CorrespondanceCandidat } from "@/lib/dedoublonnage";
 import type { OptionSimple } from "@/lib/options-formulaire";
@@ -262,12 +263,12 @@ export function FormulaireCandidat({
             />
           </ChampFormulaire>
 
-          {typeContrat === "SALARIE" || typeContrat === "LES_DEUX" ? (
+          {remunerationDe(typeContrat) === "SALAIRE" || remunerationDe(typeContrat) === "LES_DEUX" ? (
             <ChampFormulaire id="pretentionSalaire" libelle="Prétention (k€ brut / an)" erreurs={erreurs?.pretentionSalaire}>
               <Champ id="pretentionSalaire" name="pretentionSalaire" type="number" min={0} defaultValue={v("pretentionSalaire", candidat?.pretentionSalaire)} />
             </ChampFormulaire>
           ) : null}
-          {typeContrat === "FREELANCE" || typeContrat === "LES_DEUX" ? (
+          {remunerationDe(typeContrat) === "TJM" || remunerationDe(typeContrat) === "LES_DEUX" ? (
             <ChampFormulaire id="pretentionTjm" libelle="Prétention (TJM, €)" erreurs={erreurs?.pretentionTjm}>
               <Champ id="pretentionTjm" name="pretentionTjm" type="number" min={0} defaultValue={v("pretentionTjm", candidat?.pretentionTjm)} />
             </ChampFormulaire>

@@ -23,8 +23,10 @@ import { Badge } from "@/components/ui/badge";
 import {
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
+  CONTRATS_PROPOSABLES,
   STATUTS_CANDIDAT,
   lireReferentiel,
+  remunerationDe,
 } from "@/lib/referentiels";
 import { cn } from "@/lib/utils";
 import { changerEtapeCandidat } from "@/app/candidats/actions";
@@ -134,10 +136,7 @@ export function ProcessusCandidat({
               <div className="flex flex-wrap items-end gap-2">
                 <ListeChoix
                   aria-label="Statut proposé"
-                  options={[
-                    { valeur: "SALARIE", libelle: "Salarié" },
-                    { valeur: "FREELANCE", libelle: "Freelance" },
-                  ]}
+                  options={CONTRATS_PROPOSABLES}
                   valeur={contrat}
                   surChangement={setContrat}
                   placeholder="Statut proposé…"
@@ -149,7 +148,7 @@ export function ProcessusCandidat({
                   min={0}
                   value={montant}
                   onChange={(e) => setMontant(e.target.value)}
-                  placeholder={contrat === "FREELANCE" ? "TJM (€)" : "Salaire (k€ / an)"}
+                  placeholder={remunerationDe(contrat) === "TJM" ? "TJM (€)" : "Salaire (k€ / an)"}
                   className="h-8 w-40 text-xs"
                 />
                 <Bouton

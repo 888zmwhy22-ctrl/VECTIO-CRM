@@ -525,10 +525,58 @@ export type AutorisationTravail = (typeof AUTORISATIONS_TRAVAIL)[number]["valeur
 export const TYPES_CONTRAT = [
   { valeur: "SALARIE", libelle: "Salarié", ton: "info", aide: "Prétention en salaire annuel brut." },
   { valeur: "FREELANCE", libelle: "Freelance", ton: "accent", aide: "Prétention en TJM." },
+  {
+    valeur: "PORTAGE",
+    libelle: "Portage salarial",
+    ton: "accent",
+    aide: "Salarié d'une société de portage, facturé au TJM : traité comme un freelance.",
+  },
   { valeur: "LES_DEUX", libelle: "Ouvert aux deux", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeContrat = (typeof TYPES_CONTRAT)[number]["valeur"];
+
+/** Ce qu'on peut PROPOSER à un candidat : un contrat précis, jamais « les deux ». */
+export const CONTRATS_PROPOSABLES = TYPES_CONTRAT.filter((type) => type.valeur !== "LES_DEUX");
+
+/**
+ * Comment se paie un type de contrat : au salaire, au TJM, ou l'un ou
+ * l'autre. C'est LA question que posent toutes les règles qui regardent le
+ * contrat — quelle prétention exiger, quel montant afficher, quel ETP
+ * compter —, et elle n'est tranchée qu'ici.
+ *
+ * Le `switch` est EXHAUSTIF : la ligne `never` ne compile plus le jour où
+ * l'on ajoute un type de contrat sans dire comment il se paie. C'est ce qui
+ * a fait trouver, au lot 10e, chaque endroit où le portage manquait.
+ */
+export type Remuneration = "SALAIRE" | "TJM" | "LES_DEUX";
+
+export function remunerationDuContrat(type: TypeContrat): Remuneration {
+  switch (type) {
+    case "SALARIE":
+      return "SALAIRE";
+    case "FREELANCE":
+    case "PORTAGE":
+      return "TJM";
+    case "LES_DEUX":
+      return "LES_DEUX";
+    default: {
+      const inconnu: never = type;
+      return inconnu;
+    }
+  }
+}
+
+/** Valeur stockée (chaîne libre en base) → type connu, ou `null`. */
+export function lireTypeContratConnu(valeur: string | null | undefined): TypeContrat | null {
+  return TYPES_CONTRAT.find((type) => type.valeur === valeur)?.valeur ?? null;
+}
+
+/** Même question, depuis une valeur stockée : `null` si le contrat est inconnu ou vide. */
+export function remunerationDe(valeur: string | null | undefined): Remuneration | null {
+  const type = lireTypeContratConnu(valeur);
+  return type ? remunerationDuContrat(type) : null;
+}
 
 /** Ce qui ferait bouger le candidat : plusieurs choix possibles. */
 export const LEVIERS = [
@@ -561,11 +609,169 @@ export const SOURCES_CANDIDAT = [
   { valeur: "CANDIDATURE", libelle: "Candidature spontanée", ton: "premium" },
   { valeur: "RESEAU", libelle: "Réseau personnel", ton: "succes" },
   { valeur: "SALON", libelle: "Salon / école", ton: "premium" },
+  {
+    valeur: "VIVIER_INTERNE",
+    libelle: "Vivier interne",
+    ton: "neutre",
+    aide: "Déjà connu du groupe : ancien candidat, ancien consultant, fichier d'une autre société.",
+  },
   { valeur: "IMPORT_EXCEL", libelle: "Import Excel", ton: "info", aide: "Repris d'un fichier de suivi." },
   { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type SourceCandidat = (typeof SOURCES_CANDIDAT)[number]["valeur"];
+
+/**
+ * LE RÉFÉRENTIEL DES COMPÉTENCES (lot 10e) — ce que la lecture d'un CV sait
+ * reconnaître. Ce n'est pas une liste fermée : `Candidat.competences` reste un
+ * texte libre, et l'on y écrit ce qu'on veut. Le référentiel ne sert qu'à
+ * DÉTECTER, dans un CV, les mots qui comptent, et à les écrire toujours de la
+ * même façon (« k8s » → « Kubernetes ») : c'est ce texte que la suggestion de
+ * candidats rapproche d'un besoin.
+ *
+ * Ajouter une compétence = ajouter une ligne. Les synonymes sont comparés
+ * sans accents ni majuscules, et sur des mots ENTIERS : « Go » ne doit pas se
+ * trouver dans « Google », ni « R » dans chaque mot qui contient un r.
+ */
+export type CompetenceConnue = { readonly libelle: string; readonly synonymes?: readonly string[] };
+
+export const COMPETENCES: readonly CompetenceConnue[] = [
+  // --- Langages ---
+  { libelle: "Java" },
+  { libelle: "Kotlin" },
+  { libelle: "Scala" },
+  { libelle: "Python" },
+  { libelle: "JavaScript", synonymes: ["js", "ecmascript"] },
+  { libelle: "TypeScript", synonymes: ["ts"] },
+  { libelle: "C#", synonymes: ["csharp", "c sharp"] },
+  { libelle: ".NET", synonymes: ["dotnet", "dot net", "asp.net", ".net core"] },
+  { libelle: "C++", synonymes: ["cpp"] },
+  { libelle: "Go", synonymes: ["golang"] },
+  { libelle: "Rust" },
+  { libelle: "PHP" },
+  { libelle: "Ruby" },
+  { libelle: "Swift" },
+  { libelle: "Objective-C" },
+  { libelle: "R", synonymes: ["langage r", "rstudio"] },
+  { libelle: "SQL" },
+  { libelle: "PL/SQL", synonymes: ["plsql"] },
+  { libelle: "Bash", synonymes: ["shell", "scripting shell"] },
+  { libelle: "PowerShell" },
+  { libelle: "COBOL" },
+  { libelle: "ABAP" },
+  // --- Front et mobile ---
+  { libelle: "React", synonymes: ["reactjs", "react.js"] },
+  { libelle: "Angular", synonymes: ["angularjs"] },
+  { libelle: "Vue.js", synonymes: ["vuejs", "vue.js 3"] },
+  { libelle: "Next.js", synonymes: ["nextjs"] },
+  { libelle: "Node.js", synonymes: ["nodejs", "node"] },
+  { libelle: "React Native" },
+  { libelle: "Flutter" },
+  { libelle: "Android" },
+  { libelle: "iOS" },
+  { libelle: "HTML" },
+  { libelle: "CSS", synonymes: ["sass", "scss"] },
+  // --- Frameworks back ---
+  { libelle: "Spring", synonymes: ["spring boot", "springboot"] },
+  { libelle: "Hibernate" },
+  { libelle: "Django" },
+  { libelle: "Flask" },
+  { libelle: "FastAPI" },
+  { libelle: "Symfony" },
+  { libelle: "Laravel" },
+  { libelle: "Quarkus" },
+  { libelle: "API REST", synonymes: ["rest", "restful", "api rest"] },
+  { libelle: "GraphQL" },
+  { libelle: "Microservices", synonymes: ["micro-services", "micro services"] },
+  // --- Cloud ---
+  { libelle: "AWS", synonymes: ["amazon web services"] },
+  { libelle: "Azure", synonymes: ["microsoft azure"] },
+  { libelle: "Google Cloud", synonymes: ["gcp", "google cloud platform"] },
+  { libelle: "OpenShift" },
+  { libelle: "OVHcloud", synonymes: ["ovh"] },
+  // --- DevOps et infrastructure ---
+  { libelle: "Docker" },
+  { libelle: "Kubernetes", synonymes: ["k8s"] },
+  { libelle: "Helm" },
+  { libelle: "Terraform" },
+  { libelle: "Ansible" },
+  { libelle: "Puppet" },
+  { libelle: "Jenkins" },
+  { libelle: "GitLab CI", synonymes: ["gitlab-ci", "gitlab ci/cd"] },
+  { libelle: "GitHub Actions" },
+  { libelle: "Azure DevOps", synonymes: ["azure devops", "vsts"] },
+  { libelle: "Git" },
+  { libelle: "CI/CD", synonymes: ["ci cd", "intégration continue", "integration continue"] },
+  { libelle: "Linux", synonymes: ["unix", "red hat", "redhat", "debian", "ubuntu"] },
+  { libelle: "Windows Server" },
+  { libelle: "VMware", synonymes: ["vsphere", "esxi"] },
+  { libelle: "Prometheus" },
+  { libelle: "Grafana" },
+  { libelle: "Datadog" },
+  { libelle: "ELK", synonymes: ["elasticsearch", "kibana", "logstash", "elastic"] },
+  { libelle: "Réseaux", synonymes: ["tcp/ip", "cisco", "routage", "administration réseau"] },
+  // --- Données ---
+  { libelle: "Spark", synonymes: ["apache spark", "pyspark"] },
+  { libelle: "Hadoop", synonymes: ["hdfs", "hive"] },
+  { libelle: "Kafka", synonymes: ["apache kafka"] },
+  { libelle: "Airflow", synonymes: ["apache airflow"] },
+  { libelle: "Databricks" },
+  { libelle: "Snowflake" },
+  { libelle: "dbt" },
+  { libelle: "Talend" },
+  { libelle: "Informatica" },
+  { libelle: "Azure Data Factory", synonymes: ["adf", "data factory"] },
+  { libelle: "BigQuery" },
+  { libelle: "PostgreSQL", synonymes: ["postgres"] },
+  { libelle: "MySQL", synonymes: ["mariadb"] },
+  { libelle: "Oracle" },
+  { libelle: "SQL Server", synonymes: ["mssql"] },
+  { libelle: "MongoDB", synonymes: ["mongo"] },
+  { libelle: "Redis" },
+  { libelle: "Power BI", synonymes: ["powerbi"] },
+  { libelle: "Tableau Software", synonymes: ["tableau desktop", "tableau server"] },
+  { libelle: "Qlik", synonymes: ["qlikview", "qlik sense"] },
+  { libelle: "Machine Learning", synonymes: ["ml", "apprentissage automatique"] },
+  { libelle: "Deep Learning", synonymes: ["tensorflow", "pytorch", "keras"] },
+  { libelle: "IA générative", synonymes: ["llm", "genai", "rag"] },
+  { libelle: "Data Science", synonymes: ["data scientist"] },
+  { libelle: "Pandas", synonymes: ["numpy", "scikit-learn", "sklearn"] },
+  // --- Sécurité ---
+  { libelle: "Cybersécurité", synonymes: ["cybersecurite", "sécurité informatique", "securite informatique"] },
+  { libelle: "SOC", synonymes: ["siem", "splunk"] },
+  { libelle: "Pentest", synonymes: ["tests d'intrusion", "test d'intrusion"] },
+  { libelle: "ISO 27001" },
+  { libelle: "IAM", synonymes: ["active directory", "okta", "entra id"] },
+  // --- ERP et progiciels ---
+  { libelle: "SAP", synonymes: ["s/4hana", "s4hana"] },
+  { libelle: "Salesforce" },
+  { libelle: "ServiceNow" },
+  { libelle: "Dynamics 365", synonymes: ["microsoft dynamics"] },
+  { libelle: "SharePoint" },
+  { libelle: "Microsoft 365", synonymes: ["office 365", "o365"] },
+  // --- Méthodes et pilotage ---
+  { libelle: "Agile", synonymes: ["agilité", "agilite"] },
+  { libelle: "Scrum", synonymes: ["scrum master"] },
+  { libelle: "Kanban" },
+  { libelle: "SAFe" },
+  { libelle: "Jira", synonymes: ["confluence"] },
+  { libelle: "ITIL" },
+  { libelle: "PMP", synonymes: ["prince2"] },
+  { libelle: "Gestion de projet", synonymes: ["chef de projet", "chefferie de projet", "pmo"] },
+  { libelle: "Product Owner", synonymes: ["po", "product management"] },
+  { libelle: "Business Analyst", synonymes: ["analyste métier", "analyste metier", "amoa", "moa"] },
+  { libelle: "Test et recette", synonymes: ["qa", "recette", "selenium", "cypress", "tests automatisés"] },
+  { libelle: "Architecture SI", synonymes: ["togaf", "urbanisation du si"] },
+  { libelle: "UX/UI", synonymes: ["ux", "ui", "figma"] },
+  // --- Industrie et ingénierie ---
+  { libelle: "Systèmes embarqués", synonymes: ["embarqué", "embarque", "rtos", "firmware"] },
+  { libelle: "Automatisme", synonymes: ["plc", "automate", "siemens tia", "scada"] },
+  { libelle: "CATIA" },
+  { libelle: "SolidWorks" },
+  { libelle: "MATLAB", synonymes: ["simulink"] },
+  { libelle: "Électronique", synonymes: ["électronique numérique", "conception électronique"] },
+  { libelle: "Qualité (ISO 9001)", synonymes: ["iso 9001", "amélioration continue", "lean six sigma"] },
+];
 
 export const AVIS_ENTRETIEN = [
   { valeur: "GO", libelle: "Go", ton: "succes" },
@@ -723,6 +929,7 @@ export const TYPES_ACTIVITE = [
   { valeur: "APPEL", libelle: "Appel", ton: "info" },
   { valeur: "EMAIL", libelle: "Email", ton: "accent" },
   { valeur: "LINKEDIN", libelle: "Message LinkedIn", ton: "premium" },
+  { valeur: "SMS", libelle: "SMS", ton: "info", aide: "Échange par SMS, avec un candidat surtout." },
   { valeur: "RDV", libelle: "Rendez-vous", ton: "succes" },
   { valeur: "VISIO", libelle: "Visioconférence", ton: "succes" },
   {
@@ -1010,6 +1217,9 @@ export const OBJETS_JOURNALISES = [
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
+  // Lot 10e : le texte qui informe les candidats sourcés de leurs droits.
+  // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
+  { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];

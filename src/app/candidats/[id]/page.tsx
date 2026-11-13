@@ -24,6 +24,8 @@ import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
+import { etatInformationRgpd } from "@/lib/information-rgpd";
+import { InformationRgpd } from "@/app/candidats/information-rgpd";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCandidat } from "@/lib/services/candidats";
@@ -40,6 +42,7 @@ import {
   STATUTS_CANDIDAT,
   TELETRAVAIL,
   TYPES_CONTRAT,
+  remunerationDe,
   libelle,
   lireReferentiel,
 } from "@/lib/referentiels";
@@ -99,6 +102,7 @@ export default async function FicheCandidat({
   const seniorite = lireReferentiel(SENIORITES, candidat.seniorite);
   const fin = finDeConservation(candidat);
   const conservation = TONS_CONSERVATION[etatConservation(candidat)];
+  const etatInformation = etatInformationRgpd(candidat);
   const tachesOuvertes = candidat.taches.filter(
     (tache) => tache.statut === "A_FAIRE" && tache.archiveLe === null,
   );
@@ -414,7 +418,7 @@ export default async function FicheCandidat({
               <div className="divide-y divide-bordure px-5 py-1">
                 <LigneInfo libelle="Statut proposé">{candidat.propositionContrat ? libelle(TYPES_CONTRAT, candidat.propositionContrat) : <Vide />}</LigneInfo>
                 <LigneInfo libelle="Montant">
-                  {candidat.propositionContrat === "FREELANCE"
+                  {remunerationDe(candidat.propositionContrat) === "TJM"
                     ? `${formaterNombre(candidat.propositionMontant)} € / jour`
                     : `${formaterNombre(candidat.propositionMontant)} k€ / an`}
                 </LigneInfo>
@@ -455,6 +459,22 @@ export default async function FicheCandidat({
                 <LigneInfo libelle="Opposition depuis">{formaterDate(candidat.optOutLe)}</LigneInfo>
               ) : null}
             </div>
+            {/* Lot 10e : l'information de l'article 14, avec son aperçu. Une
+                fiche sans échéance (antérieure au sourcing) n'affiche le bloc
+                que si un email est déjà parti. */}
+            {etatInformation !== "NON_CONCERNE" || candidat.informationRgpdEnvoyeeLe ? (
+              <div className="border-t border-bordure px-5 py-3">
+                <InformationRgpd
+                  candidatId={candidat.id}
+                  etat={etatInformation}
+                  avantLe={candidat.informationRgpdAvantLe}
+                  envoyeeLe={candidat.informationRgpdEnvoyeeLe}
+                  envoyeeA={candidat.informationRgpdEnvoyeeA}
+                  lectureSeule={lectureSeule}
+                  compact
+                />
+              </div>
+            ) : null}
             {/* La décision se prend à un seul endroit, réservé à l'ADMIN :
                 rien ne s'anonymise tout seul, ni depuis la fiche. */}
             {moi?.habilitation.permissions.has("GERER_RGPD") &&

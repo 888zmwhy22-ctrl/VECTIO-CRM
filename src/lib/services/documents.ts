@@ -34,7 +34,7 @@ import {
 import { changerArchivage } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation } from "@/lib/services/journal";
-import type { Document } from "@/generated/prisma/client";
+import type { Document, Prisma } from "@/generated/prisma/client";
 
 /** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
 export const TAILLE_MAX_DOCUMENT = 10 * 1024 * 1024;
@@ -82,17 +82,20 @@ function signatureCorrespond(octets: Uint8Array, signature: number[]): boolean {
   return signature.every((octet, index) => octets[index] === octet);
 }
 
-export async function deposerDocument(
-  entree: unknown,
-  fichier: FichierRecu,
-  contexte: Contexte,
-): Promise<ResultatService<Document>> {
-  const analyse = schemaDepot.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
+/** Un fichier dont la taille, l'extension et le contenu ont été contrôlés. */
+export type FichierVerifie = {
+  nom: string;
+  tailleOctets: number;
+  extension: string;
+  mime: string;
+  contenu: Uint8Array;
+};
 
-  const refusDroit = exigerDroit(contexte, "creer", "DOCUMENT");
-  if (refusDroit) return refusDroit;
-
+/**
+ * Les contrôles d'un fichier reçu, écrits UNE fois : le dépôt d'un document
+ * et le sourcing éclair (lot 10e) les appellent tous deux. Rien n'est écrit.
+ */
+export function verifierFichierDocument(fichier: FichierRecu): ResultatService<FichierVerifie> {
   if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
   if (fichier.tailleOctets > TAILLE_MAX_DOCUMENT) return echec("Le fichier dépasse 10 Mo.");
 
@@ -106,6 +109,98 @@ export async function deposerDocument(
   if (!signatureCorrespond(contenu, format.signature)) {
     return echec(`Ce fichier n'est pas un vrai « ${extension} » : son contenu ne correspond pas à son extension.`);
   }
+
+  return reussite({
+    nom: path.basename(fichier.nom),
+    tailleOctets: fichier.tailleOctets,
+    extension,
+    mime: format.mime,
+    contenu,
+  });
+}
+
+/**
+ * Range le fichier dans le dossier du candidat, AVANT toute écriture en base,
+ * et rend la clé de stockage. Si la transaction qui suit échoue, l'appelant
+ * l'efface (`stockageDocuments().effacer`) : rien ne reste orphelin.
+ */
+export async function rangerFichierCandidat(
+  candidat: { id: string; prenom: string; nom: string },
+  documentId: string,
+  fichier: FichierVerifie,
+): Promise<string> {
+  return stockageDocuments().deposer({
+    candidatId: candidat.id,
+    documentId,
+    extension: fichier.extension,
+    nomDossier: `${candidat.nom.toUpperCase()} ${candidat.prenom}`,
+    nomFichier: fichier.nom,
+    typeMime: fichier.mime,
+    contenu: fichier.contenu,
+  });
+}
+
+/** La ligne du document et son journal, dans la transaction de l'appelant. */
+export async function ecrireDocument(
+  transaction: Prisma.TransactionClient,
+  donnees: {
+    documentId: string;
+    candidatId: string;
+    missionId: string | null;
+    type: string;
+    fichier: FichierVerifie;
+    cleStockage: string;
+  },
+  contexte: Contexte,
+): Promise<Document> {
+  const cree = await transaction.document.create({
+    data: {
+      id: donnees.documentId,
+      candidatId: donnees.candidatId,
+      missionId: donnees.missionId,
+      type: donnees.type,
+      // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
+      // il ne sert jamais à construire un chemin.
+      nomFichier: donnees.fichier.nom.slice(0, 200),
+      // Le type déduit du contenu, pas celui annoncé par le navigateur.
+      typeMime: donnees.fichier.mime,
+      tailleOctets: donnees.fichier.tailleOctets,
+      cleStockage: donnees.cleStockage,
+      deposeParId: contexte.utilisateurId,
+    },
+  });
+  await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);
+  return cree;
+}
+
+/**
+ * Retire un fichier que l'on VIENT de ranger, quand l'écriture en base qui
+ * devait l'accompagner a échoué : un orphelin que personne n'a jamais vu.
+ * C'est la seule exception à la règle 16 hors de l'anonymisation, et elle
+ * vit ici, dans un seul fichier, pour que le test d'architecture la voie.
+ */
+export async function retirerFichierOrphelin(cleStockage: string): Promise<void> {
+  await stockageDocuments().effacer(cleStockage).catch(() => undefined);
+}
+
+/** Un identifiant de document, généré AVANT le dépôt : le fichier le porte. */
+export function nouvelIdentifiantDocument(): string {
+  return randomUUID().replaceAll("-", "");
+}
+
+export async function deposerDocument(
+  entree: unknown,
+  fichier: FichierRecu,
+  contexte: Contexte,
+): Promise<ResultatService<Document>> {
+  const analyse = schemaDepot.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "creer", "DOCUMENT");
+  if (refusDroit) return refusDroit;
+
+  const verifie = verifierFichierDocument(fichier);
+  if (!verifie.succes) return verifie;
 
   const candidat = await db.candidat.findUnique({
     where: { id: analyse.data.candidatId },
@@ -131,42 +226,27 @@ export async function deposerDocument(
 
   // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
   // si l'écriture en base échoue ensuite, on l'efface, et rien ne reste orphelin.
-  const documentId = randomUUID().replaceAll("-", "");
-  const stockage = stockageDocuments();
-  const cleStockage = await stockage.deposer({
-    candidatId: candidat.id,
-    documentId,
-    extension,
-    nomDossier: `${candidat.nom.toUpperCase()} ${candidat.prenom}`,
-    nomFichier: path.basename(fichier.nom),
-    typeMime: format.mime,
-    contenu,
-  });
+  const documentId = nouvelIdentifiantDocument();
+  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
 
   try {
-    const document = await db.$transaction(async (transaction) => {
-      const cree = await transaction.document.create({
-        data: {
-          id: documentId,
+    const document = await db.$transaction((transaction) =>
+      ecrireDocument(
+        transaction,
+        {
+          documentId,
           candidatId: candidat.id,
           missionId: analyse.data.missionId,
           type: analyse.data.type,
-          // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
-          // il ne sert jamais à construire un chemin.
-          nomFichier: path.basename(fichier.nom).slice(0, 200),
-          // Le type déduit du contenu, pas celui annoncé par le navigateur.
-          typeMime: format.mime,
-          tailleOctets: fichier.tailleOctets,
+          fichier: verifie.donnees,
           cleStockage,
-          deposeParId: contexte.utilisateurId,
         },
-      });
-      await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);
-      return cree;
-    });
+        contexte,
+      ),
+    );
     return reussite(document);
   } catch (erreur) {
-    await stockage.effacer(cleStockage).catch(() => undefined);
+    await retirerFichierOrphelin(cleStockage);
     throw erreur;
   }
 }

@@ -36,6 +36,9 @@ export const PORTEES_DEMANDEES = [
   "offline_access",
   "User.Read",
   "Mail.Read",
+  // Lot 10e : l'email d'information RGPD d'un candidat sourcé, et RIEN
+  // d'autre — un envoi par message, après aperçu et clic sur « Envoyer ».
+  "Mail.Send",
   "Calendars.Read",
   "OnlineMeetings.Read",
   "OnlineMeetingTranscript.Read.All",

@@ -32,6 +32,7 @@ import {
   STATUTS_CANDIDAT,
   SOURCES_CANDIDAT,
   TYPES_CONTRAT,
+  CONTRATS_PROPOSABLES,
   MOBILITES,
   ETAPES_POSITIONNEMENT,
   MOTIFS_REFUS,
@@ -1188,7 +1189,7 @@ export const schemaCandidat = z
  */
 export const schemaPassageEtape = z.object({
   etape: parmiReferentiel(ETAPES_RECRUTEMENT),
-  propositionContrat: enumOptionnel(["SALARIE", "FREELANCE"]),
+  propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
   propositionMontant: entierOptionnel(5000, "Le montant"),
 });
 
@@ -1273,6 +1274,81 @@ export const schemaEntretien = z
     message: "Indiquez le motif du no go.",
     path: ["motifNoGo"],
   });
+
+// -----------------------------------------------------------------------------
+//  Lot 10e — sourcing éclair et information RGPD
+// -----------------------------------------------------------------------------
+
+/** Ce qu'on a tapé dans le champ unique du sourcing : un nom, un téléphone, un email. */
+export const schemaRechercheSourcing = z.object({
+  saisie: z.string().trim().max(200, "200 caractères maximum."),
+});
+
+/** Le modèle de l'email d'information, tel que le COSMIC FOUNDER le reformule. */
+export const schemaModeleInformationRgpd = z.object({
+  objet: z.string().trim().min(1, "L'objet est obligatoire.").max(200, "200 caractères maximum."),
+  corps: z
+    .string()
+    .trim()
+    .min(1, "Le texte est obligatoire.")
+    .max(8000, "8 000 caractères maximum.")
+    // Les cinq mentions de l'article 14 tiennent à ces deux repères : sans
+    // eux, le texte ne dit ni d'où viennent les données, ni à qui écrire.
+    .refine((texte) => texte.includes("{{source}}"), {
+      message: "Le texte doit contenir {{source}} : la personne doit savoir d'où viennent ses données.",
+    })
+    .refine((texte) => texte.includes("{{contact}}"), {
+      message: "Le texte doit contenir {{contact}} : l'adresse où exercer ses droits.",
+    }),
+  contactRgpd: z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .trim()
+      .toLowerCase()
+      .transform((valeur) => (valeur === "" ? null : valeur))
+      .refine((valeur) => valeur === null || z.email().safeParse(valeur).success, {
+        message: "Adresse email invalide.",
+      }),
+  ),
+});
+
+/**
+ * L'envoi, confirmé après l'aperçu. Le destinataire est RENVOYÉ par l'écran :
+ * le service vérifie que c'est bien l'adresse de la fiche à ce moment-là —
+ * si quelqu'un l'a corrigée entre-temps, on ne part pas vers l'ancienne.
+ */
+export const schemaEnvoiInformationRgpd = z.object({
+  destinataire: adresseEmail,
+});
+
+/** Ce qu'il s'est passé avec un candidat qu'on vient de sourcer. */
+export const ISSUES_SOURCING = ["ECHANGE", "ENTRETIEN"] as const;
+
+export const schemaSourcing = z
+  .object({
+    issue: z.enum(ISSUES_SOURCING, { message: "Choisissez ce qui s'est passé." }),
+    /** Pour un échange : appel ou SMS. */
+    typeEchange: z.preprocess(
+      (valeur) => (normaliserVide(valeur) === "" ? "APPEL" : valeur),
+      z.enum(["APPEL", "SMS"], { message: "Appel ou SMS." }),
+    ),
+    noteEchange: texteOptionnel,
+    /** Ce que la personne qui source a vérifié et corrigé, lu ou non dans le CV. */
+    candidat: z.record(z.string(), z.unknown()),
+    /** Pour un entretien : l'EC1 lui-même. */
+    entretien: z.record(z.string(), z.unknown()).nullable().default(null),
+  })
+  .refine((donnees) => donnees.issue !== "ENTRETIEN" || donnees.entretien !== null, {
+    message: "Décrivez l'entretien : qui l'a mené, le compte rendu et l'avis.",
+    path: ["entretien"],
+  });
+
+/** « Planifier l'EC » : une tâche datée, pour la personne qui le mènera. */
+export const schemaPlanificationEntretien = z.object({
+  echeanceLe: dateHeureObligatoire("Choisissez une date."),
+  assigneAId: texteOptionnel,
+});
 
 /**
  * Ce que le formulaire envoie pour vérifier, pendant la saisie, qu'aucune
