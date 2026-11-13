@@ -66,7 +66,7 @@ export function BlocEntonnoir({
             </div>
             {/* `role="presentation"` : le chiffre au-dessus porte déjà
                 l'information, la barre n'est qu'un repère visuel. */}
-            <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-surface-haute">
+            <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
               <div
                 className={cn("h-full rounded-full transition-all", BARRE)}
                 style={{ width: `${Math.round((marche.nombre / maximum) * 100)}%` }}

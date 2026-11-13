@@ -56,19 +56,19 @@ const HEURE = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-dig
 const BANNIERES: Record<EtatDeCharge, { titre: string; classes: string; accent: string; barre: string }> = {
   EQUILIBRE: {
     titre: "Équilibré",
-    classes: "border-equilibre/40 bg-equilibre/10",
+    classes: "border-equilibre/40 bg-equilibre-doux",
     accent: "text-equilibre",
     barre: "bg-equilibre",
   },
   AGENDA_A_REMPLIR: {
     titre: "Agenda à remplir",
-    classes: "border-attention/40 bg-attention/10",
+    classes: "border-attention/40 bg-attention-doux",
     accent: "text-attention",
     barre: "bg-attention",
   },
   FOCUS_BESOINS: {
     titre: "Focus besoins",
-    classes: "border-focus/40 bg-focus/10",
+    classes: "border-focus/40 bg-focus-doux",
     accent: "text-focus",
     barre: "bg-focus",
   },
@@ -137,14 +137,14 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
         {demandesEnAttente > 0 ? (
           <Link
             href="/acces"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-attention/40 bg-attention/10 px-4 py-3 text-sm text-texte transition-colors hover:border-attention"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte transition-colors hover:border-attention"
           >
             <ShieldAlert className="size-4 shrink-0 text-attention" />
             <span className="font-semibold">
               {pluriel(demandesEnAttente, "demande d'accès", "demandes d'accès")} à un compte
               {demandesEnAttente > 1 ? " attendent" : " attend"} votre décision
             </span>
-            <span className="ml-auto inline-flex items-center gap-1 text-marque-300">
+            <span className="ml-auto inline-flex items-center gap-1 text-marque-texte">
               Décider <ArrowRight className="size-3.5" />
             </span>
           </Link>
@@ -184,7 +184,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
             <ul className="divide-y divide-bordure">
               {journee.informationsRgpdEnRetard.map((candidat) => (
                 <li key={candidat.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <Link href={`/candidats/${candidat.id}#information-rgpd`} className="font-semibold text-texte hover:text-marque-300">
+                  <Link href={`/candidats/${candidat.id}#information-rgpd`} className="font-semibold text-texte hover:text-marque-texte">
                     {candidat.prenom} {candidat.nom}
                   </Link>
                   <span className="text-xs text-danger">
@@ -208,7 +208,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={journee.charge.pourcentage}
-              className="h-2 overflow-hidden rounded-full bg-surface-haute"
+              className="h-2 overflow-hidden rounded-full bg-piste"
             >
               <div className={cn("h-full rounded-full", banniere.barre)} style={{ width: `${journee.charge.pourcentage}%` }} />
             </div>
@@ -233,7 +233,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                   <div key={semaine.cle} className="flex flex-1 flex-col items-center justify-end gap-1">
                     <span className="text-sm font-bold text-texte tabular-nums">{semaine.rdv}</span>
                     <div
-                      className={cn("w-full rounded-t-md", sous ? "bg-attention" : "bg-marque-400")}
+                      className={cn("w-full rounded-t-md", sous ? "bg-attention" : "bg-marque")}
                       style={{ height: `${Math.max(4, Math.round((semaine.rdv / maxAgenda) * 56))}px` }}
                     />
                   </div>
@@ -274,9 +274,9 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                         {ligne.reparti > 0 ? <span className="text-texte-faible"> · ta part</span> : null}
                       </span>
                     </div>
-                    <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-surface-haute">
+                    <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
                       <div
-                        className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque-400")}
+                        className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque")}
                         style={{ width: `${Math.round(ratio * 100)}%` }}
                       />
                     </div>
@@ -294,7 +294,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
             aria-label="Démarrage cette semaine"
             className="flex flex-col gap-4 border-atteint/40 p-4 sm:flex-row sm:items-center"
           >
-            <div className="flex shrink-0 flex-col items-center rounded-lg bg-atteint/10 px-3 py-2 text-atteint">
+            <div className="flex shrink-0 flex-col items-center rounded-lg bg-atteint-doux px-3 py-2 text-atteint">
               <Rocket aria-hidden className="size-4" />
               <span className="text-xs font-semibold capitalize">{JOUR_COURT.format(demarrage.date)}</span>
             </div>
@@ -302,7 +302,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
               <span className="text-xs font-semibold tracking-wider text-atteint uppercase">
                 D+ cette semaine{demarrage.demarre ? " · démarré" : ""}
               </span>
-              <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-300">
+              <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-texte">
                 {demarrage.consultant} démarre chez {demarrage.compte} · {demarrage.besoin} ·{" "}
                 {formaterNombre(demarrage.tjmVendu)} €/j
               </Link>
@@ -325,7 +325,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
         {journee.avisVenteCroisee.length > 0 ? (
           <Carte className="p-0">
             <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <Users className="h-4 w-4 text-marque-300" aria-hidden />
+              <Users className="h-4 w-4 text-marque-texte" aria-hidden />
               <h2 className="text-sm font-semibold text-texte">Sur tes besoins</h2>
               <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
             </div>
@@ -336,7 +336,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                     <strong className="font-semibold">{avis.auteur}</strong>{" "}
                     {avis.geste === "CV" ? "a envoyé le CV de" : "a présenté en RT"}{" "}
                     <strong className="font-semibold">{avis.candidat}</strong> sur ton besoin{" "}
-                    <Link href={`/besoins/${avis.besoinId}`} className="text-marque-300 hover:text-marque-100">
+                    <Link href={`/besoins/${avis.besoinId}`} className="text-marque-texte hover:text-marque-texte-fort">
                       {avis.reference}
                     </Link>
                   </span>
@@ -405,7 +405,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                 ))
               )}
               {journee.besoinsAStafferTotal > journee.besoinsAStaffer.length ? (
-                <Link href="/besoins" className="block px-4 py-2.5 text-xs text-marque-300 hover:text-marque-100">
+                <Link href="/besoins" className="block px-4 py-2.5 text-xs text-marque-texte hover:text-marque-texte-fort">
                   + {journee.besoinsAStafferTotal - journee.besoinsAStaffer.length} autres besoins, classés par urgence
                 </Link>
               ) : null}
@@ -436,7 +436,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                     </div>
                     <Link
                       href={rdv.lien.startsWith("/comptes/") ? `${rdv.lien}/preparation` : rdv.lien}
-                      className="shrink-0 rounded-md border border-bordure px-2.5 py-1 text-xs text-marque-300 hover:border-marque hover:text-marque-100"
+                      className="shrink-0 rounded-md border border-bordure px-2.5 py-1 text-xs text-marque-texte hover:border-marque hover:text-marque-texte-fort"
                     >
                       Préparer
                     </Link>
@@ -455,7 +455,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                   Tes besoins passent avant. Reprise automatique dès que tu repasses sous{" "}
                   {journee.seuils.seuilBesoinsPause} besoins ouverts.
                 </span>
-                <Link href="/listes" className="text-xs text-marque-300 hover:text-marque-100">
+                <Link href="/listes" className="text-xs text-marque-texte hover:text-marque-texte-fort">
                   Faire quand même un bloc d&apos;appels
                 </Link>
               </Carte>
@@ -493,7 +493,7 @@ function File({
   return (
     <Carte aria-label={titre}>
       <div className="flex items-center gap-3 border-b border-bordure px-4 py-3">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-marque/20 text-xs font-bold text-marque-300">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-marque-doux text-xs font-bold text-marque-texte">
           {numero}
         </span>
         <h2 className="text-sm font-semibold text-texte">{titre}</h2>
@@ -531,7 +531,7 @@ function LigneFile({
       {badge}
       <Link
         href={action.href}
-        className="shrink-0 rounded-md border border-bordure px-2.5 py-1 text-xs text-marque-300 hover:border-marque hover:text-marque-100"
+        className="shrink-0 rounded-md border border-bordure px-2.5 py-1 text-xs text-marque-texte hover:border-marque hover:text-marque-texte-fort"
       >
         {action.libelle}
       </Link>
@@ -584,7 +584,7 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
         <p className="px-4 py-3 text-sm text-texte-doux">Personne à appeler ni à rappeler dans tes contacts.</p>
       ) : (
         sources.map((source) => (
-          <Link key={source.cle} href={source.href} className="flex justify-between px-4 py-2.5 text-sm text-texte hover:bg-white/5">
+          <Link key={source.cle} href={source.href} className="flex justify-between px-4 py-2.5 text-sm text-texte hover:bg-survol">
             <span className="truncate">{source.libelle}</span>
             <span className="font-semibold tabular-nums text-texte-doux">{source.n}</span>
           </Link>
@@ -616,7 +616,7 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
       <ul className="flex flex-col gap-1.5 text-sm">
         {rappel.mesPoints.slice(0, 2).map((point) => (
           <li key={point.semaine} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Link href={`/pilotage/point-hebdo?semaine=${point.semaine}`} className="font-semibold text-texte hover:text-marque-300">
+            <Link href={`/pilotage/point-hebdo?semaine=${point.semaine}`} className="font-semibold text-texte hover:text-marque-texte">
               Mon point · {point.libelle.replace(/ \(.*\)$/, "")}
             </Link>
             <span className={cn("text-xs", point.etat === "EN_RETARD" ? "text-danger" : "text-texte-doux")}>
@@ -635,7 +635,7 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
           <li key={`${point.personneId}-${point.semaine}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link
               href={`/pilotage/point-hebdo?personne=${encodeURIComponent(point.personneId)}&semaine=${point.semaine}`}
-              className="font-semibold text-texte hover:text-marque-300"
+              className="font-semibold text-texte hover:text-marque-texte"
             >
               À valider · {point.nom}
             </Link>
@@ -646,7 +646,7 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
           <li>
             <Link
               href={`/pilotage/point-hebdo?semaine=${rappel.semaineEcoulee}`}
-              className="text-xs text-danger hover:text-marque-300"
+              className="text-xs text-danger hover:text-marque-texte"
             >
               {pluriel(rappel.enRetard, "point")} en retard dans mon équipe (quatre dernières semaines)
             </Link>

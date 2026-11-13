@@ -79,13 +79,13 @@ type TailleBouton = "sm" | "md";
 const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
   // Le bleu VECTIO plein, réservé à l'action principale d'un écran.
   principal:
-    "bg-marque text-white hover:bg-marque-600 border border-marque shadow-[0_0_24px_-6px] shadow-marque/60",
+    "bg-marque text-sur-marque hover:bg-marque-survol border border-marque shadow-[0_0_24px_-6px] shadow-marque/60",
   secondaire:
     "bg-surface-haute text-texte hover:bg-bordure border border-bordure",
   fantome:
-    "bg-transparent text-texte-doux hover:text-texte hover:bg-white/5 border border-transparent",
+    "bg-transparent text-texte-doux hover:text-texte hover:bg-survol border border-transparent",
   danger:
-    "bg-danger/10 text-danger hover:bg-danger/20 border border-danger/30",
+    "bg-danger-doux text-danger hover:bg-danger-doux border border-danger/30",
 };
 
 /**
@@ -216,11 +216,11 @@ export function Avatar({
   className?: string;
 }) {
   const TEINTES = [
-    "bg-marque/20 text-marque-300 border-marque/30",
-    "bg-accent-profond/20 text-accent-profond border-accent-profond/30",
-    "bg-accent-vif/15 text-accent-vif border-accent-vif/30",
-    "bg-succes/15 text-succes border-succes/30",
-    "bg-attention/15 text-attention border-attention/30",
+    "bg-marque-doux text-marque-texte border-marque/30",
+    "bg-accent-profond-doux text-accent-profond border-accent-profond/30",
+    "bg-accent-vif-doux text-accent-vif border-accent-vif/30",
+    "bg-succes-doux text-succes border-succes/30",
+    "bg-attention-doux text-attention border-attention/30",
   ];
   const somme = [...texte].reduce((total, c) => total + c.charCodeAt(0), 0);
   const teinte = TEINTES[somme % TEINTES.length];

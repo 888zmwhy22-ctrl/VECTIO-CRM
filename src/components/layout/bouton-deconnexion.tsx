@@ -24,7 +24,7 @@ import { Loader2, LogOut } from "lucide-react";
 import { seDeconnecter } from "@/app/utilisateur/actions";
 
 const CLASSES =
-  "flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-danger/10 hover:text-danger pointer-coarse:h-11";
+  "flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-danger-doux hover:text-danger pointer-coarse:h-11";
 
 export function BoutonDeconnexion({ connexionLocale }: { connexionLocale: boolean }) {
   const [enCours, demarrerTransition] = useTransition();

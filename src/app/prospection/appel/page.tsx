@@ -90,7 +90,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <header className="flex shrink-0 flex-wrap items-center gap-4 border-b border-bordure bg-surface-basse px-8 py-4">
-        <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1.5 text-sm text-marque-300 hover:text-marque-200">
+        <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1.5 text-sm text-marque-texte hover:text-marque-texte-fort">
           <ChevronLeft aria-hidden className="size-4" />
           Ma journée
         </Link>
@@ -146,7 +146,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 </div>
               );
             })}
-            <Link href={adresseBase} className="block px-4 py-3 text-sm font-semibold text-marque-300 hover:text-marque-200">
+            <Link href={adresseBase} className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
               Changer la sélection dans la base
             </Link>
           </Carte>
@@ -156,11 +156,11 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
           <section aria-label="Contact en cours" className="min-w-0 flex-[999_1_28rem]">
             <Carte className="flex flex-col gap-5 border-marque/40 p-6">
               <div className="flex flex-wrap items-start gap-4">
-                <span aria-hidden className="flex size-14 items-center justify-center rounded-2xl bg-attention/15 text-lg font-extrabold text-attention">
+                <span aria-hidden className="flex size-14 items-center justify-center rounded-2xl bg-attention-doux text-lg font-extrabold text-attention">
                   {initiales(courant.prenom, courant.nom)}
                 </span>
                 <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
-                  <Link href={`/contacts/${courant.id}`} className="text-2xl font-extrabold tracking-tight text-texte hover:text-marque-300">
+                  <Link href={`/contacts/${courant.id}`} className="text-2xl font-extrabold tracking-tight text-texte hover:text-marque-texte">
                     {nomComplet(courant.prenom, courant.nom)}
                   </Link>
                   <span className="text-sm text-texte-doux">
@@ -168,7 +168,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     {courant.compte ? (
                       <>
                         {courant.intitulePoste ? " · " : ""}
-                        <Link href={`/comptes/${courant.compte.id}`} className="font-semibold text-marque-300">
+                        <Link href={`/comptes/${courant.compte.id}`} className="font-semibold text-marque-texte">
                           {courant.compte.nom}
                         </Link>
                       </>
@@ -186,7 +186,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               </div>
 
               {session.dejaAppele ? (
-                <p className="rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-sm text-attention">
+                <p className="rounded-lg border border-attention/40 bg-attention-doux px-3 py-2 text-sm text-attention">
                   Déjà appelé dans cette session ({libelle(ISSUES_APPEL, session.dejaAppele).toLowerCase()}). Un nouvel
                   enregistrement consignera un second appel.
                 </p>
@@ -196,7 +196,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 {courant.mobile ?? courant.telephone ? (
                   <a
                     href={`tel:${(courant.mobile ?? courant.telephone)!.replace(/\s/g, "")}`}
-                    className="flex flex-[1_1_16rem] items-center gap-3.5 rounded-xl bg-marque px-5 py-4 text-white hover:bg-marque-600"
+                    className="flex flex-[1_1_16rem] items-center gap-3.5 rounded-xl bg-marque px-5 py-4 text-sur-marque hover:bg-marque-survol"
                   >
                     <Phone aria-hidden className="size-6" />
                     <span className="flex flex-col">

@@ -54,7 +54,7 @@ export function TauxOccupation({
           className="h-7 w-16 rounded-md border border-bordure bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque"
         />
         <span className="text-texte-doux">%</span>
-        {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-300" /> : null}
+        {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-texte" /> : null}
       </span>
       {erreur ? <span role="alert" className="text-xs text-danger">{erreur}</span> : null}
     </span>

@@ -104,7 +104,7 @@ export function FormulaireAttribution({
       {etat && !etat.succes ? (
         <p
           role="alert"
-          className="mb-3 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-xs leading-relaxed text-danger"
+          className="mb-3 rounded-md border border-danger/30 bg-danger-doux px-2 py-1.5 text-xs leading-relaxed text-danger"
         >
           {etat.message}
         </p>

@@ -9,8 +9,7 @@
  */
 
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
-import { cookies } from "next/headers";
+import { Inter } from "next/font/google";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { BulleActions } from "@/components/layout/bulle-actions";
@@ -21,10 +20,13 @@ import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import { lireChallengesVisibles } from "@/lib/services/challenges";
 import { MenuProfil } from "@/components/layout/menu-profil";
 import { OutilsDeveloppement } from "@/components/layout/outils-developpement";
-import { COOKIE_ENTITE, infosEntite, lireEntite } from "@/lib/entite";
+import { infosEntite, peutChangerDeSociete } from "@/lib/entite";
+import { couleursBarreNavigateur } from "@/lib/couleur-barre-navigateur";
+import { lireTheme } from "@/lib/referentiels";
 import {
   authentificationLocale,
   contexteLecture,
+  entiteActive,
   observateurCourant,
   utilisateurCourant,
 } from "@/lib/utilisateur-courant";
@@ -35,13 +37,14 @@ import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
 
 /**
- * Plus Jakarta Sans : sans-serif géométrique, très proche de la typographie
- * des supports VECTIO (formes rondes, graisses lourdes bien tenues).
+ * Inter (lot 11a, à la place de Plus Jakarta Sans) : dessinée pour l'écran,
+ * chiffres tabulaires bien tenus — ce qui compte dans un CRM fait de
+ * tableaux et de grilles —, et la même en clair comme en sombre.
  * `next/font` télécharge la police au moment du build et la sert depuis votre
  * domaine : aucune requête vers Google au chargement — c'est aussi un point
  * favorable côté RGPD.
  */
-const policeSans = Plus_Jakarta_Sans({
+const policeSans = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
   variable: "--police-sans",
@@ -58,22 +61,30 @@ export const metadata: Metadata = {
 };
 
 /**
- * La couleur de la barre du navigateur suit l’entité active : noir bleuté pour
- * MISTRAL, noir verdi pour CONSULTING. Une barre bleue au-dessus d’une
- * application verte trahirait immédiatement le raccourci.
+ * La couleur de la barre du navigateur suit le thème et la société : une barre
+ * sombre au-dessus d'une page claire trahirait immédiatement le raccourci.
  */
 export async function generateViewport(): Promise<Viewport> {
-  const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
-  return { themeColor: entite === "consulting" ? "#03110a" : "#050a16" };
+  const [utilisateur, entite] = await Promise.all([utilisateurCourant(), entiteActive()]);
+  return { themeColor: couleursBarreNavigateur(themeDe(utilisateur), entite) };
+}
+
+/**
+ * Le thème de qui regarde. SANS PERSONNE CONNECTÉE — l'écran de connexion —,
+ * on suit l'ordinateur : il n'y a encore aucune préférence à lire.
+ */
+function themeDe(utilisateur: Awaited<ReturnType<typeof utilisateurCourant>>) {
+  return utilisateur ? lireTheme(utilisateur.preferences.theme) : "systeme";
 }
 
 export default async function GabaritRacine({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  // L'entité est lue côté SERVEUR pour que `data-entite` soit déjà présent dans
-  // le HTML envoyé au navigateur. Sans cela, la page s'afficherait en bleu puis
-  // virerait au vert une fois le JavaScript exécuté, à chaque navigation.
-  const entite = lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+  // La société et le thème sont lus côté SERVEUR pour que `data-societe` et
+  // `data-theme` soient déjà dans le HTML envoyé. Sans cela, la page
+  // s'afficherait en clair et en bleu, puis virerait une fois le JavaScript
+  // exécuté, à chaque navigation.
+  const entite = await entiteActive();
   const connexionLocale = authentificationLocale();
 
   /**
@@ -145,7 +156,10 @@ export default async function GabaritRacine({
   return (
     <html
       lang="fr"
-      data-entite={entite}
+      data-societe={entite}
+      // Lot 11a : clair, sombre, ou « systeme » — `globals.css` en fait un
+      // `color-scheme`, et le navigateur choisit la moitié de chaque jeton.
+      data-theme={themeDe(utilisateur)}
       // LE RÉGLAGE EST POSÉ CÔTÉ SERVEUR, dans le HTML envoyé : s'il attendait
       // le JavaScript, la première page s'animerait sous les yeux de
       // quelqu'un qui a précisément demandé qu'elle ne le fasse pas.
@@ -159,6 +173,7 @@ export default async function GabaritRacine({
         <div className="flex h-dvh overflow-hidden">
           <Navigation
             entite={entite}
+            peutChangerDeSociete={peutChangerDeSociete(utilisateur?.societes ?? null)}
             utilisateur={utilisateur}
             profil={menuProfil}
             demandesEnAttente={demandesEnAttente}

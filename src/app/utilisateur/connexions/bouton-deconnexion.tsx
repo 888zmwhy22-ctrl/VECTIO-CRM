@@ -42,7 +42,7 @@ export function BoutonDeconnexion({ compte }: { compte: string }) {
 
       <dialog
         ref={fenetre}
-        className="max-w-lg rounded-xl border border-bordure bg-surface p-0 text-texte backdrop:bg-black/60"
+        className="max-w-lg rounded-xl border border-bordure bg-surface p-0 text-texte backdrop:bg-voile"
       >
         <div className="space-y-4 p-6">
           <h2 className="text-base font-medium">Déconnecter {compte} ?</h2>

@@ -190,7 +190,7 @@ function LigneTableauConservation({
           />
         </td>
         <td className="px-3 py-3">
-          <Link href={`/candidats/${ligne.id}`} className="font-medium text-texte hover:text-marque-300">
+          <Link href={`/candidats/${ligne.id}`} className="font-medium text-texte hover:text-marque-texte">
             {ligne.nom}
           </Link>
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-texte-doux">
@@ -427,7 +427,7 @@ function FenetreAnonymisation({
     >
       <div className="max-h-[70vh] overflow-y-auto p-6">
         <div className="flex items-start gap-3.5">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-danger/30 bg-danger/10">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-danger/30 bg-danger-doux">
             <AlertTriangle className="size-5 text-danger" />
           </span>
           <div className="min-w-0">
@@ -476,8 +476,8 @@ function FenetreAnonymisation({
             className={cn(
               "mt-4 rounded-lg border px-3 py-2 text-xs leading-relaxed",
               resultat.succes && resultat.refus.length === 0
-                ? "border-succes/30 bg-succes/10 text-succes"
-                : "border-attention/30 bg-attention/10 text-texte-doux",
+                ? "border-succes/30 bg-succes-doux text-succes"
+                : "border-attention/30 bg-attention-doux text-texte-doux",
             )}
           >
             {resultat.succes ? (

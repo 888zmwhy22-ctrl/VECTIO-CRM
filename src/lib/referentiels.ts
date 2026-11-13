@@ -1638,6 +1638,25 @@ export function lireTailleTexte(valeur: string | null | undefined): TailleTexte 
   return valeur === "grande" ? "grande" : "normale";
 }
 
+/**
+ * LOT 11a — le thème, réglé par chacun dans « Mon profil ». Le SERVEUR le pose
+ * sur <html data-theme> : aucun clignotement au chargement. « Comme mon
+ * ordinateur » laisse le navigateur suivre le réglage du système
+ * (`color-scheme: light dark`, globals.css), sans JavaScript.
+ */
+export const THEMES = [
+  { valeur: "clair", libelle: "Clair", ton: "neutre" },
+  { valeur: "sombre", libelle: "Sombre", ton: "neutre" },
+  { valeur: "systeme", libelle: "Comme mon ordinateur", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type Theme = (typeof THEMES)[number]["valeur"];
+
+/** Une valeur inconnue vaut « clair », le thème par défaut. */
+export function lireTheme(valeur: string | null | undefined): Theme {
+  return THEMES.some((t) => t.valeur === valeur) ? (valeur as Theme) : "clair";
+}
+
 export function valeursAutorisees<T extends string>(
   referentiel: readonly EntreeReferentiel<T>[],
 ): [T, ...T[]] {

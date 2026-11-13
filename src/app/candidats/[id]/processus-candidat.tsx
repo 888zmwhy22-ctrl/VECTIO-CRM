@@ -92,7 +92,7 @@ export function ProcessusCandidat({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs",
                   courante
-                    ? "border-marque/50 bg-marque/15 font-semibold text-texte"
+                    ? "border-marque/50 bg-marque-doux font-semibold text-texte"
                     : franchie
                       ? "border-succes/30 text-succes"
                       : "border-bordure text-texte-faible",

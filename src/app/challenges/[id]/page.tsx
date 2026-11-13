@@ -154,7 +154,7 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
                   >
                     <span className="w-7 shrink-0 text-right font-extrabold text-texte-doux">{ligne.rang}</span>
                     <span className="min-w-0 flex-1 truncate font-semibold">{ligne.cibleNom}</span>
-                    <div className="hidden h-2.5 flex-1 overflow-hidden rounded-full bg-surface-basse sm:block">
+                    <div className="hidden h-2.5 flex-1 overflow-hidden rounded-full bg-piste sm:block">
                       <div
                         className="h-full rounded-full bg-marque"
                         style={{ width: `${Math.round((ligne.pct / max) * 100)}%` }}

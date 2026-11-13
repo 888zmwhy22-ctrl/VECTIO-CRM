@@ -91,7 +91,7 @@ export function GestionListes({
               className={
                 bloque
                   ? "flex cursor-not-allowed items-center gap-2.5 rounded-md px-2 py-1.5 opacity-50"
-                  : "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-white/[0.04]"
+                  : "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-survol"
               }
             >
               <input

@@ -266,6 +266,11 @@ model Utilisateur {
   /// est en `rem` : la grande taille agrandit la base, le reste suit.
   tailleTexte String @default("normale")
 
+  /// LOT 11a — « clair » (défaut), « sombre » ou « systeme » (`THEMES`). Posé
+  /// par le serveur sur <html data-theme>, sans clignotement. Technique, non
+  /// journalisé, comme les autres réglages personnels.
+  theme String @default("clair")
+
   /// SEUILS DE CHARGE PERSONNELS (lot 10a), réglés par qui porte
   /// `REGLER_PILOTAGE` — pas par la personne elle-même : ils décident de ce
   /// que « Ma journée » lui demande. VIDES = elle suit le réglage général

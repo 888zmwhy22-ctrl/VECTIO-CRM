@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
+  entiteDAccent,
   filtreBesoinsParPortee,
+  peutChangerDeSociete,
   filtreTachesParPortee,
   lirePortee,
   type Portee,
@@ -73,6 +75,38 @@ describe("entité porteuse d'un besoin", () => {
       where: { objetId: besoin.id, champ: "entite" },
     });
     expect([ligne.ancienneValeur, ligne.nouvelleValeur]).toEqual(["mistral", "consulting"]);
+  });
+});
+
+describe("lot 11a — la société qui donne l'accent, et l'entité active", () => {
+  const groupe = { codes: [], toutLeGroupe: true };
+  const mistral = { codes: ["mistral"], toutLeGroupe: false };
+  const consulting = { codes: ["consulting"], toutLeGroupe: false };
+  const lesDeux = { codes: ["mistral", "consulting"], toutLeGroupe: false };
+
+  it("au Groupe : le choix du logo, Mistral à défaut", () => {
+    expect(entiteDAccent(groupe, null)).toBe("mistral");
+    expect(entiteDAccent(groupe, "consulting")).toBe("consulting");
+    expect(peutChangerDeSociete(groupe)).toBe(true);
+  });
+
+  it("rattaché à une seule société : celle-là, quoi que dise le cookie", () => {
+    expect(entiteDAccent(consulting, null)).toBe("consulting");
+    expect(entiteDAccent(consulting, "mistral")).toBe("consulting");
+    expect(entiteDAccent(mistral, "consulting")).toBe("mistral");
+    expect(peutChangerDeSociete(consulting)).toBe(false);
+  });
+
+  it("rattaché à plusieurs : le choix s'il en fait partie, la première sinon", () => {
+    expect(entiteDAccent(lesDeux, "consulting")).toBe("consulting");
+    expect(entiteDAccent(lesDeux, null)).toBe("mistral");
+    expect(peutChangerDeSociete(lesDeux)).toBe(true);
+  });
+
+  it("une société sans thème, ou personne de connecté : le choix, Mistral à défaut", () => {
+    expect(entiteDAccent({ codes: ["nouvelle"], toutLeGroupe: false }, null)).toBe("mistral");
+    expect(entiteDAccent(null, "consulting")).toBe("consulting");
+    expect(peutChangerDeSociete(null)).toBe(false);
   });
 });
 

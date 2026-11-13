@@ -72,7 +72,7 @@ export default async function PageAcces() {
                       <p className="text-sm">
                         <strong>{nomComplet(demande.utilisateur.prenom, demande.utilisateur.nom)}</strong>{" "}
                         demande «&nbsp;{libelle(NIVEAUX_ACCES, demande.niveau)}&nbsp;» sur{" "}
-                        <Link className="text-marque-300 hover:underline" href={`/comptes/${demande.compte.id}`}>
+                        <Link className="text-marque-texte hover:underline" href={`/comptes/${demande.compte.id}`}>
                           {demande.compte.nom}
                         </Link>{" "}
                         <span className="text-texte-faible">
@@ -109,7 +109,7 @@ export default async function PageAcces() {
                     <li key={acces.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                       <span>
                         <strong>{nomComplet(acces.utilisateur.prenom, acces.utilisateur.nom)}</strong> sur{" "}
-                        <Link className="text-marque-300 hover:underline" href={`/comptes/${acces.compte.id}`}>
+                        <Link className="text-marque-texte hover:underline" href={`/comptes/${acces.compte.id}`}>
                           {acces.compte.nom}
                         </Link>{" "}
                         <Badge ton={ton(NIVEAUX_ACCES, acces.niveau)} petit>
@@ -145,7 +145,7 @@ export default async function PageAcces() {
               {miens.map((acces) => (
                 <li key={acces.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                   <span>
-                    <Link className="text-marque-300 hover:underline" href={`/comptes/${acces.compte.id}`}>
+                    <Link className="text-marque-texte hover:underline" href={`/comptes/${acces.compte.id}`}>
                       {acces.compte.nom}
                     </Link>{" "}
                     <span className="text-xs text-texte-faible">({acces.compte.societe.nom})</span>{" "}

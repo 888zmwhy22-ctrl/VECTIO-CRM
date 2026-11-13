@@ -54,7 +54,7 @@ export function AlerteDoublons({ correspondances }: { correspondances: Correspon
             <Link
               href={`/candidats/${correspondance.id}`}
               target="_blank"
-              className="inline-flex items-center gap-1 font-medium text-texte transition-colors hover:text-marque-300"
+              className="inline-flex items-center gap-1 font-medium text-texte transition-colors hover:text-marque-texte"
             >
               {nomComplet(correspondance.prenom, correspondance.nom)}
               <ExternalLink className="size-3" />

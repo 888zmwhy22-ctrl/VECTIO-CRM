@@ -126,7 +126,7 @@ function LigneReunion({
             {reunion.contact ? (
               <Link
                 href={`/contacts/${reunion.contact.id}`}
-                className="transition-colors hover:text-marque-300"
+                className="transition-colors hover:text-marque-texte"
               >
                 {reunion.contact.nom}
               </Link>

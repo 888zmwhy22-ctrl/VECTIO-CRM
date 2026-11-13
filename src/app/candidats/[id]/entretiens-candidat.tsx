@@ -62,7 +62,7 @@ export function EntretiensCandidat({
             <button
               type="button"
               onClick={() => setOuvert(true)}
-              className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
+              className="flex items-center gap-1 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
             >
               <Plus className="size-3" />
               Enregistrer un EC

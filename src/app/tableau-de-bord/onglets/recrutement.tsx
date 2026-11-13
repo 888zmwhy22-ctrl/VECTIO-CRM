@@ -81,7 +81,7 @@ export async function OngletRecrutement({
         {moi?.habilitation.permissions.has("GERER_RGPD") && tableau.conservationEchue > 0 ? (
           <Link
             href="/administration/rgpd"
-            className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-texte transition-colors hover:bg-danger/15"
+            className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-texte transition-colors hover:bg-danger-doux"
           >
             <ShieldAlert className="size-4 shrink-0 text-danger" />
             <span>
@@ -141,7 +141,7 @@ export async function OngletRecrutement({
                   <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
                     <Link
                       href={`/candidats?etape=${marche.etape}`}
-                      className="font-medium text-texte hover:text-marque-300"
+                      className="font-medium text-texte hover:text-marque-texte"
                     >
                       {marche.libelle}
                     </Link>
@@ -152,7 +152,7 @@ export async function OngletRecrutement({
                       ) : null}
                     </span>
                   </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-surface-haute">
+                  <div className="h-2.5 overflow-hidden rounded-full bg-piste">
                     <div
                       className="h-full rounded-full bg-marque"
                       style={{ width: `${Math.round((marche.atteinte / maximum) * 100)}%` }}
@@ -185,7 +185,7 @@ export async function OngletRecrutement({
                         {motif.nombre} · {motif.part} %
                       </span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-haute">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-piste">
                       <div className="h-full rounded-full bg-danger/70" style={{ width: `${motif.part}%` }} />
                     </div>
                   </li>
@@ -209,7 +209,7 @@ export async function OngletRecrutement({
                     <li key={tache.id}>
                       <Link
                         href={tache.candidat ? `/candidats/${tache.candidat.id}` : "/taches"}
-                        className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-white/[0.03]"
+                        className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-survol"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-texte">{tache.titre}</p>
@@ -245,7 +245,7 @@ export async function OngletRecrutement({
                   <li key={besoin.id}>
                     <Link
                       href={`/besoins/${besoin.id}`}
-                      className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-white/[0.03]"
+                      className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-survol"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-texte">{besoin.titre}</p>
@@ -280,7 +280,7 @@ export async function OngletRecrutement({
                   <li key={candidat.id}>
                     <Link
                       href={`/candidats/${candidat.id}`}
-                      className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-white/[0.03]"
+                      className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-survol"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-texte">{nomComplet(candidat.prenom, candidat.nom)}</p>
@@ -313,7 +313,7 @@ export async function OngletRecrutement({
                     <li key={candidat.id}>
                       <Link
                         href={`/candidats/${candidat.id}`}
-                        className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-white/[0.03]"
+                        className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-survol"
                       >
                         <p className="min-w-0 flex-1 truncate text-texte">
                           {nomComplet(candidat.prenom, candidat.nom)}

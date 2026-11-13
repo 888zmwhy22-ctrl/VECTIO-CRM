@@ -181,7 +181,7 @@ export default async function PageMissions({
                       <Td>
                         <Link
                           href={`/missions/${mission.id}`}
-                          className="font-medium text-texte transition-colors hover:text-marque-300"
+                          className="font-medium text-texte transition-colors hover:text-marque-texte"
                         >
                           {nomComplet(mission.candidat.prenom, mission.candidat.nom)}
                         </Link>
@@ -192,7 +192,7 @@ export default async function PageMissions({
                       <Td libelle="Client">
                         <Link
                           href={`/comptes/${mission.compte.id}`}
-                          className="text-texte transition-colors hover:text-marque-300"
+                          className="text-texte transition-colors hover:text-marque-texte"
                         >
                           {mission.compte.nom}
                         </Link>

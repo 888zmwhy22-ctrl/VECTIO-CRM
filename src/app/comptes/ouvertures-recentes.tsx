@@ -68,7 +68,7 @@ export async function OuverturesRecentes({
           <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-marque/40 bg-marque/10 px-3 font-semibold text-texte">
             <PartyPopper className="size-4" /> Ouverts récemment
           </span>
-          <Link href="/comptes" className="text-marque-300 hover:text-marque-100">
+          <Link href="/comptes" className="text-marque-texte hover:text-marque-texte-fort">
             Revenir à tous les comptes
           </Link>
         </div>
@@ -100,7 +100,7 @@ export async function OuverturesRecentes({
                         className="group flex items-center gap-3"
                       >
                         <Avatar texte={ouverture.compteNom.slice(0, 2).toUpperCase()} />
-                        <span className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
+                        <span className="truncate font-medium text-texte transition-colors group-hover:text-marque-texte">
                           {ouverture.compteNom}
                         </span>
                       </Link>

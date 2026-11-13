@@ -8,7 +8,7 @@
  *  revient en arrière.
  *
  *  LA BASCULE SE FAIT EN DEUX TEMPS, ET C'EST VOLONTAIRE :
- *    1. On modifie `data-entite` sur <html> immédiatement, en JavaScript.
+ *    1. On modifie `data-societe` sur <html> immédiatement, en JavaScript.
  *       Le changement de couleur est instantané, sans aucun aller-retour
  *       réseau, parce que toute la charte passe par des variables CSS.
  *    2. On écrit le cookie, pour que le SERVEUR rende déjà la bonne entité au
@@ -23,6 +23,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogoVectio } from "@/components/marque/logo-vectio";
+import { cn } from "@/lib/utils";
 import {
   COOKIE_ENTITE,
   DUREE_COOKIE_SECONDES,
@@ -42,7 +43,7 @@ export function BasculeEntite({ entiteInitiale }: { entiteInitiale: Entite }) {
     setEntite(suivante);
 
     // 1. Effet visuel immédiat.
-    document.documentElement.dataset.entite = suivante;
+    document.documentElement.dataset.societe = suivante;
 
     // 2. Mémorisation côté serveur pour les prochains rendus.
     //    `SameSite=Lax` suffit : ce cookie ne porte aucune donnée sensible et
@@ -67,8 +68,10 @@ export function BasculeEntite({ entiteInitiale }: { entiteInitiale: Entite }) {
           va, ce qui rend la fonction du bouton devinable sans l'avoir essayé. */}
       <span
         aria-hidden="true"
-        className="ml-auto size-2.5 shrink-0 rounded-full opacity-40 ring-2 ring-fond transition-opacity group-hover:opacity-100"
-        style={{ backgroundColor: infosSuivante.couleur }}
+        className={cn(
+          "ml-auto size-2.5 shrink-0 rounded-full opacity-40 ring-2 ring-fond transition-opacity group-hover:opacity-100",
+          suivante === "consulting" ? "bg-logo-consulting" : "bg-logo-mistral",
+        )}
       />
     </button>
   );

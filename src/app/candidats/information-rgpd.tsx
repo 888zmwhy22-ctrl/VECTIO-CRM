@@ -75,7 +75,7 @@ export function InformationRgpd({
       id="information-rgpd"
       className={cn(
         "flex flex-col gap-3 rounded-xl border p-4",
-        enRetard ? "border-danger/45 bg-danger/10" : "border-bordure bg-surface-basse",
+        enRetard ? "border-danger/45 bg-danger-doux" : "border-bordure bg-surface-basse",
         compact && "p-3",
       )}
     >

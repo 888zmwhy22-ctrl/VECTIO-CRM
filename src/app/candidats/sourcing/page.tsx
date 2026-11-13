@@ -80,7 +80,7 @@ export default async function PageSourcing() {
           <Carte className="p-0">
             <div className="flex items-center border-b border-bordure px-4 py-3">
               <h2 className="text-sm font-semibold text-texte">Sourcés récemment</h2>
-              <Link href="/candidats" className="ml-auto text-sm font-semibold text-marque-300 hover:text-marque-100">
+              <Link href="/candidats" className="ml-auto text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
                 Tout le vivier
               </Link>
             </div>
@@ -100,7 +100,7 @@ export default async function PageSourcing() {
                   return (
                     <li key={candidat.id} className="flex items-center gap-3 px-4 py-2.5">
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <Link href={`/candidats/${candidat.id}`} className="truncate text-sm font-bold text-texte hover:text-marque-300">
+                        <Link href={`/candidats/${candidat.id}`} className="truncate text-sm font-bold text-texte hover:text-marque-texte">
                           {candidat.prenom} {candidat.nom}
                         </Link>
                         <span className="truncate text-xs text-texte-doux">

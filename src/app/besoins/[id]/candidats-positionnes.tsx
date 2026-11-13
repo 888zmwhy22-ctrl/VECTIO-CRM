@@ -132,7 +132,7 @@ export function CandidatsPositionnes({
           <EnTeteCarte
             titre={
               <span className="flex items-center gap-2">
-                <Sparkles className="size-4 text-marque-300" />
+                <Sparkles className="size-4 text-marque-texte" />
                 Candidats suggérés
               </span>
             }
@@ -144,7 +144,7 @@ export function CandidatsPositionnes({
                 <div className="min-w-0">
                   <Link
                     href={`/candidats/${suggestion.candidat.id}`}
-                    className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                    className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                   >
                     {nomComplet(suggestion.candidat.prenom, suggestion.candidat.nom)}
                   </Link>
@@ -208,7 +208,7 @@ function CartePositionnement({
     <article className="rounded-lg border border-bordure bg-surface-haute p-2.5">
       <Link
         href={`/candidats/${positionnement.candidat.id}`}
-        className="block truncate text-sm font-medium text-texte transition-colors hover:text-marque-300"
+        className="block truncate text-sm font-medium text-texte transition-colors hover:text-marque-texte"
       >
         {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
       </Link>
@@ -227,19 +227,19 @@ function CartePositionnement({
         <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
           {positionnement.etape === "SHOOTE" ? (
             <>
-              <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-marque-300/30 px-1.5 py-0.5 text-marque-300 hover:bg-marque-500/10">
+              <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-marque-texte/30 px-1.5 py-0.5 text-marque-texte hover:bg-marque/10">
                 Passer en RT
               </button>
-              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger/10">
+              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger-doux">
                 Refus
               </button>
             </>
           ) : positionnement.etape === "RT" ? (
             <>
-              <button type="button" onClick={() => setSaisie("R_PLUS")} className="rounded border border-succes/30 px-1.5 py-0.5 text-succes hover:bg-succes/10">
+              <button type="button" onClick={() => setSaisie("R_PLUS")} className="rounded border border-succes/30 px-1.5 py-0.5 text-succes hover:bg-succes-doux">
                 R+
               </button>
-              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger/10">
+              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger-doux">
                 Refus
               </button>
             </>
@@ -248,7 +248,7 @@ function CartePositionnement({
               Revenir au RT
             </button>
           )}
-          {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-300" /> : null}
+          {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-texte" /> : null}
         </div>
       )}
 
@@ -362,7 +362,7 @@ function RechercheCandidat({
         <button
           type="button"
           onClick={() => setOuvert(true)}
-          className="flex items-center gap-1.5 text-xs text-marque-300 transition-colors hover:text-marque-100"
+          className="flex items-center gap-1.5 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
         >
           <Plus className="size-3.5" />
           Positionner un candidat (CV ou RT)
@@ -401,7 +401,7 @@ function RechercheCandidat({
         resultats.length === 0 ? (
           <p className="mt-2 text-xs text-texte-faible">
             Aucun candidat présentable ne correspond.{" "}
-            <Link href="/candidats/nouveau" className="text-marque-300 hover:text-marque-100">
+            <Link href="/candidats/nouveau" className="text-marque-texte hover:text-marque-texte-fort">
               Le créer
             </Link>
           </p>

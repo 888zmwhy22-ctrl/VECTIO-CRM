@@ -71,7 +71,7 @@ export function Coordonnee({
       <a
         href={`${prefixe}${valeur}`}
         title={`${verbe} ${nom} — ${valeur}`}
-        className="flex min-w-0 items-center gap-1.5 text-texte-doux transition-colors hover:text-marque-300"
+        className="flex min-w-0 items-center gap-1.5 text-texte-doux transition-colors hover:text-marque-texte"
       >
         <Icone className="size-3.5 shrink-0" />
         <span className="truncate">{valeur}</span>
@@ -88,7 +88,7 @@ export function Coordonnee({
           "opacity-0 group-hover/coord:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
           copie === "refuse"
             ? "text-danger"
-            : "text-texte-faible hover:bg-white/5 hover:text-texte",
+            : "text-texte-faible hover:bg-survol hover:text-texte",
         )}
       >
         {copie === "fait" ? (

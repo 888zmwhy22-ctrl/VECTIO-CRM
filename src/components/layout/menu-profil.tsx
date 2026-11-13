@@ -155,7 +155,7 @@ export function MenuProfil({
             <Link
               href="/mon-profil"
               role="menuitem"
-              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-white/5 hover:text-texte pointer-coarse:h-11"
+              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-survol hover:text-texte pointer-coarse:h-11"
             >
               <UserRound className="size-4" />
               Mon profil et mes préférences
@@ -165,7 +165,7 @@ export function MenuProfil({
             <Link
               href="/utilisateur/connexions"
               role="menuitem"
-              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-white/5 hover:text-texte pointer-coarse:h-11"
+              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-survol hover:text-texte pointer-coarse:h-11"
             >
               <PlugZap className="size-4" />
               Mes connexions

@@ -111,7 +111,7 @@ export function RemonteeOutlook({
           action={
             <Link
               href="/utilisateur/connexions"
-              className="text-sm text-marque-300 transition-colors hover:text-marque-100"
+              className="text-sm text-marque-texte transition-colors hover:text-marque-texte-fort"
             >
               Mes connexions
             </Link>
@@ -242,7 +242,7 @@ function LigneRendezVous({
           </Badge>
           <Link
             href={`/contacts/${rendezVous.contact.id}`}
-            className="text-xs text-texte-doux transition-colors hover:text-marque-300"
+            className="text-xs text-texte-doux transition-colors hover:text-marque-texte"
           >
             {rendezVous.contact.nom}
           </Link>

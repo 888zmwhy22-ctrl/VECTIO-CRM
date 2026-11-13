@@ -218,7 +218,7 @@ export default async function PageComptes({
                           >
                             <Avatar texte={compte.nom.slice(0, 2).toUpperCase()} />
                             <div className="min-w-0">
-                              <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
+                              <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-texte">
                                 {compte.nom}
                               </p>
                               {/* Lot 10h : les détails passent à la ligne plutôt
@@ -298,7 +298,7 @@ export default async function PageComptes({
                           ) : (
                             <Link
                               href={`/comptes?onglet=contacts&compte=${compte.id}`}
-                              className="text-texte-doux transition-colors hover:text-marque-300"
+                              className="text-texte-doux transition-colors hover:text-marque-texte"
                             >
                               {formaterNombre(compte._count.contacts)}
                             </Link>

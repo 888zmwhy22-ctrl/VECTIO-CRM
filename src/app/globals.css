@@ -1,95 +1,176 @@
 @import "tailwindcss";
 
 /* =============================================================================
-   VECTIO CRM — Système de design
+   VECTIO CRM — Système de design (lot 11a : thème clair « Blanc net »)
    =============================================================================
 
-   DEUX MARQUES, DEUX MONDES CHROMATIQUES COMPLETS
+   DEUX AXES, ET SEULEMENT DEUX
 
-   VECTIO MISTRAL vit dans un monde bleu ; VECTIO CONSULTING dans un monde vert.
-   Et « monde » se prend au pied de la lettre : ce ne sont pas deux couleurs
-   d'accent posées sur un fond commun, mais deux palettes entières — fonds,
-   surfaces, bordures, textes et accents compris.
+   1. LE THÈME — clair, sombre, ou « comme mon ordinateur » — réglé par chacun
+      dans « Mon profil » et posé par le SERVEUR sur <html data-theme>. Chaque
+      jeton porte ses deux valeurs dans `light-dark(clair, sombre)` ; c'est la
+      propriété `color-scheme` qui choisit (voir « Réglages de base » plus
+      bas). Pour « comme mon ordinateur », `color-scheme: light dark` laisse le
+      navigateur suivre le système sans une ligne de JavaScript, donc sans
+      clignotement, et sans recopier les valeurs sombres dans une requête
+      média — deux copies finiraient par diverger.
 
-   La raison est simple : un fond bleu marine surmonté de boutons verts reste un
-   site bleu. Pour que le thème CONSULTING soit réellement vert, le noir lui-même
-   doit tirer sur le vert.
+   2. LA SOCIÉTÉ — VECTIO MISTRAL en bleu, VECTIO CONSULTING en vert — posée
+      sur <html data-societe> d'après la société de rattachement de la
+      personne (`entiteDAccent`, `src/lib/entite.ts`). Elle ne change que
+      l'ACCENT en clair ; en sombre, elle repeint aussi les neutres : le noir
+      de Mistral tire sur le bleu, celui de Consulting sur le vert, comme
+      avant ce lot.
 
-   RÈGLE ABSOLUE : aucun vert dans MISTRAL, aucun bleu dans CONSULTING.
-   Deux exceptions, fonctionnelles et non décoratives : l'ambre de
-   l'avertissement et le rouge du danger. Un signal d'alerte qui adopterait la
-   couleur de la marque cesserait d'être un signal.
+   DES JETONS NOMMÉS PAR LEUR RÔLE, JAMAIS PAR UNE NUANCE. Jusqu'au lot 10h,
+   un lien s'écrivait `text-marque-300` : « le ton clair de la gamme », ce
+   qui voulait dire « texte d'accent » sur fond sombre et serait devenu
+   illisible sur fond blanc. `text-marque-texte` dit ce qu'il fait, et chaque
+   thème lui donne la valeur qui tient le contraste.
+
+   CE QUI RESTE HORS DE LA MARQUE : l'ambre de l'avertissement et le rouge du
+   danger. Un signal qui adopterait la couleur de la marque cesserait d'être
+   un signal. En CLAIR, le succès est VERT dans les deux sociétés (décision de
+   Louis, 13/11/2026) ; en Consulting il tire vers le sarcelle (#0E7C66) pour
+   ne pas se confondre avec l'accent. En SOMBRE, la règle d'avant tient
+   toujours : aucun vert dans Mistral, aucun bleu dans Consulting.
+
+   AUCUNE COULEUR N'EXISTE AILLEURS QU'ICI. `tests/architecture.test.ts`
+   refuse un code hexadécimal, un `rgb()` ou une classe de palette brute
+   (`bg-white`, `text-red-500`) partout ailleurs dans `src/`, et vérifie le
+   contraste AA des couples texte / fond dans les QUATRE combinaisons.
 
    COMMENT ÇA MARCHE
-   Tailwind 4 compile `bg-marque` en `background-color: var(--color-marque)`.
-   Les utilitaires pointent vers des VARIABLES : redéfinir ces variables sous
-   `:root[data-entite="consulting"]` repeint donc toute l'application, sans
-   recompilation et sans qu'un seul composant sache quelle entité est active.
+   Tailwind 4 compile `bg-surface` en `background-color: var(--color-surface)`.
+   Les utilitaires pointent vers des VARIABLES : les redéfinir sous
+   `:root[data-societe="consulting"]` repeint toute l'application, sans
+   recompilation et sans qu'un seul composant sache où il est.
    ========================================================================== */
+
+/* -----------------------------------------------------------------------------
+   Les neutres du thème CLAIR, communs aux deux sociétés. Écrits une fois ici,
+   puis cités dans les `light-dark()` : le bloc Consulting, qui ne redéfinit
+   les neutres que pour le sombre, n'a pas à les recopier.
+   -------------------------------------------------------------------------- */
+:root {
+  --clair-fond: #f5f7fa;
+  --clair-menu: #ffffff;
+  --clair-surface: #ffffff;
+  --clair-surface-basse: #f7f9fb;
+  --clair-surface-haute: #f0f3f7;
+  --clair-bordure: #e4e8ee;
+  --clair-bordure-forte: #cdd5e0;
+  --clair-piste: #eef1f5;
+  --clair-texte: #0f1a2e;
+  --clair-texte-doux: #5b6b82;
+  /* #5F6E85 plutôt que le #66758B des titres du menu : celui-ci ne tient
+     l'AA que sur le blanc du menu, et le texte faible vit aussi sur le fond
+     et les surfaces hautes (4,65:1 au pire). */
+  --clair-texte-faible: #5f6e85;
+  --clair-titre-menu: #66758b;
+}
 
 @theme {
   /* ===========================================================================
-     VECTIO MISTRAL — le monde bleu (valeurs par défaut)
+     VECTIO MISTRAL — valeurs par défaut. Chaque jeton : light-dark(clair, sombre)
      ======================================================================== */
 
-  /* --- Fonds : un noir bleuté, jamais un gris neutre --------------------- */
-  --color-fond: #050a16;
-  --color-surface-basse: #070e1d;
-  --color-surface: #0b1426;
-  --color-surface-haute: #111e38;
+  /* --- Fonds et surfaces ------------------------------------------------- */
+  --color-fond: light-dark(var(--clair-fond), #050a16);
+  /* Le menu latéral : blanc en clair, la surface basse en sombre. */
+  --color-menu: light-dark(var(--clair-menu), #070e1d);
+  --color-surface-basse: light-dark(var(--clair-surface-basse), #070e1d);
+  --color-surface: light-dark(var(--clair-surface), #0b1426);
+  --color-surface-haute: light-dark(var(--clair-surface-haute), #111e38);
+  /* Le fond d'une ligne survolée, d'un bouton fantôme, d'un badge neutre :
+     un voile du texte sur la surface, quelle qu'elle soit. */
+  --color-survol: light-dark(rgb(15 26 46 / 0.04), rgb(255 255 255 / 0.05));
+  /* Derrière une fenêtre modale. */
+  --color-voile: light-dark(rgb(15 26 46 / 0.35), rgb(0 0 0 / 0.6));
+  /* La couleur des ombres portées (menus flottants, bulle d'actions). */
+  --color-ombre: light-dark(rgb(15 26 46 / 0.18), #000000);
+  /* L'ombre très légère des cartes, en clair seulement. */
+  --color-ombre-carte: light-dark(rgb(15 26 46 / 0.04), transparent);
 
-  /* --- Bordures ---------------------------------------------------------- */
-  --color-bordure: #1c2b4a;
-  --color-bordure-forte: #2b3f66;
+  /* --- Bordures et pistes ------------------------------------------------ */
+  --color-bordure: light-dark(var(--clair-bordure), #1c2b4a);
+  --color-bordure-forte: light-dark(var(--clair-bordure-forte), #2b3f66);
+  /* Le rail d'une jauge, sous la partie remplie. */
+  --color-piste: light-dark(var(--clair-piste), #1c2b4a);
 
-  /* --- Texte : teinté lui aussi, pour éviter le gris « inhabité » -------- */
-  --color-texte: #eaf0fc;
-  --color-texte-doux: #95a7c8;
-  /* Lot 10h : relevé de #61749a (3,5:1 sur une surface haute) à 4,65:1 —
-     le minimum AA pour un texte courant, vérifié par un test. */
-  --color-texte-faible: #7688ac;
+  /* --- Texte ------------------------------------------------------------- */
+  --color-texte: light-dark(var(--clair-texte), #eaf0fc);
+  --color-texte-doux: light-dark(var(--clair-texte-doux), #95a7c8);
+  /* Lot 10h : relevé à 4,65:1 en sombre — le minimum AA, vérifié par un test. */
+  --color-texte-faible: light-dark(var(--clair-texte-faible), #7688ac);
+  /* Les titres de section du menu (PROSPECTION, RECRUTEMENT…). */
+  --color-titre-menu: light-dark(var(--clair-titre-menu), #7688ac);
 
-  /* --- Gamme de marque, du plus clair au plus profond -------------------- */
-  /* Les tons clairs (50 à 300) portent les textes d'accent et les nuances sur
-     fond sombre ; les tons profonds (600 à 900) les halos et les ombres. */
-  --color-marque-50: #eff5ff;
-  --color-marque-100: #dce8ff;
-  --color-marque-200: #bcd2ff;
-  --color-marque-300: #8eb2ff;
-  --color-marque-400: #5a8cff;
-  --color-marque: #1e5eff;
-  --color-marque-600: #1547d8;
-  --color-marque-700: #1035a4;
-  --color-marque-800: #0c2670;
-  --color-marque-900: #081844;
+  /* --- L'accent de la société -------------------------------------------- */
+  /* Le fond plein d'un bouton principal ; le texte posé dessus est
+     `sur-marque`, blanc, et tient l'AA dans les quatre combinaisons. */
+  --color-marque: light-dark(#2457e6, #1e5eff);
+  --color-marque-survol: light-dark(#1e47c2, #1547d8);
+  /* Le fond doux : élément actif du menu, badge d'information. */
+  --color-marque-doux: light-dark(#eaf0fe, #13244d);
+  /* Un lien, une icône d'accent, un chiffre mis en avant. */
+  --color-marque-texte: light-dark(#1e47c2, #8eb2ff);
+  /* Le même, au survol : plus foncé en clair, plus clair en sombre. */
+  --color-marque-texte-fort: light-dark(#163a9e, #dce8ff);
+  --color-sur-marque: #ffffff;
+  /* Les couleurs des deux logos, constantes : la pastille de bascule montre
+     la société VERS laquelle on va, donc pas l'accent courant. */
+  --color-logo-mistral: #1e5eff;
+  --color-logo-consulting: #14b85a;
 
-  /* --- Accents secondaires, dans la même famille ------------------------- */
-  --color-accent-vif: #38d9f5;
-  --color-accent-profond: #6366f1;
+  /* --- Accents secondaires ----------------------------------------------- */
+  /* « Premium » (le RT), et le second halo des en-têtes. Violet en clair ;
+     en sombre, l'indigo #6366F1 d'avant ce lot ne tenait que 3,5:1 sous le
+     texte d'un badge — #7F83F5 en tient 4,9. */
+  --color-accent-profond: light-dark(#6d3fd0, #7f83f5);
+  --color-accent-profond-doux: light-dark(#f2edfc, #182044);
+  /* La pointe du dégradé des titres. */
+  --color-accent-vif: light-dark(#0e7490, #38d9f5);
+  --color-accent-vif-doux: light-dark(#e3f2f6, #123245);
 
-  /* --- Sémantique -------------------------------------------------------- */
-  /* Le succès prend le ton le plus lumineux de la famille, pas un vert : la
-     hiérarchie se lit alors à la clarté plutôt qu'au changement de teinte. */
-  --color-succes: #38bdf8;
-  --color-attention: #f5a524;
-  --color-danger: #f5455c;
+  /* --- Statuts : le texte, puis son fond doux ----------------------------- */
+  /* Le succès SOMBRE prend le ton le plus lumineux de la famille, pas un
+     vert : la hiérarchie se lit à la clarté. En CLAIR, il est vert — #15783C
+     plutôt que le #15803D de la maquette, qui tombait à 4,42:1 sur son fond
+     doux (l'AA demande 4,5). */
+  --color-succes: light-dark(#15783c, #38bdf8);
+  --color-succes-doux: light-dark(#e6f4ea, #10283f);
+  --color-attention: light-dark(#b45309, #f5a524);
+  --color-attention-doux: light-dark(#fdf1e1, #272526);
+  --color-danger: light-dark(#c62828, #f5455c);
+  --color-danger-doux: light-dark(#fdecec, #271a2c);
 
-  /* --- Rythme et objectifs (lot 10b, maquettes du 11/11/2026) ------------- */
-  /* Ici, un VERT franc même dans le monde bleu : « objectif atteint » doit se
-     lire d'un coup d'œil dans une grille de cent cases, et le succès bleuté
-     du thème s'y confondrait avec « déjà planifié », qui porte la marque. */
-  --color-atteint: #1f9d63;
-  --color-en-voie: #2c5b48;
-  --color-en-retard: #7a5420;
+  /* --- Rythme et objectifs (lot 10b) -------------------------------------- */
+  /* « Objectif atteint », en texte, en trait de jauge, en barre : un VERT
+     franc même dans le monde bleu, pour se lire d'un coup d'œil. */
+  --color-atteint: light-dark(#15783c, #1f9d63);
   /* Les trois états de « Ma journée » : équilibré, agenda à remplir (le ton
-     attention du thème), focus besoins. */
-  --color-equilibre: #3dd68c;
-  --color-focus: #a98bff;
+     attention), focus besoins (le violet). */
+  --color-equilibre: light-dark(#15783c, #3dd68c);
+  --color-focus: light-dark(#6d3fd0, #a98bff);
+  --color-focus-doux: light-dark(#f2edfc, #1e2240);
+  /* Les fonds doux de l'atteint et de l'équilibre suivent leur couleur, quel
+     que soit le thème : ils ne portent que leur propre texte. */
+  --color-atteint-doux: color-mix(in oklab, var(--color-atteint) 12%, transparent);
+  --color-equilibre-doux: color-mix(in oklab, var(--color-equilibre) 12%, transparent);
+  /* Les CASES de la grille d'activité et du point hebdo, sous un texte
+     ordinaire : en clair des fonds pâles mais assez teintés pour ne pas se
+     confondre avec une case neutre, en sombre des fonds profonds —
+     #157A4B pour l'atteint, que le #1F9D63 d'avant laissait à 3:1 sous le
+     texte. */
+  --color-case-atteint: light-dark(#a8ddb9, #157a4b);
+  --color-case-en-voie: light-dark(#d2ecda, #2c5b48);
+  --color-case-en-retard: light-dark(#f8d9ae, #7a5420);
 
   /* --- Typographie ------------------------------------------------------- */
+  /* Inter, de 400 à 800, en clair comme en sombre (lot 11a). */
   --font-sans: var(--police-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
-
   /* --- Échelle des textes (lot 10h, règle 34) ------------------------------
      LISIBLE D'ABORD. C'est ICI, et nulle part ailleurs, que la taille des
      textes se règle : un écran qui écrirait sa propre taille échapperait au
@@ -123,58 +204,66 @@
 }
 
 /* =============================================================================
-   VECTIO CONSULTING — le monde vert
+   VECTIO CONSULTING — l'accent vert
    =============================================================================
-   Toute la palette bascule, fonds compris. L'attribut `data-entite` est posé
-   sur <html> par le serveur à partir d'un cookie, ce qui évite le clignotement
-   bleu vers vert au chargement de la page.
+   En CLAIR, les neutres restent ceux de Mistral (ils ne sont pas redéfinis
+   pour le clair) : seuls l'accent et le succès changent. En SOMBRE, toute la
+   palette bascule, fonds compris — un fond bleu marine surmonté de boutons
+   verts resterait un site bleu.
+
+   `data-societe` est posé sur <html> par le SERVEUR, ce qui évite le
+   clignotement bleu vers vert au chargement.
    ========================================================================== */
 
-:root[data-entite="consulting"] {
+:root[data-societe="consulting"] {
   /* --- Fonds : un noir verdi, pendant exact du noir bleuté --------------- */
-  --color-fond: #03110a;
-  --color-surface-basse: #05170e;
-  --color-surface: #082015;
-  --color-surface-haute: #0d3020;
+  --color-fond: light-dark(var(--clair-fond), #03110a);
+  --color-menu: light-dark(var(--clair-menu), #05170e);
+  --color-surface-basse: light-dark(var(--clair-surface-basse), #05170e);
+  --color-surface: light-dark(var(--clair-surface), #082015);
+  --color-surface-haute: light-dark(var(--clair-surface-haute), #0d3020);
 
-  --color-bordure: #17462d;
-  --color-bordure-forte: #235f40;
+  --color-bordure: light-dark(var(--clair-bordure), #17462d);
+  --color-bordure-forte: light-dark(var(--clair-bordure-forte), #235f40);
+  --color-piste: light-dark(var(--clair-piste), #17462d);
 
-  --color-texte: #e9f8ee;
-  --color-texte-doux: #93c3a4;
-  --color-texte-faible: #6b9d7e;
+  --color-texte: light-dark(var(--clair-texte), #e9f8ee);
+  --color-texte-doux: light-dark(var(--clair-texte-doux), #93c3a4);
+  --color-texte-faible: light-dark(var(--clair-texte-faible), #6b9d7e);
+  --color-titre-menu: light-dark(var(--clair-titre-menu), #6b9d7e);
 
-  /* --- Gamme de marque : l'émeraude du logo ------------------------------ */
-  --color-marque-50: #ecfdf2;
-  --color-marque-100: #d3fae0;
-  --color-marque-200: #a8f4c3;
-  --color-marque-300: #6fe79e;
-  --color-marque-400: #34d877;
-  --color-marque: #14b85a;
-  --color-marque-600: #0f9447;
-  --color-marque-700: #0a7035;
-  --color-marque-800: #075026;
-  --color-marque-900: #043017;
+  /* --- L'accent : l'émeraude du logo ------------------------------------- */
+  /* En sombre, #127A47 plutôt que l'émeraude vive #14B85A d'avant ce lot :
+     le texte blanc des boutons n'y tenait que 2,6:1. Il en tient 5,4. */
+  --color-marque: #127a47;
+  --color-marque-survol: #0f6b3e;
+  --color-marque-doux: light-dark(#e7f4ec, #0f3a26);
+  --color-marque-texte: light-dark(#0f6b3e, #6fe79e);
+  --color-marque-texte-fort: light-dark(#0a5530, #d3fae0);
 
-  /* Le vif tire vers le citron, le profond vers le jade : de la variété sans
-     jamais sortir de la famille verte. */
-  --color-accent-vif: #7fe86a;
-  --color-accent-profond: #0ea47a;
+  /* Le profond tire vers le jade en sombre ; le violet reste en clair. */
+  --color-accent-profond: light-dark(#6d3fd0, #18c08f);
+  --color-accent-profond-doux: light-dark(#f2edfc, #093424);
+  --color-accent-vif: light-dark(#456f0d, #7fe86a);
+  --color-accent-vif-doux: light-dark(#f0f6e6, #1a3e22);
 
-  --color-succes: #4ade80;
-  /* Ambre et rouge réchauffés : sur fond vert, les valeurs du thème bleu
-     paraîtraient criardes par contraste complémentaire. */
-  --color-attention: #f2b01e;
-  --color-danger: #f4626f;
+  /* Le succès se distingue de l'accent : sarcelle en clair. */
+  --color-succes: light-dark(#0e7c66, #4ade80);
+  --color-succes-doux: light-dark(#e3f4f0, #103722);
+  /* Ambre et rouge réchauffés en sombre : sur fond vert, les valeurs du
+     thème bleu paraîtraient criardes par contraste complémentaire. */
+  --color-attention: light-dark(#b45309, #f2b01e);
+  --color-attention-doux: light-dark(#fdf1e1, #243116);
+  --color-danger: light-dark(#c62828, #f4626f);
+  --color-danger-doux: light-dark(#fdecec, #242820);
 
-  /* Sur fond vert, l'« atteint » prend un vert plus clair que la marque, et
-     le « en bonne voie » un jade sourd : sinon les deux se confondraient
-     avec les surfaces. */
-  --color-atteint: #2fbf73;
-  --color-en-voie: #1d5a44;
-  --color-en-retard: #7d5a1c;
-  --color-equilibre: #6fe79e;
-  --color-focus: #b49cff;
+  --color-atteint: light-dark(#0e7c66, #2fbf73);
+  --color-equilibre: light-dark(#0e7c66, #6fe79e);
+  --color-focus: light-dark(#6d3fd0, #b49cff);
+  --color-focus-doux: light-dark(#f2edfc, #1d2f31);
+  --color-case-atteint: light-dark(#a3dbcb, #157a4b);
+  --color-case-en-voie: light-dark(#cdebe2, #1d5a44);
+  --color-case-en-retard: light-dark(#f8d9ae, #7d5a1c);
 }
 
 @keyframes apparition {
@@ -281,8 +370,21 @@ html[data-animations="reduites"] *::after {
    Réglages de base du document
    ========================================================================== */
 
+/* LE THÈME SE CHOISIT ICI, ET NULLE PART AILLEURS. `color-scheme` décide de
+   la moitié de chaque `light-dark()` que le navigateur retient ; il règle
+   aussi les barres de défilement et les contrôles natifs (case à cocher,
+   calendrier) dans le même thème. Le clair est le défaut : une page sans
+   attribut — une erreur, une page statique — s'affiche en clair. */
 html {
+  color-scheme: light;
+}
+html[data-theme="sombre"] {
   color-scheme: dark;
+}
+/* « Comme mon ordinateur » : le navigateur suit le réglage du système, et le
+   suit encore si celui-ci change pendant qu'on travaille. */
+html[data-theme="systeme"] {
+  color-scheme: light dark;
 }
 
 /* Lot 10h — « Taille du texte : grande » (Mon profil). La base passe de 16 à
@@ -323,7 +425,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-marque-400);
+  outline: 2px solid var(--color-marque);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -331,6 +433,30 @@ body {
 /* =============================================================================
    Utilitaires propres à la charte VECTIO
    ========================================================================== */
+
+/**
+ * Le mot-symbole « VECTIO ». Le fichier est produit en blanc ; plutôt que deux
+ * images, on s'en sert comme d'un POCHOIR (`mask-image`) que l'on remplit de
+ * la couleur du texte : noir bleuté en clair, blanc en sombre, sans filtre ni
+ * retouche, et il suivra tout réglage futur du jeton.
+ */
+@utility mot-vectio {
+  display: block;
+  aspect-ratio: 902 / 144;
+  background-color: var(--color-texte);
+  mask-image: url("/marque/mot-vectio.png");
+  mask-size: contain;
+  mask-repeat: no-repeat;
+}
+
+/* Les titres de section du menu : le libellé, dans le gris propre au menu. */
+@utility label-menu {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-titre-menu);
+}
 
 @utility label-vectio {
   /* 12 px, le plancher de la règle 34 (11 px jusqu'au lot 10h). */
@@ -344,7 +470,7 @@ body {
 @utility texte-degrade {
   background-image: linear-gradient(
     100deg,
-    var(--color-marque-200),
+    var(--color-marque-texte),
     var(--color-accent-vif)
   );
   background-clip: text;
@@ -355,16 +481,21 @@ body {
   background-color: var(--color-surface);
   border: 1px solid var(--color-bordure);
   border-radius: var(--radius-vectio);
+  box-shadow: 0 1px 2px var(--color-ombre-carte);
 }
 
 /**
- * Liseré clair sur l'arête haute d'une surface.
- *
- * C'est le procédé du matériel haut de gamme : une arête qui capte la lumière
- * donne du relief sans ajouter ni ombre portée ni bordure lourde.
+ * Le relief d'une carte. En SOMBRE, un liseré clair sur l'arête haute — le
+ * procédé du matériel haut de gamme : une arête qui capte la lumière donne du
+ * relief sans ombre portée. En CLAIR, l'arête disparaît (un liseré clair sur
+ * du blanc ne se voit pas) et une ombre très légère la remplace. Les deux
+ * vivent dans la même règle : chacune vaut `transparent` dans l'autre thème.
  */
 @utility arete-lumineuse {
-  box-shadow: inset 0 1px 0 0 color-mix(in oklab, var(--color-marque-100) 8%, transparent);
+  box-shadow:
+    inset 0 1px 0 0
+      light-dark(transparent, color-mix(in oklab, var(--color-marque-texte-fort) 8%, transparent)),
+    0 1px 2px var(--color-ombre-carte);
 }
 
 /**
@@ -374,15 +505,16 @@ body {
 @utility motif-vectio {
   background-image: repeating-linear-gradient(
     45deg,
-    color-mix(in oklab, var(--color-marque) 7%, transparent) 0px,
-    color-mix(in oklab, var(--color-marque) 7%, transparent) 14px,
+    light-dark(color-mix(in oklab, var(--color-marque) 3%, transparent), color-mix(in oklab, var(--color-marque) 7%, transparent)) 0px,
+    light-dark(color-mix(in oklab, var(--color-marque) 3%, transparent), color-mix(in oklab, var(--color-marque) 7%, transparent)) 14px,
     transparent 14px,
     transparent 46px
   );
 }
 
 /**
- * Halo lumineux des en-têtes. Trois sources superposées plutôt que deux : la
+ * Halo lumineux des en-têtes — à peine une teinte en clair (« Blanc net »).
+ * Trois sources superposées plutôt que deux : la
  * troisième, très large et très diffuse, rattrape la coupure nette que
  * laisseraient deux dégradés radiaux isolés.
  */
@@ -390,31 +522,32 @@ body {
   background-image:
     radial-gradient(
       52rem 26rem at 10% -18%,
-      color-mix(in oklab, var(--color-marque) 26%, transparent),
+      light-dark(color-mix(in oklab, var(--color-marque) 7%, transparent), color-mix(in oklab, var(--color-marque) 26%, transparent)),
       transparent 68%
     ),
     radial-gradient(
       38rem 24rem at 88% 4%,
-      color-mix(in oklab, var(--color-accent-profond) 20%, transparent),
+      light-dark(color-mix(in oklab, var(--color-accent-profond) 5%, transparent), color-mix(in oklab, var(--color-accent-profond) 20%, transparent)),
       transparent 70%
     ),
     radial-gradient(
       70rem 40rem at 50% -30%,
-      color-mix(in oklab, var(--color-marque-700) 24%, transparent),
+      light-dark(transparent, color-mix(in oklab, var(--color-marque-survol) 24%, transparent)),
       transparent 75%
     );
 }
 
 /**
- * Fond général de l'application : le noir de la charte, très légèrement
- * éclairci vers le haut par la teinte de la marque. Sans cela, une grande
+ * Fond général de l'application. En sombre, le noir de la charte très
+ * légèrement éclairci vers le haut par la teinte de la marque ; en clair, un
+ * fond uni. Sans cela, une grande
  * surface sombre paraît plate.
  */
 @utility fond-vectio {
   background-color: var(--color-fond);
   background-image: radial-gradient(
     90rem 50rem at 50% -25%,
-    color-mix(in oklab, var(--color-marque) 9%, transparent),
+    light-dark(transparent, color-mix(in oklab, var(--color-marque) 9%, transparent)),
     transparent 70%
   );
 }

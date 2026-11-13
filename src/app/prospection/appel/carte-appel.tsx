@@ -76,14 +76,14 @@ export function CarteAppel({
                   "h-13 rounded-xl border text-sm font-bold transition-colors",
                   choisi
                     ? entree.valeur === "RDV_PRIS"
-                      ? "border-transparent bg-succes text-white"
+                      ? "border-transparent bg-succes text-fond"
                       : entree.valeur === "BESOIN"
-                        ? "border-transparent bg-marque text-white"
+                        ? "border-transparent bg-marque text-sur-marque"
                         : "border-transparent bg-surface-haute text-texte ring-2 ring-marque"
                     : fort
                       ? entree.valeur === "RDV_PRIS"
-                        ? "border-succes/40 bg-surface-haute text-succes hover:bg-succes/10"
-                        : "border-marque/50 bg-surface-haute text-marque-300 hover:bg-marque/10"
+                        ? "border-succes/40 bg-surface-haute text-succes hover:bg-succes-doux"
+                        : "border-marque/50 bg-surface-haute text-marque-texte hover:bg-marque/10"
                       : "border-bordure bg-surface-haute text-texte hover:border-bordure-forte",
                 )}
               >
@@ -142,7 +142,7 @@ export function CarteAppel({
       ) : null}
 
       {erreur ? (
-        <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/40 bg-danger-doux px-3 py-2 text-sm text-danger">
           {erreur.message}
           {erreur.erreurs ? ` ${Object.values(erreur.erreurs).flat().join(" ")}` : ""}
         </p>

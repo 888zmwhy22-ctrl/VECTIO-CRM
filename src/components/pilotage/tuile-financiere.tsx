@@ -25,12 +25,12 @@ import { cn, formaterNombre } from "@/lib/utils";
 
 /** Jetons de couleur de chaque ton, comme `Indicateur`. */
 const TONS = {
-  marque: "text-marque-300 bg-marque/10 border-marque/25",
+  marque: "text-marque-texte bg-marque/10 border-marque/25",
   premium: "text-accent-profond bg-accent-profond/10 border-accent-profond/25",
-  succes: "text-succes bg-succes/10 border-succes/25",
-  attention: "text-attention bg-attention/10 border-attention/25",
-  danger: "text-danger bg-danger/10 border-danger/25",
-  neutre: "text-texte-doux bg-white/5 border-bordure",
+  succes: "text-succes bg-succes-doux border-succes/25",
+  attention: "text-attention bg-attention-doux border-attention/25",
+  danger: "text-danger bg-danger-doux border-danger/25",
+  neutre: "text-texte-doux bg-survol border-bordure",
 } as const;
 
 export type TonTuile = keyof typeof TONS;

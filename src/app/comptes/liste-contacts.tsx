@@ -161,7 +161,7 @@ export async function ListeContacts({
                             <div className="min-w-0">
                               <p
                                 className={cn(
-                                  "truncate font-medium transition-colors group-hover:text-marque-300",
+                                  "truncate font-medium transition-colors group-hover:text-marque-texte",
                                   // Un contact en opposition RGPD est barré :
                                   // le signal doit être impossible à manquer.
                                   contact.optOut
@@ -190,7 +190,7 @@ export async function ListeContacts({
                           {contact.compte ? (
                             <Link
                               href={`/comptes/${contact.compte.id}`}
-                              className="text-texte-doux transition-colors hover:text-marque-300"
+                              className="text-texte-doux transition-colors hover:text-marque-texte"
                             >
                               {contact.compte.nom}
                             </Link>
@@ -230,10 +230,10 @@ export async function ListeContacts({
                               className={cn(
                                 "inline-block min-w-9 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
                                 contact.scoreIcp >= 80
-                                  ? "bg-succes/12 text-succes"
+                                  ? "bg-succes-doux text-succes"
                                   : contact.scoreIcp >= 60
-                                    ? "bg-attention/12 text-attention"
-                                    : "bg-white/5 text-texte-doux",
+                                    ? "bg-attention-doux text-attention"
+                                    : "bg-survol text-texte-doux",
                               )}
                             >
                               {contact.scoreIcp}
@@ -332,7 +332,7 @@ function LienContact({
       rel={externe ? "noopener noreferrer" : undefined}
       className={cn(
         classes,
-        "text-texte-doux hover:border-bordure hover:bg-surface-haute hover:text-marque-300",
+        "text-texte-doux hover:border-bordure hover:bg-surface-haute hover:text-marque-texte",
       )}
     >
       {children}

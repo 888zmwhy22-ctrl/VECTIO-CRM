@@ -108,7 +108,7 @@ export default async function PageHabilitations({
                 aria-current={active ? "page" : undefined}
                 className={`rounded-lg border px-3 py-1.5 transition-colors ${
                   active
-                    ? "border-marque/40 bg-marque/10 text-marque-300"
+                    ? "border-marque/40 bg-marque/10 text-marque-texte"
                     : "border-bordure text-texte-doux hover:text-texte"
                 }`}
               >

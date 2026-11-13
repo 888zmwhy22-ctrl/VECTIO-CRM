@@ -110,7 +110,7 @@ export default async function PageReunions() {
               action={
                 <Link
                   href="/utilisateur/connexions"
-                  className="text-sm text-marque-300 transition-colors hover:text-marque-100"
+                  className="text-sm text-marque-texte transition-colors hover:text-marque-texte-fort"
                 >
                   Mes connexions
                 </Link>

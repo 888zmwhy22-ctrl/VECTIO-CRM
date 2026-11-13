@@ -400,7 +400,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
             retenues.map((option) => (
               <span
                 key={option.valeur}
-                className="inline-flex max-w-full items-center gap-1 rounded-md border border-marque/30 bg-marque/12 py-0.5 pr-1 pl-2 text-xs text-marque-300"
+                className="inline-flex max-w-full items-center gap-1 rounded-md border border-marque/30 bg-marque/12 py-0.5 pr-1 pl-2 text-xs text-marque-texte"
               >
                 <span className="truncate">{option.libelle}</span>
                 <button
@@ -412,7 +412,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
                     retirer(option.valeur);
                   }}
                   aria-label={`Retirer ${option.libelle}`}
-                  className="flex size-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-marque/25 hover:text-texte"
+                  className="flex size-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-marque-doux hover:text-texte"
                 >
                   <X className="size-3" />
                 </button>
@@ -604,7 +604,7 @@ function LigneOption({
     >
       <Check
         className={cn(
-          "mt-0.5 size-3.5 shrink-0 text-marque-300",
+          "mt-0.5 size-3.5 shrink-0 text-marque-texte",
           retenue ? "opacity-100" : "opacity-0",
         )}
       />

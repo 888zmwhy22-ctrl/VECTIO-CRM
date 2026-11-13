@@ -101,7 +101,7 @@ export function LigneUtilisateur({
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
             <Link
               href={`/administration/utilisateurs/nouveau?comme=${utilisateur.id}`}
-              className="inline-flex items-center gap-1 text-marque-300 hover:underline"
+              className="inline-flex items-center gap-1 text-marque-texte hover:underline"
             >
               <Copy className="size-3" />
               Créer comme…

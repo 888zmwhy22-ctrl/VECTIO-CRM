@@ -118,7 +118,7 @@ export function GestesLigne({
             Remettre « à remplir »
           </Bouton>
         ) : null}
-        {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-300" /> : null}
+        {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-texte" /> : null}
         {message ? (
           <span role={message.ton === "danger" ? "alert" : "status"} className={message.ton === "danger" ? "text-sm text-danger" : "text-sm text-succes"}>
             {message.texte}

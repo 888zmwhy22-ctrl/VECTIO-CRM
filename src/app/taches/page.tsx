@@ -101,7 +101,7 @@ export default async function PageTaches({
             <EnTeteCarte
               titre={
                 <span className="flex items-center gap-2">
-                  <CalendarClock className="size-4 text-marque-300" />
+                  <CalendarClock className="size-4 text-marque-texte" />
                   Aujourd&apos;hui
                 </span>
               }

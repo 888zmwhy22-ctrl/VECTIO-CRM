@@ -248,7 +248,7 @@ export default async function PageUtilisateurs({
           <Network className="mt-0.5 size-3.5 shrink-0" />
           <span>
             Le responsable et l&apos;agence se changent dans{" "}
-            <a className="text-marque-300 hover:underline" href="/administration/organigramme">
+            <a className="text-marque-texte hover:underline" href="/administration/organigramme">
               l&apos;organigramme
             </a>
             , qui refuse les cycles de hiérarchie. Pour un départ, « Départ… » sur la

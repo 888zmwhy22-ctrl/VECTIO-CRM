@@ -28,7 +28,6 @@ import { infosEntite, type Entite } from "@/lib/entite";
 
 /** Dimensions réelles des fichiers produits, pour éviter tout décalage de mise en page. */
 const EMPREINTE = { largeur: 872, hauteur: 798 };
-const MOT = { largeur: 902, hauteur: 144 };
 
 const FICHIER_EMPREINTE: Record<Entite, string> = {
   mistral: "/marque/empreinte-mistral.png",
@@ -74,18 +73,12 @@ export function LogoVectio({
       <MarqueVectio entite={entite} className="h-10 w-auto shrink-0" />
 
       <span className="flex min-w-0 flex-col">
-        {/* Le mot-symbole est produit en blanc : il se pose tel quel sur le fond
-            sombre de l'application, sans retouche ni filtre CSS. */}
-        <Image
-          src="/marque/mot-vectio.png"
-          alt="VECTIO"
-          width={MOT.largeur}
-          height={MOT.hauteur}
-          priority
-          className="h-[15px] w-auto"
-        />
+        {/* Le mot-symbole est un POCHOIR rempli de la couleur du texte
+            (`mot-vectio`, globals.css) : lisible sur le menu blanc du thème
+            clair comme sur le fond sombre, avec un seul fichier. */}
+        <span role="img" aria-label="VECTIO" className="mot-vectio h-[15px]" />
         {avecBaseline ? (
-          <span className="mt-1.5 text-xs leading-none font-bold tracking-[0.3em] text-marque-300">
+          <span className="mt-1.5 text-xs leading-none font-bold tracking-[0.3em] text-marque-texte">
             {infos.baseline}
           </span>
         ) : null}

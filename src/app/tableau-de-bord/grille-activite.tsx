@@ -32,11 +32,11 @@ import {
 type Grille = TableauDeBord["grille"];
 
 const CLASSES_CASE: Record<EtatCase, string> = {
-  ATTEINT: "bg-atteint text-texte font-semibold",
-  EN_VOIE: "bg-en-voie text-texte",
-  EN_RETARD: "bg-en-retard text-texte",
+  ATTEINT: "bg-case-atteint text-texte font-semibold",
+  EN_VOIE: "bg-case-en-voie text-texte",
+  EN_RETARD: "bg-case-en-retard text-texte",
   NEUTRE: "bg-surface-haute text-texte-doux",
-  PLANIFIE: "bg-marque/10 text-marque-300 border-marque-400",
+  PLANIFIE: "bg-marque/10 text-marque-texte border-marque",
 };
 
 const LIBELLES_ETAT: Record<EtatCase, string> = {
@@ -121,9 +121,9 @@ export function GrilleActivite({
                 className={cn(
                   "flex flex-col items-center rounded-md py-1 text-xs leading-tight",
                   semaine.courante
-                    ? "bg-marque text-texte font-semibold"
+                    ? "bg-marque text-sur-marque font-semibold"
                     : semaine.aVenir
-                      ? "text-marque-300"
+                      ? "text-marque-texte"
                       : "text-texte-doux",
                 )}
               >
@@ -159,7 +159,7 @@ export function GrilleActivite({
                 {pointsHebdo.etats[personne.id] ? (
                   <Link
                     href={adressePoint(personne.id, pointsHebdo.semaine)}
-                    className="inline-flex items-center gap-1.5 text-xs text-texte-doux hover:text-marque-300"
+                    className="inline-flex items-center gap-1.5 text-xs text-texte-doux hover:text-marque-texte"
                   >
                     · Point hebdo
                     <Badge
@@ -286,7 +286,7 @@ export function GrilleActivite({
           {enCours ? (
             <Loader2
               aria-hidden
-              className="size-4 animate-spin text-marque-300"
+              className="size-4 animate-spin text-marque-texte"
             />
           ) : detail && !detail.succes ? (
             <span role="alert" className="text-sm text-danger">
@@ -302,7 +302,7 @@ export function GrilleActivite({
                 <Link
                   key={`${ligne.lien}-${index}`}
                   href={ligne.lien}
-                  className="flex gap-3 text-sm hover:text-marque-300"
+                  className="flex gap-3 text-sm hover:text-marque-texte"
                 >
                   <span className="w-12 shrink-0 text-texte-doux tabular-nums">
                     {DATE.format(new Date(ligne.date))}
@@ -320,7 +320,7 @@ export function GrilleActivite({
         {selection && semaineChoisie && !semaineChoisie.aVenir && pointsHebdo.etats[selection.personneId] ? (
           <Link
             href={adressePoint(selection.personneId, selection.semaine)}
-            className="shrink-0 rounded-lg border border-bordure px-3 py-1.5 text-xs text-texte hover:border-marque hover:text-marque-300"
+            className="shrink-0 rounded-lg border border-bordure px-3 py-1.5 text-xs text-texte hover:border-marque hover:text-marque-texte"
           >
             Ouvrir le point hebdo · {semaineChoisie.libelle}
           </Link>

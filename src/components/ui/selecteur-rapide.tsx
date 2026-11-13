@@ -100,7 +100,7 @@ export function SelecteurRapide({
           className={largeur}
         />
         {enCours ? (
-          <Loader2 className="absolute top-1/2 -left-6 size-4 -translate-y-1/2 animate-spin text-marque-300" />
+          <Loader2 className="absolute top-1/2 -left-6 size-4 -translate-y-1/2 animate-spin text-marque-texte" />
         ) : null}
       </div>
       {erreur ? (

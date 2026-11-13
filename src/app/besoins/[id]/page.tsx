@@ -118,7 +118,7 @@ export default async function FicheBesoin({
             ) : null}
             <Link
               href={`/comptes/${besoin.compte.id}`}
-              className="text-marque-300 transition-colors hover:text-marque-100"
+              className="text-marque-texte transition-colors hover:text-marque-texte-fort"
             >
               {besoin.compte.nom}
             </Link>
@@ -280,7 +280,7 @@ export default async function FicheBesoin({
               action={
                 <Link
                   href={`/contacts/nouveau?compte=${besoin.compte.id}`}
-                  className="flex items-center gap-1 text-xs text-marque-300 transition-colors hover:text-marque-100"
+                  className="flex items-center gap-1 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
                 >
                   <Plus className="size-3" />
                   Ajouter
@@ -294,7 +294,7 @@ export default async function FicheBesoin({
               >
                 <Building2 className="size-4 shrink-0 text-texte-doux" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-300">
+                  <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-texte">
                     {besoin.compte.nom}
                   </p>
                   <p className="truncate text-xs text-texte-doux">
@@ -313,7 +313,7 @@ export default async function FicheBesoin({
                     taille="sm"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-300">
+                    <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-texte">
                       {nomComplet(besoin.contact.prenom, besoin.contact.nom)}
                     </p>
                     <p className="truncate text-xs text-texte-doux">

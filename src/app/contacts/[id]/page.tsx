@@ -120,7 +120,7 @@ export default async function FicheContact({
                 <span className="text-texte-faible">·</span>
                 <Link
                   href={`/comptes/${contact.compte.id}`}
-                  className="text-marque-300 transition-colors hover:text-marque-100"
+                  className="text-marque-texte transition-colors hover:text-marque-texte-fort"
                 >
                   {contact.compte.nom}
                 </Link>
@@ -157,7 +157,7 @@ export default async function FicheContact({
         {contact.optOut ? (
           <div
             role="alert"
-            className="mb-6 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger/10 px-5 py-4"
+            className="mb-6 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-doux px-5 py-4"
           >
             <ShieldOff className="mt-0.5 size-5 shrink-0 text-danger" />
             <div>
@@ -335,7 +335,7 @@ export default async function FicheContact({
                   >
                     <Avatar texte={contact.compte.nom.slice(0, 2).toUpperCase()} />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-marque-300">
+                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-marque-texte">
                         {contact.compte.nom}
                       </p>
                       <p className="truncate text-xs text-texte-doux">
@@ -402,14 +402,16 @@ export default async function FicheContact({
                         {contact.tags.map(({ tag }) => (
                           <span
                             key={tag.id}
-                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-texte"
                             style={{
                               // Couleur libre choisie par l'utilisateur : elle ne
                               // peut pas venir d'un jeton de charte, d'où le style
-                              // en ligne, limité à ce cas précis.
-                              borderColor: `${tag.couleur}55`,
+                              // en ligne, limité à ce cas précis. Elle teinte la
+                              // bordure et le fond, JAMAIS le texte (lot 11a) : un
+                              // pastel choisi sur fond sombre tombait à 2,5:1 sur
+                              // le fond clair. Le texte suit la charte.
+                              borderColor: `${tag.couleur}88`,
                               backgroundColor: `${tag.couleur}1a`,
-                              color: tag.couleur,
                             }}
                           >
                             {tag.nom}
@@ -431,7 +433,7 @@ export default async function FicheContact({
                 action={
                   <Link
                     href="/listes/nouveau"
-                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                    className="text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
                   >
                     Nouvelle liste
                   </Link>
@@ -469,7 +471,7 @@ export default async function FicheContact({
                   <LigneInfo libelle="Fichier d'origine">
                     <Link
                       href={`/import/${contact.importBatch.id}`}
-                      className="text-marque-300 transition-colors hover:text-marque-100"
+                      className="text-marque-texte transition-colors hover:text-marque-texte-fort"
                     >
                       {contact.importBatch.nomFichier}
                     </Link>
@@ -543,7 +545,7 @@ function BlocContact({
       href={href}
       target={externe ? "_blank" : undefined}
       rel={externe ? "noopener noreferrer" : undefined}
-      className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-white/[0.04]"
+      className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-survol"
     >
       {contenu}
     </a>

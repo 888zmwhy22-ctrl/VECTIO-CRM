@@ -193,7 +193,7 @@ export default async function FicheCompte({
                 compte.contacts.length > 0 ? (
                   <Link
                     href={`/comptes?onglet=contacts&compte=${compte.id}`}
-                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                    className="text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
                   >
                     Vue tableau
                   </Link>
@@ -272,7 +272,7 @@ export default async function FicheCompte({
                 compte.archiveLe ? undefined : (
                   <Link
                     href={`/besoins/nouveau?compte=${compte.id}`}
-                    className="text-xs text-marque-300 transition-colors hover:text-marque-100"
+                    className="text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
                   >
                     Ajouter
                   </Link>
@@ -302,7 +302,7 @@ export default async function FicheCompte({
                     <li key={besoin.id}>
                       <Link
                         href={`/besoins/${besoin.id}`}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-survol"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-texte">
@@ -496,7 +496,7 @@ export default async function FicheCompte({
                     href={compte.siteWeb}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-marque-300 transition-colors hover:text-marque-100"
+                    className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort"
                   >
                     <Globe className="size-3.5" />
                     {domaineLisible(compte.siteWeb)}
@@ -511,7 +511,7 @@ export default async function FicheCompte({
                     href={compte.linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-marque-300 transition-colors hover:text-marque-100"
+                    className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort"
                   >
                     <IconeLinkedin className="size-3.5" />
                     Page entreprise
@@ -599,11 +599,12 @@ export default async function FicheCompte({
                 {compte.tags.map(({ tag }) => (
                   <span
                     key={tag.id}
-                    className="inline-flex items-center rounded-full border px-2.5 py-1 text-xs"
+                    className="inline-flex items-center rounded-full border px-2.5 py-1 text-xs text-texte"
                     style={{
-                      borderColor: `${tag.couleur}55`,
+                      // Le texte suit la charte, la couleur choisie teinte la
+                      // bordure et le fond (lot 11a, voir la fiche contact).
+                      borderColor: `${tag.couleur}88`,
                       backgroundColor: `${tag.couleur}1a`,
-                      color: tag.couleur,
                     }}
                   >
                     {tag.nom}
@@ -816,7 +817,7 @@ function CarteContact({ contact }: { contact: ContactResume }) {
       <div className="min-w-0 flex-1">
         <p
           className={cn(
-            "truncate text-sm font-medium transition-colors group-hover:text-marque-300",
+            "truncate text-sm font-medium transition-colors group-hover:text-marque-texte",
             contact.optOut ? "text-texte-faible line-through" : "text-texte",
           )}
         >
@@ -959,7 +960,7 @@ function BesoinsOuverts({ compte }: { compte: DonneesFiche }) {
         titre={`Besoins ouverts (${ouverts.length})`}
         action={
           compte.archiveLe ? undefined : (
-            <Link href={`/besoins/nouveau?compte=${compte.id}`} className="text-xs text-marque-300 hover:text-marque-100">
+            <Link href={`/besoins/nouveau?compte=${compte.id}`} className="text-xs text-marque-texte hover:text-marque-texte-fort">
               Nouveau besoin
             </Link>
           )
@@ -979,7 +980,7 @@ function BesoinsOuverts({ compte }: { compte: DonneesFiche }) {
             return (
               <li key={besoin.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
                 <Link href={`/besoins/${besoin.id}`} className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-texte hover:text-marque-300">{besoin.titre}</span>
+                  <span className="block truncate text-sm font-semibold text-texte hover:text-marque-texte">{besoin.titre}</span>
                   <span className="block truncate text-xs text-texte-doux">
                     {[
                       besoin.tjmMax ? `${besoin.tjmMax} €/j` : null,
@@ -1022,7 +1023,7 @@ function ApercuOrganigramme({
       <EnTeteCarte
         titre="Organigramme"
         action={
-          <Link href={`/comptes/${compteId}?onglet=organigramme`} className="text-xs text-marque-300 hover:text-marque-100">
+          <Link href={`/comptes/${compteId}?onglet=organigramme`} className="text-xs text-marque-texte hover:text-marque-texte-fort">
             Ouvrir l&apos;organigramme
           </Link>
         }
@@ -1074,7 +1075,7 @@ function MissionsEnCours({ resume, detaille = false }: { resume: ResumeCompte | 
         <ul className="divide-y divide-bordure">
           {missions.map((mission) => (
             <li key={mission.id}>
-              <Link href={`/missions/${mission.id}`} className="flex flex-col gap-0.5 px-5 py-3 hover:bg-white/[0.03]">
+              <Link href={`/missions/${mission.id}`} className="flex flex-col gap-0.5 px-5 py-3 hover:bg-survol">
                 <span className="text-sm font-semibold text-texte">
                   {mission.consultant} · {mission.poste}
                 </span>
@@ -1120,7 +1121,7 @@ function DerniersEchanges({ compteId, activites }: { compteId: string; activites
           ))}
         </ul>
       )}
-      <Link href={`/comptes/${compteId}?onglet=echanges`} className="block border-t border-bordure px-5 py-3 text-xs font-semibold text-marque-300 hover:text-marque-100">
+      <Link href={`/comptes/${compteId}?onglet=echanges`} className="block border-t border-bordure px-5 py-3 text-xs font-semibold text-marque-texte hover:text-marque-texte-fort">
         Tout l&apos;historique
       </Link>
     </Carte>

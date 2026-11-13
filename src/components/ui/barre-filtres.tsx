@@ -105,7 +105,7 @@ export function BarreFiltres({
           className="h-9 w-full rounded-lg border border-bordure bg-surface-basse pr-9 pl-9 text-sm text-texte transition-colors placeholder:text-texte-faible hover:border-bordure-forte focus:border-marque focus:outline-none"
         />
         {enCours ? (
-          <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-marque-300" />
+          <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-marque-texte" />
         ) : null}
       </div>
 
@@ -128,7 +128,7 @@ export function BarreFiltres({
         <button
           type="button"
           onClick={() => demarrerTransition(() => router.replace(chemin))}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-transparent px-3 text-xs text-texte-doux transition-colors hover:bg-white/5 hover:text-texte"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-transparent px-3 text-xs text-texte-doux transition-colors hover:bg-survol hover:text-texte"
         >
           <X className="size-3.5" />
           Réinitialiser

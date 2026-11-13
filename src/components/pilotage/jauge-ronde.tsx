@@ -25,7 +25,7 @@ const COULEUR_ANNEAU: Record<CodeMotDEtat | "AUCUN", string> = {
   DANS_LES_CLOUS: "stroke-equilibre",
   A_RATTRAPER: "stroke-attention",
   NON_ATTEINT: "stroke-danger",
-  AUCUN: "stroke-marque-400",
+  AUCUN: "stroke-marque",
 };
 
 const COULEUR_MOT: Record<CodeMotDEtat | "AUCUN", string> = {
@@ -91,7 +91,7 @@ export function JaugeRonde({
           viewBox="0 0 64 64"
           className="shrink-0"
         >
-          <circle cx="32" cy="32" r={RAYON} fill="none" strokeWidth="7" className="stroke-bordure" />
+          <circle cx="32" cy="32" r={RAYON} fill="none" strokeWidth="7" className="stroke-piste" />
           <circle
             cx="32"
             cy="32"

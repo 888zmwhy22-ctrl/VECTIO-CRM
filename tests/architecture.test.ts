@@ -311,6 +311,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // journal à chaque clic) et la taille du texte.
     "ongletTableauDeBord",
     "tailleTexte",
+    // Lot 11a : le thème, même nature que la taille du texte.
+    "theme",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -1198,31 +1200,210 @@ describe("règle 34 — lisible d'abord : aucun texte sous 12 px", () => {
     expect(css).toMatch(/--text-sm:\s*0\.9375rem;/);
   });
 
-  it("le texte secondaire tient le contraste AA sur toutes les surfaces, dans les deux thèmes", () => {
-    const luminance = (hex: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-      const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-    };
-    const contraste = (a: string, b: string) => {
-      const [clair, sombre] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-      return (clair + 0.05) / (sombre + 0.05);
-    };
-    const bloc = (debut: string) => {
-      const i = css.indexOf(debut);
-      return css.slice(i, css.indexOf("}", i));
-    };
-    const couleur = (texte: string, nom: string) => new RegExp(`--color-${nom}:\\s*(#[0-9a-fA-F]{6})`).exec(texte)?.[1];
+});
 
-    for (const theme of [bloc("@theme {"), bloc(':root[data-entite="consulting"]')]) {
-      for (const texte of ["texte-doux", "texte-faible"]) {
-        for (const fond of ["fond", "surface-basse", "surface", "surface-haute"]) {
-          const t = couleur(theme, texte);
-          const f = couleur(theme, fond);
-          expect(t && f, `${texte} / ${fond}`).toBeTruthy();
-          expect(contraste(t!, f!), `${texte} sur ${fond}`).toBeGreaterThanOrEqual(4.5);
-        }
+// =============================================================================
+//  Lot 11a — thème clair, thème sombre, deux sociétés : quatre combinaisons
+// =============================================================================
+
+describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatre combinaisons", () => {
+  const css = readFileSync(path.join("src", "app", "globals.css"), "utf8");
+
+  /** Le contenu d'un bloc CSS, de son sélecteur à l'accolade fermante. */
+  function bloc(selecteur: string): string {
+    const debut = css.indexOf(selecteur);
+    expect(debut, `bloc ${selecteur}`).toBeGreaterThanOrEqual(0);
+    return css.slice(debut, css.indexOf("\n}", debut));
+  }
+  const primitives = bloc(":root {");
+  const parDefaut = bloc("@theme {");
+  const consulting = bloc(':root[data-societe="consulting"] {');
+
+  type Theme = "clair" | "sombre";
+  type Societe = "mistral" | "consulting";
+  const COMBINAISONS: [Theme, Societe][] = [
+    ["clair", "mistral"],
+    ["clair", "consulting"],
+    ["sombre", "mistral"],
+    ["sombre", "consulting"],
+  ];
+
+  function declaration(texte: string, nom: string): string | null {
+    const lu = new RegExp(`(?:^|\\s)${nom.replace(/[-]/g, "\\-")}:\\s*([^;]+);`, "m").exec(texte);
+    return lu ? lu[1].trim() : null;
+  }
+
+  /** Coupe « a, b » au premier niveau de parenthèses. */
+  function arguments2(texte: string): string[] {
+    let profondeur = 0;
+    for (let i = 0; i < texte.length; i++) {
+      if (texte[i] === "(") profondeur++;
+      else if (texte[i] === ")") profondeur--;
+      else if (texte[i] === "," && profondeur === 0) return [texte.slice(0, i).trim(), texte.slice(i + 1).trim()];
+    }
+    return [texte.trim()];
+  }
+
+  /**
+   * La valeur hexadécimale qu'un jeton prend dans une combinaison, comme le
+   * navigateur la calcule : le bloc Consulting l'emporte sur le défaut, et
+   * `light-dark()` rend sa moitié claire ou sombre. `null` pour un mélange
+   * (`color-mix`) ou une transparence, qu'on ne sait pas mesurer ici.
+   */
+  function valeur(jeton: string, theme: Theme, societe: Societe): string | null {
+    const brute =
+      (societe === "consulting" ? declaration(consulting, `--color-${jeton}`) : null) ??
+      declaration(parDefaut, `--color-${jeton}`);
+    expect(brute, `jeton --color-${jeton}`).not.toBeNull();
+    return resoudre(brute!, theme, societe);
+  }
+
+  function resoudre(texte: string, theme: Theme, societe: Societe): string | null {
+    const ld = /^light-dark\(([\s\S]*)\)$/.exec(texte);
+    if (ld) {
+      const [clair, sombre] = arguments2(ld[1]);
+      return resoudre(theme === "clair" ? clair : sombre, theme, societe);
+    }
+    const primitive = /^var\((--clair-[a-z-]+)\)$/.exec(texte);
+    if (primitive) return resoudre(declaration(primitives, primitive[1])!, theme, societe);
+    const jeton = /^var\(--color-([a-z-]+)\)$/.exec(texte);
+    if (jeton) return valeur(jeton[1], theme, societe);
+    const hex = /^#([0-9a-fA-F]{6})$/.exec(texte);
+    return hex ? `#${hex[1].toLowerCase()}` : null;
+  }
+
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contraste = (a: string, b: string) => {
+    const [clair, sombre] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (clair + 0.05) / (sombre + 0.05);
+  };
+
+  /**
+   * Chaque couple TEXTE / FOND que l'interface pose réellement. Un jeton
+   * nouveau qui porte du texte s'ajoute ici : c'est ce qui empêche un
+   * « joli » gris de passer sous l'AA sans que personne s'en aperçoive.
+   */
+  const SURFACES = ["fond", "surface-basse", "surface", "surface-haute", "menu"];
+  const COUPLES: [string, string][] = [
+    ...["texte", "texte-doux", "texte-faible"].flatMap((t) => SURFACES.map((f): [string, string] => [t, f])),
+    ["titre-menu", "menu"],
+    ["sur-marque", "marque"],
+    ["sur-marque", "marque-survol"],
+    ...["fond", "surface", "surface-basse", "marque-doux"].map((f): [string, string] => ["marque-texte", f]),
+    ["marque-texte-fort", "surface"],
+    ...["succes", "attention", "danger", "accent-profond", "accent-vif", "focus"].flatMap((s): [string, string][] => [
+      [s, `${s}-doux`],
+      [s, "surface"],
+    ]),
+    // `text-fond` sur un fond plein de statut : le texte « inversé ».
+    ["fond", "succes"],
+    ["fond", "danger"],
+    ["fond", "focus"],
+    // Les cases de la grille d'activité et du point hebdo.
+    ["texte", "case-atteint"],
+    ["texte", "case-en-voie"],
+    ["texte", "case-en-retard"],
+  ];
+
+  for (const [theme, societe] of COMBINAISONS) {
+    it(`contraste AA du texte — ${theme} · ${societe}`, () => {
+      const sousLAA = COUPLES.flatMap(([texte, fond]) => {
+        const t = valeur(texte, theme, societe);
+        const f = valeur(fond, theme, societe);
+        expect(t, `${texte} (${theme}, ${societe}) doit être une couleur pleine`).not.toBeNull();
+        expect(f, `${fond} (${theme}, ${societe}) doit être une couleur pleine`).not.toBeNull();
+        const ratio = contraste(t!, f!);
+        return ratio < 4.5 ? [`${texte} sur ${fond} : ${ratio.toFixed(2)}:1 (${t} / ${f})`] : [];
+      });
+      expect(sousLAA).toEqual([]);
+    });
+  }
+
+  it("le thème se choisit par color-scheme, clair par défaut", () => {
+    expect(css).toMatch(/html \{\s*color-scheme: light;/);
+    expect(css).toMatch(/html\[data-theme="sombre"\] \{\s*color-scheme: dark;/);
+    expect(css).toMatch(/html\[data-theme="systeme"\] \{\s*color-scheme: light dark;/);
+  });
+
+  it("la barre du navigateur recopie le fond de chaque combinaison", async () => {
+    const { FOND_CLAIR, FOND_SOMBRE } = await import("@/lib/couleur-barre-navigateur");
+    expect(FOND_CLAIR).toBe(valeur("fond", "clair", "mistral"));
+    expect(FOND_CLAIR).toBe(valeur("fond", "clair", "consulting"));
+    expect(FOND_SOMBRE.mistral).toBe(valeur("fond", "sombre", "mistral"));
+    expect(FOND_SOMBRE.consulting).toBe(valeur("fond", "sombre", "consulting"));
+  });
+
+  /**
+   * AUCUNE COULEUR ÉCRITE EN DUR (règle 1, rendue mécanique au lot 11a). Une
+   * couleur écrite dans un composant ignore le thème : blanche, elle disparaît
+   * sur le fond clair ; noire, sur le sombre. Les seules exceptions sont
+   * NOMMÉES, chacune avec sa raison.
+   */
+  const EXCEPTIONS_COULEUR: Record<string, string> = {
+    // La balise <meta name="theme-color"> attend une valeur littérale.
+    "src/lib/couleur-barre-navigateur.ts": "lue par le navigateur avant toute feuille de style",
+    // Règle 1 : les couleurs CHOISIES par l'utilisateur pour une liste.
+    "src/app/listes/formulaire-liste.tsx": "la palette proposée à l'utilisateur pour ses listes",
+    "src/lib/validations.ts": "la couleur par défaut d'une liste, et son format",
+  };
+
+  it("aucune couleur écrite en dur dans src/ hors de globals.css", () => {
+    const tous = [
+      ...fichiersSource("src/app"),
+      ...fichiersSource("src/components"),
+      ...fichiersSource("src/lib"),
+    ].filter((f) => !Object.keys(EXCEPTIONS_COULEUR).includes(path.relative(".", f)));
+    const fautifs = tous.flatMap((fichier) =>
+      codeSansCommentaires(fichier)
+        .split("\n")
+        .filter((ligne) => /#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?\b|\b(?:rgba?|hsla?|oklch|oklab)\(/.test(ligne))
+        // Une ancre de lien (`href="#fiche"`) n'est pas une couleur.
+        .filter((ligne) => !/["'`]#[a-z-]+["'`]/.test(ligne) || /#[0-9a-fA-F]{6}\b/.test(ligne))
+        .map((ligne) => `${path.relative(".", fichier)} : ${ligne.trim()}`),
+    );
+    expect(fautifs).toEqual([]);
+  });
+
+  it("aucune classe de la palette brute de Tailwind (blanc, noir, red-500…)", () => {
+    const PALETTE =
+      /\b(?:bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|divide|accent|caret|placeholder)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)\b/;
+    const fautifs = [...INTERFACE, ...BIBLIOTHEQUE].flatMap((fichier) =>
+      codeSansCommentaires(fichier)
+        .split("\n")
+        .filter((ligne) => PALETTE.test(ligne))
+        .map((ligne) => `${path.relative(".", fichier)} : ${ligne.trim()}`),
+    );
+    expect(fautifs).toEqual([]);
+  });
+
+  it("un texte d'accent s'écrit `text-marque-texte`, jamais avec la couleur d'un bouton", () => {
+    // `marque` est un FOND (bouton plein) : en sombre, le bleu des boutons
+    // posé comme texte sur une surface tombe à 3:1. Trouvé à l'écran.
+    expect(occurrences(INTERFACE, /\btext-marque(?![-\w])/)).toEqual([]);
+  });
+
+  it("la gamme numérotée de la marque a disparu au profit des jetons par rôle", () => {
+    expect(css).not.toMatch(/--color-marque-\d{2,3}:/);
+    expect(occurrences([...INTERFACE, ...BIBLIOTHEQUE], /\bmarque-\d{2,3}\b/)).toEqual([]);
+  });
+
+  it("chaque jeton de couleur utilisé par une classe existe dans globals.css", () => {
+    // Les jetons de couleur, et ceux de taille qui partagent le préfixe
+    // `text-` (`text-titre`, `text-chiffre`).
+    const definis = new Set([...css.matchAll(/--(?:color|text)-([a-z0-9-]+):/g)].map((m) => m[1]));
+    const UTILITAIRES = "bg|text|border|ring|fill|stroke|from|via|to|shadow|outline|decoration|divide|accent|caret";
+    const motif = new RegExp(`\\b(?:${UTILITAIRES})-((?:fond|menu|surface|survol|voile|ombre|bordure|piste|texte|titre|marque|sur|accent|succes|attention|danger|atteint|equilibre|focus|case|logo)[a-z-]*)`, "g");
+    const inconnus = new Set<string>();
+    for (const fichier of INTERFACE) {
+      for (const m of codeSansCommentaires(fichier).matchAll(motif)) {
+        const nom = m[1].replace(/-$/, "");
+        if (!definis.has(nom)) inconnus.add(`${path.relative(".", fichier)} : ${m[0]}`);
       }
     }
+    expect([...inconnus]).toEqual([]);
   });
 });

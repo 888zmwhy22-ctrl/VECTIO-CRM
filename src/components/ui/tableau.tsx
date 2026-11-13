@@ -71,7 +71,7 @@ export function CorpsTableau({ className, ...reste }: ComponentProps<"tbody">) {
 export function LigneTableau({ className, ...reste }: ComponentProps<"tr">) {
   return (
     <tr
-      className={cn("transition-colors hover:bg-white/[0.03]", className)}
+      className={cn("transition-colors hover:bg-survol", className)}
       {...reste}
     />
   );

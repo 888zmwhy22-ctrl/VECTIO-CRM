@@ -45,7 +45,7 @@ export function CaseClientHistorique({
           className="size-4 cursor-pointer accent-marque"
         />
         <span>{coche ? "Oui" : "Non"}</span>
-        {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-300" /> : null}
+        {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-texte" /> : null}
       </label>
       {erreur ? <span role="alert" className="text-xs text-danger">{erreur}</span> : null}
     </span>

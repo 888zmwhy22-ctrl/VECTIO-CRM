@@ -294,7 +294,7 @@ export async function OngletBusiness({
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/candidats/${positionnement.candidat.id}`}
-                          className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                          className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                         >
                           {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
                         </Link>

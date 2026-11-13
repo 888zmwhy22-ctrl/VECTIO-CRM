@@ -110,7 +110,7 @@ function LigneAlerte({
   badge: React.ReactNode;
 }) {
   return (
-    <Link href={href} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.03]">
+    <Link href={href} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-survol">
       <span className="shrink-0">{icone}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-texte">{titre}</span>

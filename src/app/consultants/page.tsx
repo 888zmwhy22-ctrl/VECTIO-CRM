@@ -144,7 +144,7 @@ export default async function PageConsultants({
                       <Td>
                         <Link
                           href={`/consultants/${consultant.id}`}
-                          className="font-medium text-texte transition-colors hover:text-marque-300"
+                          className="font-medium text-texte transition-colors hover:text-marque-texte"
                         >
                           {nomComplet(consultant.prenom, consultant.nom)}
                         </Link>

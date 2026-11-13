@@ -44,9 +44,6 @@ export const ENTITES = [
     ton: "neutre",
     nom: "VECTIO",
     baseline: "MISTRAL",
-    /* Couleur du logo, nécessaire hors du système de jetons : le bouton de
-       bascule doit afficher la teinte de l'entité VERS laquelle on va. */
-    couleur: "#1E5EFF",
   },
   {
     valeur: "consulting",
@@ -54,7 +51,6 @@ export const ENTITES = [
     ton: "neutre",
     nom: "VECTIO",
     baseline: "CONSULTING",
-    couleur: "#14B85A",
   },
 ] as const;
 
@@ -74,6 +70,15 @@ export function lireEntite(valeur: string | undefined | null): Entite {
     : ENTITE_PAR_DEFAUT;
 }
 
+/**
+ * Le choix mémorisé par le logo, ou `null` s'il n'y en a pas (ou s'il est
+ * illisible) : à la différence de `lireEntite`, on distingue « rien choisi »
+ * de « Mistral choisi », ce dont `entiteDAccent` a besoin.
+ */
+export function lireEntiteChoisie(valeur: string | undefined | null): Entite | null {
+  return ENTITES.some((e) => e.valeur === valeur) ? (valeur as Entite) : null;
+}
+
 /** L'autre entité — c'est celle vers laquelle un clic fait basculer. */
 export function entiteSuivante(courante: Entite): Entite {
   return courante === "mistral" ? "consulting" : "mistral";
@@ -81,6 +86,53 @@ export function entiteSuivante(courante: Entite): Entite {
 
 export function infosEntite(entite: Entite) {
   return ENTITES.find((e) => e.valeur === entite) ?? ENTITES[0];
+}
+
+// -----------------------------------------------------------------------------
+//  La société qui donne l'accent (lot 11a)
+// -----------------------------------------------------------------------------
+
+/** Les sociétés d'une personne, telles que le contexte les porte. */
+type SocietesPourAccent = { codes: readonly string[]; toutLeGroupe: boolean };
+
+/**
+ * La société dont on prend les couleurs — et qui est aussi l'ENTITÉ ACTIVE des
+ * listes (règle 11) : une couleur qui dirait Consulting au-dessus de chiffres
+ * Mistral serait un mensonge. ÉCRITE UNE FOIS, ici, sans dépendance : le
+ * gabarit, le contexte des services et la bascule du logo la lisent.
+ *
+ *   - Rattachée au GROUPE (dont tout COSMIC FOUNDER) : la société choisie en
+ *     cliquant le logo, Mistral à défaut.
+ *   - Rattachée à UNE société connue : celle-là, quoi que dise le cookie — un
+ *     cookie recopié d'un collègue n'a pas à repeindre l'écran, ni à vider les
+ *     listes d'une personne qui ne voit rien de l'autre société.
+ *   - À PLUSIEURS : celle choisie si elle en fait partie, la première sinon.
+ *   - Sans société connue (un code ajouté depuis l'organigramme, qui n'a pas
+ *     encore de thème, ou personne de connecté) : le choix, Mistral à défaut.
+ *
+ * Ce n'est pas une décision de droit : le périmètre (`perimetreDe`) borne ce
+ * qu'on voit, quelle que soit la couleur.
+ */
+export function entiteDAccent(
+  societes: SocietesPourAccent | null,
+  choix: Entite | null,
+): Entite {
+  if (!societes || societes.toutLeGroupe) return choix ?? ENTITE_PAR_DEFAUT;
+  const siennes = ENTITES.map((e) => e.valeur).filter((valeur) => societes.codes.includes(valeur));
+  if (siennes.length === 0) return choix ?? ENTITE_PAR_DEFAUT;
+  if (choix && siennes.includes(choix)) return choix;
+  return siennes[0];
+}
+
+/**
+ * Vrai si la personne peut changer de société en cliquant le logo : rattachée
+ * au Groupe, ou à plus d'une société qui a un thème. Pour les autres, le logo
+ * n'est plus un bouton — il ne ferait rien.
+ */
+export function peutChangerDeSociete(societes: SocietesPourAccent | null): boolean {
+  if (!societes) return false;
+  if (societes.toutLeGroupe) return true;
+  return ENTITES.filter((e) => societes.codes.includes(e.valeur)).length > 1;
 }
 
 // -----------------------------------------------------------------------------

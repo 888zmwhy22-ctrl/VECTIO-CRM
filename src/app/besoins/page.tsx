@@ -140,7 +140,7 @@ export default async function PageBesoins({
             className={cn(
               "inline-flex h-9 items-center gap-2 rounded-lg border px-3 transition-colors",
               filtres.reveiller
-                ? "border-danger/40 bg-danger/10 text-texte"
+                ? "border-danger/40 bg-danger-doux text-texte"
                 : "border-bordure bg-surface text-texte-doux hover:text-texte",
             )}
           >
@@ -156,11 +156,11 @@ export default async function PageBesoins({
             Seulement les besoins à réveiller
           </Link>
           {anciens > 0 ? (
-            <Link href={adresse("anciens", "1")} className="text-marque-300 hover:text-marque-100">
+            <Link href={adresse("anciens", "1")} className="text-marque-texte hover:text-marque-texte-fort">
               + {anciens} démarré{anciens > 1 ? "s" : ""} ou clos depuis plus de {JOURS_COLONNES_FINALES} jours
             </Link>
           ) : filtres.anciens ? (
-            <Link href={adresse("anciens", null)} className="text-marque-300 hover:text-marque-100">
+            <Link href={adresse("anciens", null)} className="text-marque-texte hover:text-marque-texte-fort">
               Seulement les {JOURS_COLONNES_FINALES} derniers jours
             </Link>
           ) : null}
@@ -197,7 +197,7 @@ function BasculeAffichage({ mesRt }: { mesRt: boolean }) {
   const classe = (actif: boolean) =>
     cn(
       "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
-      actif ? "bg-marque/15 text-texte" : "text-texte-doux hover:text-texte",
+      actif ? "bg-marque-doux text-texte" : "text-texte-doux hover:text-texte",
     );
   return (
     <div role="group" aria-label="Affichage" className="inline-flex rounded-lg border border-bordure p-0.5">

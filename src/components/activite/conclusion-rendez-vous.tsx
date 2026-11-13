@@ -80,7 +80,7 @@ export function ConclusionRendezVous({
           <UserX className="size-3.5" />
           Non honoré
         </Bouton>
-        {enCours ? <Loader2 className="size-4 animate-spin text-marque-300" /> : null}
+        {enCours ? <Loader2 className="size-4 animate-spin text-marque-texte" /> : null}
       </div>
 
       {realiseOuvert ? (

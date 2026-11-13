@@ -259,7 +259,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
           surFermeture={() => setOuverte(false)}
           role="dialog"
           aria-label="Actions rapides et recherche"
-          className="w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-bordure-forte bg-surface-haute shadow-2xl shadow-black/50"
+          className="w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-bordure-forte bg-surface-haute shadow-2xl shadow-ombre/50"
         >
           <label className="flex shrink-0 items-center gap-2.5 border-b border-bordure px-4">
             <Search aria-hidden className="size-4 shrink-0 text-texte-faible" />
@@ -273,7 +273,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
               placeholder="Rechercher un compte, un contact, un besoin…"
               className="h-12 min-w-0 flex-1 bg-transparent text-sm text-texte placeholder:text-texte-faible focus:outline-none"
             />
-            {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-300" /> : null}
+            {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-texte" /> : null}
           </label>
 
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
@@ -296,7 +296,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
                               key={`${type}-${resultat.id}`}
                               href={resultat.href}
                               onMouseEnter={() => setIndexActif(index)}
-                              className={cn("flex items-center gap-3 px-4 py-2", index === indexActif && "bg-marque/15")}
+                              className={cn("flex items-center gap-3 px-4 py-2", index === indexActif && "bg-marque-doux")}
                             >
                               <Icone aria-hidden className="size-4 shrink-0 text-texte-doux" />
                               <span className="flex min-w-0 flex-col">
@@ -332,9 +332,9 @@ export function BulleActions({ actif }: { actif: boolean }) {
                     key={action.href}
                     href={action.href}
                     onMouseEnter={() => setIndexActif(index)}
-                    className={cn("flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-texte", index === indexActif && "bg-marque/15")}
+                    className={cn("flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-texte", index === indexActif && "bg-marque-doux")}
                   >
-                    <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque/20 text-marque-300">
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque-doux text-marque-texte">
                       <action.icone className="size-4" />
                     </span>
                     {action.libelle}
@@ -357,11 +357,11 @@ export function BulleActions({ actif }: { actif: boolean }) {
         aria-label="Actions rapides et recherche"
         aria-expanded={ouverte}
         onClick={() => setOuverte((o) => !o)}
-        className="inline-flex h-13 items-center gap-2.5 rounded-full bg-marque pr-5 pl-4 font-bold text-white shadow-[0_10px_30px] shadow-black/50 hover:bg-marque-600"
+        className="inline-flex h-13 items-center gap-2.5 rounded-full bg-marque pr-5 pl-4 font-bold text-sur-marque shadow-[0_10px_30px] shadow-ombre/50 hover:bg-marque-survol"
       >
         {ouverte ? <X aria-hidden className="size-5" /> : <Plus aria-hidden className="size-5" />}
         {ouverte ? "Fermer" : "Actions"}
-        <kbd className="rounded-md border border-white/45 px-1.5 py-px text-xs font-semibold opacity-90">⌘K</kbd>
+        <kbd className="rounded-md border border-sur-marque/45 px-1.5 py-px text-xs font-semibold opacity-90">⌘K</kbd>
       </button>
     </div>
   );

@@ -57,7 +57,7 @@ export function ClotureBesoin({ besoinId, statut }: { besoinId: string; statut: 
         <Bouton type="button" taille="sm" disabled={enCours} onClick={() => enregistrer("OUVERT")}>
           Rouvrir le besoin
         </Bouton>
-        {enCours ? <Loader2 className="size-4 animate-spin text-marque-300" /> : null}
+        {enCours ? <Loader2 className="size-4 animate-spin text-marque-texte" /> : null}
         {erreur ? <p role="alert" className="text-xs text-danger">{erreur}</p> : null}
       </div>
     );

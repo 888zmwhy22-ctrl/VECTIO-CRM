@@ -179,7 +179,7 @@ function LigneProposition({
           checked={selectionnee}
           onChange={surSelection}
           aria-label={`Sélectionner « ${proposition.libelle} »`}
-          className="size-4 shrink-0 accent-marque-400"
+          className="size-4 shrink-0 accent-marque"
         />
         <Badge ton={type.ton} petit title={type.aide}>
           {type.libelle}

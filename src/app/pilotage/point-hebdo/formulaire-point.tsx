@@ -108,7 +108,7 @@ export function FormulairePoint({
               Envoyer mon point
             </Bouton>
           ) : null}
-          {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-300" /> : null}
+          {enCours ? <Loader2 aria-hidden className="size-4 animate-spin text-marque-texte" /> : null}
           {!envoiOuvert && !dejaEnvoye ? (
             <span className="text-xs text-texte-doux">L&apos;envoi s&apos;ouvre le {ouvertureEnvoi}.</span>
           ) : null}

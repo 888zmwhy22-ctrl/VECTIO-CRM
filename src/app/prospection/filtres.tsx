@@ -93,7 +93,7 @@ export function FiltresProspection({
             className="h-10 w-full rounded-lg border border-bordure bg-surface-basse pr-9 pl-9 text-sm text-texte placeholder:text-texte-faible hover:border-bordure-forte focus:border-marque focus:outline-none"
           />
           {enCours ? (
-            <Loader2 aria-hidden className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-marque-300" />
+            <Loader2 aria-hidden className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-marque-texte" />
           ) : null}
         </label>
         {enregistres.length > 0 ? (
@@ -239,7 +239,7 @@ export function FiltresProspection({
 function Champ({ libelle, actif = false, children }: { libelle: string; actif?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className={actif ? "text-xs font-semibold text-marque-300" : "text-xs font-semibold text-texte-doux"}>
+      <span className={actif ? "text-xs font-semibold text-marque-texte" : "text-xs font-semibold text-texte-doux"}>
         {libelle}
       </span>
       {children}
@@ -357,7 +357,7 @@ function MesFiltres({ filtres }: { filtres: FiltreEnregistre[] }) {
               disabled={enCours}
               aria-label={`Supprimer le filtre « ${filtre.nom} »`}
               onClick={() => demarrer(async () => void (await supprimerFiltre(filtre.id)))}
-              className="rounded p-1 text-texte-faible hover:bg-danger/10 hover:text-danger"
+              className="rounded p-1 text-texte-faible hover:bg-danger-doux hover:text-danger"
             >
               <Trash2 aria-hidden className="size-3.5" />
             </button>

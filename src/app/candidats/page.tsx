@@ -127,7 +127,7 @@ export default async function PageCandidats({
               aria-current={colonnes ? undefined : "page"}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
-                colonnes ? "text-texte-doux hover:text-texte" : "bg-marque/15 text-texte",
+                colonnes ? "text-texte-doux hover:text-texte" : "bg-marque-doux text-texte",
               )}
             >
               <List className="size-4" /> Liste
@@ -137,7 +137,7 @@ export default async function PageCandidats({
               aria-current={colonnes ? "page" : undefined}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold",
-                colonnes ? "bg-marque/15 text-texte" : "text-texte-doux hover:text-texte",
+                colonnes ? "bg-marque-doux text-texte" : "text-texte-doux hover:text-texte",
               )}
             >
               <Columns3 className="size-4" /> Colonnes
@@ -273,7 +273,7 @@ export default async function PageCandidats({
                             <div className="min-w-0">
                               <p
                                 className={cn(
-                                  "truncate font-medium transition-colors group-hover:text-marque-300",
+                                  "truncate font-medium transition-colors group-hover:text-marque-texte",
                                   candidat.optOut ? "text-texte-faible line-through" : "text-texte",
                                 )}
                               >

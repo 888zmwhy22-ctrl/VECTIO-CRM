@@ -44,7 +44,7 @@ export async function BandeauChallenge() {
       // challenge PUBLIC est partagé entre ses participants par décision du
       // lot 10g ; ce n'est pas une fuite de la cascade du tableau de bord.
       data-bandeau-challenge=""
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-attention/30 bg-attention/10 px-4 py-2.5 text-sm text-texte transition-colors hover:border-attention/50"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-attention/30 bg-attention-doux px-4 py-2.5 text-sm text-texte transition-colors hover:border-attention/50"
     >
       <Trophy className="h-4 w-4 shrink-0 text-attention" aria-hidden />
       <span className="font-semibold">{challenge.nom}</span>
@@ -58,7 +58,7 @@ export async function BandeauChallenge() {
       ) : null}
       <span className="ml-auto flex shrink-0 items-center gap-3">
         {soi ? <span className="text-xs font-semibold text-attention">Ta place : {soi.rang}</span> : null}
-        <span className="text-xs text-marque underline">Voir le classement</span>
+        <span className="text-xs text-marque-texte underline">Voir le classement</span>
       </span>
     </Link>
   );

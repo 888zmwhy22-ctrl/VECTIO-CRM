@@ -244,7 +244,7 @@ function BlocMissions({
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/missions/${mission.id}`}
-                  className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                  className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                 >
                   {mission.compte.nom}
                 </Link>

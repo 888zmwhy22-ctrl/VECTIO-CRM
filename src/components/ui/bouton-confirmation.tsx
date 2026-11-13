@@ -32,12 +32,12 @@ import { cn } from "@/lib/utils";
 const TONS = {
   danger: {
     variante: "danger",
-    pastille: "border-danger/30 bg-danger/10",
+    pastille: "border-danger/30 bg-danger-doux",
     icone: "text-danger",
   },
   attention: {
     variante: "secondaire",
-    pastille: "border-attention/30 bg-attention/10",
+    pastille: "border-attention/30 bg-attention-doux",
     icone: "text-attention",
   },
 } as const;
@@ -152,7 +152,7 @@ export function BoutonConfirmation({
           {erreur ? (
             <p
               role="alert"
-              className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
+              className="mt-4 rounded-lg border border-danger/30 bg-danger-doux px-3 py-2 text-xs text-danger"
             >
               {erreur}
             </p>

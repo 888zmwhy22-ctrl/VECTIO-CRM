@@ -55,9 +55,9 @@ function BadgeEtat({ etat, petit = false }: { etat: EtatPointHebdo; petit?: bool
 }
 
 const BARRES: Record<EtatCase, string> = {
-  ATTEINT: "bg-atteint",
-  EN_VOIE: "bg-en-voie",
-  EN_RETARD: "bg-en-retard",
+  ATTEINT: "bg-case-atteint",
+  EN_VOIE: "bg-case-en-voie",
+  EN_RETARD: "bg-case-en-retard",
   NEUTRE: "bg-texte-faible",
   PLANIFIE: "bg-marque",
 };
@@ -268,7 +268,7 @@ export default async function PointHebdoPage({
                         </span>
                       ) : null}
                     </span>
-                    <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-surface-haute">
+                    <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
                       <div className={cn("h-full rounded-full", BARRES[chiffre.etat])} style={{ width: `${Math.round(ratio * 100)}%` }} />
                     </div>
                     <span className="flex flex-wrap gap-x-2 text-xs text-texte-doux">
@@ -299,7 +299,7 @@ export default async function PointHebdoPage({
                           {fait.etiquette}
                         </Badge>
                         {fait.lien && fait.texte ? (
-                          <Link href={fait.lien} className="text-texte hover:text-marque-300">
+                          <Link href={fait.lien} className="text-texte hover:text-marque-texte">
                             {fait.texte}
                           </Link>
                         ) : (

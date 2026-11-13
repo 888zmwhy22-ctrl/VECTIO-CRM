@@ -66,7 +66,7 @@ export default async function PageListes() {
                     style={{ backgroundColor: liste.couleur }}
                   />
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-marque-300">
+                    <h2 className="truncate text-sm font-semibold text-texte transition-colors group-hover:text-marque-texte">
                       {liste.nom}
                     </h2>
                     {liste.description ? (

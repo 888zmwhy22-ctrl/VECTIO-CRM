@@ -70,12 +70,12 @@ const SUIVANTE: Partial<Record<ColonneBesoins, ColonneBesoins>> = {
 
 /** Les tons de colonne, en jetons de la charte (règle 1). */
 const TONS: Record<ColonneBesoins, string> = {
-  OUVERT: "bg-marque/15 text-marque-200",
-  SHOOTE: "bg-marque/25 text-marque-100",
-  RT: "bg-accent-vif/20 text-accent-vif",
-  R_PLUS: "bg-attention/15 text-attention",
-  D_PLUS: "bg-succes/15 text-succes",
-  CLOS: "bg-danger/15 text-danger",
+  OUVERT: "bg-marque-doux text-marque-texte-fort",
+  SHOOTE: "bg-marque-doux text-marque-texte-fort",
+  RT: "bg-accent-vif-doux text-accent-vif",
+  R_PLUS: "bg-attention-doux text-attention",
+  D_PLUS: "bg-succes-doux text-succes",
+  CLOS: "bg-danger-doux text-danger",
 };
 
 function euros(montant: number): string {
@@ -146,7 +146,7 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
   return (
     <>
       {message ? (
-        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-attention/40 bg-attention/10 px-4 py-3 text-sm text-texte">
+        <div role="alert" className="mb-4 flex items-start gap-3 rounded-lg border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte">
           <span className="flex-1">{message}</span>
           <button type="button" onClick={() => setMessage(null)} aria-label="Fermer le message" className="text-texte-doux hover:text-texte">
             <X className="size-4" />
@@ -293,20 +293,20 @@ function CarteDeBesoin({
       )}
     >
       <div className="flex items-center gap-2">
-        <Link href={`/besoins/${carte.id}`} className="text-xs text-texte-faible hover:text-marque-300">
+        <Link href={`/besoins/${carte.id}`} className="text-xs text-texte-faible hover:text-marque-texte">
           {carte.reference}
         </Link>
         {carte.archive ? <span className="text-xs text-texte-faible">· archivé</span> : null}
         {carte.tarif !== null ? (
           <span
-            className="ml-auto rounded-md bg-attention/15 px-2 py-0.5 text-xs font-bold tabular-nums text-attention"
+            className="ml-auto rounded-md bg-attention-doux px-2 py-0.5 text-xs font-bold tabular-nums text-attention"
             title={carte.tarifVendu ? "TJM vendu" : "TJM visé (haut de fourchette)"}
           >
             {formaterNombre(carte.tarif)} €/j
           </span>
         ) : null}
       </div>
-      <Link href={`/besoins/${carte.id}`} className="font-bold leading-snug text-texte hover:text-marque-200">
+      <Link href={`/besoins/${carte.id}`} className="font-bold leading-snug text-texte hover:text-marque-texte-fort">
         {carte.titre}
       </Link>
       <Link href={`/comptes/${carte.compte.id}`} className="text-xs text-texte-doux hover:text-texte">
@@ -319,7 +319,7 @@ function CarteDeBesoin({
       {carte.alertes.map((alerte) => (
         <span
           key={alerte.code}
-          className="self-start rounded-md bg-danger/15 px-2 py-0.5 text-xs font-bold text-danger"
+          className="self-start rounded-md bg-danger-doux px-2 py-0.5 text-xs font-bold text-danger"
         >
           {alerte.libelle}
         </span>
@@ -340,7 +340,7 @@ function CarteDeBesoin({
               onClick={surPerdre}
               aria-label={`Marquer ${carte.reference} perdu ou abandonné`}
               title="Perdu ou abandonné"
-              className="flex size-7 shrink-0 items-center justify-center rounded-md border border-danger/40 bg-surface-haute text-danger hover:bg-danger/10"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md border border-danger/40 bg-surface-haute text-danger hover:bg-danger-doux"
             >
               <X className="size-4" />
             </button>
@@ -555,7 +555,7 @@ function FenetrePassage({
               <Piece ok={mission.pieces.rhPlusOuContrat}>
                 {mission.pieces.estFreelance ? "Contrat freelance signé" : "Candidat en RH+"}
                 {!mission.pieces.rhPlusOuContrat ? (
-                  <Link href={`/candidats/${mission.candidatId}`} className="ml-1 text-marque-300 hover:text-marque-100">
+                  <Link href={`/candidats/${mission.candidatId}`} className="ml-1 text-marque-texte hover:text-marque-texte-fort">
                     — à compléter sur la fiche de {mission.candidat}
                   </Link>
                 ) : null}
@@ -587,7 +587,7 @@ function FenetrePassage({
                 }}
                 className={cn(
                   "h-9 flex-1 rounded-lg border text-sm font-semibold",
-                  cloture === valeur ? "border-danger bg-danger/10 text-texte" : "border-bordure text-texte-doux hover:text-texte",
+                  cloture === valeur ? "border-danger bg-danger-doux text-texte" : "border-bordure text-texte-doux hover:text-texte",
                 )}
               >
                 {valeur === "PERDU" ? "Perdu" : "Abandonné"}
@@ -619,14 +619,14 @@ function FenetrePassage({
         aria-labelledby="titre-passage"
         className="flex max-h-[90vh] w-[460px] max-w-full flex-col gap-3.5 overflow-y-auto rounded-2xl border border-bordure-forte bg-surface p-5 shadow-2xl"
       >
-        <span className="text-xs font-bold tracking-wider text-marque-300">{TITRES[cible]}</span>
+        <span className="text-xs font-bold tracking-wider text-marque-texte">{TITRES[cible]}</span>
         <h2 id="titre-passage" className="text-lg font-extrabold text-texte">
           {carte.titre} · {carte.compte.nom}
         </h2>
         <p className="text-sm text-texte-doux">{texte}</p>
         {corps}
         {erreur ? (
-          <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-texte">
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger-doux px-3 py-2 text-sm text-texte">
             {erreur}
           </p>
         ) : null}

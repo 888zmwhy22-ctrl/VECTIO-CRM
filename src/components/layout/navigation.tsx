@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
+import { LogoVectio } from "@/components/marque/logo-vectio";
 import type { Entite } from "@/lib/entite";
 import {
   administrationVisible,
@@ -121,12 +122,19 @@ type Rubrique = { cle: CleMenu; libelle: string; href: string };
 
 export function Navigation({
   entite,
+  peutChangerDeSociete = false,
   utilisateur,
   profil,
   demandesEnAttente = 0,
   participeAUnChallengePublic = false,
 }: {
   entite: Entite;
+  /**
+   * Lot 11a : le logo n'est un bouton de bascule que pour qui peut choisir sa
+   * société (le Groupe, ou plusieurs sociétés — `peutChangerDeSociete`). Pour
+   * les autres, il ne ferait rien : la société de rattachement l'emporte.
+   */
+  peutChangerDeSociete?: boolean;
   /**
    * Les demandes d'accès qui attendent CETTE personne (lot 9d). Comptées par
    * le gabarit à chaque page — jamais par un minuteur (règle 20) : une
@@ -162,6 +170,16 @@ export function Navigation({
   const [ouvertSur, setOuvertSur] = useState<string | null>(null);
   const ouvert = ouvertSur === chemin;
   const setOuvert = (valeur: boolean) => setOuvertSur(valeur ? chemin : null);
+
+  // Un bouton seulement pour qui peut changer de société ; sinon le logo seul,
+  // aux couleurs de sa société de rattachement.
+  const logo = peutChangerDeSociete ? (
+    <BasculeEntite entiteInitiale={entite} />
+  ) : (
+    <span className="flex w-full items-center px-1 py-1">
+      <LogoVectio entite={entite} />
+    </span>
+  );
 
   // Échap referme, comme toute surcouche modale. L'écouteur n'existe que
   // pendant que le tiroir est ouvert.
@@ -199,7 +217,7 @@ export function Navigation({
           Elle est FIXE et le contenu reçoit le dégagement correspondant
           (`layout.tsx`) : en la laissant dans le flux, elle disparaîtrait au
           premier défilement, et avec elle le seul accès au menu. */}
-      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-bordure bg-surface-basse/95 px-3 backdrop-blur-sm lg:hidden">
+      <div className="fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-bordure bg-menu/95 px-3 backdrop-blur-sm lg:hidden">
         <button
           type="button"
           onClick={() => setOuvert(true)}
@@ -212,7 +230,7 @@ export function Navigation({
         >
           <Menu className="size-5" />
         </button>
-        <BasculeEntite entiteInitiale={entite} />
+        {logo}
         <div className="ml-auto">{profil}</div>
       </div>
 
@@ -229,7 +247,7 @@ export function Navigation({
     <aside
       id="navigation-principale"
       className={cn(
-        "fixed inset-y-0 left-0 z-50 flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-surface-basse/85 backdrop-blur-sm transition-transform duration-200",
+        "fixed inset-y-0 left-0 z-50 flex h-dvh w-60 shrink-0 flex-col border-r border-bordure bg-menu/85 backdrop-blur-sm transition-transform duration-200",
         // Au-dessus de `lg`, elle reprend sa place dans le flux et ne bouge
         // plus : le `translate` ne vaut que pour le tiroir.
         "lg:static lg:z-auto lg:translate-x-0",
@@ -247,15 +265,13 @@ export function Navigation({
         <X className="size-5" />
       </button>
       {/* --- Marque : cliquer bascule entre MISTRAL et CONSULTING --- */}
-      <div className="flex h-16 items-center border-b border-bordure px-4">
-        <BasculeEntite entiteInitiale={entite} />
-      </div>
+      <div className="flex h-16 items-center border-b border-bordure px-4">{logo}</div>
 
       {/* --- Rubriques --- */}
       <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 py-5">
         {sections.map((section, index) => (
           <div key={section.titre ?? "tete"} className={cn(index > 0 && "mt-7")}>
-            {section.titre ? <p className="label-vectio mb-2 px-2">{section.titre}</p> : null}
+            {section.titre ? <p className="label-menu mb-2 px-2">{section.titre}</p> : null}
             <ul className="space-y-0.5">
               {section.rubriques.map((rubrique) => (
                 <li key={rubrique.cle}>
@@ -313,8 +329,8 @@ function LienRubrique({
       className={cn(
         "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
         active
-          ? "bg-marque/12 text-marque-300"
-          : "text-texte-doux hover:bg-white/5 hover:text-texte",
+          ? "bg-marque/12 text-marque-texte"
+          : "text-texte-doux hover:bg-survol hover:text-texte",
       )}
     >
       {/* Liseré aux couleurs de la marque : repère visuel immédiat. */}
@@ -325,7 +341,7 @@ function LienRubrique({
       <span className="truncate">{rubrique.libelle}</span>
       {compteur > 0 ? (
         <span
-          className="ml-auto rounded-full bg-attention/15 px-1.5 text-xs font-semibold tabular-nums text-attention"
+          className="ml-auto rounded-full bg-attention-doux px-1.5 text-xs font-semibold tabular-nums text-attention"
           aria-label={`${compteur} en attente`}
         >
           {compteur}

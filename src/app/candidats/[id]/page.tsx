@@ -248,7 +248,7 @@ export default async function FicheCandidat({
                   const etape = lireReferentiel(ETAPES_POSITIONNEMENT, positionnement.etape);
                   return (
                     <li key={positionnement.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                      <Link href={`/besoins/${positionnement.besoin.id}`} className="min-w-0 transition-colors hover:text-marque-300">
+                      <Link href={`/besoins/${positionnement.besoin.id}`} className="min-w-0 transition-colors hover:text-marque-texte">
                         <p className="truncate text-sm text-texte">{positionnement.besoin.titre}</p>
                         <p className="truncate text-xs text-texte-doux">
                           {positionnement.besoin.compte.nom} · présenté le {formaterDate(positionnement.creeLe)}
@@ -528,7 +528,7 @@ function Coordonnee({
     <a
       href={lien}
       {...(externe ? { target: "_blank", rel: "noreferrer" } : {})}
-      className="flex items-center gap-2.5 text-sm text-texte transition-colors hover:text-marque-300"
+      className="flex items-center gap-2.5 text-sm text-texte transition-colors hover:text-marque-texte"
     >
       <span className="text-texte-doux">{icone}</span>
       <span className="truncate">{valeur}</span>

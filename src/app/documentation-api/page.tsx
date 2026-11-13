@@ -125,7 +125,7 @@ export default function PageDocumentationApi() {
               Le document{" "}
               <a
                 href="/api/v1/openapi.json"
-                className="text-marque-300 underline-offset-2 transition-colors hover:text-marque-100 hover:underline"
+                className="text-marque-texte underline-offset-2 transition-colors hover:text-marque-texte-fort hover:underline"
               >
                 openapi.json
               </a>{" "}

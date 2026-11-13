@@ -311,7 +311,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           {activite.contact ? (
             <Link
               href={`/contacts/${activite.contact.id}`}
-              className="transition-colors hover:text-marque-300"
+              className="transition-colors hover:text-marque-texte"
             >
               · {nomComplet(activite.contact.prenom, activite.contact.nom)}
             </Link>
@@ -319,7 +319,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           {activite.besoin ? (
             <Link
               href={`/besoins/${activite.besoin.id}`}
-              className="transition-colors hover:text-marque-300"
+              className="transition-colors hover:text-marque-texte"
             >
               · {activite.besoin.titre}
             </Link>
@@ -327,7 +327,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           {activite.candidat ? (
             <Link
               href={`/candidats/${activite.candidat.id}`}
-              className="transition-colors hover:text-marque-300"
+              className="transition-colors hover:text-marque-texte"
             >
               · {nomComplet(activite.candidat.prenom, activite.candidat.nom)}
             </Link>
@@ -350,7 +350,7 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
         disabled={enCours}
         title={archivee ? "Restaurer cet échange" : "Archiver cet échange"}
         className={cn(
-          "mt-0.5 size-7 shrink-0 rounded-md text-texte-faible transition-all hover:bg-attention/10 hover:text-attention focus-visible:opacity-100",
+          "mt-0.5 size-7 shrink-0 rounded-md text-texte-faible transition-all hover:bg-attention-doux hover:text-attention focus-visible:opacity-100",
           // Un échange archivé montre toujours son bouton : c'est le seul
           // geste utile sur lui. Un échange actif ne le montre qu'au survol.
           archivee ? "opacity-100" : "opacity-0 group-hover:opacity-100",

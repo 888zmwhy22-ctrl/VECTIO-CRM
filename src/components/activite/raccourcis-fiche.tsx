@@ -28,7 +28,7 @@ export function RaccourcisFiche({ acces = false }: { acces?: boolean }) {
               href={href}
               className="flex items-center gap-3 px-5 py-3 text-sm text-texte-doux transition-colors hover:text-texte"
             >
-              <Icone className="size-4 shrink-0 text-marque-300" />
+              <Icone className="size-4 shrink-0 text-marque-texte" />
               <span className="flex-1">{libelle}</span>
               <ArrowRight className="size-3.5" />
             </Link>

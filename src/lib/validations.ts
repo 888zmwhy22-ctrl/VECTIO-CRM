@@ -61,6 +61,7 @@ import {
   TYPES_RAPPROCHEMENT,
   estObjetDePaie,
   TAILLES_TEXTE,
+  THEMES,
   valeursAutorisees,
   PRIORITE_PAR_DEFAUT,
   SOURCE_CONTACT_PAR_DEFAUT,
@@ -977,6 +978,8 @@ export const schemaPreferences = z.object({
   accueil: enumOptionnel(valeursAutorisees(ACCUEILS)),
   // Lot 10h. ABSENT VAUT « normale », comme la case décochée plus bas.
   tailleTexte: enumOptionnel(valeursAutorisees(TAILLES_TEXTE)).transform((valeur) => valeur ?? "normale"),
+  // Lot 11a. ABSENT VAUT « clair », le thème par défaut.
+  theme: enumOptionnel(valeursAutorisees(THEMES)).transform((valeur) => valeur ?? "clair"),
   animationsReduites: z.preprocess(
     normaliserVide,
     z

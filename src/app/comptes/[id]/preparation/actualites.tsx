@@ -86,7 +86,7 @@ export function Actualites({
                         href={source.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-start gap-1.5 text-xs text-marque-300 transition-colors hover:text-marque-100"
+                        className="flex items-start gap-1.5 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
                       >
                         <ExternalLink className="mt-0.5 size-3 shrink-0" />
                         <span className="min-w-0 break-words">{source.titre}</span>

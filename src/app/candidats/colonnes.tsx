@@ -54,7 +54,7 @@ export function ColonnesCandidats({ candidats }: { candidats: CandidatDuPipeline
                       href={`/candidats/${candidat.id}`}
                       className="group rounded-lg border border-bordure bg-surface p-3 transition-colors hover:border-bordure-forte"
                     >
-                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-marque-300">
+                      <p className="truncate text-sm font-medium text-texte transition-colors group-hover:text-marque-texte">
                         {nomComplet(candidat.prenom, candidat.nom)}
                       </p>
                       {candidat.titre ? <p className="truncate text-xs text-texte-doux">{candidat.titre}</p> : null}

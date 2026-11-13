@@ -184,7 +184,7 @@ function ZoneDepot() {
       >
         <span className="mb-4 flex size-12 items-center justify-center rounded-xl border border-bordure bg-surface-haute">
           {pending ? (
-            <Loader2 className="size-5 animate-spin text-marque-300" />
+            <Loader2 className="size-5 animate-spin text-marque-texte" />
           ) : (
             <Upload className="size-5 text-texte-doux" />
           )}
@@ -252,7 +252,7 @@ function Bilan({ bilan }: { bilan: Extract<ResultatDepot, { succes: true }> }) {
   const pluriel = (nombre: number) => (nombre > 1 ? "s" : "");
 
   return (
-    <div className="mx-6 mt-6 rounded-lg border border-succes/30 bg-succes/10 px-4 py-3.5">
+    <div className="mx-6 mt-6 rounded-lg border border-succes/30 bg-succes-doux px-4 py-3.5">
       <p className="flex items-center gap-2.5 text-sm font-semibold text-succes">
         <CheckCircle2 className="size-4 shrink-0" />
         {formaterNombre(bilan.lignesLues)} ligne{pluriel(bilan.lignesLues)} lue

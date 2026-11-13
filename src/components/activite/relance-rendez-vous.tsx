@@ -49,7 +49,7 @@ export function RelanceRendezVous({ rendezVous }: { rendezVous: RendezVousARelan
                 <p className="text-sm text-texte">
                   Ton RDV avec{" "}
                   {rdv.contact ? (
-                    <Link href={`/contacts/${rdv.contact.id}`} className="font-medium hover:text-marque-300">
+                    <Link href={`/contacts/${rdv.contact.id}`} className="font-medium hover:text-marque-texte">
                       {avecQui}
                     </Link>
                   ) : (
@@ -59,7 +59,7 @@ export function RelanceRendezVous({ rendezVous }: { rendezVous: RendezVousARelan
                     <>
                       {" "}
                       (
-                      <Link href={`/comptes/${rdv.compte.id}`} className="hover:text-marque-300">
+                      <Link href={`/comptes/${rdv.compte.id}`} className="hover:text-marque-texte">
                         {rdv.compte.nom}
                       </Link>
                       )

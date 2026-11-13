@@ -31,7 +31,7 @@ export function ContexteProspect({ prospect }: { prospect: Prospect }) {
       {compte ? (
         <Carte className="flex flex-col gap-2.5 p-4">
           <span className={TITRE}>Le compte</span>
-          <Link href={`/comptes/${compte.id}`} className="text-base font-extrabold text-texte hover:text-marque-300">
+          <Link href={`/comptes/${compte.id}`} className="text-base font-extrabold text-texte hover:text-marque-texte">
             {compte.nom}
           </Link>
           <span className="text-sm text-texte-doux">
@@ -74,7 +74,7 @@ export function ContexteProspect({ prospect }: { prospect: Prospect }) {
           ) : (
             prospect.collegues.map((collegue) => (
               <div key={collegue.id} className="flex items-baseline justify-between gap-3 text-sm">
-                <Link href={`/contacts/${collegue.id}`} className="min-w-0 truncate text-texte hover:text-marque-300">
+                <Link href={`/contacts/${collegue.id}`} className="min-w-0 truncate text-texte hover:text-marque-texte">
                   {collegue.nom}
                   {collegue.poste ? <span className="text-texte-doux"> · {collegue.poste}</span> : null}
                 </Link>

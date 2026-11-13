@@ -172,7 +172,7 @@ export default async function PageConservation() {
                 <li key={candidat.id}>
                   <Link
                     href={`/candidats/${candidat.id}`}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm transition-colors hover:bg-white/[0.03]"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm transition-colors hover:bg-survol"
                   >
                     <span className="text-texte">{formaterDateHeure(candidat.anonymiseLe)}</span>
                     <span className="text-texte-doux">

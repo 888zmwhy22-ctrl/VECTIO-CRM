@@ -130,7 +130,7 @@ export async function MesRt({
                         <Td>
                           <Link
                             href={`/candidats/${positionnement.candidat.id}`}
-                            className="font-medium text-texte transition-colors hover:text-marque-300"
+                            className="font-medium text-texte transition-colors hover:text-marque-texte"
                           >
                             {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
                           </Link>
@@ -141,7 +141,7 @@ export async function MesRt({
                         <Td libelle="Besoin">
                           <Link
                             href={`/besoins/${positionnement.besoin.id}`}
-                            className="text-texte transition-colors hover:text-marque-300"
+                            className="text-texte transition-colors hover:text-marque-texte"
                           >
                             {positionnement.besoin.titre}
                           </Link>

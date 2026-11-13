@@ -131,7 +131,7 @@ function Carte({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
       role="status"
       className="annonce-ouverture pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-marque/40 bg-surface-haute px-4 py-3 shadow-lg"
     >
-      <span className="annonce-ouverture-icone flex size-9 shrink-0 items-center justify-center rounded-full bg-marque/15 text-marque-300">
+      <span className="annonce-ouverture-icone flex size-9 shrink-0 items-center justify-center rounded-full bg-marque-doux text-marque-texte">
         <PartyPopper className="size-4.5" />
       </span>
 
@@ -140,7 +140,7 @@ function Carte({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
         compte :{" "}
         <Link
           href={`/comptes/${annonce.compteId}`}
-          className="font-bold text-marque-300 underline-offset-2 hover:underline"
+          className="font-bold text-marque-texte underline-offset-2 hover:underline"
         >
           {annonce.compteNom.toUpperCase()}
         </Link>
@@ -150,7 +150,7 @@ function Carte({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
         type="button"
         onClick={fermer}
         aria-label="Fermer l'annonce"
-        className="shrink-0 rounded p-1 text-texte-faible transition-colors hover:bg-white/5 hover:text-texte"
+        className="shrink-0 rounded p-1 text-texte-faible transition-colors hover:bg-survol hover:text-texte"
       >
         <X className="size-4" />
       </button>

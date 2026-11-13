@@ -20,7 +20,7 @@ function Point({ fait, children }: { fait: boolean; children: React.ReactNode })
     <span
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
-        fait ? "border-atteint/40 bg-atteint/10 text-atteint" : "border-attention/40 bg-attention/10 text-attention",
+        fait ? "border-atteint/40 bg-atteint-doux text-atteint" : "border-attention/40 bg-attention-doux text-attention",
       )}
     >
       {fait ? <Check aria-hidden className="size-3.5" /> : <Circle aria-hidden className="size-3" />}

@@ -165,7 +165,7 @@ export default async function DetailImport({
                   <li key={fiche.id}>
                     <Link
                       href={fiche.href}
-                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.03]"
+                      className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-survol"
                     >
                       <Avatar texte={initiales(fiche.prenom, fiche.nom)} />
                       <div className="min-w-0 flex-1">
@@ -257,7 +257,7 @@ function TuileBilan({
 }) {
   const TONS = {
     succes: "text-succes",
-    info: "text-marque-300",
+    info: "text-marque-texte",
     premium: "text-accent-profond",
     attention: "text-attention",
   };

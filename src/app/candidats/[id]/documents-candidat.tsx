@@ -101,7 +101,7 @@ function LigneDocument({
           {document.fichierEffaceLe ? (
             <p className="text-sm text-texte-faible italic">Fichier effacé (anonymisation)</p>
           ) : (
-            <a href={`/documents/${document.id}`} className="block truncate text-sm text-texte transition-colors hover:text-marque-300">
+            <a href={`/documents/${document.id}`} className="block truncate text-sm text-texte transition-colors hover:text-marque-texte">
               {document.nomFichier}
             </a>
           )}

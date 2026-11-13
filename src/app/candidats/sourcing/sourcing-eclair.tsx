@@ -320,7 +320,7 @@ export function SourcingEclair({
           survol ? "border-marque bg-marque/10" : "border-marque/40 bg-surface-basse",
         )}
       >
-        <FileUp className="size-8 text-marque-300" aria-hidden />
+        <FileUp className="size-8 text-marque-texte" aria-hidden />
         <span className="text-base font-bold text-texte">Glisse un CV ici, ou tape un nom, un téléphone, un email</span>
         <div className="flex w-full max-w-xl items-center gap-2">
           <Champ
@@ -363,7 +363,7 @@ export function SourcingEclair({
       </div>
 
       {erreur && !nouveau ? (
-        <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+        <p role="alert" className="rounded-lg border border-danger/40 bg-danger-doux px-4 py-3 text-sm text-danger">
           {erreur.message}
         </p>
       ) : null}
@@ -374,12 +374,12 @@ export function SourcingEclair({
       ))}
 
       {lecture && lecture.homonymes.length > 0 && !lecture.connu ? (
-        <p className="rounded-lg border border-attention/40 bg-attention/10 px-4 py-3 text-sm text-texte">
+        <p className="rounded-lg border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte">
           Même nom dans le vivier :{" "}
           {lecture.homonymes.map((homonyme, index) => (
             <span key={homonyme.id}>
               {index > 0 ? " ; " : ""}
-              <Link href={`/candidats/${homonyme.id}`} className="font-semibold text-marque-300 hover:text-marque-100">
+              <Link href={`/candidats/${homonyme.id}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
                 {homonyme.nom}
               </Link>{" "}
               ({homonyme.phrase})
@@ -441,7 +441,7 @@ export function SourcingEclair({
                   onClick={() => maj("typeContrat")(choisi ? "" : contrat.valeur)}
                   className={cn(
                     "h-9 rounded-full border px-4 text-sm font-bold transition-colors",
-                    choisi ? "border-transparent bg-marque text-white" : "border-bordure-forte text-texte-doux hover:text-texte",
+                    choisi ? "border-transparent bg-marque text-sur-marque" : "border-bordure-forte text-texte-doux hover:text-texte",
                   )}
                 >
                   {contrat.libelle}
@@ -472,7 +472,7 @@ export function SourcingEclair({
                 onClick={() => setTypeEchange(type)}
                 className={cn(
                   "h-8 rounded-full border px-3 text-xs font-bold",
-                  typeEchange === type ? "border-transparent bg-marque/25 text-marque-100" : "border-bordure text-texte-doux",
+                  typeEchange === type ? "border-transparent bg-marque-doux text-marque-texte-fort" : "border-bordure text-texte-doux",
                 )}
               >
                 {type === "APPEL" ? "Appel" : "SMS"}
@@ -501,7 +501,7 @@ export function SourcingEclair({
           ) : null}
 
           {erreur ? (
-            <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+            <p role="alert" className="rounded-lg border border-danger/40 bg-danger-doux px-4 py-3 text-sm text-danger">
               {erreur.message}
             </p>
           ) : null}
@@ -533,7 +533,7 @@ export function SourcingEclair({
       ) : null}
 
       {confirmation ? (
-        <div role="status" className="flex flex-col gap-3 rounded-xl border border-succes/45 bg-succes/10 p-4">
+        <div role="status" className="flex flex-col gap-3 rounded-xl border border-succes/45 bg-succes-doux p-4">
           <span className="font-bold text-succes">
             {confirmation.nom} ajouté au vivier ·{" "}
             {confirmation.issue === "ENTRETIEN"
@@ -813,7 +813,7 @@ function BandeauConnu({
           {connu.prenom} {connu.nom}
         </span>
         {sousTitre ? <span className="text-sm text-texte-doux">{sousTitre}</span> : null}
-        <span className="ml-auto rounded-full bg-marque/20 px-3 py-1 text-xs font-bold text-marque-200">{connu.situation}</span>
+        <span className="ml-auto rounded-full bg-marque-doux px-3 py-1 text-xs font-bold text-marque-texte-fort">{connu.situation}</span>
       </div>
       <span className="text-xs text-texte-doux">
         Reconnu par : {connu.motifs.join(", ")}
@@ -822,7 +822,7 @@ function BandeauConnu({
       </span>
 
       {connu.optOut ? (
-        <p role="alert" className="flex items-center gap-2 rounded-lg border border-danger/50 bg-danger/15 px-3 py-2 text-sm font-semibold text-danger">
+        <p role="alert" className="flex items-center gap-2 rounded-lg border border-danger/50 bg-danger-doux px-3 py-2 text-sm font-semibold text-danger">
           <ShieldAlert className="size-4 shrink-0" aria-hidden />
           S&apos;est opposé au démarchage : ne pas le relancer, ne rien planifier.
         </p>
@@ -836,7 +836,7 @@ function BandeauConnu({
                 aria-hidden
                 className={cn(
                   "absolute top-3 -left-[7px] size-3 rounded-full",
-                  evenement.genre === "ENTRETIEN" ? "bg-succes" : evenement.genre === "RT" ? "bg-attention" : "bg-marque-300",
+                  evenement.genre === "ENTRETIEN" ? "bg-succes" : evenement.genre === "RT" ? "bg-attention" : "bg-marque-texte",
                 )}
               />
               <span className="w-24 font-bold text-attention">{formaterDateHeure(evenement.date).split(" ")[0]}</span>
@@ -889,7 +889,7 @@ function BandeauConnu({
               type="button"
               aria-pressed={typeEchange === type}
               onClick={() => setTypeEchange(type)}
-              className={cn("h-8 rounded-full border px-3 text-xs font-bold", typeEchange === type ? "border-transparent bg-marque/25 text-marque-100" : "border-bordure text-texte-doux")}
+              className={cn("h-8 rounded-full border px-3 text-xs font-bold", typeEchange === type ? "border-transparent bg-marque-doux text-marque-texte-fort" : "border-bordure text-texte-doux")}
             >
               {type === "APPEL" ? "Appel" : "SMS"}
             </button>

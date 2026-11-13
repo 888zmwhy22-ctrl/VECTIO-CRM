@@ -26,7 +26,7 @@ import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { estPermission, lirePortee } from "@/lib/permissions";
 import { estOngletTableauDeBord, type OngletTableauDeBord } from "@/lib/plan-du-site";
-import { lireTailleTexte, type TailleTexte } from "@/lib/referentiels";
+import { lireTailleTexte, lireTheme, type TailleTexte, type Theme } from "@/lib/referentiels";
 import { autresOnglets, schemaOngletTableauDeBord } from "@/lib/validations";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { contientTexte } from "@/lib/utils";
@@ -104,6 +104,8 @@ export type UtilisateurCourant = {
     ongletTableauDeBord: OngletTableauDeBord | null;
     /** Lot 10h : « normale » ou « grande ». */
     tailleTexte: TailleTexte;
+    /** Lot 11a : « clair », « sombre » ou « systeme ». */
+    theme: Theme;
   };
 };
 
@@ -130,6 +132,7 @@ const CHAMPS_UTILISATEUR = {
   animationsReduites: true,
   ongletTableauDeBord: true,
   tailleTexte: true,
+  theme: true,
   habilitation: {
     select: {
       id: true,
@@ -161,6 +164,7 @@ type FicheAvecHabilitation = {
   animationsReduites: boolean;
   ongletTableauDeBord: string | null;
   tailleTexte: string;
+  theme: string;
   habilitation: {
     id: string;
     nom: string;
@@ -193,6 +197,7 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
       animationsReduites: fiche.animationsReduites,
       ongletTableauDeBord: estOngletTableauDeBord(fiche.ongletTableauDeBord) ? fiche.ongletTableauDeBord : null,
       tailleTexte: lireTailleTexte(fiche.tailleTexte),
+      theme: lireTheme(fiche.theme),
     },
     habilitation: {
       id: source?.id ?? null,
@@ -825,6 +830,7 @@ export async function enregistrerMesPreferences(
       accueilPrefere: analyse.data.accueil,
       animationsReduites: analyse.data.animationsReduites,
       tailleTexte: analyse.data.tailleTexte,
+      theme: analyse.data.theme,
     },
     select: { ...CHAMPS_UTILISATEUR },
   });

@@ -44,7 +44,7 @@ export default async function PageMonProfil() {
         <div className="p-8">
           <Carte className="max-w-xl p-6 text-sm text-texte-doux">
             Personne n&apos;est connecté sur cette session.{" "}
-            <Link href="/connexion" className="text-marque-300 hover:text-marque-100">
+            <Link href="/connexion" className="text-marque-texte hover:text-marque-texte-fort">
               Choisir une identité
             </Link>
             .
@@ -156,6 +156,7 @@ export default async function PageMonProfil() {
             accueilDeLHabilitation={accueilDeLHabilitation}
             animationsReduites={moi.preferences.animationsReduites}
             tailleTexte={moi.preferences.tailleTexte}
+            theme={moi.preferences.theme}
           />
         </Carte>
       </div>

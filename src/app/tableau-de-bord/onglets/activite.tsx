@@ -201,10 +201,10 @@ export async function OngletActivite({
             <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
             <span className="text-xs text-texte-doux">4 semaines passées · cette semaine · 8 semaines à venir</span>
             <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
-              <Legende classe="bg-atteint">objectif atteint</Legende>
-              <Legende classe="bg-en-voie">en bonne voie</Legende>
-              <Legende classe="bg-en-retard">en retard</Legende>
-              <Legende classe="border border-marque-400 bg-marque/10">déjà planifié</Legende>
+              <Legende classe="bg-case-atteint">objectif atteint</Legende>
+              <Legende classe="bg-case-en-voie">en bonne voie</Legende>
+              <Legende classe="bg-case-en-retard">en retard</Legende>
+              <Legende classe="border border-marque bg-marque/10">déjà planifié</Legende>
             </div>
           </div>
           <GrilleActivite

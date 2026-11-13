@@ -49,7 +49,7 @@ export function BandeauArchive({
     <div
       role="status"
       className={cn(
-        "flex flex-wrap items-start gap-3 rounded-xl border border-attention/30 bg-attention/10 px-5 py-4",
+        "flex flex-wrap items-start gap-3 rounded-xl border border-attention/30 bg-attention-doux px-5 py-4",
         className,
       )}
     >

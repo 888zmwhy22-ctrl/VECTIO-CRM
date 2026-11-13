@@ -282,7 +282,7 @@ export default async function DetailListe({
                         {contact.compte ? (
                           <Link
                             href={`/comptes/${contact.compte.id}`}
-                            className="font-medium text-texte transition-colors hover:text-marque-300"
+                            className="font-medium text-texte transition-colors hover:text-marque-texte"
                           >
                             {contact.compte.nom}
                           </Link>
@@ -298,7 +298,7 @@ export default async function DetailListe({
                         >
                           <Avatar texte={initiales(contact.prenom, contact.nom)} />
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-300">
+                            <p className="truncate font-medium text-texte transition-colors group-hover:text-marque-texte">
                               {nom}
                             </p>
                             <p className="text-xs text-texte-faible">
@@ -357,7 +357,7 @@ export default async function DetailListe({
                               target="_blank"
                               rel="noopener noreferrer"
                               title={`Profil LinkedIn de ${nom}`}
-                              className="shrink-0 text-texte-faible transition-colors hover:text-marque-300"
+                              className="shrink-0 text-texte-faible transition-colors hover:text-marque-texte"
                             >
                               <IconeLinkedin className="size-3.5" />
                             </a>

@@ -169,7 +169,7 @@ function Barre({ ligne, maximum }: { ligne: LigneExploration; maximum: number })
   const part = maximum <= 0 ? 0 : Math.max(0, Math.round((valeur / maximum) * 100));
 
   return (
-    <div role="presentation" className="mt-1 h-1 overflow-hidden rounded-full bg-surface-haute">
+    <div role="presentation" className="mt-1 h-1 overflow-hidden rounded-full bg-piste">
       <div className="h-full rounded-full bg-marque transition-all" style={{ width: `${part}%` }} />
     </div>
   );

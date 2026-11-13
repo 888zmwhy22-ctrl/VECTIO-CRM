@@ -54,6 +54,7 @@ describe("lireMonProfil", () => {
       animationsReduites: false,
       ongletTableauDeBord: null,
       tailleTexte: "normale",
+      theme: "clair",
     });
   });
 
@@ -158,6 +159,26 @@ describe("enregistrerMesPreferences", () => {
       select: { accueilPrefere: true },
     });
     expect(fiche.accueilPrefere).toBeNull();
+  });
+});
+
+describe("lot 11a — le thème", () => {
+  it("vaut « clair » par défaut, s'enregistre, et revient à « clair » quand le champ est absent", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    expect(attendreReussite(await lireMonProfil(contexteDUn(moi))).preferences.theme).toBe("clair");
+
+    const sombre = attendreReussite(await enregistrerMesPreferences({ theme: "sombre" }, contexteDUn(moi)));
+    expect(sombre.preferences.theme).toBe("sombre");
+    const systeme = attendreReussite(await enregistrerMesPreferences({ theme: "systeme" }, contexteDUn(moi)));
+    expect(systeme.preferences.theme).toBe("systeme");
+
+    const parDefaut = attendreReussite(await enregistrerMesPreferences({}, contexteDUn(moi)));
+    expect(parDefaut.preferences.theme).toBe("clair");
+  });
+
+  it("refuse un thème que le catalogue ne connaît pas", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    attendreEchec(await enregistrerMesPreferences({ theme: "rose" }, contexteDUn(moi)));
   });
 });
 

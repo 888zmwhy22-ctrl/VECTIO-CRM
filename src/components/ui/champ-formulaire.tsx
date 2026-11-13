@@ -126,7 +126,7 @@ export function AlerteFormulaire({
   return (
     <div
       role="alert"
-      className="mx-6 mt-6 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+      className="mx-6 mt-6 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-danger"
     >
       <p className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 size-4 shrink-0" />

@@ -93,7 +93,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                       aria-current={actif ? "true" : undefined}
                       className={cn(
                         "inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-bold",
-                        actif ? "bg-marque text-white" : "text-texte-doux hover:text-texte",
+                        actif ? "bg-marque text-sur-marque" : "text-texte-doux hover:text-texte",
                       )}
                     >
                       {portee === "PERIMETRE" ? "Mon périmètre" : "Toute la base Vectio"}
@@ -126,7 +126,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
           <Chiffre valeur={base.stats.contacts} libelle="contacts dans la sélection" />
           <Chiffre valeur={base.stats.comptes} libelle="comptes" />
           <Chiffre valeur={base.stats.aRappelerAujourdhui} libelle="à rappeler aujourd'hui" ton="text-attention" />
-          <Chiffre valeur={base.stats.jamaisAppeles} libelle="jamais appelés" ton="text-marque-300" />
+          <Chiffre valeur={base.stats.jamaisAppeles} libelle="jamais appelés" ton="text-marque-texte" />
         </div>
 
         <div className="flex flex-wrap items-start gap-5">
@@ -197,7 +197,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                             key={p.id}
                             className={cn(
                               "grid grid-cols-[1.5fr_1.8fr_1.2fr_1fr_5.5rem] items-center gap-3 border-t border-bordure/60 px-4 py-2.5 pl-14 text-sm",
-                              choisi && "bg-marque/10 shadow-[inset_3px_0_0_var(--color-marque)]",
+                              choisi && "bg-marque/5 shadow-[inset_3px_0_0_var(--color-marque)]",
                             )}
                           >
                             <Link
@@ -211,14 +211,14 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                             </Link>
                             <span className="line-clamp-2 text-texte-doux">{p.notes ?? <span className="text-texte-faible">—</span>}</span>
                             {telephone ? (
-                              <a href={`tel:${telephone.replace(/\s/g, "")}`} className="font-bold text-marque-300 hover:text-marque-200">
+                              <a href={`tel:${telephone.replace(/\s/g, "")}`} className="font-bold text-marque-texte hover:text-marque-texte-fort">
                                 {telephone}
                               </a>
                             ) : (
                               <span className="text-texte-faible">—</span>
                             )}
                             <span className="flex flex-col gap-0.5">
-                              <span className={cn("text-xs font-bold", p.relanceLe ? "text-attention" : "text-marque-300")}>
+                              <span className={cn("text-xs font-bold", p.relanceLe ? "text-attention" : "text-marque-texte")}>
                                 {p.relanceLe ? "À rappeler" : libelle(STATUTS_CONTACT, p.statut)}
                               </span>
                               <span className="text-xs text-texte-faible">
@@ -307,20 +307,20 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
           {prospect ? (
             <aside aria-label="Prospect sélectionné" className="flex max-w-[23rem] flex-[1_1_19rem] flex-col gap-4">
               <Carte className="flex flex-col gap-3 border-marque/40 p-4">
-                <span className="text-xs font-bold tracking-wider text-marque-300 uppercase">Prospect sélectionné</span>
+                <span className="text-xs font-bold tracking-wider text-marque-texte uppercase">Prospect sélectionné</span>
                 <div className="flex flex-col">
                   <span className="text-lg font-extrabold text-texte">{nomComplet(prospect.prenom, prospect.nom)}</span>
                   <span className="text-sm text-texte-doux">{prospect.intitulePoste ?? "Poste non renseigné"}</span>
                 </div>
                 <div className="flex flex-col gap-2 text-sm">
                   {prospect.mobile ?? prospect.telephone ? (
-                    <a href={`tel:${(prospect.mobile ?? prospect.telephone)!.replace(/\s/g, "")}`} className="flex items-center gap-2.5 font-bold text-marque-300">
+                    <a href={`tel:${(prospect.mobile ?? prospect.telephone)!.replace(/\s/g, "")}`} className="flex items-center gap-2.5 font-bold text-marque-texte">
                       <Phone aria-hidden className="size-4" />
                       {prospect.mobile ?? prospect.telephone}
                     </a>
                   ) : null}
                   {prospect.email ? (
-                    <a href={`mailto:${prospect.email}`} className="flex items-center gap-2.5 break-all text-marque-300">
+                    <a href={`mailto:${prospect.email}`} className="flex items-center gap-2.5 break-all text-marque-texte">
                       <Mail aria-hidden className="size-4 shrink-0" />
                       {prospect.email}
                     </a>
@@ -332,7 +332,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                     </span>
                   ) : null}
                   {prospect.linkedinUrl ? (
-                    <a href={prospect.linkedinUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 text-marque-300">
+                    <a href={prospect.linkedinUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 text-marque-texte">
                       <IconeLinkedin className="size-4" />
                       Voir le profil LinkedIn
                     </a>

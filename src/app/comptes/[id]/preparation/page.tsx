@@ -140,7 +140,7 @@ export default async function PagePreparation({
                   <li key={contact.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
                     <Link
                       href={`/contacts/${contact.id}`}
-                      className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                      className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                     >
                       {nomComplet(contact.prenom, contact.nom)}
                     </Link>
@@ -192,7 +192,7 @@ export default async function PagePreparation({
                   <li key={besoin.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
                     <Link
                       href={`/besoins/${besoin.id}`}
-                      className="min-w-0 flex-1 truncate text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                      className="min-w-0 flex-1 truncate text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                     >
                       {besoin.titre}
                     </Link>
@@ -237,7 +237,7 @@ export default async function PagePreparation({
                   >
                     <Link
                       href={`/candidats/${positionnement.candidat.id}`}
-                      className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                      className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                     >
                       {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
                     </Link>
@@ -279,7 +279,7 @@ export default async function PagePreparation({
                   <li key={mission.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
                     <Link
                       href={`/missions/${mission.id}`}
-                      className="text-sm font-medium text-texte transition-colors hover:text-marque-300"
+                      className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
                     >
                       {nomComplet(mission.candidat.prenom, mission.candidat.nom)}
                     </Link>

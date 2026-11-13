@@ -273,7 +273,7 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
                     <Briefcase className="size-4 shrink-0 text-texte-faible" />
                     <Link
                       href={`/documents/${document.id}`}
-                      className="min-w-0 flex-1 truncate text-sm text-texte transition-colors hover:text-marque-300"
+                      className="min-w-0 flex-1 truncate text-sm text-texte transition-colors hover:text-marque-texte"
                     >
                       {document.nomFichier}
                     </Link>
@@ -323,7 +323,7 @@ function LienFiche({
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 rounded-lg border border-bordure px-3 py-2 transition-colors hover:border-bordure-forte hover:bg-white/[0.03]"
+      className="flex items-center gap-3 rounded-lg border border-bordure px-3 py-2 transition-colors hover:border-bordure-forte hover:bg-survol"
     >
       <span className="text-texte-faible">{icone}</span>
       <span className="min-w-0 flex-1">

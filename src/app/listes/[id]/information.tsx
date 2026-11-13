@@ -144,7 +144,7 @@ export function Information({
         disabled={!modifiable}
         aria-label={`Modifier l'information sur ${nom}`}
         title={modifiable ? "Cliquez pour modifier" : undefined}
-        className="group/info flex w-full max-w-[22rem] items-start gap-1.5 rounded px-1 py-0.5 text-left transition-colors enabled:hover:bg-white/5 disabled:cursor-default"
+        className="group/info flex w-full max-w-[22rem] items-start gap-1.5 rounded px-1 py-0.5 text-left transition-colors enabled:hover:bg-survol disabled:cursor-default"
       >
         <span
           className={
@@ -159,7 +159,7 @@ export function Information({
           <Pencil className="mt-0.5 size-3 shrink-0 text-texte-faible opacity-0 transition-opacity group-hover/info:opacity-100 pointer-coarse:opacity-100" />
         ) : null}
         {enCours ? (
-          <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin text-marque-300" />
+          <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin text-marque-texte" />
         ) : null}
       </button>
       {erreur ? (

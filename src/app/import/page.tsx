@@ -74,7 +74,7 @@ export default async function PageImport({
                   <li key={batch.id}>
                     <Link
                       href={`/import/${batch.id}`}
-                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-survol"
                     >
                       <FileSpreadsheet className="size-4 shrink-0 text-texte-faible" />
                       <div className="min-w-0 flex-1">
@@ -95,7 +95,7 @@ export default async function PageImport({
                         <span className="text-succes">
                           +{formaterNombre(batch.fichesCreees)} créés
                         </span>
-                        <span className="hidden text-marque-300 sm:inline">
+                        <span className="hidden text-marque-texte sm:inline">
                           {formaterNombre(batch.fichesCompletees)} complétés
                         </span>
                         {batch.lignesIgnorees > 0 ? (

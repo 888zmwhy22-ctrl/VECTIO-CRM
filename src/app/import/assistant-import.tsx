@@ -147,7 +147,7 @@ export function AssistantImport({
     return (
       <Carte>
         <div className="flex flex-col items-center px-6 py-12 text-center">
-          <span className="mb-5 flex size-14 items-center justify-center rounded-2xl border border-succes/30 bg-succes/10">
+          <span className="mb-5 flex size-14 items-center justify-center rounded-2xl border border-succes/30 bg-succes-doux">
             <CheckCircle2 className="size-7 text-succes" />
           </span>
           <h2 className="text-xl font-bold text-texte">Import terminé</h2>
@@ -181,7 +181,7 @@ export function AssistantImport({
               (fiches archivées restaurées, collaborateur inconnu) : cela doit
               se lire ici, pas se découvrir trois semaines plus tard. */}
           {confirmation.avertissements.length > 0 ? (
-            <ul className="mt-6 w-full max-w-lg space-y-1.5 rounded-lg border border-attention/30 bg-attention/10 px-4 py-3 text-left">
+            <ul className="mt-6 w-full max-w-lg space-y-1.5 rounded-lg border border-attention/30 bg-attention-doux px-4 py-3 text-left">
               {confirmation.avertissements.map((avertissement) => (
                 <li
                   key={avertissement}
@@ -224,7 +224,7 @@ export function AssistantImport({
           <EnTeteCarte
             titre={
               <span className="flex items-center gap-2">
-                <FileSpreadsheet className="size-4 text-marque-300" />
+                <FileSpreadsheet className="size-4 text-marque-texte" />
                 {analyse.nomFichier}
               </span>
             }
@@ -239,7 +239,7 @@ export function AssistantImport({
 
           <div className="border-b border-bordure bg-marque/[0.06] px-5 py-3.5">
             <p className="text-xs leading-relaxed text-texte-doux">
-              <span className="font-semibold text-marque-300">
+              <span className="font-semibold text-marque-texte">
                 {nbColonnesImportees} colonne{nbColonnesImportees > 1 ? "s" : ""} sur{" "}
                 {analyse.enTetes.length}
               </span>{" "}
@@ -379,7 +379,7 @@ export function AssistantImport({
           {confirmation && !confirmation.succes ? (
             <div
               role="alert"
-              className="mx-5 mb-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+              className="mx-5 mb-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-danger"
             >
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               <span>{confirmation.message}</span>
@@ -446,7 +446,7 @@ export function AssistantImport({
                   className={cn(
                     "rounded-md px-4 py-1.5 text-sm transition-colors",
                     choix.valeur === objet
-                      ? "bg-marque/15 font-medium text-marque-300"
+                      ? "bg-marque-doux font-medium text-marque-texte"
                       : "text-texte-doux hover:text-texte",
                   )}
                 >
@@ -461,7 +461,7 @@ export function AssistantImport({
           {analyse && !analyse.succes ? (
             <div
               role="alert"
-              className="mt-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+              className="mt-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-danger"
             >
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               <span>{analyse.message}</span>
@@ -595,7 +595,7 @@ function ZoneDepot() {
       >
         <span className="mb-4 flex size-12 items-center justify-center rounded-xl border border-bordure bg-surface-haute">
           {pending ? (
-            <Loader2 className="size-5 animate-spin text-marque-300" />
+            <Loader2 className="size-5 animate-spin text-marque-texte" />
           ) : (
             <Upload className="size-5 text-texte-doux" />
           )}
@@ -662,7 +662,7 @@ function TuileResultat({
 }) {
   const TONS = {
     succes: "text-succes border-succes/25 bg-succes/[0.07]",
-    info: "text-marque-300 border-marque/25 bg-marque/[0.07]",
+    info: "text-marque-texte border-marque/25 bg-marque/[0.07]",
     premium: "text-accent-profond border-accent-profond/25 bg-accent-profond/[0.07]",
     attention: "text-attention border-attention/25 bg-attention/[0.07]",
     neutre: "text-texte-doux border-bordure bg-surface-haute",

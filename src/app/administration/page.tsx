@@ -85,14 +85,14 @@ export default async function PageAdministration() {
                     href={tuile.href}
                     className="flex h-full items-start gap-4 rounded-xl border border-bordure bg-surface p-5 transition-colors hover:border-bordure-forte"
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-marque/12 text-marque-300">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-marque/12 text-marque-texte">
                       <Icone className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 text-base font-semibold text-texte">
                         {tuile.libelle}
                         {compteur > 0 ? (
-                          <span className="rounded-full bg-attention/15 px-2 text-xs font-semibold tabular-nums text-attention">
+                          <span className="rounded-full bg-attention-doux px-2 text-xs font-semibold tabular-nums text-attention">
                             {compteur} en attente
                           </span>
                         ) : null}

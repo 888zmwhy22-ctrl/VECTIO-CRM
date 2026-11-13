@@ -4,7 +4,7 @@
  * =============================================================================
  *  Mes préférences
  * =============================================================================
- *  Deux réglages, et aucun n'ouvre de droit — c'est pourquoi ils sont ici et
+ *  Quatre réglages, et aucun n'ouvre de droit — c'est pourquoi ils sont ici et
  *  non à l'administration : chacun règle les siens, sans demander à personne.
  * =============================================================================
  */
@@ -16,7 +16,7 @@ import { Bouton } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { ACCUEILS } from "@/lib/permissions";
-import { TAILLES_TEXTE } from "@/lib/referentiels";
+import { TAILLES_TEXTE, THEMES } from "@/lib/referentiels";
 import { enregistrerPreferences } from "@/app/mon-profil/actions";
 
 export function PreferencesProfil({
@@ -24,6 +24,7 @@ export function PreferencesProfil({
   accueilDeLHabilitation,
   animationsReduites,
   tailleTexte,
+  theme,
 }: {
   /** Vide : on suit l'habilitation. */
   accueil: string | null;
@@ -33,6 +34,8 @@ export function PreferencesProfil({
   animationsReduites: boolean;
   /** Lot 10h : « normale » ou « grande ». */
   tailleTexte: string;
+  /** Lot 11a : « clair », « sombre » ou « systeme ». */
+  theme: string;
 }) {
   const [resultat, agir] = useActionState(enregistrerPreferences, null);
 
@@ -51,6 +54,15 @@ export function PreferencesProfil({
           valeurInitiale={accueil ?? ""}
           libelleVide={`Selon mon habilitation (${accueilDeLHabilitation})`}
         />
+      </ChampFormulaire>
+
+      <ChampFormulaire
+        id="theme"
+        libelle="Thème"
+        aide="« Comme mon ordinateur » suit le réglage clair ou sombre de votre système, et le suit encore s'il change dans la journée."
+        erreurs={resultat?.succes === false ? resultat.erreurs?.theme : undefined}
+      >
+        <ListeChoix id="theme" name="theme" options={THEMES} valeurInitiale={theme} />
       </ChampFormulaire>
 
       <ChampFormulaire

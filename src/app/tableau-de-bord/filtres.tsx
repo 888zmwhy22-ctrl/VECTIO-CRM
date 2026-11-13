@@ -104,7 +104,7 @@ export function FiltresTableauDeBord({
           className="w-[12rem]"
         />
       </div>
-      {enCours ? <Loader2 aria-hidden className="mb-2.5 size-4 animate-spin text-marque-300" /> : null}
+      {enCours ? <Loader2 aria-hidden className="mb-2.5 size-4 animate-spin text-marque-texte" /> : null}
     </div>
   );
 }

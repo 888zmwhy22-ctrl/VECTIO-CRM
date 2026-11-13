@@ -27,7 +27,7 @@
 
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
-import { COOKIE_ENTITE, lireEntite, type Entite } from "@/lib/entite";
+import { COOKIE_ENTITE, entiteDAccent, lireEntite, lireEntiteChoisie, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 import { EN_TETE_AUTORISATION, principalDuJeton } from "@/lib/api/jeton";
@@ -146,12 +146,19 @@ export async function observateurCourant(): Promise<Observateur | null> {
 }
 
 /**
- * Entité active (VECTIO MISTRAL ou CONSULTING), choisie en cliquant le logo.
- * Elle pré-remplit l'entité porteuse et fixe la portée par défaut des listes.
- * Ce n'est pas une notion de sécurité : les deux entités sont visibles de tous.
+ * Entité active (VECTIO MISTRAL ou CONSULTING) — ET société qui donne ses
+ * couleurs à l'écran (lot 11a) : les deux ne font qu'un, une couleur Consulting
+ * au-dessus de listes Mistral serait un mensonge. Elle pré-remplit l'entité
+ * porteuse et fixe la portée par défaut des listes.
+ *
+ * Elle suit la société de RATTACHEMENT de la personne ; le choix fait en
+ * cliquant le logo (le cookie) ne compte que pour qui peut choisir — le
+ * Groupe, ou plusieurs sociétés. La règle est `entiteDAccent`, écrite une fois.
+ * Ce n'est pas une notion de sécurité : le périmètre borne ce qu'on voit.
  */
 export async function entiteActive(): Promise<Entite> {
-  return lireEntite((await cookies()).get(COOKIE_ENTITE)?.value);
+  const [identite, jar] = await Promise.all([identiteCourante(), cookies()]);
+  return entiteDAccent(identite.utilisateur?.societes ?? null, lireEntiteChoisie(jar.get(COOKIE_ENTITE)?.value));
 }
 
 /**
