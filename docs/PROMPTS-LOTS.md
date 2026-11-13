@@ -1039,6 +1039,129 @@ anciennes adresses redirigent ; aucun texte sous 12 px.
 
 ---
 
+## Lot 11 · Thème clair, dépôt de fichiers et démarrage
+
+Trois chantiers validés par Louis le 13/11/2026. Le 11a (thème clair
+« Blanc net », choix du thème, accents par société, Inter, jetons par
+rôle) est livré dans la session qui a écrit ce prompt ; le 11b reprend les
+deux autres tels qu'ils ont été validés.
+
+### 11b · Zone de dépôt partagée et démarrage R+ → RH+ → D+
+
+```
+[Préambule commun]
+
+Lot 11b — plan déjà validé par Louis : ne le rediscute pas, code-le.
+Lis aussi src/lib/services/documents.ts, recrutement.ts, missions.ts,
+positionnements.ts, indicateurs.ts et ma-journee.ts.
+
+PARTIE A — UNE ZONE DE DÉPÔT PARTAGÉE
+
+1. Composant unique src/components/ui/zone-depot.tsx : un <label> relié
+   à un <input type="file"> en sr-only (donc accessible au clavier),
+   bordure en pointillés, icône, « Glisse le CV ici ou clique pour le
+   choisir », « PDF ou Word · 10 Mo au plus », retour visuel au survol
+   pendant le glisser, puis le nom et la taille du fichier une fois
+   déposé, avec un bouton « Remplacer ». Le texte et les formats
+   acceptés sont des paramètres : un document de candidat accepte aussi
+   images et OpenDocument. Couleurs par les jetons uniquement.
+2. La vérification ne change pas et reste côté serveur
+   (verifierFichierDocument ; lecture du CV pour le sourcing) : taille,
+   format, signature.
+3. Remplacer les dépôts actuels par ce composant : fiche candidat
+   (documents-candidat.tsx), Sourcing éclair (la zone remplace « Choisir
+   un CV », le champ de recherche reste à côté), pièces de mission
+   (pieces-mission.tsx), ordre de mission du tableau des besoins
+   (tableau-besoins.tsx). Rien sur la fiche compte.
+4. CRÉATION D'UN CANDIDAT : ajouter la zone de dépôt (CV facultatif).
+   creerCandidat dépose le document dans la MÊME opération : fichier
+   rangé d'abord, puis fiche + document + journal dans une transaction ;
+   en cas d'échec, retirerFichierOrphelin (la seule porte, règle 16).
+
+PARTIE B — DÉMARRAGE R+ → (Propal) → RH+ → D+ PAR LE BM QUI PORTE LE R+
+
+Constat de départ : la mission existe déjà au R+ (creerMissionDuRPlus,
+dans la transaction du R+). Le blocage vient de changerEtapeCandidat,
+qui exige que le candidat soit dans le périmètre de qui agit — donc du
+BM qui l'a sourcé.
+
+Autorisations rencontrées aujourd'hui entre R+ et D+, et décision :
+- joindre le contrat signé, la copie du titre de séjour, l'ordre de
+  mission (creer DOCUMENT, sans périmètre) : GARDÉES, elles ne bloquent
+  pas ;
+- passer le candidat en Propal puis en RH+ (modifier CANDIDAT, candidat
+  dans le périmètre) : RETIRÉES DANS L'ÉCRAN DÉMARRAGE SEULEMENT — le
+  droit vient de porter la mission de ce candidat ; hors démarrage, la
+  règle actuelle reste ;
+- D+ de la mission (modifier MISSION, la mission appartient au porteur
+  du besoin) : GARDÉ ;
+- candidat → consultant, compte → client : internes au D+, inchangés ;
+- voir la fiche du candidat (vivier, puis périmètre de la mission) :
+  GARDÉ ; vérifier que le BM qui suit le candidat le voit toujours après
+  le D+ ;
+- saisir le salaire du consultant (voir les salaires + périmètre,
+  règle 19) : GARDÉ, ce n'est pas une condition du D+.
+
+1. Service src/lib/services/demarrage.ts, demarrer(missionId, entree,
+   contexte). Il vérifie TOUT sans écrire et liste tous les manques d'un
+   coup, puis range les fichiers, puis UNE transaction : documents,
+   Propal si besoin, RH+ (rhPlusLe), mission EN_COURS, recalcul du
+   besoin, candidat → consultant, compte → client, alertes de fin,
+   journal fiche par fiche. En cas d'échec, retirer les fichiers rangés.
+   Extraire de changerEtapeCandidat la vérification de passage (motif
+   preparer…) pour qu'elle ne soit écrite qu'une fois.
+2. Droits : exigerDroitSurFiche modifier MISSION + la permission de
+   placement. Une habilitation sans droits de placement reste bloquée.
+   Le mode « voir comme » n'écrit rien (exigerEcriture).
+3. Propal dans l'écran : oui si le candidat n'y est pas encore — statut
+   proposé et montant exigés — mais JAMAIS d'entretien sauté : sans le
+   « go » au dernier EC, l'écran dit ce qui manque.
+4. Ce qui est exigé : contrat signé (ou, pour freelance / portage, le
+   contrat sans RH+ — remunerationDe), ordre de mission, date de
+   démarrage réelle, candidat « en process ». La COPIE DU TITRE DE
+   SÉJOUR n'est exigée QUE si l'autorisation de travail du candidat le
+   demande (règle actuelle de manquesPourEtape) — test : jamais exigée
+   par défaut. L'OPPOSITION AU DÉMARCHAGE NE BLOQUE PAS le démarrage (le
+   candidat a signé) et n'apparaît pas dans la liste des manques.
+5. Écran : un panneau (pas de nouvelle page, règle 34), ouvert depuis la
+   fiche mission, la checklist D+ de Ma journée et la colonne D+ du
+   tableau des besoins. Le service entre au catalogue d'API (il reçoit
+   un Contexte).
+6. Le démarrage ne change JAMAIS le porteur du candidat.
+7. ACCORD SEULEMENT EN CAS DE CONFLIT. Conflit = le candidat a, sur un
+   AUTRE besoin, un positionnement RT ou R+ actif, ou une AUTRE mission
+   à démarrer ou en cours. Un simple CV envoyé ailleurs n'est PAS un
+   conflit. Sans conflit : aucune demande. Avec conflit : table
+   accords_demarrage (une demande et sa décision sont une seule ligne,
+   journalisée, rien ne se supprime) ; le D+ est refusé tant qu'elle
+   n'est pas accordée. Qui accorde : le BM qui suit le candidat ou toute
+   personne au-dessus de lui dans la pyramide ; s'il est désactivé, le
+   suivant actif. Un refus exige un motif.
+8. Le BM qui suit le candidat est prévenu dans Ma journée : « X démarre
+   chez Y, passé par Z », calculé à l'affichage (règle 20) sur les
+   missions démarrées depuis 7 jours dont le candidat est à lui et la
+   mission à un autre. Rien n'est stocké.
+
+CRÉDIT — RIEN NE CHANGE. Le R+ reste à la personne qui porte le
+POSITIONNEMENT (comme aujourd'hui, indicateurs.ts) ; ne mesure pas, ne
+bascule rien. Le D+ va au porteur de la mission (porteur du besoin). Le
+sourcing et le RH+ restent au porteur du candidat, garanti par le
+point 6. Fige les chiffres de la grille, des points hebdo et des
+challenges (base de démo) AVANT de toucher au code, compare APRÈS : ils
+doivent être identiques.
+
+Tests : un BM fait le démarrage complet avec le candidat d'un autre BM
+sans demande d'accès ; le crédit va à chacun comme décrit ; un RT ou un
+R+ actif ailleurs déclenche la demande d'accord et bloque le D+ jusqu'à
+l'accord, un simple CV envoyé ailleurs non ; le titre de séjour n'est
+pas exigé par défaut ; l'opposition au démarchage ne bloque pas ; une
+habilitation sans placement est refusée ; « voir comme » n'écrit rien ;
+une panne au milieu ne laisse ni RH+ seul ni fichier orphelin. Puis
+vérifie chaque écran dans le navigateur et termine par /fin-de-lot.
+```
+
+---
+
 ## Lot 3b · Mise en ligne (payant, quand je le décide)
 
 ```

@@ -31,7 +31,23 @@ décision, pas paraphraser le *quoi* du code.
 1. **Aucune couleur en dur** dans un composant. La charte vit dans
    `src/app/globals.css` sous forme de jetons (`bg-surface`, `text-texte-doux`).
    Seule exception admise : les couleurs choisies par l'utilisateur pour une
-   étiquette ou une liste, appliquées en style en ligne.
+   étiquette ou une liste, appliquées en style en ligne — sur la bordure et
+   le fond, JAMAIS sur le texte (un pastel tombe sous l'AA sur fond clair).
+
+   **DEPUIS LE LOT 11a, DEUX THÈMES ET DEUX SOCIÉTÉS** : le serveur pose
+   `data-theme` (clair par défaut, sombre, `systeme`) et `data-societe` sur
+   `<html>`, et chaque jeton porte ses deux valeurs dans `light-dark()`. Les
+   jetons se nomment par leur RÔLE (`marque` est un fond de bouton,
+   `marque-texte` un texte d'accent, `sur-marque` le texte posé sur un
+   bouton, `danger-doux` le fond d'un badge) ; la gamme `marque-50…900`
+   n'existe plus. `tests/architecture.test.ts` refuse un `#hex`, un `rgb()`
+   ou une classe de palette brute (`bg-white`, `text-red-500`) n'importe où
+   dans `src/` hors de `globals.css` — exceptions nommées dans le test —, et
+   vérifie le contraste AA de chaque couple texte / fond dans les QUATRE
+   combinaisons. Un nouveau jeton qui porte du texte s'ajoute à ses
+   `COUPLES`. La seule couleur littérale hors CSS est celle de la barre du
+   navigateur (`src/lib/couleur-barre-navigateur.ts`), qu'un test confronte
+   au jeton `fond`.
 
 2. **Aucun `enum` Prisma, aucun tableau, aucun `Json` natif** dans le schéma.
    La base tourne sur PostgreSQL depuis le lot 3, mais elle doit rester
@@ -125,7 +141,10 @@ décision, pas paraphraser le *quoi* du code.
 11. **Multi-société** : un besoin, une mission, un compte, un contact et une
     agence portent une `entite` — le CODE d'une société de la table
     `societes` depuis le lot 9d (règle 32). `ENTITES` (`src/lib/entite.ts`) ne
-    sert plus qu'aux deux thèmes graphiques. Toute liste ou tout indicateur
+    sert plus qu'aux deux thèmes graphiques. L'ENTITÉ ACTIVE est aussi la
+    société qui donne ses couleurs, et elle suit la société de RATTACHEMENT
+    (`entiteDAccent`, lot 11a) : le choix du logo ne compte que pour qui est
+    au Groupe ou dans plusieurs sociétés. Toute liste ou tout indicateur
     portant sur ces objets filtre par portée (`lirePortee`,
     `filtreBesoinsParPortee`, `filtreTachesParPortee`) : entité active par
     défaut, « groupe » sur demande via `?portee=groupe` — dans les limites
@@ -1105,7 +1124,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32 et 34 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32 et 34 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

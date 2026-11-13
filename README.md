@@ -85,7 +85,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **À faire** | Tâches et relances, groupées par urgence (en retard / aujourd'hui / à venir). Se cochent en un clic. |
 | **Import Excel/CSV** | Détection automatique des colonnes Evaboot / FullEnrich / Sales Navigator, aperçu avant écriture, dédoublonnage. |
 | **Listes** | Regroupements de contacts par campagne ou par cible. |
-| **Double thème** | VECTIO MISTRAL (bleu) et VECTIO CONSULTING (vert) : un clic sur le logo bascule. |
+| **Thèmes** | Clair (défaut), sombre ou comme l'ordinateur, dans Mon profil ; accent bleu VECTIO MISTRAL ou vert VECTIO CONSULTING selon la société de rattachement (au Groupe, un clic sur le logo bascule). |
 | **Recherche & filtres** | Stockés dans l'URL : toute vue filtrée est partageable par simple copier-coller du lien. |
 | **RGPD** | Source et date de collecte sur chaque contact, opposition au démarchage bloquante. |
 | **Archivage** | Rien ne se supprime : fiches archivées, filtre « Archives », restauration en un clic. |

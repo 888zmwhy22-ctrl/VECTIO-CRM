@@ -760,6 +760,29 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   le bandeau d'un challenge public nomme qui mène, ce que le contrôle prenait
   pour une fuite de la cascade ; il ignore désormais ce bandeau.
 
+### Lot 11a — Thème clair « Blanc net » et choix du thème (13/11/2026)
+
+- [x] **Contraste AA, mesuré à l'écran** : 50 écrans, 4 combinaisons
+      (clair / sombre × Mistral / Consulting), 22 700 textes, zéro sous l'AA
+      après correction. Captures avant / après :
+      `docs/maquettes/captures/lot11a/`.
+- [ ] **Ce que la mesure n'a pas vu** : elle porte sur le HTML envoyé par le
+      serveur. Les menus flottants, la bulle d'actions ouverte, ⌘K et les
+      fenêtres de confirmation (rendus au clic) n'ont été regardés qu'à
+      l'œil, et pas dans les quatre combinaisons.
+- [ ] **Un collaborateur rattaché à une seule société** : le logo n'est plus
+      un bouton et l'écran prend ses couleurs. Vérifié par un test, pas à
+      l'écran (la démo n'a que le Founder sous la main).
+- **Trouvé en vérifiant.** Le mot « VECTIO » du logo est un PNG blanc,
+  invisible sur le menu blanc : il est devenu un pochoir rempli de la couleur
+  du texte. Les étiquettes colorées par l'utilisateur écrivaient leur texte
+  dans sa couleur (2,5:1 sur blanc) : elles teintent désormais la bordure et
+  le fond, le texte suit la charte. Trois défauts du sombre préexistaient :
+  le bouton vert Consulting (2,6:1 sous le blanc), le badge « premium » du RT
+  (3,5:1) et la case « objectif atteint » de la grille (3:1).
+- **Limite connue.** Sur téléphone, les rangées de boutons de la fiche compte
+  dépassent en largeur — c'était déjà le cas avant le lot.
+
 ---
 
 ## 1 et 5 · Ce qui est tranché
@@ -804,6 +827,10 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 13/11/2026 | **Lot 10h : un onglet a son adresse, seul l'onglet affiché est calculé, le dernier ouvert ne vaut que sans paramètre** | Demande de Louis. Des onglets en état local auraient cassé le bouton retour et les redirections, et calculer les cinq à chaque ouverture aurait coûté cinq tableaux de bord. Le dernier onglet est une préférence (colonne technique, non journalisée), écrite à l'affichage seulement s'il change. |
 | 13/11/2026 | **Lot 10h : FINANCE_SYNCHRONISER donné à qui a FINANCE_RAPPROCHER** | « Synchronisations » et « À rapprocher » deviennent deux tuiles, chacune sous sa permission ; le menu les montrait toutes deux à qui pouvait rapprocher. Décision de Louis : la séparation ne retire aucun accès. La migration l'écrit (journalisé, origine MIGRATION) ; l'habilitation Founder livrée suit. |
 | 13/11/2026 | **Lot 10h : l'historique des ouvertures reste non cloisonné** | « Ouverts récemment » remplace la page Ouvertures mais relit le même historique, pas la liste des comptes bornée par société : une ouverture est une nouvelle du groupe (lot 9b), et filtrer la liste l'aurait fait disparaître pour qui la voyait. |
+| 13/11/2026 | **Lot 11a : chaque jeton porte ses deux valeurs dans `light-dark()`, `color-scheme` choisit** | Quatre blocs (clair / sombre × deux sociétés) plus une copie du sombre dans une requête média pour « comme mon ordinateur » auraient fait cinq listes à tenir à l'identique. Avec `light-dark()`, le thème se résume à `color-scheme` sur `<html>`, posé par le serveur : pas de clignotement, et « comme mon ordinateur » suit le système sans JavaScript. |
+| 13/11/2026 | **Lot 11a : des jetons nommés par leur rôle** (`marque-texte`, `marque-doux`, `sur-marque`, `danger-doux`, `case-atteint`…) à la place de la gamme `marque-50` à `marque-900` | `text-marque-300` voulait dire « texte d'accent » sur fond sombre, et serait devenu illisible sur fond blanc. 236 classes renommées mécaniquement ; un test refuse le retour de la gamme numérotée et de toute couleur écrite en dur. |
+| 13/11/2026 | **Lot 11a : la société d'accent est la société de rattachement, et c'est aussi l'entité active** | Demande de Louis pour l'accent ; l'entité active des listes suit, sinon un écran vert afficherait des chiffres Mistral. Le cookie du logo ne compte plus que pour qui peut choisir (Groupe ou plusieurs sociétés) : pour les autres, il n'avait de toute façon rien à montrer. |
+| 13/11/2026 | **Lot 11a : le succès du clair est #15783C, pas #15803D** | La valeur de la maquette tombait à 4,42:1 sur son fond doux #E6F4EA, sous l'AA demandé dans la même consigne. L'écart ne se voit pas à l'œil. Même raison pour le texte faible (#5F6E85 au lieu de #66758B, réservé aux titres du menu, sur blanc). |
 | 12/11/2026 | **Lot 10c : le menu ne gagne que deux entrées** | Décision de Louis (règle 34, lot 10h) : « Mode appel » et « Base de prospection » dans la section Prospection actuelle ; la refonte du menu attend le 10h. |
 | 28/10/2026 | **GitHub comme source de vérité**, développement local sur chaque poste | Règle le risque de perte et allume une intégration continue déjà écrite. Gratuit. |
 | 05/11/2026 | **Le Groupe VECTIO ouvre tout, mais ne porte rien** | Les Founders y sont rattachés, agence « VECTIO ». Un compte, un besoin, une mission naissent toujours dans une société — celle qui facture. Choix de Louis. |
