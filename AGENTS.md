@@ -248,7 +248,8 @@ décision, pas paraphraser le *quoi* du code.
     minuteur, ni route appelée par un robot. L'anonymisation ne vit que dans
     `src/lib/services/rgpd-candidats.ts` ; c'est aussi le seul endroit qui
     efface un fichier de document (hors retrait d'un fichier orphelin quand
-    son dépôt échoue). Elle n'efface aucune ligne : elle vide l'identité, les
+    son dépôt échoue — `retirerFichierOrphelin`, `documents.ts`, la seule
+    porte, que le sourcing éclair appelle aussi). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
     pour les statistiques. Jamais de colonne « nationalité » : seule compte
     l'autorisation de travailler en France. Depuis le départ des utilisateurs
@@ -563,6 +564,13 @@ décision, pas paraphraser le *quoi* du code.
       d'actualités. Jamais un besoin, un contact ou un chiffre « au cas où ».
     - Une sortie de modèle est **revalidée** à l'arrivée (règle 3) : le
       format imposé n'est pas une garantie.
+    - **UN CV SE LIT SUR PLACE** (lot 10e) : `src/lib/cv/` extrait le texte
+      (`unpdf`, `mammoth`, imports paresseux) et en tire les champs par des
+      règles, sans IA. Ni ce dossier ni `services/sourcing.ts` n'importent
+      `@/lib/ia`, `@/lib/graph` ou n'appellent le réseau —
+      `tests/architecture.test.ts` le vérifie. La lecture N'ÉCRIT RIEN : le
+      fichier reste en mémoire jusqu'à la décision, ce qui fait de « Pas de
+      réponse : ne rien garder » une absence d'appel, pas un effacement.
 
 24. **L'IA propose, une personne écrit.** Une analyse de réunion ne produit
     que des `PropositionIA`. Accepter l'une d'elles appelle le service
@@ -592,6 +600,14 @@ décision, pas paraphraser le *quoi* du code.
     - **Rien ne se synchronise tout seul** (règle 20) : on remonte ses
       échanges, on analyse une réunion, on importe un fichier — on le
       demande.
+    - **UNE SEULE ÉCRITURE VERS MICROSOFT** (lot 10e) : l'email
+      d'information RGPD d'un candidat sourcé (`Mail.Send`,
+      `src/lib/graph/envoi.ts`, appelé par le seul
+      `services/information-rgpd.ts`). Il part de la boîte de qui clique,
+      APRÈS un aperçu, vers l'adresse de la fiche À CET INSTANT — le service
+      refuse si elle a changé depuis l'aperçu. Jamais d'envoi automatique :
+      l'adresse lue dans un CV peut être fausse. Le retard (un mois, article
+      14) se calcule à l'affichage, il ne se réveille pas.
     - Tout ce qui remonte porte `sourceExterne` et `sourceExterneId`, UNIQUE
       en base : échanges Outlook, tâches du radar de prospection. La garantie
       d'idempotence vient de la BASE, pas d'une promesse du code — un outil
@@ -1001,6 +1017,15 @@ décision, pas paraphraser le *quoi* du code.
     crée pas d'entrée de menu de sa propre initiative ; elle s'ouvre depuis
     une entrée existante, un onglet, la bulle d'actions ou la recherche ⌘K,
     sauf décision contraire de Louis.
+
+35. **Comment un contrat se paie ne se décide qu'à un endroit** (lot 10e) :
+    `remunerationDuContrat` / `remunerationDe` (`src/lib/referentiels.ts`),
+    salaire, TJM ou l'un ou l'autre. Prétention exigée à l'EC1, montant de la
+    Propal, pièce du D+, ETP salariés / freelances : tout passe par elle, et
+    jamais par un `typeContrat === "FREELANCE"` écrit à la main — c'est ainsi
+    que le portage aurait été oublié. Son `switch` est EXHAUSTIF (`never`) :
+    un nouveau type de contrat ne compile pas tant qu'on n'a pas dit comment
+    il se paie.
 
 ## Avant de livrer
 

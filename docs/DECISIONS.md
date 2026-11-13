@@ -8,7 +8,7 @@
 | Ce document | Ce qu'il contient | Qui fait autorité |
 |---|---|---|
 | `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
-| `AGENTS.md` | Comment on code : 34 règles, dont 16 vérifiées par un test | **Le code** |
+| `AGENTS.md` | Comment on code : 35 règles, dont 16 vérifiées par un test | **Le code** |
 | `README.md` | Comment on s'en sert | — |
 | `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
 | **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
@@ -49,6 +49,12 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
+- **L'information RGPD hors du sourcing éclair** (lot 10e) : faut-il poser
+  aussi l'échéance d'un mois sur un candidat créé par le formulaire ou par
+  l'import ? L'article 14 s'applique dès que les données ne viennent pas de
+  la personne. Aujourd'hui non, pour ne pas mettre l'historique en alerte.
+- **Le référentiel de compétences en table modifiable** (lot 10e) : il vit
+  dans `referentiels.ts` ; une table l'ouvrirait au COSMIC FOUNDER.
 - **Les limites connues du lot 9d** (sociétés et accès partagés) :
   - sur un compte partagé en LECTURE SEULE, les boutons « Modifier » et
     « Ajouter un contact » restent affichés ; le service refuse, mais l'écran
@@ -568,6 +574,33 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   ancienne construction : les contrôles ont tourné sur le port 3200
   (`URL_ECRANS=http://localhost:3200`, configuration « vectio-crm-lot10d »).
   Le contrôle 14 a été rendu rouge en retirant le périmètre, puis remis.
+
+### Lot 10e — Sourcing éclair (13/11/2026)
+
+- [x] Vu à l'écran le 13/11 en Thomas (Responsable), version construite :
+      recherche par « +33 6 11 22 33 44 » → Léa Fontaine ; CV fictif glissé →
+      champs lus ; refus sans source ; bloc EC1 réduit aux champs manquants ;
+      « Échange » → fiche créée, CV rangé, chiffres et « Sourcés récemment »
+      à jour ; aperçu de l'email RGPD bloqué faute de contact. Téléphone : la
+      colonne de droite débordait, corrigé.
+- [ ] **Un vrai envoi de l'email d'information** : renseigner le contact
+      RGPD (Administration › Conservation RGPD), ajouter `Mail.Send` dans
+      Entra et se reconnecter (EXPLOITATION §2 bis), puis envoyer vers sa
+      propre adresse. Couvert par des tests contre un faux Graph seulement.
+- [ ] **L'alerte « Information RGPD en retard »** de Ma journée : n'apparaît
+      qu'un mois après un sourcing ; couverte par un test, jamais vue.
+- [ ] **« Ne rien garder » et « Planifier l'EC »** à l'œil, et un CV Word
+      réel (les tests utilisent des CV fabriqués).
+- **Limites connues.** Seules les fiches créées par le sourcing éclair ont
+  une échéance d'information : le formulaire « Nouveau candidat » et
+  l'import n'en posent pas (choix pour ne pas mettre l'historique en alerte —
+  à trancher, voir §2). Un `.doc` ou un `.odt` est rangé mais pas lu. Un PDF
+  scanné n'est pas reconnu (pas d'OCR, décision du 13/11). Le référentiel de
+  compétences vit dans le code : l'enrichir demande une livraison.
+- **Outil.** Le port 3000 sert un `next dev` lancé avant la migration (ancien
+  client Prisma) : les contrôles d'écran ont tourné sur la version construite,
+  port 3100 (`PORT=3100 URL_ECRANS=http://localhost:3100`). Redémarrer
+  `npm run dev` avant d'ouvrir l'écran RGPD sur le port 3000.
 
 ### Correction — menus flottants rognés (13/11/2026)
 
