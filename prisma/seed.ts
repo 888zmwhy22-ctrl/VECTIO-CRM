@@ -90,6 +90,9 @@ async function main() {
   await db.appelIa.deleteMany();
   // Lot 10a : les objectifs désignent des personnes en `Restrict`.
   await db.objectif.deleteMany();
+  await db.pointHebdoChiffre.deleteMany();
+  await db.pointHebdoFait.deleteMany();
+  await db.pointHebdo.deleteMany();
   // Lot 9d : les rattachements aux sociétés tiennent aux personnes.
   await db.utilisateurSociete.deleteMany();
   await db.societeReferent.deleteMany();
@@ -2156,6 +2159,58 @@ async function main() {
         prospectsSeulement: false,
       })),
     ),
+  });
+
+  // ---------------------------------------------------------------------------
+  //  Points hebdo (lot 10f)
+  // ---------------------------------------------------------------------------
+  // TOUT LE MONDE EST ARRIVÉ IL Y A UN AN : une fiche créée aujourd'hui ne
+  // doit aucun point pour les semaines passées (règle 31), et la démo n'aurait
+  // ni historique ni retard à montrer.
+  await db.utilisateur.updateMany({ data: { creeLe: new Date(maintenantSeed.getTime() - 365 * 86_400_000) } });
+  const semaineDemo = (decalage: number) => clePeriode(jourDeSemaine(decalage, 0, 9), "SEMAINE");
+  await db.pointHebdo.createMany({
+    data: [
+      // Camille : la semaine d'avant, envoyée puis validée par Thomas.
+      {
+        utilisateurId: commercial.id,
+        semaine: semaineDemo(-2),
+        statut: "VALIDE",
+        reussites: "R+ d'Inès chez Nova Retail, et trois nouveaux besoins.",
+        blocages: "Retour client lent sur un RT chez Méridien. Pas assez de candidats Data disponibles.",
+        priorites: "Sécuriser le démarrage d'Inès. Sourcer deux Data Engineers. Relancer Marc Lefèvre.",
+        envoyeLe: jourDeSemaine(-1, 0, 10),
+        valideLe: jourDeSemaine(-1, 1, 9),
+        valideParId: directionParis.id,
+        commentaire: "Très belle semaine sur les RT. Attention aux RDV réalisés : bloque deux créneaux terrain.",
+        commenteParId: directionParis.id,
+      },
+      // Camille : la semaine écoulée, envoyée, à valider par Thomas.
+      {
+        utilisateurId: commercial.id,
+        semaine: semaineDemo(-1),
+        statut: "REMPLI",
+        reussites: "Deux RT présentés chez Méridien.",
+        blocages: "Peu de temps pour la prospection avec le démarrage d'Inès.",
+        priorites: "Deux RDV grands comptes ; finaliser le staffing Data.",
+        envoyeLe: jourDeSemaine(0, 0, 10),
+      },
+      // Antoine : en congés la semaine d'avant, déclaré par Camille.
+      {
+        utilisateurId: alternant.id,
+        semaine: semaineDemo(-2),
+        statut: "NON_CONCERNE",
+        nonConcerneMotif: "CONGES",
+        nonConcerneParId: commercial.id,
+      },
+      // Nour : un brouillon commencé.
+      {
+        utilisateurId: commercialParis2.id,
+        semaine: semaineDemo(-1),
+        statut: "A_REMPLIR",
+        reussites: "Deux nouveaux besoins chez Méridien Assurances.",
+      },
+    ],
   });
 
   // ---------------------------------------------------------------------------

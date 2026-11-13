@@ -26,6 +26,8 @@ import { FiltresTableauDeBord } from "@/app/pilotage/tableau-de-bord/filtres";
 import { GrilleActivite } from "@/app/pilotage/tableau-de-bord/grille-activite";
 import { formaterValeurIndicateur } from "@/lib/rythme";
 import { lireTableauDeBord, type Jauge } from "@/lib/services/tableau-de-bord";
+import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
+import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
@@ -103,6 +105,16 @@ export default async function TableauDeBordPage({
       </>
     );
   }
+
+  // LOT 10f — l'état du point hebdo de chacun pour la semaine écoulée : la
+  // pastille devant chaque nom de la grille. Le service ne rend que les
+  // personnes dont je fais partie de la ligne.
+  const semainePoint = semaineEcoulee(new Date());
+  const etatsPoints = await lireEtatsDesPoints(
+    contexte,
+    tableau.grille.personnes.map((personne) => personne.id),
+    semainePoint,
+  );
 
   const quiEtQuoi = tableau.enEquipe
     ? tableau.racine.id === contexte.utilisateurId
@@ -185,7 +197,11 @@ export default async function TableauDeBordPage({
               <Legende classe="border border-marque-400 bg-marque/10">déjà planifié</Legende>
             </div>
           </div>
-          <GrilleActivite grille={tableau.grille} portee={tableau.portee} />
+          <GrilleActivite
+            grille={tableau.grille}
+            portee={tableau.portee}
+            pointsHebdo={{ semaine: semainePoint, etats: etatsPoints }}
+          />
         </Carte>
       </div>
     </>

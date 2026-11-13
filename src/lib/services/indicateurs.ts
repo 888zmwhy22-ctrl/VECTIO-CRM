@@ -50,7 +50,7 @@ import {
   type Perimetre,
 } from "@/lib/perimetre";
 import { bornesPeriode, clePeriode, periodesEntre } from "@/lib/periodes";
-import { remunerationDe, type FiltreNature, type NatureCompte, type PeriodiciteObjectif } from "@/lib/referentiels";
+import { FAITS_MARQUANTS, remunerationDe, type FaitMarquant, type FiltreNature, type NatureCompte, type PeriodiciteObjectif } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 
@@ -282,6 +282,82 @@ export async function lireEvenementsActivite(
     ...rPlus.flatMap((e) => evenement("R_PLUS", e.rPlusLe, e.proprietaireId)),
     ...dPlus.flatMap((e) => evenement("D_PLUS", e.demarrageReelLe, e.proprietaireId)),
   ];
+}
+
+/** Un fait marquant : une fiche, une date, et le motif d'une perte. */
+export type FaitMarquantBrut = {
+  type: FaitMarquant;
+  objet: "BESOIN" | "POSITIONNEMENT" | "MISSION" | "COMPTE";
+  ficheId: string;
+  date: Date;
+  motif: string | null;
+};
+
+/**
+ * LOT 10f — LES FAITS MARQUANTS d'une personne sur une période : R+, D+,
+ * nouveaux besoins, ouvertures de compte, RT perdus et besoins perdus ou
+ * abandonnés, avec leur motif.
+ *
+ * R+, D+ et besoins passent par LES MÊMES CLAUSES que le décompte : le point
+ * hebdo ne peut pas annoncer « 2 R+ » dans ses chiffres et en lister trois.
+ * Les pertes partent des mêmes objets, dans le même périmètre.
+ *
+ * Une ouverture de compte est annoncée à tous les écrans (règle 30) : elle
+ * se lit sans périmètre, pour qui a fait le D+.
+ */
+export async function lireFaitsMarquants(
+  perimetre: Perimetre,
+  filtres: { debut: Date; fin: Date; personneId: string },
+): Promise<FaitMarquantBrut[]> {
+  const periode = { gte: filtres.debut, lte: filtres.fin };
+  const clauses = clausesIndicateurs(perimetre, {});
+  const porteur = { proprietaireId: filtres.personneId };
+
+  const [rPlus, dPlus, besoins, ouvertures, rtPerdus, besoinsClos] = await Promise.all([
+    db.positionnement.findMany({
+      where: { ...clauses.R_PLUS(periode), ...porteur },
+      select: { id: true, rPlusLe: true },
+    }),
+    db.mission.findMany({
+      where: { ...clauses.D_PLUS(periode), ...porteur },
+      select: { id: true, demarrageReelLe: true },
+    }),
+    db.besoin.findMany({
+      where: { ...clauses.BESOIN(periode), ...porteur },
+      select: { id: true, creeLe: true },
+    }),
+    db.ouvertureDeCompte.findMany({
+      where: { ouvertParId: filtres.personneId, ouvertLe: periode },
+      select: { compteId: true, ouvertLe: true },
+    }),
+    // Un RT PERDU : le client a vu le candidat, puis l'a refusé.
+    db.positionnement.findMany({
+      where: { ...clauses.RT({ gte: new Date(0), lte: filtres.fin }), ...porteur, refuseLe: periode },
+      select: { id: true, refuseLe: true, motifRefus: true },
+    }),
+    db.besoin.findMany({
+      where: {
+        ...clauses.BESOIN({ gte: new Date(0), lte: filtres.fin }),
+        ...porteur,
+        statut: { in: ["PERDU", "ANNULE"] },
+        clotureLe: periode,
+      },
+      select: { id: true, clotureLe: true, motifCloture: true },
+    }),
+  ]);
+
+  const faits: FaitMarquantBrut[] = [
+    ...rPlus.map((p) => ({ type: "R_PLUS" as const, objet: "POSITIONNEMENT" as const, ficheId: p.id, date: p.rPlusLe!, motif: null })),
+    ...dPlus.map((m) => ({ type: "D_PLUS" as const, objet: "MISSION" as const, ficheId: m.id, date: m.demarrageReelLe!, motif: null })),
+    ...ouvertures.map((o) => ({ type: "OUVERTURE" as const, objet: "COMPTE" as const, ficheId: o.compteId, date: o.ouvertLe, motif: null })),
+    ...besoins.map((b) => ({ type: "BESOIN" as const, objet: "BESOIN" as const, ficheId: b.id, date: b.creeLe, motif: null })),
+    ...rtPerdus.map((p) => ({ type: "RT_PERDU" as const, objet: "POSITIONNEMENT" as const, ficheId: p.id, date: p.refuseLe!, motif: p.motifRefus })),
+    ...besoinsClos.map((b) => ({ type: "BESOIN_CLOS" as const, objet: "BESOIN" as const, ficheId: b.id, date: b.clotureLe!, motif: b.motifCloture })),
+  ];
+  // L'ordre de la maquette : les succès d'abord, les pertes ensuite ; dans
+  // chaque catégorie, du plus ancien au plus récent.
+  const ordre = FAITS_MARQUANTS.map((entree) => entree.valeur as string);
+  return faits.sort((a, b) => ordre.indexOf(a.type) - ordre.indexOf(b.type) || a.date.getTime() - b.date.getTime());
 }
 
 function evenement(

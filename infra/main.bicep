@@ -185,6 +185,12 @@ var reglagesCommuns = {
   // « azure » : l'identité vient de l'en-tête signé par App Service. En
   // développement, la valeur est « locale » (voir `.env.example`).
   AUTHENTIFICATION: 'azure'
+  // Lot 10f : la machine Azure tourne en UTC. Toutes les semaines du CRM
+  // (grille d'activité, point hebdo), les mois et les échéances se calculent
+  // en heure locale : sans ce réglage, la semaine se couperait le dimanche à
+  // 23 h heure de Paris. L'application refuse de démarrer dans un autre
+  // fuseau (`src/instrumentation.ts`).
+  TZ: 'Europe/Paris'
   /*
     Le tenant qui émet les jetons. Il sert à DEUX choses, et son absence les
     cassait toutes les deux en silence : vérifier la signature d'un jeton

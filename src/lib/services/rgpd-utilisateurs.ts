@@ -135,6 +135,25 @@ export async function anonymiserUtilisateur(
       data: { ancienneValeur: null, nouvelleValeur: null },
     });
 
+    // Lot 10f : SES points hebdo. Ce qu'il a écrit de lui-même — réussites,
+    // blocages, priorités — et ce que sa ligne lui a répondu sont des textes
+    // libres sur une personne : on les vide, au point comme au journal. Les
+    // chiffres figés, les statuts et les dates restent : ils comptent dans
+    // l'historique de l'équipe, et ne disent plus de qui il s'agit.
+    const sesPoints = await transaction.pointHebdo.findMany({ where: { utilisateurId: id }, select: { id: true } });
+    await transaction.pointHebdo.updateMany({
+      where: { utilisateurId: id },
+      data: { reussites: null, blocages: null, priorites: null, commentaire: null, nonConcernePrecision: null, motifReouverture: null },
+    });
+    await transaction.journalModification.updateMany({
+      where: {
+        objet: "POINT_HEBDO",
+        objetId: { in: sesPoints.map((point) => point.id) },
+        champ: { in: ["reussites", "blocages", "priorites", "commentaire", "nonConcernePrecision", "motifReouverture"] },
+      },
+      data: { ancienneValeur: null, nouvelleValeur: null },
+    });
+
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
     await journaliserAnonymisation(transaction, "UTILISATEUR", id, contexte);
     return suivant;

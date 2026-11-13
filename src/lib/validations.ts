@@ -44,6 +44,7 @@ import {
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
   MOTIFS_VOIR_COMME,
+  MOTIFS_NON_CONCERNE,
   MOTIFS_PERTE_BESOIN,
   MOTIFS_ABANDON_BESOIN,
   ISSUES_RENDEZ_VOUS,
@@ -1959,3 +1960,70 @@ export const schemaTauxOccupation = z.object({
   ),
 });
 
+
+// -----------------------------------------------------------------------------
+//  Point hebdo (lot 10f)
+// -----------------------------------------------------------------------------
+
+/** Au-delà, un point n'est plus un point : c'est un rapport. */
+const TEXTE_POINT_MAX = 4000;
+
+const textePoint = (libelle: string) =>
+  z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .trim()
+      .max(TEXTE_POINT_MAX, `${libelle} : ${TEXTE_POINT_MAX} caractères au plus.`)
+      .transform((valeur) => (valeur === "" ? null : valeur))
+      .nullable()
+      .optional(),
+  );
+
+/** Quel point : de qui (soi par défaut), quelle semaine (son lundi). */
+/** Absent, `null` ou vide : « par défaut » (soi, la semaine écoulée). */
+const versNull = (valeur: unknown) => (valeur === undefined || valeur === null || valeur === "" ? null : valeur);
+
+export const schemaDesignationPoint = z.object({
+  personneId: z.preprocess(versNull, z.string().trim().max(64).nullable()),
+  semaine: z.preprocess(versNull, debutPeriode.nullable()),
+});
+
+/** Ce que la personne écrit. Toujours SON point : aucun `personneId` n'est lu. */
+export const schemaTextesPoint = z.object({
+  semaine: debutPeriode,
+  reussites: textePoint("Réussites"),
+  blocages: textePoint("Blocages"),
+  priorites: textePoint("Priorités"),
+});
+
+/** Un geste du responsable sur le point de quelqu'un de sa ligne. */
+const pointDe = {
+  personneId: z.string().trim().min(1, "De qui ?").max(64),
+  semaine: debutPeriode,
+};
+
+export const schemaCommentairePoint = z.object({
+  ...pointDe,
+  commentaire: textePoint("Commentaire"),
+});
+
+export const schemaReouverturePoint = z.object({
+  ...pointDe,
+  motif: z
+    .string({ error: "Le motif de réouverture est obligatoire." })
+    .trim()
+    .min(5, "Dites en quelques mots pourquoi le point est rouvert.")
+    .max(300, "300 caractères au plus."),
+});
+
+export const schemaNonConcerne = z.object({
+  ...pointDe,
+  motif: parmiReferentiel(MOTIFS_NON_CONCERNE),
+  precision: z.preprocess(
+    versNull,
+    z.string().trim().max(80, "Une précision courte : 80 caractères au plus.").nullable(),
+  ),
+});
+
+export const schemaPointDe = z.object(pointDe);

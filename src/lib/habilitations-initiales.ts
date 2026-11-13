@@ -40,6 +40,8 @@ const SOCLE: readonly Permission[] = [
   "RECRUTEMENT_VOIR",
   "PLACEMENT_VOIR",
   "SAISIR_SON_ACTIVITE",
+  // Lot 10f : chacun remplit son point de la semaine.
+  "POINT_HEBDO_REMPLIR",
 ];
 
 export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
@@ -68,6 +70,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REPARTIR_SES_COMPTES",
       "ACCORDER_ACCES_COMPTES",
       "FIXER_OBJECTIFS",
+      "POINT_HEBDO_VALIDER",
       "DECLARER_CLIENT_HISTORIQUE",
       "EXPORTER",
       "JOURNAL_COMPLET",
@@ -105,6 +108,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REPARTIR_SES_COMPTES",
       "ACCORDER_ACCES_COMPTES",
       "FIXER_OBJECTIFS",
+      "POINT_HEBDO_VALIDER",
       "DECLARER_CLIENT_HISTORIQUE",
       "EXPORTER",
       "JOURNAL_COMPLET",
@@ -134,6 +138,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FINANCE_SYNCHRONISER",
       "REPARTIR_SES_COMPTES",
       "FIXER_OBJECTIFS",
+      "POINT_HEBDO_VALIDER",
       "EXPORTER",
       "JOURNAL_COMPLET",
       "GERER_ORGANIGRAMME",
@@ -159,6 +164,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FINANCE_VOIR_COUTS",
       "REPARTIR_SES_COMPTES",
       "FIXER_OBJECTIFS",
+      "POINT_HEBDO_VALIDER",
       "EXPORTER",
     ],
   },
@@ -181,6 +187,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "PLACEMENT_SAISIR_TJM_VENDU",
       "FINANCE_VOIR_COUTS",
       "FIXER_OBJECTIFS",
+      "POINT_HEBDO_VALIDER",
     ],
   },
   {

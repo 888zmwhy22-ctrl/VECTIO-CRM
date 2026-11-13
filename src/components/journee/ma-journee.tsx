@@ -25,6 +25,7 @@
 
 import Link from "next/link";
 import {
+  ClipboardCheck,
   ArrowRight,
   ListChecks,
   Phone,
@@ -40,6 +41,7 @@ import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
 import { cn, formaterNombre } from "@/lib/utils";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
+import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import type { EtatDeCharge } from "@/lib/rythme";
 
@@ -139,6 +141,11 @@ export async function MaJournee() {
             <RelanceRendezVous rendezVous={journee.relance} />
           </Carte>
         ) : null}
+
+        {/* Lot 10f : le point hebdo. Mon point à remplir (ou en retard), les
+            points envoyés qui attendent MA validation, les retards de mon
+            équipe. Rien n'est posé en tâche : tout se calcule ici. */}
+        {journee.pointHebdo ? <RappelPointHebdo rappel={journee.pointHebdo} /> : null}
 
         {/* Lot 10e : l'information RGPD d'un candidat sourcé est due dans le
             mois (article 14). En retard, elle remonte ici, en rouge, chez qui
@@ -569,5 +576,61 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
         </BoutonLien>
       </div>
     </File>
+  );
+}
+
+/** Le rappel du point hebdo (lot 10f) : ce que j'ai à remplir, ce que j'ai à valider. */
+function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
+  const enRetard = rappel.mesPoints.some((point) => point.etat === "EN_RETARD");
+  return (
+    <Carte
+      aria-label="Point hebdo"
+      className={cn("flex flex-col gap-2 p-4", enRetard ? "border-danger/40" : "border-attention/40")}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <ClipboardCheck aria-hidden className={cn("size-4", enRetard ? "text-danger" : "text-attention")} />
+        <h2 className="text-sm font-semibold text-texte">Point hebdo</h2>
+      </div>
+      <ul className="flex flex-col gap-1.5 text-sm">
+        {rappel.mesPoints.slice(0, 2).map((point) => (
+          <li key={point.semaine} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href={`/pilotage/point-hebdo?semaine=${point.semaine}`} className="font-semibold text-texte hover:text-marque-300">
+              Mon point · {point.libelle.replace(/ \(.*\)$/, "")}
+            </Link>
+            <span className={cn("text-xs", point.etat === "EN_RETARD" ? "text-danger" : "text-texte-doux")}>
+              {point.etat === "EN_RETARD"
+                ? `en retard · attendu le ${DATE_COURTE.format(point.echeance)}`
+                : `à remplir avant le ${DATE_COURTE.format(point.echeance)}`}
+            </span>
+          </li>
+        ))}
+        {rappel.mesPoints.length > 2 ? (
+          <li className="text-xs text-danger">
+            et {pluriel(rappel.mesPoints.length - 2, "autre semaine", "autres semaines")} sans point (historique dans le point hebdo)
+          </li>
+        ) : null}
+        {rappel.aValider.map((point) => (
+          <li key={`${point.personneId}-${point.semaine}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link
+              href={`/pilotage/point-hebdo?personne=${encodeURIComponent(point.personneId)}&semaine=${point.semaine}`}
+              className="font-semibold text-texte hover:text-marque-300"
+            >
+              À valider · {point.nom}
+            </Link>
+            <span className="text-xs text-texte-doux">{point.libelle.replace(/ \(.*\)$/, "")}</span>
+          </li>
+        ))}
+        {rappel.enRetard > 0 ? (
+          <li>
+            <Link
+              href={`/pilotage/point-hebdo?semaine=${rappel.semaineEcoulee}`}
+              className="text-xs text-danger hover:text-marque-300"
+            >
+              {pluriel(rappel.enRetard, "point")} en retard dans mon équipe (quatre dernières semaines)
+            </Link>
+          </li>
+        ) : null}
+      </ul>
+    </Carte>
   );
 }

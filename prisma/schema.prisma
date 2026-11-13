@@ -341,6 +341,14 @@ model Utilisateur {
   parametresModifies  ParametresPilotage[]    @relation("ParametresModifiesPar")
   modelesRgpdModifies ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
+  /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
+  pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
+  pointsHebdoValides         PointHebdo[] @relation("PointHebdoValidePar")
+  pointsHebdoValidesALaPlace PointHebdo[] @relation("PointHebdoValideALaPlaceDe")
+  pointsHebdoCommentes       PointHebdo[] @relation("PointHebdoCommentePar")
+  pointsHebdoNonConcernes    PointHebdo[] @relation("PointHebdoNonConcernePar")
+  pointsHebdoRouverts        PointHebdo[] @relation("PointHebdoRouvertPar")
+
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
   /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
@@ -2437,6 +2445,124 @@ model Objectif {
   @@unique([utilisateurId, periodicite, debutPeriode, indicateur])
   @@index([periodicite, debutPeriode])
   @@map("objectifs")
+}
+
+/// LE POINT HEBDO (lot 10f) : une personne, une semaine du lundi au
+/// dimanche — la même que la grille d'activité.
+///
+/// AUCUNE LIGNE N'EST CRÉÉE D'AVANCE (règle 20) : un point qui n'existe pas
+/// est « à remplir », et « en retard » se calcule à l'affichage
+/// (`src/lib/point-hebdo.ts`). La ligne naît au premier enregistrement, à
+/// l'envoi, ou quand le responsable déclare la semaine « non concernée ».
+///
+/// LES CHIFFRES SONT FIGÉS À L'ENVOI (`points_hebdo_chiffres`, trace ISO
+/// 9001) : un point de l'historique montre les chiffres tels qu'ils étaient ce
+/// jour-là, même si une donnée est corrigée ensuite. Une réouverture ne les
+/// recalcule pas.
+///
+/// RIEN NE S'EFFACE : ni suppression ni archivage. Un point validé est
+/// verrouillé ; on le rouvre avec un motif, inscrit au journal.
+model PointHebdo {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("PointHebdoDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Le LUNDI de la semaine, en texte « AAAA-MM-JJ » (`src/lib/periodes.ts`).
+  semaine String
+  /// A_REMPLIR | REMPLI | VALIDE | NON_CONCERNE (`STATUTS_POINT_HEBDO`).
+  statut  String @default("A_REMPLIR")
+
+  reussites String?
+  blocages  String?
+  priorites String?
+
+  /// Premier envoi. Les chiffres sont arrêtés à `chiffresArretesLe`, posé une
+  /// seule fois — un renvoi après réouverture ne les déplace pas.
+  envoyeLe          DateTime?
+  chiffresArretesLe DateTime?
+
+  commentaire   String?
+  commenteParId String?
+  commentePar   Utilisateur? @relation("PointHebdoCommentePar", fields: [commenteParId], references: [id], onDelete: SetNull)
+
+  valideLe           DateTime?
+  valideParId        String?
+  validePar          Utilisateur? @relation("PointHebdoValidePar", fields: [valideParId], references: [id], onDelete: SetNull)
+  /// Le validateur ATTENDU quand quelqu'un plus haut dans la ligne a validé à
+  /// sa place (« validé par X, à la place de Y ») ; vide sinon.
+  valideALaPlaceDeId String?
+  valideALaPlaceDe   Utilisateur? @relation("PointHebdoValideALaPlaceDe", fields: [valideALaPlaceDeId], references: [id], onDelete: SetNull)
+
+  /// `MOTIFS_NON_CONCERNE`, et une précision courte.
+  nonConcerneMotif     String?
+  nonConcernePrecision String?
+  nonConcerneParId     String?
+  nonConcernePar       Utilisateur? @relation("PointHebdoNonConcernePar", fields: [nonConcerneParId], references: [id], onDelete: SetNull)
+
+  rouvertLe        DateTime?
+  rouvertParId     String?
+  rouvertPar       Utilisateur? @relation("PointHebdoRouvertPar", fields: [rouvertParId], references: [id], onDelete: SetNull)
+  motifReouverture String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  chiffres PointHebdoChiffre[]
+  faits    PointHebdoFait[]
+
+  /// UN point par personne et par semaine : l'unicité vient de la base.
+  @@unique([utilisateurId, semaine])
+  @@index([semaine])
+  @@map("points_hebdo")
+}
+
+/// Un indicateur FIGÉ d'un point : ce que la grille d'activité affichait pour
+/// cette personne et cette semaine au moment de l'envoi. Copie technique,
+/// écrite une fois, jamais modifiée : pas de journal ligne à ligne (l'envoi
+/// est journalisé sur le point).
+model PointHebdoChiffre {
+  id      String     @id @default(cuid())
+  pointId String
+  point   PointHebdo @relation(fields: [pointId], references: [id], onDelete: Restrict)
+
+  /// `INDICATEURS_GRILLE` (src/lib/services/tableau-de-bord.ts).
+  indicateur         String
+  valeur             Int
+  /// Pour P+ et RDV : dont prospects.
+  dontProspects      Int?
+  /// Ce qui se compare à l'objectif (les prospects d'un objectif « prospects »).
+  compare            Int?
+  /// L'objectif de la semaine en CENTIÈMES (règle 27) : ramené du mois à la
+  /// semaine, il peut valoir 1,9 — que la grille affiche tel quel.
+  objectifCentiemes  Int?
+  objectifDerive     Boolean @default(false)
+  prospectsSeulement Boolean @default(false)
+  /// La valeur de la semaine précédente, figée elle aussi.
+  valeurPrecedente   Int?
+
+  @@unique([pointId, indicateur])
+  @@map("points_hebdo_chiffres")
+}
+
+/// Un fait marquant FIGÉ : une RÉFÉRENCE vers une fiche, jamais du texte
+/// recopié. Le nom s'affiche en lisant la fiche, avec un lien.
+model PointHebdoFait {
+  id      String     @id @default(cuid())
+  pointId String
+  point   PointHebdo @relation(fields: [pointId], references: [id], onDelete: Restrict)
+
+  /// `FAITS_MARQUANTS`.
+  type    String
+  /// BESOIN | POSITIONNEMENT | MISSION | COMPTE : la fiche visée.
+  objet   String
+  ficheId String
+  date    DateTime
+  /// Le CODE du motif d'un RT perdu ou d'un besoin clos, pas son libellé.
+  motif   String?
+
+  @@index([pointId])
+  @@map("points_hebdo_faits")
 }
 
 /// LE MODÈLE DE L'EMAIL D'INFORMATION RGPD (lot 10e) : une seule ligne,

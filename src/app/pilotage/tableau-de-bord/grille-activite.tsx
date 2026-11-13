@@ -21,6 +21,8 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EtatCase } from "@/lib/rythme";
+import { ETATS_POINT_HEBDO, type EtatPointHebdo } from "@/lib/referentiels";
+import { Badge } from "@/components/ui/badge";
 import type { TableauDeBord } from "@/lib/services/tableau-de-bord";
 import {
   lireCase,
@@ -57,12 +59,20 @@ const DATE = new Intl.DateTimeFormat("fr-FR", {
 
 type Selection = { personneId: string; indicateur: string; semaine: string };
 
+/** L'adresse du point hebdo d'une personne pour une semaine (lot 10f). */
+function adressePoint(personneId: string, semaine: string) {
+  return `/pilotage/point-hebdo?personne=${encodeURIComponent(personneId)}&semaine=${semaine}`;
+}
+
 export function GrilleActivite({
   grille,
   portee,
+  pointsHebdo,
 }: {
   grille: Grille;
   portee: string;
+  /** L'état du point de la semaine écoulée, pour chaque personne de ma ligne. */
+  pointsHebdo: { semaine: string; etats: Record<string, EtatPointHebdo> };
 }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [detail, setDetail] = useState<DetailCase | null>(null);
@@ -146,12 +156,20 @@ export function GrilleActivite({
                     · n-1 de {personne.responsable}
                   </span>
                 ) : null}
-                <span
-                  className="text-[0.7rem] text-texte-faible"
-                  title="Le point hebdo arrive au lot 10f."
-                >
-                  · Points hebdo (lot 10f)
-                </span>
+                {pointsHebdo.etats[personne.id] ? (
+                  <Link
+                    href={adressePoint(personne.id, pointsHebdo.semaine)}
+                    className="inline-flex items-center gap-1.5 text-xs text-texte-doux hover:text-marque-300"
+                  >
+                    · Point hebdo
+                    <Badge
+                      petit
+                      ton={ETATS_POINT_HEBDO.find((e) => e.valeur === pointsHebdo.etats[personne.id])?.ton ?? "neutre"}
+                    >
+                      {ETATS_POINT_HEBDO.find((e) => e.valeur === pointsHebdo.etats[personne.id])?.libelle}
+                    </Badge>
+                  </Link>
+                ) : null}
               </div>
               {personne.lignes.map((ligne) => (
                 <div
@@ -299,13 +317,14 @@ export function GrilleActivite({
             )
           ) : null}
         </div>
-        <span
-          className="shrink-0 rounded-lg border border-bordure px-3 py-1.5 text-xs text-texte-faible"
-          title="Le point hebdo arrive au lot 10f."
-          aria-disabled="true"
-        >
-          Ouvrir le point hebdo · lot 10f
-        </span>
+        {selection && semaineChoisie && !semaineChoisie.aVenir && pointsHebdo.etats[selection.personneId] ? (
+          <Link
+            href={adressePoint(selection.personneId, selection.semaine)}
+            className="shrink-0 rounded-lg border border-bordure px-3 py-1.5 text-xs text-texte hover:border-marque hover:text-marque-300"
+          >
+            Ouvrir le point hebdo · {semaineChoisie.libelle}
+          </Link>
+        ) : null}
       </div>
     </div>
   );

@@ -109,6 +109,11 @@ export const INDICATEURS_GRILLE = [
   "D_PLUS",
 ] as const;
 
+export type IndicateurGrille = (typeof INDICATEURS_GRILLE)[number];
+
+/** Les lignes qui disent « dont N prospects » (étiquette figée à la prise, lot 10a). */
+const AVEC_DETAIL_PROSPECTS: readonly string[] = ["P_PLUS", "RDV_PLANIFIE", "RDV"];
+
 /** Ce que la grille sait déjà de l'avenir : les rendez-vous pris, les démarrages prévus. */
 const INDICATEURS_PLANIFIABLES: readonly string[] = ["RDV_PLANIFIE", "D_PLUS"];
 
@@ -119,7 +124,7 @@ export const SEMAINES_A_VENIR = 8;
 export const EQUIPE_TOUTE = "equipe";
 export const EQUIPE_MOI = "moi";
 
-const LIBELLES_GRILLE: Record<(typeof INDICATEURS_GRILLE)[number], string> = {
+export const LIBELLES_GRILLE: Record<IndicateurGrille, string> = {
   COLD_CALL: "Cold calls",
   P_PLUS: "P+ (RDV pris)",
   RDV_PLANIFIE: "RDV planifiés",
@@ -147,8 +152,11 @@ type FichePyramide = {
  * Toute la pyramide en UNE requête, puis la descente en mémoire — comme
  * l'écran des objectifs. Les désactivés n'ont plus de ligne : ils ne
  * produisent plus et ne reçoivent plus d'objectif (règle 31).
+ *
+ * Exportée pour le point hebdo (lot 10f), qui doit répartir les objectifs
+ * EXACTEMENT comme la grille — avec les mêmes n-1 directs.
  */
-async function lirePyramide() {
+export async function lirePyramide() {
   const tous: FichePyramide[] = await db.utilisateur.findMany({
     where: { anonymiseLe: null },
     select: { id: true, prenom: true, nom: true, responsableId: true, actif: true, intitulePoste: true },
@@ -260,10 +268,14 @@ function pasDeLaSerie(debut: Date, fin: Date, periodicite: PeriodiciteObjectif, 
 
 export type CaseGrille = {
   valeur: number | null;
+  /** Pour P+ et les RDV : « dont N prospects ». `null` ailleurs. */
+  dontProspects: number | null;
   /** Le nombre qui se compare à l'objectif (les prospects d'un objectif « prospects »). */
   compare: number | null;
   objectif: number | null;
   objectifDerive: boolean;
+  /** L'objectif ne porte que sur les prospects. */
+  prospectsSeulement: boolean;
   etat: EtatCase;
   /**
    * Sur la ligne « RDV effectués » : effectués ÷ planifiés de la même
@@ -658,6 +670,122 @@ async function lireGrille(p: {
   const futures = semaines.filter((s) => s.aVenir);
   const ids = p.membres.map((m) => m.id);
 
+  const [caseJugee, planifies, fiches] = await Promise.all([
+    lireCasesDesSemaines({
+      perimetre: p.perimetre,
+      semaines: passees,
+      idsObjectifs: p.idsObjectifs,
+      n1Directs: p.n1Directs,
+      portee: p.portee,
+      maintenant: p.maintenant,
+    }),
+    lireEvenementsPlanifies(p.perimetre, {
+      debut: futures[0].debut,
+      fin: futures[futures.length - 1].fin,
+      portee: p.portee,
+    }),
+    db.utilisateur.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        intitulePoste: true,
+        responsable: { select: { prenom: true, nom: true } },
+      },
+    }),
+  ]);
+
+  const parId = new Map(fiches.map((fiche) => [fiche.id, fiche]));
+
+  const personnes = p.membres.map(({ id, profondeur }) => {
+    const fiche = parId.get(id);
+    const lignes = INDICATEURS_GRILLE.map((indicateur) => {
+      const cases: CaseGrille[] = semaines.map((semaine) => {
+        if (semaine.aVenir) {
+          if (!INDICATEURS_PLANIFIABLES.includes(indicateur)) {
+            return {
+              valeur: null,
+              dontProspects: null,
+              compare: null,
+              objectif: null,
+              objectifDerive: false,
+              prospectsSeulement: false,
+              etat: "NEUTRE",
+              tauxTransformation: null,
+            };
+          }
+          const n = planifies.filter(
+            (e) => e.indicateur === indicateur && e.personneId === id && clePeriode(e.date, "SEMAINE") === semaine.cle,
+          ).length;
+          return {
+            valeur: n,
+            dontProspects: null,
+            compare: n,
+            objectif: null,
+            objectifDerive: false,
+            prospectsSeulement: false,
+            etat: n > 0 ? "PLANIFIE" : "NEUTRE",
+            tauxTransformation: null,
+          };
+        }
+        return caseJugee(id, indicateur, semaine.cle);
+      });
+      return { indicateur, libelle: LIBELLES_GRILLE[indicateur], cases };
+    });
+    return {
+      id,
+      nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : "—",
+      poste: fiche?.intitulePoste ?? null,
+      responsable: fiche?.responsable ? nomComplet(fiche.responsable.prenom, fiche.responsable.nom) : null,
+      profondeur,
+      lignes,
+    };
+  });
+
+  return {
+    semaines: semaines.map(({ cle, libelle: lib, mois, courante, aVenir }) => ({
+      cle,
+      libelle: lib,
+      mois,
+      courante,
+      aVenir,
+    })),
+    personnes,
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Les cases jugées : la grille ET le point hebdo
+// -----------------------------------------------------------------------------
+
+/** Une semaine passée (ou en cours) dont on juge les cases. */
+export type SemaineJugee = { cle: string; debut: Date; fin: Date; courante: boolean };
+
+/**
+ * LES CASES PASSÉES D'UNE OU PLUSIEURS PERSONNES : le réalisé, la PART
+ * d'objectif de la semaine (ou celle du mois ramenée à la semaine), l'état.
+ *
+ * ÉCRITE UNE FOIS, LUE DEUX FOIS (règle 21) : la grille d'activité l'appelle
+ * pour ses quatre semaines passées et la semaine en cours, le point hebdo
+ * (lot 10f) pour sa semaine et la précédente. « Les chiffres du point égalent
+ * ceux du tableau de bord » n'est donc pas une promesse tenue par deux
+ * calculs, mais le même calcul.
+ *
+ * `idsObjectifs` : la part de chacun dépend de ce qu'il a réparti à SES n-1 —
+ * il faut donc toute sa descendance, même pour ne juger que lui.
+ *
+ * La fonction rend un LECTEUR de case : `(personne, indicateur, semaine)`.
+ */
+export async function lireCasesDesSemaines(p: {
+  perimetre: Perimetre;
+  semaines: readonly SemaineJugee[];
+  idsObjectifs: readonly string[];
+  n1Directs: Map<string, string[]>;
+  portee: Portee;
+  maintenant: Date;
+}): Promise<(personneId: string, indicateur: IndicateurGrille, semaine: string) => CaseGrille> {
+  const passees = [...p.semaines].sort((a, b) => a.cle.localeCompare(b.cle));
   // Les mois touchés par les semaines jugées : leurs objectifs servent de
   // repli aux semaines qui n'en ont pas.
   const moisTouches = [
@@ -669,15 +797,10 @@ async function lireGrille(p: {
     ),
   ];
 
-  const [realises, planifies, objectifsSemaine, objectifsMois, fiches] = await Promise.all([
+  const [realises, objectifsSemaine, objectifsMois] = await Promise.all([
     lireEvenementsActivite(p.perimetre, {
       debut: passees[0].debut,
       fin: passees[passees.length - 1].fin,
-      portee: p.portee,
-    }),
-    lireEvenementsPlanifies(p.perimetre, {
-      debut: futures[0].debut,
-      fin: futures[futures.length - 1].fin,
       portee: p.portee,
     }),
     db.objectif.findMany({
@@ -685,7 +808,7 @@ async function lireGrille(p: {
         ...ACTIF,
         periodicite: "SEMAINE",
         debutPeriode: { in: passees.map((s) => s.cle) },
-        utilisateurId: { in: p.idsObjectifs },
+        utilisateurId: { in: [...p.idsObjectifs] },
         indicateur: { in: [...INDICATEURS_GRILLE] },
       },
     }),
@@ -694,18 +817,8 @@ async function lireGrille(p: {
         ...ACTIF,
         periodicite: "MOIS",
         debutPeriode: { in: moisTouches },
-        utilisateurId: { in: p.idsObjectifs },
+        utilisateurId: { in: [...p.idsObjectifs] },
         indicateur: { in: [...INDICATEURS_GRILLE] },
-      },
-    }),
-    db.utilisateur.findMany({
-      where: { id: { in: ids } },
-      select: {
-        id: true,
-        prenom: true,
-        nom: true,
-        intitulePoste: true,
-        responsable: { select: { prenom: true, nom: true } },
       },
     }),
   ]);
@@ -731,98 +844,54 @@ async function lireGrille(p: {
     }
   }
 
-  const parId = new Map(fiches.map((fiche) => [fiche.id, fiche]));
+  const parCle = new Map(passees.map((semaine) => [semaine.cle, semaine]));
 
-  const personnes = p.membres.map(({ id, profondeur }) => {
-    const fiche = parId.get(id);
-    const lignes = INDICATEURS_GRILLE.map((indicateur) => {
-      const cases: CaseGrille[] = semaines.map((semaine) => {
-        if (semaine.aVenir) {
-          if (!INDICATEURS_PLANIFIABLES.includes(indicateur)) {
-            return {
-              valeur: null,
-              compare: null,
-              objectif: null,
-              objectifDerive: false,
-              etat: "NEUTRE",
-              tauxTransformation: null,
-            };
-          }
-          const n = planifies.filter(
-            (e) => e.indicateur === indicateur && e.personneId === id && clePeriode(e.date, "SEMAINE") === semaine.cle,
-          ).length;
-          return {
-            valeur: n,
-            compare: n,
-            objectif: null,
-            objectifDerive: false,
-            etat: n > 0 ? "PLANIFIE" : "NEUTRE",
-            tauxTransformation: null,
-          };
+  return (id, indicateur, cle) => {
+    const semaine = parCle.get(cle);
+    if (!semaine) throw new Error(`Semaine non lue : ${cle}`);
+    const dela = realises.filter(
+      (e) => e.personneId === id && e.indicateur === indicateur && clePeriode(e.date, "SEMAINE") === semaine.cle,
+    );
+    const hebdo = partsSemaine.get(`${semaine.cle}|${id}|${indicateur}`);
+    let objectif: number | null = hebdo ? hebdo.part : null;
+    let prospectsSeulement = hebdo?.prospectsSeulement ?? false;
+    let objectifDerive = false;
+    if (!hebdo) {
+      const parMois = new Map<string, number>();
+      for (const mois of moisTouches) {
+        const mensuel = partsMois.get(`${mois}|${id}|${indicateur}`);
+        if (mensuel) {
+          parMois.set(mois, mensuel.part);
+          prospectsSeulement = mensuel.prospectsSeulement;
         }
-
-        const dela = realises.filter(
-          (e) => e.personneId === id && e.indicateur === indicateur && clePeriode(e.date, "SEMAINE") === semaine.cle,
-        );
-        const hebdo = partsSemaine.get(`${semaine.cle}|${id}|${indicateur}`);
-        let objectif: number | null = hebdo ? hebdo.part : null;
-        let prospectsSeulement = hebdo?.prospectsSeulement ?? false;
-        let objectifDerive = false;
-        if (!hebdo) {
-          const parMois = new Map<string, number>();
-          for (const mois of moisTouches) {
-            const mensuel = partsMois.get(`${mois}|${id}|${indicateur}`);
-            if (mensuel) {
-              parMois.set(mois, mensuel.part);
-              prospectsSeulement = mensuel.prospectsSeulement;
-            }
-          }
-          objectif = objectifHebdoDerive(semaine.debut, parMois);
-          objectifDerive = objectif !== null;
-        }
-        const compare = prospectsSeulement ? dela.filter((e) => e.nature === "PROSPECT").length : dela.length;
-        const prorata = semaine.courante ? prorataEcoule(semaine.debut, semaine.fin, p.maintenant) : 1;
-        return {
-          valeur: dela.length,
-          compare,
-          objectif,
-          objectifDerive,
-          etat: etatCase(compare, objectif, prorata),
-          tauxTransformation:
-            indicateur === "RDV"
-              ? tauxDeTransformation(
-                  dela.length,
-                  realises.filter(
-                    (e) =>
-                      e.personneId === id &&
-                      e.indicateur === "RDV_PLANIFIE" &&
-                      clePeriode(e.date, "SEMAINE") === semaine.cle,
-                  ).length,
-                )
-              : null,
-        };
-      });
-      return { indicateur, libelle: LIBELLES_GRILLE[indicateur], cases };
-    });
+      }
+      objectif = objectifHebdoDerive(semaine.debut, parMois);
+      objectifDerive = objectif !== null;
+    }
+    const prospects = dela.filter((e) => e.nature === "PROSPECT").length;
+    const compare = prospectsSeulement ? prospects : dela.length;
+    const prorata = semaine.courante ? prorataEcoule(semaine.debut, semaine.fin, p.maintenant) : 1;
     return {
-      id,
-      nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : "—",
-      poste: fiche?.intitulePoste ?? null,
-      responsable: fiche?.responsable ? nomComplet(fiche.responsable.prenom, fiche.responsable.nom) : null,
-      profondeur,
-      lignes,
+      valeur: dela.length,
+      dontProspects: AVEC_DETAIL_PROSPECTS.includes(indicateur) ? prospects : null,
+      compare,
+      objectif,
+      objectifDerive,
+      prospectsSeulement,
+      etat: etatCase(compare, objectif, prorata),
+      tauxTransformation:
+        indicateur === "RDV"
+          ? tauxDeTransformation(
+              dela.length,
+              realises.filter(
+                (e) =>
+                  e.personneId === id &&
+                  e.indicateur === "RDV_PLANIFIE" &&
+                  clePeriode(e.date, "SEMAINE") === semaine.cle,
+              ).length,
+            )
+          : null,
     };
-  });
-
-  return {
-    semaines: semaines.map(({ cle, libelle: lib, mois, courante, aVenir }) => ({
-      cle,
-      libelle: lib,
-      mois,
-      courante,
-      aVenir,
-    })),
-    personnes,
   };
 }
 

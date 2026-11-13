@@ -194,6 +194,18 @@ export const PERMISSIONS = [
     aide: "Objectifs personnels et d'équipe, par semaine ou par mois, de ses n-1 directs — et les siens si l'on n'a pas de responsable. Chacun fixe ensuite ceux de son équipe, en cascade.",
   },
   {
+    valeur: "POINT_HEBDO_REMPLIR",
+    domaine: "TRANSVERSE",
+    libelle: "Remplir son point hebdo",
+    aide: "Chaque semaine : réussites, blocages et priorités, face aux chiffres de la semaine. Ses chiffres sont figés à l'envoi.",
+  },
+  {
+    valeur: "POINT_HEBDO_VALIDER",
+    domaine: "TRANSVERSE",
+    libelle: "Commenter et valider les points hebdo de sa ligne",
+    aide: "Valider, rouvrir avec un motif ou déclarer « non concerné » le point de quelqu'un placé SOUS soi dans l'organigramme. Le n+1 valide d'abord ; plus haut dans la ligne, on valide à sa place. Jamais un pair ni une autre branche.",
+  },
+  {
     valeur: "DECLARER_CLIENT_HISTORIQUE",
     domaine: "TRANSVERSE",
     libelle: "Déclarer un client d'avant le CRM",

@@ -329,6 +329,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // y serait une cible changée sans trace.
     OBJECTIF: Prisma.ObjectifScalarFieldEnum,
     PARAMETRES_PILOTAGE: Prisma.ParametresPilotageScalarFieldEnum,
+    // Lot 10f : la trace ISO 9001 du point hebdo.
+    POINT_HEBDO: Prisma.PointHebdoScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

@@ -28,6 +28,7 @@
  */
 
 import { listerInformationsEnRetard } from "@/lib/services/information-rgpd";
+import { lireRappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -136,6 +137,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     prospection,
     avisVenteCroisee,
     informationsRgpdEnRetard,
+    pointHebdo,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -182,6 +184,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Lot 10e : les candidats que je suis, à informer depuis plus d'un mois
     // (article 14 du RGPD). Calculé ici, à l'affichage : aucune tâche posée.
     listerInformationsEnRetard(contexte, maintenant),
+    // Lot 10f : mon point à remplir, les points qui m'attendent, les retards
+    // de mon équipe. Calculé à l'affichage, comme toute alerte (règle 20).
+    lireRappelsPointHebdo(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -243,6 +248,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     rtACloser: actions.rtEnAttente,
     avisVenteCroisee,
     informationsRgpdEnRetard,
+    pointHebdo,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

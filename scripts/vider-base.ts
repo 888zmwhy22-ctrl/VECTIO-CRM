@@ -151,6 +151,11 @@ async function main() {
   await db.appelIa.deleteMany();
   // Lot 10a : un objectif désigne une personne en `Restrict`.
   await db.objectif.deleteMany();
+  // Lot 10f : un point hebdo désigne une personne en `Restrict`, ses chiffres
+  // et ses faits désignent le point.
+  await db.pointHebdoChiffre.deleteMany();
+  await db.pointHebdoFait.deleteMany();
+  await db.pointHebdo.deleteMany();
   await db.utilisateur.deleteMany();
   await db.agence.deleteMany();
 

@@ -1220,6 +1220,9 @@ export const OBJETS_JOURNALISES = [
   // Lot 10e : le texte qui informe les candidats sourcés de leurs droits.
   // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
+  // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert
+  // (et pourquoi), déclaré une semaine non concernée.
+  { valeur: "POINT_HEBDO", libelle: "Point hebdo", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1728,6 +1731,64 @@ export const JOURS_POINT_HEBDO = [
   { valeur: "4", libelle: "Jeudi", ton: "neutre" },
   { valeur: "5", libelle: "Vendredi", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Lot 10f — point hebdo
+// -----------------------------------------------------------------------------
+
+/**
+ * Les états STOCKÉS d'un point. « En retard » n'en est pas un : il se calcule
+ * à l'affichage (un point à remplir dont l'échéance est passée), comme toutes
+ * les alertes du CRM (règle 20). Un point qui n'a pas encore de ligne en base
+ * est « à remplir ».
+ */
+export const STATUTS_POINT_HEBDO = [
+  { valeur: "A_REMPLIR", libelle: "À remplir", ton: "attention" },
+  { valeur: "REMPLI", libelle: "Rempli", ton: "info" },
+  { valeur: "VALIDE", libelle: "Validé", ton: "succes" },
+  { valeur: "NON_CONCERNE", libelle: "Non concerné", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutPointHebdo = (typeof STATUTS_POINT_HEBDO)[number]["valeur"];
+
+/**
+ * Ce que l'ÉCRAN dit d'un point : les statuts stockés, plus deux états
+ * calculés — « en retard » (échéance passée sans envoi) et « hors période »
+ * (la personne n'était pas encore arrivée, ou déjà partie : règle 31).
+ */
+export const ETATS_POINT_HEBDO = [
+  ...STATUTS_POINT_HEBDO,
+  { valeur: "EN_RETARD", libelle: "En retard", ton: "danger" },
+  { valeur: "HORS_PERIODE", libelle: "Hors période", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtatPointHebdo = (typeof ETATS_POINT_HEBDO)[number]["valeur"];
+
+/**
+ * Pourquoi une semaine n'appelle pas de point. Une liste COURTE, et AUCUNE
+ * catégorie de santé : « arrêt maladie » serait une donnée de santé, que le
+ * CRM n'a pas à connaître (RGPD). « Absence » suffit à ne pas compter de
+ * retard.
+ */
+export const MOTIFS_NON_CONCERNE = [
+  { valeur: "CONGES", libelle: "Congés", ton: "neutre" },
+  { valeur: "ABSENCE", libelle: "Absence", ton: "neutre" },
+  { valeur: "FORMATION", libelle: "Formation", ton: "neutre" },
+  { valeur: "ARRIVEE", libelle: "Arrivée en cours de semaine", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Les faits marquants d'une semaine : des LIENS vers des fiches, jamais du texte recopié. */
+export const FAITS_MARQUANTS = [
+  { valeur: "R_PLUS", libelle: "R+", ton: "attention" },
+  { valeur: "D_PLUS", libelle: "D+", ton: "succes" },
+  { valeur: "BESOIN", libelle: "Nouveau besoin", ton: "info" },
+  { valeur: "OUVERTURE", libelle: "Ouverture de compte", ton: "succes" },
+  { valeur: "RT_PERDU", libelle: "RT perdu", ton: "danger" },
+  { valeur: "BESOIN_CLOS", libelle: "Besoin perdu ou abandonné", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type FaitMarquant = (typeof FAITS_MARQUANTS)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Lot 10c — base de prospection et mode appel

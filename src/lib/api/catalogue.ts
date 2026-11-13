@@ -77,6 +77,12 @@ import {
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
   schemaTableauDeBord,
+  schemaDesignationPoint,
+  schemaTextesPoint,
+  schemaCommentairePoint,
+  schemaReouverturePoint,
+  schemaNonConcerne,
+  schemaPointDe,
   schemaTableauBesoins,
   schemaCaseTableauDeBord,
   schemaAccueilClient,
@@ -121,6 +127,7 @@ import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
 import * as maJournee from "@/lib/services/ma-journee";
 import * as tableauDeBord from "@/lib/services/tableau-de-bord";
+import * as pointsHebdo from "@/lib/services/points-hebdo";
 import * as tableauBesoins from "@/lib/services/tableau-besoins";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
@@ -1169,6 +1176,91 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaSeuilsPersonnels,
     appeler: ({ id, entree }, contexte) => reglages.modifierSeuilsPersonnels(id, entree, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Point hebdo (lot 10f)
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lire_point_hebdo",
+    methode: "GET",
+    chemin: "/points-hebdo",
+    resume:
+      "Le point hebdo d'une personne pour une semaine (son lundi, AAAA-MM-JJ) — le sien et la semaine écoulée par défaut : statut, chiffres de la semaine contre les objectifs (ceux de la grille d'activité, figés à l'envoi), faits marquants, réussites, blocages, priorités, commentaire et validation. Visible de la personne et de sa ligne hiérarchique seulement.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaDesignationPoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.lirePointHebdo(entree, contexte),
+  },
+  {
+    nom: "enregistrer_mon_point_hebdo",
+    methode: "PATCH",
+    chemin: "/points-hebdo/moi",
+    resume: "Enregistre le brouillon de SON point (réussites, blocages, priorités), ou corrige un point envoyé et pas encore validé. Un point validé est verrouillé.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaTextesPoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.enregistrerMonPoint(entree, contexte),
+  },
+  {
+    nom: "envoyer_mon_point_hebdo",
+    methode: "POST",
+    chemin: "/points-hebdo/moi/envoi",
+    resume: "Envoie SON point à sa ligne hiérarchique, à partir du vendredi de la semaine. Les chiffres et les faits marquants sont figés à cet instant.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaTextesPoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.envoyerMonPoint(entree, contexte),
+  },
+  {
+    nom: "commenter_point_hebdo",
+    methode: "POST",
+    chemin: "/points-hebdo/commentaire",
+    resume: "Commente le point envoyé d'une personne de sa ligne hiérarchique (personneId, semaine), sans le valider.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaCommentairePoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.commenterPoint(entree, contexte),
+  },
+  {
+    nom: "valider_point_hebdo",
+    methode: "POST",
+    chemin: "/points-hebdo/validation",
+    resume: "Valide — et verrouille — le point envoyé d'une personne de sa ligne. Le n+1 valide ; plus haut dans la ligne, on valide à sa place, et le point le dit.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaCommentairePoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.validerPoint(entree, contexte),
+  },
+  {
+    nom: "rouvrir_point_hebdo",
+    methode: "POST",
+    chemin: "/points-hebdo/reouverture",
+    resume: "Rouvre un point validé, avec un motif obligatoire inscrit au journal. Il repasse « rempli » ; ses chiffres restent ceux de l'envoi.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaReouverturePoint,
+    appeler: ({ entree }, contexte) => pointsHebdo.rouvrirPoint(entree, contexte),
+  },
+  {
+    nom: "declarer_point_hebdo_non_concerne",
+    methode: "POST",
+    chemin: "/points-hebdo/non-concerne",
+    resume: "Déclare une semaine non concernée pour une personne de sa ligne (congés, absence, formation, arrivée, autre) : le point n'est pas dû et ne compte jamais en retard.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaNonConcerne,
+    appeler: ({ entree }, contexte) => pointsHebdo.declarerNonConcerne(entree, contexte),
+  },
+  {
+    nom: "annuler_point_hebdo_non_concerne",
+    methode: "POST",
+    chemin: "/points-hebdo/non-concerne/annulation",
+    resume: "Revient sur « non concerné » : le point redevient à remplir.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaPointDe,
+    appeler: ({ entree }, contexte) => pointsHebdo.annulerNonConcerne(entree, contexte),
   },
 ];
 

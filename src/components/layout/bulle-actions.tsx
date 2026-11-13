@@ -29,6 +29,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Briefcase,
   Building2,
+  ClipboardCheck,
   CalendarPlus,
   Contact,
   Loader2,
@@ -53,8 +54,22 @@ type Action = { libelle: string; href: string; icone: LucideIcon };
 /** Lot 10e : le sourcing, première action sur les écrans du recrutement. */
 const SOURCER: Action = { libelle: "Sourcing éclair", href: "/candidats/sourcing", icone: Zap };
 
+/**
+ * Lot 10f : le point hebdo n'a pas d'entrée de menu (règle 34). La bulle
+ * l'ouvre — sur MA semaine écoulée ; le service décide du reste.
+ */
+const POINT_HEBDO: Action = { libelle: "Mon point hebdo", href: "/pilotage/point-hebdo", icone: ClipboardCheck };
+
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
 function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
+  if (/^\/(pilotage|ma-journee)(\/|$)/.test(chemin) && !contexte?.compte) {
+    return [
+      POINT_HEBDO,
+      { libelle: "Base de prospection", href: "/prospection", icone: Phone },
+      { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
+      SOURCER,
+    ];
+  }
   if (/^\/(candidats|recrutement|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
     return [
       SOURCER,
@@ -97,6 +112,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
     { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
     { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
     SOURCER,
+    POINT_HEBDO,
   ];
 }
 

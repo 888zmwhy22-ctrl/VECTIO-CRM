@@ -136,6 +136,14 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Objectif", colonne: "archiveParId", libelle: "objectif(s) retiré(s)", compter: (id) => db.objectif.count({ where: { archiveParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
   { modele: "ModeleInformationRgpd", colonne: "modifieParId", libelle: "modèle d'email RGPD modifié", compter: (id) => db.modeleInformationRgpd.count({ where: { modifieParId: id } }) },
+  // Les points hebdo (lot 10f) : un point est une trace de travail, qu'on
+  // l'ait rempli ou qu'on ait agi sur celui d'un autre.
+  { modele: "PointHebdo", colonne: "utilisateurId", libelle: "point(s) hebdo", compter: (id) => db.pointHebdo.count({ where: { utilisateurId: id } }) },
+  { modele: "PointHebdo", colonne: "commenteParId", libelle: "point(s) hebdo commenté(s)", compter: (id) => db.pointHebdo.count({ where: { commenteParId: id } }) },
+  { modele: "PointHebdo", colonne: "valideParId", libelle: "point(s) hebdo validé(s)", compter: (id) => db.pointHebdo.count({ where: { valideParId: id } }) },
+  { modele: "PointHebdo", colonne: "valideALaPlaceDeId", libelle: "point(s) hebdo validé(s) à sa place", compter: (id) => db.pointHebdo.count({ where: { valideALaPlaceDeId: id } }) },
+  { modele: "PointHebdo", colonne: "nonConcerneParId", libelle: "point(s) hebdo déclaré(s) non concerné(s)", compter: (id) => db.pointHebdo.count({ where: { nonConcerneParId: id } }) },
+  { modele: "PointHebdo", colonne: "rouvertParId", libelle: "point(s) hebdo rouvert(s)", compter: (id) => db.pointHebdo.count({ where: { rouvertParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).

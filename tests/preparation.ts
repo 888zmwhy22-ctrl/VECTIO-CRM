@@ -88,6 +88,10 @@ beforeEach(async () => {
     db.appelIa.deleteMany(),
     // Lot 10a : un objectif désigne une personne en `Restrict`.
     db.objectif.deleteMany(),
+    // Lot 10f : les points hebdo, leurs chiffres et leurs faits.
+    db.pointHebdoChiffre.deleteMany(),
+    db.pointHebdoFait.deleteMany(),
+    db.pointHebdo.deleteMany(),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.

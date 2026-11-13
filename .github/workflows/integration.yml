@@ -41,6 +41,9 @@ jobs:
           --health-retries 20
 
     env:
+      # Lot 10f : l'application refuse de démarrer hors de l'heure de Paris
+      # (`src/instrumentation.ts`), et `test:ecrans` la démarre.
+      TZ: Europe/Paris
       # Même adresse qu'en local (voir `tests/base-de-test.mjs`) : le garde-fou
       # des tests exige une base locale dont le nom finit par `_test`.
       DATABASE_URL: postgresql://vectio:vectio@localhost:5433/vectio_test

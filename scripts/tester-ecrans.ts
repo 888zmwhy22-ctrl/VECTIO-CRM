@@ -1113,6 +1113,127 @@ async function leSourcingEclair(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * LOT 10f — Le point hebdo. Quatre invariants, jamais une valeur :
+ *   · chaque lien « Point hebdo » de la grille mène à quelqu'un de MA ligne,
+ *     et la page s'ouvre sur lui ;
+ *   · le point d'un PAIR, demandé en tapant son adresse, est refusé ;
+ *   · les chiffres d'un point non figé ÉGALENT les cases de la grille, pour la
+ *     même personne et la même semaine (le même calcul, `lireCasesDesSemaines`) ;
+ *   · un point envoyé remonte dans « Ma journée » de son validateur attendu ;
+ *   · et le point n'a pas d'entrée de menu (règle 34).
+ */
+async function lePointHebdo(utilisateurs: Personne[]) {
+  titre("16. Point hebdo");
+
+  const fiches = await db.utilisateur.findMany({
+    where: { anonymiseLe: null },
+    select: { id: true, prenom: true, nom: true, responsableId: true, actif: true },
+  });
+  const parId = new Map(fiches.map((f) => [f.id, f]));
+  const ascendants = (id: string): string[] => {
+    const ligne: string[] = [];
+    let courant = parId.get(id)?.responsableId ?? null;
+    while (courant && !ligne.includes(courant)) {
+      ligne.push(courant);
+      courant = parId.get(courant)?.responsableId ?? null;
+    }
+    return ligne;
+  };
+  const nomDe = (id: string) => `${parId.get(id)?.prenom ?? ""} ${parId.get(id)?.nom ?? ""}`.trim();
+  const lecteurs = utilisateurs.filter((u) => u.habilitation && parId.get(u.id)?.actif);
+
+  // 1. Les liens de la grille, et la page au bout.
+  const horsLigne: string[] = [];
+  const liens: { lecteur: Personne; personneId: string; semaine: string }[] = [];
+  for (const lecteur of lecteurs) {
+    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    for (const m of tableau.html.matchAll(/href="\/pilotage\/point-hebdo\?personne=([^&"]+)&amp;semaine=(\d{4}-\d{2}-\d{2})"/g)) {
+      const personneId = decodeURIComponent(m[1]);
+      if (personneId !== lecteur.id && !ascendants(personneId).includes(lecteur.id)) {
+        horsLigne.push(`${lecteur.prenom} → ${nomDe(personneId)}`);
+      }
+      liens.push({ lecteur, personneId, semaine: m[2] });
+    }
+  }
+  verifier(
+    `${liens.length} liens « Point hebdo » de la grille, tous vers la ligne de qui regarde`,
+    liens.length > 0 && horsLigne.length === 0,
+    liens.length === 0 ? "Aucun lien vers un point hebdo dans la grille." : horsLigne.join(" · "),
+  );
+
+  const tombes: string[] = [];
+  const ecarts: string[] = [];
+  const comparees = new Set<string>();
+  for (const { lecteur, personneId, semaine } of liens) {
+    const cle = `${lecteur.id}|${personneId}`;
+    if (comparees.has(cle)) continue;
+    comparees.add(cle);
+    const point = await ouvrir(`/pilotage/point-hebdo?personne=${personneId}&semaine=${semaine}`, lecteur);
+    if (point.statut !== 200 || !point.texte.includes(`Point hebdo · ${nomDe(personneId)}`)) {
+      tombes.push(`${lecteur.prenom} → ${nomDe(personneId)} (${point.statut})`);
+      continue;
+    }
+    // 3. Les chiffres d'un point non figé contre les cases de la grille.
+    if (point.texte.includes("Chiffres arrêtés le")) continue;
+    const tableau = await ouvrir("/pilotage/tableau-de-bord", lecteur);
+    const numeroSemaine = /Semaine (\d+)/.exec(point.texte)?.[1];
+    for (const libelle of ["Cold calls", "P+ (RDV pris)", "RDV planifiés", "RDV effectués", "Besoins", "RT", "R+", "D+"]) {
+      const debut = point.texte.indexOf(`\n${libelle}\n`, point.texte.indexOf("en chiffres"));
+      const valeurPoint = debut < 0 ? null : /\d+/.exec(point.texte.slice(debut + libelle.length + 2))?.[0];
+      const etiquette = `${nomDe(personneId)}, ${libelle}, S${String(numeroSemaine).padStart(2, "0")} : `;
+      const i = tableau.html.indexOf(`aria-label="${etiquette.replace(/&/g, "&amp;")}`);
+      const valeurGrille = i < 0 ? null : /\d+/.exec(tableau.html.slice(i + etiquette.length + 12))?.[0];
+      if (valeurGrille === null || valeurGrille === undefined) continue;
+      if (valeurPoint !== valeurGrille) ecarts.push(`${nomDe(personneId)} · ${libelle} : point ${valeurPoint}, grille ${valeurGrille}`);
+    }
+  }
+  verifier("chaque lien ouvre le point de la bonne personne", tombes.length === 0, tombes.join(" · "));
+  verifier("les chiffres d'un point non figé égalent les cases de la grille", ecarts.length === 0, ecarts.join(" · "));
+
+  // 2. Le point d'un pair, tapé à la main.
+  const pairs = fiches.filter((f) => f.actif && f.responsableId).flatMap((a) =>
+    fiches.filter((b) => b.actif && b.id !== a.id && b.responsableId === a.responsableId).map((b) => [a, b] as const),
+  );
+  const paire = pairs.find(([a]) => lecteurs.some((l) => l.id === a.id));
+  if (paire) {
+    const [lecteurFiche, autre] = paire;
+    const lecteur = lecteurs.find((l) => l.id === lecteurFiche.id) as Personne;
+    const page = await ouvrir(`/pilotage/point-hebdo?personne=${autre.id}`, lecteur);
+    verifier(
+      `le point d'un pair est refusé (${lecteur.prenom} → ${autre.prenom})`,
+      page.texte.includes("Point hebdo indisponible") && !page.texte.includes(`Point hebdo · ${autre.prenom}`),
+    );
+  } else {
+    console.log("  (aucune paire de collègues en base : contrôle des pairs sauté)");
+  }
+
+  // 4. Un point envoyé remonte chez son validateur attendu.
+  const envoye = await db.pointHebdo.findFirst({ where: { statut: "REMPLI" }, select: { utilisateurId: true } });
+  const validateurId = envoye ? ascendants(envoye.utilisateurId).find((id) => parId.get(id)?.actif) : undefined;
+  const validateur = validateurId ? lecteurs.find((l) => l.id === validateurId) : undefined;
+  if (envoye && validateur) {
+    const journee = await ouvrir("/ma-journee", validateur);
+    verifier(
+      `un point envoyé remonte dans Ma journée de ${validateur.prenom}`,
+      // React sépare le texte et le nom par un commentaire : tolérer les blancs.
+      new RegExp(`À valider ·\\s*${nomDe(envoye.utilisateurId)}`).test(journee.texte),
+    );
+  } else {
+    console.log("  (aucun point envoyé en attente : contrôle de Ma journée sauté)");
+  }
+
+  // 5. Pas d'entrée de menu.
+  const avecEntree: string[] = [];
+  for (const lecteur of lecteurs) {
+    const page = await ouvrir("/ma-journee", lecteur);
+    const debut = page.html.indexOf('id="navigation-principale"');
+    const menu = debut < 0 ? "" : page.html.slice(debut, page.html.indexOf("</aside>", debut));
+    if (menu.includes('href="/pilotage/point-hebdo')) avecEntree.push(lecteur.prenom);
+  }
+  verifier("aucune entrée de menu « Point hebdo » (règle 34)", avecEntree.length === 0, avecEntree.join(", "));
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1212,6 +1333,7 @@ async function main() {
     await laBaseEtLeModeAppel(utilisateurs);
     await lesBesoinsEnColonnes(utilisateurs);
     await leSourcingEclair(utilisateurs);
+    await lePointHebdo(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
