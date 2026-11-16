@@ -95,11 +95,12 @@ import {
   lireObjectifsSurPeriode,
   lireObjectifsSurPeriodes,
   repartirObjectifs,
+  retenirPourObjectif,
 } from "@/lib/services/objectifs";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { lireChiffresFinanciers, lireMargeReelle } from "@/lib/services/pilotage";
+import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
 export const INDICATEURS_GRILLE = [
@@ -461,12 +462,14 @@ async function lireJauges(p: {
             { portee: p.portee, du: p.debut, au: p.fin, utilisateurIds: p.membres },
             p.contexte,
             p.maintenant,
+            SANS_ACTIVITE,
           ),
           p.enEquipe
             ? lireChiffresFinanciers(
                 { portee: p.portee, du: p.debut, au: p.fin, utilisateurIds: [p.racine] },
                 p.contexte,
                 p.maintenant,
+                SANS_ACTIVITE,
               )
             : Promise.resolve(null),
         ])
@@ -559,14 +562,11 @@ async function lireJauges(p: {
                 (e) => e.indicateur === indicateur && e.nature === "PROSPECT" && e.personneId && ids.includes(e.personneId),
               ).length;
         }
-        serie = pasSerie.map((borne) =>
-          compterPourObjectif(
-            evenements.filter((e) => e.date <= borne),
-            ids,
-            indicateur,
-            prospectsSeulement,
-          ),
-        );
+        // Les faits comptés, retenus UNE fois, puis bornés à chaque point de
+        // la courbe (audit du 16/11/2026) : mêmes nombres, un seul passage
+        // sur tous les faits.
+        const comptes = retenirPourObjectif(evenements, ids, indicateur, prospectsSeulement);
+        serie = pasSerie.map((borne) => comptes.filter((e) => e.date <= borne).length);
       }
     }
 
@@ -643,6 +643,7 @@ async function serieFinanciere(p: {
         { portee: p.portee, du: p.debut, au, utilisateurIds: p.membres },
         p.contexte,
         p.maintenant,
+        SANS_ACTIVITE,
       );
       return chiffres.caRealiseCentimes;
     }),
@@ -709,6 +710,8 @@ async function lireGrille(p: {
   ]);
 
   const parId = new Map(fiches.map((fiche) => [fiche.id, fiche]));
+  // Rangés une fois, comme les cases passées (`rangerParCase`).
+  const planifiesParCase = rangerParCase(planifies);
 
   const personnes = p.membres.map(({ id, profondeur }) => {
     const fiche = parId.get(id);
@@ -727,9 +730,7 @@ async function lireGrille(p: {
               tauxTransformation: null,
             };
           }
-          const n = planifies.filter(
-            (e) => e.indicateur === indicateur && e.personneId === id && clePeriode(e.date, "SEMAINE") === semaine.cle,
-          ).length;
+          const n = (planifiesParCase.get(cleCase(id, indicateur, semaine.cle)) ?? []).length;
           return {
             valeur: n,
             dontProspects: null,
@@ -770,6 +771,40 @@ async function lireGrille(p: {
 // -----------------------------------------------------------------------------
 //  Les cases jugées : la grille ET le point hebdo
 // -----------------------------------------------------------------------------
+
+/** La clé d'une case de la grille : une personne, un indicateur, une semaine. */
+function cleCase(personneId: string | null, indicateur: string, semaine: string): string {
+  return `${personneId}|${indicateur}|${semaine}`;
+}
+
+/**
+ * Les faits rangés par case, en UN passage : la semaine de chaque fait n'est
+ * calculée qu'une fois. L'ordre d'origine est conservé dans chaque case.
+ */
+function rangerParCase<T extends { personneId: string | null; indicateur: string; date: Date }>(
+  faits: readonly T[],
+): Map<string, T[]> {
+  const rangement = new Map<string, T[]>();
+  // La semaine ne dépend que du JOUR (local) : calculée une fois par jour,
+  // pas une fois par fait — des milliers de faits tombent sur quelques jours.
+  const semaineDuJour = new Map<string, string>();
+  const semaineDe = (date: Date) => {
+    const jour = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    let semaine = semaineDuJour.get(jour);
+    if (semaine === undefined) {
+      semaine = clePeriode(date, "SEMAINE");
+      semaineDuJour.set(jour, semaine);
+    }
+    return semaine;
+  };
+  for (const fait of faits) {
+    const cle = cleCase(fait.personneId, fait.indicateur, semaineDe(fait.date));
+    const case_ = rangement.get(cle);
+    if (case_) case_.push(fait);
+    else rangement.set(cle, [fait]);
+  }
+  return rangement;
+}
 
 /** Une semaine passée (ou en cours) dont on juge les cases. */
 export type SemaineJugee = { cle: string; debut: Date; fin: Date; courante: boolean };
@@ -837,12 +872,18 @@ export async function lireCasesDesSemaines(p: {
 
   const parCle = new Map(passees.map((semaine) => [semaine.cle, semaine]));
 
+  // LES FAITS RANGÉS UNE FOIS PAR CASE (audit du 16/11/2026). Le lecteur
+  // refiltrait tous les faits de la période — et recalculait la semaine de
+  // chacun — pour CHAQUE case : personnes × indicateurs × semaines passages
+  // sur des milliers de faits, l'essentiel du temps de l'onglet. Le
+  // rangement garde l'ordre d'origine : une case contient exactement les
+  // mêmes faits que le filtre d'avant, donc les mêmes chiffres.
+  const parCase = rangerParCase(realises);
+
   return (id, indicateur, cle) => {
     const semaine = parCle.get(cle);
     if (!semaine) throw new Error(`Semaine non lue : ${cle}`);
-    const dela = realises.filter(
-      (e) => e.personneId === id && e.indicateur === indicateur && clePeriode(e.date, "SEMAINE") === semaine.cle,
-    );
+    const dela = parCase.get(cleCase(id, indicateur, semaine.cle)) ?? [];
     const lue = parts.get(`${semaine.cle}|${id}|${indicateur}`);
     const objectif = lue ? lue.part : null;
     const prospectsSeulement = lue?.prospectsSeulement ?? false;
@@ -862,12 +903,7 @@ export async function lireCasesDesSemaines(p: {
         indicateur === "RDV"
           ? tauxDeTransformation(
               dela.length,
-              realises.filter(
-                (e) =>
-                  e.personneId === id &&
-                  e.indicateur === "RDV_PLANIFIE" &&
-                  clePeriode(e.date, "SEMAINE") === semaine.cle,
-              ).length,
+              (parCase.get(cleCase(id, "RDV_PLANIFIE", semaine.cle)) ?? []).length,
             )
           : null,
     };

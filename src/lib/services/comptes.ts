@@ -26,7 +26,7 @@ import { compteEstClient } from "@/lib/business";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { masquerChiffres } from "@/lib/services/missions";
-import { lireChiffresFinanciers } from "@/lib/services/pilotage";
+import { lireChiffresFinanciers, SANS_ACTIVITE } from "@/lib/services/pilotage";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
@@ -881,7 +881,12 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
       where: { ...ACTIF, etape: "RT", besoin: { is: { ...ACTIF, compteId: id, ...filtreBesoins(perimetre) } } },
     }),
     chiffresOuverts
-      ? lireChiffresFinanciers({ portee: PORTEE_GROUPE, du: debutDuMois, au: finDuMois, compteIds: [id] }, contexte, maintenant)
+      ? lireChiffresFinanciers(
+          { portee: PORTEE_GROUPE, du: debutDuMois, au: finDuMois, compteIds: [id] },
+          contexte,
+          maintenant,
+          SANS_ACTIVITE,
+        )
       : Promise.resolve(null),
   ]);
 

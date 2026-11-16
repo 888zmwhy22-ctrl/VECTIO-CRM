@@ -331,27 +331,53 @@ Chaque écran a été ouvert sur la version construite (médiane de 3 mesures).
 
 Pour un MANAGER, la même page reste sous 40 ms : son périmètre est petit.
 
-### 🟠 I10 — L'onglet « Activité » émet 1 148 requêtes SQL par affichage
+### 🟠 I10 — L'onglet « Activité » ralentit avec l'historique — ✅ corrigé le 17/11/2026
 
-Mesuré dans le journal de PostgreSQL :
+> **Correction d'un chiffre de cet audit.** Le rapport annonçait « 1 148
+> requêtes SQL par affichage ». C'était faux : le comptage additionnait les
+> trois phases (parse, bind, execute) de chaque requête du protocole étendu
+> de PostgreSQL, sur une fenêtre de journal qui chevauchait la mesure
+> précédente. Recompté entre deux marqueurs, en ne gardant que les
+> exécutions : **193 requêtes** pour « Activité » et **205** pour « Finance »
+> (fondateur, base ×10 avec 60 000 échanges). Le diagnostic se trompait donc
+> de cible : l'essentiel du temps était dans le JavaScript, pas dans SQL
+> (122 ms côté base sur ~860 ms).
 
-- **1 148 requêtes** pour un seul affichage.
-- Environ 250 d'entre elles lisent `activites` : une par indicateur, par
-  semaine et par personne.
-- La plus coûteuse filtre `auteurId IN (…)`, et aucun index ne la sert : il y
-  a des balayages séquentiels (5,4 millions de lignes lues pendant la mesure).
-- Le coût croît **linéairement** avec l'historique : il faut prévoir plusieurs
-  secondes au bout de deux ou trois ans.
+Les causes réelles, mesurées au profileur :
 
-**Correction proposée** (sans toucher au fait qu'un chiffre ne se calcule
-qu'à un endroit, règle 21) :
+- **La grille** refiltrait tous les faits de la période, et recalculait la
+  semaine de chacun, pour CHACUNE de ses ~450 cases : ~450 ms.
+- **`lireChiffresFinanciers`** relisait tous les décomptes d'activité (dix
+  requêtes, dont un balayage des échanges) à chaque appel. Or l'onglet
+  Finance, les jauges de CA et leur courbe hebdomadaire l'appellent jusqu'à
+  une dizaine de fois, pour n'en lire que l'argent.
+- La courbe des jauges refiltrait tous les faits à chaque point.
 
-1. Que `lireEvenementsActivite` lise **une fois** la fenêtre complète
-   (personnes × période), puis répartisse en mémoire par semaine et par
-   personne.
-2. Ajouter l'index ci-dessous.
+**Correction** (commit « Performance… », règle 21 intacte) :
 
-### 🟠 I11 — Index manquants
+- Les faits sont rangés une fois par case.
+- La semaine se calcule une fois par jour distinct.
+- `lireChiffresFinanciers(…, SANS_ACTIVITE)` pour les appelants qui ne lisent
+  que l'argent ; l'explorateur et l'API lisent toujours l'activité.
+- La courbe filtre une fois, puis borne.
+- Les index de I11 sont ajoutés.
+
+**Aucun chiffre ne change** : 230 écrans chiffrés de la démo (six
+habilitations, portées, périodicités, vues Finance, explorateur) ont été
+photographiés avant et après, avec **0 ligne d'écart**.
+
+**Mesures après correction** (base ×10, 60 000 échanges, médiane de 5) :
+
+| Écran | Avant | Après | Requêtes avant → après |
+|---|---|---|---|
+| Activité, fondateur | 812 ms | **145 ms** | 193 → 132 |
+| Activité, fondateur, portée groupe | 791 ms | **142 ms** | |
+| Finance, fondateur | 402 ms | **28 ms** | 205 → 124 |
+| Point hebdo, manager | 307 ms | **15 ms** | |
+| Objectifs, fondateur | 138 ms | **84 ms** | |
+| Activité, manager (portée groupe) | 184 ms | **21 ms** | 119 (après) |
+
+### 🟠 I11 — Index manquants — ✅ ajoutés le 17/11/2026 (migration `20261117090000_index_audit`, douze index, non partiels pour rester déclarés à l'identique dans le schéma)
 
 Clés étrangères et filtres réellement utilisés, sans index :
 

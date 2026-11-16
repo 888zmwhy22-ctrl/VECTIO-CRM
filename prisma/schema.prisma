@@ -489,6 +489,8 @@ model Compte {
   @@index([siren])
   @@index([proprietaireId])
   @@index([archiveLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([entite])
   @@map("comptes")
 }
 
@@ -602,6 +604,9 @@ model Contact {
   @@index([optOut])
   @@index([archiveLe])
   @@index([dernierContactLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([entite])
+  @@index([managerId])
   @@map("contacts")
 }
 
@@ -638,6 +643,8 @@ model ContactDansListe {
   ajouteLe  DateTime @default(now())
 
   @@id([contactId, listeId])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([listeId])
   @@map("contacts_listes")
 }
 
@@ -696,6 +703,8 @@ model TagSurContact {
   contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
 
   @@id([tagId, contactId])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([contactId])
   @@map("tags_contacts")
 }
 
@@ -706,6 +715,8 @@ model TagSurCompte {
   compte   Compte @relation(fields: [compteId], references: [id], onDelete: Cascade)
 
   @@id([tagId, compteId])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([compteId])
   @@map("tags_comptes")
 }
 
@@ -800,6 +811,8 @@ model Besoin {
   @@index([proprietaireId])
   @@index([archiveLe])
   @@index([entite])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([contactId])
   @@map("besoins")
 }
 
@@ -1041,6 +1054,8 @@ model Entretien {
 
   @@index([candidatId, niveau])
   @@index([archiveLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([intervieweurId])
   @@map("entretiens")
 }
 
@@ -1295,6 +1310,9 @@ model Mission {
   @@index([agenceId])
   @@index([finPrevueLe])
   @@index([archiveLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([entite])
+  @@index([besoinId])
   @@map("missions")
 }
 
@@ -1449,6 +1467,8 @@ model Activite {
   @@index([rendezVousPrisLe])
   @@index([etatRendezVous, dateActivite])
   @@index([archiveLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([auteurId, dateActivite])
   @@map("activites")
 }
 
@@ -1526,6 +1546,8 @@ model Tache {
   @@index([candidatId])
   @@index([missionId])
   @@index([archiveLe])
+  // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
+  @@index([assigneAId, statut, echeanceLe])
   @@map("taches")
 }
 

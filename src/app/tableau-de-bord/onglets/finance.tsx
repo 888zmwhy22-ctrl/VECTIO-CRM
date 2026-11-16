@@ -64,6 +64,7 @@ import {
 } from "@/lib/services/droits";
 import {
   lireChiffresFinanciers,
+  SANS_ACTIVITE,
   lireFinancesParAgence,
   lireFinancesParEntite,
   lireFinancesParPersonne,
@@ -170,9 +171,10 @@ export async function OngletFinance({
 
   const [duMois, duMoisPasse, delAnnee, alertes, topClients, parPersonne, parAgence, parEntite, optionsAgences] =
     await Promise.all([
-      lireChiffresFinanciers({ ...base, ...mois }, contexte, maintenant),
-      lireChiffresFinanciers({ ...base, ...moisPasse }, contexte, maintenant),
-      lireChiffresFinanciers({ ...base, ...annee }, contexte, maintenant),
+      // Sans les décomptes d'activité : l'onglet ne lit que l'argent.
+      lireChiffresFinanciers({ ...base, ...mois }, contexte, maintenant, SANS_ACTIVITE),
+      lireChiffresFinanciers({ ...base, ...moisPasse }, contexte, maintenant, SANS_ACTIVITE),
+      lireChiffresFinanciers({ ...base, ...annee }, contexte, maintenant, SANS_ACTIVITE),
       lireAlertesFinancieres({ portee }, contexte, maintenant),
       lireTopClients({ ...base, ...annee }, contexte, maintenant),
       vue === "equipe"
@@ -613,7 +615,7 @@ function TableauComparaison({
   voitLesCouts,
   vide = "Rien à comparer sur la période.",
 }: {
-  lignes: { cle: string; libelle: string; detail?: string | null; chiffres: ChiffresFinanciers }[];
+  lignes: { cle: string; libelle: string; detail?: string | null; chiffres: Omit<ChiffresFinanciers, "activite"> }[];
   voitLesCouts: boolean;
   vide?: string;
 }) {

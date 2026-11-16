@@ -65,7 +65,7 @@ import {
   type ClientTransaction,
 } from "@/lib/services/journal";
 import { lireEvenementsActivite } from "@/lib/services/indicateurs";
-import { lireChiffresFinanciers } from "@/lib/services/pilotage";
+import { lireChiffresFinanciers, SANS_ACTIVITE } from "@/lib/services/pilotage";
 import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
 import { choisirSocietePorteuse } from "@/lib/services/societes";
 import { perimetreDesUtilisateurs, type Perimetre } from "@/lib/perimetre";
@@ -185,6 +185,8 @@ async function calculerScores(
           const chiffres = await lireChiffresFinanciers(
             { portee: PORTEE_GROUPE, utilisateurIds: [membreId], du: fenetre.debut, au: fenetre.fin },
             contexte,
+            undefined,
+            SANS_ACTIVITE,
           );
           const valeur = indicateur === "CA" ? chiffres.caFactureHtCentimes : (chiffres.margeReelleCentimes ?? 0);
           return [membreId, valeur] as const;

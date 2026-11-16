@@ -462,6 +462,12 @@ décision, pas paraphraser le *quoi* du code.
     lisent. Trois écrans qui recalculeraient chacun leur CA finiraient par en
     afficher trois différents, et personne ne saurait lequel croire.
 
+    - **Qui ne lit que l'argent le dit** (audit du 16/11/2026) :
+      `lireChiffresFinanciers(…, SANS_ACTIVITE)` saute les décomptes
+      d'activité — dix requêtes et un balayage des échanges par appel — et
+      rend `activite: null`, jamais un zéro. L'explorateur et l'API les
+      lisent toujours. Un écran qui l'appelle en boucle (comparaisons, courbe
+      hebdomadaire) passe l'option.
     - **Les clauses de chaque indicateur sont écrites UNE fois**
       (`clausesIndicateurs`, `indicateurs.ts`) : le décompte, le détail d'une
       case de la grille (`lireDetailIndicateur`) et ce qui est déjà planifié

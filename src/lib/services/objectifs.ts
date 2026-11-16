@@ -97,7 +97,7 @@ import {
 } from "@/lib/services/indicateurs";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
-import { lireChiffresFinanciers, lireMargeReelle } from "@/lib/services/pilotage";
+import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
 export { repartirObjectifs, type ObjectifReparti } from "@/lib/rythmes-objectifs";
 
@@ -614,13 +614,28 @@ export function compterPourObjectif(
   indicateur: string,
   prospectsSeulement: boolean,
 ): number {
+  return retenirPourObjectif(evenements, personneIds, indicateur, prospectsSeulement).length;
+}
+
+/**
+ * Les faits que `compterPourObjectif` compte — la même règle, écrite une
+ * fois. Exportée pour la courbe des jauges, qui compte ces faits à plusieurs
+ * dates : filtrer une fois puis borner donne exactement les mêmes nombres
+ * que refiltrer tout à chaque date, sans repasser sur tous les faits.
+ */
+export function retenirPourObjectif(
+  evenements: readonly EvenementActivite[],
+  personneIds: readonly string[],
+  indicateur: string,
+  prospectsSeulement: boolean,
+): EvenementActivite[] {
   return evenements.filter(
     (e) =>
       e.personneId !== null &&
       personneIds.includes(e.personneId) &&
       e.indicateur === indicateur &&
       (!prospectsSeulement || e.nature === "PROSPECT"),
-  ).length;
+  );
 }
 
 const ACTIVITE: readonly string[] = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
@@ -671,6 +686,7 @@ export async function lireRealise(p: {
           { portee: "groupe", proprietaireId: id, du: debut, au: fin },
           p.contexte,
           p.maintenant,
+          SANS_ACTIVITE,
         );
         ca.set(id, chiffres.caRealiseCentimes);
       }),

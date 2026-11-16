@@ -588,6 +588,17 @@ export type ChiffresFinanciers = {
   missionsAEcheance: number;
 };
 
+/** Les mêmes chiffres, lus sans les décomptes d'activité (`{ activite: false }`). */
+
+export type ChiffresSansActivite = Omit<ChiffresFinanciers, "activite"> & { activite: null };
+
+/**
+ * L'option des écrans qui ne lisent que l'argent : comparaisons par agence,
+ * société et personne de l'onglet Finance, CA des jauges, des objectifs et des
+ * challenges. L'explorateur et l'API, eux, lisent l'activité.
+ */
+export const SANS_ACTIVITE = { activite: false } as const;
+
 /**
  * Tous les chiffres financiers d'une période, pour un périmètre.
  *
@@ -606,8 +617,30 @@ export type ChiffresFinanciers = {
 export async function lireChiffresFinanciers(
   filtres: FiltresFinanciers,
   contexte: Contexte,
-  maintenant = new Date(),
-): Promise<ChiffresFinanciers> {
+  maintenant?: Date,
+): Promise<ChiffresFinanciers>;
+/**
+ * SANS L'ACTIVITÉ (audit du 16/11/2026) : les décomptes d'activité ne servent
+ * qu'à l'explorateur et à l'API, et les relire coûtait dix requêtes — dont un
+ * balayage des échanges — à CHAQUE appel. L'onglet Finance, les jauges de CA
+ * et leur courbe hebdomadaire en faisaient jusqu'à une dizaine par écran pour
+ * n'en lire que le CA. Tous les autres chiffres sont calculés exactement de
+ * la même façon ; `activite` vaut `null`, jamais un zéro qu'on pourrait
+ * croire.
+ */
+export async function lireChiffresFinanciers(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant: Date | undefined,
+  options: { activite: false },
+): Promise<ChiffresSansActivite>;
+export async function lireChiffresFinanciers(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+  options: { activite?: boolean } = {},
+): Promise<ChiffresFinanciers | ChiffresSansActivite> {
+  const avecActivite = options.activite !== false;
   const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const restreint = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
   const perimetre = filtres.utilisateurIds ? intersection(restreint, filtres.utilisateurIds) : restreint;
@@ -640,15 +673,17 @@ export async function lireChiffresFinanciers(
   // LOT 10a : les décomptes d'activité de la même période, dans le même
   // périmètre et sous les mêmes filtres — c'est ce qui permet à
   // l'explorateur de les découper comme le CA, sans rien agréger lui-même.
-  const activite = lireEvenementsActivite(perimetre, {
-    debut: filtres.du,
-    fin: filtres.au,
-    portee: filtres.portee,
-    agenceId: filtres.agenceId,
-    nature: filtres.nature,
-    compteIds: filtres.compteIds,
-    candidatIds: filtres.candidatIds,
-  });
+  const activite = !avecActivite
+    ? null
+    : lireEvenementsActivite(perimetre, {
+        debut: filtres.du,
+        fin: filtres.au,
+        portee: filtres.portee,
+        agenceId: filtres.agenceId,
+        nature: filtres.nature,
+        compteIds: filtres.compteIds,
+        candidatIds: filtres.candidatIds,
+      });
 
   const [factures, nonAffectees, missions, consultants] = await Promise.all([
     /**
@@ -819,8 +854,8 @@ export async function lireChiffresFinanciers(
     tauxRenouvellement: renouvellement.pourcent,
     missionsAEcheance: renouvellement.aEcheance,
 
-    activite: decompterActivite(await activite),
-  };
+    activite: activite ? decompterActivite(await activite) : null,
+  } as ChiffresFinanciers | ChiffresSansActivite;
 }
 
 // -----------------------------------------------------------------------------
@@ -1004,6 +1039,7 @@ export async function lireFinancesParAgence(
         { ...filtres, agenceId: agence.id },
         contexte,
         maintenant,
+        SANS_ACTIVITE,
       ),
     })),
   );
@@ -1020,7 +1056,7 @@ export async function lireFinancesParEntite(
   return Promise.all(
     entites.map(async (entite) => ({
       entite,
-      chiffres: await lireChiffresFinanciers({ ...filtres, portee: entite }, contexte, maintenant),
+      chiffres: await lireChiffresFinanciers({ ...filtres, portee: entite }, contexte, maintenant, SANS_ACTIVITE),
     })),
   );
 }
@@ -1055,6 +1091,7 @@ export async function lireFinancesParPersonne(
         { ...filtres, proprietaireId: personne.id },
         contexte,
         maintenant,
+        SANS_ACTIVITE,
       ),
     })),
   );
