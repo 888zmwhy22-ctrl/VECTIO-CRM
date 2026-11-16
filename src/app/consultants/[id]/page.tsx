@@ -15,6 +15,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
+import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
 import {
   SENIORITES,
   STATUTS_MISSION,
@@ -57,7 +58,7 @@ export default async function FicheConsultantPage({
   ]);
 
   if (!resultat.succes) notFound();
-  const { consultant, salaireVisible, occupe, intercontrats, missions, missionsHorsPerimetre } =
+  const { consultant, salaireVisible, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
     resultat.donnees;
 
   const seniorite = lireReferentiel(SENIORITES, consultant.seniorite);
@@ -137,10 +138,13 @@ export default async function FicheConsultantPage({
             />
             <div className="p-5">
               {salaireVisible ? (
-                <FormulaireSalaire
-                  consultantId={consultant.id}
-                  salaireAnnuel={consultant.salaireAnnuel}
-                />
+                <div className="space-y-6">
+                  <FormulaireSalaire
+                    consultantId={consultant.id}
+                    salaireAnnuel={consultant.salaireAnnuel}
+                  />
+                  <CoutsSaisis consultantId={consultant.id} couts={coutsSaisis} />
+                </div>
               ) : (
                 <p className="text-sm leading-relaxed text-texte-doux">
                   La rémunération d&apos;un consultant n&apos;est pas visible depuis votre rôle.

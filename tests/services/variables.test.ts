@@ -12,8 +12,18 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { cleFacture } from "@/lib/finance/source";
-import { calculerPrimesDeDemarrage } from "@/lib/services/variables";
-import { creerBesoinEnBase, creerCandidatEnBase, creerMissionEnBase, creerUtilisateur } from "../outils";
+import { calculerPrimesDeDemarrage, calculerVariable } from "@/lib/services/variables";
+import { saisirCoutMensuel } from "@/lib/services/consultants";
+import { fixerObjectif } from "@/lib/services/objectifs";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDUn,
+  creerBesoinEnBase,
+  creerCandidatEnBase,
+  creerMissionEnBase,
+  creerUtilisateur,
+} from "../outils";
 
 const jour = (texte: string) => new Date(`${texte}T00:00:00`);
 
@@ -135,3 +145,112 @@ describe("les primes de démarrage lues en base", () => {
     expect(lignes.map((ligne) => ligne.statut)).toEqual(["PERDUE", "PERDUE"]);
   });
 });
+
+describe("les composantes trimestrielles lues en base", () => {
+  /**
+   * Sofia est BM jusqu'au 28 février, BUM ensuite, payée 10 % de la marge de
+   * son équipe. Bruno, son n-1, porte un consultant salarié facturé 12 000 €
+   * HT par mois de janvier à mars ; son coût (6 000 €/mois) est SAISI à la
+   * main faute de paie.
+   */
+  async function equipe() {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    const sofia = await creerUtilisateur("RESPONSABLE", { prenom: "Sofia", responsableId: louis.id });
+    const bruno = await creerUtilisateur("MANAGER", { prenom: "Bruno", responsableId: sofia.id });
+    const bm = await baremeBm();
+    const bum = await db.poste.findUniqueOrThrow({ where: { code: "BUSINESS_UNIT_MANAGER" } });
+    await db.bareme.create({
+      data: {
+        posteId: bum.id,
+        dateEffet: "2026-01-01",
+        composantes: { create: [{ type: "MARGE_PERIMETRE", active: true, tauxCentiemes: 1000 }] },
+      },
+    });
+    await db.posteUtilisateur.createMany({
+      data: [
+        { utilisateurId: sofia.id, posteId: bm.id, du: "2026-01-01" },
+        { utilisateurId: sofia.id, posteId: bum.id, du: "2026-03-01" },
+        { utilisateurId: bruno.id, posteId: bm.id, du: "2026-01-01" },
+      ],
+    });
+    const compte = await db.compte.create({ data: { nom: "Banque Exemple" } });
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: bruno.id });
+    const consultant = await creerCandidatEnBase({ proprietaireId: bruno.id, typeContrat: "CDI" });
+    const mission = await creerMissionEnBase({
+      candidatId: consultant.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: bruno.id,
+      demarragePrevuLe: jour("2026-01-05"),
+    });
+    await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: jour("2026-01-05"), porteurAuDPlusId: bruno.id } });
+    for (const [numero, emise] of [["F-1", "2026-01-30"], ["F-2", "2026-02-27"], ["F-3", "2026-03-31"]] as const) {
+      await db.factureClient.create({
+        data: {
+          sourceExterne: "QONTO",
+          sourceExterneId: cleFacture("QONTO", numero),
+          synchroniseLe: jour("2026-04-02"),
+          numero,
+          compteId: compte.id,
+          missionId: mission.id,
+          emiseLe: jour(emise),
+          montantHtCentimes: 1_200_000,
+          montantTvaCentimes: 240_000,
+          montantTtcCentimes: 1_440_000,
+        },
+      });
+    }
+    return { louis, sofia, bruno, consultant };
+  }
+
+  it("la marge ne compte qu'à partir du nouveau poste, et attend les coûts", async () => {
+    const { louis, sofia, consultant } = await equipe();
+    const maintenant = jour("2026-05-10");
+
+    const sansCout = await calculerVariable(sofia.id, 2026, maintenant);
+    const margeSansCout = sansCout.lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
+    expect(margeSansCout?.statut).toBe("EN_ATTENTE");
+    expect(margeSansCout?.motif).toBe("Coûts non renseignés");
+
+    for (const mois of ["2026-01", "2026-02", "2026-03"]) {
+      attendreReussite(await saisirCoutMensuel(consultant.id, { mois, cout: "6 000" }, contexteDUn(louis)));
+    }
+    const avecCouts = await calculerVariable(sofia.id, 2026, maintenant);
+    const marge = avecCouts.lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
+    // Mars seulement (BUM depuis le 1er mars) : 12 000 − 6 000 = 6 000 €, à 10 %.
+    expect(marge?.montantCentimes).toBe(60_000);
+    expect(marge?.statut).toBe("ACQUISE");
+    expect(marge?.acquisLe).toBe("2026-03");
+  });
+
+  it("le coût saisi est réservé, journalisé, et la paie l'emporte", async () => {
+    const { louis, bruno, consultant } = await equipe();
+    expect(attendreEchec(await saisirCoutMensuel(consultant.id, { mois: "2026-01", cout: "6000" }, contexteDUn(bruno))).message).toContain(
+      "saisir les coûts",
+    );
+    attendreReussite(await saisirCoutMensuel(consultant.id, { mois: "2026-01", cout: "6000" }, contexteDUn(louis)));
+    attendreReussite(await saisirCoutMensuel(consultant.id, { mois: "2026-01", cout: "6500" }, contexteDUn(louis)));
+    const saisi = await db.coutSaisi.findFirstOrThrow({ where: { candidatId: consultant.id } });
+    expect(saisi.coutCentimes).toBe(650_000);
+    expect(await db.journalModification.count({ where: { objet: "COUT_SAISI", objetId: saisi.id, champ: "coutCentimes" } })).toBe(2);
+  });
+});
+
+describe("l'avertissement d'un objectif d'ETP", () => {
+  it("prévient quand l'objectif ne dépasse pas le niveau actuel du périmètre", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    const sofia = await creerUtilisateur("RESPONSABLE", { responsableId: louis.id });
+    const annee = new Date().getFullYear();
+    const fixer = async (cible: string) =>
+      attendreReussite(
+        await fixerObjectif(
+          { utilisateurId: sofia.id, periodicite: "ANNEE", debutPeriode: `${annee}-01-01`, indicateur: "ETP", prospectsSeulement: false, cible },
+          contexteDUn(louis),
+        ),
+      );
+    // Aucun consultant en mission : 0 ETP. Un objectif de 0 n'est pas une croissance.
+    expect((await fixer("0"))?.avertissement).toContain("objectif non applicable");
+    expect((await fixer("3"))?.avertissement).toBeNull();
+  });
+});
+

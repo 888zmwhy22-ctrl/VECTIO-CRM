@@ -19,13 +19,24 @@
  * =============================================================================
  */
 
-import { baremeEnVigueur, composanteActive, DELAI_CONFIRMATION_PAR_DEFAUT, JOURS_ACQUISITION_PAR_DEFAUT, type BaremeLu } from "@/lib/baremes";
+import {
+  baremeDuTrimestre,
+  baremeEnVigueur,
+  composanteActive,
+  DELAI_CONFIRMATION_PAR_DEFAUT,
+  JOURS_ACQUISITION_PAR_DEFAUT,
+  palierAtteint,
+  pourcent,
+  euros,
+  type BaremeLu,
+  type ComposanteLue,
+} from "@/lib/baremes";
 import type { Calendrier } from "@/lib/calendrier";
 import { bornesDuMois } from "@/lib/finance";
 import type { Mois } from "@/lib/finance/valeurs";
 import { tjmEnVigueur } from "@/lib/missions";
 import { cleJour } from "@/lib/periodes";
-import { posteEnVigueur, type AffectationPoste } from "@/lib/postes";
+import { periodesDePoste, posteEnVigueur, type AffectationPoste } from "@/lib/postes";
 import type { TypeComposanteVariable } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
@@ -249,6 +260,10 @@ export type LigneVariable = {
   cumulCentiemes: number | null;
   seuilJours: number | null;
   motif: string | null;
+  /** Ce que dit la ligne en plus de son montant (« 3 D+ acquis · palier 2 »). */
+  detail?: string | null;
+  /** Bonus : ce que la ligne vaudrait si tous les D+ en attente étaient acquis. */
+  potentielCentimes?: number | null;
 };
 
 /**
@@ -355,3 +370,305 @@ export function primesDeDemarrage(p: {
   }
   return { lignes, etats };
 }
+
+// -----------------------------------------------------------------------------
+//  Les composantes trimestrielles
+// -----------------------------------------------------------------------------
+
+export type Trimestre = { cle: string; debut: string; fin: string };
+
+/** Les quatre trimestres d'une année : « 2026-T1 », du 1er janvier au 31 mars… */
+export function trimestresDeLAnnee(annee: number): Trimestre[] {
+  const fins = ["03-31", "06-30", "09-30", "12-31"];
+  return fins.map((fin, rang) => ({
+    cle: `${annee}-T${rang + 1}`,
+    debut: `${annee}-${String(rang * 3 + 1).padStart(2, "0")}-01`,
+    fin: `${annee}-${fin}`,
+  }));
+}
+
+/**
+ * Un SEGMENT : la part d'un trimestre passée sous un même poste. Presque
+ * toujours le trimestre entier ; deux segments quand le poste change en cours
+ * de trimestre — la marge ne compte qu'à partir du nouveau poste, les D+
+ * d'avant restent comptés sous l'ancien. Le barème est celui du PREMIER jour
+ * du trimestre, pour chaque poste.
+ */
+export type Segment = { trimestre: Trimestre; posteId: string; bareme: BaremeLu; du: string; au: string };
+
+export function segmentsDuTrimestre(
+  trimestre: Trimestre,
+  affectations: readonly AffectationPoste[],
+  baremes: ReadonlyMap<string, readonly BaremeLu[]>,
+): Segment[] {
+  const segments: Segment[] = [];
+  for (const periode of periodesDePoste(affectations)) {
+    if (!periode.posteId) continue;
+    const du = periode.du > trimestre.debut ? periode.du : trimestre.debut;
+    const au = periode.au === null || periode.au > trimestre.fin ? trimestre.fin : periode.au;
+    if (du > au) continue;
+    const bareme = baremeDuTrimestre(baremes.get(periode.posteId) ?? [], trimestre.debut);
+    if (bareme) segments.push({ trimestre, posteId: periode.posteId, bareme, du, au });
+  }
+  return segments;
+}
+
+/** Ce que le service a lu pour un segment. `null` = non demandé par le barème. */
+export type DonneesSegment = {
+  /** Le trimestre est terminé (aujourd'hui en est au-delà). */
+  termine: boolean;
+  /** Marge réelle du périmètre sur le segment : un montant, ou ce qui manque pour la connaître. */
+  marge: { centimes: number; complete: boolean; manquants: string[] } | null;
+  /** Même période un an plus tôt, pour information. */
+  margeN1Centimes: number | null;
+  objectifMargeCentimes: number | null;
+  etp: { debutCentiemes: number; finCentiemes: number; objectifCentiemes: number | null } | null;
+  /** Jours ouvrés d'intercontrat imputés à la personne sur le segment. */
+  joursIntercontrat: number | null;
+};
+
+/** Le montant d'un palier : fixe, ou un pourcentage de la marge du segment. */
+function montantDuPalier(palier: { montantCentimes: number | null; tauxCentiemes: number | null }, margeCentimes: number): number {
+  if (palier.montantCentimes !== null) return palier.montantCentimes;
+  return Math.max(0, Math.round((margeCentimes * (palier.tauxCentiemes ?? 0)) / 10_000));
+}
+
+/** Le dernier mois « AAAA-MM » d'un jour « AAAA-MM-JJ ». */
+const moisDe = (jour: string): Mois => jour.slice(0, 7);
+
+/**
+ * Les lignes trimestrielles d'une personne sur un segment : bonus par
+ * paliers (avec la modulation d'intercontrat), pourcentage de marge,
+ * croissance organique, croissance financière.
+ */
+export function lignesDuSegment(p: {
+  personneId: string;
+  segment: Segment;
+  donnees: DonneesSegment;
+  /** Les états des D+ de la personne (`primesDeDemarrage`). */
+  demarrages: readonly (EtatDemarrage & { jourDPlus: string })[];
+}): LigneVariable[] {
+  const { segment, donnees } = p;
+  const { trimestre } = segment;
+  const lignes: LigneVariable[] = [];
+  const base = (type: TypeComposanteVariable, prefixe: string) => ({
+    cle: `${prefixe}:${p.personneId}:${trimestre.cle}:${segment.posteId}`,
+    personneId: p.personneId,
+    type,
+    evenementLe: trimestre.fin,
+    missionId: null,
+    compteId: null,
+    candidatId: null,
+    posteId: segment.posteId,
+    baremeId: segment.bareme.id,
+    prevueLe: null,
+    cumulCentiemes: null,
+    seuilJours: null,
+  });
+
+  // --- Le bonus par paliers, et sa modulation -------------------------------
+  const bonus = composanteActive(segment.bareme, "BONUS_TRIMESTRIEL");
+  if (bonus) {
+    const duSegment = p.demarrages.filter((etat) => etat.jourDPlus >= segment.du && etat.jourDPlus <= segment.au);
+    const acquis = duSegment.filter((etat) => etat.statut === "ACQUISE");
+    const enAttente = duSegment.filter((etat) => etat.statut === "EN_ATTENTE");
+    let montant = palierAtteint(bonus.paliers, acquis.length)?.montantCentimes ?? 0;
+    let potentiel = palierAtteint(bonus.paliers, acquis.length + enAttente.length)?.montantCentimes ?? 0;
+
+    const details = [`${acquis.length} D+ acquis`, enAttente.length > 0 ? `${enAttente.length} en attente` : null];
+    const modulation = composanteActive(segment.bareme, "MODULATION_INTERCONTRAT");
+    if (modulation && donnees.joursIntercontrat !== null && donnees.joursIntercontrat > (modulation.seuilJours ?? 0)) {
+      // Jamais sous zéro, et les primes de D+ ne sont pas touchées : seule
+      // cette ligne se réduit.
+      const garde = Math.max(0, 10_000 - (modulation.tauxCentiemes ?? 0));
+      montant = Math.round((montant * garde) / 10_000);
+      potentiel = Math.round((potentiel * garde) / 10_000);
+      details.push(`réduit de ${pourcent(modulation.tauxCentiemes ?? 0)} : ${donnees.joursIntercontrat} jours d'intercontrat`);
+    }
+
+    // Le mois d'acquisition : la fin du trimestre, ou plus tard si le dernier
+    // D+ compté n'a franchi ses jours qu'ensuite (le palier monte alors, et la
+    // validation suivante régularise la différence).
+    const acquisLe = [moisDe(trimestre.fin), ...acquis.map((etat) => etat.acquisLe ?? "")].sort().at(-1) ?? null;
+    const statut: StatutPrime = !donnees.termine
+      ? "EN_ATTENTE"
+      : montant > 0
+        ? "ACQUISE"
+        : potentiel > 0
+          ? "EN_ATTENTE"
+          : "PERDUE";
+    lignes.push({
+      ...base("BONUS_TRIMESTRIEL", "BONUS"),
+      montantCentimes: montant,
+      potentielCentimes: potentiel,
+      statut,
+      acquisLe: statut === "ACQUISE" ? acquisLe : null,
+      motif: statut === "PERDUE" ? "Aucun palier atteint" : !donnees.termine ? "Trimestre en cours" : null,
+      detail: details.filter(Boolean).join(" · "),
+    });
+  }
+
+  // --- Les composantes sur la marge ------------------------------------------
+  const marge = donnees.marge;
+  const margeConnue = marge !== null && marge.complete && marge.manquants.length === 0;
+  const statutMarge = (montant: number): { statut: StatutPrime; motif: string | null } => {
+    if (!donnees.termine) return { statut: "EN_ATTENTE", motif: "Trimestre en cours" };
+    if (!margeConnue) {
+      return {
+        statut: "EN_ATTENTE",
+        motif: marge && marge.manquants.length > 0 ? "Coûts non renseignés" : "Mois pas encore clos",
+      };
+    }
+    return montant > 0 ? { statut: "ACQUISE", motif: null } : { statut: "PERDUE", motif: null };
+  };
+
+  const pourcentageMarge = composanteActive(segment.bareme, "MARGE_PERIMETRE");
+  if (pourcentageMarge && marge) {
+    const assiette = Math.max(0, marge.centimes - (pourcentageMarge.seuilCentimes ?? 0));
+    const montant = Math.round((assiette * (pourcentageMarge.tauxCentiemes ?? 0)) / 10_000);
+    const etat = statutMarge(montant);
+    lignes.push({
+      ...base("MARGE_PERIMETRE", "MARGE"),
+      montantCentimes: montant,
+      statut: etat.statut,
+      acquisLe: etat.statut === "ACQUISE" ? moisDe(trimestre.fin) : null,
+      motif: etat.motif ?? (montant === 0 ? "Marge sous le seuil" : null),
+      detail: `${pourcent(pourcentageMarge.tauxCentiemes ?? 0)} de ${euros(assiette)}${
+        pourcentageMarge.seuilCentimes ? ` (marge ${euros(marge.centimes)} − seuil ${euros(pourcentageMarge.seuilCentimes)})` : ""
+      }`,
+    });
+  }
+
+  const parPaliers = (
+    composante: ComposanteLue,
+    type: "CROISSANCE_ORGANIQUE" | "CROISSANCE_FINANCIERE",
+    prefixe: string,
+    atteinte: { centiemes: number | null; detail: string; nonApplicable: string | null },
+  ) => {
+    if (atteinte.nonApplicable || atteinte.centiemes === null) {
+      lignes.push({
+        ...base(type, prefixe),
+        montantCentimes: 0,
+        statut: donnees.termine ? "PERDUE" : "EN_ATTENTE",
+        acquisLe: null,
+        motif: atteinte.nonApplicable,
+        detail: atteinte.detail,
+      });
+      return;
+    }
+    const palier = palierAtteint(composante.paliers, atteinte.centiemes);
+    const montant = palier ? montantDuPalier(palier, marge?.centimes ?? 0) : 0;
+    // Un palier en POURCENTAGE de la marge attend que la marge soit connue ;
+    // un palier en montant fixe sur la croissance organique, non.
+    const dependDeLaMarge = type === "CROISSANCE_FINANCIERE" || (palier?.tauxCentiemes ?? null) !== null;
+    const etat = dependDeLaMarge
+      ? statutMarge(montant)
+      : donnees.termine
+        ? { statut: (montant > 0 ? "ACQUISE" : "PERDUE") as StatutPrime, motif: null }
+        : { statut: "EN_ATTENTE" as StatutPrime, motif: "Trimestre en cours" };
+    lignes.push({
+      ...base(type, prefixe),
+      montantCentimes: montant,
+      statut: etat.statut,
+      acquisLe: etat.statut === "ACQUISE" ? moisDe(trimestre.fin) : null,
+      motif: etat.motif ?? (palier ? null : "Aucun palier atteint"),
+      detail: atteinte.detail,
+    });
+  };
+
+  const organique = composanteActive(segment.bareme, "CROISSANCE_ORGANIQUE");
+  if (organique && donnees.etp) {
+    parPaliers(organique, "CROISSANCE_ORGANIQUE", "ORGANIQUE", atteinteOrganique(donnees.etp));
+  }
+
+  const financiere = composanteActive(segment.bareme, "CROISSANCE_FINANCIERE");
+  if (financiere && marge) {
+    const objectif = donnees.objectifMargeCentimes;
+    const n1 = donnees.margeN1Centimes === null ? "" : ` · l'an passé ${euros(donnees.margeN1Centimes)}`;
+    parPaliers(financiere, "CROISSANCE_FINANCIERE", "FINANCIERE", {
+      centiemes: objectif && objectif > 0 ? Math.floor((marge.centimes * 10_000) / objectif) : null,
+      nonApplicable: objectif && objectif > 0 ? null : "Aucun objectif de marge",
+      detail: `marge ${euros(marge.centimes)} pour un objectif de ${objectif ? euros(objectif) : "—"}${n1}`,
+    });
+  }
+
+  return lignes;
+}
+
+/**
+ * L'atteinte de la croissance organique : (ETP fin − ETP début) ÷ (objectif −
+ * ETP début), en centièmes de pourcent (100 % → 10000). Un objectif qui ne
+ * dépasse pas le niveau de départ n'a pas de sens : « objectif non
+ * applicable », et aucun palier.
+ */
+export function atteinteOrganique(etp: { debutCentiemes: number; finCentiemes: number; objectifCentiemes: number | null }): {
+  centiemes: number | null;
+  detail: string;
+  nonApplicable: string | null;
+} {
+  const enEtp = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const detail = `ETP ${enEtp(etp.debutCentiemes)} → ${enEtp(etp.finCentiemes)}, objectif ${
+    etp.objectifCentiemes === null ? "—" : enEtp(etp.objectifCentiemes)
+  }`;
+  if (etp.objectifCentiemes === null) return { centiemes: null, detail, nonApplicable: "Aucun objectif d'ETP" };
+  const ecartVise = etp.objectifCentiemes - etp.debutCentiemes;
+  if (ecartVise <= 0) return { centiemes: null, detail, nonApplicable: "Objectif non applicable" };
+  return {
+    centiemes: Math.floor(((etp.finCentiemes - etp.debutCentiemes) * 10_000) / ecartVise),
+    detail,
+    nonApplicable: null,
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  L'intercontrat imputé, pour la modulation
+// -----------------------------------------------------------------------------
+
+/** Une fin de mission qui met fin au contrat : pas d'intercontrat ensuite. */
+const FINS_SANS_INTERCONTRAT = new Set(["DEPART_CONSULTANT", "RUPTURE_PERIODE_ESSAI"]);
+
+/**
+ * Les jours OUVRÉS d'intercontrat de chaque porteur entre deux jours. Un jour
+ * sans mission d'un consultant SALARIÉ est imputé au porteur de sa dernière
+ * mission terminée — même règle que le coût d'intercontrat de la marge
+ * réelle. Rien avant la première mission ; rien après un départ ou une
+ * période d'essai rompue (le CRM ne connaît pas autrement la fin d'un
+ * contrat de travail).
+ */
+export function joursIntercontratImputes(p: {
+  consultants: readonly {
+    salarie: boolean;
+    missions: readonly { proprietaireId: string | null; debut: Date; fin: Date | null; motifFin: string | null }[];
+  }[];
+  du: string;
+  au: string;
+  calendrier: Calendrier;
+}): Map<string, number> {
+  const parPorteur = new Map<string, number>();
+  for (const consultant of p.consultants) {
+    if (!consultant.salarie || consultant.missions.length === 0) continue;
+    const missions = consultant.missions.map((mission) => ({
+      ...mission,
+      debutCle: cleJour(mission.debut),
+      finCle: mission.fin ? cleJour(mission.fin) : null,
+    }));
+    for (let jour = p.du; jour <= p.au; jour = lendemain(jour)) {
+      if (!p.calendrier.estOuvre(jour)) continue;
+      const occupe = missions.some((m) => m.debutCle <= jour && (m.finCle === null || m.finCle >= jour));
+      if (occupe) continue;
+      const derniere = missions
+        .filter((m) => m.finCle !== null && m.finCle < jour)
+        .sort((a, b) => (b.finCle as string).localeCompare(a.finCle as string))[0];
+      if (!derniere?.proprietaireId || FINS_SANS_INTERCONTRAT.has(derniere.motifFin ?? "")) continue;
+      parPorteur.set(derniere.proprietaireId, (parPorteur.get(derniere.proprietaireId) ?? 0) + 1);
+    }
+  }
+  return parPorteur;
+}
+
+function lendemain(jour: string): string {
+  const date = new Date(`${jour}T12:00:00`);
+  date.setDate(date.getDate() + 1);
+  return cleJour(date);
+}
+

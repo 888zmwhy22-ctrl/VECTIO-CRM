@@ -210,6 +210,7 @@ function CaseObjectif({
   const [valeur, setValeur] = useState(initiale);
   const [prospects, setProspects] = useState(objectif?.prospectsSeulement ?? false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [avertissement, setAvertissement] = useState<string | null>(null);
   // Le serveur a pu changer la case (copie de la période précédente) : on
   // suit sa valeur — ajustement PENDANT le rendu, motif officiel de React
   // (piège connu, `SelecteurRapide`).
@@ -236,6 +237,9 @@ function CaseObjectif({
         setErreur(resultat.message);
         return;
       }
+      // Un succès peut porter un avertissement (objectif d'ETP sous le niveau
+      // actuel, lot « Variable ») : il s'affiche à la place de l'erreur.
+      setAvertissement(resultat.message ?? null);
       router.refresh();
     });
   }
@@ -328,6 +332,11 @@ function CaseObjectif({
       {erreur ? (
         <span role="alert" className="mt-0.5 block max-w-[10rem] text-xs text-danger">
           {erreur}
+        </span>
+      ) : null}
+      {avertissement && !erreur ? (
+        <span role="status" className="mt-0.5 block max-w-[10rem] text-xs text-attention">
+          {avertissement}
         </span>
       ) : null}
     </td>

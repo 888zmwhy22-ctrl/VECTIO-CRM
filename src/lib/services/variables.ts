@@ -14,8 +14,18 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { compteDansLesChiffres, ventilerCra, type MissionPourChiffres } from "@/lib/finance";
 import type { AffectationPoste } from "@/lib/postes";
-import { cleJour } from "@/lib/periodes";
+import { cleJour, dateDeCle } from "@/lib/periodes";
+import { composanteActive } from "@/lib/baremes";
+import type { Perimetre } from "@/lib/perimetre";
+import { remunerationDe } from "@/lib/referentiels";
 import {
+  joursIntercontratImputes,
+  lignesDuSegment,
+  segmentsDuTrimestre,
+  trimestresDeLAnnee,
+  type DonneesSegment,
+  type LigneVariable,
+  type Segment,
   joursTravailles,
   moisDePrestation,
   primesDeDemarrage,
@@ -26,6 +36,12 @@ import {
 } from "@/lib/variable";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { lireVersionsDeBaremes } from "@/lib/services/baremes";
+import { lireEtpEnMission } from "@/lib/services/indicateurs";
+import { lireObjectifsSurPeriode } from "@/lib/services/objectifs";
+import { descendanceDe } from "@/lib/services/perimetre";
+import { calculerMargeReelle } from "@/lib/services/pilotage";
+import type { Calendrier } from "@/lib/calendrier";
+import { enNombre } from "@/lib/rythmes-objectifs";
 
 const RENOUVELLEMENTS = {
   where: ACTIF,
@@ -214,3 +230,175 @@ export async function calculerPrimesDeDemarrage(personneIds: readonly string[], 
     etats: new Map([...resultat.etats].filter(([, etat]) => concernees.has(etat.personneId))),
   };
 }
+
+// -----------------------------------------------------------------------------
+//  Les composantes trimestrielles
+// -----------------------------------------------------------------------------
+
+/**
+ * Le périmètre d'une personne pour SON variable : elle et toute sa
+ * descendance dans la pyramide, toutes sociétés confondues. Ni la portée ni
+ * le lecteur n'y entrent : la prime d'un BUM ne peut pas dépendre de qui la
+ * regarde.
+ */
+async function perimetreDuVariable(personneId: string): Promise<{ membres: string[]; perimetre: Perimetre }> {
+  const membres = await descendanceDe(personneId);
+  return { membres, perimetre: { total: false, utilisateurIds: membres, societes: "TOUTES", partages: [] } };
+}
+
+/** Le dernier instant d'un jour « AAAA-MM-JJ ». */
+function finDuJour(jour: string): Date {
+  const date = dateDeCle(jour);
+  date.setHours(23, 59, 59, 999);
+  return date;
+}
+
+function unAnPlusTot(jour: string): string {
+  return `${Number(jour.slice(0, 4)) - 1}${jour.slice(4)}`;
+}
+
+/** Ce que le barème d'un segment demande de lire, et seulement cela. */
+async function lireDonneesSegment(p: {
+  personneId: string;
+  segment: Segment;
+  aujourdhui: string;
+  maintenant: Date;
+  calendrier: Calendrier;
+}): Promise<DonneesSegment> {
+  const { segment, personneId } = p;
+  const bareme = segment.bareme;
+  const organique = composanteActive(bareme, "CROISSANCE_ORGANIQUE");
+  const financiere = composanteActive(bareme, "CROISSANCE_FINANCIERE");
+  const veutMarge =
+    composanteActive(bareme, "MARGE_PERIMETRE") !== null ||
+    financiere !== null ||
+    (organique?.paliers.some((palier) => palier.tauxCentiemes !== null) ?? false);
+  const modulation = composanteActive(bareme, "MODULATION_INTERCONTRAT");
+  const termine = p.aujourdhui > segment.trimestre.fin;
+  const au = segment.au < p.aujourdhui ? segment.au : p.aujourdhui;
+
+  const donnees: DonneesSegment = {
+    termine,
+    marge: null,
+    margeN1Centimes: null,
+    objectifMargeCentimes: null,
+    etp: null,
+    joursIntercontrat: null,
+  };
+  if (!veutMarge && !organique && !modulation) return donnees;
+  const { membres, perimetre } = await perimetreDuVariable(personneId);
+
+  const margeEntre = async (du: string, jusquA: string) => {
+    const marge = await calculerMargeReelle(
+      { du: dateDeCle(du), au: finDuJour(jusquA), utilisateurIds: membres, perimetre },
+      p.maintenant,
+    );
+    let centimes = 0;
+    const manquants: string[] = [];
+    for (const membre of membres) {
+      const ligne = marge.parPersonne.get(membre);
+      if (!ligne) continue;
+      centimes += ligne.caFactureCentimes - ligne.coutsCentimes;
+      manquants.push(...ligne.manquants);
+    }
+    return { centimes, manquants, complete: marge.arreteAu !== null && cleJour(marge.arreteAu) >= jusquA };
+  };
+
+  if (veutMarge) {
+    donnees.marge = await margeEntre(segment.du, segment.au);
+    const [objectif] = await lireObjectifsSurPeriode({
+      utilisateurIds: [personneId],
+      debut: segment.du,
+      fin: segment.au,
+      indicateurs: ["MARGE_REELLE"],
+      calendrier: p.calendrier,
+    });
+    donnees.objectifMargeCentimes = objectif ? Math.round(enNombre(objectif.cible)) : null;
+    if (financiere) donnees.margeN1Centimes = (await margeEntre(unAnPlusTot(segment.du), unAnPlusTot(segment.au))).centimes;
+  }
+
+  if (organique) {
+    const veille = new Date(dateDeCle(segment.du));
+    veille.setDate(veille.getDate() - 1);
+    const [debut, fin, objectifs] = await Promise.all([
+      lireEtpEnMission(perimetre, { debut: veille, fin: finDuJour(cleJour(veille)) }),
+      lireEtpEnMission(perimetre, { debut: dateDeCle(segment.du), fin: finDuJour(au) }),
+      lireObjectifsSurPeriode({
+        utilisateurIds: [personneId],
+        debut: segment.du,
+        fin: segment.au,
+        indicateurs: ["ETP"],
+        calendrier: p.calendrier,
+      }),
+    ]);
+    donnees.etp = {
+      debutCentiemes: debut.ensemble.etpCentiemes,
+      finCentiemes: fin.ensemble.etpCentiemes,
+      objectifCentiemes: objectifs[0] ? Math.round(enNombre(objectifs[0].cible)) : null,
+    };
+  }
+
+  if (modulation) {
+    const consultants = await db.candidat.findMany({
+      where: { missions: { some: { ...ACTIF, proprietaireId: personneId, demarrageReelLe: { not: null } } } },
+      select: {
+        typeContrat: true,
+        propositionContrat: true,
+        missions: {
+          where: { ...ACTIF, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+          select: { proprietaireId: true, demarrageReelLe: true, finReelleLe: true, motifFin: true },
+        },
+      },
+    });
+    donnees.joursIntercontrat =
+      joursIntercontratImputes({
+        consultants: consultants.map((consultant) => ({
+          salarie: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "SALAIRE",
+          missions: consultant.missions.map((mission) => ({
+            proprietaireId: mission.proprietaireId,
+            debut: mission.demarrageReelLe as Date,
+            fin: mission.finReelleLe,
+            motifFin: mission.motifFin,
+          })),
+        })),
+        du: segment.du,
+        au,
+        calendrier: p.calendrier,
+      }).get(personneId) ?? 0;
+  }
+  return donnees;
+}
+
+/**
+ * LE VARIABLE D'UNE PERSONNE POUR UNE ANNÉE : toutes ses primes de D+, et
+ * les composantes trimestrielles des trimestres commencés. SANS CONTEXTE :
+ * `lireVariable` (étape suivante) décide d'abord qui peut le voir.
+ */
+export async function calculerVariable(personneId: string, annee: number, maintenant = new Date()) {
+  const aujourdhui = cleJour(maintenant);
+  const [demarrages, affectations, baremes, calendrier] = await Promise.all([
+    calculerPrimesDeDemarrage([personneId], maintenant),
+    lireAffectations([personneId]),
+    lireVersionsDeBaremes(),
+    lireCalendrier(),
+  ]);
+  const etats = [...demarrages.etats.values()];
+
+  const lignesTrimestrielles: LigneVariable[] = [];
+  const segments: Segment[] = [];
+  for (const trimestre of trimestresDeLAnnee(annee)) {
+    if (trimestre.debut > aujourdhui) continue;
+    for (const segment of segmentsDuTrimestre(trimestre, affectations.get(personneId) ?? [], baremes)) {
+      segments.push(segment);
+      const donnees = await lireDonneesSegment({ personneId, segment, aujourdhui, maintenant, calendrier });
+      lignesTrimestrielles.push(...lignesDuSegment({ personneId, segment, donnees, demarrages: etats }));
+    }
+  }
+  return {
+    lignes: [...demarrages.lignes, ...lignesTrimestrielles],
+    etats: demarrages.etats,
+    segments,
+    calendrier,
+  };
+}
+

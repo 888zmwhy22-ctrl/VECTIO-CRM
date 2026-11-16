@@ -540,6 +540,13 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // et quand, se relit sans reconstituer cinq tables.
     contenu: texte("Contenu"),
   },
+  COUT_SAISI: {
+    candidatId: lien("Consultant", "candidat"),
+    mois: texte("Mois"),
+    // Masqué à la lecture pour qui ne voit pas les coûts (`CHAMPS_SENSIBLES`).
+    coutCentimes: nombre("Coût du mois (centimes)"),
+    saisiParId: lien("Saisi par", "utilisateur"),
+  },
   LETTRE_OBJECTIFS: {
     utilisateurId: lien("Personne", "utilisateur"),
     annee: nombre("Année"),

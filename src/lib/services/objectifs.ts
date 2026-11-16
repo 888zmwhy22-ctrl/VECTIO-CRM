@@ -96,7 +96,7 @@ import {
   type EvenementActivite,
 } from "@/lib/services/indicateurs";
 import { lireCalendrier } from "@/lib/services/calendrier";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
 import { lireChiffresFinanciers, lireMargeReelle } from "@/lib/services/pilotage";
 
 export { repartirObjectifs, type ObjectifReparti } from "@/lib/rythmes-objectifs";
@@ -344,7 +344,7 @@ export async function fixerObjectif(
   entree: unknown,
   contexte: Contexte,
   maintenant = new Date(),
-): Promise<ResultatService<{ id: string } | null>> {
+): Promise<ResultatService<{ id: string; avertissement?: string | null } | null>> {
   const analyse = schemaObjectif.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -469,7 +469,32 @@ export async function fixerObjectif(
   });
 
   signalerActivite();
-  return reussite({ id: objectifId });
+  return reussite({
+    id: objectifId,
+    avertissement: indicateur === "ETP" && valeur !== null ? await avertissementEtp(utilisateurId, enNombre(valeur), maintenant) : null,
+  });
+}
+
+/**
+ * Lot « Variable » : un objectif d'ETP qui ne dépasse pas le niveau ACTUEL du
+ * périmètre rend la croissance organique incalculable — (fin − début) ÷
+ * (objectif − début) n'a plus de sens. On l'enregistre (c'est peut-être un
+ * objectif de maintien), mais on le dit tout de suite plutôt qu'à la fin du
+ * trimestre, sous la forme d'un « objectif non applicable ».
+ */
+async function avertissementEtp(utilisateurId: string, valeurCentiemes: number, maintenant: Date): Promise<string | null> {
+  const membres = await descendanceDe(utilisateurId);
+  const debut = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const fin = new Date(debut);
+  fin.setHours(23, 59, 59, 999);
+  const etp = await lireEtpEnMission(
+    { total: false, utilisateurIds: membres, societes: "TOUTES", partages: [] },
+    { debut, fin },
+  );
+  const actuel = etp.ensemble.etpCentiemes;
+  if (valeurCentiemes > actuel) return null;
+  const enEtp = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  return `Objectif enregistré, mais il ne dépasse pas le niveau actuel (${enEtp(actuel)} ETP en mission) : la croissance organique du variable sera « objectif non applicable ».`;
 }
 
 /**

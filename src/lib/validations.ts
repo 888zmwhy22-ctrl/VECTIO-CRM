@@ -1105,6 +1105,29 @@ export const schemaFinMission = z.object({
  * Facultative : on connaît un consultant freelance sans lui connaître de
  * salaire, et un salarié peut être enregistré avant que la paie ait tranché.
  */
+/**
+ * Le coût employeur d'un consultant pour un mois, saisi faute de paie
+ * (lot « Variable ») : un mois « AAAA-MM » et un montant en euros, lu en
+ * centimes par le seul lecteur de montants (règle 27).
+ */
+export const schemaCoutSaisi = z.object({
+  mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
+  cout: z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        const centimes = lireMontantCentimes(texte);
+        if (centimes === null || centimes < 0) {
+          ctx.addIssue({ code: "custom", message: `Montant illisible : « ${texte} ».` });
+          return z.NEVER;
+        }
+        return centimes;
+      }),
+  ),
+});
+
 export const schemaSalaire = z.object({
   salaireAnnuel: entierOptionnel(500, "La rémunération (en k€)"),
 });

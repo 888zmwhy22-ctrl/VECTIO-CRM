@@ -281,7 +281,9 @@ export function peutSynchroniserFinance(contexte: Contexte): boolean {
  * Les prétentions et le montant proposé n'y sont PAS : le recrutement en a
  * besoin pour décider d'un passage en EC1 ou en Propal.
  */
-export const CHAMPS_SENSIBLES: readonly string[] = ["salaireAnnuel"];
+// Lot « Variable » : le coût mensuel saisi à la main est la même donnée que
+// le salaire, vue autrement — même masque.
+export const CHAMPS_SENSIBLES: readonly string[] = ["salaireAnnuel", "coutCentimes"];
 
 export function estChampSensible(champ: string | null | undefined): boolean {
   return champ !== null && champ !== undefined && CHAMPS_SENSIBLES.includes(champ);

@@ -7,7 +7,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { renseignerSalaire } from "@/lib/services/consultants";
+import { renseignerSalaire, saisirCoutMensuel } from "@/lib/services/consultants";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -27,3 +27,16 @@ export async function enregistrerSalaire(
   revalidatePath(`/candidats/${id}`);
   return { succes: true, id: resultat.donnees.id };
 }
+
+/** Lot « Variable » : le coût d'un mois, saisi faute de paie synchronisée. */
+export async function enregistrerCoutMensuel(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => saisirCoutMensuel(id, lireFormulaire(donnees), await contexteCourant()),
+    "Le coût n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath(`/consultants/${id}`);
+  revalidatePath("/tableau-de-bord");
+  return { succes: true, id, message: "Coût enregistré." };
+}
+

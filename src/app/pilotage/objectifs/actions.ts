@@ -30,7 +30,7 @@ export async function fixerObjectif(entree: {
   if (!resultat.succes) return resultat;
 
   revalidatePath("/pilotage/objectifs");
-  return { succes: true, id: resultat.donnees?.id ?? "" };
+  return { succes: true, id: resultat.donnees?.id ?? "", message: resultat.donnees?.avertissement ?? undefined };
 }
 
 export async function reconduireAnneePrecedente(annee: number): Promise<ResultatAction> {

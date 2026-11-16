@@ -50,6 +50,7 @@ import {
   perimetreRestreint,
   filtreBesoins,
   filtreMissions,
+  type Perimetre,
 } from "@/lib/perimetre";
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
 import { decalerMois, moisDe } from "@/lib/finance/valeurs";
@@ -857,12 +858,26 @@ export async function lireMargeReelle(
   maintenant = new Date(),
 ): Promise<MargeReelle> {
   if (!peutVoirCouts(contexte)) return { visible: false };
+  const perimetre = intersection(await perimetreDe(contexte, { partages: false }), filtres.utilisateurIds);
+  return calculerMargeReelle({ ...filtres, perimetre }, maintenant);
+}
 
+/**
+ * LE CALCUL de la marge réelle, sans contrôle d'accès : `lireMargeReelle`
+ * décide qui la VOIT, et le variable (`services/variables.ts`) la calcule
+ * pour le périmètre d'une personne quel que soit qui regarde — sa prime ne
+ * peut pas dépendre du lecteur. Un seul calcul pour les deux (règle 21).
+ * Hors du catalogue d'API : sans contexte, il n'applique aucun droit.
+ */
+export async function calculerMargeReelle(
+  filtres: { du: Date; au: Date; utilisateurIds: readonly string[]; portee?: Portee; perimetre: Perimetre },
+  maintenant = new Date(),
+): Promise<MargeReelle & { visible: true }> {
   const finDernierMoisClos = bornesDuMois(decalerMois(moisDe(maintenant), -1)).fin;
   const arreteAu = filtres.au < finDernierMoisClos ? filtres.au : finDernierMoisClos;
   if (arreteAu < filtres.du) return { visible: true, arreteAu: null, parPersonne: new Map() };
 
-  const perimetre = intersection(await perimetreDe(contexte, { partages: false }), filtres.utilisateurIds);
+  const perimetre = filtres.perimetre;
   const missionsDuPerimetre = {
     ...ACTIF,
     ...(filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {}),
@@ -900,10 +915,16 @@ export async function lireMargeReelle(
   ]);
   const ids = consultants.map((consultant) => consultant.id);
 
-  const [couts, cra] = await Promise.all([
+  const [paie, saisis, cra] = await Promise.all([
     // Les mois APRÈS la période aussi : une paie ultérieure prouve qu'un
     // consultant en intercontrat est toujours salarié.
     db.coutConsultant.findMany({
+      where: { candidatId: { in: ids }, mois: { gte: decalerMois(mois[0], -1) } },
+      select: { candidatId: true, mois: true, coutCentimes: true },
+    }),
+    // Lot « Variable » : les coûts SAISIS à la main, pour les mois que la paie
+    // ne couvre pas. La paie l'emporte toujours : c'est elle qui fait foi.
+    db.coutSaisi.findMany({
       where: { candidatId: { in: ids }, mois: { gte: decalerMois(mois[0], -1) } },
       select: { candidatId: true, mois: true, coutCentimes: true },
     }),
@@ -912,6 +933,9 @@ export async function lireMargeReelle(
       select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true },
     }),
   ]);
+
+  const payes = new Set(paie.map((cout) => `${cout.candidatId}:${cout.mois}`));
+  const couts = [...paie, ...saisis.filter((cout) => !payes.has(`${cout.candidatId}:${cout.mois}`))];
 
   const porteurs = new Set(filtres.utilisateurIds);
   const imputes = imputerCoutsReels({

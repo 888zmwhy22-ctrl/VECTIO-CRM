@@ -37,7 +37,7 @@ import {
 import { filtreMissions } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
-import { schemaSalaire } from "@/lib/validations";
+import { schemaCoutSaisi, schemaSalaire } from "@/lib/validations";
 import {
   echec,
   echecIntrouvable,
@@ -49,7 +49,7 @@ import {
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
 import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
-import { journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
 
@@ -283,6 +283,14 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       salaireAnnuel: salaireVisible ? consultant.salaireAnnuel : null,
     },
     salaireVisible,
+    /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
+    coutsSaisis: salaireVisible
+      ? await db.coutSaisi.findMany({
+          where: { candidatId: id },
+          orderBy: { mois: "desc" },
+          select: { mois: true, coutCentimes: true },
+        })
+      : [],
     occupe: estOccupeLe(occupations, maintenant),
     intercontrats: calculerIntercontrats(occupations, maintenant),
     /** Missions à venir, en cours et passées, dans le périmètre. */
@@ -354,6 +362,54 @@ export async function renseignerSalaire(
   });
 
   return reussite(consultant);
+}
+
+/**
+ * Le coût employeur d'un mois, saisi à la main faute de paie synchronisée
+ * (lot « Variable »). La marge réelle le lit pour les mois que la paie ne
+ * couvre pas. Mêmes garde-fous que la rémunération ; une seule ligne par
+ * mois, que l'on corrige en la redonnant.
+ */
+export async function saisirCoutMensuel(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ mois: string }>> {
+  const analyse = schemaCoutSaisi.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { mois, cout } = analyse.data;
+
+  if (!aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")) {
+    return echec("Saisir un coût demande la permission « saisir les coûts et les TJM d'achat ».");
+  }
+
+  const consultant = await db.candidat.findUnique({ where: { id } });
+  if (!consultant) return echecIntrouvable("Ce consultant n'existe plus.");
+  if (consultant.archiveLe) return echecFicheArchivee("Cette fiche est archivée");
+  if (consultant.anonymiseLe) return echec("Cette fiche a été anonymisée.");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", consultant);
+  if (refusDroit) return refusDroit;
+
+  const existante = await db.coutSaisi.findUnique({ where: { candidatId_mois: { candidatId: id, mois } } });
+  if (existante?.coutCentimes === cout) return reussite({ mois });
+
+  await db.$transaction(async (transaction) => {
+    if (existante) {
+      const apres = await transaction.coutSaisi.update({
+        where: { id: existante.id },
+        data: { coutCentimes: cout, saisiParId: contexte.utilisateurId },
+      });
+      await journaliserModification(transaction, "COUT_SAISI", existante.id, existante, apres, contexte);
+      return;
+    }
+    const creee = await transaction.coutSaisi.create({
+      data: { candidatId: id, mois, coutCentimes: cout, saisiParId: contexte.utilisateurId },
+    });
+    await journaliserCreation(transaction, "COUT_SAISI", creee.id, contexte);
+    await journaliserModification(transaction, "COUT_SAISI", creee.id, {}, creee, contexte);
+  });
+  return reussite({ mois });
 }
 
 // -----------------------------------------------------------------------------

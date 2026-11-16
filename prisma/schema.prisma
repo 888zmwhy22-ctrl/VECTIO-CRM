@@ -384,6 +384,7 @@ model Utilisateur {
   baremesModifies Bareme[]         @relation("BaremeModifiePar")
   lettresObjectifs LettreObjectifs[] @relation("LettreObjectifsDe")
   lettresSaisies   LettreObjectifs[] @relation("LettreObjectifsSaisiePar")
+  coutsSaisis      CoutSaisi[]       @relation("CoutSaisiPar")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -974,6 +975,9 @@ model Candidat {
   rapprochements  RapprochementFinancier[]
   cra             CraMensuel[]
   couts           CoutConsultant[]
+
+  /// Lot « Variable » : coûts mensuels saisis à la main, faute de paie.
+  coutsSaisis CoutSaisi[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -3174,5 +3178,34 @@ model LettreObjectifs {
 
   @@unique([utilisateurId, annee])
   @@map("lettres_objectifs")
+}
+
+/// Le coût employeur d'un consultant sur un mois, SAISI À LA MAIN faute de
+/// paie synchronisée (lot « Variable »). La marge réelle lit d'abord la paie
+/// (`couts_consultants`, un miroir qu'on ne touche pas — règle 26), puis ceci
+/// pour les mois qu'elle ne couvre pas.
+///
+/// À LA DIFFÉRENCE D'UN MIROIR, C'EST UNE DÉCISION DU CRM : journalisée, et
+/// réservée comme le salaire (règle 19) — même permission pour la saisir,
+/// même masque pour la lire. Une seule ligne par consultant et par mois :
+/// la redonner la corrige.
+model CoutSaisi {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// « AAAA-MM », comme un CRA.
+  mois         String
+  coutCentimes Int
+
+  saisiParId String?
+  saisiPar   Utilisateur? @relation("CoutSaisiPar", fields: [saisiParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([candidatId, mois])
+  @@map("couts_saisis")
 }
 

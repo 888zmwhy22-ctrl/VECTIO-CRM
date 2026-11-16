@@ -1231,6 +1231,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "POSTE_UTILISATEUR", libelle: "Poste d'une personne", ton: "neutre" },
   { valeur: "BAREME", libelle: "Barème du variable", ton: "neutre" },
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
+  { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },

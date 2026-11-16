@@ -57,6 +57,7 @@ beforeEach(async () => {
     db.factureClient.deleteMany(),
     db.craMensuel.deleteMany(),
     db.coutConsultant.deleteMany(),
+    db.coutSaisi.deleteMany(),
     db.synchroFinanciere.deleteMany(),
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).

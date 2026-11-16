@@ -162,6 +162,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Bareme", colonne: "modifieParId", libelle: "barème(s) modifié(s)", compter: (id) => db.bareme.count({ where: { modifieParId: id } }) },
   { modele: "LettreObjectifs", colonne: "utilisateurId", libelle: "lettre(s) d'objectifs", compter: (id) => db.lettreObjectifs.count({ where: { utilisateurId: id } }) },
   { modele: "LettreObjectifs", colonne: "saisieParId", libelle: "lettre(s) d'objectifs saisie(s)", compter: (id) => db.lettreObjectifs.count({ where: { saisieParId: id } }) },
+  { modele: "CoutSaisi", colonne: "saisiParId", libelle: "coût(s) de consultant saisi(s)", compter: (id) => db.coutSaisi.count({ where: { saisiParId: id } }) },
   { modele: "Poste", colonne: "archiveParId", libelle: "poste(s) archivé(s)", compter: (id) => db.poste.count({ where: { archiveParId: id } }) },
   { modele: "Challenge", colonne: "creeParId", libelle: "challenge(s) créé(s)", compter: (id) => db.challenge.count({ where: { creeParId: id } }) },
   { modele: "Challenge", colonne: "archiveParId", libelle: "challenge(s) archivé(s)", compter: (id) => db.challenge.count({ where: { archiveParId: id } }) },

@@ -52,6 +52,7 @@ async function main() {
   await db.factureClient.deleteMany();
   await db.craMensuel.deleteMany();
   await db.coutConsultant.deleteMany();
+  await db.coutSaisi.deleteMany();
   await db.synchroFinanciere.deleteMany();
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
