@@ -376,7 +376,6 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
    * test reste vrai. Le relâcher serait prendre le problème à l'envers.
    */
   const SANS_CONTEXTE = [
-    "lireDocument",
     "chercherDoublonsCandidat",
     "listerConsultants",
     "lireTableauRecrutement",

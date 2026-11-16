@@ -1296,6 +1296,9 @@ export const ACTIONS_JOURNAL = [
   { valeur: "CONSULTATION_VARIABLE", libelle: "Consultation du variable", ton: "neutre" },
   // Lot « Variable » : le fichier de paie d'un mois validé a été téléchargé.
   { valeur: "EXPORT", libelle: "Export", ton: "neutre" },
+  // Audit du 16/11/2026 : un contrat ou un titre de séjour a été téléchargé.
+  // Une ligne par téléchargement, sur le document.
+  { valeur: "TELECHARGEMENT", libelle: "Téléchargement", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

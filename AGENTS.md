@@ -306,6 +306,13 @@ décision, pas paraphraser le *quoi* du code.
       et `personneVisible` (`services/visibilite.ts`) pour une fiche déjà lue.
       Un test les confronte sur les mêmes données — deux expressions d'une
       même règle finissent toujours par diverger.
+    - **UN DOCUMENT SE LIT COMME SA FICHE PARENTE** (audit du 16/11/2026) :
+      `refusSurDocument` (`services/visibilite.ts`), appelé par `lireDocument`
+      ET par la liste de la fiche candidat. Une pièce de mission suit la
+      mission, une pièce de la personne suit la personne. Tout refus est un
+      « introuvable » (règle 10). Un contrat ou un titre de séjour téléchargé
+      laisse une ligne `TELECHARGEMENT` au journal, au nom de qui regarde
+      vraiment.
     - **LE DÉDOUBLONNAGE CHERCHE DANS TOUTE LA BASE**, périmètre non compris,
       et c'est lui qui rend le cloisonnement tenable : `verifierCompteExistant`
       (SIREN, puis nom NORMALISÉ comparé EN MÉMOIRE — une présélection SQL

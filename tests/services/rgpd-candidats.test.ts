@@ -264,7 +264,10 @@ describe("anonymisation", () => {
       nomFichier: "document-anonymise",
       fichierEffaceLe: MAINTENANT,
     });
-    attendreEchec(await documents.lireDocument(document.id));
+    // Refusé pour l'anonymisation, pas pour un droit : le lecteur est fondateur.
+    expect(attendreEchec(await documents.lireDocument(document.id, contexteDe("lecteur-rgpd"))).message).toContain(
+      "effacé",
+    );
 
     // Le journal garde QUI et QUAND, plus jamais QUOI.
     const valeurs = await db.journalModification.findMany({

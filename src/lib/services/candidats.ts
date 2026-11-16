@@ -61,9 +61,11 @@ import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
 import { dernieresMissions, origines, QUI_PORTE } from "@/lib/services/consultants";
 import {
-  personneVisible,
+  MISSION_PARENTE,
+  MISSIONS_QUI_OCCUPENT,
+  refusSurDocument,
+  refusSurPersonne,
   visibiliteFinanciere,
-  type MissionDuVivier,
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -157,32 +159,6 @@ function clauseCandidats(
  * réservée du CRM (règle 19) : le masque est posé dans le service, pas dans
  * l'écran, sans quoi l'API et l'assistant IA du lot 6 la liraient en clair.
  */
-/**
- * Les missions qui OCCUPENT, telles qu'on les lit pour décider d'une
- * visibilité : leur porteur, leur société et leur compte (règle 32), et rien
- * de plus.
- */
-const MISSIONS_QUI_OCCUPENT = {
-  where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } },
-  select: { proprietaireId: true, entite: true, compteId: true },
-} satisfies Prisma.Candidat$missionsArgs;
-
-function porteursEnMission(candidat: { missions: MissionDuVivier[] }) {
-  return candidat.missions;
-}
-
-/**
- * Le refus, écrit une fois : il dit que la personne existe et à qui
- * s'adresser, sans nommer le client ni l'affaire — ce serait déjà
- * l'information commerciale qu'on cloisonne.
- */
-function refusVivier(): EchecService {
-  return echecDroit(
-    "Cette personne est en mission hors de votre périmètre : seuls l'équipe qui la suit et sa hiérarchie ont accès à son dossier.",
-    "PERIMETRE",
-  );
-}
-
 export async function listerCandidats(
   filtres: FiltresCandidats,
   contexte: Contexte,
@@ -278,7 +254,9 @@ export async function lireFicheCandidat(
           orderBy: { dateEntretien: "desc" },
           include: { intervieweur: { select: { prenom: true, nom: true } } },
         },
-        documents: { where: ACTIF, orderBy: { creeLe: "desc" } },
+        // Avec la mission parente : une pièce de mission ne s'affiche qu'à qui
+        // voit la mission, exactement comme son téléchargement (`lireDocument`).
+        documents: { where: ACTIF, orderBy: { creeLe: "desc" }, include: { mission: MISSION_PARENTE } },
         activites: {
           where: historique,
           orderBy: { dateActivite: "desc" },
@@ -309,9 +287,8 @@ export async function lireFicheCandidat(
   // il suffirait de taper l'adresse d'un consultant en mission chez quelqu'un
   // d'autre pour lire son dossier : une liste filtrée ne protège rien quand
   // les identifiants circulent dans des liens.
-  if (!personneVisible(contexte, perimetre, candidat, porteursEnMission(candidat))) {
-    return refusVivier();
-  }
+  const refusFiche = refusSurPersonne(contexte, perimetre, candidat);
+  if (refusFiche) return refusFiche;
 
   // Le périmètre est déjà calculé juste au-dessus : on le réutilise plutôt que
   // de le recalculer, et la règle financière reste celle de `visibilite.ts`.
@@ -332,6 +309,11 @@ export async function lireFicheCandidat(
 
   return reussite({
     ...candidat,
+    // UN LIEN AFFICHÉ EST UN LIEN QUI S'OUVRE : la liste ne garde que les
+    // pièces que `lireDocument` servirait à ce lecteur.
+    documents: candidat.documents
+      .filter((document) => !refusSurDocument(contexte, perimetre, { ...document, candidat }))
+      .map(({ mission: _mission, ...document }) => document),
     salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
     salaireVisible: visibilite.pour(candidat),
     positionnements,
@@ -362,8 +344,9 @@ export async function lireCandidatVisible(
     perimetreDe(contexte),
   ]);
   if (!lu) return echecIntrouvable("Ce candidat n'existe plus.");
-  const { missions, ...candidat } = lu;
-  if (!personneVisible(contexte, perimetre, candidat, missions)) return refusVivier();
+  const refusFiche = refusSurPersonne(contexte, perimetre, lu);
+  if (refusFiche) return refusFiche;
+  const { missions: _missions, ...candidat } = lu;
   return reussite(candidat);
 }
 
@@ -432,9 +415,8 @@ export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   // Le formulaire de modification est une LECTURE comme une autre : l'ouvrir
   // afficherait la fiche entière, et c'est par là qu'on contournerait le
   // cloisonnement du vivier si on ne la fermait qu'à la consultation.
-  if (!personneVisible(contexte, perimetre, candidat, porteursEnMission(candidat))) {
-    return refusVivier();
-  }
+  const refusFiche = refusSurPersonne(contexte, perimetre, candidat);
+  if (refusFiche) return refusFiche;
 
   const visibilite = visibiliteFinanciere(contexte, perimetre);
   return reussite({

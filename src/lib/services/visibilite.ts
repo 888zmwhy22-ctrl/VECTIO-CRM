@@ -27,15 +27,18 @@
  * =============================================================================
  */
 
+import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { ficheVisible, type Perimetre } from "@/lib/perimetre";
-import type { Contexte } from "@/lib/services/contexte";
+import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 import {
   aPorteeGroupe,
   estDansSonPerimetre,
   estSienne,
+  exigerLecture,
   peutVoirCouts,
   type FicheProtegee,
 } from "@/lib/services/droits";
+import type { Prisma } from "@/generated/prisma/client";
 import { perimetreDe } from "@/lib/services/perimetre";
 
 /**
@@ -127,3 +130,72 @@ export function personneVisible(
 
 /** Ce qu'il faut savoir d'une mission en cours pour situer un consultant. */
 export type MissionDuVivier = { proprietaireId: string | null; entite: string; compteId: string };
+
+/**
+ * Les missions qui OCCUPENT une personne, réduites à ce que le verdict
+ * ci-dessus lit. À inclure dans toute relecture d'une personne dont on doit
+ * dire si elle est visible : la fiche, son formulaire, ses documents.
+ */
+export const MISSIONS_QUI_OCCUPENT = {
+  where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } },
+  select: { proprietaireId: true, entite: true, compteId: true },
+} satisfies Prisma.Candidat$missionsArgs;
+
+/**
+ * Le refus, écrit une fois : il dit que la personne existe et à qui
+ * s'adresser, sans nommer le client ni l'affaire — ce serait déjà
+ * l'information commerciale qu'on cloisonne.
+ */
+export function refusVivier(): EchecService {
+  return echecDroit(
+    "Cette personne est en mission hors de votre périmètre : seuls l'équipe qui la suit et sa hiérarchie ont accès à son dossier.",
+    "PERIMETRE",
+  );
+}
+
+/**
+ * LE VERDICT D'UNE FICHE PERSONNE, sous forme de refus : la fiche candidat, la
+ * fiche consultant, leur formulaire et leurs DOCUMENTS l'appellent. Écrit une
+ * fois, il ne peut pas laisser passer par un fichier ce qu'il refuse à
+ * l'écran — c'était le défaut B1 de l'audit du 16/11/2026.
+ */
+export function refusSurPersonne(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  personne: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] },
+): EchecService | null {
+  return personneVisible(contexte, perimetre, personne, personne.missions) ? null : refusVivier();
+}
+
+/** Ce qu'il faut relire d'une mission pour décider si l'on voit ses pièces. */
+export const MISSION_PARENTE = {
+  select: { id: true, proprietaireId: true, entite: true, compteId: true },
+} as const;
+
+/**
+ * LE VERDICT D'UN DOCUMENT : celui de sa fiche PARENTE, et d'elle seule.
+ *
+ *   - Une pièce de MISSION (ordre de mission, avenant, contrat déposé au D+)
+ *     suit la mission : elle porte le client et souvent le prix, c'est-à-dire
+ *     l'information commerciale cloisonnée. Voir la personne ne suffit pas —
+ *     un consultant redevenu disponible est visible de tous, pas l'ordre de
+ *     mission de son ancien client.
+ *   - Une pièce de la PERSONNE (CV, titre de séjour…) suit la personne.
+ *
+ * Aucune requête ici : l'appelant a relu le document avec sa mission
+ * (`MISSION_PARENTE`) et sa personne (`MISSIONS_QUI_OCCUPENT`).
+ */
+export function refusSurDocument(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  document: {
+    missionId: string | null;
+    mission: FicheProtegee | null;
+    candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] };
+  },
+): EchecService | null {
+  if (document.missionId) {
+    return exigerLecture(contexte, "MISSION", document.mission ?? undefined, perimetre);
+  }
+  return refusSurPersonne(contexte, perimetre, document.candidat);
+}

@@ -31,13 +31,14 @@
 
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
 import { estPermission } from "../src/lib/permissions";
+import { TYPES_DOCUMENT } from "../src/lib/referentiels";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -1491,6 +1492,91 @@ async function leVariable(utilisateurs: Personne[]) {
   verifier("le fichier de paie reste fermé à un Business Manager", fichier.statut === 403, `Statut ${fichier.statut}.`);
 }
 
+/**
+ * 19. UN DOCUMENT SE LIT COMME SA FICHE (audit du 16/11/2026, défaut B1).
+ *
+ * `/documents/<id>` servait le fichier à toute personne connectée, alors que
+ * la fiche du même candidat répondait 404. Le contrôle pose une pièce de
+ * CHAQUE type sur un consultant que l'Alternant ne voit pas — une pièce de la
+ * personne et une pièce de sa mission —, puis vérifie, par la vraie route :
+ * fiche en 404 ⇒ chaque pièce en 404, et le porteur, lui, les télécharge.
+ *
+ * Les pièces sont posées une fois (repérées par leur nom) : relancer le
+ * contrôle n'en ajoute pas.
+ */
+async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
+  titre("19. Un document se lit comme sa fiche");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+
+  // Un consultant en mission dont l'Alternant ne peut pas ouvrir la fiche.
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    select: { id: true, candidatId: true, proprietaireId: true },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if ((await ouvrir(`/candidats/${mission.candidatId}`, alternant)).statut === 404) {
+      choisie = mission;
+      break;
+    }
+  }
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (!choisie || !porteur) {
+    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    return;
+  }
+
+  const racine = path.resolve(process.env.DOSSIER_DOCUMENTS ?? path.join(process.cwd(), ".documents"));
+  const pieces: { type: string; id: string; deMission: boolean }[] = [];
+  for (const { valeur: type } of TYPES_DOCUMENT) {
+    for (const deMission of [false, true]) {
+      const nomFichier = `controle-ecrans-${deMission ? "mission" : "personne"}-${type.toLowerCase()}.pdf`;
+      const existante = await db.document.findFirst({
+        where: { candidatId: choisie.candidatId, nomFichier },
+        select: { id: true, cleStockage: true },
+      });
+      const document =
+        existante ??
+        (await db.document.create({
+          data: {
+            candidatId: choisie.candidatId,
+            missionId: deMission ? choisie.id : null,
+            type,
+            nomFichier,
+            typeMime: "application/pdf",
+            tailleOctets: 9,
+            cleStockage: `${choisie.candidatId}/controle${type.toLowerCase().replace(/[^a-z0-9]/g, "")}${deMission ? "m" : "p"}.pdf`,
+          },
+          select: { id: true, cleStockage: true },
+        }));
+      const chemin = path.join(racine, document.cleStockage);
+      mkdirSync(path.dirname(chemin), { recursive: true });
+      writeFileSync(chemin, "%PDF-1.7\n");
+      pieces.push({ type, id: document.id, deMission });
+    }
+  }
+
+  const inventee = await ouvrir("/documents/inexistant", alternant);
+  verifier("une adresse de document inventée répond 404", inventee.statut === 404, `Statut ${inventee.statut}.`);
+
+  for (const piece of pieces) {
+    const libelle = `${piece.type} (${piece.deMission ? "pièce de mission" : "pièce de la personne"})`;
+    const refus = await ouvrir(`/documents/${piece.id}`, alternant);
+    verifier(
+      `${libelle} : 404 pour l'Alternant, comme la fiche — et le même texte qu'une adresse inventée`,
+      refus.statut === 404 && refus.texte === inventee.texte,
+      `Statut ${refus.statut}.`,
+    );
+    const lu = await ouvrir(`/documents/${piece.id}`, porteur);
+    verifier(`${libelle} : le porteur de la mission le télécharge`, lu.statut === 200, `Statut ${lu.statut}.`);
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1594,6 +1680,7 @@ async function main() {
     await lePointHebdo(utilisateurs);
     await laNavigation(utilisateurs);
     await leVariable(utilisateurs);
+    await unDocumentSeLitCommeSaFiche(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

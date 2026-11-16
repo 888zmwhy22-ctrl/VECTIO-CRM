@@ -14,18 +14,17 @@
  */
 
 import { lireDocument } from "@/lib/services/documents";
-import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture } from "@/lib/utilisateur-courant";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(_requete: Request, { params }: { params: Promise<{ id: string }> }) {
-  // En ligne, Easy Auth a déjà refusé tout visiteur non connecté ; en local,
-  // il faut s'être déclaré. Dans les deux cas : pas d'identité, pas de fichier.
-  const utilisateur = await utilisateurCourant();
-  if (!utilisateur) return new Response("Connexion requise.", { status: 401 });
-
+  // TOUT SE DÉCIDE DANS LE SERVICE, avec la règle de la fiche parente
+  // (`refusSurDocument`) : sans identité, le périmètre est vide et rien ne
+  // passe. Et TOUT REFUS EST UNE 404 : une adresse refusée ne doit pas se
+  // distinguer d'une adresse qui n'existe pas (règle 10).
   const { id } = await params;
-  const resultat = await lireDocument(id);
+  const resultat = await lireDocument(id, await contexteLecture());
   if (!resultat.succes) return new Response(resultat.message, { status: 404 });
 
   const { nomFichier, typeMime, contenu } = resultat.donnees;

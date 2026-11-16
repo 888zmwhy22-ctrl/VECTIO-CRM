@@ -198,6 +198,31 @@ export async function tracerConsultationVariable(
   });
 }
 
+/**
+ * Une pièce sensible vient d'être téléchargée (contrat, titre de séjour —
+ * `TYPES_TELECHARGEMENT_TRACE`, audit du 16/11/2026). Une ligne PAR
+ * TÉLÉCHARGEMENT, sur le document : qui, quand, rien d'autre. C'est la seule
+ * façon de répondre, après coup, à « qui a eu ce titre de séjour entre les
+ * mains ? ».
+ *
+ * Comme la consultation du variable, c'est une TRACE et non une écriture
+ * métier : elle s'écrit même en « voir comme », au nom de celui qui regarde
+ * vraiment.
+ */
+export async function tracerTelechargement(documentId: string, contexte: Contexte): Promise<void> {
+  const lecteur = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  await db.journalModification.create({
+    data: {
+      evenementId: randomUUID(),
+      objet: "DOCUMENT",
+      objetId: documentId,
+      action: "TELECHARGEMENT",
+      origine: contexte.origine,
+      auteurId: lecteur,
+    },
+  });
+}
+
 function cleJourLocal(date: Date): string {
   const deuxChiffres = (valeur: number) => String(valeur).padStart(2, "0");
   return `${date.getFullYear()}-${deuxChiffres(date.getMonth() + 1)}-${deuxChiffres(date.getDate())}`;

@@ -36,7 +36,7 @@ describe("dépôt d'un document", () => {
     expect(document.cleStockage).toBe(`${candidat.id}/${document.id}.pdf`);
     expect(existsSync(path.join(racineDocuments(), document.cleStockage))).toBe(true);
 
-    const relu = attendreReussite(await documents.lireDocument(document.id));
+    const relu = attendreReussite(await documents.lireDocument(document.id, contexteDe("lecteur")));
     expect(Buffer.from(relu.contenu).equals(Buffer.from(PDF))).toBe(true);
     expect(relu.nomFichier).toBe("CV Hugo Lemoine.pdf");
 

@@ -21,7 +21,7 @@ import path from "node:path";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { stockageDocuments } from "@/lib/documents/stockage";
-import { TYPES_DOCUMENT, valeursAutorisees } from "@/lib/referentiels";
+import { TYPES_DOCUMENT, valeursAutorisees, type TypeDocument } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import {
   echec,
@@ -33,7 +33,9 @@ import {
 } from "@/lib/services/contexte";
 import { changerArchivage } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
-import { journaliserCreation } from "@/lib/services/journal";
+import { journaliserCreation, tracerTelechargement } from "@/lib/services/journal";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { MISSION_PARENTE, MISSIONS_QUI_OCCUPENT, refusSurDocument } from "@/lib/services/visibilite";
 import type { Document, Prisma } from "@/generated/prisma/client";
 
 /** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
@@ -253,15 +255,61 @@ export async function deposerDocument(
 
 export type ContenuDocument = { nomFichier: string; typeMime: string; contenu: Uint8Array };
 
-/** Contenu d'un document, pour le téléchargement. */
-export async function lireDocument(id: string): Promise<ResultatService<ContenuDocument>> {
-  const document = await db.document.findUnique({ where: { id } });
-  if (!document) return echecIntrouvable("Ce document n'existe plus.");
+/**
+ * Les pièces dont chaque téléchargement laisse une ligne au journal : elles
+ * disent la situation administrative ou la rémunération d'une personne. Un CV
+ * ne s'y trouve pas — il circule par nature, et tracer chaque ouverture
+ * noierait les lignes qui comptent.
+ */
+export const TYPES_TELECHARGEMENT_TRACE: readonly TypeDocument[] = ["CONTRAT", "TITRE_SEJOUR"];
+
+/** Le même message pour « n'existe pas » et « pas pour vous » (règle 10). */
+const DOCUMENT_INTROUVABLE = "Ce document n'existe plus.";
+
+/**
+ * Le contenu d'un document, pour qui voit sa fiche PARENTE — et pour personne
+ * d'autre (`refusSurDocument`, la même règle que la fiche).
+ *
+ * UN REFUS SE DIT COMME UNE ABSENCE : répondre « pas dans votre périmètre »
+ * confirmerait qu'un identifiant désigne bien un dossier, et à qui il
+ * appartient. Seule une pièce effacée par l'anonymisation le dit, et
+ * seulement à qui voit la fiche.
+ */
+export async function lireDocument(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<ContenuDocument>> {
+  const [document, perimetre] = await Promise.all([
+    db.document.findUnique({
+      where: { id },
+      include: {
+        mission: MISSION_PARENTE,
+        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+  if (!document) return echecIntrouvable(DOCUMENT_INTROUVABLE);
+  if (refusSurDocument(contexte, perimetre, document)) return echecIntrouvable(DOCUMENT_INTROUVABLE);
   if (document.fichierEffaceLe) {
     return echec("Ce document a été effacé lors de l'anonymisation du candidat.");
   }
 
-  const contenu = await stockageDocuments().lire(document.cleStockage);
+  const contenu = await stockageDocuments()
+    .lire(document.cleStockage)
+    .catch((erreur: unknown) => {
+      // Un fichier absent du stockage est une panne d'exploitation, pas une
+      // réponse à donner : elle part au journal du serveur, la personne lit
+      // « introuvable ».
+      console.error("Document illisible dans le stockage", document.id, erreur);
+      return null;
+    });
+  if (!contenu) return echecIntrouvable(DOCUMENT_INTROUVABLE);
+
+  if ((TYPES_TELECHARGEMENT_TRACE as readonly string[]).includes(document.type)) {
+    await tracerTelechargement(document.id, contexte);
+  }
+
   return reussite({ nomFichier: document.nomFichier, typeMime: document.typeMime, contenu });
 }
 
