@@ -148,6 +148,47 @@ export async function journaliserVoirComme(
 }
 
 /**
+ * Quelqu'un vient de consulter le variable d'une AUTRE personne (lot
+ * « Variable ») : une ligne sur la fiche de la personne regardée, dont
+ * l'auteur est celui qui regarde VRAIMENT — l'observateur en mode « voir
+ * comme ». UNE PAR JOUR : l'index unique partiel de la migration rejette la
+ * seconde, et `skipDuplicates` la fait passer en silence. Rafraîchir l'écran
+ * dix fois n'écrit pas dix lignes.
+ *
+ * C'est une TRACE, pas une écriture métier : elle s'écrit même en « voir
+ * comme », comme la clôture d'un challenge (règle 20) — sans quoi regarder
+ * le variable de quelqu'un avec ses yeux ne laisserait rien.
+ */
+export async function tracerConsultationVariable(
+  personneId: string,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<void> {
+  const lecteur = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  if (!lecteur || lecteur === personneId) return;
+  await db.journalModification.createMany({
+    data: [
+      {
+        evenementId: randomUUID(),
+        objet: "UTILISATEUR",
+        objetId: personneId,
+        action: "CONSULTATION_VARIABLE",
+        origine: contexte.origine,
+        auteurId: lecteur,
+        champ: "jourConsultationVariable",
+        nouvelleValeur: cleJourLocal(maintenant),
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+function cleJourLocal(date: Date): string {
+  const deuxChiffres = (valeur: number) => String(valeur).padStart(2, "0");
+  return `${date.getFullYear()}-${deuxChiffres(date.getMonth() + 1)}-${deuxChiffres(date.getDate())}`;
+}
+
+/**
  * Compare la fiche avant et après écriture, et consigne une ligne par champ
  * suivi dont la valeur a réellement changé. Renvoie le nombre de champs
  * modifiés : 0 si la sauvegarde n'a rien changé, auquel cas rien n'est écrit

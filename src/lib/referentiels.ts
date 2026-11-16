@@ -1288,6 +1288,10 @@ export const ACTIONS_JOURNAL = [
   // regarde, et son seul champ est le motif. C'est toute la trace du mode :
   // la table `voir_comme` qui la tenait avant a été retirée.
   { valeur: "VOIR_COMME", libelle: "Voir comme", ton: "accent" },
+  // Lot « Variable » : quelqu'un a consulté le variable de cette personne.
+  // Une ligne par lecteur, personne regardée et JOUR — garantie par un index
+  // unique partiel de la base, pas par une promesse du code.
+  { valeur: "CONSULTATION_VARIABLE", libelle: "Consultation du variable", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

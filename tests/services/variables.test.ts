@@ -12,7 +12,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { cleFacture } from "@/lib/finance/source";
-import { calculerPrimesDeDemarrage, calculerVariable } from "@/lib/services/variables";
+import { calculerPrimesDeDemarrage, calculerVariable, lireVariable, lireVariableEquipe } from "@/lib/services/variables";
 import { saisirCoutMensuel } from "@/lib/services/consultants";
 import { fixerObjectif } from "@/lib/services/objectifs";
 import {
@@ -251,6 +251,90 @@ describe("l'avertissement d'un objectif d'ETP", () => {
     // Aucun consultant en mission : 0 ETP. Un objectif de 0 n'est pas une croissance.
     expect((await fixer("0"))?.avertissement).toContain("objectif non applicable");
     expect((await fixer("3"))?.avertissement).toBeNull();
+  });
+});
+
+describe("qui voit le variable de qui", () => {
+  /** Louis au sommet ; Sofia sous lui ; Bruno et Nour sous Sofia, pairs entre eux. */
+  async function pyramide() {
+    const poste = await baremeBm();
+    const louis = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    const sofia = await creerUtilisateur("RESPONSABLE", { prenom: "Sofia", responsableId: louis.id });
+    const bruno = await creerUtilisateur("MANAGER", { prenom: "Bruno", responsableId: sofia.id });
+    const nour = await creerUtilisateur("MANAGER", { prenom: "Nour", responsableId: sofia.id });
+    for (const personne of [bruno, nour]) {
+      await db.posteUtilisateur.create({ data: { utilisateurId: personne.id, posteId: poste.id, du: "2026-01-01" } });
+    }
+    return { louis, sofia, bruno, nour };
+  }
+
+  it("le sien et celui de sa descendance ; jamais un pair, jamais un n+1", async () => {
+    const { louis, sofia, bruno, nour } = await pyramide();
+    attendreReussite(await lireVariable({}, contexteDUn(bruno)));
+    attendreReussite(await lireVariable({ personneId: bruno.id }, contexteDUn(sofia)));
+    attendreReussite(await lireVariable({ personneId: bruno.id }, contexteDUn(louis)));
+    expect(attendreEchec(await lireVariable({ personneId: nour.id }, contexteDUn(bruno))).code).toBe("PERIMETRE");
+    expect(attendreEchec(await lireVariable({ personneId: sofia.id }, contexteDUn(bruno))).code).toBe("PERIMETRE");
+  });
+
+  it("consulter celui d'un autre laisse une ligne au journal, une seule par jour", async () => {
+    const { sofia, bruno } = await pyramide();
+    const ce = jour("2026-06-10");
+    await lireVariable({}, contexteDUn(bruno), ce);
+    expect(await db.journalModification.count({ where: { action: "CONSULTATION_VARIABLE" } })).toBe(0);
+
+    await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), ce);
+    await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), ce);
+    await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), jour("2026-06-11"));
+    const traces = await db.journalModification.findMany({ where: { action: "CONSULTATION_VARIABLE" } });
+    expect(traces.map((trace) => [trace.objetId, trace.auteurId, trace.nouvelleValeur])).toEqual([
+      [bruno.id, sofia.id, "2026-06-10"],
+      [bruno.id, sofia.id, "2026-06-11"],
+    ]);
+  });
+
+  it("en « voir comme », la trace porte le nom de qui regarde vraiment", async () => {
+    const { louis, bruno } = await pyramide();
+    const contexte = contexteDUn(bruno, {
+      observateur: { traceId: "trace", utilisateurId: louis.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
+    });
+    attendreReussite(await lireVariable({}, contexte, jour("2026-06-10")));
+    const trace = await db.journalModification.findFirstOrThrow({ where: { action: "CONSULTATION_VARIABLE" } });
+    expect([trace.objetId, trace.auteurId]).toEqual([bruno.id, louis.id]);
+  });
+
+  it("« Mon équipe » liste la descendance qui a un poste, pas soi", async () => {
+    const { sofia, bruno, nour } = await pyramide();
+    const equipe = attendreReussite(await lireVariableEquipe({}, contexteDUn(sofia)));
+    expect(equipe.map((ligne) => ligne.id).sort()).toEqual([bruno.id, nour.id].sort());
+    expect(equipe.every((ligne) => ligne.poste === "Business Manager")).toBe(true);
+  });
+});
+
+describe("ce que l'onglet affiche", () => {
+  it("le prochain démarrage : la prime et l'effet sur le palier du trimestre", async () => {
+    const { bm, consultant } = await situation();
+    const poste = await db.poste.findUniqueOrThrow({ where: { code: "BUSINESS_MANAGER" } });
+    const bareme = await db.bareme.findFirstOrThrow({ where: { posteId: poste.id } });
+    await db.baremeComposante.create({
+      data: {
+        baremeId: bareme.id,
+        type: "BONUS_TRIMESTRIEL",
+        active: true,
+        paliers: { create: [{ seuil: 2, montantCentimes: 100_000 }, { seuil: 4, montantCentimes: 250_000 }] },
+      },
+    });
+    await cra(consultant.id, "2026-01", 19);
+    // Le 10 février : un D+ en route dans le trimestre ; le suivant atteint le palier de 2.
+    const affiche = attendreReussite(await lireVariable({ annee: 2026 }, contexteDUn(bm), jour("2026-02-10")));
+    expect(affiche.cartes.prochainDemarrage).toEqual({ totalCentimes: 200_000, primeCentimes: 100_000, effetPalierCentimes: 100_000 });
+    expect(affiche.cartes.ouverture?.totalCentimes).toBe(250_000);
+    expect(affiche.cartes.demarragesVersLeSeuil).toBe(1);
+    expect(affiche.graphique).toHaveLength(14);
+    expect(affiche.trimestres[0].bonus?.manquePourSuivant).toBe(1);
+    const ligne = affiche.lignes.find((l) => l.type === "PRIME_DEMARRAGE");
+    expect(ligne?.precision).toBe("19 / 60 jours travaillés");
+    expect(ligne?.compte).toBe("Méridien Tech");
   });
 });
 

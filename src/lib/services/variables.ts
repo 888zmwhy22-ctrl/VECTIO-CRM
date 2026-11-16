@@ -41,6 +41,15 @@ import { lireObjectifsSurPeriode } from "@/lib/services/objectifs";
 import { descendanceDe } from "@/lib/services/perimetre";
 import { calculerMargeReelle } from "@/lib/services/pilotage";
 import type { Calendrier } from "@/lib/calendrier";
+import { baremeEnVigueur, palierAtteint, type BaremeLu } from "@/lib/baremes";
+import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
+import { posteEnVigueur } from "@/lib/postes";
+import { TYPES_COMPOSANTE_VARIABLE, type TypeComposanteVariable } from "@/lib/referentiels";
+import { nomComplet } from "@/lib/utils";
+import { schemaLectureVariable } from "@/lib/validations";
+import { echecDroit, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { aLaPermission } from "@/lib/services/droits";
+import { tracerConsultationVariable } from "@/lib/services/journal";
 import { enNombre } from "@/lib/rythmes-objectifs";
 
 const RENOUVELLEMENTS = {
@@ -402,3 +411,403 @@ export async function calculerVariable(personneId: string, annee: number, mainte
   };
 }
 
+
+// -----------------------------------------------------------------------------
+//  Qui voit le variable de qui
+// -----------------------------------------------------------------------------
+
+/**
+ * SON variable, et celui de toute sa descendance dans la pyramide — jamais un
+ * pair, jamais une autre branche. LA PYRAMIDE, PAS LA PORTÉE : une portée
+ * « groupe » ouvrirait tout le monde, y compris un autre Founder (même
+ * raisonnement que le point hebdo, règle 36). En « voir comme », le contexte
+ * est celui de la personne regardée : on voit ce qu'elle voit.
+ */
+export async function peutVoirLeVariable(contexte: Contexte, personneId: string): Promise<boolean> {
+  if (!contexte.utilisateurId) return false;
+  if (personneId === contexte.utilisateurId) return true;
+  return (await descendanceDe(contexte.utilisateurId)).includes(personneId);
+}
+
+/**
+ * L'onglet « Mon variable » s'affiche pour qui a un poste business, ou a dans
+ * sa descendance quelqu'un qui en a un. Pour les autres, il est ABSENT —
+ * jamais une page vide.
+ */
+export async function aUnVariableAVoir(utilisateurId: string | null): Promise<boolean> {
+  if (!utilisateurId) return false;
+  const personnes = await descendanceDe(utilisateurId);
+  return (await db.posteUtilisateur.count({ where: { utilisateurId: { in: personnes }, posteId: { not: null } } })) > 0;
+}
+
+// -----------------------------------------------------------------------------
+//  Ce que l'onglet affiche
+// -----------------------------------------------------------------------------
+
+export type LigneAffichee = {
+  cle: string;
+  type: TypeComposanteVariable;
+  libelle: string;
+  /** « AAAA-MM-JJ » : le D+, ou la fin du trimestre. */
+  date: string;
+  compte: string | null;
+  consultant: string | null;
+  statut: "ACQUISE" | "EN_ATTENTE" | "PERDUE";
+  /** « 18 / 60 jours travaillés », « Mission arrêtée… », « 3 D+ acquis · … ». */
+  precision: string | null;
+  montantCentimes: number;
+  potentielCentimes: number | null;
+  acquisLe: Mois | null;
+  prevueLe: string | null;
+};
+
+export type MoisDuGraphique = {
+  mois: Mois;
+  acquisCentimes: number;
+  prevuCentimes: number;
+  /** Le cumul ACQUIS de l'année à la fin de ce mois. */
+  cumulAnneeCentimes: number;
+  aVenir: boolean;
+};
+
+export type TrimestreAffiche = {
+  cle: string;
+  libelle: string;
+  enCours: boolean;
+  aVenir: boolean;
+  bonus: {
+    acquis: number;
+    enAttente: number;
+    paliers: { seuil: number; montantCentimes: number }[];
+    montantCentimes: number;
+    potentielCentimes: number;
+    /** D+ qu'il manque pour le palier suivant, en comptant ceux en attente. */
+    manquePourSuivant: number | null;
+  } | null;
+  autres: { type: TypeComposanteVariable; libelle: string; montantCentimes: number; statut: LigneAffichee["statut"]; precision: string | null }[];
+};
+
+export type VariableAffiche = {
+  personne: { id: string; nom: string };
+  annee: number;
+  poste: { id: string; libelle: string } | null;
+  baremeDepuis: string | null;
+  /** Ce que le barème en vigueur paie : la « base de calcul » de l'écran d'équipe. */
+  composantesActives: TypeComposanteVariable[];
+  lettreSigneeLe: string | null;
+  cartes: {
+    acquisCentimes: number;
+    enAttenteCentimes: number;
+    demarragesVersLeSeuil: number;
+    prochainDemarrage: { totalCentimes: number; primeCentimes: number; effetPalierCentimes: number } | null;
+    ouverture: { totalCentimes: number; primeOuvertureCentimes: number } | null;
+  };
+  graphique: MoisDuGraphique[];
+  statistiques: { meilleurMois: { mois: Mois; centimes: number } | null; moyenneCentimes: number; aTomberTroisMoisCentimes: number };
+  trimestres: TrimestreAffiche[];
+  lignes: LigneAffichee[];
+  /** Le détail des lignes sur la marge est masqué à qui ne voit pas les coûts (règle 19). */
+  detailMargeMasque: boolean;
+};
+
+const LIBELLES = new Map<string, string>(TYPES_COMPOSANTE_VARIABLE.map((entree) => [entree.valeur, entree.libelle]));
+const SUR_LA_MARGE: readonly TypeComposanteVariable[] = ["MARGE_PERIMETRE", "CROISSANCE_FINANCIERE"];
+
+/** Ce qu'on dit d'une ligne à côté de son statut. */
+function precisionDe(ligne: LigneVariable, masque: boolean): string | null {
+  if (masque && SUR_LA_MARGE.includes(ligne.type)) return ligne.motif ?? "Détail réservé à qui voit les coûts";
+  if (ligne.statut === "EN_ATTENTE" && ligne.seuilJours !== null && ligne.cumulCentiemes !== null) {
+    const jours = (ligne.cumulCentiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    return `${jours} / ${ligne.seuilJours} jours travaillés${ligne.motif ? ` · ${ligne.motif}` : ""}`;
+  }
+  return [ligne.detail, ligne.motif].filter(Boolean).join(" · ") || null;
+}
+
+/**
+ * LE VARIABLE D'UNE PERSONNE, tel que l'onglet l'affiche. Le sien par
+ * défaut ; celui d'un n-1 si on est au-dessus de lui. Consulter celui d'un
+ * autre laisse une trace au journal, une par jour.
+ */
+export async function lireVariable(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<VariableAffiche>> {
+  const analyse = schemaLectureVariable.safeParse(entree ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  const personneId = analyse.data.personneId ?? contexte.utilisateurId;
+  const annee = analyse.data.annee ?? maintenant.getFullYear();
+  if (!personneId) return echecDroit("Connectez-vous pour voir votre variable.");
+  if (!(await peutVoirLeVariable(contexte, personneId))) {
+    return echecDroit("Vous ne voyez que votre variable et celui des personnes placées sous vous.", "PERIMETRE");
+  }
+  const fiche = await db.utilisateur.findUnique({
+    where: { id: personneId },
+    select: { id: true, prenom: true, nom: true, lettresObjectifs: { where: { annee }, select: { signeeLe: true } } },
+  });
+  if (!fiche) return echecIntrouvable("Cette personne n'existe plus.");
+
+  await tracerConsultationVariable(personneId, contexte, maintenant);
+
+  const calcul = await calculerVariable(personneId, annee, maintenant);
+  const aujourdhui = cleJour(maintenant);
+  const masque = !aLaPermission(contexte, "FINANCE_VOIR_COUTS");
+
+  // --- Le poste et le barème d'aujourd'hui --------------------------------------
+  const [affectations, baremes] = await Promise.all([lireAffectations([personneId]), lireVersionsDeBaremes()]);
+  const posteId = posteEnVigueur(affectations.get(personneId) ?? [], aujourdhui);
+  const poste = posteId ? await db.poste.findUnique({ where: { id: posteId }, select: { id: true, libelle: true } }) : null;
+  const bareme = posteId ? baremeEnVigueur(baremes.get(posteId) ?? [], aujourdhui) : null;
+
+  // --- Les lignes, avec les noms ----------------------------------------------
+  const [comptes, candidats] = await Promise.all([
+    db.compte.findMany({
+      where: { id: { in: calcul.lignes.flatMap((ligne) => (ligne.compteId ? [ligne.compteId] : [])) } },
+      select: { id: true, nom: true },
+    }),
+    db.candidat.findMany({
+      where: { id: { in: calcul.lignes.flatMap((ligne) => (ligne.candidatId ? [ligne.candidatId] : [])) } },
+      select: { id: true, prenom: true, nom: true, anonymiseLe: true },
+    }),
+  ]);
+  const nomCompte = new Map(comptes.map((compte) => [compte.id, compte.nom]));
+  const nomCandidat = new Map(
+    candidats.map((c) => [c.id, c.anonymiseLe ? "Consultant anonymisé" : nomComplet(c.prenom, c.nom)]),
+  );
+  const debutAnnee = `${annee}-01-01`;
+  const finAnnee = `${annee}-12-31`;
+  // Un trimestre à zéro sans rien en vue n'est pas une ligne : sa carte de
+  // trimestre le dit déjà, et dix lignes « 0 € » noieraient les vraies primes.
+  const parlantes = calcul.lignes.filter(
+    (ligne) => ligne.missionId !== null || ligne.montantCentimes > 0 || (ligne.potentielCentimes ?? 0) > 0,
+  );
+  const concernees = parlantes.filter(
+    (ligne) =>
+      (ligne.acquisLe !== null && ligne.acquisLe.startsWith(String(annee))) ||
+      (ligne.evenementLe >= debutAnnee && ligne.evenementLe <= finAnnee) ||
+      (ligne.statut === "EN_ATTENTE" && ligne.evenementLe < debutAnnee),
+  );
+  const lignes: LigneAffichee[] = concernees
+    .map((ligne) => ({
+      cle: ligne.cle,
+      type: ligne.type,
+      libelle: LIBELLES.get(ligne.type) ?? ligne.type,
+      date: ligne.evenementLe,
+      compte: ligne.compteId ? (nomCompte.get(ligne.compteId) ?? null) : null,
+      consultant: ligne.candidatId ? (nomCandidat.get(ligne.candidatId) ?? null) : null,
+      statut: ligne.statut,
+      precision: precisionDe(ligne, masque),
+      montantCentimes: ligne.montantCentimes,
+      potentielCentimes: ligne.potentielCentimes ?? null,
+      acquisLe: ligne.acquisLe,
+      prevueLe: ligne.prevueLe,
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.cle.localeCompare(b.cle));
+
+  // --- Les cartes --------------------------------------------------------------
+  const acquisCentimes = lignes
+    .filter((ligne) => ligne.statut === "ACQUISE" && ligne.acquisLe?.startsWith(String(annee)))
+    .reduce((total, ligne) => total + ligne.montantCentimes, 0);
+  const enAttenteCentimes = lignes.reduce((total, ligne) => {
+    if (ligne.statut === "EN_ATTENTE") return total + (ligne.potentielCentimes ?? ligne.montantCentimes);
+    if (ligne.statut === "ACQUISE" && ligne.potentielCentimes) return total + Math.max(0, ligne.potentielCentimes - ligne.montantCentimes);
+    return total;
+  }, 0);
+  const demarragesVersLeSeuil = lignes.filter((ligne) => ligne.type === "PRIME_DEMARRAGE" && ligne.statut === "EN_ATTENTE").length;
+
+  const trimestreCourant = trimestresDeLAnnee(maintenant.getFullYear()).find((t) => t.debut <= aujourdhui && aujourdhui <= t.fin);
+  const etats = [...calcul.etats.values()];
+  const dPlusDuTrimestre = trimestreCourant
+    ? etats.filter((etat) => etat.jourDPlus >= trimestreCourant.debut && etat.jourDPlus <= trimestreCourant.fin && etat.statut !== "PERDUE").length
+    : 0;
+  const primeDemarrage = composanteActive(bareme, "PRIME_DEMARRAGE")?.montantCentimes ?? 0;
+  const bonusCourant = trimestreCourant ? composanteActive(baremeDuTrimestreDe(baremes, posteId, trimestreCourant.debut), "BONUS_TRIMESTRIEL") : null;
+  const effetPalierCentimes = bonusCourant
+    ? (palierAtteint(bonusCourant.paliers, dPlusDuTrimestre + 1)?.montantCentimes ?? 0) -
+      (palierAtteint(bonusCourant.paliers, dPlusDuTrimestre)?.montantCentimes ?? 0)
+    : 0;
+  const ouverture = composanteActive(bareme, "PRIME_OUVERTURE");
+
+  // --- Le graphique : 12 mois passés et 2 à venir ------------------------------
+  const moisCourant = moisDe(maintenant);
+  const fenetre = Array.from({ length: 14 }, (_, rang) => decalerMois(moisCourant, rang - 11));
+  const moisPrevu = (ligne: LigneAffichee): Mois | null => {
+    if (ligne.statut !== "EN_ATTENTE" && !(ligne.statut === "ACQUISE" && ligne.potentielCentimes)) return null;
+    if (ligne.prevueLe) return ligne.prevueLe.slice(0, 7);
+    // Une composante trimestrielle tombe à la fin de son trimestre, ou ce mois-ci.
+    const fin = ligne.date.slice(0, 7);
+    return fin > moisCourant ? fin : moisCourant;
+  };
+  const toutesLignes = calcul.lignes.map((ligne) => lignes.find((affichee) => affichee.cle === ligne.cle)).filter(
+    (ligne): ligne is LigneAffichee => ligne !== undefined,
+  );
+  let cumul = 0;
+  const graphique: MoisDuGraphique[] = fenetre.map((mois) => {
+    const acquis = toutesLignes
+      .filter((ligne) => ligne.statut === "ACQUISE" && ligne.acquisLe === mois)
+      .reduce((total, ligne) => total + ligne.montantCentimes, 0);
+    const prevu = toutesLignes
+      .filter((ligne) => moisPrevu(ligne) === mois)
+      .reduce(
+        (total, ligne) =>
+          total +
+          (ligne.statut === "ACQUISE"
+            ? Math.max(0, (ligne.potentielCentimes ?? 0) - ligne.montantCentimes)
+            : (ligne.potentielCentimes ?? ligne.montantCentimes)),
+        0,
+      );
+    if (mois.startsWith(String(annee))) cumul += acquis;
+    return { mois, acquisCentimes: acquis, prevuCentimes: prevu, cumulAnneeCentimes: mois.startsWith(String(annee)) ? cumul : 0, aVenir: mois > moisCourant };
+  });
+  const passes = graphique.filter((mois) => !mois.aVenir);
+  const meilleur = passes.reduce<MoisDuGraphique | null>((max, mois) => (!max || mois.acquisCentimes > max.acquisCentimes ? mois : max), null);
+  const dansTroisMois = new Set([moisCourant, decalerMois(moisCourant, 1), decalerMois(moisCourant, 2)]);
+
+  // --- Les trimestres ----------------------------------------------------------
+  const trimestres: TrimestreAffiche[] = trimestresDeLAnnee(annee).map((trimestre) => {
+    const siennes = calcul.lignes.filter((ligne) => ligne.cle.includes(`:${trimestre.cle}:`));
+    const ligneBonus = siennes.find((ligne) => ligne.type === "BONUS_TRIMESTRIEL");
+    const segment = calcul.segments.find((s) => s.trimestre.cle === trimestre.cle && composanteActive(s.bareme, "BONUS_TRIMESTRIEL"));
+    const composanteBonus = segment ? composanteActive(segment.bareme, "BONUS_TRIMESTRIEL") : null;
+    const duTrimestre = etats.filter((etat) => etat.jourDPlus >= trimestre.debut && etat.jourDPlus <= trimestre.fin);
+    const acquis = duTrimestre.filter((etat) => etat.statut === "ACQUISE").length;
+    const enAttente = duTrimestre.filter((etat) => etat.statut === "EN_ATTENTE").length;
+    const paliers = (composanteBonus?.paliers ?? [])
+      .map((palier) => ({ seuil: palier.seuil, montantCentimes: palier.montantCentimes ?? 0 }))
+      .sort((a, b) => a.seuil - b.seuil);
+    const suivant = paliers.find((palier) => palier.seuil > acquis + enAttente);
+    return {
+      cle: trimestre.cle,
+      libelle: `T${trimestre.cle.slice(-1)} ${annee}`,
+      enCours: trimestre.debut <= aujourdhui && aujourdhui <= trimestre.fin,
+      aVenir: trimestre.debut > aujourdhui,
+      bonus: composanteBonus
+        ? {
+            acquis,
+            enAttente,
+            paliers,
+            montantCentimes: ligneBonus?.montantCentimes ?? 0,
+            potentielCentimes: ligneBonus?.potentielCentimes ?? 0,
+            manquePourSuivant: suivant ? suivant.seuil - (acquis + enAttente) : null,
+          }
+        : null,
+      autres: siennes
+        .filter((ligne) => ligne.type !== "BONUS_TRIMESTRIEL")
+        .map((ligne) => ({
+          type: ligne.type,
+          libelle: LIBELLES.get(ligne.type) ?? ligne.type,
+          montantCentimes: ligne.montantCentimes,
+          statut: ligne.statut,
+          precision: precisionDe(ligne, masque),
+        })),
+    };
+  });
+
+  return reussite({
+    personne: { id: fiche.id, nom: nomComplet(fiche.prenom, fiche.nom) },
+    annee,
+    poste,
+    baremeDepuis: bareme?.dateEffet ?? null,
+    composantesActives: (bareme?.composantes ?? []).filter((c) => c.active).map((c) => c.type),
+    lettreSigneeLe: fiche.lettresObjectifs[0]?.signeeLe ?? null,
+    cartes: {
+      acquisCentimes,
+      enAttenteCentimes,
+      demarragesVersLeSeuil,
+      prochainDemarrage:
+        primeDemarrage > 0 || effetPalierCentimes > 0
+          ? { totalCentimes: primeDemarrage + effetPalierCentimes, primeCentimes: primeDemarrage, effetPalierCentimes }
+          : null,
+      ouverture: ouverture
+        ? { totalCentimes: (ouverture.montantCentimes ?? 0) + primeDemarrage, primeOuvertureCentimes: ouverture.montantCentimes ?? 0 }
+        : null,
+    },
+    graphique,
+    statistiques: {
+      meilleurMois: meilleur && meilleur.acquisCentimes > 0 ? { mois: meilleur.mois, centimes: meilleur.acquisCentimes } : null,
+      moyenneCentimes: Math.round(passes.slice(-12).reduce((total, mois) => total + mois.acquisCentimes, 0) / 12),
+      aTomberTroisMoisCentimes: graphique
+        .filter((mois) => dansTroisMois.has(mois.mois))
+        .reduce((total, mois) => total + mois.prevuCentimes, 0),
+    },
+    trimestres,
+    lignes,
+    detailMargeMasque: masque,
+  });
+}
+
+/** La version du barème d'un poste qui gouverne le trimestre de ce jour. */
+function baremeDuTrimestreDe(baremes: ReadonlyMap<string, readonly BaremeLu[]>, posteId: string | null, debutTrimestre: string) {
+  return posteId ? baremeEnVigueur(baremes.get(posteId) ?? [], debutTrimestre) : null;
+}
+
+// -----------------------------------------------------------------------------
+//  « Mon équipe »
+// -----------------------------------------------------------------------------
+
+export type LigneEquipe = {
+  id: string;
+  nom: string;
+  poste: string | null;
+  /** Ce sur quoi la personne est payée : « D+ », « marge du périmètre »… */
+  baseDeCalcul: string;
+  acquisCentimes: number;
+  enAttenteCentimes: number;
+  /** D+ de l'année (hors perdus) contre l'objectif annuel de D+. */
+  progression: { realise: number; objectif: number | null };
+};
+
+/**
+ * Le variable de toute sa descendance, une ligne par personne qui a (ou a eu)
+ * un poste cette année. Les mêmes chiffres que l'onglet de chacun — c'est
+ * `lireVariable` qui les calcule, une personne à la fois.
+ */
+export async function lireVariableEquipe(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<LigneEquipe[]>> {
+  const analyse = schemaLectureVariable.safeParse(entree ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  if (!contexte.utilisateurId) return echecDroit("Connectez-vous pour voir votre équipe.");
+  const annee = analyse.data.annee ?? maintenant.getFullYear();
+  const descendance = (await descendanceDe(contexte.utilisateurId)).filter((id) => id !== contexte.utilisateurId);
+  const avecPoste = await db.utilisateur.findMany({
+    where: { id: { in: descendance }, postes: { some: { posteId: { not: null }, du: { lte: `${annee}-12-31` } } } },
+    orderBy: [{ prenom: "asc" }, { nom: "asc" }],
+    select: { id: true },
+  });
+  const objectifs = await lireObjectifsSurPeriode({
+    utilisateurIds: avecPoste.map((personne) => personne.id),
+    debut: `${annee}-01-01`,
+    fin: `${annee}-12-31`,
+    indicateurs: ["D_PLUS"],
+  });
+
+  const lignes: LigneEquipe[] = [];
+  for (const { id } of avecPoste) {
+    const variable = await lireVariable({ personneId: id, annee }, contexte, maintenant);
+    if (!variable.succes) continue;
+    const v = variable.donnees;
+    const types = new Set(v.composantesActives);
+    const bases = [
+      types.has("PRIME_DEMARRAGE") || types.has("BONUS_TRIMESTRIEL") ? "D+" : null,
+      types.has("MARGE_PERIMETRE") || types.has("CROISSANCE_FINANCIERE") ? "marge du périmètre" : null,
+      types.has("CROISSANCE_ORGANIQUE") ? "croissance" : null,
+    ].filter(Boolean);
+    const objectif = objectifs.find((ligne) => ligne.utilisateurId === id);
+    lignes.push({
+      id,
+      nom: v.personne.nom,
+      poste: v.poste?.libelle ?? null,
+      baseDeCalcul: bases.length > 0 ? bases.join(" · ") : "—",
+      acquisCentimes: v.cartes.acquisCentimes,
+      enAttenteCentimes: v.cartes.enAttenteCentimes,
+      progression: {
+        realise: v.lignes.filter((ligne) => ligne.type === "PRIME_DEMARRAGE" && ligne.statut !== "PERDUE" && ligne.date.startsWith(String(annee))).length,
+        objectif: objectif ? Math.round(enNombre(objectif.cible) * 10) / 10 : null,
+      },
+    });
+  }
+  return reussite(lignes);
+}

@@ -1337,6 +1337,21 @@ async function laNavigation(utilisateurs: Personne[]) {
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
+  /**
+   * Lot « Variable » : la question de `aUnVariableAVoir` (un poste, ou
+   * quelqu'un dessous qui en a un), posée ici avec la connexion du script —
+   * importer le service chargerait la base avant que `.env` soit lu.
+   */
+  const aUnVariableAVoir = async (id: string): Promise<boolean> => {
+    const personnes = new Set([id]);
+    let niveau = [id];
+    while (niveau.length > 0) {
+      const enfants = await db.utilisateur.findMany({ where: { responsableId: { in: niveau } }, select: { id: true } });
+      niveau = enfants.map((enfant) => enfant.id).filter((enfant) => !personnes.has(enfant));
+      niveau.forEach((enfant) => personnes.add(enfant));
+    }
+    return (await db.posteUtilisateur.count({ where: { utilisateurId: { in: [...personnes] }, posteId: { not: null } } })) > 0;
+  };
   for (const [code, personne] of parCode) {
     const fiche = await db.utilisateur.findUnique({
       where: { id: personne.id },
@@ -1357,7 +1372,12 @@ async function laNavigation(utilisateurs: Personne[]) {
           ],
         },
       })) > 0;
-    const situation = { permissions, participeAUnChallengePublic: participe };
+    const situation = {
+      permissions,
+      participeAUnChallengePublic: participe,
+      // Lot « Variable » : la même question que l'écran se pose.
+      aUnVariable: await aUnVariableAVoir(personne.id),
+    };
     const attendu = [
       ...MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
         .filter((entree) => satisfait(entree.condition, situation))

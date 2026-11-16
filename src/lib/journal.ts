@@ -245,6 +245,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot 10·0 : pas une colonne non plus. C'est le seul champ d'une ligne
     // « Voir comme », pour qu'elle s'affiche avec son libellé et non son code.
     motifVoirComme: referentiel("Motif", MOTIFS_VOIR_COMME),
+    // Lot « Variable » : le jour où son variable a été consulté par un autre.
+    jourConsultationVariable: texte("Variable consulté le"),
     // Lot 10a : ses seuils de charge personnels, réglés par un autre.
     seuilBesoinsPause: nombre("Seuil personnel : besoins qui mettent la prospection en pause"),
     seuilRdvTroisSemaines: nombre("Seuil personnel : RDV minimum sur trois semaines"),

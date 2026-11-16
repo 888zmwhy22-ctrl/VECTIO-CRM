@@ -38,7 +38,7 @@ export default async function PageReglesVariable({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Règles du variable" }]}
+        filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord?onglet=variable" }, { libelle: "Règles du variable" }]}
         titre={regles.poste ? `Règles du variable · ${regles.poste.libelle}` : "Règles du variable"}
         sousTitre="Ce texte est produit à partir du barème lui-même : il dit exactement ce que le calcul applique."
       />

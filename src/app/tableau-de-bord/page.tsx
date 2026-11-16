@@ -29,6 +29,8 @@ import { OngletActivite } from "@/app/tableau-de-bord/onglets/activite";
 import { OngletBusiness } from "@/app/tableau-de-bord/onglets/business";
 import { OngletRecrutement } from "@/app/tableau-de-bord/onglets/recrutement";
 import { OngletFinance } from "@/app/tableau-de-bord/onglets/finance";
+import { OngletVariable } from "@/app/tableau-de-bord/onglets/variable";
+import { aUnVariableAVoir } from "@/lib/services/variables";
 import {
   adresseOnglet,
   estOngletTableauDeBord,
@@ -61,6 +63,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
   const situation = {
     permissions: moi?.habilitation.permissions ?? new Set<never>(),
     participeAUnChallengePublic: false,
+    aUnVariable: await aUnVariableAVoir(contexte.utilisateurId),
   };
   const visibles = ONGLETS_TABLEAU_DE_BORD.filter((onglet) => satisfait(onglet.condition, situation));
   const permis = (valeur: unknown): valeur is OngletTableauDeBord =>
@@ -112,5 +115,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
       return <OngletRecrutement parametres={simples} onglets={onglets} />;
     case "finance":
       return <OngletFinance parametres={simples} onglets={onglets} />;
+    case "variable":
+      return <OngletVariable parametres={simples} onglets={onglets} />;
   }
 }

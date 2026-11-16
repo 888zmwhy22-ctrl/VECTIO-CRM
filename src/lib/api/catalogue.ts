@@ -79,6 +79,7 @@ import {
   schemaObjectif,
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
+  schemaLectureVariable,
   schemaTableauDeBord,
   schemaDesignationPoint,
   schemaTextesPoint,
@@ -119,6 +120,7 @@ import {
 import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import type { ObjetProtege } from "@/lib/services/droits";
 import * as activites from "@/lib/services/activites";
+import * as variables from "@/lib/services/variables";
 import * as appels from "@/lib/services/appels";
 import * as filtresProspection from "@/lib/services/filtres-prospection";
 import * as prospection from "@/lib/services/prospection";
@@ -1132,6 +1134,27 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: false,
     entree: schemaPeriodeObjectifs,
     appeler: ({ entree }, contexte) => objectifs.lireObjectifs(entree, contexte),
+  },
+  {
+    nom: "lire_variable",
+    methode: "GET",
+    chemin: "/variable",
+    resume:
+      "Le variable d'une année : le sien, ou celui d'une personne placée sous soi dans l'organigramme (jamais un pair ni une autre branche). Rend l'acquis, l'en-attente, ce que rapporterait le prochain D+, les primes mois par mois, les quatre trimestres et le détail ligne par ligne. Consulter celui d'un autre est consigné au journal, une fois par jour. Montants en centimes.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaLectureVariable,
+    appeler: ({ entree }, contexte) => variables.lireVariable(entree, contexte),
+  },
+  {
+    nom: "lire_variable_equipe",
+    methode: "GET",
+    chemin: "/variable/equipe",
+    resume: "Le variable de toute sa descendance qui a un poste business : poste, base de calcul, acquis, en attente, D+ de l'année contre l'objectif. Montants en centimes.",
+    objet: "OBJECTIF",
+    ecrit: false,
+    entree: schemaLectureVariable,
+    appeler: ({ entree }, contexte) => variables.lireVariableEquipe(entree, contexte),
   },
   {
     nom: "fixer_objectif",

@@ -302,7 +302,9 @@ describe("le D+ change quatre fiches d'un coup", () => {
       db.journalModification.findMany({ where: { objet: "COMPTE", objetId: compte.id, champ: "statut" } }),
     ]);
 
-    expect(surLeBesoin.at(-1)?.nouvelleValeur).toBe("D_PLUS");
+    // Sans tri, l'ordre des lignes n'est pas garanti : on cherche la valeur
+    // parmi les changements du besoin plutôt que de lire « la dernière ».
+    expect(surLeBesoin.map((ligne) => ligne.nouvelleValeur)).toContain("D_PLUS");
     expect(surLeCandidat[0]?.nouvelleValeur).toBe("CONSULTANT");
     expect(surLeCompte[0]?.nouvelleValeur).toBe("CLIENT");
   });

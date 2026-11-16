@@ -20,6 +20,7 @@
  * =============================================================================
  */
 
+import { aUnVariableAVoir } from "@/lib/services/variables";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -84,6 +85,7 @@ export async function rechercherPartout(
   const pages = destinationsVisibles({
     permissions: contexte.habilitation.permissions,
     participeAUnChallengePublic: challenges.some((c) => c.visibilite === "PUBLIC"),
+    aUnVariable: await aUnVariableAVoir(contexte.utilisateurId),
   }).filter((page) => normaliser(`${page.libelle} ${page.motsCles}`).includes(terme));
 
   const resultats: ResultatRecherche[] = [

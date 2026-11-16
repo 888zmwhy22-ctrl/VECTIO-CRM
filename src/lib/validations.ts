@@ -2360,3 +2360,12 @@ export const schemaLettreObjectifs = z.object({
   signeeLe: z.preprocess((valeur) => (normaliserVide(valeur) === "" ? null : valeur), jourCalendaire.nullable()),
 });
 
+
+/** Lire un variable : le sien par défaut, l'année en cours par défaut. */
+export const schemaLectureVariable = z.object({
+  personneId: z.preprocess((valeur) => (normaliserVide(valeur) === "" ? undefined : valeur), z.string().trim().min(1).optional()),
+  annee: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    z.coerce.number().int().min(2000).max(2100).optional(),
+  ),
+});

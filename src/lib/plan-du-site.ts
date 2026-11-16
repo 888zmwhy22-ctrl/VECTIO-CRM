@@ -40,13 +40,21 @@ export type Condition =
   | { type: "permission"; permission: Permission }
   | { type: "une-parmi"; permissions: readonly Permission[] }
   /** `GERER_CHALLENGES`, ou participer à au moins un challenge public. */
-  | { type: "challenges" };
+  | { type: "challenges" }
+  /** Lot « Variable » : avoir un poste, ou quelqu'un dans sa descendance qui en a un. */
+  | { type: "variable" };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
 export type Situation = {
   permissions: ReadonlySet<Permission>;
   /** Calculé par `lireChallengesVisibles` : en cours OU terminé. */
   participeAUnChallengePublic: boolean;
+  /**
+   * Calculé par `aUnVariableAVoir`. FACULTATIF : une situation qui ne le
+   * calcule pas (le menu, l'administration) n'a pas d'onglet « Mon variable »
+   * à proposer, et le fait de ne pas savoir vaut « non ».
+   */
+  aUnVariable?: boolean;
 };
 
 const TOUJOURS: Condition = { type: "toujours" };
@@ -63,6 +71,8 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return condition.permissions.some((valeur) => situation.permissions.has(valeur));
     case "challenges":
       return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
+    case "variable":
+      return situation.aUnVariable === true;
   }
 }
 
@@ -140,6 +150,9 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "recrutement", libelle: "Recrutement", condition: permission("RECRUTEMENT_VOIR") },
   // Ouvert à tous (règle 21) : le périmètre borne, la marge réelle reste masquée.
   { valeur: "finance", libelle: "Finance", condition: TOUJOURS },
+  // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
+  // une page vide (décision F).
+  { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];
@@ -417,7 +430,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     BULLE,
     ALLER,
   ],
-  "/tableau-de-bord/variable/regles": [lien("src/app/administration/variables/page.tsx")],
+  "/tableau-de-bord/variable/regles": [lien("src/app/administration/variables/page.tsx"), lien("src/app/tableau-de-bord/onglets/variable.tsx")],
   "/challenges": [menu("challenges")],
   "/challenges/[id]": [lien("src/app/challenges/page.tsx"), lien("src/components/challenges/bandeau-challenge.tsx"), BULLE],
   "/challenges/nouveau": [lien("src/app/challenges/page.tsx"), lien("src/app/challenges/[id]/page.tsx")],
