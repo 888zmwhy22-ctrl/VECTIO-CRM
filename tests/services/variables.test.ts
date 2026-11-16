@@ -15,6 +15,8 @@ import { cleFacture } from "@/lib/finance/source";
 import { calculerPrimesDeDemarrage, calculerVariable, lireVariable, lireVariableEquipe } from "@/lib/services/variables";
 import { saisirCoutMensuel } from "@/lib/services/consultants";
 import { fixerObjectif } from "@/lib/services/objectifs";
+import { lireJournal } from "@/lib/services/journal";
+import { VALEUR_MASQUEE } from "@/lib/services/droits";
 import {
   attendreEchec,
   attendreReussite,
@@ -234,6 +236,39 @@ describe("les composantes trimestrielles lues en base", () => {
     expect(saisi.coutCentimes).toBe(650_000);
     expect(await db.journalModification.count({ where: { objet: "COUT_SAISI", objetId: saisi.id, champ: "coutCentimes" } })).toBe(2);
   });
+
+  it("le montant d'un coût saisi est masqué au journal pour qui ne voit pas les coûts", async () => {
+    const { louis, bruno, consultant } = await equipe();
+    attendreReussite(await saisirCoutMensuel(consultant.id, { mois: "2026-01", cout: "6000" }, contexteDUn(louis)));
+    const saisi = await db.coutSaisi.findFirstOrThrow({ where: { candidatId: consultant.id } });
+    const valeurs = async (contexte: ReturnType<typeof contexteDUn>) =>
+      (await lireJournal("COUT_SAISI", saisi.id, contexte)).evenements
+        .flatMap((evenement) => evenement.changements)
+        .filter((changement) => changement.champ === "coutCentimes")
+        .map((changement) => changement.apres);
+    expect(await valeurs(contexteDUn(louis))).not.toContain(VALEUR_MASQUEE);
+    const sansCouts = contexteDUn(bruno, {
+      habilitation: { id: "h", nom: "Sans coûts", portee: "EQUIPE", permissions: new Set(["PLACEMENT_VOIR"]) },
+    });
+    expect(await valeurs(sansCouts)).toEqual([VALEUR_MASQUEE]);
+  });
+
+  it("le détail des lignes calculées sur la marge est masqué à qui ne voit pas les coûts", async () => {
+    const { louis, sofia, consultant } = await equipe();
+    for (const mois of ["2026-01", "2026-02", "2026-03"]) {
+      attendreReussite(await saisirCoutMensuel(consultant.id, { mois, cout: "6000" }, contexteDUn(louis)));
+    }
+    const maintenant = jour("2026-05-10");
+    const detail = async (contexte: ReturnType<typeof contexteDUn>) =>
+      attendreReussite(await lireVariable({ annee: 2026 }, contexte, maintenant)).lignes.find((l) => l.type === "MARGE_PERIMETRE")
+        ?.precision;
+    const visible = await detail(
+      contexteDUn(sofia, { habilitation: { id: "h", nom: "Avec", portee: "EQUIPE", permissions: new Set(["FINANCE_VOIR_COUTS"]) } }),
+    );
+    expect(visible?.replace(/\s/g, " ")).toContain("6 000");
+    const masque = await detail(contexteDUn(sofia, { habilitation: { id: "h", nom: "Sans", portee: "EQUIPE", permissions: new Set([]) } }));
+    expect(masque).toBe("Détail réservé à qui voit les coûts");
+  });
 });
 
 describe("l'avertissement d'un objectif d'ETP", () => {
@@ -286,7 +321,10 @@ describe("qui voit le variable de qui", () => {
     await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), ce);
     await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), ce);
     await lireVariable({ personneId: bruno.id }, contexteDUn(sofia), jour("2026-06-11"));
-    const traces = await db.journalModification.findMany({ where: { action: "CONSULTATION_VARIABLE" } });
+    const traces = await db.journalModification.findMany({
+      where: { action: "CONSULTATION_VARIABLE" },
+      orderBy: { nouvelleValeur: "asc" },
+    });
     expect(traces.map((trace) => [trace.objetId, trace.auteurId, trace.nouvelleValeur])).toEqual([
       [bruno.id, sofia.id, "2026-06-10"],
       [bruno.id, sofia.id, "2026-06-11"],

@@ -510,6 +510,50 @@ FOUNDER).
   cours puis les terminés. Aussi : bandeau du tableau de bord, bulle
   d'actions, recherche ⌘K.
 
+### Variable des postes business (lot « Variable », 16/11/2026)
+
+- **Postes** (Alternant, Business Manager, BUM, Senior BUM, Directeur),
+  renommables, distincts des habilitations. Chacun a un poste **daté** ; un
+  changement s'empile et ne fait rien perdre de ce qui a été gagné avant.
+- **Barèmes par poste, en versions datées**, tout paramétrable à l'écran
+  (Administration › Postes et variables) : prime par D+, prime d'ouverture de
+  compte, prime de confirmation, bonus trimestriel par paliers, pourcentage
+  de la marge du périmètre (au-delà d'un seuil facultatif), croissance
+  organique et financière par paliers, modulation par l'intercontrat
+  (désactivée par défaut), taux de marge minimal (prévu, sans effet). En base
+  réelle, aucun barème n'est pré-rempli.
+- **Quand une prime est acquise** : quand la mission atteint ses jours
+  travaillés (60 par défaut) d'après les CRA validés, puis les factures
+  (quantité, sinon HT ÷ TJM en vigueur). Une date d'acquisition prévue est
+  affichée « estimée ». Mission terminée : en attente si l'estimation atteint
+  le seuil, perdue sinon ; rupture de période d'essai : perdue.
+- **Ouverture** : premier D+ sur un compte jamais client (« déjà client avant
+  le CRM » exclu). **Confirmation** : second D+ du compte, même porteur au D+,
+  dans les 12 mois, première mission toujours en cours. Toutes deux acquises
+  avec la prime de D+ correspondante.
+- **Bonus trimestriel** : D+ acquis du trimestre ; seul le palier le plus haut
+  est payé ; un palier atteint après la fin du trimestre se régularise.
+- **Croissance organique** : (ETP fin − ETP début) ÷ (objectif ETP − ETP
+  début) ; un objectif qui ne dépasse pas le départ est « non applicable », et
+  le dire dès sa saisie. **Croissance financière** : marge ÷ objectif de marge,
+  l'an passé affiché pour information.
+- **Attribution** : toute la prime de D+ au porteur du besoin au jour du D+
+  (`porteurAuDPlusId`), jamais au sourcing. Un poste payé sur la marge n'a pas
+  de prime de D+ dans son barème : pas de double comptage.
+- **Barème applicable** : celui du jour du D+ pour les primes ; celui du
+  PREMIER jour du trimestre pour les composantes trimestrielles.
+- **Visibilité** : son variable et celui de sa descendance, jamais un pair ;
+  toute consultation du variable d'un autre est consignée (une par jour).
+- **Écran** : onglet « Mon variable » du tableau de bord (absent pour qui
+  n'a aucun variable à voir), page « Règles du variable » générée depuis le
+  barème, bascule « Moi / Mon équipe » pour un manager.
+- **Paie** : chaque mois, qui porte « Valider le variable du mois » valide
+  les montants dus (Administration › Variable à valider) ; ils sont figés, le
+  mois ne se rouvre jamais, les corrections passent par une régularisation le
+  mois suivant, et le fichier CSV de paie est téléchargeable (chaque
+  téléchargement consigné). Un coût de consultant peut se saisir à la main sur
+  sa fiche, faute de paie synchronisée.
+
 ### Navigation (lot 10h)
 
 Un menu court, le même pour tous, dont chaque entrée n'apparaît que si
@@ -796,6 +840,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; **10f livré** le 13/11/2026 (point hebdo : chiffres de la grille figés à l'envoi, faits marquants en liens, validation par la ligne hiérarchique et « à la place de », verrou et réouverture motivée, semaine non concernée, rappels dans Ma journée, pastilles dans la grille ; l'application refuse de démarrer hors de l'heure de Paris) ; **10g livré** le 13/11/2026 (challenge : barème multi-indicateurs à points, ou un seul indicateur financier classé en valeur ; individuel ou par équipe composée à la main, calcul total ou moyenne, une personne dans une seule équipe du challenge ; classement identique pour tous, valeurs financières masquées ligne à ligne selon le droit et le périmètre du lecteur ; privé réservé à qui gère les challenges, public à ses participants ; clôture figée à l'échéance, déclenchée par une lecture et idempotente par la base, même en « voir comme » ; bandeau autonome sur le tableau de bord, accès par la bulle d'actions et ⌘K, sans entrée de menu) ; **10h livré** le 13/11/2026 (menu court en cinq sections avec Challenge dans Management ; un seul tableau de bord à cinq onglets, chacun à son adresse, le dernier ouvert retenu ; Comptes & contacts, Candidats liste / colonnes, « Mes RT » dans Besoins & RT ; administration en tuiles ; « Aller à… » dans ⌘K ; anciennes adresses redirigées ; texte courant à 15 px, rien sous 12 px, texte secondaire au contraste AA, réglage « Taille du texte » dans Mon profil ; un test garantit que chaque page garde un point d'accès) |
 | 11 · Thème clair, dépôt de fichiers et démarrage | Thème clair « Blanc net », choix du thème et accent par société (11a) ; zone de dépôt partagée et démarrage R+ → RH+ → D+ par le BM qui porte le R+ (11b, prompt dans PROMPTS-LOTS.md) | Local | **11a livré** le 13/11/2026 (thème Clair par défaut, Sombre ou « Comme mon ordinateur » dans Mon profil, posé par le serveur sans clignotement ; écran de connexion selon l'ordinateur ; accent de la société de rattachement — Mistral bleu, Consulting vert —, au choix du logo pour le Groupe ; police Inter ; toutes les couleurs dans globals.css par rôle, couleur écrite en dur refusée par un test ; contraste AA mesuré sur 50 écrans dans les 4 combinaisons) ; **11b livré** le 16/11/2026 (une seule zone de dépôt de fichier pour tout le CRM, CV joignable dès la création d'un candidat ; panneau Démarrage : Propal, RH+ et D+ en un geste par le BM qui porte la mission, accord du BM du candidat seulement en cas de conflit, crédit inchangé — vérifié identique avant/après sur la démo et la base réelle) |
 | Objectifs · cohérence semaine, mois, année | Un objectif annuel de référence, réparti au prorata des jours ouvrés (fériés français) en semaines, mois et trimestres qui retombent exactement sur l'année ; modification à partir de la semaine en cours sans toucher au passé ; ETP en stock ; croissance organique et marge réelle du périmètre comme objectifs ; conversion des objectifs existants. Base du variable et des lettres d'objectifs | Local | **Livré** le 16/11/2026 (objectif annuel par personne et indicateur, versions datées au rythme exact par jour ouvré, fériés français et lundi de Pentecôte réglable par année ; saisie à la semaine, au mois, au trimestre ou au total de l'année, appliquée à partir de la semaine en cours ; « saisi : 8 / mois · 6,5 en mai (17 jours ouvrés) » ; ETP en stock ; croissance organique ; marge réelle du périmètre — CA facturé moins coûts réels, intercontrat imputé au porteur de la dernière mission, « coûts non renseignés » plutôt qu'un chiffre partiel ; conversion du lot 10a avec aperçu, une fois, depuis l'Administration). Base réelle NON convertie : à migrer d'abord |
+| Variable | Postes datés, barèmes versionnés et paramétrables, primes de D+ / ouverture / confirmation acquises sur jours travaillés, bonus trimestriel, marge et croissances, onglet « Mon variable », validation mensuelle figée et fichier de paie | Local | **Livré** le 16/11/2026 (7 étapes ; démo : barèmes BM et Alternant au 01/01/2026, aucune prime encore acquise faute de CRA suffisants). Base réelle NON migrée |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

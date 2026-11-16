@@ -1417,6 +1417,80 @@ async function laNavigation(utilisateurs: Personne[]) {
   );
 }
 
+/**
+ * 18. LE VARIABLE (lot « Variable »). Chacun voit le sien et celui de sa
+ * descendance — jamais un pair, ni par l'adresse. La page des règles dit le
+ * barème ; l'administration et la validation restent fermées à un BM. Et
+ * l'invariant de tout le harnais : un montant « en attente » non nul a
+ * toujours une ligne en attente dans son détail.
+ */
+async function leVariable(utilisateurs: Personne[]) {
+  titre("18. Variable");
+
+  const fiches = await db.utilisateur.findMany({ where: { actif: true }, select: { id: true, responsableId: true } });
+  const responsableDe = new Map(fiches.map((fiche) => [fiche.id, fiche.responsableId]));
+  const bms = await db.posteUtilisateur.findMany({
+    where: { poste: { code: "BUSINESS_MANAGER" } },
+    select: { utilisateurId: true },
+  });
+  const personnes = bms
+    .map((ligne) => utilisateurs.find((u) => u.id === ligne.utilisateurId))
+    .filter((u): u is Personne => u !== undefined && responsableDe.has(u.id));
+  // Deux BM qui ne sont ni l'un sous l'autre : deux pairs, ou deux branches.
+  const [bm, pair] = personnes.filter((u, _i, tous) => tous.length > 1);
+  if (!bm || !pair) {
+    verifier("le jeu de démonstration porte deux Business Managers", false, "Lancez `npm run db:seed`.");
+    return;
+  }
+
+  const sien = await ouvrir("/tableau-de-bord?onglet=variable", bm);
+  verifier(
+    `${bm.prenom} ouvre « Mon variable »`,
+    sien.statut === 200 && sien.texte.includes("Mon variable") && sien.texte.includes("Ton prochain démarrage"),
+    `Statut ${sien.statut}.`,
+  );
+
+  const chezLePair = await ouvrir(`/tableau-de-bord?onglet=variable&personne=${pair.id}`, bm);
+  verifier(
+    `${bm.prenom} ne lit pas le variable de ${pair.prenom} en tapant l'adresse`,
+    chezLePair.statut === 404 && !chezLePair.texte.includes(`Le variable de ${pair.prenom}`),
+    `Statut ${chezLePair.statut}.`,
+  );
+
+  const responsable = utilisateurs.find((u) => u.id === responsableDe.get(pair.id));
+  if (responsable) {
+    const parLeHaut = await ouvrir(`/tableau-de-bord?onglet=variable&personne=${pair.id}`, responsable);
+    verifier(
+      `${responsable.prenom}, son n+1, lit le variable de ${pair.prenom}`,
+      parLeHaut.statut === 200 && parLeHaut.texte.includes(`Le variable de ${pair.prenom}`),
+      `Statut ${parLeHaut.statut}.`,
+    );
+  }
+
+  // L'invariant : un « en attente » non nul a sa ligne dans le détail.
+  const enAttente = euros(fragment(sien.texte, "En attente", "Ton prochain"))[0] ?? 0;
+  const detail = fragment(sien.texte, "Le détail, ligne par ligne");
+  verifier(
+    "un montant en attente non nul a toujours une ligne en attente dans le détail",
+    enAttente === 0 || detail.includes("En attente"),
+    `En attente : ${enAttente} €, détail : ${detail.slice(0, 120)}`,
+  );
+
+  const regles = await ouvrir("/tableau-de-bord/variable/regles", bm);
+  verifier(
+    "la page des règles dit le barème du poste",
+    regles.statut === 200 && regles.texte.includes("Business Manager") && regles.texte.includes("par D+"),
+    `Statut ${regles.statut}.`,
+  );
+
+  for (const chemin of ["/administration/variables", "/administration/variables/validation"]) {
+    const ferme = await ouvrir(chemin, bm);
+    verifier(`${chemin} reste fermé à un Business Manager`, ferme.statut === 404, `Statut ${ferme.statut}.`);
+  }
+  const fichier = await ouvrir("/administration/variables/validation/export?mois=2026-01", bm);
+  verifier("le fichier de paie reste fermé à un Business Manager", fichier.statut === 403, `Statut ${fichier.statut}.`);
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1519,6 +1593,7 @@ async function main() {
     await leSourcingEclair(utilisateurs);
     await lePointHebdo(utilisateurs);
     await laNavigation(utilisateurs);
+    await leVariable(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

@@ -1127,6 +1127,11 @@ décision, pas paraphraser le *quoi* du code.
     se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
     marge réelle d'objectif (`lireMargeReelle`, `imputerCoutsReels`) ne
     s'affiche qu'entière : un coût manquant donne « coûts non renseignés ».
+    Depuis le lot « Variable », `lireMargeReelle` ne fait que décider QUI
+    voit (permission + périmètre) et appelle `calculerMargeReelle`, le seul
+    calcul — que le variable appelle aussi, pour la pyramide d'une personne
+    quel que soit le lecteur. Un coût saisi à la main (`couts_saisis`) ne
+    compte que pour un mois sans paie.
 
 37. **Un démarrage n'a qu'un chemin, et un accord seulement en cas de
     conflit** (lot 11b, `src/lib/services/demarrage.ts`, section 3 bis de
@@ -1155,6 +1160,48 @@ décision, pas paraphraser le *quoi* du code.
       `<label>` autour d'un `<input type="file">` réel ; le glisser écrit
       dans ce même champ. Ne pas réécrire un `type="file"` à la main.
 
+39. **Le variable : des données datées, un calcul pur, un mois validé
+    figé** (lot « Variable », section 3 bis de `docs/VISION.md`).
+
+    - **TOUT EST DONNÉE** : postes (`postes`, distincts des habilitations),
+      poste de chacun DATÉ (`postes_utilisateurs`, une ligne par changement),
+      barèmes en VERSIONS à date d'effet (`baremes`, composantes et paliers en
+      colonnes — règle 2). Aucune valeur n'est inventée : la base réelle n'a
+      aucun barème tant que Louis n'en saisit pas. Permission
+      `GERER_VARIABLES` ; personne ne fixe son propre poste, sauf le COSMIC
+      FOUNDER.
+    - **JAMAIS DE RÉTROACTIF** : une prime de D+ suit le barème du poste au
+      jour du D+ ; une composante trimestrielle, celui du PREMIER jour du
+      trimestre (`baremeDuTrimestre`, `src/lib/baremes.ts`). La page des
+      règles est GÉNÉRÉE depuis le barème (`decrireBareme`).
+    - **LE PORTEUR EST FIGÉ AU D+** (`Mission.porteurAuDPlusId`, posé par
+      `ecrireDPlus` et nulle part ailleurs) : toute la prime va au porteur du
+      besoin, jamais à qui a sourcé, même si la mission change de mains.
+    - **UNE PRIME SE GAGNE SUR DES JOURS TRAVAILLÉS** : CRA validés ventilés
+      (`ventilerCra`), puis factures rapprochées pour les mois sans CRA
+      (quantité en jours, sinon HT ÷ TJM en vigueur). L'estimation jours
+      ouvrés × occupation n'annonce qu'une date « estimée » et ne déclare
+      qu'une PERTE (mission terminée clairement sous le seuil) — jamais une
+      acquisition. Rupture de période d'essai = prime perdue, toujours.
+    - **LE CALCUL EST PUR** (`src/lib/variable.ts`), le service LIT
+      (`services/variables.ts`) en rappelant les calculs existants (règle 21).
+      Les fonctions `calculer…` n'ont pas de contexte et restent hors du
+      catalogue d'API ; la lecture publique est `lireVariable`.
+    - **QUI VOIT SE LIT DANS LA PYRAMIDE** (`peutVoirLeVariable`) : le sien et
+      sa descendance, jamais un pair ni par la portée. Le détail des lignes
+      calculées sur la marge est masqué sans `FINANCE_VOIR_COUTS`. Consulter
+      le variable d'un autre écrit une ligne `CONSULTATION_VARIABLE` au
+      journal, UNE par lecteur, personne et jour — garantie par un index
+      unique PARTIEL de la migration (`skipDuplicates`), écrite même en « voir
+      comme » au nom de l'observateur.
+    - **UN MOIS VALIDÉ NE SE ROUVRE JAMAIS** (`services/paie-variable.ts`,
+      permission `VALIDER_VARIABLES`, hors du catalogue d'API — un test le
+      vérifie). Payé = dû − déjà payé, clé par clé : un palier relevé après
+      coup ou une prime perdue après paiement passe par une RÉGULARISATION.
+      Le passé validé verrouille les règles (`verrou-variable.ts`) : aucune
+      version de barème déjà payée ne se corrige, aucun poste ni barème ne
+      prend effet dans un mois validé. L'export CSV relit les lignes FIGÉES.
+
 ## Avant de livrer
 
 ```bash
@@ -1164,7 +1211,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32 et 34 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34 et 39 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

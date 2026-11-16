@@ -294,6 +294,15 @@ async function porteurDe(objet: ObjetJournalise, objetId: string) {
       })) ?? undefined
     );
   }
+  // Lot « Variable » : un coût saisi se juge comme le salaire de son
+  // consultant — même permission, même périmètre.
+  if (objet === "COUT_SAISI") {
+    const cout = await db.coutSaisi.findUnique({
+      where: { id: objetId },
+      select: { candidat: { select: { proprietaireId: true } } },
+    });
+    return cout?.candidat ?? undefined;
+  }
   return undefined;
 }
 
