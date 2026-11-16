@@ -1115,6 +1115,33 @@ décision, pas paraphraser le *quoi* du code.
     CRM se calculent en heure locale, et Azure tourne en UTC. `TZ` est posé
     dans `infra/main.bicep` et dans la CI.
 
+37. **Un démarrage n'a qu'un chemin, et un accord seulement en cas de
+    conflit** (lot 11b, `src/lib/services/demarrage.ts`, section 3 bis de
+    `docs/VISION.md`).
+
+    - **LE D+ PASSE PAR `demarrer`** : `demarrerMission` n'en est plus qu'un
+      alias sans pièce. Le corps du D+ (`ecrireDPlus`, `missions.ts`) ne
+      s'appelle que dans la transaction du démarrage.
+    - **LE DROIT VIENT DE LA MISSION** (`exigerDroitSurFiche(modifier,
+      MISSION)`), pas du périmètre du candidat. La vérification d'un passage
+      d'étape est écrite une fois (`preparerPassageEtape`, `recrutement.ts`) ;
+      l'opposition au démarchage n'y est PAS — elle arrête un recrutement,
+      pas un démarrage.
+    - **RIEN NE CHANGE LE PORTEUR DU CANDIDAT** dans ce chemin : c'est ce qui
+      garde sourcing et RH+ à qui a sourcé.
+    - **TOUT OU RIEN, FICHIERS COMPRIS** : vérifier tout sans écrire, ranger
+      les fichiers, une transaction, `retirerFichierOrphelin` en cas
+      d'échec. `creerCandidat` suit le même motif pour le CV.
+    - **LE CONFLIT ET LA LIGNE D'ACCORD SONT DES FONCTIONS PURES**
+      (`src/lib/demarrage.ts`), sur la pyramide du point hebdo
+      (`ascendantsDe`), jamais sur la portée. Une seule demande EN ATTENTE
+      par mission, garanti par un index unique PARTIEL écrit dans la
+      migration. L'escalade au n+1 après deux jours ouvrés se calcule à
+      l'affichage (règle 20).
+    - **UNE SEULE ZONE DE DÉPÔT** (`src/components/ui/zone-depot.tsx`) : un
+      `<label>` autour d'un `<input type="file">` réel ; le glisser écrit
+      dans ce même champ. Ne pas réécrire un `type="file"` à la main.
+
 ## Avant de livrer
 
 ```bash

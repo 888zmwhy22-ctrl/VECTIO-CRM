@@ -8,7 +8,7 @@
 | Ce document | Ce qu'il contient | Qui fait autorité |
 |---|---|---|
 | `docs/VISION.md` | Ce qu'on veut : principes, glossaire, règles de passage, définitions des indicateurs, feuille de route | **Le métier** |
-| `AGENTS.md` | Comment on code : 35 règles, dont 16 vérifiées par un test | **Le code** |
+| `AGENTS.md` | Comment on code : 37 règles, dont 16 vérifiées par un test | **Le code** |
 | `README.md` | Comment on s'en sert | — |
 | `docs/EXPLOITATION.md` | Comment on l'exploite : jour J, pannes, sauvegardes, coûts | **L'hébergement** |
 | **`docs/DECISIONS.md`** | **Ce qui n'est pas encore décidé, et ce qui reste à vérifier** | — |
@@ -782,6 +782,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   (3,5:1) et la case « objectif atteint » de la grille (3:1).
 - **Limite connue.** Sur téléphone, les rangées de boutons de la fiche compte
   dépassent en largeur — c'était déjà le cas avant le lot.
+
+### Lot 11b — Zone de dépôt partagée et démarrage (16/11/2026)
+
+- [x] **Panneau Démarrage** ouvert depuis la fiche mission (Nour, sur la
+      candidate d'Inès) et depuis la colonne D+ du tableau des besoins
+      (Camille) : le refus nomme exactement ce qui manque. Vu sur la version
+      construite.
+- [x] **Zone de dépôt** vue sur la création d'un candidat et au sourcing
+      éclair.
+- [ ] **Un démarrage COMPLET à l'écran**, fichiers glissés compris : le
+      navigateur de vérification ne sait pas déposer de fichier. Couvert par
+      les tests du service (pièces, Propal, RH+, D+, panne au milieu).
+- [ ] **Les cartes de « Ma journée »** — accords à donner, « X démarre chez
+      Y, passé par Z » — et le bouton « Démarrer » de la checklist D+ : la
+      démo n'a ni conflit ni D+ cette semaine. Couverts par les tests.
+- **Trouvé en vérifiant.** Le panneau proposait le contrat pour un candidat
+  déjà en RH+, que le service n'exige plus : retiré. Dans la démo, Awa Diop
+  est en RT sur le besoin même de sa mission (incohérence du jeu de
+  démonstration) : ce n'est pas un conflit, et la règle le traite bien ainsi.
+- **Base réelle pas à jour.** `vectio_reelle` n'a pas les tables des lots 10f
+  et 10g (points hebdo, challenges) : le relevé « avant / après » n'a pu y
+  comparer que l'activité, identique. À migrer avant la mise en service.
 
 ---
 

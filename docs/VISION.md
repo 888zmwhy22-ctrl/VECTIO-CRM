@@ -186,10 +186,38 @@ d'entrée de menu.
 | RDV (rendez-vous réalisé) | Contact + compte | Compte-rendu (même court) + prochaine action datée |
 | **RT** | Besoin + candidat | Besoin existant + candidat avec CV et fiche validée |
 | **R+** | Besoin + candidat | TJM vendu + date de démarrage prévue |
-| **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) |
+| **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) + candidat en process (ou déjà consultant) + accord si engagé ailleurs |
 
 Règle de jonction : **pas de D+ sans RH+.** Le premier D+ d'un compte le fait
 passer client ; le premier D+ d'un candidat en fait un consultant.
+
+**Le démarrage se fait en un geste, par qui porte la mission** (lot 11b). Le
+panneau « Démarrage » — ouvert depuis la fiche mission, la checklist D+ de
+« Ma journée » ou la colonne D+ du tableau des besoins — enchaîne, si besoin,
+Propal, RH+ et D+, et reçoit le contrat signé, l'ordre de mission et, si
+l'autorisation de travail le demande, la copie du titre de séjour.
+
+- **Le droit vient de porter la mission** (et de la permission de placement),
+  même quand le candidat est suivi par un autre BM. Hors de ce panneau, faire
+  avancer un candidat reste réservé à son périmètre.
+- **Aucun entretien n'est sauté** : la Propal exige le « go » au dernier EC.
+  Un freelance ou un portage démarre sur son contrat signé, sans RH+.
+- **L'opposition au démarchage ne bloque pas** : le candidat a signé.
+- **Le démarrage ne change jamais qui suit le candidat** : sourcing et RH+
+  restent crédités à ce BM, le R+ à qui porte le positionnement, le D+ au
+  porteur de la mission.
+- **Un accord n'est demandé qu'en cas de conflit** : un RT actif sur un AUTRE
+  besoin, ou une AUTRE mission à démarrer ou en cours. Un simple CV envoyé
+  ailleurs n'en est pas un. Le D+ attend alors l'accord du BM qui suit le
+  candidat ou de toute personne au-dessus de lui (le suivant actif s'il est
+  désactivé ; la direction s'il n'y a personne). La demande s'affiche d'abord
+  dans « Ma journée » de ce BM, puis aussi chez son n+1 après deux jours
+  ouvrés sans décision ; toute la ligne peut décider depuis la fiche du
+  candidat. Un refus exige un motif. Qui peut accorder lui-même confirme d'une
+  case, et l'accord est enregistré à son nom. Un accord vaut pour la mission,
+  même si un nouveau conflit apparaît ensuite.
+- Le BM qui suit le candidat est **prévenu** dans « Ma journée » pendant sept
+  jours : « X démarre chez Y, passé par Z ».
 
 **Le premier D+ d'un compte l'OUVRE** (lot 9b), et cela va plus loin que son
 statut. Dans le même geste :
@@ -766,7 +794,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | 9d · Sociétés du groupe | Sociétés en données, rattachement à une ou plusieurs, périmètre pyramide ET sociétés, comptes signalés « déjà ouverts chez… », accès partagés (demande, accord, échéance, révocation), vivier commun avec sa provenance, reprise des données existantes | Local | **Livré**, parcouru à l'écran le 05/11/2026 |
 | Base réelle locale | Vraies données dès maintenant sur le Mac : bases démo et réelle, bascule et badge à l'écran, commandes destructrices qui refusent la réelle, sauvegarde chiffrée quotidienne vers OneDrive avec rotation et rappel, restauration répétée | Local (Mac) | **Livré** le 05/11/2026 |
 | 10 · Expérience utilisateur et pilotage | Correctifs préalables (10·0), P+ / RDV séparés et étiquetés prospect / client, pipeline Besoin ouvert → Shooté → RT → R+ → D+ / Perdu / Abandonné, objectifs en cascade (10a) ; Ma journée et Tableau de bord avec grille d'activité (10b) ; base de prospection, mode appel, fiche compte, bulle d'actions (10c) ; RT & besoins en colonnes (10d) ; sourcing éclair (10e) ; point hebdo (10f) ; challenge (10g) ; navigation à 14 entrées et lisibilité (10h). Maquettes : docs/maquettes/ | Local | **10·0 livré** le 11/11/2026 (fondateur au Groupe, création d'utilisateur tout ou rien, « voir comme » tracé au journal) ; **10a livré** le 12/11/2026 (P+ pris / RDV réalisé étiquetés prospect / client, relance du lendemain, pipeline des besoins calculé avec Perdu / Abandonné motivés, client d'avant le CRM, objectifs répartis de haut en bas avec part calculée, ETP en mission, réglages de charge, indicateurs à un seul endroit et dans l'explorateur) ; **10b livré** le 12/11/2026 (Ma journée avec charge, agenda, objectifs de la semaine, checklist du D+ et files numérotées ; tableau de bord en cascade avec jauges d'objectifs dont ETP, grille d'activité passée et planifiée, détail d'une case, mise à jour en direct) ; **10c livré** le 12/11/2026 (base de prospection par compte avec filtres métier, secteur, séniorité, statut, clients d'abord, filtres enregistrables et partageables, « Toute la base » en nombre seulement ; mode appel sur la même sélection, six résultats dont RDV pris = P+ et besoin en trois champs ; fiche compte à onglets avec bande de résumé ; bulle d'actions et recherche ⌘K ; « Mode appel » et « Base de prospection » au menu) ; **10d livré** le 13/11/2026 (RT & besoins en six colonnes à la place de la liste, glisser-déposer et boutons → / × qui ouvrent le geste du passage, montants mensuel et pondéré, probabilités réglables, référence B-0000, besoins à réveiller, avis de vente croisée dans Ma journée) ; **10e livré** le 13/11/2026 (sourcing éclair : recherche tolérante dans tout le vivier, lecture locale du CV, échange ou EC1 en un geste, « ne rien garder » sans trace, portage salarial, email d'information RGPD après aperçu et alerte à un mois dans Ma journée) ; **10f livré** le 13/11/2026 (point hebdo : chiffres de la grille figés à l'envoi, faits marquants en liens, validation par la ligne hiérarchique et « à la place de », verrou et réouverture motivée, semaine non concernée, rappels dans Ma journée, pastilles dans la grille ; l'application refuse de démarrer hors de l'heure de Paris) ; **10g livré** le 13/11/2026 (challenge : barème multi-indicateurs à points, ou un seul indicateur financier classé en valeur ; individuel ou par équipe composée à la main, calcul total ou moyenne, une personne dans une seule équipe du challenge ; classement identique pour tous, valeurs financières masquées ligne à ligne selon le droit et le périmètre du lecteur ; privé réservé à qui gère les challenges, public à ses participants ; clôture figée à l'échéance, déclenchée par une lecture et idempotente par la base, même en « voir comme » ; bandeau autonome sur le tableau de bord, accès par la bulle d'actions et ⌘K, sans entrée de menu) ; **10h livré** le 13/11/2026 (menu court en cinq sections avec Challenge dans Management ; un seul tableau de bord à cinq onglets, chacun à son adresse, le dernier ouvert retenu ; Comptes & contacts, Candidats liste / colonnes, « Mes RT » dans Besoins & RT ; administration en tuiles ; « Aller à… » dans ⌘K ; anciennes adresses redirigées ; texte courant à 15 px, rien sous 12 px, texte secondaire au contraste AA, réglage « Taille du texte » dans Mon profil ; un test garantit que chaque page garde un point d'accès) |
-| 11 · Thème clair, dépôt de fichiers et démarrage | Thème clair « Blanc net », choix du thème et accent par société (11a) ; zone de dépôt partagée et démarrage R+ → RH+ → D+ par le BM qui porte le R+ (11b, prompt dans PROMPTS-LOTS.md) | Local | **11a livré** le 13/11/2026 (thème Clair par défaut, Sombre ou « Comme mon ordinateur » dans Mon profil, posé par le serveur sans clignotement ; écran de connexion selon l'ordinateur ; accent de la société de rattachement — Mistral bleu, Consulting vert —, au choix du logo pour le Groupe ; police Inter ; toutes les couleurs dans globals.css par rôle, couleur écrite en dur refusée par un test ; contraste AA mesuré sur 50 écrans dans les 4 combinaisons) ; **11b à faire** |
+| 11 · Thème clair, dépôt de fichiers et démarrage | Thème clair « Blanc net », choix du thème et accent par société (11a) ; zone de dépôt partagée et démarrage R+ → RH+ → D+ par le BM qui porte le R+ (11b, prompt dans PROMPTS-LOTS.md) | Local | **11a livré** le 13/11/2026 (thème Clair par défaut, Sombre ou « Comme mon ordinateur » dans Mon profil, posé par le serveur sans clignotement ; écran de connexion selon l'ordinateur ; accent de la société de rattachement — Mistral bleu, Consulting vert —, au choix du logo pour le Groupe ; police Inter ; toutes les couleurs dans globals.css par rôle, couleur écrite en dur refusée par un test ; contraste AA mesuré sur 50 écrans dans les 4 combinaisons) ; **11b livré** le 16/11/2026 (une seule zone de dépôt de fichier pour tout le CRM, CV joignable dès la création d'un candidat ; panneau Démarrage : Propal, RH+ et D+ en un geste par le BM qui porte la mission, accord du BM du candidat seulement en cas de conflit, crédit inchangé — vérifié identique avant/après sur la démo et la base réelle) |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
