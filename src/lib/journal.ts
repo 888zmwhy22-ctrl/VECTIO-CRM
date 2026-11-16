@@ -549,6 +549,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     coutCentimes: nombre("Coût du mois (centimes)"),
     saisiParId: lien("Saisi par", "utilisateur"),
   },
+  VALIDATION_VARIABLE: {
+    mois: texte("Mois"),
+    totalCentimes: nombre("Total payé (centimes)"),
+    lignes: nombre("Lignes"),
+  },
   LETTRE_OBJECTIFS: {
     utilisateurId: lien("Personne", "utilisateur"),
     annee: nombre("Année"),

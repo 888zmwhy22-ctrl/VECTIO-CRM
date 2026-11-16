@@ -276,6 +276,12 @@ export const PERMISSIONS = [
     aide: "Créer et renommer les postes, fixer le poste de chacun avec sa date, composer les barèmes (primes, paliers, pourcentages) et leurs dates d'effet. Un barème ne change jamais le passé. Personne ne fixe son propre poste.",
   },
   {
+    valeur: "VALIDER_VARIABLES",
+    domaine: "ADMINISTRATION",
+    libelle: "Valider le variable du mois pour la paie",
+    aide: "Voir les montants dus de tout le monde, valider un mois — il est alors figé et ne se rouvre jamais, une erreur se corrige le mois suivant par une régularisation — et exporter le fichier pour la paie.",
+  },
+  {
     valeur: "VOIR_COMME",
     domaine: "ADMINISTRATION",
     libelle: "Voir l'application comme un autre utilisateur",

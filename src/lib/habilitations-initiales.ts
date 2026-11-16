@@ -79,6 +79,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_HABILITATIONS",
       "GERER_ORGANIGRAMME",
       "GERER_VARIABLES",
+      "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",
       "GERER_RGPD",

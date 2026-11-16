@@ -116,6 +116,8 @@ async function main() {
   // Lot « Variable » : le poste de chacun, sa lettre, et les barèmes de la
   // démonstration (recréés plus bas). Les postes eux-mêmes restent : la
   // migration les a posés, et le jeu de démonstration les retrouve.
+  await db.ligneVariableValidee.deleteMany();
+  await db.validationVariable.deleteMany();
   await db.posteUtilisateur.deleteMany();
   await db.lettreObjectifs.deleteMany();
   await db.baremePalier.deleteMany();

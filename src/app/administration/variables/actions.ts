@@ -12,6 +12,7 @@
 import { revalidatePath } from "next/cache";
 import * as servicePostes from "@/lib/services/postes";
 import * as serviceBaremes from "@/lib/services/baremes";
+import * as servicePaie from "@/lib/services/paie-variable";
 import { TYPES_COMPOSANTE_VARIABLE } from "@/lib/referentiels";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
@@ -110,4 +111,19 @@ export async function enregistrerBareme(posteId: string, donnees: FormData): Pro
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   rafraichir();
   return { succes: true, id: resultat.donnees.id, message: "Barème enregistré." };
+}
+
+/**
+ * Valider un mois de variable pour la paie. Ne se défait pas : le service
+ * refuse un mois déjà validé ou non terminé.
+ */
+export async function validerMois(mois: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => servicePaie.validerVariablesDuMois({ mois }, await contexteCourant()),
+    "Le mois n'a pas pu être validé.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/administration/variables/validation");
+  revalidatePath("/tableau-de-bord");
+  return { succes: true, id: resultat.donnees.id, message: `Mois validé : ${resultat.donnees.lignes} ligne(s).` };
 }

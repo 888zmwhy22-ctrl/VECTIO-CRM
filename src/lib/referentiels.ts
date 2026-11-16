@@ -1232,6 +1232,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "BAREME", libelle: "Barème du variable", ton: "neutre" },
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
+  { valeur: "VALIDATION_VARIABLE", libelle: "Variable validé pour la paie", ton: "succes" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
@@ -1292,6 +1293,8 @@ export const ACTIONS_JOURNAL = [
   // Une ligne par lecteur, personne regardée et JOUR — garantie par un index
   // unique partiel de la base, pas par une promesse du code.
   { valeur: "CONSULTATION_VARIABLE", libelle: "Consultation du variable", ton: "neutre" },
+  // Lot « Variable » : le fichier de paie d'un mois validé a été téléchargé.
+  { valeur: "EXPORT", libelle: "Export", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

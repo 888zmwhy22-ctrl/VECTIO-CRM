@@ -224,6 +224,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "reglages",
       // Lot « Variable » : les postes et les barèmes.
       "variables",
+      "validation-variable",
       "sharepoint",
       "ia",
       "api",

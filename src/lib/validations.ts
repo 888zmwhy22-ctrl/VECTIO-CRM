@@ -2369,3 +2369,8 @@ export const schemaLectureVariable = z.object({
     z.coerce.number().int().min(2000).max(2100).optional(),
   ),
 });
+
+/** Un mois de variable à prévisualiser, valider ou exporter : « AAAA-MM ». */
+export const schemaMoisVariable = z.object({
+  mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
+});

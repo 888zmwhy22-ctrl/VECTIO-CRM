@@ -282,6 +282,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: true,
   },
   {
+    cle: "validation-variable",
+    libelle: "Variable à valider",
+    description: "Les montants dus du mois, à figer pour la paie, et le fichier pour la paie.",
+    href: "/administration/variables/validation",
+    condition: permission("VALIDER_VARIABLES"),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "sharepoint",
     libelle: "Documents vers SharePoint",
     description: "Le geste de la mise en service : envoyer les documents.",
@@ -492,6 +500,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/pilotage": [tuile("reglages")],
   "/administration/variables": [tuile("variables")],
   "/administration/variables/bareme/[posteId]": [lien("src/app/administration/variables/page.tsx")],
+  "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/documentation-api": [tuile("api")],
@@ -509,6 +518,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/documents/[id]": [technique("Téléchargement d'un document depuis une fiche.")],
   "/sante": [technique("Sonde de santé de l'hébergement.")],
   "/pilotage/explorateur/export": [technique("Export CSV, ouvert depuis l'explorateur.")],
+  "/administration/variables/validation/export": [technique("Fichier de paie CSV d'un mois validé, ouvert depuis « Variable à valider ».")],
   "/utilisateur/connexions/demarrer": [technique("Départ de la connexion Microsoft.")],
   "/utilisateur/connexions/retour": [technique("Retour de la connexion Microsoft.")],
 };

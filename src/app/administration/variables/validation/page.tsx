@@ -1,0 +1,165 @@
+/**
+ * =============================================================================
+ *  Valider le variable du mois (lot « Variable »)
+ * =============================================================================
+ *  L'aperçu de ce que la validation paierait — dû, déjà payé, à payer, ligne
+ *  par ligne —, le bouton qui fige le mois, et l'historique avec le fichier
+ *  de paie de chaque mois validé. Réservé à `VALIDER_VARIABLES` ; la barrière
+ *  est dans le service.
+ * =============================================================================
+ */
+
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Download } from "lucide-react";
+import { EnTetePage } from "@/components/layout/en-tete-page";
+import { Badge } from "@/components/ui/badge";
+import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
+import { CorpsTableau, EnTeteTableau, LigneTableau, Tableau, Td, Th } from "@/components/ui/tableau";
+import { euros } from "@/lib/baremes";
+import { apercevoirValidation, listerValidations, moisAValider } from "@/lib/services/paie-variable";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+import { formaterDateHeure } from "@/lib/utils";
+import { BoutonValider } from "@/app/administration/variables/validation/bouton-valider";
+
+export const metadata: Metadata = { title: "Variable à valider" };
+export const dynamic = "force-dynamic";
+
+const libelleMois = (mois: string) =>
+  new Date(`${mois}-01T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+
+export default async function PageValidationVariable({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const recherche = await searchParams;
+  const contexte = await contexteLecture();
+  const mois = typeof recherche.mois === "string" ? recherche.mois : await moisAValider();
+  const [apercu, validations] = await Promise.all([apercevoirValidation({ mois }, contexte), listerValidations(contexte)]);
+  if (!validations.succes) notFound();
+  const dejaValide = validations.donnees.find((validation) => validation.mois === mois);
+
+  return (
+    <>
+      <EnTetePage
+        filAriane={[
+          { libelle: "Administration" },
+          { libelle: "Postes et variables", href: "/administration/variables" },
+          { libelle: "Variable à valider" },
+        ]}
+        titre="Variable à valider"
+        sousTitre="Ce qui est dû à la fin du mois, moins ce qui a déjà été payé. Un mois validé est figé et ne se rouvre jamais."
+        actions={
+          // Un simple formulaire GET : le mois voyage dans l'adresse, comme un filtre.
+          <form method="get" className="flex items-center gap-2">
+            <Champ name="mois" type="month" defaultValue={mois} aria-label="Mois à afficher" className="h-8 w-44 text-xs" />
+            <Bouton type="submit" taille="sm">
+              Afficher
+            </Bouton>
+          </form>
+        }
+      />
+      <div className="space-y-6 p-4 sm:p-8">
+        {!apercu.succes ? (
+          <Carte>
+            <p role="alert" className="px-5 py-4 text-sm text-danger">
+              {apercu.message}
+            </p>
+          </Carte>
+        ) : dejaValide ? (
+          <Carte>
+            <EnTeteCarte
+              titre={`${libelleMois(mois)} est validé`}
+              sousTitre={`Le ${formaterDateHeure(dejaValide.valideLe)}${dejaValide.validePar ? ` par ${dejaValide.validePar}` : ""} : ${euros(dejaValide.totalCentimes)} en ${dejaValide.lignes} ligne(s).`}
+              action={<LienExport mois={mois} />}
+            />
+          </Carte>
+        ) : (
+          <Carte>
+            <EnTeteCarte
+              titre={`${libelleMois(mois)} · ${euros(apercu.donnees.totalCentimes)} à payer`}
+              sousTitre={apercu.donnees.refus ?? `${apercu.donnees.lignes.length} ligne(s), dont ${apercu.donnees.lignes.filter((l) => l.regularisation).length} régularisation(s).`}
+              action={
+                apercu.donnees.refus ? null : (
+                  <BoutonValider mois={mois} libelle={libelleMois(mois)} total={euros(apercu.donnees.totalCentimes)} />
+                )
+              }
+            />
+            {apercu.donnees.lignes.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-texte-doux">Rien à payer pour ce mois.</p>
+            ) : (
+              <Tableau>
+                <EnTeteTableau>
+                  <tr>
+                    <Th>Personne</Th>
+                    <Th>Événement</Th>
+                    <Th>Compte · consultant</Th>
+                    <Th className="text-right">Dû</Th>
+                    <Th className="text-right">Déjà payé</Th>
+                    <Th className="text-right">À payer</Th>
+                  </tr>
+                </EnTeteTableau>
+                <CorpsTableau>
+                  {apercu.donnees.lignes.map((ligne) => (
+                    <LigneTableau key={`${ligne.utilisateurId}|${ligne.cle}`}>
+                      <Td className="font-medium">{ligne.personne}</Td>
+                      <Td>
+                        {ligne.libelle}
+                        {ligne.regularisation ? (
+                          <span className="ml-2">
+                            <Badge ton="attention">Régularisation</Badge>
+                          </span>
+                        ) : null}
+                      </Td>
+                      <Td className="text-texte-doux">{[ligne.compte, ligne.consultant].filter(Boolean).join(" · ") || "—"}</Td>
+                      <Td className="text-right tabular-nums">{euros(ligne.duCentimes)}</Td>
+                      <Td className="text-right tabular-nums text-texte-doux">{euros(ligne.dejaPayeCentimes)}</Td>
+                      <Td className="text-right font-semibold tabular-nums">{euros(ligne.montantCentimes)}</Td>
+                    </LigneTableau>
+                  ))}
+                </CorpsTableau>
+              </Tableau>
+            )}
+          </Carte>
+        )}
+
+        <Carte>
+          <EnTeteCarte titre="Mois validés" sousTitre="Chaque fichier relit les lignes figées du mois ; chaque téléchargement est consigné au journal." />
+          {validations.donnees.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-texte-doux">Aucun mois validé pour l&apos;instant.</p>
+          ) : (
+            <ul className="divide-y divide-bordure">
+              {validations.donnees.map((validation) => (
+                <li key={validation.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+                  <Link href={`/administration/variables/validation?mois=${validation.mois}`} className="font-medium text-marque-texte hover:underline">
+                    {libelleMois(validation.mois)}
+                  </Link>
+                  <span className="text-texte-doux">
+                    {euros(validation.totalCentimes)} · {validation.lignes} ligne(s) · validé le {formaterDateHeure(validation.valideLe)}
+                    {validation.validePar ? ` par ${validation.validePar}` : ""}
+                  </span>
+                  <span className="ml-auto">
+                    <LienExport mois={validation.mois} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Carte>
+      </div>
+    </>
+  );
+}
+
+function LienExport({ mois }: { mois: string }) {
+  return (
+    <a
+      href={`/administration/variables/validation/export?mois=${mois}`}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-bordure px-3 py-1.5 text-xs font-medium text-texte hover:bg-survol"
+    >
+      <Download className="size-3.5" /> Fichier de paie (CSV)
+    </a>
+  );
+}

@@ -29,6 +29,7 @@ import {
 import { exigerPermission } from "@/lib/services/droits";
 import { journaliserArchivage, journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { cleJour } from "@/lib/periodes";
+import { refusDansLePasseValide } from "@/lib/services/verrou-variable";
 
 export type PosteAffiche = {
   id: string;
@@ -205,6 +206,9 @@ export async function fixerPosteUtilisateur(
       return echecDroit("Vous ne pouvez pas fixer votre propre poste : demandez-le à votre responsable.");
     }
   }
+
+  const verrou = await refusDansLePasseValide(du, "un changement de poste");
+  if (verrou) return echecEtat(verrou);
 
   if (posteId) {
     const poste = await db.poste.findUnique({ where: { id: posteId } });

@@ -30,6 +30,7 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
+import { baremeDejaPaye, refusDansLePasseValide } from "@/lib/services/verrou-variable";
 
 const SELECTION_BAREME = {
   id: true,
@@ -141,6 +142,13 @@ export async function enregistrerBareme(
     where: { posteId_dateEffet: { posteId, dateEffet } },
     select: SELECTION_BAREME,
   });
+  // UNE VERSION QUI A DÉJÀ PAYÉ NE SE CORRIGE PLUS, et une nouvelle ne prend
+  // pas effet dans un mois validé : on en crée une, datée après.
+  if (existante && (await baremeDejaPaye(existante.id))) {
+    return echecEtat("Cette version a déjà servi à une paie validée : créez une nouvelle version, datée après le dernier mois validé.");
+  }
+  const verrou = await refusDansLePasseValide(dateEffet, "une nouvelle version du barème");
+  if (verrou) return echecEtat(verrou);
 
   const id = await db.$transaction(async (transaction) => {
     const nouvelle: BaremeLu = { id: existante?.id ?? "", posteId, dateEffet, composantes };

@@ -385,6 +385,8 @@ model Utilisateur {
   lettresObjectifs LettreObjectifs[] @relation("LettreObjectifsDe")
   lettresSaisies   LettreObjectifs[] @relation("LettreObjectifsSaisiePar")
   coutsSaisis      CoutSaisi[]       @relation("CoutSaisiPar")
+  validationsVariables ValidationVariable[] @relation("ValidationVariablePar")
+  variablesValides     LigneVariableValidee[] @relation("LigneVariableDe")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -3207,5 +3209,61 @@ model CoutSaisi {
 
   @@unique([candidatId, mois])
   @@map("couts_saisis")
+}
+
+/// UN MOIS DE VARIABLE VALIDÉ POUR LA PAIE (lot « Variable »). Une fois écrit,
+/// il ne se rouvre JAMAIS : comme le classement d'un challenge clos, ses
+/// lignes sont figées. Une erreur se corrige le mois suivant, par une
+/// RÉGULARISATION — la différence entre ce qui est dû et ce qui a déjà été
+/// payé, ligne par ligne (`cle`). `mois` est UNIQUE : deux validations
+/// simultanées du même mois n'en écrivent qu'une.
+model ValidationVariable {
+  id String @id @default(cuid())
+
+  /// « AAAA-MM ».
+  mois String @unique
+
+  valideLe    DateTime @default(now())
+  valideParId String?
+  validePar   Utilisateur? @relation("ValidationVariablePar", fields: [valideParId], references: [id], onDelete: SetNull)
+
+  /// Le total payé ce mois-là, en centimes, recopié pour l'historique.
+  totalCentimes Int
+
+  lignes LigneVariableValidee[]
+
+  @@map("validations_variables")
+}
+
+/// Une ligne payée par une validation. `montantCentimes` est ce qui est payé
+/// CE MOIS-CI (négatif pour une régularisation à la baisse) ; la somme des
+/// lignes d'une même `cle` pour une personne est ce qui a été payé au total.
+/// Le libellé, le compte et le consultant sont RECOPIÉS : l'export de paie
+/// d'un mois doit se relire à l'identique dans deux ans, quoi qu'il arrive
+/// aux fiches.
+model LigneVariableValidee {
+  id String @id @default(cuid())
+
+  validationId String
+  validation   ValidationVariable @relation(fields: [validationId], references: [id], onDelete: Restrict)
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("LigneVariableDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  cle             String
+  type            String
+  libelle         String
+  compte          String?
+  consultant      String?
+  posteId         String?
+  baremeId        String?
+  montantCentimes Int
+  /// Cette clé avait déjà été payée : la ligne corrige un mois précédent.
+  regularisation  Boolean @default(false)
+
+  @@unique([validationId, utilisateurId, cle])
+  @@index([utilisateurId, cle])
+  @@index([baremeId])
+  @@map("lignes_variables_validees")
 }
 

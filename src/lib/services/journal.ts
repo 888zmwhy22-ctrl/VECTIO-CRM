@@ -148,6 +148,21 @@ export async function journaliserVoirComme(
 }
 
 /**
+ * Un fichier vient de sortir du CRM (lot « Variable » : l'export de paie d'un
+ * mois validé). Une ligne, sans détail : qui l'a téléchargé, et quand.
+ */
+export async function journaliserExport(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: ligneEvenement(randomUUID(), objet, objetId, "EXPORT", contexte),
+  });
+}
+
+/**
  * Quelqu'un vient de consulter le variable d'une AUTRE personne (lot
  * « Variable ») : une ligne sur la fiche de la personne regardée, dont
  * l'auteur est celui qui regarde VRAIMENT — l'observateur en mode « voir
