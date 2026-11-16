@@ -4,7 +4,8 @@
  * =============================================================================
  *  Les actions du cycle de vie d'une mission
  * =============================================================================
- *  Un seul composant pour le D+, l'annulation, la fin et le renouvellement :
+ *  Un seul composant pour l'annulation, la fin et le renouvellement (le D+
+ *  ouvre le panneau Démarrage, lot 11b) :
  *  les quatre sont des formulaires courts qui s'ouvrent au clic, et les
  *  séparer en quatre fichiers ferait quatre fois le même code.
  *
@@ -21,10 +22,11 @@ import { Loader2 } from "lucide-react";
 import { Bouton, Champ, Libelle, ZoneTexte } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { MOTIFS_ANNULATION_MISSION, MOTIFS_FIN_MISSION } from "@/lib/referentiels";
-import { annuler, demarrer, renouveler, terminer } from "@/app/missions/actions";
+import { annuler, renouveler, terminer } from "@/app/missions/actions";
+import { BoutonDemarrage } from "@/components/demarrage/panneau-demarrage";
 import type { ResultatAction } from "@/lib/validations";
 
-type Action = "demarrer" | "annuler" | "terminer" | "renouveler";
+type Action = "annuler" | "terminer" | "renouveler";
 
 /**
  * Date du jour au format d'un `<input type="date">`, EN HEURE LOCALE.
@@ -84,16 +86,11 @@ export function CycleMission({
       <div className="flex flex-wrap gap-2">
         {aDemarrer ? (
           <>
-            <Bouton
-              type="button"
-              variante="principal"
-              onClick={() => setOuverte(ouverte === "demarrer" ? null : "demarrer")}
-              // Le bouton reste cliquable même s'il manque quelque chose : le
-              // refus du service NOMME ce qui manque, ce qu'un bouton grisé ne
-              // fait pas.
-            >
-              Enregistrer le D+
-            </Bouton>
+            {/* Le démarrage complet (Propal, RH+, pièces, D+) vit dans un
+                panneau partagé avec « Ma journée » et le tableau des besoins
+                (lot 11b). Le bouton reste cliquable même s'il manque quelque
+                chose : le refus du service NOMME ce qui manque. */}
+            <BoutonDemarrage missionId={missionId} libelle="Démarrer (D+)" />
             <Bouton type="button" onClick={() => setOuverte(ouverte === "annuler" ? null : "annuler")}>
               Annuler avant démarrage
             </Bouton>
@@ -116,21 +113,8 @@ export function CycleMission({
 
       {aDemarrer && manquesPourLeDPlus.length > 0 ? (
         <p className="rounded-lg border border-attention/30 bg-attention/5 px-3 py-2 text-xs text-texte-doux">
-          Pour le D+, il manque encore : {manquesPourLeDPlus.join(" ; ")}.
+          Avant le D+, à régler hors du panneau : {manquesPourLeDPlus.join(" ; ")}.
         </p>
-      ) : null}
-
-      {ouverte === "demarrer" ? (
-        <form action={soumettre(demarrer)} className="space-y-3 rounded-lg border border-bordure p-4">
-          <p className="text-xs leading-relaxed text-texte-doux">
-            Le D+ fait passer la mission « En cours », le besoin « D+ », le candidat
-            « Consultant » et le compte « Client ». Ces trois derniers sont calculés : vous
-            n&apos;avez rien d&apos;autre à saisir.
-          </p>
-          <Libelle htmlFor="demarrageReelLe">Date de démarrage réelle</Libelle>
-          <Champ id="demarrageReelLe" name="demarrageReelLe" type="date" defaultValue={aujourdhui()} required />
-          <BoutonValider enCours={enCours} libelle="Enregistrer le D+" />
-        </form>
       ) : null}
 
       {ouverte === "annuler" ? (

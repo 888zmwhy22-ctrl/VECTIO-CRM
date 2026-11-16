@@ -66,6 +66,8 @@ beforeEach(async () => {
     // métier ne s'efface (règle 8), et cette trace ne doit pas être le chemin
     // par lequel on contournerait la règle.
     db.ouvertureDeCompte.deleteMany(),
+    // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
+    db.accordDemarrage.deleteMany(),
     db.mission.deleteMany(),
     db.positionnement.deleteMany(),
     db.entretien.deleteMany(),

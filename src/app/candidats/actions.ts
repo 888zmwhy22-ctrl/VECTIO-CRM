@@ -39,13 +39,20 @@ function rafraichir(id?: string) {
   if (id) revalidatePath(`/candidats/${id}`);
 }
 
+/** Le CV joint à la création : un champ vide n'est pas un fichier. */
+async function lireCvJoint(donnees: FormData) {
+  const fichier = donnees.get("cv");
+  if (!(fichier instanceof File) || fichier.size === 0) return null;
+  return { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() };
+}
+
 export async function creerCandidat(
   _etatPrecedent: ResultatAction | null,
   donnees: FormData,
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () =>
-      serviceCandidats.creerCandidat(lireFormulaireCandidat(donnees), await contexteCourant()),
+      serviceCandidats.creerCandidat(lireFormulaireCandidat(donnees), await contexteCourant(), await lireCvJoint(donnees)),
     "Le candidat n'a pas pu être enregistré. Réessayez.",
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);

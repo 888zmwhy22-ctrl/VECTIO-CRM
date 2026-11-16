@@ -1074,9 +1074,8 @@ export const schemaMission = z.object({
  * la base : elles vivent dans `src/lib/services/missions.ts`, comme les
  * règles de passage du recrutement vivent dans `recrutement.ts`.
  */
-export const schemaDemarrageMission = z.object({
-  demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
-});
+// Le D+ se valide avec `schemaDemarrage` (lot 11b), plus bas : il n'a plus
+// qu'un chemin, le démarrage.
 
 /**
  * L'annulation avant démarrage. Le motif est OBLIGATOIRE : sans lui, on ne
@@ -1214,6 +1213,31 @@ export const schemaPassageEtape = z.object({
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
   propositionMontant: entierOptionnel(5000, "Le montant"),
 });
+
+/**
+ * Lot 11b — le démarrage R+ → (Propal) → RH+ → D+, en un geste. La date réelle
+ * est exigée ; les champs de la Propal ne servent que si le candidat n'y est
+ * pas encore. La case « je confirme malgré le RT chez X » ne vaut que pour
+ * qui pourrait accorder lui-même (le service le vérifie).
+ */
+export const schemaDemarrage = z.object({
+  demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
+  propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
+  propositionMontant: entierOptionnel(5000, "Le montant"),
+  confirmerMalgreConflit: caseACocher.optional().default(false),
+});
+
+/** Lot 11b — la décision sur une demande d'accord. Un refus exige un motif. */
+export const schemaDecisionAccord = z
+  .object({
+    decision: z.enum(["ACCORDE", "REFUSE"], { error: "Choisissez : accorder ou refuser." }),
+    motif: texteOptionnel,
+  })
+  .superRefine((valeur, contexte) => {
+    if (valeur.decision === "REFUSE" && !valeur.motif) {
+      contexte.addIssue({ code: "custom", path: ["motif"], message: "Un refus exige un motif." });
+    }
+  });
 
 /** Changement de statut (mise en veille, désistement, reprise du processus). */
 export const schemaStatutCandidat = z.object({

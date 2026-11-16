@@ -5,8 +5,8 @@
  *  Actions serveur — Missions
  * =============================================================================
  *  Comme partout : lire le formulaire, appeler le service, rafraîchir l'écran.
- *  Aucune règle ici — le D+ exige l'ordre de mission et le RH+, l'annulation
- *  exige un motif, et tout cela est vérifié dans `missions.ts` (règle 15).
+ *  Aucune règle ici — le D+ exige l'ordre de mission et le RH+ (vérifiés par
+ *  `demarrage.ts`), l'annulation exige un motif (`missions.ts`, règle 15).
  *
  *  POURQUOI LE D+ RAFRAÎCHIT PRESQUE TOUT : il change quatre fiches d'un coup
  *  — la mission, le besoin, le candidat et le compte. Ne rafraîchir que la
@@ -23,7 +23,6 @@ import {
   archiverRenouvellement,
   changerTauxOccupation as changerTauxOccupationService,
   confirmerAccueilClient as confirmerAccueilClientService,
-  demarrerMission,
   modifierMission,
   modifierRenouvellement,
   restaurerMission,
@@ -31,6 +30,15 @@ import {
   terminerMission,
 } from "@/lib/services/missions";
 import { deposerDocument as deposerDocumentService } from "@/lib/services/documents";
+import {
+  demanderAccordDemarrage,
+  deciderAccordDemarrage,
+  demarrer as demarrerService,
+  lireDemarrage,
+  type EtatDemarrage,
+  type FichiersDemarrage,
+} from "@/lib/services/demarrage";
+import type { ResultatService } from "@/lib/services/contexte";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -73,16 +81,63 @@ export async function enregistrerMission(id: string, donnees: FormData): Promise
   return { succes: true, id: resultat.donnees.id };
 }
 
-/** Le D+ : le consultant démarre pour de bon. */
-export async function demarrer(id: string, donnees: FormData): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => demarrerMission(id, lireFormulaire(donnees), await contexteCourant()),
-    "Le démarrage n'a pas pu être enregistré.",
+// -----------------------------------------------------------------------------
+//  Le démarrage R+ → (Propal) → RH+ → D+ (lot 11b)
+// -----------------------------------------------------------------------------
+
+/** L'état du démarrage, lu à l'ouverture du panneau. Rien n'est écrit. */
+export async function lireEtatDemarrage(missionId: string): Promise<ResultatService<EtatDemarrage>> {
+  return appelerService(
+    async () => lireDemarrage(missionId, await contexteCourant()),
+    "L'état du démarrage n'a pas pu être lu.",
   );
+}
+
+/** Un champ fichier vide n'est pas une pièce : le navigateur l'envoie quand même. */
+async function lirePiece(donnees: FormData, nom: string) {
+  const fichier = donnees.get(nom);
+  if (!(fichier instanceof File) || fichier.size === 0) return null;
+  return { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() };
+}
+
+/** Le démarrage complet, depuis le panneau : pièces, Propal, RH+ et D+. */
+export async function demarrerAvecPieces(missionId: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(async () => {
+    const fichiers: FichiersDemarrage = {
+      contrat: await lirePiece(donnees, "contrat"),
+      ordreDeMission: await lirePiece(donnees, "ordreDeMission"),
+      titreSejour: await lirePiece(donnees, "titreSejour"),
+    };
+    return demarrerService(missionId, lireFormulaire(donnees), fichiers, await contexteCourant());
+  }, "Le démarrage n'a pas pu être enregistré.");
 
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
-  rafraichirApresDPlus(id);
+  rafraichirApresDPlus(missionId);
+  revalidatePath(`/candidats/${resultat.donnees.candidatId}`);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function demanderAccord(missionId: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => demanderAccordDemarrage(missionId, await contexteCourant()),
+    "La demande d'accord n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  rafraichirMission(missionId);
+  revalidatePath("/");
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function deciderAccord(accordId: string, decision: "ACCORDE" | "REFUSE", motif: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => deciderAccordDemarrage(accordId, { decision, motif }, await contexteCourant()),
+    "La décision n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/");
+  revalidatePath("/candidats", "layout");
+  revalidatePath(`/missions/${resultat.donnees.missionId}`);
   return { succes: true, id: resultat.donnees.id };
 }
 
@@ -210,7 +265,7 @@ export async function restaurer(id: string): Promise<ResultatAction> {
 /**
  * Joindre une pièce À LA MISSION, et non seulement au dossier du consultant.
  *
- * POURQUOI CETTE ACTION EXISTE. `manquesPourLeDPlus` cherche un ORDRE_MISSION
+ * POURQUOI CETTE ACTION EXISTE. Le D+ (`demarrage.ts`) cherche un ORDRE_MISSION
  * portant le `missionId` ; le service `deposerDocument` sait poser ce lien, et
  * aucun écran ne le lui demandait. Le formulaire de la fiche candidat n'envoie
  * qu'un `candidatId` — si bien que la fiche mission renvoyait l'utilisateur

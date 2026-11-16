@@ -128,6 +128,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "AccesCompte", colonne: "utilisateurId", libelle: "accès partagé(s) reçu(s)", compter: (id) => db.accesCompte.count({ where: { utilisateurId: id } }) },
   { modele: "AccesCompte", colonne: "demandeParId", libelle: "accès demandé(s)", compter: (id) => db.accesCompte.count({ where: { demandeParId: id } }) },
   { modele: "AccesCompte", colonne: "decideParId", libelle: "accès décidé(s)", compter: (id) => db.accesCompte.count({ where: { decideParId: id } }) },
+  { modele: "AccordDemarrage", colonne: "demandeParId", libelle: "accord(s) de démarrage demandé(s)", compter: (id) => db.accordDemarrage.count({ where: { demandeParId: id } }) },
+  { modele: "AccordDemarrage", colonne: "decideParId", libelle: "accord(s) de démarrage décidé(s)", compter: (id) => db.accordDemarrage.count({ where: { decideParId: id } }) },
   { modele: "AccesCompte", colonne: "revoqueParId", libelle: "accès révoqué(s)", compter: (id) => db.accesCompte.count({ where: { revoqueParId: id } }) },
   // Les objectifs (lot 10a) : en avoir reçu un, c'est avoir eu une place dans
   // la cascade ; en avoir fixé ou retiré, c'est avoir décidé pour d'autres.

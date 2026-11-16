@@ -22,6 +22,7 @@ import { useFormStatus } from "react-dom";
 import { Loader2, Paperclip } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
+import { ZoneDepot } from "@/components/ui/zone-depot";
 import { deposerPieceDeMission } from "@/app/missions/actions";
 
 /** Les pièces qui appartiennent à une mission, pas au dossier de la personne. */
@@ -60,6 +61,7 @@ export function FormulairePieceMission({
       action={envoyer}
       className="space-y-2 border-t border-bordure px-5 py-3"
     >
+      <ZoneDepot name="fichier" requis aria-label="Fichier" texte="Glisse la pièce ici ou clique pour la choisir" />
       <div className="flex flex-wrap items-center gap-2">
         <ListeChoix
           aria-label="Type de pièce"
@@ -68,18 +70,10 @@ export function FormulairePieceMission({
           valeurInitiale={typeParDefaut}
           className="w-44"
         />
-        <input
-          type="file"
-          name="fichier"
-          required
-          accept=".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png"
-          aria-label="Fichier"
-          className="min-w-0 flex-1 text-xs text-texte-doux file:mr-2 file:rounded file:border-0 file:bg-surface-haute file:px-2 file:py-1 file:text-xs file:text-texte"
-        />
         <BoutonDepot />
       </div>
       <p className="text-xs text-texte-faible">
-        PDF, Word, OpenDocument ou image — 10 Mo au plus. La pièce reste dans le dossier du
+        La pièce reste dans le dossier du
         consultant : c&apos;est de là qu&apos;une anonymisation RGPD l&apos;effacera.
       </p>
       {etat?.succes === false ? (

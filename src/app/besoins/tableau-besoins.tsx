@@ -27,7 +27,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Loader2, RotateCcw, X } from "lucide-react";
+import { ArrowRight, Loader2, RotateCcw, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { MOTIFS_ABANDON_BESOIN, MOTIFS_PERTE_BESOIN } from "@/lib/referentiels";
@@ -39,7 +39,7 @@ import {
   rechercherCandidatsPositionnables,
   type CandidatTrouve,
 } from "@/app/positionnements/actions";
-import { demarrer, deposerPieceDeMission } from "@/app/missions/actions";
+import { PanneauDemarrage } from "@/components/demarrage/panneau-demarrage";
 import type { CarteBesoin, ColonneBesoins, ColonneDuTableau } from "@/lib/services/tableau-besoins";
 
 /**
@@ -84,13 +84,6 @@ function euros(montant: number): string {
     : `${formaterNombre(montant)} €`;
 }
 
-/** « AAAA-MM-JJ » pour un champ date, à partir d'une date locale. */
-function versChampDate(date: Date | null | undefined): string {
-  if (!date) return "";
-  const d = new Date(date);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 type Passage = { carte: CarteBesoin; cible: ColonneBesoins };
 
 export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
@@ -98,6 +91,9 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
   const [glissee, setGlissee] = useState<string | null>(null);
   const [survol, setSurvol] = useState<ColonneBesoins | null>(null);
   const [passage, setPassage] = useState<Passage | null>(null);
+  // Le D+ ouvre le panneau Démarrage partagé (lot 11b) : pièces, Propal,
+  // RH+ et D+ en un geste, au lieu de la fenêtre de passage.
+  const [demarrage, setDemarrage] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [enCours, demarrerTransition] = useTransition();
 
@@ -120,6 +116,10 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
               ? `Un besoin ne recule pas d'une colonne : corrigez le positionnement depuis la fiche de ${carte.reference}.`
               : `De « ${libelleColonne(colonnes, carte.colonne)} » à « ${libelleColonne(colonnes, cible)} », il y a une étape entre les deux : faites-la d'abord.`,
       );
+      return;
+    }
+    if (cible === "D_PLUS" && carte.missionsADemarrer.length === 1) {
+      setDemarrage(carte.missionsADemarrer[0].id);
       return;
     }
     setPassage({ carte, cible });
@@ -234,11 +234,23 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
       {passage ? (
         <FenetrePassage
           passage={passage}
+          surDemarrage={(missionId) => {
+            setPassage(null);
+            setDemarrage(missionId);
+          }}
           surAnnuler={() => setPassage(null)}
           surReussite={() => {
             setPassage(null);
             router.refresh();
           }}
+        />
+      ) : null}
+
+      {demarrage ? (
+        <PanneauDemarrage
+          missionId={demarrage}
+          surFermer={() => setDemarrage(null)}
+          surReussite={() => setDemarrage(null)}
         />
       ) : null}
     </>
@@ -385,10 +397,13 @@ const TITRES: Record<ColonneBesoins, string> = {
 
 function FenetrePassage({
   passage,
+  surDemarrage,
   surAnnuler,
   surReussite,
 }: {
   passage: Passage;
+  /** Plusieurs missions à démarrer : on choisit, puis le panneau Démarrage s'ouvre. */
+  surDemarrage: (missionId: string) => void;
   surAnnuler: () => void;
   surReussite: () => void;
 }) {
@@ -407,11 +422,6 @@ function FenetrePassage({
   const [tjmVendu, setTjmVendu] = useState(carte.tarif ? String(carte.tarif) : "");
   const [demarragePrevu, setDemarragePrevu] = useState("");
   const [missionId, setMissionId] = useState(carte.missionsADemarrer[0]?.id ?? "");
-  const [demarrageReel, setDemarrageReel] = useState(() => versChampDate(new Date()));
-  const [ordreDeMission, setOrdreDeMission] = useState<File | null>(null);
-  // Déposé lors d'un essai précédent, même si le D+ a ensuite été refusé :
-  // le fichier est bien sur la mission, on ne le redemande pas.
-  const [ordreDepose, setOrdreDepose] = useState(false);
   const [cloture, setCloture] = useState<"PERDU" | "ANNULE">("PERDU");
   const [motif, setMotif] = useState("");
   const [commentaire, setCommentaire] = useState("");
@@ -456,18 +466,8 @@ function FenetrePassage({
         });
       case "D_PLUS": {
         if (!mission) return { succes: false as const, message: "Aucune mission « à démarrer » n'est née de ce R+." };
-        if (ordreDeMission) {
-          const donnees = new FormData();
-          donnees.set("fichier", ordreDeMission);
-          donnees.set("type", "ORDRE_MISSION");
-          const depot = await deposerPieceDeMission(mission.id, mission.candidatId, null, donnees);
-          if (!depot.succes) return depot;
-          setOrdreDeMission(null);
-          setOrdreDepose(true);
-        }
-        const donnees = new FormData();
-        donnees.set("demarrageReelLe", demarrageReel);
-        return demarrer(mission.id, donnees);
+        surDemarrage(mission.id);
+        return null;
       }
       case "CLOS":
         return changerStatutBesoin(carte.id, cloture, {
@@ -528,46 +528,16 @@ function FenetrePassage({
       );
       break;
     case "D_PLUS":
-      texte = "Le consultant démarre. Le compte devient client s'il ne l'est pas, et l'ouverture est annoncée si c'est son premier D+.";
-      corps = (
-        <>
-          {carte.missionsADemarrer.length > 1 ? (
-            <ChoixPositionnement
-              legende="Mission qui démarre"
-              options={carte.missionsADemarrer.map((m) => ({ valeur: m.id, libelle: m.candidat, detail: null }))}
-              valeur={missionId}
-              surChoix={setMissionId}
-            />
-          ) : null}
-          {mission ? (
-            <ul className="space-y-1.5 rounded-lg border border-bordure bg-surface-basse p-3 text-sm">
-              <Piece ok={mission.pieces.ordreDeMission || ordreDepose || ordreDeMission !== null}>
-                Ordre de mission
-                {!mission.pieces.ordreDeMission && !ordreDepose ? (
-                  <input
-                    type="file"
-                    aria-label="Joindre l'ordre de mission"
-                    onChange={(e) => setOrdreDeMission(e.target.files?.[0] ?? null)}
-                    className="mt-1 block w-full text-xs text-texte-doux file:mr-2 file:rounded-md file:border file:border-bordure file:bg-surface-haute file:px-2 file:py-1 file:text-texte"
-                  />
-                ) : null}
-              </Piece>
-              <Piece ok={mission.pieces.rhPlusOuContrat}>
-                {mission.pieces.estFreelance ? "Contrat freelance signé" : "Candidat en RH+"}
-                {!mission.pieces.rhPlusOuContrat ? (
-                  <Link href={`/candidats/${mission.candidatId}`} className="ml-1 text-marque-texte hover:text-marque-texte-fort">
-                    — à compléter sur la fiche de {mission.candidat}
-                  </Link>
-                ) : null}
-              </Piece>
-            </ul>
-          ) : (
-            <p className="text-sm text-danger">Aucune mission « à démarrer » n&apos;est attachée à ce R+.</p>
-          )}
-          <ChampEtiquete libelle="Date de démarrage réelle">
-            <Champ type="date" value={demarrageReel} onChange={(e) => setDemarrageReel(e.target.value)} />
-          </ChampEtiquete>
-        </>
+      texte = "Plusieurs consultants sont à démarrer sur ce besoin : choisissez lequel démarre, le panneau Démarrage s'ouvrira.";
+      corps = carte.missionsADemarrer.length > 0 ? (
+        <ChoixPositionnement
+          legende="Mission qui démarre"
+          options={carte.missionsADemarrer.map((m) => ({ valeur: m.id, libelle: m.candidat, detail: null }))}
+          valeur={missionId}
+          surChoix={setMissionId}
+        />
+      ) : (
+        <p className="text-sm text-danger">Aucune mission « à démarrer » n&apos;est attachée à ce R+.</p>
       );
       break;
     default:
@@ -650,19 +620,6 @@ function ChampEtiquete({ libelle, children }: { libelle: string; children: React
       {libelle}
       {children}
     </label>
-  );
-}
-
-function Piece({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return (
-    <li className="flex items-start gap-2">
-      {ok ? (
-        <Check className="mt-0.5 size-4 shrink-0 text-succes" aria-label="présent" />
-      ) : (
-        <X className="mt-0.5 size-4 shrink-0 text-danger" aria-label="manquant" />
-      )}
-      <span className="flex-1 text-texte">{children}</span>
-    </li>
   );
 }
 

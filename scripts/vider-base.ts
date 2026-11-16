@@ -125,6 +125,8 @@ async function main() {
   // donc ici, avec le reste, puisque c'est l'outil d'administration qui
   // supprime et lui seul.
   await db.ouvertureDeCompte.deleteMany();
+  // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
+  await db.accordDemarrage.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();
   await db.entretien.deleteMany();

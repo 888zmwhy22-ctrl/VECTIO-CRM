@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { lireJournal } from "@/lib/services/journal";
-import { lireFicheMission, lireMission, verifierDPlus } from "@/lib/services/missions";
+import { lireFicheMission, lireMission } from "@/lib/services/missions";
+import { lireDemarrage } from "@/lib/services/demarrage";
 import { CycleMission } from "@/app/missions/[id]/cycle-mission";
 import { restaurer } from "@/app/missions/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
@@ -49,7 +50,7 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
   const [fiche, journal, manques] = await Promise.all([
     lireFicheMission(id, contexte),
     lireJournal("MISSION", id, contexte),
-    verifierDPlus(id, contexte),
+    lireDemarrage(id, contexte),
   ]);
 
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
@@ -219,7 +220,7 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
             <CycleMission
               missionId={mission.id}
               statut={mission.statut}
-              manquesPourLeDPlus={manques.succes ? manques.donnees : []}
+              manquesPourLeDPlus={manques.succes && manques.donnees.statutMission === "A_DEMARRER" ? manques.donnees.manquesHorsPanneau : []}
             />
           </Carte>
         )}

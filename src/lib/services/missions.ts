@@ -44,7 +44,6 @@ import { contientTexte } from "@/lib/utils";
 import {
   schemaAnnulationMission,
   schemaAccueilClient, schemaTauxOccupation,
-  schemaDemarrageMission,
   schemaFinMission,
   schemaMission,
   schemaRenouvellement,
@@ -488,90 +487,74 @@ export async function demarrerMission(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Mission>> {
-  const analyse = schemaDemarrageMission.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
-
-  const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
-  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
-
-  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
-  if (refusDroit) return refusDroit;
-
-  if (mission.statut !== "A_DEMARRER") {
-    return echec(
-      `Seule une mission « À démarrer » peut faire l'objet d'un D+ ; celle-ci est « ${libelleStatutMission(mission.statut)} ».`,
-    );
-  }
-
-  const manques = await manquesPourLeDPlus(mission);
-  if (manques.length > 0) {
-    // Comme pour les passages d'étape du recrutement : on énumère TOUT ce qui
-    // manque, pas seulement le premier manque trouvé. « Passage refusé »
-    // oblige à chercher ; « il manque l'ordre de mission et le contrat » se
-    // règle en deux minutes.
-    return echec(`Pour le D+, il manque : ${manques.join(" ; ")}.`);
-  }
-
-  // Renseignée DANS la transaction, diffusée APRÈS elle : une transaction qui
-  // échouerait après l'émission aurait annoncé une ouverture qui n'a pas eu
-  // lieu, et une annonce ne se rattrape pas.
-  let ouvertureAAnnoncer: string | null = null;
-
-  const demarree = await db.$transaction(async (transaction) => {
-    const modifiee = await transaction.mission.update({
-      where: { id },
-      data: { statut: "EN_COURS", demarrageReelLe: analyse.data.demarrageReelLe },
-    });
-    await journaliserModification(transaction, "MISSION", id, mission, modifiee, contexte);
-
-    // Le besoin passe en D+ : son statut se recalcule, il ne se saisit pas.
-    await recalculerStatutBesoin(transaction, mission.besoinId, contexte);
-    await faireDuCandidatUnConsultant(
-      transaction,
-      mission.candidatId,
-      analyse.data.demarrageReelLe,
-      contexte,
-    );
-    ouvertureAAnnoncer = await faireDuCompteUnClient(
-      transaction,
-      mission.compteId,
-      mission.id,
-      contexte,
-    );
-
-    // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
-    // dernière action humaine après laquelle la fin est connue. Aucune tâche
-    // planifiée ne viendra les poser plus tard (règle 16).
-    await synchroniserAlertesDeFin(
-      transaction,
-      modifiee,
-      finQuiFaitFoi({ ...modifiee, renouvellements: [] }),
-      contexte,
-      new Date(),
-    );
-
-    return modifiee;
-  });
-
-  // APRÈS LE COMMIT. Le bus ne porte que l'identifiant : c'est la route qui
-  // relit la base et décide de ce qu'elle envoie (voir `src/lib/annonces.ts`).
-  if (ouvertureAAnnoncer) diffuserAnnonce({ ouvertureId: ouvertureAAnnoncer });
-
-  signalerActivite();
-  return reussite(demarree);
+  // DEPUIS LE LOT 11b, LE D+ N'A QU'UN CHEMIN : le démarrage, qui vérifie
+  // aussi les engagements du candidat ailleurs et l'accord éventuel. Ce nom
+  // reste pour l'API et les appelants existants : un D+ « sec », les pièces
+  // déjà jointes. Import paresseux : `demarrage.ts` importe ce fichier.
+  const { demarrer } = await import("@/lib/services/demarrage");
+  return demarrer(id, entree, {}, contexte);
 }
 
 /**
- * Ce qui manque pour le D+ (section 3 bis) : la date arrive avec la demande,
- * le reste se lit en base.
+ * LE CORPS DU D+, dans la transaction de l'appelant (`demarrage.ts`). Il
+ * change QUATRE fiches d'un coup :
  *
- * LA RÈGLE DE JONCTION : pas de D+ sans RH+. Un freelance, lui, n'a pas de
- * parcours RH interne : son contrat signé en pièce jointe en tient lieu.
+ *   - la mission passe « En cours » ;
+ *   - le besoin passe en D+ (lot 10a ; « Gagné » auparavant) ;
+ *   - le candidat devient CONSULTANT ;
+ *   - le compte devient CLIENT.
+ *
+ * Les trois derniers sont CALCULÉS, JAMAIS SAISIS (glossaire de la vision) :
+ * personne ne doit avoir à cocher « c'est un client maintenant ». Chaque
+ * fiche est journalisée séparément — sans cela, on lirait trois mois plus
+ * tard un compte devenu client sans savoir pourquoi.
+ *
+ * Rend l'ouverture de compte à annoncer, que l'appelant diffuse APRÈS le
+ * commit : une transaction qui échouerait après l'émission aurait annoncé une
+ * ouverture qui n'a pas eu lieu, et une annonce ne se rattrape pas.
  */
+export async function ecrireDPlus(
+  transaction: Prisma.TransactionClient,
+  mission: Mission,
+  demarrageReelLe: Date,
+  contexte: Contexte,
+): Promise<{ mission: Mission; ouvertureAAnnoncer: string | null }> {
+  const modifiee = await transaction.mission.update({
+    where: { id: mission.id },
+    data: { statut: "EN_COURS", demarrageReelLe },
+  });
+  await journaliserModification(transaction, "MISSION", mission.id, mission, modifiee, contexte);
+
+  // Le besoin passe en D+ : son statut se recalcule, il ne se saisit pas.
+  await recalculerStatutBesoin(transaction, mission.besoinId, contexte);
+  await faireDuCandidatUnConsultant(transaction, mission.candidatId, demarrageReelLe, contexte);
+  const ouvertureAAnnoncer = await faireDuCompteUnClient(transaction, mission.compteId, mission.id, contexte);
+
+  // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
+  // dernière action humaine après laquelle la fin est connue. Aucune tâche
+  // planifiée ne viendra les poser plus tard (règle 16).
+  await synchroniserAlertesDeFin(
+    transaction,
+    modifiee,
+    finQuiFaitFoi({ ...modifiee, renouvellements: [] }),
+    contexte,
+    new Date(),
+  );
+
+  return { mission: modifiee, ouvertureAAnnoncer };
+}
+
+/** Diffuse l'ouverture APRÈS le commit (règle 30), et signale l'activité. */
+export function annoncerApresDPlus(ouvertureAAnnoncer: string | null): void {
+  // Le bus ne porte que l'identifiant : c'est la route qui relit la base et
+  // décide de ce qu'elle envoie (voir `src/lib/annonces.ts`).
+  if (ouvertureAAnnoncer) diffuserAnnonce({ ouvertureId: ouvertureAAnnoncer });
+  signalerActivite();
+}
+
 /**
  * LES PIÈCES DU D+, une par une (lot 10b) : ce que la checklist de « Ma
- * journée » coche, et ce que `manquesPourLeDPlus` transforme en refus. Une
+ * journée » coche, et ce que le démarrage (`demarrage.ts`) transforme en refus. Une
  * seule lecture pour les deux — une checklist qui cocherait « RH+ » quand le
  * service refuse le D+ pour RH+ manquant serait pire que pas de checklist.
  */
@@ -608,29 +591,6 @@ export async function piecesDuDPlus(
     estFreelance,
     consultantUtilisable: Boolean(candidat) && !candidat?.anonymiseLe,
   };
-}
-
-async function manquesPourLeDPlus(mission: Mission): Promise<string[]> {
-  const pieces = await piecesDuDPlus(mission);
-  const manques: string[] = [];
-
-  if (!pieces.ordreDeMission) manques.push("l'ordre de mission en pièce jointe");
-
-  if (!pieces.consultantUtilisable) {
-    const candidat = await db.candidat.findUnique({ where: { id: mission.candidatId }, select: { id: true } });
-    manques.push(candidat ? "un consultant non anonymisé" : "un consultant (sa fiche a disparu)");
-    return manques;
-  }
-
-  if (!pieces.rhPlusOuContrat) {
-    manques.push(
-      pieces.estFreelance
-        ? "le contrat freelance signé en pièce jointe (ou le passage en RH+)"
-        : "le passage du candidat en RH+ (pas de D+ sans RH+)",
-    );
-  }
-
-  return manques;
 }
 
 /**
@@ -781,26 +741,6 @@ async function synchroniserAlertesDeFin(
     });
     await journaliserCreation(client, "TACHE", creee.id, contexte);
   }
-}
-
-/**
- * Ce qu'il manque pour le D+, SANS RIEN ÉCRIRE. Sert à l'écran, qui annonce
- * sur la fiche ce qu'il reste à faire — comme `verifierPassage` le fait pour
- * le recrutement. Le bouton reste cliquable : c'est le refus du service qui
- * NOMME ce qui manque, ce qu'un bouton grisé ne fait pas.
- */
-export async function verifierDPlus(
-  id: string,
-  contexte: Contexte,
-): Promise<ResultatService<string[]>> {
-  const mission = await db.mission.findUnique({ where: { id } });
-  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
-
-  const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
-  if (refus) return refus;
-
-  if (mission.statut !== "A_DEMARRER") return reussite([]);
-  return reussite(await manquesPourLeDPlus(mission));
 }
 
 /**

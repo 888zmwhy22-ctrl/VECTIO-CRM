@@ -30,6 +30,8 @@ import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCandidat } from "@/lib/services/candidats";
 import { verifierPassage } from "@/lib/services/recrutement";
+import { lireAccordsDuCandidat } from "@/lib/services/demarrage";
+import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import {
   AUTORISATIONS_TRAVAIL,
@@ -84,12 +86,15 @@ export default async function FicheCandidat({
   const afficherArchives = (await searchParams).archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, utilisateurs, journal, passage, moi] = await Promise.all([
+  const [fiche, utilisateurs, journal, passage, moi, accords] = await Promise.all([
     lireFicheCandidat(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("CANDIDAT", id, contexte),
     verifierPassage(id),
     utilisateurCourant(),
+    // Lot 11b : toute personne de la ligne de qui suit ce candidat peut
+    // décider ici, à tout moment ; les autres ne voient rien.
+    lireAccordsDuCandidat(id, contexte),
   ]);
 
   // La barrière est dans le service ; `notFound()` est la politesse due au
@@ -295,6 +300,7 @@ export default async function FicheCandidat({
 
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6">
+          <DemandesAccord demandes={accords.demandes} titre="Demandes de démarrage à décider" />
           <DocumentsCandidat
             candidatId={candidat.id}
             documents={candidat.documents.map((document) => ({

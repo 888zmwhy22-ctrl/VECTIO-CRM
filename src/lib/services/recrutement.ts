@@ -103,6 +103,9 @@ function rang(etape: string): number {
   return ETAPES_RECRUTEMENT_EN_USAGE.findIndex((entree) => entree.valeur === etape);
 }
 
+/** Le rang d'une étape dans le processus en usage ; −1 si elle n'y est pas. */
+export const rangEtapeRecrutement = (etape: string): number => rang(etape);
+
 /** Étape qui suit, dans le processus en usage ; `null` après RH+. */
 export function etapeSuivante(etape: string): EtapeRecrutement | null {
   const suivante = ETAPES_RECRUTEMENT_EN_USAGE[rang(etape) + 1];
@@ -222,6 +225,45 @@ export function manquesPourEtape(
   return manques;
 }
 
+/**
+ * LE PASSAGE D'UNE ÉTAPE À LA SUIVANTE, sans rien écrire : ce qu'il faut
+ * écrire sur la fiche, ou ce qui manque. Écrit UNE fois pour
+ * `changerEtapeCandidat` et pour le démarrage (lot 11b), qui enchaîne Propal
+ * puis RH+ dans sa propre transaction.
+ *
+ * Ce qui N'EST PAS ici, et reste à chaque appelant : qui a le droit (le
+ * périmètre du candidat pour l'un, la mission pour l'autre), l'avance d'une
+ * étape à la fois, et l'opposition au démarchage — qui arrête un processus de
+ * recrutement, mais pas le démarrage d'un candidat qui a signé.
+ *
+ * `etat.documents` peut compter des pièces DÉPOSÉES DANS LE MÊME GESTE : le
+ * démarrage vérifie le contrat qu'on est en train de joindre.
+ */
+export function preparerPassageEtape(
+  etat: EtatRecrutement,
+  cible: EtapeRecrutement,
+  demande: { propositionContrat?: string | null; propositionMontant?: number | null },
+  maintenant: Date,
+): { donnees: Partial<Candidat>; manques: string[] } {
+  const actuel = etat.candidat;
+  let donnees: Partial<Candidat> = { etape: cible };
+
+  // La Propal fixe ce qui est proposé : les valeurs de la demande comptent
+  // pour la vérification, et sont enregistrées avec le passage.
+  if (cible === "PROPAL") {
+    donnees = {
+      ...donnees,
+      propositionContrat: demande.propositionContrat ?? actuel.propositionContrat,
+      propositionMontant: demande.propositionMontant ?? actuel.propositionMontant,
+      propositionLe: actuel.propositionLe ?? maintenant,
+    };
+  }
+  if (cible === "RH_PLUS") donnees = { ...donnees, rhPlusLe: actuel.rhPlusLe ?? maintenant };
+
+  const manques = manquesPourEtape({ ...etat, candidat: { ...actuel, ...donnees } }, cible, maintenant);
+  return { donnees, manques };
+}
+
 /** Message d'un passage refusé, qui dit tout ce qui manque. */
 function messagePassageRefuse(cible: EtapeRecrutement, manques: string[]): string {
   return `Pour passer en ${libelle(ETAPES_RECRUTEMENT, cible)}, il manque : ${manques.join(" ; ")}.`;
@@ -293,24 +335,9 @@ export async function changerEtapeCandidat(
       return echec("Ce candidat s'est opposé au démarchage : son processus ne peut pas avancer.");
     }
 
-    // La Propal fixe ce qui est proposé : les valeurs de la demande comptent
-    // pour la vérification, et sont enregistrées avec le passage.
-    if (cible === "PROPAL") {
-      donnees = {
-        ...donnees,
-        propositionContrat: analyse.data.propositionContrat ?? actuel.propositionContrat,
-        propositionMontant: analyse.data.propositionMontant ?? actuel.propositionMontant,
-        propositionLe: actuel.propositionLe ?? maintenant,
-      };
-    }
-    if (cible === "RH_PLUS") donnees = { ...donnees, rhPlusLe: actuel.rhPlusLe ?? maintenant };
-
-    const manques = manquesPourEtape(
-      { ...etat, candidat: { ...actuel, ...donnees } },
-      cible,
-      maintenant,
-    );
-    if (manques.length > 0) return echec(messagePassageRefuse(cible, manques));
+    const passage = preparerPassageEtape(etat, cible, analyse.data, maintenant);
+    if (passage.manques.length > 0) return echec(messagePassageRefuse(cible, passage.manques));
+    donnees = passage.donnees;
   }
 
   const candidat = await db.$transaction(async (transaction) => {

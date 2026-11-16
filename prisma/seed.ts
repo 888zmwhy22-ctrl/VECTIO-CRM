@@ -72,6 +72,7 @@ async function main() {
   await db.entretien.deleteMany();
   await db.renouvellement.deleteMany();
   await db.document.deleteMany();
+  await db.accordDemarrage.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();
   await db.levierCandidat.deleteMany();

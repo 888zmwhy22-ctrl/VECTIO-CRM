@@ -61,6 +61,7 @@ import {
   MOTIFS_VOIR_COMME,
   NIVEAUX_ACCES,
   STATUTS_ACCES,
+  STATUTS_ACCORD_DEMARRAGE,
   VISIBILITES_CHALLENGE,
   MODES_CHALLENGE,
   CALCULS_EQUIPE_CHALLENGE,
@@ -411,6 +412,16 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     decideLe: { libelle: "Décidé le", genre: "dateHeure" },
     revoqueParId: lien("Révoqué par", "utilisateur"),
     revoqueLe: { libelle: "Révoqué le", genre: "dateHeure" },
+  },
+  // Lot 11b.
+  ACCORD_DEMARRAGE: {
+    missionId: lien("Mission", "mission"),
+    statut: referentiel("Statut", STATUTS_ACCORD_DEMARRAGE),
+    conflits: texte("Engagements ailleurs"),
+    motif: texte("Motif du refus"),
+    demandeParId: lien("Demandé par", "utilisateur"),
+    decideParId: lien("Décidé par", "utilisateur"),
+    decideLe: { libelle: "Décidé le", genre: "dateHeure" },
   },
   OBJECTIF: {
     utilisateurId: lien("Pour", "utilisateur"),

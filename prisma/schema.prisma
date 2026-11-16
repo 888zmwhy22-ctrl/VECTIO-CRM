@@ -347,6 +347,8 @@ model Utilisateur {
   accesDemandes    AccesCompte[]        @relation("DemandeurAcces")
   accesDecides     AccesCompte[]        @relation("DecideurAcces")
   accesRevoques    AccesCompte[]        @relation("RevocateurAcces")
+  accordsDemandes  AccordDemarrage[]    @relation("DemandeurAccordDemarrage")
+  accordsDecides   AccordDemarrage[]    @relation("DecideurAccordDemarrage")
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
@@ -1253,6 +1255,7 @@ model Mission {
   factures          FactureClient[]
   lignesFacturees   LigneFactureClient[]
   rapprochements    RapprochementFinancier[]
+  accordsDemarrage  AccordDemarrage[]
   /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
   ouvertureDeCompte OuvertureDeCompte?
 
@@ -2406,6 +2409,53 @@ model AccesCompte {
   @@index([utilisateurId, statut])
   @@index([compteId, statut])
   @@map("acces_comptes")
+}
+
+// =============================================================================
+//  LOT 11b — ACCORDS DE DÉMARRAGE
+// =============================================================================
+
+/// Un accord pour faire démarrer un candidat déjà engagé ailleurs.
+///
+/// DEMANDÉ SEULEMENT EN CAS DE CONFLIT (`conflitsDeDemarrage`,
+/// `src/lib/demarrage.ts`) : un RT actif sur un autre besoin, ou une autre
+/// mission à démarrer ou en cours. Sans conflit, le démarrage n'en demande
+/// aucun.
+///
+/// UNE DEMANDE ET SA DÉCISION SONT UNE SEULE LIGNE, journalisée (objet
+/// `ACCORD_DEMARRAGE`). Rien ne se supprime ni ne s'archive : après un refus,
+/// on en demande un autre — une nouvelle ligne. Une seule demande EN ATTENTE
+/// par mission, garanti par un index unique PARTIEL écrit dans la migration
+/// (Prisma ne sait pas le décrire).
+///
+/// Un accord vaut pour LA MISSION, même si un nouveau conflit apparaît ensuite
+/// (décision de Louis, 16/11/2026) : `conflits` garde le texte figé de ce qui a
+/// été accordé.
+model AccordDemarrage {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// EN_ATTENTE | ACCORDE | REFUSE — voir STATUTS_ACCORD_DEMARRAGE.
+  statut   String @default("EN_ATTENTE")
+  /// Ce qui faisait conflit au moment de la demande, en clair.
+  conflits String
+  /// Exigé pour un refus.
+  motif    String?
+
+  demandeParId String?
+  demandePar   Utilisateur? @relation("DemandeurAccordDemarrage", fields: [demandeParId], references: [id], onDelete: SetNull)
+  decideParId  String?
+  decidePar    Utilisateur? @relation("DecideurAccordDemarrage", fields: [decideParId], references: [id], onDelete: SetNull)
+  decideLe     DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([missionId, statut])
+  @@index([statut])
+  @@map("accords_demarrage")
 }
 
 // =============================================================================

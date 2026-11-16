@@ -333,8 +333,14 @@ describe("le D+ change quatre fiches d'un coup", () => {
     });
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission2.id);
 
+    // Lot 11b : la première mission est encore en cours — c'est un conflit,
+    // que qui suit le candidat confirme lui-même.
     attendreReussite(
-      await missions.demarrerMission(mission2.id, { demarrageReelLe: "2028-01-04" }, contexte),
+      await missions.demarrerMission(
+        mission2.id,
+        { demarrageReelLe: "2028-01-04", confirmerMalgreConflit: true },
+        contexte,
+      ),
     );
 
     const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });

@@ -68,6 +68,15 @@ import {
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import {
+  ecrireDocument,
+  nouvelIdentifiantDocument,
+  rangerFichierCandidat,
+  retirerFichierOrphelin,
+  verifierFichierDocument,
+  type FichierRecu,
+} from "@/lib/services/documents";
+import { randomUUID } from "node:crypto";
 import { Prisma, type Candidat } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -627,15 +636,33 @@ const MESSAGE_DOUBLON_CONCURRENT =
 //  Écritures
 // -----------------------------------------------------------------------------
 
+/**
+ * Crée un candidat, avec son CV s'il est joint (lot 11b).
+ *
+ * LE CV ARRIVE DANS LA MÊME OPÉRATION que la fiche : le fichier est vérifié
+ * avant toute écriture, rangé, puis fiche, document et journal sont écrits
+ * dans UNE transaction. Si elle échoue — un doublon arrivé entre-temps, une
+ * panne —, le fichier rangé est retiré par la seule porte prévue
+ * (`retirerFichierOrphelin`, règle 16) : ni fiche sans le CV qu'on a déposé,
+ * ni CV sans fiche.
+ *
+ * LE DROIT DE CRÉER UN CANDIDAT SUFFIT pour joindre son CV, comme au sourcing
+ * éclair : le CV fait partie de la fiche (il la « valide »), et exiger le droit
+ * de placement empêcherait un recruteur de créer un candidat complet.
+ */
 export async function creerCandidat(
   entree: unknown,
   contexte: Contexte,
+  cv: FichierRecu | null = null,
 ): Promise<ResultatService<Candidat>> {
   const analyse = schemaCandidat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusDroit = exigerDroit(contexte, "creer", "CANDIDAT");
   if (refusDroit) return refusDroit;
+
+  const verifie = cv ? verifierFichierDocument(cv) : null;
+  if (verifie && !verifie.succes) return echec(`CV refusé : ${verifie.message}`);
 
   const { optOut, statut, source, leviers, ...reste } = analyse.data;
   const cles = clesDeDedoublonnage(reste);
@@ -647,12 +674,21 @@ export async function creerCandidat(
   });
   if (doublon) return doublon;
 
+  // L'identifiant est fixé AVANT le dépôt : le dossier du fichier le porte.
+  const candidatId = randomUUID().replaceAll("-", "");
+  const documentId = verifie ? nouvelIdentifiantDocument() : null;
+  const cleStockage =
+    verifie && documentId
+      ? await rangerFichierCandidat({ id: candidatId, prenom: reste.prenom, nom: reste.nom }, documentId, verifie.donnees)
+      : null;
+
   try {
     const candidat = await db.$transaction(async (transaction) => {
       const cree = await transaction.candidat.create({
         data: {
           ...reste,
           ...cles,
+          id: candidatId,
           leviers: { create: leviers.map((levier) => ({ levier })) },
           ...(statut ? { statut } : {}),
           ...(source ? { source } : {}),
@@ -663,10 +699,18 @@ export async function creerCandidat(
         },
       });
       await journaliserCreation(transaction, "CANDIDAT", cree.id, contexte);
+      if (verifie && documentId && cleStockage) {
+        await ecrireDocument(
+          transaction,
+          { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, cleStockage },
+          contexte,
+        );
+      }
       return cree;
     });
     return reussite(candidat);
   } catch (erreur) {
+    if (cleStockage) await retirerFichierOrphelin(cleStockage);
     if (estDoublonEnBase(erreur)) return echec(MESSAGE_DOUBLON_CONCURRENT);
     throw erreur;
   }

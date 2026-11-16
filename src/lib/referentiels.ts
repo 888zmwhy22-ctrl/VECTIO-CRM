@@ -1226,6 +1226,9 @@ export const OBJETS_JOURNALISES = [
   // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge —
   // et la clôture, posée par le système lui-même (origine SYSTEME).
   { valeur: "CHALLENGE", libelle: "Challenge", ton: "premium" },
+  // Lot 11b : qui a demandé de faire démarrer un candidat engagé ailleurs,
+  // qui l'a accordé ou refusé, et pourquoi.
+  { valeur: "ACCORD_DEMARRAGE", libelle: "Accord de démarrage", ton: "attention" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1688,6 +1691,18 @@ export const STATUTS_ACCES = [
   { valeur: "REFUSE", libelle: "Refusé", ton: "neutre" },
   { valeur: "REVOQUE", libelle: "Révoqué", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Lot 11b — l'accord pour faire démarrer un candidat déjà engagé ailleurs.
+ * Une demande et sa décision sont une seule ligne (`accords_demarrage`).
+ */
+export const STATUTS_ACCORD_DEMARRAGE = [
+  { valeur: "EN_ATTENTE", libelle: "En attente", ton: "attention" },
+  { valeur: "ACCORDE", libelle: "Accordé", ton: "succes" },
+  { valeur: "REFUSE", libelle: "Refusé", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutAccordDemarrage = (typeof STATUTS_ACCORD_DEMARRAGE)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Objectifs en cascade (lot 10a)

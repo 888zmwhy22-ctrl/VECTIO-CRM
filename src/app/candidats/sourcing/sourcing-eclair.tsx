@@ -15,13 +15,14 @@
  * =============================================================================
  */
 
-import { useEffect, useRef, useState, useTransition, type DragEvent } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, FileUp, Loader2, MessageSquare, ShieldAlert, UserRound, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Bouton, BoutonLien, Champ, ZoneTexte } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
+import { ZoneDepot } from "@/components/ui/zone-depot";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import {
   AUTORISATIONS_TRAVAIL,
@@ -144,8 +145,6 @@ export function SourcingEclair({
   const [fichier, setFichier] = useState<File | null>(null);
   const [lecture, setLecture] = useState<LectureCv | null>(null);
   const [lectureEnCours, demarrerLecture] = useTransition();
-  const [survol, setSurvol] = useState(false);
-  const champFichier = useRef<HTMLInputElement>(null);
 
   const [nouveau, setNouveau] = useState(false);
   const [fiche, setFiche] = useState<Fiche>(FICHE_VIDE);
@@ -193,7 +192,6 @@ export function SourcingEclair({
     setEntretienOuvert(false);
     setEntretien({ intervieweurId: moi?.id ?? "", compteRendu: "", avis: "", motifNoGo: "" });
     setErreur(null);
-    if (champFichier.current) champFichier.current.value = "";
   }
 
   function lireFichier(choisi: File) {
@@ -228,13 +226,6 @@ export function SourcingEclair({
       }));
       setNouveau(!resultat.donnees.connu);
     });
-  }
-
-  function surDepot(evenement: DragEvent<HTMLDivElement>) {
-    evenement.preventDefault();
-    setSurvol(false);
-    const depose = evenement.dataTransfer.files[0];
-    if (depose) lireFichier(depose);
   }
 
   function commencerNouveau() {
@@ -308,21 +299,10 @@ export function SourcingEclair({
   return (
     <div className="flex flex-col gap-5">
       {/* --- Le champ unique, et la zone où glisser un CV ---------------------- */}
-      <div
-        onDragOver={(evenement) => {
-          evenement.preventDefault();
-          setSurvol(true);
-        }}
-        onDragLeave={() => setSurvol(false)}
-        onDrop={surDepot}
-        className={cn(
-          "flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
-          survol ? "border-marque bg-marque/10" : "border-marque/40 bg-surface-basse",
-        )}
-      >
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-bordure bg-surface p-6 text-center">
         <FileUp className="size-8 text-marque-texte" aria-hidden />
-        <span className="text-base font-bold text-texte">Glisse un CV ici, ou tape un nom, un téléphone, un email</span>
-        <div className="flex w-full max-w-xl items-center gap-2">
+        <span className="text-base font-bold text-texte">Glisse un CV, ou tape un nom, un téléphone, un email</span>
+        <div className="flex w-full max-w-3xl flex-col items-stretch gap-2 md:flex-row md:items-center">
           <Champ
             type="search"
             aria-label="Rechercher un candidat"
@@ -335,25 +315,22 @@ export function SourcingEclair({
               setSaisie(evenement.target.value);
             }}
             placeholder="Julie Martin, 06 12 34 56 78, julie.martin@…"
-            className="h-12 text-base pointer-coarse:h-12"
+            className="h-12 text-base pointer-coarse:h-12 md:flex-1"
             autoFocus
           />
-          <Bouton type="button" className="h-12 shrink-0" onClick={() => champFichier.current?.click()}>
-            Choisir un CV
-          </Bouton>
-          <input
-            ref={champFichier}
-            type="file"
-            accept={FORMATS_CV}
-            className="sr-only"
-            aria-label="Choisir un CV"
-            onChange={(evenement) => {
-              const choisi = evenement.target.files?.[0];
+          <ZoneDepot
+            compacte
+            aria-label="Déposer un CV"
+            texte="Glisse le CV ici ou clique pour le choisir"
+            formats={{ accept: FORMATS_CV, libelle: "PDF ou Word · 10 Mo au plus" }}
+            fichier={fichier}
+            surChoix={(choisi) => {
               if (choisi) lireFichier(choisi);
             }}
+            className="md:w-80"
           />
         </div>
-        <span className="text-xs text-texte-doux">PDF ou Word (10 Mo au plus). Le CV est lu sur place : il ne part vers aucun service extérieur.</span>
+        <span className="text-xs text-texte-doux">Le CV est lu sur place : il ne part vers aucun service extérieur.</span>
         {rechercheEnCours || lectureEnCours ? (
           <span className="flex items-center gap-2 text-xs text-texte-doux">
             <Loader2 className="size-3.5 animate-spin" aria-hidden />

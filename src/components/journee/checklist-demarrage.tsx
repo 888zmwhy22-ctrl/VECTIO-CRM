@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Circle, Loader2 } from "lucide-react";
 import { confirmerAccueilClient } from "@/app/missions/actions";
+import { BoutonDemarrage } from "@/components/demarrage/panneau-demarrage";
 import { cn } from "@/lib/utils";
 
 function Point({ fait, children }: { fait: boolean; children: React.ReactNode }) {
@@ -35,12 +36,14 @@ export function ChecklistDemarrage({
   rhPlusOuContrat,
   estFreelance,
   accueilClientConfirme,
+  demarre,
 }: {
   missionId: string;
   ordreDeMission: boolean;
   rhPlusOuContrat: boolean;
   estFreelance: boolean;
   accueilClientConfirme: boolean;
+  demarre: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -76,6 +79,9 @@ export function ChecklistDemarrage({
           </Point>
         </button>
       </div>
+      {/* Lot 11b : le démarrage complet (pièces, Propal, RH+, D+) s'ouvre
+          d'ici, sans quitter la journée. */}
+      {demarre ? null : <BoutonDemarrage missionId={missionId} libelle="Démarrer" taille="sm" />}
       {erreur ? (
         <span role="alert" className="text-xs text-danger">
           {erreur}

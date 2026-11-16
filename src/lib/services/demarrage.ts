@@ -1,0 +1,842 @@
+/**
+ * =============================================================================
+ *  Service — Démarrage d'un consultant : R+ → (Propal) → RH+ → D+ (lot 11b)
+ * =============================================================================
+ *  LE BM QUI PORTE LA MISSION FAIT DÉMARRER SON CONSULTANT, même quand le
+ *  candidat est suivi par un autre. Jusqu'ici, il butait sur le passage en
+ *  Propal puis en RH+, qui exige le candidat dans son périmètre. Ici, le droit
+ *  vient de PORTER LA MISSION de ce candidat : `exigerDroitSurFiche(modifier,
+ *  MISSION)`, qui exige aussi la permission de placement. Hors de ce
+ *  démarrage, la règle du recrutement reste entière.
+ *
+ *  CE QUE L'ON N'ASSOUPLIT PAS : aucun entretien sauté (la Propal exige le
+ *  « go » au dernier EC, `preparerPassageEtape`), le contrat signé, l'ordre de
+ *  mission, la date réelle, un candidat en process. La copie du titre de
+ *  séjour n'est exigée que si l'autorisation de travail le demande (règle du
+ *  RH+, inchangée). L'opposition au démarchage ne bloque pas : le candidat a
+ *  signé, et ce n'est pas un démarchage.
+ *
+ *  TOUT OU RIEN. On vérifie TOUT sans écrire et on nomme tous les manques
+ *  d'un coup ; puis les fichiers sont rangés ; puis UNE transaction écrit
+ *  documents, Propal, RH+, D+ et journal. Si elle échoue, les fichiers rangés
+ *  sont retirés (`retirerFichierOrphelin`, la seule porte, règle 16) : ni RH+
+ *  sans D+, ni fichier sans fiche.
+ *
+ *  LE PORTEUR DU CANDIDAT NE CHANGE JAMAIS ICI : c'est ce qui garde le
+ *  sourcing et le RH+ crédités à qui a sourcé, et le candidat visible de lui.
+ *
+ *  ACCORD SEULEMENT EN CAS DE CONFLIT (`src/lib/demarrage.ts`). Une demande et
+ *  sa décision sont une ligne de `accords_demarrage`, journalisée.
+ * =============================================================================
+ */
+
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import {
+  conflitsDeDemarrage,
+  demandeVisibleDans,
+  ligneDAccord,
+  peutDeciderDeLAccord,
+  type LigneDAccord,
+} from "@/lib/demarrage";
+import type { MaillonPyramide } from "@/lib/point-hebdo";
+import {
+  ETAPES_RECRUTEMENT,
+  NIVEAUX_ENTRETIEN,
+  STATUTS_CANDIDAT,
+  etapeEntretien,
+  libelle,
+  remunerationDe,
+  type EtapeRecrutement,
+} from "@/lib/referentiels";
+import { formaterDate, nomComplet } from "@/lib/utils";
+import { schemaDecisionAccord, schemaDemarrage } from "@/lib/validations";
+import {
+  echec,
+  echecDroit,
+  echecEtat,
+  echecIntrouvable,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { echecFicheArchivee } from "@/lib/services/archivage";
+import {
+  ecrireDocument,
+  nouvelIdentifiantDocument,
+  rangerFichierCandidat,
+  retirerFichierOrphelin,
+  verifierFichierDocument,
+  type FichierRecu,
+  type FichierVerifie,
+} from "@/lib/services/documents";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { annoncerApresDPlus, ecrireDPlus } from "@/lib/services/missions";
+import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
+import {
+  lireEtatRecrutement,
+  preparerPassageEtape,
+  rangEtapeRecrutement,
+  type EtatRecrutement,
+} from "@/lib/services/recrutement";
+import { Prisma, type AccordDemarrage, type Candidat, type Mission } from "@/generated/prisma/client";
+
+// -----------------------------------------------------------------------------
+//  Les pièces qu'on peut joindre dans le geste
+// -----------------------------------------------------------------------------
+
+/** Les fichiers du panneau. Chacun facultatif : ce qui est déjà joint ne se redemande pas. */
+export type FichiersDemarrage = {
+  contrat?: FichierRecu | null;
+  ordreDeMission?: FichierRecu | null;
+  titreSejour?: FichierRecu | null;
+};
+
+const PIECES = {
+  contrat: { type: "CONTRAT", libelle: "Contrat signé" },
+  ordreDeMission: { type: "ORDRE_MISSION", libelle: "Ordre de mission" },
+  titreSejour: { type: "TITRE_SEJOUR", libelle: "Titre de séjour" },
+} as const;
+
+type CleDePiece = keyof typeof PIECES;
+
+/** Le candidat peut démarrer s'il est en process, ou déjà consultant (seconde mission). */
+const STATUTS_QUI_DEMARRENT = new Set(["EN_PROCESS", "CONSULTANT"]);
+
+// -----------------------------------------------------------------------------
+//  Tout ce qu'il faut savoir, lu une fois
+// -----------------------------------------------------------------------------
+
+type Donnees = {
+  mission: Mission;
+  etat: EtatRecrutement;
+  compte: string;
+  ordreDeMissionJoint: boolean;
+  conflits: string[];
+  accords: (AccordDemarrage & { demandePar: Nom | null; decidePar: Nom | null })[];
+  ligne: LigneDAccord;
+  parId: Map<string, MaillonPyramide & Nom>;
+};
+
+type Nom = { prenom: string; nom: string };
+
+async function lirePyramideDesDecideurs(): Promise<Map<string, MaillonPyramide & Nom>> {
+  const tous = await db.utilisateur.findMany({
+    where: { anonymiseLe: null },
+    select: { id: true, responsableId: true, actif: true, prenom: true, nom: true },
+  });
+  return new Map(tous.map((fiche) => [fiche.id, fiche]));
+}
+
+/**
+ * Les engagements du candidat ailleurs se lisent SUR TOUTE LA BASE, périmètre
+ * non compris : savoir qu'un consultant est pris n'est pas une information
+ * commerciale (règle 19). On en dit le compte et qui suit — rien d'autre.
+ */
+async function lireConflits(mission: Mission): Promise<string[]> {
+  const [positionnements, missions] = await Promise.all([
+    db.positionnement.findMany({
+      where: { candidatId: mission.candidatId, etape: "RT", besoinId: { not: mission.besoinId } },
+      select: {
+        besoinId: true,
+        etape: true,
+        archiveLe: true,
+        besoin: {
+          select: {
+            numero: true,
+            statut: true,
+            archiveLe: true,
+            compte: { select: { nom: true } },
+            proprietaire: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    }),
+    db.mission.findMany({
+      where: { candidatId: mission.candidatId, id: { not: mission.id } },
+      select: {
+        id: true,
+        statut: true,
+        archiveLe: true,
+        compte: { select: { nom: true } },
+        proprietaire: { select: { prenom: true, nom: true } },
+      },
+    }),
+  ]);
+  const suiviPar = (personne: Nom | null) => (personne ? `, suivi par ${nomComplet(personne.prenom, personne.nom)}` : "");
+
+  return conflitsDeDemarrage(
+    mission,
+    positionnements.map((p) => ({
+      besoinId: p.besoinId,
+      etape: p.etape,
+      archive: p.archiveLe !== null,
+      besoinStatut: p.besoin.statut,
+      besoinArchive: p.besoin.archiveLe !== null,
+      description: `RT chez ${p.besoin.compte.nom} (besoin n° ${p.besoin.numero}${suiviPar(p.besoin.proprietaire)})`,
+    })),
+    missions.map((m) => ({
+      id: m.id,
+      statut: m.statut,
+      archive: m.archiveLe !== null,
+      description: `mission ${m.statut === "EN_COURS" ? "en cours" : "à démarrer"} chez ${m.compte.nom}${suiviPar(m.proprietaire)}`,
+    })),
+  );
+}
+
+async function lireDonnees(mission: Mission): Promise<Donnees | null> {
+  const etat = await lireEtatRecrutement(mission.candidatId);
+  if (!etat) return null;
+
+  const [compte, ordreDeMission, conflits, accords, parId] = await Promise.all([
+    db.compte.findUnique({ where: { id: mission.compteId }, select: { nom: true } }),
+    db.document.count({
+      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+    }),
+    lireConflits(mission),
+    db.accordDemarrage.findMany({
+      where: { missionId: mission.id },
+      orderBy: { creeLe: "desc" },
+      include: {
+        demandePar: { select: { prenom: true, nom: true } },
+        decidePar: { select: { prenom: true, nom: true } },
+      },
+    }),
+    lirePyramideDesDecideurs(),
+  ]);
+
+  return {
+    mission,
+    etat,
+    compte: compte?.nom ?? "ce client",
+    ordreDeMissionJoint: ordreDeMission > 0,
+    conflits,
+    accords,
+    ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
+    parId,
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  L'analyse : ce qui sera écrit, ce qui manque
+// -----------------------------------------------------------------------------
+
+type Saisie = {
+  propositionContrat?: string | null;
+  propositionMontant?: number | null;
+  confirmerMalgreConflit?: boolean;
+};
+
+type Analyse = {
+  estFreelance: boolean;
+  /** Les passages de recrutement à écrire, dans l'ordre, avec leurs données. */
+  passages: { cible: EtapeRecrutement; donnees: Partial<Candidat> }[];
+  propalNecessaire: boolean;
+  titreSejourExige: boolean;
+  accordObtenu: boolean;
+  /** La personne qui démarre pourrait accorder elle-même. */
+  peutSAccorder: boolean;
+  /** L'accord sera donné par elle, dans la transaction. */
+  sAccorde: boolean;
+  manques: string[];
+};
+
+function nomDe(parId: Donnees["parId"], id: string | null): string | null {
+  const fiche = id ? parId.get(id) : null;
+  return fiche ? nomComplet(fiche.prenom, fiche.nom) : null;
+}
+
+function quiAccorde(donnees: Donnees): string {
+  return nomDe(donnees.parId, donnees.ligne.attendu) ?? "la direction";
+}
+
+/**
+ * LE CŒUR DES RÈGLES, sans rien écrire. `typesJoints` : les pièces déposées
+ * DANS CE GESTE, qui comptent comme présentes.
+ */
+function analyser(
+  donnees: Donnees,
+  saisie: Saisie,
+  typesJoints: ReadonlySet<string>,
+  contexte: Contexte,
+  maintenant: Date,
+): Analyse {
+  const { etat } = donnees;
+  const candidat = etat.candidat;
+  const documents = new Set([...etat.documents, ...typesJoints]);
+  const etatAvecPieces: EtatRecrutement = { ...etat, documents };
+  const manques: string[] = [];
+  const passages: Analyse["passages"] = [];
+
+  // Le portage se contractualise comme un freelance (`remunerationDe`).
+  const estFreelance = remunerationDe(candidat.typeContrat) === "TJM";
+  const rang = rangEtapeRecrutement(candidat.etape);
+  const dejaEnRhPlus = rang >= rangEtapeRecrutement("RH_PLUS");
+  const propalNecessaire = !estFreelance && rang < rangEtapeRecrutement("PROPAL");
+
+  if (candidat.anonymiseLe) {
+    manques.push("un consultant non anonymisé");
+  } else if (!STATUTS_QUI_DEMARRENT.has(candidat.statut)) {
+    manques.push(
+      `un candidat « en process » (il est « ${libelle(STATUTS_CANDIDAT, candidat.statut)} » : remettez-le en process sur sa fiche)`,
+    );
+  }
+
+  if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
+    manques.push("l'ordre de mission en pièce jointe");
+  }
+
+  if (estFreelance) {
+    if (!dejaEnRhPlus && !documents.has("CONTRAT")) manques.push("le contrat freelance signé en pièce jointe");
+  } else if (!dejaEnRhPlus) {
+    // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
+    // un candidat qui n'est pas encore à ce dernier EC se fait avancer sur
+    // sa fiche, par qui le suit.
+    const chaine: string[] = [];
+    let etatCourant = etatAvecPieces;
+    if (propalNecessaire) {
+      const dernierEc = etapeEntretien(NIVEAUX_ENTRETIEN);
+      const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
+      if (rang < rangEtapeRecrutement(dernierEc)) {
+        // Le « go » manquant découle de l'étape : le dire une fois suffit.
+        chaine.push(
+          `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`,
+        );
+        chaine.push(...propal.manques.filter((manque) => !manque.startsWith("l'EC") && !manque.startsWith("un avis")));
+      } else {
+        chaine.push(...propal.manques);
+      }
+      passages.push({ cible: "PROPAL", donnees: propal.donnees });
+      etatCourant = { ...etatCourant, candidat: { ...etatCourant.candidat, ...propal.donnees } as Candidat };
+    }
+    const rhPlus = preparerPassageEtape(etatCourant, "RH_PLUS", {}, maintenant);
+    chaine.push(...rhPlus.manques);
+    passages.push({ cible: "RH_PLUS", donnees: rhPlus.donnees });
+    if (chaine.length > 0) manques.push(`le passage du candidat en RH+ (pas de D+ sans RH+), qui demande : ${chaine.join(", ")}`);
+  }
+
+  const titreSejourExige = !estFreelance && !dejaEnRhPlus && candidat.autorisationTravail === "TITRE_SEJOUR";
+
+  // L'ACCORD, seulement en cas de conflit. Un accord vaut pour la mission,
+  // même si un nouveau conflit apparaît ensuite (décision du 16/11/2026).
+  const accordObtenu = donnees.accords.some((accord) => accord.statut === "ACCORDE");
+  const peutSAccorder = peutDeciderDeLAccord(contexte.utilisateurId, donnees.ligne);
+  const sAccorde = donnees.conflits.length > 0 && !accordObtenu && peutSAccorder && Boolean(saisie.confirmerMalgreConflit);
+
+  if (donnees.conflits.length > 0 && !accordObtenu && !sAccorde) {
+    const engagements = donnees.conflits.join(", ");
+    const enAttente = donnees.accords.find((accord) => accord.statut === "EN_ATTENTE");
+    const dernier = donnees.accords[0];
+    if (peutSAccorder) {
+      manques.push(`votre confirmation, le candidat étant engagé ailleurs (${engagements})`);
+    } else if (enAttente) {
+      manques.push(`l'accord de ${quiAccorde(donnees)}, demandé le ${formaterDate(enAttente.creeLe)} (${engagements})`);
+    } else if (dernier?.statut === "REFUSE") {
+      manques.push(`l'accord de ${quiAccorde(donnees)}, refusé : « ${dernier.motif ?? ""} » — une nouvelle demande est possible`);
+    } else {
+      manques.push(`l'accord de ${quiAccorde(donnees)}, le candidat étant engagé ailleurs (${engagements}) — demandez-le`);
+    }
+  }
+
+  // Une seule voix par manque : « le contrat signé » vient du RH+ et du
+  // freelance, jamais deux fois.
+  return {
+    estFreelance,
+    passages,
+    propalNecessaire,
+    titreSejourExige,
+    accordObtenu,
+    peutSAccorder,
+    sAccorde,
+    manques: [...new Set(manques)],
+  };
+}
+
+async function lireMissionPourDemarrage(missionId: string): Promise<ResultatService<Mission>> {
+  const mission = await db.mission.findUnique({ where: { id: missionId } });
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+  return reussite(mission);
+}
+
+// -----------------------------------------------------------------------------
+//  Lecture : ce que le panneau affiche
+// -----------------------------------------------------------------------------
+
+export type AccordAffiche = {
+  id: string;
+  statut: string;
+  conflits: string;
+  motif: string | null;
+  demandePar: string | null;
+  decidePar: string | null;
+  demandeLe: Date;
+  decideLe: Date | null;
+};
+
+export type EtatDemarrage = {
+  missionId: string;
+  statutMission: string;
+  candidatId: string;
+  candidat: string;
+  compte: string;
+  etape: string;
+  estFreelance: boolean;
+  propalNecessaire: boolean;
+  proposition: { contrat: string | null; montant: number | null };
+  titreSejourExige: boolean;
+  pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
+  conflits: string[];
+  accord: AccordAffiche | null;
+  accordObtenu: boolean;
+  peutSAccorder: boolean;
+  quiAccorde: string;
+  /** Ce qui ne se règle PAS dans le panneau : entretiens, statut, accord. */
+  manquesHorsPanneau: string[];
+};
+
+function versAccordAffiche(accord: Donnees["accords"][number]): AccordAffiche {
+  return {
+    id: accord.id,
+    statut: accord.statut,
+    conflits: accord.conflits,
+    motif: accord.motif,
+    demandePar: accord.demandePar ? nomComplet(accord.demandePar.prenom, accord.demandePar.nom) : null,
+    decidePar: accord.decidePar ? nomComplet(accord.decidePar.prenom, accord.decidePar.nom) : null,
+    demandeLe: accord.creeLe,
+    decideLe: accord.decideLe,
+  };
+}
+
+/**
+ * L'état du démarrage, pour le panneau. Lecture seule : elle passe aussi en
+ * mode « voir comme ».
+ *
+ * `manquesHorsPanneau` suppose remplis les champs QUE LE PANNEAU OFFRE — les
+ * trois pièces, le contrat et le montant proposés : ce qui reste est ce qu'il
+ * faut aller régler ailleurs (un entretien, un statut, un accord).
+ */
+export async function lireDemarrage(missionId: string, contexte: Contexte): Promise<ResultatService<EtatDemarrage>> {
+  const lue = await lireMissionPourDemarrage(missionId);
+  if (!lue.succes) return lue;
+  const mission = lue.donnees;
+
+  const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
+  if (refus) return refus;
+
+  const donnees = await lireDonnees(mission);
+  if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
+
+  const candidat = donnees.etat.candidat;
+  const tout = new Set(Object.values(PIECES).map((piece) => piece.type));
+  const hypothese = analyser(
+    donnees,
+    {
+      propositionContrat: candidat.propositionContrat ?? "SALARIE",
+      propositionMontant: candidat.propositionMontant ?? 1,
+    },
+    tout,
+    contexte,
+    new Date(),
+  );
+
+  return reussite({
+    missionId: mission.id,
+    statutMission: mission.statut,
+    candidatId: candidat.id,
+    candidat: nomComplet(candidat.prenom, candidat.nom),
+    compte: donnees.compte,
+    etape: candidat.etape,
+    estFreelance: hypothese.estFreelance,
+    propalNecessaire: hypothese.propalNecessaire,
+    proposition: { contrat: candidat.propositionContrat, montant: candidat.propositionMontant },
+    titreSejourExige: hypothese.titreSejourExige,
+    pieces: {
+      contrat: donnees.etat.documents.has("CONTRAT"),
+      ordreDeMission: donnees.ordreDeMissionJoint,
+      titreSejour: donnees.etat.documents.has("TITRE_SEJOUR"),
+    },
+    conflits: donnees.conflits,
+    accord: donnees.accords[0] ? versAccordAffiche(donnees.accords[0]) : null,
+    accordObtenu: hypothese.accordObtenu,
+    peutSAccorder: hypothese.peutSAccorder,
+    quiAccorde: quiAccorde(donnees),
+    // La confirmation se coche dans le panneau : elle n'est pas « ailleurs ».
+    manquesHorsPanneau: hypothese.manques.filter((manque) => !manque.startsWith("votre confirmation")),
+  });
+}
+
+// -----------------------------------------------------------------------------
+//  Le démarrage
+// -----------------------------------------------------------------------------
+
+/**
+ * Fait démarrer le consultant d'une mission « À démarrer » : pièces, Propal
+ * si besoin, RH+, puis D+, en un geste. Sans pièce jointe, c'est le D+ « sec »
+ * d'autrefois (`demarrerMission`), avec les mêmes vérifications.
+ */
+export async function demarrer(
+  missionId: string,
+  entree: unknown,
+  fichiers: FichiersDemarrage,
+  contexte: Contexte,
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaDemarrage.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const saisie = analyse.data;
+
+  const lue = await lireMissionPourDemarrage(missionId);
+  if (!lue.succes) return lue;
+  const mission = lue.donnees;
+
+  // Le droit vient de PORTER LA MISSION : modifier MISSION exige la
+  // permission de placement et le périmètre de la mission. Le mode « voir
+  // comme » est refusé par `exigerEcriture`, que cette porte traverse.
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+
+  if (mission.statut !== "A_DEMARRER") {
+    return echecEtat("Seule une mission « À démarrer » peut faire l'objet d'un D+.");
+  }
+
+  // Les fichiers d'abord, tous : un refus de format se dit avec le reste.
+  const verifies: { cle: CleDePiece; fichier: FichierVerifie }[] = [];
+  const refusFichiers: string[] = [];
+  for (const cle of Object.keys(PIECES) as CleDePiece[]) {
+    const recu = fichiers[cle];
+    if (!recu || recu.tailleOctets === 0) continue;
+    const verifie = verifierFichierDocument(recu);
+    if (verifie.succes) verifies.push({ cle, fichier: verifie.donnees });
+    else refusFichiers.push(`${PIECES[cle].libelle} : ${verifie.message}`);
+  }
+  if (refusFichiers.length > 0) return echec(`Pièce refusée — ${refusFichiers.join(" ; ")}`);
+
+  const donnees = await lireDonnees(mission);
+  if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
+
+  const maintenant = new Date();
+  const typesJoints = new Set(verifies.map((piece) => PIECES[piece.cle].type));
+  const resultat = analyser(donnees, saisie, typesJoints, contexte, maintenant);
+  if (resultat.manques.length > 0) {
+    // Comme pour les passages d'étape : on énumère TOUT ce qui manque.
+    return echec(`Pour le D+, il manque : ${resultat.manques.join(" ; ")}.`);
+  }
+
+  // Les fichiers sont rangés AVANT la transaction, sous un identifiant généré
+  // ici ; si quoi que ce soit échoue ensuite, ils sont retirés.
+  const candidat = donnees.etat.candidat;
+  const ranges: { cle: CleDePiece; documentId: string; cleStockage: string; fichier: FichierVerifie }[] = [];
+  let ouvertureAAnnoncer: string | null = null;
+  try {
+    for (const piece of verifies) {
+      const documentId = nouvelIdentifiantDocument();
+      const cleStockage = await rangerFichierCandidat(candidat, documentId, piece.fichier);
+      ranges.push({ ...piece, documentId, cleStockage });
+    }
+
+    const demarree = await db.$transaction(async (transaction) => {
+      // Relue DANS la transaction : un second clic, ou un collègue plus
+      // rapide, ne doit pas démarrer deux fois la même mission.
+      const actuelle = await transaction.mission.findUniqueOrThrow({ where: { id: mission.id } });
+      if (actuelle.statut !== "A_DEMARRER") throw new MissionDejaDemarree();
+
+      for (const piece of ranges) {
+        const type = PIECES[piece.cle].type;
+        await ecrireDocument(
+          transaction,
+          {
+            documentId: piece.documentId,
+            candidatId: candidat.id,
+            // L'ordre de mission appartient à la mission ; le contrat et le
+            // titre de séjour, à la personne.
+            missionId: type === "ORDRE_MISSION" ? mission.id : null,
+            type,
+            fichier: piece.fichier,
+            cleStockage: piece.cleStockage,
+          },
+          contexte,
+        );
+      }
+
+      if (resultat.sAccorde) {
+        const accord = await transaction.accordDemarrage.create({
+          data: {
+            missionId: mission.id,
+            statut: "ACCORDE",
+            conflits: donnees.conflits.join(" ; "),
+            demandeParId: contexte.utilisateurId,
+            decideParId: contexte.utilisateurId,
+            decideLe: maintenant,
+          },
+        });
+        await journaliserCreation(transaction, "ACCORD_DEMARRAGE", accord.id, contexte);
+      }
+
+      // Propal puis RH+ : deux passages, deux lignes au journal — l'historique
+      // dit par où le candidat est passé, pas seulement où il est arrivé.
+      let avant = await transaction.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+      for (const passage of resultat.passages) {
+        const apres = await transaction.candidat.update({ where: { id: candidat.id }, data: passage.donnees });
+        await journaliserModification(transaction, "CANDIDAT", candidat.id, avant, apres, contexte);
+        avant = apres;
+      }
+
+      const ecrit = await ecrireDPlus(transaction, actuelle, saisie.demarrageReelLe, contexte);
+      ouvertureAAnnoncer = ecrit.ouvertureAAnnoncer;
+      return ecrit.mission;
+    });
+
+    annoncerApresDPlus(ouvertureAAnnoncer);
+    return reussite(demarree);
+  } catch (erreur) {
+    for (const piece of ranges) await retirerFichierOrphelin(piece.cleStockage);
+    if (erreur instanceof MissionDejaDemarree) {
+      return echecEtat("Cette mission vient d'être démarrée par quelqu'un d'autre.");
+    }
+    throw erreur;
+  }
+}
+
+class MissionDejaDemarree extends Error {}
+
+// -----------------------------------------------------------------------------
+//  Les accords
+// -----------------------------------------------------------------------------
+
+/**
+ * Demande l'accord de qui suit le candidat. Le droit est celui du démarrage :
+ * porter la mission. Rien n'est demandé sans conflit.
+ */
+export async function demanderAccordDemarrage(
+  missionId: string,
+  contexte: Contexte,
+): Promise<ResultatService<AccordDemarrage>> {
+  const lue = await lireMissionPourDemarrage(missionId);
+  if (!lue.succes) return lue;
+  const mission = lue.donnees;
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refusDroit) return refusDroit;
+  if (mission.statut !== "A_DEMARRER") return echecEtat("Cette mission n'est plus « À démarrer ».");
+
+  const donnees = await lireDonnees(mission);
+  if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
+
+  if (donnees.conflits.length === 0) {
+    return echecEtat("Ce candidat n'est engagé nulle part ailleurs : aucun accord n'est nécessaire.");
+  }
+  if (donnees.accords.some((accord) => accord.statut === "ACCORDE")) {
+    return echecEtat("L'accord est déjà donné pour cette mission.");
+  }
+  if (peutDeciderDeLAccord(contexte.utilisateurId, donnees.ligne)) {
+    return echecEtat("Vous pouvez accorder vous-même : cochez la confirmation dans le panneau Démarrage.");
+  }
+  const enAttente = donnees.accords.find((accord) => accord.statut === "EN_ATTENTE");
+  if (enAttente) return reussite(enAttente);
+
+  try {
+    const accord = await db.$transaction(async (transaction) => {
+      const cree = await transaction.accordDemarrage.create({
+        data: {
+          missionId: mission.id,
+          conflits: donnees.conflits.join(" ; "),
+          demandeParId: contexte.utilisateurId,
+        },
+      });
+      await journaliserCreation(transaction, "ACCORD_DEMARRAGE", cree.id, contexte);
+      return cree;
+    });
+    return reussite(accord);
+  } catch (erreur) {
+    // Deux clics simultanés : l'index partiel n'en laisse passer qu'un.
+    if (erreur instanceof Prisma.PrismaClientKnownRequestError && erreur.code === "P2002") {
+      const existante = await db.accordDemarrage.findFirst({ where: { missionId: mission.id, statut: "EN_ATTENTE" } });
+      if (existante) return reussite(existante);
+    }
+    throw erreur;
+  }
+}
+
+/**
+ * Accorde ou refuse. Seuls décident le BM qui suit le candidat et sa ligne
+ * hiérarchique (le suivant actif s'il est désactivé ; la direction sans
+ * personne). Le droit est celui de modifier CE candidat — il est, par
+ * construction, dans leur périmètre.
+ */
+export async function deciderAccordDemarrage(
+  accordId: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<AccordDemarrage>> {
+  const analyse = schemaDecisionAccord.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.accordDemarrage.findUnique({
+    where: { id: accordId },
+    include: { mission: { select: { candidatId: true } } },
+  });
+  if (!actuel) return echecIntrouvable("Cette demande d'accord n'existe plus.");
+  const { mission, ...ligneAvant } = actuel;
+
+  const candidat = await db.candidat.findUnique({ where: { id: mission.candidatId } });
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", candidat);
+  if (refusDroit) return refusDroit;
+
+  const ligne = ligneDAccord(candidat.proprietaireId, await lirePyramideDesDecideurs());
+  if (!peutDeciderDeLAccord(contexte.utilisateurId, ligne)) {
+    return echecDroit("Seuls la personne qui suit ce candidat et sa ligne hiérarchique décident de cet accord.");
+  }
+  if (ligneAvant.statut !== "EN_ATTENTE") return echecEtat("Cette demande a déjà été décidée.");
+
+  const decision = await db.$transaction(async (transaction) => {
+    const ecrite = await transaction.accordDemarrage.update({
+      where: { id: accordId },
+      data: {
+        statut: analyse.data.decision,
+        motif: analyse.data.decision === "REFUSE" ? analyse.data.motif : null,
+        decideParId: contexte.utilisateurId,
+        decideLe: new Date(),
+      },
+    });
+    await journaliserModification(transaction, "ACCORD_DEMARRAGE", accordId, ligneAvant, ecrite, contexte);
+    return ecrite;
+  });
+  return reussite(decision);
+}
+
+// -----------------------------------------------------------------------------
+//  Pour « Ma journée » et la fiche du candidat
+// -----------------------------------------------------------------------------
+
+export type DemandeAccordAffichee = {
+  id: string;
+  missionId: string;
+  candidatId: string;
+  candidat: string;
+  compte: string;
+  porteurMission: string | null;
+  demandePar: string | null;
+  demandeLe: Date;
+  conflits: string;
+};
+
+async function demandesEnAttente(where: Prisma.AccordDemarrageWhereInput) {
+  return db.accordDemarrage.findMany({
+    where: { ...where, statut: "EN_ATTENTE" },
+    orderBy: { creeLe: "asc" },
+    include: {
+      demandePar: { select: { prenom: true, nom: true } },
+      mission: {
+        select: {
+          id: true,
+          candidatId: true,
+          candidat: { select: { prenom: true, nom: true, proprietaireId: true } },
+          compte: { select: { nom: true } },
+          proprietaire: { select: { prenom: true, nom: true } },
+        },
+      },
+    },
+  });
+}
+
+function versDemande(ligne: Awaited<ReturnType<typeof demandesEnAttente>>[number]): DemandeAccordAffichee {
+  return {
+    id: ligne.id,
+    missionId: ligne.mission.id,
+    candidatId: ligne.mission.candidatId,
+    candidat: nomComplet(ligne.mission.candidat.prenom, ligne.mission.candidat.nom),
+    compte: ligne.mission.compte.nom,
+    porteurMission: ligne.mission.proprietaire
+      ? nomComplet(ligne.mission.proprietaire.prenom, ligne.mission.proprietaire.nom)
+      : null,
+    demandePar: ligne.demandePar ? nomComplet(ligne.demandePar.prenom, ligne.demandePar.nom) : null,
+    demandeLe: ligne.creeLe,
+    conflits: ligne.conflits,
+  };
+}
+
+/**
+ * Les demandes à afficher dans « Ma journée » : chez l'attendu d'abord, chez
+ * son n+1 actif après deux jours ouvrés (`demandeVisibleDans`). Calculé à
+ * l'affichage, rien n'est stocké (règle 20). Lecture seule.
+ */
+export async function lireAccordsADonner(contexte: Contexte, maintenant = new Date()): Promise<DemandeAccordAffichee[]> {
+  const moi = contexte.utilisateurId;
+  if (!moi) return [];
+  const [lignes, parId] = await Promise.all([demandesEnAttente({}), lirePyramideDesDecideurs()]);
+  return lignes
+    .filter((ligne) =>
+      demandeVisibleDans(moi, ligneDAccord(ligne.mission.candidat.proprietaireId, parId), parId, ligne.creeLe, maintenant),
+    )
+    .map(versDemande);
+}
+
+/**
+ * Les demandes en attente pour UN candidat, sur sa fiche : toute personne de
+ * la ligne peut y décider, à tout moment. Vide pour qui ne décide pas.
+ */
+export async function lireAccordsDuCandidat(
+  candidatId: string,
+  contexte: Contexte,
+): Promise<{ demandes: DemandeAccordAffichee[]; peutDecider: boolean }> {
+  const candidat = await db.candidat.findUnique({ where: { id: candidatId }, select: { proprietaireId: true } });
+  if (!candidat || !contexte.utilisateurId) return { demandes: [], peutDecider: false };
+  const ligne = ligneDAccord(candidat.proprietaireId, await lirePyramideDesDecideurs());
+  if (!peutDeciderDeLAccord(contexte.utilisateurId, ligne)) return { demandes: [], peutDecider: false };
+  const lignes = await demandesEnAttente({ mission: { candidatId } });
+  return { demandes: lignes.map(versDemande), peutDecider: true };
+}
+
+// -----------------------------------------------------------------------------
+//  « X démarre chez Y, passé par Z » — calculé, jamais stocké
+// -----------------------------------------------------------------------------
+
+/** Fenêtre pendant laquelle le BM du candidat est prévenu d'un démarrage. */
+export const JOURS_AVIS_DEMARRAGE = 7;
+
+export type AvisDemarrage = {
+  missionId: string;
+  candidatId: string;
+  candidat: string;
+  compte: string;
+  passePar: string | null;
+  demarreLe: Date;
+};
+
+/**
+ * Les missions démarrées depuis sept jours dont le candidat est À MOI et la
+ * mission à QUELQU'UN D'AUTRE. Lecture seule (règle 20).
+ */
+export async function lireAvisDemarrage(contexte: Contexte, maintenant = new Date()): Promise<AvisDemarrage[]> {
+  const moi = contexte.utilisateurId;
+  if (!moi) return [];
+  const depuis = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - JOURS_AVIS_DEMARRAGE);
+  const missions = await db.mission.findMany({
+    where: {
+      ...ACTIF,
+      demarrageReelLe: { gte: depuis, lte: maintenant },
+      candidat: { proprietaireId: moi },
+      OR: [{ proprietaireId: null }, { proprietaireId: { not: moi } }],
+    },
+    orderBy: { demarrageReelLe: "desc" },
+    select: {
+      id: true,
+      candidatId: true,
+      demarrageReelLe: true,
+      candidat: { select: { prenom: true, nom: true } },
+      compte: { select: { nom: true } },
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
+  });
+  return missions.map((mission) => ({
+    missionId: mission.id,
+    candidatId: mission.candidatId,
+    candidat: nomComplet(mission.candidat.prenom, mission.candidat.nom),
+    compte: mission.compte.nom,
+    passePar: mission.proprietaire ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom) : null,
+    demarreLe: mission.demarrageReelLe!,
+  }));
+}

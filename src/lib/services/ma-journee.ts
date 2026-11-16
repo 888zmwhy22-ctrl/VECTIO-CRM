@@ -47,6 +47,7 @@ import {
   type LigneDetailIndicateur,
 } from "@/lib/services/indicateurs";
 import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
+import { lireAccordsADonner, lireAvisDemarrage } from "@/lib/services/demarrage";
 import { compterPourObjectif, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { compterProspectionDuJour } from "@/lib/services/prospection";
@@ -138,6 +139,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     avisVenteCroisee,
     informationsRgpdEnRetard,
     pointHebdo,
+    accordsADonner,
+    avisDemarrage,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -187,6 +190,11 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Lot 10f : mon point à remplir, les points qui m'attendent, les retards
     // de mon équipe. Calculé à l'affichage, comme toute alerte (règle 20).
     lireRappelsPointHebdo(contexte, maintenant),
+    // Lot 11b : les demandes d'accord de démarrage qui m'attendent (chez moi
+    // d'abord, chez mon responsable après deux jours ouvrés), et mes
+    // candidats démarrés par un autre depuis sept jours. Calculés ici.
+    lireAccordsADonner(contexte, maintenant),
+    lireAvisDemarrage(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -249,6 +257,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     avisVenteCroisee,
     informationsRgpdEnRetard,
     pointHebdo,
+    accordsADonner,
+    avisDemarrage,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

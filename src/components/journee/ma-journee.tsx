@@ -40,6 +40,7 @@ import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
+import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { cn, formaterNombre } from "@/lib/utils";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
@@ -287,6 +288,38 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
           </Carte>
         </div>
 
+        {/* --- Lot 11b : accords de démarrage à donner ------------------------ */}
+        <DemandesAccord demandes={journee.accordsADonner} />
+
+        {/* --- Lot 11b : mes candidats démarrés par un autre ------------------ */}
+        {journee.avisDemarrage.length > 0 ? (
+          <Carte className="p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <Rocket className="h-4 w-4 text-marque-texte" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Tes candidats qui démarrent</h2>
+              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.avisDemarrage.map((avis) => (
+                <li key={avis.missionId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <span className="text-texte">
+                    <Link href={`/candidats/${avis.candidatId}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
+                      {avis.candidat}
+                    </Link>{" "}
+                    démarre chez <strong className="font-semibold">{avis.compte}</strong>
+                    {avis.passePar ? (
+                      <>
+                        , passé par <strong className="font-semibold">{avis.passePar}</strong>
+                      </>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-texte-doux">{DATE_COURTE.format(avis.demarreLe)}</span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        ) : null}
+
         {/* --- D+ cette semaine --------------------------------------------- */}
         {journee.demarrages.map((demarrage) => (
           <Carte
@@ -317,6 +350,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
               rhPlusOuContrat={demarrage.pieces.rhPlusOuContrat}
               estFreelance={demarrage.pieces.estFreelance}
               accueilClientConfirme={demarrage.accueilClientConfirme}
+              demarre={demarrage.demarre}
             />
           </Carte>
         ))}

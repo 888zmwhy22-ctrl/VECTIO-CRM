@@ -64,7 +64,7 @@ export const NOM_ANONYME = "anonymisé";
 export const CE_QUI_EST_EFFACE = [
   "le prénom, le nom, l'email, le téléphone et le profil LinkedIn",
   "le poste, les compétences, la localisation, la mobilité et l'autorisation de travail",
-  "les notes et tous les commentaires libres",
+  "les notes et tous les commentaires libres, motifs de refus de démarrage compris",
   "le sujet et le compte rendu de ses échanges, de ses relances et de ses entretiens",
   "les fichiers de ses documents (CV, contrats, titre de séjour) et leur dossier",
   "les anciennes valeurs qui le concernent dans le journal des modifications",
@@ -292,6 +292,11 @@ export async function anonymiserCandidat(
   const idsEntretiens = candidat.entretiens.map((ligne) => ligne.id);
   const idsPositionnements = candidat.positionnements.map((ligne) => ligne.id);
   const idsDocuments = candidat.documents.map((ligne) => ligne.id);
+  // Lot 11b : le motif d'un refus de démarrage est un texte libre, qui peut
+  // parler de la personne.
+  const idsAccords = (
+    await db.accordDemarrage.findMany({ where: { mission: { candidatId: id } }, select: { id: true } })
+  ).map((ligne) => ligne.id);
 
   // 2. La base, en UNE transaction : tout ou rien.
   await db.$transaction(async (transaction) => {
@@ -346,6 +351,10 @@ export async function anonymiserCandidat(
       where: { id: { in: idsDocuments } },
       data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant },
     });
+    await transaction.accordDemarrage.updateMany({
+      where: { id: { in: idsAccords }, motif: { not: null } },
+      data: { motif: "Motif anonymisé" },
+    });
 
     // Le journal gardait les anciennes valeurs (un ancien email, un compte
     // rendu…) : elles sont effacées, les lignes restent — on sait toujours
@@ -359,6 +368,7 @@ export async function anonymiserCandidat(
           { objet: "ENTRETIEN", objetId: { in: idsEntretiens } },
           { objet: "POSITIONNEMENT", objetId: { in: idsPositionnements } },
           { objet: "DOCUMENT", objetId: { in: idsDocuments } },
+          { objet: "ACCORD_DEMARRAGE", objetId: { in: idsAccords } },
         ],
       },
       data: { ancienneValeur: null, nouvelleValeur: null },

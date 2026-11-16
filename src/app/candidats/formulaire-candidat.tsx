@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2, ShieldOff } from "lucide-react";
 import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { FORMATS_CV, ZoneDepot } from "@/components/ui/zone-depot";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
   ChampFormulaire,
@@ -174,6 +175,15 @@ export function FormulaireCandidat({
             />
           </ChampFormulaire>
         </SectionFormulaire>
+
+        {candidat ? null : (
+          <SectionFormulaire
+            titre="CV"
+            description="Facultatif. Joint maintenant, il valide la fiche : il faudra l'avoir pour l'EC1 et pour tout RT."
+          >
+            <ZoneDepot name="cv" aria-label="CV" texte="Glisse le CV ici ou clique pour le choisir" formats={FORMATS_CV} className="sm:col-span-2" />
+          </SectionFormulaire>
+        )}
 
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire

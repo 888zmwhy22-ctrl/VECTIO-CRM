@@ -17,6 +17,7 @@ import { useFormStatus } from "react-dom";
 import { Archive, Download, FileText, Loader2, Upload } from "lucide-react";
 import { Bouton, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
+import { ZoneDepot, tailleLisible } from "@/components/ui/zone-depot";
 import { Badge } from "@/components/ui/badge";
 import { TYPES_DOCUMENT, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
@@ -30,10 +31,6 @@ export type DocumentAffiche = {
   creeLe: Date;
   fichierEffaceLe: Date | null;
 };
-
-function taille(octets: number): string {
-  return octets >= 1024 * 1024 ? `${(octets / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(octets / 1024))} Ko`;
-}
 
 export function DocumentsCandidat({
   candidatId,
@@ -106,7 +103,7 @@ function LigneDocument({
             </a>
           )}
           <p className="text-xs text-texte-faible">
-            {type.libelle} · {formaterDate(document.creeLe)} · {taille(document.tailleOctets)}
+            {type.libelle} · {formaterDate(document.creeLe)} · {tailleLisible(document.tailleOctets)}
           </p>
         </div>
       </div>
@@ -152,6 +149,7 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
 
   return (
     <form ref={formulaire} action={envoyer} className="space-y-2 border-t border-bordure px-5 py-3">
+      <ZoneDepot name="fichier" requis aria-label="Fichier" texte="Glisse le document ici ou clique pour le choisir" />
       <div className="flex flex-wrap items-center gap-2">
         <ListeChoix
           aria-label="Type de document"
@@ -160,17 +158,8 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
           valeurInitiale={typeParDefaut}
           className="w-48"
         />
-        <input
-          type="file"
-          name="fichier"
-          required
-          accept=".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png"
-          aria-label="Fichier"
-          className="min-w-0 flex-1 text-xs text-texte-doux file:mr-2 file:rounded file:border-0 file:bg-surface-haute file:px-2 file:py-1 file:text-xs file:text-texte"
-        />
         <BoutonDepot />
       </div>
-      <p className="text-xs text-texte-faible">PDF, Word, OpenDocument ou image — 10 Mo au plus.</p>
       {etat?.succes === false ? (
         <p role="alert" className="text-xs text-danger">
           {etat.message}

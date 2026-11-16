@@ -67,6 +67,8 @@ import { lireFiltresBase } from "@/lib/filtres-prospection";
 import {
   schemaActivite,
   schemaBasculeTache,
+  schemaDecisionAccord,
+  schemaDemarrage,
   schemaBesoin,
   schemaBesoinACreer,
   schemaCandidat,
@@ -137,6 +139,7 @@ import * as tableauBesoins from "@/lib/services/tableau-besoins";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
+import * as demarrage from "@/lib/services/demarrage";
 import * as pilotage from "@/lib/services/pilotage";
 import * as positionnements from "@/lib/services/positionnements";
 import * as preparation from "@/lib/services/preparation";
@@ -912,6 +915,53 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaAccueilClient,
     appeler: ({ id, entree }, contexte) => missions.confirmerAccueilClient(id, entree, contexte),
+  },
+  // Lot 11b — le démarrage R+ → (Propal) → RH+ → D+. Par l'API, les pièces
+  // doivent déjà être jointes : un fichier n'y entre pas (règle 26, même
+  // raison que pour les exports financiers).
+  {
+    nom: "lire_demarrage_mission",
+    methode: "GET",
+    chemin: "/missions/{id}/demarrage",
+    resume:
+      "L'état du démarrage d'une mission « À démarrer » : étape du candidat, pièces présentes, engagements ailleurs, accord éventuel, ce qui reste à régler.",
+    objet: "MISSION",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: ({ id }, contexte) => demarrage.lireDemarrage(id, contexte),
+  },
+  {
+    nom: "demarrer_mission",
+    methode: "POST",
+    chemin: "/missions/{id}/demarrage",
+    resume:
+      "Fait démarrer le consultant (D+), avec la Propal et le RH+ s'ils manquent. Exige le droit sur la mission (placement), les pièces déjà jointes, et un accord si le candidat est engagé ailleurs. Énumère tout ce qui manque.",
+    objet: "MISSION",
+    ecrit: true,
+    entree: schemaDemarrage,
+    appeler: ({ id, entree }, contexte) => demarrage.demarrer(id, entree, {}, contexte),
+  },
+  {
+    nom: "demander_accord_demarrage",
+    methode: "POST",
+    chemin: "/missions/{id}/accord-demarrage",
+    resume:
+      "Demande l'accord de la personne qui suit le candidat (ou de sa ligne hiérarchique) pour le faire démarrer alors qu'il est engagé ailleurs : RT actif sur un autre besoin, ou autre mission.",
+    objet: "MISSION",
+    ecrit: true,
+    entree: schemaSansFiltre,
+    appeler: ({ id }, contexte) => demarrage.demanderAccordDemarrage(id, contexte),
+  },
+  {
+    nom: "decider_accord_demarrage",
+    methode: "POST",
+    chemin: "/accords-demarrage/{id}/decision",
+    resume:
+      "Accorde ou refuse une demande d'accord de démarrage (decision ACCORDE ou REFUSE ; un refus exige un motif). Réservé à qui suit le candidat et à sa ligne hiérarchique.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaDecisionAccord,
+    appeler: ({ id, entree }, contexte) => demarrage.deciderAccordDemarrage(id, entree, contexte),
   },
   {
     nom: "lire_consultant",
