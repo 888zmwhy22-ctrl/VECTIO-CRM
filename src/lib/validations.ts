@@ -1858,7 +1858,21 @@ export const schemaPeriodeObjectifs = z.object({
   debutPeriode,
 });
 
-export const schemaCopieObjectifs = schemaPeriodeObjectifs;
+/**
+ * « Reconduire l'année précédente » : l'année qui RECOIT les objectifs.
+ */
+export const schemaReconductionObjectifs = z.object({
+  annee: z.coerce.number().int().min(2000).max(2100),
+});
+
+/** Le lundi de Pentecôte d'une année : férié ou travaillé. */
+export const schemaPentecote = z.object({
+  annee: z.coerce.number().int().min(2000).max(2100),
+  lundiPentecoteFerie: z.preprocess(
+    (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
+    z.boolean(),
+  ),
+});
 
 /**
  * LOT 10b — Le tableau de bord. Tout est facultatif : sans rien, c'est le

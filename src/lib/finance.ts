@@ -36,7 +36,7 @@
  */
 
 import { finQuiFaitFoi, joursEntre, tjmEnVigueur } from "@/lib/missions";
-import { STATUTS_FACTURE_COMPTES } from "@/lib/referentiels";
+import { STATUTS_FACTURE_COMPTES, type Remuneration } from "@/lib/referentiels";
 import { decalerMois, type Mois } from "@/lib/finance/valeurs";
 
 // -----------------------------------------------------------------------------
@@ -820,4 +820,130 @@ export function ecartDeFacturation(
       (attenduCentimes === 0 || absolu > (attenduCentimes * tolerancePourcent) / 100),
     sousFacture: centimes < 0,
   };
+}
+
+// -----------------------------------------------------------------------------
+//  La marge RÉELLE du périmètre (lot « Objectifs : cohérence », décision D)
+// -----------------------------------------------------------------------------
+//
+//  CA FACTURÉ − COÛT RÉEL DES CONSULTANTS, INTERCONTRAT COMPRIS. C'est la base
+//  du variable des BUM, SBUM et Directeurs : elle ne se compte qu'entière.
+//  Un coût qui manque rend la marge INCALCULABLE pour la période — jamais un
+//  chiffre partiel, qui serait flatteur et faux (« coûts non renseignés »).
+//
+//  À QUI EST IMPUTÉ LE COÛT D'UN MOIS : au porteur de la mission en cours ce
+//  mois-là (la plus récemment démarrée s'il y en a plusieurs) ; en
+//  intercontrat, au porteur de sa DERNIÈRE mission terminée. Un consultant
+//  jamais placé n'est imputé à personne.
+//
+//  QUEL COÛT : la paie du mois quand elle est connue (`couts_consultants`).
+//  Sans elle, un freelance ou un porté coûte son coût journalier × les jours
+//  de son CRA validé en mission, et rien en intercontrat ; un salarié en
+//  mission sans paie est un coût MANQUANT. Un salarié en intercontrat sans
+//  paie aussi — sauf si plus aucune paie ne le connaît ce mois-là ni ensuite
+//  ni le mois d'avant : il a quitté l'entreprise, et ne coûte plus rien.
+
+export type MissionPourImputation = {
+  proprietaireId: string | null;
+  demarrageReelLe: Date;
+  finReelleLe: Date | null;
+  coutJournalier: number | null;
+};
+
+export type ConsultantPourImputation = {
+  id: string;
+  nom: string;
+  remuneration: Remuneration | null;
+  missions: readonly MissionPourImputation[];
+};
+
+/** La mission qui porte le coût d'un mois, et si le consultant y est en mission. */
+export function missionDeReference(
+  missions: readonly MissionPourImputation[],
+  mois: Mois,
+): { mission: MissionPourImputation; enMission: boolean } | null {
+  const { debut, fin } = bornesDuMois(mois);
+  const enCours = missions
+    .filter((m) => m.demarrageReelLe <= fin && (m.finReelleLe === null || m.finReelleLe >= debut))
+    .sort((a, b) => b.demarrageReelLe.getTime() - a.demarrageReelLe.getTime());
+  if (enCours.length > 0) return { mission: enCours[0], enMission: true };
+  const terminees = missions
+    .filter((m) => m.finReelleLe !== null && m.finReelleLe < debut)
+    .sort((a, b) => (b.finReelleLe as Date).getTime() - (a.finReelleLe as Date).getTime());
+  return terminees.length > 0 ? { mission: terminees[0], enMission: false } : null;
+}
+
+/** « octobre 2026 ». */
+function libelleMois(mois: Mois): string {
+  const [annee, numero] = mois.split("-").map(Number);
+  return new Date(annee, numero - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+}
+
+/**
+ * Le coût réel imputé à chaque porteur, mois par mois, et ce qui manque pour
+ * le connaître. PURE : les lectures sont faites par `lireMargeReelle`.
+ */
+export function imputerCoutsReels(p: {
+  consultants: readonly ConsultantPourImputation[];
+  mois: readonly Mois[];
+  couts: readonly CoutPourChiffres[];
+  cra: readonly { candidatId: string | null; mois: Mois; quantiteCentiemes: number; statut: string }[];
+  porteurs: ReadonlySet<string>;
+}): Map<string, { coutsCentimes: number; manquants: string[] }> {
+  const paie = new Map<string, number>();
+  for (const cout of p.couts) {
+    if (!cout.candidatId) continue;
+    const cle = `${cout.candidatId}:${cout.mois}`;
+    paie.set(cle, (paie.get(cle) ?? 0) + cout.coutCentimes);
+  }
+  const moisPayes = (candidatId: string) =>
+    p.couts.filter((cout) => cout.candidatId === candidatId).map((cout) => cout.mois);
+
+  const resultat = new Map<string, { coutsCentimes: number; manquants: string[] }>();
+  const imputer = (porteur: string, centimes: number | null, manque: string) => {
+    const ligne = resultat.get(porteur) ?? { coutsCentimes: 0, manquants: [] };
+    if (centimes === null) ligne.manquants.push(manque);
+    else ligne.coutsCentimes += centimes;
+    resultat.set(porteur, ligne);
+  };
+
+  for (const consultant of p.consultants) {
+    for (const mois of p.mois) {
+      const reference = missionDeReference(consultant.missions, mois);
+      const porteur = reference?.mission.proprietaireId;
+      if (!reference || !porteur || !p.porteurs.has(porteur)) continue;
+      const manque = `${consultant.nom} — ${libelleMois(mois)}`;
+
+      const payee = paie.get(`${consultant.id}:${mois}`);
+      if (payee !== undefined) {
+        imputer(porteur, payee, manque);
+        continue;
+      }
+      if (consultant.remuneration === "TJM") {
+        if (!reference.enMission) {
+          imputer(porteur, 0, manque);
+          continue;
+        }
+        const cra = p.cra.find(
+          (ligne) => ligne.candidatId === consultant.id && ligne.mois === mois && ligne.statut === "VALIDE",
+        );
+        const cout =
+          cra && reference.mission.coutJournalier !== null
+            ? caDunJour(reference.mission.coutJournalier, cra.quantiteCentiemes)
+            : null;
+        imputer(porteur, cout, `${manque} (CRA validé ou coût journalier)`);
+        continue;
+      }
+      if (reference.enMission) {
+        imputer(porteur, null, `${manque} (paie)`);
+        continue;
+      }
+      // Intercontrat sans paie : encore salarié si une paie le connaît le
+      // mois d'avant ou plus tard.
+      const payes = moisPayes(consultant.id);
+      const encoreLa = payes.some((m) => m > mois || m === decalerMois(mois, -1));
+      imputer(porteur, encoreLa ? null : 0, `${manque} (paie, intercontrat)`);
+    }
+  }
+  return resultat;
 }

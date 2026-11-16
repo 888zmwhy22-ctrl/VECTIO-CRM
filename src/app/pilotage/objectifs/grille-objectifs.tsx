@@ -2,9 +2,14 @@
 
 /**
  * =============================================================================
- *  La grille des objectifs (lot 10a, corrigé le 12/11/2026)
+ *  La grille des objectifs (lot 10a, refondue au lot « Objectifs : cohérence »)
  * =============================================================================
- *  Une ligne par personne, une colonne par indicateur. L'objectif d'une
+ *  Une ligne par personne, une colonne par indicateur, À L'ÉCHELLE CHOISIE :
+ *  semaine, mois, trimestre ou année. Ce qu'on tape est un rythme à cette
+ *  échelle (« 8 » sur un mois = 8 par mois), appliqué à partir de la semaine
+ *  en cours ; ce qui s'affiche est la valeur EXACTE de la période — et, quand
+ *  elle est dérivée, d'où elle vient : « saisi : 8 / mois · 6,5 en mai
+ *  (17 jours ouvrés) ». L'objectif d'une
  *  personne qui a des n-1 porte sur tout son périmètre ; sous la case, ce
  *  qu'elle en a réparti entre ses n-1 directs et SA PART — « 10 · réparti 4 ·
  *  ta part 6 ». La part se calcule, elle ne se saisit jamais.
@@ -21,6 +26,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Copy, Loader2 } from "lucide-react";
+import { formaterValeurIndicateur } from "@/lib/rythme";
 import { Bouton, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import {
   INDICATEURS_OBJECTIF,
@@ -28,30 +34,28 @@ import {
   libelle,
   uniteObjectif,
 } from "@/lib/referentiels";
-import { cn, formaterNombre } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { ObjectifsDeLaPeriode } from "@/lib/services/objectifs";
-import { copierPeriodePrecedente, fixerObjectif } from "@/app/pilotage/objectifs/actions";
+import { fixerObjectif, reconduireAnneePrecedente } from "@/app/pilotage/objectifs/actions";
 
 type Personne = ObjectifsDeLaPeriode["personnes"][number];
 type ObjectifAffiche = ObjectifsDeLaPeriode["objectifs"][number];
 
-/** Une valeur stockée, lisible : euros et ETP repassent par la virgule. */
+/** Une valeur stockée, lisible : une décimale pour les petits nombres, euros et ETP à la virgule. */
 function lisible(indicateur: string, valeur: number): string {
-  const unite = uniteObjectif(indicateur);
-  if (unite === "NOMBRE") return formaterNombre(valeur);
-  const enUnites = valeur / 100;
-  return unite === "CENTIMES"
-    ? `${formaterNombre(Math.round(enUnites))} €`
-    : enUnites.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  return formaterValeurIndicateur(uniteObjectif(indicateur), valeur);
 }
 
-/** Ce qu'une case affiche à la saisie. */
+/**
+ * Ce qu'une case affiche à la saisie : la valeur de la période, telle qu'on
+ * la retaperait. La quitter sans la changer n'enregistre rien.
+ */
 function versSaisie(indicateur: string, cible: number | undefined): string {
   if (cible === undefined) return "";
   const unite = uniteObjectif(indicateur);
-  if (unite === "NOMBRE") return String(cible);
   if (unite === "CENTIMES") return String(Math.round(cible / 100));
-  return (cible / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const enUnites = unite === "NOMBRE" ? cible : cible / 100;
+  return enUnites.toLocaleString("fr-FR", { maximumFractionDigits: unite === "NOMBRE" ? 1 : 2, useGrouping: false });
 }
 
 export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) {
@@ -60,12 +64,14 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
 
   const indicateurs = INDICATEURS_OBJECTIF.filter((indicateur) => donnees.indicateurs.includes(indicateur.valeur));
-  const peutCopier = donnees.personnes.some((personne) => personne.peutFixer);
+  // RECONDUIRE n'a de sens que sur une période encore vide : une année déjà
+  // garnie ne se reconduit pas, elle se modifie case par case.
+  const peutCopier = donnees.objectifs.length === 0 && donnees.personnes.some((personne) => personne.peutFixer);
 
   function copier() {
     setMessage(null);
     demarrer(async () => {
-      const resultat = await copierPeriodePrecedente(donnees.periodicite, donnees.debutPeriode);
+      const resultat = await reconduireAnneePrecedente(donnees.annee);
       setMessage(
         resultat.succes
           ? { ton: "succes", texte: resultat.message ?? "Copié." }
@@ -87,16 +93,22 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
     <Carte>
       <EnTeteCarte
         titre={`Objectifs — ${donnees.libelle}`}
-        sousTitre="Qui a des n-1 porte l'objectif de tout son périmètre, le répartit entre ses n-1 directs, et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal."
+        sousTitre={`${donnees.joursOuvres} jours ouvrés. Ce que vous tapez est un rythme à cette échelle, appliqué à partir de la semaine en cours : les autres échelles se recalculent au prorata des jours ouvrés. Qui a des n-1 porte l'objectif de tout son périmètre et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal.`}
         action={
           peutCopier ? (
             <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
               {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Copy className="size-3.5" />}
-              Copier la période précédente
+              Reconduire {donnees.annee - 1} sur {donnees.annee}
             </Bouton>
           ) : undefined
         }
       />
+
+      {donnees.close ? (
+        <p role="status" className="border-b border-bordure px-5 py-2.5 text-xs text-texte-doux">
+          {donnees.close} Une saisie s&apos;applique à partir de la semaine en cours : ouvrez une période en cours ou à venir pour changer un objectif.
+        </p>
+      ) : null}
 
       {message ? (
         <p
@@ -228,10 +240,17 @@ function CaseObjectif({
     });
   }
 
-  const negative = objectif !== undefined && objectif.part < 0;
+  const negative = objectif !== undefined && objectif.depasse;
 
   return (
-    <td className="px-1.5 py-1.5 text-right align-top" title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}>
+    <td
+      className="px-1.5 py-1.5 text-right align-top"
+      title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}
+      // La valeur EXACTE de la case, pour `npm run test:ecrans` : les mois
+      // affichés doivent retomber sur l'année affichée.
+      data-objectif={objectif ? `${personne.id}|${indicateur}` : undefined}
+      data-valeur={objectif ? objectif.cible : undefined}
+    >
       {personne.peutFixer ? (
         <input
           type="text"
@@ -281,16 +300,30 @@ function CaseObjectif({
         </span>
       ) : null}
 
+      {/* D'où vient la valeur, quand elle est dérivée (décision A). */}
+      {objectif?.explication ? (
+        <span className="block w-44 text-xs text-texte-faible">{objectif.explication}</span>
+      ) : null}
+
       {/* Le suivi : le périmètre face à l'objectif, soi face à sa part. */}
-      {objectif && objectif.realise.personnel !== null ? (
+      {objectif && objectif.realise.perimetre !== null ? (
         <span className="block text-xs whitespace-nowrap text-texte-faible tabular-nums">
           {objectif.aDesN1
-            ? `fait ${lisible(indicateur, objectif.realise.perimetre ?? 0)} · toi ${lisible(indicateur, objectif.realise.personnel)}`
-            : `fait ${lisible(indicateur, objectif.realise.personnel)}`}
+            ? `fait ${lisible(indicateur, objectif.realise.perimetre)}${objectif.realise.personnel !== null ? ` · toi ${lisible(indicateur, objectif.realise.personnel)}` : ""}`
+            : `fait ${lisible(indicateur, objectif.realise.perimetre)}`}
+        </span>
+      ) : null}
+      {/* Une marge réelle incalculable n'a PAS de chiffre (décision D). */}
+      {objectif?.realise.note ? (
+        <span
+          className="block w-44 text-xs text-texte-faible"
+          title={objectif.realise.manquants.length > 0 ? `Manque : ${objectif.realise.manquants.join(" ; ")}` : undefined}
+        >
+          {objectif.realise.note}
         </span>
       ) : null}
 
-      {indicateur === "ETP" && personne.etp ? <DetailEtp personne={personne} /> : null}
+      {indicateur === "ETP" && personne.etp?.personnel ? <DetailEtp personne={personne} /> : null}
 
       {erreur ? (
         <span role="alert" className="mt-0.5 block max-w-[10rem] text-xs text-danger">

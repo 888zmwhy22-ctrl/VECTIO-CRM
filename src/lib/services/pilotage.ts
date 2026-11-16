@@ -40,6 +40,8 @@ import {
   tauxRenouvellement,
   tjmMoyen,
   ventilerCra,
+  imputerCoutsReels,
+  bornesDuMois,
   type MotifNonVentile,
 } from "@/lib/finance";
 import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
@@ -49,7 +51,9 @@ import {
   filtreBesoins,
   filtreMissions,
 } from "@/lib/perimetre";
-import { STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
+import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
+import { decalerMois, moisDe } from "@/lib/finance/valeurs";
+import { nomComplet } from "@/lib/utils";
 import type { Contexte } from "@/lib/services/contexte";
 import { peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -816,6 +820,128 @@ export async function lireChiffresFinanciers(
 
     activite: decompterActivite(await activite),
   };
+}
+
+// -----------------------------------------------------------------------------
+//  La marge RÉELLE du périmètre (lot « Objectifs : cohérence »)
+// -----------------------------------------------------------------------------
+
+export type MargeReelle =
+  | { visible: false }
+  | {
+      visible: true;
+      /** Dernier jour compté : la fin du dernier mois clos, ou `null` s'il n'y en a aucun. */
+      arreteAu: Date | null;
+      parPersonne: Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>;
+    };
+
+/**
+ * CA FACTURÉ − COÛT RÉEL DES CONSULTANTS, INTERCONTRAT COMPRIS, par porteur
+ * (définition : `docs/VISION.md`, section 4 bis ; imputation :
+ * `imputerCoutsReels`). C'est l'objectif de marge — la marge THÉORIQUE et
+ * l'ancienne « marge réelle » de `lireChiffresFinanciers` (CA réalisé, sans
+ * intercontrat) restent des indicateurs à part.
+ *
+ * ARRÊTÉE AU DERNIER MOIS CLOS : la paie du mois en cours n'existe pas
+ * encore, et la compter vide ferait une marge de 100 %. La période en cours
+ * se lit donc « à fin octobre », jamais en partiel silencieux.
+ *
+ * DEUX CONDITIONS, comme tout coût (règle 19) : la permission de voir les
+ * coûts, et le périmètre de qui regarde — sans les accès partagés (règle 32).
+ * Sans la permission, rien n'est lu : masquer après coup laisserait le
+ * chiffre traverser le serveur.
+ */
+export async function lireMargeReelle(
+  filtres: { du: Date; au: Date; utilisateurIds: readonly string[]; portee?: Portee },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<MargeReelle> {
+  if (!peutVoirCouts(contexte)) return { visible: false };
+
+  const finDernierMoisClos = bornesDuMois(decalerMois(moisDe(maintenant), -1)).fin;
+  const arreteAu = filtres.au < finDernierMoisClos ? filtres.au : finDernierMoisClos;
+  if (arreteAu < filtres.du) return { visible: true, arreteAu: null, parPersonne: new Map() };
+
+  const perimetre = intersection(await perimetreDe(contexte, { partages: false }), filtres.utilisateurIds);
+  const missionsDuPerimetre = {
+    ...ACTIF,
+    ...(filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {}),
+    ...filtreMissions(perimetre),
+  };
+  const mois = moisEntre(filtres.du, arreteAu);
+
+  const [factures, consultants] = await Promise.all([
+    db.factureClient.findMany({
+      where: { absenteDepuisLe: null, emiseLe: { gte: filtres.du, lte: arreteAu }, mission: { is: missionsDuPerimetre } },
+      select: { ...CHAMPS_FACTURE, mission: { select: { proprietaireId: true } } },
+    }),
+    // Les consultants dont une mission est dans le périmètre, avec TOUTES leurs
+    // missions démarrées : la mission de référence d'un mois peut être portée
+    // par quelqu'un d'autre, et alors le coût n'est pas à nous.
+    db.candidat.findMany({
+      where: {
+        anonymiseLe: null,
+        missions: {
+          some: { ...missionsDuPerimetre, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+        },
+      },
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        typeContrat: true,
+        propositionContrat: true,
+        missions: {
+          where: { ...ACTIF, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+          select: { proprietaireId: true, demarrageReelLe: true, finReelleLe: true, coutJournalier: true },
+        },
+      },
+    }),
+  ]);
+  const ids = consultants.map((consultant) => consultant.id);
+
+  const [couts, cra] = await Promise.all([
+    // Les mois APRÈS la période aussi : une paie ultérieure prouve qu'un
+    // consultant en intercontrat est toujours salarié.
+    db.coutConsultant.findMany({
+      where: { candidatId: { in: ids }, mois: { gte: decalerMois(mois[0], -1) } },
+      select: { candidatId: true, mois: true, coutCentimes: true },
+    }),
+    db.craMensuel.findMany({
+      where: { candidatId: { in: ids }, mois: { in: mois } },
+      select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true },
+    }),
+  ]);
+
+  const porteurs = new Set(filtres.utilisateurIds);
+  const imputes = imputerCoutsReels({
+    consultants: consultants.map((consultant) => ({
+      id: consultant.id,
+      nom: nomComplet(consultant.prenom, consultant.nom),
+      remuneration: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat),
+      missions: consultant.missions.map((mission) => ({ ...mission, demarrageReelLe: mission.demarrageReelLe as Date })),
+    })),
+    mois,
+    couts,
+    cra,
+    porteurs,
+  });
+
+  const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>();
+  for (const id of filtres.utilisateurIds) {
+    const impute = imputes.get(id);
+    parPersonne.set(id, {
+      caFactureCentimes: 0,
+      coutsCentimes: impute?.coutsCentimes ?? 0,
+      manquants: impute?.manquants ?? [],
+    });
+  }
+  for (const facture of factures) {
+    const porteur = facture.mission?.proprietaireId;
+    if (!porteur || !parPersonne.has(porteur)) continue;
+    parPersonne.get(porteur)!.caFactureCentimes += caFacture([facture]).htCentimes;
+  }
+  return { visible: true, arreteAu, parPersonne };
 }
 
 // -----------------------------------------------------------------------------

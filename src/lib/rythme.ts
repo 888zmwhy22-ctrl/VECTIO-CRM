@@ -9,10 +9,11 @@
  *  leur façon finiraient par se contredire (même raisonnement que la
  *  règle 21 pour les chiffres).
  *
- *  LE TEMPS SE COMPTE EN JOURS OUVRÉS (du lundi au vendredi) : un lundi
- *  matin, une semaine n'est pas « à 3/7 », elle commence. Les jours fériés ne
- *  sont pas retirés — l'écart est d'un jour par mois au pire, et une liste de
- *  fériés à tenir serait une donnée de plus à oublier.
+ *  LE TEMPS SE COMPTE EN JOURS OUVRÉS : du lundi au vendredi, fériés
+ *  français retirés (`src/lib/calendrier.ts`) — les mêmes jours que ceux sur
+ *  lesquels les objectifs se répartissent. Un lundi matin, une semaine n'est
+ *  pas « à 3/7 », elle commence ; et la semaine du 11 novembre fait quatre
+ *  jours, pour son rythme comme pour son objectif.
  *
  *  AUCUNE MÉMOIRE : tout se recalcule à l'affichage (règle 20). C'est pour
  *  cela que la prospection reprend dès qu'on repasse SOUS le seuil de
@@ -21,7 +22,7 @@
  * =============================================================================
  */
 
-import { addDays, isWeekend } from "date-fns";
+import { calendrier, type Calendrier } from "@/lib/calendrier";
 import { cleJour } from "@/lib/periodes";
 import { joursEntre } from "@/lib/missions";
 
@@ -29,17 +30,9 @@ import { joursEntre } from "@/lib/missions";
 //  Jours ouvrés
 // -----------------------------------------------------------------------------
 
-/** Les jours ouvrés (lundi → vendredi) entre deux dates, bornes comprises. */
-export function joursOuvresEntre(debut: Date, fin: Date): number {
-  let compte = 0;
-  for (let jour = minuit(debut); jour <= fin; jour = addDays(jour, 1)) {
-    if (!isWeekend(jour)) compte += 1;
-  }
-  return compte;
-}
-
-function minuit(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+/** Les jours ouvrés entre deux dates, bornes comprises (calendrier par défaut si absent). */
+export function joursOuvresEntre(debut: Date, fin: Date, cal: Calendrier = calendrier()): number {
+  return cal.joursOuvres(cleJour(debut), cleJour(fin));
 }
 
 /**
@@ -47,12 +40,12 @@ function minuit(date: Date): Date {
  * compris : le soir venu, la journée est faite, et le matin on la doit déjà.
  * Une période passée vaut 1, une période à venir 0.
  */
-export function prorataEcoule(debut: Date, fin: Date, maintenant: Date): number {
+export function prorataEcoule(debut: Date, fin: Date, maintenant: Date, cal: Calendrier = calendrier()): number {
   if (maintenant > fin) return 1;
   if (maintenant < debut) return 0;
-  const total = joursOuvresEntre(debut, fin);
+  const total = joursOuvresEntre(debut, fin, cal);
   if (total === 0) return 1;
-  return Math.min(1, joursOuvresEntre(debut, maintenant) / total);
+  return Math.min(1, joursOuvresEntre(debut, maintenant, cal) / total);
 }
 
 // -----------------------------------------------------------------------------
@@ -134,38 +127,6 @@ export function etatCase(valeur: number, objectif: number | null, prorata: numbe
 export function tauxDeTransformation(effectues: number, planifies: number): number | null {
   if (planifies <= 0) return null;
   return Math.min(1, effectues / planifies);
-}
-
-// -----------------------------------------------------------------------------
-//  L'objectif d'une semaine, quand seul le mois en a un
-// -----------------------------------------------------------------------------
-
-/**
- * L'objectif d'une semaine DÉRIVÉ des objectifs mensuels : chaque jour ouvré
- * de la semaine reçoit la part de son mois (cible ÷ jours ouvrés du mois).
- * Une semaine à cheval sur deux mois prend un peu de chacun.
- *
- * `null` si aucun des mois touchés n'a d'objectif : on ne fabrique pas une
- * cible à partir de rien. Un mois sans objectif ne contribue pas.
- *
- * `ciblesParMois` : clé du mois (« AAAA-MM-01 ») → cible.
- */
-export function objectifHebdoDerive(
-  lundi: Date,
-  ciblesParMois: ReadonlyMap<string, number>,
-): number | null {
-  let total = 0;
-  let trouve = false;
-  for (let i = 0; i < 5; i += 1) {
-    const jour = addDays(minuit(lundi), i);
-    const premier = new Date(jour.getFullYear(), jour.getMonth(), 1);
-    const cible = ciblesParMois.get(cleJour(premier));
-    if (cible === undefined) continue;
-    trouve = true;
-    const dernier = new Date(jour.getFullYear(), jour.getMonth() + 1, 0);
-    total += cible / joursOuvresEntre(premier, dernier);
-  }
-  return trouve ? Math.round(total * 10) / 10 : null;
 }
 
 // -----------------------------------------------------------------------------
@@ -255,7 +216,12 @@ export function formaterValeurIndicateur(
   valeur: number,
   compact = false,
 ): string {
-  if (unite === "NOMBRE") return new Intl.NumberFormat("fr-FR").format(valeur);
+  // UNE DÉCIMALE POUR LES PETITES VALEURS (lot « Objectifs : cohérence ») :
+  // 0,2 D+ par semaine se lit, « 0 » mentirait. Au-delà de cent, l'unité
+  // suffit — 47,6 cold calls ne dit rien de plus que 48.
+  if (unite === "NOMBRE") {
+    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: Math.abs(valeur) < 100 ? 1 : 0 }).format(valeur);
+  }
   const enUnites = valeur / 100;
   if (unite === "CENTIEMES") return enUnites.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
   if (compact && Math.abs(enUnites) >= 1000) {

@@ -336,6 +336,12 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // y serait une cible changée sans trace.
     OBJECTIF: Prisma.ObjectifScalarFieldEnum,
     PARAMETRES_PILOTAGE: Prisma.ParametresPilotageScalarFieldEnum,
+    // Lot « Objectifs : cohérence » : l'objectif annuel, ses versions et le
+    // calendrier — un rythme ou un férié changé sans trace changerait le
+    // variable de quelqu'un.
+    OBJECTIF_ANNUEL: Prisma.ObjectifAnnuelScalarFieldEnum,
+    OBJECTIF_RYTHME: Prisma.RythmeObjectifScalarFieldEnum,
+    CALENDRIER: Prisma.CalendrierAnneeScalarFieldEnum,
     // Lot 10f : la trace ISO 9001 du point hebdo.
     POINT_HEBDO: Prisma.PointHebdoScalarFieldEnum,
     // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge.

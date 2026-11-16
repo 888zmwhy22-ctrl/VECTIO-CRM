@@ -21,6 +21,7 @@ import {
   creerCandidatEnBase,
   creerCompte,
   creerUtilisateur,
+  objectifSurPeriode,
 } from "../outils";
 
 /** Un jeudi de la semaine 46 : la semaine écoulée est la 45 (2 au 8 novembre). */
@@ -97,8 +98,13 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     const p = await pyramide();
     await coldCalls(p.alternant.id, 7, new Date(2026, 10, 4, 10));
     await coldCalls(p.alternant.id, 3, new Date(2026, 9, 28, 10));
-    await db.objectif.create({
-      data: { utilisateurId: p.alternant.id, fixeParId: p.manager.id, periodicite: "SEMAINE", debutPeriode: S45, indicateur: "COLD_CALL", cible: 10 },
+    await objectifSurPeriode({
+      utilisateurId: p.alternant.id,
+      fixeParId: p.manager.id,
+      periodicite: "SEMAINE",
+      debutPeriode: S45,
+      indicateur: "COLD_CALL",
+      cible: 10,
     });
 
     const vue = attendreReussite(
@@ -141,10 +147,16 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     expect(ligne.lignes.find((l) => l.indicateur === "COLD_CALL")!.cases[index].valeur).toBe(9);
   });
 
-  it("un objectif dérivé du mois (1,9) se fige en centièmes, sans arrondi", async () => {
+  it("un objectif dérivé du mois (1,75) se fige en centièmes, sans arrondi", async () => {
     const p = await pyramide();
-    await db.objectif.create({
-      data: { utilisateurId: p.alternant.id, fixeParId: p.manager.id, periodicite: "MOIS", debutPeriode: "2026-11-01", indicateur: "BESOIN", cible: 8 },
+    // 7 besoins en novembre (20 jours ouvrés) : la semaine 45 en a 5 → 1,75.
+    await objectifSurPeriode({
+      utilisateurId: p.alternant.id,
+      fixeParId: p.manager.id,
+      periodicite: "MOIS",
+      debutPeriode: "2026-11-01",
+      indicateur: "BESOIN",
+      cible: 7,
     });
     const avant = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
     const objectifAvant = avant.chiffres.find((c) => c.indicateur === "BESOIN")!.objectif;

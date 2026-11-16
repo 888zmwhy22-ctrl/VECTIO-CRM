@@ -1,61 +1,82 @@
 /**
  * =============================================================================
- *  Service — Objectifs répartis en cascade (lot 10a, corrigé le 12/11/2026)
+ *  Service — Objectifs cohérents à toutes les échelles
+ *  (lot 10a, refondu au lot « Objectifs : cohérence semaine, mois, année »)
  * =============================================================================
- *  Un objectif : une personne, une période, un indicateur, une cible.
+ *  UNE RÉFÉRENCE PAR PERSONNE, INDICATEUR ET ANNÉE : l'objectif annuel, fait
+ *  de VERSIONS datées (`objectifs_rythmes`). Ce qu'il vaut sur une semaine,
+ *  un mois, un trimestre ou l'année se calcule (`src/lib/rythmes-objectifs.ts`)
+ *  au prorata des jours ouvrés : les semaines retombent exactement sur le
+ *  mois, les mois sur l'année. C'est la base du variable et des lettres
+ *  d'objectifs : un objectif doit dire la même chose à toutes les échelles.
  *
- *  RÉPARTITION DE HAUT EN BAS :
+ *  SAISIR, c'est fixer un RYTHME à l'échelle affichée — « 3 / semaine »,
+ *  « 8 / mois », ou le TOTAL de l'année —, à partir du lundi de la semaine en
+ *  cours. Le passé garde son rythme : grille, points hebdo et challenges clos
+ *  ne bougent pas. Chaque version est journalisée.
  *
- *    · l'objectif d'une personne qui a des n-1 porte sur TOUT SON PÉRIMÈTRE
- *      (elle et ses n-1 en cascade) ; celui d'une personne sans n-1 est
- *      personnel ;
- *    · elle répartit cet objectif entre ses n-1 directs ; SA PART est
- *      « son objectif − la somme attribuée à ses n-1 directs ». Cette part
- *      se CALCULE à la lecture, elle ne se saisit jamais : stockée à côté,
- *      elle finirait par contredire la somme ;
- *    · chaque n-1 répartit à son tour ce qu'il a reçu.
- *
- *  L'ALERTE ne crie que si l'on a attribué PLUS que son objectif — une part
- *  négative. Une part positive est la règle, pas une anomalie.
+ *  RÉPARTITION DE HAUT EN BAS (inchangée depuis le 12/11/2026) : l'objectif
+ *  de qui a des n-1 porte sur TOUT SON PÉRIMÈTRE ; sa PART = objectif −
+ *  somme attribuée à ses n-1 directs, calculée à la lecture, à l'échelle
+ *  affichée. L'alerte ne crie que sur une part négative.
  *
  *  LE SUIVI compare la production du PÉRIMÈTRE à l'objectif, et la
  *  production PERSONNELLE à la part. Les chiffres viennent des seuls endroits
- *  qui les calculent (règle 21) : `indicateurs.ts` pour l'activité et les
- *  ETP, `lireChiffresFinanciers` pour le CA et la marge.
+ *  qui les calculent (règle 21) : `indicateurs.ts` pour l'activité, les ETP
+ *  et la croissance organique, `pilotage.ts` pour le CA et la marge réelle.
  *
- *  QUI FIXE QUOI se lit dans l'ORGANIGRAMME, jamais dans le nom d'une
- *  habilitation (règle 15) : on fixe celui de ses n-1 directs, si l'on porte
- *  `FIXER_OBJECTIFS` ; on fixe le sien seulement si l'on n'a PAS de
- *  responsable — le sommet de la pyramide. Un Directeur ne touche ni à
- *  l'objectif d'un autre Directeur, ni à ceux des n-2 qu'il laisse à leurs
- *  responsables : c'est ce qui fait la cascade.
+ *  QUI FIXE QUOI se lit dans l'ORGANIGRAMME (règle 15) : ses n-1 directs, si
+ *  l'on porte `FIXER_OBJECTIFS` ; soi-même seulement au sommet.
  *
- *  RIEN NE S'EFFACE (règle 8) : retirer un objectif l'archive, le refixer le
- *  restaure. Le journal garde chaque cible, et qui l'a fixée.
+ *  RIEN NE S'EFFACE (règle 8) : retirer un objectif ajoute une version SANS
+ *  rythme. L'ancienne table `objectifs` n'est plus lue ici : seule la
+ *  conversion (`conversion-objectifs.ts`) la lit.
  * =============================================================================
  */
 
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
-import { ACTIF } from "@/lib/archivage";
 import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
 import {
   bornesPeriode,
+  cleJour,
+  clePeriode,
+  dateDeCle,
   estDebutDePeriode,
   libellePeriode,
   periodePrecedente,
+  periodeSuivante,
 } from "@/lib/periodes";
+import type { Calendrier } from "@/lib/calendrier";
 import {
+  depuisPourSaisie,
+  enNombre,
+  fraction,
+  lireDecimal,
+  repartirObjectifs,
+  rythmeDeSaisie,
+  valeurSurPeriode,
+  versionAffichee,
+  versionEnVigueur,
+  type EchelleRythme,
+  type Fraction,
+  type ObjectifCalcul,
+  type VersionRythme,
+} from "@/lib/rythmes-objectifs";
+import { formaterValeurIndicateur } from "@/lib/rythme";
+import {
+  ECHELLES_SAISIE_OBJECTIF,
   indicateurAPeriodicite,
   indicateurAvecProspects,
   INDICATEURS_OBJECTIF,
   libelle,
+  natureObjectif,
   PERIODICITES_OBJECTIF,
   uniteObjectif,
   type PeriodiciteObjectif,
 } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { schemaCopieObjectifs, schemaObjectif, schemaPeriodeObjectifs } from "@/lib/validations";
+import { schemaObjectif, schemaPeriodeObjectifs, schemaReconductionObjectifs } from "@/lib/validations";
 import {
   echec,
   echecDroit,
@@ -66,20 +87,19 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
+import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import {
-  journaliserArchivage,
-  journaliserCreation,
-  journaliserModification,
-} from "@/lib/services/journal";
-import {
+  lireCroissanceOrganique,
   lireEtpEnMission,
   lireEvenementsActivite,
   type EtpEnMission,
   type EvenementActivite,
 } from "@/lib/services/indicateurs";
+import { lireCalendrier } from "@/lib/services/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { lireChiffresFinanciers } from "@/lib/services/pilotage";
-import type { Objectif } from "@/generated/prisma/client";
+import { lireChiffresFinanciers, lireMargeReelle } from "@/lib/services/pilotage";
+
+export { repartirObjectifs, type ObjectifReparti } from "@/lib/rythmes-objectifs";
 
 // -----------------------------------------------------------------------------
 //  Qui peut fixer quoi
@@ -94,11 +114,7 @@ export type PersonneObjectifs = {
 
 /**
  * Le refus, en clair, ou `null` si l'on peut fixer l'objectif de cette
- * personne.
- *
- * PURE : elle reçoit le contexte et la personne déjà lue, et se teste sans
- * base. L'écran l'appelle pour griser ce qu'il refuserait ; le service
- * l'appelle pour refuser. C'est le service qui décide.
+ * personne. PURE : l'écran l'appelle pour griser, le service pour refuser.
  */
 export function refusFixation(contexte: Contexte, personne: PersonneObjectifs): string | null {
   if (!aLaPermission(contexte, "FIXER_OBJECTIFS")) {
@@ -123,53 +139,180 @@ async function lirePersonne(utilisateurId: string): Promise<PersonneObjectifs | 
   });
 }
 
+/** La cible tapée, en fraction EXACTE de l'unité de stockage (règle 27). */
+function lireCible(indicateur: string, cible: string): Fraction | null {
+  switch (uniteObjectif(indicateur)) {
+    case "CENTIMES": {
+      const centimes = lireMontantCentimes(cible);
+      return centimes === null || centimes < 0 ? null : fraction(centimes);
+    }
+    case "CENTIEMES": {
+      const centiemes = lireCentiemes(cible);
+      return centiemes === null || centiemes < 0 ? null : fraction(centiemes);
+    }
+    case "NOMBRE":
+      return lireDecimal(cible);
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Lecture des versions
+// -----------------------------------------------------------------------------
+
+/** Une version telle que stockée, avec ce qu'il faut pour l'afficher. */
+export type VersionStockee = VersionRythme & {
+  id: string;
+  saisie: Fraction | null;
+  echelleSaisie: string;
+  origine: string;
+  fixePar: string | null;
+};
+
+const fractionOuNull = (n: bigint | null, d: bigint | null): Fraction | null =>
+  n === null || d === null ? null : fraction(n, d);
+
 /**
- * Ce qui dépend de l'indicateur, au-delà de Zod : la période (le CA se lit
- * sur des CRA mensuels, les ETP au dernier jour d'un mois, d'un trimestre ou
- * d'une année) et « prospects seulement », qui n'a de sens que pour P+ et RDV.
+ * Les objectifs annuels de ces personnes sur ces années, rangés par
+ * « personne|indicateur ». Une seule requête, versions comprises.
  */
-function refusForme(donnees: {
-  periodicite: PeriodiciteObjectif;
-  debutPeriode: string;
+async function chargerObjectifs(
+  utilisateurIds: readonly string[],
+  annees: readonly number[],
+): Promise<Map<string, ObjectifCalcul<VersionStockee>[]>> {
+  const lignes = await db.objectifAnnuel.findMany({
+    where: { utilisateurId: { in: [...utilisateurIds] }, annee: { in: [...annees] } },
+    include: {
+      rythmes: {
+        orderBy: { appliqueDepuis: "asc" },
+        include: { fixePar: { select: { prenom: true, nom: true } } },
+      },
+    },
+  });
+  const parCle = new Map<string, ObjectifCalcul<VersionStockee>[]>();
+  for (const ligne of lignes) {
+    const cle = `${ligne.utilisateurId}|${ligne.indicateur}`;
+    const objectif: ObjectifCalcul<VersionStockee> = {
+      annee: ligne.annee,
+      nature: natureObjectif(ligne.indicateur),
+      versions: ligne.rythmes.map((rythme) => ({
+        id: rythme.id,
+        appliqueDepuis: rythme.appliqueDepuis,
+        rythme: fractionOuNull(rythme.rythmeNumerateur, rythme.rythmeDenominateur),
+        prospectsSeulement: rythme.prospectsSeulement,
+        saisie: fractionOuNull(rythme.saisieNumerateur, rythme.saisieDenominateur),
+        echelleSaisie: rythme.echelleSaisie,
+        origine: rythme.origine,
+        fixePar: rythme.fixePar ? nomComplet(rythme.fixePar.prenom, rythme.fixePar.nom) : null,
+      })),
+    };
+    parCle.set(cle, [...(parCle.get(cle) ?? []), objectif].sort((a, b) => a.annee - b.annee));
+  }
+  return parCle;
+}
+
+function anneesEntre(debut: string, fin: string): number[] {
+  const annees: number[] = [];
+  for (let annee = Number(debut.slice(0, 4)); annee <= Number(fin.slice(0, 4)); annee += 1) annees.push(annee);
+  return annees;
+}
+
+/** Ce qu'un objectif vaut sur une période, et d'où il vient. */
+export type ObjectifDePeriode = {
+  utilisateurId: string;
   indicateur: string;
   prospectsSeulement: boolean;
-}): string | null {
-  if (!estDebutDePeriode(donnees.debutPeriode, donnees.periodicite)) {
-    return `La date de début ne commence pas ${
-      { SEMAINE: "une semaine (un lundi)", MOIS: "un mois", TRIMESTRE: "un trimestre", ANNEE: "une année" }[
-        donnees.periodicite
-      ]
-    }.`;
-  }
-  if (!indicateurAPeriodicite(donnees.indicateur, donnees.periodicite)) {
-    const permises = INDICATEURS_OBJECTIF.find((i) => i.valeur === donnees.indicateur)?.periodicites ?? [];
-    return `Un objectif « ${libelle(INDICATEURS_OBJECTIF, donnees.indicateur)} » se fixe par ${permises
-      .map((p) => libelle(PERIODICITES_OBJECTIF, p).toLowerCase())
-      .join(", ")}.`;
-  }
-  if (donnees.prospectsSeulement && !indicateurAvecProspects(donnees.indicateur)) {
-    return "« Prospects seulement » ne vaut que pour les P+ et les RDV.";
-  }
-  return null;
-}
+  /** Exacte, dans l'unité de stockage. */
+  cible: Fraction;
+  /** La version affichée : ce qui a été tapé, à quelle échelle, par qui. */
+  saisie: { valeur: number; echelle: string } | null;
+  fixePar: string | null;
+};
 
-/** La cible en unité de stockage : un nombre, des centimes ou des centièmes (règle 27). */
-function lireCible(indicateur: string, cible: string): number | null {
-  switch (uniteObjectif(indicateur)) {
-    case "CENTIMES":
-      return lireMontantCentimes(cible);
-    case "CENTIEMES":
-      return lireCentiemes(cible);
-    case "NOMBRE": {
-      const nettoyee = cible.replace(/\s/g, "");
-      return /^\d+$/.test(nettoyee) ? Number(nettoyee) : null;
+/**
+ * LA LECTURE DES OBJECTIFS D'UNE OU PLUSIEURS PÉRIODES, quelle que soit leur
+ * échelle : les semaines de la grille, le mois d'une jauge, l'année d'une
+ * lettre d'objectifs. Tous les écrans passent par elle — c'est ce qui
+ * garantit qu'ils disent la même chose. Une seule requête pour toutes les
+ * périodes ; le résultat est rangé dans le même ordre qu'elles.
+ */
+export async function lireObjectifsSurPeriodes(p: {
+  utilisateurIds: readonly string[];
+  periodes: readonly { debut: string; fin: string }[];
+  indicateurs?: readonly string[];
+  calendrier?: Calendrier;
+}): Promise<ObjectifDePeriode[][]> {
+  if (p.periodes.length === 0) return [];
+  const cal = p.calendrier ?? (await lireCalendrier());
+  const premier = p.periodes.reduce((min, periode) => (periode.debut < min ? periode.debut : min), p.periodes[0].debut);
+  const dernier = p.periodes.reduce((max, periode) => (periode.fin > max ? periode.fin : max), p.periodes[0].fin);
+  const parCle = await chargerObjectifs(p.utilisateurIds, anneesEntre(premier, dernier));
+
+  return p.periodes.map(({ debut, fin }) => {
+    const resultat: ObjectifDePeriode[] = [];
+    for (const [cle, objectifs] of parCle) {
+      const [utilisateurId, indicateur] = cle.split("|");
+      if (p.indicateurs && !p.indicateurs.includes(indicateur)) continue;
+      const cible = valeurSurPeriode(objectifs, debut, fin, cal);
+      if (cible === null) continue;
+      const version = versionAffichee(objectifs, debut, fin);
+      resultat.push({
+        utilisateurId,
+        indicateur,
+        prospectsSeulement: version?.prospectsSeulement ?? false,
+        cible,
+        saisie:
+          version && version.saisie ? { valeur: enNombre(version.saisie), echelle: version.echelleSaisie } : null,
+        fixePar: version?.fixePar ?? null,
+      });
     }
-  }
+    return resultat;
+  });
 }
 
-/** La cible telle qu'on l'écrit : euros et ETP repassent par la virgule. */
-export function cibleEnSaisie(indicateur: string, cible: number): string {
-  return uniteObjectif(indicateur) === "NOMBRE" ? String(cible) : String(cible / 100).replace(".", ",");
+/** La même lecture, pour une seule période. */
+export async function lireObjectifsSurPeriode(p: {
+  utilisateurIds: readonly string[];
+  debut: string;
+  fin: string;
+  indicateurs?: readonly string[];
+  calendrier?: Calendrier;
+}): Promise<ObjectifDePeriode[]> {
+  const [resultat] = await lireObjectifsSurPeriodes({ ...p, periodes: [{ debut: p.debut, fin: p.fin }] });
+  return resultat ?? [];
+}
+
+/**
+ * « saisi : 8 / mois · 6,5 en mai (17 jours ouvrés) » — dit partout où une
+ * valeur DÉRIVÉE apparaît (décision A du 16/11/2026). `null` quand la valeur
+ * affichée est exactement celle qui a été tapée, à la même échelle.
+ */
+export function explicationObjectif(p: {
+  indicateur: string;
+  cible: number;
+  saisie: { valeur: number; echelle: string } | null;
+  periodicite: PeriodiciteObjectif;
+  debutPeriode: string;
+  joursOuvres: number;
+}): string | null {
+  if (!p.saisie) return null;
+  const unite = uniteObjectif(p.indicateur);
+  const saisi = formaterValeurIndicateur(unite, p.saisie.valeur);
+  if (natureObjectif(p.indicateur) === "STOCK") {
+    return p.saisie.echelle === p.periodicite ? null : `niveau visé, le même à toutes les échelles`;
+  }
+  const memeValeur = Math.abs(p.saisie.valeur - p.cible) < 1e-9;
+  // Une cible reprise du lot 10a vaut pour SA période : affichée sur elle,
+  // elle n'est pas dérivée.
+  if (memeValeur && (p.saisie.echelle === p.periodicite || p.saisie.echelle === "PERIODE")) return null;
+  const echelle =
+    p.saisie.echelle === "PERIODE" ? "sa période (repris du lot 10a)" : libelle(ECHELLES_SAISIE_OBJECTIF, p.saisie.echelle);
+  const quand = {
+    SEMAINE: "cette semaine-là",
+    MOIS: `en ${libellePeriode(p.debutPeriode, "MOIS").split(" ")[0].toLowerCase()}`,
+    TRIMESTRE: "sur le trimestre",
+    ANNEE: `en ${p.debutPeriode.slice(0, 4)}`,
+  }[p.periodicite];
+  return `saisi : ${saisi} / ${echelle} · ${formaterValeurIndicateur(unite, p.cible)} ${quand} (${p.joursOuvres} jours ouvrés)`;
 }
 
 // -----------------------------------------------------------------------------
@@ -177,16 +320,31 @@ export function cibleEnSaisie(indicateur: string, cible: number): string {
 // -----------------------------------------------------------------------------
 
 /**
- * Fixe (ou change, ou retire) l'objectif d'une personne.
+ * L'année dont on change l'objectif en saisissant sur une période : celle
+ * d'aujourd'hui si la période le contient (la semaine du 29 décembre au
+ * 4 janvier, vue le 2 janvier, change l'année qui commence), sinon celle de
+ * son premier jour.
+ */
+function anneeDeSaisie(debut: string, fin: string, aujourdhui: string): number {
+  return Number((debut <= aujourdhui && aujourdhui <= fin ? aujourdhui : debut).slice(0, 4));
+}
+
+/**
+ * Fixe (ou change, ou retire) l'objectif d'une personne, à l'échelle de la
+ * période affichée, à partir du lundi de la semaine en cours.
  *
- * UNE CIBLE VIDE RETIRE l'objectif : il est archivé, jamais supprimé. Une
- * cible donnée sur un objectif archivé le restaure — la contrainte d'unicité
- * l'impose, et c'est ce qu'on veut : un seul fil d'historique par case.
+ * `periodicite` + `debutPeriode` : la période que l'on regarde. Son échelle
+ * est celle de la saisie (« 8 » sur un mois = « 8 / mois ») ; son année est
+ * celle de l'objectif. Une période entièrement passée ne se modifie plus.
+ *
+ * UNE CIBLE VIDE RETIRE l'objectif : une version sans rythme, jamais une
+ * suppression.
  */
 export async function fixerObjectif(
   entree: unknown,
   contexte: Contexte,
-): Promise<ResultatService<Objectif | null>> {
+  maintenant = new Date(),
+): Promise<ResultatService<{ id: string } | null>> {
   const analyse = schemaObjectif.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -195,182 +353,214 @@ export async function fixerObjectif(
 
   const { utilisateurId, periodicite, debutPeriode, indicateur, prospectsSeulement } = analyse.data;
 
-  const refus = refusForme(analyse.data);
-  if (refus) return echec(refus);
+  if (!estDebutDePeriode(debutPeriode, periodicite)) {
+    return echec("La date de début ne commence pas la période demandée.");
+  }
+  if (!indicateurAPeriodicite(indicateur, periodicite)) {
+    const permises = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur)?.periodicites ?? [];
+    return echec(
+      `Un objectif « ${libelle(INDICATEURS_OBJECTIF, indicateur)} » se lit et se fixe par ${permises
+        .map((p) => libelle(PERIODICITES_OBJECTIF, p).toLowerCase())
+        .join(", ")}.`,
+    );
+  }
+  if (prospectsSeulement && !indicateurAvecProspects(indicateur)) {
+    return echec("« Prospects seulement » ne vaut que pour les P+ et les RDV.");
+  }
 
   const personne = await lirePersonne(utilisateurId);
   if (!personne) return echecIntrouvable("Cette personne n'existe plus.");
   const refusPersonne = refusFixation(contexte, personne);
   if (refusPersonne) return echecDroit(refusPersonne);
 
-  let cible: number | null = null;
+  let valeur: Fraction | null = null;
   if (analyse.data.cible !== null) {
-    cible = lireCible(indicateur, analyse.data.cible);
-    if (cible === null) {
+    valeur = lireCible(indicateur, analyse.data.cible);
+    if (valeur === null) {
       return echec(
         {
           CENTIMES: "Montant illisible : écrivez-le en euros, par exemple 80 000.",
           CENTIEMES: "Nombre d'ETP illisible : par exemple 12 ou 12,5.",
-          NOMBRE: "La cible est un nombre entier, sans décimale.",
+          NOMBRE: "Nombre illisible : par exemple 8, ou 0,2.",
         }[uniteObjectif(indicateur)],
         { cible: ["Valeur illisible."] },
       );
     }
   }
 
-  const cle = { utilisateurId, periodicite, debutPeriode, indicateur };
-  const actuel = await db.objectif.findUnique({
-    where: { utilisateurId_periodicite_debutPeriode_indicateur: cle },
-  });
-
-  // RETIRER : archiver ce qui existe, ne rien faire sinon.
-  if (cible === null) {
-    if (!actuel || actuel.archiveLe) return reussite(null);
-    const retire = await db.$transaction(async (transaction) => {
-      const archive = await transaction.objectif.update({
-        where: { id: actuel.id },
-        data: { archiveLe: new Date(), archiveParId: contexte.utilisateurId },
-      });
-      await journaliserArchivage(transaction, "OBJECTIF", actuel.id, "ARCHIVAGE", contexte);
-      return archive;
-    });
-    signalerActivite();
-    return reussite(retire);
+  // À PARTIR DE QUAND : le lundi de la semaine en cours, et jamais sur une
+  // période déjà passée — elle garde son objectif d'origine.
+  const finPeriode = cleJour(bornesPeriode(debutPeriode, periodicite).fin);
+  const annee = anneeDeSaisie(debutPeriode, finPeriode, cleJour(maintenant));
+  const quand = depuisPourSaisie(annee, cleJour(maintenant));
+  if ("refus" in quand) return echec(quand.refus);
+  const { depuis } = quand;
+  if (finPeriode < depuis) {
+    return echec(
+      "Cette période est passée : son objectif ne change plus. Une saisie s'applique à partir de la semaine en cours.",
+    );
   }
 
-  const objectif = await db.$transaction(async (transaction) => {
-    if (!actuel) {
-      const cree = await transaction.objectif.create({
-        data: { ...cle, prospectsSeulement, cible, fixeParId: contexte.utilisateurId },
-      });
-      await journaliserCreation(transaction, "OBJECTIF", cree.id, contexte);
-      return cree;
-    }
+  const cal = await lireCalendrier();
+  const existant = await db.objectifAnnuel.findUnique({
+    where: { utilisateurId_annee_indicateur: { utilisateurId, annee, indicateur } },
+    include: { rythmes: { orderBy: { appliqueDepuis: "asc" } } },
+  });
+  const versions = (existant?.rythmes ?? []).map((rythme) => ({
+    ...rythme,
+    rythme: fractionOuNull(rythme.rythmeNumerateur, rythme.rythmeDenominateur),
+  }));
+  const avant = versions.filter((version) => version.appliqueDepuis < depuis);
 
-    if (actuel.archiveLe) {
-      await journaliserArchivage(transaction, "OBJECTIF", actuel.id, "RESTAURATION", contexte);
-    }
-    const modifie = await transaction.objectif.update({
-      where: { id: actuel.id },
-      data: { prospectsSeulement, cible, fixeParId: contexte.utilisateurId, archiveLe: null, archiveParId: null },
+  // RETIRER : rien à faire s'il n'y a déjà plus d'objectif à partir de là.
+  let rythme: Fraction | null = null;
+  if (valeur === null) {
+    const enVigueur = existant
+      ? versionEnVigueur({ annee, nature: natureObjectif(indicateur), versions }, depuis)
+      : null;
+    const aVenir = versions.some((version) => version.appliqueDepuis > depuis && version.rythme !== null);
+    if ((!enVigueur || enVigueur.rythme === null) && !aVenir) return reussite(null);
+  } else {
+    const calcul = rythmeDeSaisie({
+      valeur,
+      echelle: periodicite as EchelleRythme,
+      nature: natureObjectif(indicateur),
+      annee,
+      depuis,
+      versionsAvant: avant,
+      cal,
     });
-    await journaliserModification(transaction, "OBJECTIF", actuel.id, actuel, modifie, contexte);
-    return modifie;
+    if ("refus" in calcul) return echec(calcul.refus);
+    rythme = calcul.rythme;
+  }
+
+  const donnees = {
+    rythmeNumerateur: rythme?.n ?? null,
+    rythmeDenominateur: rythme?.d ?? null,
+    saisieNumerateur: valeur?.n ?? null,
+    saisieDenominateur: valeur?.d ?? null,
+    echelleSaisie: periodicite,
+    prospectsSeulement,
+    origine: "SAISIE",
+    fixeParId: contexte.utilisateurId,
+  };
+
+  const objectifId = await db.$transaction(async (transaction) => {
+    let id = existant?.id;
+    if (!id) {
+      const cree = await transaction.objectifAnnuel.create({ data: { utilisateurId, annee, indicateur } });
+      await journaliserCreation(transaction, "OBJECTIF_ANNUEL", cree.id, contexte);
+      id = cree.id;
+    }
+    // LA VERSION DE LA SEMAINE EN COURS, et celles déjà posées plus tard dans
+    // l'année (une conversion, une saisie faite d'avance) : la nouvelle
+    // saisie vaut pour TOUT le reste de l'année. Le passé n'est pas touché.
+    const aRemplacer = versions.filter((version) => version.appliqueDepuis >= depuis);
+    if (!aRemplacer.some((version) => version.appliqueDepuis === depuis)) {
+      const creee = await transaction.rythmeObjectif.create({ data: { objectifId: id, appliqueDepuis: depuis, ...donnees } });
+      await journaliserCreation(transaction, "OBJECTIF_RYTHME", creee.id, contexte);
+    }
+    for (const version of aRemplacer) {
+      const { rythme: _calcule, ...actuelle } = version;
+      const modifiee = await transaction.rythmeObjectif.update({ where: { id: version.id }, data: donnees });
+      await journaliserModification(transaction, "OBJECTIF_RYTHME", version.id, actuelle, modifiee, contexte);
+    }
+    return id;
   });
 
   signalerActivite();
-  return reussite(objectif);
+  return reussite({ id: objectifId });
 }
 
 /**
- * « Copier la période précédente » en un clic : chaque objectif que l'on
- * PEUT fixer est recopié, sauf là où la nouvelle période en a déjà un — on
- * ne remplace jamais une cible déjà décidée.
+ * « Reconduire l'année précédente » : pour chaque objectif que l'on PEUT
+ * fixer, la saisie en vigueur au 31 décembre est reprise TELLE QU'ELLE A ÉTÉ
+ * TAPÉE — « 8 / mois » reste « 8 / mois », et son rythme se recalcule sur
+ * les jours ouvrés de la nouvelle année. Un objectif déjà posé sur la
+ * nouvelle année n'est jamais remplacé. Un objectif repris du lot 10a pour
+ * une seule période n'a pas d'échelle à reconduire : il est compté à part.
  */
-export async function copierObjectifsPeriodePrecedente(
+export async function reconduireObjectifsAnneePrecedente(
   entree: unknown,
   contexte: Contexte,
-): Promise<ResultatService<{ copies: number; dejaFixes: number; depuis: string }>> {
-  const analyse = schemaCopieObjectifs.safeParse(entree);
+  maintenant = new Date(),
+): Promise<ResultatService<{ reconduits: number; dejaFixes: number; sansEchelle: number }>> {
+  const analyse = schemaReconductionObjectifs.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
   const refusPermission = exigerPermission(contexte, "FIXER_OBJECTIFS");
   if (refusPermission) return refusPermission;
 
-  const { periodicite, debutPeriode } = analyse.data;
-  if (!estDebutDePeriode(debutPeriode, periodicite)) {
-    return echec("La période demandée ne commence pas au bon jour.");
-  }
-  const depuis = periodePrecedente(debutPeriode, periodicite);
+  const { annee } = analyse.data;
+  const quand = depuisPourSaisie(annee, cleJour(maintenant));
+  if ("refus" in quand) return echec(quand.refus);
 
   const [anciens, existants] = await Promise.all([
-    db.objectif.findMany({
-      where: { ...ACTIF, periodicite, debutPeriode: depuis },
-      include: { utilisateur: { select: { id: true, responsableId: true, actif: true } } },
+    db.objectifAnnuel.findMany({
+      where: { annee: annee - 1 },
+      include: {
+        utilisateur: { select: { id: true, responsableId: true, actif: true } },
+        rythmes: { orderBy: { appliqueDepuis: "asc" } },
+      },
     }),
-    db.objectif.findMany({
-      where: { ...ACTIF, periodicite, debutPeriode },
-      select: { utilisateurId: true, indicateur: true },
-    }),
+    db.objectifAnnuel.findMany({ where: { annee }, include: { rythmes: { select: { rythmeNumerateur: true } } } }),
   ]);
+  const dejaLa = new Set(
+    existants
+      .filter((objectif) => objectif.rythmes.some((rythme) => rythme.rythmeNumerateur !== null))
+      .map((objectif) => `${objectif.utilisateurId}|${objectif.indicateur}`),
+  );
 
-  const dejaLa = new Set(existants.map((objectif) => `${objectif.utilisateurId}|${objectif.indicateur}`));
-
-  let copies = 0;
+  let reconduits = 0;
   let dejaFixes = 0;
+  let sansEchelle = 0;
   for (const ancien of anciens) {
     if (refusFixation(contexte, ancien.utilisateur)) continue;
+    const derniere = [...ancien.rythmes].reverse().find((rythme) => rythme.appliqueDepuis <= `${annee - 1}-12-31`);
+    if (!derniere || derniere.saisieNumerateur === null || derniere.saisieDenominateur === null) continue;
     if (dejaLa.has(`${ancien.utilisateurId}|${ancien.indicateur}`)) {
       dejaFixes += 1;
       continue;
     }
-
+    if (!(PERIODICITES_OBJECTIF as readonly { valeur: string }[]).some((p) => p.valeur === derniere.echelleSaisie)) {
+      sansEchelle += 1;
+      continue;
+    }
+    const echelle = derniere.echelleSaisie as PeriodiciteObjectif;
+    // La saisie se rejoue sur la période de son échelle qui contient le
+    // premier jour d'application : « 8 » sur un mois redevient « 8 / mois ».
     const resultat = await fixerObjectif(
       {
         utilisateurId: ancien.utilisateurId,
-        periodicite,
-        debutPeriode,
+        periodicite: echelle,
+        debutPeriode: premierePeriodeDepuis(quand.depuis, echelle),
         indicateur: ancien.indicateur,
-        prospectsSeulement: ancien.prospectsSeulement,
-        cible: cibleEnSaisie(ancien.indicateur, ancien.cible),
+        prospectsSeulement: derniere.prospectsSeulement,
+        cible: enSaisie(ancien.indicateur, fraction(derniere.saisieNumerateur, derniere.saisieDenominateur)),
       },
       contexte,
+      maintenant,
     );
-    if (resultat.succes) copies += 1;
+    if (resultat.succes) reconduits += 1;
   }
 
-  return reussite({ copies, dejaFixes, depuis });
+  return reussite({ reconduits, dejaFixes, sansEchelle });
 }
-
-// -----------------------------------------------------------------------------
-//  La répartition, sans base
-// -----------------------------------------------------------------------------
-
-export type ObjectifReparti = {
-  utilisateurId: string;
-  indicateur: string;
-  prospectsSeulement: boolean;
-  /** L'objectif de son périmètre (ou personnel, sans n-1). */
-  cible: number;
-  /** La somme attribuée à ses n-1 directs. */
-  reparti: number;
-  /** Sa part : cible − réparti. Calculée, jamais saisie. */
-  part: number;
-  /**
-   * N-1 directs dont l'objectif ne se compare pas (« prospects seulement »
-   * d'un côté, total de l'autre) : non comptés dans le réparti, et annoncés.
-   */
-  nonComparables: number;
-};
 
 /**
- * La part de chacun, PURE : pour chaque objectif, la somme des objectifs de
- * ses n-1 DIRECTS sur le même indicateur. Les n-2 ne comptent pas ici : ce
- * qu'un n-1 répartit à son tour est déjà dans ce qu'il a reçu.
- *
- * On ne somme que ce qui se compare : un objectif « P+ prospects » ne
- * s'additionne pas à un objectif « P+ » tout court.
+ * La première période de cette échelle qui COMMENCE à partir de ce jour :
+ * la semaine du 28 décembre appartient encore à l'année qui finit.
  */
-export function repartirObjectifs(
-  objectifs: readonly { utilisateurId: string; indicateur: string; prospectsSeulement: boolean; cible: number }[],
-  n1Directs: ReadonlyMap<string, readonly string[]>,
-): ObjectifReparti[] {
-  return objectifs.map((objectif) => {
-    let reparti = 0;
-    let nonComparables = 0;
-    for (const n1 of n1Directs.get(objectif.utilisateurId) ?? []) {
-      const attribue = objectifs.find((o) => o.utilisateurId === n1 && o.indicateur === objectif.indicateur);
-      if (!attribue) continue;
-      if (attribue.prospectsSeulement === objectif.prospectsSeulement) reparti += attribue.cible;
-      else nonComparables += 1;
-    }
-    return { ...objectif, reparti, part: objectif.cible - reparti, nonComparables };
-  });
+function premierePeriodeDepuis(jour: string, echelle: PeriodiciteObjectif): string {
+  const cle = clePeriode(dateDeCle(jour), echelle);
+  return cle >= jour || echelle !== "SEMAINE" ? cle : periodeSuivante(cle, "SEMAINE");
 }
 
-/** L'alerte : on a attribué plus que son objectif. */
-export function alertesDeRepartition(reparts: readonly ObjectifReparti[]): ObjectifReparti[] {
-  return reparts.filter((objectif) => objectif.part < 0);
+/** Une fraction de l'unité de stockage, réécrite comme on la tape. */
+function enSaisie(indicateur: string, valeur: Fraction): string {
+  const nombre = enNombre(valeur);
+  const enUnites = uniteObjectif(indicateur) === "NOMBRE" ? nombre : nombre / 100;
+  return String(Math.round(enUnites * 1_000_000) / 1_000_000);
 }
 
 // -----------------------------------------------------------------------------
@@ -381,13 +571,17 @@ export function alertesDeRepartition(reparts: readonly ObjectifReparti[]): Objec
 export type Realise = {
   personnel: number | null;
   perimetre: number | null;
+  /** Pourquoi il n'y a pas de chiffre, ou jusqu'où il est arrêté. */
+  note: string | null;
+  /** Ce qui manque pour calculer la marge réelle (coûts non renseignés). */
+  manquants: string[];
 };
 
 /**
  * Ce que ces personnes ont produit sur un indicateur d'activité, tel qu'un
  * OBJECTIF le compte : « prospects seulement » ne retient que les P+ et RDV
  * étiquetés prospect. PURE, et seul endroit qui le sait : l'écran des
- * objectifs, le tableau de bord et « Ma journée » (lot 10b) passent par elle.
+ * objectifs, le tableau de bord et « Ma journée » passent par elle.
  */
 export function compterPourObjectif(
   evenements: readonly EvenementActivite[],
@@ -404,44 +598,56 @@ export function compterPourObjectif(
   ).length;
 }
 
+const ACTIVITE: readonly string[] = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
+
+/** « à fin octobre 2026 ». */
+function libelleArret(date: Date): string {
+  return `à fin ${date.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`;
+}
+
 /**
  * Ce que chaque personne a produit sur la période, indicateur par
- * indicateur. Le PÉRIMÈTRE d'une personne se compare à son objectif, sa
- * production PERSONNELLE à sa part.
+ * indicateur, lu là où chaque chiffre se calcule. Le périmètre lu est celui
+ * de qui regarde, sans les accès partagés (règle 32).
  *
- * Le périmètre lu est celui de qui regarde, sans les accès partagés (règle
- * 32) : on ne compte pas dans les objectifs ce qu'on ne verrait pas dans un
- * tableau de bord.
+ * Exportée pour le tableau de bord, qui lit les mêmes réalisés.
  */
-async function lireRealise(
-  contexte: Contexte,
-  personnes: readonly string[],
-  cascade: (id: string) => string[],
-  periodicite: PeriodiciteObjectif,
-  debutPeriode: string,
-) {
-  const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
-  const perimetre = await perimetreDe(contexte, { partages: false });
+export async function lireRealise(p: {
+  contexte: Contexte;
+  personnes: readonly string[];
+  cascade: (id: string) => string[];
+  debut: Date;
+  fin: Date;
+  indicateurs: readonly string[];
+  maintenant?: Date;
+}) {
+  const { debut, fin, indicateurs } = p;
+  const perimetre = await perimetreDe(p.contexte, { partages: false });
+  const veut = (indicateur: string) => indicateurs.includes(indicateur);
 
-  const [evenements, etp] = await Promise.all([
-    periodicite === "SEMAINE" || periodicite === "MOIS"
+  const [evenements, etp, croissance, marge] = await Promise.all([
+    indicateurs.some((i) => ACTIVITE.includes(i))
       ? lireEvenementsActivite(perimetre, { debut, fin })
-      : Promise.resolve([]),
-    lireEtpEnMission(perimetre, { debut, fin }),
+      : Promise.resolve([] as EvenementActivite[]),
+    veut("ETP") ? lireEtpEnMission(perimetre, { debut, fin }) : Promise.resolve(null),
+    veut("CROISSANCE") ? lireCroissanceOrganique(perimetre, { debut, fin }) : Promise.resolve(null),
+    veut("MARGE_REELLE")
+      ? lireMargeReelle({ du: debut, au: fin, utilisateurIds: p.personnes }, p.contexte, p.maintenant)
+      : Promise.resolve(null),
   ]);
 
-  // CA et marge : au mois, par le seul service qui les calcule. Un appel par
-  // personne, comme l'explorateur — une agrégation réécrite ici donnerait un
-  // autre total que le tableau de bord.
-  const finances = new Map<string, { ca: number; marge: number }>();
-  if (periodicite === "MOIS") {
+  // LE CA : par le seul service qui le calcule, un appel par personne, comme
+  // l'explorateur — une agrégation réécrite ici donnerait un autre total.
+  const ca = new Map<string, number>();
+  if (veut("CA")) {
     await Promise.all(
-      personnes.map(async (id) => {
+      p.personnes.map(async (id) => {
         const chiffres = await lireChiffresFinanciers(
           { portee: "groupe", proprietaireId: id, du: debut, au: fin },
-          contexte,
+          p.contexte,
+          p.maintenant,
         );
-        finances.set(id, { ca: chiffres.caRealiseCentimes, marge: chiffres.margeTheoriqueCentimes });
+        ca.set(id, chiffres.caRealiseCentimes);
       }),
     );
   }
@@ -449,27 +655,54 @@ async function lireRealise(
   const personnel = (id: string, indicateur: string, prospectsSeulement: boolean): number | null => {
     switch (indicateur) {
       case "CA":
-        return finances.get(id)?.ca ?? null;
-      case "MARGE":
-        return finances.get(id)?.marge ?? null;
+        return ca.get(id) ?? null;
       case "ETP":
-        return etp.parPersonne.get(id)?.etpCentiemes ?? 0;
+        return etp?.parPersonne.get(id)?.etpCentiemes ?? 0;
+      case "CROISSANCE":
+        return croissance?.get(id) ?? 0;
       default:
-        if (periodicite !== "SEMAINE" && periodicite !== "MOIS") return null;
-        return compterPourObjectif(evenements, [id], indicateur, prospectsSeulement);
+        return ACTIVITE.includes(indicateur) ? compterPourObjectif(evenements, [id], indicateur, prospectsSeulement) : null;
     }
   };
 
   const realise = (id: string, indicateur: string, prospectsSeulement: boolean): Realise => {
+    if (indicateur === "MARGE_REELLE") {
+      if (!marge || !marge.visible) {
+        return { personnel: null, perimetre: null, note: "masquée — réservée à qui voit les coûts", manquants: [] };
+      }
+      if (!marge.arreteAu) return { personnel: null, perimetre: null, note: "aucun mois clos", manquants: [] };
+      const membres = p.cascade(id);
+      const manquants = membres.flatMap((membre) => marge.parPersonne.get(membre)?.manquants ?? []);
+      const sien = marge.parPersonne.get(id);
+      const margeDe = (ligne: typeof sien) => (ligne ? ligne.caFactureCentimes - ligne.coutsCentimes : 0);
+      const arret = libelleArret(marge.arreteAu);
+      if (manquants.length > 0) {
+        return {
+          personnel: sien && sien.manquants.length === 0 ? margeDe(sien) : null,
+          perimetre: null,
+          note: `coûts non renseignés (${arret})`,
+          manquants,
+        };
+      }
+      return {
+        personnel: margeDe(sien),
+        perimetre: membres.reduce((total, membre) => total + margeDe(marge.parPersonne.get(membre)), 0),
+        note: marge.arreteAu < fin ? arret : null,
+        manquants: [],
+      };
+    }
     const lui = personnel(id, indicateur, prospectsSeulement);
-    if (lui === null) return { personnel: null, perimetre: null };
-    const total = cascade(id).reduce((somme, membre) => somme + (personnel(membre, indicateur, prospectsSeulement) ?? 0), 0);
-    return { personnel: lui, perimetre: total };
+    if (lui === null) return { personnel: null, perimetre: null, note: null, manquants: [] };
+    const total = p
+      .cascade(id)
+      .reduce((somme, membre) => somme + (personnel(membre, indicateur, prospectsSeulement) ?? 0), 0);
+    return { personnel: lui, perimetre: total, note: null, manquants: [] };
   };
 
   /** Le détail des ETP : salariés / freelances, croissance nette. */
-  const detailEtp = (id: string, toutLePerimetre: boolean): EtpEnMission => {
-    const membres = toutLePerimetre ? cascade(id) : [id];
+  const detailEtp = (id: string, toutLePerimetre: boolean): EtpEnMission | null => {
+    if (!etp) return null;
+    const membres = toutLePerimetre ? p.cascade(id) : [id];
     const cumul: EtpEnMission = {
       etpCentiemes: 0,
       salariesCentiemes: 0,
@@ -486,7 +719,7 @@ async function lireRealise(
     return cumul;
   };
 
-  return { realise, detailEtp };
+  return { realise, detailEtp, evenements, marge };
 }
 
 // -----------------------------------------------------------------------------
@@ -494,16 +727,15 @@ async function lireRealise(
 // -----------------------------------------------------------------------------
 
 /**
- * Les objectifs d'une période, pour soi et toute sa descendance : la cible,
- * ce qui a été réparti, la part de chacun, ce qui a été fait, et ce que
- * chacun peut changer.
+ * Les objectifs d'une période, à son échelle, pour soi et toute sa
+ * descendance : la cible, ce qui a été réparti, la part de chacun, ce qui a
+ * été fait, d'où vient la valeur (« saisi : 8 / mois ») et ce que chacun
+ * peut changer.
  *
- * LES PERSONNES NE SONT PAS CLOISONNÉES PAR SOCIÉTÉ (règle 17 : le périmètre
- * cloisonne les affaires, pas les personnes). On voit les objectifs de qui
- * est sous soi dans la pyramide, à toute profondeur — on n'attribue qu'à ses
- * n-1 directs.
+ * LES PERSONNES NE SONT PAS CLOISONNÉES PAR SOCIÉTÉ (règle 17) : on voit les
+ * objectifs de qui est sous soi dans la pyramide.
  */
-export async function lireObjectifs(entree: unknown, contexte: Contexte) {
+export async function lireObjectifs(entree: unknown, contexte: Contexte, maintenant = new Date()) {
   const analyse = schemaPeriodeObjectifs.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { periodicite, debutPeriode } = analyse.data;
@@ -513,11 +745,24 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte) {
   const indicateurs = INDICATEURS_OBJECTIF.filter((indicateur) =>
     indicateurAPeriodicite(indicateur.valeur, periodicite),
   ).map((indicateur) => indicateur.valeur as string);
+  const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
+  const finPeriode = cleJour(fin);
+
+  // Une saisie s'applique à partir du lundi de la semaine en cours : une
+  // période qui finit avant est close.
+  const annee = anneeDeSaisie(debutPeriode, finPeriode, cleJour(maintenant));
+  const quand = depuisPourSaisie(annee, cleJour(maintenant));
+  const close = "refus" in quand ? quand.refus : finPeriode < quand.depuis ? "Période passée : son objectif ne change plus." : null;
+
+  const cal = await lireCalendrier();
   const vide = {
     periodicite,
     debutPeriode,
     libelle: libellePeriode(debutPeriode, periodicite),
     precedente: periodePrecedente(debutPeriode, periodicite),
+    joursOuvres: cal.joursOuvres(debutPeriode, finPeriode),
+    close,
+    annee,
     indicateurs,
     personnes: [],
     objectifs: [],
@@ -565,11 +810,8 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte) {
   const ids = ordre.map((ligne) => ligne.id);
 
   const [objectifs, suivi] = await Promise.all([
-    db.objectif.findMany({
-      where: { ...ACTIF, periodicite, debutPeriode, utilisateurId: { in: ids }, indicateur: { in: indicateurs } },
-      include: { fixePar: { select: { prenom: true, nom: true } } },
-    }),
-    lireRealise(contexte, ids, cascade, periodicite, debutPeriode),
+    lireObjectifsSurPeriode({ utilisateurIds: ids, debut: debutPeriode, fin: finPeriode, indicateurs, calendrier: cal }),
+    lireRealise({ contexte, personnes: ids, cascade, debut, fin, indicateurs, maintenant }),
   ]);
 
   const reparts = repartirObjectifs(objectifs, n1Directs);
@@ -585,10 +827,11 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte) {
       aDesN1,
       tailleEquipe: cascade(id).length,
       peutFixer:
+        close === null &&
         refusFixation(contexte, { id, responsableId: fiche.responsableId, actif: fiche.actif }) === null,
       // Les ETP se suivent aussi sans objectif : c'est la croissance.
       etp: indicateurs.includes("ETP")
-        ? { personnel: suivi.detailEtp(id, false), perimetre: suivi.detailEtp(id, true) }
+        ? { personnel: suivi.detailEtp(id, false)!, perimetre: suivi.detailEtp(id, true)! }
         : null,
     };
   });
@@ -597,18 +840,26 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte) {
     ...vide,
     personnes,
     objectifs: reparts.map((objectif) => {
-      const fiche = objectifs.find(
+      const lu = objectifs.find(
         (o) => o.utilisateurId === objectif.utilisateurId && o.indicateur === objectif.indicateur,
       )!;
       return {
         ...objectif,
-        id: fiche.id,
         aDesN1: (n1Directs.get(objectif.utilisateurId) ?? []).length > 0,
-        fixePar: fiche.fixePar ? nomComplet(fiche.fixePar.prenom, fiche.fixePar.nom) : null,
+        fixePar: lu.fixePar,
+        saisie: lu.saisie,
+        explication: explicationObjectif({
+          indicateur: objectif.indicateur,
+          cible: objectif.cible,
+          saisie: lu.saisie,
+          periodicite,
+          debutPeriode,
+          joursOuvres: vide.joursOuvres,
+        }),
         realise: suivi.realise(objectif.utilisateurId, objectif.indicateur, objectif.prospectsSeulement),
       };
     }),
-    alertes: alertesDeRepartition(reparts),
+    alertes: reparts.filter((objectif) => objectif.depasse),
   });
 }
 

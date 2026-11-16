@@ -356,6 +356,9 @@ model Utilisateur {
   objectifsFixes      Objectif[]              @relation("ObjectifFixePar")
   objectifsArchives   Objectif[]              @relation("ArchivageObjectif")
   parametresModifies  ParametresPilotage[]    @relation("ParametresModifiesPar")
+  objectifsAnnuels    ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
+  rythmesFixes        RythmeObjectif[]        @relation("RythmeFixePar")
+  calendriersModifies CalendrierAnnee[]       @relation("CalendrierModifiePar")
   modelesRgpdModifies ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
   /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
@@ -2519,6 +2522,103 @@ model Objectif {
   @@map("objectifs")
 }
 
+/// =============================================================================
+///  Objectifs cohérents à toutes les échelles (lot « Objectifs : cohérence »)
+/// =============================================================================
+///  UNE RÉFÉRENCE PAR PERSONNE, INDICATEUR ET ANNÉE : l'objectif annuel. Ce
+///  qu'il vaut sur une semaine, un mois, un trimestre se CALCULE : un rythme
+///  par jour ouvré (fériés français, `src/lib/calendrier.ts`), multiplié par
+///  les jours ouvrés de la période. Les semaines d'un mois retombent donc
+///  exactement sur le mois, et les mois sur l'année.
+///
+///  L'ancienne table `objectifs` (lot 10a) reste intacte, en lecture seule :
+///  la conversion (`src/lib/services/conversion-objectifs.ts`) la lit, rien
+///  d'autre.
+/// =============================================================================
+model ObjectifAnnuel {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("ObjectifAnnuelDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  annee      Int
+  /// `INDICATEURS_OBJECTIF` (src/lib/referentiels.ts).
+  indicateur String
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  rythmes RythmeObjectif[]
+
+  @@unique([utilisateurId, annee, indicateur])
+  @@index([annee])
+  @@map("objectifs_annuels")
+}
+
+/// UNE VERSION DE L'OBJECTIF, À PARTIR D'UN JOUR. Une modification en cours
+/// d'année ne réécrit rien : elle ajoute une version qui s'applique à partir
+/// du lundi de la semaine en cours, et le passé garde son rythme. Plusieurs
+/// saisies dans la même semaine modifient la même version.
+///
+/// Rien ne se supprime ni ne s'archive : RETIRER un objectif est une version
+/// sans rythme. « Aucun objectif » n'est pas « un objectif de zéro ».
+model RythmeObjectif {
+  id String @id @default(cuid())
+
+  objectifId String
+  objectif   ObjectifAnnuel @relation(fields: [objectifId], references: [id], onDelete: Restrict)
+
+  /// Premier jour d'application, en TEXTE « AAAA-MM-JJ » (même raison que
+  /// les périodes, lot 10a), dans l'année de l'objectif.
+  appliqueDepuis String
+
+  /// LE RYTHME EXACT, en fraction d'entiers — aucun arrondi en base. Pour un
+  /// FLUX : la valeur par jour ouvré, dans l'unité de stockage de
+  /// l'indicateur (un nombre, des centimes, des centièmes d'ETP). Pour un
+  /// STOCK (ETP en mission) : le niveau visé, dénominateur 1. Vides : objectif
+  /// retiré à partir de ce jour. Figé à la saisie, avec le calendrier d'alors.
+  rythmeNumerateur   BigInt?
+  rythmeDenominateur BigInt?
+
+  /// CE QUI A ÉTÉ TAPÉ, pour le réafficher tel quel (« saisi : 8 / mois »),
+  /// en fraction exacte dans la même unité, et à quelle échelle :
+  /// `ECHELLES_SAISIE_OBJECTIF`. La conversion des anciens objectifs a sa
+  /// propre échelle, PERIODE, pour une cible propre à une semaine ou un mois.
+  saisieNumerateur   BigInt?
+  saisieDenominateur BigInt?
+  echelleSaisie      String
+
+  /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS.
+  prospectsSeulement Boolean @default(false)
+  /// SAISIE | CONVERSION.
+  origine            String  @default("SAISIE")
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("RythmeFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([objectifId, appliqueDepuis])
+  @@map("objectifs_rythmes")
+}
+
+/// LE LUNDI DE PENTECÔTE, ANNÉE PAR ANNÉE : beaucoup d'entreprises en font
+/// leur journée de solidarité. Une ligne absente vaut « férié » (le défaut).
+/// Par année, et verrouillé une fois la Pentecôte passée : un réglage unique
+/// changerait les jours ouvrés de mai de TOUTES les années, donc les
+/// objectifs passés.
+model CalendrierAnnee {
+  annee               Int     @id
+  lundiPentecoteFerie Boolean @default(true)
+
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("CalendrierModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("calendrier_annees")
+}
+
 /// LE POINT HEBDO (lot 10f) : une personne, une semaine du lundi au
 /// dimanche — la même que la grille d'activité.
 ///
@@ -2683,6 +2783,12 @@ model ParametresPilotage {
   probabiliteShoote Int @default(25)
   probabiliteRt     Int @default(50)
   probabiliteRPlus  Int @default(90)
+
+  /// LA CONVERSION DES OBJECTIFS DU LOT 10a, faite une fois : posée dans la
+  /// transaction même de la conversion, par une mise à jour conditionnelle
+  /// (`IS NULL`), ce qui la rend idempotente par la base.
+  /// Qui l'a faite se lit au journal.
+  objectifsConvertisLe DateTime?
 
   modifieLe    DateTime     @updatedAt
   modifieParId String?

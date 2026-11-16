@@ -42,11 +42,11 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
-import { ACTIF } from "@/lib/archivage";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { intersection, type Perimetre } from "@/lib/perimetre";
 import {
   bornesPeriode,
+  cleJour,
   clePeriode,
   estDebutDePeriode,
   libellePeriode,
@@ -63,7 +63,6 @@ import {
 import {
   etatCase,
   motDEtat,
-  objectifHebdoDerive,
   prorataEcoule,
   tauxDeTransformation,
   type EtatCase,
@@ -81,18 +80,26 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission } from "@/lib/services/droits";
 import {
+  lireCroissanceOrganique,
   lireDetailIndicateur,
   lireEtpEnMission,
   lireEvenementsActivite,
   lireEvenementsPlanifies,
   type EtpEnMission,
-  type EvenementActivite,
   type IndicateurActivite,
   type LigneDetailIndicateur,
 } from "@/lib/services/indicateurs";
-import { compterPourObjectif, repartirObjectifs, type ObjectifReparti } from "@/lib/services/objectifs";
+import {
+  compterPourObjectif,
+  explicationObjectif,
+  lireObjectifsSurPeriode,
+  lireObjectifsSurPeriodes,
+  repartirObjectifs,
+} from "@/lib/services/objectifs";
+import { lireCalendrier } from "@/lib/services/calendrier";
+import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { lireChiffresFinanciers } from "@/lib/services/pilotage";
+import { lireChiffresFinanciers, lireMargeReelle } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
 export const INDICATEURS_GRILLE = [
@@ -221,7 +228,8 @@ export type Jauge = {
   prospectsSeulement: boolean;
   /** Ce qui est comparé : l'objectif de l'équipe, ou ma part en « moi seul ». */
   cible: number | null;
-  realise: number;
+  /** `null` quand le chiffre ne peut pas être donné entier (marge réelle) : `note` dit pourquoi. */
+  realise: number | null;
   /** « dont N prospects », pour P+ et RDV. */
   dontProspects: number | null;
   /** Pour une équipe : ce que le responsable a réparti, et sa part. */
@@ -229,8 +237,10 @@ export type Jauge = {
   part: number | null;
   /** Ce que le responsable a fait lui-même, face à sa part. */
   realisePersonnel: number | null;
-  /** D'où vient la cible quand elle n'est pas de la période affichée (ETP). */
-  cibleDe: string | null;
+  /** « saisi : 8 / mois · 6,5 en mai (17 jours ouvrés) » quand la cible est dérivée. */
+  explication: string | null;
+  /** « coûts non renseignés », « à fin octobre 2026 »… */
+  note: string | null;
   fixePar: string | null;
   /** Le cumul, sous-période après sous-période, jusqu'à aujourd'hui. */
   serie: number[] | null;
@@ -321,7 +331,8 @@ export async function lireTableauDeBord(
   const enEquipe = !seul && membres.length > 1;
 
   const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
-  const prorata = prorataEcoule(debut, fin, maintenant);
+  const calendrier = await lireCalendrier();
+  const prorata = prorataEcoule(debut, fin, maintenant, calendrier);
   const perimetreChiffres = await perimetreDe(contexte, { partages: false });
   // LES CHIFFRES DES MEMBRES, dans MON périmètre : croiser, jamais élargir.
   const perimetre = intersection(perimetreChiffres, membres);
@@ -345,6 +356,7 @@ export async function lireTableauDeBord(
       prorata,
       portee,
       maintenant,
+      calendrier,
     }),
     lireGrille({
       perimetre,
@@ -353,6 +365,7 @@ export async function lireTableauDeBord(
       n1Directs: pyramide.n1Directs,
       portee,
       maintenant,
+      calendrier,
     }),
   ]);
 
@@ -416,44 +429,33 @@ async function lireJauges(p: {
   prorata: number;
   portee: Portee;
   maintenant: Date;
+  calendrier: Calendrier;
 }): Promise<Jauge[]> {
-  const avecActivite = p.periodicite === "SEMAINE" || p.periodicite === "MOIS";
-  const avecFinances = p.periodicite === "MOIS";
-  const avecEtp = p.periodicite !== "SEMAINE";
-  // LA CIBLE ETP D'UN MOIS SANS OBJECTIF MENSUEL : celle du trimestre, à
-  // défaut celle de l'année. Les ETP se fixent souvent au trimestre, et une
-  // jauge sans cible ne dirait rien de la croissance attendue.
-  const periodesEtp: { periodicite: PeriodiciteObjectif; cle: string }[] = avecEtp
-    ? [
-        { periodicite: p.periodicite, cle: p.debutPeriode },
-        ...(p.periodicite === "MOIS" ? [{ periodicite: "TRIMESTRE" as const, cle: clePeriode(p.debut, "TRIMESTRE") }] : []),
-        ...(p.periodicite !== "ANNEE" ? [{ periodicite: "ANNEE" as const, cle: clePeriode(p.debut, "ANNEE") }] : []),
-      ]
-    : [];
+  const indicateurs = INDICATEURS_OBJECTIF.filter((definition) =>
+    indicateurAPeriodicite(definition.valeur, p.periodicite),
+  ).map((definition) => definition.valeur as string);
+  const veut = (indicateur: string) => indicateurs.includes(indicateur);
+  const finPeriode = cleJour(p.fin);
+  const joursOuvres = p.calendrier.joursOuvres(p.debutPeriode, finPeriode);
 
-  const [objectifs, objectifsEtp, evenements, etp, finances, serieFinances] = await Promise.all([
-    db.objectif.findMany({
-      where: { ...ACTIF, periodicite: p.periodicite, debutPeriode: p.debutPeriode, utilisateurId: { in: p.idsObjectifs } },
-      include: { fixePar: { select: { prenom: true, nom: true } } },
+  // LES OBJECTIFS DE LA PÉRIODE, à son échelle, par la seule lecture qui les
+  // calcule : un mois vaut la somme exacte de ses semaines.
+  const [objectifs, evenements, etp, croissance, finances, marge, serieFinances] = await Promise.all([
+    lireObjectifsSurPeriode({
+      utilisateurIds: p.idsObjectifs,
+      debut: p.debutPeriode,
+      fin: finPeriode,
+      indicateurs,
+      calendrier: p.calendrier,
     }),
-    periodesEtp.length > 0
-      ? db.objectif.findMany({
-          where: {
-            ...ACTIF,
-            indicateur: "ETP",
-            utilisateurId: { in: p.idsObjectifs },
-            OR: periodesEtp.map((periode) => ({ periodicite: periode.periodicite, debutPeriode: periode.cle })),
-          },
-          include: { fixePar: { select: { prenom: true, nom: true } } },
-        })
-      : Promise.resolve([]),
-    avecActivite
-      ? lireEvenementsActivite(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee })
-      : Promise.resolve([] as EvenementActivite[]),
-    avecEtp ? lireEtpEnMission(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }) : Promise.resolve(null),
-    // CA ET MARGE : un appel pour toute l'équipe, un pour la racine seule
-    // (sa production face à sa part). Par le seul service qui les calcule.
-    avecFinances
+    lireEvenementsActivite(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }),
+    veut("ETP") ? lireEtpEnMission(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }) : Promise.resolve(null),
+    veut("CROISSANCE")
+      ? lireCroissanceOrganique(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee })
+      : Promise.resolve(null),
+    // LE CA : un appel pour toute l'équipe, un pour la racine seule (sa
+    // production face à sa part). Par le seul service qui le calcule.
+    veut("CA")
       ? Promise.all([
           lireChiffresFinanciers(
             { portee: p.portee, du: p.debut, au: p.fin, utilisateurIds: p.membres },
@@ -469,124 +471,132 @@ async function lireJauges(p: {
             : Promise.resolve(null),
         ])
       : Promise.resolve(null),
-    // La mini-courbe du CA : le cumul de semaine en semaine (au plus cinq
-    // appels). Au jour le jour, ce serait trente appels pour un trait.
-    avecFinances ? serieFinanciere(p) : Promise.resolve(null),
+    veut("MARGE_REELLE")
+      ? lireMargeReelle({ du: p.debut, au: p.fin, utilisateurIds: p.membres, portee: p.portee }, p.contexte, p.maintenant)
+      : Promise.resolve(null),
+    // La mini-courbe du CA : le cumul de semaine en semaine.
+    veut("CA") ? serieFinanciere(p) : Promise.resolve(null),
   ]);
 
   const reparts = repartirObjectifs(objectifs, p.n1Directs);
-  const fixeParDe = (id: string, indicateur: string) => {
-    const fiche = objectifs.find((o) => o.utilisateurId === id && o.indicateur === indicateur)?.fixePar;
-    return fiche ? nomComplet(fiche.prenom, fiche.nom) : null;
-  };
+  const luDe = (indicateur: string) =>
+    objectifs.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
   const pasSerie = pasDeLaSerie(p.debut, p.fin, p.periodicite, p.maintenant);
+  const ids = p.enEquipe ? p.membres : [p.racine];
 
   const jauges: Jauge[] = [];
   for (const definition of INDICATEURS_OBJECTIF) {
     const indicateur = definition.valeur as string;
-    if (indicateur === "ETP") continue;
-    if (!indicateurAPeriodicite(indicateur, p.periodicite)) continue;
-    const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur);
-    // Une jauge sans objectif ne mesure rien : elle n'est pas affichée.
-    if (!objectif) continue;
+    if (!veut(indicateur)) continue;
+    const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
+    // Une jauge sans objectif ne mesure rien : elle n'est pas affichée — sauf
+    // les ETP, qui disent la croissance du périmètre même sans cible.
+    if (!objectif && indicateur !== "ETP") continue;
 
-    const ciblePrincipale = p.enEquipe ? objectif.cible : objectif.part;
-    let realise: number;
+    const lu = luDe(indicateur);
+    const cible = objectif ? (p.enEquipe ? objectif.cible : objectif.part) : null;
+    let realise: number | null;
     let realisePersonnel: number | null = null;
     let serie: number[] | null = null;
     let dontProspects: number | null = null;
+    let note: string | null = null;
+    let prorata = p.prorata;
+    let etpDetail: EtpEnMission | null = null;
 
-    if (indicateur === "CA" || indicateur === "MARGE") {
-      const [equipe, racineSeule] = finances ?? [null, null];
-      const lire = (chiffres: typeof equipe) =>
-        chiffres ? (indicateur === "CA" ? chiffres.caRealiseCentimes : chiffres.margeTheoriqueCentimes) : 0;
-      realise = lire(equipe);
-      realisePersonnel = p.enEquipe ? lire(racineSeule) : null;
-      serie = serieFinances ? serieFinances.map((point) => (indicateur === "CA" ? point.ca : point.marge)) : null;
-    } else {
-      const ids = p.enEquipe ? p.membres : [p.racine];
-      realise = compterPourObjectif(evenements, ids, indicateur, objectif.prospectsSeulement);
-      realisePersonnel = p.enEquipe
-        ? compterPourObjectif(evenements, [p.racine], indicateur, objectif.prospectsSeulement)
-        : null;
-      if (definition.valeur === "P_PLUS" || definition.valeur === "RDV") {
-        dontProspects = objectif.prospectsSeulement
-          ? null
-          : evenements.filter(
-              (e) => e.indicateur === indicateur && e.nature === "PROSPECT" && e.personneId && ids.includes(e.personneId),
-            ).length;
+    switch (indicateur) {
+      case "CA": {
+        const [equipe, racineSeule] = finances ?? [null, null];
+        realise = equipe?.caRealiseCentimes ?? 0;
+        realisePersonnel = p.enEquipe ? (racineSeule?.caRealiseCentimes ?? 0) : null;
+        serie = serieFinances;
+        break;
       }
-      serie = pasSerie.map((borne) =>
-        compterPourObjectif(
-          evenements.filter((e) => e.date <= borne),
-          ids,
-          indicateur,
-          objectif.prospectsSeulement,
-        ),
-      );
+      case "MARGE_REELLE": {
+        // LA MARGE RÉELLE NE S'AFFICHE QU'ENTIÈRE (décision D) : un coût qui
+        // manque donne « coûts non renseignés », jamais un chiffre partiel.
+        realise = null;
+        if (!marge || !marge.visible) note = "masquée — réservée à qui voit les coûts";
+        else if (!marge.arreteAu) note = "aucun mois clos";
+        else {
+          const lignes = ids.map((id) => marge.parPersonne.get(id));
+          const manquants = lignes.flatMap((ligne) => ligne?.manquants ?? []);
+          const arret = `à fin ${marge.arreteAu.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}`;
+          if (manquants.length > 0) note = `coûts non renseignés (${arret}) : ${manquants.length} coût${manquants.length > 1 ? "s" : ""} manquant${manquants.length > 1 ? "s" : ""}`;
+          else {
+            realise = lignes.reduce((total, ligne) => total + (ligne ? ligne.caFactureCentimes - ligne.coutsCentimes : 0), 0);
+            // Le rythme se juge jusqu'au dernier mois clos, pas jusqu'à aujourd'hui.
+            prorata = joursOuvres === 0 ? 1 : p.calendrier.joursOuvres(p.debutPeriode, cleJour(marge.arreteAu)) / joursOuvres;
+            if (marge.arreteAu < p.fin) note = arret;
+          }
+        }
+        break;
+      }
+      case "CROISSANCE": {
+        const de = (liste: readonly string[]) => liste.reduce((total, id) => total + (croissance?.get(id) ?? 0), 0);
+        realise = de(ids);
+        realisePersonnel = p.enEquipe ? de([p.racine]) : null;
+        break;
+      }
+      case "ETP": {
+        if (!etp) continue;
+        etpDetail = cumulEtp(etp.parPersonne, ids);
+        realise = etpDetail.etpCentiemes;
+        realisePersonnel = p.enEquipe ? cumulEtp(etp.parPersonne, [p.racine]).etpCentiemes : null;
+        // Un stock se mesure au DERNIER jour : pas de rythme au prorata.
+        prorata = p.prorata >= 1 ? 1 : 0;
+        break;
+      }
+      default: {
+        const prospectsSeulement = objectif?.prospectsSeulement ?? false;
+        realise = compterPourObjectif(evenements, ids, indicateur, prospectsSeulement);
+        realisePersonnel = p.enEquipe
+          ? compterPourObjectif(evenements, [p.racine], indicateur, prospectsSeulement)
+          : null;
+        if (indicateur === "P_PLUS" || indicateur === "RDV") {
+          dontProspects = prospectsSeulement
+            ? null
+            : evenements.filter(
+                (e) => e.indicateur === indicateur && e.nature === "PROSPECT" && e.personneId && ids.includes(e.personneId),
+              ).length;
+        }
+        serie = pasSerie.map((borne) =>
+          compterPourObjectif(
+            evenements.filter((e) => e.date <= borne),
+            ids,
+            indicateur,
+            prospectsSeulement,
+          ),
+        );
+      }
     }
 
     jauges.push({
       indicateur,
-      libelle: libelle(INDICATEURS_OBJECTIF, indicateur) + (objectif.prospectsSeulement ? " · prospects" : ""),
+      libelle: libelle(INDICATEURS_OBJECTIF, indicateur) + (objectif?.prospectsSeulement ? " · prospects" : ""),
       unite: uniteObjectif(indicateur),
-      prospectsSeulement: objectif.prospectsSeulement,
-      cible: ciblePrincipale,
+      prospectsSeulement: objectif?.prospectsSeulement ?? false,
+      cible,
       realise,
       dontProspects,
-      reparti: p.enEquipe ? objectif.reparti : null,
-      part: p.enEquipe ? objectif.part : null,
+      reparti: p.enEquipe && objectif ? objectif.reparti : null,
+      part: p.enEquipe && objectif ? objectif.part : null,
       realisePersonnel,
-      cibleDe: null,
-      fixePar: fixeParDe(p.racine, indicateur),
-      serie,
-      mot: motDEtat(realise, ciblePrincipale, p.prorata),
-      etp: null,
-    });
-  }
-
-  // LA JAUGE ETP — affichée même sans cible : c'est la croissance du
-  // périmètre, et elle se lit sans objectif.
-  if (etp) {
-    const cumul = cumulEtp(etp.parPersonne, p.enEquipe ? p.membres : [p.racine]);
-    const periodeCible = periodesEtp.find((periode) =>
-      objectifsEtp.some(
-        (o) => o.utilisateurId === p.racine && o.periodicite === periode.periodicite && o.debutPeriode === periode.cle,
-      ),
-    );
-    let cible: number | null = null;
-    let repartEtp: ObjectifReparti | null = null;
-    let fixePar: string | null = null;
-    if (periodeCible) {
-      const memePeriode = objectifsEtp.filter(
-        (o) => o.periodicite === periodeCible.periodicite && o.debutPeriode === periodeCible.cle,
-      );
-      repartEtp = repartirObjectifs(memePeriode, p.n1Directs).find((o) => o.utilisateurId === p.racine) ?? null;
-      cible = repartEtp ? (p.enEquipe ? repartEtp.cible : repartEtp.part) : null;
-      const fiche = memePeriode.find((o) => o.utilisateurId === p.racine)?.fixePar;
-      fixePar = fiche ? nomComplet(fiche.prenom, fiche.nom) : null;
-    }
-    jauges.push({
-      indicateur: "ETP",
-      libelle: libelle(INDICATEURS_OBJECTIF, "ETP"),
-      unite: "CENTIEMES",
-      prospectsSeulement: false,
-      cible,
-      realise: cumul.etpCentiemes,
-      dontProspects: null,
-      reparti: p.enEquipe && repartEtp ? repartEtp.reparti : null,
-      part: p.enEquipe && repartEtp ? repartEtp.part : null,
-      realisePersonnel: p.enEquipe ? cumulEtp(etp.parPersonne, [p.racine]).etpCentiemes : null,
-      cibleDe:
-        periodeCible && periodeCible.periodicite !== p.periodicite
-          ? libellePeriode(periodeCible.cle, periodeCible.periodicite)
+      explication:
+        objectif && lu
+          ? explicationObjectif({
+              indicateur,
+              cible: objectif.cible,
+              saisie: lu.saisie,
+              periodicite: p.periodicite,
+              debutPeriode: p.debutPeriode,
+              joursOuvres,
+            })
           : null,
-      fixePar,
-      serie: null,
-      // Les ETP se mesurent au DERNIER jour : pas de rythme au prorata, la
-      // cible se juge en fin de période.
-      mot: cible !== null ? motDEtat(cumul.etpCentiemes, cible, p.prorata >= 1 ? 1 : 0) : null,
-      etp: cumul,
+      note,
+      fixePar: lu?.fixePar ?? null,
+      serie,
+      mot: cible !== null && realise !== null ? motDEtat(realise, cible, prorata) : null,
+      etp: etpDetail,
     });
   }
 
@@ -618,7 +628,7 @@ async function serieFinanciere(p: {
   debut: Date;
   fin: Date;
   maintenant: Date;
-}): Promise<{ ca: number; marge: number }[]> {
+}): Promise<number[]> {
   const limite = p.maintenant < p.fin ? endOfDay(p.maintenant) : p.fin;
   const bornes: Date[] = [];
   for (let semaine = startOfWeek(p.debut, { weekStartsOn: 1 }); ; semaine = addWeeks(semaine, 1)) {
@@ -634,7 +644,7 @@ async function serieFinanciere(p: {
         p.contexte,
         p.maintenant,
       );
-      return { ca: chiffres.caRealiseCentimes, marge: chiffres.margeTheoriqueCentimes };
+      return chiffres.caRealiseCentimes;
     }),
   );
 }
@@ -650,6 +660,7 @@ async function lireGrille(p: {
   n1Directs: Map<string, string[]>;
   portee: Portee;
   maintenant: Date;
+  calendrier: Calendrier;
 }) {
   const semaineCourante = clePeriode(p.maintenant, "SEMAINE");
   const premiere = startOfWeek(addWeeks(p.maintenant, -SEMAINES_PASSEES), { weekStartsOn: 1 });
@@ -678,6 +689,7 @@ async function lireGrille(p: {
       n1Directs: p.n1Directs,
       portee: p.portee,
       maintenant: p.maintenant,
+      calendrier: p.calendrier,
     }),
     lireEvenementsPlanifies(p.perimetre, {
       debut: futures[0].debut,
@@ -784,65 +796,44 @@ export async function lireCasesDesSemaines(p: {
   n1Directs: Map<string, string[]>;
   portee: Portee;
   maintenant: Date;
+  calendrier?: Calendrier;
 }): Promise<(personneId: string, indicateur: IndicateurGrille, semaine: string) => CaseGrille> {
   const passees = [...p.semaines].sort((a, b) => a.cle.localeCompare(b.cle));
-  // Les mois touchés par les semaines jugées : leurs objectifs servent de
-  // repli aux semaines qui n'en ont pas.
-  const moisTouches = [
-    ...new Set(
-      passees.flatMap((s) => [
-        clePeriode(s.debut, "MOIS"),
-        clePeriode(addDays(s.debut, 4), "MOIS"),
-      ]),
-    ),
-  ];
+  const calendrier = p.calendrier ?? (await lireCalendrier());
 
-  const [realises, objectifsSemaine, objectifsMois] = await Promise.all([
+  // L'OBJECTIF DE CHAQUE SEMAINE, par la même lecture que les jauges et
+  // l'écran des objectifs : un rythme saisi au mois ou à l'année donne à
+  // chaque semaine sa part exacte de jours ouvrés. Plus de repli « mois
+  // ramené à la semaine » écrit à part.
+  const [realises, objectifsParSemaine] = await Promise.all([
     lireEvenementsActivite(p.perimetre, {
       debut: passees[0].debut,
       fin: passees[passees.length - 1].fin,
       portee: p.portee,
     }),
-    db.objectif.findMany({
-      where: {
-        ...ACTIF,
-        periodicite: "SEMAINE",
-        debutPeriode: { in: passees.map((s) => s.cle) },
-        utilisateurId: { in: [...p.idsObjectifs] },
-        indicateur: { in: [...INDICATEURS_GRILLE] },
-      },
-    }),
-    db.objectif.findMany({
-      where: {
-        ...ACTIF,
-        periodicite: "MOIS",
-        debutPeriode: { in: moisTouches },
-        utilisateurId: { in: [...p.idsObjectifs] },
-        indicateur: { in: [...INDICATEURS_GRILLE] },
-      },
+    lireObjectifsSurPeriodes({
+      utilisateurIds: p.idsObjectifs,
+      periodes: passees.map((semaine) => ({ debut: semaine.cle, fin: cleJour(semaine.fin) })),
+      indicateurs: INDICATEURS_GRILLE,
+      calendrier,
     }),
   ]);
 
-  // La PART de chacun, période par période : ce que l'on compare à SA
+  // La PART de chacun, semaine par semaine : ce que l'on compare à SA
   // production personnelle (correction du 12/11/2026).
-  const partsSemaine = new Map<string, ObjectifReparti>();
-  for (const semaine of passees) {
-    for (const objectif of repartirObjectifs(
-      objectifsSemaine.filter((o) => o.debutPeriode === semaine.cle),
-      p.n1Directs,
-    )) {
-      partsSemaine.set(`${semaine.cle}|${objectif.utilisateurId}|${objectif.indicateur}`, objectif);
+  const parts = new Map<string, { part: number; prospectsSeulement: boolean; derive: boolean }>();
+  passees.forEach((semaine, i) => {
+    const objectifs = objectifsParSemaine[i];
+    for (const objectif of repartirObjectifs(objectifs, p.n1Directs)) {
+      const lu = objectifs.find((o) => o.utilisateurId === objectif.utilisateurId && o.indicateur === objectif.indicateur);
+      parts.set(`${semaine.cle}|${objectif.utilisateurId}|${objectif.indicateur}`, {
+        part: objectif.part,
+        prospectsSeulement: objectif.prospectsSeulement,
+        // « Dérivé » : la cible n'a pas été tapée pour CETTE semaine.
+        derive: lu?.saisie?.echelle !== "SEMAINE",
+      });
     }
-  }
-  const partsMois = new Map<string, ObjectifReparti>();
-  for (const mois of moisTouches) {
-    for (const objectif of repartirObjectifs(
-      objectifsMois.filter((o) => o.debutPeriode === mois),
-      p.n1Directs,
-    )) {
-      partsMois.set(`${mois}|${objectif.utilisateurId}|${objectif.indicateur}`, objectif);
-    }
-  }
+  });
 
   const parCle = new Map(passees.map((semaine) => [semaine.cle, semaine]));
 
@@ -852,25 +843,13 @@ export async function lireCasesDesSemaines(p: {
     const dela = realises.filter(
       (e) => e.personneId === id && e.indicateur === indicateur && clePeriode(e.date, "SEMAINE") === semaine.cle,
     );
-    const hebdo = partsSemaine.get(`${semaine.cle}|${id}|${indicateur}`);
-    let objectif: number | null = hebdo ? hebdo.part : null;
-    let prospectsSeulement = hebdo?.prospectsSeulement ?? false;
-    let objectifDerive = false;
-    if (!hebdo) {
-      const parMois = new Map<string, number>();
-      for (const mois of moisTouches) {
-        const mensuel = partsMois.get(`${mois}|${id}|${indicateur}`);
-        if (mensuel) {
-          parMois.set(mois, mensuel.part);
-          prospectsSeulement = mensuel.prospectsSeulement;
-        }
-      }
-      objectif = objectifHebdoDerive(semaine.debut, parMois);
-      objectifDerive = objectif !== null;
-    }
+    const lue = parts.get(`${semaine.cle}|${id}|${indicateur}`);
+    const objectif = lue ? lue.part : null;
+    const prospectsSeulement = lue?.prospectsSeulement ?? false;
+    const objectifDerive = lue?.derive ?? false;
     const prospects = dela.filter((e) => e.nature === "PROSPECT").length;
     const compare = prospectsSeulement ? prospects : dela.length;
-    const prorata = semaine.courante ? prorataEcoule(semaine.debut, semaine.fin, p.maintenant) : 1;
+    const prorata = semaine.courante ? prorataEcoule(semaine.debut, semaine.fin, p.maintenant, calendrier) : 1;
     return {
       valeur: dela.length,
       dontProspects: AVEC_DETAIL_PROSPECTS.includes(indicateur) ? prospects : null,

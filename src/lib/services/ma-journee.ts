@@ -34,7 +34,7 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { filtreBesoins, filtreMissions, intersection } from "@/lib/perimetre";
-import { bornesPeriode, clePeriode, libellePeriode, periodeSuivante } from "@/lib/periodes";
+import { bornesPeriode, cleJour, clePeriode, libellePeriode, periodeSuivante } from "@/lib/periodes";
 import { INDICATEURS_OBJECTIF, libelle } from "@/lib/referentiels";
 import { chargeBusiness, prorataEcoule, type Charge } from "@/lib/rythme";
 import { nomComplet } from "@/lib/utils";
@@ -48,7 +48,7 @@ import {
 } from "@/lib/services/indicateurs";
 import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
 import { lireAccordsADonner, lireAvisDemarrage } from "@/lib/services/demarrage";
-import { compterPourObjectif, repartirObjectifs } from "@/lib/services/objectifs";
+import { compterPourObjectif, lireObjectifsSurPeriode, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { compterProspectionDuJour } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
@@ -300,9 +300,15 @@ async function lireObjectifsDeLaSemaine(moi: string, semaine: string) {
     select: { id: true },
   });
   const ids = [moi, ...n1.map((personne) => personne.id)];
-  const objectifs = await db.objectif.findMany({
-    where: { ...ACTIF, periodicite: "SEMAINE", debutPeriode: semaine, utilisateurId: { in: ids } },
-    include: { fixePar: { select: { prenom: true, nom: true } } },
+  // LA SEMAINE À SON ÉCHELLE (lot « Objectifs : cohérence ») : un rythme
+  // saisi au mois ou à l'année donne ici sa part exacte de jours ouvrés, la
+  // même que la grille. Seule l'ACTIVITÉ se compte à la semaine dans « Ma
+  // journée » : un niveau d'ETP n'a rien à y faire.
+  const objectifs = await lireObjectifsSurPeriode({
+    utilisateurIds: ids,
+    debut: semaine,
+    fin: cleJour(bornesPeriode(semaine, "SEMAINE").fin),
+    indicateurs: ACTIVITE_DE_LA_SEMAINE,
   });
   const reparts = repartirObjectifs(objectifs, new Map([[moi, n1.map((personne) => personne.id)]]));
   const miens = reparts.filter((objectif) => objectif.utilisateurId === moi);
@@ -312,7 +318,7 @@ async function lireObjectifsDeLaSemaine(moi: string, semaine: string) {
   };
   const premier = objectifs.find((objectif) => objectif.utilisateurId === moi && objectif.fixePar);
   return {
-    fixePar: premier?.fixePar ? nomComplet(premier.fixePar.prenom, premier.fixePar.nom) : null,
+    fixePar: premier?.fixePar ?? null,
     lignes: miens
       .sort((a, b) => ordre(a.indicateur) - ordre(b.indicateur))
       .map((objectif) => ({
@@ -326,6 +332,9 @@ async function lireObjectifsDeLaSemaine(moi: string, semaine: string) {
       })),
   };
 }
+
+/** Les indicateurs d'activité, les seuls qui se comptent dans la semaine de « Ma journée ». */
+const ACTIVITE_DE_LA_SEMAINE = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
 
 /**
  * Le bloc « D+ cette semaine » : mes missions qui démarrent cette semaine,

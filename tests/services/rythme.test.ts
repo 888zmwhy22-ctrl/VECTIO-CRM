@@ -14,7 +14,6 @@ import {
   formaterValeurIndicateur,
   joursOuvresEntre,
   motDEtat,
-  objectifHebdoDerive,
   prorataEcoule,
   tauxDeTransformation,
 } from "@/lib/rythme";
@@ -68,14 +67,16 @@ describe("la charge de « Ma journée »", () => {
 });
 
 describe("le temps en jours ouvrés", () => {
-  it("compte du lundi au vendredi", () => {
-    expect(joursOuvresEntre(new Date(2026, 10, 9), new Date(2026, 10, 15, 23, 59))).toBe(5);
-    expect(joursOuvresEntre(new Date(2026, 10, 1), new Date(2026, 10, 30, 23, 59))).toBe(21);
+  it("compte du lundi au vendredi, fériés retirés", () => {
+    // La semaine du 11 novembre n'a que quatre jours ouvrés, novembre vingt.
+    expect(joursOuvresEntre(new Date(2026, 10, 9), new Date(2026, 10, 15, 23, 59))).toBe(4);
+    expect(joursOuvresEntre(new Date(2026, 10, 16), new Date(2026, 10, 22, 23, 59))).toBe(5);
+    expect(joursOuvresEntre(new Date(2026, 10, 1), new Date(2026, 10, 30, 23, 59))).toBe(20);
   });
 
-  it("une semaine commencée le jeudi soir est aux quatre cinquièmes", () => {
+  it("le jeudi soir de la semaine du 11 novembre, trois jours ouvrés sur quatre sont passés", () => {
     const prorata = prorataEcoule(new Date(2026, 10, 9), new Date(2026, 10, 15, 23, 59), new Date(2026, 10, 12, 18));
-    expect(prorata).toBeCloseTo(0.8);
+    expect(prorata).toBeCloseTo(0.75);
   });
 
   it("une période passée vaut 1, une période à venir 0", () => {
@@ -123,36 +124,17 @@ describe("la couleur d'une case", () => {
   });
 });
 
-describe("l'objectif d'une semaine dérivé du mois", () => {
-  it("prend la part des jours ouvrés de la semaine", () => {
-    // Novembre 2026 : 21 jours ouvrés ; 42 RDV → 2 par jour → 10 la semaine.
-    const lundi = new Date(2026, 10, 9);
-    expect(objectifHebdoDerive(lundi, new Map([["2026-11-01", 42]]))).toBe(10);
-  });
-
-  it("une semaine à cheval prend un peu de chaque mois", () => {
-    // Du lundi 30 novembre au vendredi 4 décembre : 1 jour de novembre, 4 de décembre.
-    const lundi = new Date(2026, 10, 30);
-    const derive = objectifHebdoDerive(
-      lundi,
-      new Map([
-        ["2026-11-01", 21],
-        ["2026-12-01", 23],
-      ]),
-    );
-    expect(derive).toBe(5);
-  });
-
-  it("sans objectif mensuel, aucune cible n'est fabriquée", () => {
-    expect(objectifHebdoDerive(new Date(2026, 10, 9), new Map())).toBeNull();
-  });
-});
-
 describe("une valeur d'objectif lisible", () => {
   it("passe les centimes en euros et les centièmes en ETP", () => {
     expect(formaterValeurIndicateur("CENTIMES", 6_800_000, true)).toBe("68 k€");
     expect(formaterValeurIndicateur("CENTIEMES", 1250)).toBe("12,5");
     expect(formaterValeurIndicateur("NOMBRE", 46)).toBe("46");
+  });
+
+  it("garde une décimale aux petites valeurs, aucune au-delà de cent", () => {
+    expect(formaterValeurIndicateur("NOMBRE", 0.2)).toBe("0,2");
+    expect(formaterValeurIndicateur("NOMBRE", 6.476)).toBe("6,5");
+    expect(formaterValeurIndicateur("NOMBRE", 247.6)).toBe("248");
   });
 });
 

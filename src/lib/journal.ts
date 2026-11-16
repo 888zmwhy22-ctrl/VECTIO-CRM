@@ -48,6 +48,9 @@ import {
   ISSUES_APPEL,
   PERIODICITES_OBJECTIF,
   INDICATEURS_OBJECTIF,
+  INDICATEURS_OBJECTIF_RETIRES,
+  ECHELLES_SAISIE_OBJECTIF,
+  ORIGINES_RYTHME_OBJECTIF,
   JOURS_POINT_HEBDO,
   STATUTS_POINT_HEBDO,
   MOTIFS_NON_CONCERNE,
@@ -430,10 +433,36 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     niveau: texte("Niveau (avant la répartition en cascade)"),
     periodicite: referentiel("Période", PERIODICITES_OBJECTIF),
     debutPeriode: texte("Début de période"),
-    indicateur: referentiel("Indicateur", INDICATEURS_OBJECTIF),
+    indicateur: referentiel("Indicateur", [...INDICATEURS_OBJECTIF, ...INDICATEURS_OBJECTIF_RETIRES]),
     prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
     cible: nombre("Cible"),
     fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  // Lot « Objectifs : cohérence » : l'objectif annuel et ses versions. La
+  // FRACTION exacte s'écrit au journal telle quelle (numérateur et
+  // dénominateur) : c'est elle qui fait foi, l'affichage n'en est qu'un
+  // arrondi.
+  OBJECTIF_ANNUEL: {
+    utilisateurId: lien("Pour", "utilisateur"),
+    annee: nombre("Année"),
+    indicateur: referentiel("Indicateur", INDICATEURS_OBJECTIF),
+  },
+  OBJECTIF_RYTHME: {
+    objectifId: texte("Objectif annuel"),
+    appliqueDepuis: texte("Appliqué depuis le"),
+    rythmeNumerateur: texte("Rythme · numérateur"),
+    rythmeDenominateur: texte("Rythme · dénominateur"),
+    saisieNumerateur: texte("Saisie · numérateur"),
+    saisieDenominateur: texte("Saisie · dénominateur"),
+    echelleSaisie: referentiel("Saisi par", ECHELLES_SAISIE_OBJECTIF),
+    prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
+    origine: referentiel("Origine", ORIGINES_RYTHME_OBJECTIF),
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  CALENDRIER: {
+    annee: nombre("Année"),
+    lundiPentecoteFerie: { libelle: "Lundi de Pentecôte férié", genre: "booleen" },
+    modifieParId: lien("Modifié par", "utilisateur"),
   },
   PARAMETRES_PILOTAGE: {
     seuilBesoinsPause: nombre("Besoins qui mettent la prospection en pause"),
@@ -444,6 +473,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     probabiliteShoote: nombre("Probabilité · shooté (%)"),
     probabiliteRt: nombre("Probabilité · RT (%)"),
     probabiliteRPlus: nombre("Probabilité · R+ (%)"),
+    objectifsConvertisLe: { libelle: "Objectifs du lot 10a convertis le", genre: "dateHeure" },
     modifieParId: lien("Modifié par", "utilisateur"),
   },
   MODELE_INFORMATION_RGPD: {

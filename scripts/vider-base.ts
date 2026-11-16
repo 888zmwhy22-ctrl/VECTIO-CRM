@@ -153,6 +153,23 @@ async function main() {
   await db.appelIa.deleteMany();
   // Lot 10a : un objectif désigne une personne en `Restrict`.
   await db.objectif.deleteMany();
+  // Lot « Objectifs : cohérence » : les versions avant l'objectif annuel,
+  // l'un et l'autre avant les personnes qu'ils désignent.
+  // Lot 10g : les challenges désignent des personnes en `Restrict`. Oubliés
+  // jusqu'au 16/11/2026 : un challenge créé à l'écran faisait échouer le jeu
+  // de démonstration.
+  await db.challengeClassementFigeDetail.deleteMany();
+  await db.challengeClassementFige.deleteMany();
+  await db.challengeEquipeMembre.deleteMany();
+  await db.challengeEquipe.deleteMany();
+  await db.challengeParticipant.deleteMany();
+  await db.challengeIndicateur.deleteMany();
+  await db.challenge.deleteMany();
+  await db.rythmeObjectif.deleteMany();
+  await db.objectifAnnuel.deleteMany();
+  await db.calendrierAnnee.deleteMany();
+  // Plus d'anciens objectifs, plus de conversion faite : elle se refera.
+  await db.parametresPilotage.updateMany({ data: { objectifsConvertisLe: null } });
   // Lot 10f : un point hebdo désigne une personne en `Restrict`, ses chiffres
   // et ses faits désignent le point.
   await db.pointHebdoChiffre.deleteMany();

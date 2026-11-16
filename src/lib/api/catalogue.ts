@@ -73,7 +73,8 @@ import {
   schemaBesoinACreer,
   schemaCandidat,
   schemaClientHistorique,
-  schemaCopieObjectifs,
+  schemaReconductionObjectifs,
+  schemaPentecote,
   schemaIssueRendezVous,
   schemaObjectif,
   schemaParametresPilotage,
@@ -137,6 +138,7 @@ import * as pointsHebdo from "@/lib/services/points-hebdo";
 import * as challenges from "@/lib/services/challenges";
 import * as tableauBesoins from "@/lib/services/tableau-besoins";
 import * as reglages from "@/lib/services/reglages-pilotage";
+import * as calendrierService from "@/lib/services/calendrier";
 import * as synchro from "@/lib/services/finance-synchro";
 import * as missions from "@/lib/services/missions";
 import * as demarrage from "@/lib/services/demarrage";
@@ -1125,7 +1127,7 @@ export const OPERATIONS: readonly Operation[] = [
     methode: "GET",
     chemin: "/objectifs",
     resume:
-      "Les objectifs d'une période, pour soi et toute sa descendance : la cible, ce qui est réparti aux n-1, la part de chacun (calculée), le réalisé, et les répartitions qui dépassent l'objectif.",
+      "Les objectifs d'une période (semaine, mois, trimestre ou année), pour soi et toute sa descendance : la cible à cette échelle — un rythme par jour ouvré, fériés retirés, donc des semaines qui retombent exactement sur le mois et l'année —, ce qui a été saisi et à quelle échelle, ce qui est réparti aux n-1, la part de chacun (calculée), le réalisé, et les répartitions qui dépassent l'objectif.",
     objet: "OBJECTIF",
     ecrit: false,
     entree: schemaPeriodeObjectifs,
@@ -1136,21 +1138,22 @@ export const OPERATIONS: readonly Operation[] = [
     methode: "POST",
     chemin: "/objectifs",
     resume:
-      "Fixe, change ou retire (cible vide) l'objectif d'un n-1 direct — ou le sien si l'on n'a pas de responsable. CA et marge en euros au mois ; ETP en mission au mois, au trimestre ou à l'année.",
+      "Fixe, change ou retire (cible vide) l'objectif d'un n-1 direct — ou le sien si l'on n'a pas de responsable — à l'échelle de la période donnée : « 3 » sur une semaine = 3 par semaine pleine, « 8 » sur un mois = 8 par mois moyen, une valeur sur l'année = le total de l'année. S'applique à partir du lundi de la semaine en cours ; le passé ne change pas. Montants en euros, ETP et croissance en ETP.",
     objet: "OBJECTIF",
     ecrit: true,
     entree: schemaObjectif,
     appeler: ({ entree }, contexte) => objectifs.fixerObjectif(entree, contexte),
   },
   {
-    nom: "copier_objectifs_periode_precedente",
+    nom: "reconduire_objectifs_annee_precedente",
     methode: "POST",
-    chemin: "/objectifs/copier",
-    resume: "Recopie les objectifs de la période précédente que l'on peut fixer, sans écraser ceux déjà fixés.",
+    chemin: "/objectifs/reconduire",
+    resume:
+      "Reprend pour l'année donnée les objectifs de l'année précédente que l'on peut fixer, tels qu'ils avaient été saisis (« 8 / mois » reste « 8 / mois »), sans remplacer ceux déjà posés.",
     objet: "OBJECTIF",
     ecrit: true,
-    entree: schemaCopieObjectifs,
-    appeler: ({ entree }, contexte) => objectifs.copierObjectifsPeriodePrecedente(entree, contexte),
+    entree: schemaReconductionObjectifs,
+    appeler: ({ entree }, contexte) => objectifs.reconduireObjectifsAnneePrecedente(entree, contexte),
   },
   // ---------------------------------------------------------------------------
   //  Ma journée et tableau de bord (lot 10b)
@@ -1231,6 +1234,17 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaSeuilsPersonnels,
     appeler: ({ id, entree }, contexte) => reglages.modifierSeuilsPersonnels(id, entree, contexte),
+  },
+  {
+    nom: "regler_pentecote",
+    methode: "PATCH",
+    chemin: "/calendrier/pentecote",
+    resume:
+      "Dit si le lundi de Pentecôte d'une année est férié (le défaut) ou travaillé. Refusé une fois la Pentecôte passée : les jours ouvrés de semaines closes ne changent plus.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaPentecote,
+    appeler: ({ entree }, contexte) => calendrierService.reglerPentecote(entree, contexte),
   },
 
   // ---------------------------------------------------------------------------

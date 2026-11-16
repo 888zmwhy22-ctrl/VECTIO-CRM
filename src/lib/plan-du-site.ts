@@ -255,7 +255,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "reglages",
     libelle: "Réglages",
-    description: "Seuils de la jauge de charge et jour du point hebdo.",
+    description: "Seuils de la jauge de charge, jour du point hebdo, lundi de Pentecôte et conversion des objectifs.",
     href: "/administration/pilotage",
     condition: permission("REGLER_PILOTAGE"),
     ouvreLAdministration: true,
@@ -468,6 +468,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/voir-comme": [tuile("voir-comme")],
   "/administration/documents-sharepoint": [tuile("sharepoint")],
   "/administration/pilotage": [tuile("reglages")],
+  "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/documentation-api": [tuile("api")],
 

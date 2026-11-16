@@ -136,6 +136,11 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Objectif", colonne: "utilisateurId", libelle: "objectif(s) reçu(s)", compter: (id) => db.objectif.count({ where: { utilisateurId: id } }) },
   { modele: "Objectif", colonne: "fixeParId", libelle: "objectif(s) fixé(s)", compter: (id) => db.objectif.count({ where: { fixeParId: id } }) },
   { modele: "Objectif", colonne: "archiveParId", libelle: "objectif(s) retiré(s)", compter: (id) => db.objectif.count({ where: { archiveParId: id } }) },
+  // Lot « Objectifs : cohérence » : l'objectif annuel reçu, les versions
+  // fixées, et un réglage du calendrier.
+  { modele: "ObjectifAnnuel", colonne: "utilisateurId", libelle: "objectif(s) annuel(s) reçu(s)", compter: (id) => db.objectifAnnuel.count({ where: { utilisateurId: id } }) },
+  { modele: "RythmeObjectif", colonne: "fixeParId", libelle: "rythme(s) d'objectif fixé(s)", compter: (id) => db.rythmeObjectif.count({ where: { fixeParId: id } }) },
+  { modele: "CalendrierAnnee", colonne: "modifieParId", libelle: "réglage(s) du calendrier modifié(s)", compter: (id) => db.calendrierAnnee.count({ where: { modifieParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
   { modele: "ModeleInformationRgpd", colonne: "modifieParId", libelle: "modèle d'email RGPD modifié", compter: (id) => db.modeleInformationRgpd.count({ where: { modifieParId: id } }) },
   // Les points hebdo (lot 10f) : un point est une trace de travail, qu'on

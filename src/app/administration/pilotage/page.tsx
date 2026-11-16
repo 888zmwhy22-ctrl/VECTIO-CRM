@@ -16,6 +16,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { lireReglagesPilotage } from "@/lib/services/reglages-pilotage";
+import { lireReglagesPentecote } from "@/lib/services/calendrier";
+import { BoutonLien, Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ReglagePentecote } from "@/app/administration/pilotage/reglage-pentecote";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulairesReglages } from "@/app/administration/pilotage/formulaires-reglages";
 
@@ -25,6 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function PageReglagesPilotage() {
   const resultat = await lireReglagesPilotage(await contexteLecture());
   if (!resultat.succes) notFound();
+  const pentecote = await lireReglagesPentecote();
 
   return (
     <>
@@ -35,6 +39,18 @@ export default async function PageReglagesPilotage() {
       />
       <div className="space-y-6 p-4 sm:p-8">
         <FormulairesReglages general={resultat.donnees.general} personnes={resultat.donnees.personnes} />
+        <ReglagePentecote annees={pentecote} />
+        <Carte>
+          <EnTeteCarte
+            titre="Objectifs du lot 10a"
+            sousTitre="Les anciens objectifs, posés période par période, se convertissent une fois en objectifs annuels. L'aperçu montre l'avant, l'après et chaque conflit avant de convertir."
+            action={
+              <BoutonLien href="/administration/pilotage/conversion-objectifs" taille="sm">
+                Ouvrir la conversion
+              </BoutonLien>
+            }
+          />
+        </Carte>
       </div>
     </>
   );

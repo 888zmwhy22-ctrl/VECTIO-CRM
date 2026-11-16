@@ -90,6 +90,9 @@ beforeEach(async () => {
     db.appelIa.deleteMany(),
     // Lot 10a : un objectif désigne une personne en `Restrict`.
     db.objectif.deleteMany(),
+    db.rythmeObjectif.deleteMany(),
+    db.objectifAnnuel.deleteMany(),
+    db.calendrierAnnee.deleteMany(),
     // Lot 10g : le classement figé (et son détail) avant les challenges
     // eux-mêmes ; équipes, membres et participants avant les challenges et
     // les utilisateurs qu'ils désignent en `Restrict`.

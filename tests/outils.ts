@@ -13,6 +13,10 @@ import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
 import { habilitationInitiale } from "@/lib/habilitations-initiales";
 import type { ResultatService } from "@/lib/services/contexte";
+import { calendrier, decalerJours } from "@/lib/calendrier";
+import { bornesPeriode, cleJour } from "@/lib/periodes";
+import { natureObjectif, type PeriodiciteObjectif } from "@/lib/referentiels";
+import { fraction } from "@/lib/rythmes-objectifs";
 
 let compteur = 0;
 
@@ -354,4 +358,60 @@ export function attendreReussite<T>(resultat: ResultatService<T>): T {
 export function attendreEchec<T>(resultat: ResultatService<T>) {
   if (resultat.succes) throw new Error("Le service a accepté une entrée qu'il devait refuser.");
   return resultat;
+}
+
+/**
+ * UN OBJECTIF POSÉ SUR UNE SEULE PÉRIODE, comme au lot 10a : une version au
+ * premier jour dont le rythme redonne EXACTEMENT la cible sur la période
+ * (cible ÷ ses jours ouvrés), puis un retrait le lendemain. C'est la
+ * traduction que fait la conversion ; les tests qui ne portent pas sur les
+ * échelles s'en servent pour rester lisibles. Un stock (ETP) vaut son niveau.
+ */
+export async function objectifSurPeriode(p: {
+  utilisateurId: string;
+  fixeParId?: string | null;
+  indicateur: string;
+  cible: number;
+  periodicite: PeriodiciteObjectif;
+  debutPeriode: string;
+  prospectsSeulement?: boolean;
+}) {
+  const cal = calendrier();
+  const du = p.debutPeriode;
+  const au = cleJour(bornesPeriode(du, p.periodicite).fin);
+  const stock = natureObjectif(p.indicateur) === "STOCK";
+  const rythme = stock ? fraction(p.cible) : fraction(p.cible, cal.joursOuvres(du, au));
+  const annee = Number(du.slice(0, 4));
+  const objectif = await db.objectifAnnuel.upsert({
+    where: { utilisateurId_annee_indicateur: { utilisateurId: p.utilisateurId, annee, indicateur: p.indicateur } },
+    create: { utilisateurId: p.utilisateurId, annee, indicateur: p.indicateur },
+    update: {},
+  });
+  const commun = {
+    objectifId: objectif.id,
+    echelleSaisie: "PERIODE",
+    prospectsSeulement: p.prospectsSeulement ?? false,
+    fixeParId: p.fixeParId ?? null,
+  };
+  await db.rythmeObjectif.upsert({
+    where: { objectifId_appliqueDepuis: { objectifId: objectif.id, appliqueDepuis: du } },
+    create: {
+      ...commun,
+      appliqueDepuis: du,
+      rythmeNumerateur: rythme.n,
+      rythmeDenominateur: rythme.d,
+      saisieNumerateur: BigInt(p.cible),
+      saisieDenominateur: BigInt(1),
+    },
+    update: { rythmeNumerateur: rythme.n, rythmeDenominateur: rythme.d },
+  });
+  const lendemain = decalerJours(au, 1);
+  if (lendemain.slice(0, 4) === du.slice(0, 4)) {
+    await db.rythmeObjectif.upsert({
+      where: { objectifId_appliqueDepuis: { objectifId: objectif.id, appliqueDepuis: lendemain } },
+      create: { ...commun, appliqueDepuis: lendemain },
+      update: {},
+    });
+  }
+  return objectif;
 }

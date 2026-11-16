@@ -11,6 +11,8 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceReglages from "@/lib/services/reglages-pilotage";
+import * as serviceCalendrier from "@/lib/services/calendrier";
+import * as serviceConversion from "@/lib/services/conversion-objectifs";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -50,4 +52,42 @@ export async function modifierSeuilsPersonnels(utilisateurId: string, entree: Se
 
   revalidatePath("/administration/pilotage");
   return { succes: true, id: utilisateurId };
+}
+
+/** Le lundi de Pentecôte d'une année : férié ou travaillé (service : `calendrier.ts`). */
+export async function reglerPentecote(annee: number, lundiPentecoteFerie: boolean): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCalendrier.reglerPentecote({ annee, lundiPentecoteFerie }, await contexteCourant()),
+    "Le réglage n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/administration/pilotage");
+  revalidatePath("/pilotage/objectifs");
+  revalidatePath("/tableau-de-bord");
+  return {
+    succes: true,
+    message: `Lundi de Pentecôte ${annee} : ${lundiPentecoteFerie ? "férié" : "travaillé"}.`,
+  };
+}
+
+/**
+ * La conversion des objectifs du lot 10a (service : `conversion-objectifs.ts`).
+ * Une fois, après l'aperçu : elle ne se défait pas.
+ */
+export async function convertirObjectifs(): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceConversion.convertirObjectifs(await contexteCourant()),
+    "La conversion n'a pas pu se faire.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/administration/pilotage/conversion-objectifs");
+  revalidatePath("/pilotage/objectifs");
+  revalidatePath("/tableau-de-bord");
+  const { objectifs, versions, ecartes } = resultat.donnees;
+  return {
+    succes: true,
+    message: `Conversion faite : ${objectifs} objectif${objectifs > 1 ? "s" : ""} annuel${objectifs > 1 ? "s" : ""}, ${versions} version${versions > 1 ? "s" : ""}${ecartes > 0 ? `, ${ecartes} valeur${ecartes > 1 ? "s" : ""} écartée${ecartes > 1 ? "s" : ""} (listées)` : ""}.`,
+  };
 }

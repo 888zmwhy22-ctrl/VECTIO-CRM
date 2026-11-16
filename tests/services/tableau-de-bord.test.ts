@@ -28,7 +28,9 @@ import {
   creerContact,
   creerMissionEnBase,
   creerUtilisateur,
+  objectifSurPeriode,
 } from "../outils";
+import type { PeriodiciteObjectif } from "@/lib/referentiels";
 
 /** Un jeudi : la semaine du 9 au 15 novembre 2026 est aux quatre cinquièmes. */
 const MAINTENANT = new Date(2026, 10, 12, 18, 0);
@@ -75,12 +77,10 @@ async function objectifEnBase(
   fixeParId: string,
   indicateur: string,
   cible: number,
-  periodicite = "SEMAINE",
+  periodicite: PeriodiciteObjectif = "SEMAINE",
   debutPeriode = SEMAINE,
 ) {
-  return db.objectif.create({
-    data: { utilisateurId, fixeParId, periodicite, debutPeriode, indicateur, cible },
-  });
+  return objectifSurPeriode({ utilisateurId, fixeParId, periodicite, debutPeriode, indicateur, cible });
 }
 
 const lire = async (
@@ -243,16 +243,16 @@ describe("les chiffres de la grille", () => {
     expect(ligne(tableau, alternant.id, "COLD_CALL")?.cases[courante]).toMatchObject({ objectif: 6, etat: "EN_RETARD" });
   });
 
-  it("sans objectif de semaine, la case se juge sur la part du mois ramenée à la semaine", async () => {
+  it("sans objectif de semaine, la case reçoit la part EXACTE du mois, fériés retirés", async () => {
     const { directeur, manager } = await pyramide();
-    // 42 RT en novembre (21 jours ouvrés) → 10 la semaine.
+    // 42 RT en novembre (20 jours ouvrés, le 11 est férié) → 2,1 par jour ;
+    // la semaine du 9 au 15 n'en a que quatre → 8,4.
     await objectifEnBase(manager.id, directeur.id, "RT", 42, "MOIS", MOIS);
 
     const tableau = await lire(directeur);
-    expect(ligne(tableau, manager.id, "RT")?.cases[indexSemaine(tableau, SEMAINE)]).toMatchObject({
-      objectif: 10,
-      objectifDerive: true,
-    });
+    const caseRt = ligne(tableau, manager.id, "RT")?.cases[indexSemaine(tableau, SEMAINE)];
+    expect(caseRt?.objectifDerive).toBe(true);
+    expect(caseRt?.objectif).toBeCloseTo(8.4, 10);
   });
 
   it("filtrer une société retire les cold calls passés pour l'autre", async () => {
@@ -290,17 +290,18 @@ describe("les jauges", () => {
     expect(seul).toMatchObject({ cible: 8, realise: 1, reparti: null });
   });
 
-  it("un indicateur sans objectif n'a pas de jauge ; l'ETP en a une au mois, même sans cible", async () => {
+  it("un indicateur sans objectif n'a pas de jauge ; l'ETP en a une à chaque échelle, même sans cible", async () => {
     const { manager } = await pyramide();
+    // Un stock se lit à toutes les échelles, la semaine comprise.
     const semaine = await lire(manager);
-    expect(semaine.jauges).toHaveLength(0);
+    expect(semaine.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
 
     const mois = await lire(manager, { periodicite: "MOIS" });
     expect(mois.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
     expect(mois.jauges[0].cible).toBeNull();
   });
 
-  it("la cible ETP d'un mois sans objectif mensuel vient du trimestre", async () => {
+  it("la cible ETP d'un trimestre vaut pour chacun de ses mois : un stock ne se répartit pas", async () => {
     const { founder, directeur, manager } = await pyramide();
     const compte = await creerCompte();
     await objectifEnBase(directeur.id, founder.id, "ETP", 300, "TRIMESTRE", clePeriode(MAINTENANT, "TRIMESTRE"));
@@ -317,7 +318,7 @@ describe("les jauges", () => {
     const etp = (await lire(directeur, { periodicite: "MOIS" })).jauges.find((j) => j.indicateur === "ETP")!;
     expect(etp.cible).toBe(300);
     expect(etp.realise).toBe(100);
-    expect(etp.cibleDe).toContain("trimestre");
+    expect(etp.explication).toContain("niveau visé");
     expect(etp.etp?.demarrages).toBe(1);
   });
 });

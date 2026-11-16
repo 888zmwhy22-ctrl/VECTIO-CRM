@@ -22,6 +22,7 @@ import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
 import { HABILITATIONS_INITIALES } from "../src/lib/habilitations-initiales";
 import { clePeriode } from "../src/lib/periodes";
+import { convertirObjectifs } from "../src/lib/services/conversion-objectifs";
 
 const db = creerClientPrisma();
 
@@ -91,6 +92,19 @@ async function main() {
   await db.appelIa.deleteMany();
   // Lot 10a : les objectifs désignent des personnes en `Restrict`.
   await db.objectif.deleteMany();
+  // Lot 10g : les challenges désignent des personnes en `Restrict`. Oubliés
+  // jusqu'au 16/11/2026 : un challenge créé à l'écran faisait échouer le jeu
+  // de démonstration.
+  await db.challengeClassementFigeDetail.deleteMany();
+  await db.challengeClassementFige.deleteMany();
+  await db.challengeEquipeMembre.deleteMany();
+  await db.challengeEquipe.deleteMany();
+  await db.challengeParticipant.deleteMany();
+  await db.challengeIndicateur.deleteMany();
+  await db.challenge.deleteMany();
+  await db.rythmeObjectif.deleteMany();
+  await db.objectifAnnuel.deleteMany();
+  await db.calendrierAnnee.deleteMany();
   await db.pointHebdoChiffre.deleteMany();
   await db.pointHebdoFait.deleteMany();
   await db.pointHebdo.deleteMany();
@@ -1906,7 +1920,9 @@ async function main() {
   await db.parametresPilotage.upsert({
     where: { id: "GENERAL" },
     create: { id: "GENERAL" },
-    update: { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1 },
+    // La conversion des objectifs se rejoue à chaque jeu de démonstration :
+    // ses anciens objectifs viennent d'être recréés.
+    update: { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1, objectifsConvertisLe: null },
   });
 
   // Une mission à temps partiel : elle compte pour 0,6 ETP.
@@ -2161,6 +2177,33 @@ async function main() {
       })),
     ),
   });
+
+  // ---------------------------------------------------------------------------
+  //  Conversion des objectifs du lot 10a (lot « Objectifs : cohérence »)
+  // ---------------------------------------------------------------------------
+  //  Les objectifs ci-dessus sont posés à l'ANCIENNE (une cible par période),
+  //  puis convertis par le service, comme Louis le fera depuis
+  //  l'Administration : la démo montre le nouveau modèle, et l'aperçu de la
+  //  conversion reste lisible (l'ancienne table n'est pas touchée). Camille a
+  //  un objectif hebdo ET mensuel de P+ : le conflit est visible dans l'aperçu.
+  // ---------------------------------------------------------------------------
+  const fondateur = HABILITATIONS_INITIALES.find((habilitation) => habilitation.code === "COSMIC_FOUNDER")!;
+  const conversion = await convertirObjectifs(
+    {
+      utilisateurId: louis.id,
+      habilitation: {
+        id: "demonstration",
+        nom: fondateur.nom,
+        permissions: new Set(fondateur.permissions),
+        portee: fondateur.portee,
+      },
+      entite: "mistral",
+      societes: { codes: [], toutLeGroupe: true },
+      origine: "IMPORT",
+    },
+    maintenantSeed,
+  );
+  if (!conversion.succes) throw new Error(`Conversion des objectifs : ${conversion.message}`);
 
   // ---------------------------------------------------------------------------
   //  Points hebdo (lot 10f)

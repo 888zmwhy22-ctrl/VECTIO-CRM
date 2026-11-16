@@ -60,7 +60,8 @@ function detailsDe(jauge: Jauge) {
       `croissance nette ${net >= 0 ? "+" : ""}${net} (${jauge.etp.demarrages} D+, ${jauge.etp.fins} fin${jauge.etp.fins > 1 ? "s" : ""})`,
     );
   }
-  if (jauge.cibleDe) lignes.push(`cible : ${jauge.cibleDe}`);
+  if (jauge.explication) lignes.push(jauge.explication);
+  if (jauge.note) lignes.push(jauge.note);
   if (jauge.fixePar) lignes.push(`fixé par ${jauge.fixePar}`);
   return lignes.length > 0 ? lignes.map((ligne) => <p key={ligne}>{ligne}</p>) : null;
 }
@@ -183,9 +184,19 @@ export async function OngletActivite({
                 <JaugeRonde
                   key={jauge.indicateur + jauge.libelle}
                   libelle={jauge.libelle}
-                  valeur={formaterValeurIndicateur(jauge.unite, jauge.realise, true)}
+                  // Une marge réelle incalculable n'affiche PAS de chiffre :
+                  // « coûts non renseignés », et la jauge reste vide.
+                  valeur={jauge.realise !== null ? formaterValeurIndicateur(jauge.unite, jauge.realise, true) : "—"}
                   sur={jauge.cible !== null ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}` : null}
-                  ratio={jauge.cible !== null && jauge.cible > 0 ? jauge.realise / jauge.cible : jauge.cible === 0 ? 1 : null}
+                  ratio={
+                    jauge.realise === null
+                      ? null
+                      : jauge.cible !== null && jauge.cible > 0
+                        ? jauge.realise / jauge.cible
+                        : jauge.cible === 0
+                          ? 1
+                          : null
+                  }
                   cible={jauge.cible}
                   serie={jauge.serie}
                   mot={jauge.mot}

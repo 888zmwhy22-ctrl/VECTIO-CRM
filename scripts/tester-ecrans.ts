@@ -209,8 +209,12 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/synchronisations",
     "/pilotage/rapprochement",
     "/pilotage/explorateur",
-    // Lot 10a.
+    // Lot 10a, puis lot « Objectifs : cohérence » : les quatre échelles et la conversion.
     "/pilotage/objectifs",
+    "/pilotage/objectifs?periodicite=SEMAINE",
+    "/pilotage/objectifs?periodicite=TRIMESTRE",
+    "/pilotage/objectifs?periodicite=ANNEE",
+    "/administration/pilotage/conversion-objectifs",
     // Lot 10b, puis 10h : le tableau de bord unique et ses cinq onglets.
     "/tableau-de-bord?onglet=journee",
     "/tableau-de-bord?onglet=activite",
@@ -710,6 +714,45 @@ async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
     // La case « Cold calls » de quelqu'un : la première colonne du mois.
     objectifsAdmin.statut === 200 && objectifsAdmin.html.includes('aria-label="Cold calls — '),
     "Aucune case modifiable pour qui est au sommet de la pyramide.",
+  );
+}
+
+/**
+ * 11 bis. LES MOIS AFFICHÉS RETOMBENT SUR L'ANNÉE AFFICHÉE (lot « Objectifs :
+ * cohérence »).
+ *
+ * Chaque case de la grille porte sa valeur exacte (`data-valeur`). On ouvre
+ * l'année en cours et ses douze mois, et pour chaque objectif de l'année la
+ * somme des mois doit égaler l'année. Une répartition faite par 12, ou un
+ * mois qui oublierait un férié, ferait diverger la somme.
+ */
+async function lesMoisRetombentSurLAnnee(admin: Personne) {
+  titre("11 bis. Les mois affichés retombent sur l'année affichée");
+
+  const lireCases = (html: string) => {
+    const cases = new Map<string, number>();
+    for (const [, cle, valeur] of html.matchAll(/data-objectif="([^"]+)" data-valeur="([^"]+)"/g)) {
+      cases.set(cle, Number(valeur));
+    }
+    return cases;
+  };
+  const annee = new Date().getFullYear();
+  const pageAnnee = await ouvrir(`/pilotage/objectifs?periodicite=ANNEE&debut=${annee}-01-01`, admin);
+  const surLAnnee = lireCases(pageAnnee.html);
+  const sommeDesMois = new Map<string, number>();
+  for (let mois = 1; mois <= 12; mois += 1) {
+    const page = await ouvrir(`/pilotage/objectifs?periodicite=MOIS&debut=${annee}-${String(mois).padStart(2, "0")}-01`, admin);
+    for (const [cle, valeur] of lireCases(page.html)) sommeDesMois.set(cle, (sommeDesMois.get(cle) ?? 0) + valeur);
+  }
+
+  // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois.
+  const flux = [...surLAnnee].filter(([cle]) => !cle.endsWith("|ETP"));
+  verifier(`l'année ${annee} affiche des objectifs à comparer`, flux.length > 0, "Aucun objectif sur l'année : le contrôle ne prouverait rien.");
+  const ecarts = flux.filter(([cle, valeur]) => Math.abs((sommeDesMois.get(cle) ?? 0) - valeur) > 1e-6 * Math.max(1, valeur));
+  verifier(
+    `${flux.length} objectif(s) : la somme des douze mois égale l'année`,
+    ecarts.length === 0,
+    ecarts.map(([cle, valeur]) => `${cle} : année ${valeur}, mois ${sommeDesMois.get(cle)}`).join(" ; "),
   );
 }
 
@@ -1449,6 +1492,7 @@ async function main() {
     await leDepartResteReserve(admin, sansGestion, cible);
     await laSocieteBorneLesComptes();
     await lesObjectifsEtLaCharge(admin, sansGestion);
+    await lesMoisRetombentSurLAnnee(admin);
     await laJourneeEtLeTableauDeBord(utilisateurs);
     await laBaseEtLeModeAppel(utilisateurs);
     await lesBesoinsEnColonnes(utilisateurs);

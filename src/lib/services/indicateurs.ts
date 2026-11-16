@@ -879,6 +879,32 @@ export async function lireEtpEnMission(
   return { parPersonne, ensemble };
 }
 
+/**
+ * LA CROISSANCE ORGANIQUE (lot « Objectifs : cohérence ») : les ETP en
+ * mission au dernier jour de la période, moins ceux de la VEILLE de son
+ * premier jour, par porteur de mission. En centièmes d'ETP (règle 27).
+ *
+ * Deux lectures de `lireEtpEnMission`, la seule qui compte les ETP : une
+ * variation recalculée à part (D+ moins fins) dirait autre chose dès qu'un
+ * taux d'occupation change en cours de mission. Et parce que c'est une
+ * différence de deux niveaux, la croissance de l'année est EXACTEMENT la
+ * somme de celles de ses mois — c'est ce qui en fait un flux.
+ */
+export async function lireCroissanceOrganique(
+  perimetre: Perimetre,
+  filtres: Pick<FiltresIndicateurs, "debut" | "fin" | "portee">,
+): Promise<Map<string | null, number>> {
+  const veille = new Date(filtres.debut.getFullYear(), filtres.debut.getMonth(), filtres.debut.getDate() - 1);
+  const [avant, apres] = await Promise.all([
+    lireEtpEnMission(perimetre, { debut: veille, fin: new Date(veille.getFullYear(), veille.getMonth(), veille.getDate(), 23, 59, 59, 999), portee: filtres.portee }),
+    lireEtpEnMission(perimetre, { debut: filtres.debut, fin: filtres.fin, portee: filtres.portee }),
+  ]);
+  const croissance = new Map<string | null, number>();
+  for (const [id, etp] of apres.parPersonne) croissance.set(id, etp.etpCentiemes);
+  for (const [id, etp] of avant.parPersonne) croissance.set(id, (croissance.get(id) ?? 0) - etp.etpCentiemes);
+  return croissance;
+}
+
 export function etpVide(): EtpEnMission {
   return { ...ETP_VIDE };
 }

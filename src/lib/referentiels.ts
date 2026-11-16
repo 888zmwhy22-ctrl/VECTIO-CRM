@@ -1214,6 +1214,9 @@ export const OBJETS_JOURNALISES = [
   // Lot 10a : qui a fixé quel objectif à qui, et quand il a changé — c'est
   // l'historique des objectifs, sans table de plus.
   { valeur: "OBJECTIF", libelle: "Objectif", ton: "accent" },
+  { valeur: "OBJECTIF_ANNUEL", libelle: "Objectif annuel", ton: "accent" },
+  { valeur: "OBJECTIF_RYTHME", libelle: "Rythme d'objectif", ton: "accent" },
+  { valeur: "CALENDRIER", libelle: "Calendrier des jours ouvrés", ton: "neutre" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
@@ -1717,44 +1720,98 @@ export const PERIODICITES_OBJECTIF = [
 
 export type PeriodiciteObjectif = (typeof PERIODICITES_OBJECTIF)[number]["valeur"];
 
-/** Les périodes de l'activité : on pilote les appels à la semaine ou au mois. */
-const ACTIVITE: readonly PeriodiciteObjectif[] = ["SEMAINE", "MOIS"];
+/** Toutes les échelles : l'activité et les ETP se lisent à chacune. */
+const TOUTES_ECHELLES: readonly PeriodiciteObjectif[] = ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"];
 
 /**
- * Ce sur quoi un objectif peut porter, et à quelles périodes.
+ * Ce sur quoi un objectif peut porter (lot « Objectifs : cohérence »).
  *
- * `unite` : NOMBRE, CENTIMES (le CA et la marge, saisis en euros — règle 27)
- * ou CENTIEMES (les ETP : un temps partiel en fait des fractions).
+ * `unite` : NOMBRE, CENTIMES (montants, saisis en euros — règle 27) ou
+ * CENTIEMES (ETP : un temps partiel en fait des fractions).
+ * `nature` : un FLUX s'additionne dans le temps — l'objectif annuel se
+ * répartit au prorata des jours ouvrés ; un STOCK est un niveau, le même à
+ * toutes les échelles. La croissance organique est un flux : une variation
+ * de stock s'additionne d'une période à l'autre.
+ * `periodicites` : les échelles où l'objectif s'affiche et se saisit. Le CA
+ * se lit sur des CRA mensuels, la marge réelle sur la paie : ni l'un ni
+ * l'autre n'a de sens à la semaine.
  * `prospects` : la cible peut ne porter que sur les prospects.
- * `periodicites` : le CA et la marge se lisent sur des CRA mensuels ; les
- * ETP se comptent au dernier jour d'un mois, d'un trimestre ou d'une année.
  *
- * « CV envoyés (shootés) » N'EN FAIT PLUS PARTIE (correction du 12/11/2026) :
- * l'indicateur reste dans les statistiques, on ne lui fixe plus de cible.
+ * « CV envoyés » (12/11/2026) et la MARGE THÉORIQUE (16/11/2026) n'en font
+ * plus partie : ils restent des indicateurs, sans objectif.
  */
 export const INDICATEURS_OBJECTIF = [
-  { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre", unite: "NOMBRE", periodicites: ACTIVITE },
-  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", unite: "NOMBRE", periodicites: ACTIVITE, prospects: true },
-  { valeur: "RDV", libelle: "RDV réalisés", ton: "info", unite: "NOMBRE", periodicites: ACTIVITE, prospects: true },
-  { valeur: "BESOIN", libelle: "Besoins", ton: "info", unite: "NOMBRE", periodicites: ACTIVITE },
-  { valeur: "RT", libelle: "RT", ton: "premium", unite: "NOMBRE", periodicites: ACTIVITE },
-  { valeur: "R_PLUS", libelle: "R+", ton: "succes", unite: "NOMBRE", periodicites: ACTIVITE },
-  { valeur: "D_PLUS", libelle: "D+", ton: "succes", unite: "NOMBRE", periodicites: ACTIVITE },
-  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", unite: "CENTIMES", periodicites: ["MOIS"] },
-  { valeur: "MARGE", libelle: "Marge", ton: "succes", unite: "CENTIMES", periodicites: ["MOIS"] },
+  { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES, prospects: true },
+  { valeur: "RDV", libelle: "RDV réalisés", ton: "info", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES, prospects: true },
+  { valeur: "BESOIN", libelle: "Besoins", ton: "info", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  { valeur: "RT", libelle: "RT", ton: "premium", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  { valeur: "R_PLUS", libelle: "R+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  { valeur: "D_PLUS", libelle: "D+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", unite: "CENTIMES", nature: "FLUX", periodicites: ["MOIS", "TRIMESTRE", "ANNEE"] },
+  {
+    valeur: "MARGE_REELLE",
+    libelle: "Marge réelle du périmètre",
+    ton: "succes",
+    unite: "CENTIMES",
+    nature: "FLUX",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    aide: "CA facturé moins le coût réel des consultants, intercontrat compris (imputé au porteur de la dernière mission). Arrêtée au dernier mois clos.",
+  },
+  {
+    valeur: "CROISSANCE",
+    libelle: "Croissance organique",
+    ton: "premium",
+    unite: "CENTIEMES",
+    nature: "FLUX",
+    periodicites: ["MOIS", "TRIMESTRE", "ANNEE"],
+    aide: "ETP en mission au dernier jour de la période, moins ETP en mission la veille de son premier jour.",
+  },
   {
     valeur: "ETP",
     libelle: "ETP en mission",
     ton: "premium",
     unite: "CENTIEMES",
-    periodicites: ["MOIS", "TRIMESTRE", "ANNEE"],
+    nature: "STOCK",
+    periodicites: TOUTES_ECHELLES,
     aide: "Consultants salariés et freelances en mission au dernier jour de la période, rattachés à qui porte la mission — un temps partiel au prorata.",
   },
 ] as const satisfies readonly (EntreeReferentiel<string> & {
   unite: "NOMBRE" | "CENTIMES" | "CENTIEMES";
+  nature: "FLUX" | "STOCK";
   periodicites: readonly PeriodiciteObjectif[];
   prospects?: boolean;
 })[];
+
+/**
+ * Les indicateurs qui ont porté un objectif et n'en portent plus : leurs
+ * valeurs restent dans l'ancienne table et au journal, et doivent s'y lire.
+ */
+export const INDICATEURS_OBJECTIF_RETIRES = [
+  { valeur: "MARGE", libelle: "Marge théorique (plus d'objectif)", ton: "neutre" },
+  { valeur: "CV_ENVOYE", libelle: "CV envoyés (plus d'objectif)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Les échelles d'une SAISIE : les quatre périodes, et PERIODE pour une cible
+ * propre à une seule semaine ou un seul mois — ce qu'étaient les objectifs
+ * du lot 10a, que la conversion reprend tels quels.
+ */
+export const ECHELLES_SAISIE_OBJECTIF = [
+  { valeur: "SEMAINE", libelle: "semaine", ton: "neutre" },
+  { valeur: "MOIS", libelle: "mois", ton: "neutre" },
+  { valeur: "TRIMESTRE", libelle: "trimestre", ton: "neutre" },
+  { valeur: "ANNEE", libelle: "an", ton: "neutre" },
+  { valeur: "PERIODE", libelle: "période (repris du lot 10a)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EchelleSaisieObjectif = (typeof ECHELLES_SAISIE_OBJECTIF)[number]["valeur"];
+
+/** D'où vient une version d'objectif. */
+export const ORIGINES_RYTHME_OBJECTIF = [
+  { valeur: "SAISIE", libelle: "Saisie", ton: "neutre" },
+  { valeur: "CONVERSION", libelle: "Conversion des objectifs du lot 10a", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type IndicateurObjectif = (typeof INDICATEURS_OBJECTIF)[number]["valeur"];
 
@@ -1776,6 +1833,11 @@ export function indicateurEnMontant(indicateur: string): boolean {
 export function indicateurAvecProspects(indicateur: string): boolean {
   const entree = indicateurObjectif(indicateur);
   return Boolean(entree && "prospects" in entree && entree.prospects);
+}
+
+/** Flux (réparti au prorata des jours ouvrés) ou stock (un niveau). */
+export function natureObjectif(indicateur: string): "FLUX" | "STOCK" {
+  return indicateurObjectif(indicateur)?.nature ?? "FLUX";
 }
 
 /** Vrai si cet indicateur se fixe à cette périodicité. */

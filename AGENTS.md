@@ -1115,6 +1115,19 @@ décision, pas paraphraser le *quoi* du code.
     CRM se calculent en heure locale, et Azure tourne en UTC. `TZ` est posé
     dans `infra/main.bicep` et dans la CI.
 
+38. **Un objectif est un rythme par jour ouvré** (lot « Objectifs :
+    cohérence »). Une référence par personne, indicateur et année
+    (`objectifs_annuels`), faite de versions datées (`objectifs_rythmes`) en
+    FRACTION exacte. Toute valeur d'une semaine, d'un mois, d'un trimestre ou
+    d'une année se lit par `lireObjectifsSurPeriodes`
+    (`services/objectifs.ts`) et se calcule dans `src/lib/rythmes-objectifs.ts`
+    sur le calendrier de `src/lib/calendrier.ts` (fériés calculés, Pentecôte
+    réglée par année). Une saisie s'applique à partir du lundi de la semaine
+    en cours ; le passé ne se réécrit jamais. L'ancienne table `objectifs` ne
+    se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
+    marge réelle d'objectif (`lireMargeReelle`, `imputerCoutsReels`) ne
+    s'affiche qu'entière : un coût manquant donne « coûts non renseignés ».
+
 37. **Un démarrage n'a qu'un chemin, et un accord seulement en cas de
     conflit** (lot 11b, `src/lib/services/demarrage.ts`, section 3 bis de
     `docs/VISION.md`).
