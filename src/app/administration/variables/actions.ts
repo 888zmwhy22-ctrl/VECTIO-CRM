@@ -127,3 +127,20 @@ export async function validerMois(mois: string): Promise<ResultatAction> {
   revalidatePath("/tableau-de-bord");
   return { succes: true, id: resultat.donnees.id, message: `Mois validé : ${resultat.donnees.lignes} ligne(s).` };
 }
+
+/** Reprendre, ou non, une prime payée devenue non due (motif obligatoire). */
+export async function deciderPrimeNonDue(entree: {
+  utilisateurId: string;
+  cle: string;
+  decision: string;
+  motif: string;
+}): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => servicePaie.deciderPrimeNonDue(entree, await contexteCourant()),
+    "La décision n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/administration/variables/validation");
+  revalidatePath("/tableau-de-bord");
+  return { succes: true, id: resultat.donnees.id, message: "Décision enregistrée." };
+}

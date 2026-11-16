@@ -1166,6 +1166,8 @@ describe("la validation du variable reste hors de l'API (lot « Variable »)", (
   for (const fonction of [
     "validerVariablesDuMois",
     "apercevoirValidation",
+    "deciderPrimeNonDue",
+    "reprisesEnCours",
     "exporterValidationCsv",
     "calculerVariable",
     "calculerPrimesDeDemarrage",

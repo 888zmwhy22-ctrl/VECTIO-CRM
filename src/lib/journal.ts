@@ -62,6 +62,7 @@ import {
   TYPES_COMPTE,
   libelle,
   MOTIFS_VOIR_COMME,
+  DECISIONS_PRIME_NON_DUE,
   NIVEAUX_ACCES,
   STATUTS_ACCES,
   STATUTS_ACCORD_DEMARRAGE,
@@ -548,6 +549,18 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Masqué à la lecture pour qui ne voit pas les coûts (`CHAMPS_SENSIBLES`).
     coutCentimes: nombre("Coût du mois (centimes)"),
     saisiParId: lien("Saisi par", "utilisateur"),
+  },
+  REPRISE_VARIABLE: {
+    utilisateurId: lien("Personne", "utilisateur"),
+    cle: texte("Prime"),
+    decision: referentiel("Décision", DECISIONS_PRIME_NON_DUE),
+    montantCentimes: nombre("Montant (centimes)"),
+    payeCentimes: nombre("Déjà payé (centimes)"),
+    motif: texte("Motif"),
+    libelle: texte("Libellé"),
+    compte: texte("Compte"),
+    consultant: texte("Consultant"),
+    decideParId: lien("Décidé par", "utilisateur"),
   },
   VALIDATION_VARIABLE: {
     mois: texte("Mois"),

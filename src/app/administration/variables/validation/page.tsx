@@ -22,6 +22,7 @@ import { apercevoirValidation, listerValidations, moisAValider } from "@/lib/ser
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure } from "@/lib/utils";
 import { BoutonValider } from "@/app/administration/variables/validation/bouton-valider";
+import { DecisionPrimeNonDue } from "@/app/administration/variables/validation/prime-non-due";
 
 export const metadata: Metadata = { title: "Variable à valider" };
 export const dynamic = "force-dynamic";
@@ -112,6 +113,7 @@ export default async function PageValidationVariable({
                             <Badge ton="attention">Régularisation</Badge>
                           </span>
                         ) : null}
+                        {ligne.motif ? <span className="block text-xs text-texte-doux">{ligne.motif}</span> : null}
                       </Td>
                       <Td className="text-texte-doux">{[ligne.compte, ligne.consultant].filter(Boolean).join(" · ") || "—"}</Td>
                       <Td className="text-right tabular-nums">{euros(ligne.duCentimes)}</Td>
@@ -124,6 +126,34 @@ export default async function PageValidationVariable({
             )}
           </Carte>
         )}
+
+        {apercu.succes && apercu.donnees.signalements.length > 0 ? (
+          <Carte>
+            <EnTeteCarte
+              titre={`Primes payées devenues non dues · ${apercu.donnees.signalements.length}`}
+              sousTitre="Rien n'est déduit d'office. Reprendre : le montant se déduira du variable à venir, jamais au-delà d'un mois, le reste se reporte. Ne pas reprendre : il reste acquis. Motif obligatoire, journalisé."
+            />
+            <ul className="divide-y divide-bordure">
+              {apercu.donnees.signalements.map((ligne) => (
+                <li key={`${ligne.utilisateurId}|${ligne.cle}`} className="grid gap-3 px-5 py-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <p className="font-medium text-texte">
+                      {ligne.personne} · {ligne.libelle}
+                    </p>
+                    <p className="text-xs text-texte-doux">
+                      {[ligne.compte, ligne.consultant].filter(Boolean).join(" · ") || "—"}
+                    </p>
+                    <p className="mt-1 text-xs text-texte">
+                      Payé {euros(ligne.payeCentimes)} · dû {euros(ligne.duCentimes)} ·{" "}
+                      <span className="font-semibold">{euros(ligne.ecartCentimes)} en trop</span>
+                    </p>
+                  </div>
+                  <DecisionPrimeNonDue utilisateurId={ligne.utilisateurId} cle={ligne.cle} />
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        ) : null}
 
         <Carte>
           <EnTeteCarte titre="Mois validés" sousTitre="Chaque fichier relit les lignes figées du mois ; chaque téléchargement est consigné au journal." />

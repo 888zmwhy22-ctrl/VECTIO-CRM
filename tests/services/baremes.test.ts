@@ -54,6 +54,20 @@ describe("quelle version vaut quand", () => {
     expect(palierSuivant(PALIERS, 4)).toBeNull();
   });
 
+  it("le pourcentage de marge ne s'applique qu'à la part qui dépasse le seuil, et la page le dit", () => {
+    const marge: BaremeLu = {
+      id: "m",
+      posteId: "p",
+      dateEffet: "2026-01-01",
+      composantes: [
+        { type: "MARGE_PERIMETRE", active: true, montantCentimes: null, tauxCentiemes: 500, seuilCentimes: 2_000_000, joursAcquisition: null, delaiMois: null, seuilJours: null, paliers: [] },
+      ],
+    };
+    expect(decrireBareme(marge)[0].phrases[0].replace(/\s/g, " ")).toBe(
+      "5 % de la seule part de la marge du trimestre qui dépasse 20 000 € — rien en dessous.",
+    );
+  });
+
   it("le barème se dit en français, sans les composantes désactivées", () => {
     const bareme: BaremeLu = {
       id: "b",

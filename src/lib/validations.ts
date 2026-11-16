@@ -71,6 +71,7 @@ import {
   TYPE_COMPTE_PAR_DEFAUT,
   type EntreeReferentiel,
   TYPES_COMPOSANTE_VARIABLE,
+  DECISIONS_PRIME_NON_DUE,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2373,4 +2374,12 @@ export const schemaLectureVariable = z.object({
 /** Un mois de variable à prévisualiser, valider ou exporter : « AAAA-MM ». */
 export const schemaMoisVariable = z.object({
   mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
+});
+
+/** Une décision sur une prime payée devenue non due : motif obligatoire. */
+export const schemaDecisionPrimeNonDue = z.object({
+  utilisateurId: z.string().trim().min(1),
+  cle: z.string().trim().min(1).max(200),
+  decision: parmiReferentiel(DECISIONS_PRIME_NON_DUE),
+  motif: z.string().trim().min(3, "Le motif est obligatoire.").max(500),
 });

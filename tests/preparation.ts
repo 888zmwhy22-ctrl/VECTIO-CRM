@@ -111,6 +111,7 @@ beforeEach(async () => {
     db.pointHebdo.deleteMany(),
     // Lot « Variable » : le poste de chacun avant les personnes ; les postes
     // créés par un test partent, les cinq de la migration restent (décor).
+    db.repriseVariable.deleteMany(),
     db.ligneVariableValidee.deleteMany(),
     db.validationVariable.deleteMany(),
     db.posteUtilisateur.deleteMany(),

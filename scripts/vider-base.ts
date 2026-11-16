@@ -179,6 +179,7 @@ async function main() {
   // Lot « Variable » : le poste de chacun et sa lettre d'objectifs désignent
   // une personne en `Restrict`. Les postes et les barèmes restent : ce sont
   // des réglages, comme les habilitations.
+  await db.repriseVariable.deleteMany();
   await db.ligneVariableValidee.deleteMany();
   await db.validationVariable.deleteMany();
   await db.posteUtilisateur.deleteMany();

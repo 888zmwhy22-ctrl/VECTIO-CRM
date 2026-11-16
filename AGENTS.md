@@ -1196,8 +1196,14 @@ décision, pas paraphraser le *quoi* du code.
       comme » au nom de l'observateur.
     - **UN MOIS VALIDÉ NE SE ROUVRE JAMAIS** (`services/paie-variable.ts`,
       permission `VALIDER_VARIABLES`, hors du catalogue d'API — un test le
-      vérifie). Payé = dû − déjà payé, clé par clé : un palier relevé après
-      coup ou une prime perdue après paiement passe par une RÉGULARISATION.
+      vérifie). Payé = dû − déjà payé, clé par clé, quand c'est positif : un
+      palier relevé après coup se paie en RÉGULARISATION. Une prime PAYÉE
+      devenue NON DUE n'est JAMAIS déduite d'office : elle est signalée, et
+      `deciderPrimeNonDue` (motif obligatoire, journalisé, hors API) la fait
+      reprendre ou laisser acquise. Une reprise (`reprises_variables`) se
+      déduit du variable POSITIF des mois suivants par des lignes
+      `REPRISE:<id>`, jamais au-delà : aucun mois n'est négatif, le fixe n'est
+      jamais touché, le reste se reporte.
       Le passé validé verrouille les règles (`verrou-variable.ts`) : aucune
       version de barème déjà payée ne se corrige, aucun poste ni barème ne
       prend effet dans un mois validé. L'export CSV relit les lignes FIGÉES.

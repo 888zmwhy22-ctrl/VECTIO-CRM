@@ -50,6 +50,7 @@ import { schemaLectureVariable } from "@/lib/validations";
 import { echecDroit, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission } from "@/lib/services/droits";
 import { tracerConsultationVariable } from "@/lib/services/journal";
+import { reprisesEnCours } from "@/lib/services/verrou-variable";
 import { enNombre } from "@/lib/rythmes-objectifs";
 
 const RENOUVELLEMENTS = {
@@ -508,6 +509,8 @@ export type VariableAffiche = {
   lignes: LigneAffichee[];
   /** Le détail des lignes sur la marge est masqué à qui ne voit pas les coûts (règle 19). */
   detailMargeMasque: boolean;
+  /** Ce qui reste à reprendre sur le variable à venir (primes payées devenues non dues). */
+  repriseRestanteCentimes: number;
 };
 
 const LIBELLES = new Map<string, string>(TYPES_COMPOSANTE_VARIABLE.map((entree) => [entree.valeur, entree.libelle]));
@@ -733,6 +736,7 @@ export async function lireVariable(
     trimestres,
     lignes,
     detailMargeMasque: masque,
+    repriseRestanteCentimes: (await reprisesEnCours([personneId])).reduce((total, reprise) => total + reprise.resteCentimes, 0),
   });
 }
 

@@ -9,10 +9,12 @@
  *    1. UN MOIS VALIDÉ NE SE ROUVRE JAMAIS. `mois` est unique en base : deux
  *       clics simultanés n'écrivent qu'une validation.
  *    2. CE QUI EST PAYÉ = CE QUI EST DÛ − CE QUI A DÉJÀ ÉTÉ PAYÉ, clé par clé
- *       (`DPLUS:<mission>`, `BONUS:<personne>:<trimestre>:<poste>`…). Un
- *       palier relevé après la fin du trimestre, une prime perdue après coup,
- *       un barème corrigé : tout passe par une ligne de RÉGULARISATION à la
- *       validation suivante, sans réécrire le passé.
+ *       (`DPLUS:<mission>`, `BONUS:<personne>:<trimestre>:<poste>`…), quand
+ *       c'est positif : un palier relevé après la fin du trimestre se paie
+ *       en RÉGULARISATION à la validation suivante. Une prime payée devenue
+ *       non due n'est JAMAIS déduite d'office : elle est SIGNALÉE, et une
+ *       personne décide de la reprendre ou non (motif obligatoire). Une
+ *       reprise se déduit du variable à venir, jamais au-delà d'un mois.
  *    3. LE PASSÉ VALIDÉ VERROUILLE LES RÈGLES : un poste ou une version de
  *       barème ne peut plus prendre effet dans un mois déjà validé
  *       (`refusDansLePasseValide`, `verrou-variable.ts`, appelé par
@@ -27,7 +29,7 @@ import { db } from "@/lib/db";
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { TYPES_COMPOSANTE_VARIABLE } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { schemaMoisVariable } from "@/lib/validations";
+import { schemaDecisionPrimeNonDue, schemaMoisVariable } from "@/lib/validations";
 import type { LigneVariable } from "@/lib/variable";
 import {
   echecDroit,
@@ -41,7 +43,7 @@ import {
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserExport, journaliserModification } from "@/lib/services/journal";
 import { calculerVariable } from "@/lib/services/variables";
-import { dernierMoisValide } from "@/lib/services/verrou-variable";
+import { dernierMoisValide, reprisesEnCours } from "@/lib/services/verrou-variable";
 
 const LIBELLES = new Map<string, string>(TYPES_COMPOSANTE_VARIABLE.map((entree) => [entree.valeur, entree.libelle]));
 
@@ -61,33 +63,72 @@ export type LigneAPayer = {
   baremeId: string | null;
   /** Ce qui est dû au total pour cette clé, fin du mois. */
   duCentimes: number;
-  /** Ce qui a déjà été payé pour cette clé. */
+  /** Ce qui a déjà été payé pour cette clé, net des reprises décidées. */
   dejaPayeCentimes: number;
-  /** Ce que cette validation paie : dû − déjà payé. */
+  /** Ce que cette validation paie (négatif seulement pour une ligne « Reprise »). */
   montantCentimes: number;
   regularisation: boolean;
+  /** Le motif d'une reprise, recopié dans le fichier de paie. */
+  motif: string | null;
 };
 
+/** Une prime PAYÉE devenue NON DUE : signalée, jamais déduite d'office. */
+export type PrimeNonDue = {
+  utilisateurId: string;
+  personne: string;
+  cle: string;
+  libelle: string;
+  compte: string | null;
+  consultant: string | null;
+  /** Ce qui a été payé pour cette clé (brut, toutes validations). */
+  payeCentimes: number;
+  duCentimes: number;
+  /** Ce qui a été payé en trop et sur quoi personne n'a encore décidé. */
+  ecartCentimes: number;
+};
+
+const EST_REPRISE = (cle: string) => cle.startsWith("REPRISE:");
+
 /**
- * CE QUI EST À PAYER POUR UN MOIS, sans rien écrire. Pour chaque personne qui
- * a (ou a eu) un poste — désactivée comprise : une prime gagnée avant un
- * départ reste due —, les lignes ACQUISES au plus tard ce mois-là, moins ce
- * que les validations précédentes ont déjà payé.
+ * CE QUI EST À PAYER POUR UN MOIS, sans rien écrire, et ce qui est à
+ * SIGNALER. Pour chaque personne qui a (ou a eu) un poste — désactivée
+ * comprise : une prime gagnée avant un départ reste due —, clé par clé :
+ *
+ *   net payé  = payé − reprises décidées sur cette clé
+ *   à payer   = dû − net payé, s'il est positif (une régularisation à la
+ *               hausse se paie toujours) ;
+ *   signalé   = net payé − dû − ce qu'on a décidé de NE PAS reprendre,
+ *               s'il est positif. Rien n'est déduit d'office.
+ *
+ * Puis les reprises décidées se déduisent du variable positif du mois, dans
+ * l'ordre où elles ont été décidées, SANS JAMAIS LE DÉPASSER : un mois n'est
+ * jamais négatif, et le reste attend les mois suivants.
  */
-async function calculerAPayer(mois: Mois, maintenant: Date): Promise<LigneAPayer[]> {
+async function calculerMois(
+  mois: Mois,
+  maintenant: Date,
+  seulement?: readonly string[],
+): Promise<{ lignes: LigneAPayer[]; signalements: PrimeNonDue[] }> {
   const annee = Number(mois.slice(0, 4));
   const personnes = await db.utilisateur.findMany({
-    where: { postes: { some: { posteId: { not: null } } } },
+    where: { postes: { some: { posteId: { not: null } } }, ...(seulement ? { id: { in: [...seulement] } } : {}) },
     select: { id: true, prenom: true, nom: true },
   });
-  const dejaPaye = await db.ligneVariableValidee.groupBy({
-    by: ["utilisateurId", "cle"],
-    _sum: { montantCentimes: true },
-  });
+  const [dejaPaye, decisions, enCours] = await Promise.all([
+    db.ligneVariableValidee.groupBy({ by: ["utilisateurId", "cle"], _sum: { montantCentimes: true } }),
+    db.repriseVariable.groupBy({ by: ["utilisateurId", "cle", "decision"], _sum: { montantCentimes: true } }),
+    reprisesEnCours(personnes.map((personne) => personne.id)),
+  ]);
   const paye = new Map(dejaPaye.map((ligne) => [`${ligne.utilisateurId}|${ligne.cle}`, ligne._sum.montantCentimes ?? 0]));
+  const decide = (utilisateurId: string, cle: string, decision: string) =>
+    decisions
+      .filter((ligne) => ligne.utilisateurId === utilisateurId && ligne.cle === cle && ligne.decision === decision)
+      .reduce((total, ligne) => total + (ligne._sum.montantCentimes ?? 0), 0);
 
   const aPayer: LigneAPayer[] = [];
+  const signalements: PrimeNonDue[] = [];
   for (const personne of personnes) {
+    const nom = nomComplet(personne.prenom, personne.nom);
     // L'année du mois et la précédente : un bonus du 4e trimestre se
     // régularise encore en janvier.
     const lignes = new Map<string, LigneVariable>();
@@ -98,37 +139,85 @@ async function calculerAPayer(mois: Mois, maintenant: Date): Promise<LigneAPayer
     for (const ligne of lignes.values()) {
       if (ligne.statut === "ACQUISE" && ligne.acquisLe !== null && ligne.acquisLe <= mois) dues.set(ligne.cle, ligne);
     }
-    // Une clé déjà payée qui n'est plus due (prime perdue après coup) se
-    // régularise à zéro : elle doit figurer même si le calcul ne la rend plus.
+    // Une clé déjà payée qui n'est plus due doit figurer même si le calcul ne
+    // la rend plus. Les lignes « Reprise » ont leur propre comptabilité.
     const cles = new Set([
       ...dues.keys(),
-      ...[...paye.keys()].filter((cle) => cle.startsWith(`${personne.id}|`)).map((cle) => cle.split("|")[1]),
+      ...[...paye.keys()]
+        .filter((cle) => cle.startsWith(`${personne.id}|`))
+        .map((cle) => cle.split("|")[1])
+        .filter((cle) => !EST_REPRISE(cle)),
     ]);
     const noms = await nomsDesLignes([...lignes.values()]);
-    for (const cle of cles) {
+    const decrire = (cle: string) => {
       const ligne = lignes.get(cle);
-      const du = dues.get(cle)?.montantCentimes ?? 0;
-      const dejaPayeCentimes = paye.get(`${personne.id}|${cle}`) ?? 0;
-      const montant = du - dejaPayeCentimes;
-      if (montant === 0) continue;
-      aPayer.push({
-        utilisateurId: personne.id,
-        personne: nomComplet(personne.prenom, personne.nom),
-        cle,
-        type: ligne?.type ?? cle.split(":")[0],
-        libelle: ligne ? (LIBELLES.get(ligne.type) ?? ligne.type) : "Régularisation",
+      return {
+        ligne,
+        libelle: ligne ? (LIBELLES.get(ligne.type) ?? ligne.type) : "Prime retirée du calcul",
         compte: ligne?.compteId ? (noms.comptes.get(ligne.compteId) ?? null) : null,
         consultant: ligne?.candidatId ? (noms.candidats.get(ligne.candidatId) ?? null) : null,
-        posteId: ligne?.posteId ?? null,
-        baremeId: ligne?.baremeId ?? null,
-        duCentimes: du,
-        dejaPayeCentimes,
-        montantCentimes: montant,
-        regularisation: dejaPayeCentimes !== 0,
+      };
+    };
+
+    const sesLignes: LigneAPayer[] = [];
+    for (const cle of cles) {
+      const { ligne, libelle, compte, consultant } = decrire(cle);
+      const du = dues.get(cle)?.montantCentimes ?? 0;
+      const brut = paye.get(`${personne.id}|${cle}`) ?? 0;
+      const net = brut - decide(personne.id, cle, "REPRENDRE");
+      if (du > net) {
+        sesLignes.push({
+          utilisateurId: personne.id,
+          personne: nom,
+          cle,
+          type: ligne?.type ?? cle.split(":")[0],
+          libelle,
+          compte,
+          consultant,
+          posteId: ligne?.posteId ?? null,
+          baremeId: ligne?.baremeId ?? null,
+          duCentimes: du,
+          dejaPayeCentimes: net,
+          montantCentimes: du - net,
+          regularisation: net !== 0,
+          motif: null,
+        });
+      }
+      const ecart = net - du - decide(personne.id, cle, "NE_PAS_REPRENDRE");
+      if (ecart > 0) {
+        signalements.push({ utilisateurId: personne.id, personne: nom, cle, libelle, compte, consultant, payeCentimes: brut, duCentimes: du, ecartCentimes: ecart });
+      }
+    }
+
+    // Les reprises décidées, plafonnées au variable positif du mois.
+    let disponible = sesLignes.reduce((total, ligne) => total + ligne.montantCentimes, 0);
+    for (const reprise of enCours.filter((r) => r.utilisateurId === personne.id)) {
+      const retenu = Math.min(reprise.resteCentimes, disponible);
+      if (retenu <= 0) break;
+      disponible -= retenu;
+      sesLignes.push({
+        utilisateurId: personne.id,
+        personne: nom,
+        cle: `REPRISE:${reprise.id}`,
+        type: "REPRISE",
+        libelle: `Reprise — ${reprise.libelle}`,
+        compte: null,
+        consultant: null,
+        posteId: null,
+        baremeId: null,
+        duCentimes: 0,
+        dejaPayeCentimes: 0,
+        montantCentimes: -retenu,
+        regularisation: false,
+        motif: reprise.motif,
       });
     }
+    aPayer.push(...sesLignes);
   }
-  return aPayer.sort((a, b) => a.personne.localeCompare(b.personne) || a.cle.localeCompare(b.cle));
+  return {
+    lignes: aPayer.sort((a, b) => a.personne.localeCompare(b.personne) || a.cle.localeCompare(b.cle)),
+    signalements: signalements.sort((a, b) => a.personne.localeCompare(b.personne) || a.cle.localeCompare(b.cle)),
+  };
 }
 
 async function nomsDesLignes(lignes: readonly LigneVariable[]) {
@@ -165,6 +254,8 @@ export type ApercuValidation = {
   /** Le mois proposé par défaut : le dernier mois clos non validé. */
   refus: string | null;
   lignes: LigneAPayer[];
+  /** Les primes payées devenues non dues, en attente d'une décision. */
+  signalements: PrimeNonDue[];
   totalCentimes: number;
 };
 
@@ -180,11 +271,12 @@ export async function apercevoirValidation(
     return echecDroit("Valider le variable demande « Valider le variable du mois pour la paie ».");
   }
   const { mois } = analyse.data;
-  const lignes = await calculerAPayer(mois, maintenant);
+  const { lignes, signalements } = await calculerMois(mois, maintenant);
   return reussite({
     mois,
     refus: await refusDuMois(mois, maintenant),
     lignes,
+    signalements,
     totalCentimes: lignes.reduce((total, ligne) => total + ligne.montantCentimes, 0),
   });
 }
@@ -206,7 +298,7 @@ export async function validerVariablesDuMois(
   const refusMois = await refusDuMois(mois, maintenant);
   if (refusMois) return echecEtat(refusMois);
 
-  const lignes = await calculerAPayer(mois, maintenant);
+  const { lignes } = await calculerMois(mois, maintenant);
   const totalCentimes = lignes.reduce((total, ligne) => total + ligne.montantCentimes, 0);
 
   try {
@@ -228,6 +320,7 @@ export async function validerVariablesDuMois(
               baremeId: ligne.baremeId,
               montantCentimes: ligne.montantCentimes,
               regularisation: ligne.regularisation,
+              motif: ligne.motif,
             })),
           },
         },
@@ -321,6 +414,7 @@ export async function exporterValidationCsv(
           consultant: true,
           montantCentimes: true,
           regularisation: true,
+          motif: true,
           utilisateur: { select: { prenom: true, nom: true, email: true } },
         },
       },
@@ -334,7 +428,7 @@ export async function exporterValidationCsv(
   };
   const montant = (centimes: number) => (centimes / 100).toFixed(2).replace(".", ",");
   const lignes = [
-    ["Mois", "Nom", "Prénom", "Email", "Événement", "Compte", "Consultant", "Montant (€)", "Régularisation", "Référence"],
+    ["Mois", "Nom", "Prénom", "Email", "Événement", "Compte", "Consultant", "Montant (€)", "Régularisation", "Motif", "Référence"],
     ...validation.lignes.map((ligne) => [
       validation.mois,
       ligne.utilisateur.nom,
@@ -345,6 +439,7 @@ export async function exporterValidationCsv(
       ligne.consultant,
       montant(ligne.montantCentimes),
       ligne.regularisation ? "oui" : "non",
+      ligne.motif,
       ligne.cle,
     ]),
   ];
@@ -356,3 +451,55 @@ export async function exporterValidationCsv(
     contenu: `﻿${lignes.map((ligne) => ligne.map(cellule).join(";")).join("\r\n")}\r\n`,
   });
 }
+
+/**
+ * DÉCIDER D'UNE PRIME PAYÉE DEVENUE NON DUE : la reprendre (elle se déduira
+ * du variable à venir) ou non (elle reste acquise). Le montant est l'écart
+ * RECALCULÉ ici, jamais pris dans la requête ; un motif est exigé ; la
+ * décision est journalisée. Hors du catalogue d'API, comme la validation.
+ */
+export async function deciderPrimeNonDue(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<{ id: string; montantCentimes: number }>> {
+  const analyse = schemaDecisionPrimeNonDue.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refus = exigerPermission(contexte, "VALIDER_VARIABLES");
+  if (refus) return refus;
+  const { utilisateurId, cle, decision, motif } = analyse.data;
+
+  const { signalements } = await calculerMois(moisDe(maintenant), maintenant, [utilisateurId]);
+  const signale = signalements.find((ligne) => ligne.cle === cle);
+  if (!signale) return echecEtat("Cette prime n'est plus signalée : quelqu'un a déjà décidé, ou elle est de nouveau due.");
+
+  try {
+    const id = await db.$transaction(async (transaction) => {
+      const creee = await transaction.repriseVariable.create({
+        data: {
+          utilisateurId,
+          cle,
+          decision,
+          montantCentimes: signale.ecartCentimes,
+          payeCentimes: signale.payeCentimes,
+          motif,
+          libelle: signale.libelle,
+          compte: signale.compte,
+          consultant: signale.consultant,
+          decideParId: contexte.utilisateurId,
+        },
+      });
+      await journaliserCreation(transaction, "REPRISE_VARIABLE", creee.id, contexte);
+      await journaliserModification(transaction, "REPRISE_VARIABLE", creee.id, {}, creee, contexte);
+      return creee.id;
+    });
+    return reussite({ id, montantCentimes: signale.ecartCentimes });
+  } catch (erreur) {
+    // L'unicité (personne, prime, déjà payé) : la même situation vient d'être tranchée.
+    if (erreur instanceof Error && "code" in erreur && (erreur as { code?: string }).code === "P2002") {
+      return echecEtat("Cette prime vient d'être tranchée.");
+    }
+    throw erreur;
+  }
+}
+

@@ -139,6 +139,12 @@ export async function OngletVariable({
         {!v.poste && v.lignes.length === 0 ? (
           <EtatVide titre="Pas de variable" description="Aucun poste business ne vous est attribué : demandez-le à qui gère les postes." />
         ) : null}
+        {v.repriseRestanteCentimes > 0 ? (
+          <p role="status" className="rounded-xl border border-attention/30 bg-attention-doux px-4 py-3 text-sm text-texte">
+            Reprise en cours : {euros(v.repriseRestanteCentimes)} restant, déduits du variable des prochains mois — jamais
+            au-delà de ce que rapporte un mois.
+          </p>
+        ) : null}
         <Cartes v={v} />
         <Graphique v={v} />
         <Trimestres v={v} />

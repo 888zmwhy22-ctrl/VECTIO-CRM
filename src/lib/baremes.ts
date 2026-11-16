@@ -175,7 +175,7 @@ export function decrireComposante(composante: ComposanteLue): string[] {
     case "MARGE_PERIMETRE":
       phrases.push(
         composante.seuilCentimes
-          ? `${pourcent(composante.tauxCentiemes ?? 0)} de la marge du trimestre au-delà de ${euros(composante.seuilCentimes)}.`
+          ? `${pourcent(composante.tauxCentiemes ?? 0)} de la seule part de la marge du trimestre qui dépasse ${euros(composante.seuilCentimes)} — rien en dessous.`
           : `${pourcent(composante.tauxCentiemes ?? 0)} de la marge du trimestre.`,
       );
       break;

@@ -12,7 +12,14 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { enregistrerBareme } from "@/lib/services/baremes";
-import { apercevoirValidation, exporterValidationCsv, validerVariablesDuMois } from "@/lib/services/paie-variable";
+import {
+  apercevoirValidation,
+  deciderPrimeNonDue,
+  exporterValidationCsv,
+  validerVariablesDuMois,
+} from "@/lib/services/paie-variable";
+import { reprisesEnCours } from "@/lib/services/verrou-variable";
+import { lireVariable } from "@/lib/services/variables";
 import { fixerPosteUtilisateur } from "@/lib/services/postes";
 import {
   attendreEchec,
@@ -120,21 +127,6 @@ describe("valider un mois", () => {
     ]);
   });
 
-  it("une prime perdue après avoir été payée se régularise à la baisse", async () => {
-    const { consultants, contexte } = await situation();
-    for (const mois of ["2026-01", "2026-02", "2026-03"]) await cra(consultants[0].consultant.id, mois, 21);
-    attendreReussite(await validerVariablesDuMois({ mois: "2026-04" }, contexte, new Date("2026-05-05T10:00:00")));
-    await db.mission.update({
-      where: { id: consultants[0].mission.id },
-      data: { statut: "TERMINEE", finReelleLe: jour("2026-05-20"), motifFin: "RUPTURE_PERIODE_ESSAI" },
-    });
-    const lignes = attendreReussite(await apercevoirValidation({ mois: "2026-05" }, contexte, new Date("2026-06-05T10:00:00"))).lignes;
-    expect(lignes.map((ligne) => [ligne.type, ligne.montantCentimes, ligne.regularisation]).sort()).toEqual([
-      ["BONUS_TRIMESTRIEL", -50_000, true],
-      ["PRIME_DEMARRAGE", -100_000, true],
-    ]);
-  });
-
   it("refuse un mois qui n'est pas terminé, et qui ne porte pas la permission", async () => {
     const { bruno, contexte } = await situation();
     const maintenant = new Date("2026-05-05T10:00:00");
@@ -178,3 +170,104 @@ describe("le fichier de paie", () => {
     expect(attendreEchec(await exporterValidationCsv({ mois: "2026-03" }, contexte)).code).toBe("INTROUVABLE");
   });
 });
+
+describe("une prime payée devenue non due", () => {
+  const AVRIL = new Date("2026-05-05T10:00:00");
+  const MAI = new Date("2026-06-05T10:00:00");
+  const JUIN = new Date("2026-07-05T10:00:00");
+
+  /**
+   * Avril : la prime de D+ du premier consultant est payée (1 000 €), sans
+   * bonus. Puis sa période d'essai est rompue : la prime n'est plus due.
+   */
+  async function primePayeePuisPerdue() {
+    const contexte = await situation();
+    await db.baremeComposante.updateMany({ where: { type: "BONUS_TRIMESTRIEL" }, data: { active: false } });
+    const [premier] = contexte.consultants;
+    for (const mois of ["2026-01", "2026-02", "2026-03"]) await cra(premier.consultant.id, mois, 21);
+    attendreReussite(await validerVariablesDuMois({ mois: "2026-04" }, contexte.contexte, AVRIL));
+    await db.mission.update({
+      where: { id: premier.mission.id },
+      data: { statut: "TERMINEE", finReelleLe: jour("2026-05-20"), motifFin: "RUPTURE_PERIODE_ESSAI" },
+    });
+    return { ...contexte, cle: `DPLUS:${premier.mission.id}` };
+  }
+
+  it("est signalée, et rien n'est déduit d'office", async () => {
+    const { contexte, bruno, cle } = await primePayeePuisPerdue();
+    const apercu = attendreReussite(await apercevoirValidation({ mois: "2026-05" }, contexte, MAI));
+    expect(apercu.lignes).toEqual([]);
+    expect(apercu.totalCentimes).toBe(0);
+    expect(apercu.signalements.map((s) => [s.utilisateurId, s.cle, s.payeCentimes, s.duCentimes, s.ecartCentimes])).toEqual([
+      [bruno.id, cle, 100_000, 0, 100_000],
+    ]);
+  });
+
+  it("« Ne pas reprendre » : motif obligatoire, journalisé, le montant reste acquis", async () => {
+    const { contexte, bruno, cle } = await primePayeePuisPerdue();
+    const decision = { utilisateurId: bruno.id, cle, decision: "NE_PAS_REPRENDRE" };
+    expect(attendreEchec(await deciderPrimeNonDue({ ...decision, motif: "" }, contexte, MAI)).code).toBe("VALIDATION");
+    const { id } = attendreReussite(await deciderPrimeNonDue({ ...decision, motif: "Rupture à l'initiative du client" }, contexte, MAI));
+
+    const apercu = attendreReussite(await apercevoirValidation({ mois: "2026-05" }, contexte, MAI));
+    expect(apercu.signalements).toEqual([]);
+    expect(apercu.lignes).toEqual([]);
+    expect(await reprisesEnCours([bruno.id])).toEqual([]);
+    expect(await db.journalModification.count({ where: { objet: "REPRISE_VARIABLE", objetId: id, champ: "motif" } })).toBe(1);
+    // La même situation ne se tranche pas deux fois.
+    expect(attendreEchec(await deciderPrimeNonDue({ ...decision, motif: "Encore" }, contexte, MAI)).code).toBe("ETAT");
+  });
+
+  it("« Reprendre » : déduit du variable à venir, jamais un mois négatif, le reste reporté", async () => {
+    const { contexte, bruno, poste, consultants, cle } = await primePayeePuisPerdue();
+    // Le second consultant démarre en avril, sous une version à 400 € posée
+    // AVANT la validation d'avril (le service la refuserait ensuite).
+    await db.mission.update({ where: { id: consultants[1].mission.id }, data: { demarrageReelLe: jour("2026-04-01") } });
+    await db.bareme.create({
+      data: {
+        posteId: poste.id,
+        dateEffet: "2026-04-01",
+        composantes: { create: [{ type: "PRIME_DEMARRAGE", active: true, montantCentimes: 40_000, joursAcquisition: 60 }] },
+      },
+    });
+
+    attendreReussite(await deciderPrimeNonDue({ utilisateurId: bruno.id, cle, decision: "REPRENDRE", motif: "Période d'essai rompue" }, contexte, MAI));
+
+    // Mai : aucun variable, donc rien n'est retenu — le mois reste à zéro.
+    const mai = attendreReussite(await validerVariablesDuMois({ mois: "2026-05" }, contexte, MAI));
+    expect(mai.totalCentimes).toBe(0);
+    expect((await reprisesEnCours([bruno.id]))[0].resteCentimes).toBe(100_000);
+
+    // Juin : 400 € de variable, entièrement retenus ; 600 € restent à reprendre.
+    for (const mois of ["2026-04", "2026-05", "2026-06"]) await cra(consultants[1].consultant.id, mois, 21);
+    const apercu = attendreReussite(await apercevoirValidation({ mois: "2026-06" }, contexte, JUIN));
+    expect(apercu.lignes.map((ligne) => [ligne.type, ligne.montantCentimes, ligne.motif])).toEqual([
+      ["PRIME_DEMARRAGE", 40_000, null],
+      ["REPRISE", -40_000, "Période d'essai rompue"],
+    ]);
+    expect(apercu.totalCentimes).toBe(0);
+    expect(apercu.signalements).toEqual([]);
+    attendreReussite(await validerVariablesDuMois({ mois: "2026-06" }, contexte, JUIN));
+    expect((await reprisesEnCours([bruno.id]))[0].resteCentimes).toBe(60_000);
+    // La personne le lit dans son onglet.
+    const sonVariable = attendreReussite(await lireVariable({ annee: 2026 }, contexteDUn(bruno), JUIN));
+    expect(sonVariable.repriseRestanteCentimes).toBe(60_000);
+
+    // Le fichier de paie porte la reprise et son motif.
+    const { contenu } = attendreReussite(await exporterValidationCsv({ mois: "2026-06" }, contexte));
+    expect(contenu).toContain("-400,00");
+    expect(contenu).toContain("Période d'essai rompue");
+  });
+
+  it("ne se décide qu'avec la permission, et seulement sur une prime signalée", async () => {
+    const { contexte, bruno, cle } = await primePayeePuisPerdue();
+    const motif = "Essai";
+    expect(
+      attendreEchec(await deciderPrimeNonDue({ utilisateurId: bruno.id, cle, decision: "REPRENDRE", motif }, contexteDUn(bruno), MAI)).code,
+    ).toBe("DROIT");
+    expect(
+      attendreEchec(await deciderPrimeNonDue({ utilisateurId: bruno.id, cle: "DPLUS:inconnue", decision: "REPRENDRE", motif }, contexte, MAI)).code,
+    ).toBe("ETAT");
+  });
+});
+

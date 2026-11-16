@@ -387,6 +387,8 @@ model Utilisateur {
   coutsSaisis      CoutSaisi[]       @relation("CoutSaisiPar")
   validationsVariables ValidationVariable[] @relation("ValidationVariablePar")
   variablesValides     LigneVariableValidee[] @relation("LigneVariableDe")
+  reprisesVariables    RepriseVariable[]      @relation("RepriseVariableDe")
+  reprisesDecidees     RepriseVariable[]      @relation("RepriseVariableDecidePar")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -3260,10 +3262,56 @@ model LigneVariableValidee {
   montantCentimes Int
   /// Cette clé avait déjà été payée : la ligne corrige un mois précédent.
   regularisation  Boolean @default(false)
+  /// Une ligne « Reprise » recopie le motif de la décision : le fichier de
+  /// paie doit dire pourquoi un montant est retenu.
+  motif           String?
 
   @@unique([validationId, utilisateurId, cle])
   @@index([utilisateurId, cle])
   @@index([baremeId])
   @@map("lignes_variables_validees")
+}
+
+/// UNE DÉCISION SUR UNE PRIME PAYÉE DEVENUE NON DUE (lot « Variable »).
+///
+/// Rien ne se déduit tout seul : la validation SIGNALE une prime dont le dû
+/// est passé sous ce qui a été payé, et une personne décide — avec un motif
+/// obligatoire, au journal :
+///   - REPRENDRE : le montant vient en déduction du variable À VENIR, jamais
+///     d'un mois au-delà de son variable (un mois n'est jamais négatif, le
+///     fixe n'est jamais touché) ; le reste se reporte sur les mois suivants,
+///     par des lignes « Reprise » (`cle` = `REPRISE:<id>`) ;
+///   - NE_PAS_REPRENDRE : le montant reste acquis, la ligne sort des
+///     signalements.
+///
+/// Le montant est l'écart calculé PAR LE SERVICE au moment de la décision,
+/// jamais saisi. `payeCentimes` (ce qui avait été payé pour cette clé à cet
+/// instant) rend la décision idempotente : deux clics simultanés sur la même
+/// situation n'en écrivent qu'une.
+model RepriseVariable {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("RepriseVariableDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// La clé de la prime concernée (`DPLUS:<mission>`, `BONUS:…`).
+  cle             String
+  /// REPRENDRE | NE_PAS_REPRENDRE (`DECISIONS_PRIME_NON_DUE`).
+  decision        String
+  montantCentimes Int
+  payeCentimes    Int
+  motif           String
+  /// Recopiés pour la ligne « Reprise » du fichier de paie.
+  libelle         String
+  compte          String?
+  consultant      String?
+
+  decideParId String?
+  decidePar   Utilisateur? @relation("RepriseVariableDecidePar", fields: [decideParId], references: [id], onDelete: SetNull)
+  decideLe    DateTime     @default(now())
+
+  @@unique([utilisateurId, cle, payeCentimes])
+  @@index([utilisateurId])
+  @@map("reprises_variables")
 }
 

@@ -549,9 +549,17 @@ FOUNDER).
   barème, bascule « Moi / Mon équipe » pour un manager.
 - **Paie** : chaque mois, qui porte « Valider le variable du mois » valide
   les montants dus (Administration › Variable à valider) ; ils sont figés, le
-  mois ne se rouvre jamais, les corrections passent par une régularisation le
-  mois suivant, et le fichier CSV de paie est téléchargeable (chaque
-  téléchargement consigné). Un coût de consultant peut se saisir à la main sur
+  mois ne se rouvre jamais, une hausse se paie en régularisation le mois
+  suivant, et le fichier CSV de paie est téléchargeable (chaque
+  téléchargement consigné).
+- **Prime payée devenue non due** (rupture tardive, mission retirée…) :
+  jamais retirée d'office. La validation la signale ; on décide, motif
+  obligatoire et journalisé, de la **reprendre** — elle se déduit du variable
+  à venir, jamais au-delà de ce que rapporte un mois (aucun mois négatif,
+  jamais le fixe), le reste se reporte, et la personne le voit dans son
+  onglet — ou de **ne pas la reprendre** : elle reste acquise.
+- **Pourcentage de marge avec un seuil** : il ne s'applique qu'à la part de la
+  marge qui dépasse le seuil ; rien en dessous. Un coût de consultant peut se saisir à la main sur
   sa fiche, faute de paie synchronisée.
 
 ### Navigation (lot 10h)

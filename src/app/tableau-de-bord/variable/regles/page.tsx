@@ -79,6 +79,11 @@ export default async function PageReglesVariable({
             <li>Une prime de démarrage suit le barème en vigueur le jour du D+ ; une composante trimestrielle, celui du premier jour du trimestre.</li>
             <li>Un changement de poste ne fait rien perdre : ce qui a été gagné sous l&apos;ancien poste reste dû.</li>
             <li>Un mois validé ne se rouvre jamais : une correction passe par une régularisation le mois suivant.</li>
+            <li>
+              Une prime payée qui cesse d&apos;être due n&apos;est jamais retirée d&apos;office : elle est signalée, et la
+              direction décide, motif à l&apos;appui, de la reprendre ou non. Une reprise se déduit du variable à venir,
+              jamais au-delà de ce que rapporte un mois, et jamais du fixe ; le reste se reporte sur les mois suivants.
+            </li>
           </ul>
         </Carte>
       </div>

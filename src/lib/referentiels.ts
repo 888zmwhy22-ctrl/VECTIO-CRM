@@ -1233,6 +1233,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
   { valeur: "VALIDATION_VARIABLE", libelle: "Variable validé pour la paie", ton: "succes" },
+  { valeur: "REPRISE_VARIABLE", libelle: "Décision sur une prime non due", ton: "attention" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
@@ -2186,7 +2187,7 @@ export const TYPES_COMPOSANTE_VARIABLE = [
     valeur: "MARGE_PERIMETRE",
     libelle: "Pourcentage de la marge du périmètre",
     ton: "accent",
-    aide: "Un pourcentage de la marge du trimestre (CA facturé moins les coûts réels des consultants, intercontrat compris), au-delà du seuil s'il y en a un. Elle ne compte qu'à partir de la date du poste.",
+    aide: "Un pourcentage de la marge du trimestre (CA facturé moins les coûts réels des consultants, intercontrat compris). Avec un seuil, il ne s'applique qu'à la part de la marge qui le dépasse. Elle ne compte qu'à partir de la date du poste.",
   },
   {
     valeur: "CROISSANCE_ORGANIQUE",
@@ -2215,4 +2216,20 @@ export const TYPES_COMPOSANTE_VARIABLE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeComposanteVariable = (typeof TYPES_COMPOSANTE_VARIABLE)[number]["valeur"];
+
+/**
+ * Ce que l'on décide d'une prime PAYÉE devenue NON DUE (lot « Variable »).
+ * Rien ne se décide tout seul : la validation signale, une personne tranche.
+ */
+export const DECISIONS_PRIME_NON_DUE = [
+  {
+    valeur: "REPRENDRE",
+    libelle: "Reprendre",
+    ton: "attention",
+    aide: "Le montant se déduit du variable à venir, jamais au-delà d'un mois, le reste se reporte. Le fixe n'est jamais touché.",
+  },
+  { valeur: "NE_PAS_REPRENDRE", libelle: "Ne pas reprendre", ton: "neutre", aide: "Le montant reste acquis ; la ligne sort des signalements." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type DecisionPrimeNonDue = (typeof DECISIONS_PRIME_NON_DUE)[number]["valeur"];
 
