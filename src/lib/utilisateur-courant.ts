@@ -27,6 +27,7 @@
 
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
+import { AUTHENTIFICATION_LOCALE, modeAuthentification } from "@/lib/authentification";
 import { COOKIE_ENTITE, entiteDAccent, lireEntite, lireEntiteChoisie, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
@@ -66,14 +67,17 @@ export type { UtilisateurCourant };
 export const COOKIE_VOIR_COMME = "vectio-voir-comme";
 
 /**
- * Vrai quand l'identité est fabriquée en local. La variable est posée à
- * `azure` par l'infrastructure (voir `infra/main.bicep`) : en ligne, l'écran
+ * Vrai quand l'identité est fabriquée en local — et SEULEMENT si
+ * `AUTHENTIFICATION` vaut exactement « locale » : une variable absente ou mal
+ * écrite n'ouvre plus rien (audit du 16/11/2026, B3 ;
+ * `src/lib/authentification.ts`). La variable est posée à `azure` par
+ * l'infrastructure (voir `infra/main.bicep`) : en ligne, l'écran
  * `/connexion` renvoie sur l'accueil, l'outil de développement n'est pas même
  * rendu, et les deux actions qui fabriquent ou effacent une identité locale
  * refusent de s'exécuter.
  */
 export function authentificationLocale(): boolean {
-  return process.env.AUTHENTIFICATION !== "azure";
+  return modeAuthentification() === AUTHENTIFICATION_LOCALE;
 }
 
 /**

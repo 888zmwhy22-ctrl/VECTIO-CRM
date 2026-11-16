@@ -30,6 +30,7 @@ import {
   localhostAllowedOrigins,
   originValidationResponse,
 } from "@modelcontextprotocol/server";
+import { AUTHENTIFICATION_LOCALE, modeAuthentification } from "@/lib/authentification";
 import { contexteDeRequete } from "@/lib/utilisateur-courant";
 import { construireServeur } from "@/lib/mcp/serveur";
 import { reponseErreur } from "@/lib/api/reponses";
@@ -54,9 +55,9 @@ function hotesAutorises(): string[] {
     .map((hote) => hote.trim().toLowerCase())
     .filter(Boolean);
 
-  return process.env.AUTHENTIFICATION === "azure"
-    ? declares
-    : [...localhostAllowedHostnames(), ...declares];
+  return modeAuthentification() === AUTHENTIFICATION_LOCALE
+    ? [...localhostAllowedHostnames(), ...declares]
+    : declares;
 }
 
 function originesAutorisees(): string[] {
@@ -65,9 +66,9 @@ function originesAutorisees(): string[] {
     .map((hote) => hote.trim().toLowerCase())
     .filter(Boolean);
 
-  return process.env.AUTHENTIFICATION === "azure"
-    ? declares
-    : [...localhostAllowedOrigins(), ...declares];
+  return modeAuthentification() === AUTHENTIFICATION_LOCALE
+    ? [...localhostAllowedOrigins(), ...declares]
+    : declares;
 }
 
 async function servir(requete: NextRequest): Promise<Response> {

@@ -44,6 +44,11 @@ jobs:
       # Lot 10f : l'application refuse de démarrer hors de l'heure de Paris
       # (`src/instrumentation.ts`), et `test:ecrans` la démarre.
       TZ: Europe/Paris
+      # Audit du 16/11/2026 : le mode d'authentification doit être ÉCRIT. Les
+      # tests et le build tournent en mode local ; `test:ecrans` démarre la
+      # version construite en mode « azure » et joue lui-même le rôle d'App
+      # Service (scripts/tester-ecrans.ts).
+      AUTHENTIFICATION: locale
       # Même adresse qu'en local (voir `tests/base-de-test.mjs`) : le garde-fou
       # des tests exige une base locale dont le nom finit par `_test`.
       DATABASE_URL: postgresql://vectio:vectio@localhost:5433/vectio_test
@@ -132,6 +137,12 @@ jobs:
       # Compile les fichiers Bicep sans rien déployer et sans toucher à Azure :
       # une faute de frappe dans l'infrastructure se voit ici, pas le jour J.
       - name: Compiler les fichiers Bicep
+        # Un GUID FACTICE, pour la compilation seulement : l'identifiant Entra
+        # est obligatoire depuis l'audit du 16/11/2026 (main.bicep le refuse
+        # vide), et la compilation ne doit pas dépendre d'un secret. Le vrai
+        # vient des variables du dépôt, dans infrastructure.yml.
+        env:
+          IDENTIFIANT_CLIENT_ENTRA: 00000000-0000-0000-0000-000000000000
         run: |
           az bicep install
           az bicep build --file infra/main.bicep --outfile /tmp/main.json

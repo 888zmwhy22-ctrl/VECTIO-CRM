@@ -20,7 +20,8 @@ param groupeDuPlanPartage = ''
 param motDePassePostgres = readEnvironmentVariable('MOT_DE_PASSE_POSTGRES', '')
 
 // Renseignés au jour J, après création de l'inscription d'application Entra ID.
-// Tant qu'ils sont vides, le site se déploie SANS connexion Microsoft.
+// L'identifiant est OBLIGATOIRE (main.bicep le refuse vide) : sans lui, le
+// déploiement échoue, au lieu de créer un site sans connexion Microsoft.
 param identifiantClientEntra = readEnvironmentVariable('IDENTIFIANT_CLIENT_ENTRA', '')
 param secretClientEntra = readEnvironmentVariable('SECRET_CLIENT_ENTRA', '')
 

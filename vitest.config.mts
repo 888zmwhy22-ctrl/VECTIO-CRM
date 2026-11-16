@@ -42,6 +42,9 @@ export default defineConfig({
       // jamais dans le `.documents/` du développement.
       DOSSIER_DOCUMENTS: path.join(os.tmpdir(), "vectio-crm-tests-documents"),
       STOCKAGE_DOCUMENTS: "local",
+      // Le mode d'authentification doit être écrit (audit du 16/11/2026) :
+      // les tests tournent en mode local, comme le poste de développement.
+      AUTHENTIFICATION: "locale",
     },
     globalSetup: ["tests/preparation-globale.ts"],
     setupFiles: ["tests/preparation.ts"],

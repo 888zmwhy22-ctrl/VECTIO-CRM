@@ -39,8 +39,15 @@ param groupeDuPlanPartage string = ''
 @description('Mot de passe administrateur de la base. Genere au jour J, jamais dans le depot.')
 param motDePassePostgres string
 
-@description('Identifiant d application Entra ID. Vide : connexion Microsoft non activee.')
-param identifiantClientEntra string = ''
+// OBLIGATOIRE (audit du 16/11/2026, B2). Sans lui, le site se déployait SANS
+// Easy Auth tout en croyant l'en-tête d'identité X-MS-CLIENT-PRINCIPAL, qu'App
+// Service ne retire des requêtes entrantes que si Easy Auth est actif : n'importe
+// qui pouvait s'annoncer comme le fondateur. Un GUID fait 36 caractères : une
+// valeur vide ou tronquée fait ÉCHOUER le déploiement au lieu de l'ouvrir.
+@description('Identifiant d application Entra ID (GUID). Obligatoire : sans lui, pas de connexion Microsoft, donc pas de site.')
+@minLength(36)
+@maxLength(36)
+param identifiantClientEntra string
 
 @secure()
 @description('Secret client de la meme inscription Entra ID.')
@@ -262,11 +269,9 @@ var reglageSecretEntra = empty(secretClientEntra)
   pour ne pas aider qui cherche à fabriquer un jeton acceptable. Une soirée de
   recherche le jour de la mise en ligne, pour une ligne manquante ici.
 */
-var reglageAudienceApi = empty(identifiantClientEntra)
-  ? {}
-  : {
-      IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
-    }
+var reglageAudienceApi = {
+  IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
+}
 
 /*
   La clé qui chiffre les jetons de connexion Microsoft en base (règle 12).
@@ -322,11 +327,14 @@ resource reglagesApplication 'Microsoft.Web/sites/config@2024-04-01' = {
 //  l'en-tête `X-MS-CLIENT-PRINCIPAL`, que la plate-forme pose elle-même et
 //  qu'un appelant ne peut pas falsifier.
 //
-//  Le bloc ne se déploie que si une inscription Entra ID existe. Au lot 3a,
-//  c'est le menu « Vous êtes » qui fabrique le même en-tête en local : le code
-//  qui lit l'identité est identique dans les deux cas.
+//  Le bloc se déploie TOUJOURS (audit du 16/11/2026, B2) : l'identifiant Entra
+//  est un paramètre obligatoire. L'application, de son côté, refuse de
+//  démarrer en mode « azure » si Easy Auth n'est pas actif
+//  (WEBSITE_AUTH_ENABLED, `src/lib/authentification.ts`). En local, c'est
+//  l'écran `/connexion` qui fabrique le même en-tête : le code qui lit
+//  l'identité est identique dans les deux cas.
 
-resource authentification 'Microsoft.Web/sites/config@2024-04-01' = if (!empty(identifiantClientEntra)) {
+resource authentification 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: siteExistant
   name: 'authsettingsV2'
   properties: {

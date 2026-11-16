@@ -1,9 +1,15 @@
 /**
  * =============================================================================
- *  Middleware — l'identité, et la politique de sécurité du contenu
+ *  Proxy — l'identité, et la politique de sécurité du contenu
  * =============================================================================
- *  S'exécute avant chaque page et chaque action. Deux tâches, et deux
- *  seulement — l'authentification, elle, est assurée en amont par Azure.
+ *  S'exécute avant chaque page et chaque action. Trois tâches — la connexion
+ *  elle-même est assurée en amont par Azure.
+ *
+ *  `proxy.ts` et non plus `middleware.ts` (audit du 16/11/2026) : Next 16 a
+ *  renommé la convention, et le proxy tourne dans le moteur Node, où
+ *  `process.env` se lit comme dans le reste du serveur. L'ancien middleware
+ *  tournait dans le bac à sable « edge » : la garde de l'identité ne doit pas
+ *  dépendre de ce que ce bac à sable laisse voir de l'environnement.
  *
  *  1. L'IDENTITÉ EN DÉVELOPPEMENT. L'écran `/connexion` dépose dans un cookie
  *     un en-tête `X-MS-CLIENT-PRINCIPAL` tout fait ; on le replace dans la
@@ -16,7 +22,15 @@
  *     ajoutant un en-tête à la main. En ligne, c'est la plate-forme qui le
  *     remplace, et on n'y touche pas.
  *
- *  2. LA POLITIQUE DE SÉCURITÉ DU CONTENU (CSP). Elle interdit au navigateur
+ *  2. EN LIGNE, AUCUNE REQUÊTE SANS IDENTITÉ EASY AUTH (défaut B2). App
+ *     Service a déjà renvoyé vers Microsoft tout visiteur non connecté : une
+ *     requête qui arrive ici sans en-tête valide est donc anormale, et elle
+ *     s'arrête là — seule la sonde `/sante` en est dispensée, comme dans
+ *     `excludedPaths`. Et un mode d'authentification inconnu ne laisse rien
+ *     passer du tout (défaut B3) : l'application refuse déjà de démarrer
+ *     (`src/lib/authentification.ts`), ceci est la seconde ceinture.
+ *
+ *  3. LA POLITIQUE DE SÉCURITÉ DU CONTENU (CSP). Elle interdit au navigateur
  *     d'exécuter un script qui ne vient pas de nous — la dernière barrière si
  *     une faille permettait d'injecter du code dans une fiche. Elle doit être
  *     posée ici parce qu'elle contient un jeton (`nonce`) différent à chaque
@@ -25,6 +39,7 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
+import { modeAuthentification, refusDeRequete } from "@/lib/authentification";
 import { COOKIE_PRINCIPAL, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
 
 /**
@@ -63,14 +78,25 @@ function politiqueSecurite(nonce: string, enDeveloppement: boolean): string {
   ].join("; ");
 }
 
-export function middleware(requete: NextRequest) {
+export function proxy(requete: NextRequest) {
   const enTetes = new Headers(requete.headers);
   const enDeveloppement = process.env.NODE_ENV !== "production";
+  const mode = modeAuthentification();
 
-  if (process.env.AUTHENTIFICATION !== "azure") {
+  // EN LOCAL SEULEMENT, et seulement quand c'est écrit : l'identité vient du
+  // cookie posé par `/connexion`. Tout en-tête reçu est d'abord effacé.
+  if (mode === "locale") {
     enTetes.delete(EN_TETE_PRINCIPAL);
     const principal = requete.cookies.get(COOKIE_PRINCIPAL)?.value;
     if (principal) enTetes.set(EN_TETE_PRINCIPAL, principal);
+  }
+
+  const refus = refusDeRequete(mode, requete.nextUrl.pathname, enTetes.get(EN_TETE_PRINCIPAL));
+  if (refus) {
+    return new NextResponse(refus.message, {
+      status: refus.statut,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
   }
 
   const nonce = jetonUnique();

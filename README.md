@@ -181,7 +181,7 @@ et le contrôle doit se taire. C'est son silence qu'on vérifie.
 |---|---|
 | `npm run dev` | Serveur de développement, rechargement à chaque sauvegarde. |
 | `npm run build` | Build de production. |
-| `npm run start` | Sert le build de production. |
+| `npm run start` | Sert le build de production — en mode `azure` seulement (voir `docs/EXPLOITATION.md`). |
 | `npm run typecheck` | Vérifie les types TypeScript sans compiler. |
 | `npm run lint` | Analyse statique du code. |
 | `npm test` | Tests Vitest de la couche de services, sur une base de test jetable. |
@@ -348,6 +348,12 @@ de l'en-tête change.
 ⚠️ **En local, ce n'est pas une authentification** : rien n'empêche de se
 déclarer comme un collègue. Le menu disparaît, et l'action qui l'alimente
 refuse de s'exécuter, dès que `AUTHENTIFICATION=azure`.
+
+**Le mode s'écrit, il ne se devine pas** (audit du 16/11/2026) :
+`AUTHENTIFICATION="locale"` doit figurer dans `.env`. Absente ou mal écrite,
+la variable arrête l'application au démarrage ; et une version de production
+(`npm run start`) refuse le mode local — voir `docs/EXPLOITATION.md`,
+« Tester la version construite ».
 
 **L'ACCÈS SE DONNE SUR INVITATION** (lot 8). Microsoft prouve QUI est là ; le
 CRM décide si cette personne entre. Une identité valide sans fiche active et

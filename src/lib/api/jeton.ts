@@ -24,6 +24,11 @@
  */
 
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import {
+  AUTHENTIFICATION_ENTRA,
+  AUTHENTIFICATION_LOCALE,
+  modeAuthentification,
+} from "@/lib/authentification";
 import { oidLocal, type PrincipalClient } from "@/lib/principal-client";
 
 /** En-tête standard du jeton porteur. */
@@ -50,7 +55,9 @@ export function lireJetonPorteur(enTete: string | null | undefined): string | nu
  */
 function jetonsLocaux(): Map<string, string> {
   const table = new Map<string, string>();
-  if (process.env.AUTHENTIFICATION === "azure") return table;
+  // Le mode local doit être ÉCRIT : une variable absente ou mal orthographiée
+  // n'ouvre pas les jetons de développement (audit du 16/11/2026, B3).
+  if (modeAuthentification() !== AUTHENTIFICATION_LOCALE) return table;
 
   for (const paire of (process.env.JETONS_API_LOCAUX ?? "").split(",")) {
     const [jeton, email] = paire.split(":").map((morceau) => morceau.trim());
@@ -145,7 +152,8 @@ export async function principalDuJeton(
   const jeton = lireJetonPorteur(enTeteAutorisation);
   if (!jeton) return null;
 
-  return process.env.AUTHENTIFICATION === "azure"
-    ? principalEntra(jeton)
-    : principalLocal(jeton);
+  const mode = modeAuthentification();
+  if (mode === AUTHENTIFICATION_ENTRA) return principalEntra(jeton);
+  if (mode === AUTHENTIFICATION_LOCALE) return principalLocal(jeton);
+  return null;
 }

@@ -59,25 +59,38 @@ const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
 type Personne = { id: string; prenom: string; nom: string; email: string; habilitation: string };
 
 /**
- * Le cookie que le menu « Vous êtes » écrirait. On passe par la MÊME fonction
- * que l'application (`encoderPrincipal`) : un harnais qui fabriquerait son
- * propre format testerait son format, pas le vôtre.
+ * L'IDENTITÉ D'UNE REQUÊTE, DANS LES DEUX MODES À LA FOIS.
+ *
+ *   - Le cookie que l'écran `/connexion` écrirait : c'est lui que lit un
+ *     serveur de développement (mode « locale »), qui efface tout en-tête
+ *     reçu avant de le reconstruire depuis ce cookie.
+ *   - L'en-tête `X-MS-CLIENT-PRINCIPAL` qu'App Service poserait : c'est lui
+ *     que lit la version construite, que ce harnais démarre en mode « azure »
+ *     — la production refuse le mode local (audit du 16/11/2026, B3). Le
+ *     harnais joue alors le rôle d'Easy Auth, exactement comme la plate-forme.
+ *
+ * On passe par la MÊME fonction que l'application (`encoderPrincipal`) : un
+ * harnais qui fabriquerait son propre format testerait son format, pas le
+ * vôtre.
  */
-function cookiesDe(personne: Personne, entite: string): string {
+function enTetesDe(personne: Personne, entite: string): Record<string, string> {
   const principal = encoderPrincipal({
     oid: personne.id,
     email: personne.email,
     prenom: personne.prenom,
     nom: personne.nom,
   });
-  return `vectio-principal=${encodeURIComponent(principal)}; vectio-entite=${entite}`;
+  return {
+    cookie: `vectio-principal=${encodeURIComponent(principal)}; vectio-entite=${entite}`,
+    "x-ms-client-principal": principal,
+  };
 }
 
 type Page = { statut: number; html: string; texte: string };
 
 async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {
   const reponse = await fetch(`${BASE}${chemin}`, {
-    headers: { cookie: cookiesDe(personne, entite) },
+    headers: enTetesDe(personne, entite),
     redirect: "manual",
   });
   const html = await reponse.text();
@@ -154,7 +167,11 @@ async function demarrer(): Promise<ChildProcess | null> {
   }
 
   console.log("  L'application ne répond pas : démarrage de la version construite…");
+  // EN MODE « azure », AVEC EASY AUTH SIMULÉ : une version de production
+  // refuse le mode local (`src/lib/authentification.ts`). Les requêtes de ce
+  // harnais portent l'en-tête d'identité comme App Service le poserait.
   const processus = spawn("npm", ["run", "start"], {
+    env: { ...process.env, AUTHENTIFICATION: "azure", WEBSITE_AUTH_ENABLED: "True" },
     stdio: "ignore",
     shell: process.platform === "win32",
   });
@@ -297,11 +314,24 @@ async function loutilDIdentiteResteFerme(admin: Personne, autre: Personne) {
   const pageAdmin = await ouvrir("/tableau-de-bord?onglet=journee", admin);
   const pageAutre = await ouvrir("/tableau-de-bord?onglet=journee", autre);
 
-  verifier(
-    `${admin.habilitation} : la rubrique est proposée`,
-    pageAdmin.html.includes(RUBRIQUE),
-    "En local, qui porte tout le catalogue doit pouvoir endosser une autre fiche.",
-  );
+  // LE MODE DU SERVEUR CONTRÔLÉ se lit à l'écran `/connexion` : il n'existe
+  // qu'en local, et renvoie à l'accueil en mode « azure ».
+  const connexion = await ouvrir("/connexion", admin);
+  const modeLocal = connexion.statut === 200;
+
+  if (modeLocal) {
+    verifier(
+      `${admin.habilitation} : la rubrique est proposée (serveur en mode local)`,
+      pageAdmin.html.includes(RUBRIQUE),
+      "En local, qui porte tout le catalogue doit pouvoir endosser une autre fiche.",
+    );
+  } else {
+    verifier(
+      "en mode « azure », la rubrique n'existe pour personne, pas même le fondateur",
+      !pageAdmin.html.includes(RUBRIQUE) && !pageAdmin.html.includes("Endosser"),
+      "En ligne, changer d'identité serait une usurpation : rien ne doit être envoyé.",
+    );
+  }
 
   verifier(
     `${autre.habilitation} : aucune trace de la rubrique`,
@@ -315,6 +345,21 @@ async function loutilDIdentiteResteFerme(admin: Personne, autre: Personne) {
     !pageAdmin.texte.includes("Vous êtes"),
     "Il y occupait la place de l'identité, et laissait croire qu'on la choisit.",
   );
+
+  // AUDIT B2 : en mode « azure », une requête sans en-tête d'identité ne passe
+  // pas — même un cookie fabriqué à la main n'y fait rien. Seule la sonde reste
+  // publique.
+  if (!modeLocal) {
+    const sansIdentite = await fetch(`${BASE}/tableau-de-bord`, { redirect: "manual" });
+    verifier("sans en-tête d'identité, la requête est refusée (401)", sansIdentite.status === 401, `Statut ${sansIdentite.status}.`);
+    const cookieSeul = await fetch(`${BASE}/tableau-de-bord`, {
+      headers: { cookie: enTetesDe(admin, "mistral").cookie },
+      redirect: "manual",
+    });
+    verifier("un cookie d'identité local ne vaut rien en mode « azure »", cookieSeul.status === 401, `Statut ${cookieSeul.status}.`);
+    const sante = await fetch(`${BASE}/sante`);
+    verifier("la sonde /sante reste publique", sante.status === 200, `Statut ${sante.status}.`);
+  }
 }
 
 /**
@@ -1318,7 +1363,7 @@ async function laNavigation(utilisateurs: Personne[]) {
   const admin = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? utilisateurs[0];
   for (const { source, destination } of REDIRECTIONS) {
     const reponse = await fetch(`${BASE}${source}?portee=groupe`, {
-      headers: { cookie: cookiesDe(admin, "mistral") },
+      headers: enTetesDe(admin, "mistral"),
       redirect: "manual",
     });
     const vers = reponse.headers.get("location") ?? "";
@@ -1408,7 +1453,7 @@ async function laNavigation(utilisateurs: Personne[]) {
   // Sans onglet, le tableau de bord rouvre le DERNIER consulté.
   await ouvrir("/tableau-de-bord?onglet=finance", admin);
   const reponse = await fetch(`${BASE}/tableau-de-bord`, {
-    headers: { cookie: cookiesDe(admin, "mistral") },
+    headers: enTetesDe(admin, "mistral"),
     redirect: "manual",
   });
   verifier(
