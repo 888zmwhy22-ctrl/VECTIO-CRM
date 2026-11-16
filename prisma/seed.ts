@@ -21,6 +21,7 @@ import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { clesDeDedoublonnage } from "../src/lib/dedoublonnage";
 import { HABILITATIONS_INITIALES } from "../src/lib/habilitations-initiales";
+import { POSTES_INITIAUX } from "../src/lib/postes";
 import { clePeriode } from "../src/lib/periodes";
 import { convertirObjectifs } from "../src/lib/services/conversion-objectifs";
 
@@ -111,6 +112,14 @@ async function main() {
   // Lot 9d : les rattachements aux sociétés tiennent aux personnes.
   await db.utilisateurSociete.deleteMany();
   await db.societeReferent.deleteMany();
+  // Lot « Variable » : le poste de chacun, sa lettre, et les barèmes de la
+  // démonstration (recréés plus bas). Les postes eux-mêmes restent : la
+  // migration les a posés, et le jeu de démonstration les retrouve.
+  await db.posteUtilisateur.deleteMany();
+  await db.lettreObjectifs.deleteMany();
+  await db.baremePalier.deleteMany();
+  await db.baremeComposante.deleteMany();
+  await db.bareme.deleteMany();
   await db.utilisateur.deleteMany();
   await db.habilitation.deleteMany();
   await db.agence.deleteMany();
@@ -1996,6 +2005,80 @@ async function main() {
   });
   await db.utilisateur.update({ where: { id: commercial.id }, data: { intitulePoste: "Business Manager" } });
 
+  // ---------------------------------------------------------------------------
+  //  Lot « Variable » — postes et barèmes de DÉMONSTRATION (date d'effet
+  //  01/01/2026). En base réelle, rien n'est pré-rempli : ces montants sont
+  //  ceux que Louis a donnés pour le Business Manager et l'Alternant. Les
+  //  postes payés sur la marge n'ont PAS de barème ici : leurs valeurs ne
+  //  sont pas fixées, et aucune ne doit être inventée.
+  // ---------------------------------------------------------------------------
+  const posteId = new Map<string, string>();
+  for (const initial of POSTES_INITIAUX) {
+    const poste = await db.poste.upsert({
+      where: { code: initial.code },
+      update: {},
+      create: initial,
+    });
+    posteId.set(initial.code, poste.id);
+  }
+  const DEBUT_ANNEE = "2026-01-01";
+  const affectations: [string, string][] = [
+    [sabine.id, "DIRECTEUR"],
+    [directionParis.id, "BUSINESS_UNIT_MANAGER"],
+    [directionLyon.id, "BUSINESS_UNIT_MANAGER"],
+    [commercial.id, "BUSINESS_MANAGER"],
+    [commercialParis2.id, "BUSINESS_MANAGER"],
+    [commercialLyon.id, "BUSINESS_MANAGER"],
+    [commercialLyon2.id, "BUSINESS_MANAGER"],
+    [alternant.id, "ALTERNANT"],
+  ];
+  for (const [utilisateurId, code] of affectations) {
+    await db.posteUtilisateur.create({
+      data: { utilisateurId, posteId: posteId.get(code)!, du: DEBUT_ANNEE, fixeParId: louis.id },
+    });
+    await db.lettreObjectifs.create({
+      data: { utilisateurId, annee: 2026, signeeLe: "2026-01-15", saisieParId: louis.id },
+    });
+  }
+  const prime = (type: string, montantCentimes: number, reglages: { joursAcquisition?: number; delaiMois?: number } = {}) => ({
+    type,
+    active: true,
+    montantCentimes,
+    ...reglages,
+  });
+  await db.bareme.create({
+    data: {
+      posteId: posteId.get("BUSINESS_MANAGER")!,
+      dateEffet: DEBUT_ANNEE,
+      modifieParId: louis.id,
+      composantes: {
+        create: [
+          prime("PRIME_DEMARRAGE", 100_000, { joursAcquisition: 60 }),
+          prime("PRIME_OUVERTURE", 150_000),
+          prime("PRIME_CONFIRMATION", 50_000, { delaiMois: 12 }),
+          {
+            type: "BONUS_TRIMESTRIEL",
+            active: true,
+            paliers: {
+              create: [
+                { seuil: 2, montantCentimes: 100_000 },
+                { seuil: 4, montantCentimes: 250_000 },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  });
+  await db.bareme.create({
+    data: {
+      posteId: posteId.get("ALTERNANT")!,
+      dateEffet: DEBUT_ANNEE,
+      modifieParId: louis.id,
+      composantes: { create: [prime("PRIME_DEMARRAGE", 50_000, { joursAcquisition: 60 })] },
+    },
+  });
+
   /** Le lundi de la semaine en cours, à minuit. */
   const lundiCourant = (() => {
     const date = new Date();
@@ -2319,6 +2402,16 @@ async function main() {
         decideLe: new Date(),
       },
     });
+  }
+
+  // Lot « Variable » : les missions de démonstration sont écrites directement
+  // en base, sans passer par le D+ qui fige leur porteur. On le fige ici,
+  // comme la migration l'a fait pour les missions déjà démarrées.
+  for (const mission of await db.mission.findMany({
+    where: { demarrageReelLe: { not: null } },
+    select: { id: true, proprietaireId: true },
+  })) {
+    await db.mission.update({ where: { id: mission.id }, data: { porteurAuDPlusId: mission.proprietaireId } });
   }
 
   console.log(

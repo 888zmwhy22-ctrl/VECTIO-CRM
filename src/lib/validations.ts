@@ -70,6 +70,7 @@ import {
   STATUT_TACHE_PAR_DEFAUT,
   TYPE_COMPTE_PAR_DEFAUT,
   type EntreeReferentiel,
+  TYPES_COMPOSANTE_VARIABLE,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -89,6 +90,8 @@ const codeSociete = z.string().trim().min(1, "La société est obligatoire.").ma
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du-site";
 import { estCleJour } from "@/lib/periodes";
+import { lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
+import { CHAMPS_DU_TYPE, type ComposanteLue } from "@/lib/baremes";
 
 /**
  * =============================================================================
@@ -2208,3 +2211,129 @@ export const schemaPosteUtilisateur = z.object({
   posteId: z.preprocess((valeur) => (normaliserVide(valeur) === "" ? null : valeur), z.string().trim().min(1).nullable()),
   du: jourCalendaire,
 });
+
+// -----------------------------------------------------------------------------
+//  Lot « Variable » — un barème et sa date d'effet
+// -----------------------------------------------------------------------------
+
+/** Une valeur saisie (texte du formulaire ou nombre de l'API), en texte. */
+const saisieLibre = z.preprocess(
+  (valeur) => (valeur === null || valeur === undefined ? "" : typeof valeur === "number" ? String(valeur) : valeur),
+  z.string().trim().max(40),
+);
+
+const caseCochee = z.preprocess(
+  (valeur) => valeur === true || valeur === "true" || valeur === "on",
+  z.boolean(),
+);
+
+const schemaPalierSaisi = z.object({ seuil: saisieLibre, montant: saisieLibre.optional(), taux: saisieLibre.optional() });
+
+const schemaComposanteSaisie = z.object({
+  type: parmiReferentiel(TYPES_COMPOSANTE_VARIABLE),
+  active: caseCochee.optional(),
+  montant: saisieLibre.optional(),
+  taux: saisieLibre.optional(),
+  seuil: saisieLibre.optional(),
+  joursAcquisition: saisieLibre.optional(),
+  delaiMois: saisieLibre.optional(),
+  seuilJours: saisieLibre.optional(),
+  paliers: z.array(schemaPalierSaisi).max(12).optional(),
+});
+
+/**
+ * Un barème saisi : sa date d'effet et ses composantes. LES MONTANTS SE
+ * LISENT EN EUROS ET SE STOCKENT EN CENTIMES, les pourcentages en centièmes de
+ * point (règle 27), par les SEULS lecteurs de `finance/valeurs.ts` : ils
+ * refusent « 12,3,4 » au lieu de recoller des chiffres. Un champ que le type
+ * ne lit pas est ignoré ; un champ qu'il lit doit être lisible.
+ */
+export const schemaBareme = z
+  .object({
+    dateEffet: jourCalendaire,
+    composantes: z.array(schemaComposanteSaisie).max(TYPES_COMPOSANTE_VARIABLE.length),
+  })
+  .transform((saisie, ctx): { dateEffet: string; composantes: ComposanteLue[] } => {
+    const vus = new Set<string>();
+    const composantes: ComposanteLue[] = [];
+    saisie.composantes.forEach((brute, rang) => {
+      if (vus.has(brute.type)) {
+        ctx.addIssue({ code: "custom", path: ["composantes", rang, "type"], message: "Cette composante figure deux fois." });
+        return;
+      }
+      vus.add(brute.type);
+      const champs = CHAMPS_DU_TYPE[brute.type];
+      const lire = (
+        valeur: string | undefined,
+        lecteur: (texte: string) => number | null,
+        champ: string,
+        libelle: string,
+      ): number | null => {
+        if (!valeur) return null;
+        const lu = lecteur(valeur);
+        if (lu === null || lu < 0) {
+          ctx.addIssue({ code: "custom", path: ["composantes", rang, champ], message: `${libelle} illisible : « ${valeur} ».` });
+        }
+        return lu;
+      };
+      const entier = (texte: string) => (/^\d{1,6}$/.test(texte) ? Number(texte) : null);
+
+      const paliers = champs.paliers
+        ? (brute.paliers ?? [])
+            .filter((palier) => palier.seuil !== "")
+            .map((palier, n) => ({
+              seuil:
+                lire(
+                  palier.seuil,
+                  champs.paliers === "NOMBRE" ? entier : lireTauxCentiemes,
+                  `paliers.${n}.seuil`,
+                  "Seuil du palier",
+                ) ?? 0,
+              montantCentimes: lire(palier.montant, lireMontantCentimes, `paliers.${n}.montant`, "Montant du palier"),
+              tauxCentiemes: lire(palier.taux, lireTauxCentiemes, `paliers.${n}.taux`, "Pourcentage du palier"),
+            }))
+        : [];
+      if (new Set(paliers.map((palier) => palier.seuil)).size !== paliers.length) {
+        ctx.addIssue({ code: "custom", path: ["composantes", rang, "paliers"], message: "Deux paliers ont le même seuil." });
+      }
+      if (paliers.some((palier) => (palier.montantCentimes === null) === (palier.tauxCentiemes === null))) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["composantes", rang, "paliers"],
+          message: "Chaque palier paie soit un montant, soit un pourcentage de la marge — l'un des deux, pas les deux.",
+        });
+      }
+
+      // Une composante ACTIVE doit dire ce qu'elle paie : une prime sans
+      // montant serait une ligne à zéro que personne ne comprendrait.
+      const active = brute.active ?? false;
+      const manque = (valeur: string | undefined, champ: string, libelle: string) => {
+        if (active && !valeur) {
+          ctx.addIssue({ code: "custom", path: ["composantes", rang, champ], message: `${libelle} : à renseigner pour une composante active.` });
+        }
+      };
+      if (champs.montant) manque(brute.montant, "montant", "Montant");
+      if (champs.taux) manque(brute.taux, "taux", "Pourcentage");
+      if (champs.seuilJours) manque(brute.seuilJours, "seuilJours", "Jours d'intercontrat");
+
+      composantes.push({
+        type: brute.type,
+        active,
+        montantCentimes: champs.montant ? lire(brute.montant, lireMontantCentimes, "montant", "Montant") : null,
+        tauxCentiemes: champs.taux ? lire(brute.taux, lireTauxCentiemes, "taux", "Pourcentage") : null,
+        seuilCentimes: champs.seuil ? lire(brute.seuil, lireMontantCentimes, "seuil", "Seuil") : null,
+        joursAcquisition: champs.jours ? lire(brute.joursAcquisition, entier, "joursAcquisition", "Jours") : null,
+        delaiMois: champs.delai ? lire(brute.delaiMois, entier, "delaiMois", "Délai") : null,
+        seuilJours: champs.seuilJours ? lire(brute.seuilJours, entier, "seuilJours", "Jours d'intercontrat") : null,
+        paliers,
+      });
+    });
+    return { dateEffet: saisie.dateEffet, composantes };
+  });
+
+/** La date de signature d'une lettre d'objectifs. Vide = pas encore signée. */
+export const schemaLettreObjectifs = z.object({
+  annee: z.coerce.number().int().min(2000).max(2100),
+  signeeLe: z.preprocess((valeur) => (normaliserVide(valeur) === "" ? null : valeur), jourCalendaire.nullable()),
+});
+

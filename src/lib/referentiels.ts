@@ -1229,6 +1229,8 @@ export const OBJETS_JOURNALISES = [
   // poste décident de son barème — donc de ce qu'elle touche.
   { valeur: "POSTE", libelle: "Poste", ton: "neutre" },
   { valeur: "POSTE_UTILISATEUR", libelle: "Poste d'une personne", ton: "neutre" },
+  { valeur: "BAREME", libelle: "Barème du variable", ton: "neutre" },
+  { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
@@ -2136,3 +2138,73 @@ export const PARTAGES_FILTRE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type PartageFiltre = (typeof PARTAGES_FILTRE)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Lot « Variable » — les composantes d'un barème
+// -----------------------------------------------------------------------------
+
+/**
+ * Ce qu'un barème peut payer. Un poste n'en active que certaines : un Business
+ * Manager est payé au D+, un BUM sur la marge de son périmètre. La valeur est
+ * stockée sur chaque composante et recopiée au journal : elle ne change
+ * jamais (règle 14). L'`aide` est reprise telle quelle par la page des règles.
+ */
+export const TYPES_COMPOSANTE_VARIABLE = [
+  {
+    valeur: "PRIME_DEMARRAGE",
+    libelle: "Prime par démarrage (D+)",
+    ton: "succes",
+    aide: "Versée au porteur du besoin quand la mission atteint le nombre de jours travaillés prévu. Mission arrêtée avant, ou période d'essai rompue : pas de prime.",
+  },
+  {
+    valeur: "PRIME_OUVERTURE",
+    libelle: "Prime d'ouverture de compte",
+    ton: "succes",
+    aide: "Premier D+ sur un compte qui n'a jamais été client (un compte « déjà client avant le CRM » n'ouvre rien). Acquise en même temps que la prime du D+.",
+  },
+  {
+    valeur: "PRIME_CONFIRMATION",
+    libelle: "Prime de confirmation de compte",
+    ton: "succes",
+    aide: "Second D+ sur le même compte, par la même personne, dans le délai qui suit le premier, pendant que la première mission est toujours en cours. Acquise quand ce second D+ atteint ses jours.",
+  },
+  {
+    valeur: "BONUS_TRIMESTRIEL",
+    libelle: "Bonus trimestriel par paliers",
+    ton: "accent",
+    aide: "Le nombre de D+ du trimestre qui ont atteint leurs jours. Seul le palier le plus haut atteint est payé ; le compteur repart à zéro chaque trimestre.",
+  },
+  {
+    valeur: "MARGE_PERIMETRE",
+    libelle: "Pourcentage de la marge du périmètre",
+    ton: "accent",
+    aide: "Un pourcentage de la marge du trimestre (CA facturé moins les coûts réels des consultants, intercontrat compris), au-delà du seuil s'il y en a un. Elle ne compte qu'à partir de la date du poste.",
+  },
+  {
+    valeur: "CROISSANCE_ORGANIQUE",
+    libelle: "Croissance organique",
+    ton: "accent",
+    aide: "Consultants en mission sur le périmètre, fin contre début du trimestre, rapportés à l'objectif : (fin − début) ÷ (objectif − début). Seul le palier le plus haut atteint est payé.",
+  },
+  {
+    valeur: "CROISSANCE_FINANCIERE",
+    libelle: "Croissance financière",
+    ton: "accent",
+    aide: "La marge du trimestre rapportée à son objectif. La comparaison à la même période de l'an passé est affichée pour information. Seul le palier le plus haut atteint est payé.",
+  },
+  {
+    valeur: "TAUX_MARGE_MINIMAL",
+    libelle: "Taux de marge minimal par mission",
+    ton: "neutre",
+    aide: "Prévu, sans effet pour l'instant : aucun calcul ne le lit.",
+  },
+  {
+    valeur: "MODULATION_INTERCONTRAT",
+    libelle: "Modulation par l'intercontrat",
+    ton: "attention",
+    aide: "Au-delà d'un nombre de jours d'intercontrat cumulés dans le trimestre (imputés au porteur de la dernière mission), le bonus trimestriel est réduit d'un pourcentage, jamais sous zéro. Les primes de D+ ne sont jamais touchées.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type TypeComposanteVariable = (typeof TYPES_COMPOSANTE_VARIABLE)[number]["valeur"];
+

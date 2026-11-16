@@ -111,6 +111,10 @@ beforeEach(async () => {
     // Lot « Variable » : le poste de chacun avant les personnes ; les postes
     // créés par un test partent, les cinq de la migration restent (décor).
     db.posteUtilisateur.deleteMany(),
+    db.baremePalier.deleteMany(),
+    db.baremeComposante.deleteMany(),
+    db.bareme.deleteMany(),
+    db.lettreObjectifs.deleteMany(),
     db.poste.deleteMany({ where: { code: { notIn: POSTES_INITIAUX.map((poste) => poste.code) } } }),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien

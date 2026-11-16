@@ -381,6 +381,9 @@ model Utilisateur {
   postes        PosteUtilisateur[] @relation("PosteDe")
   postesFixes   PosteUtilisateur[] @relation("PosteFixePar")
   postesArchives Poste[]           @relation("ArchivagePoste")
+  baremesModifies Bareme[]         @relation("BaremeModifiePar")
+  lettresObjectifs LettreObjectifs[] @relation("LettreObjectifsDe")
+  lettresSaisies   LettreObjectifs[] @relation("LettreObjectifsSaisiePar")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -3025,6 +3028,7 @@ model Poste {
   modifieLe DateTime @updatedAt
 
   affectations PosteUtilisateur[]
+  baremes      Bareme[]
 
   @@index([archiveLe])
   @@map("postes")
@@ -3061,5 +3065,114 @@ model PosteUtilisateur {
   @@unique([utilisateurId, du])
   @@index([posteId])
   @@map("postes_utilisateurs")
+}
+
+/// Le barème d'un poste À PARTIR D'UNE DATE D'EFFET : une VERSION.
+///
+/// JAMAIS DE RECALCUL RÉTROACTIF : une période se calcule avec la version en
+/// vigueur à sa date — celle du D+ pour une prime de démarrage, celle du
+/// PREMIER jour du trimestre pour une composante trimestrielle (une version
+/// créée en cours de trimestre ne vaut qu'à partir du suivant). Changer les
+/// règles, c'est créer une version, pas en réécrire une.
+///
+/// `dateEffet` est un texte « AAAA-MM-JJ » (même raison que le poste de
+/// chacun). Une seule version par poste et par date : la redonner la corrige,
+/// tant qu'aucun mois validé n'en dépend.
+model Bareme {
+  id String @id @default(cuid())
+
+  posteId String
+  poste   Poste  @relation(fields: [posteId], references: [id], onDelete: Restrict)
+
+  dateEffet String
+
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("BaremeModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  composantes BaremeComposante[]
+
+  @@unique([posteId, dateEffet])
+  @@map("baremes")
+}
+
+/// Une composante d'un barème : une prime de D+, un bonus par paliers, un
+/// pourcentage de marge… Son TYPE (`TYPES_COMPOSANTE_VARIABLE`) dit quels
+/// champs elle lit ; les autres restent vides. Une colonne par réglage plutôt
+/// qu'un `Json` (règle 2) : un barème se lit en SQL, et une faute de frappe
+/// dans une clé ne passerait pas en silence.
+///
+/// Montants en CENTIMES, pourcentages en CENTIÈMES de point (2,5 % → 250),
+/// règle 27.
+model BaremeComposante {
+  id String @id @default(cuid())
+
+  baremeId String
+  bareme   Bareme @relation(fields: [baremeId], references: [id], onDelete: Restrict)
+
+  type   String
+  active Boolean @default(true)
+
+  /// Prime fixe (démarrage, ouverture, confirmation).
+  montantCentimes  Int?
+  /// Pourcentage : de la marge, ou réduction du bonus (modulation).
+  tauxCentiemes    Int?
+  /// Seuil de marge au-delà duquel le pourcentage s'applique.
+  seuilCentimes    Int?
+  /// Jours travaillés qui rendent une prime acquise (60).
+  joursAcquisition Int?
+  /// Délai de la confirmation de compte, en mois (12).
+  delaiMois        Int?
+  /// Jours d'intercontrat cumulés dans le trimestre au-delà desquels la
+  /// modulation s'applique.
+  seuilJours       Int?
+
+  paliers BaremePalier[]
+
+  @@unique([baremeId, type])
+  @@map("baremes_composantes")
+}
+
+/// Un palier d'une composante trimestrielle. `seuil` est un NOMBRE DE D+ pour
+/// le bonus trimestriel, un POURCENTAGE D'ATTEINTE en centièmes (100 % →
+/// 10000) pour les deux croissances. Seul le palier le plus haut atteint est
+/// payé : un montant fixe, ou un pourcentage de la marge du trimestre.
+model BaremePalier {
+  id String @id @default(cuid())
+
+  composanteId String
+  composante   BaremeComposante @relation(fields: [composanteId], references: [id], onDelete: Restrict)
+
+  seuil           Int
+  montantCentimes Int?
+  tauxCentiemes   Int?
+
+  @@unique([composanteId, seuil])
+  @@map("baremes_paliers")
+}
+
+/// La lettre d'objectifs d'une personne pour une année : seulement la date à
+/// laquelle elle a été signée. Le CRM n'en garde pas le texte — il en affiche
+/// la date dans « Mon variable », pour que chacun sache sur quoi il est payé.
+model LettreObjectifs {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("LettreObjectifsDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  annee    Int
+  /// « AAAA-MM-JJ ». Vide = pas encore signée (une date saisie par erreur se retire).
+  signeeLe String?
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("LettreObjectifsSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([utilisateurId, annee])
+  @@map("lettres_objectifs")
 }
 

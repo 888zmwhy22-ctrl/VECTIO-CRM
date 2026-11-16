@@ -258,3 +258,56 @@ export async function historiquesDePostes(
   }
   return resultat;
 }
+
+export type PersonneVariable = {
+  id: string;
+  prenom: string;
+  nom: string;
+  habilitation: string | null;
+  posteEnVigueur: string | null;
+  historique: HistoriquePoste;
+  /** La date de signature de la lettre d'objectifs de l'année affichée. */
+  lettreSigneeLe: string | null;
+};
+
+/**
+ * L'administration : chaque personne active, son poste en vigueur, son
+ * historique et sa lettre d'objectifs de l'année. Une LECTURE : elle ne passe
+ * pas par `exigerPermission`, qui refuserait aussi en « voir comme ».
+ */
+export async function listerPersonnesVariable(
+  contexte: Contexte,
+  annee: number,
+): Promise<ResultatService<PersonneVariable[]>> {
+  if (!contexte.habilitation.permissions.has("GERER_VARIABLES")) {
+    return echecDroit("Les postes se gèrent avec « Gérer les postes et les barèmes du variable ».");
+  }
+  const personnes = await db.utilisateur.findMany({
+    where: { actif: true },
+    orderBy: [{ prenom: "asc" }, { nom: "asc" }],
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      habilitation: { select: { nom: true } },
+      lettresObjectifs: { where: { annee }, select: { signeeLe: true } },
+    },
+  });
+  const historiques = await historiquesDePostes(personnes.map((personne) => personne.id));
+  const aujourdhui = cleJour(new Date());
+  return reussite(
+    personnes.map((personne) => {
+      const historique = historiques.get(personne.id) ?? [];
+      const posteId = posteEnVigueur(historique, aujourdhui);
+      return {
+        id: personne.id,
+        prenom: personne.prenom,
+        nom: personne.nom,
+        habilitation: personne.habilitation?.nom ?? null,
+        posteEnVigueur: historique.find((ligne) => ligne.posteId === posteId)?.libelle ?? null,
+        historique,
+        lettreSigneeLe: personne.lettresObjectifs[0]?.signeeLe ?? null,
+      };
+    }),
+  );
+}

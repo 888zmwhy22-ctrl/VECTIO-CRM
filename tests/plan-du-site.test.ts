@@ -222,6 +222,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "import",
       "rgpd",
       "reglages",
+      // Lot « Variable » : les postes et les barèmes.
+      "variables",
       "sharepoint",
       "ia",
       "api",

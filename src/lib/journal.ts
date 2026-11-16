@@ -533,6 +533,18 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     du: texte("À partir du"),
     fixeParId: lien("Fixé par", "utilisateur"),
   },
+  BAREME: {
+    posteId: lien("Poste", "poste"),
+    dateEffet: texte("Date d'effet"),
+    // Le barème entier en clair (`resumerBareme`) : qui a changé quelle prime,
+    // et quand, se relit sans reconstituer cinq tables.
+    contenu: texte("Contenu"),
+  },
+  LETTRE_OBJECTIFS: {
+    utilisateurId: lien("Personne", "utilisateur"),
+    annee: nombre("Année"),
+    signeeLe: texte("Signée le"),
+  },
   SOCIETE: {
     nom: texte("Nom"),
     ordre: nombre("Ordre d'affichage"),
