@@ -154,6 +154,12 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // Les challenges (lot 10g) : les avoir créés ou archivés, en avoir fait
   // partie (individuellement ou dans une équipe) — un participant parti
   // reste dans le classement (règle 31), mais reste une trace pour autant.
+  // Lot « Variable » : avoir porté une mission au jour de son D+ (donc une
+  // prime), avoir eu un poste, en avoir fixé ou archivé un.
+  { modele: "Mission", colonne: "porteurAuDPlusId", libelle: "mission(s) démarrée(s)", compter: (id) => db.mission.count({ where: { porteurAuDPlusId: id } }) },
+  { modele: "PosteUtilisateur", colonne: "utilisateurId", libelle: "poste(s) occupé(s)", compter: (id) => db.posteUtilisateur.count({ where: { utilisateurId: id } }) },
+  { modele: "PosteUtilisateur", colonne: "fixeParId", libelle: "poste(s) fixé(s)", compter: (id) => db.posteUtilisateur.count({ where: { fixeParId: id } }) },
+  { modele: "Poste", colonne: "archiveParId", libelle: "poste(s) archivé(s)", compter: (id) => db.poste.count({ where: { archiveParId: id } }) },
   { modele: "Challenge", colonne: "creeParId", libelle: "challenge(s) créé(s)", compter: (id) => db.challenge.count({ where: { creeParId: id } }) },
   { modele: "Challenge", colonne: "archiveParId", libelle: "challenge(s) archivé(s)", compter: (id) => db.challenge.count({ where: { archiveParId: id } }) },
   { modele: "ChallengeParticipant", colonne: "utilisateurId", libelle: "participation(s) à un challenge", compter: (id) => db.challengeParticipant.count({ where: { utilisateurId: id } }) },

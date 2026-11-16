@@ -88,6 +88,7 @@ import {
 const codeSociete = z.string().trim().min(1, "La société est obligatoire.").max(40);
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du-site";
+import { estCleJour } from "@/lib/periodes";
 
 /**
  * =============================================================================
@@ -2169,4 +2170,41 @@ export const schemaVisibiliteChallenge = z.object({
 /** Pré-remplir une équipe à partir d'une branche de l'organigramme. */
 export const schemaBrancheChallenge = z.object({
   responsableId: z.string().trim().min(1, "Choisissez un responsable."),
+});
+
+// -----------------------------------------------------------------------------
+//  Lot « Variable » — postes et affectations
+// -----------------------------------------------------------------------------
+
+/** Un jour « AAAA-MM-JJ » qui existe vraiment (pas un 31 avril). */
+const jourCalendaire = z
+  .string()
+  .trim()
+  .refine(estCleJour, "Date attendue au format AAAA-MM-JJ.");
+
+/** Créer un poste. Le code est la clé : il ne changera plus (règle 14). */
+export const schemaPoste = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z][A-Z0-9_]{1,39}$/, "Le code : des majuscules sans accent, chiffres ou soulignés."),
+  libelle: z.string().trim().min(1, "Le libellé du poste est obligatoire.").max(80),
+  ordre: z.coerce.number().int().min(0).max(999).optional(),
+});
+
+/** Renommer ou réordonner un poste : le code, lui, ne bouge pas. */
+export const schemaModificationPoste = z.object({
+  libelle: z.string().trim().min(1, "Le libellé du poste est obligatoire.").max(80),
+  ordre: z.coerce.number().int().min(0).max(999).optional(),
+});
+
+/**
+ * Le poste d'une personne à partir d'un jour. Un poste VIDE veut dire « sans
+ * variable à partir de ce jour » : la personne reste dans le CRM, mais ne
+ * relève plus d'aucun barème.
+ */
+export const schemaPosteUtilisateur = z.object({
+  posteId: z.preprocess((valeur) => (normaliserVide(valeur) === "" ? null : valeur), z.string().trim().min(1).nullable()),
+  du: jourCalendaire,
 });

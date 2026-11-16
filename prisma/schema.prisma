@@ -309,6 +309,7 @@ model Utilisateur {
   candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
   positionnementsSuivis Positionnement[] @relation("ProprietairePositionnement")
   missionsPortees       Mission[]        @relation("PorteurMission")
+  missionsDemarrees     Mission[]        @relation("PorteurAuDPlus")
   documentsDeposes      Document[]       @relation("DepotDocument")
   candidatsAnonymises   Candidat[]       @relation("AnonymisationCandidat")
   entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
@@ -375,6 +376,11 @@ model Utilisateur {
   pointsHebdoCommentes       PointHebdo[] @relation("PointHebdoCommentePar")
   pointsHebdoNonConcernes    PointHebdo[] @relation("PointHebdoNonConcernePar")
   pointsHebdoRouverts        PointHebdo[] @relation("PointHebdoRouvertPar")
+
+  // Lot « Variable » : le poste, daté, qui décide du barème.
+  postes        PosteUtilisateur[] @relation("PosteDe")
+  postesFixes   PosteUtilisateur[] @relation("PosteFixePar")
+  postesArchives Poste[]           @relation("ArchivagePoste")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1201,6 +1207,14 @@ model Mission {
   proprietaireId String?
   proprietaire   Utilisateur? @relation("PorteurMission", fields: [proprietaireId], references: [id], onDelete: SetNull)
 
+  /// Lot « Variable » — le porteur de la mission AU JOUR DU D+, figé par
+  /// `ecrireDPlus` et jamais réécrit. C'est à lui que reviennent les primes du
+  /// D+ (démarrage, ouverture, confirmation) et c'est lui que compte son bonus
+  /// trimestriel. Une mission qui change de porteur ensuite (départ,
+  /// réattribution de l'organigramme) ne déplace pas un variable déjà gagné.
+  porteurAuDPlusId String?
+  porteurAuDPlus   Utilisateur? @relation("PorteurAuDPlus", fields: [porteurAuDPlusId], references: [id], onDelete: SetNull)
+
   /// Ce que le client paie, par jour. Exigé dès le R+.
   tjmVendu Int
 
@@ -1266,6 +1280,7 @@ model Mission {
   @@index([candidatId])
   @@index([compteId])
   @@index([proprietaireId])
+  @@index([porteurAuDPlusId])
   @@index([agenceId])
   @@index([finPrevueLe])
   @@index([archiveLe])
@@ -2984,3 +2999,67 @@ model ChallengeClassementFigeDetail {
   @@unique([classementId, indicateur])
   @@map("challenge_classements_figes_details")
 }
+
+// =============================================================================
+//  VARIABLE (lot « Variable ») — postes, barèmes, primes
+// =============================================================================
+
+/// Un poste business : Alternant, Business Manager, BUM, SBUM, Directeur.
+///
+/// DISTINCT DE L'HABILITATION, et c'est voulu : l'habilitation dit ce qu'on
+/// PEUT faire dans le CRM, le poste dit comment on est PAYÉ. Un Directeur peut
+/// porter l'habilitation d'un Responsable le temps d'une passation sans que
+/// son variable change. Le `code` est la clé recopiée au journal : il ne
+/// change jamais (règle 14) ; le `libelle` se renomme à l'écran.
+model Poste {
+  id      String @id @default(cuid())
+  code    String @unique
+  libelle String
+  ordre   Int    @default(0)
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivagePoste", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  affectations PosteUtilisateur[]
+
+  @@index([archiveLe])
+  @@map("postes")
+}
+
+/// Le poste d'une personne À PARTIR D'UNE DATE. Une ligne par changement :
+/// l'historique est la table elle-même, et le poste en vigueur un jour donné
+/// est celui de la ligne la plus récente dont `du` le précède.
+///
+/// `du` EST UN TEXTE « AAAA-MM-JJ », comme une période d'objectif
+/// (`src/lib/periodes.ts`) : une date à minuit de Paris serait la veille en
+/// UTC, et un BM nommé BUM le 1er mars le serait le 28 février.
+///
+/// `posteId` VIDE = « sans variable » à partir de cette date (une personne qui
+/// quitte le business sans quitter le CRM). Une seule ligne par personne et
+/// par date : corriger une affectation, c'est réécrire sa ligne, au journal.
+model PosteUtilisateur {
+  id String @id @default(cuid())
+
+  utilisateurId String
+  utilisateur   Utilisateur @relation("PosteDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  posteId String?
+  poste   Poste?  @relation(fields: [posteId], references: [id], onDelete: Restrict)
+
+  du String
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("PosteFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([utilisateurId, du])
+  @@index([posteId])
+  @@map("postes_utilisateurs")
+}
+

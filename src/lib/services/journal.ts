@@ -345,6 +345,7 @@ async function resoudreNoms(
     mission: new Set(),
     habilitation: new Set(),
     societe: new Set(),
+    poste: new Set(),
   };
 
   for (const ligne of lignes) {
@@ -357,7 +358,7 @@ async function resoudreNoms(
   }
 
   const ids = (cible: CibleLien) => ({ id: { in: [...aResoudre[cible]] } });
-  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions, habilitations, societes] =
+  const [comptes, contacts, besoins, utilisateurs, candidats, agences, missions, habilitations, societes, postes] =
     await Promise.all([
     db.compte.findMany({ where: ids("compte"), select: { id: true, nom: true } }),
     db.contact.findMany({ where: ids("contact"), select: { id: true, prenom: true, nom: true } }),
@@ -388,6 +389,7 @@ async function resoudreNoms(
       where: { code: { in: [...aResoudre.societe] } },
       select: { code: true, nom: true },
     }),
+    db.poste.findMany({ where: ids("poste"), select: { id: true, libelle: true } }),
   ]);
 
   return new Map<string, string>([
@@ -402,6 +404,7 @@ async function resoudreNoms(
     ),
     ...habilitations.map((h) => [h.id, h.nom] as const),
     ...societes.map((societe) => [societe.code, societe.nom] as const),
+    ...postes.map((poste) => [poste.id, poste.libelle] as const),
   ]);
 }
 

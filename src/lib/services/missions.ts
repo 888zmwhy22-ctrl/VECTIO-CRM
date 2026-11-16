@@ -521,7 +521,9 @@ export async function ecrireDPlus(
 ): Promise<{ mission: Mission; ouvertureAAnnoncer: string | null }> {
   const modifiee = await transaction.mission.update({
     where: { id: mission.id },
-    data: { statut: "EN_COURS", demarrageReelLe },
+    // Le porteur est FIGÉ ici (lot « Variable ») : c'est à lui que reviennent
+    // les primes de ce D+, même si la mission change de mains ensuite.
+    data: { statut: "EN_COURS", demarrageReelLe, porteurAuDPlusId: mission.proprietaireId },
   });
   await journaliserModification(transaction, "MISSION", mission.id, mission, modifiee, contexte);
 

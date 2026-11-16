@@ -115,6 +115,9 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     expect(relu.statut).toBe("CONSULTANT");
     // Le porteur du candidat ne change JAMAIS.
     expect(relu.proprietaireId).toBe(camille.id);
+    // Lot « Variable » : le porteur au D+ est figé — c'est Bruno, qui porte
+    // le besoin, et non Camille, qui a sourcé.
+    expect(demarree.porteurAuDPlusId).toBe(bruno.id);
     expect((await db.besoin.findUniqueOrThrow({ where: { id: besoin.id } })).statut).toBe("D_PLUS");
     expect(await db.accesCompte.count()).toBe(0);
     expect(await db.accordDemarrage.count()).toBe(0);

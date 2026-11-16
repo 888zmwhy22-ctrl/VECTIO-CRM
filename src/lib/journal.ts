@@ -86,7 +86,9 @@ export type CibleLien =
   | "mission"
   | "habilitation"
   /** Lot 9d : une société, désignée par son code (table `societes`). */
-  | "societe";
+  | "societe"
+  /** Lot « Variable » : un poste, nommé par son libellé actuel. */
+  | "poste";
 
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
@@ -360,6 +362,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     entite: lien("Société porteuse", "societe"),
     agenceId: lien("Agence", "agence"),
     proprietaireId: lien("Ingénieur d'affaires", "utilisateur"),
+    // Figé au D+ : à qui reviennent les primes de ce démarrage.
+    porteurAuDPlusId: lien("Porteur au D+", "utilisateur"),
     // Les deux champs qui font la marge : toute correction doit être
     // attribuable, c'est le chiffre le plus regardé du CRM.
     tjmVendu: nombre("TJM vendu (€)"),
@@ -517,6 +521,17 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Posée par la clôture elle-même (origine SYSTEME) : c'est le seul champ
     // de cette fiche qu'une personne ne modifie jamais directement.
     clotureLe: { libelle: "Clôturé le", genre: "dateHeure" },
+  },
+  POSTE: {
+    code: texte("Code"),
+    libelle: texte("Libellé"),
+    ordre: nombre("Ordre d'affichage"),
+  },
+  POSTE_UTILISATEUR: {
+    utilisateurId: lien("Personne", "utilisateur"),
+    posteId: lien("Poste", "poste"),
+    du: texte("À partir du"),
+    fixeParId: lien("Fixé par", "utilisateur"),
   },
   SOCIETE: {
     nom: texte("Nom"),

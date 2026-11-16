@@ -916,6 +916,14 @@ export const MOTIFS_FIN_MISSION = [
   { valeur: "DEPART_CONSULTANT", libelle: "Départ du consultant", ton: "attention" },
   { valeur: "INSATISFACTION_CLIENT", libelle: "Insatisfaction du client", ton: "danger" },
   { valeur: "REINTERNALISATION", libelle: "Réinternalisation du poste", ton: "neutre" },
+  // Lot « Variable » : une rupture de période d'essai fait TOUJOURS perdre la
+  // prime du D+, quel que soit le nombre de jours déjà travaillés.
+  {
+    valeur: "RUPTURE_PERIODE_ESSAI",
+    libelle: "Rupture de la période d'essai",
+    ton: "danger",
+    aide: "Le consultant ou VECTIO a mis fin à la période d'essai. La prime du D+ est perdue.",
+  },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
@@ -1217,6 +1225,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "OBJECTIF_ANNUEL", libelle: "Objectif annuel", ton: "accent" },
   { valeur: "OBJECTIF_RYTHME", libelle: "Rythme d'objectif", ton: "accent" },
   { valeur: "CALENDRIER", libelle: "Calendrier des jours ouvrés", ton: "neutre" },
+  // Lot « Variable » : un poste et l'affectation datée d'une personne à un
+  // poste décident de son barème — donc de ce qu'elle touche.
+  { valeur: "POSTE", libelle: "Poste", ton: "neutre" },
+  { valeur: "POSTE_UTILISATEUR", libelle: "Poste d'une personne", ton: "neutre" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
   { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },

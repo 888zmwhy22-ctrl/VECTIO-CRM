@@ -10,6 +10,7 @@
 
 import { afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
+import { POSTES_INITIAUX } from "@/lib/postes";
 import { baseVisee, estBaseLocale, nomDeLaBase } from "@/lib/garde-base-locale";
 
 // Second verrou (le premier est dans `vitest.config.mts`) : on ne vide JAMAIS
@@ -107,6 +108,10 @@ beforeEach(async () => {
     db.pointHebdoChiffre.deleteMany(),
     db.pointHebdoFait.deleteMany(),
     db.pointHebdo.deleteMany(),
+    // Lot « Variable » : le poste de chacun avant les personnes ; les postes
+    // créés par un test partent, les cinq de la migration restent (décor).
+    db.posteUtilisateur.deleteMany(),
+    db.poste.deleteMany({ where: { code: { notIn: POSTES_INITIAUX.map((poste) => poste.code) } } }),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.

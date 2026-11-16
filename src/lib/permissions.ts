@@ -270,6 +270,12 @@ export const PERMISSIONS = [
     aide: "Renouveler un consentement, prolonger une conservation, anonymiser. Rien ne se déclenche tout seul (règle 16) : c'est une décision, et elle a un responsable.",
   },
   {
+    valeur: "GERER_VARIABLES",
+    domaine: "ADMINISTRATION",
+    libelle: "Gérer les postes et les barèmes du variable",
+    aide: "Créer et renommer les postes, fixer le poste de chacun avec sa date, composer les barèmes (primes, paliers, pourcentages) et leurs dates d'effet. Un barème ne change jamais le passé. Personne ne fixe son propre poste.",
+  },
+  {
     valeur: "VOIR_COMME",
     domaine: "ADMINISTRATION",
     libelle: "Voir l'application comme un autre utilisateur",
