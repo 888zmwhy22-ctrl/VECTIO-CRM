@@ -1,0 +1,228 @@
+# Registre des activités de traitement — VECTIO CRM
+
+> Article 30 du RGPD. Rédigé le 16/11/2026 à partir de ce que le code fait
+> **réellement** (schéma `prisma/schema.prisma`, services, infrastructure) —
+> pas de ce qu'il devrait faire. Tout ce que le code ne permet pas de savoir
+> est marqué **[À COMPLÉTER PAR LOUIS]**. Une durée « signalée » est calculée et
+> affichée par le CRM, mais appliquée par une personne (règle 16 :
+> aucune suppression automatique).
+
+## Responsable du traitement
+
+| | |
+|---|---|
+| Organisme | Groupe VECTIO — sociétés **VECTIO Mistral** et **VECTIO Consulting** (une ou deux entités responsables ? responsables conjoints ?) **[À COMPLÉTER PAR LOUIS]** |
+| Adresse, SIREN | **[À COMPLÉTER PAR LOUIS]** |
+| Représentant | Louis Dubarry **[fonction À COMPLÉTER PAR LOUIS]** |
+| Délégué à la protection des données | **[À COMPLÉTER PAR LOUIS]** (désigné ou non ; contact pour l'exercice des droits) |
+| Outil | VECTIO CRM, hébergé sur Microsoft Azure, région France Central |
+
+## Vue d'ensemble — un traitement par ligne
+
+| N° | Traitement | Finalité | Base légale | Personnes | Données | Destinataires | Sous-traitants | Hors UE | Conservation appliquée par le CRM | Sécurité |
+|---|---|---|---|---|---|---|---|---|---|---|
+| T1 | Prospection B2B | Identifier, contacter et suivre des interlocuteurs en entreprise ; ouvrir des comptes clients | Intérêt légitime (6.1.f), droit d'opposition | Contacts professionnels de prospects et clients | Identité, coordonnées pro (et perso si fournies), poste, LinkedIn, échanges, opposition | Ingénieurs d'affaires du périmètre ; direction | Azure, Microsoft 365, Evaboot, FullEnrich | Selon outils (voir § T1) | **Aucune durée appliquée** (écart, voir § 7) | Voir § 6 |
+| T2 | Recrutement et vivier | Sourcer, évaluer et proposer des candidats ; garder un vivier | Mesures précontractuelles (6.1.b) pendant le process ; intérêt légitime puis consentement pour le vivier | Candidats | Identité, coordonnées, CV, parcours, prétentions, autorisation de travail, entretiens et avis | Recruteurs et ingénieurs d'affaires (vivier commun / périmètre) | Azure, Microsoft 365 | Non, si le tenant Microsoft 365 est en UE | **24 mois** après le dernier contact ou consentement — signalée, anonymisation par un administrateur | Voir § 6 |
+| T3 | Consultants et missions | Staffer et suivre les missions, renouvellements, intercontrat | Exécution du contrat de travail ou de prestation (6.1.b) ; obligation légale (autorisation de travail) | Consultants salariés et freelances ; contacts clients | Identité, contrat, titre de séjour, rémunération, missions, TJM, CRA | Porteur de la mission et sa hiérarchie ; RH ; direction | Azure, Microsoft 365, Payfit | Non | **Aucune** : exclue de l'écran de conservation | Voir § 6 |
+| T4 | Pilotage financier et variable | Calculer CA, marge, objectifs et variable des collaborateurs ; préparer la paie | Exécution du contrat de travail (6.1.b) ; obligation légale (paie) ; intérêt légitime (pilotage) | Collaborateurs, consultants, clients facturés | Jours travaillés, coûts, salaires, factures, objectifs, primes | Direction ; la personne et sa hiérarchie (variable) ; qui valide la paie | Azure, Payfit, Qonto, Pennylane | Non | **Aucune** ; mois validés figés | Voir § 6 |
+| T5 | Comptes utilisateurs et journal | Contrôler l'accès, tracer qui a fait quoi, prouver la conformité | Intérêt légitime (6.1.f) : sécurité ; obligation de sécurité (art. 32) | Collaborateurs utilisateurs du CRM | Identité Entra, habilitation, organigramme, préférences, journal des modifications et consultations | Administrateurs ; la personne | Azure, Microsoft Entra ID | Non | Désactivation au départ, anonymisation à la demande ; journal **sans limite** | Voir § 6 |
+
+---
+
+## 1. T1 — Prospection B2B
+
+- **Finalité** : constituer et qualifier une base de prospection, appeler,
+  prendre et tenir des rendez-vous, suivre les besoins, ouvrir des comptes.
+- **Base légale** : intérêt légitime de prospecter des professionnels sur des
+  sujets liés à leur fonction, avec droit d'opposition à tout moment.
+  **[À COMPLÉTER PAR LOUIS : mise en balance des intérêts rédigée ?]**
+- **Personnes** : interlocuteurs en entreprise (prospects, clients,
+  partenaires).
+- **Données** (modèle `Contact`, `Activite`, `Compte`) : prénom, nom, email
+  professionnel, **email personnel** s'il est fourni, téléphone, mobile, URL
+  LinkedIn, poste, département, séniorité, localisation, manager, score ICP,
+  notes libres, échanges (sujet, compte rendu, date, issue d'appel), tâches.
+  Traçabilité RGPD sur chaque fiche : `source`, `dateCollecte`, `optOut`,
+  `optOutLe`, `dernierContactLe`. Pour les emails Outlook remontés : sujet,
+  date, sens et participants connus, **jamais le corps** (règle 25).
+- **Sources** : saisie, imports de fichiers (Evaboot, FullEnrich, Sales
+  Navigator, export manuel), boîte Outlook de l'utilisateur (sur demande).
+- **Destinataires** : ingénieurs d'affaires selon le périmètre (pyramide et
+  société, règles 17 et 32) ; direction.
+- **Sous-traitants et fournisseurs** : Microsoft (Azure, Microsoft 365 pour
+  Outlook) ; **Evaboot** et **FullEnrich**, utilisés en dehors du CRM pour
+  produire les fichiers importés. **[À COMPLÉTER PAR LOUIS : qualification —
+  sous-traitants de VECTIO ou fournisseurs de données responsables de leur
+  propre collecte ? DPA signés ? Localisation de leurs données ?]**
+- **Opposition** : une fiche en opposition n'est plus démarchée, ajoutée à une
+  liste ni réactivée par un import (règle 4), et l'opposition est comptée sur
+  tous les contacts, hors périmètre compris (règle 17).
+- **Conservation appliquée** : **aucune**. Le CRM ne calcule aucune échéance
+  pour les contacts et ne sait pas les anonymiser (voir § 7, écart E1).
+  Repère CNIL cité dans `docs/VISION.md` : 3 ans après le dernier contact.
+  **[À COMPLÉTER PAR LOUIS : durée retenue]**
+
+## 2. T2 — Recrutement et vivier
+
+- **Finalité** : sourcer, qualifier (EC1, EC2), proposer à un client (RT),
+  recruter ; garder un vivier de profils pour de futurs besoins.
+- **Base légale** : mesures précontractuelles à la demande de la personne
+  pendant un process ; intérêt légitime pour un candidat sourcé (information
+  de l'article 14 envoyée) ; consentement pour prolonger la conservation.
+- **Personnes** : candidats, y compris sourcés sans candidature.
+- **Données** (modèle `Candidat`, `Entretien`, `Document`, `Positionnement`) :
+  identité, email, téléphone, LinkedIn, titre, compétences, séniorité,
+  expérience, disponibilité, **autorisation de travail et fin de validité du
+  titre de séjour** (jamais la nationalité — règle 16), type de contrat,
+  prétentions de salaire ou de TJM, mobilité, télétravail, leviers de
+  motivation, notes, comptes rendus et avis d'entretien, CV et pièces.
+  Traçabilité : `source`, `dateCollecte`, `optOut`, information RGPD (date,
+  adresse), consentement (date, moyen), fin de conservation et motif.
+- **Destinataires** : le vivier des disponibles est commun ; une personne en
+  mission ne se voit que dans le périmètre de la mission (règle 17) ; ses
+  documents suivent la même règle (audit B1). Les clients reçoivent le dossier
+  de compétences d'un candidat positionné.
+- **Sous-traitants** : Microsoft (Azure ; Microsoft 365 pour l'email
+  d'information et, à terme, SharePoint pour les documents).
+- **IA** : un CV est lu sur le serveur du CRM, **jamais** par un service d'IA
+  (règle 23).
+- **Conservation appliquée** : **24 mois** après le dernier contact (ou la
+  collecte), ou après le dernier consentement s'il est plus récent
+  (`src/lib/conservation.ts`). L'échéance est signalée 60 jours avant ; un
+  administrateur décide : consentement renouvelé, prolongation motivée, ou
+  anonymisation (identité, coordonnées, textes libres, fichiers, anciennes
+  valeurs du journal effacés ; étapes et avis gardés pour les statistiques).
+  Rien n'est automatique (règle 16).
+
+## 3. T3 — Consultants et missions
+
+- **Finalité** : gérer les missions (démarrage, fin, renouvellement),
+  l'occupation et l'intercontrat, les pièces du contrat.
+- **Base légale** : exécution du contrat de travail ou de prestation ;
+  obligation légale de vérifier l'autorisation de travail d'un salarié
+  étranger. **[À COMPLÉTER PAR LOUIS : à valider]**
+- **Personnes** : consultants salariés, freelances, portés ; contacts clients
+  de la mission.
+- **Données** (modèles `Candidat` devenu consultant, `Mission`,
+  `Renouvellement`, `Document`) : contrat signé, ordre de mission, avenant,
+  titre de séjour, **salaire annuel** (visible seulement avec la permission
+  « salaires » et dans le périmètre — règle 19), client, TJM vendu, coût
+  journalier, dates, taux d'occupation.
+- **Destinataires** : porteur de la mission et sa hiérarchie ; un accès
+  partagé à un compte ouvre les fiches, jamais les chiffres (règle 32).
+- **Sous-traitants** : Microsoft (Azure, SharePoint à terme) ; Payfit (jours
+  travaillés, en lecture seule — règle 26).
+- **Traçabilité** : chaque téléchargement d'un contrat ou d'un titre de séjour
+  laisse une ligne au journal (audit B1).
+- **Conservation appliquée** : **aucune**. Un consultant est exclu de l'écran
+  de conservation (« ses données relèvent de son contrat de travail »).
+  **[À COMPLÉTER PAR LOUIS : durée après la fin du contrat — documents RH,
+  titre de séjour]**
+
+## 4. T4 — Pilotage financier et variable
+
+- **Finalité** : chiffre d'affaires, marge, contrôles financiers, objectifs,
+  calcul et validation mensuelle de la rémunération variable, fichier de paie.
+- **Base légale** : exécution du contrat de travail (rémunération variable) ;
+  obligation légale (paie) ; intérêt légitime (pilotage de l'activité).
+- **Personnes** : collaborateurs commerciaux et managers (objectifs,
+  variable) ; consultants (coûts, jours travaillés) ; clients (factures).
+- **Données** : miroirs en **lecture seule** de Payfit (CRA, contrats),
+  Qonto et Pennylane (factures) ; coûts saisis ; objectifs par personne ;
+  poste et barème ; lignes de variable calculées puis **figées** à la
+  validation ; reprises. La consultation du variable d'un autre écrit une
+  ligne au journal (une par lecteur, personne et jour).
+- **Destinataires** : la personne et sa hiérarchie (variable, règle 39) ;
+  direction ; qui porte `VALIDER_VARIABLES` ; le prestataire de paie (fichier
+  exporté, journalisé). **[À COMPLÉTER PAR LOUIS : qui reçoit le fichier de
+  paie]**
+- **Sous-traitants** : Payfit, Qonto, Pennylane (lecture seule par API ou
+  export déposé), Microsoft Azure.
+- **Conservation appliquée** : **aucune**. Les mois validés ne se rouvrent
+  jamais ; les miroirs sont resynchronisés, pas purgés. **[À COMPLÉTER PAR
+  LOUIS : durée — 5 ans pour les éléments de paie ?]**
+
+## 5. T5 — Comptes utilisateurs et journal
+
+- **Finalité** : donner accès sur invitation, appliquer les habilitations et
+  le périmètre, tracer toute écriture et les consultations sensibles,
+  permettre le contrôle (« voir comme », motif obligatoire).
+- **Base légale** : intérêt légitime (sécurité et traçabilité) ; obligation de
+  sécurité (article 32).
+- **Personnes** : collaborateurs du groupe disposant d'un accès.
+- **Données** (modèles `Utilisateur`, `JournalModification`,
+  `ConnexionMicrosoft`, `AppelIa`) : email, prénom, nom, identifiant Entra,
+  habilitation, responsable, agence, sociétés, dernière connexion,
+  préférences d'affichage, seuils personnels ; journal (qui, quand, quel
+  champ, ancienne et nouvelle valeur) ; jetons Microsoft Graph **chiffrés** ;
+  appels à l'IA (qui, quand, quoi — **jamais le contenu**).
+- **Destinataires** : administrateurs ; la personne (« Mon profil ») ;
+  l'historique d'une fiche suit sa visibilité.
+- **Sous-traitants** : Microsoft (Entra ID pour l'authentification, Azure).
+- **Conservation appliquée** : au départ, désactivation ; **anonymisation à
+  la demande** d'un administrateur (« Ancien utilisateur n°X », règle 31). Le
+  **journal n'a pas de durée** : il est vidé de ses valeurs seulement à
+  l'anonymisation d'un candidat ou d'un utilisateur. Journaux techniques
+  Azure : **30 jours** (Log Analytics). **[À COMPLÉTER PAR LOUIS : durée du
+  journal applicatif]**
+
+## 6. Mesures de sécurité (communes)
+
+| Mesure | Où |
+|---|---|
+| Hébergement Azure France Central ; base PostgreSQL managée ; HTTPS seul, TLS 1.2 minimum, FTP désactivé | `infra/` |
+| Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
+| Accès sur invitation ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 |
+| Salaires et coûts : double condition permission + périmètre | règle 19 |
+| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées | règles 9, 15, 39 ; audit B1 |
+| Aucune suppression des données métier ; anonymisation seulement par deux fichiers contrôlés | règles 8, 16 |
+| Secrets dans Azure Key Vault, lus par identité managée ; aucun secret dans le dépôt | règle 12 |
+| Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |
+| Fichiers déposés contrôlés (taille, extension, signature) ; téléchargement sans cache, sans exécution | `services/documents.ts` |
+| Politique de sécurité du contenu, HSTS, protection contre l'intégration | `src/proxy.ts`, `next.config.ts` |
+| IA désactivée par défaut ; chaque appel tracé sans contenu ; aucun CV ni donnée de candidat envoyé | règles 23, 24 |
+| Sauvegardes : Azure 30 jours (prod) ; avant la mise en ligne, sauvegarde quotidienne chiffrée hors du poste, au plus 30 fichiers, restauration testée le 16/11/2026 | `docs/EXPLOITATION.md` § 6 |
+
+## 7. Écarts connus entre ce registre et l'outil
+
+Relevés par l'audit du 16/11/2026 (`docs/AUDIT-MISE-EN-LIGNE.md`) ; ils
+n'invalident pas le registre, ils disent ce qui reste à faire.
+
+- **E1 — Contacts (T1)** : aucune durée calculée, aucune anonymisation
+  possible ; un prospect qui demande l'effacement ne peut être qu'archivé ou
+  mis en opposition (audit I6).
+- **E2 — Droit d'accès et portabilité** : aucun export « tout ce que le CRM
+  sait de cette personne » (audit I7).
+- **E3 — Analyse de réunion par IA** : une réunion avec un candidat pourrait
+  être analysée si l'IA était activée (audit I2). Le défaut actuel est
+  « aucune IA ».
+- **E4 — Documents en ligne** : tant que SharePoint n'est pas branché, ils
+  vivent sur le disque d'App Service, hors des sauvegardes de la base (audit
+  I8).
+
+## 8. Sous-traitants et transferts hors UE
+
+| Prestataire | Rôle | Données | Localisation / transfert | DPA |
+|---|---|---|---|---|
+| Microsoft Azure | Hébergement, base, coffre de secrets, journaux | Toutes | France Central (UE) | **[À COMPLÉTER PAR LOUIS]** |
+| Microsoft 365 / Entra ID | Authentification, Outlook, Teams, SharePoint | Identité, emails (métadonnées), transcriptions lues puis jetées, documents | Région du tenant **[À COMPLÉTER PAR LOUIS]** ; EU Data Boundary **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
+| Payfit | Paie (lecture seule) | Contrats, jours travaillés | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
+| Qonto | Banque, factures (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
+| Pennylane | Comptabilité (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
+| Evaboot | Extraction de listes depuis LinkedIn Sales Navigator, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
+| FullEnrich | Enrichissement d'emails et de téléphones, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
+| Anthropic (facultatif, **désactivé**) | Analyse de transcriptions, recherche d'actualités d'entreprise | Transcription d'une réunion ; nom, site et secteur d'une entreprise | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
+
+## 9. Exercice des droits
+
+| Droit | Comment, aujourd'hui |
+|---|---|
+| Information | Candidats sourcés : email de l'article 14 après aperçu, preuve sur la fiche ; retard calculé à un mois. Contacts et candidats spontanés : **[À COMPLÉTER PAR LOUIS : mentions sur les emails de prospection et les annonces]** |
+| Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes |
+| Accès, portabilité | Manuel, à partir des fiches — pas d'export dédié (écart E2) |
+| Rectification | Modification de la fiche, journalisée |
+| Effacement | Candidats et utilisateurs : anonymisation par un administrateur ; contacts : non disponible (écart E1) |
+| Contact pour exercer ses droits | **[À COMPLÉTER PAR LOUIS]** |
+
+*Révision du registre : à chaque lot qui ajoute une donnée personnelle, une
+source ou un destinataire.*

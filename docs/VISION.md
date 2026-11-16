@@ -917,7 +917,8 @@ Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
 
 ## 7. RGPD
 
-- Registre des traitements : prospection et recrutement.
+- Registre des traitements : **`docs/RGPD-REGISTRE.md`** (article 30), cinq
+  traitements, avec les écarts connus entre le registre et l'outil.
 - Durées de conservation calculées et signalées par l'outil (repères CNIL à
   valider : prospects 3 ans après le dernier contact, candidats non retenus
   2 ans). **Aucune purge ni anonymisation automatique** : à l'échéance,
