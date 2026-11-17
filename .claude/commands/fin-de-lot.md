@@ -13,11 +13,14 @@ non commités).
    version construite. Si un contrôle échoue, arrête-toi, dis lequel et
    pourquoi, et ne dis pas que c'est terminé. Un test qui dépend de la date
    ou de l'heure du jour est un défaut à corriger, pas un hasard.
-   - Si une migration a été ajoutée : applique-la à la base de démo, et dis
-     si `vectio_reelle` est en retard (`prisma migrate status`, en lecture
-     seule). Ne l'applique JAMAIS à la base réelle sans une sauvegarde
-     vérifiée dans l'index (`npm run sauvegarde:etat`) et l'accord de Louis ;
-     alors, relevé du nombre de lignes de chaque table avant et après.
+   - Si une migration a été ajoutée : applique-la à la base de démo.
+   - **À CHAQUE clôture, qu'il y ait une migration ou non** : lance
+     `prisma migrate status` sur `vectio_reelle` (lecture seule) et, si des
+     migrations sont en attente, ALERTE Louis dans le résumé en les
+     nommant. Ne les applique JAMAIS sans son accord et sans une sauvegarde
+     présente dans l'index (`npm run sauvegarde:etat`) et PLUS RÉCENTE que
+     la dernière migration appliquée à la base réelle. Alors : relevé du
+     nombre de lignes de chaque table avant et après, puis `migrate status`.
    - Ce qui se voit dans le navigateur se vérifie dans le navigateur
      (serveur de développement), pas seulement par les tests.
 
@@ -46,7 +49,9 @@ non commités).
 
 4. **Commit et envoi.** Commits clairs en français, puis `git push`. Sur
    une branche autre que `main`, pousse la branche ; la fusion dans `main`
-   attend l'accord de Louis, après une suite complète verte.
+   attend l'accord de Louis. Avec son accord : suite complète verte sur la
+   branche, fusion dans `main`, `git push` de `main`, et vérification que
+   `main` et `origin/main` sont identiques.
 
 5. **Résumé pour Louis**, en 10 lignes maximum, sans jargon :
    - ce qui a été livré ;
