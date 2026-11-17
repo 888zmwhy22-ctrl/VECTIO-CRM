@@ -433,6 +433,16 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     decideParId: lien("Décidé par", "utilisateur"),
     decideLe: { libelle: "Décidé le", genre: "dateHeure" },
   },
+  // Des TRACES, pas des fiches : rien ne s'y modifie, ces champs ne servent
+  // qu'à relire ce qu'une ligne d'export ou de lecture a consigné.
+  EXPLORATEUR: {
+    filtres: texte("Filtres"),
+    lignes: nombre("Lignes exportées"),
+  },
+  API: {
+    nature: texte("Nature des données"),
+    parametres: texte("Paramètres de l'appel"),
+  },
   OBJECTIF: {
     utilisateurId: lien("Pour", "utilisateur"),
     // Colonne retirée le 12/11/2026 (objectifs répartis de haut en bas) :

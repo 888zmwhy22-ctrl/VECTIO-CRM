@@ -29,6 +29,7 @@ import { MESSAGE_CADENCE } from "@/lib/actions-serveur";
 import { cadenceAcceptable } from "@/lib/limitation";
 import { contexteDeRequete } from "@/lib/utilisateur-courant";
 import {
+  executerOperation,
   methodesDuChemin,
   trouverOperation,
   type MethodeHttp,
@@ -125,7 +126,7 @@ async function traiter(requete: NextRequest, methode: MethodeHttp, chemin: strin
   if (entree instanceof Response) return entree;
 
   try {
-    return reponseResultat(await operation.appeler({ id, entree }, contexte));
+    return reponseResultat(await executerOperation(operation, { id, entree }, contexte));
   } catch (erreur) {
     return reponsePanne(`${operation.nom} (${methode} ${operation.chemin})`, erreur);
   }

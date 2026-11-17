@@ -223,6 +223,58 @@ export async function tracerTelechargement(documentId: string, contexte: Context
   });
 }
 
+/**
+ * L'explorateur vient d'être exporté en Excel (audit du 16/11/2026, I5) : le
+ * fichier qui circule ensuite porte le CA et les marges de tout ce que voit
+ * la personne. Une ligne PAR EXPORT : qui, quand, avec quels filtres, et
+ * combien de lignes — de quoi répondre à « qui a sorti ces chiffres ? ».
+ *
+ * Une TRACE, pas une écriture métier : elle s'écrit même en « voir comme »,
+ * au nom de celui qui regarde vraiment.
+ */
+export async function tracerExportExplorateur(
+  filtres: Record<string, string>,
+  lignes: number,
+  contexte: Contexte,
+): Promise<void> {
+  const evenementId = randomUUID();
+  const auteurId = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  const base = { evenementId, objet: "EXPLORATEUR", objetId: "export", action: "EXPORT", origine: contexte.origine, auteurId };
+  await db.journalModification.createMany({
+    data: [
+      { ...base, champ: "filtres", nouvelleValeur: tronquer(JSON.stringify(filtres)) },
+      { ...base, champ: "lignes", nouvelleValeur: String(lignes) },
+    ],
+  });
+}
+
+/** Ce que rend une opération d'API sensible : de l'argent du groupe, ou la paie d'une personne. */
+export type NatureLectureSensible = "FINANCIERE" | "SALARIALE";
+
+/**
+ * Une opération d'API ou un outil MCP vient de rendre des chiffres ou des
+ * salaires (audit I5). Une ligne PAR APPEL réussi, sur l'opération : qui,
+ * quand, par quel canal (`origine`), et avec quels paramètres — JAMAIS les
+ * valeurs rendues, qui feraient du journal une seconde copie de ce qu'on
+ * protège. Un refus ne laisse rien : rien n'est sorti.
+ */
+export async function tracerLectureApi(
+  operation: string,
+  nature: NatureLectureSensible,
+  parametres: unknown,
+  contexte: Contexte,
+): Promise<void> {
+  const evenementId = randomUUID();
+  const auteurId = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  const base = { evenementId, objet: "API", objetId: operation, action: "LECTURE_API", origine: contexte.origine, auteurId };
+  await db.journalModification.createMany({
+    data: [
+      { ...base, champ: "nature", nouvelleValeur: nature },
+      { ...base, champ: "parametres", nouvelleValeur: tronquer(JSON.stringify(parametres ?? {})) },
+    ],
+  });
+}
+
 function cleJourLocal(date: Date): string {
   const deuxChiffres = (valeur: number) => String(valeur).padStart(2, "0");
   return `${date.getFullYear()}-${deuxChiffres(date.getMonth() + 1)}-${deuxChiffres(date.getDate())}`;

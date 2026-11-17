@@ -27,7 +27,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { MESSAGE_CADENCE } from "@/lib/actions-serveur";
 import { cadenceAcceptable } from "@/lib/limitation";
-import { OPERATIONS, type Operation } from "@/lib/api/catalogue";
+import { executerOperation, OPERATIONS, type Operation } from "@/lib/api/catalogue";
 import { VERSION_API } from "@/lib/api/openapi";
 import { schemaOutil } from "@/lib/mcp/schema";
 import type { Contexte } from "@/lib/services/contexte";
@@ -125,7 +125,7 @@ export function construireServeur(appelant: { contexte: Contexte; email: string 
 
         try {
           return enResultat(
-            await operation.appeler({ id: typeof id === "string" ? id : "", entree }, contexte),
+            await executerOperation(operation, { id: typeof id === "string" ? id : "", entree }, contexte),
           );
         } catch (erreur) {
           // UNE PANNE NE RACONTE RIEN À L'ASSISTANT. Sans ce filet, le message

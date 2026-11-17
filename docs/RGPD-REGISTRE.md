@@ -174,7 +174,7 @@
 | Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
 | Accès sur invitation ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 |
 | Salaires et coûts : double condition permission + périmètre | règle 19 |
-| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées | règles 9, 15, 39 ; audit B1 |
+| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39 ; audit B1, I5 |
 | Aucune suppression des données métier ; anonymisation seulement par deux fichiers contrôlés | règles 8, 16 |
 | Secrets dans Azure Key Vault, lus par identité managée ; aucun secret dans le dépôt | règle 12 |
 | Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |

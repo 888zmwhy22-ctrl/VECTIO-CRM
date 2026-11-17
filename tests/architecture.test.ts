@@ -361,6 +361,24 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
   }
 });
 
+describe("I5 — une lecture sensible par l'API laisse une trace, quelle que soit la porte", () => {
+  it("aucune porte n'appelle une opération sans passer par `executerOperation`", () => {
+    // Un appel direct à `operation.appeler` sauterait la trace : il ne doit
+    // exister que dans le catalogue, qui l'enveloppe.
+    const appelsDirects = [...BIBLIOTHEQUE, ...INTERFACE]
+      .filter((fichier) => !fichier.endsWith(path.join("api", "catalogue.ts")))
+      .filter((fichier) => /\boperation\.appeler\(/.test(codeSansCommentaires(fichier)))
+      .map((fichier) => path.relative(".", fichier));
+    expect(appelsDirects).toEqual([]);
+  });
+
+  it("l'export de l'explorateur écrit sa ligne avant de rendre le fichier", () => {
+    const route = codeSansCommentaires(path.join("src", "app", "pilotage", "explorateur", "export", "route.ts"));
+    expect(route).toContain("await tracerExportExplorateur(");
+    expect(route.indexOf("await tracerExportExplorateur(")).toBeLessThan(route.indexOf("return new Response(contenu"));
+  });
+});
+
 describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifient un droit", () => {
   const CATALOGUE = path.join("src", "lib", "api", "catalogue.ts");
 

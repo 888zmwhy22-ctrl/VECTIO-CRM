@@ -118,6 +118,7 @@ import {
   schemaFiltreProspection,
 } from "@/lib/validations";
 import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { tracerLectureApi, type NatureLectureSensible } from "@/lib/services/journal";
 import type { ObjetProtege } from "@/lib/services/droits";
 import * as activites from "@/lib/services/activites";
 import * as variables from "@/lib/services/variables";
@@ -175,6 +176,14 @@ export type Operation = {
   /** Objet concerné — pour la documentation ; le droit reste au service. */
   objet: ObjetProtege;
   ecrit: boolean;
+  /**
+   * LECTURE SENSIBLE (audit du 16/11/2026, I5) : l'opération rend de
+   * l'argent du groupe (CA, marge, coûts, TJM de mission) ou la paie d'une
+   * personne (salaire, prétentions, variable). Chaque appel réussi laisse
+   * alors une ligne au journal (`executerOperation`). À poser sur toute
+   * nouvelle lecture qui rend ce genre de données.
+   */
+  trace?: NatureLectureSensible;
   /** Corps attendu (écriture) ou filtres acceptés (lecture). */
   entree: z.ZodType;
   appeler: (appel: AppelOperation, contexte: Contexte) => Promise<ResultatService<unknown>>;
@@ -208,6 +217,32 @@ function porteeDe(filtres: { portee?: string | null }, contexte: Contexte) {
   return (filtres.portee ?? contexte.entite) as Parameters<
     typeof besoins.listerBesoins
   >[0]["portee"];
+}
+
+/**
+ * LA SEULE FAÇON D'APPELER UNE OPÉRATION, pour la route HTTP comme pour le
+ * serveur MCP : l'appel, puis — s'il a réussi et que l'opération est marquée
+ * sensible — la trace (I5). Écrite une fois, elle ne peut pas exister pour
+ * une porte et manquer à l'autre.
+ *
+ * La trace est ATTENDUE : si elle échoue, l'appel échoue. Des chiffres qui
+ * sortent sans ligne au journal sont exactement ce qu'on veut empêcher.
+ */
+export async function executerOperation(
+  operation: Operation,
+  appel: AppelOperation,
+  contexte: Contexte,
+): Promise<ResultatService<unknown>> {
+  const resultat = await operation.appeler(appel, contexte);
+  if (resultat.succes && operation.trace) {
+    await tracerLectureApi(
+      operation.nom,
+      operation.trace,
+      appel.id ? { id: appel.id, ...(appel.entree as object) } : appel.entree,
+      contexte,
+    );
+  }
+  return resultat;
 }
 
 export const OPERATIONS: readonly Operation[] = [
@@ -480,6 +515,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_candidat",
     methode: "GET",
+    trace: "SALARIALE",
     chemin: "/candidats/{id}",
     resume: "Lit la fiche d'un candidat : parcours, entretiens, documents.",
     objet: "CANDIDAT",
@@ -876,6 +912,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "chercher_missions",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/missions",
     resume: "Les missions de votre périmètre : consultant, client, TJM, dates.",
     objet: "MISSION",
@@ -891,6 +928,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_mission",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/missions/{id}",
     resume: "Lit une mission, sa marge et ses avenants.",
     objet: "MISSION",
@@ -970,6 +1008,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_consultant",
     methode: "GET",
+    trace: "SALARIALE",
     chemin: "/consultants/{id}",
     resume:
       "Lit la fiche d'un consultant : occupation, intercontrat, missions visibles. La rémunération est réservée.",
@@ -1006,6 +1045,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_chiffres_financiers",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/finance/chiffres",
     resume:
       "Les indicateurs financiers d'une période : CA facturé, réalisé et prévisionnel, marges, jours produits, encours et DSO. La marge réelle et les coûts sont réservés.",
@@ -1025,6 +1065,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_alertes_financieres",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/finance/alertes",
     resume:
       "Les cinq contrôles du dernier mois clos : CRA manquant, mois travaillé non facturé, écart de facturation, facture impayée, mission sans CRA depuis deux mois.",
@@ -1041,6 +1082,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "explorer_indicateurs",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/finance/indicateurs",
     resume:
       "Croise un ou plusieurs indicateurs avec une dimension (entité, agence, ingénieur d'affaires, client, secteur, consultant, mois, trimestre, année) sur une période, avec comparaison.",
@@ -1052,6 +1094,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_detail_indicateur",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/finance/indicateurs/detail",
     resume: "Les lignes derrière un chiffre : les factures, les CRA ou les missions qui le composent.",
     objet: "SYNCHRO_FINANCE",
@@ -1062,6 +1105,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lister_a_rapprocher",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/finance/a-rapprocher",
     resume:
       "Ce que les outils financiers ont remonté sans qu'on sache à quoi le rattacher : salariés, clients et factures, avec les correspondances proposées et leur motif.",
@@ -1127,6 +1171,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_objectifs",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/objectifs",
     resume:
       "Les objectifs d'une période (semaine, mois, trimestre ou année), pour soi et toute sa descendance : la cible à cette échelle — un rythme par jour ouvré, fériés retirés, donc des semaines qui retombent exactement sur le mois et l'année —, ce qui a été saisi et à quelle échelle, ce qui est réparti aux n-1, la part de chacun (calculée), le réalisé, et les répartitions qui dépassent l'objectif.",
@@ -1138,6 +1183,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_variable",
     methode: "GET",
+    trace: "SALARIALE",
     chemin: "/variable",
     resume:
       "Le variable d'une année : le sien, ou celui d'une personne placée sous soi dans l'organigramme (jamais un pair ni une autre branche). Rend l'acquis, l'en-attente, ce que rapporterait le prochain D+, les primes mois par mois, les quatre trimestres et le détail ligne par ligne. Consulter celui d'un autre est consigné au journal, une fois par jour. Montants en centimes.",
@@ -1149,6 +1195,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_variable_equipe",
     methode: "GET",
+    trace: "SALARIALE",
     chemin: "/variable/equipe",
     resume: "Le variable de toute sa descendance qui a un poste business : poste, base de calcul, acquis, en attente, D+ de l'année contre l'objectif. Montants en centimes.",
     objet: "OBJECTIF",
@@ -1195,6 +1242,7 @@ export const OPERATIONS: readonly Operation[] = [
   {
     nom: "lire_tableau_de_bord",
     methode: "GET",
+    trace: "FINANCIERE",
     chemin: "/tableau-de-bord",
     resume:
       "Jauges des objectifs de la période (équipe face à l'objectif, réparti et part du responsable, ETP en mission) et grille d'activité (4 semaines passées, la semaine en cours, 8 à venir) pour soi et ses n-1 en cascade.",

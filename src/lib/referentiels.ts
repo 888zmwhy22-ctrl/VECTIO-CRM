@@ -1249,6 +1249,11 @@ export const OBJETS_JOURNALISES = [
   // Lot 11b : qui a demandé de faire démarrer un candidat engagé ailleurs,
   // qui l'a accordé ou refusé, et pourquoi.
   { valeur: "ACCORD_DEMARRAGE", libelle: "Accord de démarrage", ton: "attention" },
+  // Audit du 16/11/2026 (I5) : des accès qui ne touchent aucune fiche, mais
+  // font sortir de l'argent ou des salaires du CRM. L'export Excel de
+  // l'explorateur, et les lectures sensibles par l'API ou le serveur MCP.
+  { valeur: "EXPLORATEUR", libelle: "Explorateur", ton: "neutre" },
+  { valeur: "API", libelle: "API", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1299,6 +1304,9 @@ export const ACTIONS_JOURNAL = [
   // Audit du 16/11/2026 : un contrat ou un titre de séjour a été téléchargé.
   // Une ligne par téléchargement, sur le document.
   { valeur: "TELECHARGEMENT", libelle: "Téléchargement", ton: "neutre" },
+  // Audit du 16/11/2026 (I5) : une opération d'API ou un outil MCP a rendu
+  // des chiffres ou des salaires. Une ligne par appel, sans les valeurs.
+  { valeur: "LECTURE_API", libelle: "Lecture par l'API", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

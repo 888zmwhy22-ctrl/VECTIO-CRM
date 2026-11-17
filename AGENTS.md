@@ -582,6 +582,14 @@ décision, pas paraphraser le *quoi* du code.
       `tests/architecture.test.ts` nomme celles qui doivent rester dehors.
     - Le catalogue AIGUILLE, il n'écrit pas : aucune requête Prisma, aucune
       suppression. Un test le vérifie.
+    - **Une lecture qui rend de l'argent ou des salaires se trace** (audit
+      I5) : l'opération porte `trace: "FINANCIERE" | "SALARIALE"`, et
+      `executerOperation` — la seule façon d'appeler une opération, pour la
+      route comme pour MCP — écrit une ligne `LECTURE_API` par appel réussi,
+      avec les paramètres, jamais les valeurs. `tests/architecture.test.ts`
+      refuse un `operation.appeler(` hors du catalogue. Une nouvelle lecture
+      de ce genre reçoit son `trace`. L'export Excel de l'explorateur écrit de
+      même sa ligne `EXPORT` (filtres, nombre de lignes) avant le fichier.
     - Un refus de service devient un statut HTTP à UN seul endroit, par son
       `CodeEchec` (`src/lib/services/contexte.ts`) : VALIDATION → 400,
       DROIT et PERIMETRE → 403, INTROUVABLE → 404, ETAT → 409, sans code →

@@ -14,6 +14,10 @@
  *  `explorerIndicateurs`, le filtrage et le masque des données réservées
  *  s'appliquent sans qu'on ait à y penser (règles 17 et 19).
  *
+ *  CHAQUE EXPORT LAISSE UNE LIGNE AU JOURNAL (audit du 16/11/2026, I5) : qui,
+ *  quand, quels filtres, combien de lignes. Le fichier circule ensuite hors
+ *  du CRM ; la ligne est ce qui reste pour dire d'où il vient.
+ *
  *  LES VALEURS SONT ÉCRITES EN NOMBRES, pas en texte formaté : un tableur doit
  *  pouvoir les additionner. Le formatage est laissé à Excel, avec un format de
  *  cellule par unité.
@@ -23,6 +27,7 @@
 import ExcelJS from "exceljs";
 import { statutHttpDe } from "@/lib/api/reponses";
 import { explorerIndicateurs } from "@/lib/services/explorateur";
+import { tracerExportExplorateur } from "@/lib/services/journal";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 /** Le format de cellule qui convient à chaque unité. */
@@ -127,6 +132,11 @@ export async function GET(requete: Request) {
   }
 
   const contenu = await classeur.xlsx.writeBuffer();
+
+  // LA TRACE AVANT LE FICHIER (audit I5) : un export qui part sans ligne au
+  // journal est exactement ce qu'on veut rendre impossible. Si elle échoue,
+  // le fichier ne part pas.
+  await tracerExportExplorateur(parametres, exploration.lignes.length, contexte);
   const horodatage = new Date().toISOString().slice(0, 10);
 
   return new Response(contenu as ArrayBuffer, {
