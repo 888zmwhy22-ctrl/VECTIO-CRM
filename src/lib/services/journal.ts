@@ -275,6 +275,56 @@ export async function tracerLectureApi(
   });
 }
 
+/**
+ * Le salaire d'un candidat ou d'un consultant vient d'être affiché sur sa
+ * fiche (17/11/2026). Même mécanique que la consultation du variable : UNE
+ * ligne par lecteur, fiche et JOUR (index unique partiel, `skipDuplicates`),
+ * au nom de qui regarde vraiment, même en « voir comme ».
+ */
+export async function tracerConsultationSalaire(
+  candidatId: string,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<void> {
+  const lecteur = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  if (!lecteur) return;
+  await db.journalModification.createMany({
+    data: [
+      {
+        evenementId: randomUUID(),
+        objet: "CANDIDAT",
+        objetId: candidatId,
+        action: "CONSULTATION_SALAIRE",
+        origine: contexte.origine,
+        auteurId: lecteur,
+        champ: "jourConsultationSalaire",
+        nouvelleValeur: cleJourLocal(maintenant),
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * La liste des traces d'accès vient d'être exportée (17/11/2026) : elle dit
+ * qui a vu quoi, c'est donc elle aussi une sortie à tracer.
+ */
+export async function tracerExportTracesAcces(
+  filtres: Record<string, string>,
+  lignes: number,
+  contexte: Contexte,
+): Promise<void> {
+  const evenementId = randomUUID();
+  const auteurId = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  const base = { evenementId, objet: "TRACES_ACCES", objetId: "export", action: "EXPORT", origine: contexte.origine, auteurId };
+  await db.journalModification.createMany({
+    data: [
+      { ...base, champ: "filtres", nouvelleValeur: tronquer(JSON.stringify(filtres)) },
+      { ...base, champ: "lignes", nouvelleValeur: String(lignes) },
+    ],
+  });
+}
+
 function cleJourLocal(date: Date): string {
   const deuxChiffres = (valeur: number) => String(valeur).padStart(2, "0");
   return `${date.getFullYear()}-${deuxChiffres(date.getMonth() + 1)}-${deuxChiffres(date.getDate())}`;

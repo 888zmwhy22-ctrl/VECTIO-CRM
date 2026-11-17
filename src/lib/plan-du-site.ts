@@ -314,6 +314,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: true,
   },
   {
+    cle: "traces",
+    libelle: "Traces d'accès",
+    description: "Qui a exporté, lu par l'API, téléchargé ou consulté des données sensibles.",
+    href: "/administration/traces",
+    condition: permission("CONSULTER_TRACES_ACCES"),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "api",
     libelle: "API",
     description: "Ce qu'un script ou un assistant IA peut appeler, et avec quels droits.",
@@ -512,6 +520,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],
+  "/administration/traces": [tuile("traces")],
+  "/administration/traces/export": [technique("Export CSV des traces d'accès, ouvert depuis l'écran.")],
   "/documentation-api": [tuile("api")],
 
   // --- Soi ---
@@ -521,6 +531,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Routes techniques ---
   "/api/activite": [technique("Flux SSE du tableau de bord (règle 30).")],
   "/api/annonces": [technique("Flux SSE des ouvertures de compte (règle 30).")],
+  "/api/erreurs-navigateur": [technique("Signalement d'une erreur née dans le navigateur, par l'écran d'erreur.")],
   "/api/mcp": [technique("Serveur MCP (lot 6).")],
   "/api/v1/[...chemin]": [technique("API HTTP (lot 6).")],
   "/api/v1/openapi.json": [technique("Description OpenAPI, lue par la documentation de l'API.")],

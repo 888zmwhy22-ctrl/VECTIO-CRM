@@ -443,6 +443,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     nature: texte("Nature des données"),
     parametres: texte("Paramètres de l'appel"),
   },
+  TRACES_ACCES: {
+    filtres: texte("Filtres"),
+    lignes: nombre("Lignes exportées"),
+  },
   OBJECTIF: {
     utilisateurId: lien("Pour", "utilisateur"),
     // Colonne retirée le 12/11/2026 (objectifs répartis de haut en bas) :

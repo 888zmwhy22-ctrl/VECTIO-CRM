@@ -72,6 +72,7 @@ import {
   type EntreeReferentiel,
   TYPES_COMPOSANTE_VARIABLE,
   DECISIONS_PRIME_NON_DUE,
+  TYPES_TRACE_ACCES,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2385,4 +2386,32 @@ export const schemaDecisionPrimeNonDue = z.object({
   cle: z.string().trim().min(1).max(200),
   decision: parmiReferentiel(DECISIONS_PRIME_NON_DUE),
   motif: z.string().trim().min(3, "Le motif est obligatoire.").max(500),
+});
+
+/**
+ * Une erreur née dans le navigateur, envoyée par l'écran d'erreur (audit
+ * I13, 17/11/2026). Des longueurs bornées : la route est appelée par du code
+ * du CRM, mais un appel fabriqué à la main ne doit pas remplir la table.
+ */
+export const schemaErreurNavigateur = z.object({
+  message: z.string().max(2000).default(""),
+  page: z.string().trim().min(1).max(500),
+  version: z.string().trim().max(80).default(""),
+  typeErreur: z.string().trim().max(80).default("Error"),
+});
+
+/**
+ * Les filtres d'Administration › Traces d'accès (17/11/2026). Tout vient de
+ * l'adresse : un champ vide vaut « pas de filtre ».
+ */
+const videVersNull = (valeur: unknown) =>
+  valeur === undefined || valeur === null || (typeof valeur === "string" && valeur.trim() === "") ? null : valeur;
+
+export const schemaFiltresTracesAcces = z.object({
+  personneId: z.preprocess(videVersNull, z.string().trim().max(64).nullable()).default(null),
+  type: z
+    .preprocess(videVersNull, z.enum(valeursAutorisees(TYPES_TRACE_ACCES)).nullable())
+    .default(null),
+  du: z.preprocess(videVersNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date AAAA-MM-JJ.").nullable()).default(null),
+  au: z.preprocess(videVersNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date AAAA-MM-JJ.").nullable()).default(null),
 });

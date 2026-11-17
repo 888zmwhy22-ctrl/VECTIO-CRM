@@ -69,7 +69,7 @@ import {
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import {
   ecrireDocument,
   nouvelIdentifiantDocument,
@@ -306,6 +306,12 @@ export async function lireFicheCandidat(
     }),
     db.positionnement.count({ where: { candidatId: id, ...ACTIF } }),
   ]);
+
+  // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur) : c'est
+  // la donnée réservée du CRM (règle 19).
+  if (visibilite.pour(candidat) && candidat.salaireAnnuel !== null) {
+    await tracerConsultationSalaire(candidat.id, contexte);
+  }
 
   return reussite({
     ...candidat,

@@ -8,17 +8,16 @@
  *  `error.tsx` ne peut pas s'afficher dedans : Next rend alors ce fichier À LA
  *  PLACE de tout le document, sans le thème ni la société de la personne.
  *  Il reste sobre, et dit la même chose : l'incident est enregistré, voici
- *  l'identifiant.
+ *  l'identifiant — celui du serveur, ou celui rendu pour une erreur née dans
+ *  le navigateur (`useSignalementErreur`).
  * =============================================================================
  */
 
+import { useSignalementErreur } from "@/components/layout/signalement-erreur";
 import "./globals.css";
 
 export default function ErreurGlobale({ error, retry }: { error: unknown; retry: () => void }) {
-  const digest =
-    typeof error === "object" && error !== null && "digest" in error && typeof error.digest === "string"
-      ? error.digest
-      : null;
+  const signalement = useSignalementErreur(error);
 
   return (
     <html lang="fr">
@@ -27,12 +26,19 @@ export default function ErreurGlobale({ error, retry }: { error: unknown; retry:
         <main className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
           <h1 className="text-lg font-semibold">Une erreur est survenue</h1>
           <p className="mt-2 max-w-md text-sm text-texte-doux">
-            {digest
+            {signalement.etat === "enregistree"
               ? "L'incident est enregistré. Si le problème revient, transmettez cet identifiant à l'administrateur du CRM :"
-              : "Rechargez la page ; si l'erreur revient, décrivez à l'administrateur ce que vous faisiez."}
+              : signalement.etat === "envoi"
+                ? "Enregistrement de l'incident…"
+                : "Rechargez la page ; si l'erreur revient, décrivez à l'administrateur ce que vous faisiez."}
           </p>
-          {digest ? (
-            <p className="mt-3 rounded-lg border border-bordure bg-surface px-4 py-2 font-mono text-sm select-all">{digest}</p>
+          {signalement.etat === "enregistree" ? (
+            <p
+              data-identifiant-erreur={signalement.identifiant}
+              className="mt-3 rounded-lg border border-bordure bg-surface px-4 py-2 font-mono text-sm select-all"
+            >
+              {signalement.identifiant}
+            </p>
           ) : null}
           <button
             type="button"

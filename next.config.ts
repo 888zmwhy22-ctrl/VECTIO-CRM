@@ -1,5 +1,25 @@
+import { execFileSync } from "node:child_process";
 import type { NextConfig } from "next";
+import paquet from "./package.json";
 import { REDIRECTIONS } from "./src/lib/plan-du-site";
+
+/**
+ * LA VERSION DU BUILD, inscrite dans le code envoyé au navigateur (audit
+ * I13) : une erreur remontée par un onglet ouvert depuis hier dit sur QUELLE
+ * version elle s'est produite, qui n'est pas forcément celle du serveur.
+ * Le commit vient de GitHub au déploiement, de git sur le poste.
+ */
+function versionDuBuild(): string {
+  let commit = process.env.GITHUB_SHA?.slice(0, 7) ?? "";
+  if (!commit) {
+    try {
+      commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+    } catch {
+      commit = "local";
+    }
+  }
+  return `${paquet.version}+${commit}`;
+}
 
 /**
  * =============================================================================
@@ -20,6 +40,8 @@ const nextConfig: NextConfig = {
   // `node_modules` : c'est le format attendu par Azure App Service, et le seul
   // qui garantisse que la machine exécute exactement ce qui a été construit.
   output: "standalone",
+
+  env: { NEXT_PUBLIC_VERSION_CRM: versionDuBuild() },
 
   // Prisma 7 embarque un compilateur de requêtes en WebAssembly dans le client
   // généré. Le traçage automatique de Next ne le voit pas (il n'est pas importé

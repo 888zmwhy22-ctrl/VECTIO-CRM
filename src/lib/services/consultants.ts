@@ -49,7 +49,7 @@ import {
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
 import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
 
@@ -273,6 +273,10 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
   // les coûts de SON équipe, pas ceux de l'agence voisine.
   const visibilite = await visibiliteFinanciereDe(contexte);
   const salaireVisible = visibilite.pour({ proprietaireId: consultant.proprietaireId });
+  // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur, règle 19).
+  if (salaireVisible && consultant.salaireAnnuel !== null) {
+    await tracerConsultationSalaire(consultant.id, contexte, maintenant);
+  }
 
   return reussite({
     consultant: {

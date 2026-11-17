@@ -582,6 +582,15 @@ décision, pas paraphraser le *quoi* du code.
       `tests/architecture.test.ts` nomme celles qui doivent rester dehors.
     - Le catalogue AIGUILLE, il n'écrit pas : aucune requête Prisma, aucune
       suppression. Un test le vérifie.
+    - **Les traces d'accès se lisent dans Administration › Traces d'accès**
+      (permission `CONSULTER_TRACES_ACCES`, `services/traces-acces.ts`) :
+      exports, lectures par l'API, documents sensibles, consultations de
+      variable ou de SALAIRE (une ligne par lecteur, fiche et jour, à
+      l'ouverture d'une fiche qui montre le salaire), « voir comme ». Ce ne
+      sont que des lignes du journal ; la correspondance type → actions est
+      `TYPES_TRACE_ACCES` (`referentiels.ts`). Une nouvelle action de trace
+      s'y ajoute, sinon elle n'apparaît nulle part. L'export CSV se trace
+      lui-même et désamorce les formules (`celluleCsv`).
     - **Une lecture qui rend de l'argent ou des salaires se trace** (audit
       I5) : l'opération porte `trace: "FINANCIERE" | "SALARIALE"`, et
       `executerOperation` — la seule façon d'appeler une opération, pour la

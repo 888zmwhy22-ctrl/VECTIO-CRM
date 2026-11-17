@@ -3386,6 +3386,11 @@ model ErreurServeur {
   /// Les premières lignes de la pile : des chemins de fichiers, pas de données.
   pile       String?
 
+  /// La version qui tournait : celle du serveur, ou celle du code chargé
+  /// dans le navigateur — un onglet ouvert depuis hier peut avoir un temps
+  /// de retard. `null` pour les erreurs enregistrées avant cette colonne.
+  version    String?
+
   @@index([survenueLe])
   @@index([identifiant])
   @@map("erreurs_serveur")

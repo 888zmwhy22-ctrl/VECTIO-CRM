@@ -42,7 +42,7 @@ export const onRequestError: Instrumentation.onRequestError = async (erreur, req
       import("@/lib/utilisateur-courant"),
     ]);
     await consignerErreurServeur(
-      decrireErreur(erreur, requete, contexte),
+      decrireErreur(erreur, requete, contexte, undefined, process.env.NEXT_PUBLIC_VERSION_CRM ?? null),
       await identifiantDesEnTetes(requete.headers),
     );
   } catch (panne) {

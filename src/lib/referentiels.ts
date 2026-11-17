@@ -1254,6 +1254,8 @@ export const OBJETS_JOURNALISES = [
   // l'explorateur, et les lectures sensibles par l'API ou le serveur MCP.
   { valeur: "EXPLORATEUR", libelle: "Explorateur", ton: "neutre" },
   { valeur: "API", libelle: "API", ton: "neutre" },
+  // L'export CSV des traces d'accès est lui-même une sortie de données.
+  { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1307,6 +1309,10 @@ export const ACTIONS_JOURNAL = [
   // Audit du 16/11/2026 (I5) : une opération d'API ou un outil MCP a rendu
   // des chiffres ou des salaires. Une ligne par appel, sans les valeurs.
   { valeur: "LECTURE_API", libelle: "Lecture par l'API", ton: "neutre" },
+  // 17/11/2026 : le salaire d'un candidat ou d'un consultant a été affiché
+  // sur sa fiche. Une ligne par lecteur, fiche et JOUR — index unique partiel,
+  // comme la consultation du variable.
+  { valeur: "CONSULTATION_SALAIRE", libelle: "Consultation d'un salaire", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];
@@ -2244,3 +2250,25 @@ export const DECISIONS_PRIME_NON_DUE = [
 
 export type DecisionPrimeNonDue = (typeof DECISIONS_PRIME_NON_DUE)[number]["valeur"];
 
+
+/**
+ * LES TRACES D'ACCÈS (Administration › Traces d'accès, 17/11/2026) : les
+ * lignes du journal qui ne disent pas qu'une fiche a CHANGÉ, mais que des
+ * données sont SORTIES ou ont été REGARDÉES. Chaque type regroupe les
+ * actions du journal qu'il couvre — c'est la seule correspondance, l'écran,
+ * le filtre et l'export la lisent.
+ */
+export const TYPES_TRACE_ACCES = [
+  { valeur: "EXPORT", libelle: "Export", ton: "neutre", actions: ["EXPORT"] },
+  { valeur: "LECTURE_API", libelle: "Lecture par l'API", ton: "neutre", actions: ["LECTURE_API"] },
+  { valeur: "DOCUMENT_SENSIBLE", libelle: "Document sensible", ton: "neutre", actions: ["TELECHARGEMENT"] },
+  {
+    valeur: "CONSULTATION",
+    libelle: "Consultation de variable ou de salaire",
+    ton: "neutre",
+    actions: ["CONSULTATION_VARIABLE", "CONSULTATION_SALAIRE"],
+  },
+  { valeur: "VOIR_COMME", libelle: "Voir comme", ton: "neutre", actions: ["VOIR_COMME"] },
+] as const satisfies readonly (EntreeReferentiel<string> & { actions: readonly ActionJournal[] })[];
+
+export type TypeTraceAcces = (typeof TYPES_TRACE_ACCES)[number]["valeur"];

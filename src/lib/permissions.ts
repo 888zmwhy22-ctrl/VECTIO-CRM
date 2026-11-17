@@ -294,6 +294,12 @@ export const PERMISSIONS = [
     aide: "Les pannes du CRM : quand, sur quelle page, pour qui, et le début du message technique. Sert à retrouver l'incident dont un collaborateur transmet l'identifiant. Aucune donnée de fiche n'y figure.",
   },
   {
+    valeur: "CONSULTER_TRACES_ACCES",
+    domaine: "ADMINISTRATION",
+    libelle: "Consulter les traces d'accès",
+    aide: "Qui a exporté, lu par l'API, téléchargé un document sensible, consulté un variable ou un salaire, ou regardé le CRM avec les yeux d'un autre — et quand. L'export de cette liste est lui-même tracé.",
+  },
+  {
     valeur: "ENVOYER_DOCUMENTS_SHAREPOINT",
     domaine: "ADMINISTRATION",
     libelle: "Envoyer les documents vers SharePoint",

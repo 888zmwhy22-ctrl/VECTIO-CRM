@@ -17,9 +17,19 @@
  */
 
 import { db } from "@/lib/db";
-import type { ErreurDecrite } from "@/lib/erreurs-serveur";
+import { decrireErreurNavigateur, type ErreurDecrite } from "@/lib/erreurs-serveur";
+import { cadenceAcceptable } from "@/lib/limitation";
+import { schemaErreurNavigateur } from "@/lib/validations";
 import { aLaPermission } from "@/lib/services/droits";
-import { echecDroit, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import {
+  echec,
+  echecCadence,
+  echecDroit,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
 import { nomComplet } from "@/lib/utils";
 
 /** Écrit la ligne. Ne lève jamais : une panne du journal ne doit pas masquer la panne d'origine. */
@@ -34,6 +44,44 @@ export async function consignerErreurServeur(
     console.error("Le journal des erreurs n'a pas pu être écrit.", panne);
     return false;
   }
+}
+
+/**
+ * Au plus DIX erreurs du navigateur par personne et par dix minutes. Un
+ * composant qui plante en boucle, ou un appel fabriqué, ne remplit pas la
+ * table : au-delà, l'écran dit simplement de recharger, sans identifiant.
+ */
+export const PLAFOND_ERREURS_NAVIGATEUR = 10;
+const FENETRE_ERREURS_NAVIGATEUR_MS = 10 * 60 * 1000;
+
+/**
+ * Enregistre une erreur née dans le navigateur et rend l'identifiant que
+ * l'écran affiche. Pas de contexte : comme une erreur serveur, ce n'est pas
+ * une écriture métier, et une personne non connectée (l'écran de connexion)
+ * peut aussi en rencontrer une — elle est alors comptée sous « anonyme ».
+ */
+export async function consignerErreurNavigateur(
+  entree: unknown,
+  utilisateurId: string | null,
+): Promise<ResultatService<{ identifiant: string }>> {
+  const analyse = schemaErreurNavigateur.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  if (
+    !cadenceAcceptable(
+      `erreur-navigateur:${utilisateurId ?? "anonyme"}`,
+      PLAFOND_ERREURS_NAVIGATEUR,
+      FENETRE_ERREURS_NAVIGATEUR_MS,
+    )
+  ) {
+    return echecCadence("Trop d'erreurs signalées : rechargez la page.");
+  }
+
+  const erreur = decrireErreurNavigateur(analyse.data);
+  if (!(await consignerErreurServeur(erreur, utilisateurId))) {
+    return echec("L'erreur n'a pas pu être enregistrée.");
+  }
+  return reussite({ identifiant: erreur.identifiant });
 }
 
 export type ErreurListee = Awaited<ReturnType<typeof db.erreurServeur.findMany>>[number] & {

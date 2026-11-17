@@ -98,6 +98,7 @@ export default async function PageErreursServeur({
                       </p>
                       <p className="truncate text-xs text-texte-faible">
                         {erreur.route} · {erreur.typeRoute}
+                        {erreur.version ? ` · version ${erreur.version}` : ""}
                       </p>
                     </Td>
                     <Td>

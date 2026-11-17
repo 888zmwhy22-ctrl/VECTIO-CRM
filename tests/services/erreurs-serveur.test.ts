@@ -13,9 +13,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { cheminSansRequete, decrireErreur, identifiantErreur } from "@/lib/erreurs-serveur";
+import { cheminSansRequete, decrireErreur, decrireErreurNavigateur, identifiantErreur } from "@/lib/erreurs-serveur";
+import { reinitialiserCadences } from "@/lib/limitation";
 import { encoderPrincipal, EN_TETE_PRINCIPAL, oidLocal } from "@/lib/principal-client";
-import { consignerErreurServeur, listerErreursServeur } from "@/lib/services/erreurs-serveur";
+import {
+  consignerErreurNavigateur,
+  consignerErreurServeur,
+  listerErreursServeur,
+  PLAFOND_ERREURS_NAVIGATEUR,
+} from "@/lib/services/erreurs-serveur";
 import { onRequestError } from "@/instrumentation";
 import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur } from "../outils";
 
@@ -125,11 +131,85 @@ describe("I13 — qui lit le journal", () => {
 });
 
 describe("I13 — l'écran d'erreur ne montre rien de technique", () => {
-  it("il affiche le digest et n'affiche jamais le message ni la pile", () => {
+  it("il affiche l'identifiant et n'affiche jamais le message ni la pile", () => {
+    // L'identifiant vient du hook partagé : le digest d'une erreur serveur,
+    // ou celui rendu pour une erreur née dans le navigateur.
+    const hook = readFileSync(path.join("src", "components", "layout", "signalement-erreur.ts"), "utf8");
+    expect(hook).toContain("digest");
     for (const fichier of ["error.tsx", "global-error.tsx"]) {
       const code = readFileSync(path.join("src", "app", fichier), "utf8");
-      expect(code, fichier).toContain("digest");
+      expect(code, fichier).toContain("useSignalementErreur(error)");
+      expect(code, fichier).toContain("{signalement.identifiant}");
       expect(code, fichier).not.toMatch(/error\.message|error\.stack|\.message\}|\.stack\}/);
     }
+  });
+});
+
+describe("Erreurs nées dans le navigateur (17/11/2026)", () => {
+  it("ne garde que le nom, la première ligne du message, le chemin et la version", () => {
+    const decrite = decrireErreurNavigateur(
+      {
+        message: "Cannot read properties of null (reading 'nom')\n  at Fiche (chunk-abc.js:1:2)",
+        page: "/candidats?q=jean.dupont@exemple.test",
+        version: "0.1.0+9aa6e18",
+        typeErreur: "TypeError",
+      },
+      () => "NAVIGAT1",
+    );
+    expect(decrite).toEqual({
+      identifiant: "NAVIGAT1",
+      route: "/candidats",
+      chemin: "/candidats",
+      methode: "—",
+      typeRoute: "navigateur",
+      typeErreur: "TypeError",
+      code: null,
+      message: "Cannot read properties of null (reading 'nom')",
+      pile: null,
+      version: "0.1.0+9aa6e18",
+    });
+  });
+
+  it("s'enregistre dans le même journal, rend l'identifiant, et refuse les rafales", async () => {
+    reinitialiserCadences();
+    const camille = await creerUtilisateur("MANAGER", { prenom: "Camille" });
+    const signalement = { message: "boum", page: "/besoins", version: "0.1.0+test", typeErreur: "Error" };
+
+    const { identifiant } = attendreReussite(await consignerErreurNavigateur(signalement, camille.id));
+    expect(await db.erreurServeur.findFirstOrThrow({ where: { identifiant } })).toMatchObject({
+      utilisateurId: camille.id,
+      typeRoute: "navigateur",
+      version: "0.1.0+test",
+    });
+
+    for (let fois = 1; fois < PLAFOND_ERREURS_NAVIGATEUR; fois += 1) {
+      attendreReussite(await consignerErreurNavigateur(signalement, camille.id));
+    }
+    expect(attendreEchec(await consignerErreurNavigateur(signalement, camille.id)).code).toBe("CADENCE");
+    // La limite est PAR PERSONNE : un collègue signale toujours.
+    const marc = await creerUtilisateur("MANAGER", { prenom: "Marc" });
+    attendreReussite(await consignerErreurNavigateur(signalement, marc.id));
+    reinitialiserCadences();
+  });
+
+  it("refuse un signalement mal formé", async () => {
+    reinitialiserCadences();
+    expect(attendreEchec(await consignerErreurNavigateur({ message: "x" }, null)).code).toBe("VALIDATION");
+    expect(attendreEchec(await consignerErreurNavigateur({ page: "/", message: "x".repeat(3000) }, null)).code).toBe(
+      "VALIDATION",
+    );
+  });
+
+  it("l'écran n'envoie ni la saisie, ni la requête, ni la pile", () => {
+    const code = readFileSync(path.join("src", "components", "layout", "signalement-erreur.ts"), "utf8");
+    const corps = /body: JSON\.stringify\(\{([\s\S]*?)\}\),/.exec(code)?.[1] ?? "";
+    expect(corps.match(/^\s*(\w+):/gm)?.map((cle) => cle.trim().replace(":", ""))).toEqual([
+      "message",
+      "page",
+      "version",
+      "typeErreur",
+    ]);
+    expect(corps).toContain("window.location.pathname");
+    expect(corps).not.toMatch(/stack|search|href|FormData|value/);
   });
 });
