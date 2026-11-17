@@ -286,7 +286,7 @@ describe("anonymisation", () => {
         telephone: "0612345678",
         prenom: "Léa",
         nom: "Fontaine",
-      }),
+      }, contexteDe(null)),
     );
     expect(doublons).toEqual([]);
   });

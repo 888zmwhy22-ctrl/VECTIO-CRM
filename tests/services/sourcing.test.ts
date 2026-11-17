@@ -183,7 +183,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
 
     // Par l'email, en majuscules : retrouvé, et la création refusée.
     const parEmail = attendreReussite(await sourcing.rechercherDansLeVivier({ saisie: "KEVIN.WEBER@exemple.test" }, contexte));
-    expect(parEmail.candidats.map((candidat) => candidat.prenom)).toEqual(["Kevin"]);
+    expect(parEmail.candidats.map((candidat) => candidat.visible && candidat.prenom)).toEqual(["Kevin"]);
     const refusEmail = attendreEchec(
       await sourcing.sourcerCandidat(
         { issue: "ECHANGE", candidat: { prenom: "K.", nom: "Weber", email: "kevin.weber@EXEMPLE.test", source: "JOBBOARD" } },
@@ -217,7 +217,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
     const trouve = attendreReussite(
       await sourcing.rechercherDansLeVivier({ saisie: "MARTIN SOURCING elodie" }, contexteDUn(recruteur)),
     );
-    expect(trouve.candidats.map((candidat) => candidat.id)).toContain(elodie.id);
+    expect(trouve.candidats.map((candidat) => candidat.visible && candidat.id)).toContain(elodie.id);
   });
 });
 
@@ -327,7 +327,7 @@ describe("sur un candidat déjà connu", () => {
       await sourcing.rechercherDansLeVivier({ saisie: "Ines Enmission" }, contexteDUn(ailleurs, { habilitation: { ...contexteDUn(ailleurs).habilitation, portee: "SOI" } })),
     );
     expect(trouve.candidats).toEqual([
-      expect.objectContaining({ visible: false, id: candidat.id, suiviPar: "Camille Martin" }),
+      { visible: false, suiviPar: "Camille Martin", motifs: ["nom approchant"] },
     ]);
     expect(trouve.candidats[0]).not.toHaveProperty("historique");
   });

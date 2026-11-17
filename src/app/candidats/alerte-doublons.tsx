@@ -19,6 +19,7 @@ import { AlertTriangle, ExternalLink, ShieldOff } from "lucide-react";
 import {
   LIBELLES_MOTIFS,
   phraseDernierContact,
+  phraseFicheMasquee,
   type CorrespondanceCandidat,
 } from "@/lib/dedoublonnage";
 import { cn, nomComplet } from "@/lib/utils";
@@ -49,29 +50,39 @@ export function AlerteDoublons({ correspondances }: { correspondances: Correspon
       </p>
 
       <ul className="mt-3 space-y-2">
-        {correspondances.map((correspondance) => (
-          <li key={correspondance.id} className="text-xs leading-relaxed text-texte-doux">
-            <Link
-              href={`/candidats/${correspondance.id}`}
-              target="_blank"
-              className="inline-flex items-center gap-1 font-medium text-texte transition-colors hover:text-marque-texte"
-            >
-              {nomComplet(correspondance.prenom, correspondance.nom)}
-              <ExternalLink className="size-3" />
-            </Link>{" "}
-            — {correspondance.motifs.map((motif) => LIBELLES_MOTIFS[motif]).join(", ")} ·{" "}
-            {phraseDernierContact(correspondance)}
-            {correspondance.archive ? (
-              <span className="text-attention"> · fiche archivée, à restaurer plutôt que recréer</span>
-            ) : null}
-            {correspondance.optOut ? (
-              <span className="inline-flex items-center gap-1 text-danger">
-                {" "}
-                · <ShieldOff className="size-3" /> opposé au démarchage
-              </span>
-            ) : null}
-          </li>
-        ))}
+        {correspondances.map((correspondance, index) =>
+          correspondance.visible ? (
+            <li key={correspondance.id} className="text-xs leading-relaxed text-texte-doux">
+              <Link
+                href={`/candidats/${correspondance.id}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 font-medium text-texte transition-colors hover:text-marque-texte"
+              >
+                {nomComplet(correspondance.prenom, correspondance.nom)}
+                <ExternalLink className="size-3" />
+              </Link>{" "}
+              — {correspondance.motifs.map((motif) => LIBELLES_MOTIFS[motif]).join(", ")} ·{" "}
+              {phraseDernierContact(correspondance)}
+              {correspondance.archive ? (
+                <span className="text-attention"> · fiche archivée, à restaurer plutôt que recréer</span>
+              ) : null}
+              {correspondance.optOut ? (
+                <span className="inline-flex items-center gap-1 text-danger">
+                  {" "}
+                  · <ShieldOff className="size-3" /> opposé au démarchage
+                </span>
+              ) : null}
+            </li>
+          ) : (
+            // Une fiche qu'on ne voit pas : qu'elle existe, et qui la suit —
+            // ni nom, ni lien, ni date (audit I3).
+            <li key={`masquee-${index}`} className="text-xs leading-relaxed text-texte-doux">
+              <span className="font-medium text-texte">Une fiche existe déjà</span> —{" "}
+              {correspondance.motifs.map((motif) => LIBELLES_MOTIFS[motif]).join(", ")} ·{" "}
+              {phraseFicheMasquee(correspondance)}
+            </li>
+          ),
+        )}
       </ul>
     </div>
   );

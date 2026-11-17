@@ -9,7 +9,7 @@ import {
   cleNom,
   cleTelephone,
   phraseDernierContact,
-  type CorrespondanceCandidat,
+  type CorrespondanceVisible,
 } from "@/lib/dedoublonnage";
 
 describe("clé de téléphone", () => {
@@ -89,7 +89,8 @@ describe("clé de nom", () => {
 });
 
 describe("ce qu'on dit d'une fiche qui ressemble", () => {
-  const fiche: CorrespondanceCandidat = {
+  const fiche: CorrespondanceVisible = {
+    visible: true,
     id: "c1",
     prenom: "Léa",
     nom: "Fontaine",

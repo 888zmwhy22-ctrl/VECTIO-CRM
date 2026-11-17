@@ -219,7 +219,7 @@ export async function verifierDoublonsCandidat(criteres: {
   idExclu?: string;
 }): Promise<CorrespondanceCandidat[]> {
   const resultat = await appelerService(
-    async () => serviceCandidats.chercherDoublonsCandidat(criteres),
+    async () => serviceCandidats.chercherDoublonsCandidat(criteres, await contexteCourant()),
     "La vérification des doublons a échoué.",
   );
   // Une vérification en échec ne doit pas bloquer la saisie : le service

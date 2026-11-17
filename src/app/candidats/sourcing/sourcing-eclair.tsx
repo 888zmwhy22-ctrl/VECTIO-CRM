@@ -346,19 +346,23 @@ export function SourcingEclair({
       ) : null}
 
       {/* --- Déjà dans le CRM ---------------------------------------------- */}
-      {connusAffiches.map((connu) => (
-        <BandeauConnu key={connu.id} connu={connu} intervieweurs={intervieweurs} moi={moi} fichier={lecture?.connu ? fichier : null} competencesLues={lecture?.champs.competences ?? []} />
+      {connusAffiches.map((connu, index) => (
+        <BandeauConnu key={connu.visible ? connu.id : `masque-${index}`} connu={connu} intervieweurs={intervieweurs} moi={moi} fichier={lecture?.connu ? fichier : null} competencesLues={lecture?.champs.competences ?? []} />
       ))}
 
       {lecture && lecture.homonymes.length > 0 && !lecture.connu ? (
         <p className="rounded-lg border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte">
           Même nom dans le vivier :{" "}
           {lecture.homonymes.map((homonyme, index) => (
-            <span key={homonyme.id}>
+            <span key={homonyme.id ?? `masque-${index}`}>
               {index > 0 ? " ; " : ""}
-              <Link href={`/candidats/${homonyme.id}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
-                {homonyme.nom}
-              </Link>{" "}
+              {homonyme.id ? (
+                <Link href={`/candidats/${homonyme.id}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
+                  {homonyme.nom}
+                </Link>
+              ) : (
+                <span className="font-semibold">{homonyme.nom}</span>
+              )}{" "}
               ({homonyme.phrase})
             </span>
           ))}
@@ -720,15 +724,17 @@ function BandeauConnu({
     return (
       <section aria-label="Candidat déjà connu" className="flex flex-wrap items-center gap-3 rounded-2xl border border-focus/50 bg-focus/5 p-5">
         <span className="rounded-full bg-focus px-3 py-1 text-xs font-extrabold text-fond">DÉJÀ DANS LE CRM</span>
-        <span className="text-lg font-extrabold text-texte">
-          {connu.prenom} {connu.nom}
-        </span>
+        <span className="text-lg font-extrabold text-texte">Une fiche existe déjà</span>
         <span className="text-sm text-texte-doux">
-          En mission hors de votre périmètre{connu.suiviPar ? `, suivi par ${connu.suiviPar}` : ""} : adressez-vous à cette personne avant tout contact.
+          {connu.motifs.join(", ")} · en mission hors de votre périmètre
+          {connu.suiviPar ? `, suivie par ${connu.suiviPar}` : ""} : adressez-vous à cette personne avant tout contact.
         </span>
       </section>
     );
   }
+  // Rétréci une fois pour toutes : les fonctions déclarées plus bas ne
+  // gardent pas le rétrécissement du `if` ci-dessus.
+  const fiche = connu;
 
   const bloque = connu.optOut || connu.archive;
   const sousTitre = [
@@ -742,7 +748,7 @@ function BandeauConnu({
 
   function noter() {
     demarrer(async () => {
-      const resultat = await noterEchangeSourcing(connu.id, typeEchange, note);
+      const resultat = await noterEchangeSourcing(fiche.id, typeEchange, note);
       if (resultat.succes) {
         setMessage({ ton: "succes", texte: `${typeEchange === "SMS" ? "SMS" : "Appel"} noté.` });
         setOuvert(null);
@@ -754,7 +760,7 @@ function BandeauConnu({
 
   function planifier() {
     demarrer(async () => {
-      const resultat = await planifierEntretienSourcing(connu.id, date, assigneA);
+      const resultat = await planifierEntretienSourcing(fiche.id, date, assigneA);
       if (resultat.succes) {
         setMessage({ ton: "succes", texte: `Tâche « ${resultat.titre} » créée.` });
         setOuvert(null);
@@ -769,7 +775,7 @@ function BandeauConnu({
       const donnees = new FormData();
       donnees.set("fichier", fichier);
       for (const competence of competencesLues) donnees.append("competences", competence);
-      const resultat = await joindreCvSourcing(connu.id, donnees);
+      const resultat = await joindreCvSourcing(fiche.id, donnees);
       if (resultat.succes) {
         setCvJoint(true);
         const ajoutees = resultat.donnees.competencesAjoutees;

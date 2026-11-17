@@ -25,7 +25,7 @@
  *  ---------------------------------------------------------
  *    1. Seules les fonctions de service qui REÇOIVENT UN CONTEXTE peuvent
  *       entrer ici. Celles qui n'en prennent pas ne vérifient aucun droit —
- *       `chercherDoublonsCandidat`, `listerConsultants`,
+ *       `listerConsultants`,
  *       `lireTableauRecrutement` — et les exposer brutes ouvrirait tout le
  *       CRM à qui a un jeton. Au lot 7 s'y ajoute `appliquerRapprochements`,
  *       mécanique interne de la synchronisation.

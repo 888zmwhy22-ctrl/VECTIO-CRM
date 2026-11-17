@@ -32,9 +32,9 @@ import {
   clesDeDedoublonnage,
   cleTelephone,
   cleLinkedin,
-  LIBELLES_MOTIFS,
+  messageChampEnDouble,
+  messageDoublon,
   motifBloquant,
-  phraseDernierContact,
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
@@ -462,6 +462,7 @@ const CORRESPONDANCES_MAX = 5;
 
 async function trouverCorrespondances(
   criteres: Criteres,
+  contexte: Contexte,
   idExclu?: string | null,
 ): Promise<CorrespondanceCandidat[]> {
   const conditions: Prisma.CandidatWhereInput[] = [];
@@ -474,54 +475,74 @@ async function trouverCorrespondances(
   if (criteres.cleNom) conditions.push({ cleNom: criteres.cleNom });
   if (conditions.length === 0) return [];
 
-  const fiches = await db.candidat.findMany({
-    where: {
-      OR: conditions,
-      // Les fiches ARCHIVÉES sont incluses, à dessein : elles sont la raison
-      // d'être du dédoublonnage (« ne recréez pas, restaurez »). Les fiches
-      // anonymisées, elles, ne portent plus rien qui puisse correspondre.
-      anonymiseLe: null,
-      ...(idExclu ? { id: { not: idExclu } } : {}),
-    },
-    take: CORRESPONDANCES_MAX,
-    orderBy: { creeLe: "asc" },
-    select: {
-      id: true,
-      prenom: true,
-      nom: true,
-      email: true,
-      cleTelephone: true,
-      cleLinkedin: true,
-      cleNom: true,
-      archiveLe: true,
-      optOut: true,
-      creeLe: true,
-      dernierContactLe: true,
-      proprietaire: { select: { prenom: true, nom: true } },
-      activites: {
-        where: { ...ACTIF, type: { not: "NOTE" } },
-        orderBy: { dateActivite: "desc" },
-        take: 1,
-        select: { dateActivite: true, auteur: { select: { prenom: true, nom: true } } },
+  // LA RECHERCHE EST GLOBALE, LA RÉPONSE NE L'EST PAS (audit I3). On cherche
+  // dans toute la base — sinon on recréerait la fiche d'une personne suivie
+  // ailleurs —, puis chaque fiche est jugée avec la règle du vivier : celle
+  // qu'on ne voit pas ne dit que « elle existe, suivie par X ».
+  const [fiches, perimetre] = await Promise.all([
+    db.candidat.findMany({
+      where: {
+        OR: conditions,
+        // Les fiches ARCHIVÉES sont incluses, à dessein : elles sont la raison
+        // d'être du dédoublonnage (« ne recréez pas, restaurez »). Les fiches
+        // anonymisées, elles, ne portent plus rien qui puisse correspondre.
+        anonymiseLe: null,
+        ...(idExclu ? { id: { not: idExclu } } : {}),
       },
-    },
-  });
+      take: CORRESPONDANCES_MAX,
+      orderBy: { creeLe: "asc" },
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        email: true,
+        cleTelephone: true,
+        cleLinkedin: true,
+        cleNom: true,
+        statut: true,
+        proprietaireId: true,
+        archiveLe: true,
+        optOut: true,
+        creeLe: true,
+        dernierContactLe: true,
+        missions: MISSIONS_QUI_OCCUPENT,
+        proprietaire: { select: { prenom: true, nom: true } },
+        activites: {
+          where: { ...ACTIF, type: { not: "NOTE" } },
+          orderBy: { dateActivite: "desc" },
+          take: 1,
+          select: { dateActivite: true, auteur: { select: { prenom: true, nom: true } } },
+        },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
 
-  return fiches.map((fiche) => {
+  return fiches.map((fiche): CorrespondanceCandidat => {
     const motifs: MotifRapprochement[] = [];
     if (email && cleEmail(fiche.email) === email) motifs.push("EMAIL");
     if (criteres.cleTelephone && fiche.cleTelephone === criteres.cleTelephone) motifs.push("TELEPHONE");
     if (criteres.cleLinkedin && fiche.cleLinkedin === criteres.cleLinkedin) motifs.push("LINKEDIN");
     if (criteres.cleNom && fiche.cleNom === criteres.cleNom) motifs.push("NOM");
 
+    const bloquant = motifs.some(motifBloquant);
+    const responsable = fiche.proprietaire
+      ? nomComplet(fiche.proprietaire.prenom, fiche.proprietaire.nom)
+      : null;
+
+    if (refusSurPersonne(contexte, perimetre, fiche)) {
+      return { visible: false, motifs, bloquant, responsable };
+    }
+
     const [echange] = fiche.activites;
 
     return {
+      visible: true,
       id: fiche.id,
       prenom: fiche.prenom,
       nom: fiche.nom,
       motifs,
-      bloquant: motifs.some(motifBloquant),
+      bloquant,
       archive: fiche.archiveLe !== null,
       optOut: fiche.optOut,
       dernierEchange: echange
@@ -532,9 +553,7 @@ async function trouverCorrespondances(
         : null,
       dernierContactLe: fiche.dernierContactLe,
       creeLe: fiche.creeLe,
-      responsable: fiche.proprietaire
-        ? nomComplet(fiche.proprietaire.prenom, fiche.proprietaire.nom)
-        : null,
+      responsable,
     };
   });
 }
@@ -543,12 +562,20 @@ async function trouverCorrespondances(
  * Fiches qui ressemblent à celle qu'on saisit. Appelé par le formulaire
  * pendant la frappe : rien n'est écrit, et le résultat dit pour chacune si
  * elle bloque l'enregistrement ou ne fait qu'avertir.
+ *
+ * IL FAUT POUVOIR CRÉER UN CANDIDAT pour poser la question (audit I3) : sans
+ * cette condition, n'importe quelle personne connectée sondait la base avec
+ * un email ou un téléphone.
  */
 export async function chercherDoublonsCandidat(
   entree: unknown,
+  contexte: Contexte,
 ): Promise<ResultatService<CorrespondanceCandidat[]>> {
   const analyse = schemaRechercheDoublons.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+
+  const refus = exigerDroit(contexte, "creer", "CANDIDAT");
+  if (refus) return refus;
 
   const { email, telephone, linkedinUrl, prenom, nom, idExclu } = analyse.data;
 
@@ -560,6 +587,7 @@ export async function chercherDoublonsCandidat(
         cleLinkedin: cleLinkedin(linkedinUrl),
         cleNom: prenom && nom ? cleNom(prenom, nom) : null,
       },
+      contexte,
       idExclu,
     ),
   );
@@ -579,27 +607,20 @@ const CHAMP_DU_MOTIF: Partial<Record<MotifRapprochement, string>> = {
  */
 async function verifierAbsenceDeDoublon(
   criteres: Omit<Criteres, "cleNom">,
+  contexte: Contexte,
   idExclu?: string,
 ): Promise<EchecService | null> {
-  const correspondances = await trouverCorrespondances({ ...criteres, cleNom: null }, idExclu);
+  const correspondances = await trouverCorrespondances({ ...criteres, cleNom: null }, contexte, idExclu);
   const doublon = correspondances.find((correspondance) => correspondance.bloquant);
   if (!doublon) return null;
 
-  const motifs = doublon.motifs.filter(motifBloquant);
-  const archive = doublon.archive ? " Sa fiche est archivée : restaurez-la plutôt que d'en créer une autre." : "";
-
   const erreurs: Record<string, string[]> = {};
-  for (const motif of motifs) {
+  for (const motif of doublon.motifs.filter(motifBloquant)) {
     const champ = CHAMP_DU_MOTIF[motif];
-    if (champ) erreurs[champ] = [`Déjà utilisé par ${nomComplet(doublon.prenom, doublon.nom)}.`];
+    if (champ) erreurs[champ] = [messageChampEnDouble(doublon)];
   }
 
-  return echec(
-    `Ce candidat existe déjà : ${nomComplet(doublon.prenom, doublon.nom)} (${motifs
-      .map((motif) => LIBELLES_MOTIFS[motif])
-      .join(", ")}), ${phraseDernierContact(doublon)}.${archive}`,
-    erreurs,
-  );
+  return echec(messageDoublon(doublon), erreurs);
 }
 
 /**
@@ -649,11 +670,10 @@ export async function creerCandidat(
   const { optOut, statut, source, leviers, ...reste } = analyse.data;
   const cles = clesDeDedoublonnage(reste);
 
-  const doublon = await verifierAbsenceDeDoublon({
-    email: reste.email,
-    cleTelephone: cles.cleTelephone,
-    cleLinkedin: cles.cleLinkedin,
-  });
+  const doublon = await verifierAbsenceDeDoublon(
+    { email: reste.email, cleTelephone: cles.cleTelephone, cleLinkedin: cles.cleLinkedin },
+    contexte,
+  );
   if (doublon) return doublon;
 
   // L'identifiant est fixé AVANT le dépôt : le dossier du fichier le porte.
@@ -725,6 +745,7 @@ export async function modifierCandidat(
 
   const doublon = await verifierAbsenceDeDoublon(
     { email: reste.email, cleTelephone: cles.cleTelephone, cleLinkedin: cles.cleLinkedin },
+    contexte,
     id,
   );
   if (doublon) return doublon;

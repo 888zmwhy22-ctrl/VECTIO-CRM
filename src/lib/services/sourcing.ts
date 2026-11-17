@@ -39,7 +39,9 @@ import {
   cleTelephone,
   LIBELLES_MOTIFS,
   motifBloquant,
+  messageDoublon,
   phraseDernierContact,
+  phraseFicheMasquee,
   type CorrespondanceCandidat,
 } from "@/lib/dedoublonnage";
 import { lireTexteCv, type IssueLecture } from "@/lib/cv/lecture";
@@ -128,11 +130,11 @@ export type CandidatConnu =
       motifs: string[];
     }
   | {
-      /** En mission hors du périmètre : on dit qu'il existe, et qui le suit. */
+      /**
+       * En mission hors du périmètre : on dit qu'il existe, et qui le suit —
+       * rien d'autre, ni nom ni identifiant (audit I3, comme le vivier).
+       */
       visible: false;
-      id: string;
-      prenom: string;
-      nom: string;
       suiviPar: string | null;
       motifs: string[];
     };
@@ -213,7 +215,7 @@ async function decrireCandidatConnu(
 
   const suiviPar = nomDe(candidat.proprietaire);
   if (!personneVisible(contexte, perimetre, candidat, candidat.missions)) {
-    return { visible: false, id, prenom: candidat.prenom, nom: candidat.nom, suiviPar, motifs };
+    return { visible: false, suiviPar, motifs };
   }
 
   // Les RT sont cloisonnés (règle 17) : ceux qu'on ne voit pas sont COMPTÉS.
@@ -380,8 +382,19 @@ export type LectureCv = {
   /** Une fiche qui partage un email, un téléphone ou un LinkedIn : c'est elle. */
   connu: CandidatConnu | null;
   /** Même prénom et nom seulement : un homonyme possible, qui n'empêche rien. */
-  homonymes: { id: string; nom: string; phrase: string }[];
+  /** `id` vide : un homonyme qu'on ne voit pas — ni lien, ni nom (audit I3). */
+  homonymes: { id: string | null; nom: string; phrase: string }[];
 };
+
+/** Une correspondance bloquante, décrite pour le bandeau « Déjà dans le CRM ». */
+async function decrireCorrespondance(
+  correspondance: CorrespondanceCandidat,
+  contexte: Contexte,
+): Promise<CandidatConnu | null> {
+  const motifs = correspondance.motifs.filter(motifBloquant).map((motif) => LIBELLES_MOTIFS[motif]);
+  if (!correspondance.visible) return { visible: false, suiviPar: correspondance.responsable, motifs };
+  return decrireCandidatConnu(correspondance.id, motifs, contexte);
+}
 
 /**
  * Lit un CV EN MÉMOIRE, en tire des champs proposés, et cherche aussitôt si la
@@ -401,33 +414,34 @@ export async function lireCvPourSourcing(
   const { issue, texte } = await lireTexteCv(verifie.donnees.contenu, verifie.donnees.extension);
   const champs = issue === "LU" ? analyserTexteCv(texte) : { ...AUCUN_CHAMP_LU };
 
-  const doublons = await chercherDoublonsCandidat({
-    email: champs.email,
-    telephone: champs.telephone,
-    linkedinUrl: champs.linkedinUrl,
-    prenom: champs.prenom,
-    nom: champs.nom,
-  });
+  const doublons = await chercherDoublonsCandidat(
+    {
+      email: champs.email,
+      telephone: champs.telephone,
+      linkedinUrl: champs.linkedinUrl,
+      prenom: champs.prenom,
+      nom: champs.nom,
+    },
+    contexte,
+  );
   const correspondances: CorrespondanceCandidat[] = doublons.succes ? doublons.donnees : [];
   const bloquante = correspondances.find((correspondance) => correspondance.bloquant);
 
   return reussite({
     issue,
     champs,
-    connu: bloquante
-      ? await decrireCandidatConnu(
-          bloquante.id,
-          bloquante.motifs.filter(motifBloquant).map((motif) => LIBELLES_MOTIFS[motif]),
-          contexte,
-        )
-      : null,
+    connu: bloquante ? await decrireCorrespondance(bloquante, contexte) : null,
     homonymes: correspondances
       .filter((correspondance) => !correspondance.bloquant)
-      .map((correspondance) => ({
-        id: correspondance.id,
-        nom: nomComplet(correspondance.prenom, correspondance.nom),
-        phrase: phraseDernierContact(correspondance),
-      })),
+      .map((correspondance) =>
+        correspondance.visible
+          ? {
+              id: correspondance.id,
+              nom: nomComplet(correspondance.prenom, correspondance.nom),
+              phrase: phraseDernierContact(correspondance),
+            }
+          : { id: null, nom: "Une personne de ce nom", phrase: phraseFicheMasquee(correspondance) },
+      ),
   });
 }
 
@@ -524,21 +538,13 @@ export async function sourcerCandidat(
 
   // Le dédoublonnage du lot 4, tel quel : une clé qui n'appartient qu'à une
   // personne refuse la création, et nomme qui l'a déjà contactée.
-  const doublons = await chercherDoublonsCandidat({
-    email: fiche.email,
-    telephone: fiche.telephone,
-    linkedinUrl: fiche.linkedinUrl,
-  });
+  const doublons = await chercherDoublonsCandidat(
+    { email: fiche.email, telephone: fiche.telephone, linkedinUrl: fiche.linkedinUrl },
+    contexte,
+  );
   if (!doublons.succes) return doublons;
   const doublon = doublons.donnees.find((correspondance) => correspondance.bloquant);
-  if (doublon) {
-    return echec(
-      `Ce candidat existe déjà : ${nomComplet(doublon.prenom, doublon.nom)} (${doublon.motifs
-        .filter(motifBloquant)
-        .map((motif) => LIBELLES_MOTIFS[motif])
-        .join(", ")}), ${phraseDernierContact(doublon)}.`,
-    );
-  }
+  if (doublon) return echec(messageDoublon(doublon));
 
   const candidatId = randomUUID().replaceAll("-", "");
   const documentId = verifie ? nouvelIdentifiantDocument() : null;

@@ -321,6 +321,13 @@ décision, pas paraphraser le *quoi* du code.
       NOMMENT QUI SUIT LA FICHE : sans cela, on envoie chercher une fiche qu'on
       ne peut pas ouvrir. Cloisonner la lecture sans garder le dédoublonnage
       global serait le pire des deux mondes.
+      **Les candidats aussi, mais la réponse suit le vivier** (audit I3,
+      `chercherDoublonsCandidat`) : il faut pouvoir créer un candidat pour
+      poser la question, et une fiche qu'on ne voit pas ne dit que « elle
+      existe (même email), suivie par X » — ni nom, ni identifiant, ni date
+      (`CorrespondanceMasquee`, `src/lib/dedoublonnage.ts`). Le refus à
+      l'enregistrement et le sourcing éclair disent la même chose
+      (`messageDoublon`).
     - **UNE OPPOSITION AU DÉMARCHAGE SE COMPTE SUR TOUS LES CONTACTS**, hors
       périmètre compris (`contactsOpposes`). Même raisonnement que l'occupation
       d'un consultant (règle 19) : savoir qu'on ne DOIT PAS appeler n'est pas

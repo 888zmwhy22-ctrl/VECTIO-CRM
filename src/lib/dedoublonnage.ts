@@ -20,7 +20,7 @@
  * =============================================================================
  */
 
-import { normaliser } from "@/lib/utils";
+import { nomComplet, normaliser } from "@/lib/utils";
 
 /**
  * En dessous, une suite de chiffres n'identifie personne : c'est un standard,
@@ -163,8 +163,12 @@ export function motifBloquant(motif: MotifRapprochement): boolean {
   return motif !== "NOM";
 }
 
-/** Une fiche existante qui ressemble à celle qu'on saisit. */
-export type CorrespondanceCandidat = {
+/**
+ * Une fiche existante qui ressemble à celle qu'on saisit, et que l'on a le
+ * droit de voir : le vivier disponible, ou une personne de son périmètre.
+ */
+export type CorrespondanceVisible = {
+  visible: true;
   id: string;
   prenom: string;
   nom: string;
@@ -185,6 +189,25 @@ export type CorrespondanceCandidat = {
   responsable: string | null;
 };
 
+/**
+ * Une fiche qui ressemble, mais que l'on NE VOIT PAS — une personne en
+ * mission hors de son périmètre (audit du 16/11/2026, point I3).
+ *
+ * LE DÉDOUBLONNAGE RESTE GLOBAL (règle 17) : sans lui, on recréerait la
+ * fiche et on rappellerait la personne. Mais il ne dit que ce que dit le
+ * vivier : « elle existe, suivie par X ». Ni nom, ni identifiant, ni dates,
+ * ni échanges — taper un email suffisait, avant, pour savoir qui était cette
+ * personne, quand on l'avait appelée et par qui.
+ */
+export type CorrespondanceMasquee = {
+  visible: false;
+  motifs: MotifRapprochement[];
+  bloquant: boolean;
+  responsable: string | null;
+};
+
+export type CorrespondanceCandidat = CorrespondanceVisible | CorrespondanceMasquee;
+
 function date(valeur: Date): string {
   return new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" }).format(valeur);
 }
@@ -194,7 +217,7 @@ function date(valeur: Date): string {
  * Moreau », ou, à défaut d'échange, depuis quand la fiche existe. C'est elle
  * qui évite qu'un candidat soit appelé deux fois par deux personnes du groupe.
  */
-export function phraseDernierContact(correspondance: CorrespondanceCandidat): string {
+export function phraseDernierContact(correspondance: CorrespondanceVisible): string {
   const { dernierEchange, dernierContactLe, creeLe, responsable } = correspondance;
 
   if (dernierEchange) {
@@ -213,4 +236,40 @@ export function phraseDernierContact(correspondance: CorrespondanceCandidat): st
   return responsable
     ? `fiche créée le ${date(creeLe)}, suivie par ${responsable}, jamais contacté`
     : `fiche créée le ${date(creeLe)}, jamais contacté`;
+}
+
+/** Ce qu'on dit d'une fiche qu'on ne voit pas : qu'elle existe, et à qui s'adresser. */
+export function phraseFicheMasquee(correspondance: CorrespondanceMasquee): string {
+  return correspondance.responsable
+    ? `en mission hors de votre périmètre, suivie par ${correspondance.responsable} : adressez-vous à cette personne`
+    : "en mission hors de votre périmètre : adressez-vous à la direction";
+}
+
+/**
+ * Le refus d'enregistrer un doublon, écrit une fois pour la fiche candidat et
+ * le sourcing. Il nomme la personne et son dernier contact quand on la voit,
+ * seulement qui la suit sinon.
+ */
+export function messageDoublon(correspondance: CorrespondanceCandidat): string {
+  const motifs = correspondance.motifs
+    .filter(motifBloquant)
+    .map((motif) => LIBELLES_MOTIFS[motif])
+    .join(", ");
+  if (!correspondance.visible) {
+    return `Ce candidat existe déjà (${motifs}), ${phraseFicheMasquee(correspondance)}.`;
+  }
+  const archive = correspondance.archive
+    ? " Sa fiche est archivée : restaurez-la plutôt que d'en créer une autre."
+    : "";
+  return `Ce candidat existe déjà : ${nomComplet(correspondance.prenom, correspondance.nom)} (${motifs}), ${phraseDernierContact(
+    correspondance,
+  )}.${archive}`;
+}
+
+/** Sous le champ en double : qui le porte déjà, ou seulement qui suit cette fiche. */
+export function messageChampEnDouble(correspondance: CorrespondanceCandidat): string {
+  if (correspondance.visible) return `Déjà utilisé par ${nomComplet(correspondance.prenom, correspondance.nom)}.`;
+  return correspondance.responsable
+    ? `Déjà utilisé par une fiche suivie par ${correspondance.responsable}.`
+    : "Déjà utilisé par une autre fiche.";
 }

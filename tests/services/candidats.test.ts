@@ -141,7 +141,7 @@ describe("dédoublonnage à la saisie", () => {
     await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
 
     const correspondances = attendreReussite(
-      await candidats.chercherDoublonsCandidat({ prenom: "LEA", nom: "fontaine" }),
+      await candidats.chercherDoublonsCandidat({ prenom: "LEA", nom: "fontaine" }, contexteDe(null)),
     );
     expect(correspondances).toHaveLength(1);
     expect(correspondances[0].motifs).toEqual(["NOM"]);
