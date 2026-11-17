@@ -244,10 +244,11 @@ export function calculerDateOptOut(
   optOutDemande: boolean,
   optOutActuel: boolean,
   dateActuelle: Date | null,
+  maintenant = new Date(),
 ): Date | null {
   if (!optOutDemande) return null;
   if (optOutActuel && dateActuelle) return dateActuelle;
-  return new Date();
+  return maintenant;
 }
 
 /**

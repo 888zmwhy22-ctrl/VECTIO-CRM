@@ -318,6 +318,7 @@ export async function executerImportSignaux({
         contexte,
         resultat,
         opposes: interlocuteursOpposes,
+        maintenant,
       });
 
       // -----------------------------------------------------------------------
@@ -426,6 +427,7 @@ async function rattacherInterlocuteur({
   contexte,
   resultat,
   opposes,
+  maintenant,
 }: {
   ligne: string[];
   correspondance: Correspondance;
@@ -435,6 +437,8 @@ async function rattacherInterlocuteur({
   contexte: Contexte;
   resultat: ResultatImportSignaux;
   opposes: Set<string>;
+  /** L'heure de l'import : la date de collecte et l'échéance du signal concordent. */
+  maintenant: Date;
 }): Promise<string | null> {
   const prenom = valeurChamp(ligne, correspondance, "prenom");
   const nom = valeurChamp(ligne, correspondance, "nom");
@@ -502,7 +506,7 @@ async function rattacherInterlocuteur({
         // RGPD (règle 4) : d'où vient la donnée, et quand elle a été
         // collectée. Un signal arrive par un fichier, comme le reste.
         source: "IMPORT_EXCEL",
-        dateCollecte: new Date(),
+        dateCollecte: maintenant,
         proprietaireId,
         importBatchId: batchId,
       },

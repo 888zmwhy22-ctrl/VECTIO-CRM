@@ -1349,6 +1349,16 @@ pas que l'écran dit la vérité.
   et l'alerte est posée un jour trop tôt. Le fuseau des tests est fixé à
   `Europe/Paris` (`vitest.config.mts`) : sans lui, ces régressions ne se
   voient pas sur une machine réglée en UTC.
+- **L'heure se transmet, elle ne se relit pas** (17/11/2026) : un service
+  qui a besoin de l'heure la reçoit (`maintenant = new Date()` en dernier
+  paramètre, ou `options.maintenant ?? new Date()`) et la PASSE à ce qu'il
+  appelle. Le résultat d'un appel jugeait un rendez-vous « à venir » avec son
+  heure, puis `preparerCreationActivite` relisait l'horloge et le jugeait
+  « réalisé » : invisible en production (quelques millisecondes), rouge en
+  test le jour où l'heure réelle a dépassé celle du rendez-vous figé.
+  `tests/architecture.test.ts` compte, fichier par fichier, toute autre
+  lecture de l'horloge dans `src/lib/services/` (`HEURE_REELLE_PERMISE`,
+  avec la raison de chacune).
 - `normaliserVide` (`validations.ts`) ramène `null` à la chaîne VIDE :
   combinée à `.nullable()` sur un champ à format (une date « AAAA-MM-JJ »),
   elle fait REFUSER un `null` légitime — « Certains champs sont invalides »,

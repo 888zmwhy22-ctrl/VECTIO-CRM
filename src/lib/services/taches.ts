@@ -188,10 +188,11 @@ export function calculerDateTerminee(
   statutDemande: string,
   statutActuel: string | null,
   dateActuelle: Date | null,
+  maintenant = new Date(),
 ): Date | null {
   if (statutDemande !== "FAITE") return null;
   if (statutActuel === "FAITE" && dateActuelle) return dateActuelle;
-  return new Date();
+  return maintenant;
 }
 
 export async function creerTache(
@@ -210,6 +211,7 @@ export async function creerTache(
 export async function preparerCreationTache(
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Tache>>> {
   const analyse = schemaTacheACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -247,7 +249,7 @@ export async function preparerCreationTache(
         // Une relance programmée sans destinataire revient à celui qui la
         // programme : une tâche assignée à personne ne serait faite par personne.
         assigneAId: analyse.data.assigneAId ?? contexte.utilisateurId,
-        termineeLe: calculerDateTerminee(analyse.data.statut, null, null),
+        termineeLe: calculerDateTerminee(analyse.data.statut, null, null, maintenant),
       },
     });
     await journaliserCreation(transaction, "TACHE", creee.id, contexte);

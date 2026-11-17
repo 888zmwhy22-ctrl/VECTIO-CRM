@@ -481,6 +481,7 @@ export async function demarrer(
   entree: unknown,
   fichiers: FichiersDemarrage,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<Mission>> {
   const analyse = schemaDemarrage.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -515,7 +516,6 @@ export async function demarrer(
   const donnees = await lireDonnees(mission);
   if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
 
-  const maintenant = new Date();
   const typesJoints = new Set(verifies.map((piece) => PIECES[piece.cle].type));
   const resultat = analyser(donnees, saisie, typesJoints, contexte, maintenant);
   if (resultat.manques.length > 0) {
@@ -582,7 +582,7 @@ export async function demarrer(
         avant = apres;
       }
 
-      const ecrit = await ecrireDPlus(transaction, actuelle, saisie.demarrageReelLe, contexte);
+      const ecrit = await ecrireDPlus(transaction, actuelle, saisie.demarrageReelLe, contexte, maintenant);
       ouvertureAAnnoncer = ecrit.ouvertureAAnnoncer;
       return ecrit.mission;
     });

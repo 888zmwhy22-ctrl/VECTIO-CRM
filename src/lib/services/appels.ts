@@ -106,6 +106,8 @@ export async function enregistrerResultatAppel(
       issueAppel: issue.valeur,
     },
     contexte,
+    undefined,
+    maintenant,
   );
   if (!appel.succes) return appel;
 
@@ -127,6 +129,11 @@ export async function enregistrerResultatAppel(
         lieu: donnees.lieu ?? "",
       },
       contexte,
+      undefined,
+      // LA MÊME HEURE que la vérification ci-dessus : avec l'horloge réelle,
+      // un rendez-vous « à venir » pour cette fonction pouvait être déjà
+      // « réalisé » pour celle-là (défaut trouvé le 17/11/2026 à 10 h).
+      maintenant,
     );
     if (!rendezVous.succes) return rendezVous;
   }
@@ -161,6 +168,7 @@ export async function enregistrerResultatAppel(
         compteId: contact.compteId ?? "",
       },
       contexte,
+      maintenant,
     );
     if (!relance.succes) return relance;
   }

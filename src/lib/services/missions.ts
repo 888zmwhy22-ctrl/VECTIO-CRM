@@ -518,6 +518,8 @@ export async function ecrireDPlus(
   mission: Mission,
   demarrageReelLe: Date,
   contexte: Contexte,
+  /** Celle du démarrage qui appelle : les alertes de fin se posent à la même heure. */
+  maintenant = new Date(),
 ): Promise<{ mission: Mission; ouvertureAAnnoncer: string | null }> {
   const modifiee = await transaction.mission.update({
     where: { id: mission.id },
@@ -540,7 +542,7 @@ export async function ecrireDPlus(
     modifiee,
     finQuiFaitFoi({ ...modifiee, renouvellements: [] }),
     contexte,
-    new Date(),
+    maintenant,
   );
 
   return { mission: modifiee, ouvertureAAnnoncer };

@@ -294,6 +294,12 @@ export async function preparerCreationActivite(
    * pour un email remonté, et l'historique mentirait.
    */
   provenance?: { source: SourceEchange; sourceId: string },
+  /**
+   * L'heure qui décide si un rendez-vous est déjà passé (donc « réalisé »).
+   * Celle de l'APPELANT quand il en a une : le résultat d'un appel juge le
+   * rendez-vous à venir avec SA propre heure, et les deux doivent concorder.
+   */
+  maintenant = new Date(),
 ): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Activite>>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -329,7 +335,6 @@ export async function preparerCreationActivite(
   // LOT 10a : un rendez-vous business a un ÉTAT et une ÉTIQUETTE, posés ici
   // et nulle part ailleurs. L'étiquette est figée maintenant : si le compte
   // devient client demain, ce rendez-vous reste celui d'un prospect.
-  const maintenant = new Date();
   const estRendezVous = etapeBusiness === "P_PLUS";
   const etatRendezVous = estRendezVous
     ? etatInitialRendezVous(champs.dateActivite, etatDemande, maintenant)
@@ -467,6 +472,7 @@ export async function conclureRendezVous(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<Activite>> {
   const analyse = schemaIssueRendezVous.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -488,7 +494,7 @@ export async function conclureRendezVous(
   if (issue === actuelle.etatRendezVous) {
     return echecEtat(`Ce rendez-vous est déjà « ${libelle(ETATS_RENDEZ_VOUS, issue)} ».`);
   }
-  if (issue === "REALISE" && dateRendezVous > new Date()) {
+  if (issue === "REALISE" && dateRendezVous > maintenant) {
     return echec(
       "Ce rendez-vous est à venir : il ne peut pas encore avoir eu lieu. Corrigez sa date s'il a été avancé.",
       { dateActivite: ["Date à venir."] },

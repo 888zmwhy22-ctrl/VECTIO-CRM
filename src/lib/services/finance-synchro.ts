@@ -549,7 +549,7 @@ export async function synchroniserFinance(
     const depot: ExportDepose | undefined =
       chemin && fichier ? { outil: fichier.outil, chemin } : undefined;
 
-    const lecture = await lireDepuisLaSource(demande, source, depot);
+    const lecture = await lireDepuisLaSource(demande, source, depot, maintenant);
     if (!lecture.succes) {
       await db.synchroFinanciere.update({
         where: { id: trace.id },
@@ -618,8 +618,9 @@ async function lireDepuisLaSource(
   demande: { objet: ObjetFinancier; mois: string | null; du: Date | null; au: Date | null },
   source: SourceFinanciere,
   depot: ExportDepose | undefined,
+  /** Celle de la synchronisation qui appelle : sa trace et sa lecture concordent. */
+  maintenant: Date,
 ): Promise<LectureAboutie | { succes: false; message: string }> {
-  const maintenant = new Date();
 
   if (estObjetDePaie(demande.objet)) {
     const adaptateur = await sourcePaie(depot);

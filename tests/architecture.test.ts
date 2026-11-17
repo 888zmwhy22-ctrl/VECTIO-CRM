@@ -12,7 +12,7 @@
  * =============================================================================
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
@@ -364,6 +364,102 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
       expect(oublies).toEqual([]);
     });
   }
+});
+
+describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () => {
+  /**
+   * POURQUOI (défaut trouvé le 17/11/2026 à 10 h) : le résultat d'un appel
+   * jugeait un rendez-vous « à venir » avec SON heure, puis le service des
+   * échanges relisait l'horloge et le jugeait « réalisé ». En test, l'heure
+   * était figée d'un côté et réelle de l'autre : le test a viré au rouge le
+   * jour où l'heure réelle a dépassé celle du rendez-vous.
+   *
+   * LA RÈGLE : un service qui a besoin de l'heure la reçoit en paramètre —
+   * `maintenant = new Date()` comme valeur par défaut, ou `options.maintenant
+   * ?? new Date()` —, et la TRANSMET à ce qu'il appelle. Toute autre lecture
+   * de l'horloge (`new Date()` sans argument, `Date.now()`) est comptée ici,
+   * fichier par fichier, avec sa raison. Un nombre qui monte fait échouer le
+   * test : on transmet l'heure, ou on ajoute la lecture ici en disant
+   * pourquoi. Un nombre qui baisse aussi : la liste doit rester exacte.
+   *
+   * Trois raisons seulement sont admises :
+   *   - HORODATAGE : l'instant d'un geste, consigné quand il a lieu
+   *     (archiveLe, decideLe, optOutLe…) par une fonction que personne ne
+   *     date ;
+   *   - CHRONOMÈTRE : une durée, ou la fin d'une opération longue ;
+   *   - POINT D'ENTRÉE : la fonction fixe l'heure de toute l'opération, une
+   *     fois, et la transmet ensuite.
+   */
+  const HEURE_REELLE_PERMISE: Record<string, { nombre: number; raison: string }> = {
+    "archivage.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
+    "baremes.ts": { nombre: 2, raison: "POINT D'ENTRÉE — le barème en vigueur aujourd'hui, pour deux lectures d'écran." },
+    "besoins.ts": { nombre: 1, raison: "HORODATAGE — clotureLe d'un besoin perdu ou abandonné." },
+    "candidats.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },
+    "challenges.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
+    "connexions.ts": { nombre: 2, raison: "HORODATAGE — connecteLe, revoqueeLe d'une connexion Microsoft." },
+    "contacts.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },
+    "demarrage.ts": {
+      nombre: 2,
+      raison: "POINT D'ENTRÉE — l'hypothèse de démarrage affichée (lireDemarrage) ; HORODATAGE — decideLe d'un accord.",
+    },
+    "finance-synchro.ts": {
+      nombre: 4,
+      raison: "POINT D'ENTRÉE — synchroniserFinance fixe l'heure et la transmet ; CHRONOMÈTRE — finLe des trois issues.",
+    },
+    "habilitations.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
+    "ia.ts": { nombre: 4, raison: "CHRONOMÈTRE — durée de deux appels au service d'IA." },
+    "missions.ts": {
+      nombre: 5,
+      raison:
+        "POINT D'ENTRÉE — modifier, annuler, terminer, redater posent les alertes de fin à l'heure du geste ; HORODATAGE — accueilClientConfirmeLe.",
+    },
+    "positionnements.ts": {
+      nombre: 4,
+      raison: "HORODATAGE — rtLe ; POINT D'ENTRÉE — changerEtapePositionnement, et les suggestions (disponible aujourd'hui, horizon à 30 jours).",
+    },
+    "postes.ts": { nombre: 4, raison: "POINT D'ENTRÉE — le poste occupé aujourd'hui, pour trois lectures ; HORODATAGE — archiveLe." },
+    "preparation.ts": { nombre: 1, raison: "POINT D'ENTRÉE — preparerRendezVous." },
+    "rapprochements.ts": { nombre: 1, raison: "HORODATAGE — confirmeLe." },
+    "recrutement.ts": { nombre: 1, raison: "POINT D'ENTRÉE — changerEtapeCandidat." },
+    "reunions.ts": { nombre: 3, raison: "HORODATAGE — consentementLe, decideLe d'une proposition (deux issues)." },
+    "utilisateurs.ts": { nombre: 2, raison: "HORODATAGE et CHRONOMÈTRE — derniereConnexionLe, au plus une écriture par intervalle." },
+  };
+
+  /** Les lectures de l'horloge d'un fichier, hors points d'injection. */
+  function lecturesDeLHorloge(fichier: string): number {
+    const code = codeSansCommentaires(fichier)
+      .replace(/\/\/[^\n"'`]*$/gm, "")
+      .replace(/\w+(\??:\s*[A-Za-z<>| ]+)?\s*=\s*new Date\(\)(?=\s*[,)])/g, "")
+      .replace(/\?\?\s*new Date\(\)/g, "");
+    return (code.match(/new Date\(\)|Date\.now\(\)/g) ?? []).length;
+  }
+
+  it("chaque lecture de l'heure réelle dans src/lib/services/ est déclarée, avec sa raison", () => {
+    const constate: Record<string, number> = {};
+    for (const fichier of fichiersSource(path.join("src", "lib", "services"))) {
+      const nombre = lecturesDeLHorloge(fichier);
+      if (nombre > 0) constate[path.basename(fichier)] = nombre;
+    }
+    const declare = Object.fromEntries(
+      Object.entries(HEURE_REELLE_PERMISE).map(([fichier, { nombre }]) => [fichier, nombre]),
+    );
+    expect(constate).toEqual(declare);
+  });
+
+  it("le point d'injection reste permis, et une lecture dans le corps ne l'est pas", () => {
+    const exemple = path.join("tests", "services", ".horloge-exemple.ts");
+    writeFileSync(
+      exemple,
+      "export function a(x: number, maintenant = new Date()) { return maintenant; }\n" +
+        "export function b(o: { maintenant?: Date }) { return o.maintenant ?? new Date(); }\n" +
+        "export function c() { return new Date().getTime() + Date.now(); }\n",
+    );
+    try {
+      expect(lecturesDeLHorloge(exemple)).toBe(2);
+    } finally {
+      rmSync(exemple);
+    }
+  });
 });
 
 describe("I5 — une lecture sensible par l'API laisse une trace, quelle que soit la porte", () => {
