@@ -28,7 +28,7 @@ type Probabilites = {
 };
 
 export async function modifierReglageGeneral(
-  entree: Seuils & Probabilites & { jourPointHebdo: string },
+  entree: Seuils & Probabilites & { jourPointHebdo: string; annoncerOuverturesAuGroupe: boolean },
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceReglages.modifierParametresPilotage(entree, await contexteCourant()),

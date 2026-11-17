@@ -2832,6 +2832,12 @@ model ParametresPilotage {
   probabiliteRt     Int @default(50)
   probabiliteRPlus  Int @default(90)
 
+  /// LES ANNONCES D'OUVERTURE DE COMPTE (audit du 16/11/2026) : faux par
+  /// défaut, une ouverture n'est annoncée qu'à la société du compte et aux
+  /// personnes rattachées au Groupe — un nom de client ne franchit pas la
+  /// frontière entre deux sociétés (règle 32). Vrai, tout le groupe la reçoit.
+  annoncerOuverturesAuGroupe Boolean @default(false)
+
   /// LA CONVERSION DES OBJECTIFS DU LOT 10a, faite une fois : posée dans la
   /// transaction même de la conversion, par une mise à jour conditionnelle
   /// (`IS NULL`), ce qui la rend idempotente par la base.

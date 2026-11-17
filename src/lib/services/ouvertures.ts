@@ -10,16 +10,24 @@
  *  et une ouverture naît d'un D+). Exposer une création fabriquerait des
  *  ouvertures sans mission, donc des annonces sans affaire.
  *
- *  L'OUVERTURE N'EST PAS CLOISONNÉE, et c'est une décision. Le nom d'un
- *  compte et la personne qui le suit sont partagés par tout le monde
- *  (règle 17) : une annonce ne révèle donc rien de plus que la fiche compte,
- *  que chacun peut déjà ouvrir. Et c'est tout l'intérêt — une ouverture de
- *  compte est une nouvelle du GROUPE, pas d'une équipe. La masquer à ceux qui
- *  ne sont pas dans le périmètre la viderait de son sens.
+ *  L'ANNONCE SUIT LA SOCIÉTÉ DU COMPTE (audit du 16/11/2026). Une ouverture
+ *  est une nouvelle d'équipe commerciale : on la reçoit si l'on est d'une
+ *  des sociétés du compte, ou rattaché au Groupe — qui voit déjà toutes les
+ *  sociétés. Avant, le nom d'un nouveau client de Consulting partait chez
+ *  chaque collaborateur de Mistral, alors que le compte lui-même ne se lit
+ *  que dans sa société (règle 32). Le réglage « annoncer à tout le groupe »
+ *  (`ParametresPilotage`, faux par défaut) rend l'ancien comportement.
+ *
+ *  LA RÈGLE EST ÉCRITE UNE FOIS, en deux formes côte à côte : une fonction
+ *  pour une ouverture déjà lue (le direct), une clause Prisma pour une liste
+ *  (le rattrapage et l'historique). Les trois chemins la suivent, sans quoi
+ *  la reconnexion rejouerait ce que le direct avait tu.
  * =============================================================================
  */
 
 import { db } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
+import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { echecIntrouvable, reussite, type Contexte } from "@/lib/services/contexte";
 
@@ -37,7 +45,7 @@ const CHAMPS = {
   id: true,
   compteId: true,
   ouvertLe: true,
-  compte: { select: { nom: true } },
+  compte: { select: { nom: true, entite: true } },
   ouvertPar: { select: { prenom: true, nom: true } },
 } as const;
 
@@ -45,7 +53,7 @@ type LigneLue = {
   id: string;
   compteId: string;
   ouvertLe: Date;
-  compte: { nom: string };
+  compte: { nom: string; entite: string };
   ouvertPar: { prenom: string; nom: string } | null;
 };
 
@@ -64,10 +72,43 @@ function presenter(ligne: LigneLue): Ouverture {
   };
 }
 
+/**
+ * Qui reçoit l'annonce d'une ouverture : la société du compte, le Groupe, ou
+ * tout le monde si le réglage le demande. Pure : testée sans base.
+ */
+export function recoitLOuverture(
+  contexte: Pick<Contexte, "societes">,
+  entiteDuCompte: string,
+  annoncerAuGroupe: boolean,
+): boolean {
+  if (annoncerAuGroupe || contexte.societes.toutLeGroupe) return true;
+  return contexte.societes.codes.includes(entiteDuCompte);
+}
+
+/** La même règle, en clause Prisma sur `OuvertureDeCompte`. */
+export function clauseOuverturesRecues(
+  contexte: Pick<Contexte, "societes">,
+  annoncerAuGroupe: boolean,
+): Prisma.OuvertureDeCompteWhereInput {
+  if (annoncerAuGroupe || contexte.societes.toutLeGroupe) return {};
+  return { compte: { is: { entite: { in: [...contexte.societes.codes] } } } };
+}
+
+async function annoncerAuGroupe(): Promise<boolean> {
+  return (await lireParametresPilotage()).annoncerOuverturesAuGroupe;
+}
+
 /** Une ouverture précise, pour l'annonce que le bus vient de signaler. */
-export async function lireOuverture(id: string) {
-  const ligne = await db.ouvertureDeCompte.findUnique({ where: { id }, select: CHAMPS });
-  if (!ligne) return echecIntrouvable("Cette ouverture n'existe plus.");
+export async function lireOuverture(id: string, contexte: Contexte) {
+  const [ligne, auGroupe] = await Promise.all([
+    db.ouvertureDeCompte.findUnique({ where: { id }, select: CHAMPS }),
+    annoncerAuGroupe(),
+  ]);
+  // Une ouverture qui ne nous est pas annoncée répond comme une ouverture
+  // inexistante : le flux n'a rien à dire, et ne dit pas pourquoi.
+  if (!ligne || !recoitLOuverture(contexte, ligne.compte.entite, auGroupe)) {
+    return echecIntrouvable("Cette ouverture n'existe plus.");
+  }
   return reussite(presenter(ligne));
 }
 
@@ -85,7 +126,8 @@ export async function lireOuverture(id: string) {
  * À égalité de date — deux D+ dans la même milliseconde —, l'identifiant
  * départage, ce qui rend la reprise stable.
  */
-export async function ouverturesDepuis(id: string | null, maximum = 20) {
+export async function ouverturesDepuis(id: string | null, contexte: Contexte, maximum = 20) {
+  const recues = clauseOuverturesRecues(contexte, await annoncerAuGroupe());
   const depuis = id
     ? await db.ouvertureDeCompte.findUnique({
         where: { id },
@@ -94,17 +136,22 @@ export async function ouverturesDepuis(id: string | null, maximum = 20) {
     : null;
 
   const lignes = await db.ouvertureDeCompte.findMany({
-    where: depuis
-      ? {
-          OR: [
-            { ouvertLe: { gt: depuis.ouvertLe } },
-            { ouvertLe: depuis.ouvertLe, id: { gt: depuis.id } },
-          ],
-        }
-      : // Sans repère, on ne rejoue RIEN : quelqu'un qui ouvre le CRM ce matin
-        // n'a pas à recevoir les annonces d'hier soir en rafale. Le direct
-        // commence à la connexion ; le passé est dans l'historique.
-        { id: "" },
+    where: {
+      AND: [
+        recues,
+        depuis
+          ? {
+              OR: [
+                { ouvertLe: { gt: depuis.ouvertLe } },
+                { ouvertLe: depuis.ouvertLe, id: { gt: depuis.id } },
+              ],
+            }
+          : // Sans repère, on ne rejoue RIEN : quelqu'un qui ouvre le CRM ce
+            // matin n'a pas à recevoir les annonces d'hier soir en rafale. Le
+            // direct commence à la connexion ; le passé est dans l'historique.
+            { id: "" },
+      ],
+    },
     orderBy: [{ ouvertLe: "asc" }, { id: "asc" }],
     take: maximum,
     select: CHAMPS,
@@ -116,20 +163,20 @@ export async function ouverturesDepuis(id: string | null, maximum = 20) {
 /**
  * L'historique des ouvertures, du plus récent au plus ancien.
  *
- * `contexte` n'est pas utilisé pour filtrer — voir l'en-tête : une ouverture
- * n'est pas cloisonnée. Il est reçu quand même, parce que c'est la règle du
- * catalogue d'API (règle 22) : une fonction de service qui n'en reçoit pas
- * ne peut pas y entrer, et celle-ci a vocation à être lue par l'API.
+ * Le même filtre que l'annonce : on ne retrouve dans l'historique que les
+ * ouvertures qu'on aurait reçues en direct.
  */
 export async function listerOuvertures(
   filtres: { page?: number | null; parPage?: number | null },
-  _contexte: Contexte,
+  contexte: Contexte,
 ) {
   const bornes = bornesPage(filtres);
+  const where = clauseOuverturesRecues(contexte, await annoncerAuGroupe());
 
   const [total, lignes] = await Promise.all([
-    db.ouvertureDeCompte.count(),
+    db.ouvertureDeCompte.count({ where }),
     db.ouvertureDeCompte.findMany({
+      where,
       orderBy: [{ ouvertLe: "desc" }, { id: "desc" }],
       skip: bornes.skip,
       take: bornes.take,

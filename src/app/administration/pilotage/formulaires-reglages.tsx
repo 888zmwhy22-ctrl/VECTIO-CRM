@@ -50,7 +50,7 @@ export function FormulairesReglages({
   general,
   personnes,
 }: {
-  general: Seuils & Probabilites & { jourPointHebdo: number };
+  general: Seuils & Probabilites & { jourPointHebdo: number; annoncerOuverturesAuGroupe: boolean };
   personnes: (Seuils & { id: string; nomComplet: string; intitulePoste: string | null })[];
 }) {
   const router = useRouter();
@@ -65,12 +65,13 @@ export function FormulairesReglages({
     probabiliteRt: String(general.probabiliteRt),
     probabiliteRPlus: String(general.probabiliteRPlus),
   });
+  const [annoncerAuGroupe, setAnnoncerAuGroupe] = useState(general.annoncerOuverturesAuGroupe);
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
 
   function enregistrerGeneral() {
     setMessage(null);
     demarrer(async () => {
-      const resultat = await modifierReglageGeneral(valeurs);
+      const resultat = await modifierReglageGeneral({ ...valeurs, annoncerOuverturesAuGroupe: annoncerAuGroupe });
       setMessage(
         resultat.succes
           ? { ton: "succes", texte: resultat.message ?? "Enregistré." }
@@ -123,6 +124,25 @@ export function FormulairesReglages({
               </label>
             ))}
           </div>
+        </div>
+        <div className="border-t border-bordure px-5 pt-4 pb-5">
+          <label htmlFor="annoncerOuverturesAuGroupe" className="flex cursor-pointer items-start gap-3">
+            <input
+              id="annoncerOuverturesAuGroupe"
+              type="checkbox"
+              checked={annoncerAuGroupe}
+              onChange={(evenement) => setAnnoncerAuGroupe(evenement.target.checked)}
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-marque"
+            />
+            <span>
+              <span className="text-sm font-semibold text-texte">Annoncer les ouvertures de compte à tout le groupe</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-texte-doux">
+                Décoché (par défaut), « Untel a ouvert le compte » ne s&apos;affiche qu&apos;aux personnes de la société du
+                compte et à celles rattachées au Groupe : le nom d&apos;un client ne passe pas d&apos;une société à
+                l&apos;autre. Coché, toutes les sociétés le reçoivent.
+              </span>
+            </span>
+          </label>
         </div>
         <div className="flex items-center justify-end gap-3 border-t border-bordure px-5 py-3">
           {message ? (

@@ -55,6 +55,7 @@ export async function lireParametresPilotage(): Promise<
     | "probabiliteShoote"
     | "probabiliteRt"
     | "probabiliteRPlus"
+    | "annoncerOuverturesAuGroupe"
   >
 > {
   const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
@@ -68,6 +69,7 @@ export async function lireParametresPilotage(): Promise<
       probabiliteShoote: PONDERATIONS_PIPELINE.SHOOTE,
       probabiliteRt: PONDERATIONS_PIPELINE.RT,
       probabiliteRPlus: PONDERATIONS_PIPELINE.R_PLUS,
+      annoncerOuverturesAuGroupe: false,
     }
   );
 }

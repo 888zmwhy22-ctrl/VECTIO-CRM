@@ -19,6 +19,7 @@ import {
   lireOuverture,
   listerOuvertures,
   ouverturesDepuis,
+  recoitLOuverture,
 } from "@/lib/services/ouvertures";
 import {
   diffuserAnnonce,
@@ -35,6 +36,7 @@ import {
   creerCompte,
   creerUtilisateur,
   joindreDocument,
+  societesDe,
 } from "../outils";
 
 /** Une mission prête à démarrer chez un compte encore prospect. */
@@ -98,7 +100,7 @@ describe("la diffusion de l'annonce", () => {
     );
 
     expect(recues).toHaveLength(1);
-    const ouverture = attendreReussite(await lireOuverture(recues[0].ouvertureId));
+    const ouverture = attendreReussite(await lireOuverture(recues[0].ouvertureId, contexteDe(null)));
     expect(ouverture.compteNom).toBe(scene.compte.nom);
     // Le PRÉNOM seul : « Louis a ouvert le compte » se lit comme une nouvelle
     // qu'un collègue annonce.
@@ -170,7 +172,7 @@ describe("le rattrapage d'une reconnexion", () => {
       ),
     );
 
-    const manquees = await ouverturesDepuis(repere.id);
+    const manquees = await ouverturesDepuis(repere.id, contexteDe(null));
 
     // Azure coupe un flux silencieux, `EventSource` se reconnecte, et c'est
     // ceci qui évite de perdre l'ouverture tombée dans l'intervalle.
@@ -189,7 +191,7 @@ describe("le rattrapage d'une reconnexion", () => {
 
     // Quelqu'un qui ouvre le CRM ce matin n'a pas à recevoir les annonces
     // d'hier soir en rafale : le direct commence à la connexion.
-    expect(await ouverturesDepuis(null)).toEqual([]);
+    expect(await ouverturesDepuis(null, contexteDe(null))).toEqual([]);
   });
 
   it("ne rejoue rien non plus sur un repère inconnu", async () => {
@@ -202,12 +204,12 @@ describe("le rattrapage d'une reconnexion", () => {
       ),
     );
 
-    expect(await ouverturesDepuis("identifiant-qui-n-existe-pas")).toEqual([]);
+    expect(await ouverturesDepuis("identifiant-qui-n-existe-pas", contexteDe(null))).toEqual([]);
   });
 });
 
 describe("l'historique des ouvertures", () => {
-  it("se lit du plus récent au plus ancien, sans cloisonnement", async () => {
+  it("se lit du plus récent au plus ancien, sans cloisonnement de pyramide", async () => {
     const premier = await pretPourLeDPlus("Sofia");
     attendreReussite(
       await missions.demarrerMission(
@@ -226,9 +228,9 @@ describe("l'historique des ouvertures", () => {
     );
 
     // Un ALTERNANT, portée « ses propres fiches », ne porte aucune de ces deux
-    // affaires : il voit quand même les deux ouvertures. C'est voulu — une
-    // ouverture de compte est une nouvelle du GROUPE, et le nom d'un compte
-    // est partagé par tout le monde (règle 17).
+    // affaires : il voit quand même les deux ouvertures de SA société. Une
+    // ouverture est une nouvelle de la société, pas de l'équipe ; seule la
+    // frontière entre sociétés la borne (voir plus bas).
     const curieux = await creerUtilisateur("ALTERNANT", { prenom: "Inès" });
     const { lignes, total } = await listerOuvertures({}, contexteDUn(curieux));
 
@@ -258,5 +260,79 @@ describe("l'historique des ouvertures", () => {
     const { lignes } = await listerOuvertures({}, contexteDe(null));
     expect(lignes[0].parQui).toBeNull();
     expect(lignes[0].compteNom).toBe(scene.compte.nom);
+  });
+});
+
+describe("l'annonce suit la société du compte (audit du 16/11/2026)", () => {
+  /** Deux ouvertures déjà consignées : une chez Mistral, une chez Consulting. */
+  async function deuxOuvertures() {
+    const repere = await db.ouvertureDeCompte.create({
+      data: { compte: { create: { nom: `Repère-${Math.random()}`, entite: "mistral" } }, ouvertLe: new Date(2000, 0, 1) },
+    });
+    const chezMistral = await db.ouvertureDeCompte.create({
+      data: { compte: { create: { nom: `Nova-Mistral-${Math.random()}`, entite: "mistral" } } },
+    });
+    const chezConsulting = await db.ouvertureDeCompte.create({
+      data: { compte: { create: { nom: `Atlas-Consulting-${Math.random()}`, entite: "consulting" } } },
+    });
+    return { repere, chezMistral, chezConsulting };
+  }
+
+  const deMistral = contexteDe(null, { societes: societesDe("mistral") });
+  const deConsulting = contexteDe(null, { societes: societesDe("consulting") });
+  const duGroupe = contexteDe(null, { societes: { codes: [], toutLeGroupe: true } });
+
+  async function reglerAnnonceAuGroupe(valeur: boolean) {
+    await db.parametresPilotage.upsert({
+      where: { id: "GENERAL" },
+      create: { id: "GENERAL", annoncerOuverturesAuGroupe: valeur },
+      update: { annoncerOuverturesAuGroupe: valeur },
+    });
+  }
+
+  it("la règle, pure : sa société, le Groupe, ou tout le monde sur réglage", () => {
+    expect(recoitLOuverture(deMistral, "mistral", false)).toBe(true);
+    expect(recoitLOuverture(deMistral, "consulting", false)).toBe(false);
+    expect(recoitLOuverture(duGroupe, "consulting", false)).toBe(true);
+    expect(recoitLOuverture(deMistral, "consulting", true)).toBe(true);
+  });
+
+  it("le direct, le rattrapage et l'historique la suivent tous les trois", async () => {
+    await reglerAnnonceAuGroupe(false);
+    const { repere, chezMistral, chezConsulting } = await deuxOuvertures();
+
+    // Le direct.
+    attendreReussite(await lireOuverture(chezMistral.id, deMistral));
+    expect((await lireOuverture(chezConsulting.id, deMistral)).succes).toBe(false);
+    attendreReussite(await lireOuverture(chezConsulting.id, deConsulting));
+    attendreReussite(await lireOuverture(chezConsulting.id, duGroupe));
+
+    // Le rattrapage d'une reconnexion ne rejoue pas ce que le direct a tu.
+    const manquees = (await ouverturesDepuis(repere.id, deMistral, 1000)).map((ouverture) => ouverture.id);
+    expect(manquees).toContain(chezMistral.id);
+    expect(manquees).not.toContain(chezConsulting.id);
+
+    // L'historique non plus.
+    const historique = (await listerOuvertures({ parPage: 1000 }, deMistral)).lignes.map((ouverture) => ouverture.id);
+    expect(historique).toContain(chezMistral.id);
+    expect(historique).not.toContain(chezConsulting.id);
+  });
+
+  it("« annoncer à tout le groupe » rend l'annonce à chacun", async () => {
+    const { chezConsulting } = await deuxOuvertures();
+    await reglerAnnonceAuGroupe(true);
+    try {
+      attendreReussite(await lireOuverture(chezConsulting.id, deMistral));
+      const historique = (await listerOuvertures({ parPage: 1000 }, deMistral)).lignes.map((ouverture) => ouverture.id);
+      expect(historique).toContain(chezConsulting.id);
+    } finally {
+      await reglerAnnonceAuGroupe(false);
+    }
+  });
+
+  it("le réglage est faux par défaut", async () => {
+    expect((await db.parametresPilotage.findUnique({ where: { id: "GENERAL" } }))?.annoncerOuverturesAuGroupe ?? false).toBe(
+      false,
+    );
   });
 });

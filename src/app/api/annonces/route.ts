@@ -24,16 +24,16 @@
  *  contente de relire un service — `lireOuverture` et `ouverturesDepuis`, qui
  *  reçoivent le contexte comme les autres.
  *
- *  CE QU'ELLE N'ENVOIE PAS : rien à qui n'est pas connecté. Une annonce ne
- *  dit que le nom d'un compte et un prénom — l'un et l'autre partagés par
- *  tout le monde (règle 17) —, mais un flux ouvert à un inconnu resterait un
- *  flux ouvert à un inconnu.
+ *  CE QU'ELLE N'ENVOIE PAS : rien à qui n'est pas connecté, et rien d'une
+ *  société qui n'est pas la sienne (audit du 16/11/2026) — sauf au Groupe, ou
+ *  si le réglage « annoncer à tout le groupe » est actif. La règle est dans
+ *  `services/ouvertures.ts` (`recoitLOuverture`), pas ici.
  * =============================================================================
  */
 
 import { ecouterLesAnnonces } from "@/lib/annonces";
 import { lireOuverture, ouverturesDepuis, type Ouverture } from "@/lib/services/ouvertures";
-import { utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 
 /** Jamais de cache : un flux mis en cache ne diffuse plus rien. */
 export const dynamic = "force-dynamic";
@@ -51,12 +51,15 @@ function evenement(ouverture: Ouverture): string {
 }
 
 export async function GET(requete: Request): Promise<Response> {
-  // SANS IDENTITÉ, PAS DE FLUX. Une annonce ne dit que le nom d'un compte et
-  // un prénom — l'un et l'autre partagés par tout le monde (règle 17) —, mais
-  // un flux ouvert à un inconnu resterait un flux ouvert à un inconnu.
+  // SANS IDENTITÉ, PAS DE FLUX.
   if (!(await utilisateurCourant())) {
     return new Response("Accès non autorisé", { status: 401 });
   }
+
+  // QUI ÉCOUTE, lu une fois à la connexion : ses sociétés décident des
+  // annonces qu'il reçoit (audit du 16/11/2026). Une reconnexion relit tout,
+  // donc un rattachement changé vaut dès la coupure suivante.
+  const contexte = await contexteLecture();
 
   const encodeur = new TextEncoder();
   const dernierVu = requete.headers.get("last-event-id");
@@ -94,7 +97,7 @@ export async function GET(requete: Request): Promise<Response> {
       // serait perdue.
       if (dernierVu) {
         try {
-          for (const manquee of await ouverturesDepuis(dernierVu)) {
+          for (const manquee of await ouverturesDepuis(dernierVu, contexte)) {
             ecrire(evenement(manquee));
           }
         } catch {
@@ -107,7 +110,7 @@ export async function GET(requete: Request): Promise<Response> {
       const arreter = ecouterLesAnnonces(({ ouvertureId }) => {
         // LE BUS NE PORTE QU'UN IDENTIFIANT : on relit la base, pour que ce
         // qui s'affiche vienne d'elle et non d'un objet fabriqué en mémoire.
-        void lireOuverture(ouvertureId)
+        void lireOuverture(ouvertureId, contexte)
           .then((resultat) => {
             if (resultat.succes) ecrire(evenement(resultat.donnees));
           })

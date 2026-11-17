@@ -490,6 +490,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     probabiliteShoote: nombre("Probabilité · shooté (%)"),
     probabiliteRt: nombre("Probabilité · RT (%)"),
     probabiliteRPlus: nombre("Probabilité · R+ (%)"),
+    annoncerOuverturesAuGroupe: { libelle: "Annoncer les ouvertures à tout le groupe", genre: "booleen" },
     objectifsConvertisLe: { libelle: "Objectifs du lot 10a convertis le", genre: "dateHeure" },
     modifieParId: lien("Modifié par", "utilisateur"),
   },

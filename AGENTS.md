@@ -892,6 +892,13 @@ décision, pas paraphraser le *quoi* du code.
       INSTANCE, ce qu'est le plan App Service (`capacity: 1`) : passer à deux
       demanderait un relais partagé, et aucune annonce ne franchirait
       l'intervalle en attendant.
+    - **L'annonce suit la société du compte** (audit du 16/11/2026) : on
+      la reçoit si l'on est d'une des sociétés du compte ou rattaché au
+      Groupe, ou si le réglage `annoncerOuverturesAuGroupe`
+      (`ParametresPilotage`, FAUX par défaut, Réglages du pilotage) est
+      actif. La règle est écrite une fois (`recoitLOuverture` et
+      `clauseOuverturesRecues`, `services/ouvertures.ts`) et le direct, le
+      rattrapage et l'historique la suivent tous les trois.
     - **Le bus ne porte qu'un identifiant** : la route relit la base avant
       d'envoyer. Une annonce fabriquée en mémoire pourrait dire autre chose
       que la base, et c'est l'annonce qu'on croirait.

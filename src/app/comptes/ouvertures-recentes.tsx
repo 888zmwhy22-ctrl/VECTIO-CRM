@@ -6,16 +6,15 @@
  *  L'annonce passe en quelques secondes ; celui qui était en réunion ne l'a
  *  pas vue. Cet écran est sa trace : qui a ouvert quoi, et quand.
  *
- *  IL N'EST PAS CLOISONNÉ, pour la même raison que l'annonce : le nom d'un
- *  compte et la personne qui le suit sont partagés par tout le monde
- *  (règle 17), et une ouverture de compte est une nouvelle du GROUPE. La
- *  masquer à qui n'est pas dans le périmètre la viderait de son sens.
+ *  IL SUIT LA MÊME RÈGLE QUE L'ANNONCE (audit du 16/11/2026) : pas de
+ *  cloisonnement de pyramide — une ouverture est une nouvelle de toute la
+ *  société —, mais la frontière entre sociétés, sauf au Groupe ou si le
+ *  réglage « annoncer à tout le groupe » est actif. On n'y retrouve que ce
+ *  qu'on aurait reçu en direct (`listerOuvertures`).
  *
- *  C'EST POURQUOI LE FILTRE NE PASSE PAS PAR `listerComptes` : la liste des
- *  comptes est bornée par la société (règle 32), l'historique ne l'était pas.
- *  Filtrer la liste aurait fait disparaître des ouvertures que tout le monde
- *  voyait avant la fusion. Le filtre affiche donc ce même historique, lu par
- *  le même service. Ancienne adresse : `/comptes/ouvertures`.
+ *  LE FILTRE NE PASSE PAS PAR `listerComptes` : celle-ci applique aussi le
+ *  périmètre de la personne, et l'historique ne le doit pas. Ancienne
+ *  adresse : `/comptes/ouvertures`.
  * =============================================================================
  */
 

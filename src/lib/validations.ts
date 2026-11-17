@@ -2011,6 +2011,9 @@ export const schemaParametresPilotage = z.object({
   probabiliteShoote: probabilite().optional(),
   probabiliteRt: probabilite().optional(),
   probabiliteRPlus: probabilite().optional(),
+  // Audit du 16/11/2026 : ABSENT, il ne change pas — même raison que les
+  // probabilités.
+  annoncerOuverturesAuGroupe: z.boolean().optional(),
 });
 
 /** Seuil personnel facultatif : VIDE = suivre le réglage général. */
