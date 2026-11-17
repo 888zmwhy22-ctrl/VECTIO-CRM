@@ -227,6 +227,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "validation-variable",
       "sharepoint",
       "ia",
+      // Audit I13 : le journal des erreurs du serveur.
+      "erreurs",
       "api",
     ],
   },

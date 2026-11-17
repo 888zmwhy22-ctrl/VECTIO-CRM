@@ -290,3 +290,26 @@ export async function contexteDeRequete(
     },
   });
 }
+
+/**
+ * Qui était là quand une requête a échoué (audit I13) : l'identifiant de la
+ * personne, ou `null`. Lu par `onRequestError`, qui n'a ni `headers()` ni
+ * cookies — seulement les en-têtes que Next lui transmet.
+ *
+ * Écrit ICI parce que « qui agit » ne se décide qu'à un endroit (règle 10) :
+ * le même en-tête, le même résolveur que pour une requête ordinaire. Ne lève
+ * jamais : une erreur qu'on n'arrive pas à attribuer s'enregistre quand même.
+ */
+export async function identifiantDesEnTetes(
+  enTetes: Record<string, string | string[] | undefined>,
+): Promise<string | null> {
+  try {
+    const valeur = enTetes[EN_TETE_PRINCIPAL];
+    const principal = decoderPrincipal(Array.isArray(valeur) ? valeur[0] : valeur);
+    if (!principal) return null;
+    const resultat = await resoudreUtilisateurConnecte(principal);
+    return resultat.succes ? resultat.donnees.id : null;
+  } catch {
+    return null;
+  }
+}

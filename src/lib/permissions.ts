@@ -288,6 +288,12 @@ export const PERMISSIONS = [
     aide: "En lecture seule, avec un bandeau permanent, et consigné : qui a consulté qui, quand, et combien de temps.",
   },
   {
+    valeur: "CONSULTER_ERREURS",
+    domaine: "ADMINISTRATION",
+    libelle: "Consulter le journal des erreurs du serveur",
+    aide: "Les pannes du CRM : quand, sur quelle page, pour qui, et le début du message technique. Sert à retrouver l'incident dont un collaborateur transmet l'identifiant. Aucune donnée de fiche n'y figure.",
+  },
+  {
     valeur: "ENVOYER_DOCUMENTS_SHAREPOINT",
     domaine: "ADMINISTRATION",
     libelle: "Envoyer les documents vers SharePoint",

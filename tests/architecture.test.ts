@@ -193,6 +193,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // elle refuse dès qu'un accès fondateur fonctionne. L'autre moitié du
     // garde-fou est plus bas : ce fichier reste HORS du catalogue d'API.
     "premier-acces.ts",
+    // Le serveur consigne SA PROPRE panne (audit I13), depuis
+    // `onRequestError` : personne n'agit, il n'y a pas de droit à consulter.
+    // Sa lecture, elle, exige `CONSULTER_ERREURS`. Le fichier reste hors du
+    // catalogue d'API (`consignerErreurServeur` dans `SANS_CONTEXTE`).
+    "erreurs-serveur.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");
@@ -394,6 +399,7 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
    * test reste vrai. Le relâcher serait prendre le problème à l'envers.
    */
   const SANS_CONTEXTE = [
+    "consignerErreurServeur",
     "listerConsultants",
     "lireTableauRecrutement",
     "lireEtatRecrutement",

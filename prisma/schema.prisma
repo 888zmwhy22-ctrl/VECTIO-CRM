@@ -3337,3 +3337,50 @@ model RepriseVariable {
   @@map("reprises_variables")
 }
 
+
+// =============================================================================
+//  Journal des erreurs serveur (audit du 16/11/2026, point I13)
+// =============================================================================
+
+/// Une erreur que le serveur n'a pas su traiter : rendu d'une page, action,
+/// route d'API. Écrite par `onRequestError` (`src/instrumentation.ts`), lue
+/// dans Administration › Erreurs du serveur.
+///
+/// UN MODÈLE TECHNIQUE, comme `AppelIa` ou `ImportBatch` : ni archivé, ni
+/// journalisé. Rien ne le purge tout seul (règle 16).
+///
+/// AUCUNE DONNÉE DE FICHE : le chemin est gardé SANS sa chaîne de requête
+/// (une recherche y porte un nom ou un email), et le message est coupé court.
+/// `utilisateurId` est un identifiant NU, sans relation : une erreur n'est pas
+/// une trace laissée par la personne (règle 31) et ne doit ni empêcher la
+/// suppression d'une invitation faite par erreur, ni la bloquer.
+model ErreurServeur {
+  id String @id @default(cuid())
+
+  /// Ce que l'écran d'erreur affiche à la personne, et qu'elle transmet :
+  /// le `digest` de Next quand il existe, sinon un identifiant tiré ici.
+  identifiant String
+
+  survenueLe DateTime @default(now())
+
+  /// Le fichier de route (`/candidats/[id]`), le chemin demandé sans sa
+  /// requête, la méthode, et le contexte : render, route, action ou proxy.
+  route     String
+  chemin    String
+  methode   String
+  typeRoute String
+
+  utilisateurId String?
+
+  /// Le nom de l'erreur (`TypeError`, `PrismaClientKnownRequestError`), son
+  /// code s'il en a un (`P2002`), et la première ligne du message, coupée.
+  typeErreur String
+  code       String?
+  message    String
+  /// Les premières lignes de la pile : des chemins de fichiers, pas de données.
+  pile       String?
+
+  @@index([survenueLe])
+  @@index([identifiant])
+  @@map("erreurs_serveur")
+}

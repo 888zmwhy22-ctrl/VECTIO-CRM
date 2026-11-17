@@ -306,6 +306,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: false,
   },
   {
+    cle: "erreurs",
+    libelle: "Erreurs du serveur",
+    description: "Retrouver l'incident dont un collaborateur transmet l'identifiant.",
+    href: "/administration/erreurs",
+    condition: permission("CONSULTER_ERREURS"),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "api",
     libelle: "API",
     description: "Ce qu'un script ou un assistant IA peut appeler, et avec quels droits.",
@@ -503,6 +511,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
+  "/administration/erreurs": [tuile("erreurs")],
   "/documentation-api": [tuile("api")],
 
   // --- Soi ---
