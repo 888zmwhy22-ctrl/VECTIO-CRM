@@ -1355,6 +1355,12 @@ pas que l'écran dit la vérité.
   contrainte d'unicité, et il crée alors parfois plusieurs dossiers pour une
   seule modification. Écrire le SQL à la main dans un dossier daté, puis
   `prisma migrate deploy`, et vérifier `git status` avant de livrer.
+- **Une migration n'efface rien** (audit I9) : à partir du 17/11/2026,
+  `tests/migrations-additives.test.ts` refuse `DROP TABLE`, `DROP COLUMN`,
+  `ALTER TABLE … RENAME`, `DELETE FROM`, `TRUNCATE` et tout changement de
+  type sauf vers `TEXT` ou `BIGINT`. Une migration destructrice voulue porte
+  `-- destructif-assume : <la raison>`, et se lance après une sauvegarde. Le
+  chemin normal : ajouter la nouvelle colonne, recopier, laisser l'ancienne.
 - Un 403 de Microsoft Graph est le plus souvent une CONFIGURATION à corriger,
   pas une panne : le code interne (`GraphAccessToTranscriptsDisabled`, par
   exemple) est remonté tel quel par `src/lib/graph/appel.ts` pour qu'on en
