@@ -97,7 +97,7 @@ service. Cinq n'en passent pas :
 - **Risque** : toute réunion Teams de l'utilisateur est proposée, y compris un EC1 tenu sur Teams. Sa transcription contient alors les données personnelles d'un candidat, ce que la règle 23 et la demande d'audit excluent. Le risque reste nul tant que `IA_FOURNISSEUR` est vide (défaut « aucune »).
 - **Correction proposée** : refuser l'analyse quand un participant correspond à un candidat (email), ou n'accepter que les réunions dont au moins un participant est un **contact** connu et aucun n'est candidat. Ajouter un test d'architecture.
 
-### 🟠 I3 — `verifierDoublonsCandidat` répond sans identité ni permission
+### 🟠 I3 — `verifierDoublonsCandidat` répond sans identité ni permission — ✅ corrigé le 17/11/2026
 
 - **Fichiers** : `src/app/candidats/actions.ts:213`, `src/lib/services/candidats.ts:565`.
 - **Risque** : toute personne connectée, même sans `RECRUTEMENT_VOIR`, peut sonder la base en appelant l'action avec un email, un téléphone ou un nom. Elle obtient le nom, la date du dernier échange, qui l'a eu et le responsable. Le dédoublonnage global est voulu (règle 17), mais il devrait au moins exiger d'être connecté et autorisé à créer un candidat.
@@ -109,7 +109,7 @@ service. Cinq n'en passent pas :
 - **Risque** : des CV venus de l'extérieur sont ouverts par les équipes. La signature des octets est vérifiée, mais un `.docx` piégé reste un vrai `.docx`.
 - **Correction proposée** : quand SharePoint sera branché, s'appuyer sur l'analyse de Defender for Office / SharePoint. D'ici là, accepter le risque par écrit ou analyser avec Defender for Storage (payant, règle 13).
 
-### 🟠 I5 — Des accès sensibles ne laissent pas de trace
+### 🟠 I5 — Des accès sensibles ne laissent pas de trace — ✅ corrigé le 17/11/2026
 
 - Téléchargement d'un document (`/documents/[id]`), export Excel de l'explorateur, lectures par l'API ou le serveur MCP avec un jeton, consultation d'un salaire.
 - **Risque** : une fuite de CV ou de chiffres ne laisserait aucune trace. Le variable (`CONSULTATION_VARIABLE`) et le fichier de paie (`EXPORT`) le font déjà : le motif existe.
@@ -285,7 +285,7 @@ de l'étape 8, est irréversible. **Correction proposée** : brancher SharePoint
 avant d'accueillir de vrais CV (corbeille et versions), ou ajouter les
 documents à l'export mensuel de secours.
 
-### 🟠 I9 — Migrations : rendre la règle « additive » mécanique
+### 🟠 I9 — Migrations : rendre la règle « additive » mécanique — ✅ corrigé le 17/11/2026
 
 Neuf migrations passées contiennent des opérations non additives
 (`DROP COLUMN`, `DROP TABLE`, `RENAME COLUMN`, `DELETE`, `SET NOT NULL`),
@@ -418,7 +418,7 @@ temps de réponse. **Correction proposée** : poser
 sur App Service Linux, sans code), ou exporter vers Azure Monitor depuis
 `instrumentation.ts`.
 
-### 🟠 I13 — Les erreurs non capturées n'ont ni écran ni contexte
+### 🟠 I13 — Les erreurs non capturées n'ont ni écran ni contexte — ✅ corrigé le 17/11/2026
 
 Il n'y a ni `src/app/error.tsx`, ni `global-error.tsx`, ni `onRequestError`
 dans `instrumentation.ts`. Une exception de rendu affiche la page générique

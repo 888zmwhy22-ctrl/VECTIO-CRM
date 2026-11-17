@@ -7,9 +7,19 @@ audit complet. On ne vérifie que ce qui a changé depuis le dernier
 commit poussé sur GitHub (`git diff origin/main...HEAD` et les fichiers
 non commités).
 
-1. **Contrôles automatiques.** Lance `npm run typecheck`, `npm run lint`,
-   `npm test` et `npm run build`. Si un contrôle échoue, corrige-le avant
-   toute autre chose et ne dis pas que c'est terminé.
+1. **Contrôles automatiques : la suite complète d'AGENTS.md** (« Avant de
+   livrer ») — `npm run typecheck`, `npm run lint`, `npm test`,
+   `npm run test:import`, `npm run build`, puis `npm run test:ecrans` sur la
+   version construite. Si un contrôle échoue, arrête-toi, dis lequel et
+   pourquoi, et ne dis pas que c'est terminé. Un test qui dépend de la date
+   ou de l'heure du jour est un défaut à corriger, pas un hasard.
+   - Si une migration a été ajoutée : applique-la à la base de démo, et dis
+     si `vectio_reelle` est en retard (`prisma migrate status`, en lecture
+     seule). Ne l'applique JAMAIS à la base réelle sans une sauvegarde
+     vérifiée dans l'index (`npm run sauvegarde:etat`) et l'accord de Louis ;
+     alors, relevé du nombre de lignes de chaque table avant et après.
+   - Ce qui se voit dans le navigateur se vérifie dans le navigateur
+     (serveur de développement), pas seulement par les tests.
 
 2. **Documentation, uniquement sur ce qui a changé.** Pour chaque fichier
    de code modifié, vérifie si un passage de README.md, AGENTS.md,
@@ -34,7 +44,9 @@ non commités).
      par git ;
    - un test couvre chaque nouvelle règle de droits.
 
-4. **Commit et envoi.** Commits clairs en français, puis `git push`.
+4. **Commit et envoi.** Commits clairs en français, puis `git push`. Sur
+   une branche autre que `main`, pousse la branche ; la fusion dans `main`
+   attend l'accord de Louis, après une suite complète verte.
 
 5. **Résumé pour Louis**, en 10 lignes maximum, sans jargon :
    - ce qui a été livré ;
