@@ -120,9 +120,13 @@ jobs:
       # GitHub ; rien à installer sur un poste.
       - name: Compiler l'infrastructure (Bicep)
         env:
-          # Le fichier de paramètres lit l'abonnement dans l'environnement :
-          # une valeur factice suffit à le compiler.
+          # Le fichier de paramètres lit l'abonnement et les inscriptions dans
+          # l'environnement : des valeurs factices suffisent à le compiler.
           ABONNEMENT: 00000000-0000-0000-0000-000000000000
+          # Les deux inscriptions Entra sont obligatoires (36 caractères) :
+          # des identifiants factices, de la bonne longueur.
+          ENTRA_PROD: 00000000-0000-0000-0000-000000000001
+          ENTRA_RECETTE: 00000000-0000-0000-0000-000000000002
         run: |
           az bicep install
           az bicep build --file infra/socle.bicep --stdout > /dev/null

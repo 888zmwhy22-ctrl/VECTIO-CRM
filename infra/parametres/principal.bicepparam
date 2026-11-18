@@ -26,8 +26,11 @@ param motDePasseAdministrateurPostgres = az.getSecret(
   'mot-de-passe-admin-postgres'
 )
 
-param identifiantClientEntraProd = readEnvironmentVariable('ENTRA_PROD', '')
-param identifiantClientEntraRecette = readEnvironmentVariable('ENTRA_RECETTE', '')
+// SANS valeur par défaut : une variable oubliée arrête la compilation sur
+// son nom, au lieu de passer une chaîne vide que `main.bicep` refuserait
+// (36 caractères exigés) avec un message moins parlant.
+param identifiantClientEntraProd = readEnvironmentVariable('ENTRA_PROD')
+param identifiantClientEntraRecette = readEnvironmentVariable('ENTRA_RECETTE')
 param identifiantClientGraph = readEnvironmentVariable('ENTRA_OUTLOOK', '')
 param idBibliothequeSharePointProd = readEnvironmentVariable('SHAREPOINT_PROD', '')
 param idBibliothequeSharePointRecette = readEnvironmentVariable('SHAREPOINT_RECETTE', '')
