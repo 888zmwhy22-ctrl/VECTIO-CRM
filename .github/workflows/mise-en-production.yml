@@ -1,8 +1,11 @@
 # =============================================================================
 #  Mise en production — sur un bouton, et seulement si la recette est verte
 # =============================================================================
-#  Ne se déclenche QUE par « Run workflow » (décision du 18/11/2026), puis
-#  attend l'approbation de l'environnement GitHub `production`.
+#  Ne se déclenche QUE par « Run workflow » (décision du 18/11/2026) : ce clic
+#  EST le verrou. L'approbation d'un relecteur (« Required reviewers ») n'existe
+#  pas pour un dépôt privé sur un compte GitHub gratuit ; si l'offre change un
+#  jour, la cocher sur l'environnement `production` ajoute un second verrou
+#  sans toucher à ce fichier.
 #
 #  Ce qu'il fait, dans cet ordre, et il s'arrête au premier échec :
 #    1. il retrouve le DERNIER PAQUET LIVRÉ AVEC SUCCÈS EN RECETTE, et vérifie

@@ -46,23 +46,34 @@ d'une personne connectée, et ne voit que ce qu'elle voit déjà. Aucun droit
 Teams n'est donc à faire. Ces droits seront éventuellement demandés plus
 tard, sur décision de Louis, avec un nouveau lien.
 
+> **Après « Accepter », une page « 503 Service Unavailable » s'affiche** :
+> c'est normal. Microsoft renvoie vers le site du CRM, qui n'a pas encore de
+> code livré ; le consentement est enregistré AVANT cette redirection.
+
 ✅ **Vérification** : Entra → *Applications d'entreprise* → chacune des
 trois → *Autorisations* : « Consentement de l'administrateur accordé » sur
-chaque ligne.
+chaque ligne. Ou, dans Cloud Shell :
+
+```bash
+for nom in "VECTIO CRM (prod)" "VECTIO CRM (recette)" "VECTIO CRM — Outlook (prod)"; do sp=$(az ad sp list --display-name "$nom" --query "[0].id" -o tsv); echo "$nom : $(az rest --method GET --uri "https://graph.microsoft.com/v1.0/oauth2PermissionGrants?\$filter=clientId eq '$sp'" --query "value[?consentType=='AllPrincipals'].scope | [0]" -o tsv)"; done
+```
+
+Une ligne vide après les deux-points : ce consentement manque.
 
 ### Si Louis n'a pas le rôle « Administrateur d'applications cloud »
 
 Les commandes que sa page marque **⚠️ exige Administrateur d'applications
 cloud** se lancent telles quelles depuis **votre** Cloud Shell (portail Azure
-→ `>_` → Bash), après avoir récupéré le code :
+→ `>_` → Bash), après avoir récupéré le code. Le dépôt est privé : créez un
+**jeton temporaire** (GitHub → <https://github.com/settings/personal-access-tokens/new>,
+dépôt `VECTIO-CRM` seul, **Contents : Read-only**, 7 jours au plus), puis :
 
 ```bash
-gh auth login --hostname github.com --git-protocol https --web
+[ -d ~/vectio-crm ] || { read -rsp "Jeton GitHub (rien ne s'affiche) : " GH_TOKEN && echo && export GH_TOKEN && gh repo clone 888zmwhy22-ctrl/VECTIO-CRM ~/vectio-crm; unset GH_TOKEN; }; cd ~/vectio-crm
 ```
 
-```bash
-gh repo clone 888zmwhy22-ctrl/VECTIO-CRM ~/vectio-crm && cd ~/vectio-crm
-```
+Le jeton n'est écrit nulle part (pas de `gh auth login`, qui laisserait un
+jeton valable chez GitHub). Supprimez-le dans GitHub une fois fini.
 
 Puis la commande indiquée, par exemple :
 
@@ -153,6 +164,33 @@ personne hors du groupe est refusée par Microsoft, sans jamais voir le CRM.
 
 Décision du 18/11/2026 : **personne n'utilise le CRM en production sans MFA.**
 Deux options ; choisissez avec Louis, car la seconde touche tout le tenant.
+
+### Avant de choisir : ce que le tenant a déjà
+
+Lecture seule, dans Cloud Shell (Bash). Elle dit quelles licences existent,
+si les paramètres de sécurité par défaut sont actifs, et quelles stratégies
+d'accès conditionnel sont en place :
+
+```bash
+echo "Licences :"; az rest --method GET --uri "https://graph.microsoft.com/v1.0/subscribedSkus" --query "value[].{licence:skuPartNumber, achetees:prepaidUnits.enabled, attribuees:consumedUnits}" -o table; echo; echo "Paramètres de sécurité par défaut actifs :"; az rest --method GET --uri "https://graph.microsoft.com/v1.0/policies/identitySecurityDefaultsEnforcementPolicy" --query isEnabled -o tsv 2>&1 | tail -1; echo; echo "Stratégies d'accès conditionnel :"; az rest --method GET --uri "https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies" --query "value[].{nom:displayName, etat:state}" -o table 2>&1 | tail -8
+```
+
+Comment lire les licences :
+- **`SPB`** (Microsoft 365 Business Premium), **`AAD_PREMIUM`** (Entra ID P1),
+  **`AAD_PREMIUM_P2`**, **`SPE_E3`** / **`SPE_E5`** (Microsoft 365 E3 / E5) :
+  l'accès conditionnel est disponible → **option A** possible ;
+- **`O365_BUSINESS_PREMIUM`** (Business Standard), **`O365_BUSINESS_ESSENTIALS`**
+  (Business Basic), **`ENTERPRISEPACK`** (Office 365 E3, sans Entra P1) :
+  pas d'accès conditionnel → **option B**.
+
+Si les deux dernières parties répondent « Forbidden » (le jeton de Cloud
+Shell n'a pas toujours ce droit de lecture), regardez dans le portail :
+*Entra ID* → *Propriétés* → *Gérer les paramètres de sécurité par défaut*, et
+*Entra ID* → *Protection* → *Accès conditionnel* → *Stratégies*.
+
+**Si l'accès conditionnel est disponible, préférez l'option A** : elle ne
+vise que les utilisateurs du CRM, se teste d'abord en « rapport uniquement »
+et ne surprend personne d'autre dans le groupe.
 
 ### Option A — avec Microsoft 365 Business Premium (ou Entra ID P1)
 
