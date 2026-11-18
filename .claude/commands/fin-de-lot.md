@@ -7,6 +7,18 @@ audit complet. On ne vérifie que ce qui a changé depuis le dernier
 commit poussé sur GitHub (`git diff origin/main...HEAD` et les fichiers
 non commités).
 
+**Règle 40 d'AGENTS.md** : le travail se fait sur une BRANCHE, jamais sur
+`main`. Si tu es sur `main` avec des modifications, crée d'abord une
+branche (`lot-…` ou `correctif-…`) et continue dessus. Tu ne touches
+JAMAIS à la production : ni workflow « Mise en production », ni base, ni
+coffre, ni site — c'est le bouton de Louis.
+
+0. **Ce qui n'est pas terminé est éteint.** Si une fonction de ce lot est
+   livrée mais pas finie, elle doit être derrière un interrupteur
+   (`src/lib/interrupteurs.ts`, vérifié dans le service) avec
+   `production: false` avant toute fusion dans `main` : `main` doit
+   rester livrable à tout moment.
+
 1. **Contrôles automatiques : la suite complète d'AGENTS.md** (« Avant de
    livrer ») — `npm run typecheck`, `npm run lint`, `npm test`,
    `npm run test:import`, `npm run build`, puis `npm run test:ecrans` sur la
@@ -47,15 +59,41 @@ non commités).
      par git ;
    - un test couvre chaque nouvelle règle de droits.
 
-4. **Commit et envoi.** Commits clairs en français, puis `git push`. Sur
-   une branche autre que `main`, pousse la branche ; la fusion dans `main`
-   attend l'accord de Louis. Avec son accord : suite complète verte sur la
-   branche, fusion dans `main`, `git push` de `main`, et vérification que
-   `main` et `origin/main` sont identiques.
+4. **Commit et envoi.** Commits clairs en français, puis `git push` de la
+   BRANCHE. La fusion dans `main` attend l'accord de Louis. Avec son
+   accord : suite complète verte sur la branche, fusion dans `main`,
+   `git push` de `main`, et vérification que `main` et `origin/main` sont
+   identiques.
+   - **Rappelle-lui que la fusion DÉCLENCHE LA RECETTE** : *Intégration*,
+     puis *Déploiement recette*, tout seuls. Tant que la base PostgreSQL
+     d'Azure n'existe pas, la livraison de recette est en échec : c'est
+     attendu, dis-le.
+   - La production ne part pas : elle attend son bouton, après la recette.
 
 5. **Résumé pour Louis**, en 10 lignes maximum, sans jargon :
    - ce qui a été livré ;
-   - ce qu'il doit tester lui-même dans le navigateur (3 tests concrets
-     maximum, avec l'habilitation à utiliser) ;
    - les écarts ou limites connus ;
    - les décisions qu'il doit prendre, s'il y en a.
+
+6. **À vérifier en recette pour ce lot** (après le résumé, hors des 10
+   lignes) — c'est la liste que Louis suit avant de cliquer « Mise en
+   production » (`docs/EXPLOITATION.md`, section 4.2) :
+   - **les écrans touchés** : déduis-les du diff (pages de `src/app`
+     modifiées, et pages qui appellent un service ou un composant modifié),
+     nomme-les par leur libellé et leur chemin dans le menu — `ROUTES` de
+     `src/lib/plan-du-site.ts` les donne —, avec l'adresse de recette
+     (`https://vectio-crm-recette.azurewebsites.net/…`), l'habilitation à
+     utiliser (« Voir comme » ou un compte de démonstration) et, pour
+     chacun, LE geste à faire et ce qu'on doit voir. 5 écrans au plus,
+     les plus risqués d'abord ;
+   - **les migrations** : leur nom, et la confirmation qu'elles sont
+     additives (ou « aucune ») ;
+   - **les interrupteurs** : ceux que ce lot pose ou change, et l'état
+     attendu dans « Contrôles de mise en ligne » de la recette ;
+   - **les nouveautés** : trois lignes, rédigées pour l'équipe (ce qui
+     change pour EUX, pas pour le code), prêtes à coller dans
+     Administration › Nouveautés — ou « aucune nouveauté visible » ;
+   - **le rappel de la liste** : recette testée sur ces écrans, migrations
+     additives, nouveautés prêtes, et après le clic, l'étape de
+     sauvegarde verte dans le journal du workflow. Une mise en production
+     par semaine, hors heures de bureau, sauf correction urgente.

@@ -1278,6 +1278,48 @@ décision, pas paraphraser le *quoi* du code.
       version de barème déjà payée ne se corrige, aucun poste ni barème ne
       prend effet dans un mois validé. L'export CSV relit les lignes FIGÉES.
 
+40. **Une modification part du poste, et n'atteint la production que par le
+    bouton** (décision du 18/11/2026, `docs/EXPLOITATION.md`, section 4).
+    Maintenant que le CRM est en ligne, une erreur ne coûte plus un écran
+    rouge sur le poste : elle coupe l'équipe au travail.
+
+    - **LE CIRCUIT** : poste → branche → `main` → recette → bouton →
+      production. Toute modification se fait EN LOCAL, SUR UNE BRANCHE
+      (jamais sur `main`), avec la suite complète au vert (« Avant de
+      livrer »). Elle n'arrive sur `main` qu'en FIN DE LOT, avec l'accord de
+      Louis (`/fin-de-lot`). `main` part en recette TOUT SEUL ; la
+      production ne part QUE par le workflow **Mise en production**, lancé
+      par Louis APRÈS qu'il a vérifié la recette.
+    - **AUCUNE COMMANDE, AUCUNE SESSION NE TOUCHE À LA PRODUCTION** — ni sa
+      base, ni son application, ni ses secrets. Claude Code ne livre pas,
+      ne migre pas, ne lit pas un coffre de production. Deux exceptions,
+      déjà encadrées : le transfert du jour J (`scripts/migrer-vers-azure.sh`,
+      base VIDE exigée, règle 12) et `creer-fondateur` (règle 10), lancés par
+      Louis ; et les gestes de secours de la section 7 d'EXPLOITATION, qui
+      sont les siens, dans Cloud Shell. `tests/mise-en-ligne.test.ts` refuse
+      le nom du site, du coffre ou de la base de production dans tout
+      workflow, script, commande npm ou commande de session autre que ces
+      deux fichiers, et un bouton qui partirait sur autre chose qu'un clic.
+    - **UN CHANTIER NE BLOQUE JAMAIS UNE CORRECTION** : une fonction livrée
+      mais pas terminée se fusionne ÉTEINTE en production, par un
+      INTERRUPTEUR (`src/lib/interrupteurs.ts`). Le catalogue est dans le
+      CODE, pas dans un réglage Azure : allumer une fonction est un commit,
+      qui passe par la recette. Sur le poste, tout est allumé (la suite
+      exerce chaque fonction) ; rien n'est allumé en production sans l'être
+      en recette ; chaque interrupteur est vérifié DANS UN SERVICE
+      (`refusFonctionEteinte`, une fonction éteinte est « introuvable ») —
+      cacher le bouton ne suffit pas, règle 15. « Contrôles de mise en
+      ligne » montre chacun. Un interrupteur est provisoire : la fonction
+      terminée, on retire l'entrée et ses appels dans le même commit.
+      `tests/interrupteurs.test.ts` le vérifie.
+    - **LE RYTHME** : une mise en production par semaine, hors heures de
+      bureau (du lundi au vendredi, 8 h – 19 h, heure de Paris), sauf
+      correction urgente. Le workflow le tient
+      (`scripts/livraison/horaires-mise-en-production.sh`) : en heures de
+      bureau il refuse, sauf case « Correction urgente » ; moins de six
+      jours après la précédente, il avertit. Un retour arrière part à toute
+      heure.
+
 ## Avant de livrer
 
 ```bash
@@ -1287,7 +1329,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34 et 39 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34 et 39 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
