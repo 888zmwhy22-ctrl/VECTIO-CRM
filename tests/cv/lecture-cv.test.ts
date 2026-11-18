@@ -1,8 +1,13 @@
 /**
  * Lot 10e — lecture d'un CV SUR PLACE, et ce qu'on en tire. Tous les CV sont
  * fabriqués ici, fictifs (`fabriquer-cv.ts`) : aucun vrai CV dans le dépôt.
+ * Une seule exception, fictive elle aussi : `fichiers/cv-exporte-par-un-navigateur.pdf`
+ * (lot 3b), un CV imprimé en PDF par un navigateur — polices intégrées,
+ * tableau, accents, deux pages —, pour éprouver `unpdf` sur un PDF réel.
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { lireTexteCv } from "@/lib/cv/lecture";
 import { ajouterCompetences, analyserTexteCv, competencesDuTexte } from "@/lib/cv/extraction";
@@ -171,3 +176,25 @@ describe("l'information RGPD (article 14)", () => {
     expect(dureeLisible(24)).toBe("2 ans");
   });
 });
+
+describe("unpdf sur un PDF réel, dans la version de Node du projet (lot 3b)", () => {
+  /**
+   * `unpdf` 2.1.0 déclare exiger Node 24, le projet tourne en Node 22. Il
+   * remplace lui-même les fonctions récentes dont l'extraction de texte a
+   * besoin ; celles qui lui manqueraient ne servent qu'aux formulaires XFA,
+   * aux signatures dessinées et aux polices d'un navigateur. Ce test le
+   * vérifie sur un VRAI PDF exporté, à chaque intégration : si une mise à jour
+   * de la bibliothèque cassait la lecture en Node 22, il deviendrait rouge.
+   */
+  it("lit un CV exporté par un navigateur : deux pages, tableau, accents", async () => {
+    const octets = new Uint8Array(readFileSync(path.join(__dirname, "fichiers", "cv-exporte-par-un-navigateur.pdf")));
+    const { issue, texte } = await lireTexteCv(octets, ".pdf");
+    expect(issue).toBe("LU");
+    for (const attendu of ["Kévin Weber", "Ingénieur DevOps senior", "kevin.weber@exemple.fr", "Kubernetes", "« certifié »", "Œuvres, ça, déjà, naïf"]) {
+      expect(texte, attendu).toContain(attendu);
+    }
+    const champs = analyserTexteCv(texte);
+    expect(champs.email).toBe("kevin.weber@exemple.fr");
+  });
+});
+

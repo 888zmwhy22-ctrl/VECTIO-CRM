@@ -181,3 +181,65 @@ export function refusBaseReelle(commande: string): string {
     "effacer :  npm run db:mettre-a-jour",
   ].join("\n");
 }
+
+// -----------------------------------------------------------------------------
+//  L'adresse que reçoit la CLI Prisma (`prisma.config.ts`)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les commandes Prisma qui ne parlent JAMAIS à une base : elles lisent le
+ * schéma et produisent du code ou un diagnostic. Elles doivent tourner sans
+ * `DATABASE_URL`, parce que la livraison construit l'application AVANT de
+ * lire l'adresse de la base au coffre — et ne doit pas en recevoir une pour
+ * construire (lot 3b, aucun secret dans la construction).
+ */
+export const COMMANDES_PRISMA_SANS_BASE = ["generate", "validate", "format", "version"];
+
+/**
+ * Les commandes Prisma admises sur la base RÉELLE (ou de production) : une
+ * liste blanche, pour qu'une commande d'une future version soit refusée par
+ * défaut. `migrate dev` propose de TOUT EFFACER au moindre écart.
+ */
+export const COMMANDES_PRISMA_SURES_SUR_LA_BASE_REELLE = [
+  "migrate deploy",
+  "migrate status",
+  "generate",
+  "studio",
+  "validate",
+  "format",
+  "version",
+];
+
+/**
+ * Une adresse FACTICE, explicite : elle ne désigne aucun serveur, aucune base
+ * réelle, et ne sert qu'à satisfaire la configuration quand la commande ne se
+ * connecte pas. Si une commande essayait quand même de s'en servir, elle
+ * échouerait sur « localhost:1 », sans rien toucher.
+ */
+export const ADRESSE_FACTICE_SANS_BASE = "postgresql://generation-seulement@localhost:1/aucune_base";
+
+function commandeCommencePar(commande: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefixe) => `${commande} `.startsWith(`${prefixe} `));
+}
+
+/**
+ * L'adresse à donner à la CLI Prisma, ou une erreur qui dit pourquoi non.
+ * Pure : `prisma.config.ts` l'appelle avec `process.argv` et `DATABASE_URL`,
+ * les tests avec ce qu'ils veulent.
+ *
+ *  - adresse ABSENTE : seules les commandes sans base passent, avec l'adresse
+ *    factice ; toutes les autres refusent, comme avant ;
+ *  - adresse PRÉSENTE : la garde de la base réelle s'applique, inchangée.
+ */
+export function adresseDeLaCliPrisma(commande: string, url: string | undefined): string {
+  if (!url) {
+    if (commandeCommencePar(commande, COMMANDES_PRISMA_SANS_BASE)) return ADRESSE_FACTICE_SANS_BASE;
+    throw new Error(
+      `DATABASE_URL est absente, et « prisma ${commande} » a besoin d'une base. Copiez \`.env.example\` vers \`.env\` puis relancez la commande.`,
+    );
+  }
+  if (mentionneLaBaseReelle(url) && !commandeCommencePar(commande, COMMANDES_PRISMA_SURES_SUR_LA_BASE_REELLE)) {
+    throw new Error(refusBaseReelle(`prisma ${commande}`));
+  }
+  return url;
+}

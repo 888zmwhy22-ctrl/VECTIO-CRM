@@ -18,7 +18,13 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { evaluerControles, type Controle } from "@/lib/controles-mise-en-ligne";
 import { refusDepotSansSharePoint } from "@/lib/documents/stockage";
-import { BASE_PRODUCTION, mentionneLaBaseReelle, natureDeLaBase } from "@/lib/garde-base-locale";
+import {
+  ADRESSE_FACTICE_SANS_BASE,
+  adresseDeLaCliPrisma,
+  BASE_PRODUCTION,
+  mentionneLaBaseReelle,
+  natureDeLaBase,
+} from "@/lib/garde-base-locale";
 import { mfaALaConnexion } from "@/lib/principal-client";
 import { libelleVersion } from "@/lib/version";
 import { empreinteVersion } from "@/lib/version-serveur";
@@ -167,5 +173,44 @@ describe("les garde-fous de coût et de secrets de l'infrastructure (décisions 
       // La LECTURE d'un secret, `${{ secrets.X }}` — pas le mot dans un commentaire.
       expect(readFileSync(fichier, "utf8"), fichier).not.toMatch(/\$\{\{\s*secrets\./);
     }
+  });
+});
+
+describe("la CLI Prisma sans adresse de base (lot 3b : construire sans secret)", () => {
+  // `prisma.config.ts` n'est qu'un appel à cette fonction : la tester, c'est
+  // tester ce que la CLI accepte ou refuse.
+  it("generate, validate, format et version passent sans adresse, avec l'adresse factice", () => {
+    for (const commande of ["generate", "validate", "format", "version"]) {
+      expect(adresseDeLaCliPrisma(commande, undefined), commande).toBe(ADRESSE_FACTICE_SANS_BASE);
+      expect(adresseDeLaCliPrisma(commande, ""), commande).toBe(ADRESSE_FACTICE_SANS_BASE);
+    }
+    expect(mentionneLaBaseReelle(ADRESSE_FACTICE_SANS_BASE)).toBe(false);
+  });
+
+  it("toute commande qui parle à une base refuse sans adresse, comme avant", () => {
+    for (const commande of ["migrate deploy", "migrate status", "migrate dev", "migrate reset", "db push", "db seed", "studio"]) {
+      expect(() => adresseDeLaCliPrisma(commande, undefined), commande).toThrow(/DATABASE_URL est absente/);
+    }
+  });
+
+  it("la garde de la base réelle et de la production est inchangée", () => {
+    const reelle = "postgresql://vectio:x@localhost:5433/vectio_reelle";
+    const production = "postgresql://crm_prod:x@psql-vectio-crm.postgres.database.azure.com:5432/vectio_prod?sslmode=require";
+    for (const url of [reelle, production]) {
+      for (const interdite of ["migrate dev", "migrate reset", "db push", "db execute"]) {
+        expect(() => adresseDeLaCliPrisma(interdite, url), `${interdite} ${url}`).toThrow(/BASE RÉELLE/);
+      }
+      for (const sure of ["migrate deploy", "migrate status", "generate"]) {
+        expect(adresseDeLaCliPrisma(sure, url), sure).toBe(url);
+      }
+    }
+    // Une base jetable reste libre.
+    expect(adresseDeLaCliPrisma("migrate reset", "postgresql://vectio:x@localhost:5433/vectio_test")).toContain("vectio_test");
+  });
+
+  it("prisma.config.ts passe bien par cette fonction, et rien d'autre ne décide", () => {
+    const config = readFileSync("prisma.config.ts", "utf8");
+    expect(config).toMatch(/adresseDeLaCliPrisma\(commandePrisma, process\.env\.DATABASE_URL\)/);
+    expect(config).not.toMatch(/throw new Error/);
   });
 });

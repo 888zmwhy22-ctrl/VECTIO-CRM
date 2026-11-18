@@ -15,41 +15,25 @@
 import "dotenv/config";
 import path from "node:path";
 import { defineConfig } from "prisma/config";
-import { mentionneLaBaseReelle, refusBaseReelle } from "./src/lib/garde-base-locale";
-
-const urlBaseDeDonnees = process.env.DATABASE_URL;
-
-if (!urlBaseDeDonnees) {
-  throw new Error(
-    "DATABASE_URL est absente. Copiez `.env.example` vers `.env` puis relancez la commande.",
-  );
-}
+import { adresseDeLaCliPrisma } from "./src/lib/garde-base-locale";
 
 /**
- * LA BASE RÉELLE DU POSTE NE PASSE QUE PAR `migrate deploy`. Les scripts du
- * projet ont leur garde, mais la CLI Prisma se tape aussi directement, et
- * `migrate dev` propose de TOUT EFFACER dès qu'il constate un écart entre
- * l'historique et la base. Ce fichier est lu par chaque commande Prisma :
- * c'est le seul endroit où l'on peut l'arrêter avant qu'elle ne parle à la
- * base. On liste ce qui est SÛR plutôt que ce qui est dangereux — une
- * commande ajoutée par une version future de Prisma sera refusée par défaut.
+ * L'ADRESSE ET SES DEUX GARDES vivent dans `adresseDeLaCliPrisma`
+ * (`src/lib/garde-base-locale.ts`), testée sans base :
+ *
+ *  - LA BASE RÉELLE DU POSTE ET LA PRODUCTION NE PASSENT QUE PAR UNE LISTE
+ *    BLANCHE (`migrate deploy`, `migrate status`, `generate`…). Les scripts du
+ *    projet ont leur garde, mais la CLI Prisma se tape aussi directement, et
+ *    `migrate dev` propose de TOUT EFFACER dès qu'il constate un écart. Ce
+ *    fichier est lu par chaque commande Prisma : c'est le seul endroit où l'on
+ *    peut l'arrêter avant qu'elle ne parle à la base.
+ *  - SANS ADRESSE (lot 3b), seules les commandes qui ne parlent à aucune base
+ *    (`generate`, `validate`, `format`, `version`) passent, avec une adresse
+ *    FACTICE explicite : la livraison construit l'application avant de lire
+ *    l'adresse au coffre, et ne doit recevoir aucun secret pour construire.
  */
-const COMMANDES_SURES_SUR_LA_BASE_REELLE = [
-  "migrate deploy",
-  "migrate status",
-  "generate",
-  "studio",
-  "validate",
-  "format",
-  "version",
-];
 const commandePrisma = process.argv.slice(2).filter((a) => !a.startsWith("-")).slice(0, 2).join(" ");
-if (
-  mentionneLaBaseReelle(urlBaseDeDonnees) &&
-  !COMMANDES_SURES_SUR_LA_BASE_REELLE.some((sure) => `${commandePrisma} `.startsWith(`${sure} `))
-) {
-  throw new Error(refusBaseReelle(`prisma ${commandePrisma}`));
-}
+const urlBaseDeDonnees = adresseDeLaCliPrisma(commandePrisma, process.env.DATABASE_URL);
 
 export default defineConfig({
   schema: path.join("prisma", "schema.prisma"),

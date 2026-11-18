@@ -127,6 +127,36 @@ jobs:
           npm run db:seed
           npm run test:ecrans
 
+  # Lot 3b : la livraison de recette CONSTRUIT l'application avant de lire
+  # l'adresse de la base au coffre, et ne doit recevoir aucun secret pour
+  # construire. Ce job reproduit exactement cette situation — aucune
+  # DATABASE_URL, aucun .env — pour qu'une dépendance à la base au moment de
+  # la construction se voie ici, et pas le jour d'une livraison.
+  construction-sans-base:
+    name: Construction sans base ni secret
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Paris
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installer la version de npm du projet
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
+      - name: Vérifier qu'aucune adresse de base n'est présente
+        run: |
+          if [ -n "${DATABASE_URL:-}" ] || [ -f .env ]; then
+            echo "::error::Ce job doit tourner SANS DATABASE_URL ni .env."
+            exit 1
+          fi
+      - name: Générer le client et construire, sans base
+        run: |
+          npm ci
+          npm run db:generate
+          npm run build
+
   infrastructure:
     name: Infrastructure (compilation seule)
     runs-on: ubuntu-latest
