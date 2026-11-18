@@ -33,6 +33,9 @@ import {
   rechercherCandidatsPositionnables,
   type CandidatTrouve,
 } from "@/app/positionnements/actions";
+import { ListeManques, cleDuManque, plusRienAilleurs } from "@/components/manques/liste-manques";
+import { useBrouillon, useDefilerALaReprise, useReprise } from "@/components/manques/brouillon";
+import type { ManqueAffiche } from "@/lib/manques";
 
 export type PositionnementAffiche = {
   id: string;
@@ -63,6 +66,12 @@ export function CandidatsPositionnes({
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // Lot « Débloquer en un clic » : l'envoi bloqué (un CV absent, un
+  // positionnement archivé…) se complète ici, puis se refait d'un clic.
+  const [blocage, setBlocage] = useState<{ candidatId: string; etape: "SHOOTE" | "RT"; manques: ManqueAffiche[] } | null>(
+    null,
+  );
+  const [leves, setLeves] = useState<ReadonlySet<string>>(new Set());
 
   function presenter(candidatId: string, etape: "SHOOTE" | "RT") {
     setErreur(null);
@@ -70,8 +79,11 @@ export function CandidatsPositionnes({
       const resultat = await positionnerCandidat(besoinId, candidatId, etape);
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setBlocage(resultat.manques?.length ? { candidatId, etape, manques: resultat.manques } : null);
+        setLeves(new Set());
         return;
       }
+      setBlocage(null);
       router.refresh();
     });
   }
@@ -95,6 +107,41 @@ export function CandidatsPositionnes({
           <p role="alert" className="border-b border-bordure px-5 py-2.5 text-xs text-danger">
             {erreur}
           </p>
+        ) : null}
+
+        {blocage ? (
+          <div className="space-y-2 border-b border-bordure px-5 py-3">
+            <ListeManques
+              manques={blocage.manques}
+              cleAction={`positionner:${besoinId}:${blocage.candidatId}:${blocage.etape}`}
+              leves={leves}
+              surLeve={(manque) => setLeves((avant) => new Set([...avant, cleDuManque(manque)]))}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBlocage(null);
+                  setErreur(null);
+                }}
+                className="text-xs text-texte-doux hover:text-texte"
+              >
+                Abandonner
+              </button>
+              {plusRienAilleurs(blocage.manques, leves) ? (
+                <Bouton
+                  type="button"
+                  taille="sm"
+                  variante="principal"
+                  disabled={enCours}
+                  onClick={() => presenter(blocage.candidatId, blocage.etape)}
+                >
+                  {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                  {blocage.etape === "SHOOTE" ? "Envoyer le CV" : "Présenter en RT"}
+                </Bouton>
+              ) : null}
+            </div>
+          </div>
         ) : null}
 
         {positionnements.length > 0 ? (
@@ -154,8 +201,8 @@ export function CandidatsPositionnes({
                   <p className="mt-0.5 text-xs text-texte-doux">{suggestion.raisons.join(" · ")}</p>
                 </div>
                 <BoutonsPositionner
-                  desactive={enCours || !suggestion.aUnCv}
-                  titre={suggestion.aUnCv ? undefined : "Joignez d'abord son CV : on n'envoie pas un candidat sans CV."}
+                  desactive={enCours}
+                  titre={suggestion.aUnCv ? undefined : "Son CV manque : vous pourrez le joindre au moment de l'envoi."}
                   onChoisir={(etape) => presenter(suggestion.candidat.id, etape)}
                 />
               </li>
@@ -186,18 +233,56 @@ function CartePositionnement({
   const [motif, setMotif] = useState("");
   const [commentaire, setCommentaire] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
+  /** L'étape tentée, pour la refaire d'un clic au retour d'un « aller à ». */
+  const [etapeVisee, setEtapeVisee] = useState<string>("");
+
+  // LE BROUILLON (lot « Débloquer en un clic ») : quitter un R+ demande
+  // d'annuler la mission sur sa fiche ; au retour, la saisie est là et
+  // l'action se refait d'un clic. Du texte seulement, effacé à l'issue.
+  const cleAction = `positionnement:${positionnement.id}`;
+  const { brouillon } = useReprise(cleAction);
+  const [brouillonApplique, setBrouillonApplique] = useState(false);
+  if (brouillon && !brouillonApplique) {
+    setBrouillonApplique(true);
+    setEtapeVisee(brouillon.etapeVisee ?? "");
+    setSaisie(brouillon.saisie === "R_PLUS" || brouillon.saisie === "REFUSE" ? brouillon.saisie : null);
+    setTjm(brouillon.tjm ?? "");
+    setDemarrage(brouillon.demarrage ?? "");
+    setMotif(brouillon.motif ?? "");
+    setCommentaire(brouillon.commentaire ?? "");
+  }
+  const effacerLeBrouillon = useBrouillon(
+    cleAction,
+    { etapeVisee, saisie: saisie ?? "", tjm, demarrage, motif, commentaire },
+    manques.length > 0,
+  );
+  const carte = useDefilerALaReprise<HTMLElement>(brouillonApplique);
 
   function enregistrer(etape: string, details: Parameters<typeof changerEtapePositionnement>[2] = {}) {
     setErreur(null);
+    setEtapeVisee(etape);
     demarrer(async () => {
       const resultat = await changerEtapePositionnement(positionnement.id, etape, details);
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
+      effacerLeBrouillon();
+      setManques([]);
+      setEtapeVisee("");
       setSaisie(null);
       router.refresh();
     });
+  }
+
+  function abandonner() {
+    effacerLeBrouillon();
+    setManques([]);
+    setEtapeVisee("");
+    setErreur(null);
+    setSaisie(null);
   }
 
   const motifAffiche = positionnement.motifRefus
@@ -205,7 +290,7 @@ function CartePositionnement({
     : null;
 
   return (
-    <article className="rounded-lg border border-bordure bg-surface-haute p-2.5">
+    <article ref={carte} className="rounded-lg border border-bordure bg-surface-haute p-2.5">
       <Link
         href={`/candidats/${positionnement.candidat.id}`}
         className="block truncate text-sm font-medium text-texte transition-colors hover:text-marque-texte"
@@ -257,7 +342,7 @@ function CartePositionnement({
           <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM vendu (€)" className="h-7 text-xs" />
           <Champ aria-label="Démarrage prévu" type="date" value={demarrage} onChange={(e) => setDemarrage(e.target.value)} className="h-7 text-xs" />
           <div className="flex justify-end gap-1.5">
-            <button type="button" onClick={() => setSaisie(null)} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
+            <button type="button" onClick={abandonner} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
             <Bouton
               type="button"
               taille="sm"
@@ -282,7 +367,7 @@ function CartePositionnement({
           />
           <Champ aria-label="Commentaire" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} placeholder="Précision (facultatif)" className="h-7 text-xs" />
           <div className="flex justify-end gap-1.5">
-            <button type="button" onClick={() => setSaisie(null)} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
+            <button type="button" onClick={abandonner} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
             <Bouton
               type="button"
               taille="sm"
@@ -300,6 +385,31 @@ function CartePositionnement({
         <p role="alert" className="mt-1.5 text-xs text-danger">
           {erreur}
         </p>
+      ) : null}
+
+      <ListeManques
+        className="mt-2"
+        manques={manques}
+        cleAction={cleAction}
+        surLeve={() => router.refresh()}
+        // Le TJM et la date du R+ se saisissent juste au-dessus.
+        champAction={() => null}
+      />
+
+      {/* De retour d'un « aller à » sans saisie à rouvrir (« Revenir au RT ») :
+          l'action interrompue se refait d'un clic. */}
+      {brouillonApplique && etapeVisee === "RT" && saisie === null && manques.length === 0 ? (
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-marque-texte/30 p-2 text-xs">
+          <span className="text-texte">Reprendre : revenir au RT</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={abandonner} className="text-texte-doux hover:text-texte">
+              Abandonner
+            </button>
+            <Bouton type="button" taille="sm" disabled={enCours} onClick={() => enregistrer("RT")} className="h-7 px-2 text-xs">
+              Revenir au RT
+            </Bouton>
+          </span>
+        </div>
       ) : null}
     </article>
   );

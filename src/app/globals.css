@@ -288,6 +288,23 @@
 }
 
 /* =============================================================================
+   Le champ à compléter (lot « Débloquer en un clic »)
+   =============================================================================
+   Un « aller à » ouvre l'écran exact et y MET EN ÉVIDENCE le champ qui
+   manque : un cadre de la couleur du focus, posé par le bandeau de reprise
+   (`data-mis-en-evidence`). Un contour plutôt qu'un fond : il se voit sur
+   n'importe quelle carte, dans les deux thèmes, sans toucher au contraste du
+   texte qu'il entoure.
+   ========================================================================== */
+
+[data-mis-en-evidence] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: 0.5rem;
+  scroll-margin-top: 6rem;
+}
+
+/* =============================================================================
    L'annonce d'ouverture de compte (lot 9b)
    =============================================================================
    Elle monte depuis le bas et s'installe ; la pastille fait un petit bond,

@@ -79,6 +79,7 @@ import { journaliserCreation, journaliserModification } from "@/lib/services/jou
 import { chercherDoublonsCandidat, echecFicheAnonymisee, lireCandidatVisible } from "@/lib/services/candidats";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { ecrireEntretien, lireEtatRecrutement, manquesPourEtape } from "@/lib/services/recrutement";
+import { messageManques } from "@/lib/manques";
 import { creerActivite } from "@/lib/services/activites";
 import { creerTache } from "@/lib/services/taches";
 import {
@@ -531,9 +532,9 @@ export async function sourcerCandidat(
       "EC1",
       maintenant,
     );
-    if (manques.length > 0) {
-      return echec(`Pour enregistrer l'entretien (EC1), il manque : ${manques.join(" ; ")}.`);
-    }
+    // Le candidat n'existe pas encore : ses manques sont les champs mêmes du
+    // formulaire de sourcing, qu'on complète là où l'on est déjà.
+    if (manques.length > 0) return echec(messageManques("Pour enregistrer l'entretien (EC1)", manques));
   }
 
   // Le dédoublonnage du lot 4, tel quel : une clé qui n'appartient qu'à une

@@ -92,6 +92,33 @@ export async function changerStatutCandidat(id: string, statut: string): Promise
   return { succes: true, id };
 }
 
+/**
+ * Lot « Débloquer en un clic » : un champ complété depuis la fenêtre d'un
+ * blocage. Le service n'écrit que ce qui arrive rempli.
+ */
+export async function completerCandidat(id: string, champs: Record<string, unknown>): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCandidats.completerCandidat(id, champs, await contexteCourant()),
+    "La fiche n'a pas pu être complétée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(id);
+  return { succes: true, id };
+}
+
+/** Lot « Débloquer en un clic » : « Remettre en process », confirmé à l'écran. */
+export async function remettreEnProcess(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceRecrutement.remettreEnProcess(id, await contexteCourant()),
+    "Le candidat n'a pas pu être remis en process.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(id);
+  return { succes: true, id };
+}
+
 export async function archiverCandidat(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceCandidats.archiverCandidat(id, await contexteCourant()),

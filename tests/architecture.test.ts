@@ -17,6 +17,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { CHAMPS_SUIVIS } from "@/lib/journal";
+import type { DefinitionManque } from "@/lib/manques";
 
 /** Tous les fichiers .ts/.tsx d'un dossier, récursivement. */
 function fichiersSource(dossier: string): string[] {
@@ -1555,5 +1556,81 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
       }
     }
     expect([...inconnus]).toEqual([]);
+  });
+});
+
+describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, ou se dit refus", () => {
+  // Lu SANS la base : le catalogue et le plan du site sont des fichiers purs.
+  const lire = (chemin: string) => codeSansCommentaires(chemin);
+
+  it("chaque manque a une résolution que l'écran sait rendre et que le service sait autoriser", async () => {
+    const { CATALOGUE_MANQUES, EDITEURS_SUR_PLACE } = await import("@/lib/manques");
+    const editeurs = lire("src/components/manques/editeurs.tsx");
+    const service = lire("src/lib/services/manques.ts");
+
+    // Chaque éditeur du catalogue a son composant ET sa ligne de droit.
+    for (const editeur of EDITEURS_SUR_PLACE) {
+      expect(editeurs, `éditeur ${editeur} sans composant`).toMatch(new RegExp(`\\b${editeur}:\\s*Editeur`));
+      expect(service, `éditeur ${editeur} sans contrôle de droit`).toMatch(new RegExp(`case "${editeur}"`));
+    }
+
+    for (const [code, brute] of Object.entries(CATALOGUE_MANQUES)) {
+      const definition: DefinitionManque = brute;
+      if (definition.nature === "REFUS") {
+        expect(definition.pourquoi.length, `${code} : un refus dit pourquoi`).toBeGreaterThan(20);
+        continue;
+      }
+      if (definition.resolution === "SUR_PLACE") {
+        expect(EDITEURS_SUR_PLACE, code).toContain(definition.editeur);
+        if (definition.editeur === "DEPOT_DOCUMENT") expect(definition.typeDocument, code).toBeTruthy();
+        continue;
+      }
+      if (definition.resolution === "OUVRIR") {
+        // UN « OUVRIR » mène à une page déclarée, à une ancre qui existe.
+        const { ROUTES } = await import("@/lib/plan-du-site");
+        expect(Object.keys(ROUTES), `${code} : route non déclarée`).toContain(definition.route);
+        if (definition.ancre) {
+          const interfaceComplete = INTERFACE.map((fichier) => readFileSync(fichier, "utf8")).join("\n");
+          expect(interfaceComplete, `${code} : aucune ancre « ${definition.ancre} »`).toContain(`id="${definition.ancre}"`);
+        }
+        continue;
+      }
+      // UN « ALLER À » doit mener à une page déclarée, qui sait ramener.
+      expect(definition.resolution, code).toBe("ALLER_A");
+    }
+  });
+
+  it("chaque « aller à » vise une page du plan du site qui porte le bandeau de retour", async () => {
+    const { CATALOGUE_MANQUES } = await import("@/lib/manques");
+    const { ROUTES } = await import("@/lib/plan-du-site");
+    const service = lire("src/lib/services/manques.ts");
+
+    for (const [code, definition] of Object.entries(CATALOGUE_MANQUES)) {
+      if (definition.nature !== "MANQUE" || definition.resolution !== "ALLER_A") continue;
+      expect(Object.keys(ROUTES), `${code} : route non déclarée`).toContain(definition.route);
+      const page = path.join("src", "app", ...definition.route.split("/").filter(Boolean), "page.tsx");
+      expect(lire(page), `${code} : ${page} ne ramène pas l'utilisateur`).toContain("<RepriseEnCours");
+      // Le champ à mettre en évidence existe vraiment quelque part à l'écran.
+      if (definition.champ) {
+        const interfaceComplete = INTERFACE.map((fichier) => readFileSync(fichier, "utf8")).join("\n");
+        expect(interfaceComplete, `${code} : aucun data-champ="${definition.champ}"`).toContain(
+          `data-champ="${definition.champ}"`,
+        );
+      }
+      expect(service, `${code} : aucune vérification de retour`).toMatch(new RegExp(`\\b${code}:\\s*async`));
+    }
+  });
+
+  /**
+   * UN MANQUE NE S'ÉCRIT PLUS EN PHRASE. « il manque : … » fabriqué à la main
+   * dans un service ne dit à l'écran ni quoi compléter ni où : on passe par
+   * `manque(code, …)` et `messageManques`. Tous les services sont convertis
+   * depuis le sous-lot 3 : la règle vaut pour tous, sans exception.
+   */
+  it("aucun service n'écrit « il manque » à la main", () => {
+    const fautifs = fichiersSource(path.join("src", "lib", "services"))
+      .filter((fichier) => /il manque/i.test(codeSansCommentaires(fichier)))
+      .map((fichier) => path.relative(".", fichier));
+    expect(fautifs).toEqual([]);
   });
 });

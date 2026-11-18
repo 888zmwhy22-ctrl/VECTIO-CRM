@@ -1654,6 +1654,52 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
+ * dépliée, le champ désigné — et montre le bandeau qui ramènera
+ * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
+ * repris : le bandeau n'apparaît pas, aucun lien ne part ailleurs.
+ */
+async function lAllerRetourDUnBlocage(admin: Personne) {
+  titre("20. Débloquer en un clic : l'aller-retour");
+
+  const mission = await db.mission.findFirst({
+    where: { ...ACTIF, statut: "A_DEMARRER" },
+    select: { id: true, besoinId: true },
+  });
+  if (!mission) {
+    console.log("  ⚠️  Aucune mission « à démarrer » : contrôle sauté.");
+    return;
+  }
+
+  const retour = `/besoins/${mission.besoinId}?reprendre=positionnement%3Acontrole`;
+  const parametres = (retourDonne: string) =>
+    new URLSearchParams({
+      manque: "POSITIONNEMENT_MISSION_A_ANNULER",
+      fiche: mission.id,
+      surligner: "motifAnnulation",
+      retour: retourDonne,
+    }).toString();
+
+  const page = await ouvrir(`/missions/${mission.id}?${parametres(retour)}`, admin);
+  verifier("la fiche mission s'ouvre", page.statut === 200, `Statut ${page.statut}.`);
+  verifier("le bandeau annonce ce qu'on vient compléter", page.texte.includes("Vous complétez ici"));
+  verifier("l'annulation est dépliée d'emblée", page.html.includes('id="annuler-mission"'));
+  verifier("le champ à compléter est désigné", page.html.includes('data-champ="motifAnnulation"'));
+
+  for (const piege of ["https://exemple.fr/", "//exemple.fr/", "/\\exemple.fr"]) {
+    const piegee = await ouvrir(`/missions/${mission.id}?${parametres(piege)}`, admin);
+    verifier(
+      `un retour « ${piege} » n'est pas repris`,
+      // L'adresse demandée figure forcément dans les données de la page ; ce
+      // qui compte : ni bandeau, ni lien qui parte vers ce site.
+      piegee.statut === 200 &&
+        !piegee.texte.includes("Vous complétez ici") &&
+        !/href="[^"]*exemple\.fr/.test(piegee.html),
+    );
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -1759,6 +1805,7 @@ async function main() {
     await laNavigation(utilisateurs);
     await leVariable(utilisateurs);
     await unDocumentSeLitCommeSaFiche(utilisateurs);
+    await lAllerRetourDUnBlocage(admin);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

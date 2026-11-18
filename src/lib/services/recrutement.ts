@@ -28,6 +28,7 @@ import { ACTIF } from "@/lib/archivage";
 import {
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
+  STATUTS_CANDIDAT,
   NIVEAUX_ENTRETIEN,
   etapeEntretien,
   libelle,
@@ -37,6 +38,7 @@ import {
 import { formaterDate } from "@/lib/utils";
 import { schemaEntretien, schemaPassageEtape } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecIntrouvable,
   echecValidation,
@@ -44,6 +46,9 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { manque, messageManques, type CodeManque, type Manque, type ManqueAffiche } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
@@ -137,25 +142,40 @@ export type CandidatPourRegles = Pick<
   | "localisation"
   | "propositionContrat"
   | "propositionMontant"
->;
+> & {
+  /** Absent pour le sourcing éclair : la fiche n'existe pas encore. */
+  id?: string;
+};
 
 export function manquesPourEtape(
   etat: Omit<EtatRecrutement, "candidat"> & { candidat: CandidatPourRegles },
   cible: EtapeRecrutement,
   maintenant: Date = new Date(),
-): string[] {
+): Manque[] {
   const { candidat, leviers, documents, avisParNiveau } = etat;
-  const manques: string[] = [];
+  const manques: Manque[] = [];
+  // Le candidat du sourcing éclair n'existe pas encore : pas de fiche à
+  // désigner, ses manques se complètent dans le formulaire même.
+  const surLaFiche = candidat.id ? { ficheId: candidat.id } : {};
+  const ajouter = (code: CodeManque, libelle: string, precision: { niveau?: number } = {}) =>
+    manques.push(manque(code, libelle, { ...surLaFiche, ...precision }));
 
   if (rang(cible) === -1) {
-    return [`l'étape ${cible} n'est pas utilisée : le processus compte ${NIVEAUX_ENTRETIEN} niveaux d'entretien`];
+    return [
+      manque(
+        "CANDIDAT_ETAPE_INCONNUE",
+        `l'étape ${cible} n'est pas utilisée : le processus compte ${NIVEAUX_ENTRETIEN} niveaux d'entretien`,
+      ),
+    ];
   }
 
   /** L'entretien de niveau n doit exister et conclure à un « go ». */
   const exigerGo = (niveau: number) => {
     const avis = avisParNiveau.get(niveau);
-    if (!avis) manques.push(`l'EC${niveau} (entretien à enregistrer, avec un avis « go »)`);
-    else if (avis !== "GO") manques.push(`un avis « go » à l'EC${niveau} (avis enregistré : no go)`);
+    if (!avis) ajouter("CANDIDAT_ENTRETIEN", `l'EC${niveau} (entretien à enregistrer, avec un avis « go »)`, { niveau });
+    else if (avis !== "GO") {
+      ajouter("CANDIDAT_AVIS_NO_GO", `un avis « go » à l'EC${niveau} (avis enregistré : no go)`, { niveau });
+    }
   };
 
   switch (cible) {
@@ -163,18 +183,21 @@ export function manquesPourEtape(
       break;
 
     case "EC1": {
-      if (!documents.has("CV")) manques.push("le CV en pièce jointe");
-      if (!candidat.disponibleLe) manques.push("la date de disponibilité");
+      if (!documents.has("CV")) ajouter("CANDIDAT_CV", "le CV en pièce jointe");
+      if (!candidat.disponibleLe) ajouter("CANDIDAT_DISPONIBILITE", "la date de disponibilité");
 
       if (!candidat.autorisationTravail) {
-        manques.push("l'autorisation de travail en France");
+        ajouter("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail en France");
       } else if (candidat.autorisationTravail === "A_VERIFIER") {
-        manques.push("l'autorisation de travail, encore « à vérifier »");
+        ajouter("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail, encore « à vérifier »");
       } else if (candidat.autorisationTravail === "TITRE_SEJOUR") {
         if (!candidat.titreSejourJusquau) {
-          manques.push("la date de fin de validité du titre de séjour");
+          ajouter("CANDIDAT_TITRE_SEJOUR_FIN", "la date de fin de validité du titre de séjour");
         } else if (candidat.titreSejourJusquau < maintenant) {
-          manques.push(`un titre de séjour valide (celui enregistré a expiré le ${formaterDate(candidat.titreSejourJusquau)})`);
+          ajouter(
+            "CANDIDAT_TITRE_SEJOUR_FIN",
+            `un titre de séjour valide (celui enregistré a expiré le ${formaterDate(candidat.titreSejourJusquau)})`,
+          );
         }
       }
 
@@ -182,21 +205,21 @@ export function manquesPourEtape(
       // (`remunerationDe`) : le portage se paie au TJM, comme un freelance.
       const remuneration = remunerationDe(candidat.typeContrat);
       if (!remuneration) {
-        manques.push("le statut recherché (salarié, freelance ou portage)");
+        ajouter("CANDIDAT_STATUT_RECHERCHE", "le statut recherché (salarié, freelance ou portage)");
       } else if (remuneration === "SALAIRE" && !candidat.pretentionSalaire) {
-        manques.push("la prétention salariale");
+        ajouter("CANDIDAT_PRETENTION_SALAIRE", "la prétention salariale");
       } else if (remuneration === "TJM" && !candidat.pretentionTjm) {
-        manques.push("la prétention en TJM");
+        ajouter("CANDIDAT_PRETENTION_TJM", "la prétention en TJM");
       } else if (
         remuneration === "LES_DEUX" &&
         !candidat.pretentionSalaire &&
         !candidat.pretentionTjm
       ) {
-        manques.push("une prétention (salaire ou TJM)");
+        ajouter("CANDIDAT_PRETENTION", "une prétention (salaire ou TJM)");
       }
 
-      if (leviers.length === 0) manques.push("au moins un levier");
-      if (!candidat.localisation) manques.push("la localisation");
+      if (leviers.length === 0) ajouter("CANDIDAT_LEVIERS", "au moins un levier");
+      if (!candidat.localisation) ajouter("CANDIDAT_LOCALISATION", "la localisation");
       break;
     }
 
@@ -210,14 +233,16 @@ export function manquesPourEtape(
 
     case "PROPAL":
       exigerGo(NIVEAUX_ENTRETIEN);
-      if (!candidat.propositionContrat) manques.push("le statut proposé (salarié ou freelance)");
-      if (!candidat.propositionMontant) manques.push("le montant proposé");
+      if (!candidat.propositionContrat) {
+        ajouter("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)");
+      }
+      if (!candidat.propositionMontant) ajouter("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé");
       break;
 
     case "RH_PLUS":
-      if (!documents.has("CONTRAT")) manques.push("le contrat signé en pièce jointe");
+      if (!documents.has("CONTRAT")) ajouter("CANDIDAT_CONTRAT_SIGNE", "le contrat signé en pièce jointe");
       if (candidat.autorisationTravail === "TITRE_SEJOUR" && !documents.has("TITRE_SEJOUR")) {
-        manques.push("la copie du titre de séjour en pièce jointe");
+        ajouter("CANDIDAT_COPIE_TITRE_SEJOUR", "la copie du titre de séjour en pièce jointe");
       }
       break;
   }
@@ -244,7 +269,7 @@ export function preparerPassageEtape(
   cible: EtapeRecrutement,
   demande: { propositionContrat?: string | null; propositionMontant?: number | null },
   maintenant: Date,
-): { donnees: Partial<Candidat>; manques: string[] } {
+): { donnees: Partial<Candidat>; manques: Manque[] } {
   const actuel = etat.candidat;
   let donnees: Partial<Candidat> = { etape: cible };
 
@@ -265,25 +290,62 @@ export function preparerPassageEtape(
 }
 
 /** Message d'un passage refusé, qui dit tout ce qui manque. */
-function messagePassageRefuse(cible: EtapeRecrutement, manques: string[]): string {
-  return `Pour passer en ${libelle(ETAPES_RECRUTEMENT, cible)}, il manque : ${manques.join(" ; ")}.`;
+function messagePassageRefuse(cible: EtapeRecrutement, manques: readonly Manque[]): string {
+  return messageManques(`Pour passer en ${libelle(ETAPES_RECRUTEMENT, cible)}`, manques);
+}
+
+/** Le dernier avis « no go » rendu, s'il y en a un : il a écarté le candidat. */
+export function niveauNoGo(etat: Pick<EtatRecrutement, "avisParNiveau">): number | null {
+  for (const [niveau, avis] of etat.avisParNiveau) if (avis === "NO_GO") return niveau;
+  return null;
+}
+
+/**
+ * CE QUI ARRÊTE LE PROCESSUS AVANT TOUTE RÈGLE DE PASSAGE : l'opposition au
+ * démarchage, et un candidat qui n'est plus « en process ». Le second se lève
+ * (« Remettre en process ») — SAUF s'il a été écarté par un « no go » : ce
+ * n'est alors pas un manque mais la décision de l'entretien, qu'on ne
+ * contourne pas. Écrit une fois pour l'écran et pour le refus.
+ */
+export function blocagesDuProcessus(etat: EtatRecrutement): Manque[] {
+  const { candidat } = etat;
+  const surLaFiche = { ficheId: candidat.id };
+  if (candidat.anonymiseLe) {
+    return [manque("CANDIDAT_ANONYMISE", "un candidat non anonymisé", surLaFiche)];
+  }
+  if (candidat.optOut) {
+    return [manque("CANDIDAT_OPPOSE_DEMARCHAGE", "un candidat qui ne s'oppose pas au démarchage", surLaFiche)];
+  }
+  if (candidat.statut === "EN_PROCESS") return [];
+  const statut = libelle(STATUTS_CANDIDAT, candidat.statut);
+  const noGo = niveauNoGo(etat);
+  if (noGo !== null && candidat.statut === "ECARTE") {
+    return [
+      manque("CANDIDAT_AVIS_NO_GO", `un candidat « en process » (il a été écarté par un « no go » à l'EC${noGo})`, {
+        ...surLaFiche,
+        niveau: noGo,
+      }),
+    ];
+  }
+  return [manque("CANDIDAT_PAS_EN_PROCESS", `un candidat « en process » (il est « ${statut} »)`, surLaFiche)];
 }
 
 /**
  * Ce qui manque pour l'étape suivante, sans rien écrire. Sert à l'écran pour
- * annoncer, sur la fiche, ce qu'il reste à compléter.
+ * annoncer, sur la fiche, ce qu'il reste à compléter — et, depuis le lot
+ * « Débloquer en un clic », comment le compléter SUR PLACE, pour qui regarde.
  */
 export async function verifierPassage(
   candidatId: string,
-): Promise<ResultatService<{ etapeSuivante: EtapeRecrutement | null; manques: string[] }>> {
+  contexte: Contexte,
+): Promise<ResultatService<{ etapeSuivante: EtapeRecrutement | null; manques: ManqueAffiche[] }>> {
   const etat = await lireEtatRecrutement(candidatId);
   if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");
 
   const suivante = etapeSuivante(etat.candidat.etape);
-  return reussite({
-    etapeSuivante: suivante,
-    manques: suivante ? manquesPourEtape(etat, suivante) : [],
-  });
+  const blocages = blocagesDuProcessus(etat);
+  const manques = suivante ? [...blocages, ...manquesPourEtape(etat, suivante)] : [];
+  return reussite({ etapeSuivante: suivante, manques: await resoudreManques(manques, contexte) });
 }
 
 // -----------------------------------------------------------------------------
@@ -311,7 +373,8 @@ export async function changerEtapeCandidat(
   const ecart = rang(cible) - rang(actuel.etape);
 
   if (rang(cible) === -1) {
-    return echec(messagePassageRefuse(cible, manquesPourEtape(etat, cible)));
+    const manques = manquesPourEtape(etat, cible);
+    return avecManques(echec(messagePassageRefuse(cible, manques)), await resoudreManques(manques, contexte));
   }
   if (ecart === 0) return reussite(actuel);
 
@@ -326,22 +389,73 @@ export async function changerEtapeCandidat(
   let donnees: Partial<Candidat> = { etape: cible };
 
   if (ecart === 1) {
+    const blocages = blocagesDuProcessus(etat);
     if (actuel.statut !== "EN_PROCESS") {
-      return echec(
-        "Ce candidat n'est plus en process (écarté, désisté ou en veille) : remettez-le « En process » avant de le faire avancer.",
+      return avecManques(
+        echec(
+          "Ce candidat n'est plus en process (écarté, désisté ou en veille) : remettez-le « En process » avant de le faire avancer.",
+        ),
+        await resoudreManques(blocages, contexte),
       );
     }
     if (actuel.optOut) {
-      return echec("Ce candidat s'est opposé au démarchage : son processus ne peut pas avancer.");
+      return avecManques(
+        echec("Ce candidat s'est opposé au démarchage : son processus ne peut pas avancer."),
+        await resoudreManques(blocages, contexte),
+      );
     }
 
     const passage = preparerPassageEtape(etat, cible, analyse.data, maintenant);
-    if (passage.manques.length > 0) return echec(messagePassageRefuse(cible, passage.manques));
+    if (passage.manques.length > 0) {
+      return avecManques(
+        echec(messagePassageRefuse(cible, passage.manques)),
+        await resoudreManques(passage.manques, contexte),
+      );
+    }
     donnees = passage.donnees;
   }
 
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
+    await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(candidat);
+}
+
+/**
+ * « REMETTRE EN PROCESS » DEPUIS LA FENÊTRE D'UN BLOCAGE (lot « Débloquer en
+ * un clic »). Plus étroit que `changerStatutCandidat`, qui reste l'outil de
+ * la fiche : ici on ne lève QUE le manque `CANDIDAT_PAS_EN_PROCESS`. Une
+ * opposition au démarchage ou un « no go » ne sont pas des manques — on ne
+ * les lève pas d'un clic, et le service le refuse quoi que montre l'écran.
+ * L'écran demande une confirmation ; le journal garde le changement.
+ */
+export async function remettreEnProcess(id: string, contexte: Contexte): Promise<ResultatService<Candidat>> {
+  const eteinte = refusFonctionEteinte("DEBLOQUER_EN_UN_CLIC");
+  if (eteinte) return eteinte;
+
+  const etat = await lireEtatRecrutement(id);
+  if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");
+  const actuel = etat.candidat;
+  if (actuel.anonymiseLe) return echecFicheAnonymisee();
+  if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  if (actuel.statut === "EN_PROCESS") return reussite(actuel);
+  const blocage = blocagesDuProcessus(etat)[0];
+  if (blocage?.code !== "CANDIDAT_PAS_EN_PROCESS") {
+    return echec(
+      blocage?.code === "CANDIDAT_OPPOSE_DEMARCHAGE"
+        ? "Ce candidat s'est opposé au démarchage : son processus ne reprend pas."
+        : "Ce candidat a été écarté par un « no go » : son processus ne reprend pas d'un clic.",
+    );
+  }
+
+  const candidat = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({ where: { id }, data: { statut: "EN_PROCESS" } });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
     return modifie;
   });
@@ -361,6 +475,7 @@ export async function enregistrerEntretien(
   candidatId: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Entretien>> {
   const analyse = schemaEntretien.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -384,6 +499,15 @@ export async function enregistrerEntretien(
     return echec(
       `Passez d'abord le candidat en EC${niveau} : les conditions d'entrée sont vérifiées à ce moment-là.`,
     );
+  }
+
+  // On enregistre un entretien QUI A EU LIEU (lot « Débloquer en un clic ») :
+  // un avis rendu sur un entretien à venir ouvrirait l'étape suivante sur
+  // une promesse. Une marge d'une heure tolère une horloge un peu en avance.
+  if (analyse.data.dateEntretien.getTime() > maintenant.getTime() + 60 * 60 * 1000) {
+    return echec("Un entretien s'enregistre une fois mené : sa date ne peut pas être dans le futur.", {
+      dateEntretien: ["Indiquez la date à laquelle l'entretien a eu lieu."],
+    });
   }
 
   const entretien = await db.$transaction((transaction) =>

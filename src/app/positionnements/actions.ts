@@ -84,6 +84,18 @@ export async function archiverPositionnement(id: string): Promise<ResultatAction
   return { succes: true, id };
 }
 
+/** Lot « Débloquer en un clic » : restaurer plutôt que présenter une seconde fois. */
+export async function restaurerPositionnement(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => servicePositionnements.restaurerPositionnement(id, await contexteCourant()),
+    "Le positionnement n'a pas pu être restauré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(resultat.donnees);
+  return { succes: true, id };
+}
+
 export type CandidatTrouve = { id: string; libelle: string; detail: string | null };
 
 /**

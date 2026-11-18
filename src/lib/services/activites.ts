@@ -13,6 +13,7 @@
 
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
+import { manque, manquesDeLAction, messageManques } from "@/lib/manques";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
@@ -203,16 +204,17 @@ function manquesDuRealise(donnees: {
   prochaineActionEcheanceLe: Date | null | undefined;
 }): EchecService | null {
   const manques = [
-    ...(donnees.compteRendu?.trim() ? [] : ["un compte rendu, même court"]),
-    ...(donnees.prochaineActionTitre?.trim() ? [] : ["une prochaine action"]),
-    ...(donnees.prochaineActionEcheanceLe ? [] : ["une date pour cette action"]),
+    ...(donnees.compteRendu?.trim() ? [] : [manque("ACTIVITE_COMPTE_RENDU", "un compte rendu, même court")]),
+    ...(donnees.prochaineActionTitre?.trim() ? [] : [manque("ACTIVITE_PROCHAINE_ACTION", "une prochaine action")]),
+    ...(donnees.prochaineActionEcheanceLe ? [] : [manque("ACTIVITE_ECHEANCE_ACTION", "une date pour cette action")]),
   ];
   if (manques.length === 0) return null;
 
   // Le message dit QUELLE marche est en jeu : « il manque un compte rendu »
-  // sans contexte donne l'impression d'une exigence arbitraire.
-  return echec(
-    `Pour un rendez-vous réalisé (RDV), il manque : ${manques.join(" ; ")}. C'est ce qui rend le pilotage possible.`,
+  // sans contexte donne l'impression d'une exigence arbitraire. Ce sont des
+  // champs du formulaire même : leurs erreurs s'affichent sous chacun.
+  const refus = echec(
+    `${messageManques("Pour un rendez-vous réalisé (RDV)", manques)} C'est ce qui rend le pilotage possible.`,
     {
       ...(donnees.compteRendu?.trim() ? {} : { compteRendu: ["Obligatoire sur un rendez-vous réalisé."] }),
       ...(donnees.prochaineActionTitre?.trim()
@@ -223,6 +225,7 @@ function manquesDuRealise(donnees: {
         : { prochaineActionEcheanceLe: ["Une action sans date ne remonte jamais."] }),
     },
   );
+  return { ...refus, manques: manquesDeLAction(manques) };
 }
 
 /** La prochaine action d'un échange, créée dans SA transaction. */

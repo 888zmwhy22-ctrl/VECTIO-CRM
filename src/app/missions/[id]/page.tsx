@@ -18,6 +18,7 @@ import { lireJournal } from "@/lib/services/journal";
 import { lireFicheMission, lireMission } from "@/lib/services/missions";
 import { lireDemarrage } from "@/lib/services/demarrage";
 import { CycleMission } from "@/app/missions/[id]/cycle-mission";
+import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
 import { restaurer } from "@/app/missions/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import {
@@ -43,8 +44,15 @@ export async function generateMetadata({
   return { title: resultat.succes ? resultat.donnees.intitule : "Mission introuvable" };
 }
 
-export default async function FicheMission({ params }: { params: Promise<{ id: string }> }) {
+export default async function FicheMission({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
+  const parametres = await searchParams;
   const contexte = await contexteLecture();
 
   const [fiche, journal, manques] = await Promise.all([
@@ -77,6 +85,8 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
           </span>
         }
       />
+      {/* Arrivé ici par « aller à » depuis un blocage : le bandeau ramène. */}
+      <RepriseEnCours parametres={parametres} />
 
       <div className="space-y-6 p-8">
         {mission.archiveLe ? (
@@ -220,7 +230,7 @@ export default async function FicheMission({ params }: { params: Promise<{ id: s
             <CycleMission
               missionId={mission.id}
               statut={mission.statut}
-              manquesPourLeDPlus={manques.succes && manques.donnees.statutMission === "A_DEMARRER" ? manques.donnees.manquesHorsPanneau : []}
+              manquesPourLeDPlus={manques.succes && manques.donnees.statutMission === "A_DEMARRER" ? manques.donnees.manquesHorsPanneau.map((manque) => manque.libelle) : []}
             />
           </Carte>
         )}

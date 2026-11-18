@@ -17,6 +17,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Mail, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
+import { ListeManques } from "@/components/manques/liste-manques";
 import { cn, formaterDate, formaterDateHeure } from "@/lib/utils";
 import type { EtatInformationRgpd } from "@/lib/information-rgpd";
 import type { ApercuInformation } from "@/lib/services/information-rgpd";
@@ -115,9 +116,21 @@ export function InformationRgpd({
             {apercu.corps}
           </pre>
           {apercu.blocages.length > 0 ? (
-            <p role="alert" className="text-sm text-danger">
-              Envoi impossible : {apercu.blocages.join(" ; ")}.
-            </p>
+            <>
+              <p role="alert" className="text-sm text-danger">
+                Envoi impossible : {apercu.blocages.join(" ; ")}.
+              </p>
+              {/* Lot « Débloquer en un clic » : l'adresse se complète ici, et
+                  l'aperçu se refait aussitôt avec elle. */}
+              <ListeManques
+                manques={apercu.manques}
+                cleAction={`information-rgpd:${candidatId}`}
+                surLeve={() => {
+                  router.refresh();
+                  preparer();
+                }}
+              />
+            </>
           ) : (
             <p className="text-xs text-texte-doux">
               Vérifiez l&apos;adresse : un email parti ne se rattrape pas. Il partira de votre boîte Microsoft.

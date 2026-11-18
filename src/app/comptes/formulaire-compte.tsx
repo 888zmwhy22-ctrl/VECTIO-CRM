@@ -25,6 +25,7 @@ import {
   TYPES_COMPTE,
 } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
+import { ListeManques } from "@/components/manques/liste-manques";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
 export type CompteModifiable = {
@@ -106,6 +107,10 @@ export function FormulaireCompte({
     <form action={envoyer}>
       <Carte className="overflow-hidden">
         {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+        {/* Lot « Débloquer en un clic » : la fiche existe déjà — on l'ouvre. */}
+        {etat?.succes === false && etat.manques?.length ? (
+          <ListeManques className="mx-5 mt-4" titre="Plutôt que d'en créer une seconde :" manques={etat.manques} cleAction="creer-compte" surLeve={() => undefined} />
+        ) : null}
         {/* Lot 9d : l'entreprise existe dans une autre société — on en demande
             l'accès au lieu d'en ouvrir une seconde fiche (règle 32). */}
         {etat?.succes === false && etat.compteDejaOuvert ? (

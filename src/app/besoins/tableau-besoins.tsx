@@ -26,7 +26,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PARAM_REPRENDRE } from "@/lib/reprise";
+import { useReprise, type ValeursBrouillon } from "@/components/manques/brouillon";
 import { ArrowRight, Loader2, RotateCcw, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
@@ -40,6 +42,8 @@ import {
   type CandidatTrouve,
 } from "@/app/positionnements/actions";
 import { PanneauDemarrage } from "@/components/demarrage/panneau-demarrage";
+import { ListeManques, cleDuManque } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 import type { CarteBesoin, ColonneBesoins, ColonneDuTableau } from "@/lib/services/tableau-besoins";
 
 /**
@@ -93,7 +97,18 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
   const [passage, setPassage] = useState<Passage | null>(null);
   // Le D+ ouvre le panneau Démarrage partagé (lot 11b) : pièces, Propal,
   // RH+ et D+ en un geste, au lieu de la fenêtre de passage.
-  const [demarrage, setDemarrage] = useState<string | null>(null);
+  // De retour d'un « aller à » lancé depuis ce panneau (lot « Débloquer en
+  // un clic ») : il se rouvre sur la même mission, avec sa saisie.
+  const parametres = useSearchParams();
+  const repriseDemandee = parametres.get(PARAM_REPRENDRE) ?? "";
+  // Retenue au premier rendu : l'adresse perd `reprendre` aussitôt après.
+  const [missionReprise] = useState(() =>
+    repriseDemandee.startsWith("demarrage:") ? repriseDemandee.slice("demarrage:".length) : null,
+  );
+  const { brouillon } = useReprise(repriseDemandee);
+  const [brouillonRepris, setBrouillonRepris] = useState<ValeursBrouillon | null>(null);
+  if (missionReprise && brouillon && !brouillonRepris) setBrouillonRepris(brouillon);
+  const [demarrage, setDemarrage] = useState<string | null>(missionReprise);
   const [message, setMessage] = useState<string | null>(null);
   const [enCours, demarrerTransition] = useTransition();
 
@@ -249,7 +264,11 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
       {demarrage ? (
         <PanneauDemarrage
           missionId={demarrage}
-          surFermer={() => setDemarrage(null)}
+          brouillon={demarrage === missionReprise ? brouillonRepris : null}
+          surFermer={() => {
+            setDemarrage(null);
+            setBrouillonRepris(null);
+          }}
           surReussite={() => setDemarrage(null)}
         />
       ) : null}
@@ -411,6 +430,10 @@ function FenetrePassage({
   const fenetre = useRef<HTMLDivElement>(null);
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // Lot « Débloquer en un clic » : ce qui manque, complété dans la fenêtre,
+  // puis « Valider le passage » de nouveau — un clic.
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
+  const [leves, setLeves] = useState<ReadonlySet<string>>(new Set());
 
   // Ce que chaque passage demande. Un seul état par champ, lu selon la cible.
   const candidatsEnvoyes = carte.positionnements.filter((p) => p.etape === "SHOOTE");
@@ -443,8 +466,11 @@ function FenetrePassage({
     setErreur(null);
     demarrerTransition(async () => {
       const resultat = await executer();
-      if (resultat && !resultat.succes) setErreur(resultat.message);
-      else if (resultat) surReussite();
+      if (resultat && !resultat.succes) {
+        setErreur(resultat.message);
+        setManques("manques" in resultat && resultat.manques ? resultat.manques : []);
+        setLeves(new Set());
+      } else if (resultat) surReussite();
     });
   }
 
@@ -600,6 +626,14 @@ function FenetrePassage({
             {erreur}
           </p>
         ) : null}
+        <ListeManques
+          manques={manques}
+          cleAction={`passage-besoin:${carte.id}:${cible}`}
+          leves={leves}
+          surLeve={(manque) => setLeves((avant) => new Set([...avant, cleDuManque(manque)]))}
+          // Les champs du passage (TJM, date) sont déjà dans la fenêtre.
+          champAction={() => null}
+        />
         <div className="flex justify-end gap-2.5 pt-1">
           <Bouton type="button" data-fermer onClick={surAnnuler} disabled={enCours}>
             Annuler

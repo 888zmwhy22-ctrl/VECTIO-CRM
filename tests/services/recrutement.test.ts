@@ -285,10 +285,10 @@ describe("ce que l'écran annonce avant de cliquer", () => {
   it("dit l'étape suivante et ce qui manque, sans rien écrire", async () => {
     const candidat = await creerCandidatEnBase();
 
-    const resultat = attendreReussite(await recrutement.verifierPassage(candidat.id));
+    const resultat = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
 
     expect(resultat.etapeSuivante).toBe("EC1");
-    expect(resultat.manques).toContain("le CV en pièce jointe");
+    expect(resultat.manques.map((manque) => manque.libelle)).toContain("le CV en pièce jointe");
     const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
     expect(relu.etape).toBe("SOURCING");
   });

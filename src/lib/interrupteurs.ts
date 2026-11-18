@@ -58,7 +58,14 @@ type Environnement = Partial<Record<string, string | undefined>>;
  *   const eteinte = refusFonctionEteinte("SOURCING_LINKEDIN");
  *   if (eteinte) return eteinte;
  */
-export const INTERRUPTEURS = {} satisfies Record<string, Interrupteur>;
+export const INTERRUPTEURS = {
+  DEBLOQUER_EN_UN_CLIC: {
+    libelle: "Débloquer en un clic : compléter un manque depuis la fenêtre du blocage",
+    chantier: "Lot « Débloquer en un clic »",
+    recette: true,
+    production: false,
+  },
+} satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
 

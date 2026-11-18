@@ -17,7 +17,8 @@
  */
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PARAM_MANQUE } from "@/lib/reprise";
 import { Loader2 } from "lucide-react";
 import { Bouton, Champ, Libelle, ZoneTexte } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
@@ -52,7 +53,13 @@ export function CycleMission({
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
-  const [ouverte, setOuverte] = useState<Action | null>(null);
+  // Arrivé par « aller à » depuis un R+ qu'on voulait quitter (lot
+  // « Débloquer en un clic ») : l'annulation est ouverte d'emblée, son motif
+  // mis en évidence par le bandeau de reprise.
+  const parametres = useSearchParams();
+  const [ouverte, setOuverte] = useState<Action | null>(
+    parametres.get(PARAM_MANQUE) === "POSITIONNEMENT_MISSION_A_ANNULER" && statut === "A_DEMARRER" ? "annuler" : null,
+  );
   const [erreur, setErreur] = useState<string | null>(null);
 
   function soumettre(action: (id: string, donnees: FormData) => Promise<ResultatAction>) {
@@ -118,17 +125,19 @@ export function CycleMission({
       ) : null}
 
       {ouverte === "annuler" ? (
-        <form action={soumettre(annuler)} className="space-y-3 rounded-lg border border-bordure p-4">
+        <form id="annuler-mission" action={soumettre(annuler)} className="scroll-mt-24 space-y-3 rounded-lg border border-bordure p-4">
           <p className="text-xs leading-relaxed text-texte-doux">
             Le consultant ne démarrera pas. Le besoin est rouvert et revient dans le pipeline.
           </p>
-          <Libelle htmlFor="motifAnnulation">Motif</Libelle>
-          <ListeChoix
-            id="motifAnnulation"
-            name="motifAnnulation"
-            options={MOTIFS_ANNULATION_MISSION}
-            placeholder="Choisir un motif…"
-          />
+          <div data-champ="motifAnnulation" className="space-y-1.5">
+            <Libelle htmlFor="motifAnnulation">Motif</Libelle>
+            <ListeChoix
+              id="motifAnnulation"
+              name="motifAnnulation"
+              options={MOTIFS_ANNULATION_MISSION}
+              placeholder="Choisir un motif…"
+            />
+          </div>
           <Libelle htmlFor="commentaireAnnulation">Précision (facultative)</Libelle>
           <ZoneTexte id="commentaireAnnulation" name="commentaireFin" rows={2} />
           <BoutonValider enCours={enCours} libelle="Annuler la mission" />

@@ -21,6 +21,7 @@ import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { changerStatutCandidat, restaurerCandidat } from "@/app/candidats/actions";
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
+import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
 import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
@@ -78,19 +79,20 @@ export default async function FicheCandidat({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ archives?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const parametres = await searchParams;
 
   // Ce que « archives » recouvre est décidé par le service, pas ici.
-  const afficherArchives = (await searchParams).archives === "tous";
+  const afficherArchives = parametres.archives === "tous";
 
   const contexte = await contexteLecture();
   const [fiche, utilisateurs, journal, passage, moi, accords] = await Promise.all([
     lireFicheCandidat(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("CANDIDAT", id, contexte),
-    verifierPassage(id),
+    verifierPassage(id, contexte),
     utilisateurCourant(),
     // Lot 11b : toute personne de la ligne de qui suit ce candidat peut
     // décider ici, à tout moment ; les autres ne voient rien.
@@ -169,6 +171,8 @@ export default async function FicheCandidat({
           )
         }
       />
+      {/* Arrivé ici par « aller à » depuis un D+ : le bandeau ramène. */}
+      <RepriseEnCours parametres={parametres} />
 
       {candidat.anonymiseLe ? (
         <div className="px-8 pt-8">
@@ -214,6 +218,7 @@ export default async function FicheCandidat({
             statut={candidat.statut}
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
+            utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
           />
 

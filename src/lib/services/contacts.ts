@@ -16,6 +16,8 @@
  */
 
 import { db } from "@/lib/db";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, ficheVisible, filtreContacts } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
@@ -27,6 +29,7 @@ import {
   schemaStatutContact,
 } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecIntrouvable,
@@ -267,6 +270,7 @@ export function calculerDateOptOut(
  */
 async function verifierEmailLibre(
   email: string | null,
+  contexte: Contexte,
   idExclu?: string,
 ): Promise<EchecService | null> {
   if (!email) return null;
@@ -287,16 +291,29 @@ async function verifierEmailLibre(
     ? `, suivi par ${nomComplet(existant.proprietaire.prenom, existant.proprietaire.nom)} — demandez-lui le transfert`
     : "";
 
+  // Lot « Débloquer en un clic » : la fiche existe — on l'ouvre (et on la
+  // restaure là-bas si elle est archivée) quand on peut la lire ; sinon, le
+  // message dit qui la suit.
+  const ouvrir = await resoudreManques(
+    [manque("CONTACT_EXISTANT", `la fiche existante de ${existant.prenom} ${existant.nom}`, { ficheId: existant.id })],
+    contexte,
+  );
+
   if (existant.archiveLe) {
-    return echec(
-      `Cet email appartient à ${existant.prenom} ${existant.nom}, dont la fiche est archivée : restaurez-la plutôt que d'en créer une nouvelle.`,
-      { email: ["Adresse d'un contact archivé."] },
+    return avecManques(
+      echec(
+        `Cet email appartient à ${existant.prenom} ${existant.nom}, dont la fiche est archivée : restaurez-la plutôt que d'en créer une nouvelle.`,
+        { email: ["Adresse d'un contact archivé."] },
+      ),
+      ouvrir,
     );
   }
 
-  return echec(
-    `Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}${suivi}.`,
-    { email: ["Adresse déjà présente dans la base."] },
+  return avecManques(
+    echec(`Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}${suivi}.`, {
+      email: ["Adresse déjà présente dans la base."],
+    }),
+    ouvrir,
   );
 }
 
@@ -312,7 +329,7 @@ export async function creerContact(
 
   const { optOut, ...reste } = analyse.data;
 
-  const conflit = await verifierEmailLibre(reste.email);
+  const conflit = await verifierEmailLibre(reste.email, contexte);
   if (conflit) return conflit;
 
   const refus = await verifierReferencesActives({
@@ -377,7 +394,7 @@ export async function modifierContact(
 
   const { optOut, ...reste } = analyse.data;
 
-  const conflit = await verifierEmailLibre(reste.email, id);
+  const conflit = await verifierEmailLibre(reste.email, contexte, id);
   if (conflit) return conflit;
 
   const refus = await verifierReferencesActives(

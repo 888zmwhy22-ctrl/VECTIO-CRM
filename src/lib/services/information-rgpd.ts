@@ -20,6 +20,8 @@
  */
 
 import { db } from "@/lib/db";
+import { manque, type Manque, type ManqueAffiche } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF } from "@/lib/archivage";
 import {
   MODELE_INFORMATION_PAR_DEFAUT,
@@ -32,6 +34,7 @@ import { envoyerEmail } from "@/lib/graph/envoi";
 import type { EchecGraph } from "@/lib/graph/appel";
 import { schemaEnvoiInformationRgpd, schemaModeleInformationRgpd } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecValidation,
@@ -121,6 +124,8 @@ export type ApercuInformation = {
   dejaEnvoyeeLe: Date | null;
   /** Ce qui empêche d'envoyer, en clair. Vide : on peut envoyer. */
   blocages: string[];
+  /** Les mêmes, code par code, avec la façon de les lever pour qui regarde. */
+  manques: ManqueAffiche[];
 };
 
 async function expediteurDe(contexte: Contexte): Promise<string> {
@@ -151,14 +156,35 @@ export async function lireApercuInformation(
   };
 
   const destinataire = cleEmail(candidat.email);
-  const blocages = [
-    ...(destinataire ? [] : ["la fiche n'a pas d'adresse email : complétez-la, puis revenez ici"]),
+  const surLaFiche = { ficheId: candidat.id };
+  // Chaque blocage a sa phrase (lue telle quelle depuis le lot 10e) et son
+  // manque codé : l'adresse se complète dans la fenêtre même (lot
+  // « Débloquer en un clic »), le contact RGPD s'ouvre dans l'administration.
+  const constats: [string, Manque][] = [
+    ...(destinataire
+      ? []
+      : [
+          [
+            "la fiche n'a pas d'adresse email : complétez-la, puis revenez ici",
+            manque("CANDIDAT_EMAIL", "l'adresse email du candidat", surLaFiche),
+          ] as [string, Manque],
+        ]),
     ...(modele.contactRgpd
       ? []
-      : ["l'adresse de contact RGPD n'est pas renseignée (Administration · RGPD, réservé au COSMIC FOUNDER)"]),
-    ...(candidat.anonymiseLe ? ["la fiche est anonymisée"] : []),
-    ...(candidat.archiveLe ? ["la fiche est archivée"] : []),
+      : [
+          [
+            "l'adresse de contact RGPD n'est pas renseignée (Administration · RGPD, réservé au COSMIC FOUNDER)",
+            manque("RGPD_CONTACT_NON_RENSEIGNE", "l'adresse de contact RGPD de l'entreprise"),
+          ] as [string, Manque],
+        ]),
+    ...(candidat.anonymiseLe
+      ? [["la fiche est anonymisée", manque("CANDIDAT_ANONYMISE", "une fiche non anonymisée", surLaFiche)] as [string, Manque]]
+      : []),
+    ...(candidat.archiveLe
+      ? [["la fiche est archivée", manque("CANDIDAT_ARCHIVE", "une fiche active", surLaFiche)] as [string, Manque]]
+      : []),
   ];
+  const blocages = constats.map(([phrase]) => phrase);
 
   return reussite({
     candidatId,
@@ -167,6 +193,10 @@ export async function lireApercuInformation(
     corps: remplirModele(modele.corps, valeurs),
     dejaEnvoyeeLe: candidat.informationRgpdEnvoyeeLe,
     blocages,
+    manques: await resoudreManques(
+      constats.map(([, entree]) => entree),
+      contexte,
+    ),
   });
 }
 
@@ -207,7 +237,10 @@ export async function envoyerInformationRgpd(
   if (refusDroit) return refusDroit;
 
   if (apercu.donnees.blocages.length > 0) {
-    return echec(`L'email ne peut pas partir : ${apercu.donnees.blocages.join(" ; ")}.`);
+    return avecManques(
+      echec(`L'email ne peut pas partir : ${apercu.donnees.blocages.join(" ; ")}.`),
+      apercu.donnees.manques,
+    );
   }
   if (apercu.donnees.destinataire !== cleEmail(analyse.data.destinataire)) {
     return echec(
