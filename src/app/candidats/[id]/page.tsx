@@ -90,7 +90,7 @@ export default async function FicheCandidat({
     lireFicheCandidat(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("CANDIDAT", id, contexte),
-    verifierPassage(id),
+    verifierPassage(id, contexte),
     utilisateurCourant(),
     // Lot 11b : toute personne de la ligne de qui suit ce candidat peut
     // décider ici, à tout moment ; les autres ne voient rien.
@@ -214,6 +214,7 @@ export default async function FicheCandidat({
             statut={candidat.statut}
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
+            utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
           />
 

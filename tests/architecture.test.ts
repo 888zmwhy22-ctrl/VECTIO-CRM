@@ -1557,3 +1557,78 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
     expect([...inconnus]).toEqual([]);
   });
 });
+
+describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, ou se dit refus", () => {
+  // Lu SANS la base : le catalogue et le plan du site sont des fichiers purs.
+  const lire = (chemin: string) => codeSansCommentaires(chemin);
+
+  it("chaque manque a une résolution que l'écran sait rendre et que le service sait autoriser", async () => {
+    const { CATALOGUE_MANQUES, EDITEURS_SUR_PLACE } = await import("@/lib/manques");
+    const editeurs = lire("src/components/manques/editeurs.tsx");
+    const service = lire("src/lib/services/manques.ts");
+
+    // Chaque éditeur du catalogue a son composant ET sa ligne de droit.
+    for (const editeur of EDITEURS_SUR_PLACE) {
+      expect(editeurs, `éditeur ${editeur} sans composant`).toMatch(new RegExp(`\\b${editeur}:\\s*Editeur`));
+      expect(service, `éditeur ${editeur} sans contrôle de droit`).toMatch(new RegExp(`case "${editeur}"`));
+    }
+
+    for (const [code, definition] of Object.entries(CATALOGUE_MANQUES)) {
+      if (definition.nature === "REFUS") {
+        expect(definition.pourquoi.length, `${code} : un refus dit pourquoi`).toBeGreaterThan(20);
+        continue;
+      }
+      if (definition.resolution === "SUR_PLACE") {
+        expect(EDITEURS_SUR_PLACE, code).toContain(definition.editeur);
+        if (definition.editeur === "DEPOT_DOCUMENT") expect(definition.typeDocument, code).toBeTruthy();
+        continue;
+      }
+      // UN « ALLER À » doit mener à une page déclarée, qui sait ramener.
+      expect(definition.resolution, code).toBe("ALLER_A");
+    }
+  });
+
+  it("chaque « aller à » vise une page du plan du site qui porte le bandeau de retour", async () => {
+    const { CATALOGUE_MANQUES } = await import("@/lib/manques");
+    const { ROUTES } = await import("@/lib/plan-du-site");
+    const service = lire("src/lib/services/manques.ts");
+
+    for (const [code, definition] of Object.entries(CATALOGUE_MANQUES)) {
+      if (definition.nature !== "MANQUE" || definition.resolution !== "ALLER_A") continue;
+      expect(Object.keys(ROUTES), `${code} : route non déclarée`).toContain(definition.route);
+      const page = path.join("src", "app", ...definition.route.split("/").filter(Boolean), "page.tsx");
+      expect(lire(page), `${code} : ${page} ne ramène pas l'utilisateur`).toContain("<RepriseEnCours");
+      // Le champ à mettre en évidence existe vraiment quelque part à l'écran.
+      if (definition.champ) {
+        const interfaceComplete = INTERFACE.map((fichier) => readFileSync(fichier, "utf8")).join("\n");
+        expect(interfaceComplete, `${code} : aucun data-champ="${definition.champ}"`).toContain(
+          `data-champ="${definition.champ}"`,
+        );
+      }
+      expect(service, `${code} : aucune vérification de retour`).toMatch(new RegExp(`\\b${code}:\\s*async`));
+    }
+  });
+
+  /**
+   * UN MANQUE NE S'ÉCRIT PLUS EN PHRASE. « il manque : … » fabriqué à la main
+   * dans un service ne dit à l'écran ni quoi compléter ni où : on passe par
+   * `manque(code, …)` et `messageManques`. Les services pas encore convertis
+   * sont NOMMÉS ici, et la liste se vide au fil des sous-lots — la règle
+   * finit par valoir pour tous.
+   */
+  const ENCORE_EN_PHRASES = ["activites.ts", "demarrage.ts"];
+
+  it("aucun service n'écrit « il manque » à la main, hors ceux qui restent à convertir", () => {
+    const fautifs = fichiersSource(path.join("src", "lib", "services"))
+      .filter((fichier) => !ENCORE_EN_PHRASES.includes(path.basename(fichier)))
+      .filter((fichier) => /il manque/i.test(codeSansCommentaires(fichier)))
+      .map((fichier) => path.relative(".", fichier));
+    expect(fautifs).toEqual([]);
+  });
+
+  it("la liste des services à convertir ne garde que des fichiers qui en ont encore besoin", () => {
+    for (const nom of ENCORE_EN_PHRASES) {
+      expect(codeSansCommentaires(path.join("src", "lib", "services", nom)), nom).toMatch(/il manque/i);
+    }
+  });
+});

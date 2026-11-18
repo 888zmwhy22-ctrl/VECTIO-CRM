@@ -47,6 +47,7 @@ import {
   schemaPositionnement,
 } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecIntrouvable,
   echecValidation,
@@ -60,6 +61,8 @@ import {
   verifierReferencesActives,
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
+import { manque, messageManques } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { creerMissionDuRPlus } from "@/lib/services/missions";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import {
@@ -235,14 +238,17 @@ export async function positionnerCandidat(
     }),
     db.positionnement.findUnique({
       where: { besoinId_candidatId: { besoinId, candidatId } },
-      select: { archiveLe: true },
+      select: { id: true, archiveLe: true },
     }),
   ]);
 
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (!STATUTS_BESOIN_ACTIFS.includes(besoin.statut)) {
-    return echec("Ce besoin n'est plus actif (pourvu, perdu ou abandonné) : on n'y présente plus personne.");
+    return avecManques(
+      echec("Ce besoin n'est plus actif (pourvu, perdu ou abandonné) : on n'y présente plus personne."),
+      await resoudreManques([manque("BESOIN_INACTIF", "un besoin encore actif")], contexte),
+    );
   }
 
   // RÈGLE 32 : on présente un candidat sur un besoin de l'une de SES sociétés
@@ -255,22 +261,45 @@ export async function positionnerCandidat(
     const refusCompte = await exigerAccesAuCompte(besoin.compteId, contexte, { ecriture: true, perimetre });
     if (refusCompte) return refusCompte;
   }
-  if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : il ne peut plus être présenté.");
+  if (candidat.anonymiseLe) {
+    return avecManques(
+      echec("Ce candidat a été anonymisé : il ne peut plus être présenté."),
+      await resoudreManques([manque("CANDIDAT_ANONYMISE", "un candidat non anonymisé", { ficheId: candidatId })], contexte),
+    );
+  }
   if (candidat.optOut) {
-    return echec("Ce candidat s'est opposé au démarchage : il ne peut pas être présenté.");
+    return avecManques(
+      echec("Ce candidat s'est opposé au démarchage : il ne peut pas être présenté."),
+      await resoudreManques(
+        [manque("CANDIDAT_OPPOSE_DEMARCHAGE", "un candidat qui ne s'oppose pas au démarchage", { ficheId: candidatId })],
+        contexte,
+      ),
+    );
   }
   if (cv === 0) {
-    return echec(
-      analyse.data.etape === "SHOOTE"
-        ? "Pour envoyer le CV, il manque : le CV du candidat. Joignez-le d'abord à sa fiche."
-        : "Pour le RT, il manque : le CV du candidat. Une fiche sans CV n'est pas validée, et on ne présente pas un candidat sans son CV.",
+    // Lot « Débloquer en un clic » : le CV se dépose dans la fenêtre même,
+    // puis l'envoi se refait d'un clic. La règle ne change pas : pas de CV,
+    // pas de présentation.
+    const manques = [manque("CANDIDAT_CV", "le CV du candidat", { ficheId: candidatId })];
+    return avecManques(
+      echec(
+        analyse.data.etape === "SHOOTE"
+          ? `${messageManques("Pour envoyer le CV", manques)} Joignez-le à sa fiche, puis envoyez.`
+          : `${messageManques("Pour le RT", manques)} Une fiche sans CV n'est pas validée, et on ne présente pas un candidat sans son CV.`,
+      ),
+      await resoudreManques(manques, contexte),
     );
   }
   if (existant) {
-    return echec(
-      existant.archiveLe
-        ? "Ce candidat a déjà été présenté sur ce besoin, puis le positionnement a été archivé : restaurez-le plutôt que d'en créer un second."
-        : "Ce candidat est déjà présenté sur ce besoin.",
+    if (!existant.archiveLe) return echec("Ce candidat est déjà présenté sur ce besoin.");
+    return avecManques(
+      echec(
+        "Ce candidat a déjà été présenté sur ce besoin, puis le positionnement a été archivé : restaurez-le plutôt que d'en créer un second.",
+      ),
+      await resoudreManques(
+        [manque("POSITIONNEMENT_ARCHIVE", "la restauration du positionnement archivé", { ficheId: existant.id })],
+        contexte,
+      ),
     );
   }
 
@@ -324,10 +353,12 @@ export async function changerEtapePositionnement(
 
   if (etape === "R_PLUS") {
     const manques = [
-      ...(tjmVendu ? [] : ["le TJM vendu"]),
-      ...(demarragePrevuLe ? [] : ["la date de démarrage prévue"]),
+      ...(tjmVendu ? [] : [manque("POSITIONNEMENT_TJM_VENDU", "le TJM vendu")]),
+      ...(demarragePrevuLe ? [] : [manque("POSITIONNEMENT_DEMARRAGE_PREVU", "la date de démarrage prévue")]),
     ];
-    if (manques.length > 0) return echec(`Pour le R+, il manque : ${manques.join(" ; ")}.`);
+    if (manques.length > 0) {
+      return avecManques(echec(messageManques("Pour le R+", manques)), await resoudreManques(manques, contexte));
+    }
   }
 
   // QUITTER un R+ dont la mission existe déjà laisserait une mission sans
@@ -337,11 +368,19 @@ export async function changerEtapePositionnement(
   if (actuel.etape === "R_PLUS" && etape !== "R_PLUS") {
     const mission = await db.mission.findUnique({
       where: { positionnementId: id },
-      select: { statut: true },
+      select: { id: true, statut: true },
     });
     if (mission && mission.statut !== "ANNULEE_AVANT_DEMARRAGE") {
-      return echec(
-        "Une mission est née de ce R+. Annulez-la d'abord (avec son motif) : cela rouvrira le besoin.",
+      return avecManques(
+        echec("Une mission est née de ce R+. Annulez-la d'abord (avec son motif) : cela rouvrira le besoin."),
+        await resoudreManques(
+          [
+            mission.statut === "A_DEMARRER"
+              ? manque("POSITIONNEMENT_MISSION_A_ANNULER", "l'annulation de la mission née de ce R+", { ficheId: mission.id })
+              : manque("POSITIONNEMENT_MISSION_DEMARREE", "une mission qui n'a pas démarré", { ficheId: mission.id }),
+          ],
+          contexte,
+        ),
       );
     }
   }

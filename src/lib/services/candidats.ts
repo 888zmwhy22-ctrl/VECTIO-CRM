@@ -42,6 +42,7 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import { LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
+  schemaCompletionCandidat,
   schemaRechercheDoublons,
   schemaStatutCandidat,
 } from "@/lib/validations";
@@ -59,6 +60,7 @@ import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { dernieresMissions, origines, QUI_PORTE } from "@/lib/services/consultants";
 import {
   MISSION_PARENTE,
@@ -794,6 +796,78 @@ export async function modifierCandidat(
     if (estDoublonEnBase(erreur)) return echec(MESSAGE_DOUBLON_CONCURRENT);
     throw erreur;
   }
+}
+
+/**
+ * COMPLÉTER UNE FICHE DEPUIS LA FENÊTRE D'UN BLOCAGE (lot « Débloquer en un
+ * clic ») : la date de disponibilité qui manquait à l'EC1, la prétention, les
+ * leviers… sans quitter la fenêtre. Mêmes garanties que la modification —
+ * fiche relue en entier, droit sur la fiche, journal dans la transaction —
+ * mais on n'écrit QUE ce qui arrive rempli : un champ vide n'efface rien, et
+ * un levier s'AJOUTE à ceux de la fiche.
+ */
+export async function completerCandidat(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Candidat>> {
+  const eteinte = refusFonctionEteinte("DEBLOQUER_EN_UN_CLIC");
+  if (eteinte) return eteinte;
+
+  const analyse = schemaCompletionCandidat.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const lu = await db.candidat.findUnique({
+    where: { id },
+    include: { leviers: { select: { levier: true } } },
+  });
+  if (!lu) return echecIntrouvable("Ce candidat n'existe plus.");
+  const { leviers: leviersLus, ...actuel } = lu;
+  if (actuel.anonymiseLe) return echecFicheAnonymisee();
+  if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const { leviers: leviersRecus, ...champs } = analyse.data;
+  const donnees = Object.fromEntries(
+    Object.entries(champs).filter(([, valeur]) => valeur !== null && valeur !== undefined),
+  ) as Partial<Candidat>;
+  const leviersActuels = leviersLus.map((ligne) => ligne.levier);
+  const leviersAjoutes = leviersRecus.filter((levier) => !leviersActuels.includes(levier));
+
+  if (Object.keys(donnees).length === 0 && leviersAjoutes.length === 0) {
+    return echec("Rien à compléter : renseignez le champ avant d'enregistrer.");
+  }
+
+  // Même règle que le formulaire : un titre de séjour sans échéance ne
+  // permettrait aucune alerte.
+  const autorisation = donnees.autorisationTravail ?? actuel.autorisationTravail;
+  const finTitre = donnees.titreSejourJusquau ?? actuel.titreSejourJusquau;
+  if (autorisation === "TITRE_SEJOUR" && !finTitre) {
+    return echec("Indiquez jusqu'à quelle date le titre de séjour est valide.", {
+      titreSejourJusquau: ["Indiquez jusqu'à quelle date le titre de séjour est valide."],
+    });
+  }
+
+  const candidat = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
+    if (leviersAjoutes.length > 0) {
+      await transaction.levierCandidat.createMany({
+        data: leviersAjoutes.map((levier) => ({ candidatId: id, levier })),
+      });
+    }
+    await journaliserModification(
+      transaction,
+      "CANDIDAT",
+      id,
+      { ...actuel, leviers: texteLeviers(leviersActuels) },
+      { ...modifie, leviers: texteLeviers([...leviersActuels, ...leviersAjoutes]) },
+      contexte,
+    );
+    return modifie;
+  });
+  return reussite(candidat);
 }
 
 export async function changerStatutCandidat(

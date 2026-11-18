@@ -94,6 +94,7 @@ import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du
 import { estCleJour } from "@/lib/periodes";
 import { lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
 import { CHAMPS_DU_TYPE, type ComposanteLue } from "@/lib/baremes";
+import type { ManqueAffiche } from "@/lib/manques";
 
 /**
  * =============================================================================
@@ -1233,6 +1234,24 @@ export const schemaCandidat = z
   );
 
 /**
+ * Lot « Débloquer en un clic » : les champs qu'une fenêtre de blocage peut
+ * compléter sur la fiche candidat — ceux qu'exige l'entrée en EC1, et rien
+ * d'autre. Tous facultatifs : on n'envoie que celui qu'on complète. Un champ
+ * vide n'efface rien (`completerCandidat` l'ignore) : compléter n'est pas
+ * modifier.
+ */
+export const schemaCompletionCandidat = z.object({
+  disponibleLe: dateOptionnelle,
+  autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
+  titreSejourJusquau: dateOptionnelle,
+  typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
+  pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+  pretentionTjm: entierOptionnel(5000, "Le TJM"),
+  localisation: texteOptionnel,
+  leviers,
+});
+
+/**
  * Demande de passage à une étape du recrutement. Pour la Propal, le contrat
  * et le montant proposés font partie de la demande : c'est le moment où on
  * les fixe.
@@ -1796,6 +1815,8 @@ export type ResultatAction =
       valeurs?: Record<string, string>;
       /** Lot 9d : le compte existe dans une autre société — voir `EchecService`. */
       compteDejaOuvert?: { id: string; phrase: string };
+      /** Lot « Débloquer en un clic » : ce qui manque, et comment le lever. */
+      manques?: ManqueAffiche[];
     };
 
 /**

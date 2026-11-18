@@ -40,6 +40,8 @@ import {
   type CandidatTrouve,
 } from "@/app/positionnements/actions";
 import { PanneauDemarrage } from "@/components/demarrage/panneau-demarrage";
+import { ListeManques, cleDuManque } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 import type { CarteBesoin, ColonneBesoins, ColonneDuTableau } from "@/lib/services/tableau-besoins";
 
 /**
@@ -411,6 +413,10 @@ function FenetrePassage({
   const fenetre = useRef<HTMLDivElement>(null);
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // Lot « Débloquer en un clic » : ce qui manque, complété dans la fenêtre,
+  // puis « Valider le passage » de nouveau — un clic.
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
+  const [leves, setLeves] = useState<ReadonlySet<string>>(new Set());
 
   // Ce que chaque passage demande. Un seul état par champ, lu selon la cible.
   const candidatsEnvoyes = carte.positionnements.filter((p) => p.etape === "SHOOTE");
@@ -443,8 +449,11 @@ function FenetrePassage({
     setErreur(null);
     demarrerTransition(async () => {
       const resultat = await executer();
-      if (resultat && !resultat.succes) setErreur(resultat.message);
-      else if (resultat) surReussite();
+      if (resultat && !resultat.succes) {
+        setErreur(resultat.message);
+        setManques("manques" in resultat && resultat.manques ? resultat.manques : []);
+        setLeves(new Set());
+      } else if (resultat) surReussite();
     });
   }
 
@@ -600,6 +609,14 @@ function FenetrePassage({
             {erreur}
           </p>
         ) : null}
+        <ListeManques
+          manques={manques}
+          cleAction={`passage-besoin:${carte.id}:${cible}`}
+          leves={leves}
+          surLeve={(manque) => setLeves((avant) => new Set([...avant, cleDuManque(manque)]))}
+          // Les champs du passage (TJM, date) sont déjà dans la fenêtre.
+          champAction={() => null}
+        />
         <div className="flex justify-end gap-2.5 pt-1">
           <Bouton type="button" data-fermer onClick={surAnnuler} disabled={enCours}>
             Annuler

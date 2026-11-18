@@ -303,15 +303,19 @@ function analyser(
         chaine.push(
           `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`,
         );
-        chaine.push(...propal.manques.filter((manque) => !manque.startsWith("l'EC") && !manque.startsWith("un avis")));
+        chaine.push(
+          ...propal.manques
+            .filter((manque) => manque.code !== "CANDIDAT_ENTRETIEN" && manque.code !== "CANDIDAT_AVIS_NO_GO")
+            .map((manque) => manque.libelle),
+        );
       } else {
-        chaine.push(...propal.manques);
+        chaine.push(...propal.manques.map((manque) => manque.libelle));
       }
       passages.push({ cible: "PROPAL", donnees: propal.donnees });
       etatCourant = { ...etatCourant, candidat: { ...etatCourant.candidat, ...propal.donnees } as Candidat };
     }
     const rhPlus = preparerPassageEtape(etatCourant, "RH_PLUS", {}, maintenant);
-    chaine.push(...rhPlus.manques);
+    chaine.push(...rhPlus.manques.map((manque) => manque.libelle));
     passages.push({ cible: "RH_PLUS", donnees: rhPlus.donnees });
     if (chaine.length > 0) manques.push(`le passage du candidat en RH+ (pas de D+ sans RH+), qui demande : ${chaine.join(", ")}`);
   }

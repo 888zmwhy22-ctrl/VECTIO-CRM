@@ -39,6 +39,7 @@ import type { z } from "zod";
 import type { Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
 import type { Permission, Portee } from "@/lib/permissions";
+import type { ManqueAffiche } from "@/lib/manques";
 import { erreursParChamp } from "@/lib/validations";
 
 /** Qui agit, avec quels droits, pour quelle entité, et par quel canal. */
@@ -174,7 +175,18 @@ export type EchecService = {
    * s'adresser.
    */
   compteDejaOuvert?: { id: string; phrase: string };
+  /**
+   * Lot « Débloquer en un clic » : ce qui manque, code par code, avec la
+   * façon de le lever pour QUI DEMANDE (`resoudreManques`). Le message reste
+   * la phrase complète : un appelant qui ignore ce champ ne perd rien.
+   */
+  manques?: ManqueAffiche[];
 };
+
+/** Joint les manques résolus à un refus déjà écrit. */
+export function avecManques(refus: EchecService, manques: ManqueAffiche[]): EchecService {
+  return manques.length > 0 ? { ...refus, manques } : refus;
+}
 
 export type ResultatService<T> = { succes: true; donnees: T } | EchecService;
 

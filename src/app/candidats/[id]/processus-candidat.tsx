@@ -30,6 +30,10 @@ import {
 } from "@/lib/referentiels";
 import { cn } from "@/lib/utils";
 import { changerEtapeCandidat } from "@/app/candidats/actions";
+import { ListeManques, plusRienAilleurs } from "@/components/manques/liste-manques";
+import { useBrouillon, useDefilerALaReprise, useReprise } from "@/components/manques/brouillon";
+import type { ManqueAffiche } from "@/lib/manques";
+import type { OptionSimple } from "@/lib/options-formulaire";
 
 export function ProcessusCandidat({
   candidatId,
@@ -37,20 +41,47 @@ export function ProcessusCandidat({
   statut,
   etapeSuivante,
   manques,
+  utilisateurs,
   lectureSeule,
 }: {
   candidatId: string;
   etape: string;
   statut: string;
   etapeSuivante: string | null;
-  manques: string[];
+  manques: ManqueAffiche[];
+  /** Pour l'EC saisi sur place : qui peut l'avoir mené. */
+  utilisateurs: OptionSimple[];
   lectureSeule: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  const cleAction = `etape-candidat:${candidatId}`;
   const [contrat, setContrat] = useState("");
   const [montant, setMontant] = useState("");
+
+  // La saisie de la Propal survit à un aller-retour (texte seulement), et
+  // s'efface dès que le passage aboutit.
+  const { brouillon } = useReprise(cleAction);
+  const [brouillonApplique, setBrouillonApplique] = useState(false);
+  if (brouillon && !brouillonApplique) {
+    setBrouillonApplique(true);
+    setContrat(brouillon.contrat ?? "");
+    setMontant(brouillon.montant ?? "");
+  }
+  const effacerLeBrouillon = useBrouillon(cleAction, { contrat, montant }, Boolean(contrat || montant));
+  const zone = useDefilerALaReprise<HTMLDivElement>(brouillonApplique);
+
+  // Tout est levé, sauf ce qui part avec le passage lui-même : un clic suffit.
+  const pret =
+    plusRienAilleurs(manques, new Set()) &&
+    manques.every((manque) =>
+      manque.code === "CANDIDAT_PROPOSITION_CONTRAT"
+        ? Boolean(contrat)
+        : manque.code === "CANDIDAT_PROPOSITION_MONTANT"
+          ? Boolean(montant)
+          : true,
+    );
 
   const rangActuel = ETAPES_RECRUTEMENT_EN_USAGE.findIndex((entree) => entree.valeur === etape);
   const statutLu = lireReferentiel(STATUTS_CANDIDAT, statut);
@@ -65,6 +96,7 @@ export function ProcessusCandidat({
         setErreur(resultat.message);
         return;
       }
+      effacerLeBrouillon();
       router.refresh();
     });
   }
@@ -109,68 +141,61 @@ export function ProcessusCandidat({
         })}
       </ol>
 
-      <div className="space-y-3 p-5">
-        {!enProcess ? (
-          <p className="text-sm text-texte-doux">
-            Le candidat n&apos;est plus en process ({statutLu.libelle.toLowerCase()}) : remettez-le
-            « En process » depuis sa fiche pour reprendre le recrutement.
-          </p>
-        ) : suivante ? (
+      {/* La cible d'un « aller à » depuis un démarrage : on y complète les EC. */}
+      <div ref={zone} id="processus" data-champ="processus" className="space-y-3 p-5">
+        {suivante ? (
           <>
             <p className="text-sm text-texte">
               Prochaine étape : <span className="font-semibold">{suivante.libelle}</span>
             </p>
-            {manques.length > 0 ? (
-              <div className="rounded-lg border border-attention/30 bg-attention/[0.06] p-3">
-                <p className="text-xs font-medium text-attention">Il manque :</p>
-                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-texte-doux">
-                  {manques.map((manque) => (
-                    <li key={manque}>{manque}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
 
-            {lectureSeule ? null : etapeSuivante === "PROPAL" && manques.every((m) => m.startsWith("le statut proposé") || m.startsWith("le montant proposé")) ? (
-              // Seuls les éléments de la proposition manquent : on les saisit ici.
-              <div className="flex flex-wrap items-end gap-2">
-                <ListeChoix
-                  aria-label="Statut proposé"
-                  options={CONTRATS_PROPOSABLES}
-                  valeur={contrat}
-                  surChangement={setContrat}
-                  placeholder="Statut proposé…"
-                  className="w-44"
-                />
-                <Champ
-                  aria-label="Montant proposé"
-                  type="number"
-                  min={0}
-                  value={montant}
-                  onChange={(e) => setMontant(e.target.value)}
-                  placeholder={remunerationDe(contrat) === "TJM" ? "TJM (€)" : "Salaire (k€ / an)"}
-                  className="h-8 w-40 text-xs"
-                />
-                <Bouton
-                  type="button"
-                  taille="sm"
-                  variante="principal"
-                  disabled={enCours || !contrat || !montant}
-                  onClick={() => passer("PROPAL", { propositionContrat: contrat, propositionMontant: montant })}
-                >
-                  Faire la Propal
-                </Bouton>
-              </div>
-            ) : (
+            {/* Lot « Débloquer en un clic » : chaque manque se complète ICI —
+                CV, disponibilité, EC mené, remise en process — puis le passage
+                se fait d'un clic. Le service revérifie tout au passage. */}
+            <ListeManques
+              manques={lectureSeule ? manques.map((manque) => ({ ...manque, resolution: null })) : manques}
+              cleAction={cleAction}
+              surLeve={() => router.refresh()}
+              donnees={{ utilisateurs }}
+              champAction={(champ) =>
+                champ === "propositionContrat" ? (
+                  <ListeChoix
+                    aria-label="Statut proposé"
+                    options={CONTRATS_PROPOSABLES}
+                    valeur={contrat}
+                    surChangement={setContrat}
+                    placeholder="Statut proposé…"
+                    className="w-44"
+                  />
+                ) : champ === "propositionMontant" ? (
+                  <Champ
+                    aria-label="Montant proposé"
+                    type="number"
+                    min={0}
+                    value={montant}
+                    onChange={(e) => setMontant(e.target.value)}
+                    placeholder={remunerationDe(contrat) === "TJM" ? "TJM (€)" : "Salaire (k€ / an)"}
+                    className="h-8 w-40 text-xs"
+                  />
+                ) : null
+              }
+            />
+
+            {lectureSeule || !enProcess ? null : (
               <Bouton
                 type="button"
                 taille="sm"
                 variante="principal"
-                disabled={enCours || manques.length > 0}
-                onClick={() => passer(etapeSuivante!)}
+                disabled={enCours || !pret}
+                onClick={() =>
+                  passer(
+                    etapeSuivante!,
+                    etapeSuivante === "PROPAL" ? { propositionContrat: contrat, propositionMontant: montant } : undefined,
+                  )
+                }
               >
                 {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                Passer en {suivante.libelle}
+                {etapeSuivante === "PROPAL" ? "Faire la Propal" : `Passer en ${suivante.libelle}`}
               </Bouton>
             )}
           </>
