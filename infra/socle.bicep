@@ -28,8 +28,15 @@ param localisation string = resourceGroup().location
 @description('Identifiants d objet Entra des administrateurs (Louis, son associe) : ils posent et lisent les secrets. Jamais un compte partage.')
 param administrateurs array
 
-@description('Le depot GitHub qui deploie, sous la forme proprietaire/nom.')
-param depotGithub string
+// LE DÉPÔT TEL QUE GITHUB LE SIGNE dans le jeton qu'il présente à Azure
+// (constaté le 18/11/2026) : `repo:<compte>@<id du compte>/<dépôt>@<id du
+// dépôt>`, avec les identifiants NUMÉRIQUES. Ce format résiste à un
+// renommage : un dépôt recréé sous le même nom n'aurait pas le même numéro,
+// et ne pourrait pas se faire passer pour celui-ci. La valeur exacte se lit
+// dans le journal d'une exécution qui a échoué à se connecter (« subject
+// claim »), ou dans l'API GitHub (`repos/<compte>/<dépôt>` : `owner.id`, `id`).
+@description('Le prefixe du sujet OIDC de GitHub, sans l environnement : repo:compte@idcompte/depot@iddepot.')
+param sujetDepotGithub string
 
 var environnements = [
   'prod'
@@ -143,7 +150,7 @@ resource identifiantsFederes 'Microsoft.ManagedIdentity/userAssignedIdentities/f
     name: 'github-${environnementGithub[environnement]}'
     properties: {
       issuer: 'https://token.actions.githubusercontent.com'
-      subject: 'repo:${depotGithub}:environment:${environnementGithub[environnement]}'
+      subject: '${sujetDepotGithub}:environment:${environnementGithub[environnement]}'
       audiences: [
         'api://AzureADTokenExchange'
       ]

@@ -214,3 +214,16 @@ describe("la CLI Prisma sans adresse de base (lot 3b : construire sans secret)",
     expect(config).not.toMatch(/throw new Error/);
   });
 });
+
+describe("l'identité fédérée de GitHub (constat du 18/11/2026)", () => {
+  it("le sujet attendu par Azure est celui que GitHub signe : identifiants numériques compris", () => {
+    const socle = readFileSync("infra/socle.bicep", "utf8");
+    // Le sujet se construit depuis le préfixe complet, jamais depuis
+    // « compte/dépôt » seul : c'est ce qui faisait refuser la connexion
+    // (AADSTS700213).
+    expect(socle).toMatch(/subject: '\$\{sujetDepotGithub\}:environment:/);
+    expect(socle).not.toMatch(/subject: 'repo:\$\{/);
+    const guide = readFileSync("docs/EXPLOITATION.md", "utf8");
+    expect(guide).toMatch(/sujetDepotGithub="repo:[^"@]+@\d+\/[^"@]+@\d+"/);
+  });
+});
