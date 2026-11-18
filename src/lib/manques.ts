@@ -188,6 +188,24 @@ export const CATALOGUE_MANQUES = {
   POSITIONNEMENT_MISSION_DEMARREE: refus(
     "Le consultant a démarré (D+) : la mission se termine, avec son motif — le R+ qui l'a fait naître reste vrai.",
   ),
+  // --- Démarrage (D+) ---------------------------------------------------------
+  // Les pièces, la Propal et l'accord se règlent DANS le panneau du D+, qui
+  // les écrit en un geste avec le démarrage (règle 37, tout ou rien) : ce
+  // sont des champs de l'action. Seuls les entretiens se mènent ailleurs.
+  DEMARRAGE_ORDRE_DE_MISSION: champAction("ordreDeMission"),
+  DEMARRAGE_CONTRAT: champAction("contrat"),
+  DEMARRAGE_TITRE_SEJOUR: champAction("titreSejour"),
+  DEMARRAGE_CONFIRMATION: champAction("confirmerMalgreConflit"),
+  DEMARRAGE_ACCORD: champAction("accord"),
+  DEMARRAGE_ENTRETIENS: {
+    nature: "MANQUE",
+    objet: "CANDIDAT",
+    resolution: "ALLER_A",
+    route: "/candidats/[id]",
+    ancre: "processus",
+    champ: "processus",
+    libelleBouton: "Mener ses entretiens sur sa fiche",
+  },
   BESOIN_INACTIF: refus("Un besoin pourvu, perdu ou abandonné ne reçoit plus de candidat."),
 } as const satisfies Record<string, DefinitionManque>;
 
@@ -199,6 +217,12 @@ export function definitionDuManque(code: CodeManque): DefinitionManque {
 
 export function estUnRefus(code: CodeManque): boolean {
   return definitionDuManque(code).nature === "REFUS";
+}
+
+/** Un champ qui part avec l'action elle-même, et se saisit dans sa fenêtre. */
+export function estUnChampDeLAction(code: CodeManque): boolean {
+  const definition = definitionDuManque(code);
+  return definition.nature === "MANQUE" && definition.resolution === "SUR_PLACE" && definition.editeur === "CHAMP_ACTION";
 }
 
 /** Un manque tel que le service le constate : code, phrase, fiche. */

@@ -25,7 +25,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { ArrowUpRight, Ban, UserRound } from "lucide-react";
-import { definitionDuManque, type EditeurSurPlace, type ManqueAffiche } from "@/lib/manques";
+import { definitionDuManque, estUnChampDeLAction, type EditeurSurPlace, type ManqueAffiche } from "@/lib/manques";
 import { PARAM_REPRENDRE, adresseAvecRetour } from "@/lib/reprise";
 import { cn } from "@/lib/utils";
 import { EDITEURS, MarqueLeve, type DonneesEditeurs, type ProprietesEditeur } from "@/components/manques/editeurs";
@@ -43,15 +43,9 @@ export function cleDuManque(manque: Pick<ManqueAffiche, "code" | "ficheId" | "ni
 export function plusRienAilleurs(manques: readonly ManqueAffiche[], leves: ReadonlySet<string>): boolean {
   return manques.every((manque) => {
     if (manque.nature === "REFUS") return false;
-    if (estUnChampDeLAction(manque)) return true;
+    if (estUnChampDeLAction(manque.code)) return true;
     return leves.has(cleDuManque(manque));
   });
-}
-
-/** Un champ qui part avec l'action elle-même : il se lit au catalogue. */
-function estUnChampDeLAction(manque: Pick<ManqueAffiche, "code">): boolean {
-  const definition = definitionDuManque(manque.code);
-  return definition.nature === "MANQUE" && definition.resolution === "SUR_PLACE" && definition.editeur === "CHAMP_ACTION";
 }
 
 /**
@@ -60,7 +54,7 @@ function estUnChampDeLAction(manque: Pick<ManqueAffiche, "code">): boolean {
  * avant ce lot, ce n'est pas une fonction nouvelle.
  */
 function resolutionAffichee(manque: ManqueAffiche): ManqueAffiche["resolution"] {
-  if (manque.resolution || !estUnChampDeLAction(manque)) return manque.resolution;
+  if (manque.resolution || !estUnChampDeLAction(manque.code)) return manque.resolution;
   const definition = definitionDuManque(manque.code);
   return definition.nature === "MANQUE" && definition.resolution === "SUR_PLACE"
     ? { mode: "SUR_PLACE", editeur: "CHAMP_ACTION", ...(definition.champ ? { champ: definition.champ } : {}) }

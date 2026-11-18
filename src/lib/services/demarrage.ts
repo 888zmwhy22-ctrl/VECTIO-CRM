@@ -31,6 +31,8 @@
  */
 
 import { db } from "@/lib/db";
+import { estUnChampDeLAction, manque, messageManques, type Manque, type ManqueAffiche } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF } from "@/lib/archivage";
 import {
   conflitsDeDemarrage,
@@ -52,6 +54,7 @@ import {
 import { formaterDate, nomComplet } from "@/lib/utils";
 import { schemaDecisionAccord, schemaDemarrage } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecEtat,
@@ -76,6 +79,7 @@ import { annoncerApresDPlus, ecrireDPlus } from "@/lib/services/missions";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 import {
   lireEtatRecrutement,
+  niveauNoGo,
   preparerPassageEtape,
   rangEtapeRecrutement,
   type EtatRecrutement,
@@ -239,7 +243,10 @@ type Analyse = {
   peutSAccorder: boolean;
   /** L'accord sera donné par elle, dans la transaction. */
   sAccorde: boolean;
-  manques: string[];
+  /** Ce qui manque, code par code (lot « Débloquer en un clic »). */
+  manques: Manque[];
+  /** Les mêmes, dites comme le refus les a toujours dites. */
+  phrases: string[];
 };
 
 function nomDe(parId: Donnees["parId"], id: string | null): string | null {
@@ -266,7 +273,12 @@ function analyser(
   const candidat = etat.candidat;
   const documents = new Set([...etat.documents, ...typesJoints]);
   const etatAvecPieces: EtatRecrutement = { ...etat, documents };
-  const manques: string[] = [];
+  // DEUX LISTES, pour une même vérité : les PHRASES du refus, inchangées
+  // depuis le lot 11b (l'API et les tests les lisent), et les MANQUES codés
+  // que l'écran sait lever. Chaque règle écrit dans les deux à la fois.
+  const phrases: string[] = [];
+  const manques: Manque[] = [];
+  const surLeCandidat = { ficheId: candidat.id };
   const passages: Analyse["passages"] = [];
 
   // Le portage se contractualise comme un freelance (`remunerationDe`).
@@ -276,48 +288,87 @@ function analyser(
   const propalNecessaire = !estFreelance && rang < rangEtapeRecrutement("PROPAL");
 
   if (candidat.anonymiseLe) {
-    manques.push("un consultant non anonymisé");
+    phrases.push("un consultant non anonymisé");
+    manques.push(manque("CANDIDAT_ANONYMISE", "un consultant non anonymisé", surLeCandidat));
   } else if (!STATUTS_QUI_DEMARRENT.has(candidat.statut)) {
+    const statut = libelle(STATUTS_CANDIDAT, candidat.statut);
+    phrases.push(`un candidat « en process » (il est « ${statut} » : remettez-le en process sur sa fiche)`);
+    // L'opposition au démarchage n'arrête pas un démarrage (règle 37) ; mais
+    // elle interdit de REMETTRE en process d'un clic (décision de Louis) :
+    // c'est alors une décision de fiche, pas un manque à lever ici.
+    const noGo = niveauNoGo(etat);
     manques.push(
-      `un candidat « en process » (il est « ${libelle(STATUTS_CANDIDAT, candidat.statut)} » : remettez-le en process sur sa fiche)`,
+      candidat.optOut
+        ? manque(
+            "CANDIDAT_OPPOSE_DEMARCHAGE",
+            `un candidat « en process » (il est « ${statut} » et s'oppose au démarchage)`,
+            surLeCandidat,
+          )
+        : noGo !== null && candidat.statut === "ECARTE"
+          ? manque("CANDIDAT_AVIS_NO_GO", `un candidat « en process » (écarté par un « no go » à l'EC${noGo})`, {
+              ...surLeCandidat,
+              niveau: noGo,
+            })
+          : manque("CANDIDAT_PAS_EN_PROCESS", `un candidat « en process » (il est « ${statut} »)`, surLeCandidat),
     );
   }
 
   if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
-    manques.push("l'ordre de mission en pièce jointe");
+    phrases.push("l'ordre de mission en pièce jointe");
+    manques.push(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe"));
   }
 
   if (estFreelance) {
-    if (!dejaEnRhPlus && !documents.has("CONTRAT")) manques.push("le contrat freelance signé en pièce jointe");
+    if (!dejaEnRhPlus && !documents.has("CONTRAT")) {
+      phrases.push("le contrat freelance signé en pièce jointe");
+      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe"));
+    }
   } else if (!dejaEnRhPlus) {
     // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
     // un candidat qui n'est pas encore à ce dernier EC se fait avancer sur
     // sa fiche, par qui le suit.
     const chaine: string[] = [];
     let etatCourant = etatAvecPieces;
+    /** Un manque de la Propal ou du RH+, traduit pour le panneau du D+. */
+    const reporter = (entree: Manque) => {
+      switch (entree.code) {
+        case "CANDIDAT_ENTRETIEN":
+          return manque("DEMARRAGE_ENTRETIENS", "ses entretiens, menés sur sa fiche", surLeCandidat);
+        case "CANDIDAT_CONTRAT_SIGNE":
+          return manque("DEMARRAGE_CONTRAT", entree.libelle);
+        case "CANDIDAT_COPIE_TITRE_SEJOUR":
+          return manque("DEMARRAGE_TITRE_SEJOUR", entree.libelle);
+        default:
+          return entree;
+      }
+    };
     if (propalNecessaire) {
       const dernierEc = etapeEntretien(NIVEAUX_ENTRETIEN);
       const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
       if (rang < rangEtapeRecrutement(dernierEc)) {
         // Le « go » manquant découle de l'étape : le dire une fois suffit.
-        chaine.push(
-          `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`,
+        const entretiens = `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`;
+        chaine.push(entretiens);
+        manques.push(manque("DEMARRAGE_ENTRETIENS", entretiens, surLeCandidat));
+        const autres = propal.manques.filter(
+          (entree) => entree.code !== "CANDIDAT_ENTRETIEN" && entree.code !== "CANDIDAT_AVIS_NO_GO",
         );
-        chaine.push(
-          ...propal.manques
-            .filter((manque) => manque.code !== "CANDIDAT_ENTRETIEN" && manque.code !== "CANDIDAT_AVIS_NO_GO")
-            .map((manque) => manque.libelle),
-        );
+        chaine.push(...autres.map((entree) => entree.libelle));
+        manques.push(...autres.map(reporter));
       } else {
-        chaine.push(...propal.manques.map((manque) => manque.libelle));
+        chaine.push(...propal.manques.map((entree) => entree.libelle));
+        manques.push(...propal.manques.map(reporter));
       }
       passages.push({ cible: "PROPAL", donnees: propal.donnees });
       etatCourant = { ...etatCourant, candidat: { ...etatCourant.candidat, ...propal.donnees } as Candidat };
     }
     const rhPlus = preparerPassageEtape(etatCourant, "RH_PLUS", {}, maintenant);
-    chaine.push(...rhPlus.manques.map((manque) => manque.libelle));
+    chaine.push(...rhPlus.manques.map((entree) => entree.libelle));
+    manques.push(...rhPlus.manques.map(reporter));
     passages.push({ cible: "RH_PLUS", donnees: rhPlus.donnees });
-    if (chaine.length > 0) manques.push(`le passage du candidat en RH+ (pas de D+ sans RH+), qui demande : ${chaine.join(", ")}`);
+    if (chaine.length > 0) {
+      phrases.push(`le passage du candidat en RH+ (pas de D+ sans RH+), qui demande : ${chaine.join(", ")}`);
+    }
   }
 
   const titreSejourExige = !estFreelance && !dejaEnRhPlus && candidat.autorisationTravail === "TITRE_SEJOUR";
@@ -333,18 +384,29 @@ function analyser(
     const enAttente = donnees.accords.find((accord) => accord.statut === "EN_ATTENTE");
     const dernier = donnees.accords[0];
     if (peutSAccorder) {
-      manques.push(`votre confirmation, le candidat étant engagé ailleurs (${engagements})`);
-    } else if (enAttente) {
-      manques.push(`l'accord de ${quiAccorde(donnees)}, demandé le ${formaterDate(enAttente.creeLe)} (${engagements})`);
-    } else if (dernier?.statut === "REFUSE") {
-      manques.push(`l'accord de ${quiAccorde(donnees)}, refusé : « ${dernier.motif ?? ""} » — une nouvelle demande est possible`);
+      const phrase = `votre confirmation, le candidat étant engagé ailleurs (${engagements})`;
+      phrases.push(phrase);
+      manques.push(manque("DEMARRAGE_CONFIRMATION", phrase));
     } else {
-      manques.push(`l'accord de ${quiAccorde(donnees)}, le candidat étant engagé ailleurs (${engagements}) — demandez-le`);
+      const phrase = enAttente
+        ? `l'accord de ${quiAccorde(donnees)}, demandé le ${formaterDate(enAttente.creeLe)} (${engagements})`
+        : dernier?.statut === "REFUSE"
+          ? `l'accord de ${quiAccorde(donnees)}, refusé : « ${dernier.motif ?? ""} » — une nouvelle demande est possible`
+          : `l'accord de ${quiAccorde(donnees)}, le candidat étant engagé ailleurs (${engagements}) — demandez-le`;
+      phrases.push(phrase);
+      manques.push(manque("DEMARRAGE_ACCORD", phrase));
     }
   }
 
   // Une seule voix par manque : « le contrat signé » vient du RH+ et du
   // freelance, jamais deux fois.
+  const vus = new Set<string>();
+  const manquesUniques = manques.filter((entree) => {
+    const cle = `${entree.code}:${entree.ficheId ?? ""}`;
+    if (vus.has(cle)) return false;
+    vus.add(cle);
+    return true;
+  });
   return {
     estFreelance,
     passages,
@@ -353,7 +415,8 @@ function analyser(
     accordObtenu,
     peutSAccorder,
     sAccorde,
-    manques: [...new Set(manques)],
+    manques: manquesUniques,
+    phrases: [...new Set(phrases)],
   };
 }
 
@@ -396,8 +459,11 @@ export type EtatDemarrage = {
   accordObtenu: boolean;
   peutSAccorder: boolean;
   quiAccorde: string;
-  /** Ce qui ne se règle PAS dans le panneau : entretiens, statut, accord. */
-  manquesHorsPanneau: string[];
+  /**
+   * Ce qui ne se règle PAS avec les champs du panneau — entretiens, statut —,
+   * chacun avec la façon de le lever pour qui regarde.
+   */
+  manquesHorsPanneau: ManqueAffiche[];
 };
 
 function versAccordAffiche(accord: Donnees["accords"][number]): AccordAffiche {
@@ -466,8 +532,11 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     accordObtenu: hypothese.accordObtenu,
     peutSAccorder: hypothese.peutSAccorder,
     quiAccorde: quiAccorde(donnees),
-    // La confirmation se coche dans le panneau : elle n'est pas « ailleurs ».
-    manquesHorsPanneau: hypothese.manques.filter((manque) => !manque.startsWith("votre confirmation")),
+    // Les pièces, la Propal, la confirmation et l'accord sont DANS le panneau.
+    manquesHorsPanneau: await resoudreManques(
+      hypothese.manques.filter((entree) => !estUnChampDeLAction(entree.code)),
+      contexte,
+    ),
   });
 }
 
@@ -524,7 +593,10 @@ export async function demarrer(
   const resultat = analyser(donnees, saisie, typesJoints, contexte, maintenant);
   if (resultat.manques.length > 0) {
     // Comme pour les passages d'étape : on énumère TOUT ce qui manque.
-    return echec(`Pour le D+, il manque : ${resultat.manques.join(" ; ")}.`);
+    return avecManques(
+      echec(messageManques("Pour le D+", resultat.phrases.map((phrase) => ({ libelle: phrase })))),
+      await resoudreManques(resultat.manques, contexte),
+    );
   }
 
   // Les fichiers sont rangés AVANT la transaction, sous un identifiant généré

@@ -16,7 +16,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Circle, Loader2, Rocket, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
@@ -26,6 +25,13 @@ import { Badge } from "@/components/ui/badge";
 import { CONTRATS_PROPOSABLES, ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
 import { cn, formaterDate } from "@/lib/utils";
 import { demanderAccord, demarrerAvecPieces, lireEtatDemarrage } from "@/app/missions/actions";
+import { ListeManques } from "@/components/manques/liste-manques";
+import {
+  effacerBrouillon,
+  ecrireBrouillon,
+  useReprise,
+  type ValeursBrouillon,
+} from "@/components/manques/brouillon";
 import type { EtatDemarrage } from "@/lib/services/demarrage";
 
 /** Date du jour pour un `<input type="date">`, en heure LOCALE (pas UTC). */
@@ -49,7 +55,13 @@ export function BoutonDemarrage({
   taille?: "sm";
   className?: string;
 }) {
-  const [ouvert, setOuvert] = useState(false);
+  // De retour d'un « aller à » (les entretiens menés sur la fiche du
+  // candidat) : le panneau se rouvre de lui-même, avec sa saisie.
+  const cleAction = `demarrage:${missionId}`;
+  const { reprise, brouillon } = useReprise(cleAction);
+  const [ouvert, setOuvert] = useState(reprise);
+  const [brouillonRepris, setBrouillonRepris] = useState<ValeursBrouillon | null>(null);
+  if (brouillon && !brouillonRepris) setBrouillonRepris(brouillon);
   return (
     <>
       <Bouton
@@ -62,21 +74,39 @@ export function BoutonDemarrage({
         <Rocket aria-hidden className="size-4" />
         {texte}
       </Bouton>
-      {ouvert ? <PanneauDemarrage missionId={missionId} surFermer={() => setOuvert(false)} /> : null}
+      {ouvert ? (
+        <PanneauDemarrage
+          missionId={missionId}
+          brouillon={brouillonRepris}
+          surFermer={() => {
+            setOuvert(false);
+            setBrouillonRepris(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }
 
 export function PanneauDemarrage({
   missionId,
-  surFermer,
+  surFermer: fermer,
   surReussite,
+  brouillon = null,
 }: {
   missionId: string;
   surFermer: () => void;
   /** Après un D+ réussi ; par défaut, le panneau se ferme et l'écran se rafraîchit. */
   surReussite?: () => void;
+  /** La saisie gardée avant un « aller à », rendue au retour. */
+  brouillon?: ValeursBrouillon | null;
 }) {
+  const cleAction = `demarrage:${missionId}`;
+  // Fermer le panneau, c'est abandonner l'action : la saisie gardée part avec.
+  const surFermer = useCallback(() => {
+    effacerBrouillon(cleAction);
+    fermer();
+  }, [cleAction, fermer]);
   const router = useRouter();
   const panneau = useRef<HTMLDivElement>(null);
   const formulaire = useRef<HTMLFormElement>(null);
@@ -125,9 +155,25 @@ export function PanneauDemarrage({
         setErreur(resultat.message);
         return;
       }
+      effacerBrouillon(cleAction);
       router.refresh();
       if (surReussite) surReussite();
       else surFermer();
+    });
+  }
+
+  /** Avant un « aller à » : le texte saisi, jamais les fichiers choisis. */
+  function garderLaSaisie() {
+    if (!formulaire.current) return;
+    const donnees = new FormData(formulaire.current);
+    const texte = (nom: string) => {
+      const valeur = donnees.get(nom);
+      return typeof valeur === "string" ? valeur : "";
+    };
+    ecrireBrouillon(cleAction, {
+      propositionContrat: texte("propositionContrat"),
+      propositionMontant: texte("propositionMontant"),
+      demarrageReelLe: texte("demarrageReelLe"),
     });
   }
 
@@ -182,19 +228,16 @@ export function PanneauDemarrage({
           <form ref={formulaire} action={valider} className="flex flex-1 flex-col gap-5 p-5">
             <ParcoursDuCandidat etat={etat} />
 
-            {etat.manquesHorsPanneau.length > 0 ? (
-              <div className="rounded-lg border border-attention bg-attention-doux px-3 py-2 text-sm text-texte">
-                <p className="font-semibold">À régler en dehors de ce panneau :</p>
-                <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                  {etat.manquesHorsPanneau.map((manque) => (
-                    <li key={manque}>{manque}</li>
-                  ))}
-                </ul>
-                <Link href={`/candidats/${etat.candidatId}`} className="mt-1 inline-block font-semibold text-marque-texte hover:text-marque-texte-fort">
-                  Ouvrir la fiche de {etat.candidat}
-                </Link>
-              </div>
-            ) : null}
+            {/* Lot « Débloquer en un clic » : ce qui ne se règle pas avec les
+                champs ci-dessous se lève ici (remise en process), ou s'ouvre
+                au bon endroit (les entretiens) — le panneau se rouvre au
+                retour, avec sa saisie. */}
+            <ListeManques
+              manques={etat.manquesHorsPanneau}
+              cleAction={cleAction}
+              surLeve={() => void relire()}
+              avantDeQuitter={garderLaSaisie}
+            />
 
             <Engagements etat={etat} enCours={demandeEnCours} surDemander={demander} />
 
@@ -205,12 +248,16 @@ export function PanneauDemarrage({
                     aria-label="Statut proposé"
                     name="propositionContrat"
                     options={CONTRATS_PROPOSABLES}
-                    valeurInitiale={etat.proposition.contrat ?? ""}
+                    valeurInitiale={brouillon?.propositionContrat || etat.proposition.contrat || ""}
                     libelleVide="À choisir"
                   />
                 </Etiquette>
                 <Etiquette texte="Montant proposé (salaire annuel brut, ou TJM en €/jour)">
-                  <Champ name="propositionMontant" inputMode="numeric" defaultValue={etat.proposition.montant ?? ""} />
+                  <Champ
+                    name="propositionMontant"
+                    inputMode="numeric"
+                    defaultValue={brouillon?.propositionMontant || (etat.proposition.montant ?? "")}
+                  />
                 </Etiquette>
               </Section>
             ) : null}
@@ -233,7 +280,7 @@ export function PanneauDemarrage({
 
             <Section titre="D+">
               <Etiquette texte="Date de démarrage réelle">
-                <Champ type="date" name="demarrageReelLe" defaultValue={aujourdhui()} required />
+                <Champ type="date" name="demarrageReelLe" defaultValue={brouillon?.demarrageReelLe || aujourdhui()} required />
               </Etiquette>
               <p className="text-xs text-texte-doux">
                 La mission passe « En cours », le candidat devient consultant, le compte devient client.

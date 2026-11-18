@@ -295,7 +295,7 @@ function messagePassageRefuse(cible: EtapeRecrutement, manques: readonly Manque[
 }
 
 /** Le dernier avis « no go » rendu, s'il y en a un : il a écarté le candidat. */
-function niveauNoGo(etat: Pick<EtatRecrutement, "avisParNiveau">): number | null {
+export function niveauNoGo(etat: Pick<EtatRecrutement, "avisParNiveau">): number | null {
   for (const [niveau, avis] of etat.avisParNiveau) if (avis === "NO_GO") return niveau;
   return null;
 }

@@ -1616,7 +1616,7 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
    * sont NOMMÉS ici, et la liste se vide au fil des sous-lots — la règle
    * finit par valoir pour tous.
    */
-  const ENCORE_EN_PHRASES = ["activites.ts", "demarrage.ts"];
+  const ENCORE_EN_PHRASES = ["activites.ts"];
 
   it("aucun service n'écrit « il manque » à la main, hors ceux qui restent à convertir", () => {
     const fautifs = fichiersSource(path.join("src", "lib", "services"))

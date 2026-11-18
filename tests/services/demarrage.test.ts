@@ -17,6 +17,7 @@ import { racineDocuments } from "@/lib/documents/stockage-local";
 import { lireEvenementsActivite } from "@/lib/services/indicateurs";
 import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import * as demarrage from "@/lib/services/demarrage";
+import { manqueLeve } from "@/lib/services/manques";
 import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
 import * as candidats from "@/lib/services/candidats";
@@ -184,7 +185,7 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     await db.candidat.update({ where: { id: candidat.id }, data: { optOut: true, optOutLe: new Date() } });
 
     const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
-    expect(etat.manquesHorsPanneau.join(" ")).not.toMatch(/démarchage|oppos/i);
+    expect(etat.manquesHorsPanneau.map((manque) => manque.libelle).join(" ")).not.toMatch(/démarchage|oppos/i);
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
@@ -464,3 +465,79 @@ describe("création d'un candidat avec son CV", () => {
     expect(compterFichiers()).toBe(fichiersAvant);
   });
 });
+
+describe("débloquer le D+ en un clic (lot « Débloquer en un clic »)", () => {
+  it("les entretiens à mener s'ouvrent sur la fiche du candidat, et le retour suit le « go »", async () => {
+    const { diane, candidat, mission, contexteBruno } = await situation({ avecGo: false });
+
+    // Diane voit le candidat : le panneau lui offre la fiche, au bon endroit.
+    const pourDiane = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteDUn(diane)));
+    const entretiens = pourDiane.manquesHorsPanneau.find((manque) => manque.code === "DEMARRAGE_ENTRETIENS");
+    expect(entretiens?.resolution?.mode).toBe("ALLER_A");
+    const adresse = entretiens?.resolution?.mode === "ALLER_A" ? entretiens.resolution.adresse : "";
+    expect(adresse.startsWith(`/candidats/${candidat.id}?`)).toBe(true);
+    expect(adresse.endsWith("#processus")).toBe(true);
+
+    // Bruno ne voit pas le candidat de Camille : pas de bouton, mais à qui demander.
+    const pourBruno = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    const demande = pourBruno.manquesHorsPanneau.find((manque) => manque.code === "DEMARRAGE_ENTRETIENS");
+    expect(demande?.resolution?.mode).toBe("DEMANDER");
+    expect(demande?.resolution?.mode === "DEMANDER" && demande.resolution.aQui).toContain("Camille");
+
+    // Le retour attend le « go » au DERNIER EC : un seul ne suffit pas.
+    const leve = async () =>
+      attendreReussite(await manqueLeve("DEMARRAGE_ENTRETIENS", candidat.id, contexteDUn(diane)));
+    expect(await leve()).toBe(false);
+    for (const niveau of [1, 2]) {
+      await db.entretien.create({
+        data: { candidatId: candidat.id, niveau, dateEntretien: new Date("2026-10-01T10:00:00"), compteRendu: "Bien", avis: "GO" },
+      });
+      expect(await leve()).toBe(niveau === 2);
+    }
+    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+  });
+
+  it("les pièces et la Propal restent des champs du panneau : tout s'écrit en un geste", async () => {
+    const { mission, contexteBruno } = await situation();
+    const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(etat.manquesHorsPanneau).toEqual([]);
+
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, {}, contexteBruno));
+    const codes = refus.manques?.map((manque) => manque.code) ?? [];
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "DEMARRAGE_ORDRE_DE_MISSION",
+        "DEMARRAGE_CONTRAT",
+        "CANDIDAT_PROPOSITION_CONTRAT",
+        "CANDIDAT_PROPOSITION_MONTANT",
+      ]),
+    );
+    // Une seule voix par manque : le contrat vient du RH+, une fois.
+    expect(codes.filter((code) => code === "DEMARRAGE_CONTRAT")).toHaveLength(1);
+  });
+
+  it("un candidat en veille se remet en process depuis le panneau — par qui en a le droit", async () => {
+    const { diane, mission, contexteBruno } = await situation({ surchargeCandidat: { statut: "EN_VEILLE" } });
+
+    const pourDiane = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteDUn(diane)));
+    expect(pourDiane.manquesHorsPanneau.find((manque) => manque.code === "CANDIDAT_PAS_EN_PROCESS")?.resolution).toEqual({
+      mode: "SUR_PLACE",
+      editeur: "REMETTRE_EN_PROCESS",
+    });
+    const pourBruno = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(pourBruno.manquesHorsPanneau.find((manque) => manque.code === "CANDIDAT_PAS_EN_PROCESS")?.resolution?.mode).toBe(
+      "DEMANDER",
+    );
+  });
+
+  it("opposé au démarchage et hors process : rien ne se remet en process d'un clic", async () => {
+    const { diane, candidat, mission } = await situation({ surchargeCandidat: { statut: "EN_VEILLE" } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { optOut: true, optOutLe: new Date() } });
+
+    const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteDUn(diane)));
+    const blocage = etat.manquesHorsPanneau.find((manque) => manque.code === "CANDIDAT_OPPOSE_DEMARCHAGE");
+    expect(blocage?.nature).toBe("REFUS");
+    expect(blocage?.resolution).toBeNull();
+  });
+});
+

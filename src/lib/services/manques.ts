@@ -21,6 +21,8 @@
  */
 
 import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
 import { fonctionActive } from "@/lib/interrupteurs";
 import {
   CATALOGUE_MANQUES,
@@ -176,6 +178,21 @@ const VERIFICATIONS_DE_RETOUR: Record<CodeAllerA, (ficheId: string) => Promise<b
   POSITIONNEMENT_MISSION_A_ANNULER: async (missionId) => {
     const mission = await db.mission.findUnique({ where: { id: missionId }, select: { statut: true } });
     return mission?.statut === "ANNULEE_AVANT_DEMARRAGE";
+  },
+  // Les entretiens sont menés quand le dernier EC a son « go » — ou que le
+  // candidat est déjà allé plus loin. Lu ici en base, et non par le service
+  // du recrutement, qui dépend lui-même de celui-ci.
+  DEMARRAGE_ENTRETIENS: async (candidatId) => {
+    const [candidat, dernier] = await Promise.all([
+      db.candidat.findUnique({ where: { id: candidatId }, select: { etape: true } }),
+      db.entretien.findFirst({
+        where: { candidatId, niveau: NIVEAUX_ENTRETIEN, ...ACTIF },
+        orderBy: { dateEntretien: "desc" },
+        select: { avis: true },
+      }),
+    ]);
+    if (!candidat) return false;
+    return ["PROPAL", "RH_PLUS"].includes(candidat.etape) || dernier?.avis === "GO";
   },
 };
 

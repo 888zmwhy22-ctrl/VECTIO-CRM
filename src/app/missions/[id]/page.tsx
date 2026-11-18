@@ -230,7 +230,7 @@ export default async function FicheMission({
             <CycleMission
               missionId={mission.id}
               statut={mission.statut}
-              manquesPourLeDPlus={manques.succes && manques.donnees.statutMission === "A_DEMARRER" ? manques.donnees.manquesHorsPanneau : []}
+              manquesPourLeDPlus={manques.succes && manques.donnees.statutMission === "A_DEMARRER" ? manques.donnees.manquesHorsPanneau.map((manque) => manque.libelle) : []}
             />
           </Carte>
         )}
