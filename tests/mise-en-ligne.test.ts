@@ -227,3 +227,78 @@ describe("l'identité fédérée de GitHub (constat du 18/11/2026)", () => {
     expect(guide).toMatch(/sujetDepotGithub="repo:[^"@]+@\d+\/[^"@]+@\d+"/);
   });
 });
+
+describe("règle 40 — la production ne part que par le bouton « Mise en production »", () => {
+  // Les noms qui désignent la production : son site, son coffre, sa base.
+  const PRODUCTION = /vectio-crm-prod\b|kv-vectio-crm-prod|vectio_prod\b/;
+
+  /**
+   * Les SEULS fichiers du dépôt qui peuvent viser la production, chacun pour
+   * une raison écrite :
+   *   - le workflow du bouton, la seule porte ordinaire ;
+   *   - le transfert du jour J, une fois, qui exige une base VIDE (règle 12).
+   * `infra/` décrit l'hébergement et ses scripts se lancent dans Cloud Shell,
+   * par Louis (règle 13) ; `src/` ne nomme la production que pour la PROTÉGER
+   * (`garde-base-locale.ts`). Ni l'un ni l'autre n'est lu ici.
+   */
+  const AUTORISES = new Set([".github/workflows/mise-en-production.yml", "scripts/migrer-vers-azure.sh"]);
+
+  function suivis(...dossiers: string[]): string[] {
+    return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...dossiers], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+  }
+
+  it("aucun autre workflow, script, commande npm ou commande de session ne la nomme", () => {
+    const fichiers = [...suivis(".github/workflows", "scripts", ".claude/commands"), "package.json"];
+    expect(fichiers.length).toBeGreaterThan(5);
+    const fautifs = fichiers.filter((fichier) => !AUTORISES.has(fichier) && PRODUCTION.test(readFileSync(fichier, "utf8")));
+    expect(fautifs).toEqual([]);
+  });
+
+  it("le bouton ne part que sur un clic, jamais sur une poussée", () => {
+    const bouton = readFileSync(".github/workflows/mise-en-production.yml", "utf8");
+    const declencheurs = bouton.slice(bouton.indexOf("\non:"), bouton.indexOf("\nconcurrency:"));
+    expect(declencheurs).toMatch(/workflow_dispatch:/);
+    expect(declencheurs).not.toMatch(/\b(push|pull_request|workflow_run|schedule):/);
+  });
+});
+
+describe("règle 40 — hors heures de bureau, sauf correction urgente", () => {
+  const SCRIPT = "scripts/livraison/horaires-mise-en-production.sh";
+
+  function part(variables: Record<string, string>): boolean {
+    try {
+      execFileSync("bash", [SCRIPT], { env: { ...process.env, URGENCE: "", RETOUR: "", ...variables }, stdio: "pipe" });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it("un mardi à 14 h, elle attend ; cochée « urgente », elle part", () => {
+    expect(part({ JOUR: "2", HEURE: "14" })).toBe(false);
+    expect(part({ JOUR: "2", HEURE: "14", URGENCE: "true" })).toBe(true);
+  });
+
+  it("le soir, la nuit et le week-end, elle part", () => {
+    expect(part({ JOUR: "2", HEURE: "19" })).toBe(true);
+    expect(part({ JOUR: "5", HEURE: "07" })).toBe(true);
+    expect(part({ JOUR: "6", HEURE: "11" })).toBe(true);
+    expect(part({ JOUR: "7", HEURE: "15" })).toBe(true);
+    // Les bornes : 8 h est déjà une heure de bureau, 18 h aussi.
+    expect(part({ JOUR: "1", HEURE: "08" })).toBe(false);
+    expect(part({ JOUR: "1", HEURE: "18" })).toBe(false);
+  });
+
+  it("un retour arrière part à toute heure : c'est une panne", () => {
+    expect(part({ JOUR: "3", HEURE: "10", RETOUR: "abc1234" })).toBe(true);
+  });
+
+  it("le workflow passe par ce contrôle avant de livrer", () => {
+    const bouton = readFileSync(".github/workflows/mise-en-production.yml", "utf8");
+    expect(bouton).toMatch(/urgence:\s*\n\s*description:[^\n]*\n\s*type: boolean/);
+    expect(bouton).toContain(`run: bash ${SCRIPT}`);
+    expect(bouton).toMatch(/production:\s*\n\s*name: Production\s*\n\s*needs: horaires/);
+  });
+});

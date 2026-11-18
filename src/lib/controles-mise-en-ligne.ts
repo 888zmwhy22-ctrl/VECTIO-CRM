@@ -18,6 +18,7 @@ import { easyAuthActif, modeAuthentification } from "@/lib/authentification";
 import { refusDepotSansSharePoint } from "@/lib/documents/stockage";
 import { PORTEES_DEMANDEES, PORTEES_EN_ATTENTE } from "@/lib/graph/jeton-graph";
 import { FUSEAU_ATTENDU } from "@/lib/fuseau";
+import { etatDesInterrupteurs, type Interrupteur } from "@/lib/interrupteurs";
 
 export type EtatControle = "ok" | "attention" | "refus" | "info";
 
@@ -33,6 +34,8 @@ type Environnement = Partial<Record<string, string | undefined>>;
 export function evaluerControles(
   env: Environnement,
   constats: { baseJoignable: boolean; mfa: boolean | null; fuseau: string },
+  /** Le catalogue des interrupteurs ; les tests en passent un, l'écran lit le vrai. */
+  catalogue?: Record<string, Interrupteur>,
 ): Controle[] {
   const environnement = env.ENVIRONNEMENT ?? "";
   const enLigne = environnement === "prod" || environnement === "recette";
@@ -83,5 +86,32 @@ export function evaluerControles(
       etat: "info",
       detail: `${PORTEES_DEMANDEES.join(", ")}. Pas encore demandés : ${PORTEES_EN_ATTENTE.join(", ")} (remontée des emails, analyse de réunion).`,
     },
+    ...controlesInterrupteurs(env, catalogue),
   ];
+}
+
+/**
+ * Règle 40 : une ligne par fonction livrée mais pas terminée, avec son état
+ * ICI et dans les deux environnements en ligne. Une fonction éteinte n'est pas
+ * un défaut — c'est le but —, d'où l'état « information ».
+ */
+function controlesInterrupteurs(env: Environnement, catalogue?: Record<string, Interrupteur>): Controle[] {
+  const lignes = etatDesInterrupteurs(env, catalogue);
+  if (lignes.length === 0) {
+    return [
+      {
+        cle: "interrupteurs",
+        libelle: "Interrupteurs de fonction",
+        etat: "info",
+        detail: "Aucun : toute fonction livrée est ouverte partout.",
+      },
+    ];
+  }
+  const mot = (allume: boolean) => (allume ? "ouverte" : "éteinte");
+  return lignes.map(({ cle, interrupteur, allume }) => ({
+    cle: `interrupteur-${cle}`,
+    libelle: `Fonction : ${interrupteur.libelle}`,
+    etat: "info",
+    detail: `${allume ? "Ouverte" : "Éteinte"} ici. Recette : ${mot(interrupteur.recette)} · production : ${mot(interrupteur.production)} · ${interrupteur.chantier}.`,
+  }));
 }

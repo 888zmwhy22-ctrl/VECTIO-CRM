@@ -920,6 +920,11 @@ section 3 ; les gestes de l'administrateur Microsoft 365, dans
 - **Déploiement** : chaque push sur `main` livre la recette ; la production
   part sur un bouton, seulement si la recette est verte, avec le même paquet,
   après une sauvegarde de la base, et migrations additives seulement.
+  Depuis le 18/11/2026 (règle 40 d'AGENTS.md) : tout se fait sur une
+  branche, n'entre dans `main` qu'en fin de lot, et la production part une
+  fois par semaine, hors heures de bureau, sauf correction urgente. Un
+  chantier inachevé entre dans `main` éteint par un interrupteur de
+  fonction (`EXPLOITATION.md`, section 4).
 - **Sauvegardes** : 7 jours de restauration à un instant donné, une
   sauvegarde à la demande avant chaque mise en production, un export mensuel
   hors d'Azure, et un test de restauration documenté.

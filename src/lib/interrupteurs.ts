@@ -1,0 +1,112 @@
+/**
+ * =============================================================================
+ *  Les interrupteurs de fonction (règle 40, décision du 18/11/2026)
+ * =============================================================================
+ *  Une fonction livrée mais pas terminée peut être fusionnée dans `main`
+ *  ÉTEINTE en production. C'est ce qui permet de ne jamais bloquer une
+ *  correction urgente derrière un chantier : `main` reste livrable à tout
+ *  moment, même au milieu d'un lot.
+ *
+ *  POURQUOI DANS LE CODE, et pas dans un réglage d'App Service (choix A de
+ *  Louis) : allumer une fonction en production devient un commit, qui passe
+ *  par la recette avant d'arriver en production, exactement comme le reste.
+ *  Un réglage Azure se basculerait sans livraison, sans recette et sans trace
+ *  dans l'historique — c'est-à-dire par la porte que la règle 40 ferme.
+ *
+ *  TROIS RÈGLES, vérifiées par `tests/interrupteurs.test.ts` :
+ *    - sur le POSTE, tout est allumé, toujours : la suite de tests exerce donc
+ *      chaque fonction, éteinte en production ou non. Il n'y a pas de colonne
+ *      « poste » à régler, donc pas d'oubli possible ;
+ *    - une fonction allumée en PRODUCTION l'est aussi en RECETTE : on ne met
+ *      pas en production ce que la recette n'a pas montré ;
+ *    - un interrupteur que AUCUN SERVICE ne vérifie fait échouer la suite,
+ *      comme une permission que personne ne contrôle (règle 15) : ce serait
+ *      une case qui ne fait rien. Cacher un bouton ne suffit pas — une action
+ *      serveur est une requête POST, et l'API appelle les mêmes services.
+ *
+ *  UN INTERRUPTEUR EST PROVISOIRE : quand la fonction est terminée et allumée
+ *  partout, on retire l'entrée ET ses appels dans le même commit.
+ * =============================================================================
+ */
+
+import { echecIntrouvable, type EchecService } from "@/lib/services/contexte";
+
+export type EnvironnementLivraison = "poste" | "recette" | "production";
+
+export type Interrupteur = {
+  /** Ce que fait la fonction, lu par Louis dans « Contrôles de mise en ligne ». */
+  libelle: string;
+  /** Le lot ou le chantier qui l'a posé, pour savoir quand le retirer. */
+  chantier: string;
+  recette: boolean;
+  production: boolean;
+};
+
+type Environnement = Partial<Record<string, string | undefined>>;
+
+/**
+ * LE CATALOGUE. Vide tant qu'aucun chantier n'est fusionné éteint.
+ *
+ * Exemple d'entrée :
+ *   SOURCING_LINKEDIN: {
+ *     libelle: "Sourcing depuis LinkedIn",
+ *     chantier: "Lot 12",
+ *     recette: true,
+ *     production: false,
+ *   },
+ * puis, dans le service qui porte la fonction, AVANT toute écriture :
+ *   const eteinte = refusFonctionEteinte("SOURCING_LINKEDIN");
+ *   if (eteinte) return eteinte;
+ */
+export const INTERRUPTEURS = {} satisfies Record<string, Interrupteur>;
+
+export type CleInterrupteur = keyof typeof INTERRUPTEURS;
+
+/**
+ * L'environnement qui répond, lu sur `ENVIRONNEMENT` — posé par App Service
+ * (`infra/modules/site.bicep`) à « recette » ou « prod ». Absent : le poste.
+ * Une valeur inconnue est traitée comme la PRODUCTION : dans le doute, on
+ * éteint plutôt que d'allumer une fonction inachevée chez les utilisateurs.
+ */
+export function environnementDeLivraison(env: Environnement = process.env): EnvironnementLivraison {
+  const valeur = env.ENVIRONNEMENT ?? "";
+  if (valeur === "") return "poste";
+  if (valeur === "recette") return "recette";
+  return "production";
+}
+
+/** Le jugement, sur un catalogue quelconque : c'est lui que les tests éprouvent. */
+export function interrupteurAllume(interrupteur: Interrupteur, environnement: EnvironnementLivraison): boolean {
+  if (environnement === "poste") return true;
+  return interrupteur[environnement];
+}
+
+/** La fonction est-elle allumée dans l'environnement qui répond ? */
+export function fonctionActive(cle: CleInterrupteur, env: Environnement = process.env): boolean {
+  const catalogue: Record<string, Interrupteur> = INTERRUPTEURS;
+  return interrupteurAllume(catalogue[cle], environnementDeLivraison(env));
+}
+
+/**
+ * Le refus, pour un service. Une fonction éteinte se présente comme une
+ * fonction qui N'EXISTE PAS ICI (« introuvable », 404 par l'API) : ce n'est ni
+ * un droit qui manque, ni un état de fiche.
+ */
+export function refusFonctionEteinte(cle: CleInterrupteur, env: Environnement = process.env): EchecService | null {
+  if (fonctionActive(cle, env)) return null;
+  const catalogue: Record<string, Interrupteur> = INTERRUPTEURS;
+  return echecIntrouvable(`« ${catalogue[cle].libelle} » n'est pas encore ouverte ici.`);
+}
+
+/** Les interrupteurs tels que l'écran les montre : un par ligne. */
+export function etatDesInterrupteurs(
+  env: Environnement = process.env,
+  catalogue: Record<string, Interrupteur> = INTERRUPTEURS,
+): { cle: string; interrupteur: Interrupteur; allume: boolean }[] {
+  const environnement = environnementDeLivraison(env);
+  return Object.entries(catalogue).map(([cle, interrupteur]) => ({
+    cle,
+    interrupteur,
+    allume: interrupteurAllume(interrupteur, environnement),
+  }));
+}

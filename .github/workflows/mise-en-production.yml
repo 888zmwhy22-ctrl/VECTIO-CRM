@@ -20,6 +20,10 @@
 #    5. il livre, et vérifie que `/sante` répond avec ce commit ;
 #    6. en cas d'échec après la livraison, il RELIVRE le paquet précédent.
 #
+#  HORAIRES (règle 40) : hors heures de bureau, ou case « Correction
+#  urgente » cochée — `scripts/livraison/horaires-mise-en-production.sh`. Un
+#  retour arrière part à toute heure.
+#
 #  RETOUR ARRIÈRE VOLONTAIRE : relancer ce workflow avec, dans « commit », le
 #  commit précédent (docs/EXPLOITATION.md, section 7). Il doit avoir été livré
 #  avec succès en recette dans les 90 derniers jours.
@@ -36,6 +40,11 @@ on:
         description: "Vide : le dernier commit vert en recette. Sinon, un commit précis (retour arrière)."
         required: false
         default: ""
+      urgence:
+        description: "Correction urgente : partir pendant les heures de bureau (lundi–vendredi, 8 h–19 h)."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: mise-en-production
@@ -55,8 +64,47 @@ env:
   RECETTE: vectio-crm-recette
 
 jobs:
+  # Règle 40 : une mise en production par semaine, hors heures de bureau, sauf
+  # correction urgente. Un job À PART, sur le code de `main` (le commit du
+  # workflow) : le paquet livré, lui, peut être un commit plus ancien qui ne
+  # connaît pas encore ce script.
+  horaires:
+    name: Horaires et rythme
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/livraison
+
+      - name: Hors heures de bureau, ou correction urgente
+        env:
+          URGENCE: ${{ inputs.urgence }}
+          RETOUR: ${{ inputs.commit }}
+        run: bash scripts/livraison/horaires-mise-en-production.sh
+
+      - name: Une par semaine
+        if: ${{ !inputs.urgence && inputs.commit == '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          # Un AVERTISSEMENT, pas un refus : le rythme est une habitude, et une
+          # semaine chargée peut justifier deux mises en production.
+          derniere="$(gh api "repos/$DEPOT/actions/workflows/mise-en-production.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].updated_at // empty')"
+          if [ -z "$derniere" ]; then
+            echo "Aucune mise en production précédente."
+            exit 0
+          fi
+          jours=$(( ( $(date -u +%s) - $(date -u -d "$derniere" +%s) ) / 86400 ))
+          if [ "$jours" -lt 6 ]; then
+            echo "::warning::La dernière mise en production date de ${jours} jour(s) : le rythme convenu est d'une par semaine (docs/EXPLOITATION.md, section 4)."
+          else
+            echo "Dernière mise en production il y a ${jours} jours."
+          fi
+
   production:
     name: Production
+    needs: horaires
     runs-on: ubuntu-latest
     environment: production
 
