@@ -33,6 +33,7 @@ import {
   ClipboardCheck,
   CalendarPlus,
   Contact,
+  LifeBuoy,
   Loader2,
   MailPlus,
   Phone,
@@ -225,9 +226,20 @@ export function BulleActions({ actif }: { actif: boolean }) {
 
   // Lot 10g : le challenge en cours est mis en avant ; depuis le lot 10h, la
   // liste des challenges a aussi son entrée de menu.
-  const actions = challenge
-    ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }, ...actionsDe(contexte, chemin)]
-    : actionsDe(contexte, chemin);
+  // Lot 3b : « Signaler un problème » ferme la liste, sur chaque page, avec
+  // la page d'où l'on vient.
+  const signaler: Action = {
+    libelle: "Signaler un problème",
+    href: `/signaler?depuis=${encodeURIComponent(chemin)}`,
+    icone: LifeBuoy,
+  };
+  const actions = [
+    ...(challenge
+      ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }]
+      : []),
+    ...actionsDe(contexte, chemin),
+    signaler,
+  ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
   const liens = recherche ? recherche.resultats.map((r) => r.href) : actions.map((a) => a.href);
 

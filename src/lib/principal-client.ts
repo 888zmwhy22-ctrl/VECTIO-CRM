@@ -214,3 +214,33 @@ export const COOKIE_PRINCIPAL = "vectio-principal";
 
 /** Un mois : le temps qu'une session de développement tienne sans relance. */
 export const DUREE_COOKIE_PRINCIPAL_SECONDES = 60 * 60 * 24 * 30;
+
+/**
+ * Le second facteur a-t-il servi à CETTE connexion ? (lot 3b, écran des
+ * contrôles de mise en ligne)
+ *
+ * Lu dans la revendication `amr` (« authentication methods references ») de
+ * l'en-tête Easy Auth : « mfa » y figure quand Entra a exigé un second
+ * facteur. `null` quand la revendication est ABSENTE : selon la version des
+ * jetons d'identité, Entra ne l'émet pas toujours, et une absence ne prouve
+ * ni oui ni non — l'écran renvoie alors aux journaux de connexion d'Entra.
+ */
+export function mfaALaConnexion(enTete: string | null | undefined): boolean | null {
+  if (!enTete) return null;
+  let decode: PrincipalEncode;
+  try {
+    decode = JSON.parse(depuisBase64(enTete)) as PrincipalEncode;
+  } catch {
+    return null;
+  }
+  const revendications = Array.isArray(decode?.claims) ? decode.claims : [];
+  const methodes = revendications
+    .filter(
+      (revendication) =>
+        revendication?.typ === "amr" ||
+        revendication?.typ === "http://schemas.microsoft.com/claims/authnmethodsreferences",
+    )
+    .map((revendication) => String(revendication.val ?? "").toLowerCase());
+  if (methodes.length === 0) return null;
+  return methodes.includes("mfa");
+}

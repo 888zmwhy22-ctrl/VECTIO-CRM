@@ -20,11 +20,12 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { stockageDocuments } from "@/lib/documents/stockage";
+import { refusDepotSansSharePoint, stockageDocuments } from "@/lib/documents/stockage";
 import { TYPES_DOCUMENT, valeursAutorisees, type TypeDocument } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import {
   echec,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -98,6 +99,10 @@ export type FichierVerifie = {
  * et le sourcing éclair (lot 10e) les appellent tous deux. Rien n'est écrit.
  */
 export function verifierFichierDocument(fichier: FichierRecu): ResultatService<FichierVerifie> {
+  // Lot 3b (I8) : avant même de lire le fichier. Tous les chemins de dépôt
+  // passent par cette vérification, sans rien écrire avant elle.
+  const fermeture = refusDepotSansSharePoint();
+  if (fermeture) return echecEtat(fermeture);
   if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
   if (fichier.tailleOctets > TAILLE_MAX_DOCUMENT) return echec("Le fichier dépasse 10 Mo.");
 

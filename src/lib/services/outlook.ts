@@ -45,6 +45,7 @@ import {
   type MessageOutlook,
 } from "@/lib/graph/outlook";
 import type { EchecGraph } from "@/lib/graph/appel";
+import { porteeOuverte } from "@/lib/graph/jeton-graph";
 import { creerActivite } from "@/lib/services/activites";
 import { jetonDAccesDe } from "@/lib/services/connexions";
 import {
@@ -83,6 +84,13 @@ export type BilanRemontee = {
   interlocuteursInconnus: number;
   /** Refus du service, nommés : un échange refusé n'est jamais passé sous silence. */
   refus: { sujet: string; motif: string }[];
+  /**
+   * VRAI tant que le CRM ne demande pas le droit de lire les emails
+   * (`Mail.Read`, décision du 18/11/2026). Seuls les rendez-vous remontent
+   * alors, et l'écran le DIT : un zéro email consigné ressemblerait sinon à
+   * une boîte vide.
+   */
+  emailsFermes: boolean;
 };
 
 function fenetreDe(jours: number | null | undefined, maintenant: Date): Fenetre {
@@ -179,7 +187,9 @@ async function dejaConsignes(sourceIds: string[]): Promise<Set<string>> {
 export async function remonterEchanges(
   entree: { jours?: number | null },
   contexte: Contexte,
-  options: { appeler?: typeof fetch; maintenant?: Date } = {},
+  // `porteesDemandees` ne sert qu'aux tests : éprouver la remontée des emails
+  // comme si `Mail.Read` était ouvert.
+  options: { appeler?: typeof fetch; maintenant?: Date; porteesDemandees?: readonly string[] } = {},
 ): Promise<ResultatService<BilanRemontee>> {
   if (!contexte.utilisateurId) {
     return echecDroit("Déclarez qui vous êtes avant de remonter vos échanges.");
@@ -193,8 +203,13 @@ export async function remonterEchanges(
   if (!jeton.succes) return jeton;
 
   const acces = { jeton: jeton.donnees, appeler };
+  // Sans le droit de lire les emails, on ne les demande même pas à Microsoft :
+  // le refus ferait échouer la remontée ENTIÈRE, rendez-vous compris.
+  const emailsFermes = !porteeOuverte("Mail.Read", options.porteesDemandees);
   const [messages, rendezVous] = await Promise.all([
-    listerMessages(fenetre, acces),
+    emailsFermes
+      ? Promise.resolve({ succes: true as const, donnees: [] as MessageOutlook[] })
+      : listerMessages(fenetre, acces),
     listerRendezVous(fenetre, acces),
   ]);
   if (!messages.succes) return echec(messageGraph(messages.echec));
@@ -215,6 +230,7 @@ export async function remonterEchanges(
     rendezVousAConsigner: [],
     interlocuteursInconnus: 0,
     refus: [],
+    emailsFermes,
   };
 
   for (const message of messages.donnees) {

@@ -1,0 +1,243 @@
+// =============================================================================
+//  Un site du CRM (production ou recette), sur la machine partagée
+// =============================================================================
+//  Le site, son droit de lire SON coffre, ses réglages, la connexion
+//  Microsoft (Easy Auth) et l'envoi de ses journaux. Appelé deux fois par
+//  `infra/main.bicep`, avec deux jeux de valeurs.
+// =============================================================================
+
+param localisation string
+param environnement string
+param nomSite string
+param idPlan string
+param nomCoffre string
+param idEspaceLogs string
+param chaineConnexionSuivi string
+
+@minLength(36)
+@maxLength(36)
+param identifiantClientEntra string
+
+param idBibliothequeSharePoint string = ''
+param identifiantClientGraph string = ''
+param hotesMcpSupplementaires string = ''
+
+// -----------------------------------------------------------------------------
+//  Le site
+// -----------------------------------------------------------------------------
+
+resource site 'Microsoft.Web/sites@2024-04-01' = {
+  name: nomSite
+  location: localisation
+  kind: 'app,linux'
+  // L'identité du site : elle lit son coffre, et c'est elle que SharePoint
+  // autorisera sur un seul site (`Sites.Selected`).
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    serverFarmId: idPlan
+    httpsOnly: true
+    siteConfig: {
+      linuxFxVersion: 'NODE|22-lts'
+      // La sortie `standalone` de Next se lance ainsi (audit C9).
+      appCommandLine: 'node server.js'
+      alwaysOn: true
+      http20Enabled: true
+      minTlsVersion: '1.2'
+      ftpsState: 'Disabled'
+      // Azure interroge cette sonde chaque minute et redémarre le site s'il
+      // ne répond plus.
+      healthCheckPath: '/sante'
+      // UNE instance, toujours (audit C12, règle 30) : les annonces en direct
+      // et la limitation de cadence vivent en mémoire.
+      numberOfWorkers: 1
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Son coffre : lire, et seulement le sien
+// -----------------------------------------------------------------------------
+
+resource coffre 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
+  name: nomCoffre
+}
+
+var roleLecteurDeSecrets = '4633458b-17de-408a-b874-0445c86b69e6'
+
+resource droitDeLireLesSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: coffre
+  name: guid(coffre.id, site.id, roleLecteurDeSecrets)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleLecteurDeSecrets)
+    principalId: site.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  Réglages
+// -----------------------------------------------------------------------------
+//  Les secrets ne sont que des RÉFÉRENCES au coffre : App Service les résout
+//  au démarrage, l'application ne voit jamais le coffre et personne ne voit
+//  la valeur dans le portail.
+
+func reference(coffre string, secret string) string => '@Microsoft.KeyVault(VaultName=${coffre};SecretName=${secret})'
+
+var reglagesCommuns = {
+  DATABASE_URL: reference(nomCoffre, 'url-base-de-donnees')
+  // « azure » : l'identité vient de l'en-tête posé par Easy Auth. Le CRM
+  // refuse de démarrer si Easy Auth n'est pas actif (audit B2).
+  AUTHENTIFICATION: 'azure'
+  // Lot 10f : les semaines du CRM se calculent en heure de Paris ; Azure
+  // tourne en UTC. Le CRM refuse de démarrer dans un autre fuseau.
+  TZ: 'Europe/Paris'
+  TENANT_ENTRA: subscription().tenantId
+  IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
+  SECRET_CLIENT_ENTRA: reference(nomCoffre, 'secret-client-entra')
+  // Le serveur MCP n'accepte que ces hôtes (protection contre le « DNS
+  // rebinding ») : le domaine Azure du site, plus un domaine propre un jour.
+  HOTES_MCP: empty(hotesMcpSupplementaires)
+    ? site.properties.defaultHostName
+    : '${site.properties.defaultHostName},${hotesMcpSupplementaires}'
+  // Application Insights (audit I12) : la chaîne de connexion ne suffisait
+  // pas, rien n'envoyait. `~3` active l'instrumentation automatique de Node
+  // par App Service, sans code ni dépendance.
+  APPLICATIONINSIGHTS_CONNECTION_STRING: chaineConnexionSuivi
+  ApplicationInsightsAgent_EXTENSION_VERSION: '~3'
+  NODE_ENV: 'production'
+  // L'application arrive déjà construite : Azure ne la reconstruit pas.
+  SCM_DO_BUILD_DURING_DEPLOYMENT: 'false'
+  ENVIRONNEMENT: environnement
+}
+
+// Documents des candidats. Sans bibliothèque SharePoint, le disque persistant
+// d'App Service — et, en PRODUCTION, le CRM refuse alors tout dépôt
+// (`refusDepotSansSharePoint`, audit I8). `DOSSIER_DOCUMENTS` reste renseigné
+// une fois SharePoint branché : c'est là que le transfert du jour J lit.
+var reglagesDocuments = empty(idBibliothequeSharePoint)
+  ? {
+      STOCKAGE_DOCUMENTS: 'local'
+      DOSSIER_DOCUMENTS: '/home/documents-candidats'
+    }
+  : {
+      STOCKAGE_DOCUMENTS: 'sharepoint'
+      DOSSIER_DOCUMENTS: '/home/documents-candidats'
+      SHAREPOINT_DRIVE_ID: idBibliothequeSharePoint
+      SHAREPOINT_DOSSIER_RACINE: 'Candidats'
+    }
+
+// L'inscription « VECTIO CRM — Outlook (prod) » : quatre droits délégués
+// (décision du 18/11/2026). Son secret et la clé qui chiffre les jetons sont
+// posés au coffre par `poser-les-secrets.sh` en même temps que l'identifiant
+// est renseigné ici.
+var reglagesGraph = empty(identifiantClientGraph)
+  ? {}
+  : {
+      IDENTIFIANT_CLIENT_GRAPH: identifiantClientGraph
+      SECRET_CLIENT_GRAPH: reference(nomCoffre, 'secret-client-graph')
+      CLE_CHIFFREMENT_JETONS: reference(nomCoffre, 'cle-chiffrement-jetons')
+    }
+
+resource reglages 'Microsoft.Web/sites/config@2024-04-01' = {
+  parent: site
+  name: 'appsettings'
+  properties: union(reglagesCommuns, reglagesDocuments, reglagesGraph)
+  // Le droit de lire le coffre AVANT les références : sinon le premier
+  // démarrage échoue sur un secret illisible.
+  dependsOn: [
+    droitDeLireLesSecrets
+  ]
+}
+
+// -----------------------------------------------------------------------------
+//  Connexion Microsoft (Easy Auth)
+// -----------------------------------------------------------------------------
+//  App Service authentifie AVANT que la moindre ligne du CRM ne s'exécute, et
+//  pose l'identité prouvée dans `X-MS-CLIENT-PRINCIPAL`. Toujours déployé
+//  (audit B2) : l'identifiant Entra est obligatoire.
+
+resource authentification 'Microsoft.Web/sites/config@2024-04-01' = {
+  parent: site
+  name: 'authsettingsV2'
+  properties: {
+    platform: {
+      enabled: true
+      runtimeVersion: '~1'
+    }
+    globalValidation: {
+      requireAuthentication: true
+      unauthenticatedClientAction: 'RedirectToLoginPage'
+      redirectToProvider: 'azureactivedirectory'
+      // Seule exception : la sonde de santé.
+      excludedPaths: [
+        '/sante'
+      ]
+    }
+    identityProviders: {
+      azureActiveDirectory: {
+        enabled: true
+        registration: {
+          openIdIssuer: '${environment().authentication.loginEndpoint}${subscription().tenantId}/v2.0'
+          clientId: identifiantClientEntra
+          clientSecretSettingName: 'SECRET_CLIENT_ENTRA'
+        }
+        validation: {
+          defaultAuthorizationPolicy: {
+            allowedApplications: [
+              identifiantClientEntra
+            ]
+          }
+        }
+      }
+    }
+    login: {
+      tokenStore: {
+        enabled: true
+      }
+    }
+    httpSettings: {
+      requireHttps: true
+    }
+  }
+  dependsOn: [
+    reglages
+  ]
+}
+
+// -----------------------------------------------------------------------------
+//  Journaux vers l'espace partagé (plafonné à 0,5 Go par jour)
+// -----------------------------------------------------------------------------
+
+resource journaux 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  scope: site
+  name: 'vers-log-analytics'
+  properties: {
+    workspaceId: idEspaceLogs
+    logs: [
+      {
+        category: 'AppServiceHTTPLogs'
+        enabled: true
+      }
+      {
+        category: 'AppServiceConsoleLogs'
+        enabled: true
+      }
+      {
+        category: 'AppServiceAppLogs'
+        enabled: true
+      }
+      {
+        category: 'AppServicePlatformLogs'
+        enabled: true
+      }
+    ]
+  }
+}
+
+output idSite string = site.id
+output nomSite string = site.name
+output hoteSite string = site.properties.defaultHostName
+output principalIdSite string = site.identity.principalId
+output ipsSortie array = split(site.properties.possibleOutboundIpAddresses, ',')

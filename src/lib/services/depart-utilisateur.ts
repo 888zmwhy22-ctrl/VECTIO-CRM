@@ -172,6 +172,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Challenge", colonne: "archiveParId", libelle: "challenge(s) archivé(s)", compter: (id) => db.challenge.count({ where: { archiveParId: id } }) },
   { modele: "ChallengeParticipant", colonne: "utilisateurId", libelle: "participation(s) à un challenge", compter: (id) => db.challengeParticipant.count({ where: { utilisateurId: id } }) },
   { modele: "ChallengeEquipeMembre", colonne: "utilisateurId", libelle: "équipe(s) de challenge", compter: (id) => db.challengeEquipeMembre.count({ where: { utilisateurId: id } }) },
+  // Lot 3b : un problème signalé ou traité, des nouveautés écrites.
+  { modele: "Signalement", colonne: "auteurId", libelle: "problème(s) signalé(s)", compter: (id) => db.signalement.count({ where: { auteurId: id } }) },
+  { modele: "Signalement", colonne: "traiteParId", libelle: "problème(s) signalé(s) traité(s)", compter: (id) => db.signalement.count({ where: { traiteParId: id } }) },
+  { modele: "Nouveaute", colonne: "publieeParId", libelle: "annonce(s) de nouveautés écrite(s)", compter: (id) => db.nouveaute.count({ where: { publieeParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).

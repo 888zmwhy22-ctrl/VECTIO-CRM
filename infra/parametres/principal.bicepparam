@@ -1,0 +1,35 @@
+// =============================================================================
+//  Paramètres de la passe principale (lot 3b)
+// =============================================================================
+//  RIEN DE SECRET ICI, ET RIEN DE PERSONNEL. Les valeurs viennent de
+//  l'environnement de la commande Cloud Shell qui déploie
+//  (docs/EXPLOITATION.md, section 3) :
+//
+//    ABONNEMENT     l'identifiant de l'abonnement (`az account show`) ;
+//    ENTRA_PROD     l'identifiant de « VECTIO CRM (prod) » ;
+//    ENTRA_RECETTE  l'identifiant de « VECTIO CRM (recette) » ;
+//    ENTRA_OUTLOOK  l'identifiant de « VECTIO CRM — Outlook (prod) » (facultatif) ;
+//    EMAILS_ALERTES qui prévenir (l'adresse n'est donc jamais dans le dépôt) ;
+//    SHAREPOINT_PROD / SHAREPOINT_RECETTE  les bibliothèques, une fois créées.
+//
+//  Le mot de passe administrateur de la base est lu DANS LE COFFRE par
+//  `getSecret` : la commande ne le voit pas, et l'historique des déploiements
+//  Azure non plus.
+// =============================================================================
+
+using '../main.bicep'
+
+param motDePasseAdministrateurPostgres = az.getSecret(
+  readEnvironmentVariable('ABONNEMENT'),
+  'rg-vectio-crm',
+  'kv-vectio-crm-prod',
+  'mot-de-passe-admin-postgres'
+)
+
+param identifiantClientEntraProd = readEnvironmentVariable('ENTRA_PROD', '')
+param identifiantClientEntraRecette = readEnvironmentVariable('ENTRA_RECETTE', '')
+param identifiantClientGraph = readEnvironmentVariable('ENTRA_OUTLOOK', '')
+param idBibliothequeSharePointProd = readEnvironmentVariable('SHAREPOINT_PROD', '')
+param idBibliothequeSharePointRecette = readEnvironmentVariable('SHAREPOINT_RECETTE', '')
+param hotesMcpSupplementaires = readEnvironmentVariable('HOTES_MCP_SUPPLEMENTAIRES', '')
+param emailsAlertes = readEnvironmentVariable('EMAILS_ALERTES', '')

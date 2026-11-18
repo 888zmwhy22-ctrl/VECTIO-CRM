@@ -66,7 +66,7 @@ décision, pas paraphraser le *quoi* du code.
 5. **Import non destructif** : une mise à jour par import ne remplit que les
    champs actuellement vides. Ne jamais écraser une saisie manuelle.
 
-6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.0.
+6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.1.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur
    une *release candidate* 8.0 avec une CLI entièrement différente.
 
@@ -160,7 +160,11 @@ décision, pas paraphraser le *quoi* du code.
     qui sera restaurée dans Azure le jour J). Deux vérifications, et il faut
     les deux : l'ADRESSE (où qu'y figure le nom — un `?db=` l'emporte sur le
     chemin pour le pilote de Node), puis le SERVEUR, interrogé sur la base
-    qu'il sert et la marque `VECTIO-BASE-REELLE` posée dessus. **Aucune option
+    qu'il sert et la marque `VECTIO-BASE-REELLE` posée dessus. **DEPUIS LE
+    LOT 3b, LA BASE DE PRODUCTION EN LIGNE (`vectio_prod`) SE PROTÈGE
+    EXACTEMENT COMME ELLE** — par son nom (`BASE_PRODUCTION`,
+    `garde-base-locale.ts`) et par la même marque, posée à sa naissance par
+    `infra/scripts/creer-les-roles.sh`. **Aucune option
     ne fait céder la garde**, `--force` compris : une option se tape par
     réflexe. `prisma.config.ts` arrête aussi la CLI Prisma tapée à la main :
     sur la base réelle, seules quelques commandes SÛRES passent (une liste
@@ -171,11 +175,33 @@ décision, pas paraphraser le *quoi* du code.
     l'application (launchd, `scripts/sauvegarde/`), conformément aux
     règles 16 et 20.
 
+    **AUCUN SECRET DANS GITHUB** (lot 3b, décision du 18/11/2026). GitHub
+    livre par identité fédérée (OIDC, une identité par environnement, aux
+    droits limités à SON site et à SON adresse de base) ; chaque mot de passe
+    et secret client NAÎT dans un coffre (`infra/scripts/poser-les-secrets.sh`)
+    et n'en sort pas, et le mot de passe administrateur de la base arrive au
+    déploiement par `getSecret()`. `tests/mise-en-ligne.test.ts` refuse un
+    `secrets.` dans les workflows. Une seule commande écrit dans une base en
+    ligne depuis le poste : `scripts/migrer-vers-azure.sh`, qui exige une base
+    VIDE, compare le nombre de lignes de chaque table avant et après, et
+    refuse toute autre combinaison que réelle → production ou démo → recette.
+
 13. **Local d'abord, payer ensuite** (principe 10 de `docs/VISION.md`). Tout se
     développe et se teste sur le poste, avec les mêmes réglages qu'en ligne.
     **Aucune ressource payante n'est créée sans accord explicite du
     propriétaire du projet** : `infra/` décrit l'hébergement, personne ne le
-    déploie de sa propre initiative. Le code ne doit jamais savoir s'il tourne
+    déploie de sa propre initiative. **Depuis le lot 3b, Claude Code ne crée
+    AUCUNE ressource Azure** : il écrit le Bicep et les scripts, puis donne à
+    Louis les commandes Cloud Shell une par une (`docs/EXPLOITATION.md`,
+    section 3). Les garde-fous de coût sont mécaniques
+    (`tests/mise-en-ligne.test.ts`) : une instance et aucune mise à l'échelle
+    automatique, stockage de base fixe (alerte à 80 %), journaux plafonnés à
+    0,5 Go par jour, sauvegardes 7 jours. Les droits Microsoft Graph demandés
+    sont écrits UNE fois (`PORTEES_DEMANDEES`, `src/lib/graph/jeton-graph.ts`) :
+    quatre au démarrage, et une fonction dont la portée n'est pas demandée se
+    déclare fermée (`porteeOuverte`). En PRODUCTION, aucun document ne se
+    dépose tant que SharePoint n'est pas branché (`refusDepotSansSharePoint`,
+    audit I8). Le code ne doit jamais savoir s'il tourne
     en local ou sur Azure, sauf à UN endroit par sujet — la connexion
     (`src/lib/utilisateur-courant.ts`), la base (`src/lib/client-prisma.ts`),
     les secrets (`.env` ou Key Vault). Le jour de la mise en ligne, on change

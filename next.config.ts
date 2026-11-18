@@ -22,6 +22,20 @@ function versionDuBuild(): string {
 }
 
 /**
+ * LA DATE DE LA VERSION (lot 3b), affichée en bas du menu : celle du COMMIT,
+ * pas celle du build. Le paquet de la recette est promu tel quel en
+ * production ; une date de construction dirait la même chose aux deux, une
+ * date de commit dit de quand date le code.
+ */
+function dateDuBuild(): string {
+  try {
+    return execFileSync("git", ["log", "-1", "--format=%cs"], { encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
  * =============================================================================
  *  Configuration Next.js
  * =============================================================================
@@ -41,7 +55,7 @@ const nextConfig: NextConfig = {
   // qui garantisse que la machine exécute exactement ce qui a été construit.
   output: "standalone",
 
-  env: { NEXT_PUBLIC_VERSION_CRM: versionDuBuild() },
+  env: { NEXT_PUBLIC_VERSION_CRM: versionDuBuild(), NEXT_PUBLIC_DATE_VERSION_CRM: dateDuBuild() },
 
   // Prisma 7 embarque un compilateur de requêtes en WebAssembly dans le client
   // généré. Le traçage automatique de Next ne le voit pas (il n'est pas importé

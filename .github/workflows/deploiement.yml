@@ -1,26 +1,22 @@
 # =============================================================================
-#  Déploiement — test, puis production après validation humaine
+#  Déploiement — la RECETTE, à chaque modification de main (lot 3b)
 # =============================================================================
-#  ⚠️ CE WORKFLOW NE FAIT RIEN AVANT LE LOT 3b. Il attend trois variables
-#  d'environnement GitHub (AZURE_CLIENT_ID, AZURE_TENANT_ID,
-#  AZURE_SUBSCRIPTION_ID) qui n'existeront qu'une fois les ressources Azure
-#  créées. Tant qu'elles sont absentes, la première étape s'arrête d'elle-même
-#  avec un message clair.
+#  Après une intégration verte sur `main`, ce workflow :
+#    1. construit l'application UNE fois, et garde le paquet 90 jours sous le
+#       nom `paquet-<commit>` : c'est CE paquet, et pas une reconstruction,
+#       que la mise en production livrera (`mise-en-production.yml`) ;
+#    2. ouvre le pare-feu de la base à la machine GitHub, applique les
+#       migrations sur `vectio_recette`, referme le pare-feu ;
+#    3. livre la recette et vérifie que `/sante` répond AVEC CE COMMIT.
 #
-#  COMMENT LA PRODUCTION EST PROTÉGÉE : le job `production` est rattaché à
-#  l'environnement GitHub du même nom, configuré avec un relecteur obligatoire.
-#  GitHub met le déploiement en attente et n'exécute rien avant un clic humain.
-#  C'est la traduction technique de « Claude Code ne touche jamais la
-#  production » (docs/VISION.md).
-#
-#  POURQUOI LES MIGRATIONS AVANT LE CODE : une migration de ce projet n'ajoute
-#  que des colonnes et des tables. L'ancienne version du code continue donc de
-#  fonctionner sur la nouvelle structure, le temps que le déploiement finisse.
-#  L'inverse — du code neuf sur une structure ancienne — casserait à la
-#  première requête.
+#  AUCUN SECRET DANS GITHUB (décision du 18/11/2026) : Azure reconnaît
+#  l'environnement GitHub `recette` par identité fédérée (OIDC), et l'adresse
+#  de la base est lue dans le coffre, par la seule identité qui y a droit.
+#  Les variables de l'environnement `recette` (AZURE_CLIENT_ID,
+#  AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID) ne sont pas des secrets.
 # =============================================================================
 
-name: Déploiement
+name: Déploiement recette
 
 on:
   workflow_run:
@@ -29,293 +25,131 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Un seul déploiement à la fois : deux livraisons simultanées se marcheraient
-# sur les pieds, en base comme sur la machine.
 concurrency:
-  group: deploiement
+  group: deploiement-recette
   cancel-in-progress: false
 
 permissions:
-  # Exigé par la connexion sans mot de passe à Azure (OIDC).
   id-token: write
   contents: read
-  # Pour relire l'historique des déploiements et savoir QUELLE version est en
-  # ligne — c'est elle, et non le commit précédent, qu'un retour arrière doit
-  # rétablir. Les deux diffèrent dès qu'une intégration a échoué entre-temps.
-  deployments: read
+
+env:
+  GROUPE: rg-vectio-crm
+  SERVEUR: psql-vectio-crm
+  SITE: vectio-crm-recette
+  COFFRE: kv-vectio-crm-recette
+  # Le commit livré : celui de l'intégration qui a déclenché ce workflow, ou
+  # celui de la branche quand on le lance à la main.
+  COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
-  test:
-    name: Environnement de test
+  recette:
+    name: Recette
     runs-on: ubuntu-latest
-    environment: test
+    environment: recette
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
 
     steps:
       - name: Vérifier que l'hébergement existe
+        id: hebergement
         run: |
           if [ -z "${{ vars.AZURE_CLIENT_ID }}" ]; then
-            echo "::notice::Aucune ressource Azure configurée : le lot 3b n'a pas encore été déclenché."
-            echo "Rien à déployer. Voir docs/EXPLOITATION.md, section « Le jour J »."
-            exit 0
-          fi
-
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Installer la version de npm du projet
-        # Lue dans `packageManager`, comme dans l'intégration : sans elle,
-        # le npm 10 de Node 22 exécuterait les scripts de toutes les
-        # dépendances, `allowScripts` ignoré.
-        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
-
-      - name: Construire l'application
-        run: |
-          npm ci
-          npm run db:generate
-          npm run build
-
-      - name: Préparer le paquet à déployer
-        # Le dossier `standalone` ne contient pas les fichiers servis tels
-        # quels : il faut les lui ajouter, sinon le site démarre sans style
-        # ni logo.
-        run: |
-          cp -r public .next/standalone/public
-          cp -r .next/static .next/standalone/.next/static
-
-      - name: Se connecter à Azure
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Appliquer les migrations
-        # La base n'est joignable que par une liste d'adresses connues. On
-        # ouvre donc le pare-feu pour cette machine, le temps des migrations,
-        # et on le referme ensuite — y compris si l'étape échoue.
-        run: |
-          IP=$(curl -s https://api.ipify.org)
-          az postgres flexible-server firewall-rule create \
-            --resource-group rg-vectio-crm-test \
-            --name psql-vectio-crm-test \
-            --rule-name deploiement-github \
-            --start-ip-address "$IP" --end-ip-address "$IP"
-
-          set +e
-          DATABASE_URL="$(az keyvault secret show --vault-name kv-vectio-crm-test --name url-base-de-donnees --query value -o tsv)" \
-            npx prisma migrate deploy
-          CODE=$?
-          set -e
-
-          az postgres flexible-server firewall-rule delete \
-            --resource-group rg-vectio-crm-test \
-            --name psql-vectio-crm-test \
-            --rule-name deploiement-github --yes
-
-          exit $CODE
-
-      - name: Déployer
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: vectio-crm-test
-          package: .next/standalone
-
-      - name: Vérifier que le site répond
-        run: |
-          for i in $(seq 1 10); do
-            if curl -fsS "https://vectio-crm-test.azurewebsites.net/sante" | grep -q '"ok"'; then
-              echo "Le site de test répond."
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::/sante ne répond pas : le déploiement est à vérifier."
-          exit 1
-
-  production:
-    name: Production (validation manuelle)
-    needs: test
-    runs-on: ubuntu-latest
-    # L'environnement `production` porte le relecteur obligatoire : GitHub
-    # attend ici, et n'exécute la suite qu'après approbation.
-    environment: production
-
-    steps:
-      - name: Vérifier que l'hébergement existe
-        run: |
-          if [ -z "${{ vars.AZURE_CLIENT_ID }}" ]; then
-            echo "::notice::Aucune ressource Azure configurée : rien à déployer."
-            exit 0
-          fi
-
-      - uses: actions/checkout@v4
-        with:
-          # Historique COMPLET : un retour arrière reconstruit une version
-          # antérieure, et un clone superficiel n'en contient pas le commit.
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Installer la version de npm du projet
-        # Lue dans `packageManager`, comme dans l'intégration : sans elle,
-        # le npm 10 de Node 22 exécuterait les scripts de toutes les
-        # dépendances, `allowScripts` ignoré.
-        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
-
-      # ----------------------------------------------------------------------
-      #  Quelle version est EN LIGNE en ce moment
-      # ----------------------------------------------------------------------
-      #  Et non « le commit précédent » : les deux diffèrent dès qu'une
-      #  intégration a échoué entre-temps, et revenir à une version jamais
-      #  déployée serait réparer une panne par une autre.
-      #
-      #  GitHub tient déjà cet historique parce que ce job porte
-      #  `environment: production` : on relit le dernier déploiement dont le
-      #  statut est « success ». Celui de l'exécution en cours est encore
-      #  « in_progress », il ne peut donc pas être choisi par erreur.
-      - name: Retrouver la version actuellement en ligne
-        id: enligne
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPOT: ${{ github.repository }}
-        run: |
-          sha=""
-          for id in $(gh api "repos/$DEPOT/deployments?environment=production&per_page=50" --jq '.[].id'); do
-            etat=$(gh api "repos/$DEPOT/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty')
-            if [ "$etat" = "success" ]; then
-              sha=$(gh api "repos/$DEPOT/deployments/$id" --jq '.sha')
-              break
-            fi
-          done
-
-          if [ -z "$sha" ]; then
-            echo "::warning::Aucun déploiement réussi dans l'historique : c'est sans doute le premier. Aucun retour arrière ne sera possible si celui-ci échoue."
+            echo "::notice::L'environnement « recette » n'a pas d'identité Azure : le lot 3b n'est pas encore en place. Rien à livrer."
+            echo "pret=non" >> "$GITHUB_OUTPUT"
           else
-            echo "Version en ligne : $sha"
+            echo "pret=oui" >> "$GITHUB_OUTPUT"
           fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.hebergement.outputs.pret == 'oui'
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - uses: actions/setup-node@v4
+        if: steps.hebergement.outputs.pret == 'oui'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer la version de npm du projet
+        if: steps.hebergement.outputs.pret == 'oui'
+        run: npm install -g "$(node -p 'require("./package.json").packageManager')"
 
       - name: Construire l'application
+        if: steps.hebergement.outputs.pret == 'oui'
+        env:
+          # `next.config.ts` inscrit la version à partir de ce commit.
+          GITHUB_SHA: ${{ env.COMMIT }}
+          TZ: Europe/Paris
         run: |
           npm ci
           npm run db:generate
           npm run build
 
-      - name: Préparer le paquet à déployer
+      - name: Préparer le paquet, et calculer l'empreinte de sa version
+        if: steps.hebergement.outputs.pret == 'oui'
+        id: paquet
         run: |
           cp -r public .next/standalone/public
           cp -r .next/static .next/standalone/.next/static
+          (cd .next/standalone && zip -qr "$GITHUB_WORKSPACE/paquet.zip" .)
+          # La même règle que `versionDuBuild` (next.config.ts) et
+          # `empreinteVersion` (src/lib/version-serveur.ts).
+          version="$(node -p 'require("./package.json").version')+${COMMIT:0:7}"
+          echo "empreinte=$(printf '%s' "$version" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "Version construite : $version"
 
-      - name: Se connecter à Azure
+      - name: Garder le paquet pour la mise en production
+        if: steps.hebergement.outputs.pret == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          name: paquet-${{ env.COMMIT }}
+          path: paquet.zip
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Se connecter à Azure (identité fédérée, sans secret)
+        if: steps.hebergement.outputs.pret == 'oui'
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Appliquer les migrations
+      - name: Appliquer les migrations (pare-feu ouvert le temps de le faire)
+        if: steps.hebergement.outputs.pret == 'oui'
         run: |
-          IP=$(curl -s https://api.ipify.org)
-          az postgres flexible-server firewall-rule create \
-            --resource-group rg-vectio-crm-prod \
-            --name psql-vectio-crm-prod \
-            --rule-name deploiement-github \
-            --start-ip-address "$IP" --end-ip-address "$IP"
+          REGLE="github-recette-${{ github.run_id }}"
+          IP="$(curl -fsS https://api.ipify.org)"
+          az postgres flexible-server firewall-rule create --resource-group "$GROUPE" --name "$SERVEUR" \
+            --rule-name "$REGLE" --start-ip-address "$IP" --end-ip-address "$IP" -o none
+          trap 'az postgres flexible-server firewall-rule delete --resource-group "$GROUPE" --name "$SERVEUR" --rule-name "$REGLE" --yes -o none' EXIT
 
-          set +e
-          DATABASE_URL="$(az keyvault secret show --vault-name kv-vectio-crm-prod --name url-base-de-donnees --query value -o tsv)" \
-            npx prisma migrate deploy
-          CODE=$?
-          set -e
+          # Lue au coffre, jamais affichée : `::add-mask::` la masque dans les
+          # journaux si une erreur venait à la citer.
+          DATABASE_URL="$(az keyvault secret show --vault-name "$COFFRE" --name url-base-de-donnees --query value -o tsv)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          npx prisma migrate deploy
 
-          az postgres flexible-server firewall-rule delete \
-            --resource-group rg-vectio-crm-prod \
-            --name psql-vectio-crm-prod \
-            --rule-name deploiement-github --yes
-
-          exit $CODE
-
-      - name: Déployer
-        id: deploiement
+      - name: Livrer la recette
+        if: steps.hebergement.outputs.pret == 'oui'
         uses: azure/webapps-deploy@v3
         with:
-          app-name: vectio-crm-prod
-          package: .next/standalone
+          app-name: ${{ env.SITE }}
+          package: paquet.zip
 
-      - name: Vérifier que le site répond
+      - name: Vérifier que la recette répond, avec ce commit
+        if: steps.hebergement.outputs.pret == 'oui'
         run: |
-          for i in $(seq 1 10); do
-            if curl -fsS "https://vectio-crm-prod.azurewebsites.net/sante" | grep -q '"ok"'; then
-              echo "La production répond."
+          attendue="${{ steps.paquet.outputs.empreinte }}"
+          for i in $(seq 1 12); do
+            reponse="$(curl -fsS "https://${SITE}.azurewebsites.net/sante" || true)"
+            if printf '%s' "$reponse" | grep -q "\"version\":\"${attendue}\""; then
+              echo "La recette répond avec ce commit."
               exit 0
             fi
             sleep 15
           done
-          echo "::error::/sante ne répond pas après deux minutes et demie."
-          exit 1
-
-      # ----------------------------------------------------------------------
-      #  Retour arrière
-      # ----------------------------------------------------------------------
-      #  ON NE REVIENT EN ARRIÈRE QUE SUR LE CODE, JAMAIS SUR LA BASE. C'est
-      #  possible parce qu'une migration de ce projet n'ajoute que des colonnes
-      #  et des tables : l'ancienne version du code fonctionne sur la nouvelle
-      #  structure. Défaire une migration, en revanche, détruirait les données
-      #  écrites depuis — et aucune automatisation ne doit décider cela.
-      #
-      #  POURQUOI PAS UN EMPLACEMENT DE DÉPLOIEMENT, qui serait la façon
-      #  canonique d'échanger deux versions : ils demandent le palier Standard,
-      #  là où le projet tourne en Basic (B1) pour onze euros par mois. On
-      #  reconstruit donc la version précédente et on la redéploie, ce qui est
-      #  exactement le geste qu'un humain ferait — en trois minutes au lieu de
-      #  trente, et sans se tromper de commit à trois heures du matin.
-      #
-      #  LA CONDITION COMPTE AUTANT QUE L'ÉTAPE. `steps.deploiement.outcome`
-      #  vaut « skipped » quand les migrations ont échoué : rien n'a alors été
-      #  livré, l'ancienne version tourne toujours, et redéployer reviendrait à
-      #  réinstaller ce qui est déjà là en faisant croire à un incident.
-      - name: Reconstruire la version précédente
-        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
-        run: |
-          echo "::warning::Déploiement en échec. Retour à ${{ steps.enligne.outputs.sha }}."
-          git checkout --force ${{ steps.enligne.outputs.sha }}
-          # Le `.next` de la construction qui vient d'échouer traîne encore, et
-          # `public` y a déjà été recopié : sans ce nettoyage, la copie se
-          # ferait DANS le dossier existant et le paquet partirait difforme.
-          rm -rf .next
-          npm ci
-          npm run db:generate
-          npm run build
-          cp -r public .next/standalone/public
-          cp -r .next/static .next/standalone/.next/static
-
-      - name: Redéployer la version précédente
-        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: vectio-crm-prod
-          package: .next/standalone
-
-      - name: Vérifier que la version précédente répond
-        if: failure() && steps.deploiement.outcome != 'skipped' && steps.enligne.outputs.sha != ''
-        run: |
-          for i in $(seq 1 10); do
-            if curl -fsS "https://vectio-crm-prod.azurewebsites.net/sante" | grep -q '"ok"'; then
-              echo "::notice::Retour arrière réussi : la production répond de nouveau, sur ${{ steps.enligne.outputs.sha }}."
-              echo "Le job reste EN ÉCHEC, volontairement : la livraison n'a pas abouti et cela doit se voir."
-              exit 0
-            fi
-            sleep 15
-          done
-          echo "::error::Le retour arrière n'a pas suffi : la production ne répond toujours pas. Intervention humaine nécessaire — voir docs/EXPLOITATION.md, section 7."
-          exit 1
-
-      - name: Aucun retour arrière possible
-        if: failure() && steps.enligne.outputs.sha == ''
-        run: |
-          echo "::error::Aucune version précédente connue : l'historique des déploiements est vide. Rien n'a été rétabli automatiquement."
+          echo "::error::/sante ne répond pas avec la version livrée après trois minutes (dernière réponse : ${reponse:-aucune})."
           exit 1

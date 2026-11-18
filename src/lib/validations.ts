@@ -2415,3 +2415,53 @@ export const schemaFiltresTracesAcces = z.object({
   du: z.preprocess(videVersNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date AAAA-MM-JJ.").nullable()).default(null),
   au: z.preprocess(videVersNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date AAAA-MM-JJ.").nullable()).default(null),
 });
+
+// -----------------------------------------------------------------------------
+//  Lot 3b — « Signaler un problème » et « Nouveautés »
+// -----------------------------------------------------------------------------
+
+/** Longueur maximale d'un signalement : de quoi décrire, pas de quoi coller un fichier. */
+export const LONGUEUR_MAX_SIGNALEMENT = 2000;
+
+/**
+ * Ce que le FORMULAIRE envoie : le message et la page. La personne, la date
+ * et la version sont posées par le serveur. Le chemin est coupé de sa requête
+ * par le service, quoi que le navigateur envoie.
+ */
+export const schemaSignalement = z.object({
+  message: z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .trim()
+      .min(5, "Décrivez le problème en quelques mots.")
+      .max(LONGUEUR_MAX_SIGNALEMENT, `${LONGUEUR_MAX_SIGNALEMENT} caractères au plus.`),
+  ),
+  chemin: z.preprocess(normaliserVide, z.string().trim().max(500)),
+});
+
+/** Longueur maximale d'une ligne de nouveautés : elle doit tenir dans la bannière. */
+export const LONGUEUR_MAX_LIGNE_NOUVEAUTE = 140;
+
+const ligneNouveaute = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .max(LONGUEUR_MAX_LIGNE_NOUVEAUTE, `${LONGUEUR_MAX_LIGNE_NOUVEAUTE} caractères au plus.`)
+    .transform((valeur) => (valeur === "" ? null : valeur)),
+);
+
+export const schemaNouveautes = z
+  .object({
+    version: z.preprocess(normaliserVide, z.string().trim().min(1, "La version est obligatoire.").max(80)),
+    ligne1: ligneNouveaute,
+    ligne2: ligneNouveaute,
+    ligne3: ligneNouveaute,
+  })
+  // Une ligne au moins : une bannière vide n'annonce rien, et se fermerait
+  // pour rien chez chacun.
+  .refine((saisie) => saisie.ligne1 || saisie.ligne2 || saisie.ligne3, {
+    message: "Écrivez au moins une ligne.",
+    path: ["ligne1"],
+  });

@@ -32,6 +32,7 @@
     "sauvegarde:cle": "bash scripts/sauvegarde/creer-cle.sh",
     "sauvegarde:installer": "bash scripts/sauvegarde/installer.sh",
     "restaurer": "bash scripts/sauvegarde/restaurer.sh",
+    "migrer-vers-azure": "bash scripts/migrer-vers-azure.sh",
     "creer-fondateur": "tsx scripts/creer-fondateur.ts",
     "test": "vitest run",
     "test:watch": "vitest",

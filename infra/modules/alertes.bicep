@@ -5,7 +5,7 @@
 //  PRÉVIENNENT. Sans elles, un site tombé un samedi à 3 h du matin reste tombé
 //  jusqu'au lundi, et une facture qui dérape ne se découvre qu'au relevé.
 //
-//  CINQ ALERTES, ET PAS UNE DE PLUS. Le principe est celui de la règle 20 du
+//  SIX ALERTES, ET PAS UNE DE PLUS (lot 3b : « base injoignable » s'ajoute). Le principe est celui de la règle 20 du
 //  projet : « une alerte qui crie tout le temps ne se lit plus ». Chaque seuil
 //  est donc choisi pour ne sonner que sur un fait qui demande une action, et
 //  chaque fenêtre est assez large pour absorber un hoquet normal — un
@@ -16,9 +16,13 @@
 //  une alerte que personne ne reçoit coûte de l'argent et donne l'illusion
 //  d'être prévenu, ce qui est pire que de savoir qu'on ne l'est pas.
 //
-//  Coût : environ 0,10 € par alerte et par mois, le groupe d'action et
-//  l'alerte de budget étant gratuits. Moins d'un euro pour les deux
-//  environnements.
+//  Coût : environ 0,09 € par alerte et par mois, le groupe d'action étant
+//  gratuit. Moins d'un euro au total.
+//
+//  LOT 3b : posées sur la PRODUCTION seulement (la recette est faite pour
+//  qu'on y casse), et sur le serveur de base partagé. Plus de budget ici :
+//  l'alerte de budget vit sur l'ABONNEMENT (100 €/mois, posée par Louis), et
+//  deux budgets qui se contrediraient ne diraient plus rien.
 // =============================================================================
 
 param environnement string
@@ -37,12 +41,6 @@ param idCoffre string
 
 @description('Region du coffre : un sujet Event Grid vit dans la meme region que sa source.')
 param localisationCoffre string
-
-@description('Plafond mensuel en euros. 0 : aucune alerte de budget.')
-param budgetMensuelEuros int = 0
-
-@description('Premier mois observe par le budget. Calcule, jamais saisi.')
-param moisDeDepart string = utcNow('yyyy-MM')
 
 var adresses = empty(destinataires) ? [] : split(replace(destinataires, ' ', ''), ',')
 var alertesActives = !empty(adresses)
@@ -194,6 +192,43 @@ resource alerteProcesseurBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if 
   }
 }
 
+// LOT 3b — LA BASE NE RÉPOND PLUS. Le serveur publie chaque minute s'il est
+// vivant (`is_db_alive`, 1 ou 0). Cinq minutes à zéro : ce n'est plus un
+// redémarrage de maintenance, il faut regarder. Le serveur porte les DEUX
+// bases : une seule alerte, sur le serveur.
+resource alerteBaseInjoignable 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesActives) {
+  name: 'alerte-base-injoignable'
+  location: 'global'
+  properties: {
+    description: 'Le serveur PostgreSQL ne repond plus depuis cinq minutes : production et recette sont sans base.'
+    severity: 0
+    enabled: true
+    scopes: [idServeurBase]
+    evaluationFrequency: 'PT1M'
+    windowSize: 'PT5M'
+    autoMitigate: true
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'vivante'
+          metricNamespace: 'Microsoft.DBforPostgreSQL/flexibleServers'
+          metricName: 'is_db_alive'
+          operator: 'LessThan'
+          threshold: 1
+          timeAggregation: 'Maximum'
+          criterionType: 'StaticThresholdCriterion'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: groupeDAction.id
+      }
+    ]
+  }
+}
+
 // Le disque ensuite, et celui-là prévient TÔT : à 80 %, il reste des semaines
 // pour agrandir le volume. Une base pleine, en revanche, refuse les écritures
 // d'un coup — et la seule chose qu'on puisse faire dans l'urgence est
@@ -288,36 +323,6 @@ resource alerteEcheanceSecret 'Microsoft.EventGrid/systemTopics/eventSubscriptio
 //  Gratuit, et c'est la seule alerte que le portail demandait jusqu'ici de
 //  cocher à la main : dans six mois, personne ne se souviendrait de l'avoir
 //  fait, ni avec quel montant.
-
-resource budget 'Microsoft.Consumption/budgets@2023-05-01' = if (alertesActives && budgetMensuelEuros > 0) {
-  name: 'budget-vectio-crm-${environnement}'
-  properties: {
-    category: 'Cost'
-    amount: budgetMensuelEuros
-    timeGrain: 'Monthly'
-    timePeriod: {
-      // Un budget mensuel commence le premier du mois : Azure refuse une autre
-      // date, et `utcNow` ne s'évalue qu'ici, au déploiement.
-      startDate: '${moisDeDepart}-01T00:00:00Z'
-    }
-    notifications: {
-      ConsommeA80: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 80
-        thresholdType: 'Actual'
-        contactEmails: adresses
-      }
-      PrevuA100: {
-        enabled: true
-        operator: 'GreaterThan'
-        threshold: 100
-        thresholdType: 'Forecasted'
-        contactEmails: adresses
-      }
-    }
-  }
-}
 
 output alertesCreees bool = alertesActives
 output nomGroupeDAction string = alertesActives ? groupeDAction.name : ''

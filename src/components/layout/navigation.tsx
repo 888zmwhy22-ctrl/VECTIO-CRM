@@ -40,6 +40,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { libelleVersion, versionCrm } from "@/lib/version";
 import { cn } from "@/lib/utils";
 import { BasculeEntite } from "@/components/layout/bascule-entite";
 import { LogoVectio } from "@/components/marque/logo-vectio";
@@ -303,6 +304,11 @@ export function Navigation({
           Données personnelles soumises au RGPD.
           <br />
           Aucun contact en opposition n&apos;est démarché.
+        </p>
+        {/* Lot 3b : la version qui tourne, pour qu'un signalement ou une
+            question au support parle de la même chose. */}
+        <p className="mt-2 text-xs text-texte-faible tabular-nums" data-version-crm={versionCrm()}>
+          {libelleVersion()}
         </p>
       </div>
     </aside>

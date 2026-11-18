@@ -318,6 +318,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "tailleTexte",
     // Lot 11a : le thème, même nature que la taille du texte.
     "theme",
+    // Lot 3b : la dernière bannière « Nouveautés » fermée. Un réglage
+    // d'affichage écrit d'un clic, sans rien décider.
+    "nouveautesVues",
   ]);
 
   const CHAMPS_DU_SCHEMA = {

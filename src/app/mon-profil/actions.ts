@@ -15,6 +15,7 @@
 
 import { revalidatePath } from "next/cache";
 import { enregistrerMesPreferences } from "@/lib/services/utilisateurs";
+import { fermerNouveautes } from "@/lib/services/nouveautes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -34,4 +35,16 @@ export async function enregistrerPreferences(
   // gabarit racine, et la page d'accueil préférée change là où « / » renvoie.
   revalidatePath("/", "layout");
   return { succes: true, id: resultat.donnees.id };
+}
+
+/**
+ * Ferme la bannière « Nouveautés » de cette version, pour soi (lot 3b). Aucun
+ * `revalidatePath` : la bannière se retire d'elle-même à l'écran, et
+ * rafraîchir ferait perdre une saisie en cours sur la page au-dessous.
+ */
+export async function fermerMesNouveautes(version: string): Promise<void> {
+  await appelerService(
+    async () => fermerNouveautes(version, await contexteCourant()),
+    "La bannière n'a pas pu être fermée.",
+  );
 }

@@ -271,6 +271,12 @@ model Utilisateur {
   /// journalisé, comme les autres réglages personnels.
   theme String @default("clair")
 
+  /// LOT 3b — la dernière version dont la personne a fermé la bannière
+  /// « Nouveautés ». VIDE = elle n'en a fermé aucune. Réglage d'affichage,
+  /// technique et non journalisé, comme le thème : la bannière revient à la
+  /// version suivante qui porte des nouveautés.
+  nouveautesVues String?
+
   /// SEUILS DE CHARGE PERSONNELS (lot 10a), réglés par qui porte
   /// `REGLER_PILOTAGE` — pas par la personne elle-même : ils décident de ce
   /// que « Ma journée » lui demande. VIDES = elle suit le réglage général
@@ -369,26 +375,30 @@ model Utilisateur {
 
   /// Lot 10g : les challenges qu'elle a créés ou archivés, et ceux où elle
   /// participe (individuellement ou dans une équipe composée à la main).
-  challengesCrees     Challenge[]             @relation("ChallengeCreePar")
-  challengesArchives  Challenge[]             @relation("ChallengeArchivePar")
-  challengeEquipes    ChallengeEquipeMembre[] @relation("ChallengeEquipeMembreDe")
-  challengeIndividuel ChallengeParticipant[]  @relation("ChallengeParticipantDe")
-  pointsHebdoCommentes       PointHebdo[] @relation("PointHebdoCommentePar")
-  pointsHebdoNonConcernes    PointHebdo[] @relation("PointHebdoNonConcernePar")
-  pointsHebdoRouverts        PointHebdo[] @relation("PointHebdoRouvertPar")
+  challengesCrees         Challenge[]             @relation("ChallengeCreePar")
+  challengesArchives      Challenge[]             @relation("ChallengeArchivePar")
+  challengeEquipes        ChallengeEquipeMembre[] @relation("ChallengeEquipeMembreDe")
+  challengeIndividuel     ChallengeParticipant[]  @relation("ChallengeParticipantDe")
+  pointsHebdoCommentes    PointHebdo[]            @relation("PointHebdoCommentePar")
+  pointsHebdoNonConcernes PointHebdo[]            @relation("PointHebdoNonConcernePar")
+  pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
-  postes        PosteUtilisateur[] @relation("PosteDe")
-  postesFixes   PosteUtilisateur[] @relation("PosteFixePar")
-  postesArchives Poste[]           @relation("ArchivagePoste")
-  baremesModifies Bareme[]         @relation("BaremeModifiePar")
-  lettresObjectifs LettreObjectifs[] @relation("LettreObjectifsDe")
-  lettresSaisies   LettreObjectifs[] @relation("LettreObjectifsSaisiePar")
-  coutsSaisis      CoutSaisi[]       @relation("CoutSaisiPar")
-  validationsVariables ValidationVariable[] @relation("ValidationVariablePar")
+  postes               PosteUtilisateur[]     @relation("PosteDe")
+  postesFixes          PosteUtilisateur[]     @relation("PosteFixePar")
+  postesArchives       Poste[]                @relation("ArchivagePoste")
+  baremesModifies      Bareme[]               @relation("BaremeModifiePar")
+  lettresObjectifs     LettreObjectifs[]      @relation("LettreObjectifsDe")
+  lettresSaisies       LettreObjectifs[]      @relation("LettreObjectifsSaisiePar")
+  coutsSaisis          CoutSaisi[]            @relation("CoutSaisiPar")
+  validationsVariables ValidationVariable[]   @relation("ValidationVariablePar")
   variablesValides     LigneVariableValidee[] @relation("LigneVariableDe")
   reprisesVariables    RepriseVariable[]      @relation("RepriseVariableDe")
   reprisesDecidees     RepriseVariable[]      @relation("RepriseVariableDecidePar")
+  // Lot 3b : les problèmes signalés et traités, les nouveautés publiées.
+  signalementsFaits    Signalement[]          @relation("SignalementPar")
+  signalementsTraites  Signalement[]          @relation("SignalementTraitePar")
+  nouveautesPubliees   Nouveaute[]            @relation("NouveautePubliee")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -2489,7 +2499,7 @@ model AccordDemarrage {
   mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
 
   /// EN_ATTENTE | ACCORDE | REFUSE — voir STATUTS_ACCORD_DEMARRAGE.
-  statut   String @default("EN_ATTENTE")
+  statut   String  @default("EN_ATTENTE")
   /// Ce qui faisait conflit au moment de la demande, en clair.
   conflits String
   /// Exigé pour un refus.
@@ -2902,10 +2912,10 @@ model Challenge {
   archiveParId String?
   archivePar   Utilisateur? @relation("ChallengeArchivePar", fields: [archiveParId], references: [id], onDelete: SetNull)
 
-  indicateurs ChallengeIndicateur[]
-  equipes     ChallengeEquipe[]
-  membres     ChallengeEquipeMembre[]
-  participants ChallengeParticipant[]
+  indicateurs    ChallengeIndicateur[]
+  equipes        ChallengeEquipe[]
+  membres        ChallengeEquipeMembre[]
+  participants   ChallengeParticipant[]
   classementFige ChallengeClassementFige[]
 
   @@index([visibilite, archiveLe])
@@ -2923,10 +2933,10 @@ model ChallengeIndicateur {
   challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
 
   /// `INDICATEURS_CHALLENGE`.
-  indicateur String
+  indicateur         String
   /// Points par occurrence. Sans objet pour un indicateur financier, classé
   /// en valeur (toujours à 0 dans ce cas, ignoré par le calcul).
-  points     Int     @default(1)
+  points             Int     @default(1)
   /// Pour P+ et RDV seulement : la cible ne porte que sur les prospects.
   prospectsSeulement Boolean @default(false)
 
@@ -3013,7 +3023,7 @@ model ChallengeClassementFige {
 
   /// Total de points (challenge non financier), `null` pour un challenge
   /// financier.
-  points Int?
+  points         Int?
   /// Montant en CENTIMES (règle 27), `null` pour un challenge non financier.
   valeurCentimes Int?
 
@@ -3253,7 +3263,7 @@ model ValidationVariable {
   /// « AAAA-MM ».
   mois String @unique
 
-  valideLe    DateTime @default(now())
+  valideLe    DateTime     @default(now())
   valideParId String?
   validePar   Utilisateur? @relation("ValidationVariablePar", fields: [valideParId], references: [id], onDelete: SetNull)
 
@@ -3343,7 +3353,6 @@ model RepriseVariable {
   @@map("reprises_variables")
 }
 
-
 // =============================================================================
 //  Journal des erreurs serveur (audit du 16/11/2026, point I13)
 // =============================================================================
@@ -3389,9 +3398,67 @@ model ErreurServeur {
   /// La version qui tournait : celle du serveur, ou celle du code chargé
   /// dans le navigateur — un onglet ouvert depuis hier peut avoir un temps
   /// de retard. `null` pour les erreurs enregistrées avant cette colonne.
-  version    String?
+  version String?
 
   @@index([survenueLe])
   @@index([identifiant])
   @@map("erreurs_serveur")
+}
+
+// =============================================================================
+//  Lot 3b — Problèmes signalés et nouveautés de chaque version
+// =============================================================================
+
+/// Un problème signalé par un utilisateur, depuis « Mon profil » ou la bulle
+/// d'actions. Lu dans Administration › Problèmes signalés.
+///
+/// La page, la personne, la date et la version sont posées par le SERVEUR,
+/// jamais par le formulaire : une version recopiée par le navigateur pourrait
+/// être celle d'un onglet ouvert depuis hier, et c'est justement ce qu'on veut
+/// savoir. Le message est un texte libre : l'anonymisation d'un partant le
+/// vide (règle 16, `rgpd-utilisateurs.ts`). Aucune suppression (règle 8) : un
+/// signalement se marque TRAITÉ, et ce geste est journalisé.
+model Signalement {
+  id String @id @default(cuid())
+
+  message String
+  /// Le chemin de la page, SANS sa chaîne de requête (une recherche y porte
+  /// un nom ou un email) — même règle que le journal des erreurs.
+  chemin  String
+  /// La version qui tournait sur le serveur au moment du signalement.
+  version String?
+
+  creeLe   DateTime     @default(now())
+  auteurId String?
+  auteur   Utilisateur? @relation("SignalementPar", fields: [auteurId], references: [id], onDelete: SetNull)
+
+  traiteLe    DateTime?
+  traiteParId String?
+  traitePar   Utilisateur? @relation("SignalementTraitePar", fields: [traiteParId], references: [id], onDelete: SetNull)
+
+  @@index([creeLe])
+  @@index([traiteLe])
+  @@map("signalements")
+}
+
+/// Les trois lignes « Nouveautés » d'une version, écrites par la direction
+/// après une mise en production (Administration › Nouveautés). La bannière
+/// s'affiche à chacun tant qu'il n'a pas fermé celle de la version EN LIGNE.
+///
+/// `version` est UNIQUE : une version a une seule annonce, que l'on corrige
+/// en la réécrivant (journalisé). Une ligne peut rester vide.
+model Nouveaute {
+  id      String @id @default(cuid())
+  version String @unique
+
+  ligne1 String
+  ligne2 String?
+  ligne3 String?
+
+  creeLe       DateTime     @default(now())
+  modifieLe    DateTime     @updatedAt
+  publieeParId String?
+  publieePar   Utilisateur? @relation("NouveautePubliee", fields: [publieeParId], references: [id], onDelete: SetNull)
+
+  @@map("nouveautes")
 }

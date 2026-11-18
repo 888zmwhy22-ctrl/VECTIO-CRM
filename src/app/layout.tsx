@@ -12,6 +12,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
+import { BanniereNouveautes } from "@/components/layout/banniere-nouveautes";
+import { lireNouveautesAAfficher } from "@/lib/services/nouveautes";
+import { versionCrm } from "@/lib/version";
 import { BulleActions } from "@/components/layout/bulle-actions";
 import { IndicateurBase } from "@/components/layout/indicateur-base";
 import { lireBaseActive } from "@/lib/base-active";
@@ -96,7 +99,7 @@ export default async function GabaritRacine({
   const contexte = await contexteLecture();
   const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
 
-  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base, challenges] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base, challenges, nouveautes] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -118,6 +121,9 @@ export default async function GabaritRacine({
     // Lot 10h : l'entrée « Challenge » n'apparaît que s'il y a quelque chose
     // à y voir. Une lecture par page, comme le compteur des demandes.
     contexte.utilisateurId ? lireChallengesVisibles(contexte) : Promise.resolve([]),
+    // Lot 3b : les nouveautés de la version EN LIGNE, si cette personne ne
+    // les a pas encore fermées. Une lecture par page.
+    lireNouveautesAAfficher(contexte, versionCrm()),
   ]);
   const participeAUnChallengePublic = challenges.some((challenge) => challenge.visibilite === "PUBLIC");
 
@@ -205,6 +211,7 @@ export default async function GabaritRacine({
                 observateur={nomComplet(observateur.prenom, observateur.nom)}
               />
             ) : null}
+            {nouveautes ? <BanniereNouveautes version={nouveautes.version} lignes={nouveautes.lignes} /> : null}
             {children}
           </main>
         </div>

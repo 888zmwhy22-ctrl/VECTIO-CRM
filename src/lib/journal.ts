@@ -587,6 +587,18 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     annee: nombre("Année"),
     signeeLe: texte("Signée le"),
   },
+  // Lot 3b : un problème signalé se marque traité — qui, et quand.
+  SIGNALEMENT: {
+    traiteLe: { libelle: "Traité le", genre: "dateHeure" },
+    traiteParId: lien("Traité par", "utilisateur"),
+  },
+  // Lot 3b : les trois lignes « Nouveautés » d'une version.
+  NOUVEAUTE: {
+    ligne1: texte("Ligne 1"),
+    ligne2: texte("Ligne 2"),
+    ligne3: texte("Ligne 3"),
+    publieeParId: lien("Écrite par", "utilisateur"),
+  },
   SOCIETE: {
     nom: texte("Nom"),
     ordre: nombre("Ordre d'affichage"),

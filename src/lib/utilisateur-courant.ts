@@ -30,7 +30,7 @@ import { cookies, headers } from "next/headers";
 import { AUTHENTIFICATION_LOCALE, modeAuthentification } from "@/lib/authentification";
 import { COOKIE_ENTITE, entiteDAccent, lireEntite, lireEntiteChoisie, type Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
-import { decoderPrincipal, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
+import { decoderPrincipal, EN_TETE_PRINCIPAL, mfaALaConnexion } from "@/lib/principal-client";
 import { EN_TETE_AUTORISATION, principalDuJeton } from "@/lib/api/jeton";
 import {
   AUCUNE_HABILITATION,
@@ -312,4 +312,16 @@ export async function identifiantDesEnTetes(
   } catch {
     return null;
   }
+}
+
+/**
+ * Le second facteur a-t-il servi à la connexion de cette requête ? (lot 3b)
+ * `null` quand l'en-tête ne le dit pas — en local, ou quand Entra n'émet pas
+ * la revendication `amr`. Lu ici parce que c'est ici, et nulle part ailleurs,
+ * qu'on lit l'en-tête d'identité (règle 10). Ne décide de rien : l'écran des
+ * contrôles de mise en ligne l'affiche, c'est tout.
+ */
+export async function mfaDeLaConnexion(): Promise<boolean | null> {
+  if (authentificationLocale()) return null;
+  return mfaALaConnexion((await headers()).get(EN_TETE_PRINCIPAL));
 }

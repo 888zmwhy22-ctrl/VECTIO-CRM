@@ -872,7 +872,7 @@ Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 | Connexion | Écran `/connexion` qui fabrique la même identité qu'Easy Auth (en-tête `X-MS-CLIENT-PRINCIPAL`) ; en cours de session, changer d'identité est un outil réservé à qui porte toutes les permissions | Easy Auth + Microsoft Entra ID |
 | Documents (CV, DC, OM) | Dossier local `.documents/` derrière une interface de stockage unique | SharePoint via Microsoft Graph |
 | Secrets | Fichier `.env` (jamais versionné) | Azure Key Vault |
-| Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Même enregistrement, identité managée |
+| Teams / Outlook / SharePoint | Enregistrement d'application gratuit dans notre tenant Microsoft 365 | Inscription « VECTIO CRM — Outlook (prod) », quatre droits ; SharePoint par l'identité managée du site |
 | Service d'IA | **Aucun par défaut** : le CRM refuse d'analyser tant que `IA_FOURNISSEUR` n'est pas renseigné. Autorisé, il appelle l'API Anthropic avec une clé facturée à l'usage | Même service, clé dans Key Vault |
 | API et assistant IA | Jetons de développement déclarés dans `.env`, valables sur la base du poste | Jetons Microsoft Entra ID, vérifiés contre les clés du tenant |
 | Paie et facturation | **Aucune par défaut** : la fabrique rend un adaptateur qui refuse tant que `FINANCE_PAIE` et `FINANCE_FACTURATION` ne sont pas renseignés. Sinon, exports CSV / Excel déposés à la main, ou bac à sable de l'outil | API Payfit et Qonto, clés dans Key Vault — **en lecture seule** |
@@ -880,41 +880,62 @@ Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 
 ## 5 bis. Le jour J (lot 3b)
 
-Checklist que `docs/EXPLOITATION.md` doit détailler pas à pas :
+La procédure, commande par commande, est dans `docs/EXPLOITATION.md`,
+section 3 ; les gestes de l'administrateur Microsoft 365, dans
+`docs/ADMINISTRATEUR-M365.md`. Dans les grandes lignes :
 
-1. Créer l'abonnement Azure et l'alerte de budget.
-2. Lancer le déploiement de l'infrastructure (fichiers Bicep déjà prêts).
-3. Activer Easy Auth et autoriser les utilisateurs (groupe Entra si licence
-   P1, sinon utilisateur par utilisateur).
-4. Renseigner les secrets dans Key Vault.
-5. Brancher le déploiement automatique depuis GitHub.
-6. Déployer sur `test`, vérifier la vraie connexion, importer un fichier Excel
-   de contrôle.
-7. Déployer sur `prod` : **restaurer la base réelle du Mac dans Azure, puis
-   appliquer les migrations** — on ne repart pas d'une base vide. **Envoyer
-   ensuite tous les documents de la base réelle vers SharePoint** (CV,
-   dossiers de compétences, contrats, ordres de mission), depuis un écran
-   d'administration de l'application en ligne, avec un contrôle avant /
-   après : autant de fichiers que de fiches, et chaque document rattaché à
-   la bonne fiche. Importer enfin les fichiers FullEnrich qui ne
-   l'ont pas été, du plus ancien au plus récent.
-   La base réelle du Mac et ses sauvegardes sont **conservées sans limite de
-   durée**, jusqu'à demande explicite de suppression par le propriétaire.
-8. Tester une restauration de sauvegarde.
+1. Abonnement Azure (essai gratuit, puis paiement à l'utilisation avant
+   l'ouverture à l'équipe) et alerte de budget à 100 €/mois sur l'abonnement.
+2. Inscriptions Entra, puis consentements d'administrateur (l'associé
+   administrateur global).
+3. Socle (coffres, journaux, identités GitHub), secrets posés directement
+   dans les coffres, puis machine, base, sites et alertes — tout depuis Azure
+   Cloud Shell, après un aperçu (`what-if`).
+4. Recette chargée des données de démonstration, livrée par GitHub, vérifiée
+   (Easy Auth, refus de démarrer sans lui, écran d'erreur, Application
+   Insights, alerte).
+5. SharePoint branché AVANT le premier vrai CV (le dépôt est fermé en
+   production tant qu'il ne l'est pas).
+6. Production : **la base réelle du Mac est copiée dans Azure** (comparaison
+   du nombre de lignes de chaque table avant et après), puis mise en
+   production par le bouton de GitHub. La base réelle du Mac et ses
+   sauvegardes sont **conservées sans limite de durée**, jusqu'à demande
+   explicite de suppression ; sa sauvegarde automatique continue 30 jours.
+7. Test de restauration le jour même ; MFA obligatoire avant l'ouverture.
 
-## 6. Hébergement cible (lot 3b)
+## 6. Hébergement (lot 3b, décisions du 18/11/2026)
 
-- **Azure, région France Central** : application (App Service ou Container
-  Apps), base **Azure Database for PostgreSQL**, secrets dans **Key Vault**.
-- **Connexion Microsoft Entra ID** : les comptes M365 existants, avec MFA.
-- **Nom de domaine** dédié en HTTPS (ex. `crm.vectio.fr`).
-- **Deux environnements** : `prod` et `test`. Claude Code ne touche jamais la
-  production directement.
-- **Déploiement automatique** depuis GitHub (GitHub Actions) après tests.
-- **Sauvegardes** automatiques de la base, avec un test de restauration documenté.
-- **Suivi des erreurs** (Application Insights).
-- **SharePoint** sert aux **documents** (CV, dossiers de compétences, ordres de
-  mission, contrats), via Microsoft Graph. **Jamais à la base de données.**
+- **Azure, région France Central**, un seul groupe de ressources
+  (`rg-vectio-crm`) : **une machine** App Service Linux B2 (une instance,
+  aucune mise à l'échelle automatique) pour **deux sites**, et **un serveur**
+  PostgreSQL Flexible B1ms pour **deux bases**.
+- **Deux environnements** : la **production** (l'équipe) et la **recette**
+  (données de démonstration). Chacun a sa base, son rôle de connexion limité
+  à elle, son coffre et sa connexion Microsoft.
+- **Connexion Microsoft Entra ID** (Easy Auth) : les comptes M365 existants,
+  **MFA obligatoire** avant l'ouverture à l'équipe ; le CRM refuse de démarrer
+  sans Easy Auth.
+- **Aucun secret dans GitHub** : identité fédérée (OIDC) pour livrer ; chaque
+  mot de passe naît dans un coffre Key Vault et n'en sort pas.
+- **Déploiement** : chaque push sur `main` livre la recette ; la production
+  part sur un bouton, seulement si la recette est verte, avec le même paquet,
+  après une sauvegarde de la base, et migrations additives seulement.
+- **Sauvegardes** : 7 jours de restauration à un instant donné, une
+  sauvegarde à la demande avant chaque mise en production, un export mensuel
+  hors d'Azure, et un test de restauration documenté.
+- **Coûts bornés** : stockage de base fixe (alerte à 80 %), journaux plafonnés
+  à 0,5 Go par jour, aucune mise à l'échelle. ≈ 24 €/mois pendant les
+  gratuités de 12 mois, ≈ 40 € ensuite (`EXPLOITATION.md`, section 8).
+- **Supervision** : Application Insights (auto-instrumentation), alertes
+  erreurs serveur, base injoignable, site indisponible, processeur et disque
+  de la base, échéance d'un secret.
+- **SharePoint** sert aux **documents** (CV, dossiers de compétences, ordres
+  de mission, contrats), via Microsoft Graph, un site par environnement
+  (`Sites.Selected`). **Jamais à la base de données.**
+- **Microsoft Graph** : quatre droits délégués au démarrage
+  (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; la
+  remontée des emails et l'analyse de réunion attendent le point I2.
+- **Nom de domaine** dédié en HTTPS (ex. `crm.vectio.fr`), facultatif.
 
 ## 7. RGPD
 

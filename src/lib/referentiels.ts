@@ -1256,6 +1256,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "API", libelle: "API", ton: "neutre" },
   // L'export CSV des traces d'accès est lui-même une sortie de données.
   { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },
+  // Lot 3b : un problème signalé, marqué traité ; les nouveautés d'une
+  // version, que chacun lit dans la bannière après une mise à jour.
+  { valeur: "SIGNALEMENT", libelle: "Problème signalé", ton: "attention" },
+  { valeur: "NOUVEAUTE", libelle: "Nouveautés d'une version", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];

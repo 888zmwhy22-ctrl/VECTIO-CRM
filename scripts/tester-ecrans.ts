@@ -29,6 +29,7 @@
  * =============================================================================
  */
 
+import { createHash } from "node:crypto";
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -470,6 +471,11 @@ async function lAdministrationNeSeTapePas(sansAdministration: Personne) {
     "/administration/voir-comme",
     // Le geste du jour J réécrit l'emplacement de tous les documents.
     "/administration/documents-sharepoint",
+    // Lot 3b : les problèmes signalés (des textes libres), les nouveautés
+    // (que tout le monde lirait), et l'état de l'installation.
+    "/administration/signalements",
+    "/administration/nouveautes",
+    "/administration/mise-en-ligne",
   ]) {
     const page = await ouvrir(chemin, sansAdministration);
     verifier(
@@ -478,6 +484,32 @@ async function lAdministrationNeSeTapePas(sansAdministration: Personne) {
       `L'écran répond ${page.statut} à qui ne l'administre pas.`,
     );
   }
+}
+
+/**
+ * 4 ter. LA VERSION SE LIT EN BAS DU MENU, et c'est celle du serveur (lot 3b).
+ *
+ * Un signalement ou une question au support doit parler de la même version
+ * que l'écran ; et `/sante` en donne l'empreinte que le déploiement compare.
+ */
+async function laVersionSeLit(personne: Personne) {
+  titre("4 ter. La version se lit en bas du menu, et /sante en donne l'empreinte");
+
+  // L'adresse finale : `/tableau-de-bord` seul redirige, et `ouvrir` ne suit
+  // pas les redirections.
+  const page = await ouvrir("/tableau-de-bord?onglet=activite", personne);
+  verifier("Le tableau de bord s'ouvre", page.statut === 200, `Statut ${page.statut}.`);
+  const version = page.html.match(/data-version-crm="([^"]+)"/)?.[1] ?? "";
+  verifier("Le menu porte la version du serveur", version.length > 0, "Aucun data-version-crm dans la page.");
+  verifier("Elle se lit « Version … »", /Version\s+\S+/.test(page.texte), "Pas de « Version … » dans le texte.");
+
+  const sante = await fetch(`${BASE}/sante`).then((reponse) => reponse.json() as Promise<{ etat?: string; version?: string }>);
+  const attendue = createHash("sha256").update(version).digest("hex").slice(0, 16);
+  verifier(
+    "/sante donne l'empreinte de CETTE version, jamais la version",
+    sante.version === attendue && !String(sante.version).includes(version.split("+")[1] ?? "§"),
+    `Reçu ${JSON.stringify(sante)}, attendu l'empreinte ${attendue}.`,
+  );
 }
 
 /**
@@ -1709,6 +1741,7 @@ async function main() {
     await leMasqueTient(direction, sansSalaire);
     await uneVueNeSeTapePas(sansDirection);
     await lAdministrationNeSeTapePas(sansDirection);
+    await laVersionSeLit(admin);
     await laPorteeBorne(admin);
     await chaqueChiffreDitSaPeriode(admin);
     await uneListeNeMontreQueLePerimetre(admin);

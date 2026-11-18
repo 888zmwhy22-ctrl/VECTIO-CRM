@@ -321,6 +321,32 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: permission("CONSULTER_TRACES_ACCES"),
     ouvreLAdministration: true,
   },
+  // Lot 3b : ce que l'équipe signale, ce qu'on lui annonce, et la preuve
+  // que la mise en ligne tient ses promesses.
+  {
+    cle: "signalements",
+    libelle: "Problèmes signalés",
+    description: "Ce que l'équipe a signalé : qui, sur quelle page, avec quelle version.",
+    href: "/administration/signalements",
+    condition: permission("CONSULTER_SIGNALEMENTS"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "nouveautes",
+    libelle: "Nouveautés",
+    description: "Les trois lignes que chacun lit après une mise à jour.",
+    href: "/administration/nouveautes",
+    condition: permission("PUBLIER_NOUVEAUTES"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "mise-en-ligne",
+    libelle: "Contrôles de mise en ligne",
+    description: "Connexion Microsoft, double authentification, base, documents, supervision : l'état réel.",
+    href: "/administration/mise-en-ligne",
+    condition: permission("CONSULTER_ERREURS"),
+    ouvreLAdministration: true,
+  },
   {
     cle: "api",
     libelle: "API",
@@ -369,6 +395,7 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Import", motsCles: "import fichier excel csv", href: "/import", condition: TOUJOURS },
   { libelle: "Mes connexions", motsCles: "connexions microsoft outlook", href: "/utilisateur/connexions", condition: TOUJOURS },
   { libelle: "Mon profil", motsCles: "profil reglages taille texte", href: "/mon-profil", condition: TOUJOURS },
+  { libelle: "Signaler un problème", motsCles: "signaler probleme bug support aide", href: "/signaler", condition: TOUJOURS },
 ];
 
 /**
@@ -522,11 +549,15 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/erreurs": [tuile("erreurs")],
   "/administration/traces": [tuile("traces")],
   "/administration/traces/export": [technique("Export CSV des traces d'accès, ouvert depuis l'écran.")],
+  "/administration/signalements": [tuile("signalements")],
+  "/administration/nouveautes": [tuile("nouveautes")],
+  "/administration/mise-en-ligne": [tuile("mise-en-ligne")],
   "/documentation-api": [tuile("api")],
 
   // --- Soi ---
   "/mon-profil": [lien("src/components/layout/menu-profil.tsx"), ALLER],
   "/utilisateur/connexions": [lien("src/components/layout/menu-profil.tsx"), ALLER],
+  "/signaler": [lien("src/components/layout/menu-profil.tsx"), BULLE, ALLER],
 
   // --- Routes techniques ---
   "/api/activite": [technique("Flux SSE du tableau de bord (règle 30).")],

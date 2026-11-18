@@ -113,6 +113,22 @@ jobs:
       - name: Build de production
         run: npm run build
 
+      # Lot 3b : l'infrastructure se déploie depuis Azure Cloud Shell, mais
+      # elle se COMPILE ici, à chaque modification : une faute de frappe dans
+      # un fichier Bicep se voit avant le jour où l'on en a besoin. Aucune
+      # connexion à Azure, rien n'est créé. `az` est déjà sur les machines
+      # GitHub ; rien à installer sur un poste.
+      - name: Compiler l'infrastructure (Bicep)
+        env:
+          # Le fichier de paramètres lit l'abonnement dans l'environnement :
+          # une valeur factice suffit à le compiler.
+          ABONNEMENT: 00000000-0000-0000-0000-000000000000
+        run: |
+          az bicep install
+          az bicep build --file infra/socle.bicep --stdout > /dev/null
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep build-params --file infra/parametres/principal.bicepparam --stdout > /dev/null
+
       # Après le build, parce que ce contrôle interroge l'application RÉELLE :
       # il démarre la version construite, ouvre chaque écran et vérifie ce
       # qu'elle AFFICHE. C'est la seule étape qui aurait attrapé les sept

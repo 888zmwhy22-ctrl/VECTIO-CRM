@@ -1,399 +1,228 @@
 // =============================================================================
-//  VECTIO CRM — Un environnement complet sur Azure (France Central)
+//  VECTIO CRM — La passe principale (lot 3b) : production ET recette
 // =============================================================================
-//  Application, base PostgreSQL, coffre à secrets, supervision. Ce fichier se
-//  déploie deux fois, avec deux jeux de paramètres :
-//  `infra/parametres/prod.bicepparam` d'abord (il crée la machine partagée),
-//  puis `infra/parametres/test.bicepparam`.
+//  Une machine, un serveur de base, deux sites (décision du 18/11/2026) :
 //
-//  ⚠️ RIEN ICI N'EST DÉPLOYÉ AU LOT 3a. Ces fichiers décrivent l'hébergement
-//  pour qu'il soit relu, chiffré et prêt ; la création des ressources — seule
-//  étape payante — est le lot 3b, déclenché par le propriétaire du projet
-//  (principe 10 de docs/VISION.md). La marche à suivre est dans
-//  docs/EXPLOITATION.md, section « Le jour J ».
+//    - le PLAN App Service Linux B2, une instance, sans mise à l'échelle ;
+//    - deux SITES, `vectio-crm-prod` (l'équipe) et `vectio-crm-recette`
+//      (données de démonstration), chacun avec sa connexion Microsoft ;
+//    - le serveur PostgreSQL B1ms et ses deux bases ;
+//    - Application Insights, un composant par site, dans l'espace du socle ;
+//    - les droits des identités de déploiement GitHub ;
+//    - les alertes de la production.
 //
-//  POURQUOI DÉCRIRE L'INFRASTRUCTURE EN CODE plutôt que de cliquer dans le
-//  portail : dans six mois, personne ne se souviendra des cases cochées. Ici
-//  chaque réglage est lisible, commenté, et reproductible à l'identique.
+//  Se déploie APRÈS `infra/socle.bicep` et `infra/scripts/poser-les-secrets.sh`,
+//  depuis Azure Cloud Shell, toujours précédé d'un `what-if`
+//  (docs/EXPLOITATION.md, section 3). Le mot de passe administrateur de la
+//  base arrive du coffre par `getSecret()` (infra/parametres/principal.bicepparam) :
+//  il n'est saisi, affiché ni recopié par personne.
+//
+//  ⚠️ CETTE PASSE CRÉE LES RESSOURCES PAYANTES. Aucune n'est créée sans
+//  l'accord explicite de Louis (principe 10 de docs/VISION.md).
 // =============================================================================
 
 targetScope = 'resourceGroup'
 
-@allowed([
-  'test'
-  'prod'
-])
-@description('Environnement decrit par ce deploiement.')
-param environnement string
-
 @description('Region Azure. France Central : les donnees restent en France.')
 param localisation string = resourceGroup().location
 
-@description('Nom public du site. Doit etre unique dans tout Azure.')
-param nomSite string = 'vectio-crm-${environnement}'
-
-@description('Groupe de ressources portant le plan App Service a partager. Vide : un plan est cree ici.')
-param groupeDuPlanPartage string = ''
-
 @secure()
-@description('Mot de passe administrateur de la base. Genere au jour J, jamais dans le depot.')
-param motDePassePostgres string
+@description('Mot de passe de l administrateur PostgreSQL, lu dans le coffre de production.')
+param motDePasseAdministrateurPostgres string
 
-// OBLIGATOIRE (audit du 16/11/2026, B2). Sans lui, le site se déployait SANS
-// Easy Auth tout en croyant l'en-tête d'identité X-MS-CLIENT-PRINCIPAL, qu'App
-// Service ne retire des requêtes entrantes que si Easy Auth est actif : n'importe
-// qui pouvait s'annoncer comme le fondateur. Un GUID fait 36 caractères : une
-// valeur vide ou tronquée fait ÉCHOUER le déploiement au lieu de l'ouvrir.
-@description('Identifiant d application Entra ID (GUID). Obligatoire : sans lui, pas de connexion Microsoft, donc pas de site.')
+// OBLIGATOIRES (audit B2) : sans inscription Entra, pas d'Easy Auth, donc
+// pas de site. Un GUID fait 36 caractères ; vide ou tronqué, le déploiement
+// ÉCHOUE au lieu d'ouvrir le site.
 @minLength(36)
 @maxLength(36)
-param identifiantClientEntra string
+@description('Identifiant de l inscription Entra « VECTIO CRM (prod) ».')
+param identifiantClientEntraProd string
 
-@secure()
-@description('Secret client de la meme inscription Entra ID.')
-param secretClientEntra string = ''
+@minLength(36)
+@maxLength(36)
+@description('Identifiant de l inscription Entra « VECTIO CRM (recette) ».')
+param identifiantClientEntraRecette string
 
-@description('Adresse IP publique du poste administrateur, pour le pare-feu de la base.')
-param adresseIpAdministrateur string = ''
-
-@description('Identifiant (drive id) de la bibliotheque SharePoint des documents candidats. Vide : documents sur le disque persistant de l application.')
-param idBibliothequeSharePoint string = ''
-
-@secure()
-@description('Cle de chiffrement des jetons Microsoft, 32 octets en base64. Vide : la connexion Microsoft refusera de stocker ses jetons.')
-param cleChiffrementJetons string = ''
-
-@description('Identifiant d application de l inscription Microsoft Graph. Distincte de celle d Easy Auth.')
+@description('Identifiant de l inscription « VECTIO CRM — Outlook (prod) ». Vide : connexion Microsoft des collaborateurs inactive.')
 param identifiantClientGraph string = ''
 
-@secure()
-@description('Secret client de la meme inscription Microsoft Graph.')
-param secretClientGraph string = ''
+@description('Bibliotheques SharePoint des documents (drive id). Vide : disque de l application ; en production, depot ferme.')
+param idBibliothequeSharePointProd string = ''
+param idBibliothequeSharePointRecette string = ''
 
-@description('Noms d hotes supplementaires acceptes par le serveur MCP, separes par des virgules. Le domaine Azure du site est toujours accepte.')
+@description('Nom de domaine propre accepte par le serveur MCP, le jour ou il existe (ex. crm.vectio.fr).')
 param hotesMcpSupplementaires string = ''
 
-@description('Adresses e-mail prevenues par les alertes, separees par des virgules. Vide : AUCUNE alerte n est creee.')
-param emailsAlertes string = ''
-
-@description('Plafond mensuel en euros au-dela duquel la facture alerte. 0 : aucune alerte de budget.')
-param budgetMensuelEuros int = 0
-
-@description('Echeance des identifiants des inscriptions Entra et Graph (AAAA-MM-JJ). Sans elle, aucune alerte d echeance n est possible.')
-param dateEcheanceInscriptions string = ''
+@description('Adresses prevenues par les alertes de production, separees par des virgules. Passees a la commande, jamais ecrites dans le depot.')
+param emailsAlertes string
 
 // -----------------------------------------------------------------------------
-//  Noms et valeurs dérivés
+//  Ce que le socle a créé
 // -----------------------------------------------------------------------------
-//  Les noms sont calculés plutôt que paramétrés : deux environnements nommés
-//  selon la même règle se reconnaissent d'un coup d'œil dans le portail comme
-//  dans la facture.
 
-var estProduction = environnement == 'prod'
-var nomCoffre = 'kv-vectio-crm-${environnement}'
-var nomServeurBase = 'psql-vectio-crm-${environnement}'
-var nomBaseDeDonnees = 'vectio_crm'
-var utilisateurBase = 'vectioadmin'
+resource espaceLogs 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
+  name: 'log-vectio-crm'
+}
 
-// 30 jours en production — le temps de s'apercevoir d'une erreur de saisie
-// ancienne ; 7 en test, où les données sont jetables.
-var retentionSauvegardeJours = estProduction ? 30 : 7
+resource coffreProd 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
+  name: 'kv-vectio-crm-prod'
+}
 
-module supervision 'modules/supervision.bicep' = {
-  name: 'supervision'
-  params: {
-    environnement: environnement
-    localisation: localisation
+// -----------------------------------------------------------------------------
+//  La machine
+// -----------------------------------------------------------------------------
+//  B2 : 2 cœurs, 3,5 Go de mémoire, pour les deux sites. `capacity: 1` et
+//  AUCUNE règle de mise à l'échelle automatique, nulle part dans ce dossier
+//  (décision du 18/11/2026, audit C12) : les annonces en direct et la
+//  limitation de cadence vivent en mémoire, une seconde instance les
+//  couperait en deux. `tests/architecture.test.ts` le vérifie.
+
+resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
+  name: 'plan-vectio-crm'
+  location: localisation
+  kind: 'linux'
+  sku: {
+    name: 'B2'
+    tier: 'Basic'
+    capacity: 1
+  }
+  properties: {
+    reserved: true
   }
 }
 
-module application 'modules/application.bicep' = {
-  name: 'application'
+// -----------------------------------------------------------------------------
+//  Supervision : un composant Application Insights par site
+// -----------------------------------------------------------------------------
+
+resource suivis 'Microsoft.Insights/components@2020-02-02' = [
+  for environnement in ['prod', 'recette']: {
+    name: 'appi-vectio-crm-${environnement}'
+    location: localisation
+    kind: 'web'
+    properties: {
+      Application_Type: 'web'
+      WorkspaceResourceId: espaceLogs.id
+      // Tout est gardé : le volume est faible, et le plafond de l'espace
+      // (0,5 Go par jour) borne le coût quoi qu'il arrive.
+      SamplingPercentage: 100
+    }
+  }
+]
+
+// -----------------------------------------------------------------------------
+//  Les deux sites
+// -----------------------------------------------------------------------------
+
+module siteProd 'modules/site.bicep' = {
+  name: 'site-prod'
   params: {
     localisation: localisation
-    nomSite: nomSite
-    groupeDuPlanPartage: groupeDuPlanPartage
-    idEspaceLogs: supervision.outputs.idEspaceLogs
+    environnement: 'prod'
+    nomSite: 'vectio-crm-prod'
+    idPlan: plan.id
+    nomCoffre: 'kv-vectio-crm-prod'
+    idEspaceLogs: espaceLogs.id
+    chaineConnexionSuivi: suivis[0].properties.ConnectionString
+    identifiantClientEntra: identifiantClientEntraProd
+    idBibliothequeSharePoint: idBibliothequeSharePointProd
+    identifiantClientGraph: identifiantClientGraph
+    hotesMcpSupplementaires: hotesMcpSupplementaires
   }
 }
 
-// La base vient APRÈS l'application : son pare-feu a besoin des adresses de
-// sortie de celle-ci, qu'Azure ne connaît qu'une fois le site créé.
+module siteRecette 'modules/site.bicep' = {
+  name: 'site-recette'
+  params: {
+    localisation: localisation
+    environnement: 'recette'
+    nomSite: 'vectio-crm-recette'
+    idPlan: plan.id
+    nomCoffre: 'kv-vectio-crm-recette'
+    idEspaceLogs: espaceLogs.id
+    chaineConnexionSuivi: suivis[1].properties.ConnectionString
+    identifiantClientEntra: identifiantClientEntraRecette
+    idBibliothequeSharePoint: idBibliothequeSharePointRecette
+    // Pas d'inscription Outlook en recette : une connexion Microsoft y
+    // ouvrirait de vraies boîtes aux lettres sur des données de démonstration.
+    identifiantClientGraph: ''
+  }
+}
+
+// -----------------------------------------------------------------------------
+//  La base
+// -----------------------------------------------------------------------------
+//  APRÈS les sites : son pare-feu s'ouvre à leurs adresses de sortie, qu'Azure
+//  ne connaît qu'une fois les sites créés. Les deux sites partagent la
+//  machine, donc ces adresses : `union` les dédoublonne.
+
 module baseDeDonnees 'modules/postgres.bicep' = {
   name: 'base-de-donnees'
   params: {
-    nomServeur: nomServeurBase
     localisation: localisation
-    nomBaseDeDonnees: nomBaseDeDonnees
-    utilisateurAdministrateur: utilisateurBase
-    motDePasseAdministrateur: motDePassePostgres
-    retentionSauvegardeJours: retentionSauvegardeJours
-    ipsSortieApplication: application.outputs.ipsSortie
-    adresseIpAdministrateur: adresseIpAdministrateur
+    nomServeur: 'psql-vectio-crm'
+    motDePasseAdministrateur: motDePasseAdministrateurPostgres
+    ipsSortieApplications: union(siteProd.outputs.ipsSortie, siteRecette.outputs.ipsSortie)
   }
 }
 
-// `uriComponent` encode le mot de passe : un caractère comme « @ » ou « / »
-// couperait l'adresse en deux et donnerait une erreur incompréhensible.
-var urlBaseDeDonnees = 'postgresql://${utilisateurBase}:${uriComponent(motDePassePostgres)}@${baseDeDonnees.outputs.hoteServeur}:5432/${nomBaseDeDonnees}?sslmode=require'
+// -----------------------------------------------------------------------------
+//  Les droits des identités de déploiement GitHub
+// -----------------------------------------------------------------------------
+//  Chacune, et seulement sur son environnement :
+//    - livrer le code sur SON site (« Contributeur de site web ») ;
+//    - lire SON adresse de base, et aucun autre secret de son coffre ;
+//    - ouvrir le pare-feu et sauvegarder la base (rôle du socle).
 
-module coffre 'modules/coffre.bicep' = {
-  name: 'coffre'
+module droitsDeploiementProd 'modules/droits-deploiement.bicep' = {
+  name: 'droits-deploiement-prod'
   params: {
-    nomCoffre: nomCoffre
-    localisation: localisation
-    principalIdApplication: application.outputs.principalIdApplication
-    protegerContreLaPurge: estProduction
-    urlBaseDeDonnees: urlBaseDeDonnees
-    secretClientEntra: secretClientEntra
-    cleChiffrementJetons: cleChiffrementJetons
-    secretClientGraph: secretClientGraph
-    dateEcheanceInscriptions: dateEcheanceInscriptions
+    environnement: 'prod'
+    nomSite: 'vectio-crm-prod'
+    nomServeur: 'psql-vectio-crm'
   }
-}
-
-// -----------------------------------------------------------------------------
-//  Alertes
-// -----------------------------------------------------------------------------
-//  Après le coffre, dont elles surveillent l'échéance des secrets. Sans
-//  destinataire, ce module ne crée RIEN : une alerte que personne ne reçoit
-//  donne l'illusion d'être prévenu, ce qui est pire que de savoir qu'on ne
-//  l'est pas.
-
-module alertes 'modules/alertes.bicep' = {
-  name: 'alertes'
-  params: {
-    environnement: environnement
-    destinataires: emailsAlertes
-    idSite: application.outputs.idSite
-    idServeurBase: baseDeDonnees.outputs.idServeur
-    idCoffre: coffre.outputs.idCoffre
-    localisationCoffre: coffre.outputs.localisationCoffre
-    budgetMensuelEuros: budgetMensuelEuros
-  }
-}
-
-// -----------------------------------------------------------------------------
-//  Réglages de l'application
-// -----------------------------------------------------------------------------
-//  Déclarés à part du site, et non dans son `siteConfig`, pour une question
-//  d'ordre : ils citent des secrets du coffre, que l'application ne peut lire
-//  qu'une fois son droit accordé. `dependsOn` garantit cet ordre, sans quoi le
-//  premier démarrage échouerait sur un secret illisible.
-
-resource siteExistant 'Microsoft.Web/sites@2024-04-01' existing = {
-  name: nomSite
-}
-
-var reglagesCommuns = {
-  // L'application ne voit jamais le mot de passe : Azure remplace cette
-  // référence par la valeur du coffre, au démarrage.
-  DATABASE_URL: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=url-base-de-donnees)'
-  // « azure » : l'identité vient de l'en-tête signé par App Service. En
-  // développement, la valeur est « locale » (voir `.env.example`).
-  AUTHENTIFICATION: 'azure'
-  // Lot 10f : la machine Azure tourne en UTC. Toutes les semaines du CRM
-  // (grille d'activité, point hebdo), les mois et les échéances se calculent
-  // en heure locale : sans ce réglage, la semaine se couperait le dimanche à
-  // 23 h heure de Paris. L'application refuse de démarrer dans un autre
-  // fuseau (`src/instrumentation.ts`).
-  TZ: 'Europe/Paris'
-  /*
-    Le tenant qui émet les jetons. Il sert à DEUX choses, et son absence les
-    cassait toutes les deux en silence : vérifier la signature d'un jeton
-    présenté à l'API ou au serveur MCP (`src/lib/api/jeton.ts`), et demander
-    un jeton Microsoft Graph au nom de chacun (`src/lib/graph/jeton-graph.ts`).
-
-    C'est le tenant de l'ABONNEMENT, la même expression que celle qu'Easy Auth
-    utilise plus bas pour son `openIdIssuer` : l'inscription d'application vit
-    dans le même annuaire que les ressources. Si un jour elle vivait ailleurs,
-    c'est ici — et à un seul endroit — que cela se dirait.
-  */
-  TENANT_ENTRA: subscription().tenantId
-  /*
-    Les hôtes que le serveur MCP accepte. EN LIGNE, LA VARIABLE EST
-    OBLIGATOIRE : sans elle, `hotesAutorises()` rend une liste vide et le
-    serveur refuse TOUTE requête — ce qui est voulu, accepter n'importe quel
-    en-tête « Host » retirerait la protection contre le « DNS rebinding ».
-
-    Le domaine Azure du site y est toujours, calculé et non recopié. Un nom de
-    domaine propre (crm.vectio.fr) s'ajoute par paramètre, sans toucher au code.
-  */
-  HOTES_MCP: empty(hotesMcpSupplementaires)
-    ? application.outputs.hoteSite
-    : '${application.outputs.hoteSite},${hotesMcpSupplementaires}'
-  APPLICATIONINSIGHTS_CONNECTION_STRING: supervision.outputs.chaineConnexionSuivi
-  NODE_ENV: 'production'
-  // L'application est déployée déjà construite : Azure ne doit pas tenter de
-  // la reconstruire à sa façon.
-  SCM_DO_BUILD_DURING_DEPLOYMENT: 'false'
-  ENVIRONNEMENT: environnement
-}
-
-// Documents des candidats (CV, contrats, titres de séjour). Tant que la
-// bibliothèque SharePoint n'est pas créée et autorisée (docs/EXPLOITATION.md,
-// jour J), ils vont sur le disque PERSISTANT d'App Service (/home), qui
-// survit aux redéploiements. Renseigner `idBibliothequeSharePoint` bascule
-// sur SharePoint, sans changer une ligne de code : le choix se fait dans
-// `src/lib/documents/stockage.ts`, à partir de ces réglages.
-//
-// DOSSIER_DOCUMENTS RESTE RENSEIGNÉ UNE FOIS SHAREPOINT BRANCHÉ : c'est là
-// que l'envoi du jour J lit les documents de la base réelle restaurée
-// (EXPLOITATION.md, section 3, étape 8). Sans lui, l'outil chercherait les
-// fichiers dans le dossier de l'application, et les dirait tous manquants.
-var reglagesDocuments = empty(idBibliothequeSharePoint)
-  ? {
-      STOCKAGE_DOCUMENTS: 'local'
-      DOSSIER_DOCUMENTS: '/home/documents-candidats'
-    }
-  : {
-      STOCKAGE_DOCUMENTS: 'sharepoint'
-      DOSSIER_DOCUMENTS: '/home/documents-candidats'
-      SHAREPOINT_DRIVE_ID: idBibliothequeSharePoint
-      SHAREPOINT_DOSSIER_RACINE: 'Candidats'
-    }
-
-var reglageSecretEntra = empty(secretClientEntra)
-  ? {}
-  : {
-      SECRET_CLIENT_ENTRA: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=secret-client-entra)'
-    }
-
-/*
-  L'AUDIENCE QUE L'API ET LE SERVEUR MCP EXIGENT D'UN JETON (lot 6).
-
-  Le paramètre servait déjà à Easy Auth, mais n'était jamais posé en réglage
-  d'application : `principalEntra` lisait donc `undefined` et rendait `null`
-  AVANT même de vérifier quoi que ce soit. Tout appel portant un jeton Entra
-  valide recevait un 401, sans message — le refus est volontairement muet,
-  pour ne pas aider qui cherche à fabriquer un jeton acceptable. Une soirée de
-  recherche le jour de la mise en ligne, pour une ligne manquante ici.
-*/
-var reglageAudienceApi = {
-  IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
-}
-
-/*
-  La clé qui chiffre les jetons de connexion Microsoft en base (règle 12).
-
-  Sans elle, `src/lib/graph/chiffrement.ts` LÈVE avec un message explicite
-  plutôt que de stocker un jeton en clair — c'est le bon comportement, mais il
-  rend la connexion Microsoft inutilisable.
-*/
-var reglageChiffrement = empty(cleChiffrementJetons)
-  ? {}
-  : {
-      CLE_CHIFFREMENT_JETONS: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=cle-chiffrement-jetons)'
-    }
-
-/*
-  L'inscription Microsoft Graph, qui lit Outlook et Teams au nom de CHACUN.
-
-  Les deux valeurs vont ensemble : `reglagesGraph()` exige le tenant, le
-  client ET le secret, et rend `null` s'il en manque une. Poser l'identifiant
-  sans le secret ne ferait donc rien de plus que de poser aucun des deux, mais
-  laisserait croire le contraire dans le portail.
-*/
-var reglagesGraph = empty(identifiantClientGraph) || empty(secretClientGraph)
-  ? {}
-  : {
-      IDENTIFIANT_CLIENT_GRAPH: identifiantClientGraph
-      SECRET_CLIENT_GRAPH: '@Microsoft.KeyVault(VaultName=${nomCoffre};SecretName=secret-client-graph)'
-    }
-
-resource reglagesApplication 'Microsoft.Web/sites/config@2024-04-01' = {
-  parent: siteExistant
-  name: 'appsettings'
-  properties: union(
-    reglagesCommuns,
-    reglagesDocuments,
-    reglageSecretEntra,
-    reglageAudienceApi,
-    reglageChiffrement,
-    reglagesGraph
-  )
   dependsOn: [
-    coffre
+    siteProd
+    baseDeDonnees
+  ]
+}
+
+module droitsDeploiementRecette 'modules/droits-deploiement.bicep' = {
+  name: 'droits-deploiement-recette'
+  params: {
+    environnement: 'recette'
+    nomSite: 'vectio-crm-recette'
+    nomServeur: 'psql-vectio-crm'
+  }
+  dependsOn: [
+    siteRecette
     baseDeDonnees
   ]
 }
 
 // -----------------------------------------------------------------------------
-//  Connexion Microsoft (Easy Auth)
+//  Alertes — la production, et le serveur de base
 // -----------------------------------------------------------------------------
-//  C'est App Service qui authentifie, AVANT que la moindre ligne de notre code
-//  ne s'exécute : aucune bibliothèque d'authentification dans le projet, aucun
-//  jeton à valider nous-mêmes. L'application reçoit l'identité prouvée dans
-//  l'en-tête `X-MS-CLIENT-PRINCIPAL`, que la plate-forme pose elle-même et
-//  qu'un appelant ne peut pas falsifier.
-//
-//  Le bloc se déploie TOUJOURS (audit du 16/11/2026, B2) : l'identifiant Entra
-//  est un paramètre obligatoire. L'application, de son côté, refuse de
-//  démarrer en mode « azure » si Easy Auth n'est pas actif
-//  (WEBSITE_AUTH_ENABLED, `src/lib/authentification.ts`). En local, c'est
-//  l'écran `/connexion` qui fabrique le même en-tête : le code qui lit
-//  l'identité est identique dans les deux cas.
 
-resource authentification 'Microsoft.Web/sites/config@2024-04-01' = {
-  parent: siteExistant
-  name: 'authsettingsV2'
-  properties: {
-    platform: {
-      enabled: true
-      runtimeVersion: '~1'
-    }
-    globalValidation: {
-      // Rien n'atteint l'application sans connexion — y compris les actions de
-      // formulaire, qui ne sont que des requêtes POST.
-      requireAuthentication: true
-      unauthenticatedClientAction: 'RedirectToLoginPage'
-      redirectToProvider: 'azureactivedirectory'
-      // Seule exception : la sonde de santé, qu'Azure interroge sans se
-      // connecter et que le déploiement vérifie.
-      excludedPaths: [
-        '/sante'
-      ]
-    }
-    identityProviders: {
-      azureActiveDirectory: {
-        enabled: true
-        registration: {
-          // `environment()` donne l'adresse de connexion Microsoft du cloud
-          // courant, au lieu de la coder en dur.
-          openIdIssuer: '${environment().authentication.loginEndpoint}${subscription().tenantId}/v2.0'
-          clientId: identifiantClientEntra
-          clientSecretSettingName: 'SECRET_CLIENT_ENTRA'
-        }
-        validation: {
-          defaultAuthorizationPolicy: {
-            allowedApplications: [
-              identifiantClientEntra
-            ]
-          }
-        }
-      }
-    }
-    login: {
-      tokenStore: {
-        enabled: true
-      }
-    }
-    httpSettings: {
-      requireHttps: true
-    }
+module alertes 'modules/alertes.bicep' = {
+  name: 'alertes'
+  params: {
+    environnement: 'prod'
+    destinataires: emailsAlertes
+    idSite: siteProd.outputs.idSite
+    idServeurBase: baseDeDonnees.outputs.idServeur
+    idCoffre: coffreProd.id
+    localisationCoffre: coffreProd.location
   }
-  dependsOn: [
-    reglagesApplication
-  ]
 }
 
 // -----------------------------------------------------------------------------
-//  Résultats — ce qu'il faut noter après un déploiement
+//  Ce qu'il faut noter
 // -----------------------------------------------------------------------------
 
-output urlSite string = application.outputs.urlSite
-output nomSite string = application.outputs.nomSite
-output idPlanAppService string = application.outputs.idPlan
+output urlProduction string = 'https://${siteProd.outputs.hoteSite}'
+output urlRecette string = 'https://${siteRecette.outputs.hoteSite}'
 output hoteBaseDeDonnees string = baseDeDonnees.outputs.hoteServeur
-output nomCoffre string = coffre.outputs.nomCoffre
-output adressesSortieApplication string = application.outputs.ipsSortie
+// Pour SharePoint (`Sites.Selected`) : l'identité de chaque site.
+output identiteSiteProd string = siteProd.outputs.principalIdSite
+output identiteSiteRecette string = siteRecette.outputs.principalIdSite

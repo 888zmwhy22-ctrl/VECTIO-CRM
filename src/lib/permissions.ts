@@ -300,6 +300,18 @@ export const PERMISSIONS = [
     aide: "Qui a exporté, lu par l'API, téléchargé un document sensible, consulté un variable ou un salaire, ou regardé le CRM avec les yeux d'un autre — et quand. L'export de cette liste est lui-même tracé.",
   },
   {
+    valeur: "CONSULTER_SIGNALEMENTS",
+    domaine: "ADMINISTRATION",
+    libelle: "Lire les problèmes signalés",
+    aide: "Les messages envoyés par « Signaler un problème » : qui, sur quelle page, avec quelle version, et le texte écrit. Permet de les marquer traités.",
+  },
+  {
+    valeur: "PUBLIER_NOUVEAUTES",
+    domaine: "ADMINISTRATION",
+    libelle: "Écrire les nouveautés d'une mise à jour",
+    aide: "Les trois lignes que chacun lit dans la bannière « Nouveautés » après une mise à jour, une fois par version.",
+  },
+  {
     valeur: "ENVOYER_DOCUMENTS_SHAREPOINT",
     domaine: "ADMINISTRATION",
     libelle: "Envoyer les documents vers SharePoint",

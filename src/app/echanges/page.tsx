@@ -17,6 +17,7 @@ import { RemonteeOutlook } from "@/app/echanges/remontee-outlook";
 import { lireConnexion } from "@/lib/services/connexions";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { JOURS_MAX } from "@/lib/services/outlook";
+import { porteeOuverte } from "@/lib/graph/jeton-graph";
 
 export const metadata: Metadata = { title: "Mes échanges" };
 export const dynamic = "force-dynamic";
@@ -34,7 +35,11 @@ export default async function PageEchanges() {
       />
 
       <div className="max-w-4xl space-y-6 p-8">
-        <RemonteeOutlook configure={configure} connecte={connecte} />
+        <RemonteeOutlook
+          configure={configure}
+          connecte={connecte}
+          emailsOuverts={porteeOuverte("Mail.Read")}
+        />
 
         <Carte>
           <EnTeteCarte titre="Ce que fait cette remontée, et ce qu'elle ne fait pas" />

@@ -87,6 +87,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "ENVOYER_DOCUMENTS_SHAREPOINT",
       "CONSULTER_ERREURS",
       "CONSULTER_TRACES_ACCES",
+      "CONSULTER_SIGNALEMENTS",
+      "PUBLIER_NOUVEAUTES",
     ],
   },
   {

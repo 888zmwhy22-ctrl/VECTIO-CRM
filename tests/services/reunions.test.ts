@@ -26,7 +26,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { chiffrer } from "@/lib/graph/chiffrement";
-import { oublierTousLesJetons } from "@/lib/graph/jeton-graph";
+import { oublierTousLesJetons, PORTEES_DEMANDEES, PORTEES_EN_ATTENTE } from "@/lib/graph/jeton-graph";
 import type { DemandeExtraction, ServiceIa } from "@/lib/ia/extraction";
 import { analyserTranscription, listerAppelsIa } from "@/lib/services/ia";
 import {
@@ -35,6 +35,7 @@ import {
   deciderSelection,
   listerReunionsAAnalyser,
   listerReunionsAValider,
+  REUNIONS_FERMEES,
 } from "@/lib/services/reunions";
 import { lireJournal } from "@/lib/services/journal";
 import {
@@ -208,6 +209,9 @@ const DEMANDE = {
 //  1. Le garde-fou : rien ne part sans autorisation
 // -----------------------------------------------------------------------------
 
+/** Les fonctions sont éprouvées comme si leurs droits Microsoft étaient demandés. */
+const TOUTES_PORTEES = [...PORTEES_DEMANDEES, ...PORTEES_EN_ATTENTE];
+
 describe("aucune donnée ne part vers une IA sans autorisation", () => {
   it("sans IA_FOURNISSEUR, le service refuse — et n'envoie RIEN", async () => {
     const utilisateur = await creerUtilisateur("MANAGER");
@@ -283,7 +287,7 @@ describe("analyser une réunion", () => {
 
     const refus = attendreEchec(
       await analyserReunion({ evenementId: EVENEMENT, debutLe: DEMANDE.debutLe }, contexte, {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         ia: faux.service,
       }),
     );
@@ -300,7 +304,7 @@ describe("analyser une réunion", () => {
 
     const bilan = attendreReussite(
       await analyserReunion(DEMANDE, contexte, {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         ia: faux.service,
       }),
     );
@@ -325,7 +329,7 @@ describe("analyser une réunion", () => {
 
     attendreReussite(
       await analyserReunion(DEMANDE, contexte, {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         ia: faux.service,
       }),
     );
@@ -346,7 +350,7 @@ describe("analyser une réunion", () => {
 
     attendreReussite(
       await analyserReunion(DEMANDE, contexte, {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         ia: faux.service,
       }),
     );
@@ -367,10 +371,10 @@ describe("analyser une réunion", () => {
     const microsoft = fauxMicrosoft();
 
     attendreReussite(
-      await analyserReunion(DEMANDE, contexte, { appeler: microsoft.appeler, ia: faux.service }),
+      await analyserReunion(DEMANDE, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: microsoft.appeler, ia: faux.service }),
     );
     const refus = attendreEchec(
-      await analyserReunion(DEMANDE, contexte, { appeler: microsoft.appeler, ia: faux.service }),
+      await analyserReunion(DEMANDE, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: microsoft.appeler, ia: faux.service }),
     );
 
     expect(refus.message).toContain("déjà été analysée");
@@ -384,7 +388,7 @@ describe("analyser une réunion", () => {
 
     const refus = attendreEchec(
       await analyserReunion(DEMANDE, contexte, {
-        appeler: fauxMicrosoft({ transcriptionsDesactivees: true }).appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft({ transcriptionsDesactivees: true }).appeler,
         ia: faux.service,
       }),
     );
@@ -400,7 +404,7 @@ describe("analyser une réunion", () => {
 
     const reunions = attendreReussite(
       await listerReunionsAAnalyser(contexte, {
-        appeler: fauxMicrosoft({ sansTranscription: true }).appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft({ sansTranscription: true }).appeler,
         maintenant: new Date("2026-10-20T12:00:00Z"),
       }),
     );
@@ -422,7 +426,7 @@ describe("valider les propositions", () => {
     const faux = fauxServiceIa();
     attendreReussite(
       await analyserReunion(DEMANDE, base.contexte, {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         ia: faux.service,
       }),
     );
@@ -602,5 +606,26 @@ describe("valider les propositions", () => {
     expect(bilan.acceptees).toBe(propositions.length - 1);
     expect(bilan.refus).toHaveLength(1);
     expect(bilan.refus[0].libelle).toContain("Cadrage du besoin Data");
+  });
+});
+
+describe("sans le droit de lire les réunions Teams (décision du 18/11/2026)", () => {
+  it("la liste et l'analyse sont refusées AVANT tout appel à Microsoft", async () => {
+    const utilisateur = await creerUtilisateur("MANAGER");
+    const contexte = contexteDe(utilisateur.id);
+    let appels = 0;
+    const appeler = (async () => {
+      appels += 1;
+      return Response.json({});
+    }) as typeof fetch;
+
+    const liste = await listerReunionsAAnalyser(contexte, { appeler });
+    const analyse = await analyserReunion(DEMANDE, contexte, { appeler });
+
+    expect(liste.succes).toBe(false);
+    expect(analyse.succes).toBe(false);
+    if (!liste.succes) expect(liste.code).toBe("ETAT");
+    if (!analyse.succes) expect(analyse.message).toBe(REUNIONS_FERMEES);
+    expect(appels).toBe(0);
   });
 });

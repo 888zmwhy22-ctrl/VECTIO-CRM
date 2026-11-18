@@ -31,18 +31,52 @@
 
 import { createHash, randomBytes } from "node:crypto";
 
-/** Portées demandées. Toute modification se répercute dans EXPLOITATION.md, section 2 bis, étape B. */
+/**
+ * Portées demandées — LA liste des droits Microsoft Graph du CRM, écrite une
+ * fois. Toute modification se répercute dans EXPLOITATION.md (section 2 bis,
+ * étape B, et la page de l'administrateur Microsoft 365), car chaque portée
+ * ajoutée demande un nouveau consentement d'administrateur.
+ *
+ * DÉCISION DU 18/11/2026 (lot 3b) : la mise en ligne démarre avec QUATRE
+ * droits. Lire les emails et les réunions Teams attendra le point I2 de
+ * l'audit (une transcription peut contenir l'entretien d'un candidat), sur
+ * décision du propriétaire.
+ */
 export const PORTEES_DEMANDEES = [
   "offline_access",
   "User.Read",
-  "Mail.Read",
   // Lot 10e : l'email d'information RGPD d'un candidat sourcé, et RIEN
   // d'autre — un envoi par message, après aperçu et clic sur « Envoyer ».
   "Mail.Send",
+  // Les rendez-vous passés, proposés à la consignation.
   "Calendars.Read",
+] as const;
+
+/**
+ * Les portées que des fonctions livrées savent utiliser, mais que le CRM NE
+ * DEMANDE PAS encore. Tant qu'une portée est ici, la fonction qui en dépend
+ * se déclare fermée au lieu d'échouer chez Microsoft : la remontée des
+ * emails (`Mail.Read`) et l'analyse de réunion (`OnlineMeetings.Read` et
+ * transcriptions). La déplacer dans `PORTEES_DEMANDEES` rouvre la fonction.
+ */
+export const PORTEES_EN_ATTENTE = [
+  "Mail.Read",
   "OnlineMeetings.Read",
   "OnlineMeetingTranscript.Read.All",
 ] as const;
+
+export type PorteeGraph = (typeof PORTEES_DEMANDEES)[number] | (typeof PORTEES_EN_ATTENTE)[number];
+
+/**
+ * Une portée est-elle demandée par le CRM ? `demandees` ne se passe que dans
+ * les tests, pour éprouver une fonction comme si sa portée était ouverte.
+ */
+export function porteeOuverte(
+  portee: PorteeGraph,
+  demandees: readonly string[] = PORTEES_DEMANDEES,
+): boolean {
+  return demandees.includes(portee);
+}
 
 type Reglages = { tenant: string; client: string; secret: string };
 

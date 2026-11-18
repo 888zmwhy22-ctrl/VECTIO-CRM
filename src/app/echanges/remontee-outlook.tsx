@@ -44,6 +44,7 @@ type RendezVous = {
 };
 
 type Bilan = {
+  emailsFermes: boolean;
   emailsConsignes: number;
   emailsDejaConnus: number;
   interlocuteursInconnus: number;
@@ -53,10 +54,13 @@ type Bilan = {
 export function RemonteeOutlook({
   configure,
   connecte,
+  emailsOuverts,
 }: {
   /** L'inscription d'application Microsoft existe sur ce poste. */
   configure: boolean;
   connecte: boolean;
+  /** Le CRM demande-t-il le droit de lire les emails (`Mail.Read`) ? */
+  emailsOuverts: boolean;
 }) {
   const [jours, setJours] = useState(30);
   const [bilan, setBilan] = useState<Bilan | null>(null);
@@ -77,6 +81,7 @@ export function RemonteeOutlook({
       }
 
       setBilan({
+        emailsFermes: resultat.emailsFermes,
         emailsConsignes: resultat.emailsConsignes,
         emailsDejaConnus: resultat.emailsDejaConnus,
         interlocuteursInconnus: resultat.interlocuteursInconnus,
@@ -126,7 +131,11 @@ export function RemonteeOutlook({
       <Carte>
         <EnTeteCarte
           titre="Remonter mes échanges"
-          sousTitre="Vos emails avec des contacts connus du CRM sont consignés directement."
+          sousTitre={
+            emailsOuverts
+              ? "Vos emails avec des contacts connus du CRM sont consignés directement."
+              : "Vos rendez-vous avec des contacts connus du CRM vous sont proposés à la consignation. Les emails ne remontent pas encore."
+          }
         />
         <div className="flex flex-wrap items-end gap-3 p-5">
           <ChampFormulaire id="jours" libelle="Sur quelle période">
@@ -150,12 +159,19 @@ export function RemonteeOutlook({
 
         {bilan ? (
           <div className="space-y-2 border-t border-bordure px-5 py-4 text-sm text-texte-doux">
-            <p>
-              <strong className="text-texte">{bilan.emailsConsignes}</strong> email(s) consigné(s).
-              {bilan.emailsDejaConnus > 0
-                ? ` ${bilan.emailsDejaConnus} l'étaient déjà : relancer la remontée ne double rien.`
-                : ""}
-            </p>
+            {bilan.emailsFermes ? (
+              <p>
+                Seuls vos <strong className="text-texte">rendez-vous</strong> remontent : le CRM ne
+                demande pas encore le droit de lire vos emails.
+              </p>
+            ) : (
+              <p>
+                <strong className="text-texte">{bilan.emailsConsignes}</strong> email(s) consigné(s).
+                {bilan.emailsDejaConnus > 0
+                  ? ` ${bilan.emailsDejaConnus} l'étaient déjà : relancer la remontée ne double rien.`
+                  : ""}
+              </p>
+            )}
             {bilan.interlocuteursInconnus > 0 ? (
               <p>
                 {bilan.interlocuteursInconnus} échange(s) écarté(s) : leur interlocuteur

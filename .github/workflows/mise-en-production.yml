@@ -1,0 +1,261 @@
+# =============================================================================
+#  Mise en production — sur un bouton, et seulement si la recette est verte
+# =============================================================================
+#  Ne se déclenche QUE par « Run workflow » (décision du 18/11/2026), puis
+#  attend l'approbation de l'environnement GitHub `production`.
+#
+#  Ce qu'il fait, dans cet ordre, et il s'arrête au premier échec :
+#    1. il retrouve le DERNIER PAQUET LIVRÉ AVEC SUCCÈS EN RECETTE, et vérifie
+#       que la recette répond bien avec lui (`/sante`). Une recette rouge, ou
+#       qui tourne sur autre chose, arrête tout ;
+#    2. il récupère CE paquet — la production reçoit exactement ce qui a été
+#       vu en recette, sans reconstruction ;
+#    3. il SAUVEGARDE le serveur de base (sauvegarde à la demande, nommée
+#       d'après le commit) ;
+#    4. il applique les migrations sur `vectio_prod` (additives seulement :
+#       `tests/migrations-additives.test.ts` l'a vérifié en intégration) ;
+#    5. il livre, et vérifie que `/sante` répond avec ce commit ;
+#    6. en cas d'échec après la livraison, il RELIVRE le paquet précédent.
+#
+#  RETOUR ARRIÈRE VOLONTAIRE : relancer ce workflow avec, dans « commit », le
+#  commit précédent (docs/EXPLOITATION.md, section 7). Il doit avoir été livré
+#  avec succès en recette dans les 90 derniers jours.
+#
+#  Aucun secret dans GitHub : identité fédérée de l'environnement `production`.
+# =============================================================================
+
+name: Mise en production
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Vide : le dernier commit vert en recette. Sinon, un commit précis (retour arrière)."
+        required: false
+        default: ""
+
+concurrency:
+  group: mise-en-production
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+  deployments: read
+
+env:
+  GROUPE: rg-vectio-crm
+  SERVEUR: psql-vectio-crm
+  SITE: vectio-crm-prod
+  COFFRE: kv-vectio-crm-prod
+  RECETTE: vectio-crm-recette
+
+jobs:
+  production:
+    name: Production
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Vérifier que l'hébergement existe
+        run: |
+          if [ -z "${{ vars.AZURE_CLIENT_ID }}" ]; then
+            echo "::error::L'environnement « production » n'a pas d'identité Azure : le lot 3b n'est pas en place."
+            exit 1
+          fi
+
+      - name: Retrouver le paquet vert en recette
+        id: choix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          DEMANDE: ${{ inputs.commit }}
+        run: |
+          # Les livraisons RÉUSSIES de la recette, de la plus récente à la plus
+          # ancienne ; le nom de leur paquet porte le commit livré.
+          paquets="$(for run in $(gh api "repos/$DEPOT/actions/workflows/deploiement.yml/runs?status=success&per_page=50" --jq '.workflow_runs[].id'); do
+            gh api "repos/$DEPOT/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired == false) | select(.name | startswith("paquet-")) | "\(.id) \(.name)"'
+          done)"
+
+          if [ -z "$DEMANDE" ]; then
+            ligne="$(printf '%s\n' "$paquets" | head -n 1)"
+          else
+            ligne="$(printf '%s\n' "$paquets" | grep -E " paquet-${DEMANDE}" | head -n 1 || true)"
+          fi
+          if [ -z "$ligne" ]; then
+            echo "::error::Aucun paquet livré avec succès en recette${DEMANDE:+ pour le commit $DEMANDE} (ou plus vieux que 90 jours). Rien n'est mis en production."
+            exit 1
+          fi
+
+          artefact="${ligne%% *}"
+          commit="${ligne#* paquet-}"
+          # Le paquet livré en production juste avant, pour le retour arrière.
+          echo "artefact=$artefact" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Paquet retenu : $commit"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.choix.outputs.commit }}
+          fetch-depth: 0
+
+      - name: La recette répond-elle avec ce commit ?
+        id: version
+        run: |
+          version="$(node -p 'require("./package.json").version')+$(printf '%s' "${{ steps.choix.outputs.commit }}" | cut -c1-7)"
+          empreinte="$(printf '%s' "$version" | sha256sum | cut -c1-16)"
+          echo "empreinte=$empreinte" >> "$GITHUB_OUTPUT"
+
+          # Un retour arrière vise un commit que la recette a DÉPASSÉ : on
+          # exige alors seulement qu'il y ait été livré avec succès (étape
+          # précédente). Sans commit demandé, la recette doit tourner dessus.
+          if [ -n "${{ inputs.commit }}" ]; then
+            echo "::notice::Retour arrière vers ${{ steps.choix.outputs.commit }} : livré avec succès en recette, la recette actuelle n'est pas comparée."
+            exit 0
+          fi
+          reponse="$(curl -fsS "https://${RECETTE}.azurewebsites.net/sante" || true)"
+          if ! printf '%s' "$reponse" | grep -q '"etat":"ok"'; then
+            echo "::error::La recette ne répond pas « ok » (${reponse:-aucune réponse}). Rien n'est mis en production."
+            exit 1
+          fi
+          if ! printf '%s' "$reponse" | grep -q "\"version\":\"${empreinte}\""; then
+            echo "::error::La recette ne tourne pas sur ${{ steps.choix.outputs.commit }}. Attendez la fin de sa livraison, puis relancez."
+            exit 1
+          fi
+          echo "La recette est verte, sur ce commit."
+
+      - name: Retrouver la version actuellement en production
+        id: precedente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          # Chaque mise en production réussie laisse un marqueur
+          # `en-production-<commit>` (dernière étape) : c'est lui qu'on relit.
+          precedent="$(for run in $(gh api "repos/$DEPOT/actions/workflows/mise-en-production.yml/runs?status=success&per_page=20" --jq '.workflow_runs[].id'); do
+            gh api "repos/$DEPOT/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.name | startswith("en-production-")) | .name'
+          done | head -n 1)"
+          precedent="${precedent#en-production-}"
+          if [ -z "$precedent" ]; then
+            echo "::warning::Aucune mise en production réussie dans l'historique : c'est sans doute la première. Pas de retour arrière automatique possible."
+          else
+            echo "Version en production avant celle-ci : $precedent"
+          fi
+          echo "commit=$precedent" >> "$GITHUB_OUTPUT"
+
+      - name: Récupérer le paquet de la recette
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          gh api "repos/$DEPOT/actions/artifacts/${{ steps.choix.outputs.artefact }}/zip" > artefact.zip
+          unzip -q artefact.zip
+          test -f paquet.zip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer de quoi migrer
+        run: |
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
+          npm ci --ignore-scripts
+          npm run db:generate
+
+      - name: Se connecter à Azure (identité fédérée, sans secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sauvegarder la base AVANT de toucher à quoi que ce soit
+        run: |
+          nom="avant-$(printf '%s' "${{ steps.choix.outputs.commit }}" | cut -c1-7)-$(date -u +%Y%m%d-%H%M)"
+          az postgres flexible-server backup create --resource-group "$GROUPE" --name "$SERVEUR" --backup-name "$nom" -o none
+          echo "Sauvegarde à la demande : $nom"
+
+      - name: Appliquer les migrations (pare-feu ouvert le temps de le faire)
+        run: |
+          REGLE="github-production-${{ github.run_id }}"
+          IP="$(curl -fsS https://api.ipify.org)"
+          az postgres flexible-server firewall-rule create --resource-group "$GROUPE" --name "$SERVEUR" \
+            --rule-name "$REGLE" --start-ip-address "$IP" --end-ip-address "$IP" -o none
+          trap 'az postgres flexible-server firewall-rule delete --resource-group "$GROUPE" --name "$SERVEUR" --rule-name "$REGLE" --yes -o none' EXIT
+
+          DATABASE_URL="$(az keyvault secret show --vault-name "$COFFRE" --name url-base-de-donnees --query value -o tsv)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          npx prisma migrate deploy
+
+      - name: Livrer la production
+        id: livraison
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.SITE }}
+          package: paquet.zip
+
+      - name: Vérifier que la production répond, avec ce commit
+        run: |
+          attendue="${{ steps.version.outputs.empreinte }}"
+          for i in $(seq 1 12); do
+            reponse="$(curl -fsS "https://${SITE}.azurewebsites.net/sante" || true)"
+            if printf '%s' "$reponse" | grep -q "\"version\":\"${attendue}\""; then
+              echo "La production répond avec ${{ steps.choix.outputs.commit }}."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::/sante ne répond pas avec la version livrée après trois minutes."
+          exit 1
+
+      - name: Noter la version mise en production
+        run: echo "${{ steps.choix.outputs.commit }}" > en-production.txt
+
+      - name: Garder le marqueur de cette mise en production
+        uses: actions/upload-artifact@v4
+        with:
+          name: en-production-${{ steps.choix.outputs.commit }}
+          path: en-production.txt
+          retention-days: 90
+
+      # --- Retour arrière automatique : le paquet précédent, sans reconstruire ---
+
+      - name: Retrouver le paquet précédent
+        id: retour
+        if: failure() && steps.livraison.outcome != 'skipped' && steps.precedente.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          echo "::warning::Livraison en échec. Retour au paquet ${{ steps.precedente.outputs.commit }}."
+          artefact="$(for run in $(gh api "repos/$DEPOT/actions/workflows/deploiement.yml/runs?status=success&per_page=100" --jq '.workflow_runs[].id'); do
+            gh api "repos/$DEPOT/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired == false) | select(.name == "paquet-${{ steps.precedente.outputs.commit }}") | .id'
+          done | head -n 1)"
+          [ -n "$artefact" ] || { echo "::error::Le paquet précédent a expiré : retour arrière à faire à la main (docs/EXPLOITATION.md, section 7)."; exit 1; }
+          rm -f paquet.zip artefact.zip
+          gh api "repos/$DEPOT/actions/artifacts/$artefact/zip" > artefact.zip
+          unzip -q artefact.zip
+
+      - name: Relivrer le paquet précédent
+        if: failure() && steps.retour.outcome == 'success'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.SITE }}
+          package: paquet.zip
+
+      - name: Le paquet précédent répond-il ?
+        if: failure() && steps.retour.outcome == 'success'
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "https://${SITE}.azurewebsites.net/sante" | grep -q '"etat":"ok"'; then
+              echo "::notice::Retour arrière réussi : la production répond de nouveau, sur ${{ steps.precedente.outputs.commit }}."
+              echo "Le job reste EN ÉCHEC, volontairement : la livraison n'a pas abouti et cela doit se voir."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Le retour arrière n'a pas suffi. Intervention humaine : docs/EXPLOITATION.md, section 7."
+          exit 1

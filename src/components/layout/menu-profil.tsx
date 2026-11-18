@@ -21,7 +21,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronDown, Network, PlugZap, ShieldCheck, UserRound } from "lucide-react";
+import { Building2, ChevronDown, LifeBuoy, Network, PlugZap, ShieldCheck, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import { Flottant } from "@/components/ui/flottant";
 import { cn, initiales, nomComplet } from "@/lib/utils";
@@ -169,6 +169,16 @@ export function MenuProfil({
             >
               <PlugZap className="size-4" />
               Mes connexions
+            </Link>
+            {/* Lot 3b : dire qu'une chose ne marche pas, depuis la page même
+                où on l'a vue — elle part avec le signalement. */}
+            <Link
+              href={`/signaler?depuis=${encodeURIComponent(chemin)}`}
+              role="menuitem"
+              className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-texte-doux transition-colors hover:bg-survol hover:text-texte pointer-coarse:h-11"
+            >
+              <LifeBuoy className="size-4" />
+              Signaler un problème
             </Link>
           </div>
 

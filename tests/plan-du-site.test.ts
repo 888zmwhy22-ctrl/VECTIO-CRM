@@ -231,6 +231,10 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "erreurs",
       // 17/11/2026 : les traces d'accès.
       "traces",
+      // Lot 3b : problèmes signalés, nouveautés, contrôles de mise en ligne.
+      "signalements",
+      "nouveautes",
+      "mise-en-ligne",
       "api",
     ],
   },

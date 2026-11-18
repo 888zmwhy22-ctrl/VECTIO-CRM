@@ -32,7 +32,9 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
-| 28/10/2026 | **Quand déclencher le lot 3b ?** C'est la seule étape payante (~32 à 36 €/mois). | Tout ce qui ne peut pas être éprouvé en local : la vraie connexion, le déploiement, le retour arrière, les alertes, la restauration | Le propriétaire |
+| 18/11/2026 | **Arrêter la sauvegarde launchd de la base locale ?** Décision du 18/11/2026 : elle continue **30 jours après la copie de la base réelle en production** (`EXPLOITATION.md` §3, étape 12), puis Claude Code pose la question. Rien n'est effacé dans aucun cas. La date de la copie est au journal des opérations (§9). | La double sauvegarde pendant le premier mois en ligne | Le propriétaire, à J+30 |
+| 18/11/2026 | **Rouvrir la remontée des emails et l'analyse de réunion en ligne ?** Le CRM ne demande que quatre droits Graph (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; `Mail.Read`, `OnlineMeetings.Read` et `OnlineMeetingTranscript.Read.All` attendent le point I2 de l'audit. Rouvrir = déplacer la portée dans `PORTEES_DEMANDEES` (`jeton-graph.ts`) + nouveau consentement + réglage Teams des transcriptions. | *Mes échanges* (emails), *Réunions* | Le propriétaire |
+| 18/11/2026 | **MFA : accès conditionnel « MFA — CRM » ou paramètres de sécurité par défaut ?** Obligatoire avant l'ouverture à l'équipe ; le choix dépend des licences (Business Premium) et touche, pour la seconde option, tout le tenant (`ADMINISTRATEUR-M365.md` §4). | L'ouverture à l'équipe | Le propriétaire et son associé |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
 | 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
 | 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
@@ -45,6 +47,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | Quoi | Pourquoi | Bloqué par |
 |---|---|---|
 | **Recopier `CLE_CHIFFREMENT_JETONS`** dans un gestionnaire de mots de passe | Elle ne vit que dans le `.env` du poste. Sa perte ne coûte qu'une reconnexion par personne, mais autant ne pas la payer. | Rien — deux minutes |
+| **Exécuter le lot 3b dans Azure** : les commandes Cloud Shell de `EXPLOITATION.md` §3, une par une, dans l'ordre. Le code, le Bicep, les scripts et les workflows sont prêts (18/11/2026) ; **le Bicep n'a encore été compilé par aucun outil Azure** — la première compilation est celle de l'intégration GitHub au premier push, puis le `what-if` de Cloud Shell | Mettre le CRM en ligne | Louis, en Cloud Shell ; l'associé pour les consentements, SharePoint et le MFA |
 | **Tester une restauration de sauvegarde AZURE**, puis la noter au journal des opérations (`EXPLOITATION.md` §9). La sauvegarde LOCALE de la base réelle, elle, a été restaurée le 05/11/2026 (§2 quinquies) | On découvre qu'une sauvegarde ne marche pas le jour où on en a besoin | Le lot 3b |
 | **Refaire la répétition de restauration une fois la base réelle remplie** (au premier mois) : celle du 05/11/2026 l'a faite sur une base réelle vide, et sur la démo pour les données | Une restauration de structure ne prouve pas qu'on retrouve SES données | Que la base réelle contienne des données |
 ## 2 · Idées à étudier
@@ -831,6 +834,35 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'écran de dernier recours (`global-error.tsx`), quand le gabarit lui-même tombe : aucun moyen simple de le provoquer.
 - [ ] Sur Azure, à l'étape 7 : que `WEBSITE_AUTH_ENABLED` vaut bien `True` quand Easy Auth est actif — sinon le site refuse de démarrer, ce qui reste sûr ; et la compilation du Bicep (aucun outil Bicep sur le poste, la CI la fait).
 - [ ] Une annonce d'ouverture reçue en direct par deux personnes de sociétés différentes : couvert par les tests de service, pas vu à deux écrans.
+
+### Lot 3b — Préparation de la mise en ligne (18/11/2026)
+
+Vu à l'écran, en local (serveur de développement, base démo) :
+
+- [x] *Contrôles de mise en ligne* : chaque ligne dit l'état du poste
+      (« Poste de développement », « Sans objet sur le poste ») ; les droits
+      Graph annoncés sont les quatre demandés
+- [x] « Provoquer l'erreur » : écran « Une erreur est survenue » avec son
+      identifiant, retrouvé dans *Erreurs du serveur*
+- [x] *Signaler un problème* depuis le menu Mon profil : la page arrive sans
+      sa requête (`/candidats?q=…` → `/candidats`), le signalement apparaît
+      dans *Problèmes signalés*, « Marquer traité » le retire de la liste
+- [x] *Nouveautés* : la bannière apparaît sur le tableau de bord, « J'ai lu »
+      la ferme, et elle ne revient pas au rechargement
+- [x] La version s'affiche en bas du menu
+
+Ce qui ne peut se voir qu'en ligne (étapes 9 à 12 d'`EXPLOITATION.md` §3) :
+
+- [ ] Easy Auth actif, et le CRM qui refuse de démarrer sans lui (recette)
+- [ ] La trace de l'erreur de test dans Application Insights
+- [ ] Une alerte de test reçue par e-mail
+- [ ] « Double authentification à votre connexion » : la revendication `amr`
+      arrive-t-elle dans l'en-tête Easy Auth (jetons v2) ? Sinon, l'écran dit
+      « À vérifier » et renvoie aux journaux de connexion d'Entra
+- [ ] Un PDF déposé en recette arrive dans le SharePoint de recette
+- [ ] La copie de la base réelle : « identique table par table »
+- [ ] *Mes échanges* : seuls les rendez-vous remontent, et l'écran le dit
+- [ ] La bulle d'actions propose « Signaler un problème » sur chaque page
 
 ## 1 et 5 · Ce qui est tranché
 

@@ -35,6 +35,16 @@ export const BASE_REELLE = "vectio_reelle";
 export const BASE_DEMO = "vectio_dev";
 
 /**
+ * LOT 3b — la base de PRODUCTION, sur le serveur Azure (`infra/`). Depuis la
+ * mise en ligne, c'est elle qui fait foi : elle se protège exactement comme la
+ * base réelle du Mac, par son nom dans l'adresse ET par la marque que le
+ * script de migration y pose (`scripts/migrer-vers-azure.sh`). C'est ce qui
+ * fait refuser à la CLI Prisma tapée à la main un `migrate reset` ou un
+ * `db push` sur la production (`prisma.config.ts`).
+ */
+export const BASE_PRODUCTION = "vectio_prod";
+
+/**
  * Marque posée sur la base réelle elle-même (`COMMENT ON DATABASE`). Le nom
  * se change d'une commande (`ALTER DATABASE … RENAME`) ; la marque voyage avec
  * la base, et c'est le serveur qui la rend, pas une adresse qu'on aurait pu
@@ -94,7 +104,8 @@ export function mentionneLaBaseReelle(url: string | undefined): boolean {
     // Un `%` isolé rend l'adresse indécodable : on cherche dans l'adresse
     // brute, ce qui reste juste.
   }
-  return decodee.toLowerCase().includes(BASE_REELLE);
+  const minuscules = decodee.toLowerCase();
+  return minuscules.includes(BASE_REELLE) || minuscules.includes(BASE_PRODUCTION);
 }
 
 /**
@@ -105,7 +116,7 @@ export function mentionneLaBaseReelle(url: string | undefined): boolean {
 export type NatureDeBase = "reelle" | "demo" | "test" | "autre";
 
 export function natureDeLaBase(nom: string, commentaire: string | null): NatureDeBase {
-  if (nom === BASE_REELLE || commentaire === MARQUE_BASE_REELLE) return "reelle";
+  if (nom === BASE_REELLE || nom === BASE_PRODUCTION || commentaire === MARQUE_BASE_REELLE) return "reelle";
   if (nom === BASE_DEMO) return "demo";
   if (nom.endsWith("_test")) return "test";
   return "autre";

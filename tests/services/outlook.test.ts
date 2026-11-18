@@ -20,7 +20,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import { chiffrer } from "@/lib/graph/chiffrement";
-import { oublierTousLesJetons } from "@/lib/graph/jeton-graph";
+import { oublierTousLesJetons, PORTEES_DEMANDEES, PORTEES_EN_ATTENTE } from "@/lib/graph/jeton-graph";
 import {
   consignerRendezVous,
   JOURS_MAX,
@@ -147,6 +147,9 @@ async function situation(adresseDuContact = "sarah.benali@client.test") {
   return { utilisateur, compte, contact, contexte: contexteDe(utilisateur.id) };
 }
 
+/** Les fonctions sont éprouvées comme si leurs droits Microsoft étaient demandés. */
+const TOUTES_PORTEES = [...PORTEES_DEMANDEES, ...PORTEES_EN_ATTENTE];
+
 describe("les emails se consignent tout seuls", () => {
   it("un email envoyé à un contact connu devient un échange SORTANT", async () => {
     const { contexte, contact, compte } = await situation();
@@ -155,7 +158,7 @@ describe("les emails se consignent tout seuls", () => {
     });
 
     const bilan = attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
     const activites = await db.activite.findMany({ where: { contactId: contact.id } });
 
@@ -178,7 +181,7 @@ describe("les emails se consignent tout seuls", () => {
     });
 
     attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
     const activite = await db.activite.findFirst({ where: { sourceExterneId: "msg-2" } });
 
@@ -194,7 +197,7 @@ describe("les emails se consignent tout seuls", () => {
     });
 
     attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
     const activite = await db.activite.findFirst({ where: { sourceExterneId: "msg-3" } });
 
@@ -216,13 +219,13 @@ describe("les emails se consignent tout seuls", () => {
 
     const premier = attendreReussite(
       await remonterEchanges({}, contexte, {
-        appeler: fauxMicrosoft(boite).appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft(boite).appeler,
         maintenant: MAINTENANT,
       }),
     );
     const second = attendreReussite(
       await remonterEchanges({}, contexte, {
-        appeler: fauxMicrosoft(boite).appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft(boite).appeler,
         maintenant: MAINTENANT,
       }),
     );
@@ -241,7 +244,7 @@ describe("les emails se consignent tout seuls", () => {
     });
 
     const bilan = attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
 
     // Annoncé plutôt que passé sous silence : on peut créer le contact et
@@ -259,7 +262,7 @@ describe("les rendez-vous NE se consignent PAS tout seuls", () => {
     });
 
     const bilan = attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
     const activites = await db.activite.findMany({ where: { sourceExterneId: "rdv-1" } });
 
@@ -279,7 +282,7 @@ describe("les rendez-vous NE se consignent PAS tout seuls", () => {
     });
 
     const bilan = attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
 
     expect(bilan.rendezVousAConsigner[0].enLigne).toBe(true);
@@ -294,7 +297,7 @@ describe("les rendez-vous NE se consignent PAS tout seuls", () => {
     });
 
     const bilan = attendreReussite(
-      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+      await remonterEchanges({}, contexte, { porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler, maintenant: MAINTENANT }),
     );
 
     // Les compter ferait de l'entonnoir une liste d'intentions.
@@ -380,7 +383,7 @@ describe("ce qu'il faut avant de remonter quoi que ce soit", () => {
 
     const refus = attendreEchec(
       await remonterEchanges({}, contexteDe(utilisateur.id), {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         maintenant: MAINTENANT,
       }),
     );
@@ -391,7 +394,7 @@ describe("ce qu'il faut avant de remonter quoi que ce soit", () => {
   it("sans identité dans le CRM, on ne remonte rien", async () => {
     const refus = attendreEchec(
       await remonterEchanges({}, contexteDe(null), {
-        appeler: fauxMicrosoft().appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: fauxMicrosoft().appeler,
         maintenant: MAINTENANT,
       }),
     );
@@ -405,7 +408,7 @@ describe("ce qu'il faut avant de remonter quoi que ce soit", () => {
 
     attendreReussite(
       await remonterEchanges({ jours: 10_000 }, contexte, {
-        appeler: faux.appeler,
+        porteesDemandees: TOUTES_PORTEES, appeler: faux.appeler,
         maintenant: MAINTENANT,
       }),
     );
@@ -418,5 +421,26 @@ describe("ce qu'il faut avant de remonter quoi que ce soit", () => {
     const jours = Math.round((MAINTENANT.getTime() - debut.getTime()) / 86_400_000);
 
     expect(jours).toBe(JOURS_MAX);
+  });
+});
+
+describe("sans le droit de lire les emails (décision du 18/11/2026)", () => {
+  it("seuls les rendez-vous remontent, et AUCUN email n'est demandé à Microsoft", async () => {
+    const { contexte, contact } = await situation();
+    const faux = fauxMicrosoft({
+      envoyes: [message({ id: "msg-ferme", sujet: "Ne doit pas remonter", adresse: contact.email! })],
+      evenements: [evenement({ id: "rdv-ouvert", sujet: "Point d'étape", adresse: contact.email! })],
+    });
+
+    // Les portées par défaut : celles que le CRM demande réellement.
+    const bilan = attendreReussite(
+      await remonterEchanges({}, contexte, { appeler: faux.appeler, maintenant: MAINTENANT }),
+    );
+
+    expect(bilan.emailsFermes).toBe(true);
+    expect(bilan.emailsConsignes).toBe(0);
+    expect(bilan.rendezVousAConsigner.map((rdv) => rdv.sourceId)).toEqual(["rdv-ouvert"]);
+    expect(faux.urlsAppelees.some((url) => url.includes("/messages"))).toBe(false);
+    expect(await db.activite.count({ where: { sourceExterneId: "msg-ferme" } })).toBe(0);
   });
 });

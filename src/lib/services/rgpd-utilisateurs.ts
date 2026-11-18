@@ -154,6 +154,13 @@ export async function anonymiserUtilisateur(
       data: { ancienneValeur: null, nouvelleValeur: null },
     });
 
+    // Lot 3b : ses signalements sont un texte libre qu'il a écrit. Le message
+    // est vidé ; la date, la page et la version restent pour les statistiques.
+    await transaction.signalement.updateMany({
+      where: { auteurId: id },
+      data: { message: "(message effacé à l'anonymisation de son auteur)" },
+    });
+
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
     await journaliserAnonymisation(transaction, "UTILISATEUR", id, contexte);
     return suivant;

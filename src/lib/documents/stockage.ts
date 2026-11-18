@@ -53,6 +53,25 @@ export interface StockageDocuments {
 
 export type TypeStockage = "local" | "sharepoint";
 
+/**
+ * LOT 3b, POINT I8 DE L'AUDIT : en PRODUCTION, aucun document ne se dépose
+ * sur le disque de l'application. Ce disque n'est dans aucune sauvegarde, et
+ * une fausse manipulation y est irréversible ; SharePoint, lui, a sa corbeille
+ * et ses versions. Tant que SharePoint n'est pas branché en production, le
+ * dépôt est REFUSÉ — un vrai CV ne peut donc pas y atterrir par oubli.
+ *
+ * La recette et le poste gardent le disque local : on y essaie, on n'y garde
+ * rien de réel. Le transfert du jour J (documents de la base restaurée) LIT
+ * ce disque ; il n'y dépose rien, et n'est donc pas concerné.
+ */
+export function refusDepotSansSharePoint(
+  env: Partial<Record<string, string | undefined>> = process.env,
+): string | null {
+  if (env.ENVIRONNEMENT !== "prod") return null;
+  if (env.STOCKAGE_DOCUMENTS === "sharepoint") return null;
+  return "Les documents ne sont pas encore branchés sur SharePoint : le dépôt est fermé en production tant qu'ils ne le sont pas.";
+}
+
 export function typeStockage(): TypeStockage {
   return process.env.STOCKAGE_DOCUMENTS === "sharepoint" ? "sharepoint" : "local";
 }

@@ -113,8 +113,15 @@ describe("le mode ne se lit qu'à un endroit", () => {
   });
 
   it("le Bicep exige l'identifiant Entra et crée toujours Easy Auth", () => {
-    const bicep = readFileSync("infra/main.bicep", "utf8");
-    expect(bicep).toMatch(/@minLength\(36\)\s*\n\s*@maxLength\(36\)\s*\n\s*param identifiantClientEntra string\s*\n/);
-    expect(bicep).not.toMatch(/resource authentification [^\n]*= if \(/);
+    // Lot 3b : un identifiant par site, et Easy Auth vit dans le module du site.
+    const principal = readFileSync("infra/main.bicep", "utf8");
+    for (const nom of ["identifiantClientEntraProd", "identifiantClientEntraRecette"]) {
+      expect(principal).toMatch(
+        new RegExp(`@minLength\\(36\\)\\s*\\n\\s*@maxLength\\(36\\)\\s*\\n(\\s*@description\\([^\\n]*\\)\\s*\\n)?\\s*param ${nom} string\\s*\\n`),
+      );
+    }
+    const site = readFileSync("infra/modules/site.bicep", "utf8");
+    expect(site).toMatch(/@minLength\(36\)\s*\n\s*@maxLength\(36\)\s*\n\s*param identifiantClientEntra string\s*\n/);
+    expect(site).toMatch(/resource authentification 'Microsoft\.Web\/sites\/config@[^']+' = \{/);
   });
 });

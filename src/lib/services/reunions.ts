@@ -28,6 +28,7 @@
 import { db } from "@/lib/db";
 import { lireTranscription, listerReunions, TRANSCRIPTIONS_DESACTIVEES } from "@/lib/graph/teams";
 import type { EchecGraph } from "@/lib/graph/appel";
+import { porteeOuverte } from "@/lib/graph/jeton-graph";
 import type { Extraction, ServiceIa } from "@/lib/ia/extraction";
 import { creerActivite } from "@/lib/services/activites";
 import { creerBesoin } from "@/lib/services/besoins";
@@ -39,6 +40,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import {
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   reussite,
   type Contexte,
@@ -81,14 +83,34 @@ function messageGraph(echecGraph: EchecGraph): string {
   return "La lecture de la réunion a échoué. L'incident est enregistré.";
 }
 
+/**
+ * Le refus tant que le CRM ne demande pas le droit de lire les réunions
+ * Teams et leurs transcriptions (décision du 18/11/2026, en attente du point
+ * I2 de l'audit). On ne le demande pas à Microsoft pour essuyer un refus :
+ * on le dit, avant tout appel.
+ */
+export const REUNIONS_FERMEES =
+  "L'analyse de réunion n'est pas encore ouverte : le CRM ne demande pas le droit de lire vos réunions Teams. Elle le sera sur décision de la direction.";
+
+function refusReunionsFermees(porteesDemandees?: readonly string[]) {
+  const ouvertes =
+    porteeOuverte("OnlineMeetings.Read", porteesDemandees) &&
+    porteeOuverte("OnlineMeetingTranscript.Read.All", porteesDemandees);
+  return ouvertes ? null : echecEtat(REUNIONS_FERMEES);
+}
+
 /** Les réunions Teams récentes, et lesquelles ont déjà été analysées. */
 export async function listerReunionsAAnalyser(
   contexte: Contexte,
-  options: { appeler?: typeof fetch; maintenant?: Date } = {},
+  // `porteesDemandees` ne sert qu'aux tests : éprouver la fonction comme si
+  // ses droits Microsoft étaient demandés.
+  options: { appeler?: typeof fetch; maintenant?: Date; porteesDemandees?: readonly string[] } = {},
 ): Promise<ResultatService<ReunionACandidater[]>> {
   if (!contexte.utilisateurId) {
     return echecDroit("Déclarez qui vous êtes avant de lire vos réunions.");
   }
+  const fermees = refusReunionsFermees(options.porteesDemandees);
+  if (fermees) return fermees;
 
   const appeler = options.appeler ?? fetch;
   const jeton = await jetonDAccesDe(contexte, appeler);
@@ -138,8 +160,11 @@ export async function analyserReunion(
   // sans réseau, ni jeton Microsoft, ni clé d'API. Par défaut, c'est la
   // configuration de l'installation qui décide — et donc, par défaut, le
   // refus.
-  options: { appeler?: typeof fetch; ia?: ServiceIa } = {},
+  options: { appeler?: typeof fetch; ia?: ServiceIa; porteesDemandees?: readonly string[] } = {},
 ): Promise<ResultatService<{ reunionId: string; propositions: number }>> {
+  const fermees = refusReunionsFermees(options.porteesDemandees);
+  if (fermees) return fermees;
+
   const analyse = schemaAnalyseReunion.safeParse(entree);
   if (!analyse.success) {
     return echec("Indiquez comment les participants ont été informés avant d'analyser.", {

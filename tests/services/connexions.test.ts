@@ -188,9 +188,9 @@ describe("connecter un compte", () => {
 
   it("annonce les portées que l'administrateur n'a pas accordées", async () => {
     const utilisateur = await creerUtilisateur("MANAGER");
-    // L'administrateur a refusé l'accès aux transcriptions.
+    // L'administrateur a refusé l'accès à l'agenda.
     const faux = fauxMicrosoft({
-      portees: "offline_access User.Read Mail.Read Mail.Send Calendars.Read OnlineMeetings.Read",
+      portees: "offline_access User.Read Mail.Send",
     });
 
     const etat = attendreReussite(
@@ -202,7 +202,7 @@ describe("connecter un compte", () => {
     );
 
     // Le dire ici évite un échec incompréhensible trois écrans plus loin.
-    expect(etat.porteesManquantes).toEqual(["OnlineMeetingTranscript.Read.All"]);
+    expect(etat.porteesManquantes).toEqual(["Calendars.Read"]);
   });
 
   it("traduit un refus de Microsoft plutôt que de le recopier", async () => {
@@ -385,12 +385,10 @@ describe("l'écran sait quoi dire avant toute connexion", () => {
   });
 
   it("porteesManquantes ignore la casse, que Microsoft ne garantit pas", () => {
-    expect(porteesManquantes("OFFLINE_ACCESS user.read Mail.Read")).toEqual([
+    expect(porteesManquantes("OFFLINE_ACCESS user.read")).toEqual([
       // Lot 10e : l'email d'information RGPD des candidats sourcés.
       "Mail.Send",
       "Calendars.Read",
-      "OnlineMeetings.Read",
-      "OnlineMeetingTranscript.Read.All",
     ]);
   });
 });
@@ -449,5 +447,13 @@ describe("une clé de chiffrement perdue ne coûte qu'une reconnexion", () => {
       process.env.CLE_CHIFFREMENT_JETONS = cleDorigine;
       oublierTousLesJetons();
     }
+  });
+});
+
+describe("les droits demandés à Microsoft (décision du 18/11/2026)", () => {
+  it("le CRM ne demande QUE quatre droits, et rien qui lise les emails ou les réunions", () => {
+    expect([...PORTEES_DEMANDEES].sort()).toEqual(
+      ["Calendars.Read", "Mail.Send", "User.Read", "offline_access"].sort(),
+    );
   });
 });
