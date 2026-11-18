@@ -17,6 +17,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@/generated/prisma/client";
 import { CHAMPS_SUIVIS } from "@/lib/journal";
+import type { DefinitionManque } from "@/lib/manques";
 
 /** Tous les fichiers .ts/.tsx d'un dossier, récursivement. */
 function fichiersSource(dossier: string): string[] {
@@ -1573,7 +1574,8 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
       expect(service, `éditeur ${editeur} sans contrôle de droit`).toMatch(new RegExp(`case "${editeur}"`));
     }
 
-    for (const [code, definition] of Object.entries(CATALOGUE_MANQUES)) {
+    for (const [code, brute] of Object.entries(CATALOGUE_MANQUES)) {
+      const definition: DefinitionManque = brute;
       if (definition.nature === "REFUS") {
         expect(definition.pourquoi.length, `${code} : un refus dit pourquoi`).toBeGreaterThan(20);
         continue;
@@ -1581,6 +1583,16 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
       if (definition.resolution === "SUR_PLACE") {
         expect(EDITEURS_SUR_PLACE, code).toContain(definition.editeur);
         if (definition.editeur === "DEPOT_DOCUMENT") expect(definition.typeDocument, code).toBeTruthy();
+        continue;
+      }
+      if (definition.resolution === "OUVRIR") {
+        // UN « OUVRIR » mène à une page déclarée, à une ancre qui existe.
+        const { ROUTES } = await import("@/lib/plan-du-site");
+        expect(Object.keys(ROUTES), `${code} : route non déclarée`).toContain(definition.route);
+        if (definition.ancre) {
+          const interfaceComplete = INTERFACE.map((fichier) => readFileSync(fichier, "utf8")).join("\n");
+          expect(interfaceComplete, `${code} : aucune ancre « ${definition.ancre} »`).toContain(`id="${definition.ancre}"`);
+        }
         continue;
       }
       // UN « ALLER À » doit mener à une page déclarée, qui sait ramener.
@@ -1612,23 +1624,13 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
   /**
    * UN MANQUE NE S'ÉCRIT PLUS EN PHRASE. « il manque : … » fabriqué à la main
    * dans un service ne dit à l'écran ni quoi compléter ni où : on passe par
-   * `manque(code, …)` et `messageManques`. Les services pas encore convertis
-   * sont NOMMÉS ici, et la liste se vide au fil des sous-lots — la règle
-   * finit par valoir pour tous.
+   * `manque(code, …)` et `messageManques`. Tous les services sont convertis
+   * depuis le sous-lot 3 : la règle vaut pour tous, sans exception.
    */
-  const ENCORE_EN_PHRASES = ["activites.ts"];
-
-  it("aucun service n'écrit « il manque » à la main, hors ceux qui restent à convertir", () => {
+  it("aucun service n'écrit « il manque » à la main", () => {
     const fautifs = fichiersSource(path.join("src", "lib", "services"))
-      .filter((fichier) => !ENCORE_EN_PHRASES.includes(path.basename(fichier)))
       .filter((fichier) => /il manque/i.test(codeSansCommentaires(fichier)))
       .map((fichier) => path.relative(".", fichier));
     expect(fautifs).toEqual([]);
-  });
-
-  it("la liste des services à convertir ne garde que des fichiers qui en ont encore besoin", () => {
-    for (const nom of ENCORE_EN_PHRASES) {
-      expect(codeSansCommentaires(path.join("src", "lib", "services", nom)), nom).toMatch(/il manque/i);
-    }
   });
 });

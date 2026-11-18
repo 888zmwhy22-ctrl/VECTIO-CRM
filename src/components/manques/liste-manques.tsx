@@ -75,6 +75,7 @@ export function ListeManques({
   donnees = {},
   champAction,
   avantDeQuitter,
+  titre = "Il manque :",
   className,
 }: {
   manques: readonly ManqueAffiche[];
@@ -88,6 +89,8 @@ export function ListeManques({
   champAction?: (champ: string) => ReactNode;
   /** Juste avant de partir sur un autre écran : garder la saisie. */
   avantDeQuitter?: () => void;
+  /** L'intitulé de la liste : « Il manque : » sauf quand la réponse est ailleurs. */
+  titre?: string;
   className?: string;
 }) {
   const chemin = usePathname();
@@ -102,7 +105,7 @@ export function ListeManques({
 
   return (
     <div className={cn("rounded-lg border border-attention/30 bg-attention/[0.06] p-3", className)}>
-      <p className="text-xs font-medium text-attention">Il manque :</p>
+      <p className="text-xs font-medium text-attention">{titre}</p>
       <ul className="mt-1.5 space-y-2.5">
         {manques.map((manque) => {
           const cle = cleDuManque(manque);
@@ -118,6 +121,16 @@ export function ListeManques({
                   <Link
                     href={adresseAvecRetour(resolution.adresse, origine, cleAction)}
                     onClick={avantDeQuitter}
+                    className="inline-flex items-center gap-1 rounded-md border border-marque-texte/30 px-2 py-0.5 font-medium text-marque-texte transition-colors hover:bg-marque-doux"
+                  >
+                    {resolution.libelleBouton}
+                    <ArrowUpRight className="size-3.5" />
+                  </Link>
+                ) : null}
+                {!leve && resolution?.mode === "OUVRIR" ? (
+                  // Un simple lien : la réponse est ailleurs, rien à reprendre ici.
+                  <Link
+                    href={resolution.adresse}
                     className="inline-flex items-center gap-1 rounded-md border border-marque-texte/30 px-2 py-0.5 font-medium text-marque-texte transition-colors hover:bg-marque-doux"
                   >
                     {resolution.libelleBouton}

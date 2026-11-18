@@ -192,7 +192,8 @@ export default async function PageConservation() {
         </Carte>
         {/* Lot 10e : le texte qui informe les candidats sourcés (article 14). */}
         {reglageInformation.succes ? (
-          <Carte>
+          // L'ancre que vise « Renseigner le contact RGPD » depuis l'email d'un candidat.
+          <Carte id="modele-information" className="scroll-mt-24">
             <EnTeteCarte
               titre="Email d'information des candidats sourcés"
               sousTitre={

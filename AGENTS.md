@@ -1320,6 +1320,43 @@ décision, pas paraphraser le *quoi* du code.
       jours après la précédente, il avertit. Un retour arrière part à toute
       heure.
 
+41. **Un blocage se lève sur place, ou mène là où il se lève — jamais il ne
+    se contourne** (lot « Débloquer en un clic », `src/lib/manques.ts`).
+
+    - **UN MANQUE EST UN CODE, PAS UNE PHRASE** : un refus rend, pour chaque
+      manque, `{ code, libelle, ficheId }` (`manque()`), et son message passe
+      par `messageManques` — la phrase d'avant, inchangée pour l'API. Aucun
+      service n'écrit « il manque » à la main : `tests/architecture.test.ts`
+      le refuse.
+    - **LE CATALOGUE DIT COMMENT ON LÈVE** (`CATALOGUE_MANQUES`, un `Record`
+      sur les codes : un code sans résolution ne compile pas). SUR PLACE —
+      un éditeur dans la fenêtre du blocage, qui appelle le SERVICE ORDINAIRE
+      (`completerCandidat`, dépôt, EC mené, `remettreEnProcess`) ; ALLER À —
+      l'écran exact, champ mis en évidence (`data-champ`), adresse de retour ;
+      OUVRIR — une fiche qui existe déjà, un réglage d'administration, sans
+      retour. Un champ de l'action elle-même (TJM du R+, pièces et Propal du
+      D+) est `CHAMP_ACTION` : il part avec l'action, tout ou rien.
+    - **UN REFUS N'EST PAS UN MANQUE** : opposition au démarchage, « no go »,
+      fiche anonymisée ou archivée, besoin clos — nature `REFUS`, aucune
+      action proposée. « Remettre en process » n'existe jamais pour eux.
+    - **LE DROIT EST CELUI DU SERVICE QUE L'ÉDITEUR APPELLERA**
+      (`resoudreManques`, `services/manques.ts`) : sans lui, la résolution
+      devient « à qui demander », sans bouton. L'action repart toujours par
+      son service, qui revérifie tout.
+    - **LE RETOUR** : `retour` n'accepte qu'un chemin interne
+      (`adresseDeRetourSure`). Chaque « aller à » a sa vérification
+      (`VERIFICATIONS_DE_RETOUR`) et sa page porte `<RepriseEnCours>`, qui
+      ramène dès que le manque est levé. Le brouillon de la fenêtre d'origine
+      tient en `sessionStorage`, TEXTE SEULEMENT, effacé à l'issue ou à
+      l'abandon : un fichier choisi dans une fenêtre de blocage part aussitôt
+      sur sa fiche, par le dépôt ordinaire. Aucun fichier ni pièce d'identité
+      n'est gardé dans le navigateur (décision de Louis).
+    - **UN EC SAISI SUR PLACE A EU LIEU** : qui l'a mené et sa date sont
+      obligatoires, rien n'est pré-rempli, et `enregistrerEntretien` refuse
+      une date future.
+    - Interrupteur `DEBLOQUER_EN_UN_CLIC` (règle 40) : éteint, les manques
+      restent nommés sans résolution, et les éditeurs refusent.
+
 ## Avant de livrer
 
 ```bash
@@ -1329,7 +1366,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34 et 39 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39 et 41 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

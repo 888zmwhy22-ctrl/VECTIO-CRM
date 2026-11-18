@@ -10,6 +10,8 @@
 
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import {
   compteVisible,
@@ -36,6 +38,7 @@ import {
   schemaCompteACreer,
 } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecIntrouvable,
@@ -436,9 +439,14 @@ async function verifierCompteExistant(
     ? " Sa fiche est archivée : restaurez-la plutôt que d'en créer une autre."
     : "";
 
-  return echec(
-    `« ${existant.nom} » existe déjà, ${suivi}. Demandez-lui le transfert plutôt que d'ouvrir une seconde fiche.${archive}`,
-    { nom: ["Cette entreprise est déjà enregistrée."] },
+  // Lot « Débloquer en un clic » : la fiche existe et se voit — on l'ouvre
+  // (et on la restaure là-bas si elle est archivée), au lieu d'en créer une.
+  return avecManques(
+    echec(
+      `« ${existant.nom} » existe déjà, ${suivi}. Demandez-lui le transfert plutôt que d'ouvrir une seconde fiche.${archive}`,
+      { nom: ["Cette entreprise est déjà enregistrée."] },
+    ),
+    await resoudreManques([manque("COMPTE_EXISTANT", `la fiche existante de « ${existant.nom} »`, { ficheId: existant.id })], contexte),
   );
 }
 

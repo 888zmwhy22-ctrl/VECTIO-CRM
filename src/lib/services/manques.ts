@@ -35,8 +35,8 @@ import {
 } from "@/lib/manques";
 import { construireAllerA } from "@/lib/reprise";
 import { nomComplet } from "@/lib/utils";
-import { reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
-import { exigerDroit } from "@/lib/services/droits";
+import { echecDroit, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
+import { aLaPermission, exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 
 /** La fiche sur laquelle un manque se lève, et qui la suit. */
@@ -61,6 +61,15 @@ async function lireFiche(objet: DefinitionManque & { nature: "MANQUE" }, ficheId
       const fiche = await db.mission.findUnique({ where: { id: ficheId } });
       return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
     }
+    case "COMPTE": {
+      const fiche = await db.compte.findUnique({ where: { id: ficheId } });
+      return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
+    }
+    case "CONTACT": {
+      const fiche = await db.contact.findUnique({ where: { id: ficheId } });
+      return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
+    }
+    case "AUCUN":
     case "ACTION":
       return null;
   }
@@ -79,6 +88,15 @@ async function refusDeLever(
   if (definition.resolution === "ALLER_A") {
     // Aller à l'écran pour y MODIFIER la fiche : le droit de modifier.
     return exigerDroitSurFiche(contexte, "modifier", definition.objet, lue?.fiche);
+  }
+  if (definition.resolution === "OUVRIR") {
+    // Ouvrir un écran d'administration : sa permission. Ouvrir une fiche qui
+    // existe déjà : le droit de la LIRE — sinon on ne dit que qui la suit.
+    if (definition.permission) {
+      return aLaPermission(contexte, definition.permission) ? null : echecDroit("Écran réservé.");
+    }
+    if (definition.objet === "AUCUN") return null;
+    return exigerLectureDansPerimetre(contexte, definition.objet, lue?.fiche);
   }
   switch (definition.editeur) {
     // Le champ part avec l'action : c'est elle qui vérifie.
@@ -123,21 +141,23 @@ export async function resoudreManques(manques: readonly Manque[], contexte: Cont
       if (definition.nature === "REFUS") return { ...entree, nature: "REFUS", resolution: null };
       if (!active) return { ...entree, nature: "MANQUE", resolution: null };
 
+      const sansFiche = definition.objet === "ACTION" || definition.objet === "AUCUN";
       let lue: FicheLue = null;
-      if (definition.objet !== "ACTION" && entree.ficheId) {
+      if (!sansFiche && entree.ficheId) {
         const cle = `${definition.objet}:${entree.ficheId}`;
         if (!fiches.has(cle)) fiches.set(cle, lireFiche(definition, entree.ficheId));
         lue = (await fiches.get(cle)) ?? null;
       }
 
       // Un manque qui vise une fiche introuvable ne se lève nulle part.
-      if (definition.objet !== "ACTION" && !lue) {
+      if (!sansFiche && !lue) {
         return { ...entree, nature: "MANQUE", resolution: { mode: "DEMANDER", aQui: "la direction" } };
       }
 
       const refus = await refusDeLever(definition, lue, contexte);
       if (refus) {
-        return { ...entree, nature: "MANQUE", resolution: { mode: "DEMANDER", aQui: await aQuiDemander(lue) } };
+        const aQui = definition.resolution === "OUVRIR" && definition.sinon ? definition.sinon : await aQuiDemander(lue);
+        return { ...entree, nature: "MANQUE", resolution: { mode: "DEMANDER", aQui } };
       }
       return { ...entree, nature: "MANQUE", resolution: resolutionPermise(definition, entree) };
     }),
@@ -151,6 +171,14 @@ function resolutionPermise(definition: DefinitionManque & { nature: "MANQUE" }, 
       editeur: definition.editeur,
       ...(definition.champ ? { champ: definition.champ } : {}),
       ...(definition.typeDocument ? { typeDocument: definition.typeDocument } : {}),
+    };
+  }
+  if (definition.resolution === "OUVRIR") {
+    const chemin = definition.route.replace("[id]", encodeURIComponent(entree.ficheId ?? ""));
+    return {
+      mode: "OUVRIR",
+      adresse: definition.ancre ? `${chemin}#${definition.ancre}` : chemin,
+      libelleBouton: definition.libelleBouton,
     };
   }
   return {
@@ -210,7 +238,7 @@ export async function manqueLeve(code: string, ficheId: string, contexte: Contex
   const definition = definitionDuManque(code);
   if (definition.nature !== "MANQUE") return reussite(false);
   const lue = await lireFiche(definition, ficheId);
-  if (!lue || definition.objet === "ACTION") return reussite(false);
+  if (!lue || definition.resolution !== "ALLER_A") return reussite(false);
   const refusLecture = await exigerLectureDansPerimetre(contexte, definition.objet, lue.fiche);
   if (refusLecture) return reussite(false);
   return reussite(await VERIFICATIONS_DE_RETOUR[code](ficheId));

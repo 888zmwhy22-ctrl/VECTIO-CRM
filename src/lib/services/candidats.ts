@@ -840,6 +840,17 @@ export async function completerCandidat(
     return echec("Rien à compléter : renseignez le champ avant d'enregistrer.");
   }
 
+  // Une adresse ajoutée passe le dédoublonnage ordinaire : elle ne doit
+  // appartenir à personne d'autre (lot 4).
+  if (donnees.email) {
+    const doublon = await verifierAbsenceDeDoublon(
+      { email: donnees.email, cleTelephone: null, cleLinkedin: null },
+      contexte,
+      id,
+    );
+    if (doublon) return doublon;
+  }
+
   // Même règle que le formulaire : un titre de séjour sans échéance ne
   // permettrait aucune alerte.
   const autorisation = donnees.autorisationTravail ?? actuel.autorisationTravail;

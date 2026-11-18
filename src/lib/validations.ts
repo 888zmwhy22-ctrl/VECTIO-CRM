@@ -1241,6 +1241,7 @@ export const schemaCandidat = z
  * modifier.
  */
 export const schemaCompletionCandidat = z.object({
+  email: emailOptionnel,
   disponibleLe: dateOptionnelle,
   autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
   titreSejourJusquau: dateOptionnelle,

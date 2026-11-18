@@ -33,6 +33,8 @@
  * =============================================================================
  */
 
+import type { Permission } from "@/lib/permissions";
+
 /** Ce qui manque, tel qu'un service le constate. */
 export type Manque = {
   code: CodeManque;
@@ -68,7 +70,7 @@ export const EDITEURS_SUR_PLACE = [
 export type EditeurSurPlace = (typeof EDITEURS_SUR_PLACE)[number];
 
 /** Ce sur quoi un manque se lève : c'est là que le droit se vérifie. */
-export type ObjetDuManque = "CANDIDAT" | "POSITIONNEMENT" | "MISSION" | "ACTION";
+export type ObjetDuManque = "CANDIDAT" | "POSITIONNEMENT" | "MISSION" | "COMPTE" | "CONTACT" | "ACTION";
 
 export type DefinitionManque =
   | {
@@ -92,6 +94,23 @@ export type DefinitionManque =
       /** Le champ à mettre en évidence là-bas. */
       champ?: string;
       libelleBouton: string;
+    }
+  | {
+      /**
+       * OUVRIR : la réponse est AILLEURS et l'action d'origine n'a pas à
+       * reprendre — une fiche qui existe déjà (doublon), un réglage
+       * d'administration. Un simple lien, sans adresse de retour.
+       */
+      nature: "MANQUE";
+      objet: Exclude<ObjetDuManque, "ACTION"> | "AUCUN";
+      resolution: "OUVRIR";
+      route: string;
+      ancre?: string;
+      libelleBouton: string;
+      /** Pour un écran d'administration : la permission qui l'ouvre. */
+      permission?: Permission;
+      /** À qui s'adresser sans cette permission. */
+      sinon?: string;
     }
   | {
       nature: "REFUS";
@@ -206,6 +225,41 @@ export const CATALOGUE_MANQUES = {
     champ: "processus",
     libelleBouton: "Mener ses entretiens sur sa fiche",
   },
+  // --- Rendez-vous réalisé (RDV) ---------------------------------------------
+  ACTIVITE_COMPTE_RENDU: champAction("compteRendu"),
+  ACTIVITE_PROCHAINE_ACTION: champAction("prochaineActionTitre"),
+  ACTIVITE_ECHEANCE_ACTION: champAction("prochaineActionEcheanceLe"),
+
+  // --- Doublons : la fiche existe déjà, on l'ouvre ---------------------------
+  COMPTE_EXISTANT: {
+    nature: "MANQUE",
+    objet: "COMPTE",
+    resolution: "OUVRIR",
+    route: "/comptes/[id]",
+    libelleBouton: "Ouvrir la fiche existante",
+  },
+  CONTACT_EXISTANT: {
+    nature: "MANQUE",
+    objet: "CONTACT",
+    resolution: "OUVRIR",
+    route: "/contacts/[id]",
+    libelleBouton: "Ouvrir la fiche existante",
+  },
+
+  // --- Information RGPD d'un candidat ----------------------------------------
+  CANDIDAT_EMAIL: champCandidat("email"),
+  RGPD_CONTACT_NON_RENSEIGNE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/administration/rgpd",
+    ancre: "modele-information",
+    libelleBouton: "Renseigner le contact RGPD",
+    permission: "GERER_RGPD",
+    sinon: "qui gère le RGPD (le COSMIC FOUNDER)",
+  },
+  CANDIDAT_ARCHIVE: refus("Une fiche archivée est en lecture seule : on la restaure d'abord, depuis la fiche (règle 8)."),
+
   BESOIN_INACTIF: refus("Un besoin pourvu, perdu ou abandonné ne reçoit plus de candidat."),
 } as const satisfies Record<string, DefinitionManque>;
 
@@ -248,6 +302,11 @@ export type ResolutionManque =
       libelleBouton: string;
     }
   | {
+      mode: "OUVRIR";
+      adresse: string;
+      libelleBouton: string;
+    }
+  | {
       mode: "DEMANDER";
       /** Qui peut le lever, en clair. */
       aQui: string;
@@ -271,4 +330,23 @@ export function messageManques(prefixe: string, manques: readonly Pick<Manque, "
 /** Les manques qui restent à lever : tout sauf les refus. */
 export function manquesALever<T extends { code: CodeManque }>(manques: readonly T[]): T[] {
   return manques.filter((entree) => !estUnRefus(entree.code));
+}
+
+/**
+ * Des champs de l'action ELLE-MÊME, résolus sans base ni droit : ils se
+ * saisissent dans la fenêtre de l'action, qui vérifie tout en repartant.
+ * Écrit pour les services dont le refus est synchrone (rendez-vous réalisé).
+ */
+export function manquesDeLAction(manques: readonly Manque[]): ManqueAffiche[] {
+  return manques.map((entree) => {
+    const definition = definitionDuManque(entree.code);
+    if (definition.nature !== "MANQUE" || definition.resolution !== "SUR_PLACE" || definition.editeur !== "CHAMP_ACTION") {
+      throw new Error(`${entree.code} n'est pas un champ de l'action : il se résout par resoudreManques.`);
+    }
+    return {
+      ...entree,
+      nature: "MANQUE",
+      resolution: { mode: "SUR_PLACE", editeur: "CHAMP_ACTION", ...(definition.champ ? { champ: definition.champ } : {}) },
+    };
+  });
 }

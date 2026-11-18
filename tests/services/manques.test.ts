@@ -13,6 +13,10 @@ import * as candidats from "@/lib/services/candidats";
 import * as positionnements from "@/lib/services/positionnements";
 import * as missions from "@/lib/services/missions";
 import { manqueLeve, resoudreManques } from "@/lib/services/manques";
+import * as activites from "@/lib/services/activites";
+import * as comptes from "@/lib/services/comptes";
+import * as contacts from "@/lib/services/contacts";
+import * as information from "@/lib/services/information-rgpd";
 import { manque, type ManqueAffiche } from "@/lib/manques";
 import {
   attendreEchec,
@@ -23,6 +27,7 @@ import {
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
+  creerContact,
   creerUtilisateur,
   joindreDocument,
 } from "../outils";
@@ -292,5 +297,91 @@ describe("l'interrupteur « Débloquer en un clic »", () => {
     expect(
       attendreEchec(await candidats.completerCandidat(candidat.id, { localisation: "Nantes" }, contexteDe(null))).code,
     ).toBe("INTROUVABLE");
+  });
+});
+
+describe("sous-lot 3 : rendez-vous, doublons, information RGPD", () => {
+  it("un rendez-vous réalisé sans suite nomme ses champs, à saisir dans le formulaire même", async () => {
+    const contact = await creerContact();
+    const refus = attendreEchec(
+      await activites.creerActivite(
+        { type: "RDV", sens: "SORTANT", sujet: "Point d'étape", dateActivite: "2026-10-14T10:30", contactId: contact.id },
+        contexteDe(null),
+      ),
+    );
+    expect(refus.message).toContain("Pour un rendez-vous réalisé (RDV), il manque :");
+    expect(refus.manques?.map((entree) => entree.code)).toEqual([
+      "ACTIVITE_COMPTE_RENDU",
+      "ACTIVITE_PROCHAINE_ACTION",
+      "ACTIVITE_ECHEANCE_ACTION",
+    ]);
+    expect(refus.manques?.every((entree) => entree.resolution?.mode === "SUR_PLACE")).toBe(true);
+  });
+
+  it("un compte en double propose d'ouvrir la fiche existante", async () => {
+    const existant = await creerCompte("Banque du Débloquage");
+    const refus = attendreEchec(
+      await comptes.creerCompte({ nom: "BANQUE DU DEBLOQUAGE", statut: "PROSPECT", typeCompte: "CLIENT_FINAL" }, contexteDe(null)),
+    );
+    expect(leManque(refus.manques, "COMPTE_EXISTANT").resolution).toEqual({
+      mode: "OUVRIR",
+      adresse: `/comptes/${existant.id}`,
+      libelleBouton: "Ouvrir la fiche existante",
+    });
+  });
+
+  it("un contact en double s'ouvre pour qui le voit, se demande pour qui ne le voit pas", async () => {
+    const porteur = await creerUtilisateur("MANAGER", { prenom: "Sacha" });
+    const existant = await creerContact({ email: "double@exemple.test", proprietaireId: porteur.id });
+    const saisie = { prenom: "Léa", nom: "Double", statut: "A_CONTACTER", source: "SAISIE_MANUELLE", email: "double@exemple.test" };
+
+    const pourLaDirection = attendreEchec(await contacts.creerContact(saisie, contexteDe(null)));
+    expect(leManque(pourLaDirection.manques, "CONTACT_EXISTANT").resolution).toMatchObject({
+      mode: "OUVRIR",
+      adresse: `/contacts/${existant.id}`,
+    });
+
+    const etranger = await creerUtilisateur("ALTERNANT");
+    const pourUnAutre = attendreEchec(await contacts.creerContact(saisie, contexteDUn(etranger)));
+    const demande = leManque(pourUnAutre.manques, "CONTACT_EXISTANT").resolution;
+    expect(demande?.mode).toBe("DEMANDER");
+    expect(demande?.mode === "DEMANDER" && demande.aQui).toContain("Sacha");
+  });
+
+  it("l'email RGPD : l'adresse se complète sur place, le contact RGPD s'ouvre pour qui le gère", async () => {
+    const candidat = await creerCandidatEnBase();
+    await db.modeleInformationRgpd.deleteMany();
+
+    const avant = attendreReussite(await information.lireApercuInformation(candidat.id, contexteDe(null)));
+    expect(leManque(avant.manques, "CANDIDAT_EMAIL").resolution).toEqual({
+      mode: "SUR_PLACE",
+      editeur: "CHAMP_CANDIDAT",
+      champ: "email",
+    });
+    expect(leManque(avant.manques, "RGPD_CONTACT_NON_RENSEIGNE").resolution).toEqual({
+      mode: "OUVRIR",
+      adresse: "/administration/rgpd#modele-information",
+      libelleBouton: "Renseigner le contact RGPD",
+    });
+
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const pourLeRecruteur = attendreReussite(
+      await information.lireApercuInformation(candidat.id, contexteDUn(recruteur, { societes: { codes: [], toutLeGroupe: true } })),
+    );
+    expect(leManque(pourLeRecruteur.manques, "RGPD_CONTACT_NON_RENSEIGNE").resolution?.mode).toBe("DEMANDER");
+
+    attendreReussite(await candidats.completerCandidat(candidat.id, { email: "kevin.debloque@exemple.test" }, contexteDe(null)));
+    const apres = attendreReussite(await information.lireApercuInformation(candidat.id, contexteDe(null)));
+    expect(apres.destinataire).toBe("kevin.debloque@exemple.test");
+    expect(apres.manques.some((entree) => entree.code === "CANDIDAT_EMAIL")).toBe(false);
+  });
+
+  it("une adresse complétée passe le dédoublonnage ordinaire", async () => {
+    await creerCandidatEnBase({ email: "deja.pris@exemple.test" });
+    const autre = await creerCandidatEnBase();
+    const refus = attendreEchec(
+      await candidats.completerCandidat(autre.id, { email: "deja.pris@exemple.test" }, contexteDe(null)),
+    );
+    expect(refus.message).toContain("existe déjà");
   });
 });
