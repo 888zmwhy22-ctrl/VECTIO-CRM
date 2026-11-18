@@ -113,26 +113,6 @@ jobs:
       - name: Build de production
         run: npm run build
 
-      # Lot 3b : l'infrastructure se déploie depuis Azure Cloud Shell, mais
-      # elle se COMPILE ici, à chaque modification : une faute de frappe dans
-      # un fichier Bicep se voit avant le jour où l'on en a besoin. Aucune
-      # connexion à Azure, rien n'est créé. `az` est déjà sur les machines
-      # GitHub ; rien à installer sur un poste.
-      - name: Compiler l'infrastructure (Bicep)
-        env:
-          # Le fichier de paramètres lit l'abonnement et les inscriptions dans
-          # l'environnement : des valeurs factices suffisent à le compiler.
-          ABONNEMENT: 00000000-0000-0000-0000-000000000000
-          # Les deux inscriptions Entra sont obligatoires (36 caractères) :
-          # des identifiants factices, de la bonne longueur.
-          ENTRA_PROD: 00000000-0000-0000-0000-000000000001
-          ENTRA_RECETTE: 00000000-0000-0000-0000-000000000002
-        run: |
-          az bicep install
-          az bicep build --file infra/socle.bicep --stdout > /dev/null
-          az bicep build --file infra/main.bicep --stdout > /dev/null
-          az bicep build-params --file infra/parametres/principal.bicepparam --stdout > /dev/null
-
       # Après le build, parce que ce contrôle interroge l'application RÉELLE :
       # il démarre la version construite, ouvre chaque écran et vérifie ce
       # qu'elle AFFICHE. C'est la seule étape qui aurait attrapé les sept
@@ -156,15 +136,20 @@ jobs:
 
       # Compile les fichiers Bicep sans rien déployer et sans toucher à Azure :
       # une faute de frappe dans l'infrastructure se voit ici, pas le jour J.
+      # Lot 3b : l'infrastructure se déploie depuis Azure Cloud Shell (socle,
+      # puis passe principale) ; elle se COMPILE ici à chaque modification.
+      # `az` est déjà sur les machines GitHub : rien à installer sur un poste.
       - name: Compiler les fichiers Bicep
-        # Un GUID FACTICE, pour la compilation seulement : l'identifiant Entra
-        # est obligatoire depuis l'audit du 16/11/2026 (main.bicep le refuse
-        # vide), et la compilation ne doit pas dépendre d'un secret. Le vrai
-        # vient des variables du dépôt, dans infrastructure.yml.
         env:
-          IDENTIFIANT_CLIENT_ENTRA: 00000000-0000-0000-0000-000000000000
+          # Le fichier de paramètres lit l'abonnement et les deux inscriptions
+          # Entra dans l'environnement (36 caractères exigés par main.bicep) :
+          # des valeurs FACTICES suffisent à le compiler, et la compilation ne
+          # dépend d'aucun secret.
+          ABONNEMENT: 00000000-0000-0000-0000-000000000000
+          ENTRA_PROD: 00000000-0000-0000-0000-000000000001
+          ENTRA_RECETTE: 00000000-0000-0000-0000-000000000002
         run: |
           az bicep install
-          az bicep build --file infra/main.bicep --outfile /tmp/main.json
-          az bicep build-params --file infra/parametres/test.bicepparam --outfile /tmp/test.json
-          az bicep build-params --file infra/parametres/prod.bicepparam --outfile /tmp/prod.json
+          az bicep build --file infra/socle.bicep --stdout > /dev/null
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep build-params --file infra/parametres/principal.bicepparam --stdout > /dev/null

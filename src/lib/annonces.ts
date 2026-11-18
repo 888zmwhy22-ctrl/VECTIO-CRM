@@ -10,7 +10,7 @@
  *
  *   · PAS DE SERVICE PAYANT (principe 10 de la vision) : ni Redis, ni Azure
  *     SignalR, ni Web PubSub. Le plan App Service est à `capacity: 1`
- *     (`infra/modules/application.bicep`), donc toutes les connexions
+ *     (`infra/main.bicep`), donc toutes les connexions
  *     ouvertes vivent dans LE MÊME processus Node, et un émetteur en mémoire
  *     les atteint toutes. ⚠️ CE N'EST VRAI QU'À UNE INSTANCE : passer à deux
  *     demanderait un relais partagé, et c'est écrit dans `EXPLOITATION.md`.

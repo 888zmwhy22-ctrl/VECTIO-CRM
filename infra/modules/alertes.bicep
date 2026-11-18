@@ -275,9 +275,10 @@ resource alerteDisqueBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if (ale
 //  le même groupe d'action que les quatre autres — le destinataire reçoit un
 //  message de la même forme, sans savoir que le chemin est différent.
 //
-//  ⚠️ L'événement n'existe QUE si le secret porte une échéance : voir
-//  `dateEcheanceInscriptions` dans `coffre.bicep`. Sans elle, ce sujet est
-//  créé et ne dira jamais rien.
+//  ⚠️ L'événement n'existe QUE si le secret porte une échéance : c'est
+//  `infra/scripts/poser-les-secrets.sh` (et `renouveler-un-secret-entra.sh`)
+//  qui la pose, avec `--expires`. Sans elle, ce sujet est créé et ne dira
+//  jamais rien.
 
 resource sujetCoffre 'Microsoft.EventGrid/systemTopics@2022-06-15' = if (alertesActives) {
   name: 'evgt-coffre-vectio-crm-${environnement}'
