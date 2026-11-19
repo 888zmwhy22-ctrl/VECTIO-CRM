@@ -14,6 +14,7 @@ import { AvenantsMission } from "./avenants-mission";
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
+import { SuiviDeLaMission } from "@/components/qualite/sections-suivi";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheMission, lireMission } from "@/lib/services/missions";
@@ -313,6 +314,8 @@ export default async function FicheMission({
             <p className="whitespace-pre-wrap px-5 py-4 text-sm text-texte-doux">{mission.notes}</p>
           </Carte>
         ) : null}
+
+        <SuiviDeLaMission contexte={contexte} missionId={mission.id} />
 
         <ReclamationsDeLaFiche
           contexte={contexte}

@@ -142,6 +142,16 @@
   signalée, jamais appliquée par l'outil (règle 16). L'anonymisation d'un
   consultant vide les textes des réclamations qui le concernent.
 - **IA** : aucune donnée du registre n'est envoyée à un service d'IA.
+- **Q2 — points de suivi et enquêtes** (modèles `PointSuivi`,
+  `EnqueteSatisfaction`) : date, auteur, signal, comptes rendus « mission »
+  et « consultant » ; note sur 5, commentaire et moyen de recueil de la
+  réponse d'un contact client. Le compte rendu « mission » et l'enquête ont
+  la visibilité de la mission ; le compte rendu « consultant », celle de la
+  personne. Conservation proposée : **5 ans après la fin de la mission** pour
+  ce qui est côté mission ; **durée du contrat + 2 ans** pour le compte rendu
+  « consultant » **[À VALIDER PAR LOUIS]**. L'anonymisation d'un consultant
+  vide les comptes rendus de ses points et les commentaires des enquêtes de
+  ses missions.
 
 ## 4. T4 — Pilotage financier et variable
 

@@ -69,6 +69,8 @@ beforeEach(async () => {
     // par lequel on contournerait la règle.
     // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
     // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+    db.pointSuivi.deleteMany(),
+    db.enqueteSatisfaction.deleteMany(),
     db.actionQualite.deleteMany(),
     db.reclamation.deleteMany(),
     db.ouvertureDeCompte.deleteMany(),

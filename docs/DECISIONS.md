@@ -838,6 +838,13 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q2, suivi de mission et satisfaction (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : section « Suivi de la mission » avec ses échéances en retard, saisie d'un point avec le consultant (deux comptes rendus) et échéance recalculée aussitôt ; réponse d'enquête à 2/5, moyenne affichée et réclamation proposée ; historique « Suivi » de la fiche consultant ; *Administration › Qualité*. Contrôle 22 de `test:ecrans` (le client ne fuit pas par l'historique du consultant), vérifié rouge en cassant le masquage.
+- [ ] La satisfaction sur la fiche compte et la carte « Suivi des missions » de Ma journée : tests de service, pas vues à l'écran.
+- [ ] Un point d'intercontrat saisi depuis la fiche consultant : test de service, pas vu à l'écran.
+- Choix : une enquête de fin de mission n'est plus attendue 60 jours après la fin (`DELAI_ENQUETE_FIN_JOURS`), pour que les missions closes avant le lot ne crient pas toutes le jour où on l'allume. Le contrôle 22 FABRIQUE sa situation (une mission terminée, notée « fabriquée par npm run test:ecrans ») quand la base de démonstration ne l'a pas.
+
 ### Lot « Qualité ISO 9001 » — Q1, registre des réclamations (19/11/2026)
 
 - [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : déclaration interne, fiche R-0001, analyse, action corrective, « marquer faite », vérification d'efficacité, clôture, journal de la réclamation et des actions ; section « Réclamations et non-conformités » sur une fiche mission et formulaire pré-rattaché (« Mission de … chez … ») ; carte « Registre qualité » dans Ma journée. Contrôle 21 de `test:ecrans` (une réclamation se lit comme sa mission).

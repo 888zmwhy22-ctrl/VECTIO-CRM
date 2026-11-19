@@ -334,6 +334,12 @@ export const PERMISSIONS = [
     libelle: "Traiter les réclamations",
     aide: "Analyser la cause, décider des actions, vérifier leur efficacité et clore — sur les réclamations que l'on voit. Le responsable d'une action peut toujours la dire faite, même sans cette case.",
   },
+  {
+    valeur: "QUALITE_PILOTER",
+    domaine: "QUALITE",
+    libelle: "Piloter la qualité",
+    aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction.",
+  },
 ] as const satisfies readonly EntreePermission[];
 
 export type Permission = (typeof PERMISSIONS)[number]["valeur"];

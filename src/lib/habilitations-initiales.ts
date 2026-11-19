@@ -92,6 +92,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "CONSULTER_SIGNALEMENTS",
       "PUBLIER_NOUVEAUTES",
       "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
     ],
   },
   {
@@ -123,6 +124,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
       "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
       "DECLARER_CLIENT_HISTORIQUE",
       "EXPORTER",
       "JOURNAL_COMPLET",
@@ -154,6 +156,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
       "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
       "EXPORTER",
       "JOURNAL_COMPLET",
       "GERER_ORGANIGRAMME",

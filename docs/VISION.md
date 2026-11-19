@@ -616,6 +616,28 @@ la pilote, qui porte une de ses actions) la voient toujours.
   concernent (lui ou ses missions), et garde type, gravité, dates et
   décisions.
 
+**Suivi de mission et satisfaction (8.5.1, 9.1.2)** — sous-lot Q2.
+
+- **Les rythmes sont des réglages** (*Administration › Qualité*,
+  `QUALITE_PILOTER`) : premier point à 30 jours du D+, puis tous les 90 jours
+  avec le consultant et avec le client (séparément), une enquête tous les
+  6 mois pour une mission en cours, une enquête de fin de mission attendue
+  pendant 60 jours après la fin. Toute échéance se recalcule à la lecture.
+- **Un point de suivi est enregistré sur la mission**, avec deux comptes
+  rendus : « la mission » (visibilité de la mission) et « le consultant »
+  (visibilité de la personne, seulement pour un point avec lui). Il apparaît
+  dans l'historique « Suivi » du consultant, de mission en mission,
+  intercontrat compris ; qui voit le consultant sans voir la mission y lit le
+  point SANS le client ni le compte rendu « mission ».
+- **L'enquête de satisfaction** est la réponse du client, recueillie par
+  l'ingénieur d'affaires et saisie avec le moyen (email, téléphone,
+  rendez-vous, formulaire) : note sur 5 et commentaire. Elle reste côté
+  client (fiche mission, fiche compte), jamais sur le profil du consultant.
+- **Une note basse ou un point « problème » propose une réclamation** — un
+  lien, jamais une création automatique.
+- **Ma journée** rappelle au porteur de la mission les points dus dans les
+  sept jours ou en retard, et les enquêtes attendues.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**

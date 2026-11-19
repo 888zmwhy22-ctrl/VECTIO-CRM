@@ -1728,6 +1728,128 @@ async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
   );
 }
 
+const NOTE_MISSION_CONTROLE = "Mission fabriquée par npm run test:ecrans (contrôle 22).";
+
+async function fabriquerMissionPasseeHorsPerimetre(alternant: Personne) {
+  const existante = await db.mission.findFirst({
+    where: { notes: NOTE_MISSION_CONTROLE },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+  if (existante) return existante;
+
+  const besoins = await db.besoin.findMany({
+    where: { ...ACTIF, proprietaireId: { not: null } },
+    select: { id: true, compteId: true, proprietaireId: true, entite: true },
+    take: 50,
+  });
+  let besoin: (typeof besoins)[number] | undefined;
+  for (const candidat of besoins) {
+    if ((await ouvrir(`/besoins/${candidat.id}`, alternant)).statut === 404) {
+      besoin = candidat;
+      break;
+    }
+  }
+  const candidats = await db.candidat.findMany({
+    where: { ...ACTIF, anonymiseLe: null, missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } },
+    select: { id: true },
+    take: 30,
+  });
+  let personne: string | undefined;
+  for (const candidat of candidats) {
+    if ((await ouvrir(`/consultants/${candidat.id}`, alternant)).statut === 200) {
+      personne = candidat.id;
+      break;
+    }
+  }
+  if (!besoin || !personne) return null;
+  return db.mission.create({
+    data: {
+      candidatId: personne,
+      compteId: besoin.compteId,
+      besoinId: besoin.id,
+      proprietaireId: besoin.proprietaireId,
+      entite: besoin.entite,
+      tjmVendu: 600,
+      demarragePrevuLe: new Date("2026-01-05T00:00:00"),
+      demarrageReelLe: new Date("2026-01-05T00:00:00"),
+      finReelleLe: new Date("2026-06-30T00:00:00"),
+      statut: "TERMINEE",
+      motifFin: "FIN_PROJET",
+      notes: NOTE_MISSION_CONTROLE,
+    },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+}
+
+/**
+ * Q2 : l'historique « Suivi » d'un consultant revenu au vivier montre ses
+ * points de suivi à tous, mais le client d'une mission qu'on ne voit pas n'en
+ * sort jamais — ni son nom, ni le compte rendu « mission » (C.4).
+ */
+async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
+  titre("22. Le suivi d'un consultant ne laisse pas fuir le client");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+  // Une mission TERMINÉE que l'Alternant ne voit pas, d'un consultant qu'il voit.
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: "TERMINEE", proprietaireId: { not: null }, candidat: { is: { missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } } } },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if (
+      (await ouvrir(`/missions/${mission.id}`, alternant)).statut === 404 &&
+      (await ouvrir(`/consultants/${mission.candidatId}`, alternant)).statut === 200
+    ) {
+      choisie = mission;
+      break;
+    }
+  }
+  // Le jeu de démonstration n'a pas toujours ce cas : on le FABRIQUE, une
+  // fois — une mission terminée, d'un besoin que l'Alternant ne voit pas,
+  // pour un consultant du vivier qu'il voit. Relancé, le contrôle la retrouve.
+  if (!choisie) choisie = (await fabriquerMissionPasseeHorsPerimetre(alternant)) ?? undefined;
+  if (!choisie) {
+    verifier("le jeu de démonstration a un besoin hors du périmètre de l'Alternant et un consultant au vivier", false);
+    return;
+  }
+
+  const SECRET = "Contrôle des écrans : propos sur le client";
+  const PERSONNEL = "Contrôle des écrans : propos sur la personne";
+  const existant = await db.pointSuivi.findFirst({ where: { missionId: choisie.id, compteRenduMission: SECRET }, select: { id: true } });
+  if (!existant) {
+    await db.pointSuivi.create({
+      data: {
+        candidatId: choisie.candidatId,
+        missionId: choisie.id,
+        avecQui: "CONSULTANT",
+        faitLe: new Date(),
+        signal: "BON",
+        compteRenduMission: SECRET,
+        compteRenduPersonne: PERSONNEL,
+        meneParId: choisie.proprietaireId,
+      },
+    });
+  }
+
+  const fiche = await ouvrir(`/consultants/${choisie.candidatId}`, alternant);
+  verifier("l'Alternant lit le compte rendu « consultant »", fiche.texte.includes(PERSONNEL));
+  verifier("mais jamais le compte rendu « mission »", !fiche.texte.includes(SECRET));
+  verifier(
+    "et le point dit « hors de votre périmètre » au lieu de nommer le client",
+    fiche.texte.includes("hors de votre périmètre"),
+  );
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (porteur) {
+    const vuParLePorteur = await ouvrir(`/consultants/${choisie.candidatId}`, porteur);
+    verifier("le porteur de la mission, lui, lit les deux", vuParLePorteur.texte.includes(SECRET) && vuParLePorteur.texte.includes(PERSONNEL));
+  }
+}
+
 /**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
@@ -1881,6 +2003,7 @@ async function main() {
     await unDocumentSeLitCommeSaFiche(utilisateurs);
     await lAllerRetourDUnBlocage(admin);
     await uneReclamationSeLitCommeSaMission(utilisateurs);
+    await leSuiviNeLaissePasFuirLeClient(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

@@ -13,6 +13,7 @@ import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
+import { SuiviDuConsultant } from "@/components/qualite/sections-suivi";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
@@ -224,6 +225,8 @@ export default async function FicheConsultantPage({
         {/* Lot « Qualité ISO 9001 » : ce qui porte sur la personne elle-même.
             Une réclamation sur l'une de ses missions reste sur la mission :
             elle parle du client. */}
+        <SuiviDuConsultant contexte={contexte} candidatId={consultant.id} />
+
         <ReclamationsDeLaFiche
           contexte={contexte}
           filtre={{ candidatId: consultant.id }}

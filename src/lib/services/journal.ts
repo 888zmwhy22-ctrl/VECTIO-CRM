@@ -29,8 +29,14 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { estChampSensible, VALEUR_MASQUEE } from "@/lib/services/droits";
-import { RELECTURE_RECLAMATION, refusSurReclamation, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
+import {
+  MISSIONS_QUI_OCCUPENT,
+  RELECTURE_RECLAMATION,
+  refusSurReclamation,
+  visibiliteFinanciereDe,
+  vueDuPointDeSuivi,
+} from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -636,6 +642,24 @@ async function ficheDuJournalVisible(
     if (!reclamation) return OUVERTE;
     const refus = refusSurReclamation(contexte, await perimetreDe(contexte), reclamation);
     return { visible: refus === null, chiffresMasques: false };
+  }
+  // Q2 : un point de suivi livre son historique à qui voit TOUT le point (son
+  // journal recopie le compte rendu « mission ») ; une enquête, à qui voit la mission.
+  if (objet === "POINT_SUIVI" || objet === "ENQUETE_SATISFACTION") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const perimetre = await perimetreDe(contexte);
+    const MISSION = { select: { proprietaireId: true, entite: true, compteId: true } } as const;
+    if (objet === "ENQUETE_SATISFACTION") {
+      const enquete = await db.enqueteSatisfaction.findUnique({ where: { id: objetId }, select: { mission: MISSION } });
+      if (!enquete) return OUVERTE;
+      return { visible: exigerLecture(contexte, "MISSION", enquete.mission, perimetre) === null, chiffresMasques: false };
+    }
+    const point = await db.pointSuivi.findUnique({
+      where: { id: objetId },
+      select: { mission: MISSION, candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } } },
+    });
+    if (!point) return OUVERTE;
+    return { visible: vueDuPointDeSuivi(contexte, perimetre, point) === "COMPLETE", chiffresMasques: false };
   }
   if (!(objet in lire)) return OUVERTE;
   if (!contexte) return { visible: false, chiffresMasques: true };

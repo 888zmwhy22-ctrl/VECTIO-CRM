@@ -184,6 +184,11 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "ActionQualite", colonne: "responsableId", libelle: "action(s) qualité confiée(s)", compter: (id) => db.actionQualite.count({ where: { responsableId: id } }) },
   { modele: "ActionQualite", colonne: "efficaciteVerifieeParId", libelle: "action(s) qualité vérifiée(s)", compter: (id) => db.actionQualite.count({ where: { efficaciteVerifieeParId: id } }) },
   { modele: "ActionQualite", colonne: "archiveParId", libelle: "action(s) qualité archivée(s)", compter: (id) => db.actionQualite.count({ where: { archiveParId: id } }) },
+  { modele: "ParametresQualite", colonne: "modifieParId", libelle: "réglage(s) de la qualité modifié(s)", compter: (id) => db.parametresQualite.count({ where: { modifieParId: id } }) },
+  { modele: "PointSuivi", colonne: "meneParId", libelle: "point(s) de suivi mené(s)", compter: (id) => db.pointSuivi.count({ where: { meneParId: id } }) },
+  { modele: "PointSuivi", colonne: "archiveParId", libelle: "point(s) de suivi archivé(s)", compter: (id) => db.pointSuivi.count({ where: { archiveParId: id } }) },
+  { modele: "EnqueteSatisfaction", colonne: "saisieParId", libelle: "enquête(s) de satisfaction saisie(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { saisieParId: id } }) },
+  { modele: "EnqueteSatisfaction", colonne: "archiveParId", libelle: "enquête(s) de satisfaction archivée(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { archiveParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).

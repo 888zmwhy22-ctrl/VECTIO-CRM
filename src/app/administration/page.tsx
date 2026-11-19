@@ -12,6 +12,7 @@
  * =============================================================================
  */
 
+import { fonctionsActives } from "@/lib/interrupteurs";
 import Link from "next/link";
 import type { Metadata } from "next";
 import {
@@ -53,12 +54,13 @@ const ICONES: Record<string, LucideIcon> = {
   sharepoint: CloudUpload,
   ia: Sparkles,
   api: Plug,
+  qualite: ShieldCheck,
 };
 
 export default async function PageAdministration() {
   const [moi, contexte] = await Promise.all([utilisateurCourant(), contexteLecture()]);
   const tuiles = moi
-    ? tuilesVisibles({ permissions: moi.habilitation.permissions, participeAUnChallengePublic: false })
+    ? tuilesVisibles({ permissions: moi.habilitation.permissions, participeAUnChallengePublic: false, fonctionsActives: fonctionsActives() })
     : [];
   const demandesEnAttente = tuiles.some((tuile) => tuile.cle === "acces") ? await compterDemandesEnAttente(contexte) : 0;
 

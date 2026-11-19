@@ -1379,6 +1379,14 @@ décision, pas paraphraser le *quoi* du code.
       `exigerEcriture` : « voir comme » n'écrit rien.
     - **RIEN NE SE RÉVEILLE** : les relances qualité de Ma journée se
       calculent à l'affichage (`lireRelancesQualite`, règle 20).
+    - **UN POINT DE SUIVI A DEUX TEXTES, ET DEUX VISIBILITÉS** (Q2) : le
+      compte rendu « mission » suit la mission, le compte rendu
+      « consultant » suit la personne. `vueDuPointDeSuivi`
+      (`services/visibilite.ts`) décide pour la fiche mission, l'historique
+      du consultant et le journal ; le contrôle 22 de `test:ecrans` vérifie
+      que le client ne fuit pas. Les échéances (points, enquêtes) sont
+      pures (`src/lib/suivi.ts`) et leurs rythmes des RÉGLAGES
+      (`ParametresQualite`).
 
 ## Avant de livrer
 

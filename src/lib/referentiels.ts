@@ -1264,6 +1264,10 @@ export const OBJETS_JOURNALISES = [
   // EST une preuve d'audit (10.2) — qui a analysé, décidé, vérifié, clos.
   { valeur: "RECLAMATION", libelle: "Réclamation", ton: "attention" },
   { valeur: "ACTION_QUALITE", libelle: "Action qualité", ton: "info" },
+  // Q2 : les points de suivi, les enquêtes de satisfaction et leurs rythmes.
+  { valeur: "POINT_SUIVI", libelle: "Point de suivi", ton: "info" },
+  { valeur: "ENQUETE_SATISFACTION", libelle: "Enquête de satisfaction", ton: "succes" },
+  { valeur: "PARAMETRES_QUALITE", libelle: "Réglages de la qualité", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -2348,4 +2352,40 @@ export const RELANCES_QUALITE = [
   { valeur: "A_DECIDER", libelle: "Action à décider", ton: "attention" },
   { valeur: "A_VERIFIER", libelle: "Efficacité à vérifier", ton: "premium" },
   { valeur: "A_CLORE", libelle: "Prête à clore", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — suivi de mission et satisfaction (sous-lot Q2)
+// -----------------------------------------------------------------------------
+
+export const AVEC_QUI_POINT_SUIVI = [
+  { valeur: "CONSULTANT", libelle: "Avec le consultant", ton: "info" },
+  { valeur: "CLIENT", libelle: "Avec le client", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const SIGNAUX_POINT_SUIVI = [
+  { valeur: "BON", libelle: "Tout va bien", ton: "succes" },
+  { valeur: "A_SURVEILLER", libelle: "À surveiller", ton: "attention" },
+  { valeur: "PROBLEME", libelle: "Problème", ton: "danger", aide: "Propose d'ouvrir une réclamation au registre." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const MOTIFS_ENQUETE = [
+  { valeur: "FIN_MISSION", libelle: "Fin de mission", ton: "info" },
+  { valeur: "PERIODIQUE", libelle: "En cours de mission", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Comment la réponse du client a été obtenue : la preuve d'audit dit d'où elle vient. */
+export const MOYENS_RECUEIL_ENQUETE = [
+  { valeur: "EMAIL", libelle: "Réponse écrite (email)", ton: "neutre" },
+  { valeur: "TELEPHONE", libelle: "Au téléphone", ton: "neutre" },
+  { valeur: "RENDEZ_VOUS", libelle: "En rendez-vous", ton: "neutre" },
+  { valeur: "FORMULAIRE", libelle: "Formulaire rempli par le client", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Ce que Ma journée demande au sujet du suivi des missions (calculé, jamais stocké). */
+export const RELANCES_SUIVI = [
+  { valeur: "POINT_CONSULTANT", libelle: "Point de suivi consultant", ton: "info" },
+  { valeur: "POINT_CLIENT", libelle: "Point de suivi client", ton: "accent" },
+  { valeur: "ENQUETE_FIN_MISSION", libelle: "Enquête de fin de mission", ton: "succes" },
+  { valeur: "ENQUETE_PERIODIQUE", libelle: "Enquête de satisfaction", ton: "succes" },
 ] as const satisfies readonly EntreeReferentiel<string>[];

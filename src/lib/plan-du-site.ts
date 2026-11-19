@@ -356,6 +356,15 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: permission("PUBLIER_NOUVEAUTES"),
     ouvreLAdministration: true,
   },
+  // Lot « Qualité ISO 9001 » : les rythmes du suivi et des enquêtes.
+  {
+    cle: "qualite",
+    libelle: "Qualité",
+    description: "Rythme des points de suivi et des enquêtes de satisfaction.",
+    href: "/administration/qualite",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "mise-en-ligne",
     libelle: "Contrôles de mise en ligne",
@@ -593,6 +602,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     lien("src/app/comptes/[id]/page.tsx"),
     lien("src/app/consultants/[id]/page.tsx"),
   ],
+  "/administration/qualite": [tuile("qualite")],
   "/qualite/reclamations/[id]": [
     lien("src/components/qualite/liste-reclamations.tsx"),
     lien("src/components/journee/ma-journee.tsx"),

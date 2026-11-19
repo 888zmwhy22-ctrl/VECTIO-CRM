@@ -362,6 +362,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // oublié serait une décision qualité prise sans trace.
     RECLAMATION: Prisma.ReclamationScalarFieldEnum,
     ACTION_QUALITE: Prisma.ActionQualiteScalarFieldEnum,
+    POINT_SUIVI: Prisma.PointSuiviScalarFieldEnum,
+    ENQUETE_SATISFACTION: Prisma.EnqueteSatisfactionScalarFieldEnum,
+    PARAMETRES_QUALITE: Prisma.ParametresQualiteScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

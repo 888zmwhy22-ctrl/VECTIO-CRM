@@ -73,6 +73,8 @@ async function main() {
   await db.reunionTeams.deleteMany();
   // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
   // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+  await db.pointSuivi.deleteMany();
+  await db.enqueteSatisfaction.deleteMany();
   await db.actionQualite.deleteMany();
   await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();

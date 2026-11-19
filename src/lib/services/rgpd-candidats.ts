@@ -307,6 +307,14 @@ export async function anonymiserCandidat(
       select: { id: true },
     })
   ).map((ligne) => ligne.id);
+  // Q2 : les points de suivi de la personne, et les réponses de ses clients
+  // sur ses missions — elles parlent d'elle.
+  const idsPointsSuivi = (
+    await db.pointSuivi.findMany({ where: { candidatId: id }, select: { id: true } })
+  ).map((ligne) => ligne.id);
+  const idsEnquetes = (
+    await db.enqueteSatisfaction.findMany({ where: { mission: { is: { candidatId: id } } }, select: { id: true } })
+  ).map((ligne) => ligne.id);
   const idsActionsQualite = (
     await db.actionQualite.findMany({ where: { reclamationId: { in: idsReclamations } }, select: { id: true } })
   ).map((ligne) => ligne.id);
@@ -372,6 +380,14 @@ export async function anonymiserCandidat(
       where: { id: { in: idsReclamations } },
       data: { titre: "Réclamation anonymisée", description: "Texte anonymisé", cause: null, motifSansSuite: null },
     });
+    await transaction.pointSuivi.updateMany({
+      where: { id: { in: idsPointsSuivi } },
+      data: { compteRenduMission: null, compteRenduPersonne: null },
+    });
+    await transaction.enqueteSatisfaction.updateMany({
+      where: { id: { in: idsEnquetes } },
+      data: { commentaire: null },
+    });
     await transaction.actionQualite.updateMany({
       where: { id: { in: idsActionsQualite } },
       data: { description: "Action anonymisée", commentaireVerification: null },
@@ -392,6 +408,8 @@ export async function anonymiserCandidat(
           { objet: "ACCORD_DEMARRAGE", objetId: { in: idsAccords } },
           { objet: "RECLAMATION", objetId: { in: idsReclamations } },
           { objet: "ACTION_QUALITE", objetId: { in: idsActionsQualite } },
+          { objet: "POINT_SUIVI", objetId: { in: idsPointsSuivi } },
+          { objet: "ENQUETE_SATISFACTION", objetId: { in: idsEnquetes } },
         ],
       },
       data: { ancienneValeur: null, nouvelleValeur: null },

@@ -46,7 +46,7 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | Exigence | État | Ce que le CRM montre | Ce qui manque / reste dehors |
 |---|---|---|---|
 | 5.1 Leadership et engagement | Hors CRM | Les points hebdo **validés** par la ligne hiérarchique prouvent un pilotage régulier (règle 36). | Implication de la direction : se prouve par la revue de direction (9.3). |
-| 5.1.2 Orientation client | Partiel | Fins de mission, motifs de fin (dont « insatisfaction du client »), renouvellements. | Mesure directe de la satisfaction : **item 1**. |
+| 5.1.2 Orientation client | **Couvert** (Q2) | Satisfaction mesurée par mission et par compte, réclamations clients au registre, fins de mission et leurs motifs. | — |
 | 5.2 Politique qualité | Hors CRM | — | Document signé, communiqué. Idée hors lot : la publier par l'écran « Nouveautés » pour en dater la diffusion. |
 | 5.3 Rôles, responsabilités, autorités | **Couvert** | Organigramme (pyramide, agences, sociétés), habilitations composées de permissions, qui porte quoi (comptes, besoins, missions). Chaque changement d'habilitation ou de responsable est au journal. Écrans : *Administration › Habilitations*, *› Organigramme*, *› Utilisateurs*. | Le **responsable qualité** n'existe pas comme tel : il sera la ou les personnes qui portent la permission `QUALITE_PILOTER` (§ C). |
 
@@ -83,11 +83,11 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | 8.2.4 Modification des exigences | **Couvert** | Toute modification d'un besoin est au journal ; une mission prolongée l'est par avenant (`Renouvellement`), jamais en réécrivant sa fin (règle 18). | — |
 | 8.3 Conception et développement | Non applicable ? | — | **Exclusion si VECTIO ne fait que de la régie** (Q3). Au forfait, il faudrait un suivi de projet que le CRM n'a pas. |
 | 8.4 Prestataires externes | Partiel | Freelances et portés sont des consultants typés (`typeContrat` : salarié, freelance, portage), recrutés par le même processus d'entretiens, avec contrat déposé. Les outils externes (Payfit, Qonto, Pennylane, Microsoft) sont nommés dans le registre RGPD. | **Évaluation** à la fin de chaque mission et **réévaluation** annuelle avec critères réglables : **item 4**. La société de portage n'existe pas comme fiche (Q4). La liste des fournisseurs de moyens (logiciels, locaux) reste hors CRM. |
-| 8.5.1 Maîtrise de la prestation | Partiel | Cycle de vie de la mission, liste de contrôle du démarrage (dont l'accueil confirmé chez le client), alertes de fin à 90/60/30 jours, avenants. | **Points de suivi** périodiques consultant et client, enregistrés sur la mission et repris dans l'historique « Suivi » du consultant, alerte de retard : **item 3**, § C.4. |
+| 8.5.1 Maîtrise de la prestation | **Couvert** (Q2) | Cycle de vie de la mission, liste de contrôle du démarrage, alertes de fin à 90/60/30 jours, avenants ; points de suivi consultant et client à rythme réglé, enregistrés sur la mission et repris dans l'historique « Suivi » du consultant, échéances et retards sur la fiche et dans Ma journée. | — |
 | 8.5.2 Identification et traçabilité | **Couvert** | Chaîne complète Compte → Besoin → Positionnement → Mission → CRA → Facture, avec les dates de chaque passage et leur auteur. | — |
 | 8.5.3 Propriété du client | Partiel | Documents cloisonnés comme leur fiche parente, téléchargements sensibles tracés, données personnelles sous registre RGPD. | Clauses de confidentialité, matériel confié au consultant : hors CRM (contrats). |
 | 8.5.4 Préservation | Partiel | Sauvegardes de la base ; documents (écart E4 du registre RGPD tant que SharePoint n'est pas branché). | — |
-| 8.5.5 Activités après livraison | Partiel | Motif de fin obligatoire, renouvellements. | Retour du client en fin de mission : **item 1**. |
+| 8.5.5 Activités après livraison | **Couvert** (Q2) | Motif de fin obligatoire, renouvellements, enquête de fin de mission. | — |
 | 8.5.6 Maîtrise des modifications | **Couvert** | Avenants signés vs négociés, changement de taux d'occupation journalisé (règle 33), changement de porteur journalisé. | — |
 | 8.6 Libération des produits et services | **Couvert** | Le **D+** est la libération : il exige ses pièces et, en cas de conflit, l'accord de la ligne (règle 37). Les CRA validés (lus dans Payfit) sont la réception mensuelle. | — |
 | 8.7 Éléments de sortie non conformes | **Couvert** (Q1) | Le registre des réclamations, rattaché à la mission ou au compte ; motif de fin « insatisfaction du client », rupture de période d'essai, mission annulée avant démarrage. | — |
@@ -97,7 +97,7 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | Exigence | État | Ce que le CRM montre | Ce qui manque / reste dehors |
 |---|---|---|---|
 | 9.1.1 Surveillance et mesure | **Couvert** pour le commercial | Entonnoirs business et recrutement, CA, marge, intercontrat, pipeline pondéré, grille d'activité, contrôles financiers — un seul calcul par chiffre (règle 21). | Indicateurs qualité : **item 5**. |
-| 9.1.2 Satisfaction client | **À construire** | Indices indirects : taux de renouvellement (calculable, pas affiché), motifs de fin. | Enquête de fin de mission et périodique : **item 1**. |
+| 9.1.2 Satisfaction client | **Couvert** (Q2) | Enquête de fin de mission et périodique (réponse recueillie par l'ingénieur d'affaires, moyen consigné), note sur 5 et commentaire sur la fiche mission et la fiche compte ; une note basse propose une réclamation. | Indicateur au tableau de bord : Q4. |
 | 9.1.3 Analyse et évaluation | Partiel | Tableaux de bord, explorateur, point hebdo. | Onglet « Qualité » : **item 5**. |
 | 9.2 Audit interne | Hors CRM | — | Programme, rapports et auditeurs : hors CRM. **Mais** les écarts trouvés en audit entrent dans le registre de l'item 2 (origine « audit interne »), ce qui donne leur suivi et leur clôture. |
 | 9.3 Revue de direction | Hors CRM, données d'entrée dans le CRM | Points hebdo validés. | La réunion et ses décisions restent hors CRM. **Les données d'entrée exigées par 9.3.2** (satisfaction, objectifs qualité, performance des processus, non-conformités et actions, prestataires externes, ressources) : export « revue de direction », **item 7**. |

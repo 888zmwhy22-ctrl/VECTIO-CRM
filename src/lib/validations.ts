@@ -77,6 +77,10 @@ import {
   ORIGINES_RECLAMATION,
   GRAVITES_RECLAMATION,
   NATURES_ACTION_QUALITE,
+  AVEC_QUI_POINT_SUIVI,
+  SIGNAUX_POINT_SUIVI,
+  MOTIFS_ENQUETE,
+  MOYENS_RECUEIL_ENQUETE,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2560,4 +2564,60 @@ export const schemaVerificationEfficacite = z.object({
     z.boolean({ error: () => "Dites si l'action a été efficace." }),
   ),
   commentaire: texteQualite("Dites sur quoi repose ce jugement."),
+});
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — suivi de mission et satisfaction (sous-lot Q2)
+// -----------------------------------------------------------------------------
+
+/** Texte libre facultatif du registre : vide devient `null`. */
+const texteQualiteFacultatif = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .max(LONGUEUR_MAX_TEXTE_QUALITE, `${LONGUEUR_MAX_TEXTE_QUALITE} caractères au plus.`)
+    .transform((valeur) => (valeur === "" ? null : valeur)),
+);
+
+/** Un nombre entier de jours ou de mois, borné : un réglage absurde ne passe pas. */
+const entierBorne = (libelle: string, min: number, max: number) =>
+  z.coerce
+    .number({ error: () => `${libelle} : un nombre est attendu.` })
+    .int(`${libelle} : un nombre entier est attendu.`)
+    .min(min, `${libelle} : au moins ${min}.`)
+    .max(max, `${libelle} : au plus ${max}.`);
+
+export const schemaParametresQualite = z.object({
+  premierPointSuiviJours: entierBorne("Premier point de suivi", 1, 180),
+  periodicitePointConsultantJours: entierBorne("Points avec le consultant", 7, 365),
+  periodicitePointClientJours: entierBorne("Points avec le client", 7, 365),
+  periodiciteEnqueteMois: entierBorne("Enquête en cours de mission", 1, 24),
+  seuilNoteReclamation: entierBorne("Note qui propose une réclamation", 0, 4),
+});
+
+/**
+ * Un point de suivi. Le service vérifie la cohérence : un point avec le
+ * client exige une mission, le texte « consultant » n'existe que pour un
+ * point avec le consultant, et un compte rendu au moins est écrit.
+ */
+export const schemaPointSuivi = z.object({
+  candidatId: z.preprocess(normaliserVide, z.string().trim().min(1, "Le consultant est obligatoire.").max(64)),
+  missionId: identifiantFacultatif,
+  avecQui: parmiReferentiel(AVEC_QUI_POINT_SUIVI),
+  contactId: identifiantFacultatif,
+  faitLe: dateObligatoire("La date du point est obligatoire."),
+  signal: parmiReferentiel(SIGNAUX_POINT_SUIVI),
+  compteRenduMission: texteQualiteFacultatif,
+  compteRenduPersonne: texteQualiteFacultatif,
+});
+
+export const schemaEnqueteSatisfaction = z.object({
+  missionId: z.preprocess(normaliserVide, z.string().trim().min(1, "La mission est obligatoire.").max(64)),
+  contactId: identifiantFacultatif,
+  motif: parmiReferentiel(MOTIFS_ENQUETE),
+  moyen: parmiReferentiel(MOYENS_RECUEIL_ENQUETE),
+  reponduLe: dateObligatoire("La date de la réponse est obligatoire."),
+  note: entierBorne("La note", 1, 5),
+  commentaire: texteQualiteFacultatif,
 });

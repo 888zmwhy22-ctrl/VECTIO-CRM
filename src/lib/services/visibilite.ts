@@ -258,3 +258,28 @@ export type ReclamationAJuger = {
   candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] } | null;
   actions: readonly { responsableId: string | null }[];
 };
+
+/**
+ * CE QU'ON VOIT D'UN POINT DE SUIVI (lot « Qualité ISO 9001 », Q2).
+ *
+ *   · « COMPLETE » : on voit la MISSION (ou le point est d'intercontrat et
+ *     l'on voit la personne) — tout, client et compte rendu « mission » compris ;
+ *   · « PERSONNE » : on voit le consultant mais pas la mission — la date, qui,
+ *     le signal et le compte rendu « consultant », jamais le client ;
+ *   · `null` : on ne voit pas le consultant.
+ *
+ * La fiche mission et l'historique « Suivi » du consultant passent par ici :
+ * la règle « les informations client restent côté client » s'écrit une fois.
+ */
+export function vueDuPointDeSuivi(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  point: {
+    mission: { proprietaireId: string | null; entite: string; compteId: string } | null;
+    candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] };
+  },
+): "COMPLETE" | "PERSONNE" | null {
+  if (point.mission && exigerLecture(contexte, "MISSION", point.mission, perimetre) === null) return "COMPLETE";
+  if (refusSurPersonne(contexte, perimetre, point.candidat)) return null;
+  return point.mission ? "PERSONNE" : "COMPLETE";
+}
