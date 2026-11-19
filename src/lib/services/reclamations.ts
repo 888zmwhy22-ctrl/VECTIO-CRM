@@ -53,7 +53,13 @@ import {
 import { aLaPermission, exigerEcriture, exigerLecture, exigerPermission } from "@/lib/services/droits";
 import { journaliserArchivage, journaliserCreation, journaliserModification, lireJournal } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { MISSIONS_QUI_OCCUPENT, RELECTURE_RECLAMATION, refusSurPersonne, refusSurReclamation } from "@/lib/services/visibilite";
+import {
+  MISSIONS_QUI_OCCUPENT,
+  RELECTURE_RECLAMATION,
+  refusSurPersonne,
+  refusSurReclamation,
+  voitLaFicheRattachee,
+} from "@/lib/services/visibilite";
 import { compteVisible } from "@/lib/perimetre";
 
 
@@ -520,7 +526,8 @@ export type ReclamationResumee = {
   constateeLe: Date;
   etape: EtapeReclamation;
   pilote: string | null;
-  rattachement: { libelle: string; href: string } | null;
+  /** `href` vide : la fiche existe mais n'est pas dans le périmètre de qui regarde. */
+  rattachement: { libelle: string; href: string | null } | null;
   actionsEnRetard: number;
   archivee: boolean;
 };
@@ -536,9 +543,14 @@ function lireLignes(where: object) {
   });
 }
 
-function resumer(ligne: LigneLue, maintenant: Date): ReclamationResumee {
+/** Ce qu'on dit d'une fiche liée qu'on ne voit pas : qu'elle existe, rien d'autre. */
+const HORS_PERIMETRE = { libelle: "Fiche hors de votre périmètre", href: null } as const;
+
+function resumer(ligne: LigneLue, maintenant: Date, voitLaFiche: boolean | null): ReclamationResumee {
   let rattachement: ReclamationResumee["rattachement"] = null;
-  if (ligne.mission) {
+  if (voitLaFiche === false) {
+    rattachement = HORS_PERIMETRE;
+  } else if (ligne.mission) {
     rattachement = {
       libelle: `${nomComplet(ligne.mission.candidat.prenom, ligne.mission.candidat.nom)} chez ${ligne.mission.compte.nom}`,
       href: `/missions/${ligne.mission.id}`,
@@ -596,7 +608,7 @@ export async function listerReclamations(
   return reussite(
     lignes
       .filter((ligne) => refusSurReclamation(contexte, perimetre, ligne) === null)
-      .map((ligne) => resumer(ligne, maintenant)),
+      .map((ligne) => resumer(ligne, maintenant, voitLaFicheRattachee(contexte, perimetre, ligne))),
   );
 }
 
@@ -615,12 +627,13 @@ async function construireFiche(id: string, contexte: Contexte, maintenant: Date)
     },
   });
   const vivantes = ligne.actions.filter((action) => !action.archiveLe);
+  const voitLaFiche = voitLaFicheRattachee(contexte, await perimetreDe(contexte), ligne);
   const traitant =
     !contexte.observateur &&
     (aLaPermission(contexte, "QUALITE_TRAITER") ||
       (contexte.utilisateurId !== null && ligne.piloteId === contexte.utilisateurId));
   return {
-    ...resumer(ligne, maintenant),
+    ...resumer(ligne, maintenant, voitLaFiche),
     statut: ligne.statut,
     description: ligne.description,
     cause: ligne.cause,

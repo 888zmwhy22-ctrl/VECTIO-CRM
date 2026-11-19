@@ -25,7 +25,8 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { estPrestataireExterne } from "@/lib/referentiels";
-import { DELAI_ENQUETE_FIN_JOURS, evaluationsAttendues, moyenneDesNotes, type EvaluationAttendue } from "@/lib/suivi";
+import { evaluationsAttendues, moyenneDesNotes, type EvaluationAttendue } from "@/lib/suivi";
+import { lireParametresQualite } from "@/lib/services/suivi-mission";
 import { nomComplet } from "@/lib/utils";
 import { schemaEvaluationPrestataire, schemaGrilleEvaluation, schemaNoteCritere } from "@/lib/validations";
 import {
@@ -286,7 +287,7 @@ export async function lireEvaluationsPrestataire(
       : ("MASQUEE" as const);
   };
   const estPrestataire = estPrestataireExterne(contratDe(personne));
-  const attendues = estPrestataire ? evaluationsAttendues(personne.missions, evaluations, maintenant) : [];
+  const attendues = estPrestataire ? evaluationsAttendues(personne.missions, evaluations, await lireParametresQualite(), maintenant) : [];
   const missionsTerminees = personne.missions.filter((mission) => mission.statut === "TERMINEE");
 
   return reussite({
@@ -340,6 +341,7 @@ export type RelanceEvaluation = {
 export async function lireRelancesEvaluation(contexte: Contexte, maintenant = new Date()): Promise<RelanceEvaluation[]> {
   if (refusFonctionEteinte("QUALITE_ISO") || !contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
+  const reglages = await lireParametresQualite();
   const personnes = await db.candidat.findMany({
     where: {
       ...ACTIF,
@@ -348,7 +350,7 @@ export async function lireRelancesEvaluation(contexte: Contexte, maintenant = ne
         { proprietaireId: moi, missions: { some: { ...ACTIF, statut: "EN_COURS" } } },
         {
           missions: {
-            some: { ...ACTIF, proprietaireId: moi, statut: "TERMINEE", finReelleLe: { gte: subDays(startOfDay(maintenant), DELAI_ENQUETE_FIN_JOURS) } },
+            some: { ...ACTIF, proprietaireId: moi, statut: "TERMINEE", finReelleLe: { gte: subDays(startOfDay(maintenant), reglages.delaiEnqueteFinJours) } },
           },
         },
       ],
@@ -369,7 +371,7 @@ export async function lireRelancesEvaluation(contexte: Contexte, maintenant = ne
   const relances: RelanceEvaluation[] = [];
   for (const personne of personnes) {
     if (!estPrestataireExterne(contratDe(personne))) continue;
-    for (const attendue of evaluationsAttendues(personne.missions, personne.evaluations, maintenant)) {
+    for (const attendue of evaluationsAttendues(personne.missions, personne.evaluations, reglages, maintenant)) {
       if (attendue.dueLe.getTime() > horizon) continue;
       const aMoi =
         attendue.motif === "FIN_MISSION"

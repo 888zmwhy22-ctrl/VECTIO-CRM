@@ -225,17 +225,28 @@ export function refusSurReclamation(
   if (moi && (reclamation.declareeParId === moi || reclamation.piloteId === moi)) return null;
   if (moi && reclamation.actions.some((action) => action.responsableId === moi)) return null;
 
-  if (reclamation.mission) {
-    return exigerLecture(contexte, "MISSION", reclamation.mission, perimetre);
-  }
-  if (reclamation.compte) {
-    return compteVisible(perimetre, reclamation.compte) ? null : refusReclamation();
-  }
-  if (reclamation.candidat) {
-    return refusSurPersonne(contexte, perimetre, reclamation.candidat);
-  }
+  const ficheRattachee = voitLaFicheRattachee(contexte, perimetre, reclamation);
+  if (ficheRattachee !== null) return ficheRattachee ? null : refusReclamation();
   if (contexte.habilitation.permissions.has("QUALITE_TRAITER")) return null;
   return refusReclamation();
+}
+
+/**
+ * Voit-on la fiche à laquelle la réclamation est rattachée ? `null` s'il n'y
+ * en a pas. UNE personne désignée (déclarant, pilote, responsable d'action)
+ * voit la réclamation même hors périmètre, et agit dessus — mais PAS la fiche
+ * liée : le registre et la fiche lui disent « hors de votre périmètre », sans
+ * nom ni lien (décision de Louis du 19/11/2026).
+ */
+export function voitLaFicheRattachee(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  reclamation: Pick<ReclamationAJuger, "mission" | "compte" | "candidat">,
+): boolean | null {
+  if (reclamation.mission) return exigerLecture(contexte, "MISSION", reclamation.mission, perimetre) === null;
+  if (reclamation.compte) return compteVisible(perimetre, reclamation.compte);
+  if (reclamation.candidat) return refusSurPersonne(contexte, perimetre, reclamation.candidat) === null;
+  return null;
 }
 
 function refusReclamation(): EchecService {

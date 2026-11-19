@@ -615,6 +615,10 @@ la pilote, qui porte une de ses actions) la voient toujours.
 - **Anonymiser** un consultant vide les textes des réclamations qui le
   concernent (lui ou ses missions), et garde type, gravité, dates et
   décisions.
+- **Une personne désignée hors périmètre** (déclarant, pilote, responsable
+  d'une action) voit la réclamation et agit dessus, mais la fiche liée — le
+  compte, la mission, le consultant — lui est dite « Fiche hors de votre
+  périmètre », sans nom ni lien (décision du 19/11/2026).
 
 **Suivi de mission et satisfaction (8.5.1, 9.1.2)** — sous-lot Q2.
 
@@ -622,7 +626,10 @@ la pilote, qui porte une de ses actions) la voient toujours.
   `QUALITE_PILOTER`) : premier point à 30 jours du D+, puis tous les 90 jours
   avec le consultant et avec le client (séparément), une enquête tous les
   6 mois pour une mission en cours, une enquête de fin de mission attendue
-  pendant 60 jours après la fin. Toute échéance se recalcule à la lecture.
+  pendant 60 jours après la fin. Une date **« Suivi qualité à partir du »**
+  efface tout ce qui la précède — points, enquêtes, évaluations —, pour
+  allumer le suivi sans que les missions d'avant apparaissent en retard.
+  Toute échéance se recalcule à la lecture.
 - **Un point de suivi est enregistré sur la mission**, avec deux comptes
   rendus : « la mission » (visibilité de la mission) et « le consultant »
   (visibilité de la personne, seulement pour un point avec lui). Il apparaît
@@ -643,7 +650,7 @@ quelqu'un que VECTIO achète au TJM — freelance ou porté
 (`estPrestataireExterne`, dérivé de la règle 35) ; la société de portage
 n'est pas évaluée en tant que telle (choix par défaut du plan).
 
-- **Quand** : à la fin de chaque mission (attendue pendant 60 jours, par le
+- **Quand** : à la fin de chaque mission (attendue pendant le délai réglé, 60 jours par défaut, par le
   porteur de la mission) et une fois par an tant qu'il est en mission (par
   qui le suit), douze mois après la dernière évaluation.
 - **Comment** : une note de 1 à 5 par critère de la GRILLE en vigueur, une

@@ -62,6 +62,15 @@ describe("les échéances, sans base", () => {
     expect(prochainPoint({ ...enCours, statut: "A_DEMARRER" }, null, "CLIENT", rythmes, MAINTENANT)).toBeNull();
   });
 
+  it("« Suivi qualité à partir du » : rien de ce qui précède n'est réclamé", () => {
+    const apartir = { ...rythmes, suiviAPartirDu: new Date("2026-11-15T00:00:00") };
+    // D+ en septembre : le premier point compte à partir du 15 novembre, pas du D+.
+    expect(prochainPoint(enCours, null, "CONSULTANT", apartir, MAINTENANT)).toEqual({ dueLe: new Date("2026-12-15T00:00:00"), enRetard: false });
+    // Une mission finie avant le début du suivi n'attend pas d'enquête.
+    const finie = { statut: "TERMINEE", demarrageReelLe: new Date("2026-01-05"), finReelleLe: new Date("2026-11-01T00:00:00") };
+    expect(enqueteAttendue(finie, [], apartir, MAINTENANT)).toBeNull();
+  });
+
   it("une enquête est attendue à la fin (récente) et tous les six mois en cours", () => {
     const finie = { statut: "TERMINEE", demarrageReelLe: new Date("2026-01-05"), finReelleLe: new Date("2026-11-01T00:00:00") };
     expect(enqueteAttendue(finie, [], rythmes, MAINTENANT)?.motif).toBe("FIN_MISSION");
@@ -70,6 +79,8 @@ describe("les échéances, sans base", () => {
     expect(enqueteAttendue({ ...finie, finReelleLe: new Date("2026-06-01") }, [], rythmes, MAINTENANT)).toBeNull();
     // En cours depuis moins de six mois : rien encore.
     expect(enqueteAttendue(enCours, [], rythmes, MAINTENANT)).toBeNull();
+    // Le délai est un réglage : à 15 jours, une fin du 1er novembre n'est plus attendue le 19.
+    expect(enqueteAttendue(finie, [], { ...rythmes, delaiEnqueteFinJours: 15 }, MAINTENANT)).toBeNull();
     expect(enqueteAttendue({ ...enCours, demarrageReelLe: new Date("2026-04-01T00:00:00") }, [], rythmes, MAINTENANT)?.motif).toBe(
       "PERIODIQUE",
     );
@@ -227,6 +238,7 @@ describe("Ma journée, réglages et anonymisation", () => {
           periodicitePointClientJours: "90",
           periodiciteEnqueteMois: "6",
           seuilNoteReclamation: "2",
+          delaiEnqueteFinJours: "60",
         },
         contexteDUn(fondateur),
       ),
@@ -239,7 +251,7 @@ describe("Ma journée, réglages et anonymisation", () => {
     const manager = await creerUtilisateur("MANAGER");
     const echec = attendreEchec(
       await suivi.modifierParametresQualite(
-        { premierPointSuiviJours: 30, periodicitePointConsultantJours: 90, periodicitePointClientJours: 90, periodiciteEnqueteMois: 6, seuilNoteReclamation: 2 },
+        { premierPointSuiviJours: 30, periodicitePointConsultantJours: 90, periodicitePointClientJours: 90, periodiciteEnqueteMois: 6, seuilNoteReclamation: 2, delaiEnqueteFinJours: 60 },
         contexteDUn(manager),
       ),
     );

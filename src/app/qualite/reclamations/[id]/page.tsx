@@ -79,10 +79,12 @@ export default async function PageReclamation({ params }: { params: Promise<{ id
               <Info libelle="Type">{lireReferentiel(TYPES_RECLAMATION, fiche.type).libelle}</Info>
               <Info libelle="Origine">{lireReferentiel(ORIGINES_RECLAMATION, fiche.origine).libelle}</Info>
               <Info libelle="Rattachée à">
-                {fiche.rattachement ? (
+                {fiche.rattachement?.href ? (
                   <Link href={fiche.rattachement.href} className="text-marque-texte hover:text-marque-texte-fort">
                     {fiche.rattachement.libelle}
                   </Link>
+                ) : fiche.rattachement ? (
+                  <span className="text-texte-doux">{fiche.rattachement.libelle}</span>
                 ) : (
                   "Aucune fiche"
                 )}

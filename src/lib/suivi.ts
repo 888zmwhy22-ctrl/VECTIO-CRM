@@ -21,6 +21,18 @@ export type RythmesQualite = {
   periodicitePointConsultantJours: number;
   periodicitePointClientJours: number;
   periodiciteEnqueteMois: number;
+  /**
+   * Combien de jours après la fin d'une mission son enquête de fin (et
+   * l'évaluation de son prestataire) restent attendues : interroger un client
+   * trois mois après le départ du consultant ne mesure plus rien. RÉGLAGE.
+   */
+  delaiEnqueteFinJours: number;
+  /**
+   * « Suivi qualité à partir du » : rien de ce qui précède n'est réclamé —
+   * sinon les missions d'avant apparaîtraient toutes en retard le jour où l'on
+   * allume le suivi. `null` : tout l'historique compte. RÉGLAGE.
+   */
+  suiviAPartirDu: Date | null;
 };
 
 export const RYTHMES_QUALITE_PAR_DEFAUT: RythmesQualite = {
@@ -28,15 +40,21 @@ export const RYTHMES_QUALITE_PAR_DEFAUT: RythmesQualite = {
   periodicitePointConsultantJours: 90,
   periodicitePointClientJours: 90,
   periodiciteEnqueteMois: 6,
+  delaiEnqueteFinJours: 60,
+  suiviAPartirDu: null,
 };
 
-/**
- * Une enquête de fin de mission n'est plus attendue au-delà de ce délai après
- * la fin : interroger un client trois mois après le départ du consultant ne
- * mesure plus rien, et les missions closes avant le lot ne doivent pas toutes
- * apparaître « en retard » le jour où on l'allume.
- */
-export const DELAI_ENQUETE_FIN_JOURS = 60;
+/** Le point de départ d'une échéance : la date donnée, ou le début du suivi qualité s'il est plus tardif. */
+function depuis(date: Date, rythmes: RythmesQualite): Date {
+  const debut = startOfDay(date);
+  return rythmes.suiviAPartirDu && rythmes.suiviAPartirDu > debut ? startOfDay(rythmes.suiviAPartirDu) : debut;
+}
+
+/** Une fin de mission encore « récente » pour le suivi : après le début du suivi, et dans le délai réglé. */
+function finEncoreSuivie(finReelleLe: Date, rythmes: RythmesQualite, maintenant: Date): boolean {
+  if (rythmes.suiviAPartirDu && finReelleLe < startOfDay(rythmes.suiviAPartirDu)) return false;
+  return addDays(startOfDay(finReelleLe), rythmes.delaiEnqueteFinJours).getTime() >= startOfDay(maintenant).getTime();
+}
 
 export type MissionSuivie = {
   statut: string;
@@ -68,7 +86,7 @@ export function prochainPoint(
     avecQui === "CONSULTANT" ? rythmes.periodicitePointConsultantJours : rythmes.periodicitePointClientJours;
   const dueLe = dernierPointLe
     ? addDays(startOfDay(dernierPointLe), periode)
-    : addDays(startOfDay(mission.demarrageReelLe), rythmes.premierPointSuiviJours);
+    : addDays(depuis(mission.demarrageReelLe, rythmes), rythmes.premierPointSuiviJours);
   return jugee(dueLe, maintenant);
 }
 
@@ -88,8 +106,7 @@ export function enqueteAttendue(
 ): (Echeance & { motif: "FIN_MISSION" | "PERIODIQUE" }) | null {
   if (mission.statut === "TERMINEE" && mission.finReelleLe) {
     if (enquetes.some((enquete) => enquete.motif === "FIN_MISSION")) return null;
-    const limite = addDays(startOfDay(mission.finReelleLe), DELAI_ENQUETE_FIN_JOURS);
-    if (limite.getTime() < startOfDay(maintenant).getTime()) return null;
+    if (!finEncoreSuivie(mission.finReelleLe, rythmes, maintenant)) return null;
     return { motif: "FIN_MISSION", ...jugee(startOfDay(mission.finReelleLe), maintenant) };
   }
   if (mission.statut !== "EN_COURS" || !mission.demarrageReelLe) return null;
@@ -97,7 +114,7 @@ export function enqueteAttendue(
     (plusRecente, enquete) => (!plusRecente || enquete.reponduLe > plusRecente ? enquete.reponduLe : plusRecente),
     null,
   );
-  const dueLe = addMonths(startOfDay(derniere ?? mission.demarrageReelLe), rythmes.periodiciteEnqueteMois);
+  const dueLe = addMonths(derniere ? startOfDay(derniere) : depuis(mission.demarrageReelLe, rythmes), rythmes.periodiciteEnqueteMois);
   // On ne dit l'enquête périodique « attendue » qu'à partir de son échéance :
   // avant, rien à faire.
   if (dueLe.getTime() > startOfDay(maintenant).getTime()) return null;
@@ -126,7 +143,7 @@ export type EvaluationAttendue = Echeance & { motif: "FIN_MISSION" | "ANNUELLE";
 
 /**
  * Les évaluations attendues d'un prestataire externe :
- *   · une par mission terminée depuis moins de `DELAI_ENQUETE_FIN_JOURS`
+ *   · une par mission terminée depuis moins de `delaiEnqueteFinJours`
  *     (le même délai que l'enquête client) et pas encore évaluée ;
  *   · une réévaluation annuelle tant qu'il est en mission, douze mois après
  *     la dernière évaluation — ou après le démarrage de la mission en cours.
@@ -134,15 +151,15 @@ export type EvaluationAttendue = Echeance & { motif: "FIN_MISSION" | "ANNUELLE";
 export function evaluationsAttendues(
   missions: readonly (MissionSuivie & { id: string })[],
   evaluations: readonly { missionId: string | null; evalueeLe: Date }[],
+  rythmes: RythmesQualite,
   maintenant: Date,
 ): EvaluationAttendue[] {
   const attendues: EvaluationAttendue[] = [];
-  const aujourdhui = startOfDay(maintenant).getTime();
 
   for (const mission of missions) {
     if (mission.statut !== "TERMINEE" || !mission.finReelleLe) continue;
     if (evaluations.some((evaluation) => evaluation.missionId === mission.id)) continue;
-    if (addDays(startOfDay(mission.finReelleLe), DELAI_ENQUETE_FIN_JOURS).getTime() < aujourdhui) continue;
+    if (!finEncoreSuivie(mission.finReelleLe, rythmes, maintenant)) continue;
     attendues.push({ motif: "FIN_MISSION", missionId: mission.id, ...jugee(startOfDay(mission.finReelleLe), maintenant) });
   }
 
@@ -155,7 +172,7 @@ export function evaluationsAttendues(
     const depart =
       derniere ??
       enCours.reduce((plusAncien, mission) => (mission.demarrageReelLe! < plusAncien ? mission.demarrageReelLe! : plusAncien), enCours[0].demarrageReelLe!);
-    const dueLe = addMonths(startOfDay(depart), PERIODICITE_EVALUATION_MOIS);
+    const dueLe = addMonths(derniere ? startOfDay(depart) : depuis(depart, rythmes), PERIODICITE_EVALUATION_MOIS);
     attendues.push({ motif: "ANNUELLE", missionId: null, ...jugee(dueLe, maintenant) });
   }
   return attendues;

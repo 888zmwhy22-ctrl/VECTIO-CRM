@@ -3663,14 +3663,22 @@ model ParametresQualite {
   id String @id @default("GENERAL")
 
   /// Le premier point de suivi tombe N jours après le D+.
-  premierPointSuiviJours          Int @default(30)
+  premierPointSuiviJours          Int       @default(30)
   /// Puis un point tous les N jours après le dernier, consultant et client séparément.
-  periodicitePointConsultantJours Int @default(90)
-  periodicitePointClientJours     Int @default(90)
+  periodicitePointConsultantJours Int       @default(90)
+  periodicitePointClientJours     Int       @default(90)
   /// Une enquête de satisfaction tous les N mois pour une mission en cours.
-  periodiciteEnqueteMois          Int @default(6)
+  periodiciteEnqueteMois          Int       @default(6)
   /// Une note inférieure ou égale propose d'ouvrir une réclamation.
-  seuilNoteReclamation            Int @default(2)
+  seuilNoteReclamation            Int       @default(2)
+  /// Combien de jours après la fin d'une mission son enquête de fin et
+  /// l'évaluation de son prestataire restent attendues (décision du 19/11/2026).
+  delaiEnqueteFinJours            Int       @default(60)
+  /// « Suivi qualité à partir du » : aucune échéance qualité (point de suivi,
+  /// enquête, évaluation) n'est réclamée pour ce qui précède cette date. Vide :
+  /// tout l'historique compte. Sert à allumer le suivi sans que les missions
+  /// d'avant apparaissent toutes en retard.
+  suiviQualiteAPartirDu           DateTime?
 
   /// Q3b — l'entretien de parcours professionnel (loi n° 2025-989), en MOIS.
   /// Valeurs de la loi par défaut ; RÉGLAGES, pour que le conseil RH ou un

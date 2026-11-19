@@ -57,9 +57,13 @@ export function ListeReclamations({
                   {montrerRattachement && reclamation.rattachement ? (
                     <>
                       {" · "}
-                      <Link href={reclamation.rattachement.href} className="hover:text-marque-texte">
-                        {reclamation.rattachement.libelle}
-                      </Link>
+                      {reclamation.rattachement.href ? (
+                        <Link href={reclamation.rattachement.href} className="hover:text-marque-texte">
+                          {reclamation.rattachement.libelle}
+                        </Link>
+                      ) : (
+                        <span className="text-texte-faible">{reclamation.rattachement.libelle}</span>
+                      )}
                     </>
                   ) : null}
                 </p>

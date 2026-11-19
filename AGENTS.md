@@ -1365,7 +1365,9 @@ décision, pas paraphraser le *quoi* du code.
       ou consultant — par UNE fonction, `refusSurReclamation`
       (`services/visibilite.ts`), qu'appellent la fiche, le registre, le
       journal et Ma journée. Ceux qu'elle désigne (déclarant, pilote,
-      responsables d'actions) la voient toujours. Le registre filtre en
+      responsables d'actions) la voient et la traitent toujours, mais la
+      fiche liée qu'ils ne voient pas reste « hors de votre périmètre »
+      (`voitLaFicheRattachee`). Le registre filtre en
       mémoire par cette même fonction : une seconde expression en SQL
       divergerait.
     - **LE JUGEMENT EST PUR** (`src/lib/qualite.ts`) : l'étape affichée et le
@@ -1386,7 +1388,8 @@ décision, pas paraphraser le *quoi* du code.
       du consultant et le journal ; le contrôle 22 de `test:ecrans` vérifie
       que le client ne fuit pas. Les échéances (points, enquêtes) sont
       pures (`src/lib/suivi.ts`) et leurs rythmes des RÉGLAGES
-      (`ParametresQualite`).
+      (`ParametresQualite`), y compris le délai de fin de mission et la date
+      « Suivi qualité à partir du », qui efface ce qui la précède.
     - **UN PRESTATAIRE EST ACHETÉ AU TJM** (Q3a) : `estPrestataireExterne`
       dérive de `remunerationDe` (règle 35). Sa GRILLE d'évaluation est
       versionnée comme un barème ; une évaluation ne se modifie pas, elle

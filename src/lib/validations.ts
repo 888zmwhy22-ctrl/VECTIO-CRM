@@ -2596,6 +2596,8 @@ export const schemaParametresQualite = z.object({
   periodicitePointClientJours: entierBorne("Points avec le client", 7, 365),
   periodiciteEnqueteMois: entierBorne("Enquête en cours de mission", 1, 24),
   seuilNoteReclamation: entierBorne("Note qui propose une réclamation", 0, 4),
+  delaiEnqueteFinJours: entierBorne("Enquête et évaluation de fin de mission", 7, 365),
+  suiviQualiteAPartirDu: dateOptionnelle,
 });
 
 /**

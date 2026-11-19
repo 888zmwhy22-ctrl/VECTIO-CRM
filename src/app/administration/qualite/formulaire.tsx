@@ -10,13 +10,24 @@ import { Bouton, Champ, ZoneTexte } from "@/components/ui/primitives";
 import type { ReglagesQualite } from "@/lib/services/suivi-mission";
 import { modifierReglagesQualite, publierGrille } from "@/app/qualite/suivi/actions";
 
-const CHAMPS: { cle: keyof ReglagesQualite; libelle: string; aide: string; min: number; max: number }[] = [
+type CleNombre = Exclude<keyof ReglagesQualite, "suiviAPartirDu">;
+
+const CHAMPS: { cle: CleNombre; libelle: string; aide: string; min: number; max: number }[] = [
   { cle: "premierPointSuiviJours", libelle: "Premier point de suivi", aide: "En jours après le D+, avec le consultant comme avec le client.", min: 1, max: 180 },
   { cle: "periodicitePointConsultantJours", libelle: "Points avec le consultant", aide: "Tous les … jours, après le dernier point tenu.", min: 7, max: 365 },
   { cle: "periodicitePointClientJours", libelle: "Points avec le client", aide: "Tous les … jours, après le dernier point tenu.", min: 7, max: 365 },
-  { cle: "periodiciteEnqueteMois", libelle: "Enquête en cours de mission", aide: "Tous les … mois après le D+ ou la dernière réponse. L'enquête de fin de mission, elle, est toujours attendue.", min: 1, max: 24 },
+  { cle: "periodiciteEnqueteMois", libelle: "Enquête en cours de mission", aide: "Tous les … mois après le D+ ou la dernière réponse. L'enquête de fin de mission a son propre délai, ci-dessous.", min: 1, max: 24 },
+  { cle: "delaiEnqueteFinJours", libelle: "Fin de mission", aide: "L'enquête de fin de mission et l'évaluation du prestataire restent attendues … jours après la fin.", min: 7, max: 365 },
   { cle: "seuilNoteReclamation", libelle: "Note qui propose une réclamation", aide: "Une note inférieure ou égale propose d'ouvrir une réclamation (0 : jamais).", min: 0, max: 4 },
 ];
+
+/** La date au format d'un `<input type="date">`, en heure locale. */
+function valeurDate(date: Date | null): string {
+  if (!date) return "";
+  const local = new Date(date);
+  local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+  return local.toISOString().slice(0, 10);
+}
 
 export function FormulaireReglagesQualite({ reglages, modifiable }: { reglages: ReglagesQualite; modifiable: boolean }) {
   const [resultat, agir] = useActionState(modifierReglagesQualite, null);
@@ -38,6 +49,20 @@ export function FormulaireReglagesQualite({ reglages, modifiable }: { reglages: 
             />
           </ChampFormulaire>
         ))}
+        <ChampFormulaire
+          id="suiviQualiteAPartirDu"
+          libelle="Suivi qualité à partir du"
+          aide="Aucun point de suivi, aucune enquête ni évaluation n'est réclamé pour ce qui précède cette date. Vide : tout l'historique compte."
+          erreurs={echec?.erreurs?.suiviQualiteAPartirDu}
+        >
+          <Champ
+            id="suiviQualiteAPartirDu"
+            name="suiviQualiteAPartirDu"
+            type="date"
+            defaultValue={echec?.valeurs?.suiviQualiteAPartirDu ?? valeurDate(reglages.suiviAPartirDu)}
+            disabled={!modifiable}
+          />
+        </ChampFormulaire>
       </div>
       {echec ? (
         <p role="alert" className="text-sm text-danger">

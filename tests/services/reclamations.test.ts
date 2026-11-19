@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { etapeReclamation, refusCloture } from "@/lib/qualite";
 import * as reclamations from "@/lib/services/reclamations";
+import { lireFicheMission } from "@/lib/services/missions";
 import { anonymiserCandidat } from "@/lib/services/rgpd-candidats";
 import { organiserDepart } from "@/lib/services/depart-utilisateur";
 import {
@@ -258,6 +259,37 @@ describe("visibilité", () => {
     attendreEchec(await reclamations.lireReclamation(id, contexteDUn(collegue), MAINTENANT));
     attendreReussite(await reclamations.lireReclamation(id, contexteDUn(qualite), MAINTENANT));
     attendreReussite(await reclamations.lireReclamation(id, contexteDUn(declarant), MAINTENANT));
+  });
+
+  it("une personne désignée hors périmètre voit et traite la réclamation, mais pas la fiche liée", async () => {
+    const { porteur, mission, compte, candidat } = await missionDUnManager();
+    const pilote = contexteDUn(porteur);
+    const { id } = attendreReussite(await reclamations.declarerReclamation(declaration({ missionId: mission.id }), pilote, MAINTENANT));
+    attendreReussite(await reclamations.analyserReclamation(id, { cause: "Cause." }, pilote, MAINTENANT));
+    const externe = await creerUtilisateur("RECRUTEUR");
+    const { id: actionId } = attendreReussite(
+      await reclamations.ajouterActionQualite(
+        id,
+        { nature: "CORRECTIVE", description: "Former l'équipe.", responsableId: externe.id, echeanceLe: "2026-11-30" },
+        pilote,
+      ),
+    );
+
+    // Il voit la réclamation et agit dessus…
+    const sienne = attendreReussite(await reclamations.lireReclamation(id, contexteDUn(externe), MAINTENANT));
+    attendreReussite(await reclamations.realiserActionQualite(actionId, { realiseeLe: "2026-11-19" }, contexteDUn(externe), MAINTENANT));
+    // … mais la fiche liée lui est dite « hors de votre périmètre », sans nom ni lien.
+    expect(sienne.rattachement).toEqual({ libelle: "Fiche hors de votre périmètre", href: null });
+    const liste = attendreReussite(await reclamations.listerReclamations(contexteDUn(externe), {}, MAINTENANT));
+    expect(liste.find((r) => r.id === id)?.rattachement?.href).toBeNull();
+    const vu = JSON.stringify([sienne, liste]);
+    expect(vu).not.toContain(compte.nom);
+    expect(vu).not.toContain(candidat.nom);
+    // Et la fiche mission elle-même lui reste fermée.
+    attendreEchec(await lireFicheMission(mission.id, contexteDUn(externe)));
+
+    // Le pilote, qui voit la mission, a le lien.
+    expect(attendreReussite(await reclamations.lireReclamation(id, pilote, MAINTENANT)).rattachement?.href).toBe(`/missions/${mission.id}`);
   });
 
   it("la fiche compte montre aussi les réclamations de ses missions", async () => {

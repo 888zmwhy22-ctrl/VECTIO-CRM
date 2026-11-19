@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { evaluationsAttendues } from "@/lib/suivi";
+import { evaluationsAttendues, RYTHMES_QUALITE_PAR_DEFAUT } from "@/lib/suivi";
 import * as evaluations from "@/lib/services/evaluations-prestataires";
 import {
   attendreEchec,
@@ -55,13 +55,24 @@ describe("les évaluations attendues, sans base", () => {
       { id: "m1", statut: "TERMINEE", demarrageReelLe: new Date("2026-03-02"), finReelleLe: new Date("2026-11-06T00:00:00") },
       { id: "m2", statut: "EN_COURS", demarrageReelLe: new Date("2025-10-01T00:00:00"), finReelleLe: null },
     ];
-    const attendues = evaluationsAttendues(missions, [], MAINTENANT);
+    const attendues = evaluationsAttendues(missions, [], RYTHMES_QUALITE_PAR_DEFAUT, MAINTENANT);
     expect(attendues.map((a) => a.motif).sort()).toEqual(["ANNUELLE", "FIN_MISSION"]);
     expect(attendues.find((a) => a.motif === "ANNUELLE")?.enRetard).toBe(true);
 
-    const apres = evaluationsAttendues(missions, [{ missionId: "m1", evalueeLe: new Date("2026-11-10") }], MAINTENANT);
+    const apres = evaluationsAttendues(missions, [{ missionId: "m1", evalueeLe: new Date("2026-11-10") }], RYTHMES_QUALITE_PAR_DEFAUT, MAINTENANT);
     expect(apres.map((a) => a.motif)).toEqual(["ANNUELLE"]);
     expect(apres[0].enRetard).toBe(false);
+  });
+
+  it("le début du suivi qualité efface ce qui le précède : ni fin de mission d'avant, ni retard annuel ancien", () => {
+    const missions = [
+      { id: "m1", statut: "TERMINEE", demarrageReelLe: new Date("2026-03-02"), finReelleLe: new Date("2026-11-06T00:00:00") },
+      { id: "m2", statut: "EN_COURS", demarrageReelLe: new Date("2025-10-01T00:00:00"), finReelleLe: null },
+    ];
+    const rythmes = { ...RYTHMES_QUALITE_PAR_DEFAUT, suiviAPartirDu: new Date("2026-11-15T00:00:00") };
+    const attendues = evaluationsAttendues(missions, [], rythmes, MAINTENANT);
+    expect(attendues.map((a) => a.motif)).toEqual(["ANNUELLE"]);
+    expect(attendues[0]).toMatchObject({ dueLe: new Date("2027-11-15T00:00:00"), enRetard: false });
   });
 });
 

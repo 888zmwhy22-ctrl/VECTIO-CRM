@@ -138,9 +138,12 @@
   désignées sur la réclamation ; qui porte `QUALITE_TRAITER` pour une
   réclamation sans fiche rattachée.
 - **Conservation proposée** : **5 ans après la clôture** (un cycle de
-  certification et l'audit de renouvellement) **[À VALIDER PAR LOUIS]** ;
+  certification et l'audit de renouvellement) **[validées par Louis le 19/11/2026, sous réserve du conseil RH]** ;
   signalée, jamais appliquée par l'outil (règle 16). L'anonymisation d'un
   consultant vide les textes des réclamations qui le concernent.
+- **Aucune suppression automatique** (décision de Louis du 19/11/2026, règle
+  16) : ces durées sont signalées, jamais appliquées par l'outil. Garder,
+  archiver ou anonymiser reste un geste de Louis, fiche par fiche.
 - **IA** : aucune donnée du registre n'est envoyée à un service d'IA.
 - **Q2 — points de suivi et enquêtes** (modèles `PointSuivi`,
   `EnqueteSatisfaction`) : date, auteur, signal, comptes rendus « mission »
@@ -149,7 +152,7 @@
   la visibilité de la mission ; le compte rendu « consultant », celle de la
   personne. Conservation proposée : **5 ans après la fin de la mission** pour
   ce qui est côté mission ; **durée du contrat + 2 ans** pour le compte rendu
-  « consultant » **[À VALIDER PAR LOUIS]**. L'anonymisation d'un consultant
+  « consultant » **[validées par Louis le 19/11/2026, sous réserve du conseil RH]**. L'anonymisation d'un consultant
   vide les comptes rendus de ses points et les commentaires des enquêtes de
   ses missions.
 - **Q5 — dossier ISO 9001** : un EXPORT des preuves ci-dessus, réservé à
@@ -162,7 +165,7 @@
   `NoteEvaluation`) : freelances et portés ; notes par critère, conclusion,
   commentaire, évaluateur, date. Visibilité du prestataire, le commentaire
   d'une fin de mission suivant la mission. Conservation proposée : **5 ans
-  après la dernière mission du prestataire** **[À VALIDER PAR LOUIS]**.
+  après la dernière mission du prestataire** **[validées par Louis le 19/11/2026, sous réserve du conseil RH]**.
   L'anonymisation vide le commentaire.
 
 ### T6 — Compétences : bilans, entretiens de parcours, formations (Q3b, 19/11/2026)

@@ -750,6 +750,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     periodicitePointClientJours: nombre("Points client (tous les … jours)"),
     periodiciteEnqueteMois: nombre("Enquête en cours de mission (tous les … mois)"),
     seuilNoteReclamation: nombre("Note qui propose une réclamation"),
+    delaiEnqueteFinJours: nombre("Enquête de fin de mission attendue pendant (jours)"),
+    suiviQualiteAPartirDu: { libelle: "Suivi qualité à partir du", genre: "date" },
     delaiPremierEntretienMois: nombre("Premier entretien de parcours (mois après l'entrée)"),
     periodiciteEntretienMois: nombre("Entretien de parcours (tous les … mois)"),
     periodiciteEtatDesLieuxMois: nombre("État des lieux récapitulatif (tous les … mois)"),

@@ -869,7 +869,7 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : section « Suivi de la mission » avec ses échéances en retard, saisie d'un point avec le consultant (deux comptes rendus) et échéance recalculée aussitôt ; réponse d'enquête à 2/5, moyenne affichée et réclamation proposée ; historique « Suivi » de la fiche consultant ; *Administration › Qualité*. Contrôle 22 de `test:ecrans` (le client ne fuit pas par l'historique du consultant), vérifié rouge en cassant le masquage.
 - [ ] La satisfaction sur la fiche compte et la carte « Suivi des missions » de Ma journée : tests de service, pas vues à l'écran.
 - [ ] Un point d'intercontrat saisi depuis la fiche consultant : test de service, pas vu à l'écran.
-- Choix : une enquête de fin de mission n'est plus attendue 60 jours après la fin (`DELAI_ENQUETE_FIN_JOURS`), pour que les missions closes avant le lot ne crient pas toutes le jour où on l'allume. Le contrôle 22 FABRIQUE sa situation (une mission terminée, notée « fabriquée par npm run test:ecrans ») quand la base de démonstration ne l'a pas.
+- Choix : une enquête de fin de mission n'est plus attendue passé un délai après la fin ; décision de Louis du 19/11/2026, ce délai (60 jours par défaut) et une date « Suivi qualité à partir du » sont des RÉGLAGES d'*Administration › Qualité* (ils étaient d'abord une constante, et la date n'existait pas). La date vaut pour toutes les échéances qualité. Le contrôle 22 FABRIQUE sa situation (une mission terminée, notée « fabriquée par npm run test:ecrans ») quand la base de démonstration ne l'a pas.
 
 ### Lot « Qualité ISO 9001 » — Q1, registre des réclamations (19/11/2026)
 

@@ -28,7 +28,6 @@ import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { compteVisible } from "@/lib/perimetre";
 import {
-  DELAI_ENQUETE_FIN_JOURS,
   RYTHMES_QUALITE_PAR_DEFAUT,
   enqueteAttendue,
   moyenneDesNotes,
@@ -71,6 +70,8 @@ export async function lireParametresQualite(): Promise<ReglagesQualite> {
         periodicitePointConsultantJours: ligne.periodicitePointConsultantJours,
         periodicitePointClientJours: ligne.periodicitePointClientJours,
         periodiciteEnqueteMois: ligne.periodiciteEnqueteMois,
+        delaiEnqueteFinJours: ligne.delaiEnqueteFinJours,
+        suiviAPartirDu: ligne.suiviQualiteAPartirDu,
         seuilNoteReclamation: ligne.seuilNoteReclamation,
       }
     : { ...RYTHMES_QUALITE_PAR_DEFAUT, seuilNoteReclamation: 2 };
@@ -485,14 +486,15 @@ export const HORIZON_SUIVI_JOURS = 7;
 /** Ce que JE dois faire sur les missions que je porte : points dus, enquêtes attendues. */
 export async function lireRelancesSuivi(contexte: Contexte, maintenant = new Date()): Promise<RelanceSuivi[]> {
   if (refusFonctionEteinte("QUALITE_ISO") || !contexte.utilisateurId) return [];
-  const [missions, reglages] = await Promise.all([
+  const reglages = await lireParametresQualite();
+  const [missions] = await Promise.all([
     db.mission.findMany({
       where: {
         ...ACTIF,
         proprietaireId: contexte.utilisateurId,
         OR: [
           { statut: "EN_COURS" },
-          { statut: "TERMINEE", finReelleLe: { gte: subDays(startOfDay(maintenant), DELAI_ENQUETE_FIN_JOURS) } },
+          { statut: "TERMINEE", finReelleLe: { gte: subDays(startOfDay(maintenant), reglages.delaiEnqueteFinJours) } },
         ],
       },
       select: {
@@ -506,7 +508,6 @@ export async function lireRelancesSuivi(contexte: Contexte, maintenant = new Dat
         enquetes: { where: ACTIF, select: { motif: true, reponduLe: true } },
       },
     }),
-    lireParametresQualite(),
   ]);
 
   const horizon = addDays(startOfDay(maintenant), HORIZON_SUIVI_JOURS);
