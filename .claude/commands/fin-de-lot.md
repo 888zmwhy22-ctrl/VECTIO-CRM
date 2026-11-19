@@ -29,10 +29,30 @@ coffre, ni site — c'est le bouton de Louis.
    - **À CHAQUE clôture, qu'il y ait une migration ou non** : lance
      `prisma migrate status` sur `vectio_reelle` (lecture seule) et, si des
      migrations sont en attente, ALERTE Louis dans le résumé en les
-     nommant. Ne les applique JAMAIS sans son accord et sans une sauvegarde
-     présente dans l'index (`npm run sauvegarde:etat`) et PLUS RÉCENTE que
-     la dernière migration appliquée à la base réelle. Alors : relevé du
-     nombre de lignes de chaque table avant et après, puis `migrate status`.
+     nommant.
+   - **JUSQU'AU JOUR J — exception du 19/11/2026** (`docs/DECISIONS.md`,
+     section « Ce qui est tranché ») : tant que `vectio_reelle` ne contient
+     AUCUNE donnée métier, applique les migrations en attente à la fin du
+     lot, sans sauvegarde préalable (`npm run db:mettre-a-jour`). Vérifie
+     les deux conditions AVANT, à chaque fois, et dis le résultat :
+     1. les tables métier sont VIDES — comptes, contacts, besoins,
+        positionnements, candidats, missions, activités, tâches, documents,
+        factures (un `count` par table) ; seule la configuration est
+        remplie (utilisateurs, habilitations, postes, sociétés, agences,
+        réglages, objectifs, journal) ;
+     2. chaque migration en attente est ADDITIVE (aucun
+        `-- destructif-assume`).
+     Si l'une manque, l'exception ne s'applique pas : règle stricte
+     ci-dessous. Dans tous les cas : relevé du nombre de lignes de chaque
+     table avant et après, puis `migrate status`.
+   - **RÈGLE STRICTE** (hors exception, et TOUJOURS dès que la production
+     Azure existe — elle s'applique alors à la PRODUCTION, la base locale
+     n'étant plus la référence) : n'applique JAMAIS une migration sans
+     l'accord de Louis et sans une sauvegarde présente dans l'index
+     (`npm run sauvegarde:etat`) et PLUS RÉCENTE que la dernière migration
+     appliquée. Alors : relevé avant et après, puis `migrate status`. En
+     production, ce n'est jamais toi qui migres (règle 40) : c'est le
+     workflow, après son étape de sauvegarde.
    - Ce qui se voit dans le navigateur se vérifie dans le navigateur
      (serveur de développement), pas seulement par les tests.
 
