@@ -39,7 +39,7 @@ import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
 import { estPermission } from "../src/lib/permissions";
-import { TYPES_DOCUMENT } from "../src/lib/referentiels";
+import { TYPES_DOCUMENT_DEPOSABLES } from "../src/lib/referentiels";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -1610,7 +1610,8 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 
   const racine = path.resolve(process.env.DOSSIER_DOCUMENTS ?? path.join(process.cwd(), ".documents"));
   const pieces: { type: string; id: string; deMission: boolean }[] = [];
-  for (const { valeur: type } of TYPES_DOCUMENT) {
+  // Les pièces RH (Q3b) suivent le dossier RH, pas la fiche : contrôle 23.
+  for (const { valeur: type } of TYPES_DOCUMENT_DEPOSABLES) {
     for (const deMission of [false, true]) {
       const nomFichier = `controle-ecrans-${deMission ? "mission" : "personne"}-${type.toLowerCase()}.pdf`;
       const existante = await db.document.findFirst({
@@ -1872,6 +1873,43 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
 }
 
 /**
+ * Q3b : le dossier « bilans et entretiens » d'un collaborateur s'ouvre à lui,
+ * à sa ligne hiérarchique et aux RH — JAMAIS à un pair, même d'habilitation
+ * égale. La réponse au pair est celle d'une adresse inventée (règle 10).
+ */
+async function unBilanNeSeLitPasEntrePairs(utilisateurs: Personne[]) {
+  titre("23. Un bilan ne se lit pas entre pairs");
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true, responsableId: { not: null } },
+    select: { id: true, responsableId: true },
+  });
+  let trio: { personne: Personne; pair: Personne; responsable: Personne } | null = null;
+  for (const fiche of fiches) {
+    const pair = fiches.find(
+      (autre) => autre.id !== fiche.id && autre.responsableId === fiche.responsableId,
+    );
+    const personne = utilisateurs.find((u) => u.id === fiche.id);
+    const lePair = utilisateurs.find((u) => u.id === pair?.id);
+    const responsable = utilisateurs.find((u) => u.id === fiche.responsableId);
+    // Le pair ne doit pas porter `RH_ENTRETIENS`, qui ouvre tout.
+    if (personne && lePair && responsable && !["COSMIC_FOUNDER", "FOUNDER", "DIRECTEUR"].includes(lePair.habilitation)) {
+      trio = { personne, pair: lePair, responsable };
+      break;
+    }
+  }
+  if (!trio) {
+    verifier("le jeu de démonstration a deux collaborateurs sous un même responsable", false);
+    return;
+  }
+  const adresse = `/rh/collaborateurs/${trio.personne.id}`;
+  const inventee = await ouvrir("/rh/collaborateurs/inexistant", trio.pair);
+  const refus = await ouvrir(adresse, trio.pair);
+  verifier("le pair reçoit 404, et le même texte qu'une adresse inventée", refus.statut === 404 && refus.texte === inventee.texte, `Statut ${refus.statut}.`);
+  verifier("la personne ouvre son dossier", (await ouvrir(adresse, trio.personne)).statut === 200);
+  verifier("son responsable l'ouvre", (await ouvrir(adresse, trio.responsable)).statut === 200);
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2025,6 +2063,7 @@ async function main() {
     await lAllerRetourDUnBlocage(admin);
     await uneReclamationSeLitCommeSaMission(utilisateurs);
     await leSuiviNeLaissePasFuirLeClient(utilisateurs);
+    await unBilanNeSeLitPasEntrePairs(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

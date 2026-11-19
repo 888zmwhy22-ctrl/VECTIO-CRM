@@ -365,6 +365,15 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
     ouvreLAdministration: true,
   },
+  // Q3b : délais de l'entretien de parcours et modèle de bilan.
+  {
+    cle: "rh",
+    libelle: "Bilans et entretiens",
+    description: "Délais de l'entretien de parcours professionnel et modèle du bilan annuel.",
+    href: "/administration/rh",
+    condition: fonction("BILANS_RH", permission("RH_ENTRETIENS")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "mise-en-ligne",
     libelle: "Contrôles de mise en ligne",
@@ -430,6 +439,13 @@ export const ALLER_A: readonly Raccourci[] = [
     motsCles: "qualite iso 9001 reclamation non conformite action corrective",
     href: "/qualite/reclamations",
     condition: fonction("QUALITE_ISO", uneParmi("QUALITE_DECLARER", "QUALITE_TRAITER")),
+  },
+  // Q3b : son propre dossier, et ceux de son équipe.
+  {
+    libelle: "Bilans et entretiens",
+    motsCles: "bilan annuel entretien professionnel parcours formation rh competences",
+    href: "/rh",
+    condition: fonction("BILANS_RH", TOUJOURS),
   },
 ];
 
@@ -603,6 +619,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     lien("src/app/consultants/[id]/page.tsx"),
   ],
   "/administration/qualite": [tuile("qualite")],
+  "/administration/rh": [tuile("rh")],
+  "/rh": [ALLER, lien("src/app/rh/[genre]/[id]/page.tsx")],
+  "/rh/[genre]/[id]": [lien("src/lib/entretiens-parcours.ts")],
   "/qualite/reclamations/[id]": [
     lien("src/components/qualite/liste-reclamations.tsx"),
     lien("src/components/journee/ma-journee.tsx"),

@@ -319,6 +319,10 @@ export async function anonymiserCandidat(
   const idsEvaluations = (
     await db.evaluationPrestataire.findMany({ where: { candidatId: id }, select: { id: true } })
   ).map((ligne) => ligne.id);
+  // Q3b : ses bilans annuels — les textes des rubriques le décrivent.
+  const idsReponsesBilan = (
+    await db.reponseBilan.findMany({ where: { bilan: { is: { candidatId: id } } }, select: { id: true } })
+  ).map((ligne) => ligne.id);
   const idsActionsQualite = (
     await db.actionQualite.findMany({ where: { reclamationId: { in: idsReclamations } }, select: { id: true } })
   ).map((ligne) => ligne.id);
@@ -396,6 +400,10 @@ export async function anonymiserCandidat(
       where: { id: { in: idsEvaluations } },
       data: { commentaire: null },
     });
+    await transaction.reponseBilan.updateMany({
+      where: { id: { in: idsReponsesBilan } },
+      data: { texte: "Texte anonymisé" },
+    });
     await transaction.actionQualite.updateMany({
       where: { id: { in: idsActionsQualite } },
       data: { description: "Action anonymisée", commentaireVerification: null },
@@ -418,6 +426,7 @@ export async function anonymiserCandidat(
           { objet: "ACTION_QUALITE", objetId: { in: idsActionsQualite } },
           { objet: "POINT_SUIVI", objetId: { in: idsPointsSuivi } },
           { objet: "EVALUATION_PRESTATAIRE", objetId: { in: idsEvaluations } },
+          { objet: "REPONSE_BILAN", objetId: { in: idsReponsesBilan } },
           { objet: "ENQUETE_SATISFACTION", objetId: { in: idsEnquetes } },
         ],
       },

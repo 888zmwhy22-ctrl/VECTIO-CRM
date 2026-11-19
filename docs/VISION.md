@@ -657,6 +657,33 @@ n'est pas évaluée en tant que telle (choix par défaut du plan).
 - **Visibilité** : celle du prestataire ; le commentaire d'une évaluation de
   fin de mission, et la mission elle-même, suivent la mission.
 
+**Compétences : bilans, entretiens de parcours, formations (7.2)** — sous-lot
+Q3b, derrière l'interrupteur `BILANS_RH` (éteint en production jusqu'à la
+relecture des règles R1 à R12 par le conseil RH).
+
+- **Pour qui** : les collaborateurs du CRM et les consultants SALARIÉS. Un
+  collaborateur non salarié du groupe est déclaré « non concerné », avec un
+  motif. Un consultant a un **manager** — proposé (le porteur de sa mission),
+  confirmé à la main, journalisé, inchangé en intercontrat.
+- **Date d'entrée** : saisie par les RH, proposée pour un consultant (son
+  premier démarrage), jamais posée sans confirmation.
+- **Bilan annuel** : un modèle de rubriques VERSIONNÉ (*Administration ›
+  Bilans et entretiens*). Le responsable rédige et soumet ; la personne écrit
+  ses rubriques et valide ; le responsable valide — figé. Une écriture après
+  la validation de la personne l'annule ; rouvrir exige un motif et efface les
+  deux validations. Un consultant n'a pas d'accès : son manager enregistre sa
+  validation en déposant le bilan SIGNÉ. Campagne : du 1er décembre au
+  31 janvier ; la première est celle de 2026.
+- **Entretien de parcours professionnel** (loi n° 2025-989) : règles R1 à
+  R12 de `docs/ISO9001-CORRESPONDANCE.md`, délais réglables ; aucun texte
+  libre, le compte rendu signé fait foi (déposé pour un consultant, date de
+  remise pour un collaborateur). Alerte trois mois avant dans Ma journée du
+  responsable direct.
+- **Qui voit** : la personne, sa ligne hiérarchique (ou celle de son manager)
+  et `RH_ENTRETIENS` — jamais un pair, jamais par la portée. Chaque lecture du
+  dossier d'un autre est tracée (*Traces d'accès*). Rappel « aucune donnée
+  sensible » en tête du dossier et sous chaque zone de texte. Hors de l'API.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**

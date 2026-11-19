@@ -73,6 +73,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Q3b : éteint en production tant que le conseil RH n'a pas relu les
+  // règles R1 à R12 (décision de Louis du 19/11/2026).
+  BILANS_RH: {
+    libelle: "Bilans annuels, entretiens de parcours professionnel et formations",
+    chantier: "Lot « Qualité ISO 9001 », sous-lot Q3b",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

@@ -188,6 +188,20 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "PointSuivi", colonne: "meneParId", libelle: "point(s) de suivi mené(s)", compter: (id) => db.pointSuivi.count({ where: { meneParId: id } }) },
   { modele: "PointSuivi", colonne: "archiveParId", libelle: "point(s) de suivi archivé(s)", compter: (id) => db.pointSuivi.count({ where: { archiveParId: id } }) },
   { modele: "EnqueteSatisfaction", colonne: "saisieParId", libelle: "enquête(s) de satisfaction saisie(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { saisieParId: id } }) },
+  { modele: "Candidat", colonne: "managerId", libelle: "consultant(s) managé(s)", compter: (id) => db.candidat.count({ where: { managerId: id } }) },
+  { modele: "ModeleBilan", colonne: "publieParId", libelle: "modèle(s) de bilan publié(s)", compter: (id) => db.modeleBilan.count({ where: { publieParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "utilisateurId", libelle: "bilan(s) annuel(s) le concernant", compter: (id) => db.bilanAnnuel.count({ where: { utilisateurId: id } }) },
+  { modele: "BilanAnnuel", colonne: "responsableId", libelle: "bilan(s) annuel(s) en responsable", compter: (id) => db.bilanAnnuel.count({ where: { responsableId: id } }) },
+  { modele: "BilanAnnuel", colonne: "valideCollaborateurParId", libelle: "validation(s) de bilan enregistrée(s)", compter: (id) => db.bilanAnnuel.count({ where: { valideCollaborateurParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "valideResponsableParId", libelle: "bilan(s) validé(s)", compter: (id) => db.bilanAnnuel.count({ where: { valideResponsableParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "rouvertParId", libelle: "bilan(s) rouvert(s)", compter: (id) => db.bilanAnnuel.count({ where: { rouvertParId: id } }) },
+  { modele: "ReponseBilan", colonne: "auteurId", libelle: "rubrique(s) de bilan écrite(s)", compter: (id) => db.reponseBilan.count({ where: { auteurId: id } }) },
+  { modele: "EntretienParcours", colonne: "utilisateurId", libelle: "entretien(s) de parcours le concernant", compter: (id) => db.entretienParcours.count({ where: { utilisateurId: id } }) },
+  { modele: "EntretienParcours", colonne: "meneParId", libelle: "entretien(s) de parcours mené(s)", compter: (id) => db.entretienParcours.count({ where: { meneParId: id } }) },
+  { modele: "EntretienParcours", colonne: "archiveParId", libelle: "entretien(s) de parcours archivé(s)", compter: (id) => db.entretienParcours.count({ where: { archiveParId: id } }) },
+  { modele: "Formation", colonne: "utilisateurId", libelle: "formation(s) suivie(s)", compter: (id) => db.formation.count({ where: { utilisateurId: id } }) },
+  { modele: "Formation", colonne: "saisieParId", libelle: "formation(s) saisie(s)", compter: (id) => db.formation.count({ where: { saisieParId: id } }) },
+  { modele: "Formation", colonne: "archiveParId", libelle: "formation(s) archivée(s)", compter: (id) => db.formation.count({ where: { archiveParId: id } }) },
   { modele: "GrilleEvaluation", colonne: "creeParId", libelle: "grille(s) d'évaluation publiée(s)", compter: (id) => db.grilleEvaluation.count({ where: { creeParId: id } }) },
   { modele: "EvaluationPrestataire", colonne: "evaluateurId", libelle: "évaluation(s) de prestataire faite(s)", compter: (id) => db.evaluationPrestataire.count({ where: { evaluateurId: id } }) },
   { modele: "EvaluationPrestataire", colonne: "archiveParId", libelle: "évaluation(s) de prestataire archivée(s)", compter: (id) => db.evaluationPrestataire.count({ where: { archiveParId: id } }) },
@@ -609,6 +623,18 @@ async function transfererQualite(
   for (const action of actions) {
     const modifiee = await transaction.actionQualite.update({ where: { id: action.id }, data: { responsableId: versId } });
     await journaliserModification(transaction, "ACTION_QUALITE", action.id, action, modifiee, contexte);
+  }
+  // Q3b : les consultants qu'il manageait, et les bilans qu'il devait encore
+  // valider. Un bilan validé garde son responsable : il dit qui a signé.
+  const consultants = await transaction.candidat.findMany({ where: { managerId: deId } });
+  for (const consultant of consultants) {
+    const modifie = await transaction.candidat.update({ where: { id: consultant.id }, data: { managerId: versId } });
+    await journaliserModification(transaction, "CANDIDAT", consultant.id, consultant, modifie, contexte);
+  }
+  const bilans = await transaction.bilanAnnuel.findMany({ where: { responsableId: deId, statut: { not: "VALIDE" } } });
+  for (const bilan of bilans) {
+    const modifie = await transaction.bilanAnnuel.update({ where: { id: bilan.id }, data: { responsableId: versId } });
+    await journaliserModification(transaction, "BILAN_ANNUEL", bilan.id, bilan, modifie, contexte);
   }
   return { RECLAMATION: reclamations.length, ACTION_QUALITE: actions.length };
 }

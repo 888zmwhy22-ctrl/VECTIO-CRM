@@ -1392,6 +1392,15 @@ décision, pas paraphraser le *quoi* du code.
       versionnée comme un barème ; une évaluation ne se modifie pas, elle
       garde sa grille, et son commentaire de fin de mission suit la mission
       (`vueDuPointDeSuivi`).
+    - **UN BILAN SE LIT PAR LA PYRAMIDE, JAMAIS PAR LA PORTÉE** (Q3b,
+      `services/competences.ts`, interrupteur `BILANS_RH`) : la personne, sa
+      ligne (pour un consultant, son manager et la ligne de celui-ci) et
+      `RH_ENTRETIENS` — `peutVoirLeRh`, seule règle, que le journal et les
+      pièces RH (`TYPES_DOCUMENT_RH`, hors du dépôt ordinaire) suivent aussi.
+      Toute lecture du dossier d'un autre est tracée. Les échéances
+      (R2 à R11, campagne de bilans) sont pures, dans
+      `src/lib/entretiens-parcours.ts`, et leurs délais des RÉGLAGES. Rien de
+      tout cela n'entre au catalogue d'API.
 
 ## Avant de livrer
 

@@ -161,6 +161,21 @@ export async function anonymiserUtilisateur(
       data: { message: "(message effacé à l'anonymisation de son auteur)" },
     });
 
+    // Q3b : ses bilans annuels. Les rubriques le décrivent : elles sont
+    // vidées, au bilan comme au journal ; les statuts et dates restent.
+    const sesReponses = await transaction.reponseBilan.findMany({
+      where: { bilan: { is: { utilisateurId: id } } },
+      select: { id: true },
+    });
+    await transaction.reponseBilan.updateMany({
+      where: { id: { in: sesReponses.map((reponse) => reponse.id) } },
+      data: { texte: "Texte anonymisé" },
+    });
+    await transaction.journalModification.updateMany({
+      where: { objet: "REPONSE_BILAN", objetId: { in: sesReponses.map((reponse) => reponse.id) } },
+      data: { ancienneValeur: null, nouvelleValeur: null },
+    });
+
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
     await journaliserAnonymisation(transaction, "UTILISATEUR", id, contexte);
     return suivant;

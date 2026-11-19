@@ -838,6 +838,13 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q3b, bilans, entretiens, formations (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : liste « Bilans et entretiens », dossier d'une collaboratrice avec le rappel « aucune donnée sensible », date d'entrée confirmée et échéance d'entretien recalculée aussitôt (R3, R8), ouverture d'un bilan, rubrique enregistrée. Contrôle 23 de `test:ecrans` (un pair n'ouvre pas le dossier), vérifié rouge.
+- [ ] La double validation, la réouverture, le dépôt du bilan signé d'un consultant, l'entretien de parcours et la formation, l'administration RH (délais, modèle) et la carte « Bilans et entretiens » de Ma journée : tests de service, pas vus à l'écran.
+- [ ] À faire relire au conseil RH : les règles R1 à R12, la campagne de bilans (1er décembre – 31 janvier, première en 2026), les durées de conservation.
+- Choix : le menu « Mon profil » ne porte pas de lien vers « Mon dossier » (un composant client ne sait pas si `BILANS_RH` est allumé) — on y va par ⌘K ou par la liste ; les pièces RH (bilan signé, compte rendu) ne passent jamais par le dépôt ordinaire et ne se lisent qu'avec le dossier ; le dépôt reste fermé en production tant que SharePoint n'est pas branché (I8), comme toute pièce.
+
 ### Lot « Qualité ISO 9001 » — Q3a, évaluation des prestataires (19/11/2026)
 
 - [x] Vu à l'écran (version construite, base démo) : section « Évaluations du prestataire » d'un freelance, formulaire noté sur la grille n° 1, évaluation enregistrée (notes, moyenne, conclusion) ; grille et formulaire de nouvelle version dans *Administration › Qualité*. Contrôle 22 étendu : le commentaire d'une évaluation de fin de mission ne fuit pas — vérifié rouge en cassant le masquage.

@@ -15,6 +15,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SuiviDuConsultant } from "@/components/qualite/sections-suivi";
 import { EvaluationsDuPrestataire } from "@/components/qualite/evaluations-prestataire";
+import { LienDossierRh } from "@/components/rh/lien-dossier-rh";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
@@ -229,6 +230,8 @@ export default async function FicheConsultantPage({
         <SuiviDuConsultant contexte={contexte} candidatId={consultant.id} />
 
         <EvaluationsDuPrestataire contexte={contexte} candidatId={consultant.id} />
+
+        <LienDossierRh contexte={contexte} candidatId={consultant.id} />
 
         <ReclamationsDeLaFiche
           contexte={contexte}

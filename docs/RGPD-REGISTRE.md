@@ -159,6 +159,31 @@
   après la dernière mission du prestataire** **[À VALIDER PAR LOUIS]**.
   L'anonymisation vide le commentaire.
 
+### T6 — Compétences : bilans, entretiens de parcours, formations (Q3b, 19/11/2026)
+
+- **Finalité** : suivre les formations, tenir les entretiens de parcours
+  professionnel (obligation légale, loi n° 2025-989) et les bilans annuels.
+- **Base légale** : obligation légale (6.1.c) pour l'entretien de parcours ;
+  intérêt légitime (6.1.f) pour le bilan annuel et les formations.
+- **Personnes** : collaborateurs du CRM et consultants salariés.
+- **Données** (modèles `BilanAnnuel`, `ReponseBilan`, `EntretienParcours`,
+  `Formation`, et `entreeLe`, `managerId`, `rhNonConcerneMotif`) : date
+  d'entrée, textes des rubriques du bilan, validations datées, dates et types
+  d'entretien (aucun texte libre), comptes rendus et bilans signés déposés
+  (consultants), formations. **Aucune donnée sensible au sens de l'article
+  9** : rappel affiché à l'écran.
+- **Destinataires** : la personne, sa ligne hiérarchique (ou celle de son
+  manager), qui porte `RH_ENTRETIENS`. Chaque consultation du dossier d'un
+  autre est tracée (`CONSULTATION_BILAN`, une ligne par lecteur, personne et
+  jour). Aucune sortie par l'API ni vers une IA.
+- **Conservation proposée** : bilans — durée du contrat + 2 ans ;
+  entretiens de parcours, états des lieux, formations — durée du contrat +
+  6 ans **[À VALIDER PAR LOUIS ET LE CONSEIL RH]**. L'anonymisation d'un
+  consultant ou d'un collaborateur vide les textes des rubriques, au bilan
+  comme au journal.
+- **Information** : à prévoir dans la note d'information des salariés
+  **[À COMPLÉTER PAR LOUIS]**.
+
 ## 4. T4 — Pilotage financier et variable
 
 - **Finalité** : chiffre d'affaires, marge, contrôles financiers, objectifs,

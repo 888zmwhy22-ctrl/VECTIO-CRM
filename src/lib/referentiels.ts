@@ -858,9 +858,23 @@ export const TYPES_DOCUMENT = [
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+  // Q3b : déposés par le dossier RH seulement, jamais par le dépôt ordinaire,
+  // et lus par la ligne hiérarchique et les RH — pas par tout le vivier.
+  { valeur: "BILAN_SIGNE", libelle: "Bilan annuel signé", ton: "premium" },
+  { valeur: "ENTRETIEN_PARCOURS_SIGNE", libelle: "Compte rendu d'entretien de parcours", ton: "premium" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
+
+/** Q3b : les pièces du dossier RH. Elles ne suivent pas la règle ordinaire de la fiche. */
+export const TYPES_DOCUMENT_RH: readonly TypeDocument[] = ["BILAN_SIGNE", "ENTRETIEN_PARCOURS_SIGNE"];
+
+export function estDocumentRh(type: string): boolean {
+  return (TYPES_DOCUMENT_RH as readonly string[]).includes(type);
+}
+
+/** Ce que le dépôt ORDINAIRE propose et accepte : tout sauf les pièces RH. */
+export const TYPES_DOCUMENT_DEPOSABLES = TYPES_DOCUMENT.filter((type) => !estDocumentRh(type.valeur));
 
 // -----------------------------------------------------------------------------
 //  Missions
@@ -1282,6 +1296,13 @@ export const OBJETS_JOURNALISES = [
   // Q3a : l'évaluation des prestataires et les versions de sa grille.
   { valeur: "EVALUATION_PRESTATAIRE", libelle: "Évaluation d'un prestataire", ton: "premium" },
   { valeur: "GRILLE_EVALUATION", libelle: "Grille d'évaluation des prestataires", ton: "neutre" },
+  // Q3b : bilans annuels (et leurs rubriques), entretiens de parcours,
+  // formations, modèle de bilan.
+  { valeur: "BILAN_ANNUEL", libelle: "Bilan annuel", ton: "premium" },
+  { valeur: "REPONSE_BILAN", libelle: "Rubrique d'un bilan", ton: "premium" },
+  { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
+  { valeur: "FORMATION", libelle: "Formation", ton: "info" },
+  { valeur: "MODELE_BILAN", libelle: "Modèle de bilan", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1327,6 +1348,9 @@ export const ACTIONS_JOURNAL = [
   // Une ligne par lecteur, personne regardée et JOUR — garantie par un index
   // unique partiel de la base, pas par une promesse du code.
   { valeur: "CONSULTATION_VARIABLE", libelle: "Consultation du variable", ton: "neutre" },
+  // Q3b : quelqu'un d'autre que la personne a ouvert ses bilans et
+  // entretiens. Une ligne par lecteur, personne et jour (index partiel).
+  { valeur: "CONSULTATION_BILAN", libelle: "Consultation des bilans", ton: "neutre" },
   // Lot « Variable » : le fichier de paie d'un mois validé a été téléchargé.
   { valeur: "EXPORT", libelle: "Export", ton: "neutre" },
   // Audit du 16/11/2026 : un contrat ou un titre de séjour a été téléchargé.
@@ -2290,9 +2314,9 @@ export const TYPES_TRACE_ACCES = [
   { valeur: "DOCUMENT_SENSIBLE", libelle: "Document sensible", ton: "neutre", actions: ["TELECHARGEMENT"] },
   {
     valeur: "CONSULTATION",
-    libelle: "Consultation de variable ou de salaire",
+    libelle: "Consultation de variable, de salaire ou de bilan",
     ton: "neutre",
-    actions: ["CONSULTATION_VARIABLE", "CONSULTATION_SALAIRE"],
+    actions: ["CONSULTATION_VARIABLE", "CONSULTATION_SALAIRE", "CONSULTATION_BILAN"],
   },
   { valeur: "VOIR_COMME", libelle: "Voir comme", ton: "neutre", actions: ["VOIR_COMME"] },
 ] as const satisfies readonly (EntreeReferentiel<string> & { actions: readonly ActionJournal[] })[];
@@ -2420,3 +2444,45 @@ export const CONCLUSIONS_EVALUATION = [
   { valeur: "SOUS_RESERVE", libelle: "Sous réserve", ton: "attention", aide: "On peut le solliciter de nouveau, en tenant compte de ce qui est écrit." },
   { valeur: "NE_PLUS_SOLLICITER", libelle: "À ne plus solliciter", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — compétences : bilans, entretiens, formations (Q3b)
+// -----------------------------------------------------------------------------
+
+/** Qui rédige une rubrique du bilan. */
+export const REDACTEURS_RUBRIQUE = [
+  { valeur: "RESPONSABLE", libelle: "Le responsable", ton: "info" },
+  { valeur: "COLLABORATEUR", libelle: "Le collaborateur", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const STATUTS_BILAN = [
+  { valeur: "BROUILLON", libelle: "En rédaction", ton: "neutre" },
+  { valeur: "SOUMIS", libelle: "Soumis au collaborateur", ton: "attention" },
+  { valeur: "VALIDE_COLLABORATEUR", libelle: "Validé par le collaborateur", ton: "info" },
+  { valeur: "VALIDE", libelle: "Validé par les deux parties", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const TYPES_ENTRETIEN_PARCOURS = [
+  { valeur: "PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
+  { valeur: "ETAT_DES_LIEUX", libelle: "État des lieux récapitulatif", ton: "premium", aide: "Tous les huit ans d'ancienneté ; il tient lieu d'entretien de parcours de l'année." },
+  { valeur: "REPRISE", libelle: "Entretien de reprise", ton: "neutre", aide: "Au retour d'un congé ou d'une longue absence. Le CRM ne connaît pas les absences : c'est aux RH de le poser." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Ce que Ma journée demande au sujet des compétences (calculé, jamais stocké). */
+export const RELANCES_RH = [
+  { valeur: "DATE_ENTREE", libelle: "Date d'entrée à renseigner", ton: "attention" },
+  { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours", ton: "info" },
+  { valeur: "ETAT_DES_LIEUX", libelle: "État des lieux récapitulatif", ton: "premium" },
+  { valeur: "BILAN_A_OUVRIR", libelle: "Bilan annuel à faire", ton: "info" },
+  { valeur: "BILAN_A_SOUMETTRE", libelle: "Bilan à soumettre", ton: "attention" },
+  { valeur: "BILAN_A_VALIDER_COLLABORATEUR", libelle: "Bilan à valider (collaborateur)", ton: "attention" },
+  { valeur: "BILAN_A_VALIDER_RESPONSABLE", libelle: "Bilan à valider (responsable)", ton: "attention" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Le rappel affiché en tête de chaque formulaire de bilan, d'entretien et de
+ * formation, et sous chaque zone de texte (décision de Louis du 19/11/2026).
+ * Aucune détection automatique : elle ferait croire à une protection.
+ */
+export const RAPPEL_DONNEES_SENSIBLES =
+  "Ne saisissez aucune information de santé, de vie privée, d'opinion, d'appartenance syndicale ou de sanction disciplinaire. Ce bilan peut être lu par le collaborateur et sa ligne hiérarchique.";

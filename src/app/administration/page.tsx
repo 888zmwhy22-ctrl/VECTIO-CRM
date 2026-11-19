@@ -55,6 +55,7 @@ const ICONES: Record<string, LucideIcon> = {
   ia: Sparkles,
   api: Plug,
   qualite: ShieldCheck,
+  rh: ShieldCheck,
 };
 
 export default async function PageAdministration() {

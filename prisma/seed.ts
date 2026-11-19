@@ -82,6 +82,11 @@ async function main() {
   await db.ouvertureDeCompte.deleteMany();
   await db.entretien.deleteMany();
   await db.renouvellement.deleteMany();
+  // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+  await db.reponseBilan.deleteMany();
+  await db.bilanAnnuel.deleteMany();
+  await db.entretienParcours.deleteMany();
+  await db.formation.deleteMany();
   await db.document.deleteMany();
   await db.accordDemarrage.deleteMany();
   await db.mission.deleteMany();

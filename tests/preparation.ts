@@ -62,6 +62,11 @@ beforeEach(async () => {
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
+    // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+    db.reponseBilan.deleteMany(),
+    db.bilanAnnuel.deleteMany(),
+    db.entretienParcours.deleteMany(),
+    db.formation.deleteMany(),
     db.document.deleteMany(),
     // Les ouvertures de compte avant les missions ET les comptes : elles
     // pointent vers le compte en `Restrict`, volontairement — aucune donnée

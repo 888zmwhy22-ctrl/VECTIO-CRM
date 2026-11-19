@@ -340,6 +340,12 @@ export const PERMISSIONS = [
     libelle: "Piloter la qualité",
     aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction.",
   },
+  {
+    valeur: "RH_ENTRETIENS",
+    domaine: "QUALITE",
+    libelle: "Bilans, entretiens et formations de tous",
+    aide: "Voir et tenir les bilans annuels, les entretiens de parcours professionnel et les formations de TOUT le monde — au-delà de sa ligne hiérarchique, qui y a déjà accès. Saisir les dates d'entrée, régler le modèle de bilan et les délais légaux. Chaque consultation d'un bilan est tracée.",
+  },
 ] as const satisfies readonly EntreePermission[];
 
 export type Permission = (typeof PERMISSIONS)[number]["valeur"];

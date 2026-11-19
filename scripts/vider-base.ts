@@ -115,6 +115,11 @@ async function main() {
   await db.tache.deleteMany();
   await db.activite.deleteMany();
   await db.renouvellement.deleteMany();
+  // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+  await db.reponseBilan.deleteMany();
+  await db.bilanAnnuel.deleteMany();
+  await db.entretienParcours.deleteMany();
+  await db.formation.deleteMany();
   await db.document.deleteMany();
   // Les réunions Teams et leurs propositions pointent vers un compte, un
   // contact et un organisateur en `Restrict` : elles manquaient ici.

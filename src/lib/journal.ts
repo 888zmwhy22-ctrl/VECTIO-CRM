@@ -80,6 +80,8 @@ import {
   MOTIFS_ENQUETE,
   MOYENS_RECUEIL_ENQUETE,
   MOTIFS_EVALUATION,
+  STATUTS_BILAN,
+  TYPES_ENTRETIEN_PARCOURS,
   CONCLUSIONS_EVALUATION,
   type EntreeReferentiel,
   type ObjetJournalise,
@@ -243,6 +245,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Descriptif, sans effet sur les droits — mais c'est ce que les gens
     // lisent sur une fiche, et une correction silencieuse serait trompeuse.
     intitulePoste: texte("Intitulé de poste"),
+    // Q3b : la date d'entrée fait courir les entretiens de parcours.
+    entreeLe: { libelle: "Date d'entrée", genre: "date" },
+    rhNonConcerneMotif: texte("Hors bilans et entretiens (motif)"),
     actif: { libelle: "Compte actif", genre: "booleen" },
     entraOid: texte("Compte Microsoft"),
     // Depuis le lot 5, ces deux champs décident de QUI VOIT QUOI (règle 17) :
@@ -333,6 +338,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
     conservationMotif: texte("Motif de la prolongation"),
     consultantDepuisLe: { libelle: "Consultant depuis le", genre: "date" },
+    // Q3b : date d'entrée et manager — la ligne qui voit et valide ses bilans.
+    entreeLe: { libelle: "Date d'entrée", genre: "date" },
+    managerId: lien("Manager", "utilisateur"),
     // Journalisée comme le reste — savoir QU'UN salaire a changé, par qui et
     // quand, relève de la traçabilité. Les MONTANTS, eux, sont masqués à la
     // lecture pour qui n'a pas le droit de les voir (`CHAMPS_SENSIBLES`).
@@ -679,12 +687,64 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     effetLe: { libelle: "En vigueur depuis", genre: "date" },
     creeParId: lien("Créée par", "utilisateur"),
   },
+  BILAN_ANNUEL: {
+    utilisateurId: lien("Collaborateur", "utilisateur"),
+    candidatId: lien("Consultant", "candidat"),
+    annee: nombre("Année"),
+    modeleId: texte("Modèle"),
+    responsableId: lien("Responsable", "utilisateur"),
+    statut: referentiel("Statut", STATUTS_BILAN),
+    soumisLe: { libelle: "Soumis le", genre: "dateHeure" },
+    valideCollaborateurLe: { libelle: "Validé par le collaborateur le", genre: "dateHeure" },
+    valideCollaborateurParId: lien("Validation du collaborateur enregistrée par", "utilisateur"),
+    documentSigneId: texte("Bilan signé"),
+    valideResponsableLe: { libelle: "Validé par le responsable le", genre: "dateHeure" },
+    valideResponsableParId: lien("Validé par", "utilisateur"),
+    rouvertLe: { libelle: "Rouvert le", genre: "dateHeure" },
+    rouvertParId: lien("Rouvert par", "utilisateur"),
+    motifReouverture: texte("Motif de réouverture"),
+  },
+  REPONSE_BILAN: {
+    bilanId: texte("Bilan"),
+    rubriqueId: texte("Rubrique"),
+    texte: texte("Texte"),
+    auteurId: lien("Écrit par", "utilisateur"),
+  },
+  ENTRETIEN_PARCOURS: {
+    utilisateurId: lien("Collaborateur", "utilisateur"),
+    candidatId: lien("Consultant", "candidat"),
+    type: referentiel("Type", TYPES_ENTRETIEN_PARCOURS),
+    tenuLe: { libelle: "Tenu le", genre: "date" },
+    meneParId: lien("Mené par", "utilisateur"),
+    compteRenduRemisLe: { libelle: "Compte rendu remis le", genre: "date" },
+    documentId: texte("Compte rendu signé"),
+  },
+  FORMATION: {
+    utilisateurId: lien("Collaborateur", "utilisateur"),
+    candidatId: lien("Consultant", "candidat"),
+    intitule: texte("Intitulé"),
+    organisme: texte("Organisme"),
+    debutLe: { libelle: "Début", genre: "date" },
+    finLe: { libelle: "Fin", genre: "date" },
+    dureeHeures: nombre("Durée (heures)"),
+    obligatoire: { libelle: "Obligatoire", genre: "booleen" },
+    saisieParId: lien("Saisie par", "utilisateur"),
+  },
+  MODELE_BILAN: {
+    version: nombre("Version"),
+    effetLe: { libelle: "En vigueur depuis", genre: "date" },
+    publieParId: lien("Publié par", "utilisateur"),
+  },
   PARAMETRES_QUALITE: {
     premierPointSuiviJours: nombre("Premier point de suivi (jours après le D+)"),
     periodicitePointConsultantJours: nombre("Points consultant (tous les … jours)"),
     periodicitePointClientJours: nombre("Points client (tous les … jours)"),
     periodiciteEnqueteMois: nombre("Enquête en cours de mission (tous les … mois)"),
     seuilNoteReclamation: nombre("Note qui propose une réclamation"),
+    delaiPremierEntretienMois: nombre("Premier entretien de parcours (mois après l'entrée)"),
+    periodiciteEntretienMois: nombre("Entretien de parcours (tous les … mois)"),
+    periodiciteEtatDesLieuxMois: nombre("État des lieux récapitulatif (tous les … mois)"),
+    alerteEntretienAvantMois: nombre("Alerte avant l'échéance (mois)"),
     modifieParId: lien("Modifié par", "utilisateur"),
   },
   SOCIETE: {
