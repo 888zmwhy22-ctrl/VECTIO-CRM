@@ -34,6 +34,14 @@ resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
     administratorLogin: utilisateurAdministrateur
     administratorLoginPassword: motDePasseAdministrateur
     storage: {
+      // SSD PREMIUM (v1), IMPOSÉ — constat du 19/11/2026. Sans type précisé,
+      // Azure choisit désormais en France Central le « SSD Premium v2 », qui
+      // n'accepte PAS le niveau Burstable : la création échouait avec un
+      // trompeur « SkuNotAvailable » (le portail, lui, l'écrit : « Burstable
+      // n'est pas pris en charge pour le serveur avec SSD Premium v2 »).
+      // Le SSD Premium v1 accepte B1ms, et c'est lui que couvrent les 32 Go
+      // offerts pendant 12 mois.
+      type: 'Premium_LRS'
       storageSizeGB: 32
       // DÉCISION DU 18/11/2026 : PAS D'AUGMENTATION AUTOMATIQUE. Un stockage
       // qui grandit seul grandit aussi la facture, et ne se réduit jamais.

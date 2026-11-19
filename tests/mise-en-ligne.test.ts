@@ -154,6 +154,10 @@ describe("les garde-fous de coût et de secrets de l'infrastructure (décisions 
     expect(tout).not.toMatch(/autoGrow: 'Enabled'/);
     expect(tout).toMatch(/autoGrow: 'Disabled'/);
     expect(tout).toMatch(/backupRetentionDays: 7\b/);
+    // Constat du 19/11/2026 : sans type imposé, Azure prend le SSD Premium v2,
+    // incompatible avec Burstable (« SkuNotAvailable »).
+    expect(tout).toMatch(/type: 'Premium_LRS'\s*\n\s*storageSizeGB: 32/);
+    expect(tout).not.toMatch(/PremiumV2_LRS/);
     expect(tout).toMatch(/metricName: 'storage_percent'[\s\S]{0,120}threshold: 80/);
     expect(tout).toMatch(/metricName: 'is_db_alive'/);
   });
