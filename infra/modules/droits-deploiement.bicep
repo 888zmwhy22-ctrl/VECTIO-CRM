@@ -38,7 +38,7 @@ resource adresseDeLaBase 'Microsoft.KeyVault/vaults/secrets@2023-07-01' existing
   name: 'url-base-de-donnees'
 }
 
-resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = {
+resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' existing = {
   name: nomServeur
 }
 

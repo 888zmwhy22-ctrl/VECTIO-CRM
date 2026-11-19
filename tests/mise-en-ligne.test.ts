@@ -158,6 +158,11 @@ describe("les garde-fous de coût et de secrets de l'infrastructure (décisions 
     // incompatible avec Burstable (« SkuNotAvailable »).
     expect(tout).toMatch(/type: 'Premium_LRS'\s*\n\s*storageSizeGB: 32/);
     expect(tout).not.toMatch(/PremiumV2_LRS/);
+    // Constat du 19/11/2026 : avec l'interface 2024-08-01, Azure refusait B1ms
+    // en France Central ; le portail emploie 2025-08-01, et le crée.
+    expect(tout).not.toMatch(/DBforPostgreSQL\/flexibleServers[^@']*@2024-/);
+    expect(tout).toMatch(/DBforPostgreSQL\/flexibleServers@2025-08-01' = \{/);
+    expect(tout).toMatch(/tier: 'P4'/);
     expect(tout).toMatch(/metricName: 'storage_percent'[\s\S]{0,120}threshold: 80/);
     expect(tout).toMatch(/metricName: 'is_db_alive'/);
   });
