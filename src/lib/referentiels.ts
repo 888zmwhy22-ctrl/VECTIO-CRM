@@ -578,6 +578,17 @@ export function remunerationDe(valeur: string | null | undefined): Remuneration 
   return type ? remunerationDuContrat(type) : null;
 }
 
+/**
+ * Un PRESTATAIRE EXTERNE au sens de l'ISO 9001 (8.4) : quelqu'un que VECTIO
+ * achète au TJM — freelance ou porté. Dérivé de `remunerationDe` (règle 35),
+ * pour que le jour où un type de contrat s'ajoute, la question soit tranchée
+ * au même endroit. « Les deux » n'est pas un contrat : ce n'est pas un
+ * prestataire tant qu'on ne sait pas.
+ */
+export function estPrestataireExterne(contrat: string | null | undefined): boolean {
+  return remunerationDe(contrat) === "TJM";
+}
+
 /** Ce qui ferait bouger le candidat : plusieurs choix possibles. */
 export const LEVIERS = [
   { valeur: "SALAIRE", libelle: "Salaire", ton: "info" },
@@ -1268,6 +1279,9 @@ export const OBJETS_JOURNALISES = [
   { valeur: "POINT_SUIVI", libelle: "Point de suivi", ton: "info" },
   { valeur: "ENQUETE_SATISFACTION", libelle: "Enquête de satisfaction", ton: "succes" },
   { valeur: "PARAMETRES_QUALITE", libelle: "Réglages de la qualité", ton: "neutre" },
+  // Q3a : l'évaluation des prestataires et les versions de sa grille.
+  { valeur: "EVALUATION_PRESTATAIRE", libelle: "Évaluation d'un prestataire", ton: "premium" },
+  { valeur: "GRILLE_EVALUATION", libelle: "Grille d'évaluation des prestataires", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -2388,4 +2402,21 @@ export const RELANCES_SUIVI = [
   { valeur: "POINT_CLIENT", libelle: "Point de suivi client", ton: "accent" },
   { valeur: "ENQUETE_FIN_MISSION", libelle: "Enquête de fin de mission", ton: "succes" },
   { valeur: "ENQUETE_PERIODIQUE", libelle: "Enquête de satisfaction", ton: "succes" },
+  { valeur: "EVALUATION_FIN_MISSION", libelle: "Évaluation du prestataire", ton: "premium" },
+  { valeur: "EVALUATION_ANNUELLE", libelle: "Réévaluation annuelle du prestataire", ton: "premium" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — évaluation des prestataires (sous-lot Q3a)
+// -----------------------------------------------------------------------------
+
+export const MOTIFS_EVALUATION = [
+  { valeur: "FIN_MISSION", libelle: "Fin de mission", ton: "info" },
+  { valeur: "ANNUELLE", libelle: "Réévaluation annuelle", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const CONCLUSIONS_EVALUATION = [
+  { valeur: "RECONDUIRE", libelle: "À reconduire", ton: "succes" },
+  { valeur: "SOUS_RESERVE", libelle: "Sous réserve", ton: "attention", aide: "On peut le solliciter de nouveau, en tenant compte de ce qui est écrit." },
+  { valeur: "NE_PLUS_SOLLICITER", libelle: "À ne plus solliciter", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];

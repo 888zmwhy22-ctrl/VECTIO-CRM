@@ -365,6 +365,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     POINT_SUIVI: Prisma.PointSuiviScalarFieldEnum,
     ENQUETE_SATISFACTION: Prisma.EnqueteSatisfactionScalarFieldEnum,
     PARAMETRES_QUALITE: Prisma.ParametresQualiteScalarFieldEnum,
+    EVALUATION_PRESTATAIRE: Prisma.EvaluationPrestataireScalarFieldEnum,
+    GRILLE_EVALUATION: Prisma.GrilleEvaluationScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

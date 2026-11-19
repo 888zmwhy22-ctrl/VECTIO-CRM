@@ -188,6 +188,9 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "PointSuivi", colonne: "meneParId", libelle: "point(s) de suivi mené(s)", compter: (id) => db.pointSuivi.count({ where: { meneParId: id } }) },
   { modele: "PointSuivi", colonne: "archiveParId", libelle: "point(s) de suivi archivé(s)", compter: (id) => db.pointSuivi.count({ where: { archiveParId: id } }) },
   { modele: "EnqueteSatisfaction", colonne: "saisieParId", libelle: "enquête(s) de satisfaction saisie(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { saisieParId: id } }) },
+  { modele: "GrilleEvaluation", colonne: "creeParId", libelle: "grille(s) d'évaluation publiée(s)", compter: (id) => db.grilleEvaluation.count({ where: { creeParId: id } }) },
+  { modele: "EvaluationPrestataire", colonne: "evaluateurId", libelle: "évaluation(s) de prestataire faite(s)", compter: (id) => db.evaluationPrestataire.count({ where: { evaluateurId: id } }) },
+  { modele: "EvaluationPrestataire", colonne: "archiveParId", libelle: "évaluation(s) de prestataire archivée(s)", compter: (id) => db.evaluationPrestataire.count({ where: { archiveParId: id } }) },
   { modele: "EnqueteSatisfaction", colonne: "archiveParId", libelle: "enquête(s) de satisfaction archivée(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { archiveParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les

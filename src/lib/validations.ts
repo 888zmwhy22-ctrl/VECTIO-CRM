@@ -81,6 +81,8 @@ import {
   SIGNAUX_POINT_SUIVI,
   MOTIFS_ENQUETE,
   MOYENS_RECUEIL_ENQUETE,
+  MOTIFS_EVALUATION,
+  CONCLUSIONS_EVALUATION,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2620,4 +2622,49 @@ export const schemaEnqueteSatisfaction = z.object({
   reponduLe: dateObligatoire("La date de la réponse est obligatoire."),
   note: entierBorne("La note", 1, 5),
   commentaire: texteQualiteFacultatif,
+});
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — évaluation des prestataires (sous-lot Q3a)
+// -----------------------------------------------------------------------------
+
+/** Les champs communs ; les notes, une par critère de la grille, sont lues par le service. */
+export const schemaEvaluationPrestataire = z.object({
+  candidatId: z.preprocess(normaliserVide, z.string().trim().min(1, "Le prestataire est obligatoire.").max(64)),
+  missionId: identifiantFacultatif,
+  motif: parmiReferentiel(MOTIFS_EVALUATION),
+  evalueeLe: dateObligatoire("La date de l'évaluation est obligatoire."),
+  conclusion: parmiReferentiel(CONCLUSIONS_EVALUATION),
+  commentaire: texteQualiteFacultatif,
+});
+
+/** Une note de critère, de 1 à 5. */
+export const schemaNoteCritere = entierBorne("La note", 1, 5);
+
+/**
+ * Une nouvelle version de la grille : un critère par ligne, et son aide
+ * après « : » si l'on veut. Deux à dix critères — au-delà, on ne remplit
+ * plus une évaluation, on la subit.
+ */
+export const schemaGrilleEvaluation = z.object({
+  criteres: z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .transform((texte) =>
+        texte
+          .split("\n")
+          .map((ligne) => ligne.trim())
+          .filter(Boolean)
+          .map((ligne) => {
+            const [libelle, ...aide] = ligne.split(" : ");
+            return { libelle: libelle.trim().slice(0, 120), aide: aide.join(" : ").trim().slice(0, 300) || null };
+          }),
+      )
+      .refine((criteres) => criteres.length >= 2 && criteres.length <= 10, "Entre deux et dix critères, un par ligne.")
+      .refine(
+        (criteres) => new Set(criteres.map((critere) => critere.libelle.toLowerCase())).size === criteres.length,
+        "Deux critères portent le même nom.",
+      ),
+  ),
 });

@@ -31,6 +31,7 @@ import { listerInformationsEnRetard } from "@/lib/services/information-rgpd";
 import { lireRappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { lireRelancesQualite } from "@/lib/services/reclamations";
 import { lireRelancesSuivi } from "@/lib/services/suivi-mission";
+import { lireRelancesEvaluation } from "@/lib/services/evaluations-prestataires";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -145,6 +146,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     avisDemarrage,
     relancesQualite,
     relancesSuivi,
+    relancesEvaluation,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -204,6 +206,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireRelancesQualite(contexte, maintenant),
     // Q2 : les points de suivi dus et les enquêtes attendues sur MES missions.
     lireRelancesSuivi(contexte, maintenant),
+    // Q3a : les évaluations de prestataires qui me reviennent.
+    lireRelancesEvaluation(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -270,6 +274,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     avisDemarrage,
     relancesQualite,
     relancesSuivi,
+    relancesEvaluation,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

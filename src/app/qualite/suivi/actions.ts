@@ -16,6 +16,7 @@ import {
   enregistrerPointSuivi,
   modifierParametresQualite,
 } from "@/lib/services/suivi-mission";
+import { evaluerPrestataire, publierGrilleEvaluation } from "@/lib/services/evaluations-prestataires";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -69,4 +70,29 @@ export async function modifierReglagesQualite(_precedent: ResultatAction | null,
   revalidatePath("/administration/qualite");
   rafraichir();
   return { succes: true };
+}
+
+// -----------------------------------------------------------------------------
+//  Q3a — évaluation des prestataires
+// -----------------------------------------------------------------------------
+
+export async function evaluer(_precedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => evaluerPrestataire(lireFormulaire(donnees), await contexteCourant()),
+    "L'évaluation n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  rafraichir();
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function publierGrille(_precedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => publierGrilleEvaluation(lireFormulaire(donnees), await contexteCourant()),
+    "La grille n'a pas pu être publiée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/administration/qualite");
+  rafraichir();
+  return { succes: true, id: resultat.donnees.id };
 }

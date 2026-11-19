@@ -384,35 +384,39 @@ model Utilisateur {
   pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
-  postes                    PosteUtilisateur[]     @relation("PosteDe")
-  postesFixes               PosteUtilisateur[]     @relation("PosteFixePar")
-  postesArchives            Poste[]                @relation("ArchivagePoste")
-  baremesModifies           Bareme[]               @relation("BaremeModifiePar")
-  lettresObjectifs          LettreObjectifs[]      @relation("LettreObjectifsDe")
-  lettresSaisies            LettreObjectifs[]      @relation("LettreObjectifsSaisiePar")
-  coutsSaisis               CoutSaisi[]            @relation("CoutSaisiPar")
-  validationsVariables      ValidationVariable[]   @relation("ValidationVariablePar")
-  variablesValides          LigneVariableValidee[] @relation("LigneVariableDe")
-  reprisesVariables         RepriseVariable[]      @relation("RepriseVariableDe")
-  reprisesDecidees          RepriseVariable[]      @relation("RepriseVariableDecidePar")
+  postes                    PosteUtilisateur[]      @relation("PosteDe")
+  postesFixes               PosteUtilisateur[]      @relation("PosteFixePar")
+  postesArchives            Poste[]                 @relation("ArchivagePoste")
+  baremesModifies           Bareme[]                @relation("BaremeModifiePar")
+  lettresObjectifs          LettreObjectifs[]       @relation("LettreObjectifsDe")
+  lettresSaisies            LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
+  coutsSaisis               CoutSaisi[]             @relation("CoutSaisiPar")
+  validationsVariables      ValidationVariable[]    @relation("ValidationVariablePar")
+  variablesValides          LigneVariableValidee[]  @relation("LigneVariableDe")
+  reprisesVariables         RepriseVariable[]       @relation("RepriseVariableDe")
+  reprisesDecidees          RepriseVariable[]       @relation("RepriseVariableDecidePar")
   // Lot 3b : les problèmes signalés et traités, les nouveautés publiées.
-  signalementsFaits         Signalement[]          @relation("SignalementPar")
-  signalementsTraites       Signalement[]          @relation("SignalementTraitePar")
-  nouveautesPubliees        Nouveaute[]            @relation("NouveautePubliee")
+  signalementsFaits         Signalement[]           @relation("SignalementPar")
+  signalementsTraites       Signalement[]           @relation("SignalementTraitePar")
+  nouveautesPubliees        Nouveaute[]             @relation("NouveautePubliee")
   // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions.
-  reclamationsDeclarees     Reclamation[]          @relation("ReclamationDeclareePar")
-  reclamationsPilotees      Reclamation[]          @relation("ReclamationPilotee")
-  reclamationsCloses        Reclamation[]          @relation("ReclamationClosePar")
-  reclamationsArchivees     Reclamation[]          @relation("ArchivageReclamation")
-  actionsQualite            ActionQualite[]        @relation("ActionQualiteResponsable")
-  actionsVerifiees          ActionQualite[]        @relation("ActionQualiteVerifieePar")
-  actionsArchivees          ActionQualite[]        @relation("ArchivageActionQualite")
+  reclamationsDeclarees     Reclamation[]           @relation("ReclamationDeclareePar")
+  reclamationsPilotees      Reclamation[]           @relation("ReclamationPilotee")
+  reclamationsCloses        Reclamation[]           @relation("ReclamationClosePar")
+  reclamationsArchivees     Reclamation[]           @relation("ArchivageReclamation")
+  actionsQualite            ActionQualite[]         @relation("ActionQualiteResponsable")
+  actionsVerifiees          ActionQualite[]         @relation("ActionQualiteVerifieePar")
+  actionsArchivees          ActionQualite[]         @relation("ArchivageActionQualite")
   // Q2 : suivi de mission et satisfaction.
-  parametresQualiteModifies ParametresQualite[]    @relation("ParametresQualiteModifiesPar")
-  pointsSuiviMenes          PointSuivi[]           @relation("PointSuiviMenePar")
-  pointsSuiviArchives       PointSuivi[]           @relation("ArchivagePointSuivi")
-  enquetesSaisies           EnqueteSatisfaction[]  @relation("EnqueteSaisiePar")
-  enquetesArchivees         EnqueteSatisfaction[]  @relation("ArchivageEnquete")
+  parametresQualiteModifies ParametresQualite[]     @relation("ParametresQualiteModifiesPar")
+  pointsSuiviMenes          PointSuivi[]            @relation("PointSuiviMenePar")
+  pointsSuiviArchives       PointSuivi[]            @relation("ArchivagePointSuivi")
+  enquetesSaisies           EnqueteSatisfaction[]   @relation("EnqueteSaisiePar")
+  enquetesArchivees         EnqueteSatisfaction[]   @relation("ArchivageEnquete")
+  // Q3a : évaluation des prestataires.
+  grillesEvaluationCreees   GrilleEvaluation[]      @relation("GrilleEvaluationCreeePar")
+  evaluationsFaites         EvaluationPrestataire[] @relation("EvaluationFaitePar")
+  evaluationsArchivees      EvaluationPrestataire[] @relation("ArchivageEvaluation")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1028,6 +1032,8 @@ model Candidat {
   reclamations Reclamation[]
   /// Q2 : les points de suivi qui suivent la personne, de mission en mission.
   pointsSuivi  PointSuivi[]
+  /// Q3a : évaluations du freelance ou du porté (8.4).
+  evaluations  EvaluationPrestataire[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -1337,6 +1343,8 @@ model Mission {
   /// Q2 : points de suivi et enquêtes de satisfaction de la mission.
   pointsSuivi       PointSuivi[]
   enquetes          EnqueteSatisfaction[]
+  /// Q3a : évaluation du prestataire en fin de mission.
+  evaluations       EvaluationPrestataire[]
   /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
   ouvertureDeCompte OuvertureDeCompte?
 
@@ -3709,4 +3717,92 @@ model EnqueteSatisfaction {
   @@index([reponduLe])
   @@index([archiveLe])
   @@map("enquetes_satisfaction")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — évaluation des prestataires (8.4), sous-lot Q3a
+/// =============================================================================
+///  Une GRILLE est une version DATÉE de critères, comme un barème : modifier
+///  les critères crée une nouvelle version, et une évaluation garde la grille
+///  avec laquelle elle a été faite — une grille changée ne réécrit jamais une
+///  évaluation passée. Aucune ligne n'est modifiée ni supprimée.
+model GrilleEvaluation {
+  id      String   @id @default(cuid())
+  version Int      @unique
+  effetLe DateTime
+
+  creeLe    DateTime     @default(now())
+  creeParId String?
+  creePar   Utilisateur? @relation("GrilleEvaluationCreeePar", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  criteres    CritereEvaluation[]
+  evaluations EvaluationPrestataire[]
+
+  @@map("grilles_evaluation")
+}
+
+model CritereEvaluation {
+  id       String           @id @default(cuid())
+  grilleId String
+  grille   GrilleEvaluation @relation(fields: [grilleId], references: [id], onDelete: Restrict)
+  ordre    Int
+  libelle  String
+  aide     String?
+
+  notes NoteEvaluation[]
+
+  @@unique([grilleId, ordre])
+  @@map("criteres_evaluation")
+}
+
+/// L'évaluation d'un freelance ou d'un porté : en FIN DE MISSION (rattachée à
+/// la mission) ou ANNUELLE (sans mission). Elle ne se modifie pas : une
+/// évaluation est un jugement daté ; une erreur s'archive et l'on en refait
+/// une (règle 8).
+model EvaluationPrestataire {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat         @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?         @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  grilleId   String
+  grille     GrilleEvaluation @relation(fields: [grilleId], references: [id], onDelete: Restrict)
+
+  /// Voir MOTIFS_EVALUATION : FIN_MISSION | ANNUELLE.
+  motif        String
+  evalueeLe    DateTime
+  evaluateurId String?
+  evaluateur   Utilisateur? @relation("EvaluationFaitePar", fields: [evaluateurId], references: [id], onDelete: SetNull)
+  /// Voir CONCLUSIONS_EVALUATION : RECONDUIRE | SOUS_RESERVE | NE_PLUS_SOLLICITER.
+  conclusion   String
+  commentaire  String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageEvaluation", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  notes NoteEvaluation[]
+
+  @@index([candidatId])
+  @@index([missionId])
+  @@index([evalueeLe])
+  @@index([archiveLe])
+  @@map("evaluations_prestataires")
+}
+
+/// La note d'un critère, de 1 à 5. Écrite avec son évaluation, jamais après.
+model NoteEvaluation {
+  id           String                @id @default(cuid())
+  evaluationId String
+  evaluation   EvaluationPrestataire @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  critereId    String
+  critere      CritereEvaluation     @relation(fields: [critereId], references: [id], onDelete: Restrict)
+  note         Int
+
+  @@unique([evaluationId, critereId])
+  @@map("notes_evaluation")
 }

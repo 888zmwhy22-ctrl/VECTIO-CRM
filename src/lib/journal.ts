@@ -79,6 +79,8 @@ import {
   SIGNAUX_POINT_SUIVI,
   MOTIFS_ENQUETE,
   MOYENS_RECUEIL_ENQUETE,
+  MOTIFS_EVALUATION,
+  CONCLUSIONS_EVALUATION,
   type EntreeReferentiel,
   type ObjetJournalise,
 } from "@/lib/referentiels";
@@ -661,6 +663,21 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     note: nombre("Note sur 5"),
     commentaire: texte("Commentaire"),
     saisieParId: lien("Saisie par", "utilisateur"),
+  },
+  EVALUATION_PRESTATAIRE: {
+    candidatId: lien("Prestataire", "candidat"),
+    missionId: lien("Mission", "mission"),
+    grilleId: texte("Grille"),
+    motif: referentiel("Motif", MOTIFS_EVALUATION),
+    evalueeLe: { libelle: "Évaluée le", genre: "date" },
+    evaluateurId: lien("Évaluée par", "utilisateur"),
+    conclusion: referentiel("Conclusion", CONCLUSIONS_EVALUATION),
+    commentaire: texte("Commentaire"),
+  },
+  GRILLE_EVALUATION: {
+    version: nombre("Version"),
+    effetLe: { libelle: "En vigueur depuis", genre: "date" },
+    creeParId: lien("Créée par", "utilisateur"),
   },
   PARAMETRES_QUALITE: {
     premierPointSuiviJours: nombre("Premier point de suivi (jours après le D+)"),

@@ -152,6 +152,12 @@
   « consultant » **[À VALIDER PAR LOUIS]**. L'anonymisation d'un consultant
   vide les comptes rendus de ses points et les commentaires des enquêtes de
   ses missions.
+- **Q3a — évaluations des prestataires** (modèles `EvaluationPrestataire`,
+  `NoteEvaluation`) : freelances et portés ; notes par critère, conclusion,
+  commentaire, évaluateur, date. Visibilité du prestataire, le commentaire
+  d'une fin de mission suivant la mission. Conservation proposée : **5 ans
+  après la dernière mission du prestataire** **[À VALIDER PAR LOUIS]**.
+  L'anonymisation vide le commentaire.
 
 ## 4. T4 — Pilotage financier et variable
 

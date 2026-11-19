@@ -1836,8 +1836,28 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
     });
   }
 
+  // Q3a : une évaluation de fin de mission suit la même règle — son
+  // commentaire parle de la mission.
+  const AVIS = "Contrôle des écrans : avis sur la mission";
+  const grille = await db.grilleEvaluation.findFirst({ orderBy: { version: "desc" }, select: { id: true } });
+  if (grille && !(await db.evaluationPrestataire.findFirst({ where: { missionId: choisie.id, commentaire: AVIS } }))) {
+    await db.evaluationPrestataire.create({
+      data: {
+        candidatId: choisie.candidatId,
+        missionId: choisie.id,
+        grilleId: grille.id,
+        motif: "FIN_MISSION",
+        evalueeLe: new Date(),
+        conclusion: "RECONDUIRE",
+        commentaire: AVIS,
+        evaluateurId: choisie.proprietaireId,
+      },
+    });
+  }
+
   const fiche = await ouvrir(`/consultants/${choisie.candidatId}`, alternant);
   verifier("l'Alternant lit le compte rendu « consultant »", fiche.texte.includes(PERSONNEL));
+  verifier("ni le commentaire d'une évaluation de fin de mission", grille !== null && !fiche.texte.includes(AVIS));
   verifier("mais jamais le compte rendu « mission »", !fiche.texte.includes(SECRET));
   verifier(
     "et le point dit « hors de votre périmètre » au lieu de nommer le client",
@@ -1847,6 +1867,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
   if (porteur) {
     const vuParLePorteur = await ouvrir(`/consultants/${choisie.candidatId}`, porteur);
     verifier("le porteur de la mission, lui, lit les deux", vuParLePorteur.texte.includes(SECRET) && vuParLePorteur.texte.includes(PERSONNEL));
+    verifier("et le commentaire de l'évaluation", vuParLePorteur.texte.includes(AVIS));
   }
 }
 

@@ -75,6 +75,8 @@ async function main() {
   // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
   await db.pointSuivi.deleteMany();
   await db.enqueteSatisfaction.deleteMany();
+  await db.noteEvaluation.deleteMany();
+  await db.evaluationPrestataire.deleteMany();
   await db.actionQualite.deleteMany();
   await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();

@@ -638,6 +638,25 @@ la pilote, qui porte une de ses actions) la voient toujours.
 - **Ma journée** rappelle au porteur de la mission les points dus dans les
   sept jours ou en retard, et les enquêtes attendues.
 
+**Évaluation des prestataires (8.4)** — sous-lot Q3a. Un prestataire est
+quelqu'un que VECTIO achète au TJM — freelance ou porté
+(`estPrestataireExterne`, dérivé de la règle 35) ; la société de portage
+n'est pas évaluée en tant que telle (choix par défaut du plan).
+
+- **Quand** : à la fin de chaque mission (attendue pendant 60 jours, par le
+  porteur de la mission) et une fois par an tant qu'il est en mission (par
+  qui le suit), douze mois après la dernière évaluation.
+- **Comment** : une note de 1 à 5 par critère de la GRILLE en vigueur, une
+  conclusion (à reconduire, sous réserve, à ne plus solliciter) et un
+  commentaire. La grille est VERSIONNÉE (*Administration › Qualité*,
+  `QUALITE_PILOTER`) : publier une nouvelle version ne change aucune
+  évaluation passée. Version 1 : qualité du travail, respect des délais,
+  communication, respect des règles du client, suivi administratif.
+- **Une évaluation ne se modifie pas** : c'est un jugement daté ; une erreur
+  s'archive et l'on en refait une.
+- **Visibilité** : celle du prestataire ; le commentaire d'une évaluation de
+  fin de mission, et la mission elle-même, suivent la mission.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**

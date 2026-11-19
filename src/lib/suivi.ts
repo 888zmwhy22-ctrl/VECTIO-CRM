@@ -109,3 +109,54 @@ export function moyenneDesNotes(notes: readonly number[]): number | null {
   if (notes.length === 0) return null;
   return Math.round((notes.reduce((somme, note) => somme + note, 0) / notes.length) * 10) / 10;
 }
+
+// -----------------------------------------------------------------------------
+//  Évaluation des prestataires (sous-lot Q3a, exigence 8.4)
+// -----------------------------------------------------------------------------
+
+/**
+ * Un prestataire en mission se réévalue tous les douze mois ; une évaluation
+ * de fin de mission compte comme la dernière. Constante et non réglage : la
+ * norme parle de réévaluation « périodique », et l'annuel est l'usage que
+ * l'auditeur attend.
+ */
+export const PERIODICITE_EVALUATION_MOIS = 12;
+
+export type EvaluationAttendue = Echeance & { motif: "FIN_MISSION" | "ANNUELLE"; missionId: string | null };
+
+/**
+ * Les évaluations attendues d'un prestataire externe :
+ *   · une par mission terminée depuis moins de `DELAI_ENQUETE_FIN_JOURS`
+ *     (le même délai que l'enquête client) et pas encore évaluée ;
+ *   · une réévaluation annuelle tant qu'il est en mission, douze mois après
+ *     la dernière évaluation — ou après le démarrage de la mission en cours.
+ */
+export function evaluationsAttendues(
+  missions: readonly (MissionSuivie & { id: string })[],
+  evaluations: readonly { missionId: string | null; evalueeLe: Date }[],
+  maintenant: Date,
+): EvaluationAttendue[] {
+  const attendues: EvaluationAttendue[] = [];
+  const aujourdhui = startOfDay(maintenant).getTime();
+
+  for (const mission of missions) {
+    if (mission.statut !== "TERMINEE" || !mission.finReelleLe) continue;
+    if (evaluations.some((evaluation) => evaluation.missionId === mission.id)) continue;
+    if (addDays(startOfDay(mission.finReelleLe), DELAI_ENQUETE_FIN_JOURS).getTime() < aujourdhui) continue;
+    attendues.push({ motif: "FIN_MISSION", missionId: mission.id, ...jugee(startOfDay(mission.finReelleLe), maintenant) });
+  }
+
+  const enCours = missions.filter((mission) => mission.statut === "EN_COURS" && mission.demarrageReelLe);
+  if (enCours.length > 0) {
+    const derniere = evaluations.reduce<Date | null>(
+      (plusRecente, evaluation) => (!plusRecente || evaluation.evalueeLe > plusRecente ? evaluation.evalueeLe : plusRecente),
+      null,
+    );
+    const depart =
+      derniere ??
+      enCours.reduce((plusAncien, mission) => (mission.demarrageReelLe! < plusAncien ? mission.demarrageReelLe! : plusAncien), enCours[0].demarrageReelLe!);
+    const dueLe = addMonths(startOfDay(depart), PERIODICITE_EVALUATION_MOIS);
+    attendues.push({ motif: "ANNUELLE", missionId: null, ...jugee(dueLe, maintenant) });
+  }
+  return attendues;
+}

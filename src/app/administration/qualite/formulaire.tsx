@@ -6,9 +6,9 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { Check, Loader2 } from "lucide-react";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
-import { Bouton, Champ } from "@/components/ui/primitives";
+import { Bouton, Champ, ZoneTexte } from "@/components/ui/primitives";
 import type { ReglagesQualite } from "@/lib/services/suivi-mission";
-import { modifierReglagesQualite } from "@/app/qualite/suivi/actions";
+import { modifierReglagesQualite, publierGrille } from "@/app/qualite/suivi/actions";
 
 const CHAMPS: { cle: keyof ReglagesQualite; libelle: string; aide: string; min: number; max: number }[] = [
   { cle: "premierPointSuiviJours", libelle: "Premier point de suivi", aide: "En jours après le D+, avec le consultant comme avec le client.", min: 1, max: 180 },
@@ -50,17 +50,47 @@ export function FormulaireReglagesQualite({ reglages, modifiable }: { reglages: 
           Réglages enregistrés.
         </p>
       ) : null}
-      {modifiable ? <BoutonEnregistrer /> : null}
+      {modifiable ? <BoutonEnregistrer libelle="Enregistrer" /> : null}
     </form>
   );
 }
 
-function BoutonEnregistrer() {
+function BoutonEnregistrer({ libelle }: { libelle: string }) {
   const { pending } = useFormStatus();
   return (
     <Bouton type="submit" variante="principal" disabled={pending}>
       {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-      Enregistrer
+      {libelle}
     </Bouton>
+  );
+}
+
+/** Une nouvelle version de la grille : un critère par ligne, l'aide après « : ». */
+export function FormulaireGrille({ initiale }: { initiale: string }) {
+  const [resultat, agir] = useActionState(publierGrille, null);
+  const echec = resultat && !resultat.succes ? resultat : null;
+  return (
+    <form action={agir} className="space-y-4 border-t border-bordure px-5 py-5">
+      <ChampFormulaire
+        id="criteres"
+        libelle="Nouvelle version"
+        aide="Un critère par ligne ; une aide facultative après « : ». Entre deux et dix critères, notés de 1 à 5."
+        erreurs={echec?.erreurs?.criteres}
+      >
+        <ZoneTexte id="criteres" name="criteres" rows={6} defaultValue={echec?.valeurs?.criteres ?? initiale} required />
+      </ChampFormulaire>
+      {echec ? (
+        <p role="alert" className="text-sm text-danger">
+          {echec.message}
+        </p>
+      ) : null}
+      {resultat?.succes ? (
+        <p className="flex items-center gap-2 text-sm text-succes">
+          <Check className="size-4" />
+          Nouvelle version publiée.
+        </p>
+      ) : null}
+      <BoutonEnregistrer libelle="Publier la nouvelle version" />
+    </form>
   );
 }

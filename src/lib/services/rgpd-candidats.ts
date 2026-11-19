@@ -315,6 +315,10 @@ export async function anonymiserCandidat(
   const idsEnquetes = (
     await db.enqueteSatisfaction.findMany({ where: { mission: { is: { candidatId: id } } }, select: { id: true } })
   ).map((ligne) => ligne.id);
+  // Q3a : ses évaluations de prestataire — le commentaire le juge.
+  const idsEvaluations = (
+    await db.evaluationPrestataire.findMany({ where: { candidatId: id }, select: { id: true } })
+  ).map((ligne) => ligne.id);
   const idsActionsQualite = (
     await db.actionQualite.findMany({ where: { reclamationId: { in: idsReclamations } }, select: { id: true } })
   ).map((ligne) => ligne.id);
@@ -388,6 +392,10 @@ export async function anonymiserCandidat(
       where: { id: { in: idsEnquetes } },
       data: { commentaire: null },
     });
+    await transaction.evaluationPrestataire.updateMany({
+      where: { id: { in: idsEvaluations } },
+      data: { commentaire: null },
+    });
     await transaction.actionQualite.updateMany({
       where: { id: { in: idsActionsQualite } },
       data: { description: "Action anonymisée", commentaireVerification: null },
@@ -409,6 +417,7 @@ export async function anonymiserCandidat(
           { objet: "RECLAMATION", objetId: { in: idsReclamations } },
           { objet: "ACTION_QUALITE", objetId: { in: idsActionsQualite } },
           { objet: "POINT_SUIVI", objetId: { in: idsPointsSuivi } },
+          { objet: "EVALUATION_PRESTATAIRE", objetId: { in: idsEvaluations } },
           { objet: "ENQUETE_SATISFACTION", objetId: { in: idsEnquetes } },
         ],
       },

@@ -645,6 +645,20 @@ async function ficheDuJournalVisible(
   }
   // Q2 : un point de suivi livre son historique à qui voit TOUT le point (son
   // journal recopie le compte rendu « mission ») ; une enquête, à qui voit la mission.
+  // Q3a : une évaluation de fin de mission se lit comme un point de suivi (son
+  // commentaire parle de la mission) ; une évaluation annuelle, comme la personne.
+  if (objet === "EVALUATION_PRESTATAIRE") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const evaluation = await db.evaluationPrestataire.findUnique({
+      where: { id: objetId },
+      select: {
+        mission: { select: { proprietaireId: true, entite: true, compteId: true } },
+        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+      },
+    });
+    if (!evaluation) return OUVERTE;
+    return { visible: vueDuPointDeSuivi(contexte, await perimetreDe(contexte), evaluation) === "COMPLETE", chiffresMasques: false };
+  }
   if (objet === "POINT_SUIVI" || objet === "ENQUETE_SATISFACTION") {
     if (!contexte) return { visible: false, chiffresMasques: true };
     const perimetre = await perimetreDe(contexte);

@@ -1387,6 +1387,11 @@ décision, pas paraphraser le *quoi* du code.
       que le client ne fuit pas. Les échéances (points, enquêtes) sont
       pures (`src/lib/suivi.ts`) et leurs rythmes des RÉGLAGES
       (`ParametresQualite`).
+    - **UN PRESTATAIRE EST ACHETÉ AU TJM** (Q3a) : `estPrestataireExterne`
+      dérive de `remunerationDe` (règle 35). Sa GRILLE d'évaluation est
+      versionnée comme un barème ; une évaluation ne se modifie pas, elle
+      garde sa grille, et son commentaire de fin de mission suit la mission
+      (`vueDuPointDeSuivi`).
 
 ## Avant de livrer
 

@@ -838,6 +838,12 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q3a, évaluation des prestataires (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo) : section « Évaluations du prestataire » d'un freelance, formulaire noté sur la grille n° 1, évaluation enregistrée (notes, moyenne, conclusion) ; grille et formulaire de nouvelle version dans *Administration › Qualité*. Contrôle 22 étendu : le commentaire d'une évaluation de fin de mission ne fuit pas — vérifié rouge en cassant le masquage.
+- [ ] Publier une nouvelle version de la grille depuis l'écran, et les relances d'évaluation dans Ma journée : tests de service, pas vus à l'écran.
+- Choix : la réévaluation est ANNUELLE par constante (`PERIODICITE_EVALUATION_MOIS`), pas un réglage ; la société de portage n'a pas de fiche (Q4 du plan, défaut retenu) ; le contrat qui fait foi est celui proposé au candidat, sinon son souhait déclaré.
+
 ### Lot « Qualité ISO 9001 » — Q2, suivi de mission et satisfaction (19/11/2026)
 
 - [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : section « Suivi de la mission » avec ses échéances en retard, saisie d'un point avec le consultant (deux comptes rendus) et échéance recalculée aussitôt ; réponse d'enquête à 2/5, moyenne affichée et réclamation proposée ; historique « Suivi » de la fiche consultant ; *Administration › Qualité*. Contrôle 22 de `test:ecrans` (le client ne fuit pas par l'historique du consultant), vérifié rouge en cassant le masquage.
