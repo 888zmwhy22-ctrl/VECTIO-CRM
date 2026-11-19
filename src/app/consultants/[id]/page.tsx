@@ -12,6 +12,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
+import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
@@ -219,6 +220,17 @@ export default async function FicheConsultantPage({
             )}
           </Carte>
         </div>
+
+        {/* Lot « Qualité ISO 9001 » : ce qui porte sur la personne elle-même.
+            Une réclamation sur l'une de ses missions reste sur la mission :
+            elle parle du client. */}
+        <ReclamationsDeLaFiche
+          contexte={contexte}
+          filtre={{ candidatId: consultant.id }}
+          adresseDeclarer={`/qualite/reclamations/nouvelle?candidat=${consultant.id}`}
+          modifiable={!consultant.archiveLe}
+          messageVide="Aucune réclamation sur ce consultant."
+        />
 
         <JournalModifications evenements={journal.evenements} total={journal.total} />
       </div>

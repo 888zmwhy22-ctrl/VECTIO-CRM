@@ -838,6 +838,14 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q1, registre des réclamations (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : déclaration interne, fiche R-0001, analyse, action corrective, « marquer faite », vérification d'efficacité, clôture, journal de la réclamation et des actions ; section « Réclamations et non-conformités » sur une fiche mission et formulaire pré-rattaché (« Mission de … chez … ») ; carte « Registre qualité » dans Ma journée. Contrôle 21 de `test:ecrans` (une réclamation se lit comme sa mission).
+- [ ] La section sur la fiche compte (onglet Missions) et sur la fiche consultant : couvertes par le code et les tests de service, pas vues à l'écran.
+- [ ] Un pilote Manager qui traite sans `QUALITE_TRAITER`, et le responsable d'une action hors du périmètre de la mission : tests de service, pas vus à l'écran.
+- [ ] L'interrupteur éteint (comme en production) : tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
+- Choix : le registre se filtre EN MÉMOIRE par la même fonction que la fiche (`refusSurReclamation`), 500 lignes au plus ; les personnes désignées voient toujours la réclamation, même hors périmètre, parce qu'on la leur a confiée.
+
 ### Audit avant mise en ligne — corrections (17/11/2026)
 
 - [x] Vu à l'écran (serveur de développement) : écran d'erreur serveur et écran d'erreur du navigateur, chacun avec son identifiant retrouvé dans Administration › Erreurs du serveur (version et personne comprises) ; Traces d'accès filtrées par type, export CSV, et sa propre trace. Version construite : erreurs (fondateur oui, Business Manager 404), réglage « annoncer à tout le groupe ».

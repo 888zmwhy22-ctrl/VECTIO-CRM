@@ -232,6 +232,8 @@ describe("organiser un départ", () => {
       TACHE: 1,
       EQUIPE: 2,
       AGENCE: 1,
+      RECLAMATION: 0,
+      ACTION_QUALITE: 0,
     });
 
     const relire = {

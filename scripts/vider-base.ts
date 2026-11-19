@@ -125,6 +125,10 @@ async function main() {
   // ne doit pas être le chemin par lequel on contournerait la règle. Elle part
   // donc ici, avec le reste, puisque c'est l'outil d'administration qui
   // supprime et lui seul.
+  // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
+  // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+  await db.actionQualite.deleteMany();
+  await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();
   // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
   await db.accordDemarrage.deleteMany();

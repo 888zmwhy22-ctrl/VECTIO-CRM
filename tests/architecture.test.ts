@@ -322,6 +322,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // Lot 3b : la dernière bannière « Nouveautés » fermée. Un réglage
     // d'affichage écrit d'un clic, sans rien décider.
     "nouveautesVues",
+    // Lot « Qualité ISO 9001 » : le numéro d'une réclamation (« R-0042 »),
+    // posé par la base à la création et jamais réécrit — un identifiant.
+    "numero",
   ]);
 
   const CHAMPS_DU_SCHEMA = {
@@ -355,6 +358,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     POINT_HEBDO: Prisma.PointHebdoScalarFieldEnum,
     // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge.
     CHALLENGE: Prisma.ChallengeScalarFieldEnum,
+    // Lot « Qualité ISO 9001 » : le registre est une preuve d'audit ; un champ
+    // oublié serait une décision qualité prise sans trace.
+    RECLAMATION: Prisma.ReclamationScalarFieldEnum,
+    ACTION_QUALITE: Prisma.ActionQualiteScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

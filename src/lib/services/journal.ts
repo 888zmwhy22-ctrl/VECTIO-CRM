@@ -30,7 +30,7 @@ import {
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { estChampSensible, VALEUR_MASQUEE } from "@/lib/services/droits";
-import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { RELECTURE_RECLAMATION, refusSurReclamation, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -622,6 +622,21 @@ async function ficheDuJournalVisible(
     MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
   } as const;
   const OUVERTE = { visible: true, chiffresMasques: false };
+  // Lot « Qualité ISO 9001 » : une réclamation et ses actions se lisent comme
+  // la réclamation, qui se lit comme sa fiche rattachée (`refusSurReclamation`).
+  if (objet === "RECLAMATION" || objet === "ACTION_QUALITE") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const reclamationId =
+      objet === "RECLAMATION"
+        ? objetId
+        : (await db.actionQualite.findUnique({ where: { id: objetId }, select: { reclamationId: true } }))?.reclamationId;
+    const reclamation = reclamationId
+      ? await db.reclamation.findUnique({ where: { id: reclamationId }, include: RELECTURE_RECLAMATION })
+      : null;
+    if (!reclamation) return OUVERTE;
+    const refus = refusSurReclamation(contexte, await perimetreDe(contexte), reclamation);
+    return { visible: refus === null, chiffresMasques: false };
+  }
   if (!(objet in lire)) return OUVERTE;
   if (!contexte) return { visible: false, chiffresMasques: true };
 

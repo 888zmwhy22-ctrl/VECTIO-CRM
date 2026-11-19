@@ -119,6 +119,30 @@
   **[À COMPLÉTER PAR LOUIS : durée après la fin du contrat — documents RH,
   titre de séjour]**
 
+### T3 bis — Registre qualité (lot « Qualité ISO 9001 », 19/11/2026)
+
+- **Finalité** : tenir le registre des réclamations, non-conformités et
+  actions correctives exigé par l'ISO 9001 (10.2), et en prouver le
+  traitement à l'audit.
+- **Base légale** : intérêt légitime (6.1.f) — maîtriser la qualité de la
+  prestation et démontrer la conformité à la norme.
+- **Personnes** : consultants, contacts clients, collaborateurs (déclarant,
+  pilote, responsables d'actions).
+- **Données** (modèles `Reclamation`, `ActionQualite`) : type, origine,
+  gravité, date des faits, fiche rattachée (compte, mission ou consultant),
+  titre, description, cause, actions (description, responsable, échéance,
+  date de réalisation, vérification d'efficacité et son commentaire), qui a
+  déclaré, piloté, clos. Le formulaire rappelle de ne saisir **aucune donnée
+  de santé ni d'appréciation sur la vie privée**.
+- **Destinataires** : qui voit la fiche rattachée (règle 17) ; les personnes
+  désignées sur la réclamation ; qui porte `QUALITE_TRAITER` pour une
+  réclamation sans fiche rattachée.
+- **Conservation proposée** : **5 ans après la clôture** (un cycle de
+  certification et l'audit de renouvellement) **[À VALIDER PAR LOUIS]** ;
+  signalée, jamais appliquée par l'outil (règle 16). L'anonymisation d'un
+  consultant vide les textes des réclamations qui le concernent.
+- **IA** : aucune donnée du registre n'est envoyée à un service d'IA.
+
 ## 4. T4 — Pilotage financier et variable
 
 - **Finalité** : chiffre d'affaires, marge, contrôles financiers, objectifs,

@@ -1655,6 +1655,80 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT « QUALITÉ ISO 9001 » : une réclamation se lit comme la fiche à laquelle
+ * elle est rattachée (règle 17). Sur une mission hors de son périmètre,
+ * l'Alternant ne la trouve ni par son adresse — la même réponse qu'une adresse
+ * inventée — ni dans le registre ; le porteur de la mission la voit, sur la
+ * fiche mission comme dans le registre.
+ */
+async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
+  titre("21. Une réclamation se lit comme sa mission");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    select: { id: true, proprietaireId: true },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if ((await ouvrir(`/missions/${mission.id}`, alternant)).statut === 404) {
+      choisie = mission;
+      break;
+    }
+  }
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (!choisie || !porteur) {
+    verifier("le jeu de démonstration a une mission hors du périmètre de l'Alternant", false);
+    return;
+  }
+
+  // Idempotent : relancé, le contrôle retrouve sa réclamation au lieu d'en créer une autre.
+  const TITRE = "Contrôle des écrans : réclamation de mission";
+  const reclamation =
+    (await db.reclamation.findFirst({ where: { missionId: choisie.id, titre: TITRE }, select: { id: true } })) ??
+    (await db.reclamation.create({
+      data: {
+        type: "RECLAMATION",
+        origine: "CLIENT",
+        gravite: "MINEURE",
+        titre: TITRE,
+        description: "Posée par npm run test:ecrans.",
+        constateeLe: new Date(),
+        missionId: choisie.id,
+        declareeParId: porteur.id,
+        piloteId: porteur.id,
+      },
+      select: { id: true },
+    }));
+
+  const inventee = await ouvrir("/qualite/reclamations/inexistante", alternant);
+  const refus = await ouvrir(`/qualite/reclamations/${reclamation.id}`, alternant);
+  verifier(
+    "hors périmètre : 404, et le même texte qu'une adresse inventée",
+    refus.statut === 404 && refus.texte === inventee.texte,
+    `Statut ${refus.statut}.`,
+  );
+  const registreAlternant = await ouvrir("/qualite/reclamations?vue=toutes", alternant);
+  verifier(
+    "le registre de l'Alternant ne la montre pas",
+    registreAlternant.statut === 200 && !registreAlternant.texte.includes(TITRE),
+    `Statut ${registreAlternant.statut}.`,
+  );
+
+  const lue = await ouvrir(`/qualite/reclamations/${reclamation.id}`, porteur);
+  verifier("le porteur de la mission l'ouvre", lue.statut === 200 && lue.texte.includes(TITRE), `Statut ${lue.statut}.`);
+  const fiche = await ouvrir(`/missions/${choisie.id}`, porteur);
+  verifier(
+    "la fiche mission la montre, dans sa section du registre",
+    fiche.texte.includes("Réclamations et non-conformités") && fiche.texte.includes(TITRE),
+  );
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -1806,6 +1880,7 @@ async function main() {
     await leVariable(utilisateurs);
     await unDocumentSeLitCommeSaFiche(utilisateurs);
     await lAllerRetourDUnBlocage(admin);
+    await uneReclamationSeLitCommeSaMission(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

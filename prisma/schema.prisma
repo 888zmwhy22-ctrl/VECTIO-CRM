@@ -384,21 +384,29 @@ model Utilisateur {
   pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
-  postes               PosteUtilisateur[]     @relation("PosteDe")
-  postesFixes          PosteUtilisateur[]     @relation("PosteFixePar")
-  postesArchives       Poste[]                @relation("ArchivagePoste")
-  baremesModifies      Bareme[]               @relation("BaremeModifiePar")
-  lettresObjectifs     LettreObjectifs[]      @relation("LettreObjectifsDe")
-  lettresSaisies       LettreObjectifs[]      @relation("LettreObjectifsSaisiePar")
-  coutsSaisis          CoutSaisi[]            @relation("CoutSaisiPar")
-  validationsVariables ValidationVariable[]   @relation("ValidationVariablePar")
-  variablesValides     LigneVariableValidee[] @relation("LigneVariableDe")
-  reprisesVariables    RepriseVariable[]      @relation("RepriseVariableDe")
-  reprisesDecidees     RepriseVariable[]      @relation("RepriseVariableDecidePar")
+  postes                PosteUtilisateur[]     @relation("PosteDe")
+  postesFixes           PosteUtilisateur[]     @relation("PosteFixePar")
+  postesArchives        Poste[]                @relation("ArchivagePoste")
+  baremesModifies       Bareme[]               @relation("BaremeModifiePar")
+  lettresObjectifs      LettreObjectifs[]      @relation("LettreObjectifsDe")
+  lettresSaisies        LettreObjectifs[]      @relation("LettreObjectifsSaisiePar")
+  coutsSaisis           CoutSaisi[]            @relation("CoutSaisiPar")
+  validationsVariables  ValidationVariable[]   @relation("ValidationVariablePar")
+  variablesValides      LigneVariableValidee[] @relation("LigneVariableDe")
+  reprisesVariables     RepriseVariable[]      @relation("RepriseVariableDe")
+  reprisesDecidees      RepriseVariable[]      @relation("RepriseVariableDecidePar")
   // Lot 3b : les problèmes signalés et traités, les nouveautés publiées.
-  signalementsFaits    Signalement[]          @relation("SignalementPar")
-  signalementsTraites  Signalement[]          @relation("SignalementTraitePar")
-  nouveautesPubliees   Nouveaute[]            @relation("NouveautePubliee")
+  signalementsFaits     Signalement[]          @relation("SignalementPar")
+  signalementsTraites   Signalement[]          @relation("SignalementTraitePar")
+  nouveautesPubliees    Nouveaute[]            @relation("NouveautePubliee")
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions.
+  reclamationsDeclarees Reclamation[]          @relation("ReclamationDeclareePar")
+  reclamationsPilotees  Reclamation[]          @relation("ReclamationPilotee")
+  reclamationsCloses    Reclamation[]          @relation("ReclamationClosePar")
+  reclamationsArchivees Reclamation[]          @relation("ArchivageReclamation")
+  actionsQualite        ActionQualite[]        @relation("ActionQualiteResponsable")
+  actionsVerifiees      ActionQualite[]        @relation("ActionQualiteVerifieePar")
+  actionsArchivees      ActionQualite[]        @relation("ArchivageActionQualite")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -492,6 +500,8 @@ model Compte {
 
   /// L'ouverture du compte : son premier D+ (lot 9b).
   ouverture     OuvertureDeCompte?
+  /// Lot « Qualité ISO 9001 » : réclamations rattachées au compte lui-même.
+  reclamations  Reclamation[]
   reunionsTeams ReunionTeams[]
 
   @@index([statut])
@@ -1004,7 +1014,9 @@ model Candidat {
   couts           CoutConsultant[]
 
   /// Lot « Variable » : coûts mensuels saisis à la main, faute de paie.
-  coutsSaisis CoutSaisi[]
+  coutsSaisis  CoutSaisi[]
+  /// Lot « Qualité ISO 9001 » : réclamations qui portent sur la personne.
+  reclamations Reclamation[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -1309,6 +1321,8 @@ model Mission {
   lignesFacturees   LigneFactureClient[]
   rapprochements    RapprochementFinancier[]
   accordsDemarrage  AccordDemarrage[]
+  /// Lot « Qualité ISO 9001 » : réclamations et non-conformités sur la mission.
+  reclamations      Reclamation[]
   /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
   ouvertureDeCompte OuvertureDeCompte?
 
@@ -3461,4 +3475,119 @@ model Nouveaute {
   publieePar   Utilisateur? @relation("NouveautePubliee", fields: [publieeParId], references: [id], onDelete: SetNull)
 
   @@map("nouveautes")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — le registre des réclamations et des actions (10.2, 8.7)
+/// =============================================================================
+///  Une RÉCLAMATION (d'un client, d'un consultant), une NON-CONFORMITÉ
+///  constatée en interne ou en audit, ou une piste d'AMÉLIORATION. Elle se
+///  rattache à AU PLUS une fiche — un compte, une mission ou un consultant —,
+///  et se LIT COMME ELLE (règle 17) : ce qui touche une mission reste chez
+///  qui voit la mission. Le service vérifie qu'une seule des trois clés est
+///  posée ; la base ne le peut pas sans contrainte CHECK, que Prisma n'écrit
+///  pas.
+///
+///  LE STATUT STOCKÉ NE DIT QUE LES DÉCISIONS (analysée, close, sans suite) ;
+///  « action en cours » et « efficacité à vérifier » se calculent sur les
+///  actions, pour ne jamais contredire ce qu'elles disent (`src/lib/qualite.ts`).
+///
+///  Aucune suppression (règle 8) : une fiche déclarée par erreur s'archive.
+model Reclamation {
+  id     String @id @default(cuid())
+  /// Le numéro que l'auditeur cite (« R-0042 »). Posé par la base.
+  numero Int    @unique @default(autoincrement())
+
+  /// Voir TYPES_RECLAMATION, ORIGINES_RECLAMATION, GRAVITES_RECLAMATION.
+  type    String
+  origine String
+  gravite String
+
+  titre       String
+  description String
+  constateeLe DateTime
+
+  compteId   String?
+  compte     Compte?   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?  @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  declareeParId String?
+  declareePar   Utilisateur? @relation("ReclamationDeclareePar", fields: [declareeParId], references: [id], onDelete: SetNull)
+  /// Qui pilote le traitement. Proposé à la déclaration : le porteur de la
+  /// fiche rattachée, sinon la personne qui déclare.
+  piloteId      String?
+  pilote        Utilisateur? @relation("ReclamationPilotee", fields: [piloteId], references: [id], onDelete: SetNull)
+
+  /// L'analyse : pourquoi c'est arrivé. Exigée pour passer « analysée ».
+  cause      String?
+  analyseeLe DateTime?
+
+  /// Voir STATUTS_RECLAMATION : OUVERTE | ANALYSEE | CLOSE | SANS_SUITE.
+  statut         String       @default("OUVERTE")
+  /// Pourquoi aucune action n'a été jugée nécessaire (statut SANS_SUITE).
+  motifSansSuite String?
+  clotureLe      DateTime?
+  cloturePar     Utilisateur? @relation("ReclamationClosePar", fields: [clotureParId], references: [id], onDelete: SetNull)
+  clotureParId   String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageReclamation", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  actions ActionQualite[]
+
+  @@index([statut])
+  @@index([compteId])
+  @@index([missionId])
+  @@index([candidatId])
+  @@index([piloteId])
+  @@index([constateeLe])
+  @@index([archiveLe])
+  @@map("reclamations")
+}
+
+/// Une action décidée sur une réclamation : CURATIVE (on répare tout de
+/// suite), CORRECTIVE (on supprime la cause) ou PRÉVENTIVE. Elle a un
+/// responsable et une échéance ; une fois faite, son EFFICACITÉ est vérifiée
+/// — c'est l'exigence 10.2.1 d) que l'auditeur regarde en premier. Une action
+/// jugée inefficace reste au registre : on en ouvre une autre.
+model ActionQualite {
+  id String @id @default(cuid())
+
+  reclamationId String
+  reclamation   Reclamation @relation(fields: [reclamationId], references: [id], onDelete: Restrict)
+
+  /// Voir NATURES_ACTION_QUALITE.
+  nature      String
+  description String
+
+  responsableId String?
+  responsable   Utilisateur? @relation("ActionQualiteResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
+  echeanceLe    DateTime
+  realiseeLe    DateTime?
+
+  efficaciteVerifieeLe    DateTime?
+  efficaciteVerifieeParId String?
+  efficaciteVerifieePar   Utilisateur? @relation("ActionQualiteVerifieePar", fields: [efficaciteVerifieeParId], references: [id], onDelete: SetNull)
+  efficace                Boolean?
+  commentaireVerification String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageActionQualite", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([reclamationId])
+  @@index([responsableId])
+  @@index([echeanceLe])
+  @@index([archiveLe])
+  @@map("actions_qualite")
 }

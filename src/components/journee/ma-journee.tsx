@@ -42,6 +42,7 @@ import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { cn, formaterNombre } from "@/lib/utils";
+import { RELANCES_QUALITE, lireReferentiel } from "@/lib/referentiels";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
@@ -194,6 +195,36 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
                   <span className="text-xs text-texte-doux">{candidat.email ?? "aucune adresse email sur la fiche"}</span>
                 </li>
               ))}
+            </ul>
+          </Carte>
+        ) : null}
+
+        {journee.relancesQualite.length > 0 ? (
+          <Carte aria-label="Registre qualité" className="p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <ShieldAlert className="h-4 w-4 text-attention" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Registre qualité</h2>
+              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesQualite.length, "geste")} à faire</span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.relancesQualite.map((relance, index) => {
+                const quoi = lireReferentiel(RELANCES_QUALITE, relance.quoi);
+                return (
+                  <li key={`${relance.reclamationId}-${relance.quoi}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                    <Link href={`/qualite/reclamations/${relance.reclamationId}`} className="font-semibold text-texte hover:text-marque-texte">
+                      {relance.numero} · {relance.titre}
+                    </Link>
+                    <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
+                      {quoi.libelle}
+                    </Badge>
+                    {relance.echeanceLe ? (
+                      <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
+                        {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.echeanceLe)}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           </Carte>
         ) : null}

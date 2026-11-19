@@ -227,6 +227,8 @@ describe("entrer dans le mode", () => {
       "SAISIR_SON_ACTIVITE",
       // Lot 10f : le socle de toutes les habilitations, Alternant compris.
       "POINT_HEBDO_REMPLIR",
+      // Lot « Qualité ISO 9001 » : déclarer une réclamation est du socle.
+      "QUALITE_DECLARER",
       "PROSPECTION_MODIFIER",
       "RECRUTEMENT_MODIFIER",
     ]);
@@ -503,6 +505,7 @@ describe("qui l'on peut observer", () => {
           "PLACEMENT_VOIR",
           "SAISIR_SON_ACTIVITE",
           "POINT_HEBDO_REMPLIR",
+          "QUALITE_DECLARER",
           "PROSPECTION_MODIFIER",
           "RECRUTEMENT_MODIFIER",
         ]),

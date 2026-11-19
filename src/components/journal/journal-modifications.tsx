@@ -51,15 +51,18 @@ function phrase(evenement: EvenementAffiche): string {
 export function JournalModifications({
   evenements,
   total,
+  titre = "Journal des modifications",
 }: {
   evenements: EvenementAffiche[];
   /** Nombre total d'événements, au-delà des derniers affichés. */
   total: number;
+  /** Lot « Qualité ISO 9001 » : une fiche peut montrer deux journaux (la réclamation, ses actions). */
+  titre?: string;
 }) {
   return (
     <Carte>
       <EnTeteCarte
-        titre="Journal des modifications"
+        titre={titre}
         sousTitre={
           total === 0
             ? "Qui a modifié quoi, et quand."

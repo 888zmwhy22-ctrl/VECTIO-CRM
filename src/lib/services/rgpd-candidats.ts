@@ -297,6 +297,19 @@ export async function anonymiserCandidat(
   const idsAccords = (
     await db.accordDemarrage.findMany({ where: { mission: { candidatId: id } }, select: { id: true } })
   ).map((ligne) => ligne.id);
+  // Lot « Qualité ISO 9001 » : les réclamations sur la personne ou sur ses
+  // missions racontent ce qui s'est passé AVEC ELLE. Le registre garde le
+  // type, la gravité, les dates et les décisions — ce qui fait la preuve
+  // d'audit —, mais plus les textes, qui la nomment ou la décrivent.
+  const idsReclamations = (
+    await db.reclamation.findMany({
+      where: { OR: [{ candidatId: id }, { mission: { is: { candidatId: id } } }] },
+      select: { id: true },
+    })
+  ).map((ligne) => ligne.id);
+  const idsActionsQualite = (
+    await db.actionQualite.findMany({ where: { reclamationId: { in: idsReclamations } }, select: { id: true } })
+  ).map((ligne) => ligne.id);
 
   // 2. La base, en UNE transaction : tout ou rien.
   await db.$transaction(async (transaction) => {
@@ -355,6 +368,14 @@ export async function anonymiserCandidat(
       where: { id: { in: idsAccords }, motif: { not: null } },
       data: { motif: "Motif anonymisé" },
     });
+    await transaction.reclamation.updateMany({
+      where: { id: { in: idsReclamations } },
+      data: { titre: "Réclamation anonymisée", description: "Texte anonymisé", cause: null, motifSansSuite: null },
+    });
+    await transaction.actionQualite.updateMany({
+      where: { id: { in: idsActionsQualite } },
+      data: { description: "Action anonymisée", commentaireVerification: null },
+    });
 
     // Le journal gardait les anciennes valeurs (un ancien email, un compte
     // rendu…) : elles sont effacées, les lignes restent — on sait toujours
@@ -369,6 +390,8 @@ export async function anonymiserCandidat(
           { objet: "POSITIONNEMENT", objetId: { in: idsPositionnements } },
           { objet: "DOCUMENT", objetId: { in: idsDocuments } },
           { objet: "ACCORD_DEMARRAGE", objetId: { in: idsAccords } },
+          { objet: "RECLAMATION", objetId: { in: idsReclamations } },
+          { objet: "ACTION_QUALITE", objetId: { in: idsActionsQualite } },
         ],
       },
       data: { ancienneValeur: null, nouvelleValeur: null },

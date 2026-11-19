@@ -73,6 +73,10 @@ import {
   TYPES_COMPOSANTE_VARIABLE,
   DECISIONS_PRIME_NON_DUE,
   TYPES_TRACE_ACCES,
+  TYPES_RECLAMATION,
+  ORIGINES_RECLAMATION,
+  GRAVITES_RECLAMATION,
+  NATURES_ACTION_QUALITE,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2487,3 +2491,73 @@ export const schemaNouveautes = z
     message: "Écrivez au moins une ligne.",
     path: ["ligne1"],
   });
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — le registre des réclamations
+// -----------------------------------------------------------------------------
+
+/** Longueur maximale d'une description ou d'une cause au registre. */
+export const LONGUEUR_MAX_TEXTE_QUALITE = 4000;
+
+const texteQualite = (message: string) =>
+  z.preprocess(
+    normaliserVide,
+    z.string().trim().min(3, message).max(LONGUEUR_MAX_TEXTE_QUALITE, `${LONGUEUR_MAX_TEXTE_QUALITE} caractères au plus.`),
+  );
+
+/** Un identifiant de fiche facultatif : vide ou absent devient `null`. */
+const identifiantFacultatif = z.preprocess(versNull, z.string().trim().max(64).nullable());
+
+/**
+ * La déclaration. Le pilote, l'auteur et le statut sont posés par le service,
+ * jamais par le formulaire. Une seule fiche rattachée au plus : le service le
+ * vérifie, avec le message qui dit laquelle garder.
+ */
+export const schemaDeclarationReclamation = z.object({
+  type: parmiReferentiel(TYPES_RECLAMATION),
+  origine: parmiReferentiel(ORIGINES_RECLAMATION),
+  gravite: parmiReferentiel(GRAVITES_RECLAMATION),
+  titre: z.preprocess(normaliserVide, z.string().trim().min(3, "Donnez un titre court.").max(160, "160 caractères au plus.")),
+  description: texteQualite("Décrivez ce qui s'est passé."),
+  constateeLe: dateObligatoire("La date à laquelle c'est arrivé est obligatoire."),
+  compteId: identifiantFacultatif,
+  missionId: identifiantFacultatif,
+  candidatId: identifiantFacultatif,
+});
+
+/** Ce qu'on corrige d'une réclamation ouverte : la qualification et le pilote. */
+export const schemaQualificationReclamation = z.object({
+  type: parmiReferentiel(TYPES_RECLAMATION),
+  origine: parmiReferentiel(ORIGINES_RECLAMATION),
+  gravite: parmiReferentiel(GRAVITES_RECLAMATION),
+  titre: z.preprocess(normaliserVide, z.string().trim().min(3, "Donnez un titre court.").max(160, "160 caractères au plus.")),
+  description: texteQualite("Décrivez ce qui s'est passé."),
+  piloteId: z.preprocess(normaliserVide, z.string().trim().min(1, "Choisissez qui pilote le traitement.").max(64)),
+});
+
+export const schemaAnalyseReclamation = z.object({
+  cause: texteQualite("Écrivez la cause identifiée."),
+});
+
+export const schemaClotureSansSuite = z.object({
+  motif: texteQualite("Écrivez pourquoi aucune action n'est nécessaire."),
+});
+
+export const schemaActionQualite = z.object({
+  nature: parmiReferentiel(NATURES_ACTION_QUALITE),
+  description: texteQualite("Décrivez l'action."),
+  responsableId: z.preprocess(normaliserVide, z.string().trim().min(1, "Choisissez le responsable de l'action.").max(64)),
+  echeanceLe: dateObligatoire("L'échéance est obligatoire."),
+});
+
+export const schemaRealisationAction = z.object({
+  realiseeLe: dateObligatoire("La date de réalisation est obligatoire."),
+});
+
+export const schemaVerificationEfficacite = z.object({
+  efficace: z.preprocess(
+    (valeur) => (valeur === "oui" || valeur === true ? true : valeur === "non" || valeur === false ? false : valeur),
+    z.boolean({ error: () => "Dites si l'action a été efficace." }),
+  ),
+  commentaire: texteQualite("Dites sur quoi repose ce jugement."),
+});

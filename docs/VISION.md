@@ -576,6 +576,46 @@ d'actions, recherche ⌘K (« Aller à… »), tuiles de l'administration. Une
 ancienne adresse redirige vers la nouvelle. La page Candidats s'ouvre sur
 « En process · mon agence », que l'on élargit d'un choix.
 
+### Qualité ISO 9001 (lot « Qualité ISO 9001 », 18/11/2026)
+
+Objectif : arriver à l'audit de certification avec presque toutes les preuves
+dans le CRM. La correspondance exigence par exigence, ce qui reste hors du
+CRM et le plan du lot sont dans **`docs/ISO9001-CORRESPONDANCE.md`**. Tout
+le lot est derrière l'interrupteur `QUALITE_ISO` (éteint en production
+jusqu'à la fin du lot), et les bilans RH derrière `BILANS_RH`.
+
+**Le registre des réclamations (10.2, 8.7)** — sous-lot Q1. Une
+réclamation (d'un client, d'un consultant), une non-conformité (interne ou
+trouvée en audit), une action issue du registre des risques, ou une piste
+d'amélioration. Elle se rattache à au plus une fiche — compte, mission ou
+consultant — et **se lit comme elle** : une réclamation sur une mission
+reste chez qui voit la mission. Ceux qu'elle désigne (qui l'a déclarée, qui
+la pilote, qui porte une de ses actions) la voient toujours.
+
+- **Déclarer** : tout le monde (`QUALITE_DECLARER`, dans le socle).
+- **Piloter** : par défaut le porteur de la fiche rattachée, sinon qui
+  déclare. Le pilote traite SA réclamation sans autre permission ; qui porte
+  `QUALITE_TRAITER` traite toutes celles qu'il voit, et seul lui change le
+  pilote.
+- **Le chemin** : analyser la cause → décider des actions (curative,
+  corrective, préventive ; responsable et échéance) → chaque action est dite
+  faite par son responsable → son efficacité est vérifiée → clôture. Une
+  réclamation ne se clôt que si toutes ses actions sont faites et vérifiées
+  et si la dernière vérification les juge efficaces ; sinon, une autre
+  action. « Close sans action » exige un motif écrit et n'existe plus dès
+  qu'une action a été décidée.
+- **L'étape affichée se calcule** sur le statut et les actions (« à
+  analyser », « action à décider », « actions en cours », « efficacité à
+  vérifier », « prête à clore »), jamais stockée.
+- **Ma journée** rappelle au responsable d'une action ce qui arrive à
+  échéance dans les sept jours ou est en retard, et au pilote ce qui
+  l'attend. Calculé à l'affichage, aucune tâche posée (règle 20).
+- **Au départ** d'un collaborateur, ses pilotages non clos et ses actions pas
+  faites passent au repreneur ; une réclamation close garde ses auteurs.
+- **Anonymiser** un consultant vide les textes des réclamations qui le
+  concernent (lui ou ses missions), et garde type, gravité, dates et
+  décisions.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**

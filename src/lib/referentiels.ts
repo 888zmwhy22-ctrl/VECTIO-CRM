@@ -1260,6 +1260,10 @@ export const OBJETS_JOURNALISES = [
   // version, que chacun lit dans la bannière après une mise à jour.
   { valeur: "SIGNALEMENT", libelle: "Problème signalé", ton: "attention" },
   { valeur: "NOUVEAUTE", libelle: "Nouveautés d'une version", ton: "info" },
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions
+  // EST une preuve d'audit (10.2) — qui a analysé, décidé, vérifié, clos.
+  { valeur: "RECLAMATION", libelle: "Réclamation", ton: "attention" },
+  { valeur: "ACTION_QUALITE", libelle: "Action qualité", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -2276,3 +2280,72 @@ export const TYPES_TRACE_ACCES = [
 ] as const satisfies readonly (EntreeReferentiel<string> & { actions: readonly ActionJournal[] })[];
 
 export type TypeTraceAcces = (typeof TYPES_TRACE_ACCES)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — le registre des réclamations (lot « Qualité ISO 9001 »)
+// -----------------------------------------------------------------------------
+
+/** Ce qu'on inscrit au registre (exigences 8.7, 9.1.2 et 10.2). */
+export const TYPES_RECLAMATION = [
+  { valeur: "RECLAMATION", libelle: "Réclamation", ton: "attention", aide: "Un client ou un consultant se plaint de la prestation." },
+  { valeur: "NON_CONFORMITE", libelle: "Non-conformité", ton: "danger", aide: "Ce qui a été fait ne respecte pas ce qui était prévu : processus, contrat, règle interne." },
+  { valeur: "AMELIORATION", libelle: "Amélioration", ton: "info", aide: "Rien ne s'est mal passé, mais on peut mieux faire." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** D'où vient la réclamation. « Audit interne » sert à suivre les écarts trouvés en audit (9.2). */
+export const ORIGINES_RECLAMATION = [
+  { valeur: "CLIENT", libelle: "Client", ton: "accent" },
+  { valeur: "CONSULTANT", libelle: "Consultant", ton: "info" },
+  { valeur: "INTERNE", libelle: "Interne", ton: "neutre" },
+  { valeur: "AUDIT_INTERNE", libelle: "Audit interne", ton: "premium" },
+  { valeur: "RISQUE", libelle: "Risque identifié", ton: "attention", aide: "Une action décidée au registre des risques (6.1)." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const GRAVITES_RECLAMATION = [
+  { valeur: "MINEURE", libelle: "Mineure", ton: "neutre" },
+  { valeur: "MAJEURE", libelle: "Majeure", ton: "attention" },
+  { valeur: "CRITIQUE", libelle: "Critique", ton: "danger", aide: "La relation avec le client ou la mission est en jeu." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Le statut STOCKÉ ne dit que les décisions. Ce qu'on affiche — « action en
+ * cours », « efficacité à vérifier » — se calcule sur les actions
+ * (`etapeReclamation`, `src/lib/qualite.ts`).
+ */
+export const STATUTS_RECLAMATION = [
+  { valeur: "OUVERTE", libelle: "Ouverte", ton: "attention" },
+  { valeur: "ANALYSEE", libelle: "Analysée", ton: "info" },
+  { valeur: "CLOSE", libelle: "Close", ton: "succes" },
+  { valeur: "SANS_SUITE", libelle: "Close sans action", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const NATURES_ACTION_QUALITE = [
+  { valeur: "CURATIVE", libelle: "Curative", ton: "attention", aide: "On répare tout de suite ce qui s'est mal passé." },
+  { valeur: "CORRECTIVE", libelle: "Corrective", ton: "info", aide: "On supprime la cause, pour que cela ne se reproduise pas." },
+  { valeur: "PREVENTIVE", libelle: "Préventive", ton: "premium", aide: "On évite qu'un problème semblable n'arrive ailleurs." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * L'étape AFFICHÉE d'une réclamation, calculée par `etapeReclamation`
+ * (`src/lib/qualite.ts`) sur son statut et ses actions — jamais stockée.
+ */
+export const ETAPES_RECLAMATION = [
+  { valeur: "A_ANALYSER", libelle: "À analyser", ton: "attention" },
+  { valeur: "A_DECIDER", libelle: "Action à décider", ton: "attention" },
+  { valeur: "ACTIONS_EN_COURS", libelle: "Actions en cours", ton: "info" },
+  { valeur: "A_VERIFIER", libelle: "Efficacité à vérifier", ton: "premium" },
+  { valeur: "A_CLORE", libelle: "Prête à clore", ton: "succes" },
+  { valeur: "CLOSE", libelle: "Close", ton: "succes" },
+  { valeur: "SANS_SUITE", libelle: "Close sans action", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapeReclamation = (typeof ETAPES_RECLAMATION)[number]["valeur"];
+
+/** Ce que Ma journée demande au sujet du registre qualité (calculé, jamais stocké). */
+export const RELANCES_QUALITE = [
+  { valeur: "ACTION_A_FAIRE", libelle: "Action à faire", ton: "info" },
+  { valeur: "A_ANALYSER", libelle: "Cause à analyser", ton: "attention" },
+  { valeur: "A_DECIDER", libelle: "Action à décider", ton: "attention" },
+  { valeur: "A_VERIFIER", libelle: "Efficacité à vérifier", ton: "premium" },
+  { valeur: "A_CLORE", libelle: "Prête à clore", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];

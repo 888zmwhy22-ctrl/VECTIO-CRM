@@ -25,6 +25,7 @@
  * =============================================================================
  */
 
+import type { CleInterrupteur } from "@/lib/interrupteurs";
 import type { Permission } from "./permissions";
 
 // -----------------------------------------------------------------------------
@@ -42,7 +43,13 @@ export type Condition =
   /** `GERER_CHALLENGES`, ou participer à au moins un challenge public. */
   | { type: "challenges" }
   /** Lot « Variable » : avoir un poste, ou quelqu'un dans sa descendance qui en a un. */
-  | { type: "variable" };
+  | { type: "variable" }
+  /**
+   * Une fonction derrière un INTERRUPTEUR (règle 40) ET une autre condition :
+   * éteinte en production, sa page n'est proposée nulle part — ⌘K ne mène
+   * pas à une page « introuvable ».
+   */
+  | { type: "fonction"; fonction: CleInterrupteur; puis: Condition };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
 export type Situation = {
@@ -55,11 +62,19 @@ export type Situation = {
    * à proposer, et le fait de ne pas savoir vaut « non ».
    */
   aUnVariable?: boolean;
+  /**
+   * Les fonctions ALLUMÉES ici (`fonctionsActives`, `interrupteurs.ts`). Lues
+   * par le serveur seulement : le navigateur ne connaît pas l'environnement.
+   * FACULTATIF, et l'absence vaut « éteintes » — dans le doute, on ne
+   * propose pas une page qui pourrait ne pas exister.
+   */
+  fonctionsActives?: ReadonlySet<string>;
 };
 
 const TOUJOURS: Condition = { type: "toujours" };
 const permission = (valeur: Permission): Condition => ({ type: "permission", permission: valeur });
 const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parmi", permissions });
+const fonction = (cle: CleInterrupteur, puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
   switch (condition.type) {
@@ -73,6 +88,8 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
     case "variable":
       return situation.aUnVariable === true;
+    case "fonction":
+      return situation.fonctionsActives?.has(condition.fonction) === true && satisfait(condition.puis, situation);
   }
 }
 
@@ -396,6 +413,15 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mes connexions", motsCles: "connexions microsoft outlook", href: "/utilisateur/connexions", condition: TOUJOURS },
   { libelle: "Mon profil", motsCles: "profil reglages taille texte", href: "/mon-profil", condition: TOUJOURS },
   { libelle: "Signaler un problème", motsCles: "signaler probleme bug support aide", href: "/signaler", condition: TOUJOURS },
+  // Lot « Qualité ISO 9001 » : le registre, ouvert depuis ⌘K et les fiches
+  // (aucune entrée de menu, règle 34). L'onglet « Qualité » du tableau de
+  // bord y mènera aussi.
+  {
+    libelle: "Registre des réclamations",
+    motsCles: "qualite iso 9001 reclamation non conformite action corrective",
+    href: "/qualite/reclamations",
+    condition: fonction("QUALITE_ISO", uneParmi("QUALITE_DECLARER", "QUALITE_TRAITER")),
+  },
 ];
 
 /**
@@ -558,6 +584,19 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/mon-profil": [lien("src/components/layout/menu-profil.tsx"), ALLER],
   "/utilisateur/connexions": [lien("src/components/layout/menu-profil.tsx"), ALLER],
   "/signaler": [lien("src/components/layout/menu-profil.tsx"), BULLE, ALLER],
+
+  // --- Qualité ISO 9001 ---
+  "/qualite/reclamations": [ALLER, lien("src/app/qualite/reclamations/nouvelle/page.tsx")],
+  "/qualite/reclamations/nouvelle": [
+    lien("src/app/qualite/reclamations/page.tsx"),
+    lien("src/app/missions/[id]/page.tsx"),
+    lien("src/app/comptes/[id]/page.tsx"),
+    lien("src/app/consultants/[id]/page.tsx"),
+  ],
+  "/qualite/reclamations/[id]": [
+    lien("src/components/qualite/liste-reclamations.tsx"),
+    lien("src/components/journee/ma-journee.tsx"),
+  ],
 
   // --- Routes techniques ---
   "/api/activite": [technique("Flux SSE du tableau de bord (règle 30).")],

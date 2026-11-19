@@ -28,7 +28,7 @@
  */
 
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
-import { ficheVisible, type Perimetre } from "@/lib/perimetre";
+import { compteVisible, ficheVisible, type Perimetre } from "@/lib/perimetre";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 import {
   aPorteeGroupe,
@@ -199,3 +199,62 @@ export function refusSurDocument(
   }
   return refusSurPersonne(contexte, perimetre, document.candidat);
 }
+
+/**
+ * LE VERDICT D'UNE RÉCLAMATION (lot « Qualité ISO 9001 ») : celui de la fiche
+ * à laquelle elle est rattachée, comme un document. Une réclamation sur une
+ * MISSION porte le client et ce qui s'y est passé : elle suit la mission. Sur
+ * un COMPTE, elle suit le compte ; sur un CONSULTANT, la personne.
+ *
+ * SANS RATTACHEMENT (une non-conformité interne, un écart d'audit), elle n'a
+ * pas de périmètre : la voient, en plus des personnes désignées, ceux qui
+ * traitent les réclamations (`QUALITE_TRAITER`).
+ *
+ * Aucune requête ici : l'appelant a relu la réclamation avec `RELECTURE_RECLAMATION`.
+ */
+export function refusSurReclamation(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  reclamation: ReclamationAJuger,
+): EchecService | null {
+  // LES PERSONNES DÉSIGNÉES la voient toujours : qui l'a déclarée, qui la
+  // pilote, qui porte une de ses actions. Confier une action à quelqu'un hors
+  // du périmètre de la mission est une décision de qui traite ; la lui cacher
+  // ensuite l'empêcherait seulement de dire qu'elle est faite.
+  const moi = contexte.utilisateurId;
+  if (moi && (reclamation.declareeParId === moi || reclamation.piloteId === moi)) return null;
+  if (moi && reclamation.actions.some((action) => action.responsableId === moi)) return null;
+
+  if (reclamation.mission) {
+    return exigerLecture(contexte, "MISSION", reclamation.mission, perimetre);
+  }
+  if (reclamation.compte) {
+    return compteVisible(perimetre, reclamation.compte) ? null : refusReclamation();
+  }
+  if (reclamation.candidat) {
+    return refusSurPersonne(contexte, perimetre, reclamation.candidat);
+  }
+  if (contexte.habilitation.permissions.has("QUALITE_TRAITER")) return null;
+  return refusReclamation();
+}
+
+function refusReclamation(): EchecService {
+  return echecDroit("Cette réclamation porte sur une fiche hors de votre périmètre.", "PERIMETRE");
+}
+
+/** Ce qu'il faut relire d'une réclamation pour décider qui la voit. */
+export const RELECTURE_RECLAMATION = {
+  compte: { select: { id: true, entite: true, proprietaireId: true } },
+  mission: { select: { id: true, proprietaireId: true, entite: true, compteId: true } },
+  candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+  actions: { select: { responsableId: true } },
+} as const;
+
+export type ReclamationAJuger = {
+  declareeParId: string | null;
+  piloteId: string | null;
+  compte: { id: string; entite: string; proprietaireId: string | null } | null;
+  mission: { id: string; proprietaireId: string | null; entite: string; compteId: string } | null;
+  candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] } | null;
+  actions: readonly { responsableId: string | null }[];
+};

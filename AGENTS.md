@@ -1357,6 +1357,29 @@ décision, pas paraphraser le *quoi* du code.
     - Interrupteur `DEBLOQUER_EN_UN_CLIC` (règle 40) : éteint, les manques
       restent nommés sans résolution, et les éditeurs refusent.
 
+42. **La qualité est un registre, et il se lit comme ses fiches** (lot
+    « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur
+    `QUALITE_ISO` (règle 40).
+
+    - **UNE RÉCLAMATION SE LIT COMME SA FICHE RATTACHÉE** — mission, compte
+      ou consultant — par UNE fonction, `refusSurReclamation`
+      (`services/visibilite.ts`), qu'appellent la fiche, le registre, le
+      journal et Ma journée. Ceux qu'elle désigne (déclarant, pilote,
+      responsables d'actions) la voient toujours. Le registre filtre en
+      mémoire par cette même fonction : une seconde expression en SQL
+      divergerait.
+    - **LE JUGEMENT EST PUR** (`src/lib/qualite.ts`) : l'étape affichée et le
+      refus de clôture se calculent sur le statut et les actions, jamais
+      stockés. Une réclamation ne se clôt que si toutes ses actions sont
+      faites, vérifiées, et la dernière jugée efficace ; « sans action »
+      exige un motif et aucune action décidée.
+    - **LE PILOTE TRAITE SA RÉCLAMATION** sans permission de plus ;
+      `QUALITE_TRAITER` traite tout ce qu'on voit et seul change le pilote ;
+      le responsable d'une action la dit faite. Toujours par
+      `exigerEcriture` : « voir comme » n'écrit rien.
+    - **RIEN NE SE RÉVEILLE** : les relances qualité de Ma journée se
+      calculent à l'affichage (`lireRelancesQualite`, règle 20).
+
 ## Avant de livrer
 
 ```bash

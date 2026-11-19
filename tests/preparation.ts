@@ -67,6 +67,10 @@ beforeEach(async () => {
     // pointent vers le compte en `Restrict`, volontairement — aucune donnée
     // métier ne s'efface (règle 8), et cette trace ne doit pas être le chemin
     // par lequel on contournerait la règle.
+    // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
+    // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+    db.actionQualite.deleteMany(),
+    db.reclamation.deleteMany(),
     db.ouvertureDeCompte.deleteMany(),
     // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
     db.accordDemarrage.deleteMany(),
