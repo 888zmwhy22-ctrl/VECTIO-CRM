@@ -55,7 +55,7 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | Exigence | État | Ce que le CRM montre | Ce qui manque / reste dehors |
 |---|---|---|---|
 | 6.1 Risques et opportunités | Partiel / Hors CRM | Les risques opérationnels récurrents sont déjà **calculés et signalés** : fins de mission à 90/60/30 jours, intercontrat, démarrage en retard, cinq contrôles financiers, titre de séjour qui expire, conservation RGPD (règle 20). | Le **registre des risques** (identification, cotation, actions) reste un document. Il pourra renvoyer aux actions du registre de l'item 2 (origine « risque »). |
-| 6.2 Objectifs qualité | **À construire** | Le moteur d'objectifs existe (règle 38 : rythme par jour ouvré, cascade, historique). Il ne porte que des indicateurs commerciaux. | Indicateurs qualité et objectifs qualité : **item 5**. |
+| 6.2 Objectifs qualité | **Couvert** (Q4) | Objectifs qualité au trimestre ou à l'année (satisfaction, renouvellement, délai jusqu'au premier CV, réclamations ouvertes, actions en retard), fixés dans la grille des objectifs, historisés au journal, lus dans l'onglet « Qualité » face au réalisé. | Les objectifs non mesurables par le CRM (formation, chiffre d'affaires qualité…) restent dans la politique qualité. |
 | 6.3 Planification des modifications | Partiel | Pour l'outil lui-même : circuit poste → recette → production, interrupteurs, journal (règle 40). Pour les règles métier : barèmes et objectifs versionnés à date d'effet, jamais rétroactifs. | Modifications du système qualité (organisation, processus) : hors CRM. |
 
 ### 7 · Support
@@ -96,9 +96,9 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 
 | Exigence | État | Ce que le CRM montre | Ce qui manque / reste dehors |
 |---|---|---|---|
-| 9.1.1 Surveillance et mesure | **Couvert** pour le commercial | Entonnoirs business et recrutement, CA, marge, intercontrat, pipeline pondéré, grille d'activité, contrôles financiers — un seul calcul par chiffre (règle 21). | Indicateurs qualité : **item 5**. |
+| 9.1.1 Surveillance et mesure | **Couvert** | Entonnoirs business et recrutement, CA, marge, intercontrat, pipeline pondéré, grille d'activité, contrôles financiers — et les indicateurs qualité (Q4). Un seul calcul par chiffre (règle 21). | — |
 | 9.1.2 Satisfaction client | **Couvert** (Q2) | Enquête de fin de mission et périodique (réponse recueillie par l'ingénieur d'affaires, moyen consigné), note sur 5 et commentaire sur la fiche mission et la fiche compte ; une note basse propose une réclamation. | Indicateur au tableau de bord : Q4. |
-| 9.1.3 Analyse et évaluation | Partiel | Tableaux de bord, explorateur, point hebdo. | Onglet « Qualité » : **item 5**. |
+| 9.1.3 Analyse et évaluation | **Couvert** (Q4) | Tableaux de bord, explorateur, point hebdo, onglet « Qualité » (indicateurs du périmètre, période au choix, objectifs tenus ou non). | — |
 | 9.2 Audit interne | Hors CRM | — | Programme, rapports et auditeurs : hors CRM. **Mais** les écarts trouvés en audit entrent dans le registre de l'item 2 (origine « audit interne »), ce qui donne leur suivi et leur clôture. |
 | 9.3 Revue de direction | Hors CRM, données d'entrée dans le CRM | Points hebdo validés. | La réunion et ses décisions restent hors CRM. **Les données d'entrée exigées par 9.3.2** (satisfaction, objectifs qualité, performance des processus, non-conformités et actions, prestataires externes, ressources) : export « revue de direction », **item 7**. |
 

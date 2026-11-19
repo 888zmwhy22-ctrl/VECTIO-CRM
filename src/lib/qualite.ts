@@ -96,3 +96,33 @@ export function reclamationOuverte(reclamation: ReclamationJugee): boolean {
 export function numeroReclamation(numero: number): string {
   return `R-${String(numero).padStart(4, "0")}`;
 }
+
+// -----------------------------------------------------------------------------
+//  Q4 — les indicateurs qualité (ISO 9001, 6.2 et 9.1.3)
+// -----------------------------------------------------------------------------
+
+/** La médiane d'une liste, ou `null` si elle est vide. Robuste à un besoin resté ouvert six mois. */
+export function mediane(valeurs: readonly number[]): number | null {
+  if (valeurs.length === 0) return null;
+  const tries = [...valeurs].sort((a, b) => a - b);
+  const milieu = Math.floor(tries.length / 2);
+  return tries.length % 2 === 1 ? tries[milieu] : (tries[milieu - 1] + tries[milieu]) / 2;
+}
+
+/** Un taux en centièmes de pour cent (85 % → 8 500), ou `null` sans dénominateur : 0 sur 0 n'est pas 0 %. */
+export function tauxCentiemes(numerateur: number, denominateur: number): number | null {
+  if (denominateur === 0) return null;
+  return Math.round((numerateur / denominateur) * 10_000);
+}
+
+/** Les motifs de fin qui ne sont pas un échec du placement : ils sortent du taux de renouvellement. */
+export const FINS_HORS_RENOUVELLEMENT = ["FIN_PROJET", "REINTERNALISATION"];
+
+/**
+ * Un objectif qualité est-il tenu ? Un NIVEAU se compare à la fin, pas au
+ * prorata : une moyenne de 4,1 ne « rattrape » rien. `null` sans mesure.
+ */
+export function objectifQualiteTenu(realise: number | null, cible: number, sens: "PLUS_HAUT" | "PLUS_BAS"): boolean | null {
+  if (realise === null) return null;
+  return sens === "PLUS_HAUT" ? realise >= cible : realise <= cible;
+}

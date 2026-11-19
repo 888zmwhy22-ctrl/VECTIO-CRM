@@ -1401,6 +1401,13 @@ décision, pas paraphraser le *quoi* du code.
       (R2 à R11, campagne de bilans) sont pures, dans
       `src/lib/entretiens-parcours.ts`, et leurs délais des RÉGLAGES. Rien de
       tout cela n'entre au catalogue d'API.
+    - **UN INDICATEUR QUALITÉ, UN ENDROIT** (Q4) : `mesurerQualite`
+      (`services/indicateurs-qualite.ts`), définitions dans `docs/VISION.md`
+      § 4 bis. Les objectifs qualité sont des NIVEAUX : ils ne se
+      répartissent pas en cascade (`repartirObjectifs`), ne se jugent pas au
+      prorata (`objectifQualiteTenu`) et restent hors des jauges d'activité.
+      Un délai négatif n'est jamais ramené à zéro : la donnée est écartée et
+      NOMMÉE.
 
 ## Avant de livrer
 

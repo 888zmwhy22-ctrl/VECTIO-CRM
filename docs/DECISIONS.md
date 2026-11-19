@@ -838,6 +838,12 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q4, indicateurs et objectifs qualité (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : onglet « Qualité » (trimestre, trimestre précédent, année), objectif de satisfaction fixé à 4,2 dans la grille des objectifs au trimestre, lu « Objectif ≥ 4,2 · non tenu » dans l'onglet. Défaut vu à l'écran et corrigé : un délai « jusqu'au premier CV » NÉGATIF (besoins de démonstration saisis après leur premier CV) — ces besoins sont désormais écartés et nommés. Contrôle 24 de `test:ecrans`, vérifié rouge.
+- [ ] Un objectif « plus bas est mieux » (réclamations ouvertes, actions en retard) fixé et lu : tests purs, pas vu à l'écran.
+- Choix : les objectifs qualité passent par le moteur de la règle 38 (nature STOCK, ne se répartissent pas, `estIndicateurQualite`) plutôt que par une table à part — un seul écran pour fixer tous les objectifs.
+
 ### Lot « Qualité ISO 9001 » — Q3b, bilans, entretiens, formations (19/11/2026)
 
 - [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : liste « Bilans et entretiens », dossier d'une collaboratrice avec le rappel « aucune donnée sensible », date d'entrée confirmée et échéance d'entretien recalculée aussitôt (R3, R8), ouverture d'un bilan, rubrique enregistrée. Contrôle 23 de `test:ecrans` (un pair n'ouvre pas le dossier), vérifié rouge.

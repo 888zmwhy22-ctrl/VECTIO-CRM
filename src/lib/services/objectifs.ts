@@ -34,6 +34,8 @@
  * =============================================================================
  */
 
+import { estIndicateurQualite } from "@/lib/referentiels";
+import { mesurerQualite, valeurPourObjectif, type MesuresQualite } from "@/lib/services/indicateurs-qualite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
@@ -693,6 +695,22 @@ export async function lireRealise(p: {
     );
   }
 
+  // Q4 : LES OBJECTIFS QUALITÉ sont des niveaux — une moyenne ne s'additionne
+  // pas. On les MESURE pour la personne seule et pour son périmètre (sa
+  // cascade), par le seul service qui les calcule (règle 21).
+  const qualite = new Map<string, { personnel: MesuresQualite; perimetre: MesuresQualite }>();
+  if (indicateurs.some(estIndicateurQualite)) {
+    await Promise.all(
+      p.personnes.map(async (id) => {
+        const [personnel, equipe] = await Promise.all([
+          mesurerQualite({ porteurs: [id], debut, fin, maintenant: p.maintenant }),
+          mesurerQualite({ porteurs: p.cascade(id), debut, fin, maintenant: p.maintenant }),
+        ]);
+        qualite.set(id, { personnel, perimetre: equipe });
+      }),
+    );
+  }
+
   const personnel = (id: string, indicateur: string, prospectsSeulement: boolean): number | null => {
     switch (indicateur) {
       case "CA":
@@ -707,6 +725,15 @@ export async function lireRealise(p: {
   };
 
   const realise = (id: string, indicateur: string, prospectsSeulement: boolean): Realise => {
+    if (estIndicateurQualite(indicateur)) {
+      const mesures = qualite.get(id);
+      return {
+        personnel: mesures ? valeurPourObjectif(mesures.personnel, indicateur) : null,
+        perimetre: mesures ? valeurPourObjectif(mesures.perimetre, indicateur) : null,
+        note: null,
+        manquants: [],
+      };
+    }
     if (indicateur === "MARGE_REELLE") {
       if (!marge || !marge.visible) {
         return { personnel: null, perimetre: null, note: "masquée — réservée à qui voit les coûts", manquants: [] };

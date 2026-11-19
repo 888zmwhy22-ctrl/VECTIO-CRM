@@ -170,6 +170,8 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
+  // Q4 : les indicateurs et objectifs qualité.
+  { valeur: "qualite", libelle: "Qualité", condition: { type: "fonction", fonction: "QUALITE_ISO", puis: { type: "une-parmi", permissions: ["QUALITE_TRAITER", "QUALITE_PILOTER"] } } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];

@@ -1866,12 +1866,88 @@ export const INDICATEURS_OBJECTIF = [
     periodicites: TOUTES_ECHELLES,
     aide: "Consultants salariés et freelances en mission au dernier jour de la période, rattachés à qui porte la mission — un temps partiel au prorata.",
   },
+  // ---------------------------------------------------------------------------
+  //  Q4 — LES OBJECTIFS QUALITÉ (ISO 9001, 6.2). Ce sont des NIVEAUX : une
+  //  moyenne, un taux, un délai, un plafond. Ils ne s'additionnent pas d'une
+  //  personne à l'autre, donc ne se répartissent pas en cascade (`qualite`) ;
+  //  leur `sens` dit si plus haut ou plus bas est mieux. Ils se lisent dans
+  //  l'onglet « Qualité », pas dans les jauges d'activité.
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "QUALITE_SATISFACTION",
+    libelle: "Satisfaction client moyenne (/5)",
+    ton: "succes",
+    unite: "CENTIEMES",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_HAUT",
+    aide: "Moyenne des notes recueillies sur la période, missions du périmètre. Saisie en note sur 5 (4,2).",
+  },
+  {
+    valeur: "QUALITE_RENOUVELLEMENT",
+    libelle: "Taux de renouvellement des missions (%)",
+    ton: "succes",
+    unite: "CENTIEMES",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_HAUT",
+    aide: "Missions arrivées à échéance sur la période et prolongées par un avenant signé, sur toutes celles arrivées à échéance — hors fin de projet et réinternalisation.",
+  },
+  {
+    valeur: "QUALITE_DELAI_CV",
+    libelle: "Délai jusqu'au premier CV (jours)",
+    ton: "info",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Médiane, en jours calendaires, entre la création d'un besoin et son premier CV envoyé, pour les besoins créés sur la période.",
+  },
+  {
+    valeur: "QUALITE_RECLAMATIONS_OUVERTES",
+    libelle: "Réclamations ouvertes",
+    ton: "attention",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Réclamations non closes à la fin de la période, pilotées dans le périmètre. Un plafond.",
+  },
+  {
+    valeur: "QUALITE_ACTIONS_EN_RETARD",
+    libelle: "Actions correctives en retard",
+    ton: "danger",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Actions pas faites dont l'échéance est passée, portées dans le périmètre. Un plafond.",
+  },
 ] as const satisfies readonly (EntreeReferentiel<string> & {
   unite: "NOMBRE" | "CENTIMES" | "CENTIEMES";
   nature: "FLUX" | "STOCK";
   periodicites: readonly PeriodiciteObjectif[];
   prospects?: boolean;
+  qualite?: boolean;
+  sens?: "PLUS_HAUT" | "PLUS_BAS";
 })[];
+
+/** Q4 : un indicateur qualité — un niveau qui ne se répartit pas en cascade. */
+export function estIndicateurQualite(indicateur: string): boolean {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return entree !== undefined && "qualite" in entree && entree.qualite === true;
+}
+
+/** Q4 : plus haut ou plus bas est-il mieux ? Par défaut, plus haut. */
+export function sensIndicateur(indicateur: string): "PLUS_HAUT" | "PLUS_BAS" {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return entree && "sens" in entree && entree.sens === "PLUS_BAS" ? "PLUS_BAS" : "PLUS_HAUT";
+}
 
 /**
  * Les indicateurs qui ont porté un objectif et n'en portent plus : leurs

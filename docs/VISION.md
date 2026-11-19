@@ -854,6 +854,29 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **Durée moyenne de mission** | Jours civils entre démarrage réel et fin, sur les missions **terminées** seulement. Une mission en cours n'a pas de durée. | — |
 | **Taux de renouvellement** | Parmi les missions dont la fin **d'origine** tombe dans la période, part de celles qui portent au moins un avenant **signé**. | — |
 
+### Les indicateurs qualité (lot « Qualité ISO 9001 », Q4)
+
+Calculés par `mesurerQualite` (`services/indicateurs-qualite.ts`), seul
+endroit, lu par l'onglet « Qualité », les objectifs et le dossier ISO 9001.
+Un chiffre se rattache au porteur de la mission ou du besoin, au pilote d'une
+réclamation, au responsable d'une action ; le périmètre de qui regarde borne
+les personnes (sans les accès partagés).
+
+| Indicateur | Définition |
+|---|---|
+| Satisfaction moyenne | Moyenne des notes (sur 5) des réponses recueillies sur la période. Sans réponse : « — », jamais 0. |
+| Taux de renouvellement | Missions (en cours ou terminées) dont la fin PRÉVUE tombe dans la période et qui ont un avenant SIGNÉ, sur toutes celles-là — hors fins « fin du projet » et « réinternalisation », qui ne sont pas un échec du placement. 0 sur 0 : « — ». |
+| Délai jusqu'au premier CV | Médiane, en jours calendaires, entre la création d'un besoin (créé sur la période) et son premier positionnement. Un besoin sans CV est « en attente », jamais zéro ; un besoin saisi APRÈS son premier CV (reprise d'historique) est écarté et nommé. |
+| Réclamations ouvertes | Non closes à la FIN de la période — une réclamation close après compte comme ouverte pour une période passée. |
+| Actions en retard | Pas faites (ou faites après) à la fin de la période (ou aujourd'hui), échéance dépassée. |
+| Points de suivi en retard | Aujourd'hui, sur les missions en cours. |
+
+**Les objectifs qualité sont des NIVEAUX** (`qualite: true` dans
+`INDICATEURS_OBJECTIF`) : au trimestre ou à l'année, comparés à la fin et non
+au prorata, avec un SENS (plus haut ou plus bas est mieux), et ils ne se
+répartissent pas en cascade — la part d'un responsable est sa cible entière.
+Ils se lisent dans l'onglet « Qualité », pas dans les jauges d'activité.
+
 ### Les cinq contrôles
 
 Ils se calculent à l'affichage et n'écrivent rien (`lireAlertesFinancieres`).

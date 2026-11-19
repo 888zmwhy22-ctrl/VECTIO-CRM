@@ -36,10 +36,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
+import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
 import { estPermission } from "../src/lib/permissions";
-import { TYPES_DOCUMENT_DEPOSABLES } from "../src/lib/referentiels";
+import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -823,8 +824,10 @@ async function lesMoisRetombentSurLAnnee(admin: Personne) {
     for (const [cle, valeur] of lireCases(page.html)) sommeDesMois.set(cle, (sommeDesMois.get(cle) ?? 0) + valeur);
   }
 
-  // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois.
-  const flux = [...surLAnnee].filter(([cle]) => !cle.endsWith("|ETP"));
+  // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois. Les
+  // objectifs qualité (Q4) non plus — une moyenne, un plafond — et ils ne se
+  // lisent pas au mois.
+  const flux = [...surLAnnee].filter(([cle]) => !cle.endsWith("|ETP") && !estIndicateurQualite(cle.split("|").at(-1) ?? ""));
   verifier(`l'année ${annee} affiche des objectifs à comparer`, flux.length > 0, "Aucun objectif sur l'année : le contrôle ne prouverait rien.");
   const ecarts = flux.filter(([cle, valeur]) => Math.abs((sommeDesMois.get(cle) ?? 0) - valeur) > 1e-6 * Math.max(1, valeur));
   verifier(
@@ -1455,6 +1458,8 @@ async function laNavigation(utilisateurs: Personne[]) {
       participeAUnChallengePublic: participe,
       // Lot « Variable » : la même question que l'écran se pose.
       aUnVariable: await aUnVariableAVoir(personne.id),
+      // Q4 : les fonctions allumées, comme le serveur les lit (règle 40).
+      fonctionsActives: fonctionsActives(),
     };
     const attendu = [
       ...MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
@@ -1910,6 +1915,28 @@ async function unBilanNeSeLitPasEntrePairs(utilisateurs: Personne[]) {
 }
 
 /**
+ * Q4 : l'onglet « Qualité » s'ouvre pour qui traite ou pilote la qualité ;
+ * TAPÉ dans l'adresse par quelqu'un d'autre, il ramène à un onglet permis
+ * (même règle que les autres onglets). Ouvert, il ne montre jamais un délai
+ * négatif : un besoin saisi après son premier CV est écarté.
+ */
+async function lOngletQualite(utilisateurs: Personne[]) {
+  titre("24. L'onglet Qualité");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!manager || !fondateur) {
+    verifier("un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const refuse = await ouvrir("/tableau-de-bord?onglet=qualite", manager);
+  verifier("un Manager qui tape l'adresse n'obtient pas l'onglet", !refuse.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const ouvert = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
+  verifier("le COSMIC FOUNDER l'obtient", ouvert.statut === 200 && ouvert.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const delai = /Délai jusqu'au premier CV \(jours\)\s*(-?\d+)/.exec(ouvert.texte.replace(/&#x27;/g, "'"));
+  verifier("aucun délai négatif n'est affiché", !delai || Number(delai[1]) >= 0, delai ? `Lu : ${delai[1]}.` : "");
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2064,6 +2091,7 @@ async function main() {
     await uneReclamationSeLitCommeSaMission(utilisateurs);
     await leSuiviNeLaissePasFuirLeClient(utilisateurs);
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
+    await lOngletQualite(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
