@@ -684,6 +684,25 @@ relecture des règles R1 à R12 par le conseil RH).
   dossier d'un autre est tracée (*Traces d'accès*). Rappel « aucune donnée
   sensible » en tête du dossier et sous chaque zone de texte. Hors de l'API.
 
+**Le dossier ISO 9001 et la revue de direction (9.3, 7.5)** — sous-lot Q5,
+*Administration › Dossier ISO 9001* (`QUALITE_PILOTER`).
+
+- Pour une période (l'année en cours par défaut) : une section par
+  exigence — indicateurs qualité, registre des réclamations, points de suivi,
+  enquêtes, évaluations des prestataires, compétences (dates et états, pour
+  `RH_ENTRETIENS` seulement), journal des passages d'étape du recrutement,
+  points hebdo validés —, chacune exportable en CSV, toutes en un classeur
+  Excel. Plus la liste des PIÈCES TENUES HORS DU CRM (politique qualité,
+  cartographie, audits…), avec leur emplacement et leur révision.
+- **Minimisation** : candidats et consultants désignés par un identifiant
+  court ; les textes libres seulement si on coche la case. Les collaborateurs
+  sont nommés — c'est la preuve des responsabilités.
+- **Chaque export laisse sa ligne au journal AVANT de partir** ; il se lit
+  dans *Traces d'accès*.
+- **La revue de direction** reprend les données d'entrée de 9.3.2 dans leur
+  ordre, nomme ce qui est tenu hors du CRM, et s'imprime ou s'enregistre en
+  PDF depuis le navigateur. Les décisions se prennent en séance.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**

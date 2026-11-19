@@ -136,6 +136,7 @@ async function main() {
   await db.enqueteSatisfaction.deleteMany();
   await db.noteEvaluation.deleteMany();
   await db.evaluationPrestataire.deleteMany();
+  await db.pieceDossierIso.deleteMany();
   await db.actionQualite.deleteMany();
   await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();

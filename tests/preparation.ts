@@ -78,6 +78,7 @@ beforeEach(async () => {
     db.enqueteSatisfaction.deleteMany(),
     db.noteEvaluation.deleteMany(),
     db.evaluationPrestataire.deleteMany(),
+    db.pieceDossierIso.deleteMany(),
     db.actionQualite.deleteMany(),
     db.reclamation.deleteMany(),
     db.ouvertureDeCompte.deleteMany(),

@@ -437,6 +437,9 @@ model Utilisateur {
   formationsSuivies          Formation[]             @relation("FormationDe")
   formationsSaisies          Formation[]             @relation("FormationSaisiePar")
   formationsArchivees        Formation[]             @relation("ArchivageFormation")
+  // Q5 : les pièces hors CRM du dossier ISO 9001.
+  piecesDossierIsoModifiees  PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
+  piecesDossierIsoArchivees  PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -4024,4 +4027,35 @@ model Formation {
   @@index([candidatId])
   @@index([debutLe])
   @@map("formations")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — les pièces du dossier qui vivent HORS du CRM (Q5)
+/// =============================================================================
+///  La politique qualité, la cartographie des processus, le registre des
+///  risques, les rapports d'audit interne… sont des documents rédigés et
+///  approuvés : ils vivent sur SharePoint (`docs/ISO9001-CORRESPONDANCE.md`,
+///  § B). Le dossier ISO 9001 les LISTE avec leur emplacement et leur dernière
+///  révision, pour que l'auditeur voie le dossier entier depuis un seul écran.
+model PieceDossierIso {
+  id String @id @default(cuid())
+
+  /// L'exigence de la norme qu'elle couvre (« 5.2 », « 4.4 »…).
+  exigence    String
+  libelle     String
+  /// Où la trouver : un lien SharePoint, un chemin, un classeur.
+  emplacement String
+  revisionLe  DateTime?
+
+  creeLe       DateTime     @default(now())
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("PieceDossierIsoModifieePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivagePieceDossierIso", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([archiveLe])
+  @@map("pieces_dossier_iso")
 }

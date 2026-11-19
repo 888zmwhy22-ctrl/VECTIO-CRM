@@ -367,6 +367,15 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
     ouvreLAdministration: true,
   },
+  // Q5 : le dossier ISO 9001 et la revue de direction.
+  {
+    cle: "dossier-iso",
+    libelle: "Dossier ISO 9001",
+    description: "Les preuves de la période, exigence par exigence ; export et revue de direction.",
+    href: "/administration/dossier-iso",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    ouvreLAdministration: true,
+  },
   // Q3b : délais de l'entretien de parcours et modèle de bilan.
   {
     cle: "rh",
@@ -622,6 +631,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   ],
   "/administration/qualite": [tuile("qualite")],
   "/administration/rh": [tuile("rh")],
+  "/administration/dossier-iso": [tuile("dossier-iso"), lien("src/app/administration/dossier-iso/revue/page.tsx")],
+  "/administration/dossier-iso/revue": [lien("src/app/administration/dossier-iso/page.tsx")],
+  "/administration/dossier-iso/export": [technique("Téléchargement du dossier ISO 9001 (Excel, CSV), depuis sa page.")],
   "/rh": [ALLER, lien("src/app/rh/[genre]/[id]/page.tsx")],
   "/rh/[genre]/[id]": [lien("src/lib/entretiens-parcours.ts")],
   "/qualite/reclamations/[id]": [

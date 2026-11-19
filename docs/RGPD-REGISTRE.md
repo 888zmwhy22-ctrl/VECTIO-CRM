@@ -152,6 +152,12 @@
   « consultant » **[À VALIDER PAR LOUIS]**. L'anonymisation d'un consultant
   vide les comptes rendus de ses points et les commentaires des enquêtes de
   ses missions.
+- **Q5 — dossier ISO 9001** : un EXPORT des preuves ci-dessus, réservé à
+  `QUALITE_PILOTER`, tracé au journal avant de partir. Candidats et
+  consultants y sont désignés par un identifiant court, sans nom ; les
+  textes libres n'y figurent que sur demande explicite ; la section des
+  bilans ne donne que des dates et des états, et seulement à
+  `RH_ENTRETIENS`.
 - **Q3a — évaluations des prestataires** (modèles `EvaluationPrestataire`,
   `NoteEvaluation`) : freelances et portés ; notes par critère, conclusion,
   commentaire, évaluateur, date. Visibilité du prestataire, le commentaire

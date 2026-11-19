@@ -56,6 +56,7 @@ const ICONES: Record<string, LucideIcon> = {
   api: Plug,
   qualite: ShieldCheck,
   rh: ShieldCheck,
+  "dossier-iso": ShieldCheck,
 };
 
 export default async function PageAdministration() {

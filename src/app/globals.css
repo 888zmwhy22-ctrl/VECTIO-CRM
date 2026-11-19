@@ -568,3 +568,33 @@ body {
     transparent 70%
   );
 }
+
+/*
+ * Lot « Qualité ISO 9001 », Q5 — UNE PAGE IMPRIMABLE : la revue de direction.
+ * « Enregistrer en PDF » depuis le navigateur suffit à la présenter, sans
+ * dépendance de plus. Seule une page qui porte `data-impression` s'imprime
+ * seule : le menu, les bandeaux et la bulle d'actions disparaissent, et le
+ * gabarit cesse de rogner à la hauteur de l'écran.
+ */
+@media print {
+  body:has([data-impression]) * {
+    visibility: hidden;
+  }
+  body:has([data-impression]) [data-impression],
+  body:has([data-impression]) [data-impression] * {
+    visibility: visible;
+  }
+  body:has([data-impression]) [data-impression] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+  body:has([data-impression]) .h-dvh,
+  body:has([data-impression]) main {
+    height: auto;
+    overflow: visible;
+  }
+  [data-impression-masquer] {
+    display: none !important;
+  }
+}

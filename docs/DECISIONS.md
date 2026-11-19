@@ -838,6 +838,13 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q5, dossier ISO 9001 et revue de direction (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : *Dossier ISO 9001* (période, sections par exigence, liste des pièces hors CRM), export Excel et CSV téléchargés — deux lignes `EXPORT` au journal —, revue de direction. Contrôle 25 de `test:ecrans`, vérifié rouge.
+- [ ] L'impression de la revue (« Enregistrer en PDF ») : la règle d'impression est posée (`globals.css`, `data-impression`), le rendu papier n'a pas été vu.
+- [ ] Le classeur Excel ouvert dans Excel : seul son type a été vérifié.
+- Choix : pas de dépendance PDF — la revue est une page imprimable ; les pièces hors CRM sont une table (`pieces_dossier_iso`), journalisée, archivable.
+
 ### Lot « Qualité ISO 9001 » — Q4, indicateurs et objectifs qualité (19/11/2026)
 
 - [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : onglet « Qualité » (trimestre, trimestre précédent, année), objectif de satisfaction fixé à 4,2 dans la grille des objectifs au trimestre, lu « Objectif ≥ 4,2 · non tenu » dans l'onglet. Défaut vu à l'écran et corrigé : un délai « jusqu'au premier CV » NÉGATIF (besoins de démonstration saisis après leur premier CV) — ces besoins sont désormais écartés et nommés. Contrôle 24 de `test:ecrans`, vérifié rouge.

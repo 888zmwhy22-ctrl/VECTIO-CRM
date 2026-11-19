@@ -1937,6 +1937,33 @@ async function lOngletQualite(utilisateurs: Personne[]) {
 }
 
 /**
+ * Q5 : le dossier ISO 9001 ne sort que pour qui pilote la qualité, et chaque
+ * export laisse sa ligne au journal — un fichier sorti sans trace serait la
+ * seule porte muette du CRM (règle 22).
+ */
+async function leDossierIsoSeTrace(utilisateurs: Personne[]) {
+  titre("25. Le dossier ISO 9001 ne sort pas sans trace");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!manager || !fondateur) {
+    verifier("un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const adresse = "/administration/dossier-iso/export?format=csv&section=reclamations";
+  const avant = await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } });
+  const refus = await ouvrir(adresse, manager);
+  verifier("un Manager n'obtient pas le fichier", refus.statut !== 200, `Statut ${refus.statut}.`);
+  verifier("et son refus n'écrit rien", (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } })) === avant);
+  const export_ = await ouvrir(adresse, fondateur);
+  verifier("le COSMIC FOUNDER obtient le CSV", export_.statut === 200 && export_.html.includes("Numéro;Type;Origine"), `Statut ${export_.statut}.`);
+  verifier(
+    "et l'export a laissé une ligne au journal",
+    (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT", auteurId: fondateur.id } })) > 0 &&
+      (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } })) === avant + 1,
+  );
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2092,6 +2119,7 @@ async function main() {
     await leSuiviNeLaissePasFuirLeClient(utilisateurs);
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
     await lOngletQualite(utilisateurs);
+    await leDossierIsoSeTrace(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

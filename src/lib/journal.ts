@@ -735,6 +735,15 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     effetLe: { libelle: "En vigueur depuis", genre: "date" },
     publieParId: lien("Publié par", "utilisateur"),
   },
+  PIECE_DOSSIER_ISO: {
+    exigence: texte("Exigence"),
+    libelle: texte("Pièce"),
+    emplacement: texte("Emplacement"),
+    revisionLe: { libelle: "Dernière révision", genre: "date" },
+    modifieParId: lien("Modifiée par", "utilisateur"),
+  },
+  // L'export du dossier n'a pas de champ : une ligne EXPORT dit qui, quand.
+  DOSSIER_ISO: {},
   PARAMETRES_QUALITE: {
     premierPointSuiviJours: nombre("Premier point de suivi (jours après le D+)"),
     periodicitePointConsultantJours: nombre("Points consultant (tous les … jours)"),

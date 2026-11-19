@@ -70,7 +70,7 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | 7.2 Compétences | **Couvert** (Q3b) | À l'entrée : entretiens EC1-3 datés, compte rendu et avis, CV. En cours de contrat, pour les consultants salariés et les collaborateurs du CRM : bilans annuels à double validation sur un modèle versionné, entretiens de parcours professionnel (loi n° 2025-989, délais réglables, alertes au responsable direct), formations ; dossier *Bilans et entretiens*, lisible de la personne, de sa ligne et des RH. | Relecture des règles R1 à R12 par le conseil RH avant d'allumer `BILANS_RH` en production. |
 | 7.3 Sensibilisation | Hors CRM | — | Accueil qualité, politique communiquée : hors. |
 | 7.4 Communication | Partiel | Interne : point hebdo, annonces d'ouverture de compte, nouveautés. Externe : échanges consignés avec chaque client (appels, emails Outlook remontés, RDV). | Plan de communication : hors. |
-| 7.5 Informations documentées | **Couvert** pour les enregistrements | **Point fort du CRM** : toute écriture est journalisée dans la même transaction (qui, quand, quel champ, avant → après) ; rien ne se supprime, tout s'archive (règles 8, 9) ; documents déposés contrôlés, téléchargements sensibles tracés ; accès sur habilitation. Écrans : historique de chaque fiche, *Administration › Traces d'accès*. | Maîtrise des **documents** du système (procédures, modèles, versions approuvées) : hors CRM (SharePoint). Durées de conservation des nouveaux enregistrements qualité : à ajouter au registre RGPD (§ C, point 8). |
+| 7.5 Informations documentées | **Couvert** pour les enregistrements (Q5) | Journal de toute écriture, archivage sans suppression, documents contrôlés, téléchargements sensibles tracés ; *Dossier ISO 9001* : les preuves de la période exportées par exigence (Excel, CSV), et la liste des pièces tenues hors CRM avec leur emplacement et leur révision. | Maîtrise des DOCUMENTS du système (procédures, modèles, approbation des versions) : SharePoint. |
 
 ### 8 · Réalisation des activités opérationnelles
 
@@ -100,7 +100,7 @@ facture. Si VECTIO réalise aussi des **projets au forfait**, l'exigence 8.3
 | 9.1.2 Satisfaction client | **Couvert** (Q2) | Enquête de fin de mission et périodique (réponse recueillie par l'ingénieur d'affaires, moyen consigné), note sur 5 et commentaire sur la fiche mission et la fiche compte ; une note basse propose une réclamation. | Indicateur au tableau de bord : Q4. |
 | 9.1.3 Analyse et évaluation | **Couvert** (Q4) | Tableaux de bord, explorateur, point hebdo, onglet « Qualité » (indicateurs du périmètre, période au choix, objectifs tenus ou non). | — |
 | 9.2 Audit interne | Hors CRM | — | Programme, rapports et auditeurs : hors CRM. **Mais** les écarts trouvés en audit entrent dans le registre de l'item 2 (origine « audit interne »), ce qui donne leur suivi et leur clôture. |
-| 9.3 Revue de direction | Hors CRM, données d'entrée dans le CRM | Points hebdo validés. | La réunion et ses décisions restent hors CRM. **Les données d'entrée exigées par 9.3.2** (satisfaction, objectifs qualité, performance des processus, non-conformités et actions, prestataires externes, ressources) : export « revue de direction », **item 7**. |
+| 9.3 Revue de direction | **Données d'entrée couvertes** (Q5) | *Dossier ISO 9001 › Revue de direction* : les données d'entrée de 9.3.2 dans leur ordre, tirées du CRM pour la période, imprimables en PDF ; points hebdo validés. | La réunion, ses décisions et leur suivi : hors CRM (pièce « 9.3 » listée au dossier). |
 
 ### 10 · Amélioration
 

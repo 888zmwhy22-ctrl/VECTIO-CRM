@@ -1408,6 +1408,12 @@ décision, pas paraphraser le *quoi* du code.
       prorata (`objectifQualiteTenu`) et restent hors des jauges d'activité.
       Un délai négatif n'est jamais ramené à zéro : la donnée est écartée et
       NOMMÉE.
+    - **LE DOSSIER ISO RASSEMBLE, IL NE RECALCULE PAS** (Q5,
+      `services/dossier-iso.ts`) : chaque section relit son service et ses
+      règles de visibilité ; personnes par identifiant court, textes libres
+      sur demande, ligne `EXPORT` au journal AVANT le fichier (contrôle 25).
+      Une page imprimable porte `data-impression` (`globals.css`) : rien
+      d'autre ne s'imprime avec elle.
 
 ## Avant de livrer
 

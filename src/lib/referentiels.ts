@@ -1303,6 +1303,9 @@ export const OBJETS_JOURNALISES = [
   { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
   { valeur: "FORMATION", libelle: "Formation", ton: "info" },
   { valeur: "MODELE_BILAN", libelle: "Modèle de bilan", ton: "neutre" },
+  // Q5 : les pièces hors CRM du dossier, et l'export du dossier lui-même.
+  { valeur: "PIECE_DOSSIER_ISO", libelle: "Pièce du dossier ISO 9001", ton: "neutre" },
+  { valeur: "DOSSIER_ISO", libelle: "Dossier ISO 9001", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
