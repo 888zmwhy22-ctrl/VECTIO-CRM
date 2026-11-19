@@ -16,6 +16,8 @@
  * =============================================================================
  */
 
+import { estDocumentRh } from "@/lib/referentiels";
+import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
@@ -205,6 +207,9 @@ export async function deposerDocument(
 
   const refusDroit = exigerDroit(contexte, "creer", "DOCUMENT");
   if (refusDroit) return refusDroit;
+  // Q3b : un bilan signé ou un compte rendu d'entretien ne passe que par le
+  // dossier RH, qui vérifie la ligne hiérarchique.
+  if (estDocumentRh(analyse.data.type)) return echec("Ce document se dépose depuis le dossier « Bilans et entretiens ».");
 
   const verifie = verifierFichierDocument(fichier);
   if (!verifie.succes) return verifie;
@@ -266,7 +271,7 @@ export type ContenuDocument = { nomFichier: string; typeMime: string; contenu: U
  * ne s'y trouve pas — il circule par nature, et tracer chaque ouverture
  * noierait les lignes qui comptent.
  */
-export const TYPES_TELECHARGEMENT_TRACE: readonly TypeDocument[] = ["CONTRAT", "TITRE_SEJOUR"];
+export const TYPES_TELECHARGEMENT_TRACE: readonly TypeDocument[] = ["CONTRAT", "TITRE_SEJOUR", "BILAN_SIGNE", "ENTRETIEN_PARCOURS_SIGNE"];
 
 /** Le même message pour « n'existe pas » et « pas pour vous » (règle 10). */
 const DOCUMENT_INTROUVABLE = "Ce document n'existe plus.";
@@ -296,6 +301,11 @@ export async function lireDocument(
   ]);
   if (!document) return echecIntrouvable(DOCUMENT_INTROUVABLE);
   if (refusSurDocument(contexte, perimetre, document)) return echecIntrouvable(DOCUMENT_INTROUVABLE);
+  // Q3b : une pièce RH se lit comme le dossier RH — la ligne et les RH —, pas
+  // comme la fiche, qu'un consultant au vivier ouvre à tous.
+  if (estDocumentRh(document.type) && !(await peutVoirLeDossierDuConsultant(document.candidatId, contexte))) {
+    return echecIntrouvable(DOCUMENT_INTROUVABLE);
+  }
   if (document.fichierEffaceLe) {
     return echec("Ce document a été effacé lors de l'anonymisation du candidat.");
   }

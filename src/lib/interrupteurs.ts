@@ -65,6 +65,22 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Qualité ISO 9001 » : éteint en production tant que le lot n'est
+  // pas fini et vu en recette (décision de Louis du 18/11/2026).
+  QUALITE_ISO: {
+    libelle: "Qualité ISO 9001 : registre des réclamations, suivi de mission, satisfaction, prestataires, dossier d'audit",
+    chantier: "Lot « Qualité ISO 9001 »",
+    recette: true,
+    production: false,
+  },
+  // Q3b : éteint en production tant que le conseil RH n'a pas relu les
+  // règles R1 à R12 (décision de Louis du 19/11/2026).
+  BILANS_RH: {
+    libelle: "Bilans annuels, entretiens de parcours professionnel et formations",
+    chantier: "Lot « Qualité ISO 9001 », sous-lot Q3b",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
@@ -116,4 +132,9 @@ export function etatDesInterrupteurs(
     interrupteur,
     allume: interrupteurAllume(interrupteur, environnement),
   }));
+}
+
+/** Les fonctions allumées ici, pour décider des pages à proposer (plan du site). */
+export function fonctionsActives(env: Environnement = process.env): ReadonlySet<CleInterrupteur> {
+  return new Set((Object.keys(INTERRUPTEURS) as CleInterrupteur[]).filter((cle) => fonctionActive(cle, env)));
 }

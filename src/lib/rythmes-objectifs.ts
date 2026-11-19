@@ -42,6 +42,7 @@
  * =============================================================================
  */
 
+import { estIndicateurQualite } from "@/lib/referentiels";
 import { cleDeNumero, decalerJours, numeroDeJour, type Calendrier } from "@/lib/calendrier";
 
 // -----------------------------------------------------------------------------
@@ -337,6 +338,20 @@ export function repartirObjectifs(
   n1Directs: ReadonlyMap<string, readonly string[]>,
 ): ObjectifReparti[] {
   return objectifs.map((objectif) => {
+    // Q4 : un objectif qualité est un NIVEAU (une moyenne, un plafond) : il
+    // vaut pour le périmètre entier et ne se retranche pas des n-1.
+    if (estIndicateurQualite(objectif.indicateur)) {
+      return {
+        utilisateurId: objectif.utilisateurId,
+        indicateur: objectif.indicateur,
+        prospectsSeulement: objectif.prospectsSeulement,
+        cible: enNombre(objectif.cible),
+        reparti: 0,
+        part: enNombre(objectif.cible),
+        depasse: false,
+        nonComparables: 0,
+      };
+    }
     let reparti = ZERO;
     let nonComparables = 0;
     for (const n1 of n1Directs.get(objectif.utilisateurId) ?? []) {

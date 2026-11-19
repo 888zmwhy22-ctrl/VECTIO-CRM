@@ -40,6 +40,8 @@ export const DOMAINES_PERMISSION = [
   { valeur: "PLACEMENT", libelle: "Placement" },
   { valeur: "FINANCE", libelle: "Finance" },
   { valeur: "TRANSVERSE", libelle: "Transverse" },
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et ce qui en découle.
+  { valeur: "QUALITE", libelle: "Qualité" },
   { valeur: "ADMINISTRATION", libelle: "Administration" },
 ] as const;
 
@@ -316,6 +318,33 @@ export const PERMISSIONS = [
     domaine: "ADMINISTRATION",
     libelle: "Envoyer les documents vers SharePoint",
     aide: "Le geste du jour J : déposer dans SharePoint les CV, contrats et titres de séjour de la base restaurée, puis contrôler que chacun est dans le dossier de son candidat. Il ne se refait pas : relancé, il n'envoie que ce qui manque.",
+  },
+  // ---------------------------------------------------------------------------
+  //  Qualité (lot « Qualité ISO 9001 »)
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "QUALITE_DECLARER",
+    domaine: "QUALITE",
+    libelle: "Déclarer une réclamation ou une non-conformité",
+    aide: "Inscrire au registre qualité la réclamation d'un client ou d'un consultant, un dysfonctionnement constaté ou une piste d'amélioration — sur une fiche que l'on voit. La norme attend que chacun puisse le faire.",
+  },
+  {
+    valeur: "QUALITE_TRAITER",
+    domaine: "QUALITE",
+    libelle: "Traiter les réclamations",
+    aide: "Analyser la cause, décider des actions, vérifier leur efficacité et clore — sur les réclamations que l'on voit. Le responsable d'une action peut toujours la dire faite, même sans cette case.",
+  },
+  {
+    valeur: "QUALITE_PILOTER",
+    domaine: "QUALITE",
+    libelle: "Piloter la qualité",
+    aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction.",
+  },
+  {
+    valeur: "RH_ENTRETIENS",
+    domaine: "QUALITE",
+    libelle: "Bilans, entretiens et formations de tous",
+    aide: "Voir et tenir les bilans annuels, les entretiens de parcours professionnel et les formations de TOUT le monde — au-delà de sa ligne hiérarchique, qui y a déjà accès. Saisir les dates d'entrée, régler le modèle de bilan et les délais légaux. Chaque consultation d'un bilan est tracée.",
   },
 ] as const satisfies readonly EntreePermission[];
 

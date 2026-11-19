@@ -119,6 +119,80 @@
   **[À COMPLÉTER PAR LOUIS : durée après la fin du contrat — documents RH,
   titre de séjour]**
 
+### T3 bis — Registre qualité (lot « Qualité ISO 9001 », 19/11/2026)
+
+- **Finalité** : tenir le registre des réclamations, non-conformités et
+  actions correctives exigé par l'ISO 9001 (10.2), et en prouver le
+  traitement à l'audit.
+- **Base légale** : intérêt légitime (6.1.f) — maîtriser la qualité de la
+  prestation et démontrer la conformité à la norme.
+- **Personnes** : consultants, contacts clients, collaborateurs (déclarant,
+  pilote, responsables d'actions).
+- **Données** (modèles `Reclamation`, `ActionQualite`) : type, origine,
+  gravité, date des faits, fiche rattachée (compte, mission ou consultant),
+  titre, description, cause, actions (description, responsable, échéance,
+  date de réalisation, vérification d'efficacité et son commentaire), qui a
+  déclaré, piloté, clos. Le formulaire rappelle de ne saisir **aucune donnée
+  de santé ni d'appréciation sur la vie privée**.
+- **Destinataires** : qui voit la fiche rattachée (règle 17) ; les personnes
+  désignées sur la réclamation ; qui porte `QUALITE_TRAITER` pour une
+  réclamation sans fiche rattachée.
+- **Conservation proposée** : **5 ans après la clôture** (un cycle de
+  certification et l'audit de renouvellement) **[validées par Louis le 19/11/2026, sous réserve du conseil RH]** ;
+  signalée, jamais appliquée par l'outil (règle 16). L'anonymisation d'un
+  consultant vide les textes des réclamations qui le concernent.
+- **Aucune suppression automatique** (décision de Louis du 19/11/2026, règle
+  16) : ces durées sont signalées, jamais appliquées par l'outil. Garder,
+  archiver ou anonymiser reste un geste de Louis, fiche par fiche.
+- **IA** : aucune donnée du registre n'est envoyée à un service d'IA.
+- **Q2 — points de suivi et enquêtes** (modèles `PointSuivi`,
+  `EnqueteSatisfaction`) : date, auteur, signal, comptes rendus « mission »
+  et « consultant » ; note sur 5, commentaire et moyen de recueil de la
+  réponse d'un contact client. Le compte rendu « mission » et l'enquête ont
+  la visibilité de la mission ; le compte rendu « consultant », celle de la
+  personne. Conservation proposée : **5 ans après la fin de la mission** pour
+  ce qui est côté mission ; **durée du contrat + 2 ans** pour le compte rendu
+  « consultant » **[validées par Louis le 19/11/2026, sous réserve du conseil RH]**. L'anonymisation d'un consultant
+  vide les comptes rendus de ses points et les commentaires des enquêtes de
+  ses missions.
+- **Q5 — dossier ISO 9001** : un EXPORT des preuves ci-dessus, réservé à
+  `QUALITE_PILOTER`, tracé au journal avant de partir. Candidats et
+  consultants y sont désignés par un identifiant court, sans nom ; les
+  textes libres n'y figurent que sur demande explicite ; la section des
+  bilans ne donne que des dates et des états, et seulement à
+  `RH_ENTRETIENS`.
+- **Q3a — évaluations des prestataires** (modèles `EvaluationPrestataire`,
+  `NoteEvaluation`) : freelances et portés ; notes par critère, conclusion,
+  commentaire, évaluateur, date. Visibilité du prestataire, le commentaire
+  d'une fin de mission suivant la mission. Conservation proposée : **5 ans
+  après la dernière mission du prestataire** **[validées par Louis le 19/11/2026, sous réserve du conseil RH]**.
+  L'anonymisation vide le commentaire.
+
+### T6 — Compétences : bilans, entretiens de parcours, formations (Q3b, 19/11/2026)
+
+- **Finalité** : suivre les formations, tenir les entretiens de parcours
+  professionnel (obligation légale, loi n° 2025-989) et les bilans annuels.
+- **Base légale** : obligation légale (6.1.c) pour l'entretien de parcours ;
+  intérêt légitime (6.1.f) pour le bilan annuel et les formations.
+- **Personnes** : collaborateurs du CRM et consultants salariés.
+- **Données** (modèles `BilanAnnuel`, `ReponseBilan`, `EntretienParcours`,
+  `Formation`, et `entreeLe`, `managerId`, `rhNonConcerneMotif`) : date
+  d'entrée, textes des rubriques du bilan, validations datées, dates et types
+  d'entretien (aucun texte libre), comptes rendus et bilans signés déposés
+  (consultants), formations. **Aucune donnée sensible au sens de l'article
+  9** : rappel affiché à l'écran.
+- **Destinataires** : la personne, sa ligne hiérarchique (ou celle de son
+  manager), qui porte `RH_ENTRETIENS`. Chaque consultation du dossier d'un
+  autre est tracée (`CONSULTATION_BILAN`, une ligne par lecteur, personne et
+  jour). Aucune sortie par l'API ni vers une IA.
+- **Conservation proposée** : bilans — durée du contrat + 2 ans ;
+  entretiens de parcours, états des lieux, formations — durée du contrat +
+  6 ans **[À VALIDER PAR LOUIS ET LE CONSEIL RH]**. L'anonymisation d'un
+  consultant ou d'un collaborateur vide les textes des rubriques, au bilan
+  comme au journal.
+- **Information** : à prévoir dans la note d'information des salariés
+  **[À COMPLÉTER PAR LOUIS]**.
+
 ## 4. T4 — Pilotage financier et variable
 
 - **Finalité** : chiffre d'affaires, marge, contrôles financiers, objectifs,

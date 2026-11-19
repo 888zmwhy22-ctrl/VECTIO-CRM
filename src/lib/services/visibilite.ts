@@ -28,7 +28,7 @@
  */
 
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
-import { ficheVisible, type Perimetre } from "@/lib/perimetre";
+import { compteVisible, ficheVisible, type Perimetre } from "@/lib/perimetre";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 import {
   aPorteeGroupe,
@@ -198,4 +198,99 @@ export function refusSurDocument(
     return exigerLecture(contexte, "MISSION", document.mission ?? undefined, perimetre);
   }
   return refusSurPersonne(contexte, perimetre, document.candidat);
+}
+
+/**
+ * LE VERDICT D'UNE RÉCLAMATION (lot « Qualité ISO 9001 ») : celui de la fiche
+ * à laquelle elle est rattachée, comme un document. Une réclamation sur une
+ * MISSION porte le client et ce qui s'y est passé : elle suit la mission. Sur
+ * un COMPTE, elle suit le compte ; sur un CONSULTANT, la personne.
+ *
+ * SANS RATTACHEMENT (une non-conformité interne, un écart d'audit), elle n'a
+ * pas de périmètre : la voient, en plus des personnes désignées, ceux qui
+ * traitent les réclamations (`QUALITE_TRAITER`).
+ *
+ * Aucune requête ici : l'appelant a relu la réclamation avec `RELECTURE_RECLAMATION`.
+ */
+export function refusSurReclamation(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  reclamation: ReclamationAJuger,
+): EchecService | null {
+  // LES PERSONNES DÉSIGNÉES la voient toujours : qui l'a déclarée, qui la
+  // pilote, qui porte une de ses actions. Confier une action à quelqu'un hors
+  // du périmètre de la mission est une décision de qui traite ; la lui cacher
+  // ensuite l'empêcherait seulement de dire qu'elle est faite.
+  const moi = contexte.utilisateurId;
+  if (moi && (reclamation.declareeParId === moi || reclamation.piloteId === moi)) return null;
+  if (moi && reclamation.actions.some((action) => action.responsableId === moi)) return null;
+
+  const ficheRattachee = voitLaFicheRattachee(contexte, perimetre, reclamation);
+  if (ficheRattachee !== null) return ficheRattachee ? null : refusReclamation();
+  if (contexte.habilitation.permissions.has("QUALITE_TRAITER")) return null;
+  return refusReclamation();
+}
+
+/**
+ * Voit-on la fiche à laquelle la réclamation est rattachée ? `null` s'il n'y
+ * en a pas. UNE personne désignée (déclarant, pilote, responsable d'action)
+ * voit la réclamation même hors périmètre, et agit dessus — mais PAS la fiche
+ * liée : le registre et la fiche lui disent « hors de votre périmètre », sans
+ * nom ni lien (décision de Louis du 19/11/2026).
+ */
+export function voitLaFicheRattachee(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  reclamation: Pick<ReclamationAJuger, "mission" | "compte" | "candidat">,
+): boolean | null {
+  if (reclamation.mission) return exigerLecture(contexte, "MISSION", reclamation.mission, perimetre) === null;
+  if (reclamation.compte) return compteVisible(perimetre, reclamation.compte);
+  if (reclamation.candidat) return refusSurPersonne(contexte, perimetre, reclamation.candidat) === null;
+  return null;
+}
+
+function refusReclamation(): EchecService {
+  return echecDroit("Cette réclamation porte sur une fiche hors de votre périmètre.", "PERIMETRE");
+}
+
+/** Ce qu'il faut relire d'une réclamation pour décider qui la voit. */
+export const RELECTURE_RECLAMATION = {
+  compte: { select: { id: true, entite: true, proprietaireId: true } },
+  mission: { select: { id: true, proprietaireId: true, entite: true, compteId: true } },
+  candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+  actions: { select: { responsableId: true } },
+} as const;
+
+export type ReclamationAJuger = {
+  declareeParId: string | null;
+  piloteId: string | null;
+  compte: { id: string; entite: string; proprietaireId: string | null } | null;
+  mission: { id: string; proprietaireId: string | null; entite: string; compteId: string } | null;
+  candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] } | null;
+  actions: readonly { responsableId: string | null }[];
+};
+
+/**
+ * CE QU'ON VOIT D'UN POINT DE SUIVI (lot « Qualité ISO 9001 », Q2).
+ *
+ *   · « COMPLETE » : on voit la MISSION (ou le point est d'intercontrat et
+ *     l'on voit la personne) — tout, client et compte rendu « mission » compris ;
+ *   · « PERSONNE » : on voit le consultant mais pas la mission — la date, qui,
+ *     le signal et le compte rendu « consultant », jamais le client ;
+ *   · `null` : on ne voit pas le consultant.
+ *
+ * La fiche mission et l'historique « Suivi » du consultant passent par ici :
+ * la règle « les informations client restent côté client » s'écrit une fois.
+ */
+export function vueDuPointDeSuivi(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  point: {
+    mission: { proprietaireId: string | null; entite: string; compteId: string } | null;
+    candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] };
+  },
+): "COMPLETE" | "PERSONNE" | null {
+  if (point.mission && exigerLecture(contexte, "MISSION", point.mission, perimetre) === null) return "COMPLETE";
+  if (refusSurPersonne(contexte, perimetre, point.candidat)) return null;
+  return point.mission ? "PERSONNE" : "COMPLETE";
 }

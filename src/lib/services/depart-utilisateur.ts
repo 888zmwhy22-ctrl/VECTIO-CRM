@@ -176,6 +176,38 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Signalement", colonne: "auteurId", libelle: "problème(s) signalé(s)", compter: (id) => db.signalement.count({ where: { auteurId: id } }) },
   { modele: "Signalement", colonne: "traiteParId", libelle: "problème(s) signalé(s) traité(s)", compter: (id) => db.signalement.count({ where: { traiteParId: id } }) },
   { modele: "Nouveaute", colonne: "publieeParId", libelle: "annonce(s) de nouveautés écrite(s)", compter: (id) => db.nouveaute.count({ where: { publieeParId: id } }) },
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions.
+  { modele: "Reclamation", colonne: "declareeParId", libelle: "réclamation(s) déclarée(s)", compter: (id) => db.reclamation.count({ where: { declareeParId: id } }) },
+  { modele: "Reclamation", colonne: "piloteId", libelle: "réclamation(s) pilotée(s)", compter: (id) => db.reclamation.count({ where: { piloteId: id } }) },
+  { modele: "Reclamation", colonne: "clotureParId", libelle: "réclamation(s) close(s)", compter: (id) => db.reclamation.count({ where: { clotureParId: id } }) },
+  { modele: "Reclamation", colonne: "archiveParId", libelle: "réclamation(s) archivée(s)", compter: (id) => db.reclamation.count({ where: { archiveParId: id } }) },
+  { modele: "ActionQualite", colonne: "responsableId", libelle: "action(s) qualité confiée(s)", compter: (id) => db.actionQualite.count({ where: { responsableId: id } }) },
+  { modele: "ActionQualite", colonne: "efficaciteVerifieeParId", libelle: "action(s) qualité vérifiée(s)", compter: (id) => db.actionQualite.count({ where: { efficaciteVerifieeParId: id } }) },
+  { modele: "ActionQualite", colonne: "archiveParId", libelle: "action(s) qualité archivée(s)", compter: (id) => db.actionQualite.count({ where: { archiveParId: id } }) },
+  { modele: "ParametresQualite", colonne: "modifieParId", libelle: "réglage(s) de la qualité modifié(s)", compter: (id) => db.parametresQualite.count({ where: { modifieParId: id } }) },
+  { modele: "PointSuivi", colonne: "meneParId", libelle: "point(s) de suivi mené(s)", compter: (id) => db.pointSuivi.count({ where: { meneParId: id } }) },
+  { modele: "PointSuivi", colonne: "archiveParId", libelle: "point(s) de suivi archivé(s)", compter: (id) => db.pointSuivi.count({ where: { archiveParId: id } }) },
+  { modele: "EnqueteSatisfaction", colonne: "saisieParId", libelle: "enquête(s) de satisfaction saisie(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { saisieParId: id } }) },
+  { modele: "Candidat", colonne: "managerId", libelle: "consultant(s) managé(s)", compter: (id) => db.candidat.count({ where: { managerId: id } }) },
+  { modele: "ModeleBilan", colonne: "publieParId", libelle: "modèle(s) de bilan publié(s)", compter: (id) => db.modeleBilan.count({ where: { publieParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "utilisateurId", libelle: "bilan(s) annuel(s) le concernant", compter: (id) => db.bilanAnnuel.count({ where: { utilisateurId: id } }) },
+  { modele: "BilanAnnuel", colonne: "responsableId", libelle: "bilan(s) annuel(s) en responsable", compter: (id) => db.bilanAnnuel.count({ where: { responsableId: id } }) },
+  { modele: "BilanAnnuel", colonne: "valideCollaborateurParId", libelle: "validation(s) de bilan enregistrée(s)", compter: (id) => db.bilanAnnuel.count({ where: { valideCollaborateurParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "valideResponsableParId", libelle: "bilan(s) validé(s)", compter: (id) => db.bilanAnnuel.count({ where: { valideResponsableParId: id } }) },
+  { modele: "BilanAnnuel", colonne: "rouvertParId", libelle: "bilan(s) rouvert(s)", compter: (id) => db.bilanAnnuel.count({ where: { rouvertParId: id } }) },
+  { modele: "ReponseBilan", colonne: "auteurId", libelle: "rubrique(s) de bilan écrite(s)", compter: (id) => db.reponseBilan.count({ where: { auteurId: id } }) },
+  { modele: "EntretienParcours", colonne: "utilisateurId", libelle: "entretien(s) de parcours le concernant", compter: (id) => db.entretienParcours.count({ where: { utilisateurId: id } }) },
+  { modele: "EntretienParcours", colonne: "meneParId", libelle: "entretien(s) de parcours mené(s)", compter: (id) => db.entretienParcours.count({ where: { meneParId: id } }) },
+  { modele: "EntretienParcours", colonne: "archiveParId", libelle: "entretien(s) de parcours archivé(s)", compter: (id) => db.entretienParcours.count({ where: { archiveParId: id } }) },
+  { modele: "Formation", colonne: "utilisateurId", libelle: "formation(s) suivie(s)", compter: (id) => db.formation.count({ where: { utilisateurId: id } }) },
+  { modele: "Formation", colonne: "saisieParId", libelle: "formation(s) saisie(s)", compter: (id) => db.formation.count({ where: { saisieParId: id } }) },
+  { modele: "Formation", colonne: "archiveParId", libelle: "formation(s) archivée(s)", compter: (id) => db.formation.count({ where: { archiveParId: id } }) },
+  { modele: "PieceDossierIso", colonne: "modifieParId", libelle: "pièce(s) du dossier ISO modifiée(s)", compter: (id) => db.pieceDossierIso.count({ where: { modifieParId: id } }) },
+  { modele: "PieceDossierIso", colonne: "archiveParId", libelle: "pièce(s) du dossier ISO archivée(s)", compter: (id) => db.pieceDossierIso.count({ where: { archiveParId: id } }) },
+  { modele: "GrilleEvaluation", colonne: "creeParId", libelle: "grille(s) d'évaluation publiée(s)", compter: (id) => db.grilleEvaluation.count({ where: { creeParId: id } }) },
+  { modele: "EvaluationPrestataire", colonne: "evaluateurId", libelle: "évaluation(s) de prestataire faite(s)", compter: (id) => db.evaluationPrestataire.count({ where: { evaluateurId: id } }) },
+  { modele: "EvaluationPrestataire", colonne: "archiveParId", libelle: "évaluation(s) de prestataire archivée(s)", compter: (id) => db.evaluationPrestataire.count({ where: { archiveParId: id } }) },
+  { modele: "EnqueteSatisfaction", colonne: "archiveParId", libelle: "enquête(s) de satisfaction archivée(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { archiveParId: id } }) },
   // Personnelles : elles partent avec la fiche. Les sociétés d'une personne
   // et ses référents disent QUI elle est, pas ce qu'elle a fait — la base les
   // emporte d'ailleurs avec elle (`onDelete: Cascade`).
@@ -265,6 +297,9 @@ export type PortefeuilleAuDepart = {
   /** Ses n-1 dans l'organigramme. */
   EQUIPE: number;
   AGENCE: number;
+  /** Lot « Qualité ISO 9001 » : réclamations non closes qu'il pilote, actions pas faites qu'il porte. */
+  RECLAMATION: number;
+  ACTION_QUALITE: number;
 };
 
 /** Statuts d'une mission qui passe au repreneur. */
@@ -329,14 +364,16 @@ async function refusCommun(id: string, contexte: Contexte): Promise<EchecService
 }
 
 async function compterAuDepart(id: string): Promise<PortefeuilleAuDepart> {
-  const [base, missions, taches, equipe, agences] = await Promise.all([
+  const [base, missions, taches, equipe, agences, reclamations, actions] = await Promise.all([
     compterPortefeuille(id),
     db.mission.count({ where: { proprietaireId: id, statut: { in: MISSIONS_VIVANTES } } }),
     db.tache.count({ where: { assigneAId: id, statut: "A_FAIRE" } }),
     db.utilisateur.count({ where: { responsableId: id } }),
     db.agence.count({ where: { responsableId: id } }),
+    db.reclamation.count({ where: { piloteId: id, statut: { in: RECLAMATIONS_OUVERTES } } }),
+    db.actionQualite.count({ where: { responsableId: id, realiseeLe: null, archiveLe: null } }),
   ]);
-  return { ...base, MISSION: missions, TACHE: taches, EQUIPE: equipe, AGENCE: agences };
+  return { ...base, MISSION: missions, TACHE: taches, EQUIPE: equipe, AGENCE: agences, RECLAMATION: reclamations, ACTION_QUALITE: actions };
 }
 
 // -----------------------------------------------------------------------------
@@ -471,6 +508,7 @@ export async function organiserDepart(
     const missions = await transfererMissions(transaction, id, versId, contexte);
     const taches = await transfererTaches(transaction, id, versId, contexte);
     const agences = await transfererAgences(transaction, id, versId, contexte);
+    const qualite = await transfererQualite(transaction, id, versId, contexte);
 
     let membres = 0;
     for (const membre of equipe) {
@@ -495,7 +533,7 @@ export async function organiserDepart(
       await journaliserModification(transaction, "UTILISATEUR", id, fiche, desactivee, contexte);
     }
 
-    return { ...base, MISSION: missions, TACHE: taches, EQUIPE: membres, AGENCE: agences };
+    return { ...base, MISSION: missions, TACHE: taches, EQUIPE: membres, AGENCE: agences, ...qualite };
   });
 
   return reussite(bilan);
@@ -557,4 +595,48 @@ async function transfererAgences(
     await journaliserModification(transaction, "AGENCE", agence.id, agence, modifiee, contexte);
   }
   return agences.length;
+}
+
+/** Les réclamations qu'on ne considère pas closes. */
+const RECLAMATIONS_OUVERTES = ["OUVERTE", "ANALYSEE"];
+
+/**
+ * Lot « Qualité ISO 9001 » : ce qui RESTE À FAIRE au registre passe au
+ * repreneur — le pilotage des réclamations non closes, et les actions pas
+ * encore faites. Une réclamation close et une action faite gardent leur
+ * auteur : elles disent qui a décidé, qui a agi.
+ */
+async function transfererQualite(
+  transaction: ClientTransaction,
+  deId: string,
+  versId: string,
+  contexte: Contexte,
+): Promise<{ RECLAMATION: number; ACTION_QUALITE: number }> {
+  const reclamations = await transaction.reclamation.findMany({
+    where: { piloteId: deId, statut: { in: RECLAMATIONS_OUVERTES } },
+  });
+  for (const reclamation of reclamations) {
+    const modifiee = await transaction.reclamation.update({ where: { id: reclamation.id }, data: { piloteId: versId } });
+    await journaliserModification(transaction, "RECLAMATION", reclamation.id, reclamation, modifiee, contexte);
+  }
+  const actions = await transaction.actionQualite.findMany({
+    where: { responsableId: deId, realiseeLe: null, archiveLe: null },
+  });
+  for (const action of actions) {
+    const modifiee = await transaction.actionQualite.update({ where: { id: action.id }, data: { responsableId: versId } });
+    await journaliserModification(transaction, "ACTION_QUALITE", action.id, action, modifiee, contexte);
+  }
+  // Q3b : les consultants qu'il manageait, et les bilans qu'il devait encore
+  // valider. Un bilan validé garde son responsable : il dit qui a signé.
+  const consultants = await transaction.candidat.findMany({ where: { managerId: deId } });
+  for (const consultant of consultants) {
+    const modifie = await transaction.candidat.update({ where: { id: consultant.id }, data: { managerId: versId } });
+    await journaliserModification(transaction, "CANDIDAT", consultant.id, consultant, modifie, contexte);
+  }
+  const bilans = await transaction.bilanAnnuel.findMany({ where: { responsableId: deId, statut: { not: "VALIDE" } } });
+  for (const bilan of bilans) {
+    const modifie = await transaction.bilanAnnuel.update({ where: { id: bilan.id }, data: { responsableId: versId } });
+    await journaliserModification(transaction, "BILAN_ANNUEL", bilan.id, bilan, modifie, contexte);
+  }
+  return { RECLAMATION: reclamations.length, ACTION_QUALITE: actions.length };
 }

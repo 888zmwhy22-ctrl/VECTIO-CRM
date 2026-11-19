@@ -73,6 +73,16 @@ import {
   TYPES_COMPOSANTE_VARIABLE,
   DECISIONS_PRIME_NON_DUE,
   TYPES_TRACE_ACCES,
+  TYPES_RECLAMATION,
+  ORIGINES_RECLAMATION,
+  GRAVITES_RECLAMATION,
+  NATURES_ACTION_QUALITE,
+  AVEC_QUI_POINT_SUIVI,
+  SIGNAUX_POINT_SUIVI,
+  MOTIFS_ENQUETE,
+  MOYENS_RECUEIL_ENQUETE,
+  MOTIFS_EVALUATION,
+  CONCLUSIONS_EVALUATION,
 } from "@/lib/referentiels";
 import { CHAMPS_CANDIDATS, CHAMPS_IMPORTABLES, COLONNE_IGNOREE } from "@/lib/import/champs-importables";
 import {
@@ -2487,3 +2497,176 @@ export const schemaNouveautes = z
     message: "Écrivez au moins une ligne.",
     path: ["ligne1"],
   });
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — le registre des réclamations
+// -----------------------------------------------------------------------------
+
+/** Longueur maximale d'une description ou d'une cause au registre. */
+export const LONGUEUR_MAX_TEXTE_QUALITE = 4000;
+
+const texteQualite = (message: string) =>
+  z.preprocess(
+    normaliserVide,
+    z.string().trim().min(3, message).max(LONGUEUR_MAX_TEXTE_QUALITE, `${LONGUEUR_MAX_TEXTE_QUALITE} caractères au plus.`),
+  );
+
+/** Un identifiant de fiche facultatif : vide ou absent devient `null`. */
+const identifiantFacultatif = z.preprocess(versNull, z.string().trim().max(64).nullable());
+
+/**
+ * La déclaration. Le pilote, l'auteur et le statut sont posés par le service,
+ * jamais par le formulaire. Une seule fiche rattachée au plus : le service le
+ * vérifie, avec le message qui dit laquelle garder.
+ */
+export const schemaDeclarationReclamation = z.object({
+  type: parmiReferentiel(TYPES_RECLAMATION),
+  origine: parmiReferentiel(ORIGINES_RECLAMATION),
+  gravite: parmiReferentiel(GRAVITES_RECLAMATION),
+  titre: z.preprocess(normaliserVide, z.string().trim().min(3, "Donnez un titre court.").max(160, "160 caractères au plus.")),
+  description: texteQualite("Décrivez ce qui s'est passé."),
+  constateeLe: dateObligatoire("La date à laquelle c'est arrivé est obligatoire."),
+  compteId: identifiantFacultatif,
+  missionId: identifiantFacultatif,
+  candidatId: identifiantFacultatif,
+});
+
+/** Ce qu'on corrige d'une réclamation ouverte : la qualification et le pilote. */
+export const schemaQualificationReclamation = z.object({
+  type: parmiReferentiel(TYPES_RECLAMATION),
+  origine: parmiReferentiel(ORIGINES_RECLAMATION),
+  gravite: parmiReferentiel(GRAVITES_RECLAMATION),
+  titre: z.preprocess(normaliserVide, z.string().trim().min(3, "Donnez un titre court.").max(160, "160 caractères au plus.")),
+  description: texteQualite("Décrivez ce qui s'est passé."),
+  piloteId: z.preprocess(normaliserVide, z.string().trim().min(1, "Choisissez qui pilote le traitement.").max(64)),
+});
+
+export const schemaAnalyseReclamation = z.object({
+  cause: texteQualite("Écrivez la cause identifiée."),
+});
+
+export const schemaClotureSansSuite = z.object({
+  motif: texteQualite("Écrivez pourquoi aucune action n'est nécessaire."),
+});
+
+export const schemaActionQualite = z.object({
+  nature: parmiReferentiel(NATURES_ACTION_QUALITE),
+  description: texteQualite("Décrivez l'action."),
+  responsableId: z.preprocess(normaliserVide, z.string().trim().min(1, "Choisissez le responsable de l'action.").max(64)),
+  echeanceLe: dateObligatoire("L'échéance est obligatoire."),
+});
+
+export const schemaRealisationAction = z.object({
+  realiseeLe: dateObligatoire("La date de réalisation est obligatoire."),
+});
+
+export const schemaVerificationEfficacite = z.object({
+  efficace: z.preprocess(
+    (valeur) => (valeur === "oui" || valeur === true ? true : valeur === "non" || valeur === false ? false : valeur),
+    z.boolean({ error: () => "Dites si l'action a été efficace." }),
+  ),
+  commentaire: texteQualite("Dites sur quoi repose ce jugement."),
+});
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — suivi de mission et satisfaction (sous-lot Q2)
+// -----------------------------------------------------------------------------
+
+/** Texte libre facultatif du registre : vide devient `null`. */
+const texteQualiteFacultatif = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .trim()
+    .max(LONGUEUR_MAX_TEXTE_QUALITE, `${LONGUEUR_MAX_TEXTE_QUALITE} caractères au plus.`)
+    .transform((valeur) => (valeur === "" ? null : valeur)),
+);
+
+/** Un nombre entier de jours ou de mois, borné : un réglage absurde ne passe pas. */
+const entierBorne = (libelle: string, min: number, max: number) =>
+  z.coerce
+    .number({ error: () => `${libelle} : un nombre est attendu.` })
+    .int(`${libelle} : un nombre entier est attendu.`)
+    .min(min, `${libelle} : au moins ${min}.`)
+    .max(max, `${libelle} : au plus ${max}.`);
+
+export const schemaParametresQualite = z.object({
+  premierPointSuiviJours: entierBorne("Premier point de suivi", 1, 180),
+  periodicitePointConsultantJours: entierBorne("Points avec le consultant", 7, 365),
+  periodicitePointClientJours: entierBorne("Points avec le client", 7, 365),
+  periodiciteEnqueteMois: entierBorne("Enquête en cours de mission", 1, 24),
+  seuilNoteReclamation: entierBorne("Note qui propose une réclamation", 0, 4),
+  delaiEnqueteFinJours: entierBorne("Enquête et évaluation de fin de mission", 7, 365),
+  suiviQualiteAPartirDu: dateOptionnelle,
+});
+
+/**
+ * Un point de suivi. Le service vérifie la cohérence : un point avec le
+ * client exige une mission, le texte « consultant » n'existe que pour un
+ * point avec le consultant, et un compte rendu au moins est écrit.
+ */
+export const schemaPointSuivi = z.object({
+  candidatId: z.preprocess(normaliserVide, z.string().trim().min(1, "Le consultant est obligatoire.").max(64)),
+  missionId: identifiantFacultatif,
+  avecQui: parmiReferentiel(AVEC_QUI_POINT_SUIVI),
+  contactId: identifiantFacultatif,
+  faitLe: dateObligatoire("La date du point est obligatoire."),
+  signal: parmiReferentiel(SIGNAUX_POINT_SUIVI),
+  compteRenduMission: texteQualiteFacultatif,
+  compteRenduPersonne: texteQualiteFacultatif,
+});
+
+export const schemaEnqueteSatisfaction = z.object({
+  missionId: z.preprocess(normaliserVide, z.string().trim().min(1, "La mission est obligatoire.").max(64)),
+  contactId: identifiantFacultatif,
+  motif: parmiReferentiel(MOTIFS_ENQUETE),
+  moyen: parmiReferentiel(MOYENS_RECUEIL_ENQUETE),
+  reponduLe: dateObligatoire("La date de la réponse est obligatoire."),
+  note: entierBorne("La note", 1, 5),
+  commentaire: texteQualiteFacultatif,
+});
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — évaluation des prestataires (sous-lot Q3a)
+// -----------------------------------------------------------------------------
+
+/** Les champs communs ; les notes, une par critère de la grille, sont lues par le service. */
+export const schemaEvaluationPrestataire = z.object({
+  candidatId: z.preprocess(normaliserVide, z.string().trim().min(1, "Le prestataire est obligatoire.").max(64)),
+  missionId: identifiantFacultatif,
+  motif: parmiReferentiel(MOTIFS_EVALUATION),
+  evalueeLe: dateObligatoire("La date de l'évaluation est obligatoire."),
+  conclusion: parmiReferentiel(CONCLUSIONS_EVALUATION),
+  commentaire: texteQualiteFacultatif,
+});
+
+/** Une note de critère, de 1 à 5. */
+export const schemaNoteCritere = entierBorne("La note", 1, 5);
+
+/**
+ * Une nouvelle version de la grille : un critère par ligne, et son aide
+ * après « : » si l'on veut. Deux à dix critères — au-delà, on ne remplit
+ * plus une évaluation, on la subit.
+ */
+export const schemaGrilleEvaluation = z.object({
+  criteres: z.preprocess(
+    normaliserVide,
+    z
+      .string()
+      .transform((texte) =>
+        texte
+          .split("\n")
+          .map((ligne) => ligne.trim())
+          .filter(Boolean)
+          .map((ligne) => {
+            const [libelle, ...aide] = ligne.split(" : ");
+            return { libelle: libelle.trim().slice(0, 120), aide: aide.join(" : ").trim().slice(0, 300) || null };
+          }),
+      )
+      .refine((criteres) => criteres.length >= 2 && criteres.length <= 10, "Entre deux et dix critères, un par ligne.")
+      .refine(
+        (criteres) => new Set(criteres.map((critere) => critere.libelle.toLowerCase())).size === criteres.length,
+        "Deux critères portent le même nom.",
+      ),
+  ),
+});

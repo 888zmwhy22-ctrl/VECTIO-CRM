@@ -25,6 +25,7 @@
  * =============================================================================
  */
 
+import type { CleInterrupteur } from "@/lib/interrupteurs";
 import type { Permission } from "./permissions";
 
 // -----------------------------------------------------------------------------
@@ -42,7 +43,13 @@ export type Condition =
   /** `GERER_CHALLENGES`, ou participer à au moins un challenge public. */
   | { type: "challenges" }
   /** Lot « Variable » : avoir un poste, ou quelqu'un dans sa descendance qui en a un. */
-  | { type: "variable" };
+  | { type: "variable" }
+  /**
+   * Une fonction derrière un INTERRUPTEUR (règle 40) ET une autre condition :
+   * éteinte en production, sa page n'est proposée nulle part — ⌘K ne mène
+   * pas à une page « introuvable ».
+   */
+  | { type: "fonction"; fonction: CleInterrupteur; puis: Condition };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
 export type Situation = {
@@ -55,11 +62,19 @@ export type Situation = {
    * à proposer, et le fait de ne pas savoir vaut « non ».
    */
   aUnVariable?: boolean;
+  /**
+   * Les fonctions ALLUMÉES ici (`fonctionsActives`, `interrupteurs.ts`). Lues
+   * par le serveur seulement : le navigateur ne connaît pas l'environnement.
+   * FACULTATIF, et l'absence vaut « éteintes » — dans le doute, on ne
+   * propose pas une page qui pourrait ne pas exister.
+   */
+  fonctionsActives?: ReadonlySet<string>;
 };
 
 const TOUJOURS: Condition = { type: "toujours" };
 const permission = (valeur: Permission): Condition => ({ type: "permission", permission: valeur });
 const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parmi", permissions });
+const fonction = (cle: CleInterrupteur, puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
   switch (condition.type) {
@@ -73,6 +88,8 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
     case "variable":
       return situation.aUnVariable === true;
+    case "fonction":
+      return situation.fonctionsActives?.has(condition.fonction) === true && satisfait(condition.puis, situation);
   }
 }
 
@@ -153,6 +170,8 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
+  // Q4 : les indicateurs et objectifs qualité.
+  { valeur: "qualite", libelle: "Qualité", condition: { type: "fonction", fonction: "QUALITE_ISO", puis: { type: "une-parmi", permissions: ["QUALITE_TRAITER", "QUALITE_PILOTER"] } } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];
@@ -339,6 +358,33 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: permission("PUBLIER_NOUVEAUTES"),
     ouvreLAdministration: true,
   },
+  // Lot « Qualité ISO 9001 » : les rythmes du suivi et des enquêtes.
+  {
+    cle: "qualite",
+    libelle: "Qualité",
+    description: "Rythme des points de suivi et des enquêtes de satisfaction.",
+    href: "/administration/qualite",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    ouvreLAdministration: true,
+  },
+  // Q5 : le dossier ISO 9001 et la revue de direction.
+  {
+    cle: "dossier-iso",
+    libelle: "Dossier ISO 9001",
+    description: "Les preuves de la période, exigence par exigence ; export et revue de direction.",
+    href: "/administration/dossier-iso",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    ouvreLAdministration: true,
+  },
+  // Q3b : délais de l'entretien de parcours et modèle de bilan.
+  {
+    cle: "rh",
+    libelle: "Bilans et entretiens",
+    description: "Délais de l'entretien de parcours professionnel et modèle du bilan annuel.",
+    href: "/administration/rh",
+    condition: fonction("BILANS_RH", permission("RH_ENTRETIENS")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "mise-en-ligne",
     libelle: "Contrôles de mise en ligne",
@@ -396,6 +442,22 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mes connexions", motsCles: "connexions microsoft outlook", href: "/utilisateur/connexions", condition: TOUJOURS },
   { libelle: "Mon profil", motsCles: "profil reglages taille texte", href: "/mon-profil", condition: TOUJOURS },
   { libelle: "Signaler un problème", motsCles: "signaler probleme bug support aide", href: "/signaler", condition: TOUJOURS },
+  // Lot « Qualité ISO 9001 » : le registre, ouvert depuis ⌘K et les fiches
+  // (aucune entrée de menu, règle 34). L'onglet « Qualité » du tableau de
+  // bord y mènera aussi.
+  {
+    libelle: "Registre des réclamations",
+    motsCles: "qualite iso 9001 reclamation non conformite action corrective",
+    href: "/qualite/reclamations",
+    condition: fonction("QUALITE_ISO", uneParmi("QUALITE_DECLARER", "QUALITE_TRAITER")),
+  },
+  // Q3b : son propre dossier, et ceux de son équipe.
+  {
+    libelle: "Bilans et entretiens",
+    motsCles: "bilan annuel entretien professionnel parcours formation rh competences",
+    href: "/rh",
+    condition: fonction("BILANS_RH", TOUJOURS),
+  },
 ];
 
 /**
@@ -558,6 +620,26 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/mon-profil": [lien("src/components/layout/menu-profil.tsx"), ALLER],
   "/utilisateur/connexions": [lien("src/components/layout/menu-profil.tsx"), ALLER],
   "/signaler": [lien("src/components/layout/menu-profil.tsx"), BULLE, ALLER],
+
+  // --- Qualité ISO 9001 ---
+  "/qualite/reclamations": [ALLER, lien("src/app/qualite/reclamations/nouvelle/page.tsx")],
+  "/qualite/reclamations/nouvelle": [
+    lien("src/app/qualite/reclamations/page.tsx"),
+    lien("src/app/missions/[id]/page.tsx"),
+    lien("src/app/comptes/[id]/page.tsx"),
+    lien("src/app/consultants/[id]/page.tsx"),
+  ],
+  "/administration/qualite": [tuile("qualite")],
+  "/administration/rh": [tuile("rh")],
+  "/administration/dossier-iso": [tuile("dossier-iso"), lien("src/app/administration/dossier-iso/revue/page.tsx")],
+  "/administration/dossier-iso/revue": [lien("src/app/administration/dossier-iso/page.tsx")],
+  "/administration/dossier-iso/export": [technique("Téléchargement du dossier ISO 9001 (Excel, CSV), depuis sa page.")],
+  "/rh": [ALLER, lien("src/app/rh/[genre]/[id]/page.tsx")],
+  "/rh/[genre]/[id]": [lien("src/lib/entretiens-parcours.ts")],
+  "/qualite/reclamations/[id]": [
+    lien("src/components/qualite/liste-reclamations.tsx"),
+    lien("src/components/journee/ma-journee.tsx"),
+  ],
 
   // --- Routes techniques ---
   "/api/activite": [technique("Flux SSE du tableau de bord (règle 30).")],

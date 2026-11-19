@@ -19,7 +19,7 @@ import { Bouton, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { ZoneDepot, tailleLisible } from "@/components/ui/zone-depot";
 import { Badge } from "@/components/ui/badge";
-import { TYPES_DOCUMENT, lireReferentiel } from "@/lib/referentiels";
+import { TYPES_DOCUMENT, TYPES_DOCUMENT_DEPOSABLES, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate } from "@/lib/utils";
 import { archiverDocument, deposerDocument } from "@/app/candidats/actions";
 
@@ -154,7 +154,7 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
         <ListeChoix
           aria-label="Type de document"
           name="type"
-          options={TYPES_DOCUMENT}
+          options={TYPES_DOCUMENT_DEPOSABLES}
           valeurInitiale={typeParDefaut}
           className="w-48"
         />

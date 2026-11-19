@@ -491,6 +491,8 @@ async function lireJauges(p: {
   for (const definition of INDICATEURS_OBJECTIF) {
     const indicateur = definition.valeur as string;
     if (!veut(indicateur)) continue;
+    // Q4 : les objectifs qualité se lisent dans l'onglet « Qualité ».
+    if ("qualite" in definition && definition.qualite) continue;
     const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
     // Une jauge sans objectif ne mesure rien : elle n'est pas affichée — sauf
     // les ETP, qui disent la croissance du périmètre même sans cible.

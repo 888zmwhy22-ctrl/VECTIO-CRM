@@ -71,9 +71,23 @@ async function main() {
   // `db:vider`.
   await db.propositionIA.deleteMany();
   await db.reunionTeams.deleteMany();
+  // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
+  // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+  await db.pointSuivi.deleteMany();
+  await db.enqueteSatisfaction.deleteMany();
+  await db.noteEvaluation.deleteMany();
+  await db.evaluationPrestataire.deleteMany();
+  await db.pieceDossierIso.deleteMany();
+  await db.actionQualite.deleteMany();
+  await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();
   await db.entretien.deleteMany();
   await db.renouvellement.deleteMany();
+  // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+  await db.reponseBilan.deleteMany();
+  await db.bilanAnnuel.deleteMany();
+  await db.entretienParcours.deleteMany();
+  await db.formation.deleteMany();
   await db.document.deleteMany();
   await db.accordDemarrage.deleteMany();
   await db.mission.deleteMany();

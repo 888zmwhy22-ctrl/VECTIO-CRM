@@ -42,6 +42,8 @@ const SOCLE: readonly Permission[] = [
   "SAISIR_SON_ACTIVITE",
   // Lot 10f : chacun remplit son point de la semaine.
   "POINT_HEBDO_REMPLIR",
+  // Lot « Qualité ISO 9001 » : la norme attend que chacun puisse signaler.
+  "QUALITE_DECLARER",
 ];
 
 export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
@@ -89,6 +91,9 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "CONSULTER_TRACES_ACCES",
       "CONSULTER_SIGNALEMENTS",
       "PUBLIER_NOUVEAUTES",
+      "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
+      "RH_ENTRETIENS",
     ],
   },
   {
@@ -119,6 +124,9 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "ACCORDER_ACCES_COMPTES",
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
+      "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
+      "RH_ENTRETIENS",
       "DECLARER_CLIENT_HISTORIQUE",
       "EXPORTER",
       "JOURNAL_COMPLET",
@@ -149,6 +157,9 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REPARTIR_SES_COMPTES",
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
+      "QUALITE_TRAITER",
+      "QUALITE_PILOTER",
+      "RH_ENTRETIENS",
       "EXPORTER",
       "JOURNAL_COMPLET",
       "GERER_ORGANIGRAMME",
@@ -175,6 +186,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REPARTIR_SES_COMPTES",
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
+      "QUALITE_TRAITER",
       "EXPORTER",
     ],
   },

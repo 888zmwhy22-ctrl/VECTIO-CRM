@@ -18,7 +18,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { racineDocuments } from "@/lib/documents/stockage-local";
-import { TYPES_DOCUMENT } from "@/lib/referentiels";
+import { TYPES_DOCUMENT_DEPOSABLES } from "@/lib/referentiels";
 import { lireFicheCandidat } from "@/lib/services/candidats";
 import { lireDocument, TYPES_TELECHARGEMENT_TRACE } from "@/lib/services/documents";
 import {
@@ -63,7 +63,8 @@ async function situation(statutMission = "EN_COURS") {
 }
 
 describe("B1 — un document se lit comme sa fiche parente", () => {
-  for (const { valeur: type } of TYPES_DOCUMENT) {
+  // Les pièces RH (Q3b) suivent le dossier RH : `competences.test.ts`.
+  for (const { valeur: type } of TYPES_DOCUMENT_DEPOSABLES) {
     it(`${type} : refusé sur la fiche, refusé sur la pièce — et indiscernable d'une pièce inexistante`, async () => {
       const { porteur, alternante, candidat, mission } = await situation();
       const pieceDeLaPersonne = await piece(candidat.id, type);
@@ -108,7 +109,7 @@ describe("B1 — un document se lit comme sa fiche parente", () => {
 
   it("le contrat et le titre de séjour laissent une ligne par téléchargement ; le CV, aucune", async () => {
     const { porteur, candidat } = await situation();
-    expect([...TYPES_TELECHARGEMENT_TRACE].sort()).toEqual(["CONTRAT", "TITRE_SEJOUR"]);
+    expect([...TYPES_TELECHARGEMENT_TRACE].sort()).toEqual(["BILAN_SIGNE", "CONTRAT", "ENTRETIEN_PARCOURS_SIGNE", "TITRE_SEJOUR"]);
 
     const titre = await piece(candidat.id, "TITRE_SEJOUR");
     const contrat = await piece(candidat.id, "CONTRAT");
