@@ -908,19 +908,27 @@ Vu à l'écran, en local (serveur de développement, base démo) :
 
 Ce qui ne peut se voir qu'en ligne (étapes 9 à 12 d'`EXPLOITATION.md` §3) :
 
-- [ ] Easy Auth actif, et le CRM qui refuse de démarrer sans lui (recette)
-- [ ] La trace de l'erreur de test dans Application Insights
-- [ ] Une alerte de test reçue par e-mail
-- [ ] « Double authentification à votre connexion » : la revendication `amr`
-      arrive-t-elle dans l'en-tête Easy Auth (jetons v2) ? Sinon, l'écran dit
-      « À vérifier » et renvoie aux journaux de connexion d'Entra
+Vu en recette, le 25/11/2026 (`EXPLOITATION.md` §3, étape 10 ; journal §9) :
+
+- [x] Easy Auth actif, et le CRM qui refuse de démarrer sans lui
+- [x] L'erreur de test retrouvée dans Azure — dans `AppServiceConsoleLogs`,
+      pas dans « Échecs » d'Application Insights
+- [x] Une alerte de test reçue par e-mail
+- [x] « Double authentification » : la revendication `amr` n'arrive PAS
+      dans l'en-tête Easy Auth — l'écran dit « À vérifier », et les journaux
+      de connexion d'Entra montrent le MFA (paramètres de sécurité par
+      défaut). Reste à le constater pour une seconde personne (étape 14)
+- [x] La démonstration copiée en recette Supabase : 88 tables, 1 934 lignes
+- [x] *Signaler un problème* en ligne : page et version posées par le serveur
+
+Reste à voir en ligne :
+
 - [ ] Un PDF déposé en recette arrive dans le SharePoint de recette
-- [ ] La démonstration copiée en recette Supabase : « identique table par table »
+- [ ] La bulle d'actions propose « Signaler un problème » sur chaque page
 - [ ] La première mise en production sur base VIDE : « rien à sauvegarder », migrations, `/sante` vert
-- [ ] `initialiser-production` : sept données de départ ✓, fondateur créé, puis connexion réussie ; une seconde exécution refuse
+- [ ] `initialiser-production` : huit données de départ ✓, fondateur créé, puis connexion réussie ; une seconde exécution refuse
 - [ ] La deuxième mise en production dépose bien son `pg_dump` dans `stvectiocrmsauvegardes`
 - [ ] *Mes échanges* : seuls les rendez-vous remontent, et l'écran le dit
-- [ ] La bulle d'actions propose « Signaler un problème » sur chaque page
 
 ## 1 et 5 · Ce qui est tranché
 
