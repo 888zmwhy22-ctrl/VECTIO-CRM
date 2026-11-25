@@ -85,6 +85,12 @@ ALTER ROLE ${ROLE} WITH LOGIN CONNECTION LIMIT 10 PASSWORD '${MDP_ROLE}';
 GRANT ${ROLE} TO postgres;
 
 GRANT CONNECT ON DATABASE postgres TO ${ROLE};
+-- Le droit de CRÉER dans la base, que le rôle aurait eu sur Azure en étant
+-- propriétaire de la sienne : la première migration commence par
+-- CREATE SCHEMA IF NOT EXISTS public, et PostgreSQL vérifie ce droit même
+-- quand le schéma existe déjà (refus constaté le 25/11/2026, à la première
+-- mise en production).
+GRANT CREATE ON DATABASE postgres TO ${ROLE};
 GRANT USAGE, CREATE ON SCHEMA public TO ${ROLE};
 
 -- La clôture : les rôles de l'API de Supabase ne voient rien du CRM. PUBLIC
