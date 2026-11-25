@@ -165,21 +165,31 @@ fiche candidat apparaît dans *ENREGISTREMENTS CRM* → `Candidats`.
 
 ---
 
-## 3. Qui a le droit d'entrer (5 minutes)
+## 3. Qui a le droit d'entrer (2 minutes par personne)
 
-Si Louis ne peut pas le faire lui-même :
+**Une par une, et pas par groupe** (constaté le 25/11/2026) : affecter un
+groupe à une application exige Entra ID P1 (Microsoft 365 Business Premium).
+Avec Business Standard, l'écran le dit : « Les groupes ne sont pas
+disponibles pour l'attribution en raison du niveau de votre plan Active
+Directory ». Pour une petite équipe, l'affectation individuelle suffit, et ne
+coûte rien.
 
-1. Entra → *Groupes* → *Nouveau groupe* → type **Sécurité**, nom
-   **`VECTIO-CRM-Utilisateurs`**. Ajoutez les personnes qui utiliseront le CRM.
-2. Entra → *Applications d'entreprise* → `VECTIO CRM (prod)` → *Utilisateurs
-   et groupes* → *Ajouter* → le groupe. Même chose pour `VECTIO CRM (recette)`
-   (ou un groupe plus restreint, pour la recette).
+À chaque nouvelle personne :
 
-« Affectation requise : Oui » est déjà posé par la commande de Louis : une
-personne hors du groupe est refusée par Microsoft, sans jamais voir le CRM.
+1. Entra → *Applications* → *Applications d'entreprise* → **`VECTIO CRM
+   (prod)`** → *Utilisateurs et groupes* → **+ Ajouter un
+   utilisateur/groupe** → *Utilisateurs* → la personne → *Sélectionner* →
+   **Attribuer** (le rôle « Default Access » convient).
+2. Pour la **recette**, seulement si la personne doit y tester : la même
+   chose sur **`VECTIO CRM (recette)`**.
 
-> Le groupe n'est que la moitié de la porte : le CRM n'admet que les
+« Affectation requise : Oui » est posé par la commande de Louis : une
+personne non affectée est refusée par Microsoft, sans jamais voir le CRM.
+
+> L'affectation n'est que la moitié de la porte : le CRM n'admet que les
 > personnes invitées depuis son écran *Administration → Utilisateurs*.
+> Le jour où l'abonnement passe en Business Premium, un groupe
+> `VECTIO-CRM-Utilisateurs` remplacera ces affectations une par une.
 
 ---
 
@@ -221,7 +231,8 @@ Une stratégie qui ne vise que le CRM :
 
 1. Entra → *Protection* → *Accès conditionnel* → *Nouvelle stratégie*.
 2. Nom : **`MFA — CRM`**.
-3. *Utilisateurs* : **Inclure** → le groupe `VECTIO-CRM-Utilisateurs`.
+3. *Utilisateurs* : **Inclure** → le groupe `VECTIO-CRM-Utilisateurs` (à
+   créer alors : avec Premium, les groupes s'affectent aux applications).
    **Exclure** : vos comptes d'urgence (« break-glass »), s'il y en a.
 4. *Ressources cibles* : *Sélectionner des ressources* → **`VECTIO CRM (prod)`**,
    **`VECTIO CRM (recette)`** et **`VECTIO CRM — Outlook (prod)`**.
