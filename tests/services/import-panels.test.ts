@@ -21,6 +21,7 @@ import {
   ETIQUETTE_HORS_CIBLE,
   ETIQUETTE_PRESTATION_CONSTATEE,
   classerLigne,
+  correspondAuxInitiales,
   lireNumeros,
 } from "@/lib/import/suivi-prospection";
 import * as imports from "@/lib/services/imports";
@@ -320,5 +321,59 @@ describe("le lecteur de fichier rend la couleur des cellules", () => {
       [BLEU, null],
       [null, null],
     ]);
+  });
+});
+
+describe("les initiales des Business Managers (recette du 25/11/2026)", () => {
+  it("reconnaît des initiales : prénom, puis début et lettres du nom dans l'ordre", () => {
+    expect(correspondAuxInitiales("LDB", "Louis", "Dubarry")).toBe(true);
+    expect(correspondAuxInitiales("ldb", "Louis", "Dubarry")).toBe(true);
+    expect(correspondAuxInitiales("GCH", "Gaëtan", "Chevalier")).toBe(true);
+    expect(correspondAuxInitiales("JFM", "Jean-François", "Martin")).toBe(true);
+    expect(correspondAuxInitiales("LDB", "Louis", "Martin")).toBe(false);
+    expect(correspondAuxInitiales("LBD", "Louis", "Dubarry")).toBe(false);
+    expect(correspondAuxInitiales("Nicolas", "Nicolas", "Durand")).toBe(false);
+  });
+
+  async function analyserPanel(contexte: ReturnType<typeof contexteDe>, bm = "LDB") {
+    const csv = new TextEncoder().encode(["BM,First Name,Last Name,Company", `${bm},Léa,Fontaine,Nova`].join("\n"));
+    return attendreReussite(
+      await imports.analyserFichier(
+        { nom: "panel.csv", tailleOctets: csv.byteLength, contenu: csv.buffer.slice(csv.byteOffset, csv.byteOffset + csv.byteLength) },
+        contexte,
+      ),
+    );
+  }
+
+  it("propose à l'analyse le seul collaborateur actif dont ce sont les initiales", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    await db.utilisateur.update({ where: { id: louis.id }, data: { nom: "Dubarry" } });
+    const analyse = await analyserPanel(contexteDe(louis.id, { origine: "IMPORT" }));
+    expect(analyse.propositionsResponsables.LDB).toEqual({ utilisateurId: louis.id, source: "INITIALES" });
+  });
+
+  it("ne propose personne quand deux collaborateurs correspondent", async () => {
+    for (const nom of ["Dubarry", "Delbos"]) {
+      const u = await creerUtilisateur("MANAGER", { prenom: "Louis" });
+      await db.utilisateur.update({ where: { id: u.id }, data: { nom } });
+    }
+    const analyse = await analyserPanel(contexteDe(null, { origine: "IMPORT" }));
+    expect(analyse.propositionsResponsables.LDB).toEqual({ utilisateurId: null, source: "AUCUNE" });
+  });
+
+  it("refuse l'import tant qu'une valeur de la colonne BM n'a pas de choix, et l'accepte ensuite", async () => {
+    const moi = await creerUtilisateur("COSMIC_FOUNDER");
+    const contexte = contexteDe(moi.id, { origine: "IMPORT" });
+    const analyse = await analyserPanel(contexte, "SCA");
+    const base = { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral" };
+
+    const refus = attendreEchec(await imports.confirmerImport(base, contexte));
+    expect(refus.message).toMatch(/Business Manager du fichier.*SCA/);
+    expect(await db.contact.count()).toBe(0);
+
+    attendreReussite(
+      await imports.confirmerImport({ ...base, correspondancesResponsables: [{ valeur: "SCA", choix: NON_ATTRIBUE }] }, contexte),
+    );
+    expect((await db.contact.findFirstOrThrow()).proprietaireId).toBeNull();
   });
 });

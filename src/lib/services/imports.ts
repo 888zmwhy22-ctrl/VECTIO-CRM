@@ -53,6 +53,7 @@ import {
 import { exigerDroit } from "@/lib/services/droits";
 import { choisirSocietePorteuse } from "@/lib/services/societes";
 import type { LigneRapport } from "@/lib/import/moteur-import";
+import { correspondAuxInitiales } from "@/lib/import/suivi-prospection";
 import { normaliser } from "@/lib/utils";
 
 
@@ -111,8 +112,11 @@ function colonneManquante(objet: ObjetImport, affectes: Set<string>): string | n
 export type PropositionResponsable = {
   /** Collaborateur proposé, ou `null` = « non attribué ». */
   utilisateurId: string | null;
-  /** MEMORISEE : choisie à un import précédent. RECONNUE : nom ou email. */
-  source: "MEMORISEE" | "RECONNUE" | "AUCUNE";
+  /**
+   * MEMORISEE : choisie à un import précédent. RECONNUE : nom complet ou
+   * email. INITIALES : un seul collaborateur actif dont ce sont les initiales.
+   */
+  source: "MEMORISEE" | "RECONNUE" | "INITIALES" | "AUCUNE";
 };
 
 export type AnalyseFichier = {
@@ -196,12 +200,53 @@ async function proposerResponsables(
       propositions[valeur] = { utilisateurId: parCode.get(code) ?? null, source: "MEMORISEE" };
     } else {
       const reconnu = index.get(code);
+      // À défaut, les initiales : proposées seulement si UNE personne
+      // correspond — deux « MCH » et l'on ne devine pas.
+      const parInitiales = reconnu
+        ? []
+        : utilisateurs.filter((u) => correspondAuxInitiales(valeur, u.prenom, u.nom));
       propositions[valeur] = reconnu
         ? { utilisateurId: reconnu, source: "RECONNUE" }
-        : { utilisateurId: null, source: "AUCUNE" };
+        : parInitiales.length === 1
+          ? { utilisateurId: parInitiales[0].id, source: "INITIALES" }
+          : { utilisateurId: null, source: "AUCUNE" };
     }
   }
   return propositions;
+}
+
+/**
+ * Les valeurs de la colonne associée au propriétaire qui n'ont reçu AUCUN
+ * choix : ni envoyé avec la confirmation, ni mémorisé, ni reconnu par un nom
+ * complet ou un email. Une colonne de plus de quarante valeurs n'est pas un
+ * code : elle n'est pas contrôlée (l'écran ne la propose pas non plus).
+ */
+async function valeursBmSansChoix(
+  batchId: string,
+  nomFichier: string,
+  correspondance: Correspondance,
+  choix: { valeur: string; choix: string }[],
+): Promise<string[]> {
+  const colonne = Object.entries(correspondance).find(([, cle]) => cle === "proprietaire")?.[0];
+  if (colonne === undefined) return [];
+  let feuille;
+  try {
+    feuille = await lireFichier(cheminFichierImport(batchId, nomFichier));
+  } catch {
+    // Fichier illisible : l'import lui-même le dira, avec sa trace.
+    return [];
+  }
+  const valeurs = valeursDesColonnesACodes(feuille.enTetes, feuille.lignes)[Number(colonne)] ?? [];
+  if (valeurs.length === 0) return [];
+  const choisies = new Set(choix.map((c) => normaliser(c.valeur)));
+  const propositions = await proposerResponsables(valeurs.map((v) => v.valeur));
+  return valeurs
+    .map((v) => v.valeur)
+    .filter((valeur) => {
+      if (choisies.has(normaliser(valeur))) return false;
+      const source = propositions[valeur]?.source;
+      return source !== "MEMORISEE" && source !== "RECONNUE";
+    });
 }
 
 /**
@@ -365,6 +410,20 @@ export async function confirmerImport(
     const choix = await choisirSocietePorteuse(entite, contexte);
     if (!choix.succes) return choix;
     societeChoisie = choix.donnees;
+
+    // CHAQUE VALEUR DE LA COLONNE « BM » A UN CHOIX (demande de Louis après la
+    // recette du 25/11/2026) : laissée vide, une initiale faisait naître des
+    // centaines de fiches sans porteur sans que rien n'arrête l'import. Un
+    // choix, c'est une personne, « Non attribué », une correspondance déjà
+    // mémorisée, ou un nom complet reconnu — jamais une simple supposition par
+    // les initiales, qui reste à confirmer à l'écran.
+    const sansChoix = await valeursBmSansChoix(batchId, batch.nomFichier, correspondance, correspondancesResponsables ?? []);
+    if (sansChoix.length > 0) {
+      return echec(
+        `Choisissez, pour chaque Business Manager du fichier, un collaborateur ou « Non attribué » : ${sansChoix.join(", ")}.`,
+        { correspondancesResponsables: ["Un choix par valeur de la colonne."] },
+      );
+    }
 
     if (correspondancesResponsables && correspondancesResponsables.length > 0) {
       const memorisation = await memoriserCorrespondances(correspondancesResponsables, contexte);

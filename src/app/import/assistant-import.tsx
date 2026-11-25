@@ -255,6 +255,9 @@ export function AssistantImport({
     const identiteOk = champsAffectes.has("prenom") || champsAffectes.has("nom");
     const societeOk = objet !== "CONTACT" || entite !== "";
     const valeursBm = objet === "CONTACT" ? valeursResponsables(analyse) : [];
+    // Une initiale sans choix bloque l'import : laissée vide, elle faisait
+    // naître ses fiches sans porteur sans que personne s'en aperçoive.
+    const bmSansChoix = valeursBm.filter(({ valeur }) => !choixResponsables[valeur]).map(({ valeur }) => valeur);
     const optionsResponsables = [
       ...optionsDeFiches(utilisateurs),
       { valeur: NON_ATTRIBUE, libelle: "Non attribué (la direction réattribue)" },
@@ -388,7 +391,11 @@ export function AssistantImport({
                         <span className="font-medium text-texte">{valeur}</span>
                         {proposition && proposition.source !== "AUCUNE" ? (
                           <Badge ton="neutre" petit className="ml-2">
-                            {proposition.source === "MEMORISEE" ? "mémorisée" : "reconnue"}
+                            {proposition.source === "MEMORISEE"
+                              ? "mémorisée"
+                              : proposition.source === "INITIALES"
+                                ? "devinée par les initiales"
+                                : "reconnue"}
                           </Badge>
                         ) : null}
                       </Td>
@@ -403,7 +410,7 @@ export function AssistantImport({
                           surChangement={(choix) =>
                             setChoixResponsables((precedent) => ({ ...precedent, [valeur]: choix }))
                           }
-                          libelleVide="— Sans porteur, non mémorisé —"
+                          libelleVide="— À choisir —"
                         />
                       </Td>
                     </LigneTableau>
@@ -412,9 +419,10 @@ export function AssistantImport({
               </CorpsTableau>
             </Tableau>
             <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
-              Une fiche « non attribuée », ou dont le collaborateur n&apos;existe pas dans cette
-              base, naît sans porteur : seule la direction la voit, et la réattribue depuis
-              l&apos;organigramme. Le compte rendu les nomme.
+              Chaque valeur doit recevoir un choix avant l&apos;import. « Devinée par les
+              initiales » n&apos;est qu&apos;une proposition : vérifiez-la. Une fiche « non
+              attribuée » naît sans porteur : seule la direction la voit, et la réattribue
+              depuis l&apos;organigramme.
             </p>
           </Carte>
         ) : null}
@@ -506,7 +514,12 @@ export function AssistantImport({
 
           <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-basse px-5 py-4">
             <p className="text-xs text-texte-doux">
-              {identiteOk && !societeOk ? (
+              {identiteOk && societeOk && bmSansChoix.length > 0 ? (
+                <span className="flex items-center gap-1.5 text-attention">
+                  <AlertCircle className="size-3.5" />
+                  Choisissez un collaborateur ou « Non attribué » pour : {bmSansChoix.join(", ")}.
+                </span>
+              ) : identiteOk && !societeOk ? (
                 <span className="flex items-center gap-1.5 text-attention">
                   <AlertCircle className="size-3.5" />
                   Choisissez la société de ce fichier.
@@ -529,7 +542,7 @@ export function AssistantImport({
             <Bouton
               variante="principal"
               onClick={lancerImport}
-              disabled={!identiteOk || !societeOk || enCours}
+              disabled={!identiteOk || !societeOk || bmSansChoix.length > 0 || enCours}
             >
               {enCours ? (
                 <>
