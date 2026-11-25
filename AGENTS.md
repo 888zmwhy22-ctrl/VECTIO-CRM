@@ -199,7 +199,7 @@ décision, pas paraphraser le *quoi* du code.
     `@supabase/…` ou un jeton d'API dans le dépôt. Les rôles de l'API de
     Supabase (`anon`, `authenticated`) n'ont aucun droit sur le schéma
     `public` : `infra/scripts/verifier-la-base-supabase.sh` le contrôle,
-    avec le chiffrement imposé, l'API de données éteinte et Auth, Storage,
+    avec le chiffrement imposé, l'API de données aveugle et Auth, Storage,
     Realtime vides. Le certificat de la base est VÉRIFIÉ : l'autorité de
     Supabase est livrée (`certificats/`) et ajoutée par
     `NODE_EXTRA_CA_CERTS`, jamais `rejectUnauthorized: false`.

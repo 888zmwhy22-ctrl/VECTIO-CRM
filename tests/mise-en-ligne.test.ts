@@ -218,7 +218,7 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     expect(blocSql).not.toContain("`");
     expect(roles).toMatch(/verifier-la-base-supabase\.sh" "\$ENV"/);
     const controle = lire("infra/scripts/verifier-la-base-supabase.sh");
-    for (const verification of ["sslmode=verify-full", "sslmode=disable", "has_schema_privilege", "usename = 'authenticator'", "auth.users", "storage.buckets", "supabase_realtime"]) {
+    for (const verification of ["sslmode=verify-full", "sslmode=disable", "has_schema_privilege", "('service_role')) r(nom)", "auth.users", "storage.buckets", "supabase_realtime"]) {
       expect(controle, verification).toContain(verification);
     }
   });

@@ -15,10 +15,13 @@
 #       sécurité par ligne, création de rôles ou de bases) ;
 #    4. `anon` et `authenticated` — les rôles de l'API de Supabase — n'ont
 #       AUCUN droit sur le schéma `public`, ni sur une table, une séquence
-#       ou une fonction du CRM, ni par défaut sur ce qui sera créé ;
-#    5. l'API de données (PostgREST) ne tourne pas : aucune connexion de son
-#       rôle `authenticator` — et, même rallumée, le contrôle 4 la laisse
-#       aveugle ;
+#       ou une fonction du CRM, ni par défaut sur ce que créeront le rôle de
+#       l'application et l'administrateur ;
+#    5. l'API de données est AVEUGLE : aucun des trois rôles par lesquels
+#       elle passe (`anon`, `authenticated`, `service_role`) n'entre dans le
+#       schéma `public`. Éteinte dans l'écran (étape S3), elle reste
+#       connectée à la base pour la surveiller (constaté le 25/11/2026) :
+#       compter ses connexions ne prouve rien, ses droits si ;
 #    6. Auth, Storage et Realtime ne servent à rien : aucun utilisateur,
 #       aucun espace de fichiers, aucune table du CRM diffusée ;
 #    7. aucune clé d'API de Supabase n'est rangée dans le coffre.
@@ -86,17 +89,30 @@ OBJETS="$(valeur "SELECT (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON
                           WHERE n.nspname = 'public' AND c.relkind = 'S' AND has_sequence_privilege(r.nom, c.oid, 'USAGE, SELECT, UPDATE'))
                        + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace, (VALUES ('anon'), ('authenticated')) r(nom)
                           WHERE n.nspname = 'public' AND has_function_privilege(r.nom, p.oid, 'EXECUTE'))")"
+# Seuls comptent les droits par défaut des rôles qui CRÉENT les objets du
+# CRM : le rôle de l'application (les migrations) et l'administrateur. Ceux
+# des rôles internes de Supabase (`supabase_admin`…) ne valent que pour ce
+# qu'ILS créent ; on ne peut pas les modifier, et on les nomme sans les
+# compter (constaté le 25/11/2026 : 24 droits, ceux d'un seul rôle).
 DEFAUT="$(valeur "SELECT count(*) FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
-                   WHERE n.nspname = 'public' AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated'))")"
+                   WHERE n.nspname = 'public'
+                     AND d.defaclrole IN (SELECT oid FROM pg_roles WHERE rolname IN ('${ROLE}', 'postgres'))
+                     AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated'))")"
+INTERNES="$(valeur "SELECT coalesce(string_agg(DISTINCT pg_get_userbyid(d.defaclrole), ', '), '') FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+                     WHERE n.nspname = 'public'
+                       AND d.defaclrole NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ('${ROLE}', 'postgres'))
+                       AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated'))")"
 if [ "$SCHEMA" = "0" ] && [ "$OBJETS" = "0" ] && [ "$DEFAUT" = "0" ]; then
   ok "4. anon et authenticated : aucun droit sur le schéma public, ses objets, ni par défaut"
+  [ -z "$INTERNES" ] || avertir "   (droits par défaut de ${INTERNES}, rôle·s interne·s de Supabase : ils ne valent que pour ce que ce rôle crée, et le schéma reste fermé)"
 else
   echec "4. anon ou authenticated gardent des droits (schéma ${SCHEMA}, objets ${OBJETS}, par défaut ${DEFAUT}) : relancez creer-les-roles-supabase.sh ${ENV}"
 fi
 
-POSTGREST="$(valeur "SELECT count(*) FROM pg_stat_activity WHERE usename = 'authenticator'")"
-[ "$POSTGREST" = "0" ] && ok "5. API de données (PostgREST) : aucune connexion, elle ne tourne pas" \
-  || echec "5. l'API de données est connectée (${POSTGREST} connexion·s) : désactivez « Data API » (Project Settings → Data API)"
+API="$(valeur "SELECT count(*) FROM (VALUES ('anon'), ('authenticated'), ('service_role')) r(nom)
+                WHERE has_schema_privilege(r.nom, 'public', 'USAGE') OR has_schema_privilege(r.nom, 'public', 'CREATE')")"
+[ "$API" = "0" ] && ok "5. API de données aveugle : ni anon, ni authenticated, ni service_role n'entrent dans le schéma public" \
+  || echec "5. ${API} rôle·s de l'API entrent dans le schéma public : relancez creer-les-roles-supabase.sh ${ENV}, et vérifiez « Data API » éteinte (Project Settings → Data API)"
 
 UTILISATEURS="$(valeur "SELECT count(*) FROM auth.users")"
 ESPACES="$(valeur "SELECT count(*) FROM storage.buckets")"
