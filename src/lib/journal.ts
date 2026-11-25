@@ -155,6 +155,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Pas une colonne : la DÉCISION prise devant un compte au nom voisin
     // (action DECISION, `journaliserDecision`). Son libellé vit ici.
     ressemblance: texte("Ressemblance avec un compte existant"),
+    // Correctif « import des panels » : pas une colonne mais la liste triée
+    // des étiquettes, que l'import compare avant et après en posant
+    // « Recours à la prestation constaté ».
+    etiquettes: texte("Étiquettes"),
   },
   CONTACT: {
     prenom: texte("Prénom"),
@@ -163,6 +167,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     emailPerso: texte("Email personnel"),
     telephone: texte("Téléphone"),
     mobile: texte("Mobile"),
+    mobilePerso: texte("Mobile personnel"),
+    enrichiSansResultatLe: { libelle: "Enrichissement sans résultat le", genre: "dateHeure" },
     linkedinUrl: texte("LinkedIn"),
     intitulePoste: texte("Poste"),
     departement: texte("Département"),
@@ -184,6 +190,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     roleInfluence: referentiel("Rôle d'influence", ROLES_INFLUENCE),
     familleDirection: referentiel("Famille de direction", FAMILLES_DIRECTION),
     relationDeclaree: referentiel("Relation déclarée", NIVEAUX_RELATION),
+    // Voir COMPTE : la liste triée des étiquettes, posées par l'import.
+    etiquettes: texte("Étiquettes"),
   },
   BESOIN: {
     // Lot 10d : attribué par la base, il ne change jamais — suivi quand même,

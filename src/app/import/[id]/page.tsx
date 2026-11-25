@@ -18,6 +18,8 @@ import {
   Vide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { RapportImport } from "@/app/import/rapport-import";
+import type { LigneRapport } from "@/lib/import/moteur-import";
 import { champsDeLObjet, MOTS_IMPORT } from "@/lib/import/champs-importables";
 import { OBJETS_IMPORT, STATUTS_IMPORT, lireObjetImport, lireReferentiel } from "@/lib/referentiels";
 import {
@@ -112,6 +114,9 @@ export default async function DetailImport({
     batch.objet === "SIGNAL" ? "Interlocuteurs créés par cet import" : `${mots.creees} par cet import`;
   const correspondance = lireJson<Record<string, string>>(batch.mappingJson);
   const erreurs = lireJson<{ ligne: number; motif: string }[]>(batch.erreursJson);
+  // Depuis le correctif « import des panels » : le compte rendu chiffré et
+  // les avertissements de l'import. Absent pour un lot plus ancien.
+  const bilan = lireJson<{ rapport: LigneRapport[]; avertissements: string[] }>(batch.bilanJson);
 
   return (
     <>
@@ -143,6 +148,25 @@ export default async function DetailImport({
             ton={batch.lignesIgnorees > 0 ? "attention" : undefined}
           />
         </div>
+
+        {bilan && (bilan.rapport.length > 0 || bilan.avertissements.length > 0) ? (
+          <Carte>
+            <EnTeteCarte titre="Compte rendu" sousTitre="Ce que l'import a fait de chaque ligne" />
+            <div className="space-y-4 p-5">
+              <RapportImport lignes={bilan.rapport} />
+              {bilan.avertissements.length > 0 ? (
+                <ul className="space-y-1.5 rounded-lg border border-attention/30 bg-attention-doux px-4 py-3">
+                  {bilan.avertissements.map((avertissement) => (
+                    <li key={avertissement} className="flex gap-2 text-xs leading-relaxed text-texte-doux">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-attention" />
+                      <span>{avertissement}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </Carte>
+        ) : null}
 
         <div className="grid gap-6 lg:grid-cols-3">
           {/* --- Contacts issus de cet import --- */}

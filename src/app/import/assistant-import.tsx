@@ -43,7 +43,8 @@ import {
   annulerImport,
   type ResultatConfirmation,
 } from "@/app/import/actions";
-import { champsDeLObjet, MOTS_IMPORT } from "@/lib/import/champs-importables";
+import { champsDeLObjet, MOTS_IMPORT, NON_ATTRIBUE } from "@/lib/import/champs-importables";
+import { RapportImport } from "@/app/import/rapport-import";
 import { OBJETS_IMPORT, type ObjetImport } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import type { OptionSimple } from "@/lib/options-formulaire";
@@ -53,10 +54,15 @@ export function AssistantImport({
   objet,
   utilisateurs,
   listes,
+  societes,
+  societeParDefaut,
 }: {
   objet: ObjetImport;
   utilisateurs: OptionSimple[];
   listes: OptionSimple[];
+  /** Les sociétés où l'on peut faire naître une fiche (jamais le Groupe). */
+  societes: OptionSimple[];
+  societeParDefaut: string;
 }) {
   const mots = MOTS_IMPORT[objet];
   const champs = champsDeLObjet(objet);
@@ -68,6 +74,9 @@ export function AssistantImport({
   const [correspondance, setCorrespondance] = useState<Record<number, string>>({});
   const [proprietaireId, setProprietaireId] = useState("");
   const [listeId, setListeId] = useState("");
+  const [entite, setEntite] = useState(societeParDefaut);
+  /** Valeur de la colonne BM → collaborateur, NON_ATTRIBUE, ou "" (automatique). */
+  const [choixResponsables, setChoixResponsables] = useState<Record<string, string>>({});
   const [confirmation, setConfirmation] = useState<ResultatConfirmation | null>(null);
   const [abandonne, setAbandonne] = useState(false);
   const [enCours, demarrerTransition] = useTransition();
@@ -89,6 +98,15 @@ export function AssistantImport({
   if (analyse?.succes && analyse.batchId !== lotSynchronise) {
     setLotSynchronise(analyse.batchId);
     setCorrespondance(analyse.correspondanceProposee);
+    // Point de départ : ce qui a été mémorisé, sinon ce qui a été reconnu.
+    setChoixResponsables(
+      Object.fromEntries(
+        Object.entries(analyse.propositionsResponsables).map(([valeur, proposition]) => [
+          valeur,
+          proposition.source === "AUCUNE" ? "" : (proposition.utilisateurId ?? NON_ATTRIBUE),
+        ]),
+      ),
+    );
     setConfirmation(null);
     setAbandonne(false);
   }
@@ -122,10 +140,22 @@ export function AssistantImport({
       const resultat = await confirmerImport(analyse.batchId, correspondance, {
         proprietaireId: proprietaireId || null,
         listeId: listeId || null,
+        entite: objet === "CONTACT" ? entite || null : null,
+        // Seules les valeurs de la colonne BM réellement choisies partent :
+        // ce sont elles que le service mémorise pour les imports suivants.
+        correspondancesResponsables: valeursResponsables(analyse)
+          .map(({ valeur }) => ({ valeur, choix: choixResponsables[valeur] ?? "" }))
+          .filter(({ choix }) => choix !== ""),
       });
       setConfirmation(resultat);
       if (resultat.succes) router.refresh();
     });
+  }
+
+  /** Les valeurs de la colonne associée au propriétaire, s'il y en a peu. */
+  function valeursResponsables(analyseCourante: { valeursDistinctes: Record<number, { valeur: string; lignes: number }[]> }) {
+    const colonne = Object.entries(correspondance).find(([, cle]) => cle === "proprietaire")?.[0];
+    return colonne !== undefined ? (analyseCourante.valeursDistinctes[Number(colonne)] ?? []) : [];
   }
 
   function abandonner() {
@@ -177,6 +207,13 @@ export function AssistantImport({
             />
           </div>
 
+          {confirmation.rapport.length > 0 ? (
+            <div className="mt-8 w-full max-w-lg">
+              <p className="label-vectio mb-2 text-left">Compte rendu</p>
+              <RapportImport lignes={confirmation.rapport} />
+            </div>
+          ) : null}
+
           {/* Ce que l'import a fait sans qu'on le lui demande explicitement
               (fiches archivées restaurées, collaborateur inconnu) : cela doit
               se lire ici, pas se découvrir trois semaines plus tard. */}
@@ -216,6 +253,12 @@ export function AssistantImport({
   if (analyse?.succes && !abandonne) {
     const champsAffectes = new Set(Object.values(correspondance).filter(Boolean));
     const identiteOk = champsAffectes.has("prenom") || champsAffectes.has("nom");
+    const societeOk = objet !== "CONTACT" || entite !== "";
+    const valeursBm = objet === "CONTACT" ? valeursResponsables(analyse) : [];
+    const optionsResponsables = [
+      ...optionsDeFiches(utilisateurs),
+      { valeur: NON_ATTRIBUE, libelle: "Non attribué (la direction réattribue)" },
+    ];
     const nbColonnesImportees = Object.values(correspondance).filter(Boolean).length;
 
     return (
@@ -321,6 +364,61 @@ export function AssistantImport({
           </Tableau>
         </Carte>
 
+        {/* --- Correspondance des Business Managers --- */}
+        {valeursBm.length > 0 ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Business Managers du fichier"
+              sousTitre="Ce que désigne chaque valeur de la colonne — mémorisé pour les prochains imports"
+            />
+            <Tableau>
+              <EnTeteTableau>
+                <tr>
+                  <Th className="w-[28%]">Valeur du fichier</Th>
+                  <Th className="w-[14%]">Lignes</Th>
+                  <Th>Attribuer à</Th>
+                </tr>
+              </EnTeteTableau>
+              <CorpsTableau>
+                {valeursBm.map(({ valeur, lignes }) => {
+                  const proposition = analyse.propositionsResponsables[valeur];
+                  return (
+                    <LigneTableau key={valeur}>
+                      <Td>
+                        <span className="font-medium text-texte">{valeur}</span>
+                        {proposition && proposition.source !== "AUCUNE" ? (
+                          <Badge ton="neutre" petit className="ml-2">
+                            {proposition.source === "MEMORISEE" ? "mémorisée" : "reconnue"}
+                          </Badge>
+                        ) : null}
+                      </Td>
+                      <Td>
+                        <span className="tabular-nums text-texte-doux">{formaterNombre(lignes)}</span>
+                      </Td>
+                      <Td>
+                        <ListeChoix
+                          aria-label={`Collaborateur désigné par ${valeur}`}
+                          options={optionsResponsables}
+                          valeur={choixResponsables[valeur] ?? ""}
+                          surChangement={(choix) =>
+                            setChoixResponsables((precedent) => ({ ...precedent, [valeur]: choix }))
+                          }
+                          libelleVide="— Sans porteur, non mémorisé —"
+                        />
+                      </Td>
+                    </LigneTableau>
+                  );
+                })}
+              </CorpsTableau>
+            </Tableau>
+            <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
+              Une fiche « non attribuée », ou dont le collaborateur n&apos;existe pas dans cette
+              base, naît sans porteur : seule la direction la voit, et la réattribue depuis
+              l&apos;organigramme. Le compte rendu les nomme.
+            </p>
+          </Carte>
+        ) : null}
+
         {/* --- Options d'import --- */}
         <Carte>
           <EnTeteCarte
@@ -328,6 +426,26 @@ export function AssistantImport({
             sousTitre="Appliquées à toutes les fiches créées par cet import"
           />
           <div className="grid gap-5 p-5 sm:grid-cols-2">
+            {objet === "CONTACT" ? (
+              <div className="sm:col-span-2">
+                <label htmlFor="societe" className="mb-1.5 block text-xs font-medium text-texte-doux">
+                  Société *
+                </label>
+                <ListeChoix
+                  id="societe"
+                  options={optionsDeFiches(societes)}
+                  valeur={entite}
+                  surChangement={setEntite}
+                  libelleVide="— Choisissez la société —"
+                  messageVide="Vous n'êtes rattaché à aucune société."
+                />
+                <p className="mt-1.5 text-xs leading-relaxed text-texte-faible">
+                  Les entreprises créées naissent dans cette société. Un contact d&apos;une
+                  entreprise déjà suivie par une autre société la rejoint, et le compte rendu
+                  la nomme.
+                </p>
+              </div>
+            ) : null}
             <div>
               <label
                 htmlFor="proprietaire"
@@ -388,7 +506,12 @@ export function AssistantImport({
 
           <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-basse px-5 py-4">
             <p className="text-xs text-texte-doux">
-              {identiteOk ? (
+              {identiteOk && !societeOk ? (
+                <span className="flex items-center gap-1.5 text-attention">
+                  <AlertCircle className="size-3.5" />
+                  Choisissez la société de ce fichier.
+                </span>
+              ) : identiteOk ? (
                 <>
                   Prêt à importer{" "}
                   <span className="font-semibold text-texte">
@@ -406,7 +529,7 @@ export function AssistantImport({
             <Bouton
               variante="principal"
               onClick={lancerImport}
-              disabled={!identiteOk || enCours}
+              disabled={!identiteOk || !societeOk || enCours}
             >
               {enCours ? (
                 <>

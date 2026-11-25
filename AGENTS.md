@@ -66,6 +66,22 @@ décision, pas paraphraser le *quoi* du code.
 5. **Import non destructif** : une mise à jour par import ne remplit que les
    champs actuellement vides. Ne jamais écraser une saisie manuelle.
 
+   **LES PANELS DE PROSPECTION** (correctif du 25/11/2026,
+   `src/lib/import/suivi-prospection.ts`, fiche « Importer un panel » de
+   `docs/EXPLOITATION.md`, section 5 ter). La colonne « S » prime, la couleur
+   de la ligne ne sert que si elle est vide, et le compte rendu compte les
+   lignes classées par couleur seule. Un statut ne se pose que sur un contact
+   encore « À contacter » ; DANGER pose l'opposition (règle 4) même sur une
+   fiche travaillée. Les étiquettes posées par l'import se journalisent comme
+   un champ « Étiquettes » (liste triée avant / après, `CHAMPS_SUIVIS`). La
+   société se CHOISIT à l'import (le Groupe est refusé). La colonne « BM » se
+   lit par `correspondances_responsables_import`, mémorisée à l'écran : une
+   valeur « non attribuée », inconnue ou désignant un collaborateur absent ou
+   inactif fait naître la fiche SANS PORTEUR — seule exception à la règle 10
+   (« toute création renseigne son propriétaire »), voulue : attribuer à qui
+   importe une fiche qui n'est pas la sienne ne se remarque pas, une fiche
+   sans porteur se réattribue depuis l'organigramme (règle 17).
+
 6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.1.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur
    une *release candidate* 8.0 avec une CLI entièrement différente.

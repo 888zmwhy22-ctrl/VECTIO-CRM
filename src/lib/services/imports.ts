@@ -31,7 +31,11 @@ import {
   cheminFichierImport,
   verifierFichier,
 } from "@/lib/import/lecteur-fichier";
-import { champsDeLObjet, proposerCorrespondance } from "@/lib/import/champs-importables";
+import {
+  NON_ATTRIBUE,
+  champsDeLObjet,
+  proposerCorrespondance,
+} from "@/lib/import/champs-importables";
 import { executerImport } from "@/lib/import/moteur-import";
 import { executerImportCandidats } from "@/lib/import/moteur-import-candidats";
 import { executerImportSignaux } from "@/lib/import/moteur-import-signaux";
@@ -47,6 +51,17 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
+import { choisirSocietePorteuse } from "@/lib/services/societes";
+import type { LigneRapport } from "@/lib/import/moteur-import";
+import { normaliser } from "@/lib/utils";
+
+
+/**
+ * Au-delà de ce nombre de valeurs distinctes, une colonne n'est pas un code
+ * (« BM », « S ») mais une donnée libre : l'écran ne propose pas d'en faire
+ * la correspondance valeur par valeur.
+ */
+const VALEURS_DISTINCTES_MAX = 40;
 
 /** Nombre de lignes affichées dans l'aperçu avant validation. */
 const LIGNES_APERCU = 5;
@@ -92,6 +107,14 @@ function colonneManquante(objet: ObjetImport, affectes: Set<string>): string | n
   return null;
 }
 
+/** Ce qu'on sait déjà d'une valeur de la colonne « BM ». */
+export type PropositionResponsable = {
+  /** Collaborateur proposé, ou `null` = « non attribué ». */
+  utilisateurId: string | null;
+  /** MEMORISEE : choisie à un import précédent. RECONNUE : nom ou email. */
+  source: "MEMORISEE" | "RECONNUE" | "AUCUNE";
+};
+
 export type AnalyseFichier = {
   batchId: string;
   objet: ObjetImport;
@@ -100,6 +123,14 @@ export type AnalyseFichier = {
   apercu: string[][];
   nombreLignes: number;
   correspondanceProposee: Correspondance;
+  /**
+   * Pour chaque colonne de peu de valeurs (un code, des initiales), ses
+   * valeurs et leur nombre de lignes : l'écran en tire le tableau de
+   * correspondance des BM, quelle que soit la colonne qu'on lui associe.
+   */
+  valeursDistinctes: Record<number, { valeur: string; lignes: number }[]>;
+  /** Valeur du fichier → ce que le CRM en sait déjà. */
+  propositionsResponsables: Record<string, PropositionResponsable>;
 };
 
 export type BilanImport = {
@@ -117,7 +148,91 @@ export type BilanImport = {
    * inconnu, fiches archivées restaurées par l'import…
    */
   avertissements: string[];
+  /** Le compte rendu chiffré (import de contacts), vide sinon. */
+  rapport: LigneRapport[];
 };
+
+/** Les valeurs distinctes des colonnes « à codes » d'un fichier. */
+function valeursDesColonnesACodes(enTetes: string[], lignes: string[][]) {
+  const resultat: Record<number, { valeur: string; lignes: number }[]> = {};
+  enTetes.forEach((_, indexColonne) => {
+    const comptes = new Map<string, number>();
+    for (const ligne of lignes) {
+      const valeur = ligne[indexColonne]?.trim();
+      if (!valeur) continue;
+      comptes.set(valeur, (comptes.get(valeur) ?? 0) + 1);
+      if (comptes.size > VALEURS_DISTINCTES_MAX) return;
+    }
+    if (comptes.size === 0) return;
+    resultat[indexColonne] = [...comptes]
+      .map(([valeur, nombre]) => ({ valeur, lignes: nombre }))
+      .sort((a, b) => b.lignes - a.lignes);
+  });
+  return resultat;
+}
+
+/**
+ * Ce que le CRM sait déjà de chaque valeur : une correspondance mémorisée,
+ * sinon un nom complet ou un email de collaborateur ACTIF.
+ */
+async function proposerResponsables(
+  valeurs: Iterable<string>,
+): Promise<Record<string, PropositionResponsable>> {
+  const [memorisees, utilisateurs] = await Promise.all([
+    db.correspondanceResponsableImport.findMany({ select: { code: true, utilisateurId: true } }),
+    db.utilisateur.findMany({ where: { actif: true }, select: { id: true, prenom: true, nom: true, email: true } }),
+  ]);
+  const parCode = new Map(memorisees.map((c) => [c.code, c.utilisateurId]));
+  const index = new Map<string, string>();
+  for (const u of utilisateurs) {
+    index.set(normaliser(`${u.prenom} ${u.nom}`), u.id);
+    index.set(normaliser(`${u.nom} ${u.prenom}`), u.id);
+    index.set(normaliser(u.email), u.id);
+  }
+  const propositions: Record<string, PropositionResponsable> = {};
+  for (const valeur of valeurs) {
+    const code = normaliser(valeur);
+    if (parCode.has(code)) {
+      propositions[valeur] = { utilisateurId: parCode.get(code) ?? null, source: "MEMORISEE" };
+    } else {
+      const reconnu = index.get(code);
+      propositions[valeur] = reconnu
+        ? { utilisateurId: reconnu, source: "RECONNUE" }
+        : { utilisateurId: null, source: "AUCUNE" };
+    }
+  }
+  return propositions;
+}
+
+/**
+ * MÉMORISE la correspondance choisie à l'écran (« LDB » → Louis), avant
+ * l'import qui la lira. Un collaborateur désigné doit être ACTIF dans cette
+ * base : on ne mémorise pas un choix qui ne pourrait pas s'appliquer.
+ */
+async function memoriserCorrespondances(
+  choix: { valeur: string; choix: string }[],
+  contexte: Contexte,
+): Promise<ResultatService<null>> {
+  const designes = [...new Set(choix.map((c) => c.choix).filter((c) => c !== NON_ATTRIBUE))];
+  const actifs = await db.utilisateur.findMany({
+    where: { id: { in: designes }, actif: true },
+    select: { id: true },
+  });
+  if (actifs.length !== designes.length) {
+    return echec("La correspondance des Business Managers désigne un collaborateur inconnu ou inactif.");
+  }
+  for (const { valeur, choix: cible } of choix) {
+    const code = normaliser(valeur);
+    if (!code) continue;
+    const utilisateurId = cible === NON_ATTRIBUE ? null : cible;
+    await db.correspondanceResponsableImport.upsert({
+      where: { code },
+      create: { code, libelle: valeur, utilisateurId, modifieParId: contexte.utilisateurId },
+      update: { libelle: valeur, utilisateurId, modifieParId: contexte.utilisateurId },
+    });
+  }
+  return reussite(null);
+}
 
 /** Message d'une exception, sans jamais laisser fuiter autre chose qu'un texte. */
 function messageErreur(erreur: unknown): string {
@@ -173,6 +288,12 @@ export async function analyserFichier(
       data: { lignesTotal: feuille.lignes.length },
     });
 
+    const valeursDistinctes =
+      objet === "CONTACT" ? valeursDesColonnesACodes(feuille.enTetes, feuille.lignes) : {};
+    const propositionsResponsables = await proposerResponsables(
+      new Set(Object.values(valeursDistinctes).flatMap((valeurs) => valeurs.map((v) => v.valeur))),
+    );
+
     return reussite({
       batchId: batch.id,
       objet,
@@ -181,6 +302,8 @@ export async function analyserFichier(
       apercu: feuille.lignes.slice(0, LIGNES_APERCU),
       nombreLignes: feuille.lignes.length,
       correspondanceProposee: proposerCorrespondance(feuille.enTetes, champsDeLObjet(objet)),
+      valeursDistinctes,
+      propositionsResponsables,
     });
   } catch (erreur) {
     // Un fichier illisible n'est pas une panne de l'application : c'est un
@@ -204,7 +327,8 @@ export async function confirmerImport(
   const analyse = schemaConfirmationImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const { batchId, correspondance, proprietaireId, listeId } = analyse.data;
+  const { batchId, correspondance, proprietaireId, listeId, entite, correspondancesResponsables } =
+    analyse.data;
 
   const batch = await db.importBatch.findUnique({ where: { id: batchId } });
   if (!batch) return echecIntrouvable("Cet import n'existe plus.");
@@ -228,6 +352,26 @@ export async function confirmerImport(
   const manquante = colonneManquante(objet, champsAffectes);
   if (manquante) return echec(manquante);
 
+  // LA SOCIÉTÉ SE CHOISIT pour des contacts (correctif « import des
+  // panels ») : prise en silence sur le logo actif, un panel MISTRAL
+  // importé « sous » CONSULTING partait chez CONSULTING sans que rien le dise.
+  let societeChoisie: string | null = null;
+  if (objet === "CONTACT") {
+    if (!entite) {
+      return echec("Choisissez la société où naîtront les comptes et les contacts de ce fichier.", {
+        entite: ["Société obligatoire."],
+      });
+    }
+    const choix = await choisirSocietePorteuse(entite, contexte);
+    if (!choix.succes) return choix;
+    societeChoisie = choix.donnees;
+
+    if (correspondancesResponsables && correspondancesResponsables.length > 0) {
+      const memorisation = await memoriserCorrespondances(correspondancesResponsables, contexte);
+      if (!memorisation.succes) return memorisation;
+    }
+  }
+
   try {
     const chemin = cheminFichierImport(batchId, batch.nomFichier);
     const feuille = await lireFichier(chemin);
@@ -248,6 +392,7 @@ export async function confirmerImport(
             // celui-ci n'a pas récrits.
             fichesCreees: bilan.signauxRetenus,
             fichesCompletees: bilan.signauxDejaConnus,
+            rapport: [] as LigneRapport[],
           }))
         : objet === "CANDIDAT"
         ? await executerImportCandidats({
@@ -261,6 +406,7 @@ export async function confirmerImport(
             fichesCreees: bilan.candidatsCrees,
             fichesCompletees: bilan.candidatsCompletes,
             comptesCrees: 0,
+            rapport: [] as LigneRapport[],
           }))
         : await executerImport({
             batchId,
@@ -268,6 +414,8 @@ export async function confirmerImport(
             correspondance,
             proprietaireId,
             listeId,
+            entite: societeChoisie,
+            fonds: feuille.fonds,
             contexte,
           }).then((bilan) => ({
             ...bilan,
@@ -289,6 +437,9 @@ export async function confirmerImport(
         mappingJson: JSON.stringify(correspondance),
         erreursJson:
           resultat.erreurs.length > 0 ? JSON.stringify(resultat.erreurs) : null,
+        // Le compte rendu et les avertissements, relus par l'écran de détail :
+        // un bilan qu'on ne retrouve plus le lendemain ne se vérifie pas.
+        bilanJson: JSON.stringify({ rapport: resultat.rapport, avertissements: resultat.avertissements }),
       },
     });
 
@@ -304,6 +455,7 @@ export async function confirmerImport(
       comptesCrees: resultat.comptesCrees,
       lignesIgnorees: resultat.lignesIgnorees,
       avertissements: resultat.avertissements,
+      rapport: resultat.rapport,
     });
   } catch (erreur) {
     console.error("Échec de l'import :", erreur);

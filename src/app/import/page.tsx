@@ -14,6 +14,8 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { AssistantImport } from "@/app/import/assistant-import";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { OBJETS_IMPORT, STATUTS_IMPORT, lireObjetImport, lireReferentiel } from "@/lib/referentiels";
 import { formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
 
@@ -30,7 +32,8 @@ export default async function PageImport({
   const { objet: objetDemande } = await searchParams;
   const objet = lireObjetImport(objetDemande);
 
-  const [utilisateurs, listesBrutes, historique] = await Promise.all([
+  const contexte = await contexteLecture();
+  const [utilisateurs, listesBrutes, historique, societes] = await Promise.all([
     listerOptionsUtilisateurs(),
     db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } }),
     db.importBatch.findMany({
@@ -39,7 +42,13 @@ export default async function PageImport({
       take: 15,
       include: { realisePar: { select: { prenom: true, nom: true } } },
     }),
+    // Les sociétés où l'on peut faire naître une fiche : jamais le Groupe.
+    societesPorteusesDe(contexte),
   ]);
+  const optionsSocietes = societes.map((societe) => ({ id: societe.code, libelle: societe.nom }));
+  // Pré-choisie seulement quand il n'y en a qu'une. Sinon on DEMANDE : la
+  // reprendre du logo actif, c'était décider à la place de qui importe.
+  const societeParDefaut = societes.length === 1 ? societes[0].code : "";
 
   const listes = listesBrutes.map((liste) => ({ id: liste.id, libelle: liste.nom }));
 
@@ -52,7 +61,14 @@ export default async function PageImport({
 
       <div className="max-w-5xl space-y-6 p-8">
         {/* La clé force un assistant neuf quand on change d'objet. */}
-        <AssistantImport key={objet} objet={objet} utilisateurs={utilisateurs} listes={listes} />
+        <AssistantImport
+          key={objet}
+          objet={objet}
+          utilisateurs={utilisateurs}
+          listes={listes}
+          societes={optionsSocietes}
+          societeParDefaut={societeParDefaut}
+        />
 
         <Carte>
           <EnTeteCarte

@@ -307,14 +307,16 @@ model Utilisateur {
   modifieLe DateTime @updatedAt
 
   // Ce que cet utilisateur possède / a créé
-  comptesPossedes    Compte[]            @relation("ProprietaireCompte")
-  contactsPossedes   Contact[]           @relation("ProprietaireContact")
-  importsRealises    ImportBatch[]
-  listesCreees       Liste[]
-  filtresProspection FiltreProspection[]
-  besoinsPilotes     Besoin[]            @relation("ProprietaireBesoin")
-  activitesSaisies   Activite[]
-  tachesAssignees    Tache[]             @relation("AssigneTache")
+  comptesPossedes             Compte[]                          @relation("ProprietaireCompte")
+  contactsPossedes            Contact[]                         @relation("ProprietaireContact")
+  importsRealises             ImportBatch[]
+  correspondancesImport       CorrespondanceResponsableImport[] @relation("CorrespondanceImportUtilisateur")
+  correspondancesImportFixees CorrespondanceResponsableImport[] @relation("CorrespondanceImportAuteur")
+  listesCreees                Liste[]
+  filtresProspection          FiltreProspection[]
+  besoinsPilotes              Besoin[]                          @relation("ProprietaireBesoin")
+  activitesSaisies            Activite[]
+  tachesAssignees             Tache[]                           @relation("AssigneTache")
 
   // Recrutement
   candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
@@ -582,7 +584,17 @@ model Contact {
   emailPerso  String?
   telephone   String?
   mobile      String?
+  /// Mobile PERSONNEL, quand le fichier d'origine le distingue du
+  /// professionnel (« Perso : … / Pro : … »). Correctif « import des panels »,
+  /// 25/11/2026 : mélanger les deux ferait appeler quelqu'un chez lui en
+  /// croyant joindre son bureau.
+  mobilePerso String?
   linkedinUrl String?
+
+  /// Date à laquelle un enrichissement (FullEnrich) a été tenté SANS trouver
+  /// de numéro — le « x » du fichier. On le garde pour ne pas repayer des
+  /// crédits sur la même personne ; ce n'est pas un numéro.
+  enrichiSansResultatLe DateTime?
 
   // --- Poste ---
   intitulePoste String?
@@ -1751,6 +1763,9 @@ model ImportBatch {
   mappingJson String?
   /// Erreurs rencontrées ligne par ligne, sérialisées en JSON.
   erreursJson String?
+  /// Compte rendu chiffré de l'import (classement des lignes, oppositions
+  /// posées, numéros séparés…), sérialisé en JSON pour l'écran de détail.
+  bilanJson   String?
 
   /// EN_COURS | TERMINE | ECHOUE
   statut String @default("EN_COURS")
@@ -1765,6 +1780,34 @@ model ImportBatch {
 
   @@index([creeLe])
   @@map("imports")
+}
+
+/// Ce qu'une valeur de la colonne « Business Manager » d'un fichier désigne :
+/// des initiales (« LDB »), un prénom seul, un ancien collaborateur. Choisi
+/// dans l'écran d'import et MÉMORISÉ pour les imports suivants (correctif
+/// « import des panels », 25/11/2026).
+///
+/// Modèle TECHNIQUE, comme `ImportBatch` : un réglage d'import, pas une donnée
+/// métier — ni archivé ni journalisé. `modifieParId` dit qui l'a choisi.
+/// `utilisateurId` vide = « non attribué », un choix délibéré : la fiche naît
+/// sans porteur, et seule la direction la voit et la réattribue (règle 17).
+model CorrespondanceResponsableImport {
+  id      String @id @default(cuid())
+  /// La valeur NORMALISÉE (sans accent ni casse) : « ldb » pour « LDB ».
+  code    String @unique
+  /// La valeur telle qu'elle était écrite dans le fichier, pour l'écran.
+  libelle String
+
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("CorrespondanceImportUtilisateur", fields: [utilisateurId], references: [id], onDelete: SetNull)
+
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("CorrespondanceImportAuteur", fields: [modifieParId], references: [id], onDelete: SetNull)
+  modifieLe    DateTime     @updatedAt
+
+  @@index([utilisateurId])
+  @@index([modifieParId])
+  @@map("correspondances_responsables_import")
 }
 
 /// Compte Microsoft qu'un collaborateur a connecté au CRM, pour que celui-ci

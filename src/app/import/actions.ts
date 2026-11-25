@@ -60,7 +60,12 @@ export async function analyserFichier(
 export async function confirmerImport(
   batchId: string,
   correspondance: Correspondance,
-  options: { proprietaireId?: string | null; listeId?: string | null },
+  options: {
+    proprietaireId?: string | null;
+    listeId?: string | null;
+    entite?: string | null;
+    correspondancesResponsables?: { valeur: string; choix: string }[];
+  },
 ): Promise<ResultatConfirmation> {
   const resultat = await appelerService(
     async () =>
