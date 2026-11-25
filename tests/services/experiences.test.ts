@@ -17,9 +17,13 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDUn,
+  creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
   creerContact,
+  creerMissionEnBase,
+  creerUtilisateur,
 } from "../outils";
 
 const contexte = contexteDe(null);
@@ -182,5 +186,25 @@ describe("l'anonymisation du candidat", () => {
     expect(apres).toMatchObject({ interlocuteurNom: null, interlocuteurFonction: null, role: null, accordReferenceMoyen: null });
     const valeurs = await db.journalModification.findMany({ where: { objet: "EXPERIENCE", objetId: experience.id } });
     expect(valeurs.every((ligne) => ligne.nouvelleValeur === null && ligne.ancienneValeur === null)).toBe(true);
+  });
+});
+
+describe("les droits sur le parcours d'un candidat", () => {
+  it("refusent d'écrire, et de lire, le parcours d'une personne en mission hors périmètre", async () => {
+    const moi = await creerUtilisateur("MANAGER", { prenom: "Camille" });
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Yanis" });
+    const candidat = await creerCandidatEnBase({ proprietaireId: autre.id });
+    const client = await creerCompte("Client de Yanis");
+    const besoin = await creerBesoinEnBase({ compteId: client.id, proprietaireId: autre.id });
+    await creerMissionEnBase({ candidatId: candidat.id, compteId: client.id, besoinId: besoin.id, proprietaireId: autre.id });
+
+    const ecriture = attendreEchec(await experiences.creerExperience(candidat.id, { entreprise: "Exemple" }, contexteDUn(moi)));
+    expect(ecriture.code).toBe("PERIMETRE");
+    const lecture = attendreEchec(await experiences.listerExperiences(candidat.id, contexteDUn(moi)));
+    expect(lecture.code).toBe("PERIMETRE");
+    expect(await db.experienceCandidat.count()).toBe(0);
+
+    // Le porteur de la mission, lui, écrit.
+    attendreReussite(await experiences.creerExperience(candidat.id, { entreprise: "Exemple" }, contexteDUn(autre)));
   });
 });
