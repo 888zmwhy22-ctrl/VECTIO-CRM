@@ -6,7 +6,25 @@
 #       nom `paquet-<commit>` : c'est CE paquet, et pas une reconstruction,
 #       que la mise en production livrera (`mise-en-production.yml`) ;
 #    2. applique les migrations sur la base de la recette ;
-#    3. livre la recette et vérifie que `/sante` répond AVEC CE COMMIT.
+#    3. livre la recette et vérifie que `/sante` répond AVEC CE COMMIT ;
+#    4. laisse alors le marqueur `recette-verifiee-<commit>` : c'est lui, et
+#       lui seul, que la mise en production cherche.
+#
+#  UNE RECETTE À LA FOIS, ET TOUJOURS LA PLUS RÉCENTE (incident du
+#  26/11/2026). Deux fusions rapprochées ont lancé deux déploiements : celui
+#  du commit le plus ancien a livré APRÈS que la recette tournait déjà sur le
+#  plus récent, puis a échoué en attendant sa propre version. D'où :
+#    - `concurrency` sans annulation : un seul déploiement tourne, le suivant
+#      attend. GitHub ne garde qu'UN déploiement en attente par groupe : s'il
+#      en arrive un troisième, celui qui attendait est annulé — il était de
+#      toute façon dépassé ;
+#    - un déploiement dont le commit N'EST PLUS LE DERNIER de la branche
+#      s'arrête proprement, SANS LIVRER : statut vert, mention « Dépassé »
+#      dans le résumé. Le contrôle est fait avant de construire, avant de
+#      garder le paquet, juste avant de livrer, et pendant la vérification —
+#      un déploiement plus récent a pu livrer entre-temps ;
+#    - seul un déploiement VÉRIFIÉ laisse son marqueur : un paquet gardé par
+#      un déploiement dépassé n'est jamais mis en production.
 #
 #  AUCUN SECRET DANS GITHUB (décision du 18/11/2026) : Azure reconnaît
 #  l'environnement GitHub `recette` par identité fédérée (OIDC), et l'adresse
@@ -39,6 +57,10 @@ env:
   # Le commit livré : celui de l'intégration qui a déclenché ce workflow, ou
   # celui de la branche quand on le lance à la main.
   COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # La branche dont il doit rester le DERNIER commit, et de quoi la lire.
+  BRANCHE: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+  DEPOT: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   recette:
@@ -58,23 +80,56 @@ jobs:
             echo "pret=oui" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - name: Préparer le contrôle « encore le dernier commit ? »
         if: steps.hebergement.outputs.pret == 'oui'
+        run: |
+          # Écrit ici, et non dans un script du dépôt : le dépôt est extrait au
+          # commit LIVRÉ, qui peut être plus ancien que ce contrôle.
+          cat > "$RUNNER_TEMP/dernier.sh" <<'FIN'
+          # depasse "<moment>" : vrai (0) si COMMIT n'est plus le dernier commit
+          # de BRANCHE ; pose alors DEPASSE=oui, que chaque étape suivante lit.
+          depasse() {
+            local dernier
+            if ! dernier="$(gh api "repos/${DEPOT}/commits/${BRANCHE}" --jq .sha)"; then
+              echo "::error::Impossible de lire le dernier commit de ${BRANCHE} : rien n'est livré à l'aveugle."
+              exit 1
+            fi
+            [ "$dernier" = "$COMMIT" ] && return 1
+            echo "DEPASSE=oui" >> "$GITHUB_ENV"
+            echo "::notice title=Dépassé::${COMMIT:0:7} n'est plus le dernier commit de ${BRANCHE} (${dernier:0:7}) : ce déploiement s'arrête ${1}, sans livrer. Celui de ${dernier:0:7} prend le relais."
+            {
+              echo "### ⏭️ Dépassé"
+              echo ""
+              echo "${COMMIT:0:7} n'est plus le dernier commit de ${BRANCHE} (${dernier:0:7})."
+              echo "Ce déploiement s'est arrêté ${1}, sans livrer : ce n'est pas un échec."
+            } >> "$GITHUB_STEP_SUMMARY"
+            return 0
+          }
+          FIN
+
+      - name: Ce commit est-il encore le dernier ? (avant de construire)
+        if: steps.hebergement.outputs.pret == 'oui'
+        run: |
+          . "$RUNNER_TEMP/dernier.sh"
+          depasse "avant la construction" || true
+
+      - uses: actions/checkout@v4
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         with:
           ref: ${{ env.COMMIT }}
 
       - uses: actions/setup-node@v4
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         with:
           node-version: 22
           cache: npm
 
       - name: Installer la version de npm du projet
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         run: npm install -g "$(node -p 'require("./package.json").packageManager')"
 
       - name: Construire l'application
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         env:
           # `next.config.ts` inscrit la version à partir de ce commit.
           GITHUB_SHA: ${{ env.COMMIT }}
@@ -85,7 +140,7 @@ jobs:
           npm run build
 
       - name: Préparer le paquet, et calculer l'empreinte de sa version
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         id: paquet
         run: |
           cp -r public .next/standalone/public
@@ -101,8 +156,14 @@ jobs:
           echo "empreinte=$(printf '%s' "$version" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           echo "Version construite : $version"
 
+      - name: Ce commit est-il encore le dernier ? (avant de garder le paquet)
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
+        run: |
+          . "$RUNNER_TEMP/dernier.sh"
+          depasse "après la construction" || true
+
       - name: Garder le paquet pour la mise en production
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         uses: actions/upload-artifact@v4
         with:
           name: paquet-${{ env.COMMIT }}
@@ -111,7 +172,7 @@ jobs:
           if-no-files-found: error
 
       - name: Se connecter à Azure (identité fédérée, sans secret)
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -119,7 +180,7 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Appliquer les migrations
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         run: |
           # La base est chez Supabase (décision du 25/11/2026), joignable sans
           # pare-feu à ouvrir : son mot de passe, long et propre au rôle, et
@@ -134,24 +195,48 @@ jobs:
           export DATABASE_URL
           npx prisma migrate deploy
 
+      - name: Ce commit est-il encore le dernier ? (juste avant de livrer)
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
+        run: |
+          . "$RUNNER_TEMP/dernier.sh"
+          depasse "avant la livraison" || true
+
       - name: Livrer la recette
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ env.SITE }}
           package: paquet.zip
 
       - name: Vérifier que la recette répond, avec ce commit
-        if: steps.hebergement.outputs.pret == 'oui'
+        if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
+        id: verification
         run: |
+          . "$RUNNER_TEMP/dernier.sh"
           attendue="${{ steps.paquet.outputs.empreinte }}"
           for i in $(seq 1 12); do
             reponse="$(curl -fsS "https://${SITE}.azurewebsites.net/sante" || true)"
             if printf '%s' "$reponse" | grep -q "\"version\":\"${attendue}\""; then
               echo "La recette répond avec ce commit."
+              echo "${COMMIT}" > recette-verifiee.txt
+              echo "verifiee=oui" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # Une autre version répond : un déploiement plus récent a pu
+            # livrer entre-temps. Dépassé n'est pas un échec.
+            if depasse "pendant la vérification"; then exit 0; fi
             sleep 15
           done
           echo "::error::/sante ne répond pas avec la version livrée après trois minutes (dernière réponse : ${reponse:-aucune})."
           exit 1
+
+      - name: Marquer ce commit comme vérifié en recette
+        if: steps.verification.outputs.verifiee == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          # C'est CE marqueur que la mise en production cherche : un paquet
+          # sans lui n'a jamais été vu tourner en recette.
+          name: recette-verifiee-${{ env.COMMIT }}
+          path: recette-verifiee.txt
+          retention-days: 90
+          if-no-files-found: error
