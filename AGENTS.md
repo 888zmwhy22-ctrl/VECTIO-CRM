@@ -1357,6 +1357,67 @@ décision, pas paraphraser le *quoi* du code.
     - Interrupteur `DEBLOQUER_EN_UN_CLIC` (règle 40) : éteint, les manques
       restent nommés sans résolution, et les éditeurs refusent.
 
+42. **La qualité est un registre, et il se lit comme ses fiches** (lot
+    « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur
+    `QUALITE_ISO` (règle 40).
+
+    - **UNE RÉCLAMATION SE LIT COMME SA FICHE RATTACHÉE** — mission, compte
+      ou consultant — par UNE fonction, `refusSurReclamation`
+      (`services/visibilite.ts`), qu'appellent la fiche, le registre, le
+      journal et Ma journée. Ceux qu'elle désigne (déclarant, pilote,
+      responsables d'actions) la voient et la traitent toujours, mais la
+      fiche liée qu'ils ne voient pas reste « hors de votre périmètre »
+      (`voitLaFicheRattachee`). Le registre filtre en
+      mémoire par cette même fonction : une seconde expression en SQL
+      divergerait.
+    - **LE JUGEMENT EST PUR** (`src/lib/qualite.ts`) : l'étape affichée et le
+      refus de clôture se calculent sur le statut et les actions, jamais
+      stockés. Une réclamation ne se clôt que si toutes ses actions sont
+      faites, vérifiées, et la dernière jugée efficace ; « sans action »
+      exige un motif et aucune action décidée.
+    - **LE PILOTE TRAITE SA RÉCLAMATION** sans permission de plus ;
+      `QUALITE_TRAITER` traite tout ce qu'on voit et seul change le pilote ;
+      le responsable d'une action la dit faite. Toujours par
+      `exigerEcriture` : « voir comme » n'écrit rien.
+    - **RIEN NE SE RÉVEILLE** : les relances qualité de Ma journée se
+      calculent à l'affichage (`lireRelancesQualite`, règle 20).
+    - **UN POINT DE SUIVI A DEUX TEXTES, ET DEUX VISIBILITÉS** (Q2) : le
+      compte rendu « mission » suit la mission, le compte rendu
+      « consultant » suit la personne. `vueDuPointDeSuivi`
+      (`services/visibilite.ts`) décide pour la fiche mission, l'historique
+      du consultant et le journal ; le contrôle 22 de `test:ecrans` vérifie
+      que le client ne fuit pas. Les échéances (points, enquêtes) sont
+      pures (`src/lib/suivi.ts`) et leurs rythmes des RÉGLAGES
+      (`ParametresQualite`), y compris le délai de fin de mission et la date
+      « Suivi qualité à partir du », qui efface ce qui la précède.
+    - **UN PRESTATAIRE EST ACHETÉ AU TJM** (Q3a) : `estPrestataireExterne`
+      dérive de `remunerationDe` (règle 35). Sa GRILLE d'évaluation est
+      versionnée comme un barème ; une évaluation ne se modifie pas, elle
+      garde sa grille, et son commentaire de fin de mission suit la mission
+      (`vueDuPointDeSuivi`).
+    - **UN BILAN SE LIT PAR LA PYRAMIDE, JAMAIS PAR LA PORTÉE** (Q3b,
+      `services/competences.ts`, interrupteur `BILANS_RH`) : la personne, sa
+      ligne (pour un consultant, son manager et la ligne de celui-ci) et
+      `RH_ENTRETIENS` — `peutVoirLeRh`, seule règle, que le journal et les
+      pièces RH (`TYPES_DOCUMENT_RH`, hors du dépôt ordinaire) suivent aussi.
+      Toute lecture du dossier d'un autre est tracée. Les échéances
+      (R2 à R11, campagne de bilans) sont pures, dans
+      `src/lib/entretiens-parcours.ts`, et leurs délais des RÉGLAGES. Rien de
+      tout cela n'entre au catalogue d'API.
+    - **UN INDICATEUR QUALITÉ, UN ENDROIT** (Q4) : `mesurerQualite`
+      (`services/indicateurs-qualite.ts`), définitions dans `docs/VISION.md`
+      § 4 bis. Les objectifs qualité sont des NIVEAUX : ils ne se
+      répartissent pas en cascade (`repartirObjectifs`), ne se jugent pas au
+      prorata (`objectifQualiteTenu`) et restent hors des jauges d'activité.
+      Un délai négatif n'est jamais ramené à zéro : la donnée est écartée et
+      NOMMÉE.
+    - **LE DOSSIER ISO RASSEMBLE, IL NE RECALCULE PAS** (Q5,
+      `services/dossier-iso.ts`) : chaque section relit son service et ses
+      règles de visibilité ; personnes par identifiant court, textes libres
+      sur demande, ligne `EXPORT` au journal AVANT le fichier (contrôle 25).
+      Une page imprimable porte `data-impression` (`globals.css`) : rien
+      d'autre ne s'imprime avec elle.
+
 ## Avant de livrer
 
 ```bash

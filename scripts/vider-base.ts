@@ -115,6 +115,11 @@ async function main() {
   await db.tache.deleteMany();
   await db.activite.deleteMany();
   await db.renouvellement.deleteMany();
+  // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+  await db.reponseBilan.deleteMany();
+  await db.bilanAnnuel.deleteMany();
+  await db.entretienParcours.deleteMany();
+  await db.formation.deleteMany();
   await db.document.deleteMany();
   // Les réunions Teams et leurs propositions pointent vers un compte, un
   // contact et un organisateur en `Restrict` : elles manquaient ici.
@@ -125,6 +130,15 @@ async function main() {
   // ne doit pas être le chemin par lequel on contournerait la règle. Elle part
   // donc ici, avec le reste, puisque c'est l'outil d'administration qui
   // supprime et lui seul.
+  // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
+  // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+  await db.pointSuivi.deleteMany();
+  await db.enqueteSatisfaction.deleteMany();
+  await db.noteEvaluation.deleteMany();
+  await db.evaluationPrestataire.deleteMany();
+  await db.pieceDossierIso.deleteMany();
+  await db.actionQualite.deleteMany();
+  await db.reclamation.deleteMany();
   await db.ouvertureDeCompte.deleteMany();
   // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
   await db.accordDemarrage.deleteMany();

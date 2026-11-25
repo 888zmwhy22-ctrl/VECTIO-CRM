@@ -137,11 +137,11 @@ async function lireTraces(
     [...new Set(retenus.flatMap((groupe) => groupe.filter((l) => actions.includes(l.action)).map((l) => l.objetId)))];
   const [personnes, candidats, documents] = await Promise.all([
     db.utilisateur.findMany({
-      where: { id: { in: idsDe(["CONSULTATION_VARIABLE", "VOIR_COMME"]) } },
+      where: { id: { in: idsDe(["CONSULTATION_VARIABLE", "VOIR_COMME", "CONSULTATION_BILAN"]) } },
       select: { id: true, prenom: true, nom: true },
     }),
     db.candidat.findMany({
-      where: { id: { in: idsDe(["CONSULTATION_SALAIRE"]) } },
+      where: { id: { in: idsDe(["CONSULTATION_SALAIRE", "CONSULTATION_BILAN"]) } },
       select: { id: true, prenom: true, nom: true, anonymiseLe: true },
     }),
     db.document.findMany({
@@ -191,6 +191,9 @@ async function lireTraces(
         break;
       case "CONSULTATION_VARIABLE":
         quoi = `Variable de ${nomPersonne.get(premiere.objetId) ?? "une personne inconnue"}`;
+        break;
+      case "CONSULTATION_BILAN":
+        quoi = `Bilans et entretiens de ${nomPersonne.get(premiere.objetId) ?? nomCandidat.get(premiere.objetId) ?? "une personne inconnue"}`;
         break;
       case "CONSULTATION_SALAIRE":
         quoi = `Salaire de ${nomCandidat.get(premiere.objetId) ?? "un candidat inconnu"}`;

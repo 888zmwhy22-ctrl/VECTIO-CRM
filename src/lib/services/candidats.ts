@@ -17,6 +17,7 @@
  * =============================================================================
  */
 
+import { estDocumentRh } from "@/lib/referentiels";
 import { db } from "@/lib/db";
 import { addDays } from "date-fns";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
@@ -321,6 +322,8 @@ export async function lireFicheCandidat(
     // pièces que `lireDocument` servirait à ce lecteur.
     documents: candidat.documents
       .filter((document) => !refusSurDocument(contexte, perimetre, { ...document, candidat }))
+      // Q3b : les pièces RH vivent dans le dossier « Bilans et entretiens ».
+      .filter((document) => !estDocumentRh(document.type))
       .map(({ mission: _mission, ...document }) => document),
     salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
     salaireVisible: visibilite.pour(candidat),

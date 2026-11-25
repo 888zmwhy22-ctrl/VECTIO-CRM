@@ -36,6 +36,8 @@ const LIBELLES_PORTEFEUILLE: Record<keyof PortefeuilleAuDepart, string> = {
   MISSION: "Missions à démarrer ou en cours",
   TACHE: "Tâches à faire",
   EQUIPE: "Personnes dans son équipe",
+  RECLAMATION: "Réclamations à piloter",
+  ACTION_QUALITE: "Actions qualité à faire",
   AGENCE: "Agences dirigées",
 };
 

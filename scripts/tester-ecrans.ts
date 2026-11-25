@@ -36,10 +36,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
+import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { ACTIF } from "../src/lib/archivage";
 import { estPermission } from "../src/lib/permissions";
-import { TYPES_DOCUMENT } from "../src/lib/referentiels";
+import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -823,8 +824,10 @@ async function lesMoisRetombentSurLAnnee(admin: Personne) {
     for (const [cle, valeur] of lireCases(page.html)) sommeDesMois.set(cle, (sommeDesMois.get(cle) ?? 0) + valeur);
   }
 
-  // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois.
-  const flux = [...surLAnnee].filter(([cle]) => !cle.endsWith("|ETP"));
+  // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois. Les
+  // objectifs qualité (Q4) non plus — une moyenne, un plafond — et ils ne se
+  // lisent pas au mois.
+  const flux = [...surLAnnee].filter(([cle]) => !cle.endsWith("|ETP") && !estIndicateurQualite(cle.split("|").at(-1) ?? ""));
   verifier(`l'année ${annee} affiche des objectifs à comparer`, flux.length > 0, "Aucun objectif sur l'année : le contrôle ne prouverait rien.");
   const ecarts = flux.filter(([cle, valeur]) => Math.abs((sommeDesMois.get(cle) ?? 0) - valeur) > 1e-6 * Math.max(1, valeur));
   verifier(
@@ -1455,6 +1458,8 @@ async function laNavigation(utilisateurs: Personne[]) {
       participeAUnChallengePublic: participe,
       // Lot « Variable » : la même question que l'écran se pose.
       aUnVariable: await aUnVariableAVoir(personne.id),
+      // Q4 : les fonctions allumées, comme le serveur les lit (règle 40).
+      fonctionsActives: fonctionsActives(),
     };
     const attendu = [
       ...MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
@@ -1610,7 +1615,8 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 
   const racine = path.resolve(process.env.DOSSIER_DOCUMENTS ?? path.join(process.cwd(), ".documents"));
   const pieces: { type: string; id: string; deMission: boolean }[] = [];
-  for (const { valeur: type } of TYPES_DOCUMENT) {
+  // Les pièces RH (Q3b) suivent le dossier RH, pas la fiche : contrôle 23.
+  for (const { valeur: type } of TYPES_DOCUMENT_DEPOSABLES) {
     for (const deMission of [false, true]) {
       const nomFichier = `controle-ecrans-${deMission ? "mission" : "personne"}-${type.toLowerCase()}.pdf`;
       const existante = await db.document.findFirst({
@@ -1652,6 +1658,309 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
     const lu = await ouvrir(`/documents/${piece.id}`, porteur);
     verifier(`${libelle} : le porteur de la mission le télécharge`, lu.statut === 200, `Statut ${lu.statut}.`);
   }
+}
+
+/**
+ * LOT « QUALITÉ ISO 9001 » : une réclamation se lit comme la fiche à laquelle
+ * elle est rattachée (règle 17). Sur une mission hors de son périmètre,
+ * l'Alternant ne la trouve ni par son adresse — la même réponse qu'une adresse
+ * inventée — ni dans le registre ; le porteur de la mission la voit, sur la
+ * fiche mission comme dans le registre.
+ */
+async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
+  titre("21. Une réclamation se lit comme sa mission");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    select: { id: true, proprietaireId: true },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if ((await ouvrir(`/missions/${mission.id}`, alternant)).statut === 404) {
+      choisie = mission;
+      break;
+    }
+  }
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (!choisie || !porteur) {
+    verifier("le jeu de démonstration a une mission hors du périmètre de l'Alternant", false);
+    return;
+  }
+
+  // Idempotent : relancé, le contrôle retrouve sa réclamation au lieu d'en créer une autre.
+  const TITRE = "Contrôle des écrans : réclamation de mission";
+  const reclamation =
+    (await db.reclamation.findFirst({ where: { missionId: choisie.id, titre: TITRE }, select: { id: true } })) ??
+    (await db.reclamation.create({
+      data: {
+        type: "RECLAMATION",
+        origine: "CLIENT",
+        gravite: "MINEURE",
+        titre: TITRE,
+        description: "Posée par npm run test:ecrans.",
+        constateeLe: new Date(),
+        missionId: choisie.id,
+        declareeParId: porteur.id,
+        piloteId: porteur.id,
+      },
+      select: { id: true },
+    }));
+
+  const inventee = await ouvrir("/qualite/reclamations/inexistante", alternant);
+  const refus = await ouvrir(`/qualite/reclamations/${reclamation.id}`, alternant);
+  verifier(
+    "hors périmètre : 404, et le même texte qu'une adresse inventée",
+    refus.statut === 404 && refus.texte === inventee.texte,
+    `Statut ${refus.statut}.`,
+  );
+  const registreAlternant = await ouvrir("/qualite/reclamations?vue=toutes", alternant);
+  verifier(
+    "le registre de l'Alternant ne la montre pas",
+    registreAlternant.statut === 200 && !registreAlternant.texte.includes(TITRE),
+    `Statut ${registreAlternant.statut}.`,
+  );
+
+  const lue = await ouvrir(`/qualite/reclamations/${reclamation.id}`, porteur);
+  verifier("le porteur de la mission l'ouvre", lue.statut === 200 && lue.texte.includes(TITRE), `Statut ${lue.statut}.`);
+  const fiche = await ouvrir(`/missions/${choisie.id}`, porteur);
+  verifier(
+    "la fiche mission la montre, dans sa section du registre",
+    fiche.texte.includes("Réclamations et non-conformités") && fiche.texte.includes(TITRE),
+  );
+}
+
+const NOTE_MISSION_CONTROLE = "Mission fabriquée par npm run test:ecrans (contrôle 22).";
+
+async function fabriquerMissionPasseeHorsPerimetre(alternant: Personne) {
+  const existante = await db.mission.findFirst({
+    where: { notes: NOTE_MISSION_CONTROLE },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+  if (existante) return existante;
+
+  const besoins = await db.besoin.findMany({
+    where: { ...ACTIF, proprietaireId: { not: null } },
+    select: { id: true, compteId: true, proprietaireId: true, entite: true },
+    take: 50,
+  });
+  let besoin: (typeof besoins)[number] | undefined;
+  for (const candidat of besoins) {
+    if ((await ouvrir(`/besoins/${candidat.id}`, alternant)).statut === 404) {
+      besoin = candidat;
+      break;
+    }
+  }
+  const candidats = await db.candidat.findMany({
+    where: { ...ACTIF, anonymiseLe: null, missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } },
+    select: { id: true },
+    take: 30,
+  });
+  let personne: string | undefined;
+  for (const candidat of candidats) {
+    if ((await ouvrir(`/consultants/${candidat.id}`, alternant)).statut === 200) {
+      personne = candidat.id;
+      break;
+    }
+  }
+  if (!besoin || !personne) return null;
+  return db.mission.create({
+    data: {
+      candidatId: personne,
+      compteId: besoin.compteId,
+      besoinId: besoin.id,
+      proprietaireId: besoin.proprietaireId,
+      entite: besoin.entite,
+      tjmVendu: 600,
+      demarragePrevuLe: new Date("2026-01-05T00:00:00"),
+      demarrageReelLe: new Date("2026-01-05T00:00:00"),
+      finReelleLe: new Date("2026-06-30T00:00:00"),
+      statut: "TERMINEE",
+      motifFin: "FIN_PROJET",
+      notes: NOTE_MISSION_CONTROLE,
+    },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+}
+
+/**
+ * Q2 : l'historique « Suivi » d'un consultant revenu au vivier montre ses
+ * points de suivi à tous, mais le client d'une mission qu'on ne voit pas n'en
+ * sort jamais — ni son nom, ni le compte rendu « mission » (C.4).
+ */
+async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
+  titre("22. Le suivi d'un consultant ne laisse pas fuir le client");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+  // Une mission TERMINÉE que l'Alternant ne voit pas, d'un consultant qu'il voit.
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: "TERMINEE", proprietaireId: { not: null }, candidat: { is: { missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } } } },
+    select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if (
+      (await ouvrir(`/missions/${mission.id}`, alternant)).statut === 404 &&
+      (await ouvrir(`/consultants/${mission.candidatId}`, alternant)).statut === 200
+    ) {
+      choisie = mission;
+      break;
+    }
+  }
+  // Le jeu de démonstration n'a pas toujours ce cas : on le FABRIQUE, une
+  // fois — une mission terminée, d'un besoin que l'Alternant ne voit pas,
+  // pour un consultant du vivier qu'il voit. Relancé, le contrôle la retrouve.
+  if (!choisie) choisie = (await fabriquerMissionPasseeHorsPerimetre(alternant)) ?? undefined;
+  if (!choisie) {
+    verifier("le jeu de démonstration a un besoin hors du périmètre de l'Alternant et un consultant au vivier", false);
+    return;
+  }
+
+  const SECRET = "Contrôle des écrans : propos sur le client";
+  const PERSONNEL = "Contrôle des écrans : propos sur la personne";
+  const existant = await db.pointSuivi.findFirst({ where: { missionId: choisie.id, compteRenduMission: SECRET }, select: { id: true } });
+  if (!existant) {
+    await db.pointSuivi.create({
+      data: {
+        candidatId: choisie.candidatId,
+        missionId: choisie.id,
+        avecQui: "CONSULTANT",
+        faitLe: new Date(),
+        signal: "BON",
+        compteRenduMission: SECRET,
+        compteRenduPersonne: PERSONNEL,
+        meneParId: choisie.proprietaireId,
+      },
+    });
+  }
+
+  // Q3a : une évaluation de fin de mission suit la même règle — son
+  // commentaire parle de la mission.
+  const AVIS = "Contrôle des écrans : avis sur la mission";
+  const grille = await db.grilleEvaluation.findFirst({ orderBy: { version: "desc" }, select: { id: true } });
+  if (grille && !(await db.evaluationPrestataire.findFirst({ where: { missionId: choisie.id, commentaire: AVIS } }))) {
+    await db.evaluationPrestataire.create({
+      data: {
+        candidatId: choisie.candidatId,
+        missionId: choisie.id,
+        grilleId: grille.id,
+        motif: "FIN_MISSION",
+        evalueeLe: new Date(),
+        conclusion: "RECONDUIRE",
+        commentaire: AVIS,
+        evaluateurId: choisie.proprietaireId,
+      },
+    });
+  }
+
+  const fiche = await ouvrir(`/consultants/${choisie.candidatId}`, alternant);
+  verifier("l'Alternant lit le compte rendu « consultant »", fiche.texte.includes(PERSONNEL));
+  verifier("ni le commentaire d'une évaluation de fin de mission", grille !== null && !fiche.texte.includes(AVIS));
+  verifier("mais jamais le compte rendu « mission »", !fiche.texte.includes(SECRET));
+  verifier(
+    "et le point dit « hors de votre périmètre » au lieu de nommer le client",
+    fiche.texte.includes("hors de votre périmètre"),
+  );
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (porteur) {
+    const vuParLePorteur = await ouvrir(`/consultants/${choisie.candidatId}`, porteur);
+    verifier("le porteur de la mission, lui, lit les deux", vuParLePorteur.texte.includes(SECRET) && vuParLePorteur.texte.includes(PERSONNEL));
+    verifier("et le commentaire de l'évaluation", vuParLePorteur.texte.includes(AVIS));
+  }
+}
+
+/**
+ * Q3b : le dossier « bilans et entretiens » d'un collaborateur s'ouvre à lui,
+ * à sa ligne hiérarchique et aux RH — JAMAIS à un pair, même d'habilitation
+ * égale. La réponse au pair est celle d'une adresse inventée (règle 10).
+ */
+async function unBilanNeSeLitPasEntrePairs(utilisateurs: Personne[]) {
+  titre("23. Un bilan ne se lit pas entre pairs");
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true, responsableId: { not: null } },
+    select: { id: true, responsableId: true },
+  });
+  let trio: { personne: Personne; pair: Personne; responsable: Personne } | null = null;
+  for (const fiche of fiches) {
+    const pair = fiches.find(
+      (autre) => autre.id !== fiche.id && autre.responsableId === fiche.responsableId,
+    );
+    const personne = utilisateurs.find((u) => u.id === fiche.id);
+    const lePair = utilisateurs.find((u) => u.id === pair?.id);
+    const responsable = utilisateurs.find((u) => u.id === fiche.responsableId);
+    // Le pair ne doit pas porter `RH_ENTRETIENS`, qui ouvre tout.
+    if (personne && lePair && responsable && !["COSMIC_FOUNDER", "FOUNDER", "DIRECTEUR"].includes(lePair.habilitation)) {
+      trio = { personne, pair: lePair, responsable };
+      break;
+    }
+  }
+  if (!trio) {
+    verifier("le jeu de démonstration a deux collaborateurs sous un même responsable", false);
+    return;
+  }
+  const adresse = `/rh/collaborateurs/${trio.personne.id}`;
+  const inventee = await ouvrir("/rh/collaborateurs/inexistant", trio.pair);
+  const refus = await ouvrir(adresse, trio.pair);
+  verifier("le pair reçoit 404, et le même texte qu'une adresse inventée", refus.statut === 404 && refus.texte === inventee.texte, `Statut ${refus.statut}.`);
+  verifier("la personne ouvre son dossier", (await ouvrir(adresse, trio.personne)).statut === 200);
+  verifier("son responsable l'ouvre", (await ouvrir(adresse, trio.responsable)).statut === 200);
+}
+
+/**
+ * Q4 : l'onglet « Qualité » s'ouvre pour qui traite ou pilote la qualité ;
+ * TAPÉ dans l'adresse par quelqu'un d'autre, il ramène à un onglet permis
+ * (même règle que les autres onglets). Ouvert, il ne montre jamais un délai
+ * négatif : un besoin saisi après son premier CV est écarté.
+ */
+async function lOngletQualite(utilisateurs: Personne[]) {
+  titre("24. L'onglet Qualité");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!manager || !fondateur) {
+    verifier("un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const refuse = await ouvrir("/tableau-de-bord?onglet=qualite", manager);
+  verifier("un Manager qui tape l'adresse n'obtient pas l'onglet", !refuse.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const ouvert = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
+  verifier("le COSMIC FOUNDER l'obtient", ouvert.statut === 200 && ouvert.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const delai = /Délai jusqu'au premier CV \(jours\)\s*(-?\d+)/.exec(ouvert.texte.replace(/&#x27;/g, "'"));
+  verifier("aucun délai négatif n'est affiché", !delai || Number(delai[1]) >= 0, delai ? `Lu : ${delai[1]}.` : "");
+}
+
+/**
+ * Q5 : le dossier ISO 9001 ne sort que pour qui pilote la qualité, et chaque
+ * export laisse sa ligne au journal — un fichier sorti sans trace serait la
+ * seule porte muette du CRM (règle 22).
+ */
+async function leDossierIsoSeTrace(utilisateurs: Personne[]) {
+  titre("25. Le dossier ISO 9001 ne sort pas sans trace");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!manager || !fondateur) {
+    verifier("un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const adresse = "/administration/dossier-iso/export?format=csv&section=reclamations";
+  const avant = await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } });
+  const refus = await ouvrir(adresse, manager);
+  verifier("un Manager n'obtient pas le fichier", refus.statut !== 200, `Statut ${refus.statut}.`);
+  verifier("et son refus n'écrit rien", (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } })) === avant);
+  const export_ = await ouvrir(adresse, fondateur);
+  verifier("le COSMIC FOUNDER obtient le CSV", export_.statut === 200 && export_.html.includes("Numéro;Type;Origine"), `Statut ${export_.statut}.`);
+  verifier(
+    "et l'export a laissé une ligne au journal",
+    (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT", auteurId: fondateur.id } })) > 0 &&
+      (await db.journalModification.count({ where: { objet: "DOSSIER_ISO", action: "EXPORT" } })) === avant + 1,
+  );
 }
 
 /**
@@ -1806,6 +2115,11 @@ async function main() {
     await leVariable(utilisateurs);
     await unDocumentSeLitCommeSaFiche(utilisateurs);
     await lAllerRetourDUnBlocage(admin);
+    await uneReclamationSeLitCommeSaMission(utilisateurs);
+    await leSuiviNeLaissePasFuirLeClient(utilisateurs);
+    await unBilanNeSeLitPasEntrePairs(utilisateurs);
+    await lOngletQualite(utilisateurs);
+    await leDossierIsoSeTrace(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

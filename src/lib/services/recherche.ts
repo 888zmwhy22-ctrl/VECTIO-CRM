@@ -37,6 +37,7 @@ import { listerContacts } from "@/lib/services/contacts";
 import { listerMissions } from "@/lib/services/missions";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { destinationsVisibles } from "@/lib/plan-du-site";
+import { fonctionsActives } from "@/lib/interrupteurs";
 
 /** Résultats par type : au-delà, on ouvre la liste de l'objet. */
 const PAR_TYPE = 5;
@@ -86,6 +87,7 @@ export async function rechercherPartout(
     permissions: contexte.habilitation.permissions,
     participeAUnChallengePublic: challenges.some((c) => c.visibilite === "PUBLIC"),
     aUnVariable: await aUnVariableAVoir(contexte.utilisateurId),
+    fonctionsActives: fonctionsActives(),
   }).filter((page) => normaliser(`${page.libelle} ${page.motsCles}`).includes(terme));
 
   const resultats: ResultatRecherche[] = [

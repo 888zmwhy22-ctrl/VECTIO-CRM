@@ -43,6 +43,8 @@ import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerCompte } from "@/app/comptes/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
+import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
+import { SatisfactionDuCompte } from "@/components/qualite/sections-suivi";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, type ResumeCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
@@ -753,8 +755,17 @@ export default async function FicheCompte({
         {onglet === "besoins" ? <div className="max-w-5xl">{blocBesoins}</div> : null}
 
         {onglet === "missions" ? (
-          <div className="max-w-5xl">
+          <div className="max-w-5xl space-y-6">
             <MissionsEnCours resume={resume} detaille />
+            {/* Lot « Qualité ISO 9001 » : la satisfaction, puis le registre — le compte et ses missions. */}
+            <SatisfactionDuCompte contexte={contexte} compteId={compte.id} />
+            <ReclamationsDeLaFiche
+              contexte={contexte}
+              filtre={{ compteId: compte.id }}
+              adresseDeclarer={`/qualite/reclamations/nouvelle?compte=${compte.id}`}
+              modifiable={!compte.archiveLe}
+              messageVide="Aucune réclamation sur ce compte ni sur ses missions."
+            />
           </div>
         ) : null}
 

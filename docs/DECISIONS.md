@@ -838,6 +838,47 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - [ ] L'interrupteur éteint (comme en production) : couvert par les tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
 - Choix techniques : pas d'IndexedDB (décision de Louis) — un fichier déposé dans une fenêtre de blocage part aussitôt sur sa fiche par le dépôt ordinaire, et le brouillon (`sessionStorage`) ne garde que du texte ; le panneau du D+ garde ses propres pièces, écrites en un geste avec le démarrage (règle 37) — on règle donc les entretiens AVANT d'y déposer des fichiers. Le brouillon se lit par `useSyncExternalStore` pour que la page serveur et celle du navigateur ne se contredisent pas. `enregistrerEntretien` refuse désormais une date à plus d'une heure dans le futur, sur la fiche comme ailleurs.
 
+### Lot « Qualité ISO 9001 » — Q5, dossier ISO 9001 et revue de direction (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : *Dossier ISO 9001* (période, sections par exigence, liste des pièces hors CRM), export Excel et CSV téléchargés — deux lignes `EXPORT` au journal —, revue de direction. Contrôle 25 de `test:ecrans`, vérifié rouge.
+- [ ] L'impression de la revue (« Enregistrer en PDF ») : la règle d'impression est posée (`globals.css`, `data-impression`), le rendu papier n'a pas été vu.
+- [ ] Le classeur Excel ouvert dans Excel : seul son type a été vérifié.
+- Choix : pas de dépendance PDF — la revue est une page imprimable ; les pièces hors CRM sont une table (`pieces_dossier_iso`), journalisée, archivable.
+
+### Lot « Qualité ISO 9001 » — Q4, indicateurs et objectifs qualité (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : onglet « Qualité » (trimestre, trimestre précédent, année), objectif de satisfaction fixé à 4,2 dans la grille des objectifs au trimestre, lu « Objectif ≥ 4,2 · non tenu » dans l'onglet. Défaut vu à l'écran et corrigé : un délai « jusqu'au premier CV » NÉGATIF (besoins de démonstration saisis après leur premier CV) — ces besoins sont désormais écartés et nommés. Contrôle 24 de `test:ecrans`, vérifié rouge.
+- [ ] Un objectif « plus bas est mieux » (réclamations ouvertes, actions en retard) fixé et lu : tests purs, pas vu à l'écran.
+- Choix : les objectifs qualité passent par le moteur de la règle 38 (nature STOCK, ne se répartissent pas, `estIndicateurQualite`) plutôt que par une table à part — un seul écran pour fixer tous les objectifs.
+
+### Lot « Qualité ISO 9001 » — Q3b, bilans, entretiens, formations (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : liste « Bilans et entretiens », dossier d'une collaboratrice avec le rappel « aucune donnée sensible », date d'entrée confirmée et échéance d'entretien recalculée aussitôt (R3, R8), ouverture d'un bilan, rubrique enregistrée. Contrôle 23 de `test:ecrans` (un pair n'ouvre pas le dossier), vérifié rouge.
+- [ ] La double validation, la réouverture, le dépôt du bilan signé d'un consultant, l'entretien de parcours et la formation, l'administration RH (délais, modèle) et la carte « Bilans et entretiens » de Ma journée : tests de service, pas vus à l'écran.
+- [ ] À faire relire au conseil RH : les règles R1 à R12, la campagne de bilans (1er décembre – 31 janvier, première en 2026), les durées de conservation.
+- Choix : le menu « Mon profil » ne porte pas de lien vers « Mon dossier » (un composant client ne sait pas si `BILANS_RH` est allumé) — on y va par ⌘K ou par la liste ; les pièces RH (bilan signé, compte rendu) ne passent jamais par le dépôt ordinaire et ne se lisent qu'avec le dossier ; le dépôt reste fermé en production tant que SharePoint n'est pas branché (I8), comme toute pièce.
+
+### Lot « Qualité ISO 9001 » — Q3a, évaluation des prestataires (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo) : section « Évaluations du prestataire » d'un freelance, formulaire noté sur la grille n° 1, évaluation enregistrée (notes, moyenne, conclusion) ; grille et formulaire de nouvelle version dans *Administration › Qualité*. Contrôle 22 étendu : le commentaire d'une évaluation de fin de mission ne fuit pas — vérifié rouge en cassant le masquage.
+- [ ] Publier une nouvelle version de la grille depuis l'écran, et les relances d'évaluation dans Ma journée : tests de service, pas vus à l'écran.
+- Choix : la réévaluation est ANNUELLE par constante (`PERIODICITE_EVALUATION_MOIS`), pas un réglage ; la société de portage n'a pas de fiche (Q4 du plan, défaut retenu) ; le contrat qui fait foi est celui proposé au candidat, sinon son souhait déclaré.
+
+### Lot « Qualité ISO 9001 » — Q2, suivi de mission et satisfaction (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : section « Suivi de la mission » avec ses échéances en retard, saisie d'un point avec le consultant (deux comptes rendus) et échéance recalculée aussitôt ; réponse d'enquête à 2/5, moyenne affichée et réclamation proposée ; historique « Suivi » de la fiche consultant ; *Administration › Qualité*. Contrôle 22 de `test:ecrans` (le client ne fuit pas par l'historique du consultant), vérifié rouge en cassant le masquage.
+- [ ] La satisfaction sur la fiche compte et la carte « Suivi des missions » de Ma journée : tests de service, pas vues à l'écran.
+- [ ] Un point d'intercontrat saisi depuis la fiche consultant : test de service, pas vu à l'écran.
+- Choix : une enquête de fin de mission n'est plus attendue passé un délai après la fin ; décision de Louis du 19/11/2026, ce délai (60 jours par défaut) et une date « Suivi qualité à partir du » sont des RÉGLAGES d'*Administration › Qualité* (ils étaient d'abord une constante, et la date n'existait pas). La date vaut pour toutes les échéances qualité. Le contrôle 22 FABRIQUE sa situation (une mission terminée, notée « fabriquée par npm run test:ecrans ») quand la base de démonstration ne l'a pas.
+
+### Lot « Qualité ISO 9001 » — Q1, registre des réclamations (19/11/2026)
+
+- [x] Vu à l'écran (version construite, base démo, COSMIC FOUNDER) : déclaration interne, fiche R-0001, analyse, action corrective, « marquer faite », vérification d'efficacité, clôture, journal de la réclamation et des actions ; section « Réclamations et non-conformités » sur une fiche mission et formulaire pré-rattaché (« Mission de … chez … ») ; carte « Registre qualité » dans Ma journée. Contrôle 21 de `test:ecrans` (une réclamation se lit comme sa mission).
+- [ ] La section sur la fiche compte (onglet Missions) et sur la fiche consultant : couvertes par le code et les tests de service, pas vues à l'écran.
+- [ ] Un pilote Manager qui traite sans `QUALITE_TRAITER`, et le responsable d'une action hors du périmètre de la mission : tests de service, pas vus à l'écran.
+- [ ] L'interrupteur éteint (comme en production) : tests de service ; à voir dans « Contrôles de mise en ligne » de la recette.
+- Choix : le registre se filtre EN MÉMOIRE par la même fonction que la fiche (`refusSurReclamation`), 500 lignes au plus ; les personnes désignées voient toujours la réclamation, même hors périmètre, parce qu'on la leur a confiée.
+
 ### Audit avant mise en ligne — corrections (17/11/2026)
 
 - [x] Vu à l'écran (serveur de développement) : écran d'erreur serveur et écran d'erreur du navigateur, chacun avec son identifiant retrouvé dans Administration › Erreurs du serveur (version et personne comprises) ; Traces d'accès filtrées par type, export CSV, et sa propre trace. Version construite : erreurs (fondateur oui, Business Manager 404), réglage « annoncer à tout le groupe ».
@@ -882,6 +923,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 
 | Date | Décision | Pourquoi |
 |---|---|---|
+| 19/11/2026 | **Jusqu'au jour J, les migrations s'appliquent à `vectio_reelle` SANS sauvegarde préalable**, sur simple demande de Louis ou en fin de lot. EXCEPTION TEMPORAIRE, à deux conditions vérifiées à chaque fois : la base ne contient TOUJOURS aucune donnée métier (comptes, contacts, besoins, candidats, missions, échanges, tâches, documents, factures — tous vides), et la migration est ADDITIVE (`tests/migrations-additives.test.ts`, aucun `destructif-assume`). Le relevé du nombre de lignes avant et après et `migrate status` restent faits. **Dès que la production Azure existe, l'exception tombe** : la règle stricte — une sauvegarde récente avant toute migration — s'applique à la PRODUCTION, et la base locale n'est plus la référence. | Décision de Louis. Au 19/11/2026, `vectio_reelle` ne porte que de la configuration : 3 utilisateurs, 7 habilitations, 5 postes, 3 sociétés, 1 agence, les réglages, 3 objectifs, 33 lignes de journal. Une migration additive n'y met rien en danger, et la sauvegarde quotidienne automatique continue de tourner. Exiger une sauvegarde fraîche avant chaque migration ralentissait chaque fin de lot pour protéger une base reconstructible en quelques minutes. |
 | 17/11/2026 | **Une ouverture de compte n'est annoncée qu'à sa société et au Groupe** ; « annoncer à tout le groupe » est un réglage, désactivé par défaut | Demande de Louis après l'audit. Le nom d'un nouveau client franchissait la frontière entre sociétés alors que le compte ne s'y lit pas (règle 32). Le direct, le rattrapage et l'historique suivent la même règle, écrite une fois. |
 | 17/11/2026 | **Une lecture sensible par l'API laisse une ligne PAR APPEL**, pas une par jeton et par jour | L'audit proposait une ligne par jour ; une ligne par appel dit QUOI a été lu (opération et paramètres), ce qu'on demandera après une fuite. Le volume reste faible : seules 13 opérations sont marquées. Jamais les valeurs rendues. |
 | 17/11/2026 | **Le salaire consulté se trace à l'ouverture d'une FICHE, pas dans les listes** | Une ligne par lecteur, fiche et jour (index unique partiel), comme le variable. Une liste de deux cents candidats écrirait deux cents lignes à chaque affichage pour une information déjà couverte par le droit `FINANCE_VOIR_COUTS`. |

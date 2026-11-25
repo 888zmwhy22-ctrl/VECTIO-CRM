@@ -17,6 +17,7 @@
  * =============================================================================
  */
 
+import { peutVoirLeDossierRh } from "@/lib/services/competences";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import {
@@ -29,8 +30,14 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { estChampSensible, VALEUR_MASQUEE } from "@/lib/services/droits";
-import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
+import {
+  MISSIONS_QUI_OCCUPENT,
+  RELECTURE_RECLAMATION,
+  refusSurReclamation,
+  visibiliteFinanciereDe,
+  vueDuPointDeSuivi,
+} from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -191,6 +198,37 @@ export async function tracerConsultationVariable(
         origine: contexte.origine,
         auteurId: lecteur,
         champ: "jourConsultationVariable",
+        nouvelleValeur: cleJourLocal(maintenant),
+      },
+    ],
+    skipDuplicates: true,
+  });
+}
+
+/**
+ * Q3b — quelqu'un d'autre que la personne a ouvert ses bilans, entretiens et
+ * formations. UNE ligne par lecteur, personne et jour (index unique partiel
+ * de la migration), au nom de qui regarde VRAIMENT — l'observateur en « voir
+ * comme ». Même mécanique que le variable : c'est une trace, pas une écriture
+ * métier, elle s'écrit donc même en lecture seule.
+ */
+export async function tracerConsultationBilan(
+  personne: { genre: "UTILISATEUR" | "CANDIDAT"; id: string },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<void> {
+  const lecteur = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  if (!lecteur || (personne.genre === "UTILISATEUR" && lecteur === personne.id)) return;
+  await db.journalModification.createMany({
+    data: [
+      {
+        evenementId: randomUUID(),
+        objet: personne.genre,
+        objetId: personne.id,
+        action: "CONSULTATION_BILAN",
+        origine: contexte.origine,
+        auteurId: lecteur,
+        champ: "jourConsultationBilan",
         nouvelleValeur: cleJourLocal(maintenant),
       },
     ],
@@ -622,6 +660,61 @@ async function ficheDuJournalVisible(
     MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
   } as const;
   const OUVERTE = { visible: true, chiffresMasques: false };
+  // Lot « Qualité ISO 9001 » : une réclamation et ses actions se lisent comme
+  // la réclamation, qui se lit comme sa fiche rattachée (`refusSurReclamation`).
+  if (objet === "RECLAMATION" || objet === "ACTION_QUALITE") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const reclamationId =
+      objet === "RECLAMATION"
+        ? objetId
+        : (await db.actionQualite.findUnique({ where: { id: objetId }, select: { reclamationId: true } }))?.reclamationId;
+    const reclamation = reclamationId
+      ? await db.reclamation.findUnique({ where: { id: reclamationId }, include: RELECTURE_RECLAMATION })
+      : null;
+    if (!reclamation) return OUVERTE;
+    const refus = refusSurReclamation(contexte, await perimetreDe(contexte), reclamation);
+    return { visible: refus === null, chiffresMasques: false };
+  }
+  // Q2 : un point de suivi livre son historique à qui voit TOUT le point (son
+  // journal recopie le compte rendu « mission ») ; une enquête, à qui voit la mission.
+  // Q3a : une évaluation de fin de mission se lit comme un point de suivi (son
+  // commentaire parle de la mission) ; une évaluation annuelle, comme la personne.
+  // Q3b : un bilan, une rubrique, un entretien, une formation se lisent comme
+  // le dossier RH de la personne — sa ligne, les RH —, jamais par la portée.
+  if (objet === "BILAN_ANNUEL" || objet === "REPONSE_BILAN" || objet === "ENTRETIEN_PARCOURS" || objet === "FORMATION") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const personne = await personneDuDossierRh(objet, objetId);
+    if (!personne) return OUVERTE;
+    return { visible: await peutVoirLeDossierRh(personne, contexte), chiffresMasques: false };
+  }
+  if (objet === "EVALUATION_PRESTATAIRE") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const evaluation = await db.evaluationPrestataire.findUnique({
+      where: { id: objetId },
+      select: {
+        mission: { select: { proprietaireId: true, entite: true, compteId: true } },
+        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+      },
+    });
+    if (!evaluation) return OUVERTE;
+    return { visible: vueDuPointDeSuivi(contexte, await perimetreDe(contexte), evaluation) === "COMPLETE", chiffresMasques: false };
+  }
+  if (objet === "POINT_SUIVI" || objet === "ENQUETE_SATISFACTION") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const perimetre = await perimetreDe(contexte);
+    const MISSION = { select: { proprietaireId: true, entite: true, compteId: true } } as const;
+    if (objet === "ENQUETE_SATISFACTION") {
+      const enquete = await db.enqueteSatisfaction.findUnique({ where: { id: objetId }, select: { mission: MISSION } });
+      if (!enquete) return OUVERTE;
+      return { visible: exigerLecture(contexte, "MISSION", enquete.mission, perimetre) === null, chiffresMasques: false };
+    }
+    const point = await db.pointSuivi.findUnique({
+      where: { id: objetId },
+      select: { mission: MISSION, candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } } },
+    });
+    if (!point) return OUVERTE;
+    return { visible: vueDuPointDeSuivi(contexte, perimetre, point) === "COMPLETE", chiffresMasques: false };
+  }
   if (!(objet in lire)) return OUVERTE;
   if (!contexte) return { visible: false, chiffresMasques: true };
 
@@ -637,4 +730,22 @@ async function ficheDuJournalVisible(
     visible: ficheVisible(perimetre, affaire),
     chiffresMasques: !ficheDansSonPerimetrePropre(perimetre, affaire),
   };
+}
+
+/** La personne dont un objet RH fait partie du dossier (Q3b). */
+async function personneDuDossierRh(
+  objet: "BILAN_ANNUEL" | "REPONSE_BILAN" | "ENTRETIEN_PARCOURS" | "FORMATION",
+  objetId: string,
+): Promise<{ genre: "UTILISATEUR" | "CANDIDAT"; id: string } | null> {
+  const PERSONNE = { select: { utilisateurId: true, candidatId: true } } as const;
+  const ligne =
+    objet === "BILAN_ANNUEL"
+      ? await db.bilanAnnuel.findUnique({ where: { id: objetId }, ...PERSONNE })
+      : objet === "REPONSE_BILAN"
+        ? (await db.reponseBilan.findUnique({ where: { id: objetId }, select: { bilan: PERSONNE } }))?.bilan
+        : objet === "ENTRETIEN_PARCOURS"
+          ? await db.entretienParcours.findUnique({ where: { id: objetId }, ...PERSONNE })
+          : await db.formation.findUnique({ where: { id: objetId }, ...PERSONNE });
+  if (!ligne) return null;
+  return ligne.utilisateurId ? { genre: "UTILISATEUR", id: ligne.utilisateurId } : { genre: "CANDIDAT", id: ligne.candidatId! };
 }

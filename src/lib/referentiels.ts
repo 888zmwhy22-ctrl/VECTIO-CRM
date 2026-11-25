@@ -578,6 +578,17 @@ export function remunerationDe(valeur: string | null | undefined): Remuneration 
   return type ? remunerationDuContrat(type) : null;
 }
 
+/**
+ * Un PRESTATAIRE EXTERNE au sens de l'ISO 9001 (8.4) : quelqu'un que VECTIO
+ * achète au TJM — freelance ou porté. Dérivé de `remunerationDe` (règle 35),
+ * pour que le jour où un type de contrat s'ajoute, la question soit tranchée
+ * au même endroit. « Les deux » n'est pas un contrat : ce n'est pas un
+ * prestataire tant qu'on ne sait pas.
+ */
+export function estPrestataireExterne(contrat: string | null | undefined): boolean {
+  return remunerationDe(contrat) === "TJM";
+}
+
 /** Ce qui ferait bouger le candidat : plusieurs choix possibles. */
 export const LEVIERS = [
   { valeur: "SALAIRE", libelle: "Salaire", ton: "info" },
@@ -847,9 +858,23 @@ export const TYPES_DOCUMENT = [
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+  // Q3b : déposés par le dossier RH seulement, jamais par le dépôt ordinaire,
+  // et lus par la ligne hiérarchique et les RH — pas par tout le vivier.
+  { valeur: "BILAN_SIGNE", libelle: "Bilan annuel signé", ton: "premium" },
+  { valeur: "ENTRETIEN_PARCOURS_SIGNE", libelle: "Compte rendu d'entretien de parcours", ton: "premium" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
+
+/** Q3b : les pièces du dossier RH. Elles ne suivent pas la règle ordinaire de la fiche. */
+export const TYPES_DOCUMENT_RH: readonly TypeDocument[] = ["BILAN_SIGNE", "ENTRETIEN_PARCOURS_SIGNE"];
+
+export function estDocumentRh(type: string): boolean {
+  return (TYPES_DOCUMENT_RH as readonly string[]).includes(type);
+}
+
+/** Ce que le dépôt ORDINAIRE propose et accepte : tout sauf les pièces RH. */
+export const TYPES_DOCUMENT_DEPOSABLES = TYPES_DOCUMENT.filter((type) => !estDocumentRh(type.valeur));
 
 // -----------------------------------------------------------------------------
 //  Missions
@@ -1260,6 +1285,27 @@ export const OBJETS_JOURNALISES = [
   // version, que chacun lit dans la bannière après une mise à jour.
   { valeur: "SIGNALEMENT", libelle: "Problème signalé", ton: "attention" },
   { valeur: "NOUVEAUTE", libelle: "Nouveautés d'une version", ton: "info" },
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions
+  // EST une preuve d'audit (10.2) — qui a analysé, décidé, vérifié, clos.
+  { valeur: "RECLAMATION", libelle: "Réclamation", ton: "attention" },
+  { valeur: "ACTION_QUALITE", libelle: "Action qualité", ton: "info" },
+  // Q2 : les points de suivi, les enquêtes de satisfaction et leurs rythmes.
+  { valeur: "POINT_SUIVI", libelle: "Point de suivi", ton: "info" },
+  { valeur: "ENQUETE_SATISFACTION", libelle: "Enquête de satisfaction", ton: "succes" },
+  { valeur: "PARAMETRES_QUALITE", libelle: "Réglages de la qualité", ton: "neutre" },
+  // Q3a : l'évaluation des prestataires et les versions de sa grille.
+  { valeur: "EVALUATION_PRESTATAIRE", libelle: "Évaluation d'un prestataire", ton: "premium" },
+  { valeur: "GRILLE_EVALUATION", libelle: "Grille d'évaluation des prestataires", ton: "neutre" },
+  // Q3b : bilans annuels (et leurs rubriques), entretiens de parcours,
+  // formations, modèle de bilan.
+  { valeur: "BILAN_ANNUEL", libelle: "Bilan annuel", ton: "premium" },
+  { valeur: "REPONSE_BILAN", libelle: "Rubrique d'un bilan", ton: "premium" },
+  { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
+  { valeur: "FORMATION", libelle: "Formation", ton: "info" },
+  { valeur: "MODELE_BILAN", libelle: "Modèle de bilan", ton: "neutre" },
+  // Q5 : les pièces hors CRM du dossier, et l'export du dossier lui-même.
+  { valeur: "PIECE_DOSSIER_ISO", libelle: "Pièce du dossier ISO 9001", ton: "neutre" },
+  { valeur: "DOSSIER_ISO", libelle: "Dossier ISO 9001", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1305,6 +1351,9 @@ export const ACTIONS_JOURNAL = [
   // Une ligne par lecteur, personne regardée et JOUR — garantie par un index
   // unique partiel de la base, pas par une promesse du code.
   { valeur: "CONSULTATION_VARIABLE", libelle: "Consultation du variable", ton: "neutre" },
+  // Q3b : quelqu'un d'autre que la personne a ouvert ses bilans et
+  // entretiens. Une ligne par lecteur, personne et jour (index partiel).
+  { valeur: "CONSULTATION_BILAN", libelle: "Consultation des bilans", ton: "neutre" },
   // Lot « Variable » : le fichier de paie d'un mois validé a été téléchargé.
   { valeur: "EXPORT", libelle: "Export", ton: "neutre" },
   // Audit du 16/11/2026 : un contrat ou un titre de séjour a été téléchargé.
@@ -1820,12 +1869,88 @@ export const INDICATEURS_OBJECTIF = [
     periodicites: TOUTES_ECHELLES,
     aide: "Consultants salariés et freelances en mission au dernier jour de la période, rattachés à qui porte la mission — un temps partiel au prorata.",
   },
+  // ---------------------------------------------------------------------------
+  //  Q4 — LES OBJECTIFS QUALITÉ (ISO 9001, 6.2). Ce sont des NIVEAUX : une
+  //  moyenne, un taux, un délai, un plafond. Ils ne s'additionnent pas d'une
+  //  personne à l'autre, donc ne se répartissent pas en cascade (`qualite`) ;
+  //  leur `sens` dit si plus haut ou plus bas est mieux. Ils se lisent dans
+  //  l'onglet « Qualité », pas dans les jauges d'activité.
+  // ---------------------------------------------------------------------------
+  {
+    valeur: "QUALITE_SATISFACTION",
+    libelle: "Satisfaction client moyenne (/5)",
+    ton: "succes",
+    unite: "CENTIEMES",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_HAUT",
+    aide: "Moyenne des notes recueillies sur la période, missions du périmètre. Saisie en note sur 5 (4,2).",
+  },
+  {
+    valeur: "QUALITE_RENOUVELLEMENT",
+    libelle: "Taux de renouvellement des missions (%)",
+    ton: "succes",
+    unite: "CENTIEMES",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_HAUT",
+    aide: "Missions arrivées à échéance sur la période et prolongées par un avenant signé, sur toutes celles arrivées à échéance — hors fin de projet et réinternalisation.",
+  },
+  {
+    valeur: "QUALITE_DELAI_CV",
+    libelle: "Délai jusqu'au premier CV (jours)",
+    ton: "info",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Médiane, en jours calendaires, entre la création d'un besoin et son premier CV envoyé, pour les besoins créés sur la période.",
+  },
+  {
+    valeur: "QUALITE_RECLAMATIONS_OUVERTES",
+    libelle: "Réclamations ouvertes",
+    ton: "attention",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Réclamations non closes à la fin de la période, pilotées dans le périmètre. Un plafond.",
+  },
+  {
+    valeur: "QUALITE_ACTIONS_EN_RETARD",
+    libelle: "Actions correctives en retard",
+    ton: "danger",
+    unite: "NOMBRE",
+    nature: "STOCK",
+    periodicites: ["TRIMESTRE", "ANNEE"],
+    qualite: true,
+    sens: "PLUS_BAS",
+    aide: "Actions pas faites dont l'échéance est passée, portées dans le périmètre. Un plafond.",
+  },
 ] as const satisfies readonly (EntreeReferentiel<string> & {
   unite: "NOMBRE" | "CENTIMES" | "CENTIEMES";
   nature: "FLUX" | "STOCK";
   periodicites: readonly PeriodiciteObjectif[];
   prospects?: boolean;
+  qualite?: boolean;
+  sens?: "PLUS_HAUT" | "PLUS_BAS";
 })[];
+
+/** Q4 : un indicateur qualité — un niveau qui ne se répartit pas en cascade. */
+export function estIndicateurQualite(indicateur: string): boolean {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return entree !== undefined && "qualite" in entree && entree.qualite === true;
+}
+
+/** Q4 : plus haut ou plus bas est-il mieux ? Par défaut, plus haut. */
+export function sensIndicateur(indicateur: string): "PLUS_HAUT" | "PLUS_BAS" {
+  const entree = INDICATEURS_OBJECTIF.find((i) => i.valeur === indicateur);
+  return entree && "sens" in entree && entree.sens === "PLUS_BAS" ? "PLUS_BAS" : "PLUS_HAUT";
+}
 
 /**
  * Les indicateurs qui ont porté un objectif et n'en portent plus : leurs
@@ -2268,11 +2393,175 @@ export const TYPES_TRACE_ACCES = [
   { valeur: "DOCUMENT_SENSIBLE", libelle: "Document sensible", ton: "neutre", actions: ["TELECHARGEMENT"] },
   {
     valeur: "CONSULTATION",
-    libelle: "Consultation de variable ou de salaire",
+    libelle: "Consultation de variable, de salaire ou de bilan",
     ton: "neutre",
-    actions: ["CONSULTATION_VARIABLE", "CONSULTATION_SALAIRE"],
+    actions: ["CONSULTATION_VARIABLE", "CONSULTATION_SALAIRE", "CONSULTATION_BILAN"],
   },
   { valeur: "VOIR_COMME", libelle: "Voir comme", ton: "neutre", actions: ["VOIR_COMME"] },
 ] as const satisfies readonly (EntreeReferentiel<string> & { actions: readonly ActionJournal[] })[];
 
 export type TypeTraceAcces = (typeof TYPES_TRACE_ACCES)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — le registre des réclamations (lot « Qualité ISO 9001 »)
+// -----------------------------------------------------------------------------
+
+/** Ce qu'on inscrit au registre (exigences 8.7, 9.1.2 et 10.2). */
+export const TYPES_RECLAMATION = [
+  { valeur: "RECLAMATION", libelle: "Réclamation", ton: "attention", aide: "Un client ou un consultant se plaint de la prestation." },
+  { valeur: "NON_CONFORMITE", libelle: "Non-conformité", ton: "danger", aide: "Ce qui a été fait ne respecte pas ce qui était prévu : processus, contrat, règle interne." },
+  { valeur: "AMELIORATION", libelle: "Amélioration", ton: "info", aide: "Rien ne s'est mal passé, mais on peut mieux faire." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** D'où vient la réclamation. « Audit interne » sert à suivre les écarts trouvés en audit (9.2). */
+export const ORIGINES_RECLAMATION = [
+  { valeur: "CLIENT", libelle: "Client", ton: "accent" },
+  { valeur: "CONSULTANT", libelle: "Consultant", ton: "info" },
+  { valeur: "INTERNE", libelle: "Interne", ton: "neutre" },
+  { valeur: "AUDIT_INTERNE", libelle: "Audit interne", ton: "premium" },
+  { valeur: "RISQUE", libelle: "Risque identifié", ton: "attention", aide: "Une action décidée au registre des risques (6.1)." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const GRAVITES_RECLAMATION = [
+  { valeur: "MINEURE", libelle: "Mineure", ton: "neutre" },
+  { valeur: "MAJEURE", libelle: "Majeure", ton: "attention" },
+  { valeur: "CRITIQUE", libelle: "Critique", ton: "danger", aide: "La relation avec le client ou la mission est en jeu." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Le statut STOCKÉ ne dit que les décisions. Ce qu'on affiche — « action en
+ * cours », « efficacité à vérifier » — se calcule sur les actions
+ * (`etapeReclamation`, `src/lib/qualite.ts`).
+ */
+export const STATUTS_RECLAMATION = [
+  { valeur: "OUVERTE", libelle: "Ouverte", ton: "attention" },
+  { valeur: "ANALYSEE", libelle: "Analysée", ton: "info" },
+  { valeur: "CLOSE", libelle: "Close", ton: "succes" },
+  { valeur: "SANS_SUITE", libelle: "Close sans action", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const NATURES_ACTION_QUALITE = [
+  { valeur: "CURATIVE", libelle: "Curative", ton: "attention", aide: "On répare tout de suite ce qui s'est mal passé." },
+  { valeur: "CORRECTIVE", libelle: "Corrective", ton: "info", aide: "On supprime la cause, pour que cela ne se reproduise pas." },
+  { valeur: "PREVENTIVE", libelle: "Préventive", ton: "premium", aide: "On évite qu'un problème semblable n'arrive ailleurs." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * L'étape AFFICHÉE d'une réclamation, calculée par `etapeReclamation`
+ * (`src/lib/qualite.ts`) sur son statut et ses actions — jamais stockée.
+ */
+export const ETAPES_RECLAMATION = [
+  { valeur: "A_ANALYSER", libelle: "À analyser", ton: "attention" },
+  { valeur: "A_DECIDER", libelle: "Action à décider", ton: "attention" },
+  { valeur: "ACTIONS_EN_COURS", libelle: "Actions en cours", ton: "info" },
+  { valeur: "A_VERIFIER", libelle: "Efficacité à vérifier", ton: "premium" },
+  { valeur: "A_CLORE", libelle: "Prête à clore", ton: "succes" },
+  { valeur: "CLOSE", libelle: "Close", ton: "succes" },
+  { valeur: "SANS_SUITE", libelle: "Close sans action", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapeReclamation = (typeof ETAPES_RECLAMATION)[number]["valeur"];
+
+/** Ce que Ma journée demande au sujet du registre qualité (calculé, jamais stocké). */
+export const RELANCES_QUALITE = [
+  { valeur: "ACTION_A_FAIRE", libelle: "Action à faire", ton: "info" },
+  { valeur: "A_ANALYSER", libelle: "Cause à analyser", ton: "attention" },
+  { valeur: "A_DECIDER", libelle: "Action à décider", ton: "attention" },
+  { valeur: "A_VERIFIER", libelle: "Efficacité à vérifier", ton: "premium" },
+  { valeur: "A_CLORE", libelle: "Prête à clore", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — suivi de mission et satisfaction (sous-lot Q2)
+// -----------------------------------------------------------------------------
+
+export const AVEC_QUI_POINT_SUIVI = [
+  { valeur: "CONSULTANT", libelle: "Avec le consultant", ton: "info" },
+  { valeur: "CLIENT", libelle: "Avec le client", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const SIGNAUX_POINT_SUIVI = [
+  { valeur: "BON", libelle: "Tout va bien", ton: "succes" },
+  { valeur: "A_SURVEILLER", libelle: "À surveiller", ton: "attention" },
+  { valeur: "PROBLEME", libelle: "Problème", ton: "danger", aide: "Propose d'ouvrir une réclamation au registre." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const MOTIFS_ENQUETE = [
+  { valeur: "FIN_MISSION", libelle: "Fin de mission", ton: "info" },
+  { valeur: "PERIODIQUE", libelle: "En cours de mission", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Comment la réponse du client a été obtenue : la preuve d'audit dit d'où elle vient. */
+export const MOYENS_RECUEIL_ENQUETE = [
+  { valeur: "EMAIL", libelle: "Réponse écrite (email)", ton: "neutre" },
+  { valeur: "TELEPHONE", libelle: "Au téléphone", ton: "neutre" },
+  { valeur: "RENDEZ_VOUS", libelle: "En rendez-vous", ton: "neutre" },
+  { valeur: "FORMULAIRE", libelle: "Formulaire rempli par le client", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Ce que Ma journée demande au sujet du suivi des missions (calculé, jamais stocké). */
+export const RELANCES_SUIVI = [
+  { valeur: "POINT_CONSULTANT", libelle: "Point de suivi consultant", ton: "info" },
+  { valeur: "POINT_CLIENT", libelle: "Point de suivi client", ton: "accent" },
+  { valeur: "ENQUETE_FIN_MISSION", libelle: "Enquête de fin de mission", ton: "succes" },
+  { valeur: "ENQUETE_PERIODIQUE", libelle: "Enquête de satisfaction", ton: "succes" },
+  { valeur: "EVALUATION_FIN_MISSION", libelle: "Évaluation du prestataire", ton: "premium" },
+  { valeur: "EVALUATION_ANNUELLE", libelle: "Réévaluation annuelle du prestataire", ton: "premium" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — évaluation des prestataires (sous-lot Q3a)
+// -----------------------------------------------------------------------------
+
+export const MOTIFS_EVALUATION = [
+  { valeur: "FIN_MISSION", libelle: "Fin de mission", ton: "info" },
+  { valeur: "ANNUELLE", libelle: "Réévaluation annuelle", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const CONCLUSIONS_EVALUATION = [
+  { valeur: "RECONDUIRE", libelle: "À reconduire", ton: "succes" },
+  { valeur: "SOUS_RESERVE", libelle: "Sous réserve", ton: "attention", aide: "On peut le solliciter de nouveau, en tenant compte de ce qui est écrit." },
+  { valeur: "NE_PLUS_SOLLICITER", libelle: "À ne plus solliciter", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Qualité ISO 9001 — compétences : bilans, entretiens, formations (Q3b)
+// -----------------------------------------------------------------------------
+
+/** Qui rédige une rubrique du bilan. */
+export const REDACTEURS_RUBRIQUE = [
+  { valeur: "RESPONSABLE", libelle: "Le responsable", ton: "info" },
+  { valeur: "COLLABORATEUR", libelle: "Le collaborateur", ton: "accent" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const STATUTS_BILAN = [
+  { valeur: "BROUILLON", libelle: "En rédaction", ton: "neutre" },
+  { valeur: "SOUMIS", libelle: "Soumis au collaborateur", ton: "attention" },
+  { valeur: "VALIDE_COLLABORATEUR", libelle: "Validé par le collaborateur", ton: "info" },
+  { valeur: "VALIDE", libelle: "Validé par les deux parties", ton: "succes" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const TYPES_ENTRETIEN_PARCOURS = [
+  { valeur: "PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
+  { valeur: "ETAT_DES_LIEUX", libelle: "État des lieux récapitulatif", ton: "premium", aide: "Tous les huit ans d'ancienneté ; il tient lieu d'entretien de parcours de l'année." },
+  { valeur: "REPRISE", libelle: "Entretien de reprise", ton: "neutre", aide: "Au retour d'un congé ou d'une longue absence. Le CRM ne connaît pas les absences : c'est aux RH de le poser." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Ce que Ma journée demande au sujet des compétences (calculé, jamais stocké). */
+export const RELANCES_RH = [
+  { valeur: "DATE_ENTREE", libelle: "Date d'entrée à renseigner", ton: "attention" },
+  { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours", ton: "info" },
+  { valeur: "ETAT_DES_LIEUX", libelle: "État des lieux récapitulatif", ton: "premium" },
+  { valeur: "BILAN_A_OUVRIR", libelle: "Bilan annuel à faire", ton: "info" },
+  { valeur: "BILAN_A_SOUMETTRE", libelle: "Bilan à soumettre", ton: "attention" },
+  { valeur: "BILAN_A_VALIDER_COLLABORATEUR", libelle: "Bilan à valider (collaborateur)", ton: "attention" },
+  { valeur: "BILAN_A_VALIDER_RESPONSABLE", libelle: "Bilan à valider (responsable)", ton: "attention" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * Le rappel affiché en tête de chaque formulaire de bilan, d'entretien et de
+ * formation, et sous chaque zone de texte (décision de Louis du 19/11/2026).
+ * Aucune détection automatique : elle ferait croire à une protection.
+ */
+export const RAPPEL_DONNEES_SENSIBLES =
+  "Ne saisissez aucune information de santé, de vie privée, d'opinion, d'appartenance syndicale ou de sanction disciplinaire. Ce bilan peut être lu par le collaborateur et sa ligne hiérarchique.";

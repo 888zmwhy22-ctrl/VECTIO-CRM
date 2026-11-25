@@ -213,7 +213,12 @@ model Utilisateur {
   /// d'affaires senior », « Alternante recrutement ». Il n'ouvre aucun droit
   /// — c'est l'habilitation qui le fait — et c'est précisément pourquoi il
   /// peut dire la vérité du terrain sans conséquence technique.
-  intitulePoste String?
+  intitulePoste      String?
+  /// Q3b — date d'entrée dans le groupe, saisie par les RH (entretiens de parcours).
+  entreeLe           DateTime?
+  /// Q3b — pourquoi cette personne n'a ni bilan ni entretien de parcours
+  /// (mandataire, dirigeant non salarié — règle R1). Vide = concernée.
+  rhNonConcerneMotif String?
 
   actif Boolean @default(true)
 
@@ -384,21 +389,57 @@ model Utilisateur {
   pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
-  postes               PosteUtilisateur[]     @relation("PosteDe")
-  postesFixes          PosteUtilisateur[]     @relation("PosteFixePar")
-  postesArchives       Poste[]                @relation("ArchivagePoste")
-  baremesModifies      Bareme[]               @relation("BaremeModifiePar")
-  lettresObjectifs     LettreObjectifs[]      @relation("LettreObjectifsDe")
-  lettresSaisies       LettreObjectifs[]      @relation("LettreObjectifsSaisiePar")
-  coutsSaisis          CoutSaisi[]            @relation("CoutSaisiPar")
-  validationsVariables ValidationVariable[]   @relation("ValidationVariablePar")
-  variablesValides     LigneVariableValidee[] @relation("LigneVariableDe")
-  reprisesVariables    RepriseVariable[]      @relation("RepriseVariableDe")
-  reprisesDecidees     RepriseVariable[]      @relation("RepriseVariableDecidePar")
+  postes                     PosteUtilisateur[]      @relation("PosteDe")
+  postesFixes                PosteUtilisateur[]      @relation("PosteFixePar")
+  postesArchives             Poste[]                 @relation("ArchivagePoste")
+  baremesModifies            Bareme[]                @relation("BaremeModifiePar")
+  lettresObjectifs           LettreObjectifs[]       @relation("LettreObjectifsDe")
+  lettresSaisies             LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
+  coutsSaisis                CoutSaisi[]             @relation("CoutSaisiPar")
+  validationsVariables       ValidationVariable[]    @relation("ValidationVariablePar")
+  variablesValides           LigneVariableValidee[]  @relation("LigneVariableDe")
+  reprisesVariables          RepriseVariable[]       @relation("RepriseVariableDe")
+  reprisesDecidees           RepriseVariable[]       @relation("RepriseVariableDecidePar")
   // Lot 3b : les problèmes signalés et traités, les nouveautés publiées.
-  signalementsFaits    Signalement[]          @relation("SignalementPar")
-  signalementsTraites  Signalement[]          @relation("SignalementTraitePar")
-  nouveautesPubliees   Nouveaute[]            @relation("NouveautePubliee")
+  signalementsFaits          Signalement[]           @relation("SignalementPar")
+  signalementsTraites        Signalement[]           @relation("SignalementTraitePar")
+  nouveautesPubliees         Nouveaute[]             @relation("NouveautePubliee")
+  // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions.
+  reclamationsDeclarees      Reclamation[]           @relation("ReclamationDeclareePar")
+  reclamationsPilotees       Reclamation[]           @relation("ReclamationPilotee")
+  reclamationsCloses         Reclamation[]           @relation("ReclamationClosePar")
+  reclamationsArchivees      Reclamation[]           @relation("ArchivageReclamation")
+  actionsQualite             ActionQualite[]         @relation("ActionQualiteResponsable")
+  actionsVerifiees           ActionQualite[]         @relation("ActionQualiteVerifieePar")
+  actionsArchivees           ActionQualite[]         @relation("ArchivageActionQualite")
+  // Q2 : suivi de mission et satisfaction.
+  parametresQualiteModifies  ParametresQualite[]     @relation("ParametresQualiteModifiesPar")
+  pointsSuiviMenes           PointSuivi[]            @relation("PointSuiviMenePar")
+  pointsSuiviArchives        PointSuivi[]            @relation("ArchivagePointSuivi")
+  enquetesSaisies            EnqueteSatisfaction[]   @relation("EnqueteSaisiePar")
+  enquetesArchivees          EnqueteSatisfaction[]   @relation("ArchivageEnquete")
+  // Q3a : évaluation des prestataires.
+  grillesEvaluationCreees    GrilleEvaluation[]      @relation("GrilleEvaluationCreeePar")
+  evaluationsFaites          EvaluationPrestataire[] @relation("EvaluationFaitePar")
+  evaluationsArchivees       EvaluationPrestataire[] @relation("ArchivageEvaluation")
+  // Q3b : compétences, bilans et entretiens de parcours.
+  consultantsManages         Candidat[]              @relation("ManagerConsultant")
+  modelesBilanPublies        ModeleBilan[]           @relation("ModeleBilanPubliePar")
+  bilansRecus                BilanAnnuel[]           @relation("BilanDeLaPersonne")
+  bilansResponsable          BilanAnnuel[]           @relation("BilanResponsable")
+  bilansValidesCollaborateur BilanAnnuel[]           @relation("BilanValideCollaborateur")
+  bilansValidesResponsable   BilanAnnuel[]           @relation("BilanValideResponsable")
+  bilansRouverts             BilanAnnuel[]           @relation("BilanRouvertPar")
+  reponsesBilanEcrites       ReponseBilan[]          @relation("ReponseBilanAuteur")
+  entretiensParcoursRecus    EntretienParcours[]     @relation("EntretienParcoursDe")
+  entretiensParcoursMenes    EntretienParcours[]     @relation("EntretienParcoursMenePar")
+  entretiensParcoursArchives EntretienParcours[]     @relation("ArchivageEntretienParcours")
+  formationsSuivies          Formation[]             @relation("FormationDe")
+  formationsSaisies          Formation[]             @relation("FormationSaisiePar")
+  formationsArchivees        Formation[]             @relation("ArchivageFormation")
+  // Q5 : les pièces hors CRM du dossier ISO 9001.
+  piecesDossierIsoModifiees  PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
+  piecesDossierIsoArchivees  PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -492,6 +533,8 @@ model Compte {
 
   /// L'ouverture du compte : son premier D+ (lot 9b).
   ouverture     OuvertureDeCompte?
+  /// Lot « Qualité ISO 9001 » : réclamations rattachées au compte lui-même.
+  reclamations  Reclamation[]
   reunionsTeams ReunionTeams[]
 
   @@index([statut])
@@ -600,8 +643,11 @@ model Contact {
 
   activites       Activite[]
   taches          Tache[]
-  besoinsDemandes Besoin[]       @relation("DemandeurDuBesoin")
-  missionsSuivies Mission[]      @relation("ContactMission")
+  besoinsDemandes Besoin[]              @relation("DemandeurDuBesoin")
+  missionsSuivies Mission[]             @relation("ContactMission")
+  /// Q2 : points de suivi et enquêtes où ce contact était l'interlocuteur.
+  pointsSuivi     PointSuivi[]          @relation("ContactPointSuivi")
+  enquetes        EnqueteSatisfaction[] @relation("ContactEnquete")
   reunionsTeams   ReunionTeams[]
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
@@ -958,6 +1004,14 @@ model Candidat {
   /// par l'échéance de conservation d'un candidat : la relation de travail
   /// relève d'une autre base légale.
   consultantDepuisLe DateTime?
+  /// Q3b — date d'entrée dans le groupe (salariés), saisie par les RH :
+  /// elle fait courir les entretiens de parcours. Jamais posée sans confirmation.
+  entreeLe           DateTime?
+  /// Q3b — le manager d'un consultant salarié : c'est sa ligne hiérarchique
+  /// qui voit et valide ses bilans. Proposé après le D+ (porteur de la
+  /// mission), confirmé à la main, journalisé.
+  managerId          String?
+  manager            Utilisateur? @relation("ManagerConsultant", fields: [managerId], references: [id], onDelete: SetNull)
 
   /// Rémunération contractuelle annuelle, en k€ bruts, renseignée au RH+ pour
   /// un salarié.
@@ -1004,7 +1058,17 @@ model Candidat {
   couts           CoutConsultant[]
 
   /// Lot « Variable » : coûts mensuels saisis à la main, faute de paie.
-  coutsSaisis CoutSaisi[]
+  coutsSaisis        CoutSaisi[]
+  /// Lot « Qualité ISO 9001 » : réclamations qui portent sur la personne.
+  reclamations       Reclamation[]
+  /// Q2 : les points de suivi qui suivent la personne, de mission en mission.
+  pointsSuivi        PointSuivi[]
+  /// Q3a : évaluations du freelance ou du porté (8.4).
+  evaluations        EvaluationPrestataire[]
+  /// Q3b : bilans, entretiens de parcours et formations d'un consultant salarié.
+  bilans             BilanAnnuel[]
+  entretiensParcours EntretienParcours[]
+  formations         Formation[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -1171,6 +1235,10 @@ model Document {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
 
+  /// Q3b : un bilan signé ou le compte rendu d'un entretien de parcours.
+  bilansSignes       BilanAnnuel[]       @relation("BilanDocumentSigne")
+  entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
+
   @@index([candidatId, type])
   @@index([missionId])
   @@index([archiveLe])
@@ -1309,6 +1377,13 @@ model Mission {
   lignesFacturees   LigneFactureClient[]
   rapprochements    RapprochementFinancier[]
   accordsDemarrage  AccordDemarrage[]
+  /// Lot « Qualité ISO 9001 » : réclamations et non-conformités sur la mission.
+  reclamations      Reclamation[]
+  /// Q2 : points de suivi et enquêtes de satisfaction de la mission.
+  pointsSuivi       PointSuivi[]
+  enquetes          EnqueteSatisfaction[]
+  /// Q3a : évaluation du prestataire en fin de mission.
+  evaluations       EvaluationPrestataire[]
   /// L'ouverture de compte que le D+ de cette mission a provoquée, le cas échéant.
   ouvertureDeCompte OuvertureDeCompte?
 
@@ -3461,4 +3536,534 @@ model Nouveaute {
   publieePar   Utilisateur? @relation("NouveautePubliee", fields: [publieeParId], references: [id], onDelete: SetNull)
 
   @@map("nouveautes")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — le registre des réclamations et des actions (10.2, 8.7)
+/// =============================================================================
+///  Une RÉCLAMATION (d'un client, d'un consultant), une NON-CONFORMITÉ
+///  constatée en interne ou en audit, ou une piste d'AMÉLIORATION. Elle se
+///  rattache à AU PLUS une fiche — un compte, une mission ou un consultant —,
+///  et se LIT COMME ELLE (règle 17) : ce qui touche une mission reste chez
+///  qui voit la mission. Le service vérifie qu'une seule des trois clés est
+///  posée ; la base ne le peut pas sans contrainte CHECK, que Prisma n'écrit
+///  pas.
+///
+///  LE STATUT STOCKÉ NE DIT QUE LES DÉCISIONS (analysée, close, sans suite) ;
+///  « action en cours » et « efficacité à vérifier » se calculent sur les
+///  actions, pour ne jamais contredire ce qu'elles disent (`src/lib/qualite.ts`).
+///
+///  Aucune suppression (règle 8) : une fiche déclarée par erreur s'archive.
+model Reclamation {
+  id     String @id @default(cuid())
+  /// Le numéro que l'auditeur cite (« R-0042 »). Posé par la base.
+  numero Int    @unique @default(autoincrement())
+
+  /// Voir TYPES_RECLAMATION, ORIGINES_RECLAMATION, GRAVITES_RECLAMATION.
+  type    String
+  origine String
+  gravite String
+
+  titre       String
+  description String
+  constateeLe DateTime
+
+  compteId   String?
+  compte     Compte?   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?  @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  declareeParId String?
+  declareePar   Utilisateur? @relation("ReclamationDeclareePar", fields: [declareeParId], references: [id], onDelete: SetNull)
+  /// Qui pilote le traitement. Proposé à la déclaration : le porteur de la
+  /// fiche rattachée, sinon la personne qui déclare.
+  piloteId      String?
+  pilote        Utilisateur? @relation("ReclamationPilotee", fields: [piloteId], references: [id], onDelete: SetNull)
+
+  /// L'analyse : pourquoi c'est arrivé. Exigée pour passer « analysée ».
+  cause      String?
+  analyseeLe DateTime?
+
+  /// Voir STATUTS_RECLAMATION : OUVERTE | ANALYSEE | CLOSE | SANS_SUITE.
+  statut         String       @default("OUVERTE")
+  /// Pourquoi aucune action n'a été jugée nécessaire (statut SANS_SUITE).
+  motifSansSuite String?
+  clotureLe      DateTime?
+  cloturePar     Utilisateur? @relation("ReclamationClosePar", fields: [clotureParId], references: [id], onDelete: SetNull)
+  clotureParId   String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageReclamation", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  actions ActionQualite[]
+
+  @@index([statut])
+  @@index([compteId])
+  @@index([missionId])
+  @@index([candidatId])
+  @@index([piloteId])
+  @@index([constateeLe])
+  @@index([archiveLe])
+  @@map("reclamations")
+}
+
+/// Une action décidée sur une réclamation : CURATIVE (on répare tout de
+/// suite), CORRECTIVE (on supprime la cause) ou PRÉVENTIVE. Elle a un
+/// responsable et une échéance ; une fois faite, son EFFICACITÉ est vérifiée
+/// — c'est l'exigence 10.2.1 d) que l'auditeur regarde en premier. Une action
+/// jugée inefficace reste au registre : on en ouvre une autre.
+model ActionQualite {
+  id String @id @default(cuid())
+
+  reclamationId String
+  reclamation   Reclamation @relation(fields: [reclamationId], references: [id], onDelete: Restrict)
+
+  /// Voir NATURES_ACTION_QUALITE.
+  nature      String
+  description String
+
+  responsableId String?
+  responsable   Utilisateur? @relation("ActionQualiteResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
+  echeanceLe    DateTime
+  realiseeLe    DateTime?
+
+  efficaciteVerifieeLe    DateTime?
+  efficaciteVerifieeParId String?
+  efficaciteVerifieePar   Utilisateur? @relation("ActionQualiteVerifieePar", fields: [efficaciteVerifieeParId], references: [id], onDelete: SetNull)
+  efficace                Boolean?
+  commentaireVerification String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageActionQualite", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([reclamationId])
+  @@index([responsableId])
+  @@index([echeanceLe])
+  @@index([archiveLe])
+  @@map("actions_qualite")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — réglages des rythmes (sous-lot Q2)
+/// =============================================================================
+///  Une seule ligne (`GENERAL`), comme `ParametresPilotage`. Les rythmes sont
+///  des RÉGLAGES et non des constantes : Louis les ajuste sans livraison, et
+///  toute échéance se recalcule à la lecture (règle 20).
+model ParametresQualite {
+  id String @id @default("GENERAL")
+
+  /// Le premier point de suivi tombe N jours après le D+.
+  premierPointSuiviJours          Int       @default(30)
+  /// Puis un point tous les N jours après le dernier, consultant et client séparément.
+  periodicitePointConsultantJours Int       @default(90)
+  periodicitePointClientJours     Int       @default(90)
+  /// Une enquête de satisfaction tous les N mois pour une mission en cours.
+  periodiciteEnqueteMois          Int       @default(6)
+  /// Une note inférieure ou égale propose d'ouvrir une réclamation.
+  seuilNoteReclamation            Int       @default(2)
+  /// Combien de jours après la fin d'une mission son enquête de fin et
+  /// l'évaluation de son prestataire restent attendues (décision du 19/11/2026).
+  delaiEnqueteFinJours            Int       @default(60)
+  /// « Suivi qualité à partir du » : aucune échéance qualité (point de suivi,
+  /// enquête, évaluation) n'est réclamée pour ce qui précède cette date. Vide :
+  /// tout l'historique compte. Sert à allumer le suivi sans que les missions
+  /// d'avant apparaissent toutes en retard.
+  suiviQualiteAPartirDu           DateTime?
+
+  /// Q3b — l'entretien de parcours professionnel (loi n° 2025-989), en MOIS.
+  /// Valeurs de la loi par défaut ; RÉGLAGES, pour que le conseil RH ou un
+  /// accord d'entreprise les change sans livraison (règles R3 à R5 et R9).
+  delaiPremierEntretienMois   Int @default(12)
+  periodiciteEntretienMois    Int @default(48)
+  periodiciteEtatDesLieuxMois Int @default(96)
+  alerteEntretienAvantMois    Int @default(3)
+
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("ParametresQualiteModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("parametres_qualite")
+}
+
+/// Un point de suivi (8.5.1) : avec le CONSULTANT ou avec le CLIENT.
+///
+/// ENREGISTRÉ SUR LA MISSION, pour que ce qui touche au client reste côté
+/// client ; il suit aussi la PERSONNE (`candidatId`, obligatoire), de mission
+/// en mission et pendant l'intercontrat (`missionId` vide). D'où DEUX textes :
+/// `compteRenduMission` a la visibilité de la mission, `compteRenduPersonne`
+/// celle du consultant (`vueDuPointDeSuivi`, `services/visibilite.ts`).
+model PointSuivi {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission? @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// Voir AVEC_QUI_POINT_SUIVI : CONSULTANT | CLIENT.
+  avecQui   String
+  contactId String?
+  contact   Contact? @relation("ContactPointSuivi", fields: [contactId], references: [id], onDelete: SetNull)
+
+  faitLe    DateTime
+  meneParId String?
+  menePar   Utilisateur? @relation("PointSuiviMenePar", fields: [meneParId], references: [id], onDelete: SetNull)
+
+  /// Voir SIGNAUX_POINT_SUIVI : BON | A_SURVEILLER | PROBLEME.
+  signal              String
+  compteRenduMission  String?
+  compteRenduPersonne String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivagePointSuivi", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([candidatId])
+  @@index([missionId])
+  @@index([faitLe])
+  @@index([archiveLe])
+  @@map("points_suivi")
+}
+
+/// Une réponse à l'enquête de satisfaction (9.1.2), recueillie par
+/// l'ingénieur d'affaires et saisie par lui. Toujours CÔTÉ CLIENT : elle
+/// suit la mission, et ne figure jamais sur le profil du consultant.
+model EnqueteSatisfaction {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission  @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  contactId String?
+  contact   Contact? @relation("ContactEnquete", fields: [contactId], references: [id], onDelete: SetNull)
+
+  /// Voir MOTIFS_ENQUETE : FIN_MISSION | PERIODIQUE.
+  motif       String
+  /// Voir MOYENS_RECUEIL_ENQUETE : comment la réponse a été obtenue.
+  moyen       String
+  reponduLe   DateTime
+  /// De 1 à 5.
+  note        Int
+  commentaire String?
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("EnqueteSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageEnquete", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([missionId])
+  @@index([reponduLe])
+  @@index([archiveLe])
+  @@map("enquetes_satisfaction")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — évaluation des prestataires (8.4), sous-lot Q3a
+/// =============================================================================
+///  Une GRILLE est une version DATÉE de critères, comme un barème : modifier
+///  les critères crée une nouvelle version, et une évaluation garde la grille
+///  avec laquelle elle a été faite — une grille changée ne réécrit jamais une
+///  évaluation passée. Aucune ligne n'est modifiée ni supprimée.
+model GrilleEvaluation {
+  id      String   @id @default(cuid())
+  version Int      @unique
+  effetLe DateTime
+
+  creeLe    DateTime     @default(now())
+  creeParId String?
+  creePar   Utilisateur? @relation("GrilleEvaluationCreeePar", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  criteres    CritereEvaluation[]
+  evaluations EvaluationPrestataire[]
+
+  @@map("grilles_evaluation")
+}
+
+model CritereEvaluation {
+  id       String           @id @default(cuid())
+  grilleId String
+  grille   GrilleEvaluation @relation(fields: [grilleId], references: [id], onDelete: Restrict)
+  ordre    Int
+  libelle  String
+  aide     String?
+
+  notes NoteEvaluation[]
+
+  @@unique([grilleId, ordre])
+  @@map("criteres_evaluation")
+}
+
+/// L'évaluation d'un freelance ou d'un porté : en FIN DE MISSION (rattachée à
+/// la mission) ou ANNUELLE (sans mission). Elle ne se modifie pas : une
+/// évaluation est un jugement daté ; une erreur s'archive et l'on en refait
+/// une (règle 8).
+model EvaluationPrestataire {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat         @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  missionId  String?
+  mission    Mission?         @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  grilleId   String
+  grille     GrilleEvaluation @relation(fields: [grilleId], references: [id], onDelete: Restrict)
+
+  /// Voir MOTIFS_EVALUATION : FIN_MISSION | ANNUELLE.
+  motif        String
+  evalueeLe    DateTime
+  evaluateurId String?
+  evaluateur   Utilisateur? @relation("EvaluationFaitePar", fields: [evaluateurId], references: [id], onDelete: SetNull)
+  /// Voir CONCLUSIONS_EVALUATION : RECONDUIRE | SOUS_RESERVE | NE_PLUS_SOLLICITER.
+  conclusion   String
+  commentaire  String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageEvaluation", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  notes NoteEvaluation[]
+
+  @@index([candidatId])
+  @@index([missionId])
+  @@index([evalueeLe])
+  @@index([archiveLe])
+  @@map("evaluations_prestataires")
+}
+
+/// La note d'un critère, de 1 à 5. Écrite avec son évaluation, jamais après.
+model NoteEvaluation {
+  id           String                @id @default(cuid())
+  evaluationId String
+  evaluation   EvaluationPrestataire @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+  critereId    String
+  critere      CritereEvaluation     @relation(fields: [critereId], references: [id], onDelete: Restrict)
+  note         Int
+
+  @@unique([evaluationId, critereId])
+  @@map("notes_evaluation")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — compétences (7.2) : bilans, entretiens, formations (Q3b)
+/// =============================================================================
+///  LA PERSONNE est un collaborateur du CRM (`utilisateurId`) OU un consultant
+///  salarié (`candidatId`) — l'une des deux clés exactement, vérifié par le
+///  service. Ce qui s'y lit se voit de la personne, de sa ligne hiérarchique et
+///  de qui porte `RH_ENTRETIENS` ; jamais d'un pair (`peutVoirLeRh`).
+///  Interrupteur `BILANS_RH` (règle 40).
+
+/// Le modèle de bilan, en VERSIONS datées : un bilan garde la sienne.
+model ModeleBilan {
+  id      String   @id @default(cuid())
+  version Int      @unique
+  effetLe DateTime
+
+  creeLe      DateTime     @default(now())
+  publieParId String?
+  publiePar   Utilisateur? @relation("ModeleBilanPubliePar", fields: [publieParId], references: [id], onDelete: SetNull)
+
+  rubriques RubriqueBilan[]
+  bilans    BilanAnnuel[]
+
+  @@map("modeles_bilan")
+}
+
+model RubriqueBilan {
+  id          String      @id @default(cuid())
+  modeleId    String
+  modele      ModeleBilan @relation(fields: [modeleId], references: [id], onDelete: Restrict)
+  ordre       Int
+  titre       String
+  aide        String?
+  /// Voir REDACTEURS_RUBRIQUE : RESPONSABLE | COLLABORATEUR.
+  redigeePar  String
+  obligatoire Boolean     @default(true)
+
+  reponses ReponseBilan[]
+
+  @@unique([modeleId, ordre])
+  @@map("rubriques_bilan")
+}
+
+/// Le bilan annuel d'une personne pour une année civile. Il se rédige, se
+/// SOUMET, est validé par la personne PUIS par son responsable — et il est
+/// alors figé. Toute écriture après une validation l'annule ; un bilan figé
+/// se rouvre avec un motif, ce qui efface les deux validations.
+model BilanAnnuel {
+  id String @id @default(cuid())
+
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("BilanDeLaPersonne", fields: [utilisateurId], references: [id], onDelete: Restrict)
+  candidatId    String?
+  candidat      Candidat?    @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  annee         Int
+  modeleId      String
+  modele        ModeleBilan  @relation(fields: [modeleId], references: [id], onDelete: Restrict)
+  responsableId String?
+  responsable   Utilisateur? @relation("BilanResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
+
+  /// Voir STATUTS_BILAN : BROUILLON | SOUMIS | VALIDE_COLLABORATEUR | VALIDE.
+  statut   String    @default("BROUILLON")
+  soumisLe DateTime?
+
+  valideCollaborateurLe    DateTime?
+  valideCollaborateurParId String?
+  valideCollaborateurPar   Utilisateur? @relation("BilanValideCollaborateur", fields: [valideCollaborateurParId], references: [id], onDelete: SetNull)
+  /// Pour un consultant, qui n'a pas d'accès au CRM : le bilan signé, déposé
+  /// par son manager (décision Q10 du 19/11/2026).
+  documentSigneId          String?
+  documentSigne            Document?    @relation("BilanDocumentSigne", fields: [documentSigneId], references: [id], onDelete: Restrict)
+
+  valideResponsableLe    DateTime?
+  valideResponsableParId String?
+  valideResponsablePar   Utilisateur? @relation("BilanValideResponsable", fields: [valideResponsableParId], references: [id], onDelete: SetNull)
+
+  rouvertLe        DateTime?
+  rouvertParId     String?
+  rouvertPar       Utilisateur? @relation("BilanRouvertPar", fields: [rouvertParId], references: [id], onDelete: SetNull)
+  motifReouverture String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  reponses ReponseBilan[]
+
+  @@unique([utilisateurId, annee])
+  @@unique([candidatId, annee])
+  @@index([responsableId])
+  @@map("bilans_annuels")
+}
+
+model ReponseBilan {
+  id         String        @id @default(cuid())
+  bilanId    String
+  bilan      BilanAnnuel   @relation(fields: [bilanId], references: [id], onDelete: Restrict)
+  rubriqueId String
+  rubrique   RubriqueBilan @relation(fields: [rubriqueId], references: [id], onDelete: Restrict)
+  texte      String
+  auteurId   String?
+  auteur     Utilisateur?  @relation("ReponseBilanAuteur", fields: [auteurId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([bilanId, rubriqueId])
+  @@map("reponses_bilan")
+}
+
+/// L'entretien de parcours professionnel (loi n° 2025-989), l'état des lieux
+/// récapitulatif, ou un entretien de reprise (R6). AUCUN TEXTE LIBRE (R10) :
+/// son contenu vit dans le compte rendu signé — déposé en document pour un
+/// consultant, remis à la date dite pour un collaborateur.
+model EntretienParcours {
+  id String @id @default(cuid())
+
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("EntretienParcoursDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+  candidatId    String?
+  candidat      Candidat?    @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// Voir TYPES_ENTRETIEN_PARCOURS : PARCOURS | ETAT_DES_LIEUX | REPRISE.
+  type               String
+  tenuLe             DateTime
+  meneParId          String?
+  menePar            Utilisateur? @relation("EntretienParcoursMenePar", fields: [meneParId], references: [id], onDelete: SetNull)
+  compteRenduRemisLe DateTime?
+  documentId         String?
+  document           Document?    @relation("EntretienParcoursDocument", fields: [documentId], references: [id], onDelete: Restrict)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageEntretienParcours", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([utilisateurId])
+  @@index([candidatId])
+  @@index([tenuLe])
+  @@map("entretiens_parcours")
+}
+
+/// Une formation suivie. `obligatoire` : hygiène, sécurité, habilitation
+/// client — la règle R11 ne compte que les formations NON obligatoires.
+model Formation {
+  id String @id @default(cuid())
+
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("FormationDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+  candidatId    String?
+  candidat      Candidat?    @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  intitule    String
+  organisme   String?
+  debutLe     DateTime
+  finLe       DateTime?
+  dureeHeures Int?
+  obligatoire Boolean   @default(false)
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("FormationSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageFormation", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([utilisateurId])
+  @@index([candidatId])
+  @@index([debutLe])
+  @@map("formations")
+}
+
+/// =============================================================================
+///  Qualité ISO 9001 — les pièces du dossier qui vivent HORS du CRM (Q5)
+/// =============================================================================
+///  La politique qualité, la cartographie des processus, le registre des
+///  risques, les rapports d'audit interne… sont des documents rédigés et
+///  approuvés : ils vivent sur SharePoint (`docs/ISO9001-CORRESPONDANCE.md`,
+///  § B). Le dossier ISO 9001 les LISTE avec leur emplacement et leur dernière
+///  révision, pour que l'auditeur voie le dossier entier depuis un seul écran.
+model PieceDossierIso {
+  id String @id @default(cuid())
+
+  /// L'exigence de la norme qu'elle couvre (« 5.2 », « 4.4 »…).
+  exigence    String
+  libelle     String
+  /// Où la trouver : un lien SharePoint, un chemin, un classeur.
+  emplacement String
+  revisionLe  DateTime?
+
+  creeLe       DateTime     @default(now())
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("PieceDossierIsoModifieePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivagePieceDossierIso", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([archiveLe])
+  @@map("pieces_dossier_iso")
 }

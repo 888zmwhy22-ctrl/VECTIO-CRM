@@ -576,6 +576,140 @@ d'actions, recherche ⌘K (« Aller à… »), tuiles de l'administration. Une
 ancienne adresse redirige vers la nouvelle. La page Candidats s'ouvre sur
 « En process · mon agence », que l'on élargit d'un choix.
 
+### Qualité ISO 9001 (lot « Qualité ISO 9001 », 18/11/2026)
+
+Objectif : arriver à l'audit de certification avec presque toutes les preuves
+dans le CRM. La correspondance exigence par exigence, ce qui reste hors du
+CRM et le plan du lot sont dans **`docs/ISO9001-CORRESPONDANCE.md`**. Tout
+le lot est derrière l'interrupteur `QUALITE_ISO` (éteint en production
+jusqu'à la fin du lot), et les bilans RH derrière `BILANS_RH`.
+
+**Le registre des réclamations (10.2, 8.7)** — sous-lot Q1. Une
+réclamation (d'un client, d'un consultant), une non-conformité (interne ou
+trouvée en audit), une action issue du registre des risques, ou une piste
+d'amélioration. Elle se rattache à au plus une fiche — compte, mission ou
+consultant — et **se lit comme elle** : une réclamation sur une mission
+reste chez qui voit la mission. Ceux qu'elle désigne (qui l'a déclarée, qui
+la pilote, qui porte une de ses actions) la voient toujours.
+
+- **Déclarer** : tout le monde (`QUALITE_DECLARER`, dans le socle).
+- **Piloter** : par défaut le porteur de la fiche rattachée, sinon qui
+  déclare. Le pilote traite SA réclamation sans autre permission ; qui porte
+  `QUALITE_TRAITER` traite toutes celles qu'il voit, et seul lui change le
+  pilote.
+- **Le chemin** : analyser la cause → décider des actions (curative,
+  corrective, préventive ; responsable et échéance) → chaque action est dite
+  faite par son responsable → son efficacité est vérifiée → clôture. Une
+  réclamation ne se clôt que si toutes ses actions sont faites et vérifiées
+  et si la dernière vérification les juge efficaces ; sinon, une autre
+  action. « Close sans action » exige un motif écrit et n'existe plus dès
+  qu'une action a été décidée.
+- **L'étape affichée se calcule** sur le statut et les actions (« à
+  analyser », « action à décider », « actions en cours », « efficacité à
+  vérifier », « prête à clore »), jamais stockée.
+- **Ma journée** rappelle au responsable d'une action ce qui arrive à
+  échéance dans les sept jours ou est en retard, et au pilote ce qui
+  l'attend. Calculé à l'affichage, aucune tâche posée (règle 20).
+- **Au départ** d'un collaborateur, ses pilotages non clos et ses actions pas
+  faites passent au repreneur ; une réclamation close garde ses auteurs.
+- **Anonymiser** un consultant vide les textes des réclamations qui le
+  concernent (lui ou ses missions), et garde type, gravité, dates et
+  décisions.
+- **Une personne désignée hors périmètre** (déclarant, pilote, responsable
+  d'une action) voit la réclamation et agit dessus, mais la fiche liée — le
+  compte, la mission, le consultant — lui est dite « Fiche hors de votre
+  périmètre », sans nom ni lien (décision du 19/11/2026).
+
+**Suivi de mission et satisfaction (8.5.1, 9.1.2)** — sous-lot Q2.
+
+- **Les rythmes sont des réglages** (*Administration › Qualité*,
+  `QUALITE_PILOTER`) : premier point à 30 jours du D+, puis tous les 90 jours
+  avec le consultant et avec le client (séparément), une enquête tous les
+  6 mois pour une mission en cours, une enquête de fin de mission attendue
+  pendant 60 jours après la fin. Une date **« Suivi qualité à partir du »**
+  efface tout ce qui la précède — points, enquêtes, évaluations —, pour
+  allumer le suivi sans que les missions d'avant apparaissent en retard.
+  Toute échéance se recalcule à la lecture.
+- **Un point de suivi est enregistré sur la mission**, avec deux comptes
+  rendus : « la mission » (visibilité de la mission) et « le consultant »
+  (visibilité de la personne, seulement pour un point avec lui). Il apparaît
+  dans l'historique « Suivi » du consultant, de mission en mission,
+  intercontrat compris ; qui voit le consultant sans voir la mission y lit le
+  point SANS le client ni le compte rendu « mission ».
+- **L'enquête de satisfaction** est la réponse du client, recueillie par
+  l'ingénieur d'affaires et saisie avec le moyen (email, téléphone,
+  rendez-vous, formulaire) : note sur 5 et commentaire. Elle reste côté
+  client (fiche mission, fiche compte), jamais sur le profil du consultant.
+- **Une note basse ou un point « problème » propose une réclamation** — un
+  lien, jamais une création automatique.
+- **Ma journée** rappelle au porteur de la mission les points dus dans les
+  sept jours ou en retard, et les enquêtes attendues.
+
+**Évaluation des prestataires (8.4)** — sous-lot Q3a. Un prestataire est
+quelqu'un que VECTIO achète au TJM — freelance ou porté
+(`estPrestataireExterne`, dérivé de la règle 35) ; la société de portage
+n'est pas évaluée en tant que telle (choix par défaut du plan).
+
+- **Quand** : à la fin de chaque mission (attendue pendant le délai réglé, 60 jours par défaut, par le
+  porteur de la mission) et une fois par an tant qu'il est en mission (par
+  qui le suit), douze mois après la dernière évaluation.
+- **Comment** : une note de 1 à 5 par critère de la GRILLE en vigueur, une
+  conclusion (à reconduire, sous réserve, à ne plus solliciter) et un
+  commentaire. La grille est VERSIONNÉE (*Administration › Qualité*,
+  `QUALITE_PILOTER`) : publier une nouvelle version ne change aucune
+  évaluation passée. Version 1 : qualité du travail, respect des délais,
+  communication, respect des règles du client, suivi administratif.
+- **Une évaluation ne se modifie pas** : c'est un jugement daté ; une erreur
+  s'archive et l'on en refait une.
+- **Visibilité** : celle du prestataire ; le commentaire d'une évaluation de
+  fin de mission, et la mission elle-même, suivent la mission.
+
+**Compétences : bilans, entretiens de parcours, formations (7.2)** — sous-lot
+Q3b, derrière l'interrupteur `BILANS_RH` (éteint en production jusqu'à la
+relecture des règles R1 à R12 par le conseil RH).
+
+- **Pour qui** : les collaborateurs du CRM et les consultants SALARIÉS. Un
+  collaborateur non salarié du groupe est déclaré « non concerné », avec un
+  motif. Un consultant a un **manager** — proposé (le porteur de sa mission),
+  confirmé à la main, journalisé, inchangé en intercontrat.
+- **Date d'entrée** : saisie par les RH, proposée pour un consultant (son
+  premier démarrage), jamais posée sans confirmation.
+- **Bilan annuel** : un modèle de rubriques VERSIONNÉ (*Administration ›
+  Bilans et entretiens*). Le responsable rédige et soumet ; la personne écrit
+  ses rubriques et valide ; le responsable valide — figé. Une écriture après
+  la validation de la personne l'annule ; rouvrir exige un motif et efface les
+  deux validations. Un consultant n'a pas d'accès : son manager enregistre sa
+  validation en déposant le bilan SIGNÉ. Campagne : du 1er décembre au
+  31 janvier ; la première est celle de 2026.
+- **Entretien de parcours professionnel** (loi n° 2025-989) : règles R1 à
+  R12 de `docs/ISO9001-CORRESPONDANCE.md`, délais réglables ; aucun texte
+  libre, le compte rendu signé fait foi (déposé pour un consultant, date de
+  remise pour un collaborateur). Alerte trois mois avant dans Ma journée du
+  responsable direct.
+- **Qui voit** : la personne, sa ligne hiérarchique (ou celle de son manager)
+  et `RH_ENTRETIENS` — jamais un pair, jamais par la portée. Chaque lecture du
+  dossier d'un autre est tracée (*Traces d'accès*). Rappel « aucune donnée
+  sensible » en tête du dossier et sous chaque zone de texte. Hors de l'API.
+
+**Le dossier ISO 9001 et la revue de direction (9.3, 7.5)** — sous-lot Q5,
+*Administration › Dossier ISO 9001* (`QUALITE_PILOTER`).
+
+- Pour une période (l'année en cours par défaut) : une section par
+  exigence — indicateurs qualité, registre des réclamations, points de suivi,
+  enquêtes, évaluations des prestataires, compétences (dates et états, pour
+  `RH_ENTRETIENS` seulement), journal des passages d'étape du recrutement,
+  points hebdo validés —, chacune exportable en CSV, toutes en un classeur
+  Excel. Plus la liste des PIÈCES TENUES HORS DU CRM (politique qualité,
+  cartographie, audits…), avec leur emplacement et leur révision.
+- **Minimisation** : candidats et consultants désignés par un identifiant
+  court ; les textes libres seulement si on coche la case. Les collaborateurs
+  sont nommés — c'est la preuve des responsabilités.
+- **Chaque export laisse sa ligne au journal AVANT de partir** ; il se lit
+  dans *Traces d'accès*.
+- **La revue de direction** reprend les données d'entrée de 9.3.2 dans leur
+  ordre, nomme ce qui est tenu hors du CRM, et s'imprime ou s'enregistre en
+  PDF depuis le navigateur. Les décisions se prennent en séance.
+
 ### Cycle de vie d'une mission
 
 **Besoin → RT → R+ → mission « À démarrer » → D+ → « En cours » → « Terminée »**
@@ -746,6 +880,29 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **Durée moyenne de mission** | Jours civils entre démarrage réel et fin, sur les missions **terminées** seulement. Une mission en cours n'a pas de durée. | — |
 | **Taux de renouvellement** | Parmi les missions dont la fin **d'origine** tombe dans la période, part de celles qui portent au moins un avenant **signé**. | — |
 
+### Les indicateurs qualité (lot « Qualité ISO 9001 », Q4)
+
+Calculés par `mesurerQualite` (`services/indicateurs-qualite.ts`), seul
+endroit, lu par l'onglet « Qualité », les objectifs et le dossier ISO 9001.
+Un chiffre se rattache au porteur de la mission ou du besoin, au pilote d'une
+réclamation, au responsable d'une action ; le périmètre de qui regarde borne
+les personnes (sans les accès partagés).
+
+| Indicateur | Définition |
+|---|---|
+| Satisfaction moyenne | Moyenne des notes (sur 5) des réponses recueillies sur la période. Sans réponse : « — », jamais 0. |
+| Taux de renouvellement | Missions (en cours ou terminées) dont la fin PRÉVUE tombe dans la période et qui ont un avenant SIGNÉ, sur toutes celles-là — hors fins « fin du projet » et « réinternalisation », qui ne sont pas un échec du placement. 0 sur 0 : « — ». |
+| Délai jusqu'au premier CV | Médiane, en jours calendaires, entre la création d'un besoin (créé sur la période) et son premier positionnement. Un besoin sans CV est « en attente », jamais zéro ; un besoin saisi APRÈS son premier CV (reprise d'historique) est écarté et nommé. |
+| Réclamations ouvertes | Non closes à la FIN de la période — une réclamation close après compte comme ouverte pour une période passée. |
+| Actions en retard | Pas faites (ou faites après) à la fin de la période (ou aujourd'hui), échéance dépassée. |
+| Points de suivi en retard | Aujourd'hui, sur les missions en cours. |
+
+**Les objectifs qualité sont des NIVEAUX** (`qualite: true` dans
+`INDICATEURS_OBJECTIF`) : au trimestre ou à l'année, comparés à la fin et non
+au prorata, avec un SENS (plus haut ou plus bas est mieux), et ils ne se
+répartissent pas en cascade — la part d'un responsable est sa cible entière.
+Ils se lisent dans l'onglet « Qualité », pas dans les jauges d'activité.
+
 ### Les cinq contrôles
 
 Ils se calculent à l'affichage et n'écrivent rien (`lireAlertesFinancieres`).
@@ -851,6 +1008,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Variable | Postes datés, barèmes versionnés et paramétrables, primes de D+ / ouverture / confirmation acquises sur jours travaillés, bonus trimestriel, marge et croissances, onglet « Mon variable », validation mensuelle figée et fichier de paie | Local | **Livré** le 16/11/2026 (7 étapes ; démo : barèmes BM et Alternant au 01/01/2026, aucune prime encore acquise faute de CRA suffisants). Base réelle migrée le 17/11/2026, aucun barème saisi |
 | Débloquer en un clic | Chaque refus nomme ses manques, code par code, et dit comment les lever : sur place dans la fenêtre du blocage, « aller à » l'écran exact avec retour automatique et saisie conservée, ou à qui demander ; les refus (opposition au démarchage, « no go », fiche anonymisée…) restent sans bouton. Règle 41 | Local | **Livré** le 18/11/2026, derrière l'interrupteur `DEBLOQUER_EN_UN_CLIC` (allumé en recette, éteint en production) : recrutement (EC1, EC, Propal, RH+, remise en process), Shooté / RT / R+ et sortie d'un R+, démarrage D+ (entretiens à mener, remise en process), rendez-vous réalisé, doublons de compte et de contact, email d'information RGPD. Restent à brancher les blocages d'administration (voir `DECISIONS.md`, section 4) |
 | Audit avant mise en ligne | Rapport classé par gravité (`docs/AUDIT-MISE-EN-LIGNE.md`) puis corrections : documents cloisonnés, authentification qui refuse de démarrer si elle est mal réglée, registre RGPD, performance, doublons candidats masqués, traces d'accès, journal et écran des erreurs, migrations additives vérifiées, annonces par société | Local | **Livré** le 17/11/2026 (bloquants B1–B4, importants I1, I3, I5, I9, I10, I11, I13 ; base réelle migrée après sauvegarde). Restent I2, I4, I6, I7, I8, I12 |
+| Qualité ISO 9001 | Arriver à l'audit de certification avec presque toutes les preuves dans le CRM (`docs/ISO9001-CORRESPONDANCE.md`) : registre des réclamations et actions correctives (Q1), suivi de mission et satisfaction client (Q2), évaluation des prestataires (Q3a), bilans annuels, entretiens de parcours professionnel et formations (Q3b), indicateurs et objectifs qualité (Q4), dossier ISO 9001 et revue de direction (Q5). Règle 42 | Local | **Livré** le 19/11/2026, derrière les interrupteurs `QUALITE_ISO` et `BILANS_RH` (allumés en recette, éteints en production). `BILANS_RH` attend la relecture des règles R1 à R12 par le conseil RH. Cinq migrations additives, pas encore appliquées à la base réelle |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut

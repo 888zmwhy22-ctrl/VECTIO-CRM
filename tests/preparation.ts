@@ -62,11 +62,25 @@ beforeEach(async () => {
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
+    // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+    db.reponseBilan.deleteMany(),
+    db.bilanAnnuel.deleteMany(),
+    db.entretienParcours.deleteMany(),
+    db.formation.deleteMany(),
     db.document.deleteMany(),
     // Les ouvertures de compte avant les missions ET les comptes : elles
     // pointent vers le compte en `Restrict`, volontairement — aucune donnée
     // métier ne s'efface (règle 8), et cette trace ne doit pas être le chemin
     // par lequel on contournerait la règle.
+    // Lot « Qualité ISO 9001 » : les actions avant leur réclamation, la réclamation
+    // avant la mission, le compte et le candidat qu'elle désigne (`Restrict`).
+    db.pointSuivi.deleteMany(),
+    db.enqueteSatisfaction.deleteMany(),
+    db.noteEvaluation.deleteMany(),
+    db.evaluationPrestataire.deleteMany(),
+    db.pieceDossierIso.deleteMany(),
+    db.actionQualite.deleteMany(),
+    db.reclamation.deleteMany(),
     db.ouvertureDeCompte.deleteMany(),
     // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
     db.accordDemarrage.deleteMany(),
