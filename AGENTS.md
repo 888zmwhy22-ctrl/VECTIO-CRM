@@ -156,8 +156,7 @@ décision, pas paraphraser le *quoi* du code.
     un `.env` versionné ni dans GitHub. `db:vider`, `db:reset`, `db:seed`,
     `test:import` et `test:ecrans` appellent `exigerBaseJetable()`
     (`src/lib/garde-base-reelle.ts`) avant toute écriture, et refusent une base
-    distante comme la **base RÉELLE** du Mac de Louis (`vectio_reelle`, celle
-    qui sera restaurée dans Azure le jour J). Deux vérifications, et il faut
+    distante comme la **base RÉELLE** du Mac de Louis (`vectio_reelle`). Deux vérifications, et il faut
     les deux : l'ADRESSE (où qu'y figure le nom — un `?db=` l'emporte sur le
     chemin pour le pilote de Node), puis le SERVEUR, interrogé sur la base
     qu'il sert et la marque `VECTIO-BASE-REELLE` posée dessus. **DEPUIS LE
@@ -184,8 +183,15 @@ décision, pas paraphraser le *quoi* du code.
     `secrets.` dans les workflows. Une seule commande écrit dans une base en
     ligne depuis le poste : `scripts/transferer-la-base.sh`, qui exige une
     base VIDE, compare le nombre de lignes de chaque table avant et après, et
-    refuse toute autre combinaison que réelle → production, démo → recette,
-    ou un environnement en ligne vers le même chez l'autre hébergeur.
+    refuse toute autre combinaison que démo → recette, ou un environnement
+    en ligne vers le même chez l'autre hébergeur.
+
+    **LA PRODUCTION DÉMARRE VIDE** (décision du 25/11/2026) : la base réelle
+    du Mac n'est pas copiée en ligne. Les migrations posent les données de
+    départ, `npm run initialiser-production`
+    (`services/initialisation-production.ts`) les VÉRIFIE sans les réécrire,
+    refuse dès qu'un utilisateur existe, et ne crée que le fondateur, par
+    `ouvrirLePremierAcces`. Tout le reste se saisit à l'écran.
 
     **LA BASE EST CHEZ SUPABASE, À PARIS, EN ATTENDANT AZURE** (décision du
     25/11/2026 : Microsoft n'a plus de capacité PostgreSQL Burstable en
@@ -1311,8 +1317,9 @@ décision, pas paraphraser le *quoi* du code.
     - **AUCUNE COMMANDE, AUCUNE SESSION NE TOUCHE À LA PRODUCTION** — ni sa
       base, ni son application, ni ses secrets. Claude Code ne livre pas,
       ne migre pas, ne lit pas un coffre de production. Deux exceptions,
-      déjà encadrées : le transfert du jour J (`scripts/transferer-la-base.sh`,
-      base VIDE exigée, règle 12) et `creer-fondateur` (règle 10), lancés par
+      déjà encadrées : `initialiser-production` et `creer-fondateur`
+      (règle 10) — et, le jour d'un retour vers Azure, `transferer-la-base.sh`
+      (base VIDE exigée, règle 12) —, lancés par
       Louis ; et les gestes de secours de la section 7 d'EXPLOITATION, qui
       sont les siens, dans Cloud Shell. `tests/mise-en-ligne.test.ts` refuse
       le nom du site, du coffre ou de la base de production dans tout

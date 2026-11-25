@@ -34,6 +34,7 @@
     "restaurer": "bash scripts/sauvegarde/restaurer.sh",
     "transferer-la-base": "bash scripts/transferer-la-base.sh",
     "creer-fondateur": "tsx scripts/creer-fondateur.ts",
+    "initialiser-production": "tsx scripts/initialiser-production.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:couverture": "vitest run --coverage",

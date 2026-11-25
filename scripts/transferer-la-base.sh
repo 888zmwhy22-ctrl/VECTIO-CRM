@@ -6,9 +6,12 @@
 #  en attendant que Microsoft ait de la place pour PostgreSQL en France
 #  Central. Le même script sert aux deux voyages :
 #
-#    AUJOURD'HUI, depuis le Mac :
-#      --source vectio_reelle --cible prod      le jour J : la base réelle
-#      --source vectio_dev    --cible recette   les données de démonstration
+#    DEPUIS LE MAC, la démonstration vers la recette :
+#      --source vectio_dev    --cible recette
+#
+#    La base réelle du Mac ne va PAS en production (décision du 25/11/2026 :
+#    la production démarre vide, `npm run initialiser-production`). La
+#    combinaison n'existe donc plus : elle ne peut pas partir par mégarde.
 #
 #    LE JOUR OÙ AZURE DÉBLOQUE, d'une base en ligne à l'autre :
 #      --source en-ligne      --cible prod      Supabase → Azure, la production
@@ -22,9 +25,8 @@
 #  CE QU'IL FAIT, et il s'arrête au premier écart :
 #    1. il reconnaît la cible (Supabase ou Azure) d'après son adresse, et
 #       vérifie qu'elle est VIDE (aucune table dans le schéma `public`) ;
-#    2. pour la base réelle, il fait d'abord une dernière sauvegarde du Mac ;
-#    3. il compte les lignes de chaque table de la source ;
-#    4. il copie le schéma `public` — le CRM, et rien d'autre : chez Supabase,
+#    2. il compte les lignes de chaque table de la source ;
+#    3. il copie le schéma `public` — le CRM, et rien d'autre : chez Supabase,
 #       les schémas `auth`, `storage`… appartiennent à Supabase — par
 #       `pg_dump | psql`, en UNE transaction (`--single-transaction`) : une
 #       copie interrompue ne laisse rien à moitié. Aucun fichier en clair sur
@@ -32,9 +34,9 @@
 #       retirées au passage : il existe déjà dans la cible, et chez Supabase
 #       seul Supabase peut le créer (« permission denied for database
 #       postgres », constaté le 25/11/2026) ;
-#    5. il compte les lignes de chaque table côté cible et COMPARE. Un seul
+#    4. il compte les lignes de chaque table côté cible et COMPARE. Un seul
 #       écart, et il le dit et échoue ;
-#    6. en production, il tente de reposer la marque VECTIO-BASE-REELLE (chez
+#    5. en production, il tente de reposer la marque VECTIO-BASE-REELLE (chez
 #       Supabase, seul l'administrateur le peut : c'est alors le RÔLE
 #       `crm_prod` qui protège la base, `garde-base-locale.ts`).
 #
@@ -53,7 +55,7 @@
 #  ARRÊTER D'ABORD LE SITE (EXPLOITATION, section 3 bis) : une écriture faite
 #  pendant la copie serait perdue.
 #
-#  Usage : npm run transferer-la-base -- --source vectio_reelle --cible prod
+#  Usage : npm run transferer-la-base -- --source vectio_dev --cible recette
 #
 #  Il n'appelle pas `exigerBaseJetable`, et c'est voulu, comme
 #  `creer-fondateur` : il existe pour écrire dans une base EN LIGNE, qu'il
@@ -82,8 +84,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "${SOURCE}>${CIBLE}" in
-  "vectio_reelle>prod" | "vectio_dev>recette" | "en-ligne>prod" | "en-ligne>recette") ;;
-  *) echouer "Combinaisons permises : --source vectio_reelle --cible prod, --source vectio_dev --cible recette, --source en-ligne --cible prod|recette." ;;
+  "vectio_dev>recette" | "en-ligne>prod" | "en-ligne>recette") ;;
+  *) echouer "Combinaisons permises : --source vectio_dev --cible recette, --source en-ligne --cible prod|recette. La base réelle du Mac ne va pas en production (décision du 25/11/2026)." ;;
 esac
 ROLE="crm_${CIBLE}"
 
@@ -149,11 +151,6 @@ ok "Vide"
 DOCUMENTS="$(source_psql -c 'SELECT count(*) FROM documents' 2>/dev/null || echo 0)"
 if [ "$DOCUMENTS" != "0" ]; then
   avertir "${DOCUMENTS} fiche(s) document : leurs fichiers ne voyagent pas avec la base (EXPLOITATION, section 3, documents)."
-fi
-
-if [ "$SOURCE" = "vectio_reelle" ]; then
-  etape "Dernière sauvegarde de la base réelle, avant de la copier"
-  npm run --silent sauvegarde
 fi
 
 etape "Comptage des lignes de la source (${NOM_SOURCE})"

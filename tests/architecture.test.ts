@@ -194,6 +194,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // elle refuse dès qu'un accès fondateur fonctionne. L'autre moitié du
     // garde-fou est plus bas : ce fichier reste HORS du catalogue d'API.
     "premier-acces.ts",
+    // Initialise la production VIDE, une seule fois (25/11/2026) : refuse dès
+    // qu'un utilisateur existe, ne fait que LIRE les données de départ, et
+    // n'écrit que par `ouvrirLePremierAcces`. Même raison, même garde-fou :
+    // hors du catalogue d'API.
+    "initialisation-production.ts",
     // Le serveur consigne SA PROPRE panne (audit I13), depuis
     // `onRequestError` : personne n'agit, il n'y a pas de droit à consulter.
     // Sa lecture, elle, exige `CONSULTER_ERREURS`. Le fichier reste hors du
@@ -534,6 +539,11 @@ describe("règle 15 bis — le catalogue n'expose que des fonctions qui vérifie
     // ses droits — et son autorisation est de détenir les clés de la base.
     // Derrière un jeton, elle fabriquerait des fondateurs à la demande.
     "ouvrirLePremierAcces",
+    // L'initialisation de la production l'appelle, et vérifie avant les
+    // données posées par les migrations. Même raison : derrière un jeton, elle
+    // ouvrirait une base neuve à n'importe qui.
+    "initialiserLaProduction",
+    "verifierLesDonneesDeDepart",
     // Les deux fonctions qui ÉTABLISSENT une identité au lieu d'en consulter
     // une (mode « voir comme », lot 8) : elles servent à fabriquer un contexte,
     // donc n'en reçoivent pas. Exposées derrière un jeton, elles rendraient

@@ -188,11 +188,16 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     const sauvegarde = bouton.indexOf("pg_dump --format=custom");
     const depot = bouton.indexOf("az storage blob upload --auth-mode login");
     const controle = bouton.indexOf("elle n'est pas complète");
-    const migrations = bouton.indexOf("npx prisma migrate deploy");
+    const migrations = bouton.lastIndexOf("npx prisma migrate deploy");
     expect(sauvegarde).toBeGreaterThan(0);
     expect(depot).toBeGreaterThan(sauvegarde);
     expect(controle).toBeGreaterThan(depot);
     expect(migrations).toBeGreaterThan(controle);
+    // La toute première fois, la base est vide : on le constate (aucune table),
+    // et on ne prend pas l'absence de sauvegarde pour un échec.
+    const premiereFois = bouton.indexOf("Base de production vide (première mise en production)");
+    expect(premiereFois).toBeGreaterThan(0);
+    expect(premiereFois).toBeLessThan(sauvegarde);
     // Jamais dans un artefact GitHub : une sauvegarde contient des données personnelles.
     expect(bouton).not.toMatch(/upload-artifact[\s\S]{0,200}\.dump/);
   });
@@ -239,7 +244,9 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
 
   it("la copie d'une base vers une autre exige une cible vide et compare chaque table, dans les deux sens", () => {
     const copie = lire("scripts/transferer-la-base.sh");
-    expect(copie).toMatch(/"vectio_reelle>prod" \| "vectio_dev>recette" \| "en-ligne>prod" \| "en-ligne>recette"/);
+    expect(copie).toMatch(/"vectio_dev>recette" \| "en-ligne>prod" \| "en-ligne>recette"\) ;;/);
+    // La base réelle du Mac ne va pas en production (décision du 25/11/2026).
+    expect(copie).not.toMatch(/"vectio_reelle>prod"/);
     expect(copie).toMatch(/Une copie exige une base vide/);
     expect(copie).toMatch(/--schema=public/);
     expect(copie).toMatch(/--single-transaction/);
