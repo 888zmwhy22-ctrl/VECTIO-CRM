@@ -929,6 +929,7 @@ Reste à voir en ligne :
 - [x] La première mise en production sur base VIDE : « rien à sauvegarder », migrations, `/sante` vert (25/11/2026, après le droit CREATE donné à `crm_prod`)
 - [x] `initialiser-production` : huit données de départ ✓, fondateur créé, connexion réussie (25/11/2026)
 - [ ] `initialiser-production` relancé sur la production : refuse (« déjà 1 utilisateur »)
+- [x] Test de restauration (étape 13) : export de secours de la production restauré sur le Mac, 88 tables, 238 lignes (25/11/2026)
 - [ ] La deuxième mise en production dépose bien son `pg_dump` dans `stvectiocrmsauvegardes`
 - [ ] *Mes échanges* : seuls les rendez-vous remontent, et l'écran le dit
 

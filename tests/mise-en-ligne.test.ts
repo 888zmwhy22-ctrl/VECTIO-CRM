@@ -257,6 +257,10 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     // peut le créer (constaté le 25/11/2026 : « permission denied »).
     expect(copie).toMatch(/sed -e '\/\^CREATE SCHEMA public;\$\/d'/);
     expect(copie).toMatch(/set -o pipefail/);
+    // L'option de colonne propre à Supabase, qu'un PostgreSQL ordinaire refuse
+    // (constaté au test de restauration du 25/11/2026) : le retour vers Azure
+    // en dépend.
+    expect(copie).toContain("-e '/ SET (pg_attver=[0-9]*);$/d'");
     expect(copie).toMatch(/\[ "\$AVANT" = "\$APRES" \]/);
     expect(lire("package.json")).toMatch(/"transferer-la-base": "bash scripts\/transferer-la-base\.sh"/);
   });
