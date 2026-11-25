@@ -59,12 +59,13 @@ function manquants(attendus: readonly string[], trouves: readonly string[]): str
  * SEULE : rien n'est écrit, quel que soit le résultat.
  */
 export async function verifierLesDonneesDeDepart(): Promise<ControleDeDepart[]> {
-  const [societes, agence, habilitations, postes, pilotage, grilles, modeles] = await Promise.all([
+  const [societes, agence, habilitations, postes, pilotage, qualite, grilles, modeles] = await Promise.all([
     db.societe.findMany({ select: { code: true, couvreLeGroupe: true } }),
     db.agence.findFirst({ where: { nom: "VECTIO", entite: "groupe" }, select: { id: true } }),
     db.habilitation.findMany({ where: { archiveLe: null }, select: { code: true } }),
     db.poste.findMany({ where: { archiveLe: null }, select: { code: true } }),
     db.parametresPilotage.count({ where: { id: "GENERAL" } }),
+    db.parametresQualite.count({ where: { id: "GENERAL" } }),
     db.grilleEvaluation.count(),
     db.modeleBilan.count(),
   ]);
@@ -106,10 +107,18 @@ export async function verifierLesDonneesDeDepart(): Promise<ControleDeDepart[]> 
       ok: postesManquants.length === 0,
       detail: postesManquants.length === 0 ? `${POSTES_DE_DEPART.length} postes` : `manque : ${postesManquants.join(", ")}`,
     },
+    // Les réglages ont leur valeur par défaut dans le CODE quand leur ligne
+    // manque (`lireReglagesPilotage`, `lireDelaisEntretien`…) : l'absence
+    // n'est pas un manque, on dit seulement laquelle des deux vaut.
     {
       libelle: "Réglages du pilotage",
-      ok: pilotage === 1,
-      detail: pilotage === 1 ? "valeurs par défaut" : "manque : la ligne GENERAL",
+      ok: true,
+      detail: pilotage === 1 ? "ligne de départ posée par la migration" : "valeurs par défaut du code",
+    },
+    {
+      libelle: "Réglages qualité",
+      ok: true,
+      detail: qualite === 1 ? "réglés" : "valeurs par défaut du code",
     },
     {
       libelle: "Grille d'évaluation des prestataires",

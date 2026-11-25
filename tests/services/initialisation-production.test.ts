@@ -51,6 +51,7 @@ describe("une base fraîchement migrée", () => {
       "Habilitations",
       "Postes",
       "Réglages du pilotage",
+      "Réglages qualité",
       "Grille d'évaluation des prestataires",
       "Modèle de bilan annuel",
     ]);
