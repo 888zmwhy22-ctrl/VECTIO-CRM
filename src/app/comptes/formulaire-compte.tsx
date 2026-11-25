@@ -132,7 +132,10 @@ export function FormulaireCompte({
   return (
     <form action={envoyer}>
       <Carte className="overflow-hidden">
-        {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+        {/* Un nom voisin n'est pas une erreur : l'encadré de choix suffit. */}
+        {etat?.succes === false && !etat.ressemblances?.length ? (
+          <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} />
+        ) : null}
         {/* Lot « Débloquer en un clic » : la fiche existe déjà — on l'ouvre. */}
         {etat?.succes === false && etat.manques?.length ? (
           <ListeManques className="mx-5 mt-4" titre="Plutôt que d'en créer une seconde :" manques={etat.manques} cleAction="creer-compte" surLeve={() => undefined} />

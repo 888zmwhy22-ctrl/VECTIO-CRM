@@ -18,6 +18,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceComptes from "@/lib/services/comptes";
+import * as serviceContacts from "@/lib/services/contacts";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -85,6 +86,26 @@ export async function changerMarchesPublics(
   revalidatePath(`/comptes/${id}`);
   revalidatePath("/prospection");
   return { succes: true, id };
+}
+
+/**
+ * Lot « Intelligence de compte » : la place d'une personne sur la carte. Une
+ * liste n'envoie que son champ ; le service garde les autres.
+ */
+export async function changerInfluenceContact(
+  contactId: string,
+  champ: "roleInfluence" | "familleDirection" | "relationDeclaree",
+  valeur: string,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceContacts.changerInfluenceContact(contactId, { [champ]: valeur }, await contexteCourant()),
+    "Le changement n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/comptes/[id]", "page");
+  revalidatePath(`/contacts/${contactId}`);
+  return { succes: true, id: contactId };
 }
 
 export async function archiverCompte(id: string): Promise<ResultatAction> {
