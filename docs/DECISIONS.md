@@ -32,8 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
-| 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
-| 25/11/2026 | **Durée de conservation des contacts, et donc des tiers cités par les candidats** : 3 ans après le dernier contact est proposé (registre RGPD, T7). Préalable à l'allumage de `INTELLIGENCE_COMPTE` en production, avec l'effacement d'un contact (E1 / I6). | Allumer « Intelligence de compte » en production | Le propriétaire |
+| 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
 | 18/11/2026 | **Rouvrir la remontée des emails et l'analyse de réunion en ligne ?** Le CRM ne demande que quatre droits Graph (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; `Mail.Read`, `OnlineMeetings.Read` et `OnlineMeetingTranscript.Read.All` attendent le point I2 de l'audit. Rouvrir = déplacer la portée dans `PORTEES_DEMANDEES` (`jeton-graph.ts`) + nouveau consentement + réglage Teams des transcriptions. | *Mes échanges* (emails), *Réunions* | Le propriétaire |
@@ -46,6 +45,14 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
 
 ## 4 · Modifications approuvées, pas encore faites
+
+- **Conservation et effacement des contacts (audit I6, écart E1) — décision
+  de Louis du 25/11/2026** : **3 ans à compter du dernier contact ÉMANANT DU
+  PROSPECT** — un appel décroché, un email reçu, un rendez-vous tenu —,
+  jamais de la date d'import ni d'une relance restée sans réponse. Lot
+  suivant, dans sa propre session. Préalable à l'allumage de
+  `INTELLIGENCE_COMPTE` en production (`EXPLOITATION.md`, § 4.3), puisque ce
+  lot crée des contacts à partir de tiers cités par les candidats.
 
 | Quoi | Pourquoi | Bloqué par |
 |---|---|---|
@@ -131,8 +138,17 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
       voisin d'un compte existant : les deux boutons dans la ligne
 - [ ] Cocher « marchés publics » puis l'exception sur une fiche compte, et
       voir le compte quitter puis revenir dans le classement
-- [ ] Le classement sur la base réelle (volumétrie : tous les comptes du
-      portefeuille sont notés à chaque affichage)
+- [x] La vitesse, sur une base jetable à la taille des panels (25/11/2026 :
+      550 comptes, 3 700 contacts, 6 000 échanges, 400 signaux, 800
+      candidats, 1 500 expériences, 200 missions ; serveur local) :
+      classement d'un fondateur sur tout le portefeuille (528 comptes notés)
+      **50 à 60 ms**, « prospects seulement » 40 à 45 ms, classement d'un BM
+      (~90 comptes) 10 ms, onglet Cartographie 3 à 4 ms, score d'un compte
+      3 ms. Le classement enchaîne environ huit allers-retours vers la base :
+      chez Supabase, compter quelques dizaines de millisecondes de plus par
+      affichage. Aucune optimisation nécessaire ; à revoir au-delà de
+      quelques milliers de comptes (les données sont regroupées en mémoire,
+      compte par compte)
 
 ### Lot 4 — Recrutement
 
