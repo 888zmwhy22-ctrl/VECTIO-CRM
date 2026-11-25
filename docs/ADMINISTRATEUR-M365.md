@@ -104,26 +104,25 @@ refuse tout dépôt de document en production**.
   (`Lists.SelectedOperations.Selected`) existe chez Microsoft, mais des
   applications y voient encore toutes les listes du site : sur le site
   central qui porte la qualité ISO et les archives, on ne s'y fie pas.
-- **Les noms suivent l'arborescence par processus** (ISO 9001) : le site est
-  rattaché au processus support qui détient l'outil, et nommé d'après ce
-  qu'il contient — des enregistrements. Le préfixe « SUP » se remplace par
-  la codification du groupe.
+- **Les noms suivent la convention du groupe** (décision de Louis du
+  25/11/2026) : majuscules, sans codification, comme les dossiers CLIENTS,
+  CONSULTANTS, DIRECTION, FINANCIER… du site central.
 
 | | Nom affiché | Adresse |
 |---|---|---|
-| Site | **SUP – Enregistrements CRM** | `/sites/SUP-Enregistrements-CRM` |
-| Bibliothèque | **Enregistrements CRM** | — |
+| Site | **CRM VECTIO** | `/sites/vectio-crm` |
+| Bibliothèque | **ENREGISTREMENTS CRM** | — |
 
 Louis dispose de **`identiteSiteProd`**, affichée à la fin de la passe
 principale (`EXPLOITATION.md`, section 3, étape 5) : c'est l'identité de
 l'application de production, pas un secret.
 
 1. **Créer le site.** SharePoint → *Créer un site* → *Site d'équipe* → nom
-   **`SUP – Enregistrements CRM`**, adresse **`SUP-Enregistrements-CRM`**,
+   **`CRM VECTIO`**, adresse **`vectio-crm`**,
    confidentialité **Privé**. N'y ajoutez personne : les collaborateurs
    consultent les pièces depuis le CRM, qui applique les droits.
 2. **Créer la bibliothèque.** Dans ce site → *Nouveau* → *Bibliothèque de
-   documents* → **`Enregistrements CRM`**. Ne créez rien d'autre dans ce site :
+   documents* → **`ENREGISTREMENTS CRM`**. Ne créez rien d'autre dans ce site :
    le CRM peut écrire dans tout le site, c'est pourquoi il ne contient que
    sa bibliothèque.
 3. **Accorder `Sites.Selected` à l'identité de production.** Portail Azure →
@@ -146,7 +145,7 @@ Connect-MgGraph -Scopes "Sites.FullControl.All"
 ```
 
 ```powershell
-$site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/SUP-Enregistrements-CRM"; $app = (Get-MgServicePrincipal -ServicePrincipalId "<identiteSiteProd>").AppId; New-MgSitePermission -SiteId $site.Id -Roles "write" -GrantedToIdentities @(@{ Application = @{ Id = $app; DisplayName = "vectio-crm-prod" } }) | Out-Null; (Get-MgSiteDrive -SiteId $site.Id | Where-Object { $_.Name -eq "Enregistrements CRM" }).Id
+$site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/vectio-crm"; $app = (Get-MgServicePrincipal -ServicePrincipalId "<identiteSiteProd>").AppId; New-MgSitePermission -SiteId $site.Id -Roles "write" -GrantedToIdentities @(@{ Application = @{ Id = $app; DisplayName = "vectio-crm-prod" } }) | Out-Null; (Get-MgSiteDrive -SiteId $site.Id | Where-Object { $_.Name -eq "ENREGISTREMENTS CRM" }).Id
 ```
 
 5. La dernière ligne affiche un **identifiant de bibliothèque** commençant
@@ -154,7 +153,7 @@ $site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/SUP-Enregistrem
    Ce n'est pas un secret.
 
 ✅ **Vérification** : après l'étape 12 (production), un PDF déposé sur une
-fiche candidat apparaît dans *Enregistrements CRM* → `Candidats`.
+fiche candidat apparaît dans *ENREGISTREMENTS CRM* → `Candidats`.
 
 ---
 

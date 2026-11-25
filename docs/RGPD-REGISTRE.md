@@ -274,7 +274,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 - **E4 — Documents en ligne** : tant que SharePoint n'est pas branché, ils
   vivent sur le disque d'App Service, hors des sauvegardes de la base (audit
   I8). Décision du 25/11/2026 : en production, la bibliothèque
-  « Enregistrements CRM » d'un site dédié, « SUP – Enregistrements CRM »,
+  « ENREGISTREMENTS CRM » d'un site dédié, « CRM VECTIO »,
   ouvert au seul CRM ; la recette (démonstration) reste sur son disque.
 - **E5 — Pièces hors du CRM** : des CV ou pièces conservés dans les
   archives du site SharePoint central « VECTIO » échappent aux durées et à
