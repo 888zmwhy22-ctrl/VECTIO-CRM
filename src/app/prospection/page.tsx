@@ -34,6 +34,9 @@ import {
   lireProspect,
 } from "@/lib/services/prospection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
+import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
 import { cn, formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { FiltresProspection } from "./filtres";
 
@@ -58,10 +61,14 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
   const page = Number(Array.isArray(brut.page) ? brut.page[0] : brut.page) || 1;
   const selectionDemandee = Array.isArray(brut.sel) ? brut.sel[0] : brut.sel;
 
-  const [resultat, options, enregistres] = await Promise.all([
+  // Lot « Intelligence de compte » : les comptes à travailler, derrière
+  // l'interrupteur (règle 40), avec leur filtre « prospects seulement ».
+  const prospectsSeulement = (Array.isArray(brut.travailler) ? brut.travailler[0] : brut.travailler) === "prospects";
+  const [resultat, options, enregistres, aTravailler] = await Promise.all([
     lireBaseProspection(filtres, { page }, contexte),
     lireOptionsFiltresProspection(contexte),
     listerFiltresProspection(contexte),
+    fonctionActive("INTELLIGENCE_COMPTE") ? lireComptesATravailler(contexte, { prospectsSeulement }) : Promise.resolve(null),
   ]);
   const base = resultat.succes ? resultat.donnees : null;
   if (!base) return null;
@@ -121,6 +128,14 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
 
       <div className="flex flex-col gap-5 px-8 py-6 pb-28">
         <FiltresProspection options={options} enregistres={enregistres} />
+
+        {aTravailler?.succes ? (
+          <ComptesATravailler
+            donnees={aTravailler.donnees}
+            adresseTous={adresse(requete)}
+            adresseProspects={adresse(requete, { travailler: "prospects" })}
+          />
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Chiffre valeur={base.stats.contacts} libelle="contacts dans la sélection" />

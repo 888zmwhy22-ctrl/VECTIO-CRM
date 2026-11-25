@@ -137,6 +137,7 @@ import * as comptes from "@/lib/services/comptes";
 import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
 import * as experiences from "@/lib/services/experiences";
+import * as intelligence from "@/lib/services/intelligence-compte";
 import * as explorateur from "@/lib/services/explorateur";
 import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
@@ -1311,6 +1312,40 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: false,
     entree: schemaSansFiltre,
     appeler: (_, contexte) => maJournee.lireMaJournee(contexte),
+  },
+  // Lot « Intelligence de compte » : la carte, le score, le classement.
+  {
+    nom: "lire_cartographie_compte",
+    methode: "GET",
+    chemin: "/comptes/{id}/cartographie",
+    resume:
+      "La carte d'un compte : groupe et filiales, directions, personnes (rôle d'influence, niveau de relation calculé, dernière interaction), nos gens qui y sont passés, références possibles et trous de la carte — selon les droits de qui demande.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => intelligence.lireCartographie(id, contexte),
+  },
+  {
+    nom: "lire_score_compte",
+    methode: "GET",
+    chemin: "/comptes/{id}/score",
+    resume:
+      "Le score d'un compte sur 100, critère par critère avec la raison de chaque point, et la prochaine personne à approcher avec la raison. Le score est le même pour tous les lecteurs.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => intelligence.lireScoreCompte(id, contexte),
+  },
+  {
+    nom: "lister_comptes_a_travailler",
+    methode: "GET",
+    chemin: "/comptes-a-travailler",
+    resume:
+      "Les 10 comptes à travailler cette semaine dans le portefeuille de qui demande, classés par score, avec la prochaine personne à approcher. Les comptes du secteur public sont écartés sauf exception.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_, contexte) => intelligence.lireComptesATravailler(contexte),
   },
   {
     nom: "lire_tableau_de_bord",

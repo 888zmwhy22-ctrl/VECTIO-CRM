@@ -874,6 +874,35 @@ export const schemaCreationContactCite = z.object({
 /** Une prise de référence : le compte rendu est facultatif. */
 export const schemaPriseDeReference = z.object({ compteRendu: texteOptionnel });
 
+/**
+ * Lot « Intelligence de compte » : les poids du score de compte et les
+ * directions attendues. Six entiers de 0 à 100 dont la SOMME fait 100 — un
+ * score « sur 100 » qui n'y tomberait pas mentirait.
+ */
+const poids = z.coerce
+  .number({ error: "Un nombre entier est attendu." })
+  .int("Un nombre entier est attendu.")
+  .min(0, "Pas de poids négatif.")
+  .max(100, "100 au plus.");
+
+export const schemaReglagesIntelligence = z
+  .object({
+    poidsSignaux: poids,
+    poidsRelation: poids,
+    poidsCouverture: poids,
+    poidsNosGens: poids,
+    poidsBesoins: poids,
+    poidsDsi: poids,
+    directionsAttendues: z
+      .array(parmiReferentiel(FAMILLES_DIRECTION))
+      .default([])
+      .transform((familles) => [...new Set(familles)]),
+  })
+  .refine(
+    (d) => d.poidsSignaux + d.poidsRelation + d.poidsCouverture + d.poidsNosGens + d.poidsBesoins + d.poidsDsi === 100,
+    { message: "La somme des six poids doit faire 100.", path: ["poidsSignaux"] },
+  );
+
 /** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
 const caseExplicite = z.preprocess(
   (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),

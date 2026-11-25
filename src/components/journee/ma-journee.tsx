@@ -45,6 +45,9 @@ import { cn, formaterNombre } from "@/lib/utils";
 import { RELANCES_QUALITE, RELANCES_RH, RELANCES_SUIVI, lireReferentiel } from "@/lib/referentiels";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
+import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -101,14 +104,19 @@ function texteBanniere(journee: MaJournee): string {
  * L'écran « Ma journée », premier onglet du tableau de bord depuis le lot
  * 10h (`/tableau-de-bord?onglet=journee`).
  */
-export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
+export async function MaJournee({
+  onglets,
+  prospectsSeulement = false,
+}: { onglets?: ReactNode; prospectsSeulement?: boolean } = {}) {
   const contexte = await contexteLecture();
-  const [resultat, demandesEnAttente] = await Promise.all([
+  const [resultat, demandesEnAttente, aTravailler] = await Promise.all([
     lireMaJournee(contexte),
     // Lot 10h : les demandes d'accès n'ont plus d'entrée de menu. Celui qui
     // doit en décider les voit ici, dès le matin — et le service ne compte
     // que celles qui l'attendent, LUI.
     compterDemandesEnAttente(contexte),
+    // Lot « Intelligence de compte » : derrière l'interrupteur (règle 40).
+    fonctionActive("INTELLIGENCE_COMPTE") ? lireComptesATravailler(contexte, { prospectsSeulement }) : Promise.resolve(null),
   ]);
   const journee = resultat.succes ? resultat.donnees : null;
 
@@ -302,6 +310,15 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
               })}
             </ul>
           </Carte>
+        ) : null}
+
+        {/* --- Les comptes à travailler (lot « Intelligence de compte ») ----- */}
+        {aTravailler?.succes ? (
+          <ComptesATravailler
+            donnees={aTravailler.donnees}
+            adresseTous="/tableau-de-bord?onglet=journee"
+            adresseProspects="/tableau-de-bord?onglet=journee&travailler=prospects"
+          />
         ) : null}
 
         {/* --- Charge, agenda, objectifs ------------------------------------ */}

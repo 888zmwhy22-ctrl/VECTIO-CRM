@@ -51,7 +51,8 @@ import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
 import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
 import { fonctionActive } from "@/lib/interrupteurs";
-import { lireCartographie } from "@/lib/services/intelligence-compte";
+import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
+import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
 import { CartographieCompte } from "@/app/comptes/[id]/cartographie-compte";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
@@ -128,7 +129,7 @@ export default async function FicheCompte({
 
   const contexte = await contexteLecture();
   const peutAttribuer = peutReattribuer(contexte);
-  const [fiche, utilisateurs, journal, collaborateurs, resume, carte] = await Promise.all([
+  const [fiche, utilisateurs, journal, collaborateurs, resume, carte, score] = await Promise.all([
     lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("COMPTE", id, contexte),
@@ -137,6 +138,7 @@ export default async function FicheCompte({
     lireResumeCompte(id, contexte),
     // La carte ne se lit que pour son onglet : elle relit tout le groupe.
     intelligence && onglet === "organigramme" ? lireCartographie(id, contexte) : Promise.resolve(null),
+    intelligence && onglet === "organigramme" ? lireScoreCompte(id, contexte) : Promise.resolve(null),
   ]);
 
   // UN COMPTE D'UNE AUTRE SOCIÉTÉ (lot 9d, règle 32) : on dit chez qui il est
@@ -788,6 +790,7 @@ export default async function FicheCompte({
           <CartographieCompte
             carte={carte.donnees}
             peutModifier={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+            enTete={score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
           />
         ) : null}
         {onglet === "organigramme" && !carte?.succes ? (
