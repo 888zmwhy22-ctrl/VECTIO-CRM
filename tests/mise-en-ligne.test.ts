@@ -209,7 +209,13 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM PUBLIC;/);
     expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM anon, authenticated, service_role;/);
     expect(roles).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE \$\{ROLE\} IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated/);
-    expect(roles).toMatch(/NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS/);
+    // Supabase refuse à son administrateur de NOMMER un attribut réservé,
+    // même pour le retirer : c'est le contrôle qui vérifie qu'il n'y en a pas.
+    expect(roles).not.toMatch(/NOSUPERUSER|NOBYPASSRLS/);
+    expect(lire("infra/scripts/verifier-la-base-supabase.sh")).toMatch(/rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb/);
+    // Le bloc SQL est lu par bash : un accent grave y lancerait une commande.
+    const blocSql = roles.slice(roles.indexOf("<<SQL"), roles.indexOf("\nSQL\n"));
+    expect(blocSql).not.toContain("`");
     expect(roles).toMatch(/verifier-la-base-supabase\.sh" "\$ENV"/);
     const controle = lire("infra/scripts/verifier-la-base-supabase.sh");
     for (const verification of ["sslmode=verify-full", "sslmode=disable", "has_schema_privilege", "usename = 'authenticator'", "auth.users", "storage.buckets", "supabase_realtime"]) {

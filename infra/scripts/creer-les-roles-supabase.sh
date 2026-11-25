@@ -63,6 +63,8 @@ EXCEPTION WHEN insufficient_privilege THEN
 END \$\$;"
 fi
 
+# ⚠️ AUCUN ACCENT GRAVE dans ce bloc : il est lu par bash, qui EXÉCUTERAIT
+# ce qu'ils entourent (constaté le 25/11/2026, sur un commentaire SQL).
 psql "host=${HOTE} port=5432 dbname=postgres user=postgres.${PROJET} sslmode=require" \
   --quiet --set ON_ERROR_STOP=1 <<SQL
 DO \$\$
@@ -72,8 +74,12 @@ BEGIN
   END IF;
 END
 \$\$;
-ALTER ROLE ${ROLE} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS
-  CONNECTION LIMIT 10 PASSWORD '${MDP_ROLE}';
+-- Rien d'autre que LOGIN, la limite et le mot de passe : chez Supabase,
+-- l'administrateur n'est pas super-utilisateur, et nommer un attribut
+-- réservé (super-utilisateur, passe-droit RLS…) lui est refusé, même pour le
+-- retirer (constaté le 25/11/2026). Un rôle neuf n'en a aucun, et
+-- verifier-la-base-supabase.sh le contrôle (contrôle 3).
+ALTER ROLE ${ROLE} WITH LOGIN CONNECTION LIMIT 10 PASSWORD '${MDP_ROLE}';
 
 -- L'administrateur doit être membre du rôle pour régler ce que celui-ci créera.
 GRANT ${ROLE} TO postgres;
@@ -93,7 +99,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated, service_r
 ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLE} IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLE} IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE ${ROLE} IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated, service_role;
--- Ce que Supabase accorde d'office à ces rôles sur ce que `postgres` crée :
+-- Ce que Supabase accorde d'office à ces rôles sur ce que l'administrateur crée :
 -- le CRM n'y crée rien, mais une table créée un jour à la main depuis
 -- l'écran de Supabase ne doit pas s'ouvrir toute seule.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
