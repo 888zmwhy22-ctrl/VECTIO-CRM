@@ -1541,6 +1541,25 @@ export const schemaConfirmationImport = z.object({
   ),
   proprietaireId: texteOptionnel,
   listeId: texteOptionnel,
+  /**
+   * La société où naissent les comptes et les contacts (correctif « import
+   * des panels ») : obligatoire pour des contacts, revérifiée par
+   * `choisirSocietePorteuse`, qui refuse le Groupe.
+   */
+  entite: texteOptionnel,
+  /**
+   * Ce que désigne chaque valeur de la colonne « BM » : un collaborateur, ou
+   * `NON_ATTRIBUE`. Mémorisé pour les imports suivants.
+   */
+  correspondancesResponsables: z
+    .array(
+      z.object({
+        valeur: z.string().trim().min(1).max(200),
+        choix: z.string().trim().min(1).max(100),
+      }),
+    )
+    .max(200)
+    .optional(),
 });
 
 // -----------------------------------------------------------------------------

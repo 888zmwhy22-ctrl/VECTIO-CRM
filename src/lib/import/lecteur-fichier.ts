@@ -29,7 +29,23 @@ export type FeuilleLue = {
   enTetes: string[];
   /** Les lignes de données, hors ligne d'en-tête. */
   lignes: string[][];
+  /**
+   * La couleur de fond de chaque cellule (ARGB, « FF00B0F0 »), parallèle à
+   * `lignes` ; `null` sans fond uni ou pour une couleur de THÈME, qu'on ne
+   * sait pas traduire sans le thème du classeur. Un panel de prospection
+   * classe ses lignes par couleur (correctif « import des panels »). Toujours
+   * vide pour un CSV.
+   */
+  fonds: (string | null)[][];
 };
+
+/** Couleur de fond unie d'une cellule, en ARGB, ou null. */
+function fondCellule(cellule: ExcelJS.Cell): string | null {
+  const fond = cellule.fill;
+  if (!fond || fond.type !== "pattern" || fond.pattern !== "solid") return null;
+  const argb = fond.fgColor?.argb;
+  return typeof argb === "string" && /^[0-9A-Fa-f]{8}$/.test(argb) ? argb.toUpperCase() : null;
+}
 
 /**
  * Le JOUR qu'une cellule de date désigne, en « AAAA-MM-JJ ».
@@ -147,6 +163,7 @@ export async function lireFichier(
   // ExcelJS numérote les colonnes à partir de 1 (et non 0) : `row.values` est
   // un tableau dont la case 0 est toujours vide. D'où le `.slice(1)`.
   const lignesBrutes: string[][] = [];
+  const fondsBruts: (string | null)[][] = [];
   let nombreColonnes = 0;
 
   feuille.eachRow({ includeEmpty: false }, (ligne) => {
@@ -156,6 +173,7 @@ export async function lireFichier(
     const cellules = valeurs.map((valeur) => valeurCellule(valeur as ExcelJS.CellValue));
     nombreColonnes = Math.max(nombreColonnes, cellules.length);
     lignesBrutes.push(cellules);
+    fondsBruts.push(cellules.map((_, index) => fondCellule(ligne.getCell(index + 1))));
   });
 
   if (lignesBrutes.length === 0) {
@@ -169,6 +187,7 @@ export async function lireFichier(
     Array.from({ length: nombreColonnes }, (_, index) => ligne[index] ?? "");
 
   const [enTetesBruts, ...lignesDonnees] = lignesBrutes;
+  const fondsDonnees = fondsBruts.slice(1);
 
   return {
     enTetes: normaliserLargeur(enTetesBruts).map((enTete, index) =>
@@ -177,6 +196,9 @@ export async function lireFichier(
       enTete.trim() === "" ? `Colonne ${index + 1}` : enTete.trim(),
     ),
     lignes: lignesDonnees.map(normaliserLargeur),
+    fonds: fondsDonnees.map((fonds) =>
+      Array.from({ length: nombreColonnes }, (_, index) => fonds[index] ?? null),
+    ),
   };
 }
 

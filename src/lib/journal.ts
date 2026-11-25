@@ -145,6 +145,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     notes: texte("Notes"),
     // Lot 10a : elle change l'étiquette de tous les rendez-vous à venir.
     dejaClientAvantCrm: { libelle: "Déjà client avant le CRM", genre: "booleen" },
+    // Correctif « import des panels » : pas une colonne mais la liste triée
+    // des étiquettes, que l'import compare avant et après en posant
+    // « Recours à la prestation constaté ».
+    etiquettes: texte("Étiquettes"),
   },
   CONTACT: {
     prenom: texte("Prénom"),
@@ -153,6 +157,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     emailPerso: texte("Email personnel"),
     telephone: texte("Téléphone"),
     mobile: texte("Mobile"),
+    mobilePerso: texte("Mobile personnel"),
+    enrichiSansResultatLe: { libelle: "Enrichissement sans résultat le", genre: "dateHeure" },
     linkedinUrl: texte("LinkedIn"),
     intitulePoste: texte("Poste"),
     departement: texte("Département"),
@@ -170,6 +176,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },
     optOut: { libelle: "Opposition au démarchage", genre: "booleen" },
     optOutLe: { libelle: "Date d'opposition", genre: "dateHeure" },
+    // Voir COMPTE : la liste triée des étiquettes, posées par l'import.
+    etiquettes: texte("Étiquettes"),
   },
   BESOIN: {
     // Lot 10d : attribué par la base, il ne change jamais — suivi quand même,

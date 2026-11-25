@@ -210,6 +210,17 @@ export default async function FicheContact({
                   href={contact.mobile ? `tel:${contact.mobile.replace(/\s/g, "")}` : null}
                   bloque={contact.optOut}
                 />
+                {/* Correctif « import des panels » : distingué seulement quand le
+                    fichier d'origine disait « Perso : … / Pro : … ». */}
+                {contact.mobilePerso ? (
+                  <BlocContact
+                    icone={<Smartphone className="size-4" />}
+                    libelle="Mobile personnel"
+                    valeur={contact.mobilePerso}
+                    href={`tel:${contact.mobilePerso.replace(/\s/g, "")}`}
+                    bloque={contact.optOut}
+                  />
+                ) : null}
                 <BlocContact
                   icone={<IconeLinkedin className="size-4" />}
                   libelle="LinkedIn"
@@ -218,6 +229,14 @@ export default async function FicheContact({
                   externe
                 />
               </div>
+              {/* Le « x » de FullEnrich : on le garde pour ne pas repayer de
+                  crédits sur la même personne. */}
+              {contact.enrichiSansResultatLe ? (
+                <p className="border-t border-bordure px-5 py-3 text-xs text-texte-doux">
+                  Enrichissement FullEnrich tenté sans résultat le{" "}
+                  {formaterDate(contact.enrichiSansResultatLe)}.
+                </p>
+              ) : null}
             </Carte>
 
             {/* --- Organigramme --- */}

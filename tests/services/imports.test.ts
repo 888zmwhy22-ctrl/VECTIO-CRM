@@ -58,7 +58,7 @@ describe("cycle de vie d'un import", () => {
 
     const bilan = attendreReussite(
       await imports.confirmerImport(
-        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee },
+        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral" },
         contexte,
       ),
     );
@@ -76,7 +76,7 @@ describe("cycle de vie d'un import", () => {
     const analyse = attendreReussite(
       await imports.analyserFichier(fichierCsv(["Léa,Fontaine,CDO,Nova Retail,lea@nova.test"]), contexte),
     );
-    const entree = { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee };
+    const entree = { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral" };
 
     attendreReussite(await imports.confirmerImport(entree, contexte));
     const echec = attendreEchec(await imports.confirmerImport(entree, contexte));
@@ -93,7 +93,7 @@ describe("cycle de vie d'un import", () => {
 
     attendreEchec(
       await imports.confirmerImport(
-        { batchId: analyse.batchId, correspondance: { 0: "prenom", 1: "motDePasse" } },
+        { batchId: analyse.batchId, correspondance: { 0: "prenom", 1: "motDePasse" }, entite: "mistral" },
         contexte,
       ),
     );
@@ -110,7 +110,7 @@ describe("cycle de vie d'un import", () => {
     );
 
     const echec = attendreEchec(
-      await imports.confirmerImport({ batchId: analyse.batchId, correspondance: { 4: "email" } }, contexte),
+      await imports.confirmerImport({ batchId: analyse.batchId, correspondance: { 4: "email" }, entite: "mistral" }, contexte),
     );
 
     expect(echec.message).toMatch(/prénom ou au nom/);
@@ -243,7 +243,7 @@ describe("lot 10a — la colonne « Déjà client avant le CRM »", () => {
     expect(Object.values(analyse.correspondanceProposee)).toContain("compte.dejaClientAvantCrm");
     return attendreReussite(
       await imports.confirmerImport(
-        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee },
+        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral" },
         contexte,
       ),
     );
