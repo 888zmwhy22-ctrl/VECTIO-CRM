@@ -86,59 +86,75 @@ valeur posée avant elle.
 
 ---
 
-## 2. Autoriser le CRM à écrire dans SharePoint — un site, et lui seul (15 minutes)
+## 2. Autoriser le CRM à écrire dans SharePoint — un site dédié, et lui seul (15 minutes)
 
-Les CV, contrats et titres de séjour vont dans SharePoint, pas sur le disque
-de l'application (audit I8 : corbeille, versions, sauvegardes de Microsoft).
-Tant que ce n'est pas fait, **le CRM refuse tout dépôt de document en
-production**.
+Les CV, contrats, titres de séjour et autres pièces déposés dans le CRM vont
+dans SharePoint, pas sur le disque de l'application (audit I8 : corbeille,
+versions, sauvegardes de Microsoft). Tant que ce n'est pas fait, **le CRM
+refuse tout dépôt de document en production**.
 
-Le CRM reçoit le droit `Sites.Selected` : il n'ouvre **aucun** site par lui-
-même, seulement ceux que vous lui ouvrez un par un. Il y a deux sites, un par
-environnement, et chaque application n'a que le sien.
+**Décisions du 25/11/2026 :**
 
-Louis vous donne deux valeurs, affichées à la fin de sa commande de
-déploiement (section 3, étape 5) : **`identiteSiteProd`** et
-**`identiteSiteRecette`**. Ce sont les identités des deux applications ; elles
-ne sont pas secrètes.
+- **La production seule.** La recette garde ses documents de démonstration
+  sur le disque de son application ; elle n'a pas de site SharePoint.
+- **Un petit site dédié, qui ne contient QUE la bibliothèque du CRM.** Le
+  CRM reçoit `Sites.Selected` : il n'ouvre aucun site par lui-même, seulement
+  celui qu'on lui ouvre. La cloison passe entre deux SITES, ce que
+  SharePoint garantit. Une cloison entre deux bibliothèques d'un même site
+  (`Lists.SelectedOperations.Selected`) existe chez Microsoft, mais des
+  applications y voient encore toutes les listes du site : sur le site
+  central qui porte la qualité ISO et les archives, on ne s'y fie pas.
+- **Les noms suivent l'arborescence par processus** (ISO 9001) : le site est
+  rattaché au processus support qui détient l'outil, et nommé d'après ce
+  qu'il contient — des enregistrements. Le préfixe « SUP » se remplace par
+  la codification du groupe.
 
-1. **Créer les deux sites.** SharePoint → *Créer un site* → *Site d'équipe* →
-   **`VECTIO Recrutement`**, confidentialité **Privé**. Recommencez avec
-   **`VECTIO Recrutement (recette)`**.
-2. **Accorder `Sites.Selected` aux deux applications.** Portail Azure → `>_`
-   → **PowerShell** (cette étape-ci se fait en PowerShell) :
+| | Nom affiché | Adresse |
+|---|---|---|
+| Site | **SUP – Enregistrements CRM** | `/sites/SUP-Enregistrements-CRM` |
+| Bibliothèque | **Enregistrements CRM** | — |
+
+Louis dispose de **`identiteSiteProd`**, affichée à la fin de la passe
+principale (`EXPLOITATION.md`, section 3, étape 5) : c'est l'identité de
+l'application de production, pas un secret.
+
+1. **Créer le site.** SharePoint → *Créer un site* → *Site d'équipe* → nom
+   **`SUP – Enregistrements CRM`**, adresse **`SUP-Enregistrements-CRM`**,
+   confidentialité **Privé**. N'y ajoutez personne : les collaborateurs
+   consultent les pièces depuis le CRM, qui applique les droits.
+2. **Créer la bibliothèque.** Dans ce site → *Nouveau* → *Bibliothèque de
+   documents* → **`Enregistrements CRM`**. Ne créez rien d'autre dans ce site :
+   le CRM peut écrire dans tout le site, c'est pourquoi il ne contient que
+   sa bibliothèque.
+3. **Accorder `Sites.Selected` à l'identité de production.** Portail Azure →
+   `>_` → **PowerShell** :
 
 ```powershell
 Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.Read.All"
 ```
 
 ```powershell
-$graph = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'"; $role = $graph.AppRoles | Where-Object { $_.Value -eq "Sites.Selected" }; foreach ($id in @("<identiteSiteProd>", "<identiteSiteRecette>")) { New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $id -PrincipalId $id -ResourceId $graph.Id -AppRoleId $role.Id }
+$graph = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'"; $role = $graph.AppRoles | Where-Object { $_.Value -eq "Sites.Selected" }; New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId "<identiteSiteProd>" -PrincipalId "<identiteSiteProd>" -ResourceId $graph.Id -AppRoleId $role.Id
 ```
 
    Ce droit seul n'ouvre **rien** : il permet seulement de recevoir un site.
-3. **Ouvrir à chaque application SON site, et lui seul** :
+4. **Ouvrir ce site, et lui seul, à la production**, puis lire l'identifiant
+   de la bibliothèque :
 
 ```powershell
 Connect-MgGraph -Scopes "Sites.FullControl.All"
 ```
 
 ```powershell
-function Ouvrir($chemin, $identite, $nom) { $site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/$chemin"; $app = (Get-MgServicePrincipal -ServicePrincipalId $identite).AppId; New-MgSitePermission -SiteId $site.Id -Roles "write" -GrantedToIdentities @(@{ Application = @{ Id = $app; DisplayName = $nom } }) | Out-Null; "$nom : " + (Get-MgSiteDrive -SiteId $site.Id | Where-Object { $_.Name -eq "Documents" }).Id }
-Ouvrir "VECTIORecrutement" "<identiteSiteProd>" "vectio-crm-prod"
-Ouvrir "VECTIORecrutement-recette" "<identiteSiteRecette>" "vectio-crm-recette"
+$site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/SUP-Enregistrements-CRM"; $app = (Get-MgServicePrincipal -ServicePrincipalId "<identiteSiteProd>").AppId; New-MgSitePermission -SiteId $site.Id -Roles "write" -GrantedToIdentities @(@{ Application = @{ Id = $app; DisplayName = "vectio-crm-prod" } }) | Out-Null; (Get-MgSiteDrive -SiteId $site.Id | Where-Object { $_.Name -eq "Enregistrements CRM" }).Id
 ```
 
-   (Remplacez `<votre-tenant>` par le début de votre adresse SharePoint, et
-   vérifiez le chemin exact de chaque site dans son adresse : SharePoint
-   retire les espaces et parenthèses.)
+5. La dernière ligne affiche un **identifiant de bibliothèque** commençant
+   par `b!` : il se donne au CRM (`EXPLOITATION.md`, section 3, étape 11).
+   Ce n'est pas un secret.
 
-4. Chaque ligne affiche un **identifiant de bibliothèque** commençant par
-   `b!`. **Transmettez les deux à Louis** (pas un secret) : il les donne au
-   CRM (section 3, étape 11).
-
-✅ **Vérification** : Louis dépose un PDF en recette ; il apparaît dans
-`VECTIO Recrutement (recette)` → *Documents* → `Candidats`.
+✅ **Vérification** : après l'étape 12 (production), un PDF déposé sur une
+fiche candidat apparaît dans *Enregistrements CRM* → `Candidats`.
 
 ---
 
