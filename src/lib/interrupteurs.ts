@@ -59,11 +59,14 @@ type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
+  // Allumé en production le 25/11/2026, après le parcours « Envoyer le CV »
+  // sans CV vu en recette par Louis. L'interrupteur reste : le chantier
+  // continue (blocages de l'inventaire pas encore branchés, DECISIONS § 4).
   DEBLOQUER_EN_UN_CLIC: {
     libelle: "Débloquer en un clic : compléter un manque depuis la fenêtre du blocage",
     chantier: "Lot « Débloquer en un clic »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Qualité ISO 9001 » : éteint en production tant que le lot n'est
   // pas fini et vu en recette (décision de Louis du 18/11/2026).

@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import * as recrutement from "@/lib/services/recrutement";
 import * as candidats from "@/lib/services/candidats";
 import * as positionnements from "@/lib/services/positionnements";
@@ -287,16 +288,29 @@ describe("« aller à » : l'écran exact, et le retour quand c'est levé", () =
 });
 
 describe("l'interrupteur « Débloquer en un clic »", () => {
+  // Allumé en production depuis le 25/11/2026 : pour éprouver le
+  // comportement ÉTEINT, on l'éteint le temps du test, puis on le remet.
   it("éteint : les manques restent nommés, sans résolution, et les éditeurs refusent", async () => {
     process.env.ENVIRONNEMENT = "prod";
-    const candidat = await candidatPretPourEc1({ statut: "EN_VEILLE" });
+    const interrupteur: { production: boolean } = INTERRUPTEURS.DEBLOQUER_EN_UN_CLIC;
+    const avant = interrupteur.production;
+    interrupteur.production = false;
+    try {
+      const candidat = await candidatPretPourEc1({ statut: "EN_VEILLE" });
 
-    const refus = attendreEchec(await passer(candidat.id, "EC1"));
-    expect(leManque(refus.manques, "CANDIDAT_PAS_EN_PROCESS").resolution).toBeNull();
-    expect(attendreEchec(await recrutement.remettreEnProcess(candidat.id, contexteDe(null))).code).toBe("INTROUVABLE");
-    expect(
-      attendreEchec(await candidats.completerCandidat(candidat.id, { localisation: "Nantes" }, contexteDe(null))).code,
-    ).toBe("INTROUVABLE");
+      const refus = attendreEchec(await passer(candidat.id, "EC1"));
+      expect(leManque(refus.manques, "CANDIDAT_PAS_EN_PROCESS").resolution).toBeNull();
+      expect(attendreEchec(await recrutement.remettreEnProcess(candidat.id, contexteDe(null))).code).toBe("INTROUVABLE");
+      expect(
+        attendreEchec(await candidats.completerCandidat(candidat.id, { localisation: "Nantes" }, contexteDe(null))).code,
+      ).toBe("INTROUVABLE");
+    } finally {
+      interrupteur.production = avant;
+    }
+  });
+
+  it("allumé en production depuis le 25/11/2026", () => {
+    expect(INTERRUPTEURS.DEBLOQUER_EN_UN_CLIC).toMatchObject({ recette: true, production: true });
   });
 });
 
