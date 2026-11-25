@@ -223,11 +223,14 @@ export async function preparerResolutionResponsable(parDefaut: string | null) {
  *     sociétés des comptes sont gardées en mémoire : un fichier de trois
  *     cents lignes chez dix entreprises ne relit pas trois cents fois la base.
  */
-export async function preparerSocietes(contexte: Contexte) {
-  const choix = await choisirSocietePorteuse(null, contexte);
+export async function preparerSocietes(contexte: Contexte, societeChoisie?: string | null) {
+  // Correctif « import des panels » : la société se CHOISIT à l'import des
+  // contacts, et le service l'a déjà vérifiée (`choisirSocietePorteuse`, qui
+  // refuse le Groupe). Sans choix — import de signaux —, l'entité active.
+  const choix = societeChoisie ? null : await choisirSocietePorteuse(null, contexte);
   // Une personne rattachée à aucune société n'a de toute façon pas le droit
   // d'importer ; l'entité active évite seulement d'interrompre un fichier.
-  const societeImport = choix.succes ? choix.donnees : contexte.entite;
+  const societeImport = societeChoisie ?? (choix?.succes ? choix.donnees : contexte.entite);
   const parCompte = new Map<string, string>();
 
   return {
@@ -240,6 +243,73 @@ export async function preparerSocietes(contexte: Contexte) {
       const entite = compte?.entite ?? societeImport;
       parCompte.set(compteId, entite);
       return entite;
+    },
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Correspondances mémorisées de la colonne « Business Manager »
+// -----------------------------------------------------------------------------
+
+/** Pourquoi une ligne naît sans porteur : le compte rendu les nomme. */
+export type MotifNonAttribue = "CHOISI" | "INDISPONIBLE" | "INCONNU";
+
+/**
+ * Rattache la colonne « BM » d'un fichier de CONTACTS à un collaborateur
+ * (correctif « import des panels », 25/11/2026). Dans l'ordre :
+ *
+ *   1. une cellule vide → le propriétaire par défaut (l'option de l'écran,
+ *      sinon qui importe) : rien n'a changé ;
+ *   2. une CORRESPONDANCE MÉMORISÉE (« LDB » → Louis) → ce collaborateur s'il
+ *      est encore actif ; « non attribué » si c'est le choix fait ; et si le
+ *      collaborateur n'est pas (ou plus) actif dans CETTE base, la ligne naît
+ *      sans porteur plutôt que chez quelqu'un d'autre ;
+ *   3. un nom complet ou un email reconnus, comme avant ;
+ *   4. sinon : sans porteur. Attribuer « par défaut » une valeur qu'on ne
+ *      comprend pas donnait à la personne qui importe des fiches qui n'étaient
+ *      pas les siennes, sans que personne le remarque.
+ *
+ * Une fiche sans porteur n'est visible que de la direction, qui la
+ * réattribue (règle 17) : c'est exactement le traitement voulu.
+ */
+export async function preparerResolutionParCorrespondance(parDefaut: string | null) {
+  const [utilisateurs, correspondances] = await Promise.all([
+    db.utilisateur.findMany({
+      where: { actif: true },
+      select: { id: true, prenom: true, nom: true, email: true },
+    }),
+    db.correspondanceResponsableImport.findMany({
+      select: { code: true, utilisateurId: true },
+    }),
+  ]);
+  const actifs = new Set(utilisateurs.map((u) => u.id));
+  const index = new Map<string, string>();
+  for (const u of utilisateurs) {
+    index.set(normaliser(`${u.prenom} ${u.nom}`), u.id);
+    index.set(normaliser(`${u.nom} ${u.prenom}`), u.id);
+    index.set(normaliser(u.email), u.id);
+  }
+  const memorisees = new Map(correspondances.map((c) => [c.code, c.utilisateurId]));
+
+  /** Valeur du fichier → motif et nombre de lignes, pour le compte rendu. */
+  const nonAttribues = new Map<string, { motif: MotifNonAttribue; lignes: number }>();
+  function sansPorteur(valeur: string, motif: MotifNonAttribue): null {
+    const deja = nonAttribues.get(valeur);
+    nonAttribues.set(valeur, { motif, lignes: (deja?.lignes ?? 0) + 1 });
+    return null;
+  }
+
+  return {
+    nonAttribues,
+    resoudre(valeur: string | null): string | null {
+      if (!valeur) return parDefaut;
+      const code = normaliser(valeur);
+      if (memorisees.has(code)) {
+        const cible = memorisees.get(code) ?? null;
+        if (cible === null) return sansPorteur(valeur, "CHOISI");
+        return actifs.has(cible) ? cible : sansPorteur(valeur, "INDISPONIBLE");
+      }
+      return index.get(code) ?? sansPorteur(valeur, "INCONNU");
     },
   };
 }

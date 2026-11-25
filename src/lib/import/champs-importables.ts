@@ -109,6 +109,13 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     ],
   },
   {
+    cle: "mobilePerso",
+    libelle: "Mobile personnel",
+    groupe: "Contact",
+    aide: "Une cellule « Perso : … / Pro : … » de la colonne Mobile est déjà séparée toute seule.",
+    alias: ["mobile perso", "mobile personnel", "portable perso", "telephone perso", "personal mobile", "personal phone"],
+  },
+  {
     cle: "linkedinUrl",
     libelle: "Profil LinkedIn (personne)",
     groupe: "Contact",
@@ -157,6 +164,16 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     groupe: "Contact",
     aide: "Texte libre versé dans les notes de la fiche.",
     alias: ["information", "informations", "note", "notes", "commentaire", "commentaires", "comment", "remarque", "contexte", "details"],
+  },
+  {
+    cle: "suivi",
+    libelle: "Code de suivi (RDV, ECHANGE, X…)",
+    groupe: "Contact",
+    aide:
+      "La colonne « S » des panels de prospection. RDV, ECHANGE, CHAOTIQUE, X et HS donnent un statut à un contact encore « À contacter » ; EXTERNE pose une étiquette ; DANGER pose l'opposition au démarchage. Vide, c'est la couleur de la ligne qui classe.",
+    // « s » seul ne vaut qu'en correspondance exacte (alias de trois
+    // caractères ou moins) : aucune autre colonne ne s'y déversera.
+    alias: ["s", "suivi", "code de suivi", "statut de suivi", "statut suivi"],
   },
   {
     cle: "proprietaire",
@@ -665,6 +682,13 @@ export function champsDeLObjet(objet: string): ChampImportable[] {
 
 /** Valeur spéciale du menu de correspondance signifiant « ne pas importer ». */
 export const COLONNE_IGNOREE = "";
+
+/**
+ * Choix « non attribué » de la correspondance des Business Managers : la
+ * fiche naît sans porteur, et la direction la réattribue (règle 17). Ici et
+ * non dans le service, parce que l'écran — un composant client — le lit aussi.
+ */
+export const NON_ATTRIBUE = "NON_ATTRIBUE";
 
 /**
  * Propose une correspondance automatique entre les colonnes du fichier et les

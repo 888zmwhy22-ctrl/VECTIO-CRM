@@ -1,0 +1,324 @@
+/**
+ * Correctif « import des panels de prospection » (25/11/2026).
+ *
+ * Les panels MISTRAL et CONSULTING portent leur suivi dans une colonne « S »
+ * et dans la couleur des lignes, leurs Business Managers en initiales, et
+ * leurs numéros FullEnrich sous des formes que le moteur ne lisait pas. Ces
+ * tests tiennent les décisions de Louis du 25/11/2026.
+ */
+
+import os from "node:os";
+import path from "node:path";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import ExcelJS from "exceljs";
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { executerImport } from "@/lib/import/moteur-import";
+import { lireFichier } from "@/lib/import/lecteur-fichier";
+import { NON_ATTRIBUE } from "@/lib/import/champs-importables";
+import {
+  ETIQUETTE_EXTERNE,
+  ETIQUETTE_HORS_CIBLE,
+  ETIQUETTE_PRESTATION_CONSTATEE,
+  classerLigne,
+  lireNumeros,
+} from "@/lib/import/suivi-prospection";
+import * as imports from "@/lib/services/imports";
+import { attendreEchec, attendreReussite, contexteDe, creerUtilisateur } from "../outils";
+
+// Colonnes du panel : BM, entreprise, prénom, nom, S, mobile, email.
+const PANEL = { 0: "proprietaire", 1: "compte.nom", 2: "prenom", 3: "nom", 4: "suivi", 5: "mobile", 6: "email" };
+const BLEU = "FF00B0F0";
+const ROUGE = "FFFF0000";
+
+async function importer(
+  lignes: string[][],
+  options: { fonds?: (string | null)[][]; listeId?: string; entite?: string; utilisateurId?: string | null } = {},
+) {
+  const lot = await db.importBatch.create({ data: { nomFichier: "panel.xlsx", tailleOctets: 1 } });
+  return executerImport({
+    batchId: lot.id,
+    lignes,
+    correspondance: PANEL,
+    fonds: options.fonds,
+    listeId: options.listeId,
+    entite: options.entite ?? "mistral",
+    contexte: contexteDe(options.utilisateurId ?? null, { origine: "IMPORT" }),
+  });
+}
+
+const ligne = (s: string, autres: Partial<{ bm: string; cie: string; prenom: string; nom: string; mobile: string; email: string }> = {}) => [
+  autres.bm ?? "",
+  autres.cie ?? "Nova Retail",
+  autres.prenom ?? "Léa",
+  autres.nom ?? "Fontaine",
+  s,
+  autres.mobile ?? "",
+  autres.email ?? "",
+];
+
+describe("le classement d'une ligne — la colonne prime, la couleur ensuite", () => {
+  it("lit la colonne S sans casse", () => {
+    expect(classerLigne("rdv", ROUGE)).toEqual({ code: "RDV", parCouleur: false });
+  });
+  it("ne lit la couleur que si S est vide, et le dit", () => {
+    expect(classerLigne("", BLEU)).toEqual({ code: "RDV", parCouleur: true });
+  });
+  it("ignore une valeur inconnue et la couleur « ligne sélectionnée »", () => {
+    expect(classerLigne("DUMONT", null)).toBeNull();
+    expect(classerLigne(null, "FF08F1FF")).toBeNull();
+  });
+});
+
+describe("les numéros FullEnrich", () => {
+  it("lit le « x » comme un enrichissement sans résultat, pas comme un numéro", () => {
+    expect(lireNumeros("x")).toMatchObject({ mobile: null, sansResultat: true });
+  });
+  it("sépare « Perso » et « Pro »", () => {
+    expect(lireNumeros("Perso : 06 11 22 33 44\nPro : 07.55.66.77.88")).toMatchObject({
+      mobile: "07.55.66.77.88",
+      mobilePerso: "06 11 22 33 44",
+      autres: [],
+      separes: true,
+    });
+  });
+  it("garde le premier numéro sans étiquette, et les autres pour les notes", () => {
+    expect(lireNumeros("+33611223344\n\n+33755667788")).toMatchObject({
+      mobile: "+33611223344",
+      autres: ["+33755667788"],
+      separes: false,
+    });
+  });
+  it("ne fabrique rien d'un « Pro : » vide", () => {
+    expect(lireNumeros("PERSO : 06 11 22 33 44 & PRO :")).toMatchObject({
+      mobile: null,
+      mobilePerso: "06 11 22 33 44",
+      autres: [],
+    });
+  });
+  it("ne retient pas un même numéro deux fois", () => {
+    expect(lireNumeros("06 11 22 33 44\n06 11 22 33 44")).toMatchObject({ mobile: "06 11 22 33 44", autres: [] });
+  });
+});
+
+describe("le suivi du panel dans les fiches", () => {
+  it("pose le statut d'un contact créé, par la colonne comme par la couleur", async () => {
+    const bilan = await importer(
+      [ligne("ECHANGE", { email: "lea@nova.test" }), ligne("", { prenom: "Hugo", email: "hugo@nova.test" })],
+      { fonds: [[], [null, BLEU]] },
+    );
+    const lea = await db.contact.findUniqueOrThrow({ where: { email: "lea@nova.test" } });
+    const hugo = await db.contact.findUniqueOrThrow({ where: { email: "hugo@nova.test" } });
+    expect(lea.statut).toBe("EN_DISCUSSION");
+    expect(hugo.statut).toBe("INTERESSE");
+    expect(bilan.rapport).toContainEqual({ libelle: "Dont lignes classées par leur seule couleur", nombre: 1 });
+  });
+
+  it("règle 5 : ne remplace pas un statut déjà travaillé, mais complète un « À contacter »", async () => {
+    const travaille = await db.contact.create({
+      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "NRP" },
+    });
+    const neuf = await db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine", email: "hugo@nova.test" } });
+    await importer([ligne("X", { email: "lea@nova.test" }), ligne("X", { email: "hugo@nova.test" })]);
+    expect((await db.contact.findUniqueOrThrow({ where: { id: travaille.id } })).statut).toBe("NRP");
+    expect((await db.contact.findUniqueOrThrow({ where: { id: neuf.id } })).statut).toBe("PAS_INTERESSE");
+  });
+
+  it("DANGER pose l'opposition, même sur une fiche travaillée, et tient le contact hors de la liste", async () => {
+    const liste = await db.liste.create({ data: { nom: "Panel" } });
+    const existant = await db.contact.create({
+      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "EN_DISCUSSION" },
+    });
+    const bilan = await importer(
+      [ligne("DANGER", { email: "lea@nova.test" }), ligne("DANGER", { prenom: "Hugo", email: "hugo@nova.test" })],
+      { listeId: liste.id },
+    );
+
+    const lea = await db.contact.findUniqueOrThrow({ where: { id: existant.id } });
+    const hugo = await db.contact.findUniqueOrThrow({ where: { email: "hugo@nova.test" } });
+    expect(lea).toMatchObject({ optOut: true, statut: "EN_DISCUSSION" });
+    expect(lea.optOutLe).not.toBeNull();
+    expect(hugo.optOut).toBe(true);
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+    expect(bilan.rapport).toContainEqual({ libelle: "Oppositions au démarchage posées", nombre: 2 });
+  });
+
+  it("EXTERNE étiquette le contact et son compte, sans toucher au statut, et le journal le garde", async () => {
+    await importer([ligne("EXTERNE", { email: "lea@nova.test" })]);
+    const lea = await db.contact.findUniqueOrThrow({
+      where: { email: "lea@nova.test" },
+      include: { tags: { include: { tag: true } }, compte: { include: { tags: { include: { tag: true } } } } },
+    });
+    expect(lea.statut).toBe("A_CONTACTER");
+    expect(lea.tags.map(({ tag }) => tag.nom)).toEqual([ETIQUETTE_EXTERNE]);
+    expect(lea.compte?.tags.map(({ tag }) => tag.nom)).toEqual([ETIQUETTE_PRESTATION_CONSTATEE]);
+
+    const traces = await db.journalModification.findMany({ where: { champ: "etiquettes" } });
+    expect(traces.map((t) => t.objet).sort()).toEqual(["COMPTE", "CONTACT"]);
+
+    // Réimporter ne pose rien deux fois.
+    await importer([ligne("EXTERNE", { email: "lea@nova.test" })]);
+    expect(await db.tagSurContact.count()).toBe(1);
+    expect(await db.journalModification.count({ where: { champ: "etiquettes" } })).toBe(2);
+  });
+
+  it("HS : « Pas intéressé » et l'étiquette « Hors cible »", async () => {
+    await importer([ligne("HS", { email: "lea@nova.test" })]);
+    const lea = await db.contact.findUniqueOrThrow({
+      where: { email: "lea@nova.test" },
+      include: { tags: { include: { tag: true } } },
+    });
+    expect(lea.statut).toBe("PAS_INTERESSE");
+    expect(lea.tags.map(({ tag }) => tag.nom)).toEqual([ETIQUETTE_HORS_CIBLE]);
+  });
+});
+
+describe("les numéros dans la fiche", () => {
+  it("garde la trace d'un FullEnrich sans résultat, sépare perso et pro, met le reste en notes", async () => {
+    await importer([
+      ligne("", { email: "a@nova.test", mobile: "x" }),
+      ligne("", { prenom: "B", email: "b@nova.test", mobile: "Perso : 06 11 22 33 44\nPro : 07 55 66 77 88" }),
+      ligne("", { prenom: "C", email: "c@nova.test", mobile: "+33611223344\n\n+33755667788" }),
+    ]);
+    const [a, b, c] = await Promise.all(
+      ["a", "b", "c"].map((x) => db.contact.findUniqueOrThrow({ where: { email: `${x}@nova.test` } })),
+    );
+    expect(a.mobile).toBeNull();
+    expect(a.enrichiSansResultatLe).not.toBeNull();
+    expect(b).toMatchObject({ mobile: "07 55 66 77 88", mobilePerso: "06 11 22 33 44" });
+    expect(c.mobile).toBe("+33611223344");
+    expect(c.notes).toContain("+33755667788");
+  });
+});
+
+describe("les Business Managers du fichier", () => {
+  it("suit la correspondance mémorisée, et laisse sans porteur ce qui doit l'être", async () => {
+    const louis = await creerUtilisateur("MANAGER", { prenom: "Louis" });
+    const parti = await creerUtilisateur("MANAGER", { prenom: "Antoine" });
+    await db.utilisateur.update({ where: { id: parti.id }, data: { actif: false } });
+    await db.correspondanceResponsableImport.createMany({
+      data: [
+        { code: "ldb", libelle: "LDB", utilisateurId: louis.id },
+        { code: "nicolas", libelle: "Nicolas", utilisateurId: null },
+        { code: "ace", libelle: "ACE", utilisateurId: parti.id },
+      ],
+    });
+    const moi = await creerUtilisateur("MANAGER", { prenom: "Moi" });
+
+    const bilan = await importer(
+      [
+        ligne("", { bm: "LDB", email: "a@nova.test" }),
+        ligne("", { bm: "Nicolas", prenom: "B", email: "b@nova.test" }),
+        ligne("", { bm: "ACE", prenom: "C", email: "c@nova.test" }),
+        ligne("", { bm: "ZZZ", prenom: "D", email: "d@nova.test" }),
+        ligne("", { prenom: "E", email: "e@nova.test" }),
+      ],
+      { utilisateurId: moi.id },
+    );
+
+    const porteur = async (x: string) =>
+      (await db.contact.findUniqueOrThrow({ where: { email: `${x}@nova.test` } })).proprietaireId;
+    expect(await porteur("a")).toBe(louis.id);
+    expect(await porteur("b")).toBeNull();
+    expect(await porteur("c")).toBeNull();
+    expect(await porteur("d")).toBeNull();
+    // Une cellule vide garde le porteur par défaut : qui importe.
+    expect(await porteur("e")).toBe(moi.id);
+    expect(bilan.rapport).toContainEqual({ libelle: "Lignes sans porteur", nombre: 3, detail: "Nicolas, ACE, ZZZ" });
+    expect(bilan.avertissements.join(" ")).toMatch(/« ACE » — collaborateur absent ou inactif/);
+  });
+});
+
+describe("la société de l'import", () => {
+  it("fait naître les comptes dans la société choisie et nomme ceux d'une autre", async () => {
+    await db.compte.create({ data: { nom: "Thales", entite: "mistral" } });
+    const bilan = await importer(
+      [ligne("", { cie: "Thales", email: "a@thales.test" }), ligne("", { cie: "Devialet", prenom: "B", email: "b@devialet.test" })],
+      { entite: "consulting" },
+    );
+    expect((await db.compte.findFirstOrThrow({ where: { nom: "Devialet" } })).entite).toBe("consulting");
+    // Le contact suit la société de son compte (règle 32).
+    expect((await db.contact.findUniqueOrThrow({ where: { email: "a@thales.test" } })).entite).toBe("mistral");
+    expect(bilan.avertissements.join(" ")).toMatch(/autre société que celle choisie.*Thales/);
+  });
+
+  it("le service exige une société, refuse le Groupe, et mémorise la correspondance des BM", async () => {
+    const moi = await creerUtilisateur("COSMIC_FOUNDER");
+    const louis = await creerUtilisateur("MANAGER", { prenom: "Louis" });
+    const contexte = contexteDe(moi.id, { origine: "IMPORT" });
+    const csv = new TextEncoder().encode(["BM,First Name,Last Name,Company", "LDB,Léa,Fontaine,Nova"].join("\n"));
+    const fichier = () => ({
+      nom: "panel.csv",
+      tailleOctets: csv.byteLength,
+      contenu: csv.buffer.slice(csv.byteOffset, csv.byteOffset + csv.byteLength),
+    });
+
+    const analyse = attendreReussite(await imports.analyserFichier(fichier(), contexte));
+    expect(analyse.valeursDistinctes[0]).toEqual([{ valeur: "LDB", lignes: 1 }]);
+    expect(analyse.propositionsResponsables.LDB).toEqual({ utilisateurId: null, source: "AUCUNE" });
+
+    const base = { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee };
+    expect(attendreEchec(await imports.confirmerImport(base, contexte)).message).toMatch(/Choisissez la société/);
+    expect(attendreEchec(await imports.confirmerImport({ ...base, entite: "groupe" }, contexte)).message).toMatch(
+      /Groupe ne porte aucune affaire/,
+    );
+    expect(
+      attendreEchec(
+        await imports.confirmerImport(
+          { ...base, entite: "mistral", correspondancesResponsables: [{ valeur: "LDB", choix: "inconnu" }] },
+          contexte,
+        ),
+      ).message,
+    ).toMatch(/collaborateur inconnu ou inactif/);
+
+    const bilan = attendreReussite(
+      await imports.confirmerImport(
+        { ...base, entite: "mistral", correspondancesResponsables: [{ valeur: "LDB", choix: louis.id }] },
+        contexte,
+      ),
+    );
+    expect(bilan.fichesCreees).toBe(1);
+    expect((await db.contact.findFirstOrThrow()).proprietaireId).toBe(louis.id);
+    const lot = await db.importBatch.findUniqueOrThrow({ where: { id: analyse.batchId } });
+    expect(JSON.parse(lot.bilanJson ?? "{}").rapport.length).toBeGreaterThan(0);
+
+    // Au fichier suivant, la correspondance est proposée comme mémorisée.
+    const suivante = attendreReussite(await imports.analyserFichier(fichier(), contexte));
+    expect(suivante.propositionsResponsables.LDB).toEqual({ utilisateurId: louis.id, source: "MEMORISEE" });
+
+    // « Non attribué » se mémorise aussi.
+    attendreReussite(
+      await imports.confirmerImport(
+        {
+          batchId: suivante.batchId,
+          correspondance: suivante.correspondanceProposee,
+          entite: "mistral",
+          correspondancesResponsables: [{ valeur: "LDB", choix: NON_ATTRIBUE }],
+        },
+        contexte,
+      ),
+    );
+    expect((await db.correspondanceResponsableImport.findUniqueOrThrow({ where: { code: "ldb" } })).utilisateurId).toBeNull();
+  });
+});
+
+describe("le lecteur de fichier rend la couleur des cellules", () => {
+  it("lit un fond uni en ARGB, et rien pour une cellule sans fond", async () => {
+    const classeur = new ExcelJS.Workbook();
+    const feuille = classeur.addWorksheet("LEAD");
+    feuille.addRow(["COMPANY NAME", "FIRST NAME"]);
+    feuille.addRow(["Nova", "Léa"]);
+    feuille.addRow(["Orion", "Hugo"]);
+    feuille.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLEU } };
+    const dossier = await mkdtemp(path.join(os.tmpdir(), "vectio-panel-"));
+    const chemin = path.join(dossier, "panel.xlsx");
+    await writeFile(chemin, Buffer.from(await classeur.xlsx.writeBuffer()));
+    expect((await readFile(chemin)).byteLength).toBeGreaterThan(0);
+
+    const lu = await lireFichier(chemin);
+    expect(lu.fonds).toEqual([
+      [BLEU, null],
+      [null, null],
+    ]);
+  });
+});

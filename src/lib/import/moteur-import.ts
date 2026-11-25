@@ -31,12 +31,20 @@ import {
   champsNonVides,
   emailPlausible,
   normaliserUrl,
-  preparerResolutionResponsable,
+  preparerResolutionParCorrespondance,
   preparerSocietes,
   valeurChamp,
   type Correspondance,
   type LigneEnErreur,
 } from "@/lib/import/noyau-import";
+import {
+  CODES_SUIVI,
+  EFFETS_SUIVI,
+  classerLigne,
+  lireNumeros,
+  type CodeSuivi,
+} from "@/lib/import/suivi-prospection";
+import type { ClientTransaction } from "@/lib/services/journal";
 import type { Contexte } from "@/lib/services/contexte";
 import { aLaPermission } from "@/lib/services/droits";
 import {
@@ -59,7 +67,23 @@ export type ResultatImport = {
    * d'être signalé (un Business Manager inconnu, par exemple).
    */
   avertissements: string[];
+  /** Le compte rendu chiffré : ce que l'import a fait de chaque ligne. */
+  rapport: LigneRapport[];
 };
+
+/**
+ * Une ligne du compte rendu chiffré (correctif « import des panels »). Un
+ * nombre, ce qu'il compte, et au besoin les noms qu'il recouvre : un total
+ * sans détail ne se vérifie pas.
+ */
+export type LigneRapport = { libelle: string; nombre: number; detail?: string };
+
+/** Libellé du motif d'une fiche née sans porteur. */
+const MOTIFS_SANS_PORTEUR = {
+  CHOISI: "non attribué, par choix dans la correspondance",
+  INDISPONIBLE: "collaborateur absent ou inactif dans cette base",
+  INCONNU: "valeur non reconnue",
+} as const;
 
 export async function executerImport({
   batchId,
@@ -67,10 +91,19 @@ export async function executerImport({
   correspondance,
   proprietaireId,
   listeId,
+  entite,
+  fonds = [],
   contexte,
+  maintenant = new Date(),
 }: {
   batchId: string;
   lignes: string[][];
+  /** Couleur de fond de chaque cellule, parallèle à `lignes` (lecteur de fichier). */
+  fonds?: (string | null)[][];
+  /** La société choisie à l'import, déjà vérifiée par le service. */
+  entite?: string | null;
+  /** L'heure de l'import : date d'opposition et d'enrichissement sans résultat. */
+  maintenant?: Date;
   correspondance: Correspondance;
   /** Collaborateur à qui attribuer les fiches créées. */
   proprietaireId?: string | null;
@@ -91,7 +124,95 @@ export async function executerImport({
     lignesIgnorees: 0,
     erreurs: [],
     avertissements: [],
+    rapport: [],
   };
+
+  // --- Compteurs du compte rendu ---------------------------------------------
+  const classement = new Map<CodeSuivi, number>();
+  let classeesParCouleurSeule = 0;
+  let statutsPoses = 0;
+  let oppositionsPosees = 0;
+  let numerosSepares = 0;
+  let numerosEnNotes = 0;
+  let enrichissementsSansResultat = 0;
+  const etiquettesPosees = new Map<string, number>();
+  const comptesEtiquetes = new Map<string, number>();
+  /** Comptes déjà portés par une AUTRE société que celle choisie. */
+  const comptesAutreSociete = new Set<string>();
+
+  /** Couleur de la ligne : celle de la cellule « entreprise », sinon du nom. */
+  const colonneCouleur = ["compte.nom", "nom", "prenom"]
+    .map((cle) => Object.entries(correspondance).find(([, champ]) => champ === cle)?.[0])
+    .find((index) => index !== undefined);
+
+  /** Étiquettes par nom, créées au premier besoin (le nom est la clé). */
+  const etiquettes = new Map<string, string>();
+  async function idEtiquette(transaction: ClientTransaction, nomEtiquette: string): Promise<string> {
+    const connue = etiquettes.get(nomEtiquette);
+    if (connue) return connue;
+    const tag = await transaction.tag.upsert({
+      where: { nom: nomEtiquette },
+      create: { nom: nomEtiquette },
+      update: {},
+      select: { id: true },
+    });
+    etiquettes.set(nomEtiquette, tag.id);
+    return tag.id;
+  }
+
+  /**
+   * Pose une étiquette sur un contact, avec sa trace au journal dans la MÊME
+   * transaction (règle 9) : le champ suivi « Étiquettes » compare la liste
+   * triée avant et après. Une étiquette déjà posée ne réécrit rien.
+   */
+  async function etiqueterContact(contactId: string, nomEtiquette: string): Promise<void> {
+    await db.$transaction(async (transaction) => {
+      const tagId = await idEtiquette(transaction, nomEtiquette);
+      const avant = await transaction.tagSurContact.findMany({
+        where: { contactId },
+        select: { tag: { select: { nom: true } } },
+      });
+      const noms = avant.map(({ tag }) => tag.nom);
+      if (noms.includes(nomEtiquette)) return;
+      await transaction.tagSurContact.create({ data: { tagId, contactId } });
+      await journaliserModification(
+        transaction,
+        "CONTACT",
+        contactId,
+        { etiquettes: listeEtiquettes(noms) },
+        { etiquettes: listeEtiquettes([...noms, nomEtiquette]) },
+        contexte,
+      );
+      etiquettesPosees.set(nomEtiquette, (etiquettesPosees.get(nomEtiquette) ?? 0) + 1);
+    });
+  }
+
+  /** Même chose sur un compte, une seule fois par compte et par import. */
+  const comptesDejaEtiquetes = new Set<string>();
+  async function etiqueterCompte(compteIdCible: string, nomEtiquette: string): Promise<void> {
+    const cle = `${compteIdCible}|${nomEtiquette}`;
+    if (comptesDejaEtiquetes.has(cle)) return;
+    comptesDejaEtiquetes.add(cle);
+    await db.$transaction(async (transaction) => {
+      const tagId = await idEtiquette(transaction, nomEtiquette);
+      const avant = await transaction.tagSurCompte.findMany({
+        where: { compteId: compteIdCible },
+        select: { tag: { select: { nom: true } } },
+      });
+      const noms = avant.map(({ tag }) => tag.nom);
+      if (noms.includes(nomEtiquette)) return;
+      await transaction.tagSurCompte.create({ data: { tagId, compteId: compteIdCible } });
+      await journaliserModification(
+        transaction,
+        "COMPTE",
+        compteIdCible,
+        { etiquettes: listeEtiquettes(noms) },
+        { etiquettes: listeEtiquettes([...noms, nomEtiquette]) },
+        contexte,
+      );
+      comptesEtiquetes.set(nomEtiquette, (comptesEtiquetes.get(nomEtiquette) ?? 0) + 1);
+    });
+  }
 
   /**
    * Index « nom normalisé → identifiant du compte ».
@@ -172,11 +293,14 @@ export async function executerImport({
   const clientsHistoriquesDeclares = new Set<string>();
 
   const comptesExistants = await db.compte.findMany({
-    select: { id: true, nom: true, archiveLe: true },
+    select: { id: true, nom: true, archiveLe: true, entite: true },
     // Les fiches actives d'abord : face à deux homonymes, l'une active et
     // l'autre archivée, c'est l'active qui doit être retenue.
     orderBy: { archiveLe: { sort: "asc", nulls: "first" } },
   });
+  /** Société de chaque compte existant, pour nommer ceux d'une autre société. */
+  const societeDesComptes = new Map(comptesExistants.map((compte) => [compte.id, compte.entite]));
+  const nomDesComptes = new Map(comptesExistants.map((compte) => [compte.id, compte.nom]));
   for (const compte of comptesExistants) {
     const cle = normaliser(compte.nom);
     // En cas de doublon déjà présent en base, on retient le premier rencontré
@@ -232,12 +356,13 @@ export async function executerImport({
    * à défaut la personne qui importe. Toute création a un propriétaire. La
    * colonne « BM » du fichier, quand elle nomme un collaborateur connu, prime.
    */
-  const proprietaires = await preparerResolutionResponsable(
+  const proprietaires = await preparerResolutionParCorrespondance(
     proprietaireId ?? contexte.utilisateurId,
   );
   const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
-  // Lot 9d : la société des comptes créés, et celle de chaque contact (règle 32).
-  const societes = await preparerSocietes(contexte);
+  // Lot 9d : la société des comptes créés, et celle de chaque contact (règle
+  // 32). Depuis le correctif « import des panels », celle CHOISIE à l'import.
+  const societes = await preparerSocietes(contexte, entite);
 
   for (const [index, ligne] of lignes.entries()) {
     // +2 : l'utilisateur compte à partir de 1, et la ligne 1 est l'en-tête.
@@ -272,6 +397,10 @@ export async function executerImport({
 
         if (depuisIndex) {
           compteId = depuisIndex;
+          const societeDuCompte = societeDesComptes.get(compteId);
+          if (societeDuCompte && societeDuCompte !== societes.societeImport) {
+            comptesAutreSociete.add(nomDesComptes.get(compteId) ?? nomEntreprise);
+          }
 
           if (declarerClient && !clientsHistoriquesDeclares.has(compteId)) {
             const idCompte = compteId;
@@ -348,18 +477,42 @@ export async function executerImport({
       // -----------------------------------------------------------------------
       const email = emailPlausible(valeurChamp(ligne, correspondance, "email"));
 
+      // Le suivi du panel : la colonne « S » d'abord, la couleur ensuite.
+      const couleur = colonneCouleur !== undefined ? (fonds[index]?.[Number(colonneCouleur)] ?? null) : null;
+      const suivi = classerLigne(valeurChamp(ligne, correspondance, "suivi"), couleur);
+      const effet = suivi ? EFFETS_SUIVI[suivi.code] : null;
+      if (suivi) {
+        classement.set(suivi.code, (classement.get(suivi.code) ?? 0) + 1);
+        if (suivi.parCouleur) classeesParCouleurSeule++;
+      }
+
+      // Les numéros : « x » = enrichissement tenté sans résultat, « Perso :
+      // … / Pro : … » séparés, le reste gardé pour les notes.
+      const numeros = lireNumeros(valeurChamp(ligne, correspondance, "mobile"));
+      if (numeros.separes) numerosSepares++;
+      if (numeros.autres.length > 0) numerosEnNotes++;
+      if (numeros.sansResultat) enrichissementsSansResultat++;
+      const notes = [
+        valeurChamp(ligne, correspondance, "notes"),
+        numeros.autres.length > 0 ? `Autres numéros (import) : ${numeros.autres.join(" / ")}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
       const donneesContact = {
         prenom: prenom ?? "",
         nom: nom ?? "",
         email,
         emailPerso: emailPlausible(valeurChamp(ligne, correspondance, "emailPerso")),
         telephone: valeurChamp(ligne, correspondance, "telephone"),
-        mobile: valeurChamp(ligne, correspondance, "mobile"),
+        mobile: numeros.mobile,
+        mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numeros.mobilePerso,
+        enrichiSansResultatLe: numeros.sansResultat ? maintenant : null,
         linkedinUrl: normaliserUrl(valeurChamp(ligne, correspondance, "linkedinUrl")),
         intitulePoste: valeurChamp(ligne, correspondance, "intitulePoste"),
         departement: valeurChamp(ligne, correspondance, "departement"),
         localisation: valeurChamp(ligne, correspondance, "localisation"),
-        notes: valeurChamp(ligne, correspondance, "notes"),
+        notes: notes || null,
         seniorite:
           devinerSeniorite(valeurChamp(ligne, correspondance, "seniorite")) ??
           // Faute de colonne dédiée, on déduit la séniorité de l'intitulé de
@@ -377,6 +530,7 @@ export async function executerImport({
       // Recherche d'un contact déjà présent, par ordre de fiabilité
       // décroissante : l'email d'abord, le couple nom/entreprise ensuite.
       const champsExistant = { id: true, optOut: true, archiveLe: true } as const;
+      let contactEcrit: string;
       let existant = email
         ? await db.contact.findUnique({ where: { email }, select: champsExistant })
         : null;
@@ -415,6 +569,20 @@ export async function executerImport({
           if (actuel[cle as keyof typeof actuel] === null || actuel[cle as keyof typeof actuel] === "") {
             aCompleter[cle] = valeur;
           }
+        }
+
+        // LE SUIVI DU FICHIER, SANS ÉCRASER (règle 5) : un statut ne se pose
+        // que sur un contact encore « À contacter » — un statut travaillé dans
+        // le CRM est plus récent que le fichier. L'OPPOSITION, elle, se pose
+        // toujours et ne s'enlève jamais : c'est une protection (règle 4).
+        if (effet?.statut && actuel.statut === "A_CONTACTER") {
+          aCompleter.statut = effet.statut;
+          statutsPoses++;
+        }
+        if (effet?.opposition && !actuel.optOut) {
+          aCompleter.optOut = true;
+          aCompleter.optOutLe = maintenant;
+          oppositionsPosees++;
         }
 
         // Un contact archivé présent dans le fichier redevient actif : le
@@ -456,9 +624,13 @@ export async function executerImport({
         }
         resultat.contactsMaj++;
 
-        // Rattachement à la liste : jamais pour un contact en opposition RGPD,
-        // jamais non plus chez un compte qu'on ne démarche plus (lot 9b).
-        if (listeId && !existant.optOut && (await rattachableALaListe(compteId ?? null))) {
+        contactEcrit = existant.id;
+
+        // Rattachement à la liste : jamais pour un contact en opposition RGPD
+        // — y compris celle que CE fichier vient de poser —, jamais non plus
+        // chez un compte qu'on ne démarche plus (lot 9b).
+        const opposeDesormais = existant.optOut || Boolean(effet?.opposition);
+        if (listeId && !opposeDesormais && (await rattachableALaListe(compteId ?? null))) {
           await db.contactDansListe.upsert({
             where: { contactId_listeId: { contactId: existant.id, listeId } },
             create: { contactId: existant.id, listeId },
@@ -473,9 +645,11 @@ export async function executerImport({
               ...donneesContact,
               // Un contact suit la société de son compte (règle 32).
               entite: await societes.duContact(donneesContact.compteId),
-              statut: "A_CONTACTER",
+              statut: effet?.statut ?? "A_CONTACTER",
+              optOut: Boolean(effet?.opposition),
+              optOutLe: effet?.opposition ? maintenant : null,
               source: "IMPORT_EXCEL",
-              dateCollecte: new Date(),
+              dateCollecte: maintenant,
               proprietaireId: proprietaireLigne,
               importBatchId: batchId,
             },
@@ -485,6 +659,9 @@ export async function executerImport({
           return contact;
         });
         resultat.contactsCrees++;
+        contactEcrit = cree.id;
+        if (effet?.statut) statutsPoses++;
+        if (effet?.opposition) oppositionsPosees++;
 
         // On tient l'index de repli à jour : sans cela, une seconde ligne
         // portant le même nom dans le même fichier créerait un doublon.
@@ -495,12 +672,17 @@ export async function executerImport({
           }
         }
 
-        if (listeId && (await rattachableALaListe(compteId ?? null))) {
+        if (listeId && !effet?.opposition && (await rattachableALaListe(compteId ?? null))) {
           await db.contactDansListe.create({
             data: { contactId: cree.id, listeId },
           });
         }
       }
+
+      // Les étiquettes du suivi : sur le contact, et sur son compte quand un
+      // prestataire y a été croisé.
+      if (effet?.etiquetteContact) await etiqueterContact(contactEcrit, effet.etiquetteContact);
+      if (effet?.etiquetteCompte && compteId) await etiqueterCompte(compteId, effet.etiquetteCompte);
     } catch (erreur) {
       // Une ligne fautive ne doit jamais interrompre l'import des 499 autres :
       // on la consigne et on continue.
@@ -539,13 +721,63 @@ export async function executerImport({
     );
   }
 
-  if (proprietaires.inconnus.size > 0) {
+  if (proprietaires.nonAttribues.size > 0) {
     resultat.avertissements.push(
-      `Business Manager non reconnu(s) : ${[...proprietaires.inconnus].join(", ")}. ` +
-        "Les fiches concernées ont été attribuées par défaut. Créez ces collaborateurs, " +
-        "puis corrigez l'attribution des fiches concernées.",
+      `Fiches créées sans porteur (seule la direction les voit, et les réattribue depuis l'organigramme) : ${[
+        ...proprietaires.nonAttribues,
+      ]
+        .map(([valeur, { motif, lignes: nombre }]) => `« ${valeur} » — ${MOTIFS_SANS_PORTEUR[motif]} (${nombre} ligne${nombre > 1 ? "s" : ""})`)
+        .join(" ; ")}.`,
     );
   }
+
+  if (comptesAutreSociete.size > 0) {
+    // Décision de Louis (25/11/2026) : rien n'est tranché en silence. Un
+    // compte n'a qu'une société ; ses nouveaux contacts la suivent (règle 32).
+    resultat.avertissements.push(
+      `Entreprises déjà suivies par une autre société que celle choisie — leurs contacts y ont été rattachés : ${[
+        ...comptesAutreSociete,
+      ]
+        .sort((a, b) => a.localeCompare(b, "fr"))
+        .join(", ")}. Accordez un accès partagé si l'autre société doit les voir.`,
+    );
+  }
+
+  // --- Compte rendu chiffré ----------------------------------------------------
+  const rapport = resultat.rapport;
+  for (const code of CODES_SUIVI) {
+    const nombre = classement.get(code) ?? 0;
+    if (nombre > 0) rapport.push({ libelle: `Suivi « ${code} » — ${EFFETS_SUIVI[code].libelle}`, nombre });
+  }
+  if (classement.size > 0) {
+    rapport.push({ libelle: "Dont lignes classées par leur seule couleur", nombre: classeesParCouleurSeule });
+  }
+  rapport.push(
+    { libelle: "Statuts posés (contacts encore « À contacter »)", nombre: statutsPoses },
+    { libelle: "Oppositions au démarchage posées", nombre: oppositionsPosees },
+  );
+  for (const [nomEtiquette, nombre] of etiquettesPosees) {
+    rapport.push({ libelle: `Contacts étiquetés « ${nomEtiquette} »`, nombre });
+  }
+  for (const [nomEtiquette, nombre] of comptesEtiquetes) {
+    rapport.push({ libelle: `Comptes étiquetés « ${nomEtiquette} »`, nombre });
+  }
+  rapport.push(
+    { libelle: "FullEnrich tenté sans résultat (« x »)", nombre: enrichissementsSansResultat },
+    { libelle: "Numéros séparés perso / pro", nombre: numerosSepares },
+    { libelle: "Numéros supplémentaires gardés en notes", nombre: numerosEnNotes },
+  );
+  const sansPorteur = [...proprietaires.nonAttribues.values()].reduce((total, { lignes: n }) => total + n, 0);
+  rapport.push({
+    libelle: "Lignes sans porteur",
+    nombre: sansPorteur,
+    detail: [...proprietaires.nonAttribues.keys()].join(", ") || undefined,
+  });
+  rapport.push({
+    libelle: "Entreprises déjà suivies par une autre société",
+    nombre: comptesAutreSociete.size,
+    detail: [...comptesAutreSociete].join(", ") || undefined,
+  });
 
   return resultat;
 }
@@ -557,4 +789,9 @@ export async function executerImport({
 function estUnOui(valeur: string | null): boolean {
   if (!valeur) return false;
   return ["oui", "o", "x", "vrai", "true", "1", "yes", "y"].includes(valeur.trim().toLowerCase());
+}
+
+/** Les étiquettes d'une fiche, triées, comme le journal les compare. */
+function listeEtiquettes(noms: string[]): string | null {
+  return noms.length > 0 ? [...noms].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null;
 }

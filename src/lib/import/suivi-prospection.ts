@@ -1,0 +1,187 @@
+/**
+ * =============================================================================
+ *  Le suivi d'un panel de prospection : codes, couleurs et numéros
+ * =============================================================================
+ *  Correctif « import des panels » (25/11/2026). Les panels Excel de MISTRAL
+ *  et de CONSULTING portent leur suivi de deux façons :
+ *
+ *    · une colonne « S », à valeurs imposées (RDV, ECHANGE, CHAOTIQUE, X,
+ *      EXTERNE, HS, DANGER) ;
+ *    · la COULEUR DE FOND de la ligne, selon la légende du fichier — et dans
+ *      le panel CONSULTING, environ 180 lignes ne sont classées QUE par elle.
+ *
+ *  LA COLONNE PRIME, LA COULEUR NE SERT QUE SI ELLE EST VIDE (décision de
+ *  Louis du 25/11/2026). Une couleur se pose d'un clic et se recopie avec la
+ *  mise en forme d'une ligne voisine ; un code se tape.
+ *
+ *  Tout ici est PUR : aucune base, aucun fichier. Le moteur d'import décide
+ *  quand l'appliquer (règle 5 : on ne remplace pas un statut déjà travaillé).
+ * =============================================================================
+ */
+
+import type { StatutContact } from "@/lib/referentiels";
+import { normaliser } from "@/lib/utils";
+
+export const CODES_SUIVI = ["RDV", "ECHANGE", "CHAOTIQUE", "X", "EXTERNE", "HS", "DANGER"] as const;
+export type CodeSuivi = (typeof CODES_SUIVI)[number];
+
+/** Étiquettes posées par l'import. Leur NOM est la clé : ne pas le changer. */
+export const ETIQUETTE_EXTERNE = "Externe (prestataire chez le client)";
+export const ETIQUETTE_HORS_CIBLE = "Hors cible";
+/**
+ * Posée sur le COMPTE quand on y a croisé un prestataire : le recours à la
+ * prestation y est constaté. Le score de compte du lot D pourra la lire ; ce
+ * correctif ne touche à aucun de ses fichiers.
+ */
+export const ETIQUETTE_PRESTATION_CONSTATEE = "Recours à la prestation constaté";
+
+export type EffetSuivi = {
+  /** Statut à poser sur un contact encore « À contacter ». */
+  statut: StatutContact | null;
+  /** Opposition au démarchage : définitive, posée même sur une fiche travaillée. */
+  opposition: boolean;
+  etiquetteContact: string | null;
+  etiquetteCompte: string | null;
+  libelle: string;
+};
+
+/**
+ * Ce que chaque code veut dire dans le CRM. La table est celle validée par
+ * Louis le 25/11/2026 ; `libelle` reprend la légende des panels.
+ */
+export const EFFETS_SUIVI: Record<CodeSuivi, EffetSuivi> = {
+  RDV: { statut: "INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Rendez-vous obtenu ou réalisé" },
+  ECHANGE: { statut: "EN_DISCUSSION", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange intéressant, à rappeler" },
+  CHAOTIQUE: { statut: "CONTACTE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange chaotique, à rappeler quand même" },
+  X: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Plus rien à en tirer" },
+  // Un prestataire n'est pas un décideur : son statut ne bouge pas, mais sa
+  // présence dit que le compte achète de la prestation.
+  EXTERNE: {
+    statut: null,
+    opposition: false,
+    etiquetteContact: ETIQUETTE_EXTERNE,
+    etiquetteCompte: ETIQUETTE_PRESTATION_CONSTATEE,
+    libelle: "Externe (prestataire chez le client)",
+  },
+  HS: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: ETIQUETTE_HORS_CIBLE, etiquetteCompte: null, libelle: "Hors cible (mauvais poste ou métier)" },
+  // La personne a demandé à ne plus être contactée : règle 4.
+  DANGER: { statut: null, opposition: true, etiquetteContact: null, etiquetteCompte: null, libelle: "Signalement : ne pas appeler" },
+};
+
+/**
+ * La légende des panels, couleur de fond (ARGB, telle qu'Excel l'écrit) →
+ * code. Ce ne sont PAS des couleurs d'interface (règle 1) : ce sont des
+ * identifiants lus dans un fichier. Le cyan de la « ligne sélectionnée »
+ * (FF08F1FF) n'est volontairement pas ici : il ne classe rien.
+ */
+export const COULEURS_SUIVI: Readonly<Record<string, CodeSuivi>> = {
+  FF00B0F0: "RDV",
+  FF92D050: "ECHANGE",
+  FFFFC000: "CHAOTIQUE",
+  FFFF0000: "X",
+  FFFFFF00: "EXTERNE",
+  FF7030A0: "HS",
+  FF002060: "DANGER",
+};
+
+export type ClassementSuivi = { code: CodeSuivi; parCouleur: boolean } | null;
+
+/** Lit la colonne « S » : exacte, sans casse ni accent. Toute autre valeur vaut rien. */
+export function lireCodeSuivi(valeur: string | null): CodeSuivi | null {
+  if (!valeur) return null;
+  const cle = normaliser(valeur).toUpperCase();
+  return (CODES_SUIVI as readonly string[]).includes(cle) ? (cle as CodeSuivi) : null;
+}
+
+/**
+ * Le classement d'une ligne : la colonne d'abord, la couleur ensuite.
+ * `parCouleur` dit au compte rendu combien de lignes n'ont été classées que
+ * par leur couleur — c'est la part la moins sûre, et elle doit se voir.
+ */
+export function classerLigne(codeColonne: string | null, couleurFond: string | null): ClassementSuivi {
+  const code = lireCodeSuivi(codeColonne);
+  if (code) return { code, parCouleur: false };
+  const parCouleur = couleurFond ? COULEURS_SUIVI[couleurFond.toUpperCase()] : undefined;
+  return parCouleur ? { code: parCouleur, parCouleur: true } : null;
+}
+
+// -----------------------------------------------------------------------------
+//  Numéros de téléphone
+// -----------------------------------------------------------------------------
+
+export type NumerosLus = {
+  /** Mobile professionnel, ou le seul numéro quand rien ne le qualifie. */
+  mobile: string | null;
+  mobilePerso: string | null;
+  /** Ce qu'on n'a pas su ranger, gardé tel quel pour les notes. */
+  autres: string[];
+  /** Le « x » de FullEnrich : enrichissement tenté, aucun numéro trouvé. */
+  sansResultat: boolean;
+  /** Vrai si la cellule distinguait « perso » et « pro ». */
+  separes: boolean;
+};
+
+const AUCUN: NumerosLus = { mobile: null, mobilePerso: null, autres: [], sansResultat: false, separes: false };
+
+/** Un numéro plausible : au moins neuf chiffres. */
+function estUnNumero(texte: string): boolean {
+  return (texte.match(/\d/g) ?? []).length >= 9;
+}
+
+/**
+ * Lit la cellule « ALL MOBILE PHONE NUMBERS (FULLENRICH) » telle qu'on la
+ * trouve dans les panels :
+ *
+ *   · « x »                                → aucun numéro, enrichissement tenté ;
+ *   · « 06 12 34 56 78 »                   → mobile ;
+ *   · « Perso : 06… ⏎ Pro : 07… »          → mobile perso et mobile pro, séparés ;
+ *   · « +336… ⏎ ⏎ +337… » (sans étiquette) → le premier en mobile, les autres
+ *                                            gardés pour les notes : on ne sait
+ *                                            pas lequel est le bon.
+ *
+ * Tout ce qui n'est pas lisible part dans `autres` : on ne jette jamais un
+ * numéro, on ne l'invente pas non plus.
+ */
+export function lireNumeros(valeur: string | null): NumerosLus {
+  if (!valeur) return AUCUN;
+  const texte = valeur.trim();
+  if (!texte) return AUCUN;
+  if (/^x$/i.test(texte)) return { ...AUCUN, sansResultat: true };
+
+  const morceaux = texte
+    .split(/\r?\n|;|&|\s\/\s/)
+    .map((morceau) => morceau.trim())
+    .filter(Boolean);
+
+  let pro: string | null = null;
+  let perso: string | null = null;
+  const sansEtiquette: string[] = [];
+  const autres: string[] = [];
+
+  for (const morceau of morceaux) {
+    const etiquette = /^(perso(?:nnel)?|pro(?:fessionnel)?)\s*[:：-]?\s*(.*)$/i.exec(morceau);
+    const numero = (etiquette ? etiquette[2] : morceau).trim();
+    if (!estUnNumero(numero)) {
+      // « Pro : » sans numéro derrière ne dit rien ; tout autre texte se garde.
+      if (!etiquette || numero) autres.push(morceau);
+      continue;
+    }
+    if (etiquette && /^perso/i.test(etiquette[1])) {
+      if (perso) autres.push(numero);
+      else perso = numero;
+    } else if (etiquette) {
+      if (pro) autres.push(numero);
+      else pro = numero;
+    } else if (!sansEtiquette.includes(numero)) {
+      sansEtiquette.push(numero);
+    }
+  }
+
+  const separes = perso !== null || pro !== null;
+  // Sans étiquette, le premier numéro est le mobile (c'était déjà le cas avant
+  // ce correctif) ; s'il y avait déjà un « pro », les numéros nus vont aux notes.
+  const mobile = pro ?? sansEtiquette.shift() ?? null;
+  autres.push(...sansEtiquette);
+
+  return { mobile, mobilePerso: perso, autres, sansResultat: false, separes };
+}

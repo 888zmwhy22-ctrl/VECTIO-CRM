@@ -84,3 +84,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Sorties de travail de Claude Code, propres à un poste : jamais dans Git.
+/Claude outputs/

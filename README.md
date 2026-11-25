@@ -83,7 +83,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Besoins** | Recherches de profils exprimées par les clients, en vue pipeline (Ouvert → Qualifié → Proposition → Gagné). TJM, séniorité, durée, télétravail. |
 | **Suivi d'activité** | Journal des appels, emails, messages LinkedIn, rendez-vous — sur une fiche contact, compte ou besoin. |
 | **À faire** | Tâches et relances, groupées par urgence (en retard / aujourd'hui / à venir). Se cochent en un clic. |
-| **Import Excel/CSV** | Détection automatique des colonnes Evaboot / FullEnrich / Sales Navigator, aperçu avant écriture, dédoublonnage. |
+| **Import Excel/CSV** | Détection automatique des colonnes Evaboot / FullEnrich / Sales Navigator, aperçu avant écriture, dédoublonnage. Les panels de prospection : code de suivi « S » et couleur des lignes, initiales des BM mémorisées, société choisie, compte rendu chiffré. |
 | **Listes** | Regroupements de contacts par campagne ou par cible. |
 | **Thèmes** | Clair (défaut), sombre ou comme l'ordinateur, dans Mon profil ; accent bleu VECTIO MISTRAL ou vert VECTIO CONSULTING selon la société de rattachement (au Groupe, un clic sur le logo bascule). |
 | **Recherche & filtres** | Stockés dans l'URL : toute vue filtrée est partageable par simple copier-coller du lien. |

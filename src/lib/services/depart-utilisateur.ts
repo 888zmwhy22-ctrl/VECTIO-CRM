@@ -102,6 +102,11 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // est l'auteur, et cela ne dit rien de ce qu'elle a fait dans le CRM.
   { modele: "JournalModification", colonne: "auteurId", libelle: "ligne(s) de journal", compter: (id) => db.journalModification.count({ where: { auteurId: id, OR: [{ objet: { not: "UTILISATEUR" } }, { objetId: { not: id } }] } }) },
   { modele: "ImportBatch", colonne: "realiseParId", libelle: "import(s)", compter: (id) => db.importBatch.count({ where: { realiseParId: id } }) },
+  // Correctif « import des panels » : « LDB » → lui. Supprimer la fiche ferait
+  // de ces lignes des « non attribué » en silence (SetNull) ; une fois parti,
+  // l'import les signale « collaborateur inactif ».
+  { modele: "CorrespondanceResponsableImport", colonne: "utilisateurId", libelle: "correspondance(s) d'import", compter: (id) => db.correspondanceResponsableImport.count({ where: { utilisateurId: id } }) },
+  { modele: "CorrespondanceResponsableImport", colonne: "modifieParId", libelle: "correspondance(s) d'import fixée(s)", compter: (id) => db.correspondanceResponsableImport.count({ where: { modifieParId: id } }) },
   { modele: "OuvertureDeCompte", colonne: "ouvertParId", libelle: "ouverture(s) de compte", compter: (id) => db.ouvertureDeCompte.count({ where: { ouvertParId: id } }) },
   { modele: "ReunionTeams", colonne: "organisateurId", libelle: "réunion(s) analysée(s)", compter: (id) => db.reunionTeams.count({ where: { organisateurId: id } }) },
   { modele: "PropositionIA", colonne: "decideParId", libelle: "proposition(s) d'IA décidée(s)", compter: (id) => db.propositionIA.count({ where: { decideParId: id } }) },
