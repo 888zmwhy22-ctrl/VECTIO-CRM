@@ -126,28 +126,36 @@ l'application de production, pas un secret.
    le CRM peut écrire dans tout le site, c'est pourquoi il ne contient que
    sa bibliothèque.
 3. **Accorder `Sites.Selected` à l'identité de production.** Portail Azure →
-   `>_` → **PowerShell** :
+   `>_` → **PowerShell** (`PS /home/…>`). La connexion se fait par un code à
+   saisir sur <https://microsoft.com/devicelogin> ; laissez décochée la case
+   « au nom de votre organisation » :
 
 ```powershell
-Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.Read.All"
+Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.Read.All" -UseDeviceCode -NoWelcome
 ```
 
 ```powershell
-$graph = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'"; $role = $graph.AppRoles | Where-Object { $_.Value -eq "Sites.Selected" }; New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId "<identiteSiteProd>" -PrincipalId "<identiteSiteProd>" -ResourceId $graph.Id -AppRoleId $role.Id
+$graph = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'"; $role = $graph.AppRoles | Where-Object { $_.Value -eq "Sites.Selected" }; New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId "<identiteSiteProd>" -PrincipalId "<identiteSiteProd>" -ResourceId $graph.Id -AppRoleId $role.Id | Select-Object PrincipalDisplayName, ResourceDisplayName, CreatedDateTime
 ```
 
-   Ce droit seul n'ouvre **rien** : il permet seulement de recevoir un site.
+   ✅ `vectio-crm-prod` · `Microsoft Graph` · la date. Ce droit seul
+   n'ouvre **rien** : il permet seulement de recevoir un site.
 4. **Ouvrir ce site, et lui seul, à la production**, puis lire l'identifiant
-   de la bibliothèque :
+   de la bibliothèque. Le module « Sites » de Microsoft Graph n'est PAS dans
+   Cloud Shell (`Get-MgSite` inconnu, constaté le 25/11/2026) : on passe par
+   l'appel direct `Invoke-MgGraphRequest`, qui y est :
 
 ```powershell
-Connect-MgGraph -Scopes "Sites.FullControl.All"
+Connect-MgGraph -Scopes "Sites.FullControl.All" -UseDeviceCode -NoWelcome
 ```
 
 ```powershell
-$site = Get-MgSite -SiteId "<votre-tenant>.sharepoint.com:/sites/vectio-crm"; $app = (Get-MgServicePrincipal -ServicePrincipalId "<identiteSiteProd>").AppId; New-MgSitePermission -SiteId $site.Id -Roles "write" -GrantedToIdentities @(@{ Application = @{ Id = $app; DisplayName = "vectio-crm-prod" } }) | Out-Null; (Get-MgSiteDrive -SiteId $site.Id | Where-Object { $_.Name -eq "ENREGISTREMENTS CRM" }).Id
+$g = "https://graph.microsoft.com/v1.0"; $sid = (Invoke-MgGraphRequest GET "$g/sites/<votre-tenant>.sharepoint.com:/sites/vectio-crm").id; $app = (Get-MgServicePrincipal -ServicePrincipalId "<identiteSiteProd>").AppId; $corps = @{ roles = @("write"); grantedToIdentities = @(@{ application = @{ id = $app; displayName = "vectio-crm-prod" } }) } | ConvertTo-Json -Depth 5; Invoke-MgGraphRequest POST "$g/sites/$sid/permissions" -Body $corps -ContentType "application/json" | Out-Null; "Accès accordés sur CRM VECTIO :"; (Invoke-MgGraphRequest GET "$g/sites/$sid/permissions").value | ForEach-Object { "  " + $_.grantedToIdentitiesV2.application.displayName + " (" + ($_.roles -join ",") + ")" }; "Bibliothèque ENREGISTREMENTS CRM :"; ((Invoke-MgGraphRequest GET "$g/sites/$sid/drives").value | Where-Object { $_.name -eq "ENREGISTREMENTS CRM" }).id
 ```
 
+   ✅ Une seule ligne d'accès, `vectio-crm-prod (write)`, puis l'identifiant
+   `b!…`. (Au 25/11/2026 : tenant `vectioconsulting522`, identité
+   `1f753f33-7731-4747-84ee-749237025983`.)
 5. La dernière ligne affiche un **identifiant de bibliothèque** commençant
    par `b!` : il se donne au CRM (`EXPLOITATION.md`, section 3, étape 11).
    Ce n'est pas un secret.
