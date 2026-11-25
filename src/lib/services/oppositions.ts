@@ -92,7 +92,7 @@ export async function chargerListeOpposition(): Promise<ResultatService<ListeOpp
 
 /** Le refus d'une création ou d'un import pour une personne de la liste. */
 export const MESSAGE_PERSONNE_OPPOSEE =
-  "Cette personne s'est opposée au démarchage et sa fiche a été effacée à sa demande : elle ne peut pas être recréée.";
+  "Cette personne s'est opposée au démarchage et sa fiche a été effacée : elle ne peut pas être recréée (même adresse, même numéro, même profil LinkedIn, ou même nom dans la même entreprise).";
 
 /**
  * Refus prêt à rendre si ces coordonnées sont sur la liste — ou si la liste

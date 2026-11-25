@@ -347,7 +347,7 @@ describe("anonymiser", () => {
 
     expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).optOut).toBe(true);
     const empreintes = await db.oppositionDemarchage.findMany();
-    expect(empreintes.map((ligne) => ligne.nature).sort()).toEqual(["EMAIL", "LINKEDIN", "TELEPHONE"]);
+    expect(empreintes.map((ligne) => ligne.nature).sort()).toEqual(["EMAIL", "LINKEDIN", "NOM_COMPTE", "TELEPHONE"]);
     // Rien de lisible : ni l'adresse, ni le numéro.
     const brut = JSON.stringify(empreintes);
     expect(brut).not.toMatch(/jeanne|612345678|banque/i);

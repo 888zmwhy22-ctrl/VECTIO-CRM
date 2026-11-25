@@ -208,6 +208,12 @@ export const NATURES_EMPREINTE = [
   { valeur: "EMAIL", libelle: "Email", ton: "neutre" },
   { valeur: "TELEPHONE", libelle: "Téléphone", ton: "neutre" },
   { valeur: "LINKEDIN", libelle: "Profil LinkedIn", ton: "neutre" },
+  {
+    valeur: "NOM_COMPTE",
+    libelle: "Nom dans son entreprise",
+    ton: "neutre",
+    aide: "Un ancien manager cité par un candidat n'a souvent ni email ni téléphone : son nom, dans ce compte, suffit à le reconnaître.",
+  },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type NatureEmpreinte = (typeof NATURES_EMPREINTE)[number]["valeur"];

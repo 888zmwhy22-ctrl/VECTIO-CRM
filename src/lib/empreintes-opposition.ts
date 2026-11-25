@@ -32,7 +32,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import { cleEmail, cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
+import { cleEmail, cleLinkedin, cleNom, cleTelephone } from "@/lib/dedoublonnage";
 import type { NatureEmpreinte } from "@/lib/referentiels";
 
 const TAILLE_CLE = 32;
@@ -74,6 +74,14 @@ export type CoordonneesPourOpposition = {
   mobile?: string | null;
   mobilePerso?: string | null;
   linkedinUrl?: string | null;
+  /**
+   * Le nom DANS SON ENTREPRISE : la seule chose que l'on sache d'un ancien
+   * manager cité par un candidat. Sans compte, un nom seul ne désigne
+   * personne (deux homonymes existent partout) : il n'est pas retenu.
+   */
+  prenom?: string | null;
+  nom?: string | null;
+  compteId?: string | null;
 };
 
 /**
@@ -83,7 +91,8 @@ export type CoordonneesPourOpposition = {
  * LinkedIn avec ou sans paramètres désignent la même personne :
  *   - email : en minuscules, sans espaces ni « mailto: » ;
  *   - téléphone : au format international (+33 pour la France) ;
- *   - LinkedIn : l'identifiant du profil, sans paramètres ni barre finale.
+ *   - LinkedIn : l'identifiant du profil, sans paramètres ni barre finale ;
+ *   - nom : ses mots sans accents ni majuscules, triés, précédés du compte.
  */
 export function valeursNormalisees(
   coordonnees: CoordonneesPourOpposition,
@@ -98,6 +107,8 @@ export function valeursNormalisees(
   ajouter("TELEPHONE", cleTelephone(coordonnees.mobile));
   ajouter("TELEPHONE", cleTelephone(coordonnees.mobilePerso));
   ajouter("LINKEDIN", cleLinkedin(coordonnees.linkedinUrl));
+  const nom = cleNom(coordonnees.prenom, coordonnees.nom);
+  if (coordonnees.compteId && nom) ajouter("NOM_COMPTE", `${coordonnees.compteId}:${nom}`);
   return [...valeurs.values()];
 }
 

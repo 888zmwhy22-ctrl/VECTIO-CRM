@@ -51,6 +51,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { exigerAccesAuCompte, societeDuContact } from "@/lib/services/societes";
+import { refusSiOpposee } from "@/lib/services/oppositions";
 import type { Contact, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -352,6 +353,12 @@ export async function preparerCreationContact(
   if (refusDroit) return refusDroit;
 
   const { optOut, ...reste } = analyse.data;
+
+  // Lot I6 (règle 4) : une personne opposée au démarchage dont la fiche a été
+  // effacée ne se recrée pas — ni à la main, ni depuis une citation, ni par
+  // l'API. Le refus ne dit rien d'autre : il n'y a plus rien à dire d'elle.
+  const opposee = await refusSiOpposee(reste);
+  if (opposee) return opposee;
 
   const conflit = await verifierEmailLibre(reste.email, contexte);
   if (conflit) return conflit;

@@ -49,6 +49,7 @@ import {
   type LigneEnErreur,
 } from "@/lib/import/noyau-import";
 import type { Contexte } from "@/lib/services/contexte";
+import { chargerListeOpposition, type ListeOpposition } from "@/lib/services/oppositions";
 import {
   journaliserCreation,
   journaliserModification,
@@ -204,6 +205,12 @@ export async function executerImportSignaux({
 
   const entreprisesArchivees = new Set<string>();
   const interlocuteursOpposes = new Set<string>();
+  // Lot I6 : la liste d'opposition qui survit à l'effacement (règle 4),
+  // chargée une fois. Illisible, aucun interlocuteur n'est créé : le signal
+  // reste sur l'entreprise, comme pour une personne opposée.
+  const chargement = await chargerListeOpposition();
+  const listeOpposition = chargement.succes ? chargement.donnees : null;
+  const effaces = new Set<string>();
 
   for (const [index, ligne] of lignes.entries()) {
     // +2 : l'utilisateur compte à partir de 1, et la ligne 1 est l'en-tête.
@@ -325,6 +332,8 @@ export async function executerImportSignaux({
         contexte,
         resultat,
         opposes: interlocuteursOpposes,
+        listeOpposition,
+        effaces,
         maintenant,
       });
 
@@ -400,6 +409,13 @@ export async function executerImportSignaux({
     );
   }
 
+  if (!chargement.succes) resultat.avertissements.push(`Aucun interlocuteur n'a été créé ni rattaché. ${chargement.message}`);
+  if (effaces.size > 0) {
+    resultat.avertissements.push(
+      `Interlocuteur(s) opposé(s) au démarchage dont la fiche a été effacée : ${[...effaces].join(", ")}. ` +
+        "Aucune fiche n'a été recréée ; la tâche a été créée sur l'entreprise.",
+    );
+  }
   if (interlocuteursOpposes.size > 0) {
     resultat.avertissements.push(
       `Interlocuteur(s) opposé(s) au démarchage : ${[...interlocuteursOpposes].join(", ")}. ` +
@@ -434,6 +450,8 @@ async function rattacherInterlocuteur({
   contexte,
   resultat,
   opposes,
+  listeOpposition,
+  effaces,
   maintenant,
 }: {
   ligne: string[];
@@ -444,6 +462,9 @@ async function rattacherInterlocuteur({
   contexte: Contexte;
   resultat: ResultatImportSignaux;
   opposes: Set<string>;
+  /** Lot I6 : `null` si la liste n'a pas pu être lue — alors, aucun interlocuteur. */
+  listeOpposition: ListeOpposition | null;
+  effaces: Set<string>;
   /** L'heure de l'import : la date de collecte et l'échéance du signal concordent. */
   maintenant: Date;
 }): Promise<string | null> {
@@ -452,6 +473,19 @@ async function rattacherInterlocuteur({
   if (!prenom && !nom) return null;
 
   const email = emailPlausible(valeurChamp(ligne, correspondance, "email"));
+  if (!listeOpposition) return null;
+  if (
+    listeOpposition.estOpposee({
+      email: valeurChamp(ligne, correspondance, "email"),
+      linkedinUrl: valeurChamp(ligne, correspondance, "linkedinUrl"),
+      prenom,
+      nom,
+      compteId,
+    })
+  ) {
+    effaces.add(`${prenom ?? ""} ${nom ?? ""}`.trim());
+    return null;
+  }
   const donnees = {
     prenom: prenom ?? "",
     nom: nom ?? "",
