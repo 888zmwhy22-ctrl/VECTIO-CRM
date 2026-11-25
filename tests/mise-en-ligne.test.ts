@@ -14,7 +14,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { evaluerControles, type Controle } from "@/lib/controles-mise-en-ligne";
 import { refusDepotSansSharePoint } from "@/lib/documents/stockage";
@@ -174,6 +174,11 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     expect(lire(".github/workflows/deploiement.yml")).toMatch(/cp -r certificats \.next\/standalone\/certificats/);
     expect(lire("src/lib/client-prisma.ts")).toMatch(/rejectUnauthorized: true/);
     expect(lire("src/lib/client-prisma.ts")).not.toMatch(/rejectUnauthorized: false/);
+    // Le certificat livré est bien l'autorité racine de Supabase, et elle vit encore.
+    const autorite = new X509Certificate(readFileSync("certificats/supabase-racine.crt"));
+    expect(autorite.ca).toBe(true);
+    expect(autorite.subject).toMatch(/CN=Supabase Root 2021 CA/);
+    expect(new Date(autorite.validTo).getTime()).toBeGreaterThan(Date.now());
   });
 
   it("avant chaque mise en production : sauvegarde complète vers le stockage privé, PUIS migrations", () => {
