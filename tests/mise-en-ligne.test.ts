@@ -214,6 +214,9 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
   it("le projet Supabase est fermé par script : rôles de l'API sans droit, contrôles relancés à la fin", () => {
     const roles = lire("infra/scripts/creer-les-roles-supabase.sh");
     expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM PUBLIC;/);
+    // La première migration crée le schéma « s'il n'existe pas » : sans ce
+    // droit, une base construite par les migrations seules est refusée.
+    expect(roles).toMatch(/GRANT CREATE ON DATABASE postgres TO \$\{ROLE\};/);
     expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM anon, authenticated, service_role;/);
     expect(roles).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE \$\{ROLE\} IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated/);
     // Supabase refuse à son administrateur de NOMMER un attribut réservé,
@@ -254,6 +257,10 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     // peut le créer (constaté le 25/11/2026 : « permission denied »).
     expect(copie).toMatch(/sed -e '\/\^CREATE SCHEMA public;\$\/d'/);
     expect(copie).toMatch(/set -o pipefail/);
+    // L'option de colonne propre à Supabase, qu'un PostgreSQL ordinaire refuse
+    // (constaté au test de restauration du 25/11/2026) : le retour vers Azure
+    // en dépend.
+    expect(copie).toContain("-e '/ SET (pg_attver=[0-9]*);$/d'");
     expect(copie).toMatch(/\[ "\$AVANT" = "\$APRES" \]/);
     expect(lire("package.json")).toMatch(/"transferer-la-base": "bash scripts\/transferer-la-base\.sh"/);
   });

@@ -33,7 +33,11 @@
 #       le disque. Les lignes qui (re)créent le schéma `public` lui-même sont
 #       retirées au passage : il existe déjà dans la cible, et chez Supabase
 #       seul Supabase peut le créer (« permission denied for database
-#       postgres », constaté le 25/11/2026) ;
+#       postgres », constaté le 25/11/2026). Même chose pour l'option de
+#       colonne `pg_attver`, propre au PostgreSQL de Supabase : un PostgreSQL
+#       ordinaire (Azure, le Mac) la refuse (« unrecognized parameter »,
+#       constaté au test de restauration du 25/11/2026). Elle ne porte
+#       aucune donnée ;
 #    4. il compte les lignes de chaque table côté cible et COMPARE. Un seul
 #       écart, et il le dit et échoue ;
 #    5. en production, il tente de reposer la marque VECTIO-BASE-REELLE (chez
@@ -163,6 +167,7 @@ etape "Copie ${NOM_SOURCE} → ${CHEZ} (une seule transaction)"
 set -o pipefail
 source_dump \
   | sed -e '/^CREATE SCHEMA public;$/d' -e '/^COMMENT ON SCHEMA public IS /d' -e '/^ALTER SCHEMA public OWNER TO /d' \
+        -e '/ SET (pg_attver=[0-9]*);$/d' \
   | docker exec -i -e PGURL "$CONTENEUR" sh -c \
       'psql "$PGURL" --quiet --no-psqlrc --set ON_ERROR_STOP=1 --single-transaction >/dev/null'
 ok "Copiée"
