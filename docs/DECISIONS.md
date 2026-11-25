@@ -923,7 +923,7 @@ Vu en recette, le 25/11/2026 (`EXPLOITATION.md` §3, étape 10 ; journal §9) :
 
 Reste à voir en ligne :
 
-- [ ] Un PDF déposé en recette arrive dans le SharePoint de recette
+- [ ] Un PDF déposé en PRODUCTION (fiche « Essai SharePoint ») arrive dans « CRM VECTIO » → « ENREGISTREMENTS CRM » → `Candidats`, puis disparaît à l'anonymisation de la fiche (la recette n'a pas de SharePoint, décision du 25/11/2026)
 - [ ] La bulle d'actions propose « Signaler un problème » sur chaque page
 - [ ] La première mise en production sur base VIDE : « rien à sauvegarder », migrations, `/sante` vert
 - [ ] `initialiser-production` : huit données de départ ✓, fondateur créé, puis connexion réussie ; une seconde exécution refuse
