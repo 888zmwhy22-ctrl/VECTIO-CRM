@@ -180,6 +180,33 @@ coûte rien.
    (prod)`** → *Utilisateurs et groupes* → **+ Ajouter un
    utilisateur/groupe** → *Utilisateurs* → la personne → *Sélectionner* →
    **Attribuer** (le rôle « Default Access » convient).
+
+   **Plusieurs d'un coup** — Cloud Shell, **PowerShell** (essayé le
+   25/11/2026 ; les modules « Users » et « Sites » de Graph ne sont pas dans
+   Cloud Shell, d'où `Invoke-MgGraphRequest`). D'abord la liste, une adresse
+   par ligne :
+
+```powershell
+$emails = @"
+prenom.nom@vectio-consulting.com
+autre.personne@vectio-consulting.com
+"@
+```
+
+   puis la connexion (un code sur <https://microsoft.com/devicelogin>) et
+   l'affectation, sans risque à relancer :
+
+```powershell
+Connect-MgGraph -Scopes "AppRoleAssignment.ReadWrite.All","Application.Read.All","User.Read.All" -UseDeviceCode -NoWelcome
+```
+
+```powershell
+$sp = Get-MgServicePrincipal -Filter "displayName eq 'VECTIO CRM (prod)'"; $deja = (Get-MgServicePrincipalAppRoleAssignedTo -ServicePrincipalId $sp.Id -All).PrincipalId; foreach ($e in ($emails -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })) { try { $u = Invoke-MgGraphRequest GET "https://graph.microsoft.com/v1.0/users/$e`?`$select=id,displayName" -ErrorAction Stop } catch { $u = $null }; if (-not $u) { "✗ $e : introuvable dans Entra (vérifiez l'adresse)" } elseif ($deja -contains $u.id) { "= $e : déjà affecté" } else { try { New-MgServicePrincipalAppRoleAssignedTo -ServicePrincipalId $sp.Id -PrincipalId $u.id -ResourceId $sp.Id -AppRoleId ([Guid]::Empty) -ErrorAction Stop | Out-Null; "✓ $e : affecté ($($u.displayName))" } catch { "✗ $e : $($_.Exception.Message)" } } }
+```
+
+   ✅ Une ligne par adresse : `✓ affecté`, `= déjà affecté`, ou `✗` et la
+   raison. **Personne n'est prévenu** : ni Entra ni le CRM n'envoient
+   d'invitation — c'est l'e-mail de Louis (`EXPLOITATION.md`, section 5).
 2. Pour la **recette**, seulement si la personne doit y tester : la même
    chose sur **`VECTIO CRM (recette)`**.
 
