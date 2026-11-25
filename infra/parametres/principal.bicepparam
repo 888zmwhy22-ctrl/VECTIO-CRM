@@ -10,7 +10,10 @@
 //    ENTRA_RECETTE  l'identifiant de « VECTIO CRM (recette) » ;
 //    ENTRA_OUTLOOK  l'identifiant de « VECTIO CRM — Outlook (prod) » (facultatif) ;
 //    EMAILS_ALERTES qui prévenir (l'adresse n'est donc jamais dans le dépôt) ;
-//    SHAREPOINT_PROD / SHAREPOINT_RECETTE  les bibliothèques, une fois créées.
+//    SHAREPOINT_PROD / SHAREPOINT_RECETTE  les bibliothèques, une fois créées ;
+//    BASE_AZURE     « true » le jour où la base revient sur PostgreSQL Azure
+//                   (absente : la base est chez Supabase, décision du
+//                   25/11/2026).
 //
 //  Le mot de passe administrateur de la base est lu DANS LE COFFRE par
 //  `getSecret` : la commande ne le voit pas, et l'historique des déploiements
@@ -18,6 +21,8 @@
 // =============================================================================
 
 using '../main.bicep'
+
+param baseAzure = bool(readEnvironmentVariable('BASE_AZURE', 'false'))
 
 param motDePasseAdministrateurPostgres = az.getSecret(
   readEnvironmentVariable('ABONNEMENT'),

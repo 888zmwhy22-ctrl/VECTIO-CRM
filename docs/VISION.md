@@ -1009,7 +1009,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Débloquer en un clic | Chaque refus nomme ses manques, code par code, et dit comment les lever : sur place dans la fenêtre du blocage, « aller à » l'écran exact avec retour automatique et saisie conservée, ou à qui demander ; les refus (opposition au démarchage, « no go », fiche anonymisée…) restent sans bouton. Règle 41 | Local | **Livré** le 18/11/2026, derrière l'interrupteur `DEBLOQUER_EN_UN_CLIC` (allumé en recette, éteint en production) : recrutement (EC1, EC, Propal, RH+, remise en process), Shooté / RT / R+ et sortie d'un R+, démarrage D+ (entretiens à mener, remise en process), rendez-vous réalisé, doublons de compte et de contact, email d'information RGPD. Restent à brancher les blocages d'administration (voir `DECISIONS.md`, section 4) |
 | Audit avant mise en ligne | Rapport classé par gravité (`docs/AUDIT-MISE-EN-LIGNE.md`) puis corrections : documents cloisonnés, authentification qui refuse de démarrer si elle est mal réglée, registre RGPD, performance, doublons candidats masqués, traces d'accès, journal et écran des erreurs, migrations additives vérifiées, annonces par société | Local | **Livré** le 17/11/2026 (bloquants B1–B4, importants I1, I3, I5, I9, I10, I11, I13 ; base réelle migrée après sauvegarde). Restent I2, I4, I6, I7, I8, I12 |
 | Qualité ISO 9001 | Arriver à l'audit de certification avec presque toutes les preuves dans le CRM (`docs/ISO9001-CORRESPONDANCE.md`) : registre des réclamations et actions correctives (Q1), suivi de mission et satisfaction client (Q2), évaluation des prestataires (Q3a), bilans annuels, entretiens de parcours professionnel et formations (Q3b), indicateurs et objectifs qualité (Q4), dossier ISO 9001 et revue de direction (Q5). Règle 42 | Local | **Livré** le 19/11/2026, derrière les interrupteurs `QUALITE_ISO` et `BILANS_RH` (allumés en recette, éteints en production). `BILANS_RH` attend la relecture des règles R1 à R12 par le conseil RH. Cinq migrations additives, pas encore appliquées à la base réelle |
-| 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes, restauration de la base réelle du Mac | Azure (payant) | Quand je le décide |
+| 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 
 Les lots 4 à 9 peuvent être faits dans l'ordre voulu après le 3a ; le 3b peut
 être déclenché à n'importe quel moment après le 3a.
@@ -1055,11 +1055,13 @@ section 3 ; les gestes de l'administrateur Microsoft 365, dans
    Insights, alerte).
 5. SharePoint branché AVANT le premier vrai CV (le dépôt est fermé en
    production tant qu'il ne l'est pas).
-6. Production : **la base réelle du Mac est copiée dans Azure** (comparaison
-   du nombre de lignes de chaque table avant et après), puis mise en
-   production par le bouton de GitHub. La base réelle du Mac et ses
-   sauvegardes sont **conservées sans limite de durée**, jusqu'à demande
-   explicite de suppression ; sa sauvegarde automatique continue 30 jours.
+6. Production : **elle démarre vide** (décision du 25/11/2026). La mise en
+   production par le bouton de GitHub applique les migrations, qui posent
+   les données de départ ; `npm run initialiser-production` crée le compte
+   fondateur, une seule fois ; tout le reste se saisit à l'écran. La base
+   réelle du Mac n'est pas copiée : elle et ses sauvegardes sont
+   **conservées**, jusqu'à demande explicite de suppression, et la coupure
+   de sa sauvegarde automatique est proposée juste après.
 7. Test de restauration le jour même ; MFA obligatoire avant l'ouverture.
 
 ## 6. Hébergement (lot 3b, décisions du 18/11/2026)
@@ -1068,6 +1070,11 @@ section 3 ; les gestes de l'administrateur Microsoft 365, dans
   (`rg-vectio-crm`) : **une machine** App Service Linux B2 (une instance,
   aucune mise à l'échelle automatique) pour **deux sites**, et **un serveur**
   PostgreSQL Flexible B1ms pour **deux bases**.
+- **Depuis le 25/11/2026, la base est chez Supabase, à Paris** (un projet Pro
+  pour la production, un projet gratuit pour la recette) : Microsoft n'a plus
+  de capacité B1ms en France Central. Tout le reste reste sur Azure, et le
+  retour est écrit (`docs/EXPLOITATION.md`, section 3 bis). Seule l'adresse de
+  la base, au coffre, change : le code ne sait pas qui l'héberge.
 - **Deux environnements** : la **production** (l'équipe) et la **recette**
   (données de démonstration). Chacun a sa base, son rôle de connexion limité
   à elle, son coffre et sa connexion Microsoft.

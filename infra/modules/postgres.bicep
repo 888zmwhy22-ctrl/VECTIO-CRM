@@ -22,7 +22,12 @@ param ipsSortieApplications array
 
 var utilisateurAdministrateur = 'vectioadmin'
 
-resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+// VERSION DE L'INTERFACE AZURE : 2025-08-01, celle qu'emploie le portail
+// (constat du 19/11/2026). Avec 2024-08-01, Azure refusait Burstable B1ms en
+// France Central (« SkuNotAvailable ») là où le portail, pour les mêmes
+// réglages, le crée. Ne pas revenir à une version plus ancienne sans
+// vérifier ce point.
+resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
   name: nomServeur
   location: localisation
   sku: {
@@ -34,7 +39,19 @@ resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
     administratorLogin: utilisateurAdministrateur
     administratorLoginPassword: motDePasseAdministrateur
     storage: {
+      // SSD PREMIUM (v1), IMPOSÉ — constat du 19/11/2026. Sans type précisé,
+      // Azure choisit désormais en France Central le « SSD Premium v2 », qui
+      // n'accepte PAS le niveau Burstable : la création échouait avec un
+      // trompeur « SkuNotAvailable » (le portail, lui, l'écrit : « Burstable
+      // n'est pas pris en charge pour le serveur avec SSD Premium v2 »).
+      // Le SSD Premium v1 accepte B1ms, et c'est lui que couvrent les 32 Go
+      // offerts pendant 12 mois.
+      type: 'Premium_LRS'
       storageSizeGB: 32
+      // Le niveau de performance du disque, comme le portail l'écrit pour
+      // 32 Go (P4). Précisé plutôt que laissé au défaut d'Azure, qui a
+      // changé une fois déjà (le type de disque, ci-dessus).
+      tier: 'P4'
       // DÉCISION DU 18/11/2026 : PAS D'AUGMENTATION AUTOMATIQUE. Un stockage
       // qui grandit seul grandit aussi la facture, et ne se réduit jamais.
       // L'alerte à 80 % prévient avant qu'il soit plein ; agrandir est alors
@@ -67,7 +84,7 @@ resource serveur 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
 // La même collation qu'en local (`en_US.utf8`) : un tri dépend d'elle.
 // Une opération à la fois : le serveur refuse deux changements simultanés.
 @batchSize(1)
-resource bases 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = [
+resource bases 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2025-08-01' = [
   for nom in [
     'vectio_prod'
     'vectio_recette'
@@ -85,7 +102,7 @@ resource bases 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' 
 // (GitHub le temps d'une migration, Cloud Shell, le Mac le jour J) sont posées
 // et retirées par commande, jamais déclarées ici.
 @batchSize(1)
-resource reglesApplications 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = [
+resource reglesApplications 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2025-08-01' = [
   for (ip, index) in ipsSortieApplications: {
     parent: serveur
     name: 'application-${index}'

@@ -156,8 +156,7 @@ décision, pas paraphraser le *quoi* du code.
     un `.env` versionné ni dans GitHub. `db:vider`, `db:reset`, `db:seed`,
     `test:import` et `test:ecrans` appellent `exigerBaseJetable()`
     (`src/lib/garde-base-reelle.ts`) avant toute écriture, et refusent une base
-    distante comme la **base RÉELLE** du Mac de Louis (`vectio_reelle`, celle
-    qui sera restaurée dans Azure le jour J). Deux vérifications, et il faut
+    distante comme la **base RÉELLE** du Mac de Louis (`vectio_reelle`). Deux vérifications, et il faut
     les deux : l'ADRESSE (où qu'y figure le nom — un `?db=` l'emporte sur le
     chemin pour le pilote de Node), puis le SERVEUR, interrogé sur la base
     qu'il sert et la marque `VECTIO-BASE-REELLE` posée dessus. **DEPUIS LE
@@ -182,9 +181,34 @@ décision, pas paraphraser le *quoi* du code.
     et n'en sort pas, et le mot de passe administrateur de la base arrive au
     déploiement par `getSecret()`. `tests/mise-en-ligne.test.ts` refuse un
     `secrets.` dans les workflows. Une seule commande écrit dans une base en
-    ligne depuis le poste : `scripts/migrer-vers-azure.sh`, qui exige une base
-    VIDE, compare le nombre de lignes de chaque table avant et après, et
-    refuse toute autre combinaison que réelle → production ou démo → recette.
+    ligne depuis le poste : `scripts/transferer-la-base.sh`, qui exige une
+    base VIDE, compare le nombre de lignes de chaque table avant et après, et
+    refuse toute autre combinaison que démo → recette, ou un environnement
+    en ligne vers le même chez l'autre hébergeur.
+
+    **LA PRODUCTION DÉMARRE VIDE** (décision du 25/11/2026) : la base réelle
+    du Mac n'est pas copiée en ligne. Les migrations posent les données de
+    départ, `npm run initialiser-production`
+    (`services/initialisation-production.ts`) les VÉRIFIE sans les réécrire,
+    refuse dès qu'un utilisateur existe, et ne crée que le fondateur, par
+    `ouvrirLePremierAcces`. Tout le reste se saisit à l'écran.
+
+    **LA BASE EST CHEZ SUPABASE, À PARIS, EN ATTENDANT AZURE** (décision du
+    25/11/2026 : Microsoft n'a plus de capacité PostgreSQL Burstable en
+    France Central). Un projet par environnement, base `postgres`, rôles
+    `crm_prod` et `crm_recette` ; `baseAzure = false` dans `infra/`, et
+    « Revenir sur Azure PostgreSQL » (EXPLOITATION, section 3 bis) dit le
+    chemin du retour. La production s'y protège par son RÔLE
+    (`ROLE_PRODUCTION`, `garde-base-locale.ts`), le nom `postgres` ne la
+    distinguant de rien. AUCUNE CLÉ NI BIBLIOTHÈQUE SUPABASE : le CRM ne
+    parle qu'à PostgreSQL, et `tests/mise-en-ligne.test.ts` refuse un
+    `@supabase/…` ou un jeton d'API dans le dépôt. Les rôles de l'API de
+    Supabase (`anon`, `authenticated`) n'ont aucun droit sur le schéma
+    `public` : `infra/scripts/verifier-la-base-supabase.sh` le contrôle,
+    avec le chiffrement imposé, l'API de données aveugle et Auth, Storage,
+    Realtime vides. Le certificat de la base est VÉRIFIÉ : l'autorité de
+    Supabase est livrée (`certificats/`) et ajoutée par
+    `NODE_EXTRA_CA_CERTS`, jamais `rejectUnauthorized: false`.
 
 13. **Local d'abord, payer ensuite** (principe 10 de `docs/VISION.md`). Tout se
     développe et se teste sur le poste, avec les mêmes réglages qu'en ligne.
@@ -1293,8 +1317,9 @@ décision, pas paraphraser le *quoi* du code.
     - **AUCUNE COMMANDE, AUCUNE SESSION NE TOUCHE À LA PRODUCTION** — ni sa
       base, ni son application, ni ses secrets. Claude Code ne livre pas,
       ne migre pas, ne lit pas un coffre de production. Deux exceptions,
-      déjà encadrées : le transfert du jour J (`scripts/migrer-vers-azure.sh`,
-      base VIDE exigée, règle 12) et `creer-fondateur` (règle 10), lancés par
+      déjà encadrées : `initialiser-production` et `creer-fondateur`
+      (règle 10) — et, le jour d'un retour vers Azure, `transferer-la-base.sh`
+      (base VIDE exigée, règle 12) —, lancés par
       Louis ; et les gestes de secours de la section 7 d'EXPLOITATION, qui
       sont les siens, dans Cloud Shell. `tests/mise-en-ligne.test.ts` refuse
       le nom du site, du coffre ou de la base de production dans tout

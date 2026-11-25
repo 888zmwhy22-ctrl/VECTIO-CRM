@@ -38,11 +38,22 @@ export const BASE_DEMO = "vectio_dev";
  * LOT 3b — la base de PRODUCTION, sur le serveur Azure (`infra/`). Depuis la
  * mise en ligne, c'est elle qui fait foi : elle se protège exactement comme la
  * base réelle du Mac, par son nom dans l'adresse ET par la marque que le
- * script de migration y pose (`scripts/migrer-vers-azure.sh`). C'est ce qui
+ * script de transfert y pose (`scripts/transferer-la-base.sh`). C'est ce qui
  * fait refuser à la CLI Prisma tapée à la main un `migrate reset` ou un
  * `db push` sur la production (`prisma.config.ts`).
  */
 export const BASE_PRODUCTION = "vectio_prod";
+
+/**
+ * LE RÔLE de connexion de la production (25/11/2026). Chez Supabase, en
+ * attendant que Microsoft ait de la place pour PostgreSQL, la base de
+ * production s'appelle `postgres` — le nom imposé par Supabase, qui ne la
+ * distingue de rien. Ce qui la désigne sans ambiguïté, c'est le rôle
+ * `crm_prod` (`crm_prod.<projet>` dans l'adresse du connecteur), qui n'entre
+ * dans aucune autre base. Il protège donc comme le nom : où que l'adresse le
+ * mentionne, la base est la réelle.
+ */
+export const ROLE_PRODUCTION = "crm_prod";
 
 /**
  * Marque posée sur la base réelle elle-même (`COMMENT ON DATABASE`). Le nom
@@ -105,7 +116,11 @@ export function mentionneLaBaseReelle(url: string | undefined): boolean {
     // brute, ce qui reste juste.
   }
   const minuscules = decodee.toLowerCase();
-  return minuscules.includes(BASE_REELLE) || minuscules.includes(BASE_PRODUCTION);
+  return (
+    minuscules.includes(BASE_REELLE) ||
+    minuscules.includes(BASE_PRODUCTION) ||
+    minuscules.includes(ROLE_PRODUCTION)
+  );
 }
 
 /**

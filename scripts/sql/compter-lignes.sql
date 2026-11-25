@@ -1,7 +1,7 @@
 -- =============================================================================
 --  Le nombre de lignes de CHAQUE table du schéma public (lot 3b)
 -- =============================================================================
---  Lu des deux côtés d'une copie de base (`scripts/migrer-vers-azure.sh`) :
+--  Lu des deux côtés d'une copie de base (`scripts/transferer-la-base.sh`) :
 --  le même fichier, donc la même façon de compter. Un vrai `count(*)` par
 --  table, pas l'estimation des statistiques, qui peut être fausse juste après
 --  une restauration.

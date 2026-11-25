@@ -14,7 +14,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { evaluerControles, type Controle } from "@/lib/controles-mise-en-ligne";
 import { refusDepotSansSharePoint } from "@/lib/documents/stockage";
@@ -22,7 +22,9 @@ import {
   ADRESSE_FACTICE_SANS_BASE,
   adresseDeLaCliPrisma,
   BASE_PRODUCTION,
+  exigerBaseLocale,
   mentionneLaBaseReelle,
+  ROLE_PRODUCTION,
   natureDeLaBase,
 } from "@/lib/garde-base-locale";
 import { mfaALaConnexion } from "@/lib/principal-client";
@@ -135,6 +137,126 @@ describe("la base de production se protège comme la base réelle", () => {
     // refusée aux commandes destructrices par `exigerBaseLocale`).
     expect(mentionneLaBaseReelle("postgresql://crm_recette:x@psql-vectio-crm.postgres.database.azure.com/vectio_recette")).toBe(false);
   });
+
+  // 25/11/2026 : chez Supabase, la base s'appelle `postgres`. C'est le RÔLE
+  // `crm_prod` qui la désigne, et qui doit suffire à la protéger.
+  const SUPABASE_PROD = "postgresql://crm_prod.abcdefghijklmnopqrst:x@aws-0-eu-west-3.pooler.supabase.com:5432/postgres?sslmode=require";
+  const SUPABASE_RECETTE = "postgresql://crm_recette.tsrqponmlkjihgfedcba:x@aws-0-eu-west-3.pooler.supabase.com:5432/postgres?sslmode=require";
+
+  it("chez Supabase, par son rôle : la CLI Prisma refuse d'y détruire quoi que ce soit", () => {
+    expect(ROLE_PRODUCTION).toBe("crm_prod");
+    expect(mentionneLaBaseReelle(SUPABASE_PROD)).toBe(true);
+    expect(mentionneLaBaseReelle(SUPABASE_RECETTE)).toBe(false);
+    for (const interdite of ["migrate dev", "migrate reset", "db push", "db execute"]) {
+      expect(() => adresseDeLaCliPrisma(interdite, SUPABASE_PROD), interdite).toThrow(/BASE RÉELLE/);
+    }
+    expect(adresseDeLaCliPrisma("migrate deploy", SUPABASE_PROD)).toBe(SUPABASE_PROD);
+    // Distante, la recette reste refusée aux commandes destructrices du poste.
+    expect(() => exigerBaseLocale("db:seed", SUPABASE_RECETTE)).toThrow(/pas sur ce poste/);
+  });
+});
+
+describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", () => {
+  const lire = (fichier: string) => readFileSync(fichier, "utf8");
+
+  it("le serveur PostgreSQL Azure n'est créé que si baseAzure est vrai, et c'est faux par défaut", () => {
+    const principal = lire("infra/main.bicep");
+    expect(principal).toMatch(/param baseAzure bool = false/);
+    expect(principal).toMatch(/module baseDeDonnees 'modules\/postgres\.bicep' = if \(baseAzure\)/);
+    expect(lire("infra/parametres/principal.bicepparam")).toMatch(/readEnvironmentVariable\('BASE_AZURE', 'false'\)/);
+    // Une alerte d'échéance de secret n'existe qu'au format CloudEvents.
+    expect(lire("infra/modules/alertes.bicep")).toMatch(/eventDeliverySchema: 'CloudEventSchemaV1_0'\s*\n\s*destination: \{\s*\n\s*endpointType: 'MonitorAlert'/);
+    // Sans serveur Azure, ses alertes n'ont rien à lire.
+    expect(lire("infra/modules/alertes.bicep")).toMatch(/var alertesBase = alertesActives && !empty\(idServeurBase\)/);
+  });
+
+  it("l'application vérifie le certificat de la base : l'autorité de Supabase est livrée, jamais la vérification coupée", () => {
+    expect(lire("infra/main.bicep")).toMatch(/baseAzure \? '' : '\/home\/site\/wwwroot\/certificats\/supabase-racine\.crt'/);
+    expect(lire("infra/modules/site.bicep")).toMatch(/NODE_EXTRA_CA_CERTS: certificatBase/);
+    expect(lire(".github/workflows/deploiement.yml")).toMatch(/cp -r certificats \.next\/standalone\/certificats/);
+    expect(lire("src/lib/client-prisma.ts")).toMatch(/rejectUnauthorized: true/);
+    expect(lire("src/lib/client-prisma.ts")).not.toMatch(/rejectUnauthorized: false/);
+    // Le certificat livré est bien l'autorité racine de Supabase, et elle vit encore.
+    const autorite = new X509Certificate(readFileSync("certificats/supabase-racine.crt"));
+    expect(autorite.ca).toBe(true);
+    expect(autorite.subject).toMatch(/CN=Supabase Root 2021 CA/);
+    expect(new Date(autorite.validTo).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("avant chaque mise en production : sauvegarde complète vers le stockage privé, PUIS migrations", () => {
+    const bouton = lire(".github/workflows/mise-en-production.yml");
+    const sauvegarde = bouton.indexOf("pg_dump --format=custom");
+    const depot = bouton.indexOf("az storage blob upload --auth-mode login");
+    const controle = bouton.indexOf("elle n'est pas complète");
+    const migrations = bouton.lastIndexOf("npx prisma migrate deploy");
+    expect(sauvegarde).toBeGreaterThan(0);
+    expect(depot).toBeGreaterThan(sauvegarde);
+    expect(controle).toBeGreaterThan(depot);
+    expect(migrations).toBeGreaterThan(controle);
+    // La toute première fois, la base est vide : on le constate (aucune table),
+    // et on ne prend pas l'absence de sauvegarde pour un échec.
+    const premiereFois = bouton.indexOf("Base de production vide (première mise en production)");
+    expect(premiereFois).toBeGreaterThan(0);
+    expect(premiereFois).toBeLessThan(sauvegarde);
+    // Jamais dans un artefact GitHub : une sauvegarde contient des données personnelles.
+    expect(bouton).not.toMatch(/upload-artifact[\s\S]{0,200}\.dump/);
+  });
+
+  it("le stockage des sauvegardes est privé et sans clé d'accès", () => {
+    const stockage = lire("infra/modules/sauvegardes.bicep");
+    expect(stockage).toMatch(/allowBlobPublicAccess: false/);
+    expect(stockage).toMatch(/allowSharedKeyAccess: false/);
+    expect(stockage).toMatch(/publicAccess: 'None'/);
+    // La production seule y dépose ; la recette n'a rien.
+    expect(lire("infra/main.bicep")).toMatch(/nomStockageSauvegardes: ''/);
+  });
+
+  it("le projet Supabase est fermé par script : rôles de l'API sans droit, contrôles relancés à la fin", () => {
+    const roles = lire("infra/scripts/creer-les-roles-supabase.sh");
+    expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM PUBLIC;/);
+    expect(roles).toMatch(/REVOKE ALL ON SCHEMA public FROM anon, authenticated, service_role;/);
+    expect(roles).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE \$\{ROLE\} IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated/);
+    // Supabase refuse à son administrateur de NOMMER un attribut réservé,
+    // même pour le retirer : c'est le contrôle qui vérifie qu'il n'y en a pas.
+    expect(roles).not.toMatch(/NOSUPERUSER|NOBYPASSRLS/);
+    expect(lire("infra/scripts/verifier-la-base-supabase.sh")).toMatch(/rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb/);
+    // Le bloc SQL est lu par bash : un accent grave y lancerait une commande.
+    const blocSql = roles.slice(roles.indexOf("<<SQL"), roles.indexOf("\nSQL\n"));
+    expect(blocSql).not.toContain("`");
+    expect(roles).toMatch(/verifier-la-base-supabase\.sh" "\$ENV"/);
+    const controle = lire("infra/scripts/verifier-la-base-supabase.sh");
+    for (const verification of ["sslmode=verify-full", "sslmode=disable", "has_schema_privilege", "('service_role')) r(nom)", "auth.users", "storage.buckets", "supabase_realtime"]) {
+      expect(controle, verification).toContain(verification);
+    }
+  });
+
+  it("aucune clé Supabase, ni bibliothèque Supabase, dans le dépôt : le CRM ne parle qu'à PostgreSQL", () => {
+    const paquet = JSON.parse(lire("package.json")) as { dependencies?: object; devDependencies?: object };
+    const dependances = Object.keys({ ...paquet.dependencies, ...paquet.devDependencies });
+    expect(dependances.filter((nom) => nom.includes("supabase"))).toEqual([]);
+    const suivis = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" })
+      .split("\n")
+      .filter((fichier) => fichier && !fichier.startsWith("tests/") && /\.(ts|tsx|js|mjs|json|ya?ml|sh|bicep|bicepparam|env|example)$/.test(fichier));
+    // Un jeton signé de Supabase (anon, service_role) commence toujours ainsi.
+    const fautifs = suivis.filter((fichier) => /eyJhbGciOi|SUPABASE_(ANON|SERVICE_ROLE)_KEY|sb_(publishable|secret)_/.test(lire(fichier)));
+    expect(fautifs).toEqual([]);
+  });
+
+  it("la copie d'une base vers une autre exige une cible vide et compare chaque table, dans les deux sens", () => {
+    const copie = lire("scripts/transferer-la-base.sh");
+    expect(copie).toMatch(/"vectio_dev>recette" \| "en-ligne>prod" \| "en-ligne>recette"\) ;;/);
+    // La base réelle du Mac ne va pas en production (décision du 25/11/2026).
+    expect(copie).not.toMatch(/"vectio_reelle>prod"/);
+    expect(copie).toMatch(/Une copie exige une base vide/);
+    expect(copie).toMatch(/--schema=public/);
+    expect(copie).toMatch(/--single-transaction/);
+    // Le schéma public existe déjà dans la cible ; chez Supabase, seul Supabase
+    // peut le créer (constaté le 25/11/2026 : « permission denied »).
+    expect(copie).toMatch(/sed -e '\/\^CREATE SCHEMA public;\$\/d'/);
+    expect(copie).toMatch(/set -o pipefail/);
+    expect(copie).toMatch(/\[ "\$AVANT" = "\$APRES" \]/);
+    expect(lire("package.json")).toMatch(/"transferer-la-base": "bash scripts\/transferer-la-base\.sh"/);
+  });
 });
 
 describe("les garde-fous de coût et de secrets de l'infrastructure (décisions du 18/11/2026)", () => {
@@ -150,10 +272,19 @@ describe("les garde-fous de coût et de secrets de l'infrastructure (décisions 
     expect(tout).toMatch(/name: 'B2'\s*\n\s*tier: 'Basic'\s*\n\s*capacity: 1/);
   });
 
-  it("PostgreSQL : pas d'augmentation automatique, 7 jours de sauvegarde, alerte disque à 80 %", () => {
+  it("PostgreSQL Azure (le jour où il revient) : pas d'augmentation automatique, 7 jours de sauvegarde, alerte disque à 80 %", () => {
     expect(tout).not.toMatch(/autoGrow: 'Enabled'/);
     expect(tout).toMatch(/autoGrow: 'Disabled'/);
     expect(tout).toMatch(/backupRetentionDays: 7\b/);
+    // Constat du 19/11/2026 : sans type imposé, Azure prend le SSD Premium v2,
+    // incompatible avec Burstable (« SkuNotAvailable »).
+    expect(tout).toMatch(/type: 'Premium_LRS'\s*\n\s*storageSizeGB: 32/);
+    expect(tout).not.toMatch(/PremiumV2_LRS/);
+    // Constat du 19/11/2026 : avec l'interface 2024-08-01, Azure refusait B1ms
+    // en France Central ; le portail emploie 2025-08-01, et le crée.
+    expect(tout).not.toMatch(/DBforPostgreSQL\/flexibleServers[^@']*@2024-/);
+    expect(tout).toMatch(/DBforPostgreSQL\/flexibleServers@2025-08-01' = \{/);
+    expect(tout).toMatch(/tier: 'P4'/);
     expect(tout).toMatch(/metricName: 'storage_percent'[\s\S]{0,120}threshold: 80/);
     expect(tout).toMatch(/metricName: 'is_db_alive'/);
   });
@@ -241,7 +372,7 @@ describe("règle 40 — la production ne part que par le bouton « Mise en produ
    * par Louis (règle 13) ; `src/` ne nomme la production que pour la PROTÉGER
    * (`garde-base-locale.ts`). Ni l'un ni l'autre n'est lu ici.
    */
-  const AUTORISES = new Set([".github/workflows/mise-en-production.yml", "scripts/migrer-vers-azure.sh"]);
+  const AUTORISES = new Set([".github/workflows/mise-en-production.yml", "scripts/transferer-la-base.sh"]);
 
   function suivis(...dossiers: string[]): string[] {
     return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...dossiers], { encoding: "utf8" })

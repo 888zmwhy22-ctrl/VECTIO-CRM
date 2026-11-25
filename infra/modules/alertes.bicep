@@ -33,8 +33,8 @@ param destinataires string = ''
 @description('Identifiant complet du site App Service a surveiller.')
 param idSite string
 
-@description('Identifiant complet du serveur PostgreSQL a surveiller.')
-param idServeurBase string
+@description('Identifiant complet du serveur PostgreSQL Azure a surveiller. Vide (base chez Supabase) : pas d alerte de base.')
+param idServeurBase string = ''
 
 @description('Identifiant complet du coffre, dont on surveille l echeance des secrets.')
 param idCoffre string
@@ -44,6 +44,10 @@ param localisationCoffre string
 
 var adresses = empty(destinataires) ? [] : split(replace(destinataires, ' ', ''), ',')
 var alertesActives = !empty(adresses)
+// Les trois alertes de base lisent des MÉTRIQUES DU SERVEUR AZURE. Base chez
+// Supabase (25/11/2026) : elles n'ont rien à lire. Supabase envoie ses propres
+// avis d'usage, et une base injoignable fait tomber `/sante`.
+var alertesBase = alertesActives && !empty(idServeurBase)
 
 // -----------------------------------------------------------------------------
 //  À qui l'on parle
@@ -159,7 +163,7 @@ resource alerteErreursServeur 'Microsoft.Insights/metricAlerts@2018-03-01' = if 
 //  c'est une requête qui ne passe plus. Un import ou une migration peuvent
 //  tenir dix minutes à 100 % sans que cela n'inquiète — d'où la fenêtre.
 
-resource alerteProcesseurBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesActives) {
+resource alerteProcesseurBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesBase) {
   name: 'alerte-processeur-base-${environnement}'
   location: 'global'
   properties: {
@@ -196,7 +200,7 @@ resource alerteProcesseurBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if 
 // vivant (`is_db_alive`, 1 ou 0). Cinq minutes à zéro : ce n'est plus un
 // redémarrage de maintenance, il faut regarder. Le serveur porte les DEUX
 // bases : une seule alerte, sur le serveur.
-resource alerteBaseInjoignable 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesActives) {
+resource alerteBaseInjoignable 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesBase) {
   name: 'alerte-base-injoignable'
   location: 'global'
   properties: {
@@ -233,7 +237,7 @@ resource alerteBaseInjoignable 'Microsoft.Insights/metricAlerts@2018-03-01' = if
 // pour agrandir le volume. Une base pleine, en revanche, refuse les écritures
 // d'un coup — et la seule chose qu'on puisse faire dans l'urgence est
 // d'agrandir, ce qui prend du temps et ne se décide pas à 3 h du matin.
-resource alerteDisqueBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesActives) {
+resource alerteDisqueBase 'Microsoft.Insights/metricAlerts@2018-03-01' = if (alertesBase) {
   name: 'alerte-disque-base-${environnement}'
   location: 'global'
   properties: {
@@ -293,6 +297,10 @@ resource alerteEcheanceSecret 'Microsoft.EventGrid/systemTopics/eventSubscriptio
   parent: sujetCoffre
   name: 'echeance-des-secrets'
   properties: {
+    // EXIGÉ par Azure pour une destination « alerte Azure Monitor » : seul le
+    // format CloudEvents 1.0 est accepté (« Invalid Event Delivery Schema »,
+    // constaté au premier déploiement, le 25/11/2026).
+    eventDeliverySchema: 'CloudEventSchemaV1_0'
     destination: {
       endpointType: 'MonitorAlert'
       properties: {
