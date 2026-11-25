@@ -297,6 +297,10 @@ resource alerteEcheanceSecret 'Microsoft.EventGrid/systemTopics/eventSubscriptio
   parent: sujetCoffre
   name: 'echeance-des-secrets'
   properties: {
+    // EXIGÉ par Azure pour une destination « alerte Azure Monitor » : seul le
+    // format CloudEvents 1.0 est accepté (« Invalid Event Delivery Schema »,
+    // constaté au premier déploiement, le 25/11/2026).
+    eventDeliverySchema: 'CloudEventSchemaV1_0'
     destination: {
       endpointType: 'MonitorAlert'
       properties: {

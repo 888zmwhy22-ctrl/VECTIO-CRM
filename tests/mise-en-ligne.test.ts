@@ -164,6 +164,8 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     expect(principal).toMatch(/param baseAzure bool = false/);
     expect(principal).toMatch(/module baseDeDonnees 'modules\/postgres\.bicep' = if \(baseAzure\)/);
     expect(lire("infra/parametres/principal.bicepparam")).toMatch(/readEnvironmentVariable\('BASE_AZURE', 'false'\)/);
+    // Une alerte d'échéance de secret n'existe qu'au format CloudEvents.
+    expect(lire("infra/modules/alertes.bicep")).toMatch(/eventDeliverySchema: 'CloudEventSchemaV1_0'\s*\n\s*destination: \{\s*\n\s*endpointType: 'MonitorAlert'/);
     // Sans serveur Azure, ses alertes n'ont rien à lire.
     expect(lire("infra/modules/alertes.bicep")).toMatch(/var alertesBase = alertesActives && !empty\(idServeurBase\)/);
   });
