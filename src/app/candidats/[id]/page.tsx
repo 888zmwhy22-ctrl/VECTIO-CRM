@@ -24,6 +24,9 @@ import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
 import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
+import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
+import { listerExperiences } from "@/lib/services/experiences";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
@@ -98,6 +101,9 @@ export default async function FicheCandidat({
     // décider ici, à tout moment ; les autres ne voient rien.
     lireAccordsDuCandidat(id, contexte),
   ]);
+  // Lot « Intelligence de compte » : son parcours passé, derrière
+  // l'interrupteur (règle 40) — éteint, la carte n'existe pas.
+  const experiences = fonctionActive("INTELLIGENCE_COMPTE") ? await listerExperiences(id, contexte) : null;
 
   // La barrière est dans le service ; `notFound()` est la politesse due au
   // navigateur.
@@ -239,7 +245,14 @@ export default async function FicheCandidat({
             niveauParDefaut={niveauParDefaut}
             utilisateurCourantId={moi?.id ?? null}
             lectureSeule={lectureSeule}
+            // Pendant l'entretien, le candidat raconte son parcours : la
+            // rubrique « Expériences » s'ouvre sous le formulaire de l'EC.
+            ajoutExperience={experiences?.succes && !lectureSeule ? <AjoutExperience candidatId={candidat.id} /> : null}
           />
+
+          {experiences?.succes ? (
+            <ExperiencesCandidat candidatId={candidat.id} experiences={experiences.donnees} lectureSeule={lectureSeule} />
+          ) : null}
 
           <Carte>
             <EnTeteCarte

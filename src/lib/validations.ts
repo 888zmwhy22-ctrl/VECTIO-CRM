@@ -20,6 +20,7 @@ import {
   ROLES_INFLUENCE,
   FAMILLES_DIRECTION,
   RELATIONS_DECLARABLES,
+  ACCORDS_REFERENCE,
   STATUTS_COMPTE,
   TYPES_COMPTE,
   STATUTS_CONTACT,
@@ -805,6 +806,73 @@ export const schemaInfluenceContact = z
       donnees.relationDeclaree !== undefined,
     { message: "Indiquez ce qu'il faut changer." },
   );
+
+// -----------------------------------------------------------------------------
+//  Lot « Intelligence de compte » — le parcours passé d'un candidat
+// -----------------------------------------------------------------------------
+
+/**
+ * Un mois, « AAAA-MM » — ce que rend un `<input type="month">`. Un TEXTE,
+ * comme les périodes du CRM : une date à minuit de Paris serait la veille en
+ * UTC, et le jour n'a ici aucun sens.
+ */
+const moisOptionnel = z.preprocess(
+  (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
+  z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM.")
+    .nullable(),
+);
+
+/**
+ * Une expérience : SEULE L'ENTREPRISE EST OBLIGATOIRE. La saisie doit être
+ * rapide pendant un entretien — le reste se complète quand on le sait.
+ */
+export const schemaExperience = z
+  .object({
+    entreprise: z.string().trim().min(1, "Indiquez l'entreprise.").max(200, "200 caractères maximum."),
+    entiteCitee: texteOptionnel,
+    direction: texteOptionnel,
+    familleDirection: enumOptionnel(valeursAutorisees(FAMILLES_DIRECTION)),
+    debut: moisOptionnel,
+    fin: moisOptionnel,
+    role: texteOptionnel,
+    interlocuteurNom: texteOptionnel,
+    interlocuteurFonction: texteOptionnel,
+    accordReference: parmiReferentiel(ACCORDS_REFERENCE).default("A_DEMANDER"),
+    accordReferenceMoyen: texteOptionnel,
+  })
+  .refine((donnees) => !donnees.debut || !donnees.fin || donnees.fin >= donnees.debut, {
+    message: "La fin ne peut pas précéder le début.",
+    path: ["fin"],
+  });
+
+/** L'accord du candidat pour une prise de référence, seul. */
+export const schemaAccordReference = z.object({
+  accordReference: parmiReferentiel(ACCORDS_REFERENCE),
+  accordReferenceMoyen: texteOptionnel.optional(),
+});
+
+/** Rattacher une expérience à un compte ; vide = détacher. */
+export const schemaRattachementCompte = z.object({ compteId: texteOptionnel });
+
+/** Rattacher l'interlocuteur cité à un contact ; vide = détacher. */
+export const schemaRattachementInterlocuteur = z.object({ contactId: texteOptionnel });
+
+/** « Créer le compte prospect » : la réponse à un nom voisin, s'il y en a un. */
+export const schemaCreationCompteDepuisExperience = z.object({
+  decisionRessemblance: schemaCompteACreer.shape.decisionRessemblance,
+});
+
+/** L'interlocuteur cité devient un contact : son prénom et son nom, séparés. */
+export const schemaCreationContactCite = z.object({
+  prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
+  nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+});
+
+/** Une prise de référence : le compte rendu est facultatif. */
+export const schemaPriseDeReference = z.object({ compteRendu: texteOptionnel });
 
 /** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
 const caseExplicite = z.preprocess(

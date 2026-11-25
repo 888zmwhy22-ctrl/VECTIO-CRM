@@ -56,7 +56,12 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserDecision, journaliserModification } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserDecision,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 import { cleEntreprise, comptesRessemblants } from "@/lib/entreprises";
 import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
@@ -488,6 +493,23 @@ export async function creerCompte(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
+  const preparation = await preparerCreationCompte(entree, contexte);
+  if (!preparation.succes) return preparation;
+  return reussite(await db.$transaction((transaction) => preparation.donnees(transaction)));
+}
+
+/**
+ * La création d'un compte, VÉRIFIÉE SANS RIEN ÉCRIRE : schéma, droit,
+ * doublon, nom voisin, société. Rend l'écriture à lancer dans la transaction
+ * de l'appelant — même motif que `preparerCreationActivite`. Le parcours d'un
+ * candidat (« Créer le compte prospect ») crée le compte ET le rattache dans
+ * UNE transaction ; deux écritures séparées laisseraient, à la première
+ * panne, un compte que rien ne relie à ce qui l'a fait naître.
+ */
+export async function preparerCreationCompte(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Compte>>> {
   const analyse = schemaCompteACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   // La décision n'est pas une colonne : elle part au journal.
@@ -530,7 +552,7 @@ export async function creerCompte(
   const societe = await choisirSocietePorteuse(donnees.entite, contexte);
   if (!societe.succes) return societe;
 
-  const compte = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.compte.create({
@@ -549,7 +571,6 @@ export async function creerCompte(
     }
     return cree;
   });
-  return reussite(compte);
 }
 
 /** Remplace la fiche complète, comme le fait le formulaire de modification. */

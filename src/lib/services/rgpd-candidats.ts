@@ -323,6 +323,14 @@ export async function anonymiserCandidat(
   const idsReponsesBilan = (
     await db.reponseBilan.findMany({ where: { bilan: { is: { candidatId: id } } }, select: { id: true } })
   ).map((ligne) => ligne.id);
+  // Lot « Intelligence de compte » : ses expériences nomment des TIERS (un
+  // ancien manager) et décrivent son parcours. On garde l'entreprise, le
+  // compte, la famille de direction et l'accord — ce qui fait les
+  // statistiques d'un compte —, plus le nom, la fonction, le rôle, la
+  // direction exacte, l'entité ni les dates qui le désigneraient.
+  const idsExperiences = (
+    await db.experienceCandidat.findMany({ where: { candidatId: id }, select: { id: true } })
+  ).map((ligne) => ligne.id);
   const idsActionsQualite = (
     await db.actionQualite.findMany({ where: { reclamationId: { in: idsReclamations } }, select: { id: true } })
   ).map((ligne) => ligne.id);
@@ -408,6 +416,19 @@ export async function anonymiserCandidat(
       where: { id: { in: idsActionsQualite } },
       data: { description: "Action anonymisée", commentaireVerification: null },
     });
+    await transaction.experienceCandidat.updateMany({
+      where: { id: { in: idsExperiences } },
+      data: {
+        entiteCitee: null,
+        direction: null,
+        debut: null,
+        fin: null,
+        role: null,
+        interlocuteurNom: null,
+        interlocuteurFonction: null,
+        accordReferenceMoyen: null,
+      },
+    });
 
     // Le journal gardait les anciennes valeurs (un ancien email, un compte
     // rendu…) : elles sont effacées, les lignes restent — on sait toujours
@@ -428,6 +449,7 @@ export async function anonymiserCandidat(
           { objet: "EVALUATION_PRESTATAIRE", objetId: { in: idsEvaluations } },
           { objet: "REPONSE_BILAN", objetId: { in: idsReponsesBilan } },
           { objet: "ENQUETE_SATISFACTION", objetId: { in: idsEnquetes } },
+          { objet: "EXPERIENCE", objetId: { in: idsExperiences } },
         ],
       },
       data: { ancienneValeur: null, nouvelleValeur: null },

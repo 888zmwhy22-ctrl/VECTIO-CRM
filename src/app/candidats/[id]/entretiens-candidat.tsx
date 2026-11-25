@@ -41,6 +41,7 @@ export function EntretiensCandidat({
   niveauParDefaut,
   utilisateurCourantId,
   lectureSeule,
+  ajoutExperience,
 }: {
   candidatId: string;
   entretiens: EntretienAffiche[];
@@ -49,6 +50,12 @@ export function EntretiensCandidat({
   niveauParDefaut: number;
   utilisateurCourantId: string | null;
   lectureSeule: boolean;
+  /**
+   * Lot « Intelligence de compte » : la rubrique « Expériences », affichée
+   * sous le formulaire de l'EC — un formulaire à part (deux formulaires ne
+   * s'imbriquent pas), mais au même endroit, pendant l'entretien.
+   */
+  ajoutExperience?: React.ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
 
@@ -79,6 +86,14 @@ export function EntretiensCandidat({
           utilisateurCourantId={utilisateurCourantId}
           onTermine={() => setOuvert(false)}
         />
+      ) : null}
+      {ouvert && ajoutExperience ? (
+        <div className="border-b border-bordure">
+          <p className="px-5 pt-4 text-xs font-semibold tracking-wide text-texte-doux uppercase">
+            Expériences citées pendant l&apos;entretien
+          </p>
+          {ajoutExperience}
+        </div>
       ) : null}
 
       {niveauParDefaut === 0 && entretiens.length === 0 ? (

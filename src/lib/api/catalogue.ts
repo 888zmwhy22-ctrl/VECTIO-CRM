@@ -75,6 +75,8 @@ import {
   schemaClientHistorique,
   schemaMarchesPublics,
   schemaInfluenceContact,
+  schemaExperience,
+  schemaAccordReference,
   schemaReconductionObjectifs,
   schemaPentecote,
   schemaIssueRendezVous,
@@ -134,6 +136,7 @@ import * as candidats from "@/lib/services/candidats";
 import * as comptes from "@/lib/services/comptes";
 import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
+import * as experiences from "@/lib/services/experiences";
 import * as explorateur from "@/lib/services/explorateur";
 import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
@@ -610,6 +613,52 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaLectureFiche,
     appeler: ({ id }, contexte) => candidats.restaurerCandidat(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Lot « Intelligence de compte » : le parcours passé d'un candidat
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lister_experiences_candidat",
+    methode: "GET",
+    chemin: "/candidats/{id}/experiences",
+    resume:
+      "Le parcours passé d'un candidat : entreprises, entités, directions, périodes, interlocuteurs cités, accord pour une référence, et les comptes proposés au rattachement.",
+    objet: "CANDIDAT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => experiences.listerExperiences(id, contexte),
+  },
+  {
+    nom: "ajouter_experience_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/experiences",
+    resume:
+      "Ajoute une expérience au parcours d'un candidat. L'entreprise se rattache d'office au compte de même nom ; aucun compte n'est jamais créé.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaExperience,
+    appeler: ({ id, entree }, contexte) => experiences.creerExperience(id, entree, contexte),
+  },
+  {
+    nom: "changer_accord_reference",
+    methode: "POST",
+    chemin: "/experiences/{id}/accord",
+    resume: "Note l'accord du candidat pour qu'on contacte l'interlocuteur cité en référence (oui, non, à demander), daté.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaAccordReference,
+    appeler: ({ id, entree }, contexte) => experiences.changerAccordReference(id, entree, contexte),
+  },
+  {
+    nom: "archiver_experience",
+    methode: "POST",
+    chemin: "/experiences/{id}/archiver",
+    resume: "Archive une expérience de candidat saisie par erreur. Rien n'est effacé.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => experiences.archiverExperience(id, contexte),
   },
 
   // ---------------------------------------------------------------------------

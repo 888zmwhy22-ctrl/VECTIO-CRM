@@ -71,6 +71,8 @@ export type ObjetProtege =
   | "POSITIONNEMENT"
   | "DOCUMENT"
   | "ENTRETIEN"
+  /** Lot « Intelligence de compte » : une expérience suit son candidat. */
+  | "EXPERIENCE"
   | "MISSION"
   | "RENOUVELLEMENT"
   | "IMPORT_CONTACTS"
@@ -149,6 +151,7 @@ const PERMISSION_REQUISE: Record<ObjetProtege, Permission> = {
 
   CANDIDAT: "RECRUTEMENT_MODIFIER",
   ENTRETIEN: "RECRUTEMENT_MODIFIER",
+  EXPERIENCE: "RECRUTEMENT_MODIFIER",
 
   POSITIONNEMENT: "PLACEMENT_MODIFIER",
   MISSION: "PLACEMENT_MODIFIER",
@@ -488,6 +491,7 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   POSITIONNEMENT: "un positionnement",
   DOCUMENT: "un document",
   ENTRETIEN: "un entretien",
+  EXPERIENCE: "une expérience de candidat",
   MISSION: "une mission",
   RENOUVELLEMENT: "un renouvellement",
   IMPORT_CONTACTS: "un fichier de contacts",

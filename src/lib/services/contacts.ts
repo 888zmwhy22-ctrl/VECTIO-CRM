@@ -46,7 +46,7 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -323,6 +323,28 @@ export async function creerContact(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
+  const preparation = await preparerCreationContact(entree, contexte);
+  if (!preparation.succes) return preparation;
+  return reussite(await db.$transaction((transaction) => preparation.donnees(transaction)));
+}
+
+/**
+ * Ce que le CODE pose sur un contact, HORS DU SCHÉMA ZOD (règle 25) : un
+ * appelant d'API ne peut pas le dicter. Le parcours d'un candidat s'en sert
+ * pour un interlocuteur cité — sa famille de direction, et la date de la
+ * citation comme date de collecte.
+ */
+export type ComplementContact = { familleDirection?: string | null; dateCollecte?: Date };
+
+/**
+ * La création d'un contact, VÉRIFIÉE SANS RIEN ÉCRIRE ; l'écriture se lance
+ * dans la transaction de l'appelant (même motif que `preparerCreationCompte`).
+ */
+export async function preparerCreationContact(
+  entree: unknown,
+  contexte: Contexte,
+  complement: ComplementContact = {},
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Contact>>> {
   const analyse = schemaContactACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -349,12 +371,13 @@ export async function creerContact(
   const societe = await societeDuContact(reste.compteId, contexte);
   if (!societe.succes) return societe;
 
-  const contact = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
       data: {
         ...reste,
+        ...complement,
         entite: societe.donnees,
         proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         optOut,
@@ -364,7 +387,6 @@ export async function creerContact(
     await journaliserCreation(transaction, "CONTACT", cree.id, contexte);
     return cree;
   });
-  return reussite(contact);
 }
 
 /**
