@@ -26,9 +26,12 @@
 #    3. il compte les lignes de chaque table de la source ;
 #    4. il copie le schéma `public` — le CRM, et rien d'autre : chez Supabase,
 #       les schémas `auth`, `storage`… appartiennent à Supabase — par
-#       `pg_dump | pg_restore`, en UNE transaction (`--single-transaction`) :
-#       une copie interrompue ne laisse rien à moitié. Aucun fichier en clair
-#       sur le disque ;
+#       `pg_dump | psql`, en UNE transaction (`--single-transaction`) : une
+#       copie interrompue ne laisse rien à moitié. Aucun fichier en clair sur
+#       le disque. Les lignes qui (re)créent le schéma `public` lui-même sont
+#       retirées au passage : il existe déjà dans la cible, et chez Supabase
+#       seul Supabase peut le créer (« permission denied for database
+#       postgres », constaté le 25/11/2026) ;
 #    5. il compte les lignes de chaque table côté cible et COMPARE. Un seul
 #       écart, et il le dit et échoue ;
 #    6. en production, il tente de reposer la marque VECTIO-BASE-REELLE (chez
@@ -129,11 +132,11 @@ fi
 cible_psql() { docker exec -i -e PGURL "$CONTENEUR" sh -c 'psql "$PGURL" -v ON_ERROR_STOP=1 -At "$@"' -- "$@"; }
 if [ "$SOURCE" = "en-ligne" ]; then
   source_psql() { docker exec -i -e PGSOURCE "$CONTENEUR" sh -c 'psql "$PGSOURCE" -v ON_ERROR_STOP=1 -At "$@"' -- "$@"; }
-  source_dump() { docker exec -e PGSOURCE "$CONTENEUR" sh -c 'pg_dump --format=custom --schema=public --no-owner --no-privileges "$PGSOURCE"'; }
+  source_dump() { docker exec -e PGSOURCE "$CONTENEUR" sh -c 'pg_dump --format=plain --schema=public --no-owner --no-privileges "$PGSOURCE"'; }
   NOM_SOURCE="${DE}"
 else
   source_psql() { docker exec -i "$CONTENEUR" psql -U vectio -d "$SOURCE" -v ON_ERROR_STOP=1 -At "$@"; }
-  source_dump() { docker exec "$CONTENEUR" pg_dump -U vectio --format=custom --schema=public --no-owner --no-privileges "$SOURCE"; }
+  source_dump() { docker exec "$CONTENEUR" pg_dump -U vectio --format=plain --schema=public --no-owner --no-privileges "$SOURCE"; }
   NOM_SOURCE="le Mac (${SOURCE})"
 fi
 
@@ -158,9 +161,13 @@ AVANT="$(source_psql < "$COMPTAGE")"
 ok "$(printf '%s\n' "$AVANT" | wc -l | tr -d ' ') tables comptées"
 
 etape "Copie ${NOM_SOURCE} → ${CHEZ} (une seule transaction)"
+# Le schéma `public` existe dans toute base neuve : on ne copie que ce qu'il
+# contient. `pipefail` : un échec de pg_dump arrête tout, comme un échec de psql.
+set -o pipefail
 source_dump \
+  | sed -e '/^CREATE SCHEMA public;$/d' -e '/^COMMENT ON SCHEMA public IS /d' -e '/^ALTER SCHEMA public OWNER TO /d' \
   | docker exec -i -e PGURL "$CONTENEUR" sh -c \
-      'pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --dbname="$PGURL"'
+      'psql "$PGURL" --quiet --no-psqlrc --set ON_ERROR_STOP=1 --single-transaction >/dev/null'
 ok "Copiée"
 
 if [ "$CIBLE" = "prod" ]; then

@@ -243,6 +243,10 @@ describe("la base chez Supabase, en attendant Azure (décision du 25/11/2026)", 
     expect(copie).toMatch(/Une copie exige une base vide/);
     expect(copie).toMatch(/--schema=public/);
     expect(copie).toMatch(/--single-transaction/);
+    // Le schéma public existe déjà dans la cible ; chez Supabase, seul Supabase
+    // peut le créer (constaté le 25/11/2026 : « permission denied »).
+    expect(copie).toMatch(/sed -e '\/\^CREATE SCHEMA public;\$\/d'/);
+    expect(copie).toMatch(/set -o pipefail/);
     expect(copie).toMatch(/\[ "\$AVANT" = "\$APRES" \]/);
     expect(lire("package.json")).toMatch(/"transferer-la-base": "bash scripts\/transferer-la-base\.sh"/);
   });
