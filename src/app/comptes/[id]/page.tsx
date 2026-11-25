@@ -53,6 +53,8 @@ import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
 import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
+import { AssistantCompte } from "@/app/comptes/[id]/assistant-compte";
+import { iaAutorisee } from "@/lib/services/ia";
 import { CartographieCompte } from "@/app/comptes/[id]/cartographie-compte";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
@@ -790,7 +792,13 @@ export default async function FicheCompte({
           <CartographieCompte
             carte={carte.donnees}
             peutModifier={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
-            enTete={score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
+            enTete={
+              <>
+                {score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
+                {/* L'assistant n'apparaît que branché : interrupteur ET service d'IA autorisé. */}
+                {fonctionActive("ASSISTANT_COMPTE") && iaAutorisee() ? <AssistantCompte compteId={compte.id} /> : null}
+              </>
+            }
           />
         ) : null}
         {onglet === "organigramme" && !carte?.succes ? (

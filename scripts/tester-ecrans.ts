@@ -1661,6 +1661,84 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT « INTELLIGENCE DE COMPTE » : LA CARTE D'UN COMPTE N'EXPOSE JAMAIS UN
+ * CANDIDAT à qui ne pourrait pas ouvrir sa fiche (règle du vivier). On prend
+ * un consultant en mission dont l'Alternant ne peut pas ouvrir la fiche, on
+ * lui donne une expérience — avec un interlocuteur cité — sur un compte que
+ * l'Alternant VOIT, puis on lit la carte de ce compte : ni son nom, ni
+ * l'interlocuteur qu'il a cité, seulement « hors de votre périmètre ». Le
+ * porteur de la mission, lui, le voit.
+ */
+async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
+  titre("26. La carte d'un compte n'expose pas un candidat hors périmètre");
+
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  if (!alternant) {
+    verifier("un Alternant existe dans le jeu de démonstration", false);
+    return;
+  }
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    select: { candidatId: true, proprietaireId: true, candidat: { select: { prenom: true, nom: true } } },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if ((await ouvrir(`/candidats/${mission.candidatId}`, alternant)).statut === 404) {
+      choisie = mission;
+      break;
+    }
+  }
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (!choisie || !porteur) {
+    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    return;
+  }
+
+  // Un compte dont l'Alternant ouvre la carte.
+  const comptes = await db.compte.findMany({ where: ACTIF, select: { id: true, nom: true }, take: 40 });
+  let compte: (typeof comptes)[number] | undefined;
+  for (const candidat of comptes) {
+    const page = await ouvrir(`/comptes/${candidat.id}?onglet=cartographie`, alternant);
+    if (page.statut === 200 && page.texte.includes("Carte du compte")) {
+      compte = candidat;
+      break;
+    }
+  }
+  if (!compte) {
+    verifier("l'Alternant ouvre la carte d'au moins un compte", false);
+    return;
+  }
+
+  const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
+  const existante = await db.experienceCandidat.findFirst({
+    where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+  });
+  if (!existante) {
+    await db.experienceCandidat.create({
+      data: { candidatId: choisie.candidatId, entreprise: compte.nom, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+    });
+  }
+
+  const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
+  const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
+  verifier(
+    "l'Alternant ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
+    vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
+    `Statut ${vueAlternant.statut}.`,
+  );
+  verifier(
+    "il lit seulement qu'une personne est hors de son périmètre",
+    /hors de votre p[ée]rim[èe]tre/.test(vueAlternant.texte),
+  );
+  const vuePorteur = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, porteur);
+  verifier(
+    "le porteur de la mission, lui, voit le candidat sur la carte",
+    vuePorteur.statut === 200 && vuePorteur.texte.includes(nom),
+    `Statut ${vuePorteur.statut}.`,
+  );
+}
+
+/**
  * LOT « QUALITÉ ISO 9001 » : une réclamation se lit comme la fiche à laquelle
  * elle est rattachée (règle 17). Sur une mission hors de son périmètre,
  * l'Alternant ne la trouve ni par son adresse — la même réponse qu'une adresse
@@ -2120,6 +2198,7 @@ async function main() {
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
     await lOngletQualite(utilisateurs);
     await leDossierIsoSeTrace(utilisateurs);
+    await laCarteNExposePasUnCandidat(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

@@ -903,6 +903,12 @@ export const schemaReglagesIntelligence = z
     { message: "La somme des six poids doit faire 100.", path: ["poidsSignaux"] },
   );
 
+/** Lot « Intelligence de compte » : une demande à l'assistant de compte. */
+export const schemaDemandeAssistant = z.object({
+  question: z.enum(["RESUME", "QUESTION", "SUGGESTIONS"], { error: () => "Valeur attendue parmi : RESUME, QUESTION, SUGGESTIONS." }),
+  texte: texteOptionnel,
+});
+
 /** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
 const caseExplicite = z.preprocess(
   (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),

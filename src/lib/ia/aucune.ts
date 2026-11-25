@@ -17,6 +17,7 @@
  */
 
 import type { ResultatActualites, ResultatIa, ServiceIa } from "@/lib/ia/extraction";
+import type { ResultatAssistant } from "@/lib/ia/assistant-compte";
 
 const REFUS =
   "Aucun service d'IA n'est autorisé sur cette installation. Pour en autoriser un, renseignez IA_FOURNISSEUR dans la configuration — voir docs/EXPLOITATION.md. Tant qu'il est absent, aucune donnée ne quitte le CRM.";
@@ -31,6 +32,10 @@ export function serviceIaAucun(): ServiceIa {
     },
 
     async actualitesDuCompte(): Promise<ResultatActualites> {
+      return { succes: false, message: REFUS };
+    },
+
+    async assisterSurUnCompte(): Promise<ResultatAssistant> {
       return { succes: false, message: REFUS };
     },
   };

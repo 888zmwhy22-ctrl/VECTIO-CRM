@@ -25,6 +25,7 @@
 | T2 | Recrutement et vivier | Sourcer, évaluer et proposer des candidats ; garder un vivier | Mesures précontractuelles (6.1.b) pendant le process ; intérêt légitime puis consentement pour le vivier | Candidats | Identité, coordonnées, CV, parcours, prétentions, autorisation de travail, entretiens et avis | Recruteurs et ingénieurs d'affaires (vivier commun / périmètre) | Azure, Supabase, Microsoft 365 | Non, si le tenant Microsoft 365 est en UE | **24 mois** après le dernier contact ou consentement — signalée, anonymisation par un administrateur | Voir § 6 |
 | T3 | Consultants et missions | Staffer et suivre les missions, renouvellements, intercontrat | Exécution du contrat de travail ou de prestation (6.1.b) ; obligation légale (autorisation de travail) | Consultants salariés et freelances ; contacts clients | Identité, contrat, titre de séjour, rémunération, missions, TJM, CRA | Porteur de la mission et sa hiérarchie ; RH ; direction | Azure, Supabase, Microsoft 365, Payfit | Non | **Aucune** : exclue de l'écran de conservation | Voir § 6 |
 | T4 | Pilotage financier et variable | Calculer CA, marge, objectifs et variable des collaborateurs ; préparer la paie | Exécution du contrat de travail (6.1.b) ; obligation légale (paie) ; intérêt légitime (pilotage) | Collaborateurs, consultants, clients facturés | Jours travaillés, coûts, salaires, factures, objectifs, primes | Direction ; la personne et sa hiérarchie (variable) ; qui valide la paie | Azure, Supabase, Payfit, Qonto, Pennylane | Non | **Aucune** ; mois validés figés | Voir § 6 |
+| T7 | Cartographie des comptes et parcours des candidats | Cartographier les comptes, connaître nos anciens chez eux, prioriser la chasse | Intérêt légitime (6.1.f) ; accord du candidat pour une référence | Candidats, consultants, tiers cités (anciens managers), contacts | Expériences (entreprise, direction, période, rôle), nom et fonction du tiers cité, rôle d'influence | Selon la fiche du candidat (vivier) et le périmètre | Azure, Supabase | Non | Celle du candidat (T2) ; tiers devenu contact : celle de T1 (écart E1) | Voir § 6 |
 | T5 | Comptes utilisateurs et journal | Contrôler l'accès, tracer qui a fait quoi, prouver la conformité | Intérêt légitime (6.1.f) : sécurité ; obligation de sécurité (art. 32) | Collaborateurs utilisateurs du CRM | Identité Entra, habilitation, organigramme, préférences, journal des modifications et consultations | Administrateurs ; la personne | Azure, Supabase, Microsoft Entra ID | Non | Désactivation au départ, anonymisation à la demande ; journal **sans limite** | Voir § 6 |
 
 ---
@@ -193,6 +194,49 @@
 - **Information** : à prévoir dans la note d'information des salariés
   **[À COMPLÉTER PAR LOUIS]**.
 
+### T7 — Cartographie des comptes et parcours des candidats (lot « Intelligence de compte », 25/11/2026)
+
+Fonction derrière l'interrupteur `INTELLIGENCE_COMPTE`, **éteinte en
+production** tant que l'écart E1 (conservation et effacement des contacts)
+n'est pas levé (`docs/EXPLOITATION.md`, § 4.3).
+
+- **Finalité** : cartographier les comptes (entités, directions, personnes,
+  chaîne d'influence), savoir quels candidats et consultants y sont passés,
+  identifier des références, prioriser les comptes à travailler.
+- **Base légale** : intérêt légitime (6.1.f) de l'ESN à prospecter et à
+  connaître ses comptes ; pour le parcours du candidat, la même base que T2.
+  La **prise de référence** repose sur l'**accord du candidat**, recueilli et
+  daté sur l'expérience (sans « oui », le CRM la refuse).
+- **Personnes** : candidats et consultants (leur parcours) ; **tiers cités**
+  par eux — anciens managers et interlocuteurs ; contacts des comptes.
+- **Données** :
+  - expérience (`ExperienceCandidat`) : entreprise, entité, direction et sa
+    famille, période au mois, rôle, accord pour une référence (date, moyen) ;
+  - **tiers cité** : nom et fonction, **rien d'autre** (strict nécessaire
+    professionnel). Il ne devient un contact que si une personne le décide,
+    avec la source « cité par un candidat » et la date de la citation ;
+  - contact : rôle d'influence, famille de direction, confiance déclarée ; le
+    niveau de relation est **calculé** sur les échanges, jamais stocké ;
+  - score de compte : calculé à l'affichage, jamais stocké, sans aucun nom.
+- **Destinataires** : une expérience se lit comme la fiche du candidat (règle
+  du vivier) ; la carte d'un compte ne montre une personne du vivier qu'à qui
+  peut ouvrir sa fiche, et COMPTE les autres sans les décrire. Les contacts
+  suivent le périmètre.
+- **Conservation** :
+  - expériences et tiers cités sur l'expérience : **celle du candidat** (T2,
+    24 mois après le dernier contact) ; l'anonymisation du candidat vide le
+    nom et la fonction du tiers, le rôle, la direction exacte, l'entité, les
+    dates et les valeurs du journal ;
+  - tiers devenu contact : **celle des contacts (T1)** — aujourd'hui aucune
+    durée appliquée (écart **E1**), d'où l'interrupteur éteint en production ;
+    durée proposée : 3 ans après le dernier contact **[À VALIDER PAR LOUIS]**.
+- **IA** : l'assistant de compte (interrupteur `ASSISTANT_COMPTE`) est éteint
+  partout et branché sur aucun service. Ce qui partirait ne contient **aucune
+  donnée de candidat ni de consultant, aucun nom de personne** (vérifié par
+  `tests/architecture.test.ts`).
+- **Information** : les tiers cités devenus contacts relèvent de
+  l'information des contacts (T1) **[À COMPLÉTER PAR LOUIS]**.
+
 ## 4. T4 — Pilotage financier et variable
 
 - **Finalité** : chiffre d'affaires, marge, contrôles financiers, objectifs,
@@ -265,7 +309,9 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 
 - **E1 — Contacts (T1)** : aucune durée calculée, aucune anonymisation
   possible ; un prospect qui demande l'effacement ne peut être qu'archivé ou
-  mis en opposition (audit I6).
+  mis en opposition (audit I6). **Bloque l'allumage en production de
+  `INTELLIGENCE_COMPTE`** (T7), qui crée des contacts à partir de tiers cités
+  (décision de Louis du 25/11/2026).
 - **E2 — Droit d'accès et portabilité** : aucun export « tout ce que le CRM
   sait de cette personne » (audit I7).
 - **E3 — Analyse de réunion par IA** : une réunion avec un candidat pourrait

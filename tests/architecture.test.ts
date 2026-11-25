@@ -437,7 +437,7 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
       raison: "POINT D'ENTRÉE — synchroniserFinance fixe l'heure et la transmet ; CHRONOMÈTRE — finLe des trois issues.",
     },
     "habilitations.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
-    "ia.ts": { nombre: 4, raison: "CHRONOMÈTRE — durée de deux appels au service d'IA." },
+    "ia.ts": { nombre: 6, raison: "CHRONOMÈTRE — durée de trois appels au service d'IA (réunion, actualités, assistant de compte)." },
     "missions.ts": {
       nombre: 5,
       raison:
@@ -1663,5 +1663,20 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
       .filter((fichier) => /il manque/i.test(codeSansCommentaires(fichier)))
       .map((fichier) => path.relative(".", fichier));
     expect(fautifs).toEqual([]);
+  });
+});
+
+describe("lot « Intelligence de compte » — l'assistant ne lit aucune donnée de candidat", () => {
+  /**
+   * Ce qui partirait vers un service d'IA est construit par UN fichier, dont
+   * le type ne porte ni candidat, ni consultant, ni nom de personne. Ce test
+   * empêche qu'il se mette un jour à les lire (règle 23 ; aucune donnée de
+   * candidat ni de consultant tant que Louis n'a pas tranché le point I2).
+   */
+  it("src/lib/ia/assistant-compte.ts ne lit ni candidat, ni expérience, ni mission, ni nom", () => {
+    const contenu = codeSansCommentaires(path.join(process.cwd(), "src/lib/ia/assistant-compte.ts"));
+    for (const interdit of [/candidat/i, /experience/i, /mission/i, /consultant/i, /prenom/i, /\bnom:\s*entree\.(places|trous)/, /@\/lib\/db/]) {
+      expect(contenu, String(interdit)).not.toMatch(interdit);
+    }
   });
 });

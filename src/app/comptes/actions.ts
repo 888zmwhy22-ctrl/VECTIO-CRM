@@ -19,6 +19,7 @@
 import { revalidatePath } from "next/cache";
 import * as serviceComptes from "@/lib/services/comptes";
 import * as serviceContacts from "@/lib/services/contacts";
+import * as serviceIa from "@/lib/services/ia";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -106,6 +107,19 @@ export async function changerInfluenceContact(
   revalidatePath("/comptes/[id]", "page");
   revalidatePath(`/contacts/${contactId}`);
   return { succes: true, id: contactId };
+}
+
+/** Lot « Intelligence de compte » (IC5) : l'assistant, éteint tant que Louis n'a pas tranché. */
+export async function demanderALAssistant(
+  compteId: string,
+  question: "RESUME" | "QUESTION" | "SUGGESTIONS",
+  texte: string,
+): Promise<{ ok: boolean; texte: string }> {
+  const resultat = await appelerService(
+    async () => serviceIa.assisterSurUnCompte(compteId, { question, texte }, await contexteCourant()),
+    "L'assistant n'a pas pu répondre.",
+  );
+  return resultat.succes ? { ok: true, texte: resultat.donnees.texte } : { ok: false, texte: resultat.message };
 }
 
 export async function archiverCompte(id: string): Promise<ResultatAction> {

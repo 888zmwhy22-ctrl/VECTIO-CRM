@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import type { DemandeAssistant, ResultatAssistant } from "@/lib/ia/assistant-compte";
 import { z } from "zod";
 import { SENIORITES, valeursAutorisees } from "@/lib/referentiels";
 
@@ -132,6 +133,13 @@ export interface ServiceIa {
    * laisse la même trace que l'analyse d'une réunion.
    */
   actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites>;
+  /**
+   * Lot « Intelligence de compte » : l'assistant de compte (résumé, question
+   * sur la carte, suggestions). FACULTATIF : aucun adaptateur ne l'implémente
+   * encore, et son absence vaut REFUS (`services/ia.ts`). Le brancher est une
+   * décision de Louis (point I2), derrière l'interrupteur `ASSISTANT_COMPTE`.
+   */
+  assisterSurUnCompte?(demande: DemandeAssistant): Promise<ResultatAssistant>;
 }
 
 export type TypeIa = "claude" | "aucun";

@@ -93,6 +93,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // L'assistant de compte : interface prête, branchée sur RIEN. Éteint en
+  // recette comme en production tant que Louis n'a pas choisi le service
+  // d'IA (point I2) ; aucune donnée de candidat ni de consultant n'y part.
+  ASSISTANT_COMPTE: {
+    libelle: "Assistant de compte (IA) : résumé, questions sur la carte, suggestions",
+    chantier: "Lot « Intelligence de compte », sous-lot IC5",
+    recette: false,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
