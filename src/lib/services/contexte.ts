@@ -176,6 +176,13 @@ export type EchecService = {
    */
   compteDejaOuvert?: { id: string; phrase: string };
   /**
+   * Lot « Intelligence de compte » : des comptes au nom VOISIN existent
+   * (« Méridien » face à « Méridien Tech »). Ce n'est pas un refus : l'écran
+   * propose « Rattacher comme filiale de X » ou « C'est une entité
+   * distincte », et la création repart avec le choix.
+   */
+  ressemblances?: { id: string; nom: string }[];
+  /**
    * Lot « Débloquer en un clic » : ce qui manque, code par code, avec la
    * façon de le lever pour QUI DEMANDE (`resoudreManques`). Le message reste
    * la phrase complète : un appelant qui ignore ce champ ne perd rien.

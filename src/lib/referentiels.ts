@@ -216,6 +216,15 @@ export const SOURCES_CONTACT = [
   { valeur: "SALON", libelle: "Salon / événement", ton: "premium" },
   { valeur: "SITE_WEB", libelle: "Site web", ton: "succes", aide: "Formulaire de contact entrant." },
   { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
+  // Lot « Intelligence de compte » : un ancien manager CITÉ par un candidat
+  // dans son parcours. La date de collecte est celle de la citation, et
+  // l'expérience qui le cite reste reliée au contact (`interlocuteurContactId`).
+  {
+    valeur: "CITE_PAR_CANDIDAT",
+    libelle: "Cité par un candidat",
+    ton: "accent",
+    aide: "Ancien manager ou interlocuteur cité par un candidat dans son parcours.",
+  },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type SourceContact = (typeof SOURCES_CONTACT)[number]["valeur"];
@@ -1162,10 +1171,90 @@ export const TYPES_SIGNAL = [
   },
   { valeur: "CROISSANCE", libelle: "Croissance", ton: "info", aide: "Ouverture de site, acquisition, nouveau marché." },
   { valeur: "APPEL_OFFRES", libelle: "Appel d'offres", ton: "attention" },
+  // Lot « Intelligence de compte » : la demande de prestation EXPLICITE —
+  // avec l'appel d'offres, le seul signal qui pèse ×1,5 dans le score de
+  // compte (une offre d'emploi prouve une activité, pas un achat de
+  // prestation ; décision de Louis du 25/11/2026).
+  {
+    valeur: "BESOIN_PRESTATION",
+    libelle: "Besoin de prestation",
+    ton: "attention",
+    aide: "L'entreprise cherche explicitement un prestataire ou des consultants externes.",
+  },
   { valeur: "AUTRE", libelle: "Autre signal", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeSignal = (typeof TYPES_SIGNAL)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Lot « Intelligence de compte » : la carte d'un compte
+// -----------------------------------------------------------------------------
+
+/**
+ * Le rôle d'une personne dans la chaîne d'influence d'un compte. Il dit QUI
+ * approcher et dans quel ordre : un décideur qu'on ne connaît pas est le
+ * premier trou de la carte.
+ */
+export const ROLES_INFLUENCE = [
+  { valeur: "DECIDEUR", libelle: "Décideur", ton: "premium", aide: "Signe ou arbitre le recours à la prestation." },
+  { valeur: "PRESCRIPTEUR", libelle: "Prescripteur", ton: "accent", aide: "Exprime le besoin et recommande un prestataire." },
+  { valeur: "ACHETEUR", libelle: "Acheteur", ton: "info", aide: "Achats, référencement, négociation du contrat." },
+  { valeur: "UTILISATEUR", libelle: "Utilisateur", ton: "neutre", aide: "Travaille au quotidien avec nos consultants." },
+  { valeur: "SPONSOR", libelle: "Sponsor", ton: "succes", aide: "Nous soutient en interne et peut nous présenter." },
+  { valeur: "BLOQUEUR", libelle: "Bloqueur", ton: "danger", aide: "Freine ou s'oppose à notre arrivée." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type RoleInfluence = (typeof ROLES_INFLUENCE)[number]["valeur"];
+
+/**
+ * Le niveau de relation, du plus faible au plus fort — L'ORDRE COMPTE : il
+ * sert à comparer (`src/lib/relation.ts`). Seul « en confiance » se déclare ;
+ * les autres se calculent sur les échanges (décision du 25/11/2026).
+ */
+export const NIVEAUX_RELATION = [
+  { valeur: "INCONNU", libelle: "Inconnu", ton: "neutre", aide: "Personne n'est encore nommé à ce poste." },
+  { valeur: "IDENTIFIE", libelle: "Identifié", ton: "neutre", aide: "La personne est connue, aucun échange encore." },
+  { valeur: "CONTACTE", libelle: "Contacté", ton: "info", aide: "Un appel décroché, un email ou un message échangé." },
+  { valeur: "RENCONTRE", libelle: "Rencontré", ton: "accent", aide: "Un rendez-vous a eu lieu." },
+  { valeur: "EN_CONFIANCE", libelle: "En confiance", ton: "succes", aide: "Déclaré : la relation permet de tout se dire." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type NiveauRelation = (typeof NIVEAUX_RELATION)[number]["valeur"];
+
+/** Ce qu'on peut DÉCLARER du niveau de relation : la confiance, rien d'autre. */
+export const RELATIONS_DECLARABLES = NIVEAUX_RELATION.filter((niveau) => niveau.valeur === "EN_CONFIANCE");
+
+/**
+ * La famille d'une direction. Le libellé exact (« DSI Groupe », « Direction
+ * des systèmes d'information Retail ») reste libre dans `departement` ; la
+ * famille permet de comparer une carte à la liste des directions ATTENDUES
+ * (Réglages du pilotage) et d'en voir les trous.
+ */
+export const FAMILLES_DIRECTION = [
+  { valeur: "DIRECTION_GENERALE", libelle: "Direction générale", ton: "premium" },
+  { valeur: "DSI", libelle: "DSI / informatique", ton: "accent", aide: "DSI, RSSI, CTO, infrastructure, production." },
+  { valeur: "DATA_DIGITAL", libelle: "Data / digital", ton: "info" },
+  { valeur: "ACHATS", libelle: "Achats", ton: "attention" },
+  { valeur: "METIER", libelle: "Directions métier", ton: "succes" },
+  { valeur: "FINANCE", libelle: "Finance", ton: "neutre" },
+  { valeur: "RH", libelle: "Ressources humaines", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre direction", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type FamilleDirection = (typeof FAMILLES_DIRECTION)[number]["valeur"];
+
+/**
+ * L'accord d'un candidat pour qu'on contacte un ancien manager qu'il a cité.
+ * SANS « OUI », AUCUNE PRISE DE RÉFÉRENCE (règle RGPD du lot) : le service la
+ * refuse, et la carte ne propose pas le contact pour une référence.
+ */
+export const ACCORDS_REFERENCE = [
+  { valeur: "A_DEMANDER", libelle: "À demander", ton: "attention" },
+  { valeur: "OUI", libelle: "Accepte qu'on le contacte", ton: "succes" },
+  { valeur: "NON", libelle: "Refuse", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type AccordReference = (typeof ACCORDS_REFERENCE)[number]["valeur"];
 
 /**
  * D'où vient une tâche que personne n'a saisie à la main.
@@ -1306,6 +1395,8 @@ export const OBJETS_JOURNALISES = [
   // Q5 : les pièces hors CRM du dossier, et l'export du dossier lui-même.
   { valeur: "PIECE_DOSSIER_ISO", libelle: "Pièce du dossier ISO 9001", ton: "neutre" },
   { valeur: "DOSSIER_ISO", libelle: "Dossier ISO 9001", ton: "neutre" },
+  // Lot « Intelligence de compte » : une expérience citée par un candidat.
+  { valeur: "EXPERIENCE", libelle: "Expérience d'un candidat", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -1366,6 +1457,10 @@ export const ACTIONS_JOURNAL = [
   // sur sa fiche. Une ligne par lecteur, fiche et JOUR — index unique partiel,
   // comme la consultation du variable.
   { valeur: "CONSULTATION_SALAIRE", libelle: "Consultation d'un salaire", ton: "neutre" },
+  // Lot « Intelligence de compte » : une personne a TRANCHÉ une ressemblance
+  // que le CRM lui signalait (« C'est une entité distincte de Méridien »).
+  // Une ligne, sur la fiche concernée ; le choix est la nouvelle valeur.
+  { valeur: "DECISION", libelle: "Décision", ton: "accent" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ActionJournal = (typeof ACTIONS_JOURNAL)[number]["valeur"];

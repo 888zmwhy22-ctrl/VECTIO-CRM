@@ -378,6 +378,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     FORMATION: Prisma.FormationScalarFieldEnum,
     MODELE_BILAN: Prisma.ModeleBilanScalarFieldEnum,
     PIECE_DOSSIER_ISO: Prisma.PieceDossierIsoScalarFieldEnum,
+    // Lot « Intelligence de compte » : le parcours passé d'un candidat, et
+    // l'accord qu'il donne pour une prise de référence.
+    EXPERIENCE: Prisma.ExperienceCandidatScalarFieldEnum,
   } as const;
 
   for (const [objet, champs] of Object.entries(CHAMPS_DU_SCHEMA)) {

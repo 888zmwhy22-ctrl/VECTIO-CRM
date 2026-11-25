@@ -73,6 +73,8 @@ import {
   schemaBesoinACreer,
   schemaCandidat,
   schemaClientHistorique,
+  schemaMarchesPublics,
+  schemaInfluenceContact,
   schemaReconductionObjectifs,
   schemaPentecote,
   schemaIssueRendezVous,
@@ -318,6 +320,17 @@ export const OPERATIONS: readonly Operation[] = [
     appeler: ({ id, entree }, contexte) => comptes.declarerClientHistorique(id, entree, contexte),
   },
   {
+    nom: "changer_marches_publics",
+    methode: "POST",
+    chemin: "/comptes/{id}/marches-publics",
+    resume:
+      "Coche ou décoche « Secteur public ou marchés publics » et son exception : un compte public sort du classement des comptes à travailler, sauf exception. Chaque case absente reste telle quelle.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaMarchesPublics,
+    appeler: ({ id, entree }, contexte) => comptes.changerMarchesPublics(id, entree, contexte),
+  },
+  {
     nom: "archiver_compte",
     methode: "POST",
     chemin: "/comptes/{id}/archiver",
@@ -394,6 +407,17 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaStatutContact,
     appeler: ({ id, entree }, contexte) =>
       contacts.changerStatutContact(id, entree, contexte),
+  },
+  {
+    nom: "changer_influence_contact",
+    methode: "POST",
+    chemin: "/contacts/{id}/influence",
+    resume:
+      "Change la place d'un contact dans la chaîne d'influence de son compte : rôle, famille de direction, confiance déclarée. Chaque champ absent reste tel quel.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaInfluenceContact,
+    appeler: ({ id, entree }, contexte) => contacts.changerInfluenceContact(id, entree, contexte),
   },
   {
     nom: "archiver_contact",

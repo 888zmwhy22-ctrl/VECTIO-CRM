@@ -117,6 +117,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Besoin", colonne: "archiveParId", libelle: "besoin(s) archivé(s)", compter: (id) => db.besoin.count({ where: { archiveParId: id } }) },
   { modele: "Candidat", colonne: "archiveParId", libelle: "candidat(s) archivé(s)", compter: (id) => db.candidat.count({ where: { archiveParId: id } }) },
   { modele: "Entretien", colonne: "archiveParId", libelle: "entretien(s) archivé(s)", compter: (id) => db.entretien.count({ where: { archiveParId: id } }) },
+  // Lot « Intelligence de compte » : le parcours passé des candidats.
+  { modele: "ExperienceCandidat", colonne: "archiveParId", libelle: "expérience(s) de candidat archivée(s)", compter: (id) => db.experienceCandidat.count({ where: { archiveParId: id } }) },
   { modele: "Positionnement", colonne: "archiveParId", libelle: "positionnement(s) archivé(s)", compter: (id) => db.positionnement.count({ where: { archiveParId: id } }) },
   { modele: "Document", colonne: "archiveParId", libelle: "document(s) archivé(s)", compter: (id) => db.document.count({ where: { archiveParId: id } }) },
   { modele: "Mission", colonne: "archiveParId", libelle: "mission(s) archivée(s)", compter: (id) => db.mission.count({ where: { archiveParId: id } }) },

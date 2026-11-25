@@ -49,6 +49,8 @@ import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, type ResumeCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
+import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
@@ -584,6 +586,30 @@ export default async function FicheCompte({
                   modifiable={!compte.archiveLe && aLaPermission(contexte, "DECLARER_CLIENT_HISTORIQUE")}
                 />
               </LigneInfo>
+              {/* Lot « Intelligence de compte » : un compte public s'achète par
+                  appel d'offres — il sort du classement, sauf exception. */}
+              {fonctionActive("INTELLIGENCE_COMPTE") ? (
+                <>
+                  <LigneInfo libelle="Secteur public ou marchés publics">
+                    <CaseMarchesPublics
+                      compteId={compte.id}
+                      champ="marchesPublics"
+                      coche={compte.marchesPublics}
+                      modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+                    />
+                  </LigneInfo>
+                  {compte.marchesPublics ? (
+                    <LigneInfo libelle="Exception : à travailler quand même">
+                      <CaseMarchesPublics
+                        compteId={compte.id}
+                        champ="exceptionMarchesPublics"
+                        coche={compte.exceptionMarchesPublics}
+                        modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+                      />
+                    </LigneInfo>
+                  ) : null}
+                </>
+              ) : null}
               <LigneInfo libelle="Modifié le">
                 {formaterDateHeure(compte.modifieLe)}
               </LigneInfo>

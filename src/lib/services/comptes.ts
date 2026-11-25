@@ -30,17 +30,20 @@ import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { masquerChiffres } from "@/lib/services/missions";
 import { lireChiffresFinanciers, SANS_ACTIVITE } from "@/lib/services/pilotage";
 import type { VueArchives } from "@/lib/referentiels";
-import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
+import { contientTexte, nomComplet } from "@/lib/utils";
 import {
   schemaAttributionComptes,
   schemaClientHistorique,
   schemaCompte,
   schemaCompteACreer,
+  schemaMarchesPublics,
 } from "@/lib/validations";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   avecManques,
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -53,7 +56,8 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserDecision, journaliserModification } from "@/lib/services/journal";
+import { cleEntreprise, comptesRessemblants } from "@/lib/entreprises";
 import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -379,7 +383,11 @@ async function refusCompteAilleurs(
  * base. On ne peut pas prévenir d'un doublon qu'on s'interdit de voir.
  *
  * DEUX CLÉS, dans l'ordre de sûreté. Le SIREN d'abord — neuf chiffres, pas
- * d'orthographe — puis le nom NORMALISÉ.
+ * d'orthographe — puis le nom NORMALISÉ. Depuis le lot « Intelligence de
+ * compte », la normalisation est `cleEntreprise` (accents, forme juridique,
+ * « groupe ») : « Groupe Méridien » et « MERIDIEN SAS » sont la même
+ * entreprise. C'est la MÊME clé que le rapprochement des expériences de
+ * candidats — écrite deux fois, l'une aurait reconnu ce que l'autre créait.
  *
  * LA COMPARAISON DES NOMS SE FAIT EN MÉMOIRE, SUR TOUTE LA TABLE, et c'est
  * assumé : la normalisation du CRM (accents, ponctuation, casse) n'est pas
@@ -396,7 +404,7 @@ async function verifierCompteExistant(
   contexte: Contexte,
   idExclu?: string,
 ): Promise<EchecService | null> {
-  const cle = normaliser(donnees.nom);
+  const cle = cleEntreprise(donnees.nom);
 
   const candidats = await db.compte.findMany({
     where: idExclu ? { id: { not: idExclu } } : {},
@@ -413,7 +421,7 @@ async function verifierCompteExistant(
 
   const existant = candidats.find(
     (compte) =>
-      (donnees.siren && compte.siren === donnees.siren) || normaliser(compte.nom) === cle,
+      (donnees.siren && compte.siren === donnees.siren) || cleEntreprise(compte.nom) === cle,
   );
   if (!existant) return null;
 
@@ -450,27 +458,76 @@ async function verifierCompteExistant(
   );
 }
 
+/**
+ * LES NOMS VOISINS (lot « Intelligence de compte », décision de Louis du
+ * 25/11/2026) : un nom contenu dans l'autre, mot pour mot — « Méridien »
+ * face à « Méridien Tech ». Peut-être une filiale, peut-être une homonymie :
+ * le CRM ne tranche pas, il AVERTIT, et une personne choisit entre
+ * « Rattacher comme filiale de X » et « C'est une entité distincte ».
+ * Jamais un refus : les deux choix créent le compte.
+ *
+ * Seuls les comptes que la personne VOIT sont proposés : on ne rattache pas
+ * une filiale à un compte qu'on ne peut pas ouvrir, et nommer un compte d'une
+ * autre société pour un simple voisinage de nom serait en dire plus que le
+ * refus d'un doublon exact (`decrireCompteAilleurs`).
+ */
+async function comptesVoisins(nom: string, contexte: Contexte) {
+  const [comptes, perimetre] = await Promise.all([
+    db.compte.findMany({
+      where: ACTIF,
+      select: { id: true, nom: true, siren: true, compteParentId: true, entite: true, proprietaireId: true },
+    }),
+    perimetreDe(contexte),
+  ]);
+  return comptesRessemblants({ nom }, comptes)
+    .filter((ressemblance) => ressemblance.motif === "NOM_CONTENU" && compteVisible(perimetre, ressemblance.compte))
+    .map(({ compte }) => ({ id: compte.id, nom: compte.nom }));
+}
+
 export async function creerCompte(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
   const analyse = schemaCompteACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+  // La décision n'est pas une colonne : elle part au journal.
+  const { decisionRessemblance, ...donnees } = analyse.data;
 
   const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
   if (refusDroit) return refusDroit;
 
-  const refusDoublon = await verifierCompteExistant(analyse.data, contexte);
+  const refusDoublon = await verifierCompteExistant(donnees, contexte);
   if (refusDoublon) return refusDoublon;
 
+  // UN NOM VOISIN DEMANDE UN CHOIX, et le choix se journalise.
+  const voisins = await comptesVoisins(donnees.nom, contexte);
+  let parentChoisi: { id: string; nom: string } | null = null;
+  if (voisins.length > 0) {
+    if (!decisionRessemblance) {
+      return {
+        ...echecEtat(
+          `Un compte au nom voisin existe déjà : ${voisins.map((v) => `« ${v.nom} »`).join(", ")}. Est-ce une filiale, ou une entité distincte ?`,
+        ),
+        ressemblances: voisins,
+      };
+    }
+    if (decisionRessemblance.startsWith("FILIALE:")) {
+      parentChoisi = voisins.find((v) => v.id === decisionRessemblance.slice("FILIALE:".length)) ?? null;
+      if (!parentChoisi) {
+        return { ...echecEtat("Choisissez la maison-mère parmi les comptes proposés."), ressemblances: voisins };
+      }
+      donnees.compteParentId = parentChoisi.id;
+    }
+  }
+
   const refus = await verifierReferencesActives({
-    compteParentId: analyse.data.compteParentId,
+    compteParentId: donnees.compteParentId,
   });
   if (refus) return refus;
 
   // UN COMPTE S'OUVRE DANS UNE SOCIÉTÉ, l'une de celles de qui le crée — jamais
   // le Groupe, qui ne porte aucune affaire (règle 32).
-  const societe = await choisirSocietePorteuse(analyse.data.entite, contexte);
+  const societe = await choisirSocietePorteuse(donnees.entite, contexte);
   if (!societe.succes) return societe;
 
   const compte = await db.$transaction(async (transaction) => {
@@ -478,12 +535,18 @@ export async function creerCompte(
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.compte.create({
       data: {
-        ...analyse.data,
+        ...donnees,
         entite: societe.donnees,
-        proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
+        proprietaireId: donnees.proprietaireId ?? contexte.utilisateurId,
       },
     });
     await journaliserCreation(transaction, "COMPTE", cree.id, contexte);
+    if (voisins.length > 0) {
+      const decision = parentChoisi
+        ? `Filiale de « ${parentChoisi.nom} »`
+        : `Entité distincte de ${voisins.map((v) => `« ${v.nom} »`).join(", ")}`;
+      await journaliserDecision(transaction, "COMPTE", cree.id, "ressemblance", decision, contexte);
+    }
     return cree;
   });
   return reussite(compte);
@@ -567,6 +630,53 @@ export async function declarerClientHistorique(
       where: { id },
       data: { dejaClientAvantCrm: analyse.data.dejaClientAvantCrm },
     });
+    await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(compte);
+}
+
+/**
+ * LOT « INTELLIGENCE DE COMPTE » — SECTEUR PUBLIC OU MARCHÉS PUBLICS.
+ *
+ * Un tel compte s'achète par appel d'offres, pas par la chasse : il sort du
+ * classement « les 10 comptes à travailler » et de « la prochaine personne à
+ * approcher », SAUF exception cochée (décision de Louis du 25/11/2026). Les
+ * deux cases se journalisent comme n'importe quel champ du compte ; elles
+ * relèvent du même droit que la fiche (modifier le compte), et de la fonction
+ * allumée (interrupteur `INTELLIGENCE_COMPTE`, règle 40).
+ */
+export async function changerMarchesPublics(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Compte>> {
+  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
+  if (eteinte) return eteinte;
+
+  const analyse = schemaMarchesPublics.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.compte.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce compte n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);
+  if (refusDroit) return refusDroit;
+
+  const donnees = {
+    marchesPublics: analyse.data.marchesPublics ?? actuel.marchesPublics,
+    exceptionMarchesPublics: analyse.data.exceptionMarchesPublics ?? actuel.exceptionMarchesPublics,
+  };
+  if (
+    donnees.marchesPublics === actuel.marchesPublics &&
+    donnees.exceptionMarchesPublics === actuel.exceptionMarchesPublics
+  ) {
+    return reussite(actuel);
+  }
+
+  const compte = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.compte.update({ where: { id }, data: donnees });
     await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
     return modifie;
   });

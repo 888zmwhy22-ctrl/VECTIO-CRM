@@ -17,6 +17,9 @@
 
 import { z } from "zod";
 import {
+  ROLES_INFLUENCE,
+  FAMILLES_DIRECTION,
+  RELATIONS_DECLARABLES,
   STATUTS_COMPTE,
   TYPES_COMPTE,
   STATUTS_CONTACT,
@@ -622,6 +625,21 @@ export const schemaCompteACreer = schemaCompte.extend({
   ),
   statut: parmiReferentiel(STATUTS_COMPTE).default(STATUT_COMPTE_PAR_DEFAUT),
   typeCompte: parmiReferentiel(TYPES_COMPTE).default(TYPE_COMPTE_PAR_DEFAUT),
+  /**
+   * Lot « Intelligence de compte » : la réponse à l'AVERTISSEMENT d'un nom
+   * voisin (« Méridien » face à « Méridien Tech »). « DISTINCTE », ou
+   * « FILIALE:<id> » pour rattacher le nouveau compte à celui-là. Absente
+   * alors qu'un voisin existe : le service demande de choisir. Ce n'est
+   * jamais un refus — l'un ou l'autre choix crée le compte, journalisé.
+   */
+  decisionRessemblance: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
+    z
+      .string()
+      .trim()
+      .regex(/^(DISTINCTE|FILIALE:[A-Za-z0-9_-]+)$/, "Choisissez « filiale » ou « entité distincte ».")
+      .nullable(),
+  ),
 });
 
 /** Un contact neuf est à contacter, et vient d'une saisie (règle 4). */
@@ -758,6 +776,56 @@ export const schemaClientHistorique = z.object({
     z.boolean({ error: "Cochez ou décochez la case." }),
   ),
 });
+
+/**
+ * Lot « Intelligence de compte » : une valeur de référentiel FACULTATIVE à
+ * changer seule. Absente, elle ne change pas (undefined) ; vide, elle s'efface
+ * (null). C'est ce qui permet à la carte de changer le rôle d'une personne sans
+ * remettre à zéro sa famille de direction.
+ */
+function valeurAChanger<T extends string>(valeurs: [T, ...T[]]) {
+  return z.preprocess(
+    (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur) === "" ? null : valeur),
+    parmiValeurs(valeurs).nullable().optional(),
+  );
+}
+
+/** La place d'un contact dans la chaîne d'influence de son compte. */
+export const schemaInfluenceContact = z
+  .object({
+    roleInfluence: valeurAChanger(valeursAutorisees(ROLES_INFLUENCE)),
+    familleDirection: valeurAChanger(valeursAutorisees(FAMILLES_DIRECTION)),
+    // Seule la confiance se déclare : le reste se calcule sur les échanges.
+    relationDeclaree: valeurAChanger(valeursAutorisees(RELATIONS_DECLARABLES)),
+  })
+  .refine(
+    (donnees) =>
+      donnees.roleInfluence !== undefined ||
+      donnees.familleDirection !== undefined ||
+      donnees.relationDeclaree !== undefined,
+    { message: "Indiquez ce qu'il faut changer." },
+  );
+
+/** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
+const caseExplicite = z.preprocess(
+  (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
+  z.boolean({ error: "Cochez ou décochez la case." }),
+);
+
+/**
+ * Lot « Intelligence de compte » : secteur public ou marchés publics, et
+ * l'exception qui remet le compte dans le classement. Chacune est
+ * FACULTATIVE : absente, elle ne change pas — une case cochée à l'écran
+ * n'envoie que la sienne, et un appel d'API ne remet pas l'autre à zéro.
+ */
+export const schemaMarchesPublics = z
+  .object({
+    marchesPublics: caseExplicite.optional(),
+    exceptionMarchesPublics: caseExplicite.optional(),
+  })
+  .refine((donnees) => donnees.marchesPublics !== undefined || donnees.exceptionMarchesPublics !== undefined, {
+    message: "Indiquez la case à changer.",
+  });
 
 export const schemaBasculeTache = z.object({
   faite: z.boolean(),
@@ -1826,6 +1894,8 @@ export type ResultatAction =
       valeurs?: Record<string, string>;
       /** Lot 9d : le compte existe dans une autre société — voir `EchecService`. */
       compteDejaOuvert?: { id: string; phrase: string };
+      /** Lot « Intelligence de compte » : des comptes au nom voisin — voir `EchecService`. */
+      ressemblances?: { id: string; nom: string }[];
       /** Lot « Débloquer en un clic » : ce qui manque, et comment le lever. */
       manques?: ManqueAffiche[];
     };

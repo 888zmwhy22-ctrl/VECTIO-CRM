@@ -84,6 +84,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Intelligence de compte » : éteint en production jusqu'à la
+  // validation de Louis, et pas avant que la conservation et l'effacement des
+  // contacts soient livrés (EXPLOITATION § 4.3, décision du 25/11/2026).
+  INTELLIGENCE_COMPTE: {
+    libelle: "Intelligence de compte : parcours des candidats, cartographie, score et comptes à travailler",
+    chantier: "Lot « Intelligence de compte »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

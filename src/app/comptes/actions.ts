@@ -70,6 +70,23 @@ export async function declarerClientHistorique(id: string, coche: boolean): Prom
   return { succes: true, id };
 }
 
+/** Lot « Intelligence de compte » : secteur public / marchés publics, et l'exception. */
+export async function changerMarchesPublics(
+  id: string,
+  champ: "marchesPublics" | "exceptionMarchesPublics",
+  coche: boolean,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.changerMarchesPublics(id, { [champ]: coche }, await contexteCourant()),
+    "La case n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath(`/comptes/${id}`);
+  revalidatePath("/prospection");
+  return { succes: true, id };
+}
+
 export async function archiverCompte(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceComptes.archiverCompte(id, await contexteCourant()),

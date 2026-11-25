@@ -25,9 +25,11 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import {
   schemaContact,
   schemaContactACreer,
+  schemaInfluenceContact,
   schemaNotesContact,
   schemaStatutContact,
 } from "@/lib/validations";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   avecManques,
   echec,
@@ -493,6 +495,43 @@ export async function changerNotesContact(
       where: { id },
       data: { notes: analyse.data.notes },
     });
+    await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(contact);
+}
+
+/**
+ * LOT « INTELLIGENCE DE COMPTE » — la place d'une personne dans la chaîne
+ * d'influence de son compte : rôle (décideur, prescripteur…), famille de
+ * direction, et la confiance DÉCLARÉE (le seul niveau de relation qui se
+ * saisit ; les autres se calculent sur les échanges).
+ *
+ * Un service à part, comme les notes : la carte change un rôle d'un clic, et
+ * renvoyer toute la fiche écraserait ce qu'un collègue aurait modifié. Chaque
+ * champ absent reste tel quel. Même droit que la fiche, journal dans la
+ * transaction, fonction allumée (règle 40).
+ */
+export async function changerInfluenceContact(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
+  if (eteinte) return eteinte;
+
+  const analyse = schemaInfluenceContact.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.contact.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const contact = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.contact.update({ where: { id }, data: analyse.data });
     await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
     return modifie;
   });
