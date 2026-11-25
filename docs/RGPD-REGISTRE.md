@@ -229,7 +229,9 @@ n'est pas levé (`docs/EXPLOITATION.md`, § 4.3).
     dates et les valeurs du journal ;
   - tiers devenu contact : **celle des contacts (T1)** — aujourd'hui aucune
     durée appliquée (écart **E1**), d'où l'interrupteur éteint en production ;
-    durée proposée : 3 ans après le dernier contact **[À VALIDER PAR LOUIS]**.
+    durée **décidée par Louis le 25/11/2026 : 3 ans à compter du dernier
+    contact émanant du prospect** (pas de la date d'import), à appliquer par
+    le lot I6.
 - **IA** : l'assistant de compte (interrupteur `ASSISTANT_COMPTE`) est éteint
   partout et branché sur aucun service. Ce qui partirait ne contient **aucune
   donnée de candidat ni de consultant, aucun nom de personne** (vérifié par
