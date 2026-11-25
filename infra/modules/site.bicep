@@ -22,6 +22,17 @@ param idBibliothequeSharePoint string = ''
 param identifiantClientGraph string = ''
 param hotesMcpSupplementaires string = ''
 
+// LA BASE CHEZ SUPABASE (25/11/2026) : Supabase signe les certificats de ses
+// bases avec SA PROPRE autorité, que Node ne connaît pas. Plutôt que de
+// désactiver la vérification — ce qui laisserait n'importe qui se faire
+// passer pour la base —, on ajoute cette autorité à celles que Node connaît,
+// par un RÉGLAGE (`NODE_EXTRA_CA_CERTS`) : le code ne sait pas qui héberge la
+// base (règle 13). Le certificat est public ; il voyage dans le paquet
+// (`certificats/`, copié par le workflow de livraison). Vide : rien n'est
+// ajouté, comme avec le serveur Azure, signé par une autorité publique.
+@description('Chemin, dans le paquet livre, d une autorite de certification a ajouter pour la base. Vide : aucune.')
+param certificatBase string = ''
+
 // -----------------------------------------------------------------------------
 //  Le site
 // -----------------------------------------------------------------------------
@@ -140,10 +151,12 @@ var reglagesGraph = empty(identifiantClientGraph)
       CLE_CHIFFREMENT_JETONS: reference(nomCoffre, 'cle-chiffrement-jetons')
     }
 
+var reglagesCertificat = empty(certificatBase) ? {} : { NODE_EXTRA_CA_CERTS: certificatBase }
+
 resource reglages 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(reglagesCommuns, reglagesDocuments, reglagesGraph)
+  properties: union(reglagesCommuns, reglagesDocuments, reglagesGraph, reglagesCertificat)
   // Le droit de lire le coffre AVANT les références : sinon le premier
   // démarrage échoue sur un secret illisible.
   dependsOn: [

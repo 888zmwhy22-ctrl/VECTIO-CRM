@@ -5,8 +5,7 @@
 #    1. construit l'application UNE fois, et garde le paquet 90 jours sous le
 #       nom `paquet-<commit>` : c'est CE paquet, et pas une reconstruction,
 #       que la mise en production livrera (`mise-en-production.yml`) ;
-#    2. ouvre le pare-feu de la base à la machine GitHub, applique les
-#       migrations sur `vectio_recette`, referme le pare-feu ;
+#    2. applique les migrations sur la base de la recette ;
 #    3. livre la recette et vérifie que `/sante` répond AVEC CE COMMIT.
 #
 #  AUCUN SECRET DANS GITHUB (décision du 18/11/2026) : Azure reconnaît
@@ -35,7 +34,6 @@ permissions:
 
 env:
   GROUPE: rg-vectio-crm
-  SERVEUR: psql-vectio-crm
   SITE: vectio-crm-recette
   COFFRE: kv-vectio-crm-recette
   # Le commit livré : celui de l'intégration qui a déclenché ce workflow, ou
@@ -92,6 +90,10 @@ jobs:
         run: |
           cp -r public .next/standalone/public
           cp -r .next/static .next/standalone/.next/static
+          # L'autorité de certification de Supabase (NODE_EXTRA_CA_CERTS,
+          # infra/modules/site.bicep) : sans elle, l'application refuse le
+          # certificat de la base, et c'est voulu.
+          cp -r certificats .next/standalone/certificats
           (cd .next/standalone && zip -qr "$GITHUB_WORKSPACE/paquet.zip" .)
           # La même règle que `versionDuBuild` (next.config.ts) et
           # `empreinteVersion` (src/lib/version-serveur.ts).
@@ -116,15 +118,15 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Appliquer les migrations (pare-feu ouvert le temps de le faire)
+      - name: Appliquer les migrations
         if: steps.hebergement.outputs.pret == 'oui'
         run: |
-          REGLE="github-recette-${{ github.run_id }}"
-          IP="$(curl -fsS https://api.ipify.org)"
-          az postgres flexible-server firewall-rule create --resource-group "$GROUPE" --name "$SERVEUR" \
-            --rule-name "$REGLE" --start-ip-address "$IP" --end-ip-address "$IP" -o none
-          trap 'az postgres flexible-server firewall-rule delete --resource-group "$GROUPE" --name "$SERVEUR" --rule-name "$REGLE" --yes -o none' EXIT
-
+          # La base est chez Supabase (décision du 25/11/2026), joignable sans
+          # pare-feu à ouvrir : son mot de passe, long et propre au rôle, et
+          # le chiffrement imposé la protègent (docs/EXPLOITATION.md, 3 bis).
+          # Le jour du retour sur Azure, l'étape d'ouverture du pare-feu
+          # revient ici (même section) : l'historique Git la garde.
+          #
           # Lue au coffre, jamais affichée : `::add-mask::` la masque dans les
           # journaux si une erreur venait à la citer.
           DATABASE_URL="$(az keyvault secret show --vault-name "$COFFRE" --name url-base-de-donnees --query value -o tsv)"

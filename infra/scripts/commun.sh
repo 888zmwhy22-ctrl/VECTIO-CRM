@@ -40,3 +40,32 @@ mot_de_passe() {
 ip_publique() {
   curl -fsS https://api.ipify.org
 }
+
+# -----------------------------------------------------------------------------
+#  La base chez Supabase (décision du 25/11/2026)
+# -----------------------------------------------------------------------------
+#  Deux projets, un par environnement : « vectio-crm-prod » (offre Pro) et
+#  « vectio-crm-recette » (offre gratuite, dans une organisation à part). Leur
+#  identifiant et l'adresse de leur connecteur sont rangés dans le coffre de
+#  l'environnement par `poser-la-base-supabase.sh` : ce ne sont pas des
+#  secrets, mais les scripts doivent les lire au même endroit que le reste.
+#
+#  AUCUNE CLÉ SUPABASE (anon, service_role) n'est demandée, rangée ni
+#  utilisée : le CRM parle à PostgreSQL, jamais aux API de Supabase.
+
+# Le coffre d'un environnement (« prod » ou « recette »), ou un arrêt.
+coffre_de() {
+  case "${1:-}" in
+    prod) echo "$COFFRE_PROD" ;;
+    recette) echo "$COFFRE_RECETTE" ;;
+    *) echouer "Précisez l'environnement : prod ou recette." ;;
+  esac
+}
+
+lire_secret() { az keyvault secret show --vault-name "$1" --name "$2" --query value -o tsv; }
+
+# L'autorité de certification de Supabase, livrée avec le dépôt
+# (`certificats/`), et celle du système, pour le cas où le connecteur serait
+# signé par une autorité publique.
+CERTIFICAT_SUPABASE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/certificats/supabase-racine.crt"
+CERTIFICATS_SYSTEME="/etc/ssl/certs/ca-certificates.crt"

@@ -15,17 +15,17 @@
 | Adresse, SIREN | **[À COMPLÉTER PAR LOUIS]** |
 | Représentant | Louis Dubarry **[fonction À COMPLÉTER PAR LOUIS]** |
 | Délégué à la protection des données | **[À COMPLÉTER PAR LOUIS]** (désigné ou non ; contact pour l'exercice des droits) |
-| Outil | VECTIO CRM, hébergé sur Microsoft Azure, région France Central |
+| Outil | VECTIO CRM, hébergé sur Microsoft Azure, région France Central ; **base de données chez Supabase, région Paris (eu-west-3)** depuis le 25/11/2026, en attendant qu'Azure ait de la place pour PostgreSQL |
 
 ## Vue d'ensemble — un traitement par ligne
 
 | N° | Traitement | Finalité | Base légale | Personnes | Données | Destinataires | Sous-traitants | Hors UE | Conservation appliquée par le CRM | Sécurité |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T1 | Prospection B2B | Identifier, contacter et suivre des interlocuteurs en entreprise ; ouvrir des comptes clients | Intérêt légitime (6.1.f), droit d'opposition | Contacts professionnels de prospects et clients | Identité, coordonnées pro (et perso si fournies), poste, LinkedIn, échanges, opposition | Ingénieurs d'affaires du périmètre ; direction | Azure, Microsoft 365, Evaboot, FullEnrich | Selon outils (voir § T1) | **Aucune durée appliquée** (écart, voir § 7) | Voir § 6 |
-| T2 | Recrutement et vivier | Sourcer, évaluer et proposer des candidats ; garder un vivier | Mesures précontractuelles (6.1.b) pendant le process ; intérêt légitime puis consentement pour le vivier | Candidats | Identité, coordonnées, CV, parcours, prétentions, autorisation de travail, entretiens et avis | Recruteurs et ingénieurs d'affaires (vivier commun / périmètre) | Azure, Microsoft 365 | Non, si le tenant Microsoft 365 est en UE | **24 mois** après le dernier contact ou consentement — signalée, anonymisation par un administrateur | Voir § 6 |
-| T3 | Consultants et missions | Staffer et suivre les missions, renouvellements, intercontrat | Exécution du contrat de travail ou de prestation (6.1.b) ; obligation légale (autorisation de travail) | Consultants salariés et freelances ; contacts clients | Identité, contrat, titre de séjour, rémunération, missions, TJM, CRA | Porteur de la mission et sa hiérarchie ; RH ; direction | Azure, Microsoft 365, Payfit | Non | **Aucune** : exclue de l'écran de conservation | Voir § 6 |
-| T4 | Pilotage financier et variable | Calculer CA, marge, objectifs et variable des collaborateurs ; préparer la paie | Exécution du contrat de travail (6.1.b) ; obligation légale (paie) ; intérêt légitime (pilotage) | Collaborateurs, consultants, clients facturés | Jours travaillés, coûts, salaires, factures, objectifs, primes | Direction ; la personne et sa hiérarchie (variable) ; qui valide la paie | Azure, Payfit, Qonto, Pennylane | Non | **Aucune** ; mois validés figés | Voir § 6 |
-| T5 | Comptes utilisateurs et journal | Contrôler l'accès, tracer qui a fait quoi, prouver la conformité | Intérêt légitime (6.1.f) : sécurité ; obligation de sécurité (art. 32) | Collaborateurs utilisateurs du CRM | Identité Entra, habilitation, organigramme, préférences, journal des modifications et consultations | Administrateurs ; la personne | Azure, Microsoft Entra ID | Non | Désactivation au départ, anonymisation à la demande ; journal **sans limite** | Voir § 6 |
+| T1 | Prospection B2B | Identifier, contacter et suivre des interlocuteurs en entreprise ; ouvrir des comptes clients | Intérêt légitime (6.1.f), droit d'opposition | Contacts professionnels de prospects et clients | Identité, coordonnées pro (et perso si fournies), poste, LinkedIn, échanges, opposition | Ingénieurs d'affaires du périmètre ; direction | Azure, Supabase, Microsoft 365, Evaboot, FullEnrich | Selon outils (voir § T1) | **Aucune durée appliquée** (écart, voir § 7) | Voir § 6 |
+| T2 | Recrutement et vivier | Sourcer, évaluer et proposer des candidats ; garder un vivier | Mesures précontractuelles (6.1.b) pendant le process ; intérêt légitime puis consentement pour le vivier | Candidats | Identité, coordonnées, CV, parcours, prétentions, autorisation de travail, entretiens et avis | Recruteurs et ingénieurs d'affaires (vivier commun / périmètre) | Azure, Supabase, Microsoft 365 | Non, si le tenant Microsoft 365 est en UE | **24 mois** après le dernier contact ou consentement — signalée, anonymisation par un administrateur | Voir § 6 |
+| T3 | Consultants et missions | Staffer et suivre les missions, renouvellements, intercontrat | Exécution du contrat de travail ou de prestation (6.1.b) ; obligation légale (autorisation de travail) | Consultants salariés et freelances ; contacts clients | Identité, contrat, titre de séjour, rémunération, missions, TJM, CRA | Porteur de la mission et sa hiérarchie ; RH ; direction | Azure, Supabase, Microsoft 365, Payfit | Non | **Aucune** : exclue de l'écran de conservation | Voir § 6 |
+| T4 | Pilotage financier et variable | Calculer CA, marge, objectifs et variable des collaborateurs ; préparer la paie | Exécution du contrat de travail (6.1.b) ; obligation légale (paie) ; intérêt légitime (pilotage) | Collaborateurs, consultants, clients facturés | Jours travaillés, coûts, salaires, factures, objectifs, primes | Direction ; la personne et sa hiérarchie (variable) ; qui valide la paie | Azure, Supabase, Payfit, Qonto, Pennylane | Non | **Aucune** ; mois validés figés | Voir § 6 |
+| T5 | Comptes utilisateurs et journal | Contrôler l'accès, tracer qui a fait quoi, prouver la conformité | Intérêt légitime (6.1.f) : sécurité ; obligation de sécurité (art. 32) | Collaborateurs utilisateurs du CRM | Identité Entra, habilitation, organigramme, préférences, journal des modifications et consultations | Administrateurs ; la personne | Azure, Supabase, Microsoft Entra ID | Non | Désactivation au départ, anonymisation à la demande ; journal **sans limite** | Voir § 6 |
 
 ---
 
@@ -244,7 +244,8 @@
 
 | Mesure | Où |
 |---|---|
-| Hébergement Azure France Central ; base PostgreSQL managée ; HTTPS seul, TLS 1.2 minimum, FTP désactivé | `infra/` |
+| Hébergement Azure France Central ; base PostgreSQL managée (Supabase, Paris, depuis le 25/11/2026) ; HTTPS seul, TLS 1.2 minimum, FTP désactivé | `infra/` |
+| Base chez Supabase : connexion chiffrée imposée et certificat vérifié ; un projet par environnement ; API de données, Auth, Storage et Realtime de Supabase inutilisés et contrôlés par script ; rôles de l'API sans aucun droit sur les tables du CRM ; aucune clé d'API Supabase | `infra/scripts/verifier-la-base-supabase.sh`, `docs/EXPLOITATION.md` § 3 bis |
 | Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
 | Accès sur invitation ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 |
 | Salaires et coûts : double condition permission + périmètre | règle 19 |
@@ -255,7 +256,7 @@
 | Fichiers déposés contrôlés (taille, extension, signature) ; téléchargement sans cache, sans exécution | `services/documents.ts` |
 | Politique de sécurité du contenu, HSTS, protection contre l'intégration | `src/proxy.ts`, `next.config.ts` |
 | IA désactivée par défaut ; chaque appel tracé sans contenu ; aucun CV ni donnée de candidat envoyé | règles 23, 24 |
-| Sauvegardes : Azure 30 jours (prod) ; avant la mise en ligne, sauvegarde quotidienne chiffrée hors du poste, au plus 30 fichiers, restauration testée le 16/11/2026 | `docs/EXPLOITATION.md` § 6 |
+| Sauvegardes : Supabase Pro 7 jours (prod), plus une sauvegarde complète avant chaque mise en production, dans un stockage Azure privé, effacée au bout de 90 jours ; avant la mise en ligne, sauvegarde quotidienne chiffrée hors du poste, au plus 30 fichiers, restauration testée le 16/11/2026 | `docs/EXPLOITATION.md` § 6 |
 
 ## 7. Écarts connus entre ce registre et l'outil
 
@@ -278,7 +279,8 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 
 | Prestataire | Rôle | Données | Localisation / transfert | DPA |
 |---|---|---|---|---|
-| Microsoft Azure | Hébergement, base, coffre de secrets, journaux | Toutes | France Central (UE) | **[À COMPLÉTER PAR LOUIS]** |
+| Microsoft Azure | Hébergement de l'application, coffre de secrets, journaux, sauvegardes d'avant mise en production | Toutes | France Central (UE) | **[À COMPLÉTER PAR LOUIS]** |
+| Supabase (Supabase Inc.), depuis le 25/11/2026 | **Base de données** de la production (offre Pro) et de la recette (offre gratuite, données de démonstration seulement) ; sauvegarde quotidienne de la production, 7 jours. Ni API, ni Auth, ni stockage de fichiers de Supabase : seulement PostgreSQL | Toutes celles de la base | **Paris (AWS eu-west-3, UE)**. Société américaine : accès éventuel du support depuis hors UE — base du transfert (clauses types, DPF) à lire dans le DPA **[À VÉRIFIER PAR LOUIS]**. Sous-traitant ultérieur : Amazon Web Services | **À accepter** dans l'écran de Supabase : organisation de la production → *Organization Settings* → *Legal Documents* → *Data Processing Addendum* (aucun coût). Date d'acceptation : **[À COMPLÉTER PAR LOUIS]** |
 | Microsoft 365 / Entra ID | Authentification, Outlook, Teams, SharePoint | Identité, emails (métadonnées), transcriptions lues puis jetées, documents | Région du tenant **[À COMPLÉTER PAR LOUIS]** ; EU Data Boundary **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
 | Payfit | Paie (lecture seule) | Contrats, jours travaillés | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
 | Qonto | Banque, factures (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |

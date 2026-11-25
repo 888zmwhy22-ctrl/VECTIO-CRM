@@ -1068,6 +1068,11 @@ section 3 ; les gestes de l'administrateur Microsoft 365, dans
   (`rg-vectio-crm`) : **une machine** App Service Linux B2 (une instance,
   aucune mise à l'échelle automatique) pour **deux sites**, et **un serveur**
   PostgreSQL Flexible B1ms pour **deux bases**.
+- **Depuis le 25/11/2026, la base est chez Supabase, à Paris** (un projet Pro
+  pour la production, un projet gratuit pour la recette) : Microsoft n'a plus
+  de capacité B1ms en France Central. Tout le reste reste sur Azure, et le
+  retour est écrit (`docs/EXPLOITATION.md`, section 3 bis). Seule l'adresse de
+  la base, au coffre, change : le code ne sait pas qui l'héberge.
 - **Deux environnements** : la **production** (l'équipe) et la **recette**
   (données de démonstration). Chacun a sa base, son rôle de connexion limité
   à elle, son coffre et sa connexion Microsoft.

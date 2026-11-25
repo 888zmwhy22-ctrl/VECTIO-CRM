@@ -6,7 +6,12 @@
 //    - le PLAN App Service Linux B2, une instance, sans mise à l'échelle ;
 //    - deux SITES, `vectio-crm-prod` (l'équipe) et `vectio-crm-recette`
 //      (données de démonstration), chacun avec sa connexion Microsoft ;
-//    - le serveur PostgreSQL B1ms et ses deux bases ;
+//    - le serveur PostgreSQL B1ms et ses deux bases — SEULEMENT si
+//      `baseAzure` est vrai. Au 25/11/2026, Microsoft n'a plus de place pour
+//      la gamme Burstable en France Central : la base vit chez Supabase, à
+//      Paris, le temps qu'il en ait (docs/EXPLOITATION.md, section 3 bis) ;
+//    - le stockage PRIVÉ des sauvegardes faites avant chaque mise en
+//      production ;
 //    - Application Insights, un composant par site, dans l'espace du socle ;
 //    - les droits des identités de déploiement GitHub ;
 //    - les alertes de la production.
@@ -26,8 +31,17 @@ targetScope = 'resourceGroup'
 @description('Region Azure. France Central : les donnees restent en France.')
 param localisation string = resourceGroup().location
 
+// DÉCISION DU 25/11/2026 : FAUX tant que Microsoft n'a pas de place pour
+// PostgreSQL B1ms en France Central. La base est alors chez Supabase (Paris),
+// et rien de ce qui la concerne n'est créé ici : ni serveur, ni pare-feu, ni
+// alertes de base. Le jour où Azure débloque, on le passe à VRAI et on suit
+// « Revenir sur Azure PostgreSQL » (docs/EXPLOITATION.md, section 3 bis) :
+// l'application ne change pas, seule l'adresse au coffre change.
+@description('Vrai : la base est le serveur PostgreSQL Azure. Faux : elle est ailleurs (Supabase), et rien n est cree ici pour elle.')
+param baseAzure bool = false
+
 @secure()
-@description('Mot de passe de l administrateur PostgreSQL, lu dans le coffre de production.')
+@description('Mot de passe de l administrateur PostgreSQL Azure, lu dans le coffre de production. Ignore tant que baseAzure est faux.')
 param motDePasseAdministrateurPostgres string
 
 // OBLIGATOIRES (audit B2) : sans inscription Entra, pas d'Easy Auth, donc
@@ -114,6 +128,10 @@ resource suivis 'Microsoft.Insights/components@2020-02-02' = [
 //  Les deux sites
 // -----------------------------------------------------------------------------
 
+// L'autorité de certification de Supabase, livrée dans le paquet (voir
+// `certificatBase`, modules/site.bicep). Sans objet avec le serveur Azure.
+var certificatBase = baseAzure ? '' : '/home/site/wwwroot/certificats/supabase-racine.crt'
+
 module siteProd 'modules/site.bicep' = {
   name: 'site-prod'
   params: {
@@ -128,6 +146,7 @@ module siteProd 'modules/site.bicep' = {
     idBibliothequeSharePoint: idBibliothequeSharePointProd
     identifiantClientGraph: identifiantClientGraph
     hotesMcpSupplementaires: hotesMcpSupplementaires
+    certificatBase: certificatBase
   }
 }
 
@@ -146,6 +165,7 @@ module siteRecette 'modules/site.bicep' = {
     // Pas d'inscription Outlook en recette : une connexion Microsoft y
     // ouvrirait de vraies boîtes aux lettres sur des données de démonstration.
     identifiantClientGraph: ''
+    certificatBase: certificatBase
   }
 }
 
@@ -156,7 +176,7 @@ module siteRecette 'modules/site.bicep' = {
 //  ne connaît qu'une fois les sites créés. Les deux sites partagent la
 //  machine, donc ces adresses : `union` les dédoublonne.
 
-module baseDeDonnees 'modules/postgres.bicep' = {
+module baseDeDonnees 'modules/postgres.bicep' = if (baseAzure) {
   name: 'base-de-donnees'
   params: {
     localisation: localisation
@@ -167,12 +187,29 @@ module baseDeDonnees 'modules/postgres.bicep' = {
 }
 
 // -----------------------------------------------------------------------------
+//  Les sauvegardes faites avant chaque mise en production
+// -----------------------------------------------------------------------------
+//  Un `pg_dump` complet, déposé par le workflow « Mise en production » AVANT
+//  les migrations, quel que soit l'hébergeur de la base. C'est ce qui permet
+//  de revenir à l'instant d'avant une livraison, là où la sauvegarde
+//  quotidienne de l'hébergeur peut avoir jusqu'à 24 heures.
+
+module sauvegardes 'modules/sauvegardes.bicep' = {
+  name: 'sauvegardes'
+  params: {
+    localisation: localisation
+  }
+}
+
+// -----------------------------------------------------------------------------
 //  Les droits des identités de déploiement GitHub
 // -----------------------------------------------------------------------------
 //  Chacune, et seulement sur son environnement :
 //    - livrer le code sur SON site (« Contributeur de site web ») ;
 //    - lire SON adresse de base, et aucun autre secret de son coffre ;
-//    - ouvrir le pare-feu et sauvegarder la base (rôle du socle).
+//    - avec `baseAzure` : ouvrir le pare-feu et sauvegarder le serveur (rôle
+//      du socle) ;
+//    - en production : déposer une sauvegarde dans le stockage privé.
 
 module droitsDeploiementProd 'modules/droits-deploiement.bicep' = {
   name: 'droits-deploiement-prod'
@@ -180,6 +217,9 @@ module droitsDeploiementProd 'modules/droits-deploiement.bicep' = {
     environnement: 'prod'
     nomSite: 'vectio-crm-prod'
     nomServeur: 'psql-vectio-crm'
+    baseAzure: baseAzure
+    nomStockageSauvegardes: sauvegardes.outputs.nomCompte
+    nomConteneurSauvegardes: sauvegardes.outputs.nomConteneur
   }
   dependsOn: [
     siteProd
@@ -193,6 +233,11 @@ module droitsDeploiementRecette 'modules/droits-deploiement.bicep' = {
     environnement: 'recette'
     nomSite: 'vectio-crm-recette'
     nomServeur: 'psql-vectio-crm'
+    baseAzure: baseAzure
+    // Rien pour la recette (décision du 25/11/2026) : ses données sont celles
+    // de la démonstration, qu'on recharge.
+    nomStockageSauvegardes: ''
+    nomConteneurSauvegardes: ''
   }
   dependsOn: [
     siteRecette
@@ -210,7 +255,10 @@ module alertes 'modules/alertes.bicep' = {
     environnement: 'prod'
     destinataires: emailsAlertes
     idSite: siteProd.outputs.idSite
-    idServeurBase: baseDeDonnees.outputs.idServeur
+    // Vide sans serveur Azure : les alertes de base ne sont pas créées. Une
+    // base injoignable fait tomber `/sante`, donc l'alerte « site
+    // indisponible », quel que soit l'hébergeur.
+    idServeurBase: baseAzure ? baseDeDonnees!.outputs.idServeur : ''
     idCoffre: coffreProd.id
     localisationCoffre: coffreProd.location
   }
@@ -222,7 +270,8 @@ module alertes 'modules/alertes.bicep' = {
 
 output urlProduction string = 'https://${siteProd.outputs.hoteSite}'
 output urlRecette string = 'https://${siteRecette.outputs.hoteSite}'
-output hoteBaseDeDonnees string = baseDeDonnees.outputs.hoteServeur
+output hoteBaseDeDonnees string = baseAzure ? baseDeDonnees!.outputs.hoteServeur : '(Supabase : voir le coffre)'
+output stockageSauvegardes string = sauvegardes.outputs.nomCompte
 // Pour SharePoint (`Sites.Selected`) : l'identité de chaque site.
 output identiteSiteProd string = siteProd.outputs.principalIdSite
 output identiteSiteRecette string = siteRecette.outputs.principalIdSite

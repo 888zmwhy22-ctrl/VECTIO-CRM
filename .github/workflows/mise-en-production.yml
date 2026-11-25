@@ -13,9 +13,12 @@
 #       qui tourne sur autre chose, arrête tout ;
 #    2. il récupère CE paquet — la production reçoit exactement ce qui a été
 #       vu en recette, sans reconstruction ;
-#    3. il SAUVEGARDE le serveur de base (sauvegarde à la demande, nommée
-#       d'après le commit) ;
-#    4. il applique les migrations sur `vectio_prod` (additives seulement :
+#    3. il SAUVEGARDE la base : un `pg_dump` complet, déposé dans le
+#       stockage PRIVÉ des sauvegardes (`infra/modules/sauvegardes.bicep`),
+#       nommé d'après le commit — en plus de la sauvegarde quotidienne de
+#       l'hébergeur (Supabase Pro : 7 jours). Pas de sauvegarde, pas de
+#       migration ;
+#    4. il applique les migrations sur la production (additives seulement :
 #       `tests/migrations-additives.test.ts` l'a vérifié en intégration) ;
 #    5. il livre, et vérifie que `/sante` répond avec ce commit ;
 #    6. en cas d'échec après la livraison, il RELIVRE le paquet précédent.
@@ -58,8 +61,9 @@ permissions:
 
 env:
   GROUPE: rg-vectio-crm
-  SERVEUR: psql-vectio-crm
   SITE: vectio-crm-prod
+  STOCKAGE: stvectiocrmsauvegardes
+  CONTENEUR: sauvegardes-prod
   COFFRE: kv-vectio-crm-prod
   RECETTE: vectio-crm-recette
 
@@ -222,23 +226,50 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sauvegarder la base AVANT de toucher à quoi que ce soit
+      - name: Installer pg_dump 17
         run: |
-          nom="avant-$(printf '%s' "${{ steps.choix.outputs.commit }}" | cut -c1-7)-$(date -u +%Y%m%d-%H%M)"
-          az postgres flexible-server backup create --resource-group "$GROUPE" --name "$SERVEUR" --backup-name "$nom" -o none
-          echo "Sauvegarde à la demande : $nom"
+          # La version de pg_dump doit être AU MOINS celle du serveur (17) :
+          # celle d'Ubuntu est plus ancienne et refuserait.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
 
-      - name: Appliquer les migrations (pare-feu ouvert le temps de le faire)
+      - name: Sauvegarder la base AVANT de toucher à quoi que ce soit, puis appliquer les migrations
         run: |
-          REGLE="github-production-${{ github.run_id }}"
-          IP="$(curl -fsS https://api.ipify.org)"
-          az postgres flexible-server firewall-rule create --resource-group "$GROUPE" --name "$SERVEUR" \
-            --rule-name "$REGLE" --start-ip-address "$IP" --end-ip-address "$IP" -o none
-          trap 'az postgres flexible-server firewall-rule delete --resource-group "$GROUPE" --name "$SERVEUR" --rule-name "$REGLE" --yes -o none' EXIT
-
+          # Lue au coffre, jamais affichée.
           DATABASE_URL="$(az keyvault secret show --vault-name "$COFFRE" --name url-base-de-donnees --query value -o tsv)"
           echo "::add-mask::$DATABASE_URL"
           export DATABASE_URL
+
+          # 1. LA SAUVEGARDE : le schéma du CRM (`public`), au format de
+          #    `pg_restore`, déposée dans le stockage privé — jamais dans un
+          #    artefact GitHub. Le fichier ne vit que le temps de l'envoi, dans
+          #    le dossier temporaire d'une machine GitHub détruite à la fin du
+          #    job. Une sauvegarde vide ou en échec arrête tout.
+          nom="avant-$(printf '%s' "${{ steps.choix.outputs.commit }}" | cut -c1-7)-$(date -u +%Y%m%d-%H%M).dump"
+          fichier="${RUNNER_TEMP}/${nom}"
+          trap 'rm -f "$fichier"' EXIT
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --schema=public --no-owner --no-privileges \
+            --file="$fichier" "$DATABASE_URL"
+          az storage blob upload --auth-mode login --account-name "$STOCKAGE" --container-name "$CONTENEUR" \
+            --name "$nom" --file "$fichier" --overwrite false -o none
+          rm -f "$fichier"
+          taille="$(az storage blob show --auth-mode login --account-name "$STOCKAGE" --container-name "$CONTENEUR" \
+            --name "$nom" --query properties.contentLength -o tsv)"
+          if [ "${taille:-0}" -lt 1024 ]; then
+            echo "::error::La sauvegarde ${nom} fait ${taille:-0} octets : elle n'est pas complète. Aucune migration n'est appliquée."
+            exit 1
+          fi
+          echo "Sauvegarde déposée : ${STOCKAGE}/${CONTENEUR}/${nom} (${taille} octets)"
+
+          # 2. LES MIGRATIONS, seulement après une sauvegarde vérifiée. La base
+          #    est chez Supabase (décision du 25/11/2026) : aucun pare-feu à
+          #    ouvrir. Le jour du retour sur Azure, l'ouverture revient ici
+          #    (docs/EXPLOITATION.md, section 3 bis).
           npx prisma migrate deploy
 
       - name: Livrer la production
