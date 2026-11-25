@@ -923,7 +923,7 @@ Vu en recette, le 25/11/2026 (`EXPLOITATION.md` §3, étape 10 ; journal §9) :
 
 Reste à voir en ligne :
 
-- [ ] Le premier vrai CV déposé en production arrive dans « CRM VECTIO » → « ENREGISTREMENTS CRM » → `Candidats` → dossier du candidat (la recette n'a pas de SharePoint, décision du 25/11/2026)
+- [x] Le premier vrai CV déposé en production arrive dans « CRM VECTIO » → « ENREGISTREMENTS CRM » → `Candidats` → dossier du candidat, et se télécharge depuis la fiche (25/11/2026)
 - [ ] La bulle d'actions propose « Signaler un problème » sur chaque page
 - [x] La première mise en production sur base VIDE : « rien à sauvegarder », migrations, `/sante` vert (25/11/2026, après le droit CREATE donné à `crm_prod`)
 - [x] `initialiser-production` : huit données de départ ✓, fondateur créé, connexion réussie (25/11/2026)
