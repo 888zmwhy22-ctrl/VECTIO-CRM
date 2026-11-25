@@ -63,6 +63,32 @@ const TRANCHES_EFFECTIF = [
   "10 001+",
 ];
 
+/**
+ * « Rattacher comme filiale de X » ou « C'est une entité distincte » : deux
+ * boutons d'envoi du MÊME formulaire, qui ajoutent chacun leur réponse
+ * (`decisionRessemblance`). La saisie est conservée par le renvoi des valeurs.
+ */
+function ChoixRessemblance({ ressemblances }: { ressemblances: { id: string; nom: string }[] }) {
+  return (
+    <div className="mx-5 mt-4 rounded-lg border border-attention bg-attention-doux p-4 text-sm">
+      <p className="font-semibold text-texte">Un compte au nom voisin existe déjà.</p>
+      <p className="mt-1 text-texte-doux">
+        Ce n&apos;est pas forcément la même entreprise : dites-le, le choix est consigné au journal.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {ressemblances.map((compte) => (
+          <Bouton key={compte.id} type="submit" name="decisionRessemblance" value={`FILIALE:${compte.id}`}>
+            Rattacher comme filiale de « {compte.nom} »
+          </Bouton>
+        ))}
+        <Bouton type="submit" name="decisionRessemblance" value="DISTINCTE" variante="principal">
+          C&apos;est une entité distincte
+        </Bouton>
+      </div>
+    </div>
+  );
+}
+
 export function FormulaireCompte({
   action,
   compte,
@@ -106,7 +132,10 @@ export function FormulaireCompte({
   return (
     <form action={envoyer}>
       <Carte className="overflow-hidden">
-        {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+        {/* Un nom voisin n'est pas une erreur : l'encadré de choix suffit. */}
+        {etat?.succes === false && !etat.ressemblances?.length ? (
+          <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} />
+        ) : null}
         {/* Lot « Débloquer en un clic » : la fiche existe déjà — on l'ouvre. */}
         {etat?.succes === false && etat.manques?.length ? (
           <ListeManques className="mx-5 mt-4" titre="Plutôt que d'en créer une seconde :" manques={etat.manques} cleAction="creer-compte" surLeve={() => undefined} />
@@ -117,6 +146,11 @@ export function FormulaireCompte({
           <div className="mb-4">
             <DemanderAcces compteId={etat.compteDejaOuvert.id} phrase={etat.compteDejaOuvert.phrase} />
           </div>
+        ) : null}
+        {/* Lot « Intelligence de compte » : un nom VOISIN n'est pas un refus.
+            On choisit, et le choix part au journal avec la création. */}
+        {etat?.succes === false && etat.ressemblances?.length ? (
+          <ChoixRessemblance ressemblances={etat.ressemblances} />
         ) : null}
 
         <SectionFormulaire

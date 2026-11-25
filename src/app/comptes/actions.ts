@@ -18,6 +18,8 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceComptes from "@/lib/services/comptes";
+import * as serviceContacts from "@/lib/services/contacts";
+import * as serviceIa from "@/lib/services/ia";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -68,6 +70,56 @@ export async function declarerClientHistorique(id: string, coche: boolean): Prom
 
   revalidatePath(`/comptes/${id}`);
   return { succes: true, id };
+}
+
+/** Lot « Intelligence de compte » : secteur public / marchés publics, et l'exception. */
+export async function changerMarchesPublics(
+  id: string,
+  champ: "marchesPublics" | "exceptionMarchesPublics",
+  coche: boolean,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.changerMarchesPublics(id, { [champ]: coche }, await contexteCourant()),
+    "La case n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath(`/comptes/${id}`);
+  revalidatePath("/prospection");
+  return { succes: true, id };
+}
+
+/**
+ * Lot « Intelligence de compte » : la place d'une personne sur la carte. Une
+ * liste n'envoie que son champ ; le service garde les autres.
+ */
+export async function changerInfluenceContact(
+  contactId: string,
+  champ: "roleInfluence" | "familleDirection" | "relationDeclaree",
+  valeur: string,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceContacts.changerInfluenceContact(contactId, { [champ]: valeur }, await contexteCourant()),
+    "Le changement n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/comptes/[id]", "page");
+  revalidatePath(`/contacts/${contactId}`);
+  return { succes: true, id: contactId };
+}
+
+/** Lot « Intelligence de compte » (IC5) : l'assistant, éteint tant que Louis n'a pas tranché. */
+export async function demanderALAssistant(
+  compteId: string,
+  question: "RESUME" | "QUESTION" | "SUGGESTIONS",
+  texte: string,
+): Promise<{ ok: boolean; texte: string }> {
+  const resultat = await appelerService(
+    async () => serviceIa.assisterSurUnCompte(compteId, { question, texte }, await contexteCourant()),
+    "L'assistant n'a pas pu répondre.",
+  );
+  return resultat.succes ? { ok: true, texte: resultat.donnees.texte } : { ok: false, texte: resultat.message };
 }
 
 export async function archiverCompte(id: string): Promise<ResultatAction> {

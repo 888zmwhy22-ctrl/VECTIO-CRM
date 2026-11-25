@@ -83,6 +83,10 @@ import {
   STATUTS_BILAN,
   TYPES_ENTRETIEN_PARCOURS,
   CONCLUSIONS_EVALUATION,
+  ROLES_INFLUENCE,
+  FAMILLES_DIRECTION,
+  NIVEAUX_RELATION,
+  ACCORDS_REFERENCE,
   type EntreeReferentiel,
   type ObjetJournalise,
 } from "@/lib/referentiels";
@@ -145,6 +149,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     notes: texte("Notes"),
     // Lot 10a : elle change l'étiquette de tous les rendez-vous à venir.
     dejaClientAvantCrm: { libelle: "Déjà client avant le CRM", genre: "booleen" },
+    // Lot « Intelligence de compte » : sortent le compte du classement.
+    marchesPublics: { libelle: "Secteur public ou marchés publics", genre: "booleen" },
+    exceptionMarchesPublics: { libelle: "Exception : à travailler malgré les marchés publics", genre: "booleen" },
+    // Pas une colonne : la DÉCISION prise devant un compte au nom voisin
+    // (action DECISION, `journaliserDecision`). Son libellé vit ici.
+    ressemblance: texte("Ressemblance avec un compte existant"),
     // Correctif « import des panels » : pas une colonne mais la liste triée
     // des étiquettes, que l'import compare avant et après en posant
     // « Recours à la prestation constaté ».
@@ -176,6 +186,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },
     optOut: { libelle: "Opposition au démarchage", genre: "booleen" },
     optOutLe: { libelle: "Date d'opposition", genre: "dateHeure" },
+    // Lot « Intelligence de compte » : la chaîne d'influence.
+    roleInfluence: referentiel("Rôle d'influence", ROLES_INFLUENCE),
+    familleDirection: referentiel("Famille de direction", FAMILLES_DIRECTION),
+    relationDeclaree: referentiel("Relation déclarée", NIVEAUX_RELATION),
     // Voir COMPTE : la liste triée des étiquettes, posées par l'import.
     etiquettes: texte("Étiquettes"),
   },
@@ -522,6 +536,16 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     probabiliteRt: nombre("Probabilité · RT (%)"),
     probabiliteRPlus: nombre("Probabilité · R+ (%)"),
     annoncerOuverturesAuGroupe: { libelle: "Annoncer les ouvertures à tout le groupe", genre: "booleen" },
+    // Lot « Intelligence de compte » : les poids du score de compte, et la
+    // liste des directions attendues (une table à part, journalisée ici en
+    // clair : « DSI, Achats → DSI, Achats, Data »).
+    poidsSignaux: nombre("Score de compte · signaux reçus"),
+    poidsRelation: nombre("Score de compte · relation avec les décideurs"),
+    poidsCouverture: nombre("Score de compte · couverture de la carte"),
+    poidsNosGens: nombre("Score de compte · nos gens chez ce client"),
+    poidsBesoins: nombre("Score de compte · historique de besoins"),
+    poidsDsi: nombre("Score de compte · DSI en place"),
+    directionsAttendues: texte("Directions attendues sur la carte d'un compte"),
     objectifsConvertisLe: { libelle: "Objectifs du lot 10a convertis le", genre: "dateHeure" },
     modifieParId: lien("Modifié par", "utilisateur"),
   },
@@ -752,6 +776,26 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   // L'export du dossier n'a pas de champ : une ligne EXPORT dit qui, quand.
   DOSSIER_ISO: {},
+  // Lot « Intelligence de compte » : le parcours passé d'un candidat. Les
+  // champs de l'interlocuteur cité sont des données d'un TIERS : la ligne du
+  // journal est vidée avec eux à l'anonymisation du candidat.
+  EXPERIENCE: {
+    candidatId: lien("Candidat", "candidat"),
+    entreprise: texte("Entreprise citée"),
+    entiteCitee: texte("Entité ou filiale"),
+    direction: texte("Direction ou service"),
+    familleDirection: referentiel("Famille de direction", FAMILLES_DIRECTION),
+    debut: texte("Début"),
+    fin: texte("Fin"),
+    role: texte("Rôle"),
+    compteId: lien("Compte rattaché", "compte"),
+    interlocuteurNom: texte("Interlocuteur cité"),
+    interlocuteurFonction: texte("Fonction de l'interlocuteur"),
+    interlocuteurContactId: lien("Contact de l'interlocuteur", "contact"),
+    accordReference: referentiel("Accord pour une référence", ACCORDS_REFERENCE),
+    accordReferenceLe: { libelle: "Accord recueilli le", genre: "dateHeure" },
+    accordReferenceMoyen: texte("Accord recueilli par"),
+  },
   PARAMETRES_QUALITE: {
     premierPointSuiviJours: nombre("Premier point de suivi (jours après le D+)"),
     periodicitePointConsultantJours: nombre("Points consultant (tous les … jours)"),

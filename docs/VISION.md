@@ -982,6 +982,43 @@ Deux principes valent pour toute cette section :
    à elle. Une facture non rapprochée n'appartient donc à personne : seule la
    direction la voit, et c'est elle qui la rapproche.
 
+### Le score d'un compte (lot « Intelligence de compte », poids validés le 25/11/2026)
+
+Un score sur 100, **explicable** : chaque critère rend ses points, son
+maximum et sa raison, et le total est la somme des lignes affichées. Calculé
+à l'affichage (`src/lib/score-compte.ts`), jamais stocké ; **le même pour
+tous les lecteurs** ; aucune raison ne nomme une personne ; aucune pénalité ;
+un compte n'est noté que sur ses propres données (les filiales ne
+s'additionnent pas). Les six maxima se règlent dans *Administration › Charge
+et point hebdo* (somme 100) ; les paliers ci-dessous vivent dans le code.
+
+| Critère | Calcul | Max |
+|---|---|---|
+| Signaux reçus | Signaux du radar sur 90 jours : moins de 30 j = 10, 30–60 j = 6, 60–90 j = 3 ; ×1,5 pour un appel d'offres ou un besoin de prestation explicite (une offre d'emploi compte ×1) ; plafonné | 25 |
+| Relation avec les décideurs | Meilleur niveau d'un décideur : identifié 4, contacté 8, rencontré 12, en confiance 16 ; +4 si un sponsor est au moins rencontré | 20 |
+| Couverture de la carte | Par direction attendue : 1 pt si quelqu'un y est connu, 1 de plus si un décideur y est identifié ; ramené sur 15 | 15 |
+| Nos gens chez ce client | Consultant en mission 10, sinon mission terminée depuis moins de 3 ans 6 ; +2 par ancien du compte dans le vivier (5 ans, jusqu'à +6) ; +3 si une référence a l'accord du candidat ; plafonné | 15 |
+| Historique de besoins | 4 pts par besoin des 24 derniers mois (jusqu'à 12) ; +3 si un R+ ou un D+ | 15 |
+| DSI en place | 6 si quelqu'un est à la DSI (DSI, RSSI, CTO, directeur informatique : famille déclarée ou déduite du poste) ; +4 si au moins un interlocuteur est nommé | 10 |
+
+**Le niveau de relation se calcule** (`src/lib/relation.ts`) : identifié s'il
+existe, contacté après un appel décroché, un email ou un message, rencontré
+après un rendez-vous réalisé ; seul « en confiance » se déclare, et l'on
+retient le plus élevé. **La famille de direction** se déduit du poste ou du
+service quand elle n'est pas déclarée (`src/lib/familles-direction.ts`).
+
+**Les 10 comptes à travailler** : les comptes du portefeuille (pyramide et
+sociétés de qui regarde), prospects, prospects qualifiés, clients inactifs
+et clients (filtre « prospects seulement »), hors ESN concurrentes,
+partenaires et exclus, **hors secteur public et marchés publics sauf
+exception cochée** ; ex-æquo départagés par la dernière interaction la plus
+ancienne, puis le nom. **La prochaine personne** (`src/lib/prochaine-personne.ts`)
+suit cinq règles dans l'ordre — décideur jamais contacté ; faute de
+décideur, un sponsor ou prescripteur déjà en contact ; un ancien manager cité
+avec l'accord du candidat ; un décideur contacté jamais rencontré ; le
+premier trou de la carte — sur les seuls contacts que la personne voit,
+jamais un opposé au démarchage ni un bloqueur.
+
 ## 5. Feuille de route
 
 Tout est développé **en local et gratuitement** jusqu'au lot 3b, qui est la
@@ -1009,6 +1046,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Débloquer en un clic | Chaque refus nomme ses manques, code par code, et dit comment les lever : sur place dans la fenêtre du blocage, « aller à » l'écran exact avec retour automatique et saisie conservée, ou à qui demander ; les refus (opposition au démarchage, « no go », fiche anonymisée…) restent sans bouton. Règle 41 | Local | **Livré** le 18/11/2026, derrière l'interrupteur `DEBLOQUER_EN_UN_CLIC` (allumé en recette, éteint en production) : recrutement (EC1, EC, Propal, RH+, remise en process), Shooté / RT / R+ et sortie d'un R+, démarrage D+ (entretiens à mener, remise en process), rendez-vous réalisé, doublons de compte et de contact, email d'information RGPD. Restent à brancher les blocages d'administration (voir `DECISIONS.md`, section 4) |
 | Audit avant mise en ligne | Rapport classé par gravité (`docs/AUDIT-MISE-EN-LIGNE.md`) puis corrections : documents cloisonnés, authentification qui refuse de démarrer si elle est mal réglée, registre RGPD, performance, doublons candidats masqués, traces d'accès, journal et écran des erreurs, migrations additives vérifiées, annonces par société | Local | **Livré** le 17/11/2026 (bloquants B1–B4, importants I1, I3, I5, I9, I10, I11, I13 ; base réelle migrée après sauvegarde). Restent I2, I4, I6, I7, I8, I12 |
 | Qualité ISO 9001 | Arriver à l'audit de certification avec presque toutes les preuves dans le CRM (`docs/ISO9001-CORRESPONDANCE.md`) : registre des réclamations et actions correctives (Q1), suivi de mission et satisfaction client (Q2), évaluation des prestataires (Q3a), bilans annuels, entretiens de parcours professionnel et formations (Q3b), indicateurs et objectifs qualité (Q4), dossier ISO 9001 et revue de direction (Q5). Règle 42 | Local | **Livré** le 19/11/2026, derrière les interrupteurs `QUALITE_ISO` et `BILANS_RH` (allumés en recette, éteints en production). `BILANS_RH` attend la relecture des règles R1 à R12 par le conseil RH. Cinq migrations additives, pas encore appliquées à la base réelle |
+| Intelligence de compte | Stratégie de chasse : parcours passé des candidats structuré (« Expériences »), rapprochement tolérant avec les comptes, anciens managers cités ; onglet Cartographie (groupe → directions → personnes, chaîne d'influence, nos gens chez ce client, références, trous de la carte) ; score explicable, 10 comptes à travailler et prochaine personne à approcher ; assistant d'IA préparé mais éteint. Règle 43 | Local | **Livré** le 25/11/2026, derrière l'interrupteur `INTELLIGENCE_COMPTE` (allumé en recette, éteint en production jusqu'à la conservation et l'effacement des contacts, E1 / I6) ; assistant derrière `ASSISTANT_COMPTE`, éteint partout. Une migration additive, pas encore appliquée à la base réelle |
 | Correctif · Import des panels | Importer les panels Excel de prospection MISTRAL et CONSULTING tels qu'ils sont tenus : code de suivi « S » et couleur des lignes (statut, étiquettes, opposition au démarchage), initiales des BM mémorisées, société choisie à l'import, numéros FullEnrich lus, compte rendu chiffré | Local | **Livré** le 25/11/2026, sans interrupteur. Une migration additive (`20261125220000_import_des_panels`), non appliquée à la base réelle du Mac (sans usage). Import réel : fiche « Importer un panel », `docs/EXPLOITATION.md` § 5 ter |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 

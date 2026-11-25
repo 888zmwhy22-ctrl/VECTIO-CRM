@@ -86,6 +86,8 @@ beforeEach(async () => {
     db.accordDemarrage.deleteMany(),
     db.mission.deleteMany(),
     db.positionnement.deleteMany(),
+    // Lot « Intelligence de compte » : avant les candidats, comptes et contacts.
+    db.experienceCandidat.deleteMany(),
     db.entretien.deleteMany(),
     db.levierCandidat.deleteMany(),
     db.besoin.deleteMany(),
@@ -140,6 +142,19 @@ beforeEach(async () => {
     // qui part des personnes.
     db.utilisateur.deleteMany(),
     db.agence.deleteMany(),
+    // Lot « Intelligence de compte » : les RÉGLAGES du score reviennent à ceux
+    // de la migration — un test qui les change ne doit pas reclasser les
+    // comptes du suivant.
+    db.parametresPilotage.updateMany({
+      data: { poidsSignaux: 25, poidsRelation: 20, poidsCouverture: 15, poidsNosGens: 15, poidsBesoins: 15, poidsDsi: 10 },
+    }),
+    db.directionAttendue.deleteMany(),
+    db.directionAttendue.createMany({
+      data: ["DIRECTION_GENERALE", "DSI", "DATA_DIGITAL", "ACHATS", "METIER"].map((famille, index) => ({
+        famille,
+        ordre: index + 1,
+      })),
+    }),
   ]);
 });
 

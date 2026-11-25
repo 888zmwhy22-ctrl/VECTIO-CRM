@@ -32,6 +32,8 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
+| 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
+| 25/11/2026 | **Durée de conservation des contacts, et donc des tiers cités par les candidats** : 3 ans après le dernier contact est proposé (registre RGPD, T7). Préalable à l'allumage de `INTELLIGENCE_COMPTE` en production, avec l'effacement d'un contact (E1 / I6). | Allumer « Intelligence de compte » en production | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
 | 18/11/2026 | **Rouvrir la remontée des emails et l'analyse de réunion en ligne ?** Le CRM ne demande que quatre droits Graph (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; `Mail.Read`, `OnlineMeetings.Read` et `OnlineMeetingTranscript.Read.All` attendent le point I2 de l'audit. Rouvrir = déplacer la portée dans `PORTEES_DEMANDEES` (`jeton-graph.ts`) + nouveau consentement + réglage Teams des transcriptions. | *Mes échanges* (emails), *Réunions* | Le propriétaire |
@@ -111,6 +113,26 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot « Intelligence de compte » (25/11/2026)
+
+- [x] Ajouter une expérience « GROUPE MERIDIEN SAS » sur une fiche candidat :
+      rattachée d'office à « Groupe Méridien » ; l'interlocuteur cité devient
+      un contact du compte (démo, 25/11/2026)
+- [x] Onglet Cartographie de Groupe Méridien : filiales, directions déduites
+      du poste, rôle réglé d'un clic, nos gens, référence « à demander »
+- [x] Créer « Méridien Conseil » : encadré « filiale ou entité distincte »,
+      création en entité distincte
+- [x] Les 10 comptes à travailler (Base de prospection, Ma journée, filtre
+      prospects) ; score expliqué sur la carte ; réglage des poids
+- [ ] Consigner une prise de référence avec l'accord du candidat, et la voir
+      sur les deux fiches (couvert par les tests de service)
+- [ ] « Créer le compte prospect » depuis une expérience dont le nom est
+      voisin d'un compte existant : les deux boutons dans la ligne
+- [ ] Cocher « marchés publics » puis l'exception sur une fiche compte, et
+      voir le compte quitter puis revenir dans le classement
+- [ ] Le classement sur la base réelle (volumétrie : tous les comptes du
+      portefeuille sont notés à chaque affichage)
 
 ### Lot 4 — Recrutement
 

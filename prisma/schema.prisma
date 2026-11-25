@@ -338,6 +338,8 @@ model Utilisateur {
   positionnementsArchives Positionnement[] @relation("ArchivagePositionnement")
   documentsArchives       Document[]       @relation("ArchivageDocument")
   entretiensArchives      Entretien[]      @relation("ArchivageEntretien")
+  /// Lot « Intelligence de compte ».
+  experiencesArchivees    ExperienceCandidat[] @relation("ArchivageExperience")
   missionsArchivees       Mission[]        @relation("ArchivageMission")
   renouvellementsArchives Renouvellement[] @relation("ArchivageRenouvellement")
 
@@ -506,6 +508,14 @@ model Compte {
   /// réservée à la permission `DECLARER_CLIENT_HISTORIQUE`, journalisée.
   dejaClientAvantCrm Boolean @default(false)
 
+  /// LOT « INTELLIGENCE DE COMPTE » — SECTEUR PUBLIC OU MARCHÉS PUBLICS. Un
+  /// tel compte n'entre ni dans « les 10 comptes à travailler » ni dans « la
+  /// prochaine personne à approcher » : il s'achète par appel d'offres, pas
+  /// par la chasse. Sauf EXCEPTION cochée sur la fiche, journalisée
+  /// (décision de Louis du 25/11/2026).
+  marchesPublics          Boolean @default(false)
+  exceptionMarchesPublics Boolean @default(false)
+
   /// SOCIÉTÉ qui a ouvert ce compte (lot 9d, règle 32). Un compte appartient
   /// à UNE société ; les autres y entrent par un accès partagé
   /// (`acces_comptes`), jamais par une seconde fiche.
@@ -535,6 +545,8 @@ model Compte {
 
   /// L'ouverture du compte : son premier D+ (lot 9b).
   ouverture     OuvertureDeCompte?
+  /// Lot « Intelligence de compte » : les expériences de candidats rattachées ici.
+  experiences   ExperienceCandidat[]
   /// Lot « Qualité ISO 9001 » : réclamations rattachées au compte lui-même.
   reclamations  Reclamation[]
   reunionsTeams ReunionTeams[]
@@ -615,6 +627,18 @@ model Contact {
   // --- Suivi commercial ---
   /// A_CONTACTER | CONTACTE | EN_DISCUSSION | INTERESSE | PAS_INTERESSE | NRP | INJOIGNABLE
   statut         String       @default("A_CONTACTER")
+
+  // --- Chaîne d'influence (lot « Intelligence de compte ») ---
+  /// Voir ROLES_INFLUENCE : décideur, prescripteur, acheteur, utilisateur,
+  /// sponsor, bloqueur.
+  roleInfluence    String?
+  /// Voir FAMILLES_DIRECTION. `departement` garde le libellé exact ; la
+  /// famille sert à comparer la carte aux directions attendues.
+  familleDirection String?
+  /// LE SEUL NIVEAU DE RELATION QUI SE DÉCLARE : « EN_CONFIANCE ». Les autres
+  /// se calculent sur les échanges (`src/lib/relation.ts`).
+  relationDeclaree String?
+
   /// Score de correspondance avec le profil client idéal, de 0 à 100.
   scoreIcp       Int?
   proprietaireId String?
@@ -661,6 +685,9 @@ model Contact {
   pointsSuivi     PointSuivi[]          @relation("ContactPointSuivi")
   enquetes        EnqueteSatisfaction[] @relation("ContactEnquete")
   reunionsTeams   ReunionTeams[]
+  /// Lot « Intelligence de compte » : les expériences où ce contact est
+  /// l'interlocuteur CITÉ par un candidat (ancien manager).
+  citations       ExperienceCandidat[]
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -1081,6 +1108,8 @@ model Candidat {
   bilans             BilanAnnuel[]
   entretiensParcours EntretienParcours[]
   formations         Formation[]
+  /// Lot « Intelligence de compte » : son parcours passé, structuré.
+  experiences        ExperienceCandidat[]
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -2966,6 +2995,17 @@ model ParametresPilotage {
   /// frontière entre deux sociétés (règle 32). Vrai, tout le groupe la reçoit.
   annoncerOuverturesAuGroupe Boolean @default(false)
 
+  /// LOT « INTELLIGENCE DE COMPTE » — LES SIX POIDS DU SCORE DE COMPTE,
+  /// validés par Louis le 25/11/2026. Leur somme fait 100 : le service refuse
+  /// un réglage qui n'y tombe pas, sinon un score « sur 100 » mentirait.
+  /// Les paliers internes vivent dans le code (`src/lib/score-compte.ts`).
+  poidsSignaux    Int @default(25)
+  poidsRelation   Int @default(20)
+  poidsCouverture Int @default(15)
+  poidsNosGens    Int @default(15)
+  poidsBesoins    Int @default(15)
+  poidsDsi        Int @default(10)
+
   /// LA CONVERSION DES OBJECTIFS DU LOT 10a, faite une fois : posée dans la
   /// transaction même de la conversion, par une mise à jour conditionnelle
   /// (`IS NULL`), ce qui la rend idempotente par la base.
@@ -4109,4 +4149,87 @@ model PieceDossierIso {
 
   @@index([archiveLe])
   @@map("pieces_dossier_iso")
+}
+
+// =============================================================================
+//  LOT « INTELLIGENCE DE COMPTE »
+// =============================================================================
+
+/// Une expérience passée d'un candidat ou d'un consultant : où il a
+/// travaillé, dans quelle entité et quelle direction, avec qui.
+///
+/// C'EST LA MATIÈRE DE LA CARTOGRAPHIE DES COMPTES : un candidat qui a passé
+/// trois ans à la DSI d'un prospect sait qui y décide. L'entreprise citée se
+/// rapproche d'un compte (`src/lib/entreprises.ts`) : d'office si le nom est
+/// le même à l'orthographe près, sur proposition sinon — et jamais un compte
+/// n'est créé sans qu'une personne le demande.
+///
+/// ⚠️ RGPD — L'INTERLOCUTEUR CITÉ EST UN TIERS : il ne nous a rien donné
+/// lui-même. On n'en garde que le strict nécessaire professionnel (nom,
+/// fonction) ; ces champs suivent la conservation du candidat et
+/// disparaissent à son anonymisation (`rgpd-candidats.ts`). Une prise de
+/// référence exige l'accord du CANDIDAT (`accordReference = OUI`), daté.
+model ExperienceCandidat {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// L'entreprise telle que le candidat l'a citée.
+  entreprise       String
+  /// L'entité ou la filiale citée (« SG CIB »), si elle diffère.
+  entiteCitee      String?
+  /// La direction ou le service, en clair.
+  direction        String?
+  /// Voir FAMILLES_DIRECTION.
+  familleDirection String?
+  /// Début et fin, au mois près : « AAAA-MM » (texte, comme les périodes du
+  /// CRM : une date à minuit de Paris serait la veille en UTC). Fin vide =
+  /// en cours.
+  debut            String?
+  fin              String?
+  role             String?
+
+  /// Le compte du CRM auquel l'entreprise citée est rattachée.
+  compteId String?
+  compte   Compte? @relation(fields: [compteId], references: [id], onDelete: Restrict)
+
+  // --- L'interlocuteur cité (ancien manager) ---
+  interlocuteurNom       String?
+  interlocuteurFonction  String?
+  /// Le contact qui le représente, une fois rattaché ou créé.
+  interlocuteurContactId String?
+  interlocuteurContact   Contact? @relation(fields: [interlocuteurContactId], references: [id], onDelete: Restrict)
+
+  /// Voir ACCORDS_REFERENCE. Sans « OUI », aucune prise de référence.
+  accordReference      String    @default("A_DEMANDER")
+  accordReferenceLe    DateTime?
+  /// Comment l'accord a été recueilli (« entretien EC1 », « email du 12/11 »).
+  accordReferenceMoyen String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageExperience", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([candidatId])
+  @@index([compteId])
+  @@index([interlocuteurContactId])
+  @@index([archiveLe])
+  @@map("experiences_candidats")
+}
+
+/// Les directions qu'on s'attend à trouver sur la carte d'un compte (DSI,
+/// Achats…). Une direction attendue sans personne connue, ou sans décideur,
+/// est un « trou de la carte ». Réglées dans Réglages du pilotage ; une ligne
+/// par famille, pas de tableau (règle 2).
+model DirectionAttendue {
+  /// Voir FAMILLES_DIRECTION.
+  famille String @id
+  ordre   Int    @default(0)
+
+  @@map("directions_attendues")
 }

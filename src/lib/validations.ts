@@ -17,6 +17,10 @@
 
 import { z } from "zod";
 import {
+  ROLES_INFLUENCE,
+  FAMILLES_DIRECTION,
+  RELATIONS_DECLARABLES,
+  ACCORDS_REFERENCE,
   STATUTS_COMPTE,
   TYPES_COMPTE,
   STATUTS_CONTACT,
@@ -622,6 +626,21 @@ export const schemaCompteACreer = schemaCompte.extend({
   ),
   statut: parmiReferentiel(STATUTS_COMPTE).default(STATUT_COMPTE_PAR_DEFAUT),
   typeCompte: parmiReferentiel(TYPES_COMPTE).default(TYPE_COMPTE_PAR_DEFAUT),
+  /**
+   * Lot « Intelligence de compte » : la réponse à l'AVERTISSEMENT d'un nom
+   * voisin (« Méridien » face à « Méridien Tech »). « DISTINCTE », ou
+   * « FILIALE:<id> » pour rattacher le nouveau compte à celui-là. Absente
+   * alors qu'un voisin existe : le service demande de choisir. Ce n'est
+   * jamais un refus — l'un ou l'autre choix crée le compte, journalisé.
+   */
+  decisionRessemblance: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
+    z
+      .string()
+      .trim()
+      .regex(/^(DISTINCTE|FILIALE:[A-Za-z0-9_-]+)$/, "Choisissez « filiale » ou « entité distincte ».")
+      .nullable(),
+  ),
 });
 
 /** Un contact neuf est à contacter, et vient d'une saisie (règle 4). */
@@ -758,6 +777,158 @@ export const schemaClientHistorique = z.object({
     z.boolean({ error: "Cochez ou décochez la case." }),
   ),
 });
+
+/**
+ * Lot « Intelligence de compte » : une valeur de référentiel FACULTATIVE à
+ * changer seule. Absente, elle ne change pas (undefined) ; vide, elle s'efface
+ * (null). C'est ce qui permet à la carte de changer le rôle d'une personne sans
+ * remettre à zéro sa famille de direction.
+ */
+function valeurAChanger<T extends string>(valeurs: [T, ...T[]]) {
+  return z.preprocess(
+    (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur) === "" ? null : valeur),
+    parmiValeurs(valeurs).nullable().optional(),
+  );
+}
+
+/** La place d'un contact dans la chaîne d'influence de son compte. */
+export const schemaInfluenceContact = z
+  .object({
+    roleInfluence: valeurAChanger(valeursAutorisees(ROLES_INFLUENCE)),
+    familleDirection: valeurAChanger(valeursAutorisees(FAMILLES_DIRECTION)),
+    // Seule la confiance se déclare : le reste se calcule sur les échanges.
+    relationDeclaree: valeurAChanger(valeursAutorisees(RELATIONS_DECLARABLES)),
+  })
+  .refine(
+    (donnees) =>
+      donnees.roleInfluence !== undefined ||
+      donnees.familleDirection !== undefined ||
+      donnees.relationDeclaree !== undefined,
+    { message: "Indiquez ce qu'il faut changer." },
+  );
+
+// -----------------------------------------------------------------------------
+//  Lot « Intelligence de compte » — le parcours passé d'un candidat
+// -----------------------------------------------------------------------------
+
+/**
+ * Un mois, « AAAA-MM » — ce que rend un `<input type="month">`. Un TEXTE,
+ * comme les périodes du CRM : une date à minuit de Paris serait la veille en
+ * UTC, et le jour n'a ici aucun sens.
+ */
+const moisOptionnel = z.preprocess(
+  (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
+  z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM.")
+    .nullable(),
+);
+
+/**
+ * Une expérience : SEULE L'ENTREPRISE EST OBLIGATOIRE. La saisie doit être
+ * rapide pendant un entretien — le reste se complète quand on le sait.
+ */
+export const schemaExperience = z
+  .object({
+    entreprise: z.string().trim().min(1, "Indiquez l'entreprise.").max(200, "200 caractères maximum."),
+    entiteCitee: texteOptionnel,
+    direction: texteOptionnel,
+    familleDirection: enumOptionnel(valeursAutorisees(FAMILLES_DIRECTION)),
+    debut: moisOptionnel,
+    fin: moisOptionnel,
+    role: texteOptionnel,
+    interlocuteurNom: texteOptionnel,
+    interlocuteurFonction: texteOptionnel,
+    accordReference: parmiReferentiel(ACCORDS_REFERENCE).default("A_DEMANDER"),
+    accordReferenceMoyen: texteOptionnel,
+  })
+  .refine((donnees) => !donnees.debut || !donnees.fin || donnees.fin >= donnees.debut, {
+    message: "La fin ne peut pas précéder le début.",
+    path: ["fin"],
+  });
+
+/** L'accord du candidat pour une prise de référence, seul. */
+export const schemaAccordReference = z.object({
+  accordReference: parmiReferentiel(ACCORDS_REFERENCE),
+  accordReferenceMoyen: texteOptionnel.optional(),
+});
+
+/** Rattacher une expérience à un compte ; vide = détacher. */
+export const schemaRattachementCompte = z.object({ compteId: texteOptionnel });
+
+/** Rattacher l'interlocuteur cité à un contact ; vide = détacher. */
+export const schemaRattachementInterlocuteur = z.object({ contactId: texteOptionnel });
+
+/** « Créer le compte prospect » : la réponse à un nom voisin, s'il y en a un. */
+export const schemaCreationCompteDepuisExperience = z.object({
+  decisionRessemblance: schemaCompteACreer.shape.decisionRessemblance,
+});
+
+/** L'interlocuteur cité devient un contact : son prénom et son nom, séparés. */
+export const schemaCreationContactCite = z.object({
+  prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
+  nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+});
+
+/** Une prise de référence : le compte rendu est facultatif. */
+export const schemaPriseDeReference = z.object({ compteRendu: texteOptionnel });
+
+/**
+ * Lot « Intelligence de compte » : les poids du score de compte et les
+ * directions attendues. Six entiers de 0 à 100 dont la SOMME fait 100 — un
+ * score « sur 100 » qui n'y tomberait pas mentirait.
+ */
+const poids = z.coerce
+  .number({ error: "Un nombre entier est attendu." })
+  .int("Un nombre entier est attendu.")
+  .min(0, "Pas de poids négatif.")
+  .max(100, "100 au plus.");
+
+export const schemaReglagesIntelligence = z
+  .object({
+    poidsSignaux: poids,
+    poidsRelation: poids,
+    poidsCouverture: poids,
+    poidsNosGens: poids,
+    poidsBesoins: poids,
+    poidsDsi: poids,
+    directionsAttendues: z
+      .array(parmiReferentiel(FAMILLES_DIRECTION))
+      .default([])
+      .transform((familles) => [...new Set(familles)]),
+  })
+  .refine(
+    (d) => d.poidsSignaux + d.poidsRelation + d.poidsCouverture + d.poidsNosGens + d.poidsBesoins + d.poidsDsi === 100,
+    { message: "La somme des six poids doit faire 100.", path: ["poidsSignaux"] },
+  );
+
+/** Lot « Intelligence de compte » : une demande à l'assistant de compte. */
+export const schemaDemandeAssistant = z.object({
+  question: z.enum(["RESUME", "QUESTION", "SUGGESTIONS"], { error: () => "Valeur attendue parmi : RESUME, QUESTION, SUGGESTIONS." }),
+  texte: texteOptionnel,
+});
+
+/** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
+const caseExplicite = z.preprocess(
+  (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
+  z.boolean({ error: "Cochez ou décochez la case." }),
+);
+
+/**
+ * Lot « Intelligence de compte » : secteur public ou marchés publics, et
+ * l'exception qui remet le compte dans le classement. Chacune est
+ * FACULTATIVE : absente, elle ne change pas — une case cochée à l'écran
+ * n'envoie que la sienne, et un appel d'API ne remet pas l'autre à zéro.
+ */
+export const schemaMarchesPublics = z
+  .object({
+    marchesPublics: caseExplicite.optional(),
+    exceptionMarchesPublics: caseExplicite.optional(),
+  })
+  .refine((donnees) => donnees.marchesPublics !== undefined || donnees.exceptionMarchesPublics !== undefined, {
+    message: "Indiquez la case à changer.",
+  });
 
 export const schemaBasculeTache = z.object({
   faite: z.boolean(),
@@ -1845,6 +2016,8 @@ export type ResultatAction =
       valeurs?: Record<string, string>;
       /** Lot 9d : le compte existe dans une autre société — voir `EchecService`. */
       compteDejaOuvert?: { id: string; phrase: string };
+      /** Lot « Intelligence de compte » : des comptes au nom voisin — voir `EchecService`. */
+      ressemblances?: { id: string; nom: string }[];
       /** Lot « Débloquer en un clic » : ce qui manque, et comment le lever. */
       manques?: ManqueAffiche[];
     };

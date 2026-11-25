@@ -109,7 +109,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
 
   switch (demande) {
     case "journee":
-      return <MaJournee onglets={onglets} />;
+      return <MaJournee onglets={onglets} prospectsSeulement={simples.travailler === "prospects"} />;
     case "activite":
       return <OngletActivite parametres={parametres} onglets={onglets} />;
     case "business":

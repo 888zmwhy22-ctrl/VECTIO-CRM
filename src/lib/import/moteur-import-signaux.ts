@@ -103,6 +103,13 @@ const SYNONYMES_TYPE: Record<string, TypeSignal> = {
   "marche public": "APPEL_OFFRES",
   tender: "APPEL_OFFRES",
   rfp: "APPEL_OFFRES",
+  // Lot « Intelligence de compte » : une demande de prestation EXPLICITE,
+  // qui pèse ×1,5 dans le score de compte comme un appel d'offres.
+  prestation: "BESOIN_PRESTATION",
+  "sous traitance": "BESOIN_PRESTATION",
+  "consultants externes": "BESOIN_PRESTATION",
+  regie: "BESOIN_PRESTATION",
+  outsourcing: "BESOIN_PRESTATION",
 };
 
 /** Jour civil d'une date, au format AAAA-MM-JJ, pour entrer dans une clé. */

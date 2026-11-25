@@ -25,9 +25,11 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import {
   schemaContact,
   schemaContactACreer,
+  schemaInfluenceContact,
   schemaNotesContact,
   schemaStatutContact,
 } from "@/lib/validations";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   avecManques,
   echec,
@@ -44,7 +46,7 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -321,6 +323,28 @@ export async function creerContact(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
+  const preparation = await preparerCreationContact(entree, contexte);
+  if (!preparation.succes) return preparation;
+  return reussite(await db.$transaction((transaction) => preparation.donnees(transaction)));
+}
+
+/**
+ * Ce que le CODE pose sur un contact, HORS DU SCHÉMA ZOD (règle 25) : un
+ * appelant d'API ne peut pas le dicter. Le parcours d'un candidat s'en sert
+ * pour un interlocuteur cité — sa famille de direction, et la date de la
+ * citation comme date de collecte.
+ */
+export type ComplementContact = { familleDirection?: string | null; dateCollecte?: Date };
+
+/**
+ * La création d'un contact, VÉRIFIÉE SANS RIEN ÉCRIRE ; l'écriture se lance
+ * dans la transaction de l'appelant (même motif que `preparerCreationCompte`).
+ */
+export async function preparerCreationContact(
+  entree: unknown,
+  contexte: Contexte,
+  complement: ComplementContact = {},
+): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Contact>>> {
   const analyse = schemaContactACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -347,12 +371,13 @@ export async function creerContact(
   const societe = await societeDuContact(reste.compteId, contexte);
   if (!societe.succes) return societe;
 
-  const contact = await db.$transaction(async (transaction) => {
+  return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
       data: {
         ...reste,
+        ...complement,
         entite: societe.donnees,
         proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         optOut,
@@ -362,7 +387,6 @@ export async function creerContact(
     await journaliserCreation(transaction, "CONTACT", cree.id, contexte);
     return cree;
   });
-  return reussite(contact);
 }
 
 /**
@@ -493,6 +517,43 @@ export async function changerNotesContact(
       where: { id },
       data: { notes: analyse.data.notes },
     });
+    await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(contact);
+}
+
+/**
+ * LOT « INTELLIGENCE DE COMPTE » — la place d'une personne dans la chaîne
+ * d'influence de son compte : rôle (décideur, prescripteur…), famille de
+ * direction, et la confiance DÉCLARÉE (le seul niveau de relation qui se
+ * saisit ; les autres se calculent sur les échanges).
+ *
+ * Un service à part, comme les notes : la carte change un rôle d'un clic, et
+ * renvoyer toute la fiche écraserait ce qu'un collègue aurait modifié. Chaque
+ * champ absent reste tel quel. Même droit que la fiche, journal dans la
+ * transaction, fonction allumée (règle 40).
+ */
+export async function changerInfluenceContact(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
+  if (eteinte) return eteinte;
+
+  const analyse = schemaInfluenceContact.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.contact.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const contact = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.contact.update({ where: { id }, data: analyse.data });
     await journaliserModification(transaction, "CONTACT", id, actuel, modifie, contexte);
     return modifie;
   });

@@ -34,6 +34,7 @@ import { estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/
 import {
   MISSIONS_QUI_OCCUPENT,
   RELECTURE_RECLAMATION,
+  refusSurPersonne,
   refusSurReclamation,
   visibiliteFinanciereDe,
   vueDuPointDeSuivi,
@@ -152,6 +153,30 @@ export async function journaliserVoirComme(
     select: { id: true },
   });
   return ligne.id;
+}
+
+/**
+ * Une personne vient de TRANCHER une ressemblance que le CRM lui signalait
+ * (lot « Intelligence de compte ») : « C'est une entité distincte de
+ * Méridien ». Une ligne, sur la fiche concernée ; le choix est la nouvelle
+ * valeur, en clair. Sans elle, deux comptes au nom voisin coexisteraient sans
+ * que rien dise que quelqu'un a regardé.
+ */
+export async function journaliserDecision(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  champ: string,
+  decision: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: {
+      ...ligneEvenement(randomUUID(), objet, objetId, "DECISION", contexte),
+      champ,
+      nouvelleValeur: tronquer(decision),
+    },
+  });
 }
 
 /**
@@ -698,6 +723,17 @@ async function ficheDuJournalVisible(
     });
     if (!evaluation) return OUVERTE;
     return { visible: vueDuPointDeSuivi(contexte, await perimetreDe(contexte), evaluation) === "COMPLETE", chiffresMasques: false };
+  }
+  // Lot « Intelligence de compte » : une expérience se lit comme le candidat
+  // qui l'a citée — la règle du vivier, jamais le compte où elle se passe.
+  if (objet === "EXPERIENCE") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const experience = await db.experienceCandidat.findUnique({
+      where: { id: objetId },
+      select: { candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } } },
+    });
+    if (!experience) return OUVERTE;
+    return { visible: refusSurPersonne(contexte, await perimetreDe(contexte), experience.candidat) === null, chiffresMasques: false };
   }
   if (objet === "POINT_SUIVI" || objet === "ENQUETE_SATISFACTION") {
     if (!contexte) return { visible: false, chiffresMasques: true };

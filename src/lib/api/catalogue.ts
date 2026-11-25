@@ -73,6 +73,10 @@ import {
   schemaBesoinACreer,
   schemaCandidat,
   schemaClientHistorique,
+  schemaMarchesPublics,
+  schemaInfluenceContact,
+  schemaExperience,
+  schemaAccordReference,
   schemaReconductionObjectifs,
   schemaPentecote,
   schemaIssueRendezVous,
@@ -132,6 +136,8 @@ import * as candidats from "@/lib/services/candidats";
 import * as comptes from "@/lib/services/comptes";
 import * as consultants from "@/lib/services/consultants";
 import * as contacts from "@/lib/services/contacts";
+import * as experiences from "@/lib/services/experiences";
+import * as intelligence from "@/lib/services/intelligence-compte";
 import * as explorateur from "@/lib/services/explorateur";
 import * as indicateurs from "@/lib/services/indicateurs";
 import * as objectifs from "@/lib/services/objectifs";
@@ -318,6 +324,17 @@ export const OPERATIONS: readonly Operation[] = [
     appeler: ({ id, entree }, contexte) => comptes.declarerClientHistorique(id, entree, contexte),
   },
   {
+    nom: "changer_marches_publics",
+    methode: "POST",
+    chemin: "/comptes/{id}/marches-publics",
+    resume:
+      "Coche ou décoche « Secteur public ou marchés publics » et son exception : un compte public sort du classement des comptes à travailler, sauf exception. Chaque case absente reste telle quelle.",
+    objet: "COMPTE",
+    ecrit: true,
+    entree: schemaMarchesPublics,
+    appeler: ({ id, entree }, contexte) => comptes.changerMarchesPublics(id, entree, contexte),
+  },
+  {
     nom: "archiver_compte",
     methode: "POST",
     chemin: "/comptes/{id}/archiver",
@@ -394,6 +411,17 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaStatutContact,
     appeler: ({ id, entree }, contexte) =>
       contacts.changerStatutContact(id, entree, contexte),
+  },
+  {
+    nom: "changer_influence_contact",
+    methode: "POST",
+    chemin: "/contacts/{id}/influence",
+    resume:
+      "Change la place d'un contact dans la chaîne d'influence de son compte : rôle, famille de direction, confiance déclarée. Chaque champ absent reste tel quel.",
+    objet: "CONTACT",
+    ecrit: true,
+    entree: schemaInfluenceContact,
+    appeler: ({ id, entree }, contexte) => contacts.changerInfluenceContact(id, entree, contexte),
   },
   {
     nom: "archiver_contact",
@@ -586,6 +614,52 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaLectureFiche,
     appeler: ({ id }, contexte) => candidats.restaurerCandidat(id, contexte),
+  },
+
+  // ---------------------------------------------------------------------------
+  //  Lot « Intelligence de compte » : le parcours passé d'un candidat
+  // ---------------------------------------------------------------------------
+  {
+    nom: "lister_experiences_candidat",
+    methode: "GET",
+    chemin: "/candidats/{id}/experiences",
+    resume:
+      "Le parcours passé d'un candidat : entreprises, entités, directions, périodes, interlocuteurs cités, accord pour une référence, et les comptes proposés au rattachement.",
+    objet: "CANDIDAT",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => experiences.listerExperiences(id, contexte),
+  },
+  {
+    nom: "ajouter_experience_candidat",
+    methode: "POST",
+    chemin: "/candidats/{id}/experiences",
+    resume:
+      "Ajoute une expérience au parcours d'un candidat. L'entreprise se rattache d'office au compte de même nom ; aucun compte n'est jamais créé.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaExperience,
+    appeler: ({ id, entree }, contexte) => experiences.creerExperience(id, entree, contexte),
+  },
+  {
+    nom: "changer_accord_reference",
+    methode: "POST",
+    chemin: "/experiences/{id}/accord",
+    resume: "Note l'accord du candidat pour qu'on contacte l'interlocuteur cité en référence (oui, non, à demander), daté.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaAccordReference,
+    appeler: ({ id, entree }, contexte) => experiences.changerAccordReference(id, entree, contexte),
+  },
+  {
+    nom: "archiver_experience",
+    methode: "POST",
+    chemin: "/experiences/{id}/archiver",
+    resume: "Archive une expérience de candidat saisie par erreur. Rien n'est effacé.",
+    objet: "CANDIDAT",
+    ecrit: true,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => experiences.archiverExperience(id, contexte),
   },
 
   // ---------------------------------------------------------------------------
@@ -1238,6 +1312,40 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: false,
     entree: schemaSansFiltre,
     appeler: (_, contexte) => maJournee.lireMaJournee(contexte),
+  },
+  // Lot « Intelligence de compte » : la carte, le score, le classement.
+  {
+    nom: "lire_cartographie_compte",
+    methode: "GET",
+    chemin: "/comptes/{id}/cartographie",
+    resume:
+      "La carte d'un compte : groupe et filiales, directions, personnes (rôle d'influence, niveau de relation calculé, dernière interaction), nos gens qui y sont passés, références possibles et trous de la carte — selon les droits de qui demande.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => intelligence.lireCartographie(id, contexte),
+  },
+  {
+    nom: "lire_score_compte",
+    methode: "GET",
+    chemin: "/comptes/{id}/score",
+    resume:
+      "Le score d'un compte sur 100, critère par critère avec la raison de chaque point, et la prochaine personne à approcher avec la raison. Le score est le même pour tous les lecteurs.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaLectureFiche,
+    appeler: ({ id }, contexte) => intelligence.lireScoreCompte(id, contexte),
+  },
+  {
+    nom: "lister_comptes_a_travailler",
+    methode: "GET",
+    chemin: "/comptes-a-travailler",
+    resume:
+      "Les 10 comptes à travailler cette semaine dans le portefeuille de qui demande, classés par score, avec la prochaine personne à approcher. Les comptes du secteur public sont écartés sauf exception.",
+    objet: "COMPTE",
+    ecrit: false,
+    entree: schemaSansFiltre,
+    appeler: (_, contexte) => intelligence.lireComptesATravailler(contexte),
   },
   {
     nom: "lire_tableau_de_bord",

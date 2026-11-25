@@ -49,6 +49,13 @@ import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, type ResumeCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
+import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
+import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
+import { AssistantCompte } from "@/app/comptes/[id]/assistant-compte";
+import { iaAutorisee } from "@/lib/services/ia";
+import { CartographieCompte } from "@/app/comptes/[id]/cartographie-compte";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
@@ -111,7 +118,11 @@ export default async function FicheCompte({
   const { onglet: ongletDemande, saisie } = await searchParams;
   // LOT 10c : la fiche se lit par onglets. Une valeur inconnue ramène à la vue
   // d'ensemble plutôt qu'à une page vide.
-  const onglet = ONGLETS.some((o) => o.valeur === ongletDemande) ? (ongletDemande as Onglet) : "apercu";
+  // Lot « Intelligence de compte » : allumée, l'onglet « Organigramme »
+  // devient la CARTOGRAPHIE du compte, et s'adresse aussi par ce nom.
+  const intelligence = fonctionActive("INTELLIGENCE_COMPTE");
+  const ongletLu = ongletDemande === "cartographie" ? "organigramme" : ongletDemande;
+  const onglet = ONGLETS.some((o) => o.valeur === ongletLu) ? (ongletLu as Onglet) : "apercu";
 
   // Échanges et tâches archivés : masqués, sauf demande explicite
   // (?archives=tous). Ce que « archives » recouvre exactement est décidé par
@@ -120,13 +131,16 @@ export default async function FicheCompte({
 
   const contexte = await contexteLecture();
   const peutAttribuer = peutReattribuer(contexte);
-  const [fiche, utilisateurs, journal, collaborateurs, resume] = await Promise.all([
+  const [fiche, utilisateurs, journal, collaborateurs, resume, carte, score] = await Promise.all([
     lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournal("COMPTE", id, contexte),
     // On n'interroge pas la base pour une liste qu'on n'affichera pas.
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
     lireResumeCompte(id, contexte),
+    // La carte ne se lit que pour son onglet : elle relit tout le groupe.
+    intelligence && onglet === "organigramme" ? lireCartographie(id, contexte) : Promise.resolve(null),
+    intelligence && onglet === "organigramme" ? lireScoreCompte(id, contexte) : Promise.resolve(null),
   ]);
 
   // UN COMPTE D'UNE AUTRE SOCIÉTÉ (lot 9d, règle 32) : on dit chez qui il est
@@ -584,6 +598,30 @@ export default async function FicheCompte({
                   modifiable={!compte.archiveLe && aLaPermission(contexte, "DECLARER_CLIENT_HISTORIQUE")}
                 />
               </LigneInfo>
+              {/* Lot « Intelligence de compte » : un compte public s'achète par
+                  appel d'offres — il sort du classement, sauf exception. */}
+              {fonctionActive("INTELLIGENCE_COMPTE") ? (
+                <>
+                  <LigneInfo libelle="Secteur public ou marchés publics">
+                    <CaseMarchesPublics
+                      compteId={compte.id}
+                      champ="marchesPublics"
+                      coche={compte.marchesPublics}
+                      modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+                    />
+                  </LigneInfo>
+                  {compte.marchesPublics ? (
+                    <LigneInfo libelle="Exception : à travailler quand même">
+                      <CaseMarchesPublics
+                        compteId={compte.id}
+                        champ="exceptionMarchesPublics"
+                        coche={compte.exceptionMarchesPublics}
+                        modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+                      />
+                    </LigneInfo>
+                  ) : null}
+                </>
+              ) : null}
               <LigneInfo libelle="Modifié le">
                 {formaterDateHeure(compte.modifieLe)}
               </LigneInfo>
@@ -683,17 +721,22 @@ export default async function FicheCompte({
                   : entree.valeur === "organigramme"
                     ? compte.contacts.length
                     : null;
+            const carto = intelligence && entree.valeur === "organigramme";
             return (
               <Link
                 key={entree.valeur}
-                href={entree.valeur === "apercu" ? `/comptes/${compte.id}` : `/comptes/${compte.id}?onglet=${entree.valeur}`}
+                href={
+                  entree.valeur === "apercu"
+                    ? `/comptes/${compte.id}`
+                    : `/comptes/${compte.id}?onglet=${carto ? "cartographie" : entree.valeur}`
+                }
                 aria-current={actif ? "page" : undefined}
                 className={cn(
                   "border-b-2 px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap",
                   actif ? "border-marque text-texte" : "border-transparent text-texte-doux hover:text-texte",
                 )}
               >
-                {entree.libelle}
+                {carto ? "Cartographie" : entree.libelle}
                 {nombre !== null ? ` (${nombre})` : ""}
               </Link>
             );
@@ -745,7 +788,20 @@ export default async function FicheCompte({
           </div>
         ) : null}
 
-        {onglet === "organigramme" ? (
+        {onglet === "organigramme" && carte?.succes ? (
+          <CartographieCompte
+            carte={carte.donnees}
+            peutModifier={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+            enTete={
+              <>
+                {score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
+                {/* L'assistant n'apparaît que branché : interrupteur ET service d'IA autorisé. */}
+                {fonctionActive("ASSISTANT_COMPTE") && iaAutorisee() ? <AssistantCompte compteId={compte.id} /> : null}
+              </>
+            }
+          />
+        ) : null}
+        {onglet === "organigramme" && !carte?.succes ? (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">{blocInterlocuteurs}</div>
             <div className="space-y-6">{blocStructure}</div>

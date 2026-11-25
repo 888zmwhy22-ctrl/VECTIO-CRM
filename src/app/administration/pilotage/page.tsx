@@ -21,6 +21,9 @@ import { BoutonLien, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { ReglagePentecote } from "@/app/administration/pilotage/reglage-pentecote";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulairesReglages } from "@/app/administration/pilotage/formulaires-reglages";
+import { ReglagesIntelligence } from "@/app/administration/pilotage/reglages-intelligence";
+import { lireReglagesIntelligence } from "@/lib/services/intelligence-compte";
+import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Charge et point hebdo" };
 export const dynamic = "force-dynamic";
@@ -29,6 +32,8 @@ export default async function PageReglagesPilotage() {
   const resultat = await lireReglagesPilotage(await contexteLecture());
   if (!resultat.succes) notFound();
   const pentecote = await lireReglagesPentecote();
+  // Lot « Intelligence de compte » : derrière l'interrupteur (règle 40).
+  const intelligence = fonctionActive("INTELLIGENCE_COMPTE") ? await lireReglagesIntelligence(await contexteLecture()) : null;
 
   return (
     <>
@@ -40,6 +45,7 @@ export default async function PageReglagesPilotage() {
       <div className="space-y-6 p-4 sm:p-8">
         <FormulairesReglages general={resultat.donnees.general} personnes={resultat.donnees.personnes} />
         <ReglagePentecote annees={pentecote} />
+        {intelligence?.succes ? <ReglagesIntelligence {...intelligence.donnees} /> : null}
         <Carte>
           <EnTeteCarte
             titre="Objectifs du lot 10a"

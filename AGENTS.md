@@ -1466,6 +1466,41 @@ décision, pas paraphraser le *quoi* du code.
       Une page imprimable porte `data-impression` (`globals.css`) : rien
       d'autre ne s'imprime avec elle.
 
+43. **L'intelligence d'un compte propose, elle ne décide ni n'expose**
+    (lot « Intelligence de compte », interrupteur `INTELLIGENCE_COMPTE`,
+    section 4 bis de `docs/VISION.md`).
+
+    - **UNE SEULE CLÉ D'ENTREPRISE** (`cleEntreprise`, `src/lib/entreprises.ts`) :
+      accents, forme juridique, « groupe ». Même clé = même entreprise : la
+      création refuse (« ouvrir la fiche existante »), une expérience s'y
+      rattache d'office. Nom contenu dans l'autre, mot pour mot = AVERTIR,
+      jamais refuser : « filiale de X » ou « entité distincte », choix
+      journalisé (action `DECISION`). Aucun compte n'est créé sans qu'une
+      personne le demande, et la création passe par `preparerCreationCompte`.
+    - **UNE EXPÉRIENCE SE LIT COMME SON CANDIDAT** (règle du vivier), au
+      journal compris. L'interlocuteur cité est un TIERS : nom et fonction
+      seulement ; il ne devient un contact que par un geste, source
+      `CITE_PAR_CANDIDAT`. `rgpd-candidats.ts` vide ce qui le concerne.
+    - **PAS DE RÉFÉRENCE SANS L'ACCORD DU CANDIDAT** (`accordReference = OUI`,
+      daté), ni vers un contact opposé au démarchage. La trace posée sur le
+      contact ne nomme pas le candidat.
+    - **LA CARTE N'EXPOSE JAMAIS UN CANDIDAT** à qui ne pourrait pas ouvrir sa
+      fiche, ni une mission qu'il ne voit pas : elle COMPTE le reste
+      (`lireCartographie`). `npm run test:ecrans` (contrôle 26) le vérifie.
+    - **LE NIVEAU DE RELATION SE CALCULE** (`src/lib/relation.ts`), seule la
+      confiance se déclare ; **la famille de direction se déduit** du poste
+      quand elle n'est pas déclarée (`src/lib/familles-direction.ts`) — ni
+      l'un ni l'autre n'est stocké.
+    - **LE SCORE EST PUR, EXPLICABLE ET LE MÊME POUR TOUS**
+      (`src/lib/score-compte.ts`) : chaque ligne dit ses points et sa raison,
+      le total est leur somme, aucune raison ne nomme personne. Poids réglés
+      (somme 100), paliers dans le code. La prochaine personne
+      (`src/lib/prochaine-personne.ts`) ne porte que sur les contacts visibles.
+    - **L'ASSISTANT NE REÇOIT RIEN DE NOMINATIF** : `src/lib/ia/assistant-compte.ts`
+      construit seul ce qui partirait, sans candidat, consultant ni nom ;
+      `tests/architecture.test.ts` le vérifie. Interrupteur `ASSISTANT_COMPTE`
+      éteint tant que Louis n'a pas tranché le point I2.
+
 ## Avant de livrer
 
 ```bash
@@ -1475,7 +1510,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39 et 41 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41 et 43 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme
