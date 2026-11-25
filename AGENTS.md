@@ -69,6 +69,13 @@ décision, pas paraphraser le *quoi* du code.
 6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.1.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur
    une *release candidate* 8.0 avec une CLI entièrement différente.
+   **`effect` est FORCÉ en 3.22.5** (`overrides`, 25/11/2026, alerte
+   Dependabot n° 7, GHSA-7589-6fvf-x4pw) : la CLI de Prisma 7.10.1 tirait
+   `effect` 3.20.0, touché par un déni de service par expression régulière.
+   Non exploitable dans le CRM — `effect` ne valide que `prisma.config.ts`,
+   et n'est pas dans le paquet livré — mais la dépendance est corrigée. Le
+   jour où Prisma est mis à jour, retirer ce forçage s'il embarque une
+   version ≥ 3.22.1.
 
 7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
    objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
