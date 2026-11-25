@@ -107,6 +107,11 @@ var reglagesCommuns = {
   TENANT_ENTRA: subscription().tenantId
   IDENTIFIANT_CLIENT_ENTRA: identifiantClientEntra
   SECRET_CLIENT_ENTRA: reference(nomCoffre, 'secret-client-entra')
+  // Lot I6 : la clé des empreintes de la liste d'opposition (HMAC-SHA256).
+  // IRREMPLAÇABLE comme celle des jetons : changée, la liste ne reconnaît plus
+  // personne, et le CRM refuse alors imports et anonymisations
+  // (`src/lib/services/oppositions.ts`). Posée par `poser-les-secrets.sh`.
+  CLE_EMPREINTES_OPPOSITION: reference(nomCoffre, 'cle-empreintes-opposition')
   // Le serveur MCP n'accepte que ces hôtes (protection contre le « DNS
   // rebinding ») : le domaine Azure du site, plus un domaine propre un jour.
   HOTES_MCP: empty(hotesMcpSupplementaires)

@@ -880,6 +880,7 @@ export async function annulerMission(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Mission>> {
   const analyse = schemaAnnulationMission.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -904,6 +905,8 @@ export async function annulerMission(
       where: { id },
       data: {
         statut: "ANNULEE_AVANT_DEMARRAGE",
+        // Lot I6 : le délai de conservation d'un contact client repart d'ici.
+        annuleeLe: maintenant,
         motifAnnulation: analyse.data.motifAnnulation,
         commentaireFin: analyse.data.commentaireFin,
       },

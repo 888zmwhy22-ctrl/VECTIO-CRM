@@ -114,6 +114,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "SynchroFinanciere", colonne: "demandeParId", libelle: "synchronisation(s) financière(s)", compter: (id) => db.synchroFinanciere.count({ where: { demandeParId: id } }) },
   { modele: "RapprochementFinancier", colonne: "confirmeParId", libelle: "rapprochement(s) confirmé(s)", compter: (id) => db.rapprochementFinancier.count({ where: { confirmeParId: id } }) },
   { modele: "Candidat", colonne: "anonymiseParId", libelle: "candidat(s) anonymisé(s)", compter: (id) => db.candidat.count({ where: { anonymiseParId: id } }) },
+  { modele: "Contact", colonne: "anonymiseParId", libelle: "contact(s) anonymisé(s)", compter: (id) => db.contact.count({ where: { anonymiseParId: id } }) },
+  { modele: "ParametresRgpd", colonne: "modifieParId", libelle: "réglage(s) de conservation modifié(s)", compter: (id) => db.parametresRgpd.count({ where: { modifieParId: id } }) },
   { modele: "Utilisateur", colonne: "anonymiseParId", libelle: "utilisateur(s) anonymisé(s)", compter: (id) => db.utilisateur.count({ where: { anonymiseParId: id } }) },
   // Ce qu'elle a archivé.
   { modele: "Habilitation", colonne: "archiveParId", libelle: "habilitation(s) archivée(s)", compter: (id) => db.habilitation.count({ where: { archiveParId: id } }) },

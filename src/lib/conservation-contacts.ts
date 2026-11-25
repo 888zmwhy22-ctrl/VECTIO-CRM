@@ -20,12 +20,15 @@
  *  n'efface rien, ne déclenche rien. L'écran « Conservation RGPD » montre les
  *  échéances ; un administrateur décide.
  *
- *  Fonctions pures : elles servent à la fiche, à l'écran de conservation, et
- *  se testent sans base.
+ *  LA RÈGLE S'ÉCRIT DEUX FOIS, ET IL LE FAUT (comme `filtreVivier` et
+ *  `personneVisible`) : en fonctions pures pour une fiche déjà lue, et en
+ *  clauses Prisma pour filtrer en base sans charger tous les contacts.
+ *  `tests/services/rgpd-contacts.test.ts` les confronte sur les mêmes données.
  * =============================================================================
  */
 
 import { addDays, addMonths } from "date-fns";
+import type { Prisma } from "@/generated/prisma/client";
 import { ISSUES_DECROCHEES } from "@/lib/referentiels";
 import { PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 
@@ -85,6 +88,23 @@ export function echangeEmaneDuContact(echange: EchangePourConservation, maintena
   return false;
 }
 
+/** La même règle, en clause Prisma sur les activités. */
+export function clauseEchangeEmane(maintenant: Date): Prisma.ActiviteWhereInput {
+  return {
+    archiveLe: null,
+    type: { not: "NOTE" },
+    dateActivite: { lte: maintenant },
+    OR: [
+      { type: "APPEL", issueAppel: { in: [...ISSUES_DECROCHEES] } },
+      { sens: "ENTRANT" },
+      {
+        type: { in: [...TYPES_RENDEZ_VOUS] },
+        OR: [{ etatRendezVous: null }, { etatRendezVous: "REALISE" }],
+      },
+    ],
+  };
+}
+
 // -----------------------------------------------------------------------------
 //  Les missions qu'il suivait
 // -----------------------------------------------------------------------------
@@ -114,6 +134,23 @@ export function finDeLaMission(mission: MissionPourConservation): "OUVERTE" | Da
   if (mission.statut === "TERMINEE") return mission.finReelleLe ?? mission.finPrevueLe;
   if (mission.statut === "ANNULEE_AVANT_DEMARRAGE") return mission.annuleeLe ?? mission.modifieLe;
   return null;
+}
+
+/**
+ * Clause : « cette mission empêche l'échéance d'être passée à `limite` » —
+ * ouverte, ou terminée après `limite`. Traduction exacte de `finDeLaMission`.
+ */
+function clauseMissionApres(limite: Date): Prisma.MissionWhereInput {
+  return {
+    archiveLe: null,
+    OR: [
+      { statut: { in: [...STATUTS_MISSION_OUVERTE] } },
+      { statut: "TERMINEE", finReelleLe: { gt: limite } },
+      { statut: "TERMINEE", finReelleLe: null, finPrevueLe: { gt: limite } },
+      { statut: "ANNULEE_AVANT_DEMARRAGE", annuleeLe: { gt: limite } },
+      { statut: "ANNULEE_AVANT_DEMARRAGE", annuleeLe: null, modifieLe: { gt: limite } },
+    ],
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -178,4 +215,33 @@ export function etatConservationContact(
   if (fin <= maintenant) return "ECHUE";
   if (fin <= addDays(maintenant, PREAVIS_CONSERVATION_JOURS)) return "BIENTOT";
   return "EN_COURS";
+}
+
+/**
+ * Condition de base de données : « la conservation de ce contact arrive à
+ * échéance au plus tard le `date` ». Traduction EXACTE de
+ * `finDeConservationContact` :
+ *
+ *   échéance ≤ D  ⟺  non anonymisé
+ *                  et collecte ≤ D − durée
+ *                  et aucun échange venu de lui après D − durée
+ *                  et aucune mission ouverte, ni terminée après D − durée
+ *                  et prolongation absente ou ≤ D
+ *
+ * Écrite en ensembles à exclure par `none`, jamais par un `NOT` sur une date
+ * facultative (piège connu : NOT (NULL) fait disparaître la ligne).
+ */
+export function filtreEcheanceContactAvant(
+  date: Date,
+  maintenant: Date,
+  dureeMois: number = DUREE_CONSERVATION_CONTACT_MOIS,
+): Prisma.ContactWhereInput {
+  const limite = addMonths(date, -dureeMois);
+  return {
+    anonymiseLe: null,
+    dateCollecte: { lte: limite },
+    activites: { none: { AND: [clauseEchangeEmane(maintenant), { dateActivite: { gt: limite } }] } },
+    missionsSuivies: { none: clauseMissionApres(limite) },
+    OR: [{ conservationJusquau: null }, { conservationJusquau: { lte: date } }],
+  };
 }

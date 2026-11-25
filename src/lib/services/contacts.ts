@@ -589,6 +589,12 @@ export async function restaurerContact(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
+  // Lot I6 : une fiche anonymisée ne revient pas dans les listes — il n'y a
+  // plus personne derrière, et rien ne doit s'y rattacher.
+  const anonymise = await db.contact.findUnique({ where: { id }, select: { anonymiseLe: true } });
+  if (anonymise?.anonymiseLe) {
+    return echec("Ce contact a été anonymisé : sa fiche ne se restaure pas. Pour le suivre à nouveau, créez une nouvelle fiche.");
+  }
   return changerArchivage(
     "restaurer",
     "CONTACT",

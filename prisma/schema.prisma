@@ -325,6 +325,8 @@ model Utilisateur {
   missionsDemarrees     Mission[]        @relation("PorteurAuDPlus")
   documentsDeposes      Document[]       @relation("DepotDocument")
   candidatsAnonymises   Candidat[]       @relation("AnonymisationCandidat")
+  contactsAnonymises    Contact[]        @relation("AnonymisationContact")
+  parametresRgpdModifies ParametresRgpd[] @relation("ParametresRgpdModifiePar")
   entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
 
   // Ce que cet utilisateur a archivé (voir la section ARCHIVAGE plus bas)
@@ -660,6 +662,23 @@ model Contact {
   /// le pose est lui-même journalisé.
   dernierContactLe DateTime?
 
+  // --- Conservation (lot I6, décision de Louis du 25/11/2026) ---
+  //  36 mois à compter du dernier échange ÉMANANT DU CONTACT, de sa collecte
+  //  s'il n'a jamais répondu, ou de la fin d'une mission qu'il suivait. Calculé
+  //  à la lecture (`src/lib/conservation-contacts.ts`), jamais stocké ; rien
+  //  ne s'efface tout seul (règles 16 et 20).
+  /// Prolongation décidée par un administrateur, au-delà de l'échéance
+  /// calculée. Le motif est obligatoire : c'est la trace d'une décision.
+  conservationJusquau DateTime?
+  conservationMotif   String?
+  /// Anonymisation décidée par un administrateur (`rgpd-contacts.ts`). La
+  /// ligne reste — statistiques, entonnoir —, l'identité disparaît.
+  anonymiseLe         DateTime?
+  anonymiseParId      String?
+  anonymisePar        Utilisateur? @relation("AnonymisationContact", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  /// Les empreintes d'opposition posées à son anonymisation.
+  oppositions         OppositionDemarchage[]
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
@@ -702,7 +721,33 @@ model Contact {
   // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
   @@index([entite])
   @@index([managerId])
+  @@index([anonymiseLe])
   @@map("contacts")
+}
+
+/// LISTE D'OPPOSITION QUI SURVIT À L'EFFACEMENT (lot I6, règle 4). Quand un
+/// contact opposé au démarchage est anonymisé, ses coordonnées disparaissent ;
+/// sans cette table, le prochain import le ferait renaître. On n'en garde que
+/// des EMPREINTES HMAC-SHA256 (clé secrète `CLE_EMPREINTES_OPPOSITION`, dans
+/// le coffre de chaque environnement) : rien de lisible, et rien qu'on puisse
+/// retrouver en essayant tous les numéros de téléphone sans la clé.
+/// `src/lib/empreintes-opposition.ts`. Rien ne s'y supprime.
+model OppositionDemarchage {
+  id         String   @id @default(cuid())
+  /// EMAIL | TELEPHONE | LINKEDIN (`NATURES_EMPREINTE`).
+  nature     String
+  /// HMAC-SHA256 de la valeur normalisée, en hexadécimal.
+  empreinte  String   @unique
+  /// Identifiant court de la clé qui a calculé l'empreinte : une clé changée
+  /// se VOIT (les contrôles refusent) au lieu de rendre la liste muette.
+  cleId      String
+  contactId  String?
+  contact    Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  creeLe     DateTime @default(now())
+
+  @@index([cleId])
+  @@index([contactId])
+  @@map("oppositions_demarchage")
 }
 
 // =============================================================================
@@ -1392,6 +1437,12 @@ model Mission {
 
   /// Pourquoi le consultant n'a jamais démarré (voir MOTIFS_ANNULATION_MISSION).
   motifAnnulation String?
+  /// Date de l'annulation avant démarrage (lot I6) : le délai de conservation
+  /// d'un contact client repart de la fin de sa mission, annulation comprise.
+  /// Vide pour une mission annulée avant ce lot : la dernière modification de
+  /// la fiche en tient lieu (`finDeLaMission`), la migration n'ayant rien
+  /// recopié.
+  annuleeLe       DateTime?
   /// Pourquoi la mission s'est arrêtée (voir MOTIFS_FIN_MISSION).
   motifFin        String?
   commentaireFin  String?
@@ -2946,6 +2997,23 @@ model PointHebdoFait {
 /// « GENERAL ». Modifiable par qui porte GERER_RGPD (le COSMIC FOUNDER au
 /// départ), journalisé. Le texte contient des repères remplacés à l'envoi :
 /// {{prenom}}, {{nom}}, {{source}}, {{duree}}, {{contact}}, {{expediteur}}.
+/// Lot I6 : les réglages de conservation des CONTACTS, modifiables dans
+/// Administration › Conservation RGPD par qui porte GERER_RGPD. Une seule
+/// ligne (`GENERAL`) ; absente, les valeurs par défaut s'appliquent.
+model ParametresRgpd {
+  id String @id @default("GENERAL")
+
+  /// Durée de conservation d'un contact après son point de départ, en mois.
+  /// 36 : décision de Louis du 25/11/2026, repère CNIL de la prospection.
+  dureeConservationContactsMois Int @default(36)
+
+  modifieLe    DateTime     @updatedAt
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("ParametresRgpdModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("parametres_rgpd")
+}
+
 model ModeleInformationRgpd {
   id String @id @default("GENERAL")
 

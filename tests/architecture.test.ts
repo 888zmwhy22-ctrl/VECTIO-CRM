@@ -86,13 +86,19 @@ describe("règle 16 — aucune anonymisation ni suppression automatique", () => 
   // Le second, et le dernier : un collaborateur parti s'anonymise comme un
   // candidat, sur décision humaine, et nulle part ailleurs.
   const RGPD_UTILISATEURS = path.join("src", "lib", "services", "rgpd-utilisateurs.ts");
+  // Le troisième (lot I6) : un contact s'anonymise à son échéance ou à sa
+  // demande, sur décision d'un administrateur, et nulle part ailleurs.
+  const RGPD_CONTACTS = path.join("src", "lib", "services", "rgpd-contacts.ts");
 
   it("seule l'anonymisation manuelle anonymise une fiche", () => {
     const anonymisations = occurrences(
       [...BIBLIOTHEQUE, ...INTERFACE],
       // Une affectation (`anonymiseLe: maintenant`), pas un filtre ni un type.
       /anonymiseLe:\s*(?!(null|true|Date)\b)\w/,
-    ).filter((ligne) => !ligne.startsWith(RGPD) && !ligne.startsWith(RGPD_UTILISATEURS));
+    ).filter(
+      (ligne) =>
+        !ligne.startsWith(RGPD) && !ligne.startsWith(RGPD_UTILISATEURS) && !ligne.startsWith(RGPD_CONTACTS),
+    );
 
     expect(anonymisations).toEqual([]);
   });

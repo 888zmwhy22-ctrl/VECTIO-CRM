@@ -178,6 +178,8 @@ const PERMISSION_REQUISE: Record<ObjetProtege, Permission> = {
  */
 const PERMISSION_POUR_GERER: Partial<Record<ObjetProtege, Permission>> = {
   CANDIDAT: "GERER_RGPD",
+  // Lot I6 : la conservation et l'anonymisation des contacts.
+  CONTACT: "GERER_RGPD",
   UTILISATEUR: "GERER_UTILISATEURS",
   AGENCE: "GERER_ORGANIGRAMME",
 };
