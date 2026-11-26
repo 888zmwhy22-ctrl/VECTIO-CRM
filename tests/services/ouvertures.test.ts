@@ -17,6 +17,7 @@ import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
 import {
   lireOuverture,
+  lireOuvertureDeLaMission,
   listerOuvertures,
   ouverturesDepuis,
   recoitLOuverture,
@@ -105,6 +106,45 @@ describe("la diffusion de l'annonce", () => {
     // Le PRÉNOM seul : « Louis a ouvert le compte » se lit comme une nouvelle
     // qu'un collègue annonce.
     expect(ouverture.parQui).toBe("Louis");
+  });
+
+  it("nomme le BM et le consultant, et l'auteur retrouve l'ouverture de sa mission", async () => {
+    const scene = await pretPourLeDPlus();
+    attendreReussite(
+      await missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
+    );
+
+    // Corrections terrain V1 : c'est par là que le panneau du D+ montre
+    // l'annonce à son auteur, sans dépendre du flux en direct.
+    const ouverture = await lireOuvertureDeLaMission(scene.mission.id, scene.contexte);
+    expect(ouverture?.porteur).toBe(`Louis ${scene.porteur.nom}`);
+    expect(ouverture?.consultant).not.toBeNull();
+    expect(ouverture?.demarreLe?.toISOString()).toBe(new Date("2026-12-07T00:00:00").toISOString());
+  });
+
+  it("ne nomme pas le consultant à qui ne voit pas la mission (règle 17, le vivier)", async () => {
+    const scene = await pretPourLeDPlus();
+    attendreReussite(
+      await missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
+    );
+    const voisin = await creerUtilisateur("MANAGER", { prenom: "Voisin" });
+
+    const vue = await lireOuvertureDeLaMission(scene.mission.id, contexteDUn(voisin));
+    // Il reçoit l'annonce — c'est une nouvelle d'équipe —, mais pas le nom de
+    // la personne en mission, qu'il ne pourrait pas ouvrir.
+    expect(vue?.compteNom).toBe(scene.compte.nom);
+    expect(vue?.porteur).not.toBeNull();
+    expect(vue?.consultant).toBeNull();
+  });
+
+  it("annonce aussi le premier D+ d'un compte « déjà client avant le CRM »", async () => {
+    const scene = await pretPourLeDPlus();
+    await db.compte.update({ where: { id: scene.compte.id }, data: { dejaClientAvantCrm: true } });
+
+    const recues = await annoncesPendant(() =>
+      missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
+    );
+    expect(recues).toHaveLength(1);
   });
 
   it("ne diffuse RIEN quand le D+ échoue", async () => {

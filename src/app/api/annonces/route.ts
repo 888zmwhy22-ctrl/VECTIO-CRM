@@ -32,6 +32,7 @@
  */
 
 import { ecouterLesAnnonces } from "@/lib/annonces";
+import { versAnnonce } from "@/lib/annonce-ouverture";
 import { lireOuverture, ouverturesDepuis, type Ouverture } from "@/lib/services/ouvertures";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 
@@ -40,14 +41,7 @@ export const dynamic = "force-dynamic";
 
 /** Une annonce, au format SSE. L'`id` est ce que renverra `Last-Event-ID`. */
 function evenement(ouverture: Ouverture): string {
-  const charge = JSON.stringify({
-    id: ouverture.id,
-    compteId: ouverture.compteId,
-    compteNom: ouverture.compteNom,
-    parQui: ouverture.parQui,
-    ouvertLe: ouverture.ouvertLe.toISOString(),
-  });
-  return `id: ${ouverture.id}\nevent: ouverture\ndata: ${charge}\n\n`;
+  return `id: ${ouverture.id}\nevent: ouverture\ndata: ${JSON.stringify(versAnnonce(ouverture))}\n\n`;
 }
 
 export async function GET(requete: Request): Promise<Response> {

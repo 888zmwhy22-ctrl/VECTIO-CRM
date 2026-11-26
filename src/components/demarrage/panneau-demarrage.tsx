@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Circle, Loader2, Rocket, X } from "lucide-react";
@@ -156,6 +157,11 @@ export function PanneauDemarrage({
         return;
       }
       effacerBrouillon(cleAction);
+      // Le compte s'ouvre : l'annonce est remise à l'écran de l'auteur tout de
+      // suite, sans attendre le flux en direct (corrections terrain V1).
+      if (resultat.annonce) {
+        window.dispatchEvent(new CustomEvent(EVENEMENT_ANNONCE_LOCALE, { detail: resultat.annonce }));
+      }
       router.refresh();
       if (surReussite) surReussite();
       else surFermer();

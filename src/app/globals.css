@@ -305,46 +305,106 @@
 }
 
 /* =============================================================================
-   L'annonce d'ouverture de compte (lot 9b)
+   L'annonce d'ouverture de compte (lot 9b, refaite aux corrections terrain V1)
    =============================================================================
-   Elle monte depuis le bas et s'installe ; la pastille fait un petit bond,
-   une fois. C'est une bonne nouvelle, elle a le droit de se réjouir — mais
-   elle ne clignote pas et ne se répète pas : ce qui bouge en continu finit
-   par empêcher de lire la page qu'elle recouvre à moitié.
+   Un nouveau client est une fête : un voile plein écran, une carte qui
+   s'installe d'un petit rebond, des confettis qui tombent quelques secondes.
+   Rien ne se répète ni ne clignote, et tout s'arrête avec la carte.
 
-   RIEN À PRÉVOIR POUR « RÉDUIRE LES ANIMATIONS » : la règle plus bas neutralise
-   TOUTE animation du document, par le réglage système comme par celui de
-   « Mon profil ». La version sobre est donc la même carte, posée sans glisser.
+   EN VERSION SOBRE (« réduire les animations », du système ou de « Mon
+   profil ») : ni confettis ni barre de durée — la règle plus bas fige déjà
+   toute animation, on retire en plus ce qui n'a de sens qu'en mouvement.
    ========================================================================== */
+
+@keyframes annonce-voile {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes annonce-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes annonce-confetti {
+  from {
+    transform: translateY(-2rem) rotate(0deg);
+  }
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+
+@keyframes annonce-duree {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0;
+  }
+}
 
 @keyframes annonce-arrivee {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.97);
+    transform: translateY(-12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes annonce-bond {
-  0%,
-  60%,
-  100% {
     transform: translateY(0);
   }
-  30% {
-    transform: translateY(-4px);
-  }
 }
 
-.annonce-ouverture {
+.annonce-voile {
+  animation: annonce-voile 200ms ease-out both;
+}
+
+.annonce-carte {
+  animation: annonce-pop 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.annonce-bandeau {
   animation: annonce-arrivee 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.annonce-ouverture-icone {
-  animation: annonce-bond 700ms ease-out 200ms 1 both;
+.annonce-confetti {
+  position: absolute;
+  top: 0;
+  width: 0.5rem;
+  height: 0.875rem;
+  border-radius: 2px;
+  animation-name: annonce-confetti;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.annonce-duree {
+  animation: annonce-duree linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .annonce-confetti,
+  .annonce-duree {
+    display: none;
+  }
+}
+
+html[data-animations="reduites"] .annonce-confetti,
+html[data-animations="reduites"] .annonce-duree {
+  display: none;
 }
 
 /* =============================================================================

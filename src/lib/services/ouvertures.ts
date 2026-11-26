@@ -30,15 +30,33 @@ import type { Prisma } from "@/generated/prisma/client";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { echecIntrouvable, reussite, type Contexte } from "@/lib/services/contexte";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { ficheVisible, type Perimetre } from "@/lib/perimetre";
+import { nomComplet } from "@/lib/utils";
 
 /** Ce qu'une annonce affiche, et rien de plus. */
 export type Ouverture = {
   id: string;
   compteId: string;
   compteNom: string;
-  /** Qui a fait le D+. Vide si sa fiche a disparu depuis. */
+  /** Qui a fait le D+ (son prénom). Vide si sa fiche a disparu depuis. */
   parQui: string | null;
   ouvertLe: Date;
+  /**
+   * Le BM qui porte la mission née de ce D+, nom complet (corrections
+   * terrain V1). Un collaborateur n'est pas une donnée cloisonnée : son nom
+   * se lit déjà dans l'organigramme.
+   */
+  porteur: string | null;
+  /**
+   * Le consultant qui démarre — SEULEMENT pour qui voit la mission. Une
+   * personne en mission ne se lit que dans le périmètre de sa mission
+   * (règle 17, le vivier) : l'annonce ne doit pas l'apprendre à toute la
+   * société. Les autres lisent « un consultant ».
+   */
+  consultant: string | null;
+  /** Le démarrage réel de la mission. */
+  demarreLe: Date | null;
 };
 
 const CHAMPS = {
@@ -47,28 +65,32 @@ const CHAMPS = {
   ouvertLe: true,
   compte: { select: { nom: true, entite: true } },
   ouvertPar: { select: { prenom: true, nom: true } },
+  mission: {
+    select: {
+      proprietaireId: true,
+      entite: true,
+      compteId: true,
+      demarrageReelLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+      candidat: { select: { prenom: true, nom: true } },
+    },
+  },
 } as const;
 
-type LigneLue = {
-  id: string;
-  compteId: string;
-  ouvertLe: Date;
-  compte: { nom: string; entite: string };
-  ouvertPar: { prenom: string; nom: string } | null;
-};
+type LigneLue = Prisma.OuvertureDeCompteGetPayload<{ select: typeof CHAMPS }>;
 
-/**
- * Le PRÉNOM seul, et c'est volontaire : « Louis a ouvert le compte » se lit
- * comme une nouvelle qu'un collègue annonce, « Louis Dubarry a ouvert le
- * compte » comme une ligne de journal. On est entre nous.
- */
-function presenter(ligne: LigneLue): Ouverture {
+function presenter(ligne: LigneLue, perimetre: Perimetre): Ouverture {
+  const mission = ligne.mission;
   return {
     id: ligne.id,
     compteId: ligne.compteId,
     compteNom: ligne.compte.nom,
     parQui: ligne.ouvertPar?.prenom ?? null,
     ouvertLe: ligne.ouvertLe,
+    porteur: mission?.proprietaire ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom) : null,
+    consultant:
+      mission && ficheVisible(perimetre, mission) ? nomComplet(mission.candidat.prenom, mission.candidat.nom) : null,
+    demarreLe: mission?.demarrageReelLe ?? null,
   };
 }
 
@@ -109,7 +131,7 @@ export async function lireOuverture(id: string, contexte: Contexte) {
   if (!ligne || !recoitLOuverture(contexte, ligne.compte.entite, auGroupe)) {
     return echecIntrouvable("Cette ouverture n'existe plus.");
   }
-  return reussite(presenter(ligne));
+  return reussite(presenter(ligne, await perimetreDe(contexte)));
 }
 
 /**
@@ -157,7 +179,8 @@ export async function ouverturesDepuis(id: string | null, contexte: Contexte, ma
     select: CHAMPS,
   });
 
-  return lignes.map(presenter);
+  const perimetre = await perimetreDe(contexte);
+  return lignes.map((ligne) => presenter(ligne, perimetre));
 }
 
 /**
@@ -184,5 +207,20 @@ export async function listerOuvertures(
     }),
   ]);
 
-  return liste(lignes.map(presenter), total, bornes);
+  const perimetre = await perimetreDe(contexte);
+  return liste(lignes.map((ligne) => presenter(ligne, perimetre)), total, bornes);
+}
+
+/**
+ * L'ouverture née du D+ de cette mission, s'il y en a une et qu'on la reçoit.
+ *
+ * C'EST CE QUI MONTRE L'ANNONCE À SON AUTEUR (corrections terrain V1) : le
+ * panneau du D+ la reçoit dans la réponse de son propre geste, sans dépendre
+ * du flux en direct. Les autres écrans, eux, la reçoivent par le flux.
+ */
+export async function lireOuvertureDeLaMission(missionId: string, contexte: Contexte): Promise<Ouverture | null> {
+  const ligne = await db.ouvertureDeCompte.findUnique({ where: { missionId }, select: { id: true } });
+  if (!ligne) return null;
+  const lue = await lireOuverture(ligne.id, contexte);
+  return lue.succes ? lue.donnees : null;
 }

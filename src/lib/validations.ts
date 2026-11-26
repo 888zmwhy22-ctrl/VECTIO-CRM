@@ -16,6 +16,7 @@
  */
 
 import { z } from "zod";
+import type { AnnonceOuverture } from "@/lib/annonce-ouverture";
 import {
   DUREE_CONSERVATION_CONTACT_MAX_MOIS,
   DUREE_CONSERVATION_CONTACT_MIN_MOIS,
@@ -2061,6 +2062,11 @@ export type ResultatAction =
        * laisserait croire que tout a suivi.
        */
       message?: string;
+      /**
+       * Corrections terrain V1 : l'ouverture de compte née de ce geste, que
+       * l'écran de l'AUTEUR annonce lui-même, sans attendre le flux en direct.
+       */
+      annonce?: AnnonceOuverture;
     }
   | {
       succes: false;

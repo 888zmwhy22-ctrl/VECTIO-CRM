@@ -15,6 +15,8 @@
  * =============================================================================
  */
 
+import { lireOuvertureDeLaMission } from "@/lib/services/ouvertures";
+import { versAnnonce } from "@/lib/annonce-ouverture";
 import { revalidatePath } from "next/cache";
 import {
   ajouterRenouvellement,
@@ -115,7 +117,9 @@ export async function demarrerAvecPieces(missionId: string, donnees: FormData): 
 
   rafraichirApresDPlus(missionId);
   revalidatePath(`/candidats/${resultat.donnees.candidatId}`);
-  return { succes: true, id: resultat.donnees.id };
+  // L'auteur voit son annonce sans dépendre du flux en direct.
+  const ouverture = await lireOuvertureDeLaMission(missionId, await contexteCourant());
+  return { succes: true, id: resultat.donnees.id, ...(ouverture ? { annonce: versAnnonce(ouverture) } : {}) };
 }
 
 export async function demanderAccord(missionId: string): Promise<ResultatAction> {
