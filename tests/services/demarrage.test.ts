@@ -221,6 +221,26 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
   });
 });
 
+describe("la PTC (corrections terrain V1)", () => {
+  it("est facultative : le D+ passe sans elle, et l'écran sait qu'elle manque", async () => {
+    const { mission, contexteBruno } = await situation();
+    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).ptc).toEqual({
+      jointe: false,
+      generee: null,
+    });
+    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+  });
+
+  it("déposée dans le geste, elle appartient à la MISSION", async () => {
+    const { mission, contexteBruno } = await situation();
+    attendreReussite(
+      await demarrage.demarrer(mission.id, SAISIE, { ...PIECES, ptc: fichierPdf("ptc.pdf") }, contexteBruno),
+    );
+    const ptc = await db.document.findFirstOrThrow({ where: { type: "PTC", missionId: mission.id } });
+    expect(ptc.missionId).toBe(mission.id);
+  });
+});
+
 describe("les droits", () => {
   it("refuse une habilitation sans droit de placement", async () => {
     const { mission } = await situation();

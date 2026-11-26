@@ -95,13 +95,19 @@ export type FichiersDemarrage = {
   contrat?: FichierRecu | null;
   ordreDeMission?: FichierRecu | null;
   titreSejour?: FichierRecu | null;
+  /** Facultative (corrections terrain V1) : un rappel si elle manque, jamais un refus. */
+  ptc?: FichierRecu | null;
 };
 
 const PIECES = {
   contrat: { type: "CONTRAT", libelle: "Contrat signé" },
   ordreDeMission: { type: "ORDRE_MISSION", libelle: "Ordre de mission" },
   titreSejour: { type: "TITRE_SEJOUR", libelle: "Titre de séjour" },
+  ptc: { type: "PTC", libelle: "PTC" },
 } as const;
+
+/** Les pièces qui appartiennent à la MISSION, pas au dossier de la personne. */
+const PIECES_DE_MISSION: ReadonlySet<string> = new Set(["ORDRE_MISSION", "PTC"]);
 
 type CleDePiece = keyof typeof PIECES;
 
@@ -117,6 +123,7 @@ type Donnees = {
   etat: EtatRecrutement;
   compte: string;
   ordreDeMissionJoint: boolean;
+  ptcJointe: boolean;
   conflits: string[];
   accords: (AccordDemarrage & { demandePar: Nom | null; decidePar: Nom | null })[];
   ligne: LigneDAccord;
@@ -193,10 +200,13 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
   const etat = await lireEtatRecrutement(mission.candidatId);
   if (!etat) return null;
 
-  const [compte, ordreDeMission, conflits, accords, parId] = await Promise.all([
+  const [compte, ordreDeMission, ptc, conflits, accords, parId] = await Promise.all([
     db.compte.findUnique({ where: { id: mission.compteId }, select: { nom: true } }),
     db.document.count({
       where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+    }),
+    db.document.count({
+      where: { missionId: mission.id, type: "PTC", ...ACTIF, fichierEffaceLe: null },
     }),
     lireConflits(mission),
     db.accordDemarrage.findMany({
@@ -215,6 +225,7 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
     etat,
     compte: compte?.nom ?? "ce client",
     ordreDeMissionJoint: ordreDeMission > 0,
+    ptcJointe: ptc > 0,
     conflits,
     accords,
     ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
@@ -467,6 +478,8 @@ export type EtatDemarrage = {
   proposition: { contrat: string | null; montant: number | null };
   titreSejourExige: boolean;
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
+  /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
+  ptc: { jointe: boolean; generee: null };
   conflits: string[];
   accord: AccordAffiche | null;
   accordObtenu: boolean;
@@ -540,6 +553,13 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
       ordreDeMission: donnees.ordreDeMissionJoint,
       titreSejour: donnees.etat.documents.has("TITRE_SEJOUR"),
     },
+    /**
+     * LA PTC, FACULTATIVE (corrections terrain V1) : l'écran rappelle qu'elle
+     * manque, le service ne la demande pas. `generee` est l'emplacement du lot
+     * Documents de mission : une PTC produite par le CRM y sera PROPOSÉE au
+     * lieu d'être déposée. Rien ne la produit encore.
+     */
+    ptc: { jointe: donnees.ptcJointe, generee: null },
     conflits: donnees.conflits,
     accord: donnees.accords[0] ? versAccordAffiche(donnees.accords[0]) : null,
     accordObtenu: hypothese.accordObtenu,
@@ -639,7 +659,7 @@ export async function demarrer(
             candidatId: candidat.id,
             // L'ordre de mission appartient à la mission ; le contrat et le
             // titre de séjour, à la personne.
-            missionId: type === "ORDRE_MISSION" ? mission.id : null,
+            missionId: PIECES_DE_MISSION.has(type) ? mission.id : null,
             type,
             fichier: piece.fichier,
             cleStockage: piece.cleStockage,

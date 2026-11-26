@@ -109,6 +109,7 @@ export async function demarrerAvecPieces(missionId: string, donnees: FormData): 
       contrat: await lirePiece(donnees, "contrat"),
       ordreDeMission: await lirePiece(donnees, "ordreDeMission"),
       titreSejour: await lirePiece(donnees, "titreSejour"),
+      ptc: await lirePiece(donnees, "ptc"),
     };
     return demarrerService(missionId, lireFormulaire(donnees), fichiers, await contexteCourant());
   }, "Le démarrage n'a pas pu être enregistré.");

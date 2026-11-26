@@ -28,6 +28,7 @@ import { deposerPieceDeMission } from "@/app/missions/actions";
 /** Les pièces qui appartiennent à une mission, pas au dossier de la personne. */
 const TYPES_DE_MISSION = [
   { valeur: "ORDRE_MISSION", libelle: "Ordre de mission" },
+  { valeur: "PTC", libelle: "PTC (proposition technique et commerciale)" },
   { valeur: "AVENANT", libelle: "Avenant" },
 ] as const;
 

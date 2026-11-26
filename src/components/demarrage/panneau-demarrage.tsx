@@ -279,6 +279,15 @@ export function PanneauDemarrage({
                 />
               )}
               <Piece presente={etat.pieces.ordreDeMission} libelle="Ordre de mission" nom="ordreDeMission" />
+              {/* La PTC est facultative : un rappel, jamais un blocage. Le lot
+                  Documents de mission proposera ici celle que le CRM génère. */}
+              <Piece presente={etat.ptc.jointe} libelle="PTC (facultative)" nom="ptc" />
+              {etat.ptc.jointe ? null : (
+                <p className="rounded-lg border border-attention bg-attention-doux px-3 py-2 text-xs text-texte">
+                  Pas encore de PTC sur cette mission. Elle n&apos;est pas exigée pour l&apos;instant, mais
+                  pensez à la joindre : elle le deviendra.
+                </p>
+              )}
               {etat.titreSejourExige ? (
                 <Piece presente={etat.pieces.titreSejour} libelle="Copie du titre de séjour" nom="titreSejour" />
               ) : null}

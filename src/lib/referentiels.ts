@@ -883,6 +883,15 @@ export const TYPES_DOCUMENT = [
     ton: "premium",
     aide: "Exigé pour le D+ : sans lui, la mission ne démarre pas.",
   },
+  {
+    // Corrections terrain V1 (26/11/2026) : facultative pour l'instant, avec un
+    // rappel au D+. Elle deviendra exigée — et pourra être GÉNÉRÉE par le CRM —
+    // avec le lot Documents de mission.
+    valeur: "PTC",
+    libelle: "PTC",
+    ton: "accent",
+    aide: "Proposition technique et commerciale, déposée au R+ ou au D+. Facultative pour l'instant.",
+  },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
   // Q3b : déposés par le dossier RH seulement, jamais par le dépôt ordinaire,
