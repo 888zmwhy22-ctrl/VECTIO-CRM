@@ -8,9 +8,14 @@
 #  sans toucher à ce fichier.
 #
 #  Ce qu'il fait, dans cet ordre, et il s'arrête au premier échec :
-#    1. il retrouve le DERNIER PAQUET LIVRÉ AVEC SUCCÈS EN RECETTE, et vérifie
-#       que la recette répond bien avec lui (`/sante`). Une recette rouge, ou
-#       qui tourne sur autre chose, arrête tout ;
+#    1. il retrouve le DERNIER COMMIT VÉRIFIÉ EN RECETTE — celui qu'un
+#       déploiement de recette a vu répondre sur `/sante` et marqué
+#       `recette-verifiee-<commit>` —, refuse de partir pendant qu'une
+#       livraison de recette est en cours, et vérifie que la recette répond
+#       bien avec ce commit. Un déploiement de recette « dépassé » ne laisse
+#       aucun marqueur : son paquet ne part jamais (incident du 26/11/2026).
+#       Une recette rouge, en cours, ou qui tourne sur autre chose, arrête
+#       tout ;
 #    2. il récupère CE paquet — la production reçoit exactement ce qui a été
 #       vu en recette, sans reconstruction ;
 #    3. il SAUVEGARDE la base : un `pg_dump` complet, déposé dans le
@@ -28,8 +33,8 @@
 #  retour arrière part à toute heure.
 #
 #  RETOUR ARRIÈRE VOLONTAIRE : relancer ce workflow avec, dans « commit », le
-#  commit précédent (docs/EXPLOITATION.md, section 7). Il doit avoir été livré
-#  avec succès en recette dans les 90 derniers jours.
+#  commit précédent (docs/EXPLOITATION.md, section 7). Il doit avoir été
+#  VÉRIFIÉ en recette dans les 90 derniers jours (marqueur `recette-verifiee`).
 #
 #  Aucun secret dans GitHub : identité fédérée de l'environnement `production`.
 # =============================================================================
@@ -127,24 +132,45 @@ jobs:
           DEPOT: ${{ github.repository }}
           DEMANDE: ${{ inputs.commit }}
         run: |
-          # Les livraisons RÉUSSIES de la recette, de la plus récente à la plus
-          # ancienne ; le nom de leur paquet porte le commit livré.
-          paquets="$(for run in $(gh api "repos/$DEPOT/actions/workflows/deploiement.yml/runs?status=success&per_page=50" --jq '.workflow_runs[].id'); do
-            gh api "repos/$DEPOT/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired == false) | select(.name | startswith("paquet-")) | "\(.id) \(.name)"'
-          done)"
-
+          # UNE LIVRAISON DE RECETTE EN COURS OU EN ATTENTE : on attend qu'elle
+          # se termine. Sans cela, on mettrait en production ce que la recette
+          # est en train de remplacer. (Un retour arrière, lui, est une panne :
+          # il part quand même.)
           if [ -z "$DEMANDE" ]; then
-            ligne="$(printf '%s\n' "$paquets" | head -n 1)"
-          else
-            ligne="$(printf '%s\n' "$paquets" | grep -E " paquet-${DEMANDE}" | head -n 1 || true)"
+            en_cours=0
+            for etat in in_progress queued waiting pending requested; do
+              n="$(gh api "repos/$DEPOT/actions/workflows/deploiement.yml/runs?status=$etat&per_page=1" --jq '.total_count')"
+              en_cours=$(( en_cours + n ))
+            done
+            if [ "$en_cours" -gt 0 ]; then
+              echo "::error::Une livraison de recette est en cours ou en attente : attendez qu'elle se termine, vérifiez la recette, puis relancez."
+              exit 1
+            fi
           fi
-          if [ -z "$ligne" ]; then
-            echo "::error::Aucun paquet livré avec succès en recette${DEMANDE:+ pour le commit $DEMANDE} (ou plus vieux que 90 jours). Rien n'est mis en production."
+
+          # Les déploiements RÉUSSIS de la recette, du plus récent au plus
+          # ancien. Seuls comptent ceux qui ont VU leur version répondre :
+          # ils portent le marqueur `recette-verifiee-<commit>`. Un déploiement
+          # « dépassé » réussit aussi, mais sans marqueur — et son paquet,
+          # s'il en a gardé un, n'a jamais tourné en recette.
+          choix=""
+          for run in $(gh api "repos/$DEPOT/actions/workflows/deploiement.yml/runs?status=success&per_page=50" --jq '.workflow_runs[].id'); do
+            artefacts="$(gh api "repos/$DEPOT/actions/runs/$run/artifacts" --jq '.artifacts[] | select(.expired == false) | "\(.id) \(.name)"')"
+            verifie="$(printf '%s\n' "$artefacts" | sed -n 's/^[0-9]* recette-verifiee-//p' | head -n 1)"
+            [ -n "$verifie" ] || continue
+            if [ -n "$DEMANDE" ] && [ "${verifie#"$DEMANDE"}" = "$verifie" ]; then continue; fi
+            paquet="$(printf '%s\n' "$artefacts" | grep -E "^[0-9]+ paquet-${verifie}$" | head -n 1 || true)"
+            [ -n "$paquet" ] || continue
+            choix="$paquet"
+            break
+          done
+          if [ -z "$choix" ]; then
+            echo "::error::Aucun commit vérifié en recette${DEMANDE:+ pour $DEMANDE} (ou plus vieux que 90 jours). Rien n'est mis en production."
             exit 1
           fi
 
-          artefact="${ligne%% *}"
-          commit="${ligne#* paquet-}"
+          artefact="${choix%% *}"
+          commit="${choix#* paquet-}"
           # Le paquet livré en production juste avant, pour le retour arrière.
           echo "artefact=$artefact" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"

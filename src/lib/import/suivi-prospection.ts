@@ -185,3 +185,59 @@ export function lireNumeros(valeur: string | null): NumerosLus {
 
   return { mobile, mobilePerso: perso, autres, sansResultat: false, separes };
 }
+
+// -----------------------------------------------------------------------------
+//  Initiales de Business Manager
+// -----------------------------------------------------------------------------
+
+/** Les lettres d'un texte, sans accent, en majuscules : « Gaëtan » → « GAETAN ». */
+function lettres(texte: string): string {
+  return texte
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+}
+
+/**
+ * Vrai si `valeur` peut être les initiales de cette personne : « LDB » pour
+ * Louis Dubarry, « GCH » pour Gaëtan Ch…, « JFM » pour Jean-François M….
+ *
+ * La règle : le début de la valeur est l'initiale du prénom (ou les
+ * initiales d'un prénom composé) ; le reste COMMENCE par l'initiale du nom
+ * et ses lettres suivantes s'y retrouvent DANS L'ORDRE (« DB » dans
+ * « DuBarry », « CH » dans « CHevalier »). Deux à quatre lettres seulement :
+ * au-delà, c'est un mot, pas des initiales.
+ *
+ * Ce n'est qu'une PROPOSITION pour l'écran d'import : deux personnes qui
+ * correspondent, et l'on ne propose personne.
+ */
+export function correspondAuxInitiales(valeur: string, prenom: string, nom: string): boolean {
+  const code = valeur.trim();
+  if (!/^[A-Za-z]{2,4}$/.test(code)) return false;
+  const v = code.toUpperCase();
+  const nomLettres = lettres(nom);
+  if (!nomLettres) return false;
+
+  const partiesPrenom = prenom.split(/[\s-]+/).map(lettres).filter(Boolean);
+  const prefixes = new Set([partiesPrenom.map((p) => p[0]).join(""), partiesPrenom[0]?.[0] ?? ""]);
+
+  for (const prefixe of prefixes) {
+    if (!prefixe || !v.startsWith(prefixe)) continue;
+    const reste = v.slice(prefixe.length);
+    if (!reste || reste[0] !== nomLettres[0]) continue;
+    // Les lettres suivantes, dans l'ordre, quelque part dans le nom.
+    let position = 1;
+    let toutes = true;
+    for (const lettre of reste.slice(1)) {
+      const trouvee = nomLettres.indexOf(lettre, position);
+      if (trouvee < 0) {
+        toutes = false;
+        break;
+      }
+      position = trouvee + 1;
+    }
+    if (toutes) return true;
+  }
+  return false;
+}

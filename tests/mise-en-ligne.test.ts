@@ -440,3 +440,46 @@ describe("règle 40 — hors heures de bureau, sauf correction urgente", () => {
     expect(bouton).toMatch(/production:\s*\n\s*name: Production\s*\n\s*needs: horaires/);
   });
 });
+
+describe("une recette à la fois, et toujours la plus récente (incident du 26/11/2026)", () => {
+  const recette = readFileSync(".github/workflows/deploiement.yml", "utf8");
+  const bouton = readFileSync(".github/workflows/mise-en-production.yml", "utf8");
+  /** La position d'un texte, qui doit exister : un test d'ordre sur -1 ne prouverait rien. */
+  const position = (texte: string, cherche: string) => {
+    const i = texte.indexOf(cherche);
+    expect(i, cherche).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it("un seul déploiement de recette tourne : file d'attente, jamais d'annulation de celui qui livre", () => {
+    expect(recette).toMatch(/concurrency:\n\s+group: deploiement-recette\n\s+cancel-in-progress: false/);
+  });
+
+  it("un commit dépassé s'arrête avant de construire, de garder son paquet, de livrer, et pendant la vérification", () => {
+    // Les appels, pas le commentaire qui décrit la fonction (`depasse "<moment>"`).
+    const controles = [...recette.matchAll(/depasse "([^"<]+)"/g)].map((m) => m[1]);
+    expect(controles).toEqual(["avant la construction", "après la construction", "avant la livraison", "pendant la vérification"]);
+    expect(position(recette, 'depasse "avant la livraison"')).toBeLessThan(position(recette, "name: Livrer la recette"));
+    expect(position(recette, 'depasse "après la construction"')).toBeLessThan(position(recette, "name: Garder le paquet"));
+    // Toute étape après le premier contrôle saute quand le commit est dépassé.
+    const apres = recette.slice(position(recette, "- uses: actions/checkout@v4"), position(recette, "id: verification"));
+    for (const condition of apres.match(/^\s+if: .*$/gm) ?? []) expect(condition).toContain("env.DEPASSE != 'oui'");
+  });
+
+  it("dépassé n'est pas un échec : le contrôle sort en succès, et le résumé le dit", () => {
+    expect(recette).toMatch(/if depasse "pendant la vérification"; then exit 0; fi/);
+    expect(recette).toMatch(/Dépassé/);
+  });
+
+  it("seul un déploiement qui a vu sa version répondre laisse le marqueur que la production cherche", () => {
+    expect(recette).toMatch(/if: steps\.verification\.outputs\.verifiee == 'oui'\n(.*\n)*?\s+name: recette-verifiee-\$\{\{ env\.COMMIT \}\}/);
+    expect(bouton).toMatch(/recette-verifiee-/);
+    // L'ancien choix — « le paquet du dernier run vert » — ne revient pas.
+    expect(bouton).not.toMatch(/select\(\.name \| startswith\("paquet-"\)\)/);
+  });
+
+  it("la production refuse de partir pendant une livraison de recette", () => {
+    expect(bouton).toMatch(/deploiement\.yml\/runs\?status=\$etat/);
+    expect(bouton).toMatch(/for etat in in_progress queued waiting pending requested/);
+  });
+});

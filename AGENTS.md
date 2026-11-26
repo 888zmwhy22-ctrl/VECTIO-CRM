@@ -85,7 +85,10 @@ décision, pas paraphraser le *quoi* du code.
    fiche travaillée. Les étiquettes posées par l'import se journalisent comme
    un champ « Étiquettes » (liste triée avant / après, `CHAMPS_SUIVIS`). La
    société se CHOISIT à l'import (le Groupe est refusé). La colonne « BM » se
-   lit par `correspondances_responsables_import`, mémorisée à l'écran : une
+   lit par `correspondances_responsables_import`, mémorisée à l'écran. CHAQUE
+   valeur doit y recevoir un choix — le SERVICE refuse sinon
+   (`valeursBmSansChoix`) ; les initiales (`correspondAuxInitiales`) ne sont
+   qu'une PROPOSITION, à confirmer, jamais un choix. Une
    valeur « non attribuée », inconnue ou désignant un collaborateur absent ou
    inactif fait naître la fiche SANS PORTEUR — seule exception à la règle 10
    (« toute création renseigne son propriétaire »), voulue : attribuer à qui
