@@ -1739,6 +1739,131 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT I6 : LA CONSERVATION DES CONTACTS SE VOIT, ET SEULEMENT DE QUI DÉCIDE.
+ * Trois contacts collectés il y a quarante mois, sur le même compte : l'un
+ * n'a jamais répondu, l'autre a reçu un appel resté sans réponse, le dernier
+ * a écrit il y a deux mois. Les deux premiers sont échus — une relance sans
+ * réponse ne repousse rien —, le troisième non. Un interlocuteur de mission
+ * en cours n'a pas d'échéance. L'Alternant n'ouvre pas l'écran et ne voit ni
+ * l'échéance ni le bouton sur la fiche ; une fiche anonymisée ne propose pas
+ * de restauration. Aucun contact n'est réellement anonymisé ici : la liste
+ * d'opposition de la base de démonstration reste vide, donc aucune clé n'est
+ * exigée par les autres copies de travail qui la partagent.
+ */
+async function laConservationDesContacts(admin: Personne, sansGestion: Personne) {
+  titre("27. La conservation des contacts : l'échéance se voit, de qui décide seulement");
+
+  // Un compte de la société de l'Alternant : ses fiches doivent lui être
+  // ouvertes, sinon « il ne voit rien » serait vrai pour une autre raison.
+  const societes = (
+    await db.utilisateurSociete.findMany({ where: { utilisateurId: sansGestion.id }, select: { societeCode: true } })
+  ).map((ligne) => ligne.societeCode);
+  const compte = await db.compte.findFirst({
+    where: { ...ACTIF, ...(societes.length > 0 ? { entite: { in: societes } } : {}) },
+    select: { id: true, entite: true },
+  });
+  if (!compte) {
+    verifier("un compte existe dans le jeu de démonstration", false);
+    return;
+  }
+  const ilYA = (mois: number) => {
+    const date = new Date();
+    date.setMonth(date.getMonth() - mois);
+    return date;
+  };
+  const suffixe = Date.now().toString(36);
+  const creer = (prenom: string) =>
+    db.contact.create({
+      data: {
+        prenom,
+        nom: `Controle27 ${suffixe}`,
+        compteId: compte.id,
+        entite: compte.entite,
+        proprietaireId: sansGestion.id,
+        dateCollecte: ilYA(40),
+      },
+      select: { id: true, prenom: true, nom: true },
+    });
+  const muet = await creer("Muet");
+  const relance = await creer("Relance");
+  const repondu = await creer("Repondu");
+  await db.activite.create({
+    data: { type: "APPEL", sens: "SORTANT", sujet: "Relance", dateActivite: ilYA(3), contactId: relance.id },
+  });
+  await db.activite.create({
+    data: { type: "EMAIL", sens: "ENTRANT", sujet: "Réponse", dateActivite: ilYA(2), contactId: repondu.id },
+  });
+  const enMission = await db.mission.findFirst({
+    where: { ...ACTIF, statut: "EN_COURS", contactId: { not: null } },
+    select: { contact: { select: { id: true } } },
+  });
+
+  const ecran = await ouvrir("/administration/rgpd", admin);
+  const echus = fragment(ecran.texte, "Contacts : conservation échue", "Contacts : échéance");
+  verifier(
+    "le contact qui n'a jamais répondu est échu, avec son point de départ",
+    ecran.statut === 200 && echus.includes(`Muet Controle27 ${suffixe}`) && /jamais r[ée]pondu/.test(echus),
+    `Statut ${ecran.statut}.`,
+  );
+  verifier(
+    "une relance restée sans réponse ne repousse rien",
+    echus.includes(`Relance Controle27 ${suffixe}`),
+  );
+  verifier(
+    "un email reçu il y a deux mois, si",
+    !ecran.texte.includes(`Repondu Controle27 ${suffixe}`),
+  );
+  if (enMission?.contact) {
+    const fiche = await ouvrir(`/contacts/${enMission.contact.id}`, admin);
+    verifier(
+      "l'interlocuteur d'une mission en cours n'a pas d'échéance",
+      fiche.html.includes('data-conservation-contact="SANS_OBJET"') && fiche.texte.includes("mission en cours"),
+      `Statut ${fiche.statut}.`,
+    );
+  }
+
+  const ficheAdmin = await ouvrir(`/contacts/${muet.id}`, admin);
+  verifier(
+    "la fiche dit l'échéance échue et offre l'anonymisation à qui décide",
+    ficheAdmin.statut === 200 &&
+      ficheAdmin.html.includes('data-conservation-contact="ECHUE"') &&
+      ficheAdmin.texte.includes("Anonymiser"),
+    `Statut ${ficheAdmin.statut}.`,
+  );
+
+  const ecranRefuse = await ouvrir("/administration/rgpd", sansGestion);
+  verifier("sans « Décider des anonymisations RGPD », l'écran est introuvable", ecranRefuse.statut === 404, `Statut ${ecranRefuse.statut}.`);
+  const ficheSansDroit = await ouvrir(`/contacts/${muet.id}`, sansGestion);
+  verifier(
+    "et la fiche, qu'il ouvre, ne montre ni l'échéance ni le bouton",
+    ficheSansDroit.statut === 200 &&
+      !ficheSansDroit.html.includes("data-conservation-contact") &&
+      !ficheSansDroit.texte.includes("Droit à l'effacement"),
+    `Statut ${ficheSansDroit.statut}.`,
+  );
+
+  // Une fiche dans l'état où l'anonymisation la laisse : archivée, anonymisée.
+  const anonyme = await db.contact.create({
+    data: {
+      prenom: "Contact",
+      nom: "anonymisé",
+      compteId: compte.id,
+      archiveLe: new Date(),
+      anonymiseLe: new Date(),
+    },
+    select: { id: true },
+  });
+  const ficheAnonyme = await ouvrir(`/contacts/${anonyme.id}`, admin);
+  verifier(
+    "une fiche anonymisée le dit, et ne propose pas de la restaurer",
+    ficheAnonyme.statut === 200 &&
+      ficheAnonyme.html.includes("data-contact-anonymise") &&
+      !/Restaurer/.test(ficheAnonyme.texte),
+    `Statut ${ficheAnonyme.statut}.`,
+  );
+}
+
+/**
  * LOT « QUALITÉ ISO 9001 » : une réclamation se lit comme la fiche à laquelle
  * elle est rattachée (règle 17). Sur une mission hors de son périmètre,
  * l'Alternant ne la trouve ni par son adresse — la même réponse qu'une adresse
@@ -2198,6 +2323,7 @@ async function main() {
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
     await lOngletQualite(utilisateurs);
     await leDossierIsoSeTrace(utilisateurs);
+    await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
