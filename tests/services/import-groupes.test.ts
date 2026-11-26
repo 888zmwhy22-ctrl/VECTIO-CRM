@@ -89,6 +89,27 @@ describe("la colonne GROUPE", () => {
   });
 });
 
+describe("même clé tolérante, même entreprise (recette du 26/11/2026)", () => {
+  it("une ligne « X SA » retrouve la maison-mère « X » créée par une ligne précédente", async () => {
+    const bilan = await importer([
+      ligne("Filiale Test Alpha", "Maison Mere Test", "a@x.test"),
+      ligne("Maison Mere Test SA", "", "b@x.test"),
+    ]);
+    expect(await db.compte.count()).toBe(2);
+    expect(bilan.comptesCrees).toBe(2);
+    const mere = await compte("Maison Mere Test");
+    const contact = await db.contact.findUniqueOrThrow({ where: { email: "b@x.test" } });
+    expect(contact.compteId).toBe(mere.id);
+  });
+
+  it("une entreprise déjà en base sous une autre forme juridique n'est pas recréée", async () => {
+    const existante = await db.compte.create({ data: { nom: "IPSEN SA", entite: "mistral" } });
+    const bilan = await importer([ligne("Ipsen", "", "a@ipsen.test")]);
+    expect(bilan.comptesCrees).toBe(0);
+    expect((await db.contact.findUniqueOrThrow({ where: { email: "a@ipsen.test" } })).compteId).toBe(existante.id);
+  });
+});
+
 describe("une filiale d'une autre société", () => {
   it("déjà rattachée à la bonne maison-mère : rien n'est signalé", async () => {
     const safran = await db.compte.create({ data: { nom: "Safran", entite: "mistral" } });

@@ -559,7 +559,13 @@ export async function executerImport({
 
       if (nomEntreprise) {
         const cle = normaliser(nomEntreprise);
-        const depuisIndex = cacheComptes.get(cle);
+        // MÊME CLÉ TOLÉRANTE = MÊME ENTREPRISE (décision du 25/11/2026,
+        // `cleEntreprise`) : « Maison Mère SA » retrouve la maison-mère « Maison
+        // Mère » qu'une ligne précédente vient de créer depuis la colonne
+        // GROUPE — constaté en recette le 26/11/2026, où l'import en faisait
+        // deux comptes. La comparaison stricte reste le premier essai.
+        const depuisIndex = cacheComptes.get(cle) ?? parCleTolerante.get(cleEntreprise(nomEntreprise));
+        if (depuisIndex) cacheComptes.set(cle, depuisIndex);
 
         const clientHistorique = estUnOui(valeurChamp(ligne, correspondance, "compte.dejaClientAvantCrm"));
         if (clientHistorique && !peutDeclarerClients) clientsHistoriquesIgnores.add(nomEntreprise);

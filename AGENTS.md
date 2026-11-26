@@ -102,6 +102,9 @@ décision, pas paraphraser le *quoi* du code.
    (« toute création renseigne son propriétaire »), voulue : attribuer à qui
    importe une fiche qui n'est pas la sienne ne se remarque pas, une fiche
    sans porteur se réattribue depuis l'organigramme (règle 17).
+   Un compte se cherche d'abord par le nom strict, puis par `cleEntreprise`
+   (même clé = même entreprise, comme à la création d'un compte) : un import
+   ne recrée pas « Ipsen SA » à côté d'« Ipsen ».
    La colonne GROUPE RATTACHE une filiale (`compteParentId`), elle ne la
    fusionne jamais : maison-mère retrouvée par `cleEntreprise` dans toute
    la base, sinon créée ; jamais un rattachement existant remplacé, jamais
