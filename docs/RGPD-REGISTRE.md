@@ -65,7 +65,11 @@
   secrète `CLE_EMPREINTES_OPPOSITION` du coffre de l'environnement. Les trois
   imports de contacts (fichiers, panels, signaux), la saisie, l'API et la
   création depuis un ancien manager cité refusent alors de recréer la
-  personne. Valeurs normalisées avant calcul : email en minuscules sans
+  personne. Seule exception : un **homonyme** (même nom dans la même
+  entreprise, aucune coordonnée en commun), qu'un administrateur RGPD peut
+  créer avec un motif écrit, gardé au journal ; un import ne le décide
+  jamais. La clé de production ne vit que dans le coffre de production et
+  le gestionnaire de mots de passe de Louis. Valeurs normalisées avant calcul : email en minuscules sans
   espaces, téléphone au format +33, profil LinkedIn sans paramètres.
 - **Conservation appliquée** (lot I6, décision de Louis du 25/11/2026) :
   **36 mois**, réglables entre 6 et 36 dans Administration › Conservation

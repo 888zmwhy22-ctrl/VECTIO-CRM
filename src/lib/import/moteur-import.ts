@@ -46,7 +46,11 @@ import {
 } from "@/lib/import/suivi-prospection";
 import type { ClientTransaction } from "@/lib/services/journal";
 import type { Contexte } from "@/lib/services/contexte";
-import { chargerListeOpposition, MESSAGE_PERSONNE_OPPOSEE } from "@/lib/services/oppositions";
+import {
+  chargerListeOpposition,
+  MESSAGE_HOMONYME_POSSIBLE,
+  MESSAGE_PERSONNE_OPPOSEE,
+} from "@/lib/services/oppositions";
 import { aLaPermission } from "@/lib/services/droits";
 import {
   journaliserArchivage,
@@ -413,10 +417,14 @@ export async function executerImport({
         resultat.erreurs.push({ ligne: numeroLigne, motif: listeOpposition.message });
         continue;
       }
-      if (listeOpposition.donnees.estOpposee(coordonnees)) {
+      const natures = listeOpposition.donnees.correspondances(coordonnees);
+      if (natures.length > 0) {
         resultat.lignesIgnorees++;
         lignesOpposees++;
-        resultat.erreurs.push({ ligne: numeroLigne, motif: MESSAGE_PERSONNE_OPPOSEE });
+        // Un nom seul peut être un homonyme : un administrateur RGPD le crée
+        // à la main, avec un motif. Un import ne décide pas pour lui.
+        const nomSeul = natures.every((nature) => nature === "NOM_COMPTE");
+        resultat.erreurs.push({ ligne: numeroLigne, motif: nomSeul ? MESSAGE_HOMONYME_POSSIBLE : MESSAGE_PERSONNE_OPPOSEE });
         continue;
       }
 

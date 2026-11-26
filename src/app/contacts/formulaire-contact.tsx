@@ -399,6 +399,31 @@ export function FormulaireContact({
         </section>
 
         {/* ------------------------------------------------------------------ */}
+        {/*  Lot I6 : un HOMONYME d'une personne opposée et effacée. Le champ   */}
+        {/*  n'apparaît que si le serveur le demande — il ne le demande qu'à   */}
+        {/*  un administrateur RGPD — et reste affiché tant qu'il a été saisi. */}
+        {/* ------------------------------------------------------------------ */}
+        {!enModification && (erreurs?.homonymeMotif || saisie?.homonymeMotif) ? (
+          <section className="border-b border-bordure px-6 py-6" data-champ="homonymeMotif">
+            <ChampFormulaire
+              id="homonymeMotif"
+              libelle="C'est un homonyme : pourquoi ?"
+              obligatoire
+              aide="Une personne de ce nom, dans cette entreprise, s'est opposée au démarchage et a été effacée. Dites ce qui distingue celle-ci : le motif est journalisé avec la fiche."
+              erreurs={erreurs?.homonymeMotif}
+            >
+              <ZoneTexte
+                id="homonymeMotif"
+                name="homonymeMotif"
+                rows={2}
+                defaultValue={v("homonymeMotif")}
+                placeholder="Arrivée à la DSI en 2027, autre adresse : pas la même personne"
+              />
+            </ChampFormulaire>
+          </section>
+        ) : null}
+
+        {/* ------------------------------------------------------------------ */}
         <div className="flex items-center justify-end gap-2.5 bg-surface-basse px-6 py-4">
           <BoutonLien href={contact ? `/contacts/${contact.id}` : "/comptes?onglet=contacts"} variante="fantome">
             Annuler

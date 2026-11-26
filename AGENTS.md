@@ -71,7 +71,12 @@ décision, pas paraphraser le *quoi* du code.
    `refusSiOpposee` (`services/oppositions.ts`) les vérifient dans les imports
    de contacts et de signaux et dans `preparerCreationContact`. Une liste non
    vide qu'on ne sait pas lire (clé absente ou changée) fait REFUSER, jamais
-   passer : toute nouvelle porte de création d'un contact la consulte.
+   passer : toute nouvelle porte de création d'un contact la consulte. Seule
+   sortie : un HOMONYME — le nom seul correspond, dans la même entreprise —,
+   qu'un administrateur RGPD crée avec un motif journalisé (action
+   `DECISION`, `verifierOpposition`) ; une adresse, un numéro ou un profil
+   qui correspond n'a aucun recours. La clé du poste n'est JAMAIS celle de
+   la production.
 
 5. **Import non destructif** : une mise à jour par import ne remplit que les
    champs actuellement vides. Ne jamais écraser une saisie manuelle.

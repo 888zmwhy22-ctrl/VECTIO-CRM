@@ -26,7 +26,15 @@ import {
   valeursNormalisees,
   type CoordonneesPourOpposition,
 } from "@/lib/empreintes-opposition";
-import { echec, reussite, type ResultatService } from "@/lib/services/contexte";
+import {
+  echec,
+  echecDroit,
+  reussite,
+  type Contexte,
+  type EchecService,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { aLaPermission } from "@/lib/services/droits";
 import type { NatureEmpreinte } from "@/lib/referentiels";
 
 const VOIR_EXPLOITATION = "Voir docs/EXPLOITATION.md, « Clé des empreintes d'opposition ».";
@@ -70,6 +78,8 @@ async function cleCoherente(
 export type ListeOpposition = {
   /** Vrai si l'une de ces coordonnées appartient à une personne opposée effacée. */
   estOpposee: (coordonnees: CoordonneesPourOpposition) => boolean;
+  /** Les natures reconnues : un nom seul peut être celui d'un homonyme. */
+  correspondances: (coordonnees: CoordonneesPourOpposition) => NatureEmpreinte[];
 };
 
 /**
@@ -79,7 +89,7 @@ export type ListeOpposition = {
 export async function chargerListeOpposition(): Promise<ResultatService<ListeOpposition>> {
   const etat = await cleCoherente("lire");
   if (!etat.succes) return etat;
-  if (!etat.donnees) return reussite({ estOpposee: () => false });
+  if (!etat.donnees) return reussite({ estOpposee: () => false, correspondances: () => [] });
 
   const { cle } = etat.donnees;
   const connues = new Set(
@@ -87,6 +97,9 @@ export async function chargerListeOpposition(): Promise<ResultatService<ListeOpp
   );
   return reussite({
     estOpposee: (coordonnees) => empreintesDe(cle, coordonnees).some((e) => connues.has(e.empreinte)),
+    correspondances: (coordonnees) => [
+      ...new Set(empreintesDe(cle, coordonnees).filter((e) => connues.has(e.empreinte)).map((e) => e.nature)),
+    ],
   });
 }
 
@@ -95,13 +108,55 @@ export const MESSAGE_PERSONNE_OPPOSEE =
   "Cette personne s'est opposée au démarchage et sa fiche a été effacée : elle ne peut pas être recréée (même adresse, même numéro, même profil LinkedIn, ou même nom dans la même entreprise).";
 
 /**
- * Refus prêt à rendre si ces coordonnées sont sur la liste — ou si la liste
- * ne peut pas être vérifiée. `null` : la création peut continuer.
+ * Une personne de CE NOM, dans CETTE entreprise, a été effacée et s'était
+ * opposée — mais rien d'autre ne correspond : ce peut être un homonyme.
  */
-export async function refusSiOpposee(coordonnees: CoordonneesPourOpposition) {
+export const MESSAGE_HOMONYME_POSSIBLE =
+  "Une personne de ce nom, dans cette entreprise, s'est opposée au démarchage et sa fiche a été effacée. S'il s'agit d'un homonyme, un administrateur RGPD peut créer la fiche en indiquant pourquoi (motif journalisé).";
+
+/** Longueur minimale d'un motif d'homonymie : une phrase, pas « ok ». */
+export const MOTIF_HOMONYME_MIN = 10;
+
+/**
+ * Vérifie une création de contact contre la liste. Refuse si une adresse, un
+ * numéro ou un profil correspond — c'est la même personne, sans recours. Si
+ * SEUL le nom dans l'entreprise correspond, un administrateur RGPD peut
+ * passer outre avec un motif (décision de Louis du 26/11/2026) : le résultat
+ * dit alors quel motif journaliser avec la fiche.
+ */
+export async function verifierOpposition(
+  coordonnees: CoordonneesPourOpposition,
+  contexte: Contexte,
+  homonymeMotif?: string | null,
+): Promise<{ refus: EchecService } | { homonymeAccepte: string | null }> {
   const liste = await chargerListeOpposition();
-  if (!liste.succes) return liste;
-  return liste.donnees.estOpposee(coordonnees) ? echec(MESSAGE_PERSONNE_OPPOSEE) : null;
+  if (!liste.succes) return { refus: liste };
+
+  const natures = liste.donnees.correspondances(coordonnees);
+  if (natures.length === 0) return { homonymeAccepte: null };
+  if (natures.some((nature) => nature !== "NOM_COMPTE")) return { refus: echec(MESSAGE_PERSONNE_OPPOSEE) };
+
+  const motif = homonymeMotif?.trim() ?? "";
+  const administrateur = aLaPermission(contexte, "GERER_RGPD");
+  if (!motif) {
+    return {
+      refus: echec(
+        MESSAGE_HOMONYME_POSSIBLE,
+        administrateur ? { homonymeMotif: ["S'il s'agit d'un homonyme, dites ce qui le distingue."] } : undefined,
+      ),
+    };
+  }
+  if (!administrateur) {
+    return { refus: echecDroit("Seul un administrateur RGPD peut créer la fiche d'un homonyme.") };
+  }
+  if (motif.length < MOTIF_HOMONYME_MIN) {
+    return {
+      refus: echec(MESSAGE_HOMONYME_POSSIBLE, {
+        homonymeMotif: ["Expliquez en une phrase ce qui distingue cette personne."],
+      }),
+    };
+  }
+  return { homonymeAccepte: motif };
 }
 
 export type EmpreintesAPoser = {

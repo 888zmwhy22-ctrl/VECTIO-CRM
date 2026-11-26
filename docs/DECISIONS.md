@@ -127,6 +127,9 @@ aucun parcours n'a encore été fait en cliquant.
       bandeau « Contact anonymisé », pas de « Restaurer »
 - [ ] Importer un panel contenant une personne effacée et opposée : ligne
       écartée, compte rendu « personnes opposées » à 1
+- [ ] Créer à la main un contact du même nom, dans la même entreprise, qu'une
+      personne effacée et opposée : refus « homonyme possible », champ motif
+      (administrateur RGPD seulement), fiche créée, motif au journal
 
 ### Lot « Intelligence de compte » (25/11/2026)
 

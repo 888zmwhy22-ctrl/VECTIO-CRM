@@ -651,6 +651,13 @@ export const schemaCompteACreer = schemaCompte.extend({
 export const schemaContactACreer = schemaContact.extend({
   statut: parmiReferentiel(STATUTS_CONTACT).default(STATUT_CONTACT_PAR_DEFAUT),
   source: parmiReferentiel(SOURCES_CONTACT).default(SOURCE_CONTACT_PAR_DEFAUT),
+  /**
+   * Lot I6 : pourquoi cette personne n'est PAS celle, du même nom et de la
+   * même entreprise, qui s'est opposée au démarchage et a été effacée. Ne
+   * sert qu'à un administrateur RGPD (le service le vérifie), n'est pas
+   * stocké sur la fiche mais au journal.
+   */
+  homonymeMotif: z.string().trim().max(500).optional().nullable(),
 });
 
 /** Un besoin neuf est ouvert, en priorité normale. */

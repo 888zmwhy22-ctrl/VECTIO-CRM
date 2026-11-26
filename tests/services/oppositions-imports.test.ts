@@ -14,11 +14,16 @@ import { executerImportSignaux } from "@/lib/import/moteur-import-signaux";
 import { creerContact as creerContactParLeService } from "@/lib/services/contacts";
 import * as experiences from "@/lib/services/experiences";
 import { anonymiserContact } from "@/lib/services/rgpd-contacts";
-import { MESSAGE_CLE_ABSENTE, MESSAGE_PERSONNE_OPPOSEE } from "@/lib/services/oppositions";
+import {
+  MESSAGE_CLE_ABSENTE,
+  MESSAGE_HOMONYME_POSSIBLE,
+  MESSAGE_PERSONNE_OPPOSEE,
+} from "@/lib/services/oppositions";
 import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDuCode,
   creerCandidatEnBase,
   creerCompte,
   creerContact,
@@ -58,10 +63,17 @@ describe("à la main, par l'API, depuis une citation", () => {
     for (const entree of [
       { prenom: "J.", nom: "M.", email: "Jeanne.Martin@Banque.test" },
       { prenom: "J.", nom: "M.", mobile: "+33 6 12 34 56 78" },
-      { prenom: "JEANNE", nom: "martin", compteId: compte.id },
+      // Même adresse : même personne — un motif n'y change rien.
+      { prenom: "J.", nom: "M.", email: "jeanne.martin@banque.test", homonymeMotif: "Ce n'est pas elle, promis." },
     ]) {
       expect(attendreEchec(await creerContactParLeService(entree, ADMIN)).message).toBe(MESSAGE_PERSONNE_OPPOSEE);
     }
+    // Le nom seul, dans la même entreprise : peut-être un homonyme.
+    const refus = attendreEchec(
+      await creerContactParLeService({ prenom: "JEANNE", nom: "martin", compteId: compte.id }, ADMIN),
+    );
+    expect(refus.message).toBe(MESSAGE_HOMONYME_POSSIBLE);
+    expect(refus.erreurs?.homonymeMotif).toBeDefined();
     expect(await db.contact.count()).toBe(1);
 
     // Une autre personne, ou la même homonyme AILLEURS, passe.
@@ -82,7 +94,32 @@ describe("à la main, par l'API, depuis une citation", () => {
     const refus = attendreEchec(
       await experiences.creerContactDepuisInterlocuteur(experience.id, { prenom: "Jeanne", nom: "Martin" }, ADMIN),
     );
-    expect(refus.message).toBe(MESSAGE_PERSONNE_OPPOSEE);
+    expect(refus.message).toBe(MESSAGE_HOMONYME_POSSIBLE);
+  });
+
+  it("laisse un administrateur RGPD créer un homonyme, avec un motif journalisé — et personne d'autre", async () => {
+    const { compte } = await personneEffacee();
+    const homonyme = { prenom: "Jeanne", nom: "Martin", compteId: compte.id };
+    const motif = "Arrivée en 2027 à la DSI, née en 1990 : pas la même personne.";
+
+    // Sans GERER_RGPD : refusé, motif ou pas, et sans champ à remplir.
+    const directeur = contexteDe(null, contexteDuCode("DIRECTEUR"));
+    const sansMotif = attendreEchec(await creerContactParLeService(homonyme, directeur));
+    expect(sansMotif.message).toBe(MESSAGE_HOMONYME_POSSIBLE);
+    expect(sansMotif.erreurs?.homonymeMotif).toBeUndefined();
+    expect(attendreEchec(await creerContactParLeService({ ...homonyme, homonymeMotif: motif }, directeur)).code).toBe(
+      "DROIT",
+    );
+    // Un motif qui n'en est pas un.
+    expect(attendreEchec(await creerContactParLeService({ ...homonyme, homonymeMotif: "ok" }, ADMIN)).erreurs?.homonymeMotif).toBeDefined();
+    expect(await db.contact.count()).toBe(1);
+
+    const cree = attendreReussite(await creerContactParLeService({ ...homonyme, homonymeMotif: motif }, ADMIN));
+    expect(cree).toMatchObject({ prenom: "Jeanne", nom: "Martin", optOut: false });
+    const decision = await db.journalModification.findFirstOrThrow({
+      where: { objet: "CONTACT", objetId: cree.id, action: "DECISION", champ: "homonyme" },
+    });
+    expect(decision.nouvelleValeur).toContain(motif);
   });
 
   it("refuse toute création quand la liste existe et que la clé manque", async () => {
@@ -123,8 +160,10 @@ describe("l'import de contacts (fichiers et panels)", () => {
 
     expect(resultat.contactsCrees).toBe(1);
     expect(resultat.erreurs.filter((erreur) => erreur.motif === MESSAGE_PERSONNE_OPPOSEE).map((e) => e.ligne)).toEqual([
-      2, 3, 4,
+      2, 4,
     ]);
+    // Le nom seul : écartée aussi, mais l'import dit que ce peut être un homonyme.
+    expect(resultat.erreurs.filter((erreur) => erreur.motif === MESSAGE_HOMONYME_POSSIBLE).map((e) => e.ligne)).toEqual([3]);
     expect(resultat.rapport.find((ligne) => /personnes opposées/.test(ligne.libelle))?.nombre).toBe(3);
     // Pas même l'entreprise de la ligne écartée.
     expect(await db.compte.count({ where: { nom: "Société Nouvelle" } })).toBe(0);
