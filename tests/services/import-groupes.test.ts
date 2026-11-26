@@ -135,6 +135,28 @@ describe("la colonne TYPE DE COMPTE", () => {
     expect(bilan.avertissements.join(" ")).toMatch(/ESN concurrentes : Capgemini/);
   });
 
+  it("au réimport dans une liste, tient hors de la liste le contact EXISTANT d'une ESN, sans avertir d'un type identique", async () => {
+    await importer([ligne("ESN Essai", "", "a@esn.test", "ESN / concurrent"), ligne("Nova", "", "b@nova.test")]);
+    const liste = await db.liste.create({ data: { nom: "Test" } });
+    const bilan = await importer(
+      [ligne("ESN Essai", "", "a@esn.test", "ESN / concurrent"), ligne("Nova", "", "b@nova.test")],
+      { listeId: liste.id },
+    );
+    const membres = await db.contactDansListe.findMany({ where: { listeId: liste.id }, include: { contact: true } });
+    expect(membres.map((m) => m.contact.email)).toEqual(["b@nova.test"]);
+    expect(bilan.avertissements.join(" ")).toMatch(/ESN concurrentes : ESN Essai/);
+    expect(bilan.avertissements.join(" ")).not.toMatch(/Type de compte non appliqué/);
+  });
+
+  it("dit au compte rendu, même sans liste, les entreprises créées avec un type", async () => {
+    const bilan = await importer([ligne("ESN Essai", "", "a@esn.test", "ESN / concurrent")]);
+    expect(bilan.rapport).toContainEqual({
+      libelle: "Entreprises créées avec un type de compte (ESN…)",
+      nombre: 1,
+      detail: "ESN Essai",
+    });
+  });
+
   it("ne change pas le type d'un compte existant", async () => {
     await db.compte.create({ data: { nom: "Capgemini", entite: "mistral" } });
     const bilan = await importer([ligne("Capgemini", "", "a@capgemini.test", "ESN / concurrent")]);
