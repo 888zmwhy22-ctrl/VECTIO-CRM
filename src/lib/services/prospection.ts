@@ -53,6 +53,7 @@ import {
   METIERS_PROSPECT,
   SENIORITES,
   STATUTS_CONTACT,
+  TYPES_COMPTE,
 } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
@@ -107,13 +108,24 @@ const COMPTE_PROSPECT: Prisma.CompteWhereInput = {
 //  La clause SQL des critères
 // -----------------------------------------------------------------------------
 
+/** Tous les types de compte sauf « ESN / concurrent ». */
+const TYPES_PROSPECTABLES = TYPES_COMPTE.map((type) => type.valeur).filter((valeur) => valeur !== "ESN_CONCURRENT");
+
 /**
  * Les critères qui se disent en SQL — tous sauf le métier. Le statut est à
  * part (`clauseStatut`) : la session d'appels a besoin de la même sélection
  * SANS lui, pour retrouver ceux qu'elle vient d'appeler.
  */
 function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
-  const et: Prisma.ContactWhereInput[] = [ACTIF, { optOut: false }];
+  const et: Prisma.ContactWhereInput[] = [
+    ACTIF,
+    { optOut: false },
+    // UNE ESN CONCURRENTE NE SE PROSPECTE PAS (décision de Louis du
+    // 26/11/2026) : ni dans la base, ni dans le mode appel, ni dans « Ma
+    // journée », qui lisent tous cette sélection (règle 21). Écrit comme un
+    // ensemble À INCLURE (règle 17) ; un contact sans entreprise reste dedans.
+    { OR: [{ compteId: null }, { compte: { is: { typeCompte: { in: TYPES_PROSPECTABLES } } } }] },
+  ];
 
   if (filtres.recherche) {
     const q = filtres.recherche;

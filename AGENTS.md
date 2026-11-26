@@ -599,6 +599,9 @@ décision, pas paraphraser le *quoi* du code.
       et s'écrivent qu'avec `lireFiltresBase` / `versRequete`
       (`src/lib/filtres-prospection.ts`). `npm run test:ecrans` (contrôle 13)
       vérifie que « Appeler cette sélection · N » ouvre une session de N.
+      Elle écarte les contacts d'une **ESN concurrente** (`typeCompte`
+      `ESN_CONCURRENT`, décision du 26/11/2026), comme le score de compte
+      les écarte du classement ; un contact sans entreprise y reste.
     - **Le tarif d'un besoin aussi** (lot 10d) : `tarifDuBesoin`
       (`src/lib/business.ts`) — TJM vendu d'un R+, sinon TJM haut —, lu par
       les colonnes « RT & besoins » et par `pipelinePondere`, avec les
