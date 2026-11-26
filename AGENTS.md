@@ -102,6 +102,12 @@ décision, pas paraphraser le *quoi* du code.
    (« toute création renseigne son propriétaire »), voulue : attribuer à qui
    importe une fiche qui n'est pas la sienne ne se remarque pas, une fiche
    sans porteur se réattribue depuis l'organigramme (règle 17).
+   La colonne GROUPE RATTACHE une filiale (`compteParentId`), elle ne la
+   fusionne jamais : maison-mère retrouvée par `cleEntreprise` dans toute
+   la base, sinon créée ; jamais un rattachement existant remplacé, jamais
+   un compte d'une autre société touché, jamais une boucle ni une
+   maison-mère archivée. Le TYPE DE COMPTE ne s'applique qu'à une création ;
+   une ESN concurrente n'entre pas dans la liste de prospection.
 
 6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.1.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur

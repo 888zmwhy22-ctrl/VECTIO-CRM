@@ -213,6 +213,21 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     alias: ["website", "company website", "site web", "site internet", "domain", "company domain", "url"],
   },
   {
+    cle: "compte.groupe",
+    libelle: "Groupe (maison-mère)",
+    groupe: "Entreprise",
+    aide:
+      "Le nom de la maison-mère d'une filiale. La filiale y est RATTACHÉE, jamais fusionnée ; la maison-mère est créée si elle n'existe pas. Un rattachement déjà en place n'est jamais remplacé.",
+    alias: ["groupe", "groupe maison mere", "maison mere", "parent company", "groupe parent"],
+  },
+  {
+    cle: "compte.typeCompte",
+    libelle: "Type de compte",
+    groupe: "Entreprise",
+    aide: "« ESN / concurrent », « Cabinet de conseil », « Partenaire »… Appliqué aux entreprises CRÉÉES par l'import ; une ESN n'entre pas dans la liste de prospection.",
+    alias: ["type de compte", "type compte", "type d entreprise", "account type"],
+  },
+  {
     cle: "compte.linkedinUrl",
     libelle: "Page LinkedIn (entreprise)",
     groupe: "Entreprise",
