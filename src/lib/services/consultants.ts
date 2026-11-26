@@ -51,6 +51,8 @@ import {
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
 import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { coutJournalierDe } from "@/lib/cout-employeur";
+import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
@@ -357,6 +359,14 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       salaireAnnuel: null,
     },
     salaireVisible,
+    /**
+     * Le COÛT JOURNALIER CALCULÉ (corrections terrain V1, point 4), sous le
+     * même masque que le salaire : on ne déduit pas un salaire de son coût.
+     * Les paramètres se règlent dans Administration, plus sur la fiche.
+     */
+    coutJournalier: salaireVisible
+      ? coutJournalierDe(consultant, await parametresFinanciersAu(maintenant))
+      : null,
     /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
     coutsSaisis: salaireVisible
       ? await db.coutSaisi.findMany({

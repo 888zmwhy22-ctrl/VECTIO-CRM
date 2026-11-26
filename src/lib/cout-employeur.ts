@@ -1,0 +1,158 @@
+/**
+ * =============================================================================
+ *  Le coût journalier d'un consultant — calcul pur
+ * =============================================================================
+ *  Corrections terrain V1, point 4. Écrit UNE fois, pour la fiche mission
+ *  (coût et marge, point 8) et pour la moulinette TJM à venir : deux calculs
+ *  du même coût finiraient par diverger d'un arrondi (règle 21).
+ *
+ *  SALARIÉ :
+ *    coût chargé       = brut annuel × (1 + charges patronales)
+ *    coût complet      = coût chargé × (1 + frais de structure)
+ *    jours facturables = jours ouvrés − congés et RTT
+ *    coût journalier   = coût complet ÷ jours facturables
+ *                        + frais par jour (tickets restaurant, transport, mutuelle)
+ *  FREELANCE, PORTAGE : le coût journalier EST le TJM d'achat.
+ *
+ *  ENTIERS SEULEMENT (règle 27) : montants en centimes, taux en centièmes de
+ *  pour cent. Le produit de trois facteurs dépasserait la précision d'un
+ *  nombre JavaScript : il se calcule en `BigInt`, arrondi une seule fois, à la
+ *  fin — un arrondi par étape ferait dériver le résultat de quelques centimes.
+ *
+ *  `null` plutôt qu'un zéro quand on ne sait pas : un coût inconnu n'est jamais
+ *  une marge nulle (règle 18). Chaque résultat porte son DÉTAIL : la
+ *  moulinette doit pouvoir expliquer d'où vient son chiffre.
+ * =============================================================================
+ */
+
+import { remunerationDe } from "@/lib/referentiels";
+
+/** Une version des paramètres, telle qu'elle est en base. */
+export type ParametresCout = {
+  dateEffet: string;
+  tauxChargesCentiemes: number;
+  tauxStructureCentiemes: number;
+  joursOuvresParAn: number;
+  joursCongesParAn: number;
+  ticketsRestaurantCentimesParJour: number;
+  transportCentimesParJour: number;
+  mutuelleCentimesParJour: number;
+};
+
+export type DetailCout = {
+  /** Le brut annuel de départ, en centimes. */
+  brutAnnuelCentimes: number;
+  /** Brut × (1 + charges), en centimes. */
+  coutChargeCentimes: number;
+  /** Coût chargé × (1 + structure), en centimes. */
+  coutCompletCentimes: number;
+  joursFacturables: number;
+  fraisParJourCentimes: number;
+  /** La version des paramètres appliquée. */
+  dateEffetParametres: string;
+};
+
+export type CoutJournalier =
+  | { connu: true; centimes: number; origine: "SALAIRE"; detail: DetailCout }
+  | { connu: true; centimes: number; origine: "TJM_ACHAT" }
+  | { connu: false; raison: "SALAIRE_INCONNU" | "PARAMETRES_ABSENTS" | "JOURS_INVALIDES" | "TJM_INCONNU" | "CONTRAT_INCONNU" };
+
+const DIX_MILLE = BigInt(10_000);
+
+/** Arrondi au plus proche d'une division entière positive. */
+function diviserArrondi(numerateur: bigint, denominateur: bigint): bigint {
+  return (numerateur * BigInt(2) + denominateur) / (denominateur * BigInt(2));
+}
+
+/** Les frais d'un jour travaillé, en centimes. */
+export function fraisParJour(parametres: ParametresCout): number {
+  return (
+    parametres.ticketsRestaurantCentimesParJour + parametres.transportCentimesParJour + parametres.mutuelleCentimesParJour
+  );
+}
+
+/** Le coût journalier d'un SALARIÉ, depuis son brut annuel. */
+export function coutJournalierSalarie(
+  brutAnnuelCentimes: number | null,
+  parametres: ParametresCout | null,
+): CoutJournalier {
+  if (brutAnnuelCentimes === null) return { connu: false, raison: "SALAIRE_INCONNU" };
+  if (!parametres) return { connu: false, raison: "PARAMETRES_ABSENTS" };
+  const joursFacturables = parametres.joursOuvresParAn - parametres.joursCongesParAn;
+  if (joursFacturables <= 0) return { connu: false, raison: "JOURS_INVALIDES" };
+
+  const brut = BigInt(brutAnnuelCentimes);
+  const charges = DIX_MILLE + BigInt(parametres.tauxChargesCentiemes);
+  const structure = DIX_MILLE + BigInt(parametres.tauxStructureCentiemes);
+
+  const coutCharge = diviserArrondi(brut * charges, DIX_MILLE);
+  const coutComplet = diviserArrondi(brut * charges * structure, DIX_MILLE * DIX_MILLE);
+  const parJourHorsFrais = diviserArrondi(brut * charges * structure, DIX_MILLE * DIX_MILLE * BigInt(joursFacturables));
+  const frais = fraisParJour(parametres);
+
+  return {
+    connu: true,
+    origine: "SALAIRE",
+    centimes: Number(parJourHorsFrais) + frais,
+    detail: {
+      brutAnnuelCentimes,
+      coutChargeCentimes: Number(coutCharge),
+      coutCompletCentimes: Number(coutComplet),
+      joursFacturables,
+      fraisParJourCentimes: frais,
+      dateEffetParametres: parametres.dateEffet,
+    },
+  };
+}
+
+/** Le coût journalier d'un payé au TJM : son TJM d'achat, en euros → centimes. */
+export function coutJournalierAuTjm(tjmAchatEuros: number | null): CoutJournalier {
+  if (tjmAchatEuros === null) return { connu: false, raison: "TJM_INCONNU" };
+  return { connu: true, origine: "TJM_ACHAT", centimes: tjmAchatEuros * 100 };
+}
+
+/**
+ * La version en vigueur à une date : la plus récente dont la date d'effet est
+ * passée. `versions` dans n'importe quel ordre ; `jour` au format « AAAA-MM-JJ ».
+ */
+export function parametresEnVigueur<T extends { dateEffet: string }>(versions: readonly T[], jour: string): T | null {
+  let retenue: T | null = null;
+  for (const version of versions) {
+    if (version.dateEffet <= jour && (retenue === null || version.dateEffet > retenue.dateEffet)) retenue = version;
+  }
+  return retenue;
+}
+
+/** Pourquoi un coût n'est pas connu, en clair, pour l'écran. */
+export const RAISONS_COUT_INCONNU: Record<Extract<CoutJournalier, { connu: false }>["raison"], string> = {
+  SALAIRE_INCONNU: "salaire non renseigné",
+  PARAMETRES_ABSENTS: "paramètres financiers non saisis",
+  JOURS_INVALIDES: "paramètres financiers incohérents (jours facturables)",
+  TJM_INCONNU: "TJM d'achat non renseigné",
+  CONTRAT_INCONNU: "statut du contrat inconnu",
+};
+
+/**
+ * Le coût journalier d'une PERSONNE, selon la façon dont son contrat se paie
+ * (`remunerationDe`, règle 35) : son salaire contractuel pour un salarié, son
+ * TJM d'achat pour un freelance ou un porté. Le contrat signé (statut proposé
+ * à la Propal) prime sur le statut recherché.
+ */
+export function coutJournalierDe(
+  personne: {
+    propositionContrat: string | null;
+    typeContrat: string | null;
+    salaireAnnuelCentimes: number | null;
+    propositionTjm: number | null;
+  },
+  parametres: ParametresCout | null,
+): CoutJournalier {
+  switch (remunerationDe(personne.propositionContrat ?? personne.typeContrat)) {
+    case "SALAIRE":
+      return coutJournalierSalarie(personne.salaireAnnuelCentimes, parametres);
+    case "TJM":
+      return coutJournalierAuTjm(personne.propositionTjm);
+    default:
+      return { connu: false, raison: "CONTRAT_INCONNU" };
+  }
+}

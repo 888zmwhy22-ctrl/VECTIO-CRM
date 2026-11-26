@@ -81,6 +81,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_HABILITATIONS",
       "GERER_ORGANIGRAMME",
       "GERER_VARIABLES",
+      "GERER_PARAMETRES_FINANCIERS",
       "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",
@@ -114,6 +115,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "PLACEMENT_MODIFIER",
       "PLACEMENT_SAISIR_TJM_VENDU",
       "FINANCE_VOIR_COUTS",
+      // Corrections terrain V1 : les paramètres financiers sont réservés aux Founders.
+      "GERER_PARAMETRES_FINANCIERS",
       "FINANCE_MODIFIER_COUTS",
       "FINANCE_EXPLORER",
       "FINANCE_RAPPROCHER",

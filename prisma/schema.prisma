@@ -399,6 +399,7 @@ model Utilisateur {
   postesFixes                PosteUtilisateur[]      @relation("PosteFixePar")
   postesArchives             Poste[]                 @relation("ArchivagePoste")
   baremesModifies            Bareme[]                @relation("BaremeModifiePar")
+  parametresFinanciersModifies ParametresFinanciers[] @relation("ParametresFinanciersModifiesPar")
   lettresObjectifs           LettreObjectifs[]       @relation("LettreObjectifsDe")
   lettresSaisies             LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
   coutsSaisis                CoutSaisi[]             @relation("CoutSaisiPar")
@@ -4315,4 +4316,49 @@ model DirectionAttendue {
   ordre   Int    @default(0)
 
   @@map("directions_attendues")
+}
+
+/// =============================================================================
+///  LES PARAMÈTRES FINANCIERS (corrections terrain V1, point 4)
+/// =============================================================================
+///  Ce qui transforme un salaire en COÛT JOURNALIER : le taux de charges
+///  patronales, le taux de structure, les jours ouvrés et de congés de l'année,
+///  et les frais par jour travaillé. Le barème ne se choisit plus sur une fiche :
+///  il est UN, réglé ici par un Founder (`GERER_PARAMETRES_FINANCIERS`), et le
+///  calcul est pur (`src/lib/cout-employeur.ts`) — la fiche mission (point 8)
+///  et demain la moulinette TJM le relisent.
+///
+///  VERSIONNÉ PAR DATE D'EFFET, comme un barème du variable : une nouvelle
+///  version ne change jamais le passé, une date d'effet ne peut pas être
+///  antérieure au jour de la saisie. Aucune valeur n'est inventée : la base
+///  n'a aucune version tant que personne n'en saisit.
+///
+///  Taux en CENTIÈMES de pour cent (45 % → 4500), montants en CENTIMES : aucun
+///  flottant (règle 27).
+model ParametresFinanciers {
+  id String @id @default(cuid())
+
+  /// « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une date à minuit de Paris serait la veille en UTC.
+  dateEffet String @unique
+
+  /// Charges patronales, en % du brut, en centièmes (45 % → 4500).
+  tauxChargesCentiemes   Int
+  /// Frais de structure, en % du coût chargé, en centièmes (12 % → 1200).
+  tauxStructureCentiemes Int
+  /// Jours ouvrés de l'année (sans les week-ends ni les fériés).
+  joursOuvresParAn       Int
+  /// Jours de congés et de RTT : ils ne se facturent pas.
+  joursCongesParAn       Int
+  /// Frais par JOUR TRAVAILLÉ, en centimes.
+  ticketsRestaurantCentimesParJour Int @default(0)
+  transportCentimesParJour         Int @default(0)
+  mutuelleCentimesParJour          Int @default(0)
+
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("ParametresFinanciersModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@map("parametres_financiers")
 }

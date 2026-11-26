@@ -3,6 +3,8 @@
  * d'intercontrat, et sa rémunération pour qui y a droit.
  */
 
+import { euros } from "@/lib/baremes";
+import { RAISONS_COUT_INCONNU } from "@/lib/cout-employeur";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -62,7 +64,7 @@ export default async function FicheConsultantPage({
   ]);
 
   if (!resultat.succes) notFound();
-  const { consultant, salaireVisible, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
+  const { consultant, salaireVisible, coutJournalier, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
     resultat.donnees;
 
   const seniorite = lireReferentiel(SENIORITES, consultant.seniorite);
@@ -143,6 +145,27 @@ export default async function FicheConsultantPage({
             <div className="p-5">
               {salaireVisible ? (
                 <div className="space-y-6">
+                  {/* Le coût se CALCULE (corrections terrain V1) : les
+                      paramètres se règlent dans Administration, plus ici. */}
+                  {coutJournalier ? (
+                    <div className="rounded-lg border border-bordure bg-surface-basse px-3 py-2">
+                      <p className="text-xs text-texte-doux">Coût journalier calculé</p>
+                      <p className="text-sm font-semibold text-texte">
+                        {coutJournalier.connu
+                          ? `${euros(coutJournalier.centimes)} par jour`
+                          : `Non calculable : ${RAISONS_COUT_INCONNU[coutJournalier.raison]}`}
+                      </p>
+                      {coutJournalier.connu && coutJournalier.origine === "SALAIRE" ? (
+                        <p className="text-xs text-texte-faible">
+                          Salaire chargé, frais de structure, {coutJournalier.detail.joursFacturables} jours facturables et{" "}
+                          {euros(coutJournalier.detail.fraisParJourCentimes)} de frais par jour — paramètres du{" "}
+                          {formaterDate(coutJournalier.detail.dateEffetParametres)}.
+                        </p>
+                      ) : coutJournalier.connu ? (
+                        <p className="text-xs text-texte-faible">Son TJM d&apos;achat.</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <FormulaireSalaire
                     consultantId={consultant.id}
                     salaireAnnuelCentimes={consultant.salaireAnnuelCentimes}

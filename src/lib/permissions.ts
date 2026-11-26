@@ -278,6 +278,12 @@ export const PERMISSIONS = [
     aide: "Créer et renommer les postes, fixer le poste de chacun avec sa date, composer les barèmes (primes, paliers, pourcentages) et leurs dates d'effet. Un barème ne change jamais le passé. Personne ne fixe son propre poste.",
   },
   {
+    valeur: "GERER_PARAMETRES_FINANCIERS",
+    domaine: "ADMINISTRATION",
+    libelle: "Régler les paramètres financiers",
+    aide: "Charges patronales, frais de structure, jours ouvrés et de congés, frais par jour (tickets restaurant, transport, mutuelle), avec leur date d'effet. C'est d'eux que se calcule le coût journalier d'un consultant salarié. Une version ne change jamais le passé.",
+  },
+  {
     valeur: "VALIDER_VARIABLES",
     domaine: "ADMINISTRATION",
     libelle: "Valider le variable du mois pour la paie",

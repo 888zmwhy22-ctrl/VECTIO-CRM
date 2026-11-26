@@ -2941,3 +2941,53 @@ export const schemaGrilleEvaluation = z.object({
       ),
   ),
 });
+
+// -----------------------------------------------------------------------------
+//  Corrections terrain V1, point 4 — les paramètres financiers
+// -----------------------------------------------------------------------------
+
+/** Un texte lu par l'un des lecteurs de `finance/valeurs.ts`, ou un refus nommé. */
+function lu(lecteur: (texte: string) => number | null, libelle: string, obligatoire: boolean) {
+  return z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        if (texte === "") {
+          if (obligatoire) ctx.addIssue({ code: "custom", message: `${libelle} est obligatoire.` });
+          return obligatoire ? z.NEVER : 0;
+        }
+        const valeur = lecteur(texte);
+        if (valeur === null || valeur < 0) {
+          ctx.addIssue({ code: "custom", message: `${libelle} illisible : « ${texte} ».` });
+          return z.NEVER;
+        }
+        return valeur;
+      }),
+  );
+}
+
+const joursParAn = (libelle: string) =>
+  lu((texte) => (/^\d{1,3}$/.test(texte) && Number(texte) <= 366 ? Number(texte) : null), libelle, true);
+
+/**
+ * Une version des paramètres financiers. Les taux se tapent en pour cent
+ * (« 45 », « 12,5 % ») et se stockent en centièmes ; les frais en euros et se
+ * stockent en centimes (règle 27). Les frais vides valent zéro.
+ */
+export const schemaParametresFinanciers = z
+  .object({
+    dateEffet: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'effet attendue au format AAAA-MM-JJ."),
+    tauxCharges: lu(lireTauxCentiemes, "Le taux de charges patronales", true),
+    tauxStructure: lu(lireTauxCentiemes, "Le taux de structure", true),
+    joursOuvresParAn: joursParAn("Le nombre de jours ouvrés"),
+    joursCongesParAn: joursParAn("Le nombre de jours de congés"),
+    ticketsRestaurant: lu(lireMontantCentimes, "Les tickets restaurant", false),
+    transport: lu(lireMontantCentimes, "Le transport", false),
+    mutuelle: lu(lireMontantCentimes, "La mutuelle", false),
+  })
+  .refine((parametres) => parametres.joursCongesParAn < parametres.joursOuvresParAn, {
+    message: "Les jours de congés doivent être moins nombreux que les jours ouvrés.",
+    path: ["joursCongesParAn"],
+  });

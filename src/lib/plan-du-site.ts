@@ -301,6 +301,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: true,
   },
   {
+    cle: "parametres-financiers",
+    libelle: "Paramètres financiers",
+    description: "Charges, structure, jours ouvrés et frais par jour : ce qui fait le coût journalier d'un salarié.",
+    href: "/administration/parametres-financiers",
+    condition: permission("GERER_PARAMETRES_FINANCIERS"),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "validation-variable",
     libelle: "Variable à valider",
     description: "Les montants dus du mois, à figer pour la paie, et le fichier pour la paie.",
@@ -606,6 +614,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables": [tuile("variables")],
   "/administration/variables/bareme/[posteId]": [lien("src/app/administration/variables/page.tsx")],
   "/administration/variables/validation": [tuile("validation-variable")],
+  "/administration/parametres-financiers": [tuile("parametres-financiers")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],

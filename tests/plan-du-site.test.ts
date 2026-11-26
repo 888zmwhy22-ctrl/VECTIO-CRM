@@ -224,6 +224,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "reglages",
       // Lot « Variable » : les postes et les barèmes.
       "variables",
+      // Corrections terrain V1 : les paramètres financiers, réservés aux Founders.
+      "parametres-financiers",
       "validation-variable",
       "sharepoint",
       "ia",
@@ -240,7 +242,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   },
   FOUNDER: {
     menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
-    tuiles: ["synchronisations", "rapprochement", "acces", "import", "ia", "api"],
+    tuiles: ["synchronisations", "rapprochement", "acces", "import", "parametres-financiers", "ia", "api"],
   },
   DIRECTEUR: {
     menu: [...SOCLE_DU_MENU, "explorateur", "administration"],

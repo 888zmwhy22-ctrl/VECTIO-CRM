@@ -1384,6 +1384,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "POSTE", libelle: "Poste", ton: "neutre" },
   { valeur: "POSTE_UTILISATEUR", libelle: "Poste d'une personne", ton: "neutre" },
   { valeur: "BAREME", libelle: "Barème du variable", ton: "neutre" },
+  { valeur: "PARAMETRES_FINANCIERS", libelle: "Paramètres financiers", ton: "neutre" },
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
   { valeur: "VALIDATION_VARIABLE", libelle: "Variable validé pour la paie", ton: "succes" },

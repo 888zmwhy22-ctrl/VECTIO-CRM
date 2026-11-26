@@ -627,6 +627,17 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // et quand, se relit sans reconstituer cinq tables.
     contenu: texte("Contenu"),
   },
+  // Corrections terrain V1, point 4 : chaque version, champ par champ.
+  PARAMETRES_FINANCIERS: {
+    dateEffet: texte("Date d'effet"),
+    tauxChargesCentiemes: nombre("Charges patronales (centièmes de %)"),
+    tauxStructureCentiemes: nombre("Frais de structure (centièmes de %)"),
+    joursOuvresParAn: nombre("Jours ouvrés par an"),
+    joursCongesParAn: nombre("Jours de congés et RTT par an"),
+    ticketsRestaurantCentimesParJour: montant("Tickets restaurant par jour"),
+    transportCentimesParJour: montant("Transport par jour"),
+    mutuelleCentimesParJour: montant("Mutuelle par jour"),
+  },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),
     mois: texte("Mois"),
