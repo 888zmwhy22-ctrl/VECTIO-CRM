@@ -1289,6 +1289,10 @@ export const schemaMission = z.object({
   demarragePrevuLe: dateObligatoire("La date de démarrage prévue est obligatoire."),
   finPrevueLe: dateOptionnelle,
   notes: texteOptionnel,
+  // Corrections terrain V1, point 7 : le lieu, et la correction du démarrage
+  // RÉEL d'une mission déjà démarrée (le D+ lui-même passe par « Démarrer »).
+  lieu: texteOptionnel,
+  demarrageReelLe: dateOptionnelle,
 });
 
 /**

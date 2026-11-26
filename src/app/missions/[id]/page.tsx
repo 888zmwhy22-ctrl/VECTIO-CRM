@@ -3,6 +3,9 @@
  * vie, les avenants et le journal des modifications.
  */
 
+import { FormulaireMission } from "@/app/missions/[id]/formulaire-mission";
+import { cleJour } from "@/lib/periodes";
+import { aLaPermission } from "@/lib/services/droits";
 import { lireCoutEtMargeMission } from "@/lib/services/pilotage";
 import { euros } from "@/lib/baremes";
 import Link from "next/link";
@@ -115,6 +118,31 @@ export default async function FicheMission({
                   : "Ce qui est vendu, ce que cela coûte."
               }
             />
+            {/* Corrections terrain V1, point 7 : la mission se corrige. Le
+                service décide qui (porteur et sa ligne) et quoi (TJM, coût). */}
+            {mission.archiveLe || mission.chiffresMasques ? null : (
+              <div className="px-5 pt-3">
+                <FormulaireMission
+                  mission={{
+                    id: mission.id,
+                    compteId: mission.compteId,
+                    contactId: mission.contactId,
+                    agenceId: mission.agenceId,
+                    proprietaireId: mission.proprietaireId,
+                    entite: mission.entite,
+                    tjmVendu: mission.tjmVendu,
+                    coutJournalier: mission.coutJournalier,
+                    demarragePrevuLe: cleJour(mission.demarragePrevuLe),
+                    demarrageReelLe: mission.demarrageReelLe ? cleJour(mission.demarrageReelLe) : null,
+                    finPrevueLe: mission.finPrevueLe ? cleJour(mission.finPrevueLe) : null,
+                    lieu: mission.lieu,
+                    notes: mission.notes,
+                  }}
+                  peutCorrigerTjm={aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")}
+                  peutCorrigerCout={aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")}
+                />
+              </div>
+            )}
             <div className="grid gap-x-8 gap-y-1 p-5 sm:grid-cols-2">
               <LigneInfo libelle="TJM vendu">
                 {mission.tjmVendu === null ? <Reserve /> : `${formaterNombre(mission.tjmVendu)} €`}
@@ -164,6 +192,7 @@ export default async function FicheMission({
                   modifiable={mission.archiveLe === null}
                 />
               </LigneInfo>
+              {mission.lieu ? <LigneInfo libelle="Lieu">{mission.lieu}</LigneInfo> : null}
               <LigneInfo libelle="Fin qui fait foi">
                 {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : <Vide />}
               </LigneInfo>

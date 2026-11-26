@@ -1463,6 +1463,10 @@ model Mission {
   motifFin        String?
   commentaireFin  String?
 
+  /// Où se déroule la mission : un texte libre (« Lyon, site client »),
+  /// corrections terrain V1, point 7.
+  lieu String?
+
   notes String?
 
   creeLe    DateTime @default(now())

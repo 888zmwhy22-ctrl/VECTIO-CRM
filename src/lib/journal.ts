@@ -431,6 +431,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     finReelleLe: { libelle: "Fin réelle le", genre: "date" },
     // Il pèse dans les ETP en mission, donc dans les objectifs.
     tauxOccupation: nombre("Taux d'occupation (%)"),
+    lieu: texte("Lieu"),
     accueilClientConfirmeLe: { libelle: "Accueil client confirmé le", genre: "date" },
     statut: referentiel("Statut", STATUTS_MISSION),
     annuleeLe: { libelle: "Annulée le", genre: "dateHeure" },
