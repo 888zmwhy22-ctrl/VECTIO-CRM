@@ -133,6 +133,24 @@ describe("« à appeler » et « à rappeler »", () => {
   });
 });
 
+describe("une ESN concurrente ne se prospecte pas (26/11/2026)", () => {
+  it("ses contacts sortent de la base et du mode appel ; un contact sans entreprise reste", async () => {
+    const { manager } = await equipe();
+    const prospect = await creerCompte("Atlas Conseil");
+    const esn = await db.compte.create({ data: { nom: "Capgemini", typeCompte: "ESN_CONCURRENT" } });
+    const garde = (await creerContact({ compteId: prospect.id, proprietaireId: manager.id, nom: "Garde" })).id;
+    const sansCompte = (await creerContact({ proprietaireId: manager.id, nom: "Libre" })).id;
+    const chezEsn = (await creerContact({ compteId: esn.id, proprietaireId: manager.id, nom: "Esn" })).id;
+
+    const ctx = contexteDUn(manager);
+    const { ordre } = await prospection.selectionnerProspects(filtres({ statut: "TOUS" }), ctx, { maintenant: MAINTENANT });
+    expect(new Set(ordre)).toEqual(new Set([garde, sansCompte]));
+    expect(ordre).not.toContain(chezEsn);
+    const session = await prospection.lireSessionAppel(filtres({ statut: "TOUS" }), { debut: new Date() }, ctx);
+    expect(session.total).toBe(2);
+  });
+});
+
 describe("la sélection est celle du mode appel", () => {
   it("même nombre, même ordre, et le filtre métier tient dans les deux", async () => {
     const { manager } = await equipe();

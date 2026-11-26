@@ -221,11 +221,11 @@
 
 ### T7 — Cartographie des comptes et parcours des candidats (lot « Intelligence de compte », 25/11/2026)
 
-Fonction derrière l'interrupteur `INTELLIGENCE_COMPTE`, **éteinte en
-production** jusqu'à son allumage par Louis. Son préalable, l'écart E1
-(conservation et effacement des contacts), est levé par le lot I6 ; reste à
-poser la clé des empreintes au coffre de production (`docs/EXPLOITATION.md`,
-§ 4.3).
+Fonction derrière l'interrupteur `INTELLIGENCE_COMPTE`, **allumée en
+production** sur décision de Louis du 26/11/2026, avec la mise en production
+qui suit. Ses préalables sont levés : l'écart E1 (conservation et effacement
+des contacts) par le lot I6, la clé des empreintes au coffre de production
+(`docs/EXPLOITATION.md`, § 4.3).
 
 - **Finalité** : cartographier les comptes (entités, directions, personnes,
   chaîne d'influence), savoir quels candidats et consultants y sont passés,
@@ -264,8 +264,13 @@ poser la clé des empreintes au coffre de production (`docs/EXPLOITATION.md`,
   partout et branché sur aucun service. Ce qui partirait ne contient **aucune
   donnée de candidat ni de consultant, aucun nom de personne** (vérifié par
   `tests/architecture.test.ts`).
-- **Information** : les tiers cités devenus contacts relèvent de
-  l'information des contacts (T1) **[À COMPLÉTER PAR LOUIS]**.
+- **Information** : les tiers cités devenus contacts sont informés comme les
+  contacts (T1) : au **premier contact** (email ou appel), avec leur **droit
+  d'opposition**. La source y est indiquée de façon **générique** — « vos
+  coordonnées professionnelles ont été recueillies dans le cadre de nos
+  échanges professionnels » — **sans jamais nommer le candidat** qui les a
+  cités, pour protéger la confidentialité du candidat (décision de Louis du
+  26/11/2026).
 
 ## 4. T4 — Pilotage financier et variable
 

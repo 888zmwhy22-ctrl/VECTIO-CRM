@@ -84,14 +84,17 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
-  // Lot « Intelligence de compte » : éteint en production jusqu'à la
-  // validation de Louis, et pas avant que la conservation et l'effacement des
-  // contacts soient livrés (EXPLOITATION § 4.3, décision du 25/11/2026).
+  // Lot « Intelligence de compte » : ALLUMÉ en production le 26/11/2026,
+  // sur décision de Louis, une fois la liste d'EXPLOITATION § 4.3 cochée —
+  // conservation et effacement des contacts (I6), clé des empreintes au
+  // coffre, poids du score, registre T7. Provisoire (règle 40) : l'entrée et
+  // ses appels se retireront ensemble quand la fonction sera tenue pour
+  // acquise.
   INTELLIGENCE_COMPTE: {
     libelle: "Intelligence de compte : parcours des candidats, cartographie, score et comptes à travailler",
     chantier: "Lot « Intelligence de compte »",
     recette: true,
-    production: false,
+    production: true,
   },
   // L'assistant de compte : interface prête, branchée sur RIEN. Éteint en
   // recette comme en production tant que Louis n'a pas choisi le service
