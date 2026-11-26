@@ -279,7 +279,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "rgpd",
     libelle: "Conservation RGPD",
-    description: "Les candidats dont la durée de conservation arrive à échéance.",
+    description: "Les candidats et les contacts dont la durée de conservation arrive à échéance.",
     href: "/administration/rgpd",
     condition: permission("GERER_RGPD"),
     ouvreLAdministration: true,

@@ -46,6 +46,11 @@ import {
 } from "@/lib/import/suivi-prospection";
 import type { ClientTransaction } from "@/lib/services/journal";
 import type { Contexte } from "@/lib/services/contexte";
+import {
+  chargerListeOpposition,
+  MESSAGE_HOMONYME_POSSIBLE,
+  MESSAGE_PERSONNE_OPPOSEE,
+} from "@/lib/services/oppositions";
 import { aLaPermission } from "@/lib/services/droits";
 import {
   journaliserArchivage,
@@ -364,6 +369,13 @@ export async function executerImport({
   // 32). Depuis le correctif « import des panels », celle CHOISIE à l'import.
   const societes = await preparerSocietes(contexte, entite);
 
+  // Lot I6 : la liste d'opposition qui survit à l'effacement (règle 4),
+  // chargée UNE fois. Illisible (clé absente ou changée alors qu'elle n'est
+  // pas vide), elle fait écarter chaque ligne : importer sans pouvoir la
+  // vérifier ferait renaître des personnes opposées.
+  const listeOpposition = await chargerListeOpposition();
+  let lignesOpposees = 0;
+
   for (const [index, ligne] of lignes.entries()) {
     // +2 : l'utilisateur compte à partir de 1, et la ligne 1 est l'en-tête.
     const numeroLigne = index + 2;
@@ -378,6 +390,41 @@ export async function executerImport({
           ligne: numeroLigne,
           motif: "Ni prénom ni nom : ligne ignorée.",
         });
+        continue;
+      }
+
+      // Une personne opposée dont la fiche a été effacée ne revient pas, pas
+      // même son entreprise : la ligne est écartée AVANT toute écriture.
+      const numerosBruts = lireNumeros(valeurChamp(ligne, correspondance, "mobile"));
+      const coordonnees = {
+        email: valeurChamp(ligne, correspondance, "email"),
+        emailPerso: valeurChamp(ligne, correspondance, "emailPerso"),
+        telephone: valeurChamp(ligne, correspondance, "telephone"),
+        mobile: numerosBruts.mobile,
+        mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numerosBruts.mobilePerso,
+        linkedinUrl: valeurChamp(ligne, correspondance, "linkedinUrl"),
+        prenom,
+        nom,
+        // Le compte s'il existe déjà : une entreprise qu'il faudrait créer
+        // n'a jamais porté de fiche effacée.
+        compteId: (() => {
+          const entreprise = valeurChamp(ligne, correspondance, "compte.nom");
+          return entreprise ? (cacheComptes.get(normaliser(entreprise)) ?? null) : null;
+        })(),
+      };
+      if (!listeOpposition.succes) {
+        resultat.lignesIgnorees++;
+        resultat.erreurs.push({ ligne: numeroLigne, motif: listeOpposition.message });
+        continue;
+      }
+      const natures = listeOpposition.donnees.correspondances(coordonnees);
+      if (natures.length > 0) {
+        resultat.lignesIgnorees++;
+        lignesOpposees++;
+        // Un nom seul peut être un homonyme : un administrateur RGPD le crée
+        // à la main, avec un motif. Un import ne décide pas pour lui.
+        const nomSeul = natures.every((nature) => nature === "NOM_COMPTE");
+        resultat.erreurs.push({ ligne: numeroLigne, motif: nomSeul ? MESSAGE_HOMONYME_POSSIBLE : MESSAGE_PERSONNE_OPPOSEE });
         continue;
       }
 
@@ -755,6 +802,9 @@ export async function executerImport({
   rapport.push(
     { libelle: "Statuts posés (contacts encore « À contacter »)", nombre: statutsPoses },
     { libelle: "Oppositions au démarchage posées", nombre: oppositionsPosees },
+    // Lot I6 : personnes opposées dont la fiche a été effacée — elles ne
+    // reviennent pas par un fichier.
+    { libelle: "Lignes écartées : personnes opposées au démarchage, fiches effacées", nombre: lignesOpposees },
   );
   for (const [nomEtiquette, nombre] of etiquettesPosees) {
     rapport.push({ libelle: `Contacts étiquetés « ${nomEtiquette} »`, nombre });

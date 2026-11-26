@@ -46,11 +46,17 @@ import {
   echecFicheArchivee,
   verifierReferencesActives,
 } from "@/lib/services/archivage";
-import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
+import {
+  journaliserCreation,
+  journaliserDecision,
+  journaliserModification,
+  type ClientTransaction,
+} from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { exigerAccesAuCompte, societeDuContact } from "@/lib/services/societes";
+import { verifierOpposition } from "@/lib/services/oppositions";
 import type { Contact, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -351,7 +357,15 @@ export async function preparerCreationContact(
   const refusDroit = exigerDroit(contexte, "creer", "CONTACT");
   if (refusDroit) return refusDroit;
 
-  const { optOut, ...reste } = analyse.data;
+  const { optOut, homonymeMotif, ...reste } = analyse.data;
+
+  // Lot I6 (règle 4) : une personne opposée au démarchage dont la fiche a été
+  // effacée ne se recrée pas — ni à la main, ni depuis une citation, ni par
+  // l'API. Le refus ne dit rien d'autre : il n'y a plus rien à dire d'elle.
+  // Seule exception : un HOMONYME (même nom, même entreprise, rien d'autre en
+  // commun), qu'un administrateur RGPD crée avec un motif, journalisé.
+  const opposition = await verifierOpposition(reste, contexte, homonymeMotif);
+  if ("refus" in opposition) return opposition.refus;
 
   const conflit = await verifierEmailLibre(reste.email, contexte);
   if (conflit) return conflit;
@@ -385,6 +399,16 @@ export async function preparerCreationContact(
       },
     });
     await journaliserCreation(transaction, "CONTACT", cree.id, contexte);
+    if (opposition.homonymeAccepte) {
+      await journaliserDecision(
+        transaction,
+        "CONTACT",
+        cree.id,
+        "homonyme",
+        `Homonyme d'une personne opposée au démarchage et effacée : ${opposition.homonymeAccepte}`,
+        contexte,
+      );
+    }
     return cree;
   });
 }
@@ -589,6 +613,12 @@ export async function restaurerContact(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
+  // Lot I6 : une fiche anonymisée ne revient pas dans les listes — il n'y a
+  // plus personne derrière, et rien ne doit s'y rattacher.
+  const anonymise = await db.contact.findUnique({ where: { id }, select: { anonymiseLe: true } });
+  if (anonymise?.anonymiseLe) {
+    return echec("Ce contact a été anonymisé : sa fiche ne se restaure pas. Pour le suivre à nouveau, créez une nouvelle fiche.");
+  }
   return changerArchivage(
     "restaurer",
     "CONTACT",

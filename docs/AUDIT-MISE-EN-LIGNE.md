@@ -214,6 +214,12 @@ s'il est activé, Payfit, Qonto, Pennylane) et leurs DPA.
 
 ### 🟠 I6 — Les contacts n'ont ni durée de conservation ni effacement
 
+> ✅ **Corrigé le 26/11/2026 (lot I6)** : 36 mois (réglables) après le
+> dernier échange venu du contact, sa collecte ou la fin d'une mission qu'il
+> suivait ; écran Conservation RGPD et fiche ; anonymisation par
+> `rgpd-contacts.ts` (troisième fichier autorisé) ; l'opposition survit en
+> empreintes HMAC (`oppositions_demarchage`).
+
 - `src/lib/conservation.ts` ne calcule que les **candidats** (24 mois). La vision cite pourtant « prospects 3 ans après le dernier contact », et aucun écran ne les signale. Il n'existe pas non plus d'anonymisation d'un contact : seuls `rgpd-candidats.ts` et `rgpd-utilisateurs.ts` anonymisent.
 - **Risque** : un prospect qui demande l'effacement ne peut qu'être archivé ou passé en opposition. Ses données et les anciennes valeurs du journal restent.
 - **Correction proposée** : étendre l'écran Conservation aux contacts (36 mois, décision humaine, règle 16), avec `rgpd-contacts.ts` comme troisième fichier autorisé par le test d'architecture.

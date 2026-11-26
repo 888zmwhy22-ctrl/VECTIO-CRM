@@ -192,6 +192,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     relationDeclaree: referentiel("Relation déclarée", NIVEAUX_RELATION),
     // Voir COMPTE : la liste triée des étiquettes, posées par l'import.
     etiquettes: texte("Étiquettes"),
+    // Lot I6 : la prolongation de conservation, décision d'un administrateur.
+    conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
+    conservationMotif: texte("Motif de la prolongation"),
   },
   BESOIN: {
     // Lot 10d : attribué par la base, il ne change jamais — suivi quand même,
@@ -420,6 +423,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     tauxOccupation: nombre("Taux d'occupation (%)"),
     accueilClientConfirmeLe: { libelle: "Accueil client confirmé le", genre: "date" },
     statut: referentiel("Statut", STATUTS_MISSION),
+    annuleeLe: { libelle: "Annulée le", genre: "dateHeure" },
     motifAnnulation: referentiel("Motif d'annulation", MOTIFS_ANNULATION_MISSION),
     motifFin: referentiel("Motif de fin", MOTIFS_FIN_MISSION),
     commentaireFin: texte("Commentaire de fin"),
@@ -547,6 +551,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     poidsDsi: nombre("Score de compte · DSI en place"),
     directionsAttendues: texte("Directions attendues sur la carte d'un compte"),
     objectifsConvertisLe: { libelle: "Objectifs du lot 10a convertis le", genre: "dateHeure" },
+    modifieParId: lien("Modifié par", "utilisateur"),
+  },
+  PARAMETRES_RGPD: {
+    dureeConservationContactsMois: nombre("Conservation des contacts (mois)"),
     modifieParId: lien("Modifié par", "utilisateur"),
   },
   MODELE_INFORMATION_RGPD: {

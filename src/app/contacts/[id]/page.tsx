@@ -43,6 +43,13 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheContact } from "@/lib/services/contacts";
 import {
+  CE_QUI_EST_EFFACE_CONTACT,
+  CE_QUI_RESTE_CONTACT,
+  lireConservationDuContact,
+  type ConservationDuContact,
+} from "@/lib/services/rgpd-contacts";
+import { BoutonAnonymiserContact } from "@/app/administration/rgpd/conservation-contacts";
+import {
   SENIORITES,
   SOURCES_CONTACT,
   STATUTS_COMPTE,
@@ -79,7 +86,7 @@ export default async function FicheContact({
   const afficherArchives = archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, toutesLesListes, utilisateurs, journal] = await Promise.all([
+  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue] = await Promise.all([
     lireFicheContact(id, { archives: afficherArchives }, contexte),
     db.liste.findMany({
       orderBy: { nom: "asc" },
@@ -87,12 +94,15 @@ export default async function FicheContact({
     }),
     listerOptionsUtilisateurs(),
     lireJournal("CONTACT", id, contexte),
+    // Lot I6 : l'échéance et l'anonymisation, pour qui en décide seulement.
+    lireConservationDuContact(id, contexte),
   ]);
 
   // La barrière est dans le service ; `notFound()` n'est que la politesse due
   // au navigateur. Sans lui, un identifiant erroné planterait sur `prenom`.
   if (!fiche.succes) notFound();
   const contact = fiche.donnees;
+  const conservation = conservationLue.succes ? conservationLue.donnees : null;
 
   const seniorite = lireReferentiel(SENIORITES, contact.seniorite);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
@@ -142,7 +152,24 @@ export default async function FicheContact({
       />
 
       <div className="p-8">
-        {contact.archiveLe ? (
+        {contact.anonymiseLe ? (
+          // Lot I6 : une fiche anonymisée ne se restaure pas — il n'y a plus
+          // personne derrière (le service refuse aussi).
+          <div
+            role="status"
+            data-contact-anonymise
+            className="mb-6 flex items-start gap-3 rounded-xl border border-bordure bg-surface-basse px-5 py-4"
+          >
+            <ShieldOff className="mt-0.5 size-5 shrink-0 text-texte-doux" />
+            <div>
+              <p className="text-sm font-semibold text-texte">Contact anonymisé le {formaterDate(contact.anonymiseLe)}</p>
+              <p className="mt-1 text-xs leading-relaxed text-texte-doux">
+                Son identité, ses coordonnées et les textes qui le concernaient ont été effacés (RGPD).
+                La fiche reste pour que les chiffres restent justes ; elle ne se restaure pas.
+              </p>
+            </div>
+          </div>
+        ) : contact.archiveLe ? (
           <BandeauArchive
             className="mb-6"
             archiveLe={contact.archiveLe}
@@ -502,7 +529,26 @@ export default async function FicheContact({
                 <LigneInfo libelle="Modifiée le">
                   {formaterDateHeure(contact.modifieLe)}
                 </LigneInfo>
+                {conservation ? (
+                  <LigneConservation conservation={conservation} />
+                ) : null}
               </div>
+              {conservation && !conservation.anonymiseLe ? (
+                <div className="flex items-center justify-between gap-3 border-t border-bordure px-5 py-3">
+                  <p className="text-xs leading-relaxed text-texte-doux">
+                    {conservation.missionOuverte
+                      ? "Interlocuteur d'une mission en cours : pas d'anonymisation tant qu'elle dure."
+                      : "Droit à l'effacement : la personne peut le demander à tout moment."}
+                  </p>
+                  {conservation.missionOuverte ? null : (
+                    <BoutonAnonymiserContact
+                      contact={{ id: contact.id, nom: nomComplet(contact.prenom, contact.nom), optOut: contact.optOut }}
+                      ceQuiEstEfface={CE_QUI_EST_EFFACE_CONTACT}
+                      ceQuiReste={CE_QUI_RESTE_CONTACT}
+                    />
+                  )}
+                </div>
+              ) : null}
             </Carte>
           </div>
         </div>
@@ -514,6 +560,35 @@ export default async function FicheContact({
 // -----------------------------------------------------------------------------
 //  Composants locaux
 // -----------------------------------------------------------------------------
+
+/** Lot I6 : l'échéance de conservation, telle que la calcule le service. */
+function LigneConservation({ conservation }: { conservation: ConservationDuContact }) {
+  if (conservation.anonymiseLe) {
+    return <LigneInfo libelle="Anonymisé le">{formaterDate(conservation.anonymiseLe)}</LigneInfo>;
+  }
+  const { depart } = conservation;
+  const origine = !depart
+    ? "pas d'échéance pendant une mission en cours"
+    : depart.nature === "ECHANGE"
+      ? `dernier échange venu de lui le ${formaterDate(depart.le)}`
+      : depart.nature === "FIN_MISSION"
+        ? `fin de mission le ${formaterDate(depart.le)}`
+        : `collecté le ${formaterDate(depart.le)}, jamais répondu`;
+  return (
+    <LigneInfo libelle="Conservation">
+      <span className="flex flex-col items-end gap-0.5 text-right" data-conservation-contact={conservation.etat}>
+        <span>
+          {conservation.fin ? `jusqu'au ${formaterDate(conservation.fin)}` : "sans échéance"}
+          {conservation.etat === "ECHUE" ? " — échue" : conservation.etat === "BIENTOT" ? " — bientôt" : ""}
+        </span>
+        <span className="text-xs text-texte-faible">
+          {conservation.dureeMois} mois · {origine}
+          {conservation.prolongation ? ` · prolongée : ${conservation.prolongation.motif ?? "sans motif"}` : ""}
+        </span>
+      </span>
+    </LigneInfo>
+  );
+}
 
 /** Ligne de coordonnée cliquable (mail, téléphone, LinkedIn). */
 function BlocContact({

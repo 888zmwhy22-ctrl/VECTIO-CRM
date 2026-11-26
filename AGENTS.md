@@ -63,6 +63,21 @@ décision, pas paraphraser le *quoi* du code.
    Contact. Un contact `optOut` ne doit jamais être démarché, ajouté à une liste
    ou réactivé par un import.
 
+   **L'OPPOSITION SURVIT À L'EFFACEMENT** (lot I6) : anonymiser un contact
+   opposé garde des EMPREINTES HMAC-SHA256 de ses coordonnées et de son nom
+   dans son entreprise (`oppositions_demarchage`,
+   `src/lib/empreintes-opposition.ts`, clé `CLE_EMPREINTES_OPPOSITION` au
+   coffre de chaque environnement). `chargerListeOpposition` /
+   `refusSiOpposee` (`services/oppositions.ts`) les vérifient dans les imports
+   de contacts et de signaux et dans `preparerCreationContact`. Une liste non
+   vide qu'on ne sait pas lire (clé absente ou changée) fait REFUSER, jamais
+   passer : toute nouvelle porte de création d'un contact la consulte. Seule
+   sortie : un HOMONYME — le nom seul correspond, dans la même entreprise —,
+   qu'un administrateur RGPD crée avec un motif journalisé (action
+   `DECISION`, `verifierOpposition`) ; une adresse, un numéro ou un profil
+   qui correspond n'a aucun recours. La clé du poste n'est JAMAIS celle de
+   la production.
+
 5. **Import non destructif** : une mise à jour par import ne remplit que les
    champs actuellement vides. Ne jamais écraser une saisie manuelle.
 
@@ -348,8 +363,17 @@ décision, pas paraphraser le *quoi* du code.
     textes libres, les fichiers et les valeurs du journal, et garde le reste
     pour les statistiques. Jamais de colonne « nationalité » : seule compte
     l'autorisation de travailler en France. Depuis le départ des utilisateurs
-    (règle 31), un SECOND fichier anonymise, et un seul :
+    (règle 31), un SECOND fichier anonymise :
     `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
+    Depuis le lot I6, un TROISIÈME, et le dernier :
+    `src/lib/services/rgpd-contacts.ts`. Un contact se conserve 36 mois
+    (réglables, `parametres_rgpd`) après le plus récent de son dernier échange
+    VENU DE LUI, de sa collecte d'origine et de la fin d'une mission qu'il
+    suivait — jamais d'une relance sans réponse (`src/lib/conservation-contacts.ts`,
+    fonctions pures ET clause Prisma, confrontées par un test). Un
+    administrateur (GERER_RGPD) prolonge avec un motif ou anonymise — à
+    l'échéance ou à la demande de la personne, depuis sa fiche ; la fiche
+    anonymisée est archivée et ne se restaure pas.
     `tests/architecture.test.ts` le vérifie mécaniquement.
 
 17. **Le périmètre cloisonne les affaires, pas les personnes** (lot 5,

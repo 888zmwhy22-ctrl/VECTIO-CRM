@@ -18,8 +18,10 @@
 #    secret-client-entra          la connexion des collaborateurs
 #    secret-client-graph          « VECTIO CRM — Outlook (prod) »
 #    cle-chiffrement-jetons       chiffre les jetons Microsoft en base
+#    cle-empreintes-opposition    calcule les empreintes de la liste d'opposition
 #  Coffre de RECETTE :
-#    mot-de-passe-crm-recette, url-base-de-donnees, secret-client-entra
+#    mot-de-passe-crm-recette, url-base-de-donnees, secret-client-entra,
+#    cle-empreintes-opposition (une clé PROPRE à la recette)
 #
 #  ⚠️ Les secrets clients Entra exigent d'être PROPRIÉTAIRE des inscriptions
 #  (c'est le cas si vous les avez créées) ou Administrateur d'applications
@@ -89,5 +91,14 @@ poser_secret_entra "$COFFRE_PROD" secret-client-graph "VECTIO CRM — Outlook (p
 # est IRREMPLAÇABLE (les jetons chiffrés ne se relisent qu'avec elle) : c'est
 # pourquoi le coffre de production est protégé contre la purge.
 poser_genere "$COFFRE_PROD" cle-chiffrement-jetons "$(openssl rand -base64 32)"
+
+etape "Liste d'opposition (lot I6)"
+# 32 octets en base64 : la clé HMAC des empreintes de la liste d'opposition.
+# UNE PAR ENVIRONNEMENT, jamais la même : une empreinte de recette ne doit
+# rien apprendre de la production. IRREMPLAÇABLE : changée, les empreintes
+# déjà posées ne correspondent plus à rien (docs/EXPLOITATION.md). « Déjà
+# présent, inchangé » est donc la seule réponse acceptable à une relance.
+poser_genere "$COFFRE_PROD" cle-empreintes-opposition "$(openssl rand -base64 32)"
+poser_genere "$COFFRE_RECETTE" cle-empreintes-opposition "$(openssl rand -base64 32)"
 
 etape "Terminé — aucune valeur n'a été affichée"

@@ -201,6 +201,24 @@ export const SENIORITES = [
 export type Seniorite = (typeof SENIORITES)[number]["valeur"];
 
 /**
+ * Lot I6 — ce dont la liste d'opposition garde une EMPREINTE quand un contact
+ * opposé au démarchage est anonymisé (`src/lib/empreintes-opposition.ts`).
+ */
+export const NATURES_EMPREINTE = [
+  { valeur: "EMAIL", libelle: "Email", ton: "neutre" },
+  { valeur: "TELEPHONE", libelle: "Téléphone", ton: "neutre" },
+  { valeur: "LINKEDIN", libelle: "Profil LinkedIn", ton: "neutre" },
+  {
+    valeur: "NOM_COMPTE",
+    libelle: "Nom dans son entreprise",
+    ton: "neutre",
+    aide: "Un ancien manager cité par un candidat n'a souvent ni email ni téléphone : son nom, dans ce compte, suffit à le reconnaître.",
+  },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type NatureEmpreinte = (typeof NATURES_EMPREINTE)[number]["valeur"];
+
+/**
  * Origine de la donnée. Champ à valeur juridique : en cas de contrôle CNIL,
  * c'est lui qui documente d'où vient chaque donnée personnelle.
  */
@@ -1354,6 +1372,8 @@ export const OBJETS_JOURNALISES = [
   // Lot 10e : le texte qui informe les candidats sourcés de leurs droits.
   // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
+  // Lot I6 : la durée de conservation des contacts.
+  { valeur: "PARAMETRES_RGPD", libelle: "Réglages de conservation RGPD", ton: "neutre" },
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert
   // (et pourquoi), déclaré une semaine non concernée.
   { valeur: "POINT_HEBDO", libelle: "Point hebdo", ton: "info" },

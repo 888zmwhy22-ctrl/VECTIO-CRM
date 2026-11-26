@@ -98,7 +98,7 @@ L'application est alors disponible sur <http://localhost:3000>.
 | **Positionnements** | Un candidat présenté sur un besoin : RT, puis R+ (TJM vendu, date de démarrage) ou refus motivé. Suggestions de candidats sur chaque besoin, « Mes RT en cours ». |
 | **Documents** | CV, dossiers de compétences, contrats, titres de séjour : stockage local en développement, SharePoint en ligne, toujours téléchargés à travers le CRM. |
 | **Tableau de bord recrutement** | Entonnoir et taux de passage, motifs de no go, disponibles sous 30 jours, besoins sans candidat, relances, titres de séjour qui expirent. |
-| **Conservation RGPD** | Échéances calculées et signalées ; l'administrateur renouvelle, prolonge avec un motif ou anonymise — jamais automatiquement. |
+| **Conservation RGPD** | Échéances des candidats et des contacts calculées et signalées ; l'administrateur renouvelle (candidats), prolonge avec un motif ou anonymise — jamais automatiquement. |
 | **API et assistant IA** | Les mêmes opérations qu'à l'écran, en HTTP et en MCP : un assistant branché sur le CRM agit avec les droits et le périmètre de la personne dont il porte le jeton. |
 | **Connexion Microsoft déléguée** | Chacun connecte son propre compte : le CRM ne lit que ce que la personne voit déjà, avec un jeton chiffré qu'elle révoque d'un clic. |
 | **Échanges Outlook** | Emails et rendez-vous avec des contacts connus remontés en échanges, sans ressaisie. Un email s'écrit, un rendez-vous se propose : il n'a pas encore eu lieu. |
@@ -914,9 +914,16 @@ dispositifs sont intégrés au modèle et ne doivent pas être retirés :
   éventuelle, sont conservées. Un import ne réactive jamais un contact archivé
   ET opposé.
 - **Journal des modifications** — il trace aussi la pose et la levée d'une
-  opposition, avec leur date. ⚠️ Il contient des données personnelles (un
-  ancien email, par exemple) : la future purge RGPD des prospects inactifs
-  devra anonymiser aussi les lignes de journal du contact purgé.
+  opposition, avec leur date. Il contient des données personnelles (un
+  ancien email, par exemple) : l'anonymisation d'un contact en efface aussi
+  les anciennes valeurs.
+- **Conservation des contacts, à la main** (lot I6) — 36 mois, réglables,
+  après le dernier échange venu du contact, sa collecte, ou la fin d'une
+  mission qu'il suivait ; signalée dans *Administration → Conservation RGPD*,
+  où un administrateur prolonge avec un motif ou anonymise (aussi depuis la
+  fiche, à la demande de la personne). L'opposition d'un contact anonymisé
+  survit en empreintes HMAC : aucun import ne le fait revenir. La clé
+  `CLE_EMPREINTES_OPPOSITION` va dans le `.env` (voir `.env.example`).
 
 - **Conservation des candidats, à la main** — l'échéance (24 mois après le
   dernier contact, ou après un consentement renouvelé) est calculée et

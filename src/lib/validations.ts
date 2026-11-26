@@ -17,6 +17,10 @@
 
 import { z } from "zod";
 import {
+  DUREE_CONSERVATION_CONTACT_MAX_MOIS,
+  DUREE_CONSERVATION_CONTACT_MIN_MOIS,
+} from "@/lib/conservation-contacts";
+import {
   ROLES_INFLUENCE,
   FAMILLES_DIRECTION,
   RELATIONS_DECLARABLES,
@@ -647,6 +651,13 @@ export const schemaCompteACreer = schemaCompte.extend({
 export const schemaContactACreer = schemaContact.extend({
   statut: parmiReferentiel(STATUTS_CONTACT).default(STATUT_CONTACT_PAR_DEFAUT),
   source: parmiReferentiel(SOURCES_CONTACT).default(SOURCE_CONTACT_PAR_DEFAUT),
+  /**
+   * Lot I6 : pourquoi cette personne n'est PAS celle, du même nom et de la
+   * même entreprise, qui s'est opposée au démarchage et a été effacée. Ne
+   * sert qu'à un administrateur RGPD (le service le vérifie), n'est pas
+   * stocké sur la fiche mais au journal.
+   */
+  homonymeMotif: z.string().trim().max(500).optional().nullable(),
 });
 
 /** Un besoin neuf est ouvert, en priorité normale. */
@@ -1530,6 +1541,41 @@ export const schemaProlongation = z.object({
 /** Anonymisation d'une sélection : jamais plus d'une page d'écran à la fois. */
 export const schemaSelectionCandidats = z.object({
   ids: z.array(z.string().trim().min(1)).min(1, "Aucun candidat sélectionné.").max(200),
+});
+
+/** Lot I6 : la durée de conservation des contacts, en mois entiers. */
+export const schemaParametresRgpd = z.object({
+  dureeConservationContactsMois: z.preprocess(
+    (valeur) => (typeof valeur === "string" && valeur.trim() !== "" ? Number(valeur) : valeur),
+    z
+      .number({ message: "Indiquez une durée en mois." })
+      .int("Indiquez un nombre entier de mois.")
+      .min(DUREE_CONSERVATION_CONTACT_MIN_MOIS, `Au moins ${DUREE_CONSERVATION_CONTACT_MIN_MOIS} mois.`)
+      .max(
+        DUREE_CONSERVATION_CONTACT_MAX_MOIS,
+        `Au plus ${DUREE_CONSERVATION_CONTACT_MAX_MOIS} mois, le repère CNIL : au-delà, prolongez fiche par fiche, avec un motif.`,
+      ),
+  ),
+});
+
+/** Lot I6 : prolonger une sélection de contacts, avec un seul motif. */
+export const schemaProlongationSelection = schemaProlongation.extend({
+  ids: z.array(z.string().trim().min(1)).min(1, "Aucun contact sélectionné.").max(200),
+});
+
+/** Lot I6 : la même sélection, pour les contacts. */
+export const schemaSelectionContacts = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1, "Aucun contact sélectionné.").max(200),
+  opposition: z.boolean().optional(),
+});
+
+/**
+ * Lot I6 : anonymiser un contact. `opposition` : la personne demande à ne
+ * plus jamais être contactée — son opposition survit alors à l'effacement
+ * (règle 4). Un contact déjà opposé la garde, que la case soit cochée ou non.
+ */
+export const schemaAnonymisationContact = z.object({
+  opposition: z.boolean().optional(),
 });
 
 export const schemaEntretien = z
