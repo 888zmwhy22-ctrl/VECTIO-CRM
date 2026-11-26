@@ -323,6 +323,10 @@ export async function executerImport({
     comptesExistants.filter((compte) => compte.typeCompte === "ESN_CONCURRENT").map((compte) => [compte.id, compte.nom]),
   );
   const comptesEsnHorsListe = new Set<string>();
+  /** Type de chaque compte connu : un import n'avertit que d'un type DIFFÉRENT. */
+  const typeDesComptes = new Map(comptesExistants.map((compte) => [compte.id, compte.typeCompte]));
+  /** Comptes créés par cet import avec un type demandé (ESN…) : nommés au compte rendu. */
+  const comptesTypes: string[] = [];
 
   /**
    * LA MAISON-MÈRE SE CHERCHE AVEC TOLÉRANCE (`cleEntreprise` : forme
@@ -574,7 +578,9 @@ export async function executerImport({
         if (depuisIndex) {
           compteId = depuisIndex;
           // Le type d'un compte EXISTANT ne change pas par import (règle 5).
-          if (typeDemande && typeDemande !== "CLIENT_FINAL") typesNonAppliques.add(nomEntreprise);
+          if (typeDemande && typeDemande !== (typeDesComptes.get(compteId) ?? "CLIENT_FINAL")) {
+            typesNonAppliques.add(nomEntreprise);
+          }
           const societeDuCompte = societeDesComptes.get(compteId);
           if (societeDuCompte && societeDuCompte !== societes.societeImport) {
             comptesAutreSociete.add(nomDesComptes.get(compteId) ?? nomEntreprise);
@@ -647,7 +653,9 @@ export async function executerImport({
           parCleTolerante.set(cleEntreprise(nomEntreprise), cree.id);
           societeDesComptes.set(cree.id, societes.societeImport);
           nomDesComptes.set(cree.id, nomEntreprise);
+          typeDesComptes.set(cree.id, typeDemande ?? "CLIENT_FINAL");
           if (typeDemande === "ESN_CONCURRENT") comptesEsn.set(cree.id, nomEntreprise);
+          if (typeDemande && typeDemande !== "CLIENT_FINAL") comptesTypes.push(nomEntreprise);
           // On alimente l'index au fil de l'eau : les lignes suivantes qui
           // citent la même entreprise la retrouveront sans requête.
           cacheComptes.set(cle, compteId);
@@ -1002,6 +1010,11 @@ export async function executerImport({
       },
       { libelle: "Rattachements refusés", nombre: rattachementsRefuses.length, detail: rattachementsRefuses.join(" ; ") || undefined },
     );
+  }
+  if (comptesTypes.length > 0) {
+    // Visible même sans liste : le type posé se lit au compte rendu, pas
+    // seulement à travers les contacts qu'il a tenus hors d'une liste.
+    rapport.push({ libelle: "Entreprises créées avec un type de compte (ESN…)", nombre: comptesTypes.length, detail: comptesTypes.join(", ") });
   }
   if (comptesEsnHorsListe.size > 0) {
     resultat.avertissements.push(
