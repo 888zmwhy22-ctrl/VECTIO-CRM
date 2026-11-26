@@ -218,6 +218,17 @@ describe("prolonger", () => {
     attendreEchec(
       await rgpd.prolongerConservationContact(a.id, { conservationJusquau: "2027-06-01", conservationMotif: "court" }, ADMIN, MAINTENANT),
     );
+    // Garder au-delà de l'échéance est une décision RGPD : GERER_RGPD seulement.
+    for (const code of ["FOUNDER", "DIRECTEUR", "MANAGER"]) {
+      const autre = contexteDe(null, contexteDuCode(code));
+      attendreEchec(
+        await rgpd.prolongerConservationContact(a.id, { conservationJusquau: "2027-06-01", conservationMotif: motif }, autre, MAINTENANT),
+      );
+      attendreEchec(
+        await rgpd.prolongerSelectionContacts({ ids: [a.id], conservationJusquau: "2027-06-01", conservationMotif: motif }, autre),
+      );
+      attendreEchec(await rgpd.lireConservationDuContact(a.id, autre, MAINTENANT));
+    }
     const bilan = attendreReussite(
       await rgpd.prolongerSelectionContacts({ ids: [a.id, b.id], conservationJusquau: "2027-06-01", conservationMotif: motif }, ADMIN),
     );
