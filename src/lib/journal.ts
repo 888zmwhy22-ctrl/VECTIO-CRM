@@ -192,6 +192,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     relationDeclaree: referentiel("Relation déclarée", NIVEAUX_RELATION),
     // Voir COMPTE : la liste triée des étiquettes, posées par l'import.
     etiquettes: texte("Étiquettes"),
+    // Pas une colonne non plus : les listes du contact, triées, avant et
+    // après un déplacement en masse (`deplacerContactsDeLImport`).
+    listes: texte("Listes"),
     // Lot I6 : la prolongation de conservation, décision d'un administrateur.
     conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
     conservationMotif: texte("Motif de la prolongation"),

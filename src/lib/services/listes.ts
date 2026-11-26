@@ -25,7 +25,8 @@ import { filtreContacts } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
-import { schemaAppartenanceListe, schemaListe } from "@/lib/validations";
+import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
+import { journaliserModification } from "@/lib/services/journal";
 import {
   echec,
   echecIntrouvable,
@@ -397,4 +398,116 @@ export async function basculerContactDansListe(
     update: {},
   });
   return reussite({ contactId, listeId });
+}
+
+// -----------------------------------------------------------------------------
+//  Un import versé dans la mauvaise liste (correctif du 26/11/2026)
+// -----------------------------------------------------------------------------
+
+export type BilanDeplacement = {
+  /** Contacts créés par l'import, retirés de la liste d'origine. */
+  retires: number;
+  /** Ajoutés à la liste de destination. */
+  ajoutes: number;
+  /** Retirés sans être ajoutés : opposés, archivés, chez un client ou une ESN. */
+  nonAjoutes: number;
+};
+
+/** Taille d'une transaction : un panel compte des milliers de contacts. */
+const PAQUET = 200;
+
+/**
+ * DÉPLACE, d'une liste vers une autre, les contacts CRÉÉS par un import — et
+ * seulement eux : `importBatchId` désigne le lot qui a fait naître la fiche.
+ * Un contact que l'import a seulement COMPLÉTÉ existait avant lui, peut-être
+ * déjà dans la liste d'origine à bon droit : il n'est pas touché.
+ *
+ * Les mêmes garde-fous que l'import pour entrer dans la liste de destination
+ * (règle 4, lot 9b, ESN concurrente) : un contact qui ne peut pas y entrer
+ * est quand même retiré de la liste d'origine, et compté.
+ *
+ * Journalisé contact par contact (« Listes : A → B »), dans la transaction
+ * qui écrit. Idempotent : relancé, il ne trouve plus personne à déplacer.
+ */
+export async function deplacerContactsDeLImport(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<BilanDeplacement>> {
+  const analyse = schemaDeplacementListeImport.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { batchId, depuisListeId, versListeId } = analyse.data;
+
+  // Défaire un import demande le même droit que l'importer.
+  const refusImport = exigerDroit(contexte, "creer", "IMPORT_CONTACTS");
+  if (refusImport) return refusImport;
+
+  const lot = await db.importBatch.findUnique({ where: { id: batchId }, select: { objet: true } });
+  if (!lot || lot.objet !== "CONTACT") return echecIntrouvable("Cet import de contacts n'existe plus.");
+
+  const [depuis, vers] = await Promise.all([
+    db.liste.findUnique({ where: { id: depuisListeId }, select: CHAMPS_DROITS }),
+    db.liste.findUnique({ where: { id: versListeId }, select: CHAMPS_DROITS }),
+  ]);
+  if (!depuis || !vers) return echecIntrouvable("Cette liste n'existe plus.");
+  for (const liste of [depuis, vers]) {
+    const refus = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
+    if (refus) return refus;
+  }
+
+  const contacts = await db.contact.findMany({
+    where: { importBatchId: batchId, listes: { some: { listeId: depuisListeId } } },
+    select: {
+      id: true,
+      optOut: true,
+      archiveLe: true,
+      compteId: true,
+      compte: { select: { typeCompte: true } },
+      listes: { select: { liste: { select: { id: true, nom: true } } } },
+    },
+  });
+  const fermes = await comptesFermesAuDemarchage(
+    db,
+    contacts.map((c) => c.compteId).filter((id): id is string => Boolean(id)),
+  );
+
+  const bilan: BilanDeplacement = { retires: 0, ajoutes: 0, nonAjoutes: 0 };
+  const nomVers = (await db.liste.findUniqueOrThrow({ where: { id: versListeId }, select: { nom: true } })).nom;
+  const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
+
+  for (let debut = 0; debut < contacts.length; debut += PAQUET) {
+    const paquet = contacts.slice(debut, debut + PAQUET);
+    await db.$transaction(async (transaction) => {
+      for (const contact of paquet) {
+        const avant = contact.listes.map(({ liste }) => liste.nom);
+        const peutEntrer =
+          !contact.optOut &&
+          !contact.archiveLe &&
+          contact.compte?.typeCompte !== "ESN_CONCURRENT" &&
+          !(contact.compteId && fermes.has(contact.compteId));
+        await transaction.contactDansListe.deleteMany({ where: { contactId: contact.id, listeId: depuisListeId } });
+        const dejaDansVers = contact.listes.some(({ liste }) => liste.id === versListeId);
+        if (peutEntrer && !dejaDansVers) {
+          await transaction.contactDansListe.create({ data: { contactId: contact.id, listeId: versListeId } });
+        }
+        const apres = contact.listes
+          .filter(({ liste }) => liste.id !== depuisListeId)
+          .map(({ liste }) => liste.nom)
+          .concat(peutEntrer && !dejaDansVers ? [nomVers] : []);
+        await journaliserModification(
+          transaction,
+          "CONTACT",
+          contact.id,
+          { listes: noms(avant) },
+          { listes: noms(apres) },
+          contexte,
+        );
+        bilan.retires++;
+        if (peutEntrer) bilan.ajoutes++;
+        else bilan.nonAjoutes++;
+      }
+      // Deux cents contacts, trois écritures chacun : au-delà des cinq
+      // secondes par défaut d'une transaction sur une base distante.
+    }, { timeout: 60_000 });
+  }
+  return reussite(bilan);
 }

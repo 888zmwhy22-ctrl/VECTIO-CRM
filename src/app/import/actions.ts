@@ -12,6 +12,8 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceImports from "@/lib/services/imports";
+import * as serviceListes from "@/lib/services/listes";
+import type { BilanDeplacement } from "@/lib/services/listes";
 import type { AnalyseFichier, BilanImport } from "@/lib/services/imports";
 import type { Correspondance } from "@/lib/import/noyau-import";
 import { contexteCourant } from "@/lib/utilisateur-courant";
@@ -94,4 +96,29 @@ export async function annulerImport(batchId: string): Promise<ResultatAction> {
 
   revalidatePath("/import");
   return { succes: true };
+}
+
+export type ResultatDeplacement =
+  | ({ succes: true } & BilanDeplacement)
+  | { succes: false; message: string };
+
+/** Déplace les contacts créés par un import d'une liste vers une autre. */
+export async function deplacerContactsDeLImport(
+  batchId: string,
+  depuisListeId: string,
+  versListeId: string,
+): Promise<ResultatDeplacement> {
+  const resultat = await appelerService(
+    async () =>
+      serviceListes.deplacerContactsDeLImport(
+        { batchId, depuisListeId, versListeId },
+        await contexteCourant("INTERFACE"),
+      ),
+    "Le déplacement n'a pas pu se faire.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath(`/import/${batchId}`);
+  revalidatePath(`/listes/${depuisListeId}`);
+  revalidatePath(`/listes/${versListeId}`);
+  return { succes: true, ...resultat.donnees };
 }

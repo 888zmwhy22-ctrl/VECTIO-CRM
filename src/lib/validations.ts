@@ -973,6 +973,21 @@ export const schemaCorrectionTache = schemaTache
     message: "Indiquez au moins ce qu'il faut corriger.",
   });
 
+/**
+ * Déplacer, d'une liste vers une autre, les contacts CRÉÉS par un import
+ * (correctif du 26/11/2026 : un panel versé dans la mauvaise liste).
+ */
+export const schemaDeplacementListeImport = z
+  .object({
+    batchId: z.string().trim().min(1),
+    depuisListeId: z.string().trim().min(1, "Choisissez la liste à vider."),
+    versListeId: z.string().trim().min(1, "Choisissez la liste de destination."),
+  })
+  .refine((d) => d.depuisListeId !== d.versListeId, {
+    message: "Choisissez deux listes différentes.",
+    path: ["versListeId"],
+  });
+
 export const schemaAppartenanceListe = z.object({
   contactId: z.string().trim().min(1),
   listeId: z.string().trim().min(1),

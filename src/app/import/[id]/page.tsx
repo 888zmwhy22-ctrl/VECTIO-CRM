@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { RapportImport } from "@/app/import/rapport-import";
+import { DeplacerListe } from "@/app/import/[id]/deplacer-liste";
 import type { LigneRapport } from "@/lib/import/moteur-import";
 import { champsDeLObjet, MOTS_IMPORT } from "@/lib/import/champs-importables";
 import { OBJETS_IMPORT, STATUTS_IMPORT, lireObjetImport, lireReferentiel } from "@/lib/referentiels";
@@ -117,6 +118,14 @@ export default async function DetailImport({
   // Depuis le correctif « import des panels » : le compte rendu chiffré et
   // les avertissements de l'import. Absent pour un lot plus ancien.
   const bilan = lireJson<{ rapport: LigneRapport[]; avertissements: string[] }>(batch.bilanJson);
+  // Correctif du 26/11/2026 : réparer un import versé dans la mauvaise liste.
+  const listes =
+    batch.objet === "CONTACT" && batch.fichesCreees > 0
+      ? (await db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } })).map((l) => ({
+          id: l.id,
+          libelle: l.nom,
+        }))
+      : [];
 
   return (
     <>
@@ -148,6 +157,8 @@ export default async function DetailImport({
             ton={batch.lignesIgnorees > 0 ? "attention" : undefined}
           />
         </div>
+
+        {listes.length > 1 ? <DeplacerListe batchId={batch.id} listes={listes} /> : null}
 
         {bilan && (bilan.rapport.length > 0 || bilan.avertissements.length > 0) ? (
           <Carte>
