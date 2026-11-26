@@ -189,10 +189,10 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
-  it("ne saute aucun entretien : sans « go » au dernier EC, il dit ce qui manque", async () => {
+  it("exige au moins l'EC1 « go » (les suivants sont facultatifs), et dit ce qui manque", async () => {
     const { mission, contexteBruno } = await situation({ avecGo: false });
     const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-    expect(refus.message).toContain("EC2");
+    expect(refus.message).toContain("EC1");
     expect(refus.message).toContain("pas de D+ sans RH+");
   });
 
@@ -201,6 +201,15 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
     expect(refus.message).toContain("le statut proposé");
     expect(refus.message).toContain("le montant proposé");
+  });
+
+  it("refuse un freelance sans EC1 « go » : la sélection se trace (ISO 9001)", async () => {
+    const { mission, contexteBruno } = await situation({
+      surchargeCandidat: { typeContrat: "FREELANCE", pretentionTjm: 600 },
+      avecGo: false,
+    });
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
+    expect(refus.message).toContain("EC1");
   });
 
   it("accepte un freelance avec son contrat, sans Propal ni RH+", async () => {

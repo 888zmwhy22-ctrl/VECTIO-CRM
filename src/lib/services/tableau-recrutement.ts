@@ -18,6 +18,7 @@
 import { addDays, endOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
+import { ecFacultatif } from "@/lib/services/recrutement";
 import { filtreEcheanceAvant } from "@/lib/conservation";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
@@ -48,11 +49,19 @@ export type MarcheEntonnoir = {
  * À partir du nombre de candidats ARRÊTÉS à chaque étape, on calcule combien
  * l'ont atteinte, et le taux de passage d'une marche à la suivante.
  *
+ * SAUF UN EC FACULTATIF SAUTÉ (corrections terrain V1, 26/11/2026) : un
+ * candidat passé d'EC1 en Propal n'a pas « atteint » l'EC2. `sautes` donne,
+ * par étape facultative, le nombre de candidats allés au-delà sans l'avoir
+ * menée ; ils sont retirés de cette marche seulement. Et le taux d'une marche
+ * se calcule sur la dernière marche OBLIGATOIRE qui la précède : rapportée à
+ * un EC2 facultatif, la Propal pourrait dépasser 100 %.
+ *
  * Fonction pure : elle se teste sans base.
  */
 export function calculerEntonnoir(
   parEtape: Record<string, number>,
   etapes: readonly { valeur: string; libelle: string }[] = ETAPES_RECRUTEMENT_EN_USAGE,
+  sautes: Record<string, number> = {},
 ): MarcheEntonnoir[] {
   // Un candidat resté à une étape retirée du paramétrage (EC3 quand on n'en
   // fait plus que deux) compte à la dernière étape en usage qui la précède.
@@ -70,12 +79,14 @@ export function calculerEntonnoir(
     .reverse()
     .map((etape) => {
       cumul += arretes.get(etape) ?? 0;
-      return cumul;
+      return Math.max(0, cumul - (ecFacultatif(etape) ? (sautes[etape] ?? 0) : 0));
     })
     .reverse();
 
   return etapes.map((etape, index) => {
-    const precedente = index > 0 ? atteintes[index - 1] : null;
+    let rangPrecedent = index - 1;
+    while (rangPrecedent > 0 && ecFacultatif(etapes[rangPrecedent].valeur)) rangPrecedent -= 1;
+    const precedente = index > 0 ? atteintes[rangPrecedent] : null;
     return {
       etape: etape.valeur,
       libelle: etape.libelle,
@@ -177,11 +188,12 @@ export async function lireTableauRecrutement({
   ]);
 
   const comptesParEtape = Object.fromEntries(parEtape.map((ligne) => [ligne.etape, ligne._count._all]));
+  const sautes = await compterEcSautes();
   const totalNoGo = noGo.reduce((total, ligne) => total + ligne._count._all, 0);
 
   return {
     indicateurs: { enProcess, sources30j, rtEnCours, rPlus30j },
-    entonnoir: calculerEntonnoir(comptesParEtape),
+    entonnoir: calculerEntonnoir(comptesParEtape, ETAPES_RECRUTEMENT_EN_USAGE, sautes),
     motifsNoGo: MOTIFS_NO_GO.map((motif) => {
       const nombre = noGo.find((ligne) => ligne.motifNoGo === motif.valeur)?._count._all ?? 0;
       return { ...motif, nombre, part: totalNoGo === 0 ? 0 : Math.round((nombre / totalNoGo) * 100) };
@@ -198,3 +210,25 @@ export async function lireTableauRecrutement({
 }
 
 export type TableauRecrutement = Awaited<ReturnType<typeof lireTableauRecrutement>>;
+
+/**
+ * Par EC facultatif en usage, les candidats allés AU-DELÀ sans l'avoir mené
+ * (aucun entretien de ce niveau, archives exclues). Même ensemble de
+ * candidats que l'entonnoir : `ACTIF`.
+ */
+async function compterEcSautes(): Promise<Record<string, number>> {
+  const ordre = ETAPES_RECRUTEMENT_EN_USAGE.map((etape) => etape.valeur);
+  const facultatifs = ordre.filter((etape) => ecFacultatif(etape));
+  const comptes = await Promise.all(
+    facultatifs.map((etape) =>
+      db.candidat.count({
+        where: {
+          ...ACTIF,
+          etape: { in: ordre.slice(ordre.indexOf(etape) + 1) },
+          entretiens: { none: { ...ACTIF, niveau: Number(etape.slice(2)) } },
+        },
+      }),
+    ),
+  );
+  return Object.fromEntries(facultatifs.map((etape, index) => [etape, comptes[index]]));
+}

@@ -268,7 +268,7 @@ export function PanneauDemarrage({
               {etat.etape === "RH_PLUS" && !etat.pieces.contrat ? null : (
                 <Piece
                   presente={etat.pieces.contrat}
-                  libelle={etat.estFreelance ? "Contrat freelance signé" : "Contrat signé"}
+                  libelle={etat.estFreelance ? "Contrat freelance signé (exigé pour le RH+)" : "Contrat signé (exigé pour le RH+)"}
                   nom="contrat"
                 />
               )}

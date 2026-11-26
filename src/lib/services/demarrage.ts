@@ -9,8 +9,9 @@
  *  MISSION)`, qui exige aussi la permission de placement. Hors de ce
  *  démarrage, la règle du recrutement reste entière.
  *
- *  CE QUE L'ON N'ASSOUPLIT PAS : aucun entretien sauté (la Propal exige le
- *  « go » au dernier EC, `preparerPassageEtape`), le contrat signé, l'ordre de
+ *  CE QUE L'ON N'ASSOUPLIT PAS : l'EC1 « go », freelance compris (la Propal
+ *  exige le « go » du dernier EC mené, `preparerPassageEtape` ; les EC
+ *  suivants sont facultatifs depuis le 26/11/2026), le contrat signé, l'ordre de
  *  mission, la date réelle, un candidat en process. La copie du titre de
  *  séjour n'est exigée que si l'autorisation de travail le demande (règle du
  *  RH+, inchangée). L'opposition au démarchage ne bloque pas : le candidat a
@@ -44,7 +45,6 @@ import {
 import type { MaillonPyramide } from "@/lib/point-hebdo";
 import {
   ETAPES_RECRUTEMENT,
-  NIVEAUX_ENTRETIEN,
   STATUTS_CANDIDAT,
   etapeEntretien,
   libelle,
@@ -319,9 +319,17 @@ function analyser(
   }
 
   if (estFreelance) {
+    // UN FREELANCE AUSSI A ÉTÉ SÉLECTIONNÉ (décision du 26/11/2026, ISO 9001,
+    // traçabilité de la sélection) : au moins un EC1 « go ». Pas pour une
+    // seconde mission : un consultant a déjà fait ses preuves.
+    if (candidat.statut !== "CONSULTANT" && etat.avisParNiveau.get(1) !== "GO") {
+      const entretien = `au moins son ${libelle(ETAPES_RECRUTEMENT, etapeEntretien(1))} avec un « go » (il se mène sur sa fiche)`;
+      phrases.push(entretien);
+      manques.push(manque("DEMARRAGE_ENTRETIENS", entretien, surLeCandidat));
+    }
     if (!dejaEnRhPlus && !documents.has("CONTRAT")) {
-      phrases.push("le contrat freelance signé en pièce jointe");
-      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe"));
+      phrases.push("le contrat freelance signé en pièce jointe (exigé pour le RH+)");
+      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe (exigé pour le RH+)"));
     }
   } else if (!dejaEnRhPlus) {
     // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
@@ -335,7 +343,10 @@ function analyser(
         case "CANDIDAT_ENTRETIEN":
           return manque("DEMARRAGE_ENTRETIENS", "ses entretiens, menés sur sa fiche", surLeCandidat);
         case "CANDIDAT_CONTRAT_SIGNE":
-          return manque("DEMARRAGE_CONTRAT", entree.libelle);
+          // Le contrat n'est pas une condition de la Propal : c'est le RH+,
+          // enchaîné dans ce geste, qui l'exige. Le dire évite de croire
+          // qu'une Propal attend un contrat signé.
+          return manque("DEMARRAGE_CONTRAT", `${entree.libelle} (exigé pour le RH+)`);
         case "CANDIDAT_COPIE_TITRE_SEJOUR":
           return manque("DEMARRAGE_TITRE_SEJOUR", entree.libelle);
         default:
@@ -343,11 +354,13 @@ function analyser(
       }
     };
     if (propalNecessaire) {
-      const dernierEc = etapeEntretien(NIVEAUX_ENTRETIEN);
+      // Les EC au-delà de l'EC1 sont FACULTATIFS (corrections terrain V1) :
+      // la Propal exige le « go » du dernier entretien MENÉ, et l'EC1 toujours.
+      const premierEc = etapeEntretien(1);
       const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
-      if (rang < rangEtapeRecrutement(dernierEc)) {
+      if (rang < rangEtapeRecrutement(premierEc)) {
         // Le « go » manquant découle de l'étape : le dire une fois suffit.
-        const entretiens = `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`;
+        const entretiens = `au moins son ${libelle(ETAPES_RECRUTEMENT, premierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; il se mène sur sa fiche)`;
         chaine.push(entretiens);
         manques.push(manque("DEMARRAGE_ENTRETIENS", entretiens, surLeCandidat));
         const autres = propal.manques.filter(

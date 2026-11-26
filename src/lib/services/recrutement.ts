@@ -15,7 +15,11 @@
  *  premier manque trouvé.
  *
  *  Trois principes :
- *    - on avance d'UNE étape à la fois : chaque passage vérifie ses conditions ;
+ *    - on avance d'UNE étape à la fois : chaque passage vérifie ses conditions.
+ *      UNE EXCEPTION (corrections terrain V1, 26/11/2026) : les entretiens
+ *      au-delà de l'EC1 sont FACULTATIFS — il n'y en a pas toujours. On passe
+ *      donc d'un EC directement en Propal, et la Propal exige le « go » du
+ *      DERNIER entretien réellement mené (`ecFacultatif`, `dernierNiveauMene`) ;
  *    - revenir en arrière reste possible (une erreur se corrige), et c'est
  *      journalisé comme le reste ;
  *    - un entretien « no go » écarte le candidat, à l'étape de l'entretien :
@@ -102,6 +106,35 @@ export async function lireEtatRecrutement(candidatId: string): Promise<EtatRecru
 /** Une fiche est « validée » quand son CV est joint (section 3 bis). */
 export function ficheValidee(etat: Pick<EtatRecrutement, "documents">): boolean {
   return etat.documents.has("CV");
+}
+
+/**
+ * Le niveau du dernier entretien MENÉ (le plus haut niveau qui a un avis),
+ * borné au processus en usage ; `null` si aucun entretien n'a eu lieu.
+ */
+export function dernierNiveauMene(avisParNiveau: ReadonlyMap<number, string>): number | null {
+  let dernier: number | null = null;
+  for (const niveau of avisParNiveau.keys()) {
+    if (niveau <= NIVEAUX_ENTRETIEN && (dernier === null || niveau > dernier)) dernier = niveau;
+  }
+  return dernier;
+}
+
+/** Une étape d'entretien au-delà de l'EC1 : elle peut être sautée. */
+export function ecFacultatif(etape: string): boolean {
+  const niveau = /^EC(\d)$/.exec(etape)?.[1];
+  return niveau !== undefined && Number(niveau) > 1;
+}
+
+/**
+ * Le saut permis : d'un entretien directement en Propal, quand toutes les
+ * étapes sautées sont des EC facultatifs. Aucun autre saut n'existe.
+ */
+export function sautPermis(depuis: string, cible: string): boolean {
+  if (cible !== "PROPAL" || rang(depuis) < rang("EC1")) return false;
+  return ETAPES_RECRUTEMENT_EN_USAGE.slice(rang(depuis) + 1, rang(cible)).every((etape) =>
+    ecFacultatif(etape.valeur),
+  );
 }
 
 function rang(etape: string): number {
@@ -232,7 +265,9 @@ export function manquesPourEtape(
       break;
 
     case "PROPAL":
-      exigerGo(NIVEAUX_ENTRETIEN);
+      // Le « go » du DERNIER entretien mené : l'EC2 et l'EC3 sont facultatifs,
+      // mais l'EC1 ne l'est jamais — sans aucun entretien, c'est lui qui manque.
+      exigerGo(dernierNiveauMene(avisParNiveau) ?? 1);
       if (!candidat.propositionContrat) {
         ajouter("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)");
       }
@@ -338,14 +373,29 @@ export function blocagesDuProcessus(etat: EtatRecrutement): Manque[] {
 export async function verifierPassage(
   candidatId: string,
   contexte: Contexte,
-): Promise<ResultatService<{ etapeSuivante: EtapeRecrutement | null; manques: ManqueAffiche[] }>> {
+): Promise<
+  ResultatService<{
+    etapeSuivante: EtapeRecrutement | null;
+    manques: ManqueAffiche[];
+    /** L'EC suivant est facultatif : ce qui manque pour aller DIRECTEMENT en Propal. */
+    propalDirecte: { manques: ManqueAffiche[] } | null;
+  }>
+> {
   const etat = await lireEtatRecrutement(candidatId);
   if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");
 
   const suivante = etapeSuivante(etat.candidat.etape);
   const blocages = blocagesDuProcessus(etat);
   const manques = suivante ? [...blocages, ...manquesPourEtape(etat, suivante)] : [];
-  return reussite({ etapeSuivante: suivante, manques: await resoudreManques(manques, contexte) });
+  const raccourci =
+    suivante !== null && suivante !== "PROPAL" && sautPermis(etat.candidat.etape, "PROPAL")
+      ? [...blocages, ...manquesPourEtape(etat, "PROPAL")]
+      : null;
+  return reussite({
+    etapeSuivante: suivante,
+    manques: await resoudreManques(manques, contexte),
+    propalDirecte: raccourci ? { manques: await resoudreManques(raccourci, contexte) } : null,
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -378,7 +428,7 @@ export async function changerEtapeCandidat(
   }
   if (ecart === 0) return reussite(actuel);
 
-  if (ecart > 1) {
+  if (ecart > 1 && !sautPermis(actuel.etape, cible)) {
     const suivante = etapeSuivante(actuel.etape);
     return echec(
       `On avance d'une étape à la fois : le candidat est en ${libelle(ETAPES_RECRUTEMENT, actuel.etape)}, l'étape suivante est ${libelle(ETAPES_RECRUTEMENT, suivante ?? cible)}.`,
@@ -388,7 +438,7 @@ export async function changerEtapeCandidat(
   const maintenant = new Date();
   let donnees: Partial<Candidat> = { etape: cible };
 
-  if (ecart === 1) {
+  if (ecart >= 1) {
     const blocages = blocagesDuProcessus(etat);
     if (actuel.statut !== "EN_PROCESS") {
       return avecManques(

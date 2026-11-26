@@ -19,7 +19,20 @@ describe("entonnoir", () => {
       ["SOURCING", 10, null],
       ["EC1", 4, 40],
       ["EC2", 2, 50],
-      ["PROPAL", 1, 50],
+      // Rapportée à l'EC1, dernière marche obligatoire : l'EC2 est facultatif.
+      ["PROPAL", 1, 25],
+      ["RH_PLUS", 0, 0],
+    ]);
+  });
+
+  it("ne compte pas l'EC2 d'un candidat passé d'EC1 directement en Propal", () => {
+    const entonnoir = calculerEntonnoir({ EC1: 2, PROPAL: 2 }, undefined, { EC2: 1 });
+
+    expect(entonnoir.map((marche) => [marche.etape, marche.atteinte, marche.tauxDePassage])).toEqual([
+      ["SOURCING", 4, null],
+      ["EC1", 4, 100],
+      ["EC2", 1, 25],
+      ["PROPAL", 2, 50],
       ["RH_PLUS", 0, 0],
     ]);
   });

@@ -40,7 +40,8 @@ export function ProcessusCandidat({
   etape,
   statut,
   etapeSuivante,
-  manques,
+  manques: manquesSuivante,
+  propalDirecte,
   utilisateurs,
   lectureSeule,
 }: {
@@ -49,6 +50,11 @@ export function ProcessusCandidat({
   statut: string;
   etapeSuivante: string | null;
   manques: ManqueAffiche[];
+  /**
+   * L'EC suivant est facultatif (corrections terrain V1) : ce qui manque pour
+   * aller DIRECTEMENT en Propal. `null` quand ce raccourci n'existe pas.
+   */
+  propalDirecte: { manques: ManqueAffiche[] } | null;
   /** Pour l'EC saisi sur place : qui peut l'avoir mené. */
   utilisateurs: OptionSimple[];
   lectureSeule: boolean;
@@ -59,6 +65,12 @@ export function ProcessusCandidat({
   const cleAction = `etape-candidat:${candidatId}`;
   const [contrat, setContrat] = useState("");
   const [montant, setMontant] = useState("");
+  // Choisir la Propal sans passer par l'EC facultatif : la cible et ce qui
+  // manque changent, le reste de l'écran est le même.
+  const [versPropal, setVersPropal] = useState(false);
+  const raccourci = versPropal && propalDirecte !== null;
+  const cible = raccourci ? "PROPAL" : etapeSuivante;
+  const manques = raccourci ? propalDirecte.manques : manquesSuivante;
 
   // La saisie de la Propal survit à un aller-retour (texte seulement), et
   // s'efface dès que le passage aboutit.
@@ -86,7 +98,7 @@ export function ProcessusCandidat({
   const rangActuel = ETAPES_RECRUTEMENT_EN_USAGE.findIndex((entree) => entree.valeur === etape);
   const statutLu = lireReferentiel(STATUTS_CANDIDAT, statut);
   const enProcess = statut === "EN_PROCESS";
-  const suivante = etapeSuivante ? lireReferentiel(ETAPES_RECRUTEMENT, etapeSuivante) : null;
+  const suivante = cible ? lireReferentiel(ETAPES_RECRUTEMENT, cible) : null;
 
   function passer(cible: string, proposition?: { propositionContrat: string; propositionMontant: string }) {
     setErreur(null);
@@ -149,6 +161,33 @@ export function ProcessusCandidat({
               Prochaine étape : <span className="font-semibold">{suivante.libelle}</span>
             </p>
 
+            {propalDirecte && etapeSuivante && !lectureSeule && enProcess ? (
+              <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Étape visée">
+                {[
+                  { valeur: false, libelle: `Passer en ${lireReferentiel(ETAPES_RECRUTEMENT, etapeSuivante).libelle}` },
+                  { valeur: true, libelle: "Aller directement en Propal" },
+                ].map((choix) => (
+                  <button
+                    key={choix.libelle}
+                    type="button"
+                    aria-pressed={versPropal === choix.valeur}
+                    onClick={() => setVersPropal(choix.valeur)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1",
+                      versPropal === choix.valeur
+                        ? "border-marque/50 bg-marque-doux font-semibold text-texte"
+                        : "border-bordure text-texte-doux hover:text-texte",
+                    )}
+                  >
+                    {choix.libelle}
+                  </button>
+                ))}
+                <span className="self-center text-texte-faible">
+                  Les entretiens après l&apos;EC1 sont facultatifs.
+                </span>
+              </div>
+            ) : null}
+
             {/* Lot « Débloquer en un clic » : chaque manque se complète ICI —
                 CV, disponibilité, EC mené, remise en process — puis le passage
                 se fait d'un clic. Le service revérifie tout au passage. */}
@@ -189,13 +228,13 @@ export function ProcessusCandidat({
                 disabled={enCours || !pret}
                 onClick={() =>
                   passer(
-                    etapeSuivante!,
-                    etapeSuivante === "PROPAL" ? { propositionContrat: contrat, propositionMontant: montant } : undefined,
+                    cible!,
+                    cible === "PROPAL" ? { propositionContrat: contrat, propositionMontant: montant } : undefined,
                   )
                 }
               >
                 {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                {etapeSuivante === "PROPAL" ? "Faire la Propal" : `Passer en ${suivante.libelle}`}
+                {cible === "PROPAL" ? "Faire la Propal" : `Passer en ${suivante.libelle}`}
               </Bouton>
             )}
           </>

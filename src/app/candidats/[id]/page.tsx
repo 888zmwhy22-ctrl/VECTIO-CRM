@@ -224,6 +224,7 @@ export default async function FicheCandidat({
             statut={candidat.statut}
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
+            propalDirecte={passage.succes ? passage.donnees.propalDirecte : null}
             utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
           />

@@ -214,6 +214,10 @@ describe("le D+ exige ses conditions", () => {
     });
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
     await joindreDocument(candidat.id, "CONTRAT");
+    // Sa sélection se trace (ISO 9001) : un EC1 « go », comme pour un salarié.
+    await db.entretien.create({
+      data: { candidatId: candidat.id, niveau: 1, dateEntretien: new Date("2026-10-01T10:00:00"), compteRendu: "Bien", avis: "GO" },
+    });
 
     // Un freelance n'a pas de parcours RH interne : son contrat en tient lieu.
     const demarree = attendreReussite(
