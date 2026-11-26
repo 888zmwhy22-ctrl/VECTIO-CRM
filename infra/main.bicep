@@ -64,7 +64,7 @@ param identifiantClientGraph string = ''
 param idBibliothequeSharePointProd string = ''
 param idBibliothequeSharePointRecette string = ''
 
-@description('Nom de domaine propre accepte par le serveur MCP, le jour ou il existe (ex. crm.vectio.fr).')
+@description('Nom de domaine propre accepte par le serveur MCP, le jour ou il existe (ex. crm.vectio-consulting.fr).')
 param hotesMcpSupplementaires string = ''
 
 @description('Adresses prevenues par les alertes de production, separees par des virgules. Passees a la commande, jamais ecrites dans le depot.')
