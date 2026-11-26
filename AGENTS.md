@@ -95,7 +95,10 @@ décision, pas paraphraser le *quoi* du code.
    (`valeursBmSansChoix`) ; les initiales (`correspondAuxInitiales`) ne sont
    qu'une PROPOSITION, à confirmer, jamais un choix. Une
    valeur « non attribuée », inconnue ou désignant un collaborateur absent ou
-   inactif fait naître la fiche SANS PORTEUR — seule exception à la règle 10
+   inactif fait naître la fiche SANS PORTEUR. Au réimport, un porteur VIDE
+   se remplit (règle 5) par celui que désigne la colonne BM ou l'option
+   « Attribuer à », jamais par le repli sur qui importe ; un porteur
+   existant ne change jamais. C'est la seule exception à la règle 10
    (« toute création renseigne son propriétaire »), voulue : attribuer à qui
    importe une fiche qui n'est pas la sienne ne se remarque pas, une fiche
    sans porteur se réattribue depuis l'organigramme (règle 17).

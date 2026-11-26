@@ -140,6 +140,10 @@ export async function executerImport({
   let numerosSepares = 0;
   let numerosEnNotes = 0;
   let enrichissementsSansResultat = 0;
+  /** Fiches existantes sans porteur qui en ont reçu un (réimport). */
+  let porteursDonnes = 0;
+  /** Fiches qui, après cet import, n'ont TOUJOURS pas de porteur. */
+  let fichesSansPorteur = 0;
   const etiquettesPosees = new Map<string, number>();
   const comptesEtiquetes = new Map<string, number>();
   /** Comptes déjà portés par une AUTRE société que celle choisie. */
@@ -570,9 +574,16 @@ export async function executerImport({
 
       // Propriétaire : la colonne « BM » du fichier prime sur le choix global
       // fait dans les options de l'assistant.
-      const proprietaireLigne = proprietaires.resoudre(
-        valeurChamp(ligne, correspondance, "proprietaire"),
-      );
+      const valeurBm = valeurChamp(ligne, correspondance, "proprietaire");
+      const proprietaireLigne = proprietaires.resoudre(valeurBm);
+      /**
+       * LE PORTEUR QU'UNE FICHE EXISTANTE SANS PORTEUR PEUT RECEVOIR (correctif
+       * du 26/11/2026) : celui que DÉSIGNE le fichier — la colonne BM — ou
+       * l'option « Attribuer à » choisie à l'écran. Jamais le repli implicite
+       * sur la personne qui importe : une fiche sans porteur peut l'être par
+       * décision, et un réimport ne doit pas la lui donner en silence.
+       */
+      const porteurDesigne = valeurBm ? proprietaireLigne : (proprietaireId ?? null);
 
       // Recherche d'un contact déjà présent, par ordre de fiabilité
       // décroissante : l'email d'abord, le couple nom/entreprise ensuite.
@@ -631,6 +642,16 @@ export async function executerImport({
           aCompleter.optOutLe = maintenant;
           oppositionsPosees++;
         }
+
+        // UN PORTEUR VIDE EST UN CHAMP VIDE (règle 5) : le réimport le
+        // remplit, et ne remplace JAMAIS un porteur existant. Sans cela, une
+        // fiche née sans porteur le restait alors que son BM était désormais
+        // reconnu — constaté en recette le 26/11/2026.
+        if (!actuel.proprietaireId && porteurDesigne) {
+          aCompleter.proprietaireId = porteurDesigne;
+          porteursDonnes++;
+        }
+        if (!actuel.proprietaireId && !porteurDesigne) fichesSansPorteur++;
 
         // Un contact archivé présent dans le fichier redevient actif : le
         // fichier atteste qu'il est de nouveau une cible de prospection.
@@ -707,6 +728,7 @@ export async function executerImport({
         });
         resultat.contactsCrees++;
         contactEcrit = cree.id;
+        if (!proprietaireLigne) fichesSansPorteur++;
         if (effet?.statut) statutsPoses++;
         if (effet?.opposition) oppositionsPosees++;
 
@@ -817,10 +839,16 @@ export async function executerImport({
     { libelle: "Numéros séparés perso / pro", nombre: numerosSepares },
     { libelle: "Numéros supplémentaires gardés en notes", nombre: numerosEnNotes },
   );
-  const sansPorteur = [...proprietaires.nonAttribues.values()].reduce((total, { lignes: n }) => total + n, 0);
+  // Ce qui est VRAI dans la base après l'import, pas ce que la colonne BM
+  // disait : une ligne « Nicolas » sur une fiche qui a déjà un porteur ne
+  // laisse personne sans porteur.
   rapport.push({
-    libelle: "Lignes sans porteur",
-    nombre: sansPorteur,
+    libelle: "Porteurs donnés à des fiches qui n'en avaient pas",
+    nombre: porteursDonnes,
+  });
+  rapport.push({
+    libelle: "Fiches sans porteur après l'import",
+    nombre: fichesSansPorteur,
     detail: [...proprietaires.nonAttribues.keys()].join(", ") || undefined,
   });
   rapport.push({
