@@ -50,7 +50,7 @@ import {
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
-import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { ficheFinanciereDe, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { coutJournalierDe } from "@/lib/cout-employeur";
 import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
@@ -342,7 +342,8 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
   // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : un responsable voit
   // les coûts de SON équipe, pas ceux de l'agence voisine.
   const visibilite = await visibiliteFinanciereDe(contexte);
-  const salaireVisible = visibilite.pour({ proprietaireId: consultant.proprietaireId });
+  // Le porteur de sa mission et sa ligne le voient aussi (point 5).
+  const salaireVisible = visibilite.pour(await ficheFinanciereDe(consultant));
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur, règle 19).
   if (salaireVisible && consultant.salaireAnnuelCentimes !== null) {
     await tracerConsultationSalaire(consultant.id, contexte, maintenant);

@@ -27,6 +27,7 @@
  * =============================================================================
  */
 
+import { db } from "@/lib/db";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { compteVisible, ficheVisible, type Perimetre } from "@/lib/perimetre";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
@@ -47,13 +48,21 @@ import { perimetreDe } from "@/lib/services/perimetre";
  * ON LE FABRIQUE, PUIS ON L'INTERROGE : le périmètre coûte une requête, et une
  * liste de deux cents consultants ne doit pas en déclencher deux cents.
  */
+/**
+ * Une fiche dont on juge les montants. Pour une PERSONNE (son salaire), les
+ * porteurs de ses missions en cours ou à démarrer comptent aussi
+ * (corrections terrain V1, point 5) : celui qui porte sa mission, et toute sa
+ * ligne, voient ce qu'elle coûte — en plus de qui la suit, et de sa ligne.
+ */
+export type FicheFinanciere = FicheProtegee & { porteursDeMissions?: readonly (string | null)[] };
+
 export type VisibiliteFinanciere = {
   /** Vrai si la permission est accordée, périmètre non compris. */
   readonly permise: boolean;
   /** Vrai si CETTE fiche-ci montre ses montants à qui regarde. */
-  pour(fiche: FicheProtegee | undefined): boolean;
+  pour(fiche: FicheFinanciere | undefined): boolean;
   /** La valeur, ou `null` si elle doit rester masquée. */
-  masquer<T>(valeur: T, fiche?: FicheProtegee): T | null;
+  masquer<T>(valeur: T, fiche?: FicheFinanciere): T | null;
 };
 
 export function visibiliteFinanciere(
@@ -62,7 +71,7 @@ export function visibiliteFinanciere(
 ): VisibiliteFinanciere {
   const permise = peutVoirCouts(contexte);
 
-  function pour(fiche: FicheProtegee | undefined): boolean {
+  function pour(fiche: FicheFinanciere | undefined): boolean {
     if (!permise) return false;
     // Périmètre total — portée groupe ET rattachement au Groupe : aucun
     // périmètre à calculer. Depuis le lot 9d, la portée seule ne suffit plus :
@@ -73,15 +82,44 @@ export function visibiliteFinanciere(
     // existe — un consultant dont l'ingénieur d'affaires est parti — et
     // l'ouvrir à tous serait exactement l'inverse de ce qu'on cherche.
     if (!fiche) return false;
-    return estSienne(contexte, fiche) || estDansSonPerimetre(perimetre, fiche);
+    const voitLePorteur = (porteur: FicheProtegee) => estSienne(contexte, porteur) || estDansSonPerimetre(perimetre, porteur);
+    if (voitLePorteur(fiche)) return true;
+    return (fiche.porteursDeMissions ?? []).some((porteur) => porteur !== null && voitLePorteur({ proprietaireId: porteur }));
   }
 
   return {
     permise,
     pour,
-    masquer<T>(valeur: T, fiche?: FicheProtegee): T | null {
+    masquer<T>(valeur: T, fiche?: FicheFinanciere): T | null {
       return pour(fiche) ? valeur : null;
     },
+  };
+}
+
+/**
+ * Les porteurs des missions EN COURS OU À DÉMARRER de chaque personne
+ * (corrections terrain V1, point 5) : c'est la mission d'aujourd'hui qui
+ * ouvre le salaire, pas une mission terminée chez un autre client.
+ */
+export async function porteursDesMissionsActives(candidatIds: readonly string[]): Promise<Map<string, string[]>> {
+  const porteurs = new Map<string, string[]>();
+  if (candidatIds.length === 0) return porteurs;
+  const missions = await db.mission.findMany({
+    where: { candidatId: { in: [...candidatIds] }, archiveLe: null, statut: { in: [...STATUTS_MISSION_ACTIFS] } },
+    select: { candidatId: true, proprietaireId: true },
+  });
+  for (const mission of missions) {
+    if (!mission.proprietaireId) continue;
+    porteurs.set(mission.candidatId, [...(porteurs.get(mission.candidatId) ?? []), mission.proprietaireId]);
+  }
+  return porteurs;
+}
+
+/** Une personne, avec les porteurs de ses missions : la fiche que juge `pour`. */
+export async function ficheFinanciereDe(personne: { id: string; proprietaireId: string | null }): Promise<FicheFinanciere> {
+  return {
+    proprietaireId: personne.proprietaireId,
+    porteursDeMissions: (await porteursDesMissionsActives([personne.id])).get(personne.id) ?? [],
   };
 }
 

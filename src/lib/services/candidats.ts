@@ -69,6 +69,8 @@ import {
   refusSurDocument,
   refusSurPersonne,
   visibiliteFinanciere,
+  ficheFinanciereDe,
+  porteursDesMissionsActives,
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -192,6 +194,8 @@ export async function listerCandidats(
     }),
   ]);
   const dernieres = await dernieresMissions(candidats.map((candidat) => candidat.id));
+  // Les porteurs des missions en cours ouvrent aussi le salaire (point 5).
+  const porteurs = salaireVisible ? await porteursDesMissionsActives(candidats.map((candidat) => candidat.id)) : new Map();
 
   return {
     ...liste(
@@ -200,7 +204,10 @@ export async function listerCandidats(
         // LIGNE PAR LIGNE, comme le dit le commentaire du haut : la permission
         // ET le périmètre (règle 19). La liste montrait le salaire de tout le
         // vivier à qui portait la permission, périmètre ignoré.
-        salaireAnnuelCentimes: visibilite.pour({ proprietaireId: candidat.proprietaireId })
+        salaireAnnuelCentimes: visibilite.pour({
+          proprietaireId: candidat.proprietaireId,
+          porteursDeMissions: porteurs.get(candidat.id) ?? [],
+        })
           ? candidat.salaireAnnuelCentimes
           : null,
         // L'ancienne colonne en k€ ne sort plus, pour personne.
@@ -314,7 +321,8 @@ export async function lireFicheCandidat(
 
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur) : c'est
   // la donnée réservée du CRM (règle 19).
-  if (visibilite.pour(candidat) && candidat.salaireAnnuelCentimes !== null) {
+  const ficheFinanciere = await ficheFinanciereDe(candidat);
+  if (visibilite.pour(ficheFinanciere) && candidat.salaireAnnuelCentimes !== null) {
     await tracerConsultationSalaire(candidat.id, contexte);
   }
 
@@ -327,9 +335,9 @@ export async function lireFicheCandidat(
       // Q3b : les pièces RH vivent dans le dossier « Bilans et entretiens ».
       .filter((document) => !estDocumentRh(document.type))
       .map(({ mission: _mission, ...document }) => document),
-    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, candidat),
+    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, ficheFinanciere),
     salaireAnnuel: null,
-    salaireVisible: visibilite.pour(candidat),
+    salaireVisible: visibilite.pour(ficheFinanciere),
     positionnements,
     positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
     activites: candidat.activites.map((activite) => ({
@@ -435,7 +443,7 @@ export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   const visibilite = visibiliteFinanciere(contexte, perimetre);
   return reussite({
     ...candidat,
-    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, candidat),
+    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, await ficheFinanciereDe(candidat)),
     salaireAnnuel: null,
   });
 }

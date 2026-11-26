@@ -338,6 +338,15 @@ export function preparerPassageEtape(
       rhPlusLe: actuel.rhPlusLe ?? maintenant,
       statut: "CONSULTANT",
       consultantDepuisLe: actuel.consultantDepuisLe ?? maintenant,
+      // LE SALAIRE SIGNÉ EST CELUI DE LA PROPAL (corrections terrain V1,
+      // point 5) : sans cette reprise, la fiche consultant restait vide tant
+      // que personne ne le ressaisissait. Un salaire déjà renseigné ne change
+      // jamais (règle 5 : on ne remplit que ce qui est vide).
+      ...(remunerationDe(actuel.propositionContrat) === "SALAIRE" &&
+      actuel.salaireAnnuelCentimes === null &&
+      actuel.propositionSalaireCentimes !== null
+        ? { salaireAnnuelCentimes: actuel.propositionSalaireCentimes }
+        : {}),
     };
   }
 
