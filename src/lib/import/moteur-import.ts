@@ -26,11 +26,14 @@
 import { db } from "@/lib/db";
 import { comptesFermesAuDemarchage } from "@/lib/prospection";
 import { normaliser } from "@/lib/utils";
+import { cleEntreprise } from "@/lib/entreprises";
+import { TYPES_COMPTE } from "@/lib/referentiels";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
 import {
   champsNonVides,
   emailPlausible,
   normaliserUrl,
+  lireReferentielLibre,
   preparerResolutionParCorrespondance,
   preparerSocietes,
   valeurChamp,
@@ -274,6 +277,14 @@ export async function executerImport({
    */
   async function rattachableALaListe(compteIdDuContact: string | null): Promise<boolean> {
     if (!compteIdDuContact) return true;
+    // UNE ESN CONCURRENTE NE SE PROSPECTE PAS (correctif « import des
+    // panels », décision de Louis du 26/11/2026) : ses contacts sont créés,
+    // jamais versés dans la liste, et le compte rendu la nomme.
+    const esn = comptesEsn.get(compteIdDuContact);
+    if (esn) {
+      comptesEsnHorsListe.add(esn);
+      return false;
+    }
     if (!(await fermeAuDemarchage(compteIdDuContact))) return true;
     comptesIgnoresPourLaListe.add(comptesFermes.get(compteIdDuContact) as string);
     return false;
@@ -302,11 +313,115 @@ export async function executerImport({
   const clientsHistoriquesDeclares = new Set<string>();
 
   const comptesExistants = await db.compte.findMany({
-    select: { id: true, nom: true, archiveLe: true, entite: true },
+    select: { id: true, nom: true, archiveLe: true, entite: true, typeCompte: true },
     // Les fiches actives d'abord : face à deux homonymes, l'une active et
     // l'autre archivée, c'est l'active qui doit être retenue.
     orderBy: { archiveLe: { sort: "asc", nulls: "first" } },
   });
+  /** Comptes « ESN / concurrent » rencontrés : id → nom. */
+  const comptesEsn = new Map(
+    comptesExistants.filter((compte) => compte.typeCompte === "ESN_CONCURRENT").map((compte) => [compte.id, compte.nom]),
+  );
+  const comptesEsnHorsListe = new Set<string>();
+
+  /**
+   * LA MAISON-MÈRE SE CHERCHE AVEC TOLÉRANCE (`cleEntreprise` : forme
+   * juridique, mot « groupe », accents, ponctuation) — la même clé que la
+   * création d'un compte, pour ne jamais créer « Safran Groupe » à côté de
+   * « SAFRAN ». Toute la base, toutes sociétés : le dédoublonnage est global
+   * (règle 17). Les comptes actifs d'abord, comme l'index des noms.
+   */
+  const parCleTolerante = new Map<string, string>();
+  for (const compte of comptesExistants) {
+    const cle = cleEntreprise(compte.nom);
+    if (cle && !parCleTolerante.has(cle)) parCleTolerante.set(cle, compte.id);
+  }
+  const rattachements: string[] = [];
+  const maisonsMeresCreees: string[] = [];
+  const rattachementsConserves: string[] = [];
+  const rattachementsRefuses: string[] = [];
+  const typesNonAppliques = new Set<string>();
+  /** Une filiale n'est jugée qu'une fois par import. */
+  const filialesTraitees = new Set<string>();
+
+  /** La maison-mère nommée par le fichier : retrouvée, ou créée. */
+  async function maisonMere(nomGroupe: string): Promise<{ id: string; nom: string; archiveLe: Date | null }> {
+    const cle = cleEntreprise(nomGroupe);
+    const connue = parCleTolerante.get(cle);
+    if (connue) {
+      return db.compte.findUniqueOrThrow({ where: { id: connue }, select: { id: true, nom: true, archiveLe: true } });
+    }
+    const cree = await db.$transaction(async (transaction) => {
+      const compte = await transaction.compte.create({
+        data: {
+          nom: nomGroupe,
+          pays: "France",
+          statut: "PROSPECT",
+          typeCompte: "CLIENT_FINAL",
+          entite: societes.societeImport,
+          proprietaireId: proprietaireParDefaut,
+        },
+        select: { id: true, nom: true, archiveLe: true },
+      });
+      await journaliserCreation(transaction, "COMPTE", compte.id, contexte);
+      return compte;
+    });
+    resultat.comptesCrees++;
+    maisonsMeresCreees.push(cree.nom);
+    parCleTolerante.set(cle, cree.id);
+    cacheComptes.set(normaliser(nomGroupe), cree.id);
+    societeDesComptes.set(cree.id, societes.societeImport);
+    nomDesComptes.set(cree.id, cree.nom);
+    return cree;
+  }
+
+  /**
+   * RATTACHE une filiale à sa maison-mère (`compteParentId`), sans jamais la
+   * fusionner. Ne REMPLACE jamais un rattachement existant (règle 5), ne
+   * touche pas un compte d'une autre société (règle 32), refuse un cycle — un
+   * compte qui deviendrait l'ancêtre de lui-même ferait boucler
+   * l'organigramme. Tout se journalise, tout se nomme au compte rendu.
+   */
+  async function rattacherAuGroupe(filialeId: string, nomGroupe: string): Promise<void> {
+    if (filialesTraitees.has(filialeId)) return;
+    filialesTraitees.add(filialeId);
+    const actuel = await db.compte.findUniqueOrThrow({ where: { id: filialeId } });
+    if (cleEntreprise(actuel.nom) === cleEntreprise(nomGroupe)) return;
+    if (actuel.entite !== societes.societeImport) {
+      // Déjà rattachée là où le fichier le dit (souvent par l'import de
+      // l'autre société) : rien à signaler. Sinon, on ne la touche pas.
+      if (actuel.compteParentId && actuel.compteParentId === parCleTolerante.get(cleEntreprise(nomGroupe))) return;
+      rattachementsRefuses.push(`${actuel.nom} (compte d'une autre société)`);
+      return;
+    }
+    const mere = await maisonMere(nomGroupe);
+    // Une fiche archivée est en lecture seule : rien ne s'y rattache (règle 8).
+    if (mere.archiveLe) {
+      rattachementsRefuses.push(`${actuel.nom} → ${mere.nom} (maison-mère archivée)`);
+      return;
+    }
+    if (actuel.compteParentId) {
+      if (actuel.compteParentId !== mere.id) {
+        rattachementsConserves.push(`${actuel.nom} (le fichier dit ${mere.nom})`);
+      }
+      return;
+    }
+    // Un cycle : la filiale serait déjà un ancêtre de sa future maison-mère.
+    let ancetre: string | null = mere.id;
+    for (let profondeur = 0; ancetre && profondeur < 50; profondeur++) {
+      if (ancetre === filialeId) {
+        rattachementsRefuses.push(`${actuel.nom} → ${mere.nom} (boucle dans les maisons-mères)`);
+        return;
+      }
+      ancetre = (await db.compte.findUnique({ where: { id: ancetre }, select: { compteParentId: true } }))?.compteParentId ?? null;
+    }
+    await db.$transaction(async (transaction) => {
+      const modifie = await transaction.compte.update({ where: { id: filialeId }, data: { compteParentId: mere.id } });
+      await journaliserModification(transaction, "COMPTE", filialeId, actuel, modifie, contexte);
+    });
+    rattachements.push(`${actuel.nom} → ${mere.nom}`);
+  }
+
   /** Société de chaque compte existant, pour nommer ceux d'une autre société. */
   const societeDesComptes = new Map(comptesExistants.map((compte) => [compte.id, compte.entite]));
   const nomDesComptes = new Map(comptesExistants.map((compte) => [compte.id, compte.nom]));
@@ -437,6 +552,10 @@ export async function executerImport({
       // -----------------------------------------------------------------------
       let compteId: string | null = null;
       const nomEntreprise = valeurChamp(ligne, correspondance, "compte.nom");
+      const typeDemande = lireReferentielLibre(valeurChamp(ligne, correspondance, "compte.typeCompte"), TYPES_COMPTE, {
+        esn: "ESN_CONCURRENT",
+        concurrent: "ESN_CONCURRENT",
+      });
 
       if (nomEntreprise) {
         const cle = normaliser(nomEntreprise);
@@ -448,6 +567,8 @@ export async function executerImport({
 
         if (depuisIndex) {
           compteId = depuisIndex;
+          // Le type d'un compte EXISTANT ne change pas par import (règle 5).
+          if (typeDemande && typeDemande !== "CLIENT_FINAL") typesNonAppliques.add(nomEntreprise);
           const societeDuCompte = societeDesComptes.get(compteId);
           if (societeDuCompte && societeDuCompte !== societes.societeImport) {
             comptesAutreSociete.add(nomDesComptes.get(compteId) ?? nomEntreprise);
@@ -504,7 +625,7 @@ export async function executerImport({
                 codePostal: valeurChamp(ligne, correspondance, "compte.codePostal"),
                 pays: valeurChamp(ligne, correspondance, "compte.pays") ?? "France",
                 statut: "PROSPECT",
-                typeCompte: "CLIENT_FINAL",
+                typeCompte: typeDemande ?? "CLIENT_FINAL",
                 dejaClientAvantCrm: declarerClient,
                 entite: societes.societeImport,
                 proprietaireId: proprietaireParDefaut,
@@ -517,11 +638,19 @@ export async function executerImport({
 
           compteId = cree.id;
           resultat.comptesCrees++;
+          parCleTolerante.set(cleEntreprise(nomEntreprise), cree.id);
+          societeDesComptes.set(cree.id, societes.societeImport);
+          nomDesComptes.set(cree.id, nomEntreprise);
+          if (typeDemande === "ESN_CONCURRENT") comptesEsn.set(cree.id, nomEntreprise);
           // On alimente l'index au fil de l'eau : les lignes suivantes qui
           // citent la même entreprise la retrouveront sans requête.
           cacheComptes.set(cle, compteId);
         }
       }
+
+      // Sa maison-mère, si le fichier la nomme : rattachée, jamais fusionnée.
+      const nomGroupe = valeurChamp(ligne, correspondance, "compte.groupe");
+      if (nomGroupe && compteId) await rattacherAuGroupe(compteId, nomGroupe);
 
       // -----------------------------------------------------------------------
       //  2. Contact
@@ -856,6 +985,28 @@ export async function executerImport({
     nombre: comptesAutreSociete.size,
     detail: [...comptesAutreSociete].join(", ") || undefined,
   });
+  if (rattachements.length + maisonsMeresCreees.length + rattachementsConserves.length + rattachementsRefuses.length > 0) {
+    rapport.push(
+      { libelle: "Filiales rattachées à leur maison-mère", nombre: rattachements.length, detail: rattachements.join(" ; ") || undefined },
+      { libelle: "Maisons-mères créées", nombre: maisonsMeresCreees.length, detail: maisonsMeresCreees.join(", ") || undefined },
+      {
+        libelle: "Rattachements existants conservés",
+        nombre: rattachementsConserves.length,
+        detail: rattachementsConserves.join(" ; ") || undefined,
+      },
+      { libelle: "Rattachements refusés", nombre: rattachementsRefuses.length, detail: rattachementsRefuses.join(" ; ") || undefined },
+    );
+  }
+  if (comptesEsnHorsListe.size > 0) {
+    resultat.avertissements.push(
+      `Non ajoutés à la liste de prospection, car ce sont des ESN concurrentes : ${[...comptesEsnHorsListe].join(", ")}. Leurs fiches ont bien été créées ou complétées.`,
+    );
+  }
+  if (typesNonAppliques.size > 0) {
+    resultat.avertissements.push(
+      `Type de compte non appliqué à des entreprises qui existaient déjà (un import ne le change pas) : ${[...typesNonAppliques].join(", ")}.`,
+    );
+  }
 
   return resultat;
 }
