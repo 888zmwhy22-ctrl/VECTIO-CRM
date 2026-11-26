@@ -293,6 +293,18 @@ describe("Propal et RH+", () => {
     expect(signe.rhPlusLe).not.toBeNull();
   });
 
+  it("le RH+ fait le consultant, et revenir avant le défait tant qu'aucune mission n'a démarré", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "UE" });
+    await joindreDocument(candidat.id, "CONTRAT");
+
+    const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
+    expect(signe.statut).toBe("CONSULTANT");
+    expect(signe.consultantDepuisLe).not.toBeNull();
+
+    const corrige = attendreReussite(await passer(candidat.id, "PROPAL"));
+    expect([corrige.statut, corrige.consultantDepuisLe]).toEqual(["EN_PROCESS", null]);
+  });
+
   it("RH+ exige aussi la copie du titre de séjour quand l'autorisation en dépend", async () => {
     const candidat = await creerCandidatEnBase({
       etape: "PROPAL",

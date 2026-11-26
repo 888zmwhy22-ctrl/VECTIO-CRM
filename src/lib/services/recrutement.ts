@@ -318,7 +318,20 @@ export function preparerPassageEtape(
       propositionLe: actuel.propositionLe ?? maintenant,
     };
   }
-  if (cible === "RH_PLUS") donnees = { ...donnees, rhPlusLe: actuel.rhPlusLe ?? maintenant };
+  // LE RH+ FAIT LE CONSULTANT (corrections terrain V1, 26/11/2026) : un
+  // salarié signé, un freelance ou un porté sous contrat apparaît dans
+  // Consultants dès la signature — « à démarrer », « intercontrat » ou « sans
+  // mission » tant qu'il n'a pas de mission. Avant, il fallait attendre son
+  // premier D+, et un signé sans mission était invisible. `consultantDepuisLe`
+  // est son ancienneté : posée une fois, jamais réécrite.
+  if (cible === "RH_PLUS") {
+    donnees = {
+      ...donnees,
+      rhPlusLe: actuel.rhPlusLe ?? maintenant,
+      statut: "CONSULTANT",
+      consultantDepuisLe: actuel.consultantDepuisLe ?? maintenant,
+    };
+  }
 
   const manques = manquesPourEtape({ ...etat, candidat: { ...actuel, ...donnees } }, cible, maintenant);
   return { donnees, manques };
@@ -463,6 +476,14 @@ export async function changerEtapeCandidat(
       );
     }
     donnees = passage.donnees;
+  }
+
+  // REVENIR AVANT LE RH+ défait le passage en consultant — une erreur se
+  // corrige —, SAUF s'il a déjà démarré une mission : il est alors consultant
+  // par son D+, et son ancienneté ne se réécrit pas.
+  if (ecart < 0 && actuel.statut === "CONSULTANT" && rang(cible) < rang("RH_PLUS")) {
+    const demarree = await db.mission.count({ where: { candidatId: id, demarrageReelLe: { not: null } } });
+    if (demarree === 0) donnees = { ...donnees, statut: "EN_PROCESS", consultantDepuisLe: null };
   }
 
   const candidat = await db.$transaction(async (transaction) => {

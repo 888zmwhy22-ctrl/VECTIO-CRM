@@ -28,7 +28,7 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { listerConsultants } from "@/lib/services/consultants";
+import { compteEnIntercontrat, listerConsultants } from "@/lib/services/consultants";
 import { SENIORITES, TYPES_CONTRAT, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import type { EntreeReferentiel } from "@/lib/referentiels";
@@ -52,13 +52,12 @@ export default async function PageConsultants({
     intercontratSeulement: parametres.disponibilite === "intercontrat",
   });
 
-  const enIntercontrat = consultants.filter((consultant) => !consultant.occupe);
+  const enIntercontrat = consultants.filter(compteEnIntercontrat);
   // Le taux d'intercontrat est l'indicateur que la direction regarde en
-  // premier : c'est de la marge qui ne rentre pas.
-  const taux =
-    consultants.length === 0
-      ? 0
-      : Math.round((enIntercontrat.length / consultants.length) * 100);
+  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS :
+  // un freelance sans mission ne coûte rien (corrections terrain V1).
+  const salaries = consultants.filter((consultant) => !consultant.auTjm);
+  const taux = salaries.length === 0 ? 0 : Math.round((enIntercontrat.length / salaries.length) * 100);
 
   return (
     <>
@@ -85,7 +84,7 @@ export default async function PageConsultants({
             icone={UserCheck}
             libelle="Consultants"
             valeur={consultants.length}
-            precision={`${consultants.length - enIntercontrat.length} en mission`}
+            precision={`${consultants.filter((consultant) => consultant.situation === "EN_MISSION").length} en mission`}
             href="/consultants"
             ton="marque"
           />
@@ -93,7 +92,7 @@ export default async function PageConsultants({
             icone={UserMinus}
             libelle="En intercontrat"
             valeur={enIntercontrat.length}
-            precision="sans mission en cours aujourd'hui"
+            precision="salariés sans mission en cours aujourd'hui"
             href="/consultants?disponibilite=intercontrat"
             ton={enIntercontrat.length > 0 ? "attention" : "succes"}
           />
@@ -102,7 +101,7 @@ export default async function PageConsultants({
             libelle="Taux d'intercontrat"
             valeur={taux}
             suffixe="%"
-            precision="part des consultants sans mission"
+            precision="part des salariés sans mission"
             href="/consultants?disponibilite=intercontrat"
             ton={taux > 15 ? "danger" : "neutre"}
           />
@@ -117,7 +116,7 @@ export default async function PageConsultants({
             <EtatVide
               icone={<UserCheck className="size-5" />}
               titre="Aucun consultant"
-              description="Un candidat devient consultant à son premier D+ : enregistrez le démarrage d'une mission."
+              description="Un candidat devient consultant à son RH+ : contrat signé, salarié, freelance ou porté."
               action={
                 <BoutonLien href="/missions" variante="principal" taille="sm">
                   Voir les missions
@@ -160,12 +159,20 @@ export default async function PageConsultants({
                         ) : null}
                       </Td>
                       <Td libelle="Situation">
-                        {consultant.occupe ? (
+                        {consultant.situation === "EN_MISSION" ? (
                           <Badge ton="succes" petit>
                             En mission
                           </Badge>
+                        ) : consultant.situation === "A_DEMARRER" ? (
+                          <Badge ton="info" petit title="Une mission est prévue, elle n'a pas commencé.">
+                            À démarrer
+                          </Badge>
+                        ) : consultant.situation === "SANS_MISSION" ? (
+                          <Badge ton="neutre" petit title="Payé au TJM : sans mission, il ne coûte rien.">
+                            Sans mission
+                          </Badge>
                         ) : (
-                          <Badge ton="attention" petit title="Sans mission en cours aujourd'hui.">
+                          <Badge ton="attention" petit title="Salarié sans mission en cours aujourd'hui.">
                             Intercontrat
                             {consultant.intercontrat?.jours
                               ? ` · ${consultant.intercontrat.jours} j`
@@ -187,8 +194,13 @@ export default async function PageConsultants({
                         </p>
                       </Td>
                       <Td libelle="Libre le" className="whitespace-nowrap text-texte-doux">
-                        {consultant.occupe ? (
+                        {consultant.situation === "EN_MISSION" ? (
                           (consultant.libreLe ? formaterDate(consultant.libreLe) : "fin inconnue")
+                        ) : consultant.situation === "A_DEMARRER" && consultant.demarragePrevuLe ? (
+                          <>
+                            démarrage prévu
+                            <p className="text-xs text-attention">le {formaterDate(consultant.demarragePrevuLe)}</p>
+                          </>
                         ) : consultant.prisLe ? (
                           <>
                             disponible

@@ -32,11 +32,13 @@ import {
   calculerMarge,
   estOccupeLe,
   finQuiFaitFoi,
+  joursEntre,
   type Occupation,
 } from "@/lib/missions";
 import { filtreMissions } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
+import { remunerationDe } from "@/lib/referentiels";
 import { schemaCoutSaisi, schemaSalaire } from "@/lib/validations";
 import {
   echec,
@@ -128,12 +130,14 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       titre: true,
       seniorite: true,
       typeContrat: true,
+      propositionContrat: true,
       localisation: true,
       consultantDepuisLe: true,
       proprietaire: { select: { prenom: true, nom: true } },
       missions: {
         where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
         select: {
+          statut: true,
           demarragePrevuLe: true,
           demarrageReelLe: true,
           finPrevueLe: true,
@@ -150,7 +154,18 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
-    const enCours = intercontrats.find((periode) => periode.fin === null) ?? null;
+    const prisLe = occupe ? null : prochainDebut(occupations, maintenant);
+    // Signé sans aucune mission (corrections terrain V1) : son intercontrat
+    // court depuis qu'il est consultant, c'est-à-dire depuis le RH+.
+    const enCours =
+      intercontrats.find((periode) => periode.fin === null) ??
+      (occupations.length === 0 && consultant.consultantDepuisLe
+        ? {
+            debut: consultant.consultantDepuisLe,
+            fin: null,
+            jours: joursEntre(consultant.consultantDepuisLe, maintenant),
+          }
+        : null);
 
     return {
       ...consultant,
@@ -165,17 +180,70 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
        * promet une seconde fois. C'est précisément le double placement que
        * cette liste doit empêcher.
        */
-      prisLe: occupe ? null : prochainDebut(occupations, maintenant),
+      prisLe,
       /** Intercontrat en cours, s'il y en a un. */
       intercontrat: occupe ? null : enCours,
+      situation: situationDuConsultant({
+        // « EN MISSION » SEULEMENT APRÈS LE D+ (décision de Louis, 26/11/2026) :
+        // une mission dont la date prévue est passée sans D+ reste « à
+        // démarrer », et c'est l'alerte de démarrage en retard qui le dit.
+        // L'OCCUPATION, elle, compte toujours la mission prévue : c'est ce qui
+        // empêche de proposer deux fois la même personne (règle 19).
+        enMission: estOccupeLe(
+          missions.filter((mission) => mission.demarrageReelLe !== null).map(occupationDe),
+          maintenant,
+        ),
+        aDemarrer: missions.some((mission) => mission.statut === "A_DEMARRER"),
+        contrat: consultant.propositionContrat ?? consultant.typeContrat,
+      }),
+      /** Le démarrage prévu de la prochaine mission à démarrer, même dépassé. */
+      demarragePrevuLe: premierDemarragePrevu(missions),
+      /** Payé au TJM : sans mission, il ne coûte rien — jamais en intercontrat. */
+      auTjm: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "TJM",
       nbMissions: missions.length,
       ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null),
     };
   });
 
   return filtres.intercontratSeulement
-    ? avecOccupation.filter((consultant) => !consultant.occupe)
+    ? avecOccupation.filter(compteEnIntercontrat)
     : avecOccupation;
+}
+
+/**
+ * OÙ EN EST UN CONSULTANT AUJOURD'HUI (corrections terrain V1).
+ *
+ *   · EN_MISSION   — une mission l'occupe aujourd'hui ;
+ *   · A_DEMARRER   — rien aujourd'hui, mais une mission est prévue ;
+ *   · INTERCONTRAT — salarié sans mission : il coûte sans rapporter ;
+ *   · SANS_MISSION — payé au TJM (freelance, portage) sans mission : il ne
+ *     coûte rien, et l'appeler « intercontrat » fausserait le taux.
+ *
+ * Fonction pure, et la seule à trancher : l'écran et le filtre la lisent.
+ */
+export type SituationConsultant = "EN_MISSION" | "A_DEMARRER" | "INTERCONTRAT" | "SANS_MISSION";
+
+export function situationDuConsultant(etat: {
+  /** Une mission DÉMARRÉE (D+ fait) l'occupe aujourd'hui. */
+  enMission: boolean;
+  /** Une mission « à démarrer » existe, date prévue passée ou non. */
+  aDemarrer: boolean;
+  contrat: string | null;
+}): SituationConsultant {
+  if (etat.enMission) return "EN_MISSION";
+  if (etat.aDemarrer) return "A_DEMARRER";
+  return remunerationDe(etat.contrat) === "TJM" ? "SANS_MISSION" : "INTERCONTRAT";
+}
+
+function premierDemarragePrevu(missions: readonly { statut: string; demarragePrevuLe: Date }[]): Date | null {
+  const dates = missions.filter((mission) => mission.statut === "A_DEMARRER").map((mission) => mission.demarragePrevuLe);
+  return dates.length === 0 ? null : new Date(Math.min(...dates.map((date) => date.getTime())));
+}
+
+/** Un salarié qui ne facture pas aujourd'hui — « à démarrer » compris. */
+export function compteEnIntercontrat(consultant: { situation: SituationConsultant; auTjm: boolean }): boolean {
+  if (consultant.auTjm) return false;
+  return consultant.situation === "INTERCONTRAT" || consultant.situation === "A_DEMARRER";
 }
 
 export type ConsultantListe = Awaited<ReturnType<typeof listerConsultants>>[number];
