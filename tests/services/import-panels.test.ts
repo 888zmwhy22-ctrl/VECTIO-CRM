@@ -225,7 +225,11 @@ describe("les Business Managers du fichier", () => {
     expect(await porteur("d")).toBeNull();
     // Une cellule vide garde le porteur par défaut : qui importe.
     expect(await porteur("e")).toBe(moi.id);
-    expect(bilan.rapport).toContainEqual({ libelle: "Lignes sans porteur", nombre: 3, detail: "Nicolas, ACE, ZZZ" });
+    expect(bilan.rapport).toContainEqual({
+      libelle: "Fiches sans porteur après l'import",
+      nombre: 3,
+      detail: "Nicolas, ACE, ZZZ",
+    });
     expect(bilan.avertissements.join(" ")).toMatch(/« ACE » — collaborateur absent ou inactif/);
   });
 });
@@ -375,5 +379,58 @@ describe("les initiales des Business Managers (recette du 25/11/2026)", () => {
       await imports.confirmerImport({ ...base, correspondancesResponsables: [{ valeur: "SCA", choix: NON_ATTRIBUE }] }, contexte),
     );
     expect((await db.contact.findFirstOrThrow()).proprietaireId).toBeNull();
+  });
+});
+
+describe("le réimport donne un porteur aux fiches qui n'en ont pas (recette du 26/11/2026)", () => {
+  it("remplit un porteur vide d'après la colonne BM, ne remplace jamais un porteur existant", async () => {
+    const louis = await creerUtilisateur("MANAGER", { prenom: "Louis" });
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Claire" });
+    const moi = await creerUtilisateur("MANAGER", { prenom: "Moi" });
+    await db.correspondanceResponsableImport.create({ data: { code: "ldb", libelle: "LDB", utilisateurId: louis.id } });
+    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test" } });
+    const portee = await db.contact.create({
+      data: { prenom: "B", nom: "Portee", email: "b@nova.test", proprietaireId: autre.id },
+    });
+    const sansBm = await db.contact.create({ data: { prenom: "C", nom: "SansBm", email: "c@nova.test" } });
+
+    const bilan = await importer(
+      [
+        ligne("", { bm: "LDB", prenom: "A", nom: "Orpheline", email: "a@nova.test" }),
+        ligne("", { bm: "LDB", prenom: "B", nom: "Portee", email: "b@nova.test" }),
+        ligne("", { prenom: "C", nom: "SansBm", email: "c@nova.test" }),
+      ],
+      { utilisateurId: moi.id },
+    );
+
+    const porteur = async (id: string) => (await db.contact.findUniqueOrThrow({ where: { id } })).proprietaireId;
+    expect(await porteur(orpheline.id)).toBe(louis.id);
+    expect(await porteur(portee.id)).toBe(autre.id);
+    // Sans BM dans la ligne ni option « Attribuer à », personne n'est désigné :
+    // la fiche n'est pas donnée en silence à qui importe.
+    expect(await porteur(sansBm.id)).toBeNull();
+
+    expect(bilan.rapport).toContainEqual({ libelle: "Porteurs donnés à des fiches qui n'en avaient pas", nombre: 1 });
+    expect(bilan.rapport).toContainEqual({ libelle: "Fiches sans porteur après l'import", nombre: 1, detail: undefined });
+    // Le changement de porteur laisse sa trace au journal (règle 9).
+    const trace = await db.journalModification.findFirst({
+      where: { objetId: orpheline.id, champ: "proprietaireId" },
+    });
+    expect(trace?.nouvelleValeur).toBe(louis.id);
+  });
+
+  it("l'option « Attribuer à » de l'écran désigne aussi le porteur d'une fiche sans porteur", async () => {
+    const choisie = await creerUtilisateur("MANAGER", { prenom: "Sophie" });
+    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test" } });
+    const lot = await db.importBatch.create({ data: { nomFichier: "panel.xlsx", tailleOctets: 1 } });
+    await executerImport({
+      batchId: lot.id,
+      lignes: [ligne("", { prenom: "A", nom: "Orpheline", email: "a@nova.test" })],
+      correspondance: PANEL,
+      proprietaireId: choisie.id,
+      entite: "mistral",
+      contexte: contexteDe(null, { origine: "IMPORT" }),
+    });
+    expect((await db.contact.findUniqueOrThrow({ where: { id: orpheline.id } })).proprietaireId).toBe(choisie.id);
   });
 });
