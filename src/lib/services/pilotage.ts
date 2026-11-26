@@ -44,7 +44,11 @@ import {
   bornesDuMois,
   type MotifNonVentile,
 } from "@/lib/finance";
-import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { coutJournalierDe, RAISONS_COUT_INCONNU, type CoutJournalier } from "@/lib/cout-employeur";
+import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
+import { ficheFinanciereDe, visibiliteFinanciere } from "@/lib/services/visibilite";
+import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
 import {
   intersection,
   perimetreRestreint,
@@ -1184,4 +1188,84 @@ export async function lireTopClients(
     .filter((client) => client.htCentimes > 0)
     .sort((a, b) => b.htCentimes - a.htCentimes)
     .slice(0, limite);
+}
+
+// -----------------------------------------------------------------------------
+//  Le coût et la marge d'UNE mission (corrections terrain V1, point 8)
+// -----------------------------------------------------------------------------
+
+export type CoutEtMargeMission =
+  | {
+      /** Le coût journalier, en centimes, et d'où il vient. */
+      cout: CoutJournalier & { connu: true };
+      /** « SAISI » : posé à la main sur la mission ; sinon calculé. */
+      saisi: boolean;
+      /** Marge en centimes par jour, et en pour cent du TJM vendu. */
+      marge: { parJourCentimes: number; pourcent: number | null };
+    }
+  | { cout: null; reserve: true }
+  | { cout: null; reserve: false; raison: string };
+
+/**
+ * LE COÛT ET LA MARGE D'UNE MISSION, pour sa fiche. Écrit ICI, une fois
+ * (règle 21) ; la marge elle-même vient de `calculerMarge` (règle 18), le coût
+ * du calcul pur des paramètres financiers (`coutJournalierDe`, point 4).
+ *
+ *   · Un coût SAISI sur la mission prime : c'est une décision, et il se voit
+ *     comme avant, dans le périmètre de la mission (règle 18).
+ *   · Sinon le coût se CALCULE — salaire et paramètres pour un salarié, TJM
+ *     d'achat pour un freelance. Ce coût dit presque le salaire : il ne se
+ *     montre qu'à qui voit ce salaire (`visibiliteFinanciere`, règle 19 —
+ *     porteur de la mission et sa ligne compris, point 5). Les autres lisent
+ *     « réservé », jamais un zéro.
+ *
+ * `null` pour une mission qu'on ne peut pas lire, ou dont les chiffres sont
+ * masqués par un accès partagé (règle 32) : c'est la fiche qui le dit.
+ */
+export async function lireCoutEtMargeMission(
+  missionId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<CoutEtMargeMission | null> {
+  const mission = await db.mission.findUnique({
+    where: { id: missionId },
+    select: {
+      tjmVendu: true,
+      coutJournalier: true,
+      proprietaireId: true,
+      entite: true,
+      compteId: true,
+      candidat: {
+        select: {
+          id: true,
+          proprietaireId: true,
+          propositionContrat: true,
+          typeContrat: true,
+          salaireAnnuelCentimes: true,
+          propositionTjm: true,
+        },
+      },
+    },
+  });
+  if (!mission) return null;
+  const perimetre = await perimetreDe(contexte);
+  // Accès partagé, ou hors périmètre : aucun chiffre (règle 32).
+  if (!ficheDansSonPerimetrePropre(perimetre, mission)) return null;
+
+  const tjmCentimes = mission.tjmVendu * 100;
+  const avecMarge = (cout: CoutJournalier & { connu: true }, saisi: boolean): CoutEtMargeMission => {
+    const marge = calculerMarge({ tjmVendu: tjmCentimes, coutJournalier: cout.centimes });
+    return { cout, saisi, marge: { parJourCentimes: marge.parJour ?? 0, pourcent: marge.pourcent } };
+  };
+
+  if (mission.coutJournalier !== null) {
+    return avecMarge({ connu: true, origine: "TJM_ACHAT", centimes: mission.coutJournalier * 100 }, true);
+  }
+
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
+  if (!visibilite.pour(await ficheFinanciereDe(mission.candidat))) return { cout: null, reserve: true };
+
+  const cout = coutJournalierDe(mission.candidat, await parametresFinanciersAu(maintenant));
+  if (!cout.connu) return { cout: null, reserve: false, raison: RAISONS_COUT_INCONNU[cout.raison] };
+  return avecMarge(cout, false);
 }
