@@ -21,11 +21,11 @@
 
 | N° | Traitement | Finalité | Base légale | Personnes | Données | Destinataires | Sous-traitants | Hors UE | Conservation appliquée par le CRM | Sécurité |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T1 | Prospection B2B | Identifier, contacter et suivre des interlocuteurs en entreprise ; ouvrir des comptes clients | Intérêt légitime (6.1.f), droit d'opposition | Contacts professionnels de prospects et clients | Identité, coordonnées pro (et perso si fournies), poste, LinkedIn, échanges, opposition | Ingénieurs d'affaires du périmètre ; direction | Azure, Supabase, Microsoft 365, Evaboot, FullEnrich | Selon outils (voir § T1) | **Aucune durée appliquée** (écart, voir § 7) | Voir § 6 |
+| T1 | Prospection B2B | Identifier, contacter et suivre des interlocuteurs en entreprise ; ouvrir des comptes clients | Intérêt légitime (6.1.f), droit d'opposition | Contacts professionnels de prospects et clients | Identité, coordonnées pro (et perso si fournies), poste, LinkedIn, échanges, opposition | Ingénieurs d'affaires du périmètre ; direction | Azure, Supabase, Microsoft 365, Evaboot, FullEnrich | Selon outils (voir § T1) | **36 mois** (réglables) après le dernier échange venu du contact, sa collecte ou la fin d'une mission qu'il suivait — signalée, anonymisation par un administrateur ; opposition gardée en empreintes | Voir § 6 |
 | T2 | Recrutement et vivier | Sourcer, évaluer et proposer des candidats ; garder un vivier | Mesures précontractuelles (6.1.b) pendant le process ; intérêt légitime puis consentement pour le vivier | Candidats | Identité, coordonnées, CV, parcours, prétentions, autorisation de travail, entretiens et avis | Recruteurs et ingénieurs d'affaires (vivier commun / périmètre) | Azure, Supabase, Microsoft 365 | Non, si le tenant Microsoft 365 est en UE | **24 mois** après le dernier contact ou consentement — signalée, anonymisation par un administrateur | Voir § 6 |
 | T3 | Consultants et missions | Staffer et suivre les missions, renouvellements, intercontrat | Exécution du contrat de travail ou de prestation (6.1.b) ; obligation légale (autorisation de travail) | Consultants salariés et freelances ; contacts clients | Identité, contrat, titre de séjour, rémunération, missions, TJM, CRA | Porteur de la mission et sa hiérarchie ; RH ; direction | Azure, Supabase, Microsoft 365, Payfit | Non | **Aucune** : exclue de l'écran de conservation | Voir § 6 |
 | T4 | Pilotage financier et variable | Calculer CA, marge, objectifs et variable des collaborateurs ; préparer la paie | Exécution du contrat de travail (6.1.b) ; obligation légale (paie) ; intérêt légitime (pilotage) | Collaborateurs, consultants, clients facturés | Jours travaillés, coûts, salaires, factures, objectifs, primes | Direction ; la personne et sa hiérarchie (variable) ; qui valide la paie | Azure, Supabase, Payfit, Qonto, Pennylane | Non | **Aucune** ; mois validés figés | Voir § 6 |
-| T7 | Cartographie des comptes et parcours des candidats | Cartographier les comptes, connaître nos anciens chez eux, prioriser la chasse | Intérêt légitime (6.1.f) ; accord du candidat pour une référence | Candidats, consultants, tiers cités (anciens managers), contacts | Expériences (entreprise, direction, période, rôle), nom et fonction du tiers cité, rôle d'influence | Selon la fiche du candidat (vivier) et le périmètre | Azure, Supabase | Non | Celle du candidat (T2) ; tiers devenu contact : celle de T1 (écart E1) | Voir § 6 |
+| T7 | Cartographie des comptes et parcours des candidats | Cartographier les comptes, connaître nos anciens chez eux, prioriser la chasse | Intérêt légitime (6.1.f) ; accord du candidat pour une référence | Candidats, consultants, tiers cités (anciens managers), contacts | Expériences (entreprise, direction, période, rôle), nom et fonction du tiers cité, rôle d'influence | Selon la fiche du candidat (vivier) et le périmètre | Azure, Supabase | Non | Celle du candidat (T2) ; tiers devenu contact : celle de T1 (36 mois) | Voir § 6 |
 | T5 | Comptes utilisateurs et journal | Contrôler l'accès, tracer qui a fait quoi, prouver la conformité | Intérêt légitime (6.1.f) : sécurité ; obligation de sécurité (art. 32) | Collaborateurs utilisateurs du CRM | Identité Entra, habilitation, organigramme, préférences, journal des modifications et consultations | Administrateurs ; la personne | Azure, Supabase, Microsoft Entra ID | Non | Désactivation au départ, anonymisation à la demande ; journal **sans limite** | Voir § 6 |
 
 ---
@@ -57,11 +57,32 @@
   propre collecte ? DPA signés ? Localisation de leurs données ?]**
 - **Opposition** : une fiche en opposition n'est plus démarchée, ajoutée à une
   liste ni réactivée par un import (règle 4), et l'opposition est comptée sur
-  tous les contacts, hors périmètre compris (règle 17).
-- **Conservation appliquée** : **aucune**. Le CRM ne calcule aucune échéance
-  pour les contacts et ne sait pas les anonymiser (voir § 7, écart E1).
-  Repère CNIL cité dans `docs/VISION.md` : 3 ans après le dernier contact.
-  **[À COMPLÉTER PAR LOUIS : durée retenue]**
+  tous les contacts, hors périmètre compris (règle 17). **Elle survit à
+  l'effacement** (lot I6) : à l'anonymisation d'un contact opposé — ou que
+  l'administrateur déclare opposé en l'anonymisant —, ses emails, téléphones,
+  profil LinkedIn et son nom dans son entreprise sont gardés en **empreintes
+  HMAC-SHA256** (table `oppositions_demarchage`), illisibles sans la clé
+  secrète `CLE_EMPREINTES_OPPOSITION` du coffre de l'environnement. Les trois
+  imports de contacts (fichiers, panels, signaux), la saisie, l'API et la
+  création depuis un ancien manager cité refusent alors de recréer la
+  personne. Valeurs normalisées avant calcul : email en minuscules sans
+  espaces, téléphone au format +33, profil LinkedIn sans paramètres.
+- **Conservation appliquée** (lot I6, décision de Louis du 25/11/2026) :
+  **36 mois**, réglables entre 6 et 36 dans Administration › Conservation
+  RGPD, à compter de la date la plus récente entre le **dernier échange VENU
+  du contact** (appel décroché, échange entrant, rendez-vous tenu, réunion
+  Teams), sa **date de collecte d'origine** — jamais réécrite par un
+  ré-import — et la **fin d'une mission** dont il était l'interlocuteur (fin
+  réelle ou annulation). Une relance restée sans réponse ne repousse rien.
+  Pas d'échéance pendant une mission en cours ou à démarrer (relation
+  contractuelle). Préavis de 60 jours. **Rien ne s'efface tout seul** (règles
+  16 et 20) : l'écran montre les échéances, un administrateur (permission
+  « Décider des anonymisations RGPD ») prolonge avec un motif ou anonymise.
+  L'anonymisation efface l'identité, les coordonnées, le poste, les notes, le
+  sujet et le compte rendu de ses échanges, tâches et réunions, son nom sur
+  les expériences de candidats qui le citent et les anciennes valeurs du
+  journal ; elle garde le compte, la société, le statut, la source, les dates
+  et les étapes de l'entonnoir (`src/lib/services/rgpd-contacts.ts`).
 
 ## 2. T2 — Recrutement et vivier
 
@@ -197,8 +218,10 @@
 ### T7 — Cartographie des comptes et parcours des candidats (lot « Intelligence de compte », 25/11/2026)
 
 Fonction derrière l'interrupteur `INTELLIGENCE_COMPTE`, **éteinte en
-production** tant que l'écart E1 (conservation et effacement des contacts)
-n'est pas levé (`docs/EXPLOITATION.md`, § 4.3).
+production** jusqu'à son allumage par Louis. Son préalable, l'écart E1
+(conservation et effacement des contacts), est levé par le lot I6 ; reste à
+poser la clé des empreintes au coffre de production (`docs/EXPLOITATION.md`,
+§ 4.3).
 
 - **Finalité** : cartographier les comptes (entités, directions, personnes,
   chaîne d'influence), savoir quels candidats et consultants y sont passés,
@@ -227,11 +250,12 @@ n'est pas levé (`docs/EXPLOITATION.md`, § 4.3).
     24 mois après le dernier contact) ; l'anonymisation du candidat vide le
     nom et la fonction du tiers, le rôle, la direction exacte, l'entité, les
     dates et les valeurs du journal ;
-  - tiers devenu contact : **celle des contacts (T1)** — aujourd'hui aucune
-    durée appliquée (écart **E1**), d'où l'interrupteur éteint en production ;
-    durée **décidée par Louis le 25/11/2026 : 3 ans à compter du dernier
-    contact émanant du prospect** (pas de la date d'import), à appliquer par
-    le lot I6.
+  - tiers devenu contact : **celle des contacts (T1)** — 36 mois à compter
+    du dernier échange venu de lui, de la citation (sa date de collecte) ou de
+    la fin d'une mission qu'il suivait ; anonymisation par un administrateur,
+    opposition qui survit à l'effacement, y compris contre une nouvelle
+    citation du même nom dans le même compte (lot I6, écart **E1** levé le
+    26/11/2026).
 - **IA** : l'assistant de compte (interrupteur `ASSISTANT_COMPTE`) est éteint
   partout et branché sur aucun service. Ce qui partirait ne contient **aucune
   donnée de candidat ni de consultant, aucun nom de personne** (vérifié par
@@ -309,11 +333,11 @@ n'est pas levé (`docs/EXPLOITATION.md`, § 4.3).
 Relevés par l'audit du 16/11/2026 (`docs/AUDIT-MISE-EN-LIGNE.md`) ; ils
 n'invalident pas le registre, ils disent ce qui reste à faire.
 
-- **E1 — Contacts (T1)** : aucune durée calculée, aucune anonymisation
-  possible ; un prospect qui demande l'effacement ne peut être qu'archivé ou
-  mis en opposition (audit I6). **Bloque l'allumage en production de
-  `INTELLIGENCE_COMPTE`** (T7), qui crée des contacts à partir de tiers cités
-  (décision de Louis du 25/11/2026).
+- ~~**E1 — Contacts (T1)**~~ : **levé le 26/11/2026 par le lot I6** — durée
+  calculée et signalée, anonymisation par un administrateur, opposition qui
+  survit à l'effacement (§ 1). Il ne bloque plus l'allumage de
+  `INTELLIGENCE_COMPTE` (T7), sous réserve de la clé des empreintes au coffre
+  de production.
 - **E2 — Droit d'accès et portabilité** : aucun export « tout ce que le CRM
   sait de cette personne » (audit I7).
 - **E3 — Analyse de réunion par IA** : une réunion avec un candidat pourrait
@@ -348,10 +372,10 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 | Droit | Comment, aujourd'hui |
 |---|---|
 | Information | Candidats sourcés : email de l'article 14 après aperçu, preuve sur la fiche ; retard calculé à un mois. Contacts et candidats spontanés : **[À COMPLÉTER PAR LOUIS : mentions sur les emails de prospection et les annonces]** |
-| Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes |
+| Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes ; gardée en empreintes après l'effacement d'un contact |
 | Accès, portabilité | Manuel, à partir des fiches — pas d'export dédié (écart E2) |
 | Rectification | Modification de la fiche, journalisée |
-| Effacement | Candidats et utilisateurs : anonymisation par un administrateur ; contacts : non disponible (écart E1) |
+| Effacement | Candidats, contacts et utilisateurs : anonymisation par un administrateur — pour un contact, depuis sa fiche à tout moment ou depuis l'écran de conservation ; son opposition survit en empreintes |
 | Contact pour exercer ses droits | **[À COMPLÉTER PAR LOUIS]** |
 
 *Révision du registre : à chaque lot qui ajoute une donnée personnelle, une
