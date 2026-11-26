@@ -221,6 +221,21 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
   });
 });
 
+describe("le SIRET du client au premier D+ (corrections terrain V1, point 10)", () => {
+  it("est exigé dans le panneau, puis écrit sur le compte avec le D+", async () => {
+    const { mission, contexteBruno } = await situation();
+    await db.compte.update({ where: { id: mission.compteId }, data: { siret: null, siren: null } });
+
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+    expect(refus.message).toContain("SIRET");
+    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).siretExige).toBe(true);
+
+    attendreReussite(await demarrage.demarrer(mission.id, { ...SAISIE, siretCompte: "732 829 320 00074" }, PIECES, contexteBruno));
+    const compte = await db.compte.findUniqueOrThrow({ where: { id: mission.compteId } });
+    expect([compte.siret, compte.siren]).toEqual(["73282932000074", "732829320"]);
+  });
+});
+
 describe("la PTC (corrections terrain V1)", () => {
   it("est facultative : le D+ passe sans elle, et l'écran sait qu'elle manque", async () => {
     const { mission, contexteBruno } = await situation();

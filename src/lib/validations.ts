@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { erreurSiret, MESSAGES_SIRET, normaliserNumero } from "@/lib/siret";
 import { z } from "zod";
 import type { AnnonceOuverture } from "@/lib/annonce-ouverture";
 import {
@@ -213,6 +214,23 @@ const urlOptionnelle = z.preprocess(
 //  Compte
 // -----------------------------------------------------------------------------
 
+/**
+ * Un SIRET (corrections terrain V1, point 10) : 14 chiffres, espaces tolérés,
+ * clé de contrôle vérifiée (`src/lib/siret.ts`). Vide = absent. La cohérence
+ * avec le SIREN se vérifie dans le service, qui voit les deux.
+ */
+const siretOptionnel = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .transform((valeur) => normaliserNumero(valeur))
+    .transform((valeur) => (valeur === "" ? null : valeur))
+    .superRefine((valeur, ctx) => {
+      const erreur = valeur === null ? null : erreurSiret(valeur);
+      if (erreur) ctx.addIssue({ code: "custom", message: MESSAGES_SIRET[erreur] });
+    }),
+);
+
 export const schemaCompte = z.object({
   nom: z
     .string()
@@ -236,6 +254,8 @@ export const schemaCompte = z.object({
         message: "Le SIREN doit comporter exactement 9 chiffres.",
       }),
   ),
+  // L'établissement FACTURÉ (corrections terrain V1, point 10).
+  siret: siretOptionnel,
 
   statut: parmiReferentiel(STATUTS_COMPTE),
   typeCompte: parmiReferentiel(TYPES_COMPTE),
@@ -1494,6 +1514,8 @@ export const schemaPassageEtape = z.object({
  */
 export const schemaDemarrage = z.object({
   demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
+  // Corrections terrain V1, point 10 : le SIRET du client, exigé au premier D+.
+  siretCompte: siretOptionnel,
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
   propositionSalaireCentimes: salaireEnCentimes("Le salaire proposé"),
   propositionTjm: entierOptionnel(5000, "Le TJM proposé"),

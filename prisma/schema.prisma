@@ -472,6 +472,13 @@ model Compte {
   /// Numéro SIREN (9 chiffres). Sert de clé de dédoublonnage fiable pour les
   /// sociétés françaises, bien plus sûre que le nom commercial.
   siren       String?
+  /// SIRET de l'établissement FACTURÉ (corrections terrain V1, point 10) :
+  /// 14 chiffres, sans espaces, clé contrôlée (`src/lib/siret.ts`). Facultatif
+  /// en prospection, EXIGÉ quand le compte devient client (premier D+, ou
+  /// prochaine modification d'un client d'avant le CRM). Ses 9 premiers
+  /// chiffres sont le SIREN. Unique : deux comptes ne facturent pas le même
+  /// établissement.
+  siret       String? @unique
   /// Identifiant interne LinkedIn de l'entreprise, présent dans les exports
   /// Evaboot. Deuxième clé de dédoublonnage utile.
   linkedinId  String?

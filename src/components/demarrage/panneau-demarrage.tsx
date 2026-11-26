@@ -180,6 +180,7 @@ export function PanneauDemarrage({
       propositionContrat: texte("propositionContrat"),
       propositionSalaireCentimes: texte("propositionSalaireCentimes"),
       propositionTjm: texte("propositionTjm"),
+      siretCompte: texte("siretCompte"),
       demarrageReelLe: texte("demarrageReelLe"),
     });
   }
@@ -259,6 +260,22 @@ export function PanneauDemarrage({
                         : etat.proposition.salaireCentimes
                     }
                     tjmInitial={brouillon?.propositionTjm ? Number(brouillon.propositionTjm) : etat.proposition.tjm}
+                  />
+                </Etiquette>
+              </Section>
+            ) : null}
+
+            {etat.siretExige ? (
+              <Section titre="Client">
+                {/* Corrections terrain V1, point 10 : ce D+ fait du compte un
+                    client, et un client a un SIRET — celui de l'établissement
+                    facturé. Le service le vérifie (clé, SIREN, doublon). */}
+                <Etiquette texte={`SIRET de ${etat.compte} (établissement facturé)`}>
+                  <Champ
+                    name="siretCompte"
+                    inputMode="numeric"
+                    placeholder="123 456 789 00012"
+                    defaultValue={brouillon?.siretCompte || ""}
                   />
                 </Etiquette>
               </Section>

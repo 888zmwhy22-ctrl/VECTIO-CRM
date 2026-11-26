@@ -188,8 +188,30 @@ export function societesDe(...codes: string[]): Contexte["societes"] {
   return { codes, toutLeGroupe: codes.includes("groupe") };
 }
 
-export async function creerCompte(nom = "Banque Exemple") {
-  return db.compte.create({ data: { nom } });
+/**
+ * Un SIRET VALIDE et unique (clé de Luhn) : depuis les corrections terrain V1
+ * (point 10), le premier D+ d'un compte exige son SIRET. Les comptes de test
+ * en ont un, sauf quand un test veut justement éprouver son absence.
+ */
+export function siretDeTest(): string {
+  const debut = Array.from({ length: 13 }, (_, rang) => (rang === 0 ? 1 + Math.floor(Math.random() * 9) : Math.floor(Math.random() * 10))).join("");
+  for (let cle = 0; cle <= 9; cle += 1) {
+    const candidat = `${debut}${cle}`;
+    let somme = 0;
+    for (let rang = 0; rang < 14; rang += 1) {
+      let chiffre = Number(candidat[13 - rang]);
+      if (rang % 2 === 1) chiffre = chiffre * 2 > 9 ? chiffre * 2 - 9 : chiffre * 2;
+      somme += chiffre;
+    }
+    if (somme % 10 === 0) return candidat;
+  }
+  throw new Error("inatteignable");
+}
+
+export async function creerCompte(nom = "Banque Exemple", options: { sansSiret?: boolean } = {}) {
+  // Un SIRET et SON SIREN : une fiche cohérente, comme le service les écrit.
+  const siret = options.sansSiret ? null : siretDeTest();
+  return db.compte.create({ data: { nom, ...(siret ? { siret, siren: siret.slice(0, 9) } : {}) } });
 }
 
 export async function creerContact(

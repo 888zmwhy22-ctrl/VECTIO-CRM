@@ -76,6 +76,7 @@ import {
 } from "@/lib/services/documents";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { annoncerApresDPlus, ecrireDPlus } from "@/lib/services/missions";
+import { verifierSiretPourCompte } from "@/lib/services/comptes";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 import {
   lireEtatRecrutement,
@@ -122,6 +123,8 @@ type Donnees = {
   mission: Mission;
   etat: EtatRecrutement;
   compte: string;
+  /** Le SIRET du client (point 10) : exigé au PREMIER D+ de ce compte. */
+  client: { id: string; nom: string; siren: string | null; siret: string | null; premierDPlus: boolean };
   ordreDeMissionJoint: boolean;
   ptcJointe: boolean;
   conflits: string[];
@@ -201,7 +204,10 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
   if (!etat) return null;
 
   const [compte, ordreDeMission, ptc, conflits, accords, parId] = await Promise.all([
-    db.compte.findUnique({ where: { id: mission.compteId }, select: { nom: true } }),
+    db.compte.findUnique({
+      where: { id: mission.compteId },
+      select: { id: true, nom: true, siren: true, siret: true, ouverture: { select: { id: true } } },
+    }),
     db.document.count({
       where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
     }),
@@ -224,6 +230,13 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
     mission,
     etat,
     compte: compte?.nom ?? "ce client",
+    client: {
+      id: mission.compteId,
+      nom: compte?.nom ?? "",
+      siren: compte?.siren ?? null,
+      siret: compte?.siret ?? null,
+      premierDPlus: !compte?.ouverture,
+    },
     ordreDeMissionJoint: ordreDeMission > 0,
     ptcJointe: ptc > 0,
     conflits,
@@ -241,6 +254,7 @@ type Saisie = {
   propositionContrat?: string | null;
   propositionSalaireCentimes?: number | null;
   propositionTjm?: number | null;
+  siretCompte?: string | null;
   confirmerMalgreConflit?: boolean;
 };
 
@@ -264,6 +278,11 @@ type Analyse = {
 function nomDe(parId: Donnees["parId"], id: string | null): string | null {
   const fiche = id ? parId.get(id) : null;
   return fiche ? nomComplet(fiche.prenom, fiche.nom) : null;
+}
+
+/** Le SIRET manque et ce D+ fait du compte un client. */
+function siretExige(donnees: Pick<Donnees, "client">): boolean {
+  return donnees.client.premierDPlus && !donnees.client.siret;
 }
 
 function quiAccorde(donnees: Donnees): string {
@@ -323,6 +342,13 @@ function analyser(
             })
           : manque("CANDIDAT_PAS_EN_PROCESS", `un candidat « en process » (il est « ${statut} »)`, surLeCandidat),
     );
+  }
+
+  // UN CLIENT A UN SIRET (corrections terrain V1, point 10) : le premier D+
+  // fait du compte un client, et c'est ici qu'on le demande, dans le geste.
+  if (siretExige(donnees) && !saisie.siretCompte) {
+    phrases.push(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
+    manques.push(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)"));
   }
 
   if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
@@ -479,6 +505,8 @@ export type EtatDemarrage = {
   /** Ce qui est déjà proposé : salaire en centimes bruts annuels, ou TJM en euros. */
   proposition: { contrat: string | null; salaireCentimes: number | null; tjm: number | null };
   titreSejourExige: boolean;
+  /** Point 10 : ce D+ fait du compte un client, et il n'a pas de SIRET. */
+  siretExige: boolean;
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
   /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
   ptc: { jointe: boolean; generee: null };
@@ -555,6 +583,8 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
       tjm: candidat.propositionTjm,
     },
     titreSejourExige: hypothese.titreSejourExige,
+    /** Point 10 : le SIRET du client se saisit dans le panneau. */
+    siretExige: siretExige(donnees),
     pieces: {
       contrat: donnees.etat.documents.has("CONTRAT"),
       ordreDeMission: donnees.ordreDeMissionJoint,
@@ -639,6 +669,16 @@ export async function demarrer(
     );
   }
 
+  // LE SIRET SAISI DANS LE PANNEAU (point 10) : vérifié AVANT toute écriture
+  // — cohérent avec le SIREN, à aucun autre compte —, écrit dans la
+  // transaction du D+. Un SIRET déjà posé ne se remplace pas ici.
+  let siretAEcrire: { siret: string; siren: string | null } | null = null;
+  if (saisie.siretCompte && !donnees.client.siret) {
+    const verifie = await verifierSiretPourCompte(donnees.client, saisie.siretCompte, contexte);
+    if (!verifie.succes) return verifie;
+    siretAEcrire = { siret: saisie.siretCompte, siren: verifie.donnees.siren };
+  }
+
   // Les fichiers sont rangés AVANT la transaction, sous un identifiant généré
   // ici ; si quoi que ce soit échoue ensuite, ils sont retirés.
   const candidat = donnees.etat.candidat;
@@ -656,6 +696,12 @@ export async function demarrer(
       // rapide, ne doit pas démarrer deux fois la même mission.
       const actuelle = await transaction.mission.findUniqueOrThrow({ where: { id: mission.id } });
       if (actuelle.statut !== "A_DEMARRER") throw new MissionDejaDemarree();
+
+      if (siretAEcrire) {
+        const avant = await transaction.compte.findUniqueOrThrow({ where: { id: donnees.client.id } });
+        const apres = await transaction.compte.update({ where: { id: avant.id }, data: siretAEcrire });
+        await journaliserModification(transaction, "COMPTE", avant.id, avant, apres, contexte);
+      }
 
       for (const piece of ranges) {
         const type = PIECES[piece.cle].type;

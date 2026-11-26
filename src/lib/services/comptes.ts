@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { normaliserNumero, sirenDuSiret } from "@/lib/siret";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
@@ -405,9 +406,11 @@ async function refusCompteAilleurs(
  * millisecondes.
  */
 async function verifierCompteExistant(
-  donnees: { nom: string; siren?: string | null },
+  donnees: { nom: string; siren?: string | null; siret?: string | null },
   contexte: Contexte,
   idExclu?: string,
+  /** À la MODIFICATION, seuls les identifiants comptent : un nom déjà voisin n'y est pas un doublon nouveau. */
+  options: { parNom: boolean } = { parNom: true },
 ): Promise<EchecService | null> {
   const cle = cleEntreprise(donnees.nom);
 
@@ -417,6 +420,7 @@ async function verifierCompteExistant(
       id: true,
       nom: true,
       siren: true,
+      siret: true,
       archiveLe: true,
       entite: true,
       proprietaireId: true,
@@ -424,9 +428,16 @@ async function verifierCompteExistant(
     },
   });
 
+  // UN COMPTE = UN SIREN (corrections terrain V1, point 10, décision de
+  // Louis) : même SIRET OU même SIREN, c'est la même société — refus, avec le
+  // lien vers la fiche. Une filiale a SON SIREN, et se rattache par GROUPE.
+  // Les SIREN d'avant ce lot peuvent porter des espaces : on compare à nu.
+  const siren = donnees.siren ? normaliserNumero(donnees.siren) : null;
   const existant = candidats.find(
     (compte) =>
-      (donnees.siren && compte.siren === donnees.siren) || cleEntreprise(compte.nom) === cle,
+      (donnees.siret && compte.siret === donnees.siret) ||
+      (siren && compte.siren && normaliserNumero(compte.siren) === siren) ||
+      (options.parNom && cleEntreprise(compte.nom) === cle),
   );
   if (!existant) return null;
 
@@ -461,6 +472,55 @@ async function verifierCompteExistant(
     ),
     await resoudreManques([manque("COMPTE_EXISTANT", `la fiche existante de « ${existant.nom} »`, { ficheId: existant.id })], contexte),
   );
+}
+
+/**
+ * LE SIRET ET LE SIREN ENSEMBLE (corrections terrain V1, point 10). Le SIRET
+ * saisi remplit le SIREN s'il est vide (ses 9 premiers chiffres) et est
+ * REFUSÉ s'il le contredit : deux identifiants qui ne désignent pas la même
+ * société, c'est une faute de saisie, et le CRM ne choisit pas lequel croire.
+ */
+export function coherenceSiret(
+  siret: string | null | undefined,
+  siren: string | null | undefined,
+): ResultatService<{ siren: string | null }> {
+  const sirenNu = siren ? normaliserNumero(siren) : null;
+  if (!siret) return reussite({ siren: sirenNu });
+  const sirenDuNumero = sirenDuSiret(siret);
+  if (sirenNu && sirenNu !== sirenDuNumero) {
+    return echec(
+      `Ce SIRET appartient à la société ${sirenDuNumero}, pas au SIREN ${sirenNu} de la fiche. Un compte = une société : vérifiez l'un ou l'autre.`,
+      { siret: ["Ses 9 premiers chiffres doivent être le SIREN du compte."] },
+    );
+  }
+  return reussite({ siren: sirenDuNumero });
+}
+
+/**
+ * Un SIRET posé sur un compte EXISTANT hors de sa fiche — le panneau du D+
+ * (point 10) : cohérent avec son SIREN, et à aucun autre compte. Rend le SIREN
+ * à écrire avec (rempli depuis le SIRET s'il était vide).
+ */
+export async function verifierSiretPourCompte(
+  compte: { id: string; nom: string; siren: string | null },
+  siret: string,
+  contexte: Contexte,
+): Promise<ResultatService<{ siren: string | null }>> {
+  const identifiants = coherenceSiret(siret, compte.siren);
+  if (!identifiants.succes) return identifiants;
+  const refus = await verifierCompteExistant(
+    { nom: compte.nom, siren: identifiants.donnees.siren, siret },
+    contexte,
+    compte.id,
+    { parNom: false },
+  );
+  return refus ?? identifiants;
+}
+
+/** Client = ouvert par un D+, ou déclaré client d'avant le CRM (`compteEstClient`). */
+async function estDejaClient(compte: { id: string; dejaClientAvantCrm: boolean }): Promise<boolean> {
+  if (compte.dejaClientAvantCrm) return true;
+  return (await db.ouvertureDeCompte.count({ where: { compteId: compte.id } })) > 0;
 }
 
 /**
@@ -517,6 +577,10 @@ export async function preparerCreationCompte(
 
   const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
   if (refusDroit) return refusDroit;
+
+  const identifiants = coherenceSiret(donnees.siret, donnees.siren);
+  if (!identifiants.succes) return identifiants;
+  donnees.siren = identifiants.donnees.siren;
 
   const refusDoublon = await verifierCompteExistant(donnees, contexte);
   if (refusDoublon) return refusDoublon;
@@ -604,8 +668,36 @@ export async function modifierCompte(
   );
   if (refus) return refus;
 
+  // LE SIRET (corrections terrain V1, point 10) : cohérent avec le SIREN, qu'il
+  // remplit s'il est vide ; jamais celui d'un autre compte.
+  // Un SIRET ABSENT de la demande garde sa valeur : un appel d'API écrit
+  // avant ce champ ne doit pas l'effacer en corrigeant une ville.
+  const siretPresent = typeof entree === "object" && entree !== null && "siret" in entree;
+  const siret = siretPresent ? analyse.data.siret : actuel.siret;
+  const identifiants = coherenceSiret(siret, analyse.data.siren);
+  if (!identifiants.succes) return identifiants;
+  const donnees = { ...analyse.data, siret, siren: identifiants.donnees.siren };
+  if (donnees.siret !== actuel.siret || (donnees.siren ?? null) !== (actuel.siren ?? null)) {
+    const refusDoublon = await verifierCompteExistant(
+      { nom: donnees.nom, siren: donnees.siren, siret: donnees.siret },
+      contexte,
+      id,
+      { parNom: false },
+    );
+    if (refusDoublon) return refusDoublon;
+  }
+
+  // UN CLIENT A UN SIRET : un compte déjà client (ouvert par un D+, ou client
+  // d'avant le CRM) l'exige à sa prochaine modification — c'est elle qui
+  // rattrape les clients venus d'avant ce lot. Un prospect, lui, s'en passe.
+  if (!donnees.siret && (await estDejaClient(actuel))) {
+    return echec("Ce compte est client : son SIRET (l'établissement facturé) est obligatoire.", {
+      siret: ["Renseignez le SIRET de l'établissement facturé (14 chiffres)."],
+    });
+  }
+
   const compte = await db.$transaction(async (transaction) => {
-    const modifie = await transaction.compte.update({ where: { id }, data: analyse.data });
+    const modifie = await transaction.compte.update({ where: { id }, data: donnees });
     await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
     return modifie;
   });

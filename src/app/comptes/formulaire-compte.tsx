@@ -34,6 +34,7 @@ export type CompteModifiable = {
   siteWeb: string | null;
   linkedinUrl: string | null;
   siren: string | null;
+  siret: string | null;
   statut: string;
   typeCompte: string;
   secteur: string | null;
@@ -211,6 +212,22 @@ export function FormulaireCompte({
               defaultValue={v("siren", compte?.siren)}
               placeholder="123456789"
               aria-invalid={Boolean(erreurs?.siren)}
+            />
+          </ChampFormulaire>
+
+          <ChampFormulaire
+            id="siret"
+            libelle="SIRET (établissement facturé)"
+            aide="14 chiffres, espaces acceptés. Facultatif en prospection, obligatoire pour un client. Il remplit le SIREN s'il est vide."
+            erreurs={erreurs?.siret}
+          >
+            <Champ
+              id="siret"
+              name="siret"
+              inputMode="numeric"
+              defaultValue={v("siret", compte?.siret)}
+              placeholder="123 456 789 00012"
+              aria-invalid={Boolean(erreurs?.siret)}
             />
           </ChampFormulaire>
 

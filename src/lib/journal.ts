@@ -135,6 +135,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     siteWeb: texte("Site web"),
     linkedinUrl: texte("LinkedIn"),
     siren: texte("SIREN"),
+    siret: texte("SIRET"),
     linkedinId: texte("Identifiant LinkedIn"),
     statut: referentiel("Statut", STATUTS_COMPTE),
     typeCompte: referentiel("Type", TYPES_COMPTE),
