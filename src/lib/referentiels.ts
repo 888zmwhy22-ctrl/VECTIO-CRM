@@ -456,6 +456,19 @@ export type Teletravail = (typeof TELETRAVAIL)[number]["valeur"];
 export const NIVEAUX_ENTRETIEN: 2 | 3 = 2;
 
 /**
+ * Comment un salaire est saisi (corrections terrain V1). Il est toujours
+ * STOCKÉ en brut annuel, en centimes (règle 27) ; le mensuel n'est qu'une
+ * façon de le taper, converti ×12 (`salaireAnnuelEnCentimes`, `salaires.ts`).
+ * Un 13e mois se saisit en annuel.
+ */
+export const PERIODES_SALAIRE = [
+  { valeur: "ANNUEL", libelle: "Brut annuel", ton: "neutre" },
+  { valeur: "MENSUEL", libelle: "Brut mensuel", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PeriodeSalaire = (typeof PERIODES_SALAIRE)[number]["valeur"];
+
+/**
  * Étapes du recrutement, dans l'ordre du pipeline. Renommer une étape =
  * changer son `libelle` (principe 11) ; la `valeur` est stockée en base.
  * Les conditions pour ENTRER dans chaque étape sont dans

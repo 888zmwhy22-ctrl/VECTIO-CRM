@@ -239,7 +239,8 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
 
 type Saisie = {
   propositionContrat?: string | null;
-  propositionMontant?: number | null;
+  propositionSalaireCentimes?: number | null;
+  propositionTjm?: number | null;
   confirmerMalgreConflit?: boolean;
 };
 
@@ -475,7 +476,8 @@ export type EtatDemarrage = {
   etape: string;
   estFreelance: boolean;
   propalNecessaire: boolean;
-  proposition: { contrat: string | null; montant: number | null };
+  /** Ce qui est déjà proposé : salaire en centimes bruts annuels, ou TJM en euros. */
+  proposition: { contrat: string | null; salaireCentimes: number | null; tjm: number | null };
   titreSejourExige: boolean;
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
   /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
@@ -530,7 +532,8 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     donnees,
     {
       propositionContrat: candidat.propositionContrat ?? "SALARIE",
-      propositionMontant: candidat.propositionMontant ?? 1,
+      propositionSalaireCentimes: candidat.propositionSalaireCentimes ?? 1,
+      propositionTjm: candidat.propositionTjm ?? 1,
     },
     tout,
     contexte,
@@ -546,7 +549,11 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     etape: candidat.etape,
     estFreelance: hypothese.estFreelance,
     propalNecessaire: hypothese.propalNecessaire,
-    proposition: { contrat: candidat.propositionContrat, montant: candidat.propositionMontant },
+    proposition: {
+      contrat: candidat.propositionContrat,
+      salaireCentimes: candidat.propositionSalaireCentimes,
+      tjm: candidat.propositionTjm,
+    },
     titreSejourExige: hypothese.titreSejourExige,
     pieces: {
       contrat: donnees.etat.documents.has("CONTRAT"),

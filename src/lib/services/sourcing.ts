@@ -524,7 +524,7 @@ export async function sourcerCandidat(
   if (entretien) {
     const manques = manquesPourEtape(
       {
-        candidat: { ...fiche, propositionContrat: null, propositionMontant: null },
+        candidat: { ...fiche, propositionContrat: null, propositionSalaireCentimes: null, propositionTjm: null },
         leviers,
         documents: new Set(verifie ? ["CV"] : []),
         avisParNiveau: new Map(),

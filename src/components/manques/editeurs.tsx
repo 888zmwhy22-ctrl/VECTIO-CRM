@@ -14,6 +14,7 @@
  * =============================================================================
  */
 
+import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { useActionState, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { Bouton, Champ, ZoneTexte } from "@/components/ui/primitives";
@@ -190,14 +191,12 @@ function EditeurChampCandidat({ manque, surLeve }: ProprietesEditeur) {
         return (
           <>
             {champ !== "pretentionTjm" ? (
-              <Champ
-                type="number"
-                min={0}
-                aria-label="Prétention salariale (k€ / an)"
-                placeholder="Salaire (k€ / an)"
-                value={valeur("pretentionSalaire")}
-                onChange={(evenement) => fixer("pretentionSalaire")(evenement.target.value)}
-                className="h-8 w-40 text-xs"
+              <ChampSalaire
+                aria-label="Prétention salariale"
+                name="pretentionSalaireEcran"
+                valeurInitialeCentimes={valeur("pretentionSalaireCentimes") ? Number(valeur("pretentionSalaireCentimes")) : null}
+                surChangement={(centimes) => fixer("pretentionSalaireCentimes")(centimes === null ? "" : String(centimes))}
+                compact
               />
             ) : null}
             {champ !== "pretentionSalaire" ? (

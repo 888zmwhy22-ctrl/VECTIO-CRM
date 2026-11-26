@@ -238,7 +238,7 @@ export async function creerCandidatEnBase(
     autorisationTravail?: string;
     titreSejourJusquau?: Date;
     typeContrat?: string;
-    pretentionSalaire?: number;
+    pretentionSalaireCentimes?: number;
     pretentionTjm?: number;
     localisation?: string;
   } = {},
@@ -292,7 +292,7 @@ export async function candidatPretPourEc1(
     disponibleLe: new Date("2026-11-01T00:00:00"),
     autorisationTravail: "UE",
     typeContrat: "SALARIE",
-    pretentionSalaire: 55,
+    pretentionSalaireCentimes: 5_500_000,
     localisation: "Lyon",
     ...surcharge,
   });

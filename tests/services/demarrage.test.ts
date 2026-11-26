@@ -99,7 +99,7 @@ async function situation(options: { surchargeCandidat?: Parameters<typeof candid
   return { diane, camille, bruno, compte, candidat, besoin, positionnement, mission, contexteBruno };
 }
 
-const SAISIE = { demarrageReelLe: "2026-12-01", propositionContrat: "SALARIE", propositionMontant: "52" };
+const SAISIE = { demarrageReelLe: "2026-12-01", propositionContrat: "SALARIE", propositionSalaireCentimes: "5200000" };
 const PIECES = { contrat: fichierPdf("contrat.pdf"), ordreDeMission: fichierPdf("odm.pdf") };
 
 describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () => {
@@ -112,7 +112,7 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
     expect(relu.etape).toBe("RH_PLUS");
     expect(relu.rhPlusLe).not.toBeNull();
-    expect(relu.propositionMontant).toBe(52);
+    expect(relu.propositionSalaireCentimes).toBe(5_200_000);
     expect(relu.statut).toBe("CONSULTANT");
     // Le porteur du candidat ne change JAMAIS.
     expect(relu.proprietaireId).toBe(camille.id);

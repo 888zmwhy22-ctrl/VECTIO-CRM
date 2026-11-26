@@ -148,7 +148,7 @@ export async function restaurerCandidat(id: string): Promise<ResultatAction> {
 export async function changerEtapeCandidat(
   id: string,
   etape: string,
-  proposition?: { propositionContrat?: string; propositionMontant?: string },
+  proposition?: { propositionContrat?: string; propositionSalaireCentimes?: string; propositionTjm?: string },
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () =>

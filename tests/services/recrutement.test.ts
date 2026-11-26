@@ -109,8 +109,8 @@ describe("passage en EC1", () => {
   });
 
   it("exige la prétention qui correspond au statut recherché", async () => {
-    const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaire: undefined });
-    await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaire: null, pretentionTjm: 600 } });
+    const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaireCentimes: undefined });
+    await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaireCentimes: null, pretentionTjm: 600 } });
     // Un TJM ne remplace pas une prétention salariale pour un salarié.
     expect(attendreEchec(await passer(salarie.id, "EC1")).message).toContain("la prétention salariale");
 
@@ -237,15 +237,15 @@ describe("Propal et RH+", () => {
     expect(refus.message).toContain("le montant proposé");
 
     const propal = attendreReussite(
-      await passer(candidat.id, "PROPAL", { propositionContrat: "SALARIE", propositionMontant: 58 }),
+      await passer(candidat.id, "PROPAL", { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_800_000 }),
     );
-    expect([propal.etape, propal.propositionMontant]).toEqual(["PROPAL", 58]);
+    expect([propal.etape, propal.propositionSalaireCentimes]).toEqual(["PROPAL", 5_800_000]);
     expect(propal.propositionLe).not.toBeNull();
   });
 
   it("la Propal exige un « go » au dernier entretien MENÉ, l'EC1 au moins", async () => {
     const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
-    const propal = { propositionContrat: "FREELANCE", propositionMontant: 600 };
+    const propal = { propositionContrat: "FREELANCE", propositionTjm: 600 };
 
     // Aucun entretien : c'est l'EC1 qui manque, jamais l'EC2 facultatif.
     expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
@@ -259,7 +259,7 @@ describe("Propal et RH+", () => {
 
   it("passe d'EC1 directement en Propal : l'EC2 est facultatif", async () => {
     const candidat = await creerCandidatEnBase({ etape: "EC1" });
-    const propal = { propositionContrat: "SALARIE", propositionMontant: 52 };
+    const propal = { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_200_000 };
 
     expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
 

@@ -33,7 +33,8 @@ import { InformationRgpd } from "@/app/candidats/information-rgpd";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournal } from "@/lib/services/journal";
 import { lireFicheCandidat } from "@/lib/services/candidats";
-import { verifierPassage } from "@/lib/services/recrutement";
+import { montantPropose, verifierPassage } from "@/lib/services/recrutement";
+import { euros } from "@/lib/baremes";
 import { lireAccordsDuCandidat } from "@/lib/services/demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
@@ -397,9 +398,11 @@ export default async function FicheCandidat({
               </LigneInfo>
               <LigneInfo libelle="Statut recherché">{candidat.typeContrat ? libelle(TYPES_CONTRAT, candidat.typeContrat) : <Vide />}</LigneInfo>
               <LigneInfo libelle="Prétention">
-                {candidat.pretentionSalaire || candidat.pretentionTjm ? (
+                {candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
                   <span className="text-right tabular-nums">
-                    {candidat.pretentionSalaire ? <span className="block">{formaterNombre(candidat.pretentionSalaire)} k€ / an</span> : null}
+                    {candidat.pretentionSalaireCentimes ? (
+                      <span className="block">{euros(candidat.pretentionSalaireCentimes)} brut / an</span>
+                    ) : null}
                     {candidat.pretentionTjm ? <span className="block">{formaterNombre(candidat.pretentionTjm)} € / jour</span> : null}
                   </span>
                 ) : (
@@ -437,15 +440,15 @@ export default async function FicheCandidat({
             </div>
           </Carte>
 
-          {candidat.propositionMontant ? (
+          {montantPropose(candidat) !== null ? (
             <Carte>
               <EnTeteCarte titre="Propal" />
               <div className="divide-y divide-bordure px-5 py-1">
                 <LigneInfo libelle="Statut proposé">{candidat.propositionContrat ? libelle(TYPES_CONTRAT, candidat.propositionContrat) : <Vide />}</LigneInfo>
                 <LigneInfo libelle="Montant">
                   {remunerationDe(candidat.propositionContrat) === "TJM"
-                    ? `${formaterNombre(candidat.propositionMontant)} € / jour`
-                    : `${formaterNombre(candidat.propositionMontant)} k€ / an`}
+                    ? `${formaterNombre(candidat.propositionTjm ?? 0)} € / jour`
+                    : `${euros(candidat.propositionSalaireCentimes ?? 0)} brut / an`}
                 </LigneInfo>
                 {candidat.propositionLe ? <LigneInfo libelle="Faite le">{formaterDate(candidat.propositionLe)}</LigneInfo> : null}
                 {candidat.rhPlusLe ? <LigneInfo libelle="RH+ le">{formaterDate(candidat.rhPlusLe)}</LigneInfo> : null}

@@ -209,7 +209,7 @@ describe("fiche d'un candidat : partagée, mais ses présentations sont cloisonn
 describe("la rémunération reste la seule donnée réservée du CRM", () => {
   async function consultantRemunere() {
     const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
-    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 52000 } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuelCentimes: 52000 } });
     return candidat;
   }
 
@@ -223,7 +223,7 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
     );
 
     expect(vue.salaireVisible).toBe(false);
-    expect(vue.lignes[0]?.salaireAnnuel).toBeNull();
+    expect(vue.lignes[0]?.salaireAnnuelCentimes).toBeNull();
   });
 
   it("visible pour la direction, dans la liste comme sur la fiche", async () => {
@@ -234,8 +234,8 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
     const vue = await candidats.listerCandidats({ recherche: candidat.nom }, contexte);
     const fiche = attendreReussite(await candidats.lireFicheCandidat(candidat.id, {}, contexte));
 
-    expect(vue.lignes[0]?.salaireAnnuel).toBe(52000);
-    expect(fiche.salaireAnnuel).toBe(52000);
+    expect(vue.lignes[0]?.salaireAnnuelCentimes).toBe(52000);
+    expect(fiche.salaireAnnuelCentimes).toBe(52000);
   });
 
   it("masquée jusque dans le formulaire de modification", async () => {
@@ -250,7 +250,7 @@ describe("la rémunération reste la seule donnée réservée du CRM", () => {
     );
 
     // Sans ce masque, il suffirait d'ouvrir le formulaire pour lire le montant.
-    expect(lu.salaireAnnuel).toBeNull();
+    expect(lu.salaireAnnuelCentimes).toBeNull();
   });
 });
 

@@ -342,7 +342,7 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
   const visibilite = await visibiliteFinanciereDe(contexte);
   const salaireVisible = visibilite.pour({ proprietaireId: consultant.proprietaireId });
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur, règle 19).
-  if (salaireVisible && consultant.salaireAnnuel !== null) {
+  if (salaireVisible && consultant.salaireAnnuelCentimes !== null) {
     await tracerConsultationSalaire(consultant.id, contexte, maintenant);
   }
 
@@ -352,7 +352,9 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       leviers: consultant.leviers.map((levier) => levier.levier),
       // LE MASQUE EST POSÉ ICI, dans le service : l'API et l'assistant IA du
       // lot 6 liront la même fiche, sans passer par un écran.
-      salaireAnnuel: salaireVisible ? consultant.salaireAnnuel : null,
+      salaireAnnuelCentimes: salaireVisible ? consultant.salaireAnnuelCentimes : null,
+      // L'ancienne colonne en k€ ne sort jamais : on ne la lit plus.
+      salaireAnnuel: null,
     },
     salaireVisible,
     /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
@@ -427,7 +429,7 @@ export async function renseignerSalaire(
   const consultant = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({
       where: { id },
-      data: { salaireAnnuel: analyse.data.salaireAnnuel },
+      data: { salaireAnnuelCentimes: analyse.data.salaireAnnuelCentimes },
     });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
     return modifie;

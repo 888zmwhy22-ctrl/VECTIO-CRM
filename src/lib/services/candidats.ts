@@ -200,9 +200,11 @@ export async function listerCandidats(
         // LIGNE PAR LIGNE, comme le dit le commentaire du haut : la permission
         // ET le périmètre (règle 19). La liste montrait le salaire de tout le
         // vivier à qui portait la permission, périmètre ignoré.
-        salaireAnnuel: visibilite.pour({ proprietaireId: candidat.proprietaireId })
-          ? candidat.salaireAnnuel
+        salaireAnnuelCentimes: visibilite.pour({ proprietaireId: candidat.proprietaireId })
+          ? candidat.salaireAnnuelCentimes
           : null,
+        // L'ancienne colonne en k€ ne sort plus, pour personne.
+        salaireAnnuel: null,
         ...origines(candidat.proprietaire, missions, dernieres.get(candidat.id) ?? null),
       })),
       total,
@@ -312,7 +314,7 @@ export async function lireFicheCandidat(
 
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur) : c'est
   // la donnée réservée du CRM (règle 19).
-  if (visibilite.pour(candidat) && candidat.salaireAnnuel !== null) {
+  if (visibilite.pour(candidat) && candidat.salaireAnnuelCentimes !== null) {
     await tracerConsultationSalaire(candidat.id, contexte);
   }
 
@@ -325,7 +327,8 @@ export async function lireFicheCandidat(
       // Q3b : les pièces RH vivent dans le dossier « Bilans et entretiens ».
       .filter((document) => !estDocumentRh(document.type))
       .map(({ mission: _mission, ...document }) => document),
-    salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
+    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, candidat),
+    salaireAnnuel: null,
     salaireVisible: visibilite.pour(candidat),
     positionnements,
     positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
@@ -432,7 +435,8 @@ export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   const visibilite = visibiliteFinanciere(contexte, perimetre);
   return reussite({
     ...candidat,
-    salaireAnnuel: visibilite.masquer(candidat.salaireAnnuel, candidat),
+    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, candidat),
+    salaireAnnuel: null,
   });
 }
 

@@ -16,14 +16,14 @@
  */
 
 import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
+import { PropositionPropal } from "@/components/recrutement/proposition-propal";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Circle, Loader2, Rocket, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
-import { ListeChoix } from "@/components/ui/liste-choix";
 import { ZoneDepot } from "@/components/ui/zone-depot";
 import { Badge } from "@/components/ui/badge";
-import { CONTRATS_PROPOSABLES, ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
+import { ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
 import { cn, formaterDate } from "@/lib/utils";
 import { demanderAccord, demarrerAvecPieces, lireEtatDemarrage } from "@/app/missions/actions";
 import { ListeManques } from "@/components/manques/liste-manques";
@@ -178,7 +178,8 @@ export function PanneauDemarrage({
     };
     ecrireBrouillon(cleAction, {
       propositionContrat: texte("propositionContrat"),
-      propositionMontant: texte("propositionMontant"),
+      propositionSalaireCentimes: texte("propositionSalaireCentimes"),
+      propositionTjm: texte("propositionTjm"),
       demarrageReelLe: texte("demarrageReelLe"),
     });
   }
@@ -249,20 +250,15 @@ export function PanneauDemarrage({
 
             {etat.propalNecessaire ? (
               <Section titre="Proposition (Propal)">
-                <Etiquette texte="Statut proposé">
-                  <ListeChoix
-                    aria-label="Statut proposé"
-                    name="propositionContrat"
-                    options={CONTRATS_PROPOSABLES}
-                    valeurInitiale={brouillon?.propositionContrat || etat.proposition.contrat || ""}
-                    libelleVide="À choisir"
-                  />
-                </Etiquette>
-                <Etiquette texte="Montant proposé (salaire annuel brut, ou TJM en €/jour)">
-                  <Champ
-                    name="propositionMontant"
-                    inputMode="numeric"
-                    defaultValue={brouillon?.propositionMontant || (etat.proposition.montant ?? "")}
+                <Etiquette texte="Statut et montant proposés">
+                  <PropositionPropal
+                    contratInitial={brouillon?.propositionContrat || etat.proposition.contrat || ""}
+                    salaireInitialCentimes={
+                      brouillon?.propositionSalaireCentimes
+                        ? Number(brouillon.propositionSalaireCentimes)
+                        : etat.proposition.salaireCentimes
+                    }
+                    tjmInitial={brouillon?.propositionTjm ? Number(brouillon.propositionTjm) : etat.proposition.tjm}
                   />
                 </Etiquette>
               </Section>

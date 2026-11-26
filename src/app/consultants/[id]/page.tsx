@@ -145,7 +145,7 @@ export default async function FicheConsultantPage({
                 <div className="space-y-6">
                   <FormulaireSalaire
                     consultantId={consultant.id}
-                    salaireAnnuel={consultant.salaireAnnuel}
+                    salaireAnnuelCentimes={consultant.salaireAnnuelCentimes}
                   />
                   <CoutsSaisis consultantId={consultant.id} couts={coutsSaisis} />
                 </div>

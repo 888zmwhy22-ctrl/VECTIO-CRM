@@ -288,7 +288,7 @@ export function peutSynchroniserFinance(contexte: Contexte): boolean {
  */
 // Lot « Variable » : le coût mensuel saisi à la main est la même donnée que
 // le salaire, vue autrement — même masque.
-export const CHAMPS_SENSIBLES: readonly string[] = ["salaireAnnuel", "coutCentimes"];
+export const CHAMPS_SENSIBLES: readonly string[] = ["salaireAnnuel", "salaireAnnuelCentimes", "coutCentimes"];
 
 export function estChampSensible(champ: string | null | undefined): boolean {
   return champ !== null && champ !== undefined && CHAMPS_SENSIBLES.includes(champ);

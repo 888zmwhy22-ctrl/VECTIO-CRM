@@ -14,15 +14,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
-import { Bouton, Champ, Libelle } from "@/components/ui/primitives";
+import { Bouton, Libelle } from "@/components/ui/primitives";
+import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { enregistrerSalaire } from "@/app/consultants/actions";
 
 export function FormulaireSalaire({
   consultantId,
-  salaireAnnuel,
+  salaireAnnuelCentimes,
 }: {
   consultantId: string;
-  salaireAnnuel: number | null;
+  /** En centimes bruts annuels (corrections terrain V1). */
+  salaireAnnuelCentimes: number | null;
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -46,15 +48,8 @@ export function FormulaireSalaire({
 
   return (
     <form action={soumettre} className="space-y-3">
-      <Libelle htmlFor="salaireAnnuel">Rémunération annuelle brute (k€)</Libelle>
-      <Champ
-        id="salaireAnnuel"
-        name="salaireAnnuel"
-        type="number"
-        min={0}
-        defaultValue={salaireAnnuel ?? ""}
-        placeholder="Non renseignée"
-      />
+      <Libelle htmlFor="salaireAnnuel">Rémunération brute</Libelle>
+      <ChampSalaire id="salaireAnnuel" name="salaireAnnuelCentimes" valeurInitialeCentimes={salaireAnnuelCentimes} />
       <Bouton type="submit" disabled={enCours} className="h-9 w-full">
         {enCours ? (
           <Loader2 className="mr-1.5 size-3.5 animate-spin" />

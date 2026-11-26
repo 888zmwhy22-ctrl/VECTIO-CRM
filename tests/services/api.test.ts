@@ -405,7 +405,7 @@ describe("corriger une tâche par l'API ne la détache de rien", () => {
 describe("la rémunération ne sort pas par l'API", () => {
   it("masquée pour un ingénieur d'affaires, lisible pour la direction", async () => {
     const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
-    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 52000 } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuelCentimes: 52000 } });
     const [commercial, direction] = await Promise.all([
       creerUtilisateur("RESPONSABLE"),
       creerUtilisateur("DIRECTEUR"),
@@ -428,16 +428,16 @@ describe("la rémunération ne sort pas par l'API", () => {
 
     expect(vueCommercial.succes && vueDirection.succes).toBe(true);
     if (vueCommercial.succes) {
-      expect((vueCommercial.donnees as { salaireAnnuel: number | null }).salaireAnnuel).toBeNull();
+      expect((vueCommercial.donnees as { salaireAnnuelCentimes: number | null }).salaireAnnuelCentimes).toBeNull();
     }
     if (vueDirection.succes) {
-      expect((vueDirection.donnees as { salaireAnnuel: number | null }).salaireAnnuel).toBe(52000);
+      expect((vueDirection.donnees as { salaireAnnuelCentimes: number | null }).salaireAnnuelCentimes).toBe(52000);
     }
   });
 
   it("et pas davantage dans une liste", async () => {
     const candidat = await creerCandidatEnBase({ etape: "RH_PLUS", statut: "CONSULTANT" });
-    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuel: 48000 } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { salaireAnnuelCentimes: 48000 } });
     const recruteur = await creerUtilisateur("RECRUTEUR");
 
     const resultat = await appeler(
@@ -449,9 +449,9 @@ describe("la rémunération ne sort pas par l'API", () => {
 
     expect(resultat.succes).toBe(true);
     if (resultat.succes) {
-      const { lignes } = resultat.donnees as { lignes: { salaireAnnuel: number | null }[] };
+      const { lignes } = resultat.donnees as { lignes: { salaireAnnuelCentimes: number | null }[] };
       expect(lignes.length).toBeGreaterThan(0);
-      for (const ligne of lignes) expect(ligne.salaireAnnuel).toBeNull();
+      for (const ligne of lignes) expect(ligne.salaireAnnuelCentimes).toBeNull();
     }
   });
 });

@@ -90,7 +90,7 @@ describe("I5 — les lectures sensibles par l'API et le serveur MCP", () => {
 
   it("une ligne par appel, avec les paramètres et le canal — jamais les valeurs", async () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
-    const candidat = await creerCandidatEnBase({ prenom: "Yanis", pretentionSalaire: 58123 });
+    const candidat = await creerCandidatEnBase({ prenom: "Yanis", pretentionSalaireCentimes: 58123 });
 
     for (const origine of ["API", "MCP"] as const) {
       attendreReussite(
@@ -133,7 +133,7 @@ describe("la consultation d'un salaire laisse une trace, une par jour", () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
     const alternant = await creerUtilisateur("ALTERNANT");
     const paye = await creerCandidatEnBase({ prenom: "Salarié", proprietaireId: fondateur.id });
-    await db.candidat.update({ where: { id: paye.id }, data: { salaireAnnuel: 52000 } });
+    await db.candidat.update({ where: { id: paye.id }, data: { salaireAnnuelCentimes: 52000 } });
     const sansSalaire = await creerCandidatEnBase({ prenom: "SansSalaire", proprietaireId: fondateur.id });
 
     for (let fois = 0; fois < 3; fois += 1) {

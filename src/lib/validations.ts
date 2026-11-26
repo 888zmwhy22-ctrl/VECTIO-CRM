@@ -331,6 +331,16 @@ export type DonneesListe = z.infer<typeof schemaListe>;
 // -----------------------------------------------------------------------------
 
 /** Entier facultatif et positif (TJM, durée, nombre de postes). */
+/**
+ * Un SALAIRE, en centimes bruts annuels (corrections terrain V1, règle 27) :
+ * l'écran le convertit depuis une saisie en euros, annuelle ou mensuelle
+ * (`ChampSalaire`). Aucun minimum (décision de Louis) ; le plafond n'est que
+ * celui d'un entier en base — 20 millions d'euros.
+ */
+function salaireEnCentimes(libelle: string) {
+  return entierOptionnel(2_000_000_000, libelle);
+}
+
 function entierOptionnel(maximum: number, libelle: string) {
   return z.preprocess(
     normaliserVide,
@@ -1340,7 +1350,7 @@ export const schemaCoutSaisi = z.object({
 });
 
 export const schemaSalaire = z.object({
-  salaireAnnuel: entierOptionnel(500, "La rémunération (en k€)"),
+  salaireAnnuelCentimes: salaireEnCentimes("La rémunération"),
 });
 
 /** Un avenant : la mission est prolongée, parfois à un nouveau tarif. */
@@ -1405,7 +1415,7 @@ export const schemaCandidat = z
     autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
     titreSejourJusquau: dateOptionnelle,
     typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
-    pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+    pretentionSalaireCentimes: salaireEnCentimes("La prétention"),
     pretentionTjm: entierOptionnel(5000, "Le TJM"),
     leviers,
     levierCommentaire: texteOptionnel,
@@ -1454,7 +1464,7 @@ export const schemaCompletionCandidat = z.object({
   autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
   titreSejourJusquau: dateOptionnelle,
   typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
-  pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+  pretentionSalaireCentimes: salaireEnCentimes("La prétention"),
   pretentionTjm: entierOptionnel(5000, "Le TJM"),
   localisation: texteOptionnel,
   leviers,
@@ -1468,7 +1478,8 @@ export const schemaCompletionCandidat = z.object({
 export const schemaPassageEtape = z.object({
   etape: parmiReferentiel(ETAPES_RECRUTEMENT),
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
-  propositionMontant: entierOptionnel(5000, "Le montant"),
+  propositionSalaireCentimes: salaireEnCentimes("Le salaire proposé"),
+  propositionTjm: entierOptionnel(5000, "Le TJM proposé"),
 });
 
 /**
@@ -1480,7 +1491,8 @@ export const schemaPassageEtape = z.object({
 export const schemaDemarrage = z.object({
   demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
-  propositionMontant: entierOptionnel(5000, "Le montant"),
+  propositionSalaireCentimes: salaireEnCentimes("Le salaire proposé"),
+  propositionTjm: entierOptionnel(5000, "Le TJM proposé"),
   confirmerMalgreConflit: caseACocher.optional().default(false),
 });
 

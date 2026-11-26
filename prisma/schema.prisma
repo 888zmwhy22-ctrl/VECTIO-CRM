@@ -1013,8 +1013,13 @@ model Candidat {
   /// SALARIE | FREELANCE | LES_DEUX — voir TYPES_CONTRAT. Dit quelle
   /// prétention compte : salaire pour un salarié, TJM pour un indépendant.
   typeContrat         String?
-  /// Prétention salariale, en milliers d'euros bruts annuels.
+  /// ANCIENNE prétention salariale, en k€ bruts annuels. NE PLUS LIRE NI
+  /// ÉCRIRE (corrections terrain V1) : remplacée par `pretentionSalaireCentimes`,
+  /// gardée en base parce qu'une migration n'efface rien.
   pretentionSalaire   Int?
+  /// Prétention salariale, en CENTIMES bruts annuels (règle 27). Une saisie
+  /// mensuelle est convertie ×12 à l'écran, avant d'arriver ici.
+  pretentionSalaireCentimes Int?
   /// Prétention en TJM, en euros par jour.
   pretentionTjm       Int?
   /// Ce qui le ferait bouger, en plus des choix de `leviers`.
@@ -1040,8 +1045,14 @@ model Candidat {
   // --- Propal (proposition faite au candidat) ---
   /// SALARIE | FREELANCE : la nature de ce qui est proposé.
   propositionContrat String?
-  /// Montant proposé : salaire en k€ bruts annuels, ou TJM en euros.
+  /// ANCIEN montant proposé, qui mêlait des k€ et des TJM. NE PLUS LIRE NI
+  /// ÉCRIRE (corrections terrain V1) : remplacé par les deux colonnes
+  /// ci-dessous, que la migration a remplies selon le statut proposé.
   propositionMontant Int?
+  /// Salaire proposé à la Propal, en CENTIMES bruts annuels.
+  propositionSalaireCentimes Int?
+  /// TJM proposé à la Propal (freelance, portage), en euros par jour.
+  propositionTjm Int?
   /// Horodatages d'étape, posés au premier passage : ils alimentent les
   /// taux de passage du tableau de bord sans relire tout le journal.
   propositionLe      DateTime?
@@ -1109,6 +1120,10 @@ model Candidat {
   /// ni avec `propositionMontant` (ce qu'on lui a proposé) : ces deux-là
   /// restent visibles de tous, sans quoi le recrutement se bloquerait.
   salaireAnnuel Int?
+  /// LA rémunération contractuelle (corrections terrain V1), en CENTIMES bruts
+  /// annuels — remplace `salaireAnnuel` (k€), qu'on ne lit plus. Mêmes règles
+  /// de visibilité : voir `visibiliteFinanciere`.
+  salaireAnnuelCentimes Int?
 
   // --- Clés de dédoublonnage ---
   //  Calculées par src/lib/dedoublonnage.ts à chaque écriture, jamais saisies.

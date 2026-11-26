@@ -17,6 +17,7 @@
  * =============================================================================
  */
 
+import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
@@ -61,7 +62,7 @@ export type CandidatModifiable = {
   autorisationTravail: string | null;
   titreSejourJusquau: Date | null;
   typeContrat: string | null;
-  pretentionSalaire: number | null;
+  pretentionSalaireCentimes: number | null;
   pretentionTjm: number | null;
   leviers: { levier: string }[];
   levierCommentaire: string | null;
@@ -274,8 +275,14 @@ export function FormulaireCandidat({
           </ChampFormulaire>
 
           {remunerationDe(typeContrat) === "SALAIRE" || remunerationDe(typeContrat) === "LES_DEUX" ? (
-            <ChampFormulaire id="pretentionSalaire" libelle="Prétention (k€ brut / an)" erreurs={erreurs?.pretentionSalaire}>
-              <Champ id="pretentionSalaire" name="pretentionSalaire" type="number" min={0} defaultValue={v("pretentionSalaire", candidat?.pretentionSalaire)} />
+            <ChampFormulaire id="pretentionSalaire" libelle="Prétention salariale" erreurs={erreurs?.pretentionSalaireCentimes}>
+              <ChampSalaire
+                id="pretentionSalaire"
+                name="pretentionSalaireCentimes"
+                valeurInitialeCentimes={
+                  Number(v("pretentionSalaireCentimes", candidat?.pretentionSalaireCentimes)) || null
+                }
+              />
             </ChampFormulaire>
           ) : null}
           {remunerationDe(typeContrat) === "TJM" || remunerationDe(typeContrat) === "LES_DEUX" ? (

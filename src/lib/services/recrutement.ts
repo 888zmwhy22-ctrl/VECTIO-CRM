@@ -170,11 +170,12 @@ export type CandidatPourRegles = Pick<
   | "autorisationTravail"
   | "titreSejourJusquau"
   | "typeContrat"
-  | "pretentionSalaire"
+  | "pretentionSalaireCentimes"
   | "pretentionTjm"
   | "localisation"
   | "propositionContrat"
-  | "propositionMontant"
+  | "propositionSalaireCentimes"
+  | "propositionTjm"
 > & {
   /** Absent pour le sourcing éclair : la fiche n'existe pas encore. */
   id?: string;
@@ -239,13 +240,13 @@ export function manquesPourEtape(
       const remuneration = remunerationDe(candidat.typeContrat);
       if (!remuneration) {
         ajouter("CANDIDAT_STATUT_RECHERCHE", "le statut recherché (salarié, freelance ou portage)");
-      } else if (remuneration === "SALAIRE" && !candidat.pretentionSalaire) {
+      } else if (remuneration === "SALAIRE" && !candidat.pretentionSalaireCentimes) {
         ajouter("CANDIDAT_PRETENTION_SALAIRE", "la prétention salariale");
       } else if (remuneration === "TJM" && !candidat.pretentionTjm) {
         ajouter("CANDIDAT_PRETENTION_TJM", "la prétention en TJM");
       } else if (
         remuneration === "LES_DEUX" &&
-        !candidat.pretentionSalaire &&
+        !candidat.pretentionSalaireCentimes &&
         !candidat.pretentionTjm
       ) {
         ajouter("CANDIDAT_PRETENTION", "une prétention (salaire ou TJM)");
@@ -271,7 +272,9 @@ export function manquesPourEtape(
       if (!candidat.propositionContrat) {
         ajouter("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)");
       }
-      if (!candidat.propositionMontant) ajouter("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé");
+      // Le montant qui compte suit le statut proposé : un salaire pour un
+      // salarié, un TJM pour un freelance ou un porté (`remunerationDe`).
+      if (!montantPropose(candidat)) ajouter("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé");
       break;
 
     case "RH_PLUS":
@@ -302,7 +305,11 @@ export function manquesPourEtape(
 export function preparerPassageEtape(
   etat: EtatRecrutement,
   cible: EtapeRecrutement,
-  demande: { propositionContrat?: string | null; propositionMontant?: number | null },
+  demande: {
+    propositionContrat?: string | null;
+    propositionSalaireCentimes?: number | null;
+    propositionTjm?: number | null;
+  },
   maintenant: Date,
 ): { donnees: Partial<Candidat>; manques: Manque[] } {
   const actuel = etat.candidat;
@@ -314,7 +321,8 @@ export function preparerPassageEtape(
     donnees = {
       ...donnees,
       propositionContrat: demande.propositionContrat ?? actuel.propositionContrat,
-      propositionMontant: demande.propositionMontant ?? actuel.propositionMontant,
+      propositionSalaireCentimes: demande.propositionSalaireCentimes ?? actuel.propositionSalaireCentimes,
+      propositionTjm: demande.propositionTjm ?? actuel.propositionTjm,
       propositionLe: actuel.propositionLe ?? maintenant,
     };
   }
@@ -335,6 +343,24 @@ export function preparerPassageEtape(
 
   const manques = manquesPourEtape({ ...etat, candidat: { ...actuel, ...donnees } }, cible, maintenant);
   return { donnees, manques };
+}
+
+/**
+ * Le montant proposé à la Propal, selon le statut proposé : le salaire
+ * (centimes bruts annuels) d'un salarié, le TJM d'un freelance ou d'un porté.
+ * `null` tant que le statut ou le montant manque.
+ */
+export function montantPropose(
+  candidat: Pick<Candidat, "propositionContrat" | "propositionSalaireCentimes" | "propositionTjm">,
+): number | null {
+  switch (remunerationDe(candidat.propositionContrat)) {
+    case "SALAIRE":
+      return candidat.propositionSalaireCentimes;
+    case "TJM":
+      return candidat.propositionTjm;
+    default:
+      return candidat.propositionSalaireCentimes ?? candidat.propositionTjm;
+  }
 }
 
 /** Message d'un passage refusé, qui dit tout ce qui manque. */
