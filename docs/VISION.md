@@ -1146,7 +1146,7 @@ section 3 ; les gestes de l'administrateur Microsoft 365, dans
 - **Microsoft Graph** : quatre droits délégués au démarrage
   (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; la
   remontée des emails et l'analyse de réunion attendent le point I2.
-- **Nom de domaine** dédié en HTTPS (ex. `crm.vectio.fr`), facultatif.
+- **Nom de domaine** dédié en HTTPS (ex. `crm.vectio-consulting.fr`), facultatif.
 
 ## 7. RGPD
 

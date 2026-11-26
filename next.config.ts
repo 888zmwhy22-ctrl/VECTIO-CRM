@@ -104,7 +104,7 @@ const nextConfig: NextConfig = {
             // Deux ans de HTTPS obligatoire, sous-domaines compris.
             // Volontairement SANS `preload` : l'inscription sur la liste des
             // navigateurs est irréversible à court terme, et elle engagerait
-            // tout le domaine vectio.fr, pas seulement le CRM.
+            // tout le domaine vectio-consulting.fr, pas seulement le CRM.
             key: "Strict-Transport-Security",
             value: "max-age=63072000; includeSubDomains",
           },

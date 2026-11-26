@@ -200,7 +200,7 @@ export function FormulaireInvitation({
             id="invitation-email"
             name="email"
             type="email"
-            placeholder="prenom.nom@vectio.fr"
+            placeholder="prenom.nom@vectio-consulting.fr"
             required
           />
         </ChampFormulaire>

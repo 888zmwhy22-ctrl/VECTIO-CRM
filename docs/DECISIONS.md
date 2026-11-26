@@ -90,7 +90,7 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   Sans gravité en local ; en ligne, cela part dans Application Insights.
 - **Tests de migration** : appliquer les migrations à une base peuplée dans
   l'intégration continue. Aucune ne l'a jamais été.
-- **Un nom de domaine propre** (`crm.vectio.fr`). L'infrastructure l'accepte
+- **Un nom de domaine propre** (`crm.vectio-consulting.fr`). L'infrastructure l'accepte
   déjà (`hotesMcpSupplementaires`), il n'y a qu'à le brancher.
 - **`npm run test:ecrans` devrait refuser un serveur qu'il n'a pas démarré,
   ou au moins dire quelle version il interroge.** Il se sert de ce qui répond
