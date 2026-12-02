@@ -123,6 +123,27 @@ export function parametresEnVigueur<T extends { dateEffet: string }>(versions: r
   return retenue;
 }
 
+/**
+ * LA VERSION QUI VAUT POUR UN MOIS DU VARIABLE (décision de Louis du
+ * 02/12/2026) : celle en vigueur ce jour-là ; et pour les mois qui PRÉCÈDENT
+ * la toute première version, cette PREMIÈRE version — comme le salaire, faute
+ * d'antériorité, prend la première valeur connue. Sans cela, une première
+ * saisie en décembre ne couvrirait aucun mois avant janvier.
+ *
+ * Les versions suivantes ne peuvent être datées que dans le futur : elles ne
+ * touchent donc jamais un mois passé. Un mois déjà VALIDÉ ne bouge pas pour
+ * autant : une prime qui devient due part en régularisation (règle 39).
+ *
+ * À NE PAS confondre avec `parametresEnVigueur`, qui dit ce qui vaut
+ * AUJOURD'HUI (page des paramètres, fiche mission, tableaux de bord) : une
+ * première version datée de demain n'y est pas encore « en vigueur ».
+ */
+export function parametresPourLeMois<T extends { dateEffet: string }>(versions: readonly T[], premierJour: string): T | null {
+  const enVigueur = parametresEnVigueur(versions, premierJour);
+  if (enVigueur || versions.length === 0) return enVigueur;
+  return [...versions].sort((a, b) => a.dateEffet.localeCompare(b.dateEffet))[0];
+}
+
 /** Pourquoi un coût n'est pas connu, en clair, pour l'écran. */
 export const RAISONS_COUT_INCONNU: Record<Extract<CoutJournalier, { connu: false }>["raison"], string> = {
   SALAIRE_INCONNU: "salaire non renseigné",

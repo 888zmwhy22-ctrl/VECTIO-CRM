@@ -199,7 +199,9 @@ ORDER BY 1, c."creeLe";
    salaires seulement (règle 19) — marge du portefeuille et coût de repli de
    la marge, explorateur compris. **Le variable prend le même coût** (paie,
    sinon saisi, sinon calculé), avec les paramètres et le salaire du mois
-   concerné : un mois validé ne bouge jamais. Exemple chiffré :
+   concerné — la PREMIÈRE version des paramètres vaut aussi pour les mois
+   qui la précèdent (décision du 02/12, second soir) ; un mois validé ne
+   bouge jamais. Exemple chiffré :
    `tests/services/variables.test.ts` (prime de 502,48 €).
 2. **Le porteur de mission voit le salaire, sans le saisir** : la fiche lui
    montre le montant en lecture seule ; le service refuse sa saisie.
