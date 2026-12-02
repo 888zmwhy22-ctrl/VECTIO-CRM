@@ -137,19 +137,31 @@ de menu : panneau du mode appel + écran d'administration).
 Si le contact est opposé, seul le premier bloc s'affiche : rien d'autre
 n'aide à appeler quelqu'un qu'on ne doit pas appeler.
 
-## 4. À trancher par Louis avant de coder
+## 4. Décisions
 
-1. **Même secteur = même texte de secteur normalisé.** Sans code NAF, c'est
-   ce qu'on peut faire de plus honnête. Ajouter le code NAF au compte
-   (rempli par l'Annuaire des entreprises, lot déjà livré) serait plus
-   juste — dans ce lot, ou plus tard ?
-2. **Qui coche « référence citable »** : permission dédiée proposée aux
-   Founders et Directeurs — d'accord ?
-3. **Un collègue opposé** : le dire (avec son nom) en tête, comme proposé ?
-4. **Le prénom d'un consultant en mission** est déjà dit par l'accroche
-   actuelle (« Julien est chez vous ») à qui voit la mission. Votre consigne
-   dit « jamais le nom d'un consultant » pour la référence du secteur : je
-   l'applique là, et je garde le prénom dans l'historique du compte lui-même.
-   D'accord, ou le retirer aussi ?
-5. **Les modèles** : réglables par qui porte `GERER_MODELES_ACCROCHE`,
-   identiques pour toutes les sociétés — ou un jeu par société ?
+**Tranché par Louis (02/12/2026) :**
+
+1. **Code NAF sur le compte** (`Compte.codeNaf`, migration additive,
+   journalisé) : rempli par l'Annuaire des entreprises (proposition
+   confirmée, champs vides seulement, règle 5), saisissable à la main sinon.
+   « Même secteur » = même code NAF ; à défaut de NAF, le texte de secteur
+   normalisé, et l'écran dit sur quoi il s'appuie.
+2. **« Référence citable »** : cochée par le BM PORTEUR du compte client, ou
+   un Founder (`porteToutesLesPermissions` n'est pas le critère : la
+   permission `DECLARER_REFERENCE_CITABLE`, donnée aux Founders, plus le
+   porteur du compte vérifié dans le service). Journalisée. Seul un compte
+   CLIENT peut l'être.
+
+**Encore ouvert (recommandation entre parenthèses) :**
+
+3. Un collègue opposé au démarchage : le NOMMER en tête du panneau
+   (oui s'il est dans le périmètre ; sinon « 1 collègue opposé, hors de
+   votre périmètre » — l'opposition se compte partout, le nom suit le
+   périmètre).
+4. Le prénom du consultant en mission chez le compte appelé : le garder
+   dans l'historique de CE compte, pour qui voit la mission (oui — c'est
+   déjà ce que dit l'accroche actuelle ; jamais dans la référence du
+   secteur).
+5. Les modèles de phrases : un jeu commun à tout le groupe (oui pour
+   commencer ; un jeu par société s'ajoutera si Consulting et Mistral
+   parlent différemment).
