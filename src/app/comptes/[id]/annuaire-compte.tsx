@@ -18,7 +18,7 @@ import { Bouton } from "@/components/ui/primitives";
 import { appliquerAnnuaire, consulterAnnuaire } from "@/app/comptes/actions";
 import type { PropositionAnnuaire } from "@/lib/services/annuaire";
 
-const LIBELLES: Record<string, string> = { adresse: "Adresse", codePostal: "Code postal", ville: "Ville", siren: "SIREN" };
+const LIBELLES: Record<string, string> = { adresse: "Adresse", codePostal: "Code postal", ville: "Ville", siren: "SIREN", codeNaf: "Code NAF" };
 
 export function AnnuaireCompte({ compteId }: { compteId: string }) {
   const router = useRouter();

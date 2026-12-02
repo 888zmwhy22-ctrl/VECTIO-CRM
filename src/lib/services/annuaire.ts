@@ -28,7 +28,7 @@ import { journaliserDecision, journaliserModification } from "@/lib/services/jou
 import type { Compte } from "@/generated/prisma/client";
 
 /** Les champs que l'Annuaire peut remplir — vides seulement. */
-const CHAMPS_ANNUAIRE = ["adresse", "codePostal", "ville", "siren"] as const;
+const CHAMPS_ANNUAIRE = ["adresse", "codePostal", "ville", "siren", "codeNaf"] as const;
 type ChampAnnuaire = (typeof CHAMPS_ANNUAIRE)[number];
 
 export type PropositionAnnuaire = {
@@ -75,6 +75,7 @@ export async function consulterAnnuaire(
     codePostal: fiche.etablissement.codePostal,
     ville: fiche.etablissement.ville,
     siren: fiche.siren,
+    codeNaf: fiche.codeNaf,
   };
   return reussite({
     fiche,
@@ -95,6 +96,11 @@ const schemaApplication = z.object({
     .string()
     .trim()
     .regex(/^\d{9}$/, "Le SIREN doit comporter 9 chiffres.")
+    .optional(),
+  codeNaf: z
+    .string()
+    .trim()
+    .regex(/^\d{2}\.?\d{2}[A-Z]$/, "Le code NAF s'écrit « 62.02A ».")
     .optional(),
 });
 

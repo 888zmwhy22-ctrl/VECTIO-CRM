@@ -18,6 +18,9 @@ import type { Metadata } from "next";
 import { addDays, format, setHours, setMinutes } from "date-fns";
 import { ChevronLeft, Mail, PartyPopper, Phone } from "lucide-react";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
+import { PourAccrocher } from "@/components/prospection/pour-accrocher";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { lireAideAppel } from "@/lib/services/aide-appel";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { lireFiltresBase, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
@@ -85,6 +88,8 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   const adresseBase = `/prospection${requete ? `?${requete}` : ""}`;
   const progression = session.total > 0 ? Math.round((session.traites / session.total) * 100) : 0;
   const courant = session.courant;
+  // Aide à l'appel (interrupteur `AIDE_APPEL`) : le panneau « Pour accrocher ».
+  const aide = courant && fonctionActive("AIDE_APPEL") ? await lireAideAppel(courant.id, contexte) : null;
   const rappelPropose = format(setMinutes(setHours(addDays(new Date(), 1), 9), 30), "yyyy-MM-dd'T'HH:mm");
 
   return (
@@ -256,7 +261,10 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
 
         {courant ? (
           <aside aria-label="Contexte du compte" className="max-w-[20rem] flex-[1_1_16rem]">
-            <ContexteProspect prospect={courant} />
+            <div className="flex flex-col gap-4">
+              {aide?.succes ? <PourAccrocher aide={aide.donnees} /> : null}
+              <ContexteProspect prospect={courant} sansAccroche={!!aide?.succes} />
+            </div>
           </aside>
         ) : null}
       </div>

@@ -51,6 +51,7 @@ import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, ty
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
 import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
+import { CaseReferenceCitable } from "@/app/comptes/[id]/case-reference-citable";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
 import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
@@ -599,6 +600,20 @@ export default async function FicheCompte({
                   modifiable={!compte.archiveLe && aLaPermission(contexte, "DECLARER_CLIENT_HISTORIQUE")}
                 />
               </LigneInfo>
+              {/* Aide à l'appel : un client coché peut être NOMMÉ à un prospect
+                  du même secteur. Le porteur du compte ou la permission. */}
+              {fonctionActive("AIDE_APPEL") && (compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT")) ? (
+                <LigneInfo libelle="Référence citable">
+                  <CaseReferenceCitable
+                    compteId={compte.id}
+                    coche={compte.referenceCitable}
+                    modifiable={
+                      !compte.archiveLe &&
+                      (compte.proprietaireId === contexte.utilisateurId || aLaPermission(contexte, "DECLARER_REFERENCE_CITABLE"))
+                    }
+                  />
+                </LigneInfo>
+              ) : null}
               {/* Lot « Intelligence de compte » : un compte public s'achète par
                   appel d'offres — il sort du classement, sauf exception. */}
               {fonctionActive("INTELLIGENCE_COMPTE") ? (
@@ -676,6 +691,7 @@ export default async function FicheCompte({
               {type.libelle}
             </Badge>
             {compte.secteur ? <span>{compte.secteur}</span> : null}
+            {compte.codeNaf ? <span>NAF {compte.codeNaf}</span> : null}
           </span>
         }
         actions={

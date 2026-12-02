@@ -309,6 +309,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: true,
   },
   {
+    cle: "aide-appel",
+    libelle: "Aide à l'appel",
+    description: "Les phrases d'accroche du mode appel, communes au groupe, remplies de faits du CRM.",
+    href: "/administration/aide-appel",
+    condition: fonction("AIDE_APPEL", permission("GERER_MODELES_ACCROCHE")),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "validation-variable",
     libelle: "Variable à valider",
     description: "Les montants dus du mois, à figer pour la paie, et le fichier pour la paie.",
@@ -615,6 +623,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/bareme/[posteId]": [lien("src/app/administration/variables/page.tsx")],
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
+  "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],

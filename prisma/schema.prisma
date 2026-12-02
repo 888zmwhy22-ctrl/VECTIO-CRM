@@ -489,6 +489,15 @@ model Compte {
   /// CLIENT_FINAL | ESN_CONCURRENT | PARTENAIRE | CABINET_CONSEIL | AUTRE
   typeCompte      String  @default("CLIENT_FINAL")
   secteur         String?
+  /// LOT « AIDE À L'APPEL » — CODE NAF (APE) de l'entreprise, « 62.02A ».
+  /// Rempli par l'Annuaire des entreprises (proposition confirmée, champ vide
+  /// seulement, règle 5), sinon saisi. C'est lui qui fait « même secteur ».
+  codeNaf         String?
+  /// LOT « AIDE À L'APPEL » — RÉFÉRENCE CITABLE : ce client peut être NOMMÉ
+  /// à un prospect du même secteur. Cochée par le porteur du compte ou par qui
+  /// porte `DECLARER_REFERENCE_CITABLE`, journalisée. Décochée, on dit « un
+  /// acteur de votre secteur ».
+  referenceCitable Boolean @default(false)
   /// Tranche d'effectif, ex. "201-500". Texte libre car les sources
   /// (LinkedIn, INSEE, saisie) n'utilisent pas les mêmes tranches.
   effectif        String?
@@ -3056,6 +3065,25 @@ model ModeleInformationRgpd {
   modifiePar   Utilisateur? @relation("ModeleRgpdModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
 
   @@map("modele_information_rgpd")
+}
+
+/// LOT « AIDE À L'APPEL » — les phrases d'accroche, UNE ligne « GENERAL »
+/// commune au groupe (décision de Louis du 02/12/2026). Chaque phrase est un
+/// texte à repères (`{consultant}`, `{collegue}`…) remplis à l'affichage par
+/// des FAITS du CRM, jamais par une IA. Journalisée (MODELE_ACCROCHE).
+model ModeleAccroche {
+  id String @id @default("GENERAL")
+
+  phraseMission    String
+  phraseRencontre  String
+  phraseSignal     String
+  phraseReference  String
+  phraseHistorique String
+  phraseGenerique  String
+
+  modifieLe DateTime @updatedAt
+
+  @@map("modeles_accroche")
 }
 
 /// Le réglage GÉNÉRAL du pilotage : une seule ligne, d'identifiant

@@ -111,6 +111,27 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Aide à l'appel » (02/12/2026)
+
+Couvert par `tests/services/aide-appel.test.ts`. Interrupteur `AIDE_APPEL`,
+allumé en recette, éteint en production. Plan : `docs/PLAN-AIDE-APPEL.md`.
+
+- [ ] Prospection › Appeler une sélection : « Pour accrocher » à droite ;
+      l'opposition du groupe en tête, en rouge, avant tout le reste
+- [ ] Un contact opposé : seul « Ne pas appeler », aucune phrase
+- [ ] Un client du même code NAF non coché : « un acteur de votre
+      secteur » ; coché « référence citable » : son nom
+- [ ] Fiche compte client › Informations : la case « Référence citable »,
+      modifiable par le porteur, grisée pour un autre ; journal
+- [ ] Fiche compte : « Compléter depuis l'Annuaire » propose le code NAF ;
+      saisi à la main, il apparaît en badge sous le nom
+- [ ] Administration › Aide à l'appel : modifier une phrase, la voir dans
+      le mode appel, et au journal
+- [ ] Un manager ne voit ni le prénom ni le poste d'un consultant placé
+      par une autre équipe : « + 1 mission hors de votre périmètre »
+- **Nouveauté** : « Mode appel : « Pour accrocher » rassemble opposition,
+  références du secteur, historique et phrases prêtes, sans IA. »
+
 ### Lot « Payfit — journal comptable » (02/12/2026)
 
 Couvert par `tests/services/connexion-payfit.test.ts` sur réponses

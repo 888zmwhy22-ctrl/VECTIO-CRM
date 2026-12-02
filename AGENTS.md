@@ -1726,6 +1726,33 @@ décision, pas paraphraser le *quoi* du code.
       une PROPOSITION confirmée, champs vides seulement (règle 5), journal,
       alerte si la société ou l'établissement est fermé.
 
+46. **L'aide à l'appel ne dit que des faits du CRM, dans le périmètre de qui
+    appelle** (lot « Aide à l'appel », interrupteur `AIDE_APPEL`,
+    `docs/PLAN-AIDE-APPEL.md`). Le panneau « Pour accrocher » du mode appel
+    est lu par `lireAideAppel` (`services/aide-appel.ts`) et composé par des
+    fonctions pures (`src/lib/aide-appel.ts`), sans IA ni réseau — même
+    vérification que `src/lib/cv/`.
+
+    - **L'OPPOSITION D'ABORD, COMPTÉE PARTOUT** : tous les contacts opposés
+      du groupe (maison-mère et filiales) se comptent ; seuls ceux du
+      périmètre sont nommés (règle 17). Un contact opposé ne reçoit QUE
+      l'opposition, rien pour accrocher.
+    - **UNE RÉFÉRENCE N'EST NOMMÉE QUE CITABLE** : `Compte.referenceCitable`,
+      cochée par le porteur du compte client ou avec
+      `DECLARER_REFERENCE_CITABLE` (`declarerReferenceCitable`, journalisé),
+      jamais sur un prospect. Sinon « un acteur de votre secteur ». Même
+      secteur = même code NAF (`cleNaf`), sinon même secteur saisi.
+    - **LE CODE NAF** vient de l'Annuaire des entreprises (proposition
+      confirmée, règle 45) ou se saisit sur la fiche compte.
+    - **LE PRÉNOM D'UN CONSULTANT** ne sort que dans l'historique du compte
+      appelé, pour une mission EN COURS que l'on voit (`filtreMissions`).
+      Un consultant n'apparaît jamais parmi les « personnes qui y ont
+      travaillé ». Aucun TJM, coût ni marge dans le panneau.
+    - **LES PHRASES SONT COMMUNES AU GROUPE** (`modeles_accroche`, une seule
+      ligne, `GERER_MODELES_ACCROCHE`, Administration › Aide à l'appel,
+      journalisées). Une phrase sans appui n'est pas proposée ; la question
+      générique ne sort que seule, et le dit.
+
 ## Avant de livrer
 
 ```bash
@@ -1735,7 +1762,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41 et 43 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43 et 46 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

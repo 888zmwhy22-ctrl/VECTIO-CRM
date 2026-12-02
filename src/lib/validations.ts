@@ -261,6 +261,10 @@ export const schemaCompte = z.object({
   typeCompte: parmiReferentiel(TYPES_COMPTE),
 
   secteur: texteOptionnel,
+  // Aide à l'appel : le code NAF (APE), « 62.02A » ou « 6202A ».
+  codeNaf: texteOptionnel
+    .transform((valeur) => valeur?.toUpperCase() ?? null)
+    .refine((valeur) => valeur === null || /^\d{2}\.?\d{2}[A-Z]$/.test(valeur), "Le code NAF s'écrit « 62.02A »."),
   effectif: texteOptionnel,
   chiffreAffaires: texteOptionnel,
   adresse: texteOptionnel,
@@ -827,6 +831,25 @@ export const schemaClientHistorique = z.object({
     (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
     z.boolean({ error: "Cochez ou décochez la case." }),
   ),
+});
+
+/** Aide à l'appel : la case « Référence citable » d'un compte client. */
+export const schemaReferenceCitable = z.object({
+  referenceCitable: z.preprocess(
+    (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
+    z.boolean({ error: "Cochez ou décochez la case." }),
+  ),
+});
+
+/** Aide à l'appel : les phrases d'accroche, communes au groupe. */
+const phraseAccroche = z.string().trim().min(10, "Une phrase d'au moins dix caractères.").max(400, "400 caractères au plus.");
+export const schemaModelesAccroche = z.object({
+  phraseMission: phraseAccroche,
+  phraseRencontre: phraseAccroche,
+  phraseSignal: phraseAccroche,
+  phraseReference: phraseAccroche,
+  phraseHistorique: phraseAccroche,
+  phraseGenerique: phraseAccroche,
 });
 
 /**

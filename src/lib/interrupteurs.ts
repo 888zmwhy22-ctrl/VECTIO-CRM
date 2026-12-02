@@ -194,6 +194,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Décisions de Louis du 02/12/2026 : le panneau « Pour accrocher » du mode
+  // appel, la case « référence citable » et le code NAF du compte.
+  AIDE_APPEL: {
+    libelle: "Aide à l'appel : panneau « Pour accrocher » du mode appel",
+    chantier: "Lot « Aide à l'appel »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

@@ -73,6 +73,18 @@ export async function declarerClientHistorique(id: string, coche: boolean): Prom
   return { succes: true, id };
 }
 
+/** Aide à l'appel : « Référence citable ». */
+export async function declarerReferenceCitable(id: string, coche: boolean): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.declarerReferenceCitable(id, { referenceCitable: coche }, await contexteCourant()),
+    "La case n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath(`/comptes/${id}`);
+  return { succes: true, id };
+}
+
 /** Lot « Intelligence de compte » : secteur public / marchés publics, et l'exception. */
 export async function changerMarchesPublics(
   id: string,

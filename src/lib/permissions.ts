@@ -220,6 +220,12 @@ export const PERMISSIONS = [
     aide: "La case « Déjà client avant le CRM » d'un compte, et sa colonne à l'import. Un compte coché compte comme client pour l'étiquette des rendez-vous, comme un compte qui a eu un D+.",
   },
   {
+    valeur: "DECLARER_REFERENCE_CITABLE",
+    domaine: "TRANSVERSE",
+    libelle: "Déclarer un client « référence citable »",
+    aide: "La case « Référence citable » d'un compte client : son nom peut alors être cité, au téléphone, à un prospect du même secteur. Le porteur du compte la coche sans cette permission.",
+  },
+  {
     valeur: "EXPORTER",
     domaine: "TRANSVERSE",
     libelle: "Exporter vers Excel ou CSV",
@@ -288,6 +294,12 @@ export const PERMISSIONS = [
     domaine: "ADMINISTRATION",
     libelle: "Régler les paramètres financiers",
     aide: "Charges patronales, frais de structure, jours ouvrés et de congés, frais par jour (tickets restaurant, transport, mutuelle), avec leur date d'effet. C'est d'eux que se calcule le coût journalier d'un consultant salarié. Une version ne change jamais le passé.",
+  },
+  {
+    valeur: "GERER_MODELES_ACCROCHE",
+    domaine: "ADMINISTRATION",
+    libelle: "Régler les phrases d'accroche de l'aide à l'appel",
+    aide: "Les phrases proposées dans le panneau « Pour accrocher » du mode appel, communes au groupe. Elles ne se remplissent que de faits du CRM, jamais d'une IA.",
   },
   {
     valeur: "VALIDER_VARIABLES",
