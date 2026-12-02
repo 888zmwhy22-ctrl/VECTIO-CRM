@@ -156,3 +156,22 @@ export function coutJournalierDe(
       return { connu: false, raison: "CONTRAT_INCONNU" };
   }
 }
+
+/**
+ * LE SALAIRE TEL QU'IL ÉTAIT UN MOIS DONNÉ (décision de Louis du 02/12/2026 :
+ * un mois validé ne bouge jamais). `historique` est la suite des valeurs
+ * posées, avec leur date — le journal des modifications. On prend la dernière
+ * posée au plus tard le `jusquAu` ; sans aucune avant, la PREMIÈRE connue (le
+ * salaire n'était pas saisi, il l'a été depuis) ; sans historique, l'actuel.
+ * Une augmentation saisie en décembre ne refait donc pas le coût de septembre.
+ */
+export function salaireAuMois(
+  historique: readonly { le: Date; centimes: number | null }[],
+  actuel: number | null,
+  jusquAu: Date,
+): number | null {
+  if (historique.length === 0) return actuel;
+  const tries = [...historique].sort((a, b) => a.le.getTime() - b.le.getTime());
+  const avant = tries.filter((entree) => entree.le <= jusquAu);
+  return (avant.length > 0 ? avant[avant.length - 1] : tries[0]).centimes;
+}

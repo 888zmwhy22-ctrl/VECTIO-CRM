@@ -45,8 +45,9 @@ import {
   type MotifNonVentile,
 } from "@/lib/finance";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
-import { coutJournalierDe, RAISONS_COUT_INCONNU, type CoutJournalier } from "@/lib/cout-employeur";
-import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
+import { coutJournalierDe, parametresEnVigueur, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
+import { cleJour } from "@/lib/periodes";
+import { lireVersionsParametresFinanciers, parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
 import {
@@ -57,7 +58,7 @@ import {
   type Perimetre,
 } from "@/lib/perimetre";
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
-import { decalerMois, moisDe } from "@/lib/finance/valeurs";
+import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
 import type { Contexte } from "@/lib/services/contexte";
 import { peutVoirCouts } from "@/lib/services/droits";
@@ -964,6 +965,8 @@ export async function calculerMargeReelle(
         nom: true,
         typeContrat: true,
         propositionContrat: true,
+        salaireAnnuelCentimes: true,
+        propositionTjm: true,
         missions: {
           where: { ...ACTIF, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
           select: { proprietaireId: true, demarrageReelLe: true, finReelleLe: true, coutJournalier: true },
@@ -973,7 +976,7 @@ export async function calculerMargeReelle(
   ]);
   const ids = consultants.map((consultant) => consultant.id);
 
-  const [paie, saisis, cra] = await Promise.all([
+  const [paie, saisis, cra, versionsParametres, historiqueSalaires] = await Promise.all([
     // Les mois APRÈS la période aussi : une paie ultérieure prouve qu'un
     // consultant en intercontrat est toujours salarié.
     db.coutConsultant.findMany({
@@ -990,7 +993,38 @@ export async function calculerMargeReelle(
       where: { candidatId: { in: ids }, mois: { in: mois } },
       select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true },
     }),
+    // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
+    // coût saisi, le coût CALCULÉ — avec les paramètres et le salaire de CE
+    // mois-là, pour qu'aucun changement ultérieur ne refasse un mois passé.
+    lireVersionsParametresFinanciers(),
+    db.journalModification.findMany({
+      where: { objet: "CANDIDAT", objetId: { in: ids }, champ: "salaireAnnuelCentimes" },
+      select: { objetId: true, nouvelleValeur: true, creeLe: true },
+    }),
   ]);
+
+  const salaires = new Map<string, { le: Date; centimes: number | null }[]>();
+  for (const ligne of historiqueSalaires) {
+    const valeur = ligne.nouvelleValeur === null ? null : Number(ligne.nouvelleValeur);
+    salaires.set(ligne.objetId, [
+      ...(salaires.get(ligne.objetId) ?? []),
+      { le: ligne.creeLe, centimes: valeur !== null && Number.isInteger(valeur) ? valeur : null },
+    ]);
+  }
+  const parId = new Map(consultants.map((consultant) => [consultant.id, consultant]));
+  const coutJournalierCalcule = (candidatId: string, leMois: Mois): number | null => {
+    const consultant = parId.get(candidatId);
+    if (!consultant) return null;
+    const { debut, fin } = bornesDuMois(leMois);
+    const cout = coutJournalierDe(
+      {
+        ...consultant,
+        salaireAnnuelCentimes: salaireAuMois(salaires.get(candidatId) ?? [], consultant.salaireAnnuelCentimes, fin),
+      },
+      parametresEnVigueur(versionsParametres, cleJour(debut)),
+    );
+    return cout.connu ? cout.centimes : null;
+  };
 
   const payes = new Set(paie.map((cout) => `${cout.candidatId}:${cout.mois}`));
   const couts = [...paie, ...saisis.filter((cout) => !payes.has(`${cout.candidatId}:${cout.mois}`))];
@@ -1007,6 +1041,7 @@ export async function calculerMargeReelle(
     couts,
     cra,
     porteurs,
+    coutJournalierCalcule,
   });
 
   const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>();
@@ -1220,8 +1255,9 @@ export async function lireTopClients(
  * Un coût calculé dit presque le salaire : pour les autres, la mission reste
  * « coût non renseigné », jamais un zéro.
  *
- * N'entre PAS dans le variable : `calculerMargeReelle` ne lit que le coût
- * saisi, parce qu'y glisser un coût calculé changerait des primes dues.
+ * Le VARIABLE prend le même coût (saisi, sinon calculé), mais par son propre
+ * chemin : `calculerMargeReelle` ne dépend pas de qui regarde, et calcule
+ * chaque mois avec les paramètres et le salaire de CE mois-là.
  */
 async function coutsCalculesVisibles(
   candidatIds: readonly string[],
