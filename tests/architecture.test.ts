@@ -1624,6 +1624,11 @@ describe("lot « Débloquer en un clic » — chaque manque déclaré se lève, 
         if (definition.editeur === "DEPOT_DOCUMENT") expect(definition.typeDocument, code).toBeTruthy();
         continue;
       }
+      if (definition.resolution === "DEMANDER") {
+        // UN « DEMANDER » dit au moins à qui, quand le service ne le nomme pas.
+        expect(definition.parDefaut.length, `${code} : à qui demander`).toBeGreaterThan(5);
+        continue;
+      }
       if (definition.resolution === "OUVRIR") {
         // UN « OUVRIR » mène à une page déclarée, à une ancre qui existe.
         const { ROUTES } = await import("@/lib/plan-du-site");

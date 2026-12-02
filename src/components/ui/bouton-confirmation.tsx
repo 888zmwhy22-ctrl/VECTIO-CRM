@@ -27,6 +27,8 @@ import { Loader2, AlertTriangle } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import type { ResultatAction } from "@/lib/validations";
 import { cn } from "@/lib/utils";
+import type { ManqueAffiche } from "@/lib/manques";
+import { ListeManques } from "@/components/manques/liste-manques";
 
 /** Jetons de couleur de chaque ton : aucune couleur en dur (règle 1). */
 const TONS = {
@@ -76,10 +78,14 @@ export function BoutonConfirmation({
   const dialogue = useRef<HTMLDialogElement>(null);
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // Ce qui lève le refus (lot « Blocages d'administration ») : l'écran qui
+  // règle le préalable, ou à qui le demander.
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
   const style = TONS[ton];
 
   function ouvrir() {
     setErreur(null);
+    setManques([]);
     dialogue.current?.showModal();
   }
 
@@ -94,6 +100,7 @@ export function BoutonConfirmation({
 
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
 
@@ -112,7 +119,10 @@ export function BoutonConfirmation({
 
       <dialog
         ref={dialogue}
-        onClose={() => setErreur(null)}
+        onClose={() => {
+          setErreur(null);
+          setManques([]);
+        }}
         // `backdrop:` cible le fond modal natif, que l'on teinte aux couleurs
         // de la charte plutôt que de laisser le gris par défaut du navigateur.
         className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-bordure bg-surface p-0 text-texte backdrop:bg-fond/80 backdrop:backdrop-blur-sm"
@@ -156,6 +166,9 @@ export function BoutonConfirmation({
             >
               {erreur}
             </p>
+          ) : null}
+          {manques.length > 0 ? (
+            <ListeManques className="mt-3" titre="D'abord :" manques={manques} cleAction="confirmation" surLeve={() => undefined} />
           ) : null}
         </div>
 

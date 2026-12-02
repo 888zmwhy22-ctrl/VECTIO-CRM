@@ -103,12 +103,14 @@ export default async function PagePostesEtVariables() {
           </ul>
         </Carte>
 
-        <SectionPersonnes
-          personnes={personnes.donnees}
-          postes={postes.filter((poste) => !poste.archive).map((poste) => ({ valeur: poste.id, libelle: poste.libelle }))}
-          annee={annee}
-          aujourdhui={cleJour(new Date())}
-        />
+        <div id="personnes-variable" className="scroll-mt-24">
+          <SectionPersonnes
+            personnes={personnes.donnees}
+            postes={postes.filter((poste) => !poste.archive).map((poste) => ({ valeur: poste.id, libelle: poste.libelle }))}
+            annee={annee}
+            aujourdhui={cleJour(new Date())}
+          />
+        </div>
       </div>
     </>
   );

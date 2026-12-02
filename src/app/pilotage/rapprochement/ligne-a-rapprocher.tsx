@@ -27,6 +27,8 @@ import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import type { ResultatAction } from "@/lib/validations";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 
 export type PropositionAffichee = {
   cibleId: string;
@@ -58,16 +60,19 @@ export function LigneARapprocher({
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
   const [choix, setChoix] = useState("");
 
   function confirmer(cibleId: string) {
     if (!cibleId) return;
     setErreur(null);
+    setManques([]);
 
     demarrerTransition(async () => {
       const resultat = await rapprocher(cibleId);
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
       // La ligne disparaît de la liste : c'est le serveur qui le décide, pas
@@ -83,6 +88,9 @@ export function LigneARapprocher({
         {sousTitre ? <p className="truncate text-xs text-texte-faible">{sousTitre}</p> : null}
         {enjeu ? <p className="mt-1 text-xs text-texte-doux">{enjeu}</p> : null}
         {erreur ? <p className="mt-1 text-xs text-danger">{erreur}</p> : null}
+        {manques.length > 0 ? (
+          <ListeManques className="mt-2" titre="Plutôt :" manques={manques} cleAction="rapprochement" surLeve={() => undefined} />
+        ) : null}
       </div>
 
       <div className="flex shrink-0 flex-col items-stretch gap-2 lg:items-end">

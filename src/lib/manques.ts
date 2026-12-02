@@ -44,6 +44,13 @@ export type Manque = {
   ficheId?: string;
   /** Précision propre au code : le niveau d'un entretien, par exemple. */
   niveau?: number;
+  /**
+   * La PERSONNE que le manque concerne, quand ce n'est pas la fiche : celle
+   * à qui l'on donnerait un accès partagé (lot « Blocages d'administration »).
+   */
+  personneId?: string;
+  /** Pour un manque qui se lève en DEMANDANT : à qui, en clair. */
+  aQui?: string;
 };
 
 /**
@@ -66,6 +73,11 @@ export const EDITEURS_SUR_PLACE = [
    * saisit dans la fenêtre et part avec l'action, rien n'est écrit avant.
    */
   "CHAMP_ACTION",
+  /**
+   * Donner à une personne un accès partagé à un compte d'une société où elle
+   * n'est pas (`accorderAcces`), plutôt que de lui déplacer le compte.
+   */
+  "ACCES_PARTAGE",
 ] as const;
 export type EditeurSurPlace = (typeof EDITEURS_SUR_PLACE)[number];
 
@@ -111,6 +123,18 @@ export type DefinitionManque =
       permission?: Permission;
       /** À qui s'adresser sans cette permission. */
       sinon?: string;
+    }
+  | {
+      /**
+       * DEMANDER : personne d'autre que quelqu'un de précis ne peut le lever,
+       * et aucun écran ne le ferait à sa place — un point hebdo validé ne se
+       * rouvre que par la ligne hiérarchique. Le service nomme la personne
+       * (`Manque.aQui`) ; sans elle, on dit `parDefaut`.
+       */
+      nature: "MANQUE";
+      objet: "AUCUN";
+      resolution: "DEMANDER";
+      parDefaut: string;
     }
   | {
       nature: "REFUS";
@@ -263,9 +287,123 @@ export const CATALOGUE_MANQUES = {
   CANDIDAT_ARCHIVE: refus("Une fiche archivée est en lecture seule : on la restaure d'abord, depuis la fiche (règle 8)."),
 
   BESOIN_INACTIF: refus("Un besoin pourvu, perdu ou abandonné ne reçoit plus de candidat."),
+
+  // --- Blocages d'administration (lot du 03/12/2026, DECISIONS § 4) ---------
+  // Le cycle d'une mission : le geste demandé ne correspond plus à son statut
+  // (un autre écran, une autre personne l'a fait avancer entre-temps).
+  MISSION_A_TERMINER: {
+    nature: "MANQUE",
+    objet: "MISSION",
+    resolution: "OUVRIR",
+    route: "/missions/[id]",
+    ancre: "terminer-mission",
+    libelleBouton: "Terminer la mission",
+  },
+  MISSION_A_ANNULER: {
+    nature: "MANQUE",
+    objet: "MISSION",
+    resolution: "OUVRIR",
+    route: "/missions/[id]",
+    ancre: "annuler-mission",
+    libelleBouton: "Annuler la mission",
+  },
+  MISSION_CLOSE: refus("Une mission terminée ou annulée est close : son historique reste, rien ne s'y rattache plus."),
+  // Attribuer un compte à quelqu'un qui n'est pas de sa société (règle 32).
+  COMPTE_AUTRE_SOCIETE: {
+    nature: "MANQUE",
+    objet: "COMPTE",
+    resolution: "SUR_PLACE",
+    editeur: "ACCES_PARTAGE",
+  },
+  // Un point hebdo validé ne se rouvre que par la ligne (règle 36).
+  POINT_HEBDO_VALIDE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "DEMANDER",
+    parDefaut: "votre responsable",
+  },
+  // L'administration : l'écran qui règle le préalable.
+  POSTE_OCCUPE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/administration/variables",
+    ancre: "personnes-variable",
+    libelleBouton: "Changer le poste de ces personnes",
+    permission: "GERER_VARIABLES",
+    sinon: "qui gère les variables (les Founders)",
+  },
+  HABILITATION_PORTEE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/administration/utilisateurs",
+    libelleBouton: "Leur donner une autre habilitation",
+    permission: "GERER_UTILISATEURS",
+    sinon: "qui gère les utilisateurs (les Founders)",
+  },
+  DERNIER_FONDATEUR: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/administration/utilisateurs",
+    libelleBouton: "Nommer un autre COSMIC FOUNDER",
+    permission: "GERER_UTILISATEURS",
+    sinon: "un COSMIC FOUNDER",
+  },
+  UTILISATEUR_ACTIF: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/administration/utilisateurs/[id]/depart",
+    libelleBouton: "Organiser son départ",
+    permission: "GERER_UTILISATEURS",
+    sinon: "qui gère les utilisateurs (les Founders)",
+  },
+  // Une facture qui porte une référence se rapproche par une RÈGLE.
+  FACTURE_A_REFERENCE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/pilotage/rapprochement",
+    ancre: "rapprochement-factures",
+    libelleBouton: "Rapprocher par la référence",
+    permission: "FINANCE_RAPPROCHER",
+    sinon: "qui rapproche les factures (la direction)",
+  },
+  // La marge réelle d'un objectif : un coût du mois, sur la fiche consultant.
+  MARGE_COUT_NON_RENSEIGNE: {
+    nature: "MANQUE",
+    objet: "AUCUN",
+    resolution: "OUVRIR",
+    route: "/consultants/[id]",
+    ancre: "couts-saisis",
+    libelleBouton: "Saisir le coût",
+    permission: "FINANCE_MODIFIER_COUTS",
+    sinon: "qui saisit les coûts (la direction)",
+  },
 } as const satisfies Record<string, DefinitionManque>;
 
 export type CodeManque = keyof typeof CATALOGUE_MANQUES;
+
+/**
+ * Les codes du lot « Blocages d'administration », derrière leur propre
+ * interrupteur (`BLOCAGES_ADMINISTRATION`) : « Débloquer en un clic » est déjà
+ * allumé en production, eux ne le sont pas encore. À retirer avec
+ * l'interrupteur, la fonction terminée.
+ */
+export const CODES_BLOCAGES_ADMINISTRATION: ReadonlySet<CodeManque> = new Set<CodeManque>([
+  "MISSION_A_TERMINER",
+  "MISSION_A_ANNULER",
+  "COMPTE_AUTRE_SOCIETE",
+  "POINT_HEBDO_VALIDE",
+  "POSTE_OCCUPE",
+  "HABILITATION_PORTEE",
+  "DERNIER_FONDATEUR",
+  "UTILISATEUR_ACTIF",
+  "FACTURE_A_REFERENCE",
+  "MARGE_COUT_NON_RENSEIGNE",
+]);
 
 export function definitionDuManque(code: CodeManque): DefinitionManque {
   return CATALOGUE_MANQUES[code];

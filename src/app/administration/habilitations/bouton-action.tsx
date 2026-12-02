@@ -15,6 +15,8 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import type { ResultatAction } from "@/lib/validations";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 
 export function BoutonAction({
   action,
@@ -30,13 +32,16 @@ export function BoutonAction({
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
 
   function cliquer() {
     setErreur(null);
+    setManques([]);
     demarrerTransition(async () => {
       const resultat = await action();
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
       router.refresh();
@@ -53,6 +58,9 @@ export function BoutonAction({
         <span role="alert" className="text-xs text-danger">
           {erreur}
         </span>
+      ) : null}
+      {manques.length > 0 ? (
+        <ListeManques className="basis-full" titre="D'abord :" manques={manques} cleAction="archiver-habilitation" surLeve={() => undefined} />
       ) : null}
     </span>
   );

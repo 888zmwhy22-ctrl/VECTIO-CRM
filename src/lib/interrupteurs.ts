@@ -135,6 +135,15 @@ export const INTERRUPTEURS = {
   // Lot « Export des données d'une personne » (audit I7, 03/12/2026) : le
   // droit d'accès RGPD, depuis la fiche d'un candidat, d'un consultant, d'un
   // contact ou d'un collaborateur. Éteint en production jusqu'à la recette.
+  // Lot « Blocages d'administration » (03/12/2026, DECISIONS § 4) : neuf
+  // refus d'administration nomment comment on les lève. Éteint, ils restent
+  // nommés sans résolution — comme « Débloquer en un clic » éteint.
+  BLOCAGES_ADMINISTRATION: {
+    libelle: "Blocages d'administration : chaque refus mène à l'écran ou au geste qui le lève",
+    chantier: "Lot « Blocages d'administration »",
+    recette: true,
+    production: false,
+  },
   EXPORT_DONNEES_PERSONNE: {
     libelle: "Exporter les données d'une personne (droit d'accès RGPD)",
     chantier: "Lot « Export des données d'une personne » (audit I7)",

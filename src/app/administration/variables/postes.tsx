@@ -15,17 +15,22 @@ import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { changerArchivagePoste, creerPoste, modifierPoste } from "@/app/administration/variables/actions";
 import type { PosteAffiche } from "@/lib/services/postes";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 
 export function SectionPostes({ postes }: { postes: PosteAffiche[] }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
 
-  function executer(appel: () => Promise<{ succes: boolean; message?: string }>) {
+  function executer(appel: () => Promise<{ succes: boolean; message?: string; manques?: ManqueAffiche[] }>) {
     setMessage(null);
+    setManques([]);
     demarrer(async () => {
       const resultat = await appel();
       if (!resultat.succes) setMessage(resultat.message ?? "L'opération a échoué.");
+      if (!resultat.succes) setManques(resultat.manques ?? []);
       router.refresh();
     });
   }
@@ -95,6 +100,9 @@ export function SectionPostes({ postes }: { postes: PosteAffiche[] }) {
         <p role="alert" className="border-t border-bordure px-5 py-2.5 text-xs text-danger">
           {message}
         </p>
+      ) : null}
+      {manques.length > 0 ? (
+        <ListeManques className="mx-5 mb-4" titre="D'abord :" manques={manques} cleAction="archiver-poste" surLeve={() => undefined} />
       ) : null}
     </Carte>
   );

@@ -52,7 +52,10 @@ import { schemaRapprochement } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import type { SourceFinanciere, TypeRapprochement } from "@/lib/referentiels";
 import { nomComplet, normaliser } from "@/lib/utils";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echec,
   echecIntrouvable,
   echecValidation,
@@ -545,8 +548,11 @@ export async function affecterMissionAFacture(
   // choix ne vaudrait que pour cette facture et serait à refaire le mois
   // suivant — alors qu'il y avait de quoi le retenir.
   if (facture.reference?.trim()) {
-    return echec(
-      "Cette facture porte une référence : rapprochez-la par sa référence, pour que le choix vaille aussi pour les factures suivantes.",
+    return avecManques(
+      echec(
+        "Cette facture porte une référence : rapprochez-la par sa référence, pour que le choix vaille aussi pour les factures suivantes.",
+      ),
+      await resoudreManques([manque("FACTURE_A_REFERENCE", `le rapprochement par la référence « ${facture.reference.trim()} »`)], contexte),
     );
   }
 

@@ -42,7 +42,7 @@ export function CoutsSaisis({
   }
 
   return (
-    <div className="space-y-3 border-t border-bordure pt-4">
+    <div id="couts-saisis" className="scroll-mt-24 space-y-3 border-t border-bordure pt-4">
       <form action={soumettre} className="space-y-2">
         <Libelle htmlFor="cout-mois">Coût employeur d&apos;un mois (saisi faute de paie)</Libelle>
         <div className="flex flex-wrap gap-2">

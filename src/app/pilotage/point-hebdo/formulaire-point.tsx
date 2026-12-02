@@ -17,6 +17,8 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Bouton, ZoneTexte } from "@/components/ui/primitives";
 import { enregistrerMonPoint, envoyerMonPoint } from "@/app/pilotage/point-hebdo/actions";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 
 type Zone = "reussites" | "blocages" | "priorites";
 
@@ -54,12 +56,14 @@ export function FormulairePoint({
   const [valeurs, setValeurs] = useState(initial);
   const [enCours, demarrer] = useTransition();
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
 
   function agir(envoi: boolean) {
     setMessage(null);
     demarrer(async () => {
       const entree = { semaine, ...valeurs };
       const resultat = envoi ? await envoyerMonPoint(entree) : await enregistrerMonPoint(entree);
+      setManques(resultat.succes ? [] : (resultat.manques ?? []));
       setMessage(
         resultat.succes
           ? { ton: "succes", texte: resultat.message ?? "Enregistré." }
@@ -118,6 +122,9 @@ export function FormulairePoint({
             </span>
           ) : null}
         </div>
+      ) : null}
+      {manques.length > 0 ? (
+        <ListeManques titre="Pour le corriger :" manques={manques} cleAction="point-hebdo" surLeve={() => undefined} />
       ) : null}
     </div>
   );

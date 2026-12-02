@@ -48,7 +48,6 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Quoi | Pourquoi | Bloqué par |
 |---|---|---|
-| **Débloquer en un clic : les blocages de l'inventaire pas encore branchés** (inventaire validé le 18/11/2026). Mission « annuler » ↔ « terminer » (l'écran ne propose déjà que le bon geste) ; attribuer un compte à quelqu'un d'une autre société (« donner un accès partagé » sur place) ; point hebdo validé (à qui demander la réouverture) ; poste encore occupé, habilitation encore portée, dernier COSMIC FOUNDER, anonymiser un collaborateur actif (ouvrir l'écran qui règle) ; rapprochement d'une facture à référence ; « coûts non renseignés » de la marge réelle. Chacun : un code au catalogue (`src/lib/manques.ts`), le service qui le rend, l'écran qui affiche `ListeManques` | Que chaque blocage du CRM se lève sur place ou mène là où il se lève (règle 41) | Rien — un passage par écran |
 | **Recopier `CLE_CHIFFREMENT_JETONS`** dans un gestionnaire de mots de passe | Elle ne vit que dans le `.env` du poste. Sa perte ne coûte qu'une reconnexion par personne, mais autant ne pas la payer. | Rien — deux minutes |
 | **Passer `vectio-crm-prod` en Supabase Pro au plus tard 7 jours après l'ouverture à l'équipe**, puis vérifier le lendemain que la sauvegarde quotidienne apparaît (*Database → Backups*). Décision du 25/11/2026 : lancement en gratuit, tout configuré comme en Pro (`EXPLOITATION.md` §3, « Après l'ouverture à l'équipe ») | La sauvegarde quotidienne de Supabase sur les vraies données | Louis |
 | **Écrire `sslmode=verify-full` dans les adresses de base rangées aux coffres** (aujourd'hui `sslmode=require`). Le pilote `pg` actuel traite déjà `require` comme `verify-full` (certificat vérifié), mais annonce qu'en version 9 il adoptera le sens de libpq, plus faible ; l'avertissement « SECURITY WARNING » s'affiche à chaque connexion. À changer dans `poser-la-base-supabase.sh` et dans les deux coffres, puis redémarrer les sites. Vérifier avant que Prisma (migrations) et `pg_dump` acceptent `verify-full` avec le certificat de Supabase | Que la vérification du certificat ne dépende pas d'une version de pilote | Claude Code, sur une branche |
@@ -112,6 +111,29 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot « Blocages d'administration » (03/12/2026)
+
+Couvert par les tests (`tests/services/blocages-administration.test.ts`,
+un par blocage) ; rien fait en cliquant. Interrupteur
+`BLOCAGES_ADMINISTRATION`, allumé en recette, éteint en production.
+
+- [ ] Fiche mission « à démarrer » ouverte dans deux onglets : D+ dans l'un,
+      puis « Annuler » dans l'autre — le refus ouvre « Terminer la mission »
+- [ ] Liste des comptes › Attribuer un compte MISTRAL à quelqu'un de
+      CONSULTING seulement : « Donner un accès partagé » sur place, le compte
+      ne change pas de porteur
+- [ ] Mon point hebdo validé, puis corriger : « à demander à X, qui l'a
+      validé »
+- [ ] Administration › Variables : archiver un poste occupé → « Changer le
+      poste de ces personnes » ; Habilitations : archiver une habilitation
+      portée → « Leur donner une autre habilitation »
+- [ ] Départ du dernier COSMIC FOUNDER → « Nommer un autre COSMIC FOUNDER » ;
+      anonymiser un actif → « Organiser son départ »
+- [ ] Pilotage › Objectifs, marge réelle « coûts non renseignés » : la note
+      s'ouvre sur la liste, chaque ligne mène à la fiche du consultant
+- **Nouveauté** : « Blocages : chaque refus d'administration dit désormais
+  quoi faire, et ouvre l'écran ou le geste qui le lève. »
 
 ### Lot « Index unique du SIREN » (03/12/2026)
 

@@ -115,7 +115,8 @@ export async function rattacherMissionAFacture(
     "Cette mission n'a pas pu être rattachée.",
   );
 
-  if (!resultat.succes) return { succes: false, message: resultat.message };
+  // Les manques passent : une facture à référence mène à son rapprochement.
+  if (!resultat.succes) return { succes: false, message: resultat.message, ...(resultat.manques ? { manques: resultat.manques } : {}) };
 
   rafraichir();
   return { succes: true, id: resultat.donnees.factureId };

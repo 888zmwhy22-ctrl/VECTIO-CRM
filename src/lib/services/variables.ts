@@ -309,7 +309,7 @@ async function lireDonneesSegment(p: {
       const ligne = marge.parPersonne.get(membre);
       if (!ligne) continue;
       centimes += ligne.caFactureCentimes - ligne.coutsCentimes;
-      manquants.push(...ligne.manquants);
+      manquants.push(...ligne.manquants.map((manquant) => manquant.libelle));
     }
     return { centimes, manquants, complete: marge.arreteAu !== null && cleJour(marge.arreteAu) >= jusquA };
   };

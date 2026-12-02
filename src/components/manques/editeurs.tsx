@@ -25,6 +25,7 @@ import {
   AVIS_ENTRETIEN,
   LEVIERS,
   MOTIFS_NO_GO,
+  NIVEAUX_ACCES,
   TYPES_CONTRAT,
 } from "@/lib/referentiels";
 import type { EditeurSurPlace, ManqueAffiche } from "@/lib/manques";
@@ -37,6 +38,7 @@ import {
   remettreEnProcess,
 } from "@/app/candidats/actions";
 import { restaurerPositionnement } from "@/app/positionnements/actions";
+import { accorder } from "@/app/acces/actions";
 
 /** Ce que certains éditeurs ont besoin de connaître, fourni par l'écran. */
 export type DonneesEditeurs = {
@@ -423,6 +425,49 @@ function EditeurRestaurerPositionnement({ manque, surLeve }: ProprietesEditeur) 
 }
 
 // -----------------------------------------------------------------------------
+//  Donner un accès partagé à un compte d'une autre société
+// -----------------------------------------------------------------------------
+
+/**
+ * Plutôt que de DÉPLACER le compte vers quelqu'un qui n'est pas de sa société
+ * (refusé, règle 32), on lui ouvre l'accès par le geste ordinaire
+ * (`accorderAcces`) : le compte reste où il est, et la personne y travaille.
+ */
+function EditeurAccesPartage({ manque, surLeve }: ProprietesEditeur) {
+  const [enCours, demarrer] = useTransition();
+  const [niveau, setNiveau] = useState("ECRITURE");
+  const [resultat, setResultat] = useState<ResultatAction | null>(null);
+  const compteId = manque.ficheId;
+  const utilisateurId = manque.personneId;
+  if (!compteId || !utilisateurId) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ListeChoix aria-label="Niveau d'accès" options={NIVEAUX_ACCES} valeur={niveau} surChangement={setNiveau} className="w-48" />
+      <Bouton
+        type="button"
+        taille="sm"
+        disabled={enCours}
+        onClick={() =>
+          demarrer(async () => {
+            const donnees = new FormData();
+            donnees.set("compteId", compteId);
+            donnees.set("utilisateurId", utilisateurId);
+            donnees.set("niveau", niveau);
+            const reponse = await accorder(donnees);
+            setResultat(reponse);
+            if (reponse.succes) surLeve();
+          })
+        }
+      >
+        {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+        Donner un accès partagé
+      </Bouton>
+      <Erreur resultat={resultat} />
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
 //  Un champ de l'action elle-même
 // -----------------------------------------------------------------------------
 
@@ -438,6 +483,7 @@ export const EDITEURS: Record<EditeurSurPlace, (proprietes: ProprietesEditeur) =
   REMETTRE_EN_PROCESS: EditeurRemettreEnProcess,
   RESTAURER_POSITIONNEMENT: EditeurRestaurerPositionnement,
   CHAMP_ACTION: EditeurChampAction,
+  ACCES_PARTAGE: EditeurAccesPartage,
 };
 
 /** La coche d'un manque levé dans la fenêtre. */

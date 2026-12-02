@@ -42,6 +42,7 @@ import {
   ventilerCra,
   imputerCoutsReels,
   bornesDuMois,
+  type CoutManquant,
   type MotifNonVentile,
 } from "@/lib/finance";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
@@ -892,7 +893,7 @@ export type MargeReelle =
       visible: true;
       /** Dernier jour compté : la fin du dernier mois clos, ou `null` s'il n'y en a aucun. */
       arreteAu: Date | null;
-      parPersonne: Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>;
+      parPersonne: Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: CoutManquant[] }>;
     };
 
 /**
@@ -1044,7 +1045,7 @@ export async function calculerMargeReelle(
     coutJournalierCalcule,
   });
 
-  const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>();
+  const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: CoutManquant[] }>();
   for (const id of filtres.utilisateurIds) {
     const impute = imputes.get(id);
     parPersonne.set(id, {

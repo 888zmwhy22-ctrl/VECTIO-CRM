@@ -25,6 +25,8 @@ import { Td, LigneTableau } from "@/components/ui/tableau";
 import { formaterDateHeure } from "@/lib/utils";
 import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
 import { SocietesUtilisateur } from "@/app/administration/utilisateurs/societes-utilisateur";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 
 export type UtilisateurAffiche = {
   id: string;
@@ -64,16 +66,19 @@ export function LigneUtilisateur({
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
   const [enregistre, setEnregistre] = useState(false);
 
   function soumettre(donnees: FormData) {
     setErreur(null);
+    setManques([]);
     setEnregistre(false);
 
     demarrerTransition(async () => {
       const resultat = await enregistrerUtilisateur(utilisateur.id, donnees);
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
       setEnregistre(true);
@@ -134,6 +139,9 @@ export function LigneUtilisateur({
           <p role="alert" className="mt-1 text-xs text-danger">
             {erreur}
           </p>
+        ) : null}
+        {manques.length > 0 ? (
+          <ListeManques className="mt-1" titre="D'abord :" manques={manques} cleAction="modifier-utilisateur" surLeve={() => undefined} />
         ) : null}
       </Td>
       <Td>

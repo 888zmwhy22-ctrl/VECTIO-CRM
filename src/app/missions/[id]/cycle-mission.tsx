@@ -26,6 +26,8 @@ import { MOTIFS_ANNULATION_MISSION, MOTIFS_FIN_MISSION } from "@/lib/referentiel
 import { annuler, renouveler, terminer } from "@/app/missions/actions";
 import { BoutonDemarrage } from "@/components/demarrage/panneau-demarrage";
 import type { ResultatAction } from "@/lib/validations";
+import type { ManqueAffiche } from "@/lib/manques";
+import { ListeManques } from "@/components/manques/liste-manques";
 
 type Action = "annuler" | "terminer" | "renouveler";
 
@@ -61,14 +63,24 @@ export function CycleMission({
     parametres.get(PARAM_MANQUE) === "POSITIONNEMENT_MISSION_A_ANNULER" && statut === "A_DEMARRER" ? "annuler" : null,
   );
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
 
   function soumettre(action: (id: string, donnees: FormData) => Promise<ResultatAction>) {
     return (donnees: FormData) => {
       setErreur(null);
+      setManques([]);
       demarrerTransition(async () => {
         const resultat = await action(missionId, donnees);
         if (!resultat.succes) {
           setErreur(resultat.message);
+          // La mission a changé de statut entre-temps (lot « Blocages
+          // d'administration ») : on relit l'écran et on ouvre le bon geste.
+          const recus = resultat.manques ?? [];
+          setManques(recus);
+          if (recus.some((m) => m.code === "MISSION_A_TERMINER")) setOuverte("terminer");
+          else if (recus.some((m) => m.code === "MISSION_A_ANNULER")) setOuverte("annuler");
+          else if (recus.length > 0) setOuverte(null);
+          if (recus.length > 0) router.refresh();
           return;
         }
         setOuverte(null);
@@ -145,7 +157,7 @@ export function CycleMission({
       ) : null}
 
       {ouverte === "terminer" ? (
-        <form action={soumettre(terminer)} className="space-y-3 rounded-lg border border-bordure p-4">
+        <form id="terminer-mission" action={soumettre(terminer)} className="scroll-mt-24 space-y-3 rounded-lg border border-bordure p-4">
           <Libelle htmlFor="finReelleLe">Date de fin réelle</Libelle>
           <Champ id="finReelleLe" name="finReelleLe" type="date" defaultValue={aujourdhui()} required />
           <Libelle htmlFor="motifFin">Motif</Libelle>
@@ -189,7 +201,9 @@ export function CycleMission({
         </form>
       ) : null}
 
-      {erreur ? (
+      {manques.length > 0 ? (
+        <ListeManques titre="La mission a changé d'état :" manques={manques} cleAction="cycle-mission" surLeve={() => undefined} />
+      ) : erreur ? (
         <p role="alert" className="text-xs text-danger">
           {erreur}
         </p>

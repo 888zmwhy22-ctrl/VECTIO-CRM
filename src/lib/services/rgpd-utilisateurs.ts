@@ -27,7 +27,10 @@
 import { db } from "@/lib/db";
 import { nomComplet, normaliser } from "@/lib/utils";
 import { schemaConfirmationNom } from "@/lib/validations";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echec,
   echecEtat,
   echecIntrouvable,
@@ -95,8 +98,9 @@ export async function anonymiserUtilisateur(
     return reussite({ id, numero: fiche.numeroAnonyme, dejaAnonymise: true });
   }
   if (fiche.actif) {
-    return echecEtat(
-      `${nomComplet(fiche.prenom, fiche.nom)} est encore actif : organisez d'abord son départ, puis anonymisez.`,
+    return avecManques(
+      echecEtat(`${nomComplet(fiche.prenom, fiche.nom)} est encore actif : organisez d'abord son départ, puis anonymisez.`),
+      await resoudreManques([manque("UTILISATEUR_ACTIF", `le départ de ${nomComplet(fiche.prenom, fiche.nom)}`, { ficheId: id })], contexte),
     );
   }
 

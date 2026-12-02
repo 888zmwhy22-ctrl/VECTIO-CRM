@@ -37,7 +37,10 @@ import {
   schemaPreferences,
   schemaUtilisateur,
 } from "@/lib/validations";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecEtat,
@@ -705,7 +708,7 @@ export async function modifierUtilisateur(
   }
 
   if (changeDHabilitation || estDesactive) {
-    const refusFondateur = await refusDernierFondateur(id);
+    const refusFondateur = await refusDernierFondateur(id, contexte);
     if (refusFondateur) return refusFondateur;
   }
 
@@ -735,7 +738,7 @@ export async function modifierUtilisateur(
  *
  * On reconnaît l'habilitation à son VERROU, jamais à son nom (règle 15).
  */
-export async function refusDernierFondateur(id: string): Promise<EchecService | null> {
+export async function refusDernierFondateur(id: string, contexte: Contexte): Promise<EchecService | null> {
   const fiche = await db.utilisateur.findUnique({
     where: { id },
     select: { actif: true, habilitation: { select: { verrouillee: true } } },
@@ -751,8 +754,9 @@ export async function refusDernierFondateur(id: string): Promise<EchecService | 
   });
   if (autres > 0) return null;
 
-  return echec(
-    "Il doit rester au moins un COSMIC FOUNDER actif : nommez-en un autre avant celui-ci.",
+  return avecManques(
+    echec("Il doit rester au moins un COSMIC FOUNDER actif : nommez-en un autre avant celui-ci."),
+    await resoudreManques([manque("DERNIER_FONDATEUR", "un autre COSMIC FOUNDER actif")], contexte),
   );
 }
 

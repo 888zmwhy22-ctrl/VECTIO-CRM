@@ -23,7 +23,7 @@
  * =============================================================================
  */
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Copy, Loader2 } from "lucide-react";
 import { formaterValeurIndicateur } from "@/lib/rythme";
@@ -36,6 +36,9 @@ import {
 } from "@/lib/referentiels";
 import { cn } from "@/lib/utils";
 import type { ObjectifsDeLaPeriode } from "@/lib/services/objectifs";
+import type { ManqueAffiche } from "@/lib/manques";
+import { Flottant } from "@/components/ui/flottant";
+import { ListeManques } from "@/components/manques/liste-manques";
 import { fixerObjectif, reconduireAnneePrecedente } from "@/app/pilotage/objectifs/actions";
 
 type Personne = ObjectifsDeLaPeriode["personnes"][number];
@@ -319,12 +322,11 @@ function CaseObjectif({
       ) : null}
       {/* Une marge réelle incalculable n'a PAS de chiffre (décision D). */}
       {objectif?.realise.note ? (
-        <span
-          className="block w-44 text-xs text-texte-faible"
-          title={objectif.realise.manquants.length > 0 ? `Manque : ${objectif.realise.manquants.join(" ; ")}` : undefined}
-        >
-          {objectif.realise.note}
-        </span>
+        objectif.manquesMarge.length > 0 ? (
+          <CoutsManquants note={objectif.realise.note} manques={objectif.manquesMarge} />
+        ) : (
+          <span className="block w-44 text-xs text-texte-faible">{objectif.realise.note}</span>
+        )
       ) : null}
 
       {indicateur === "ETP" && personne.etp?.personnel ? <DetailEtp personne={personne} /> : null}
@@ -360,5 +362,33 @@ function DetailEtp({ personne }: { personne: Personne }) {
         {etp.nonPrecisesCentiemes > 0 ? ` · ${ent(etp.nonPrecisesCentiemes)} ?` : ""}
       </span>
     </span>
+  );
+}
+
+/**
+ * « Coûts non renseignés » (lot « Blocages d'administration ») : la note
+ * s'ouvre sur la liste des coûts qui manquent, chacun menant à la fiche du
+ * consultant où il se saisit — ou disant à qui le demander.
+ */
+function CoutsManquants({ note, manques }: { note: string; manques: ManqueAffiche[] }) {
+  const bouton = useRef<HTMLButtonElement>(null);
+  const [ouvert, setOuvert] = useState(false);
+  return (
+    <>
+      <button
+        ref={bouton}
+        type="button"
+        onClick={() => setOuvert(!ouvert)}
+        aria-expanded={ouvert}
+        className="block w-44 text-left text-xs text-attention underline decoration-dotted underline-offset-2"
+      >
+        {note} · {manques.length} à saisir
+      </button>
+      {ouvert ? (
+        <Flottant ancre={bouton} largeurDuBouton={false} surFermeture={() => setOuvert(false)} className="w-[24rem] overflow-y-auto rounded-lg border border-bordure bg-surface p-2 shadow-lg">
+          <ListeManques titre="Coûts à renseigner :" manques={manques} cleAction="marge-reelle" surLeve={() => undefined} />
+        </Flottant>
+      ) : null}
+    </>
   );
 }
