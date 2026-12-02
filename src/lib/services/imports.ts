@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { fonctionActive } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import {
   lireFichier,
@@ -296,7 +297,11 @@ export async function analyserFichier(
 
   if (fichier.tailleOctets === 0) return echec("Aucun fichier sélectionné.");
 
-  const verification = verifierFichier(fichier.nom, fichier.tailleOctets);
+  const verification = verifierFichier(
+    fichier.nom,
+    fichier.tailleOctets,
+    fonctionActive("CONTROLE_CONTENU_FICHIERS") ? fichier.contenu : undefined,
+  );
   if (!verification.valide) return echec(verification.message);
 
   // On crée d'abord la trace en base : son identifiant sert à nommer le fichier

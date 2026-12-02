@@ -17,6 +17,8 @@
  */
 
 import { estDocumentRh } from "@/lib/referentiels";
+import { refusDeContenu } from "@/lib/contenu-fichier";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -118,6 +120,9 @@ export function verifierFichierDocument(fichier: FichierRecu): ResultatService<F
   if (!signatureCorrespond(contenu, format.signature)) {
     return echec(`Ce fichier n'est pas un vrai « ${extension} » : son contenu ne correspond pas à son extension.`);
   }
+  // Audit I4 : ni macros, ni script PDF, ni programme caché (`contenu-fichier.ts`).
+  const refusContenu = fonctionActive("CONTROLE_CONTENU_FICHIERS") ? refusDeContenu(extension, contenu) : null;
+  if (refusContenu) return echec(refusContenu);
 
   return reussite({
     nom: path.basename(fichier.nom),

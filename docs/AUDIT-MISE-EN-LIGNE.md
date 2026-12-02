@@ -103,7 +103,10 @@ service. Cinq n'en passent pas :
 - **Risque** : toute personne connectée, même sans `RECRUTEMENT_VOIR`, peut sonder la base en appelant l'action avec un email, un téléphone ou un nom. Elle obtient le nom, la date du dernier échange, qui l'a eu et le responsable. Le dédoublonnage global est voulu (règle 17), mais il devrait au moins exiger d'être connecté et autorisé à créer un candidat.
 - **Correction proposée** : `chercherDoublonsCandidat(entree, contexte)` avec `exigerPermission(contexte, "RECRUTEMENT_…")`.
 
-### 🟠 I4 — Aucun antivirus sur les fichiers déposés
+### 🟠 I4 — Aucun antivirus sur les fichiers déposés — ✅ traité le 03/12/2026
+
+Décision de Louis : l'analyse de SharePoint fait foi en production, avec `DisallowInfectedFileDownload` (EXPLOITATION § 3, étape 11 bis) ; le CRM refuse en amont macros, scripts PDF et programmes déguisés (`src/lib/contenu-fichier.ts`, interrupteur `CONTROLE_CONTENU_FICHIERS`). Le .doc reste accepté, sauf s'il porte des macros.
+
 
 - **Fichiers** : `src/lib/services/documents.ts`, `src/lib/cv/`, l'import.
 - **Risque** : des CV venus de l'extérieur sont ouverts par les équipes. La signature des octets est vérifiée, mais un `.docx` piégé reste un vrai `.docx`.

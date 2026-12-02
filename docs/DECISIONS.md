@@ -113,6 +113,21 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Contrôle du contenu des fichiers » — audit I4 (03/12/2026)
+
+Couvert par les tests (`tests/contenu-fichier.test.ts`, dont un vrai PDF
+exporté par un navigateur) ; rien fait en cliquant.
+
+- [ ] Déposer un CV PDF et un CV Word ordinaires : acceptés
+- [ ] Déposer un .docm renommé en .docx, ou un PDF avec un script : refus
+      qui dit quoi faire (« enregistrez-le en PDF… »)
+- [ ] Importer un panel .xlsm : accepté (macros permises à l'import)
+- **Nouveauté** : « Dépôt de fichiers : les documents à macros, les PDF à
+  script et les programmes déguisés sont désormais refusés. »
+- **Limite connue.** Un PDF peut cacher ses objets dans un flux compressé :
+  seul SharePoint le voit. Un .docx qui incorpore un objet OLE est refusé
+  (moyen courant d'y cacher un programme) ; s'il en faut, l'enregistrer en PDF.
+
 ### Lot « Export des données d'une personne » — audit I7 (03/12/2026)
 
 Couvert par les tests (`tests/services/export-personne.test.ts`) ; rien fait en cliquant.
