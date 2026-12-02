@@ -68,21 +68,26 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
-  // Lot « Qualité ISO 9001 » : éteint en production tant que le lot n'est
-  // pas fini et vu en recette (décision de Louis du 18/11/2026).
+  // Lot « Qualité ISO 9001 » : ALLUMÉ en production le 26/11/2026, sur
+  // décision de Louis. La date « Suivi qualité à partir du » se pose dans
+  // Administration › Qualité JUSTE APRÈS la mise en production — l'écran est
+  // derrière cet interrupteur —, sans quoi chaque mission en cours paraît en
+  // retard (EXPLOITATION § 4.3).
   QUALITE_ISO: {
     libelle: "Qualité ISO 9001 : registre des réclamations, suivi de mission, satisfaction, prestataires, dossier d'audit",
     chantier: "Lot « Qualité ISO 9001 »",
     recette: true,
-    production: false,
+    production: true,
   },
-  // Q3b : éteint en production tant que le conseil RH n'a pas relu les
-  // règles R1 à R12 (décision de Louis du 19/11/2026).
+  // Q3b : ALLUMÉ en production le 26/11/2026, les règles R1 à R12 validées
+  // par Louis ; délais et modèle de bilan gardés tels que livrés. Les dates
+  // d'entrée se saisissent juste après l'allumage, et la note d'information
+  // des salariés part avec l'invitation (docs/NOTE-INFORMATION-BILANS.md).
   BILANS_RH: {
     libelle: "Bilans annuels, entretiens de parcours professionnel et formations",
     chantier: "Lot « Qualité ISO 9001 », sous-lot Q3b",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Intelligence de compte » : ALLUMÉ en production le 26/11/2026,
   // sur décision de Louis, une fois la liste d'EXPLOITATION § 4.3 cochée —

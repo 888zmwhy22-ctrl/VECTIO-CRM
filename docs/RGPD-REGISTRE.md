@@ -216,8 +216,10 @@
   6 ans **[À VALIDER PAR LOUIS ET LE CONSEIL RH]**. L'anonymisation d'un
   consultant ou d'un collaborateur vide les textes des rubriques, au bilan
   comme au journal.
-- **Information** : à prévoir dans la note d'information des salariés
-  **[À COMPLÉTER PAR LOUIS]**.
+- **Information** : note d'information des salariés rédigée le 26/11/2026
+  (`docs/NOTE-INFORMATION-BILANS.md`), envoyée avec l'email d'invitation ;
+  société responsable et contact **[À COMPLÉTER PAR LOUIS]**.
+- **Mise en service** : `BILANS_RH` allumé en production le 26/11/2026.
 
 ### T7 — Cartographie des comptes et parcours des candidats (lot « Intelligence de compte », 25/11/2026)
 
