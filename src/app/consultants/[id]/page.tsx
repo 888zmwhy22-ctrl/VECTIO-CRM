@@ -64,7 +64,7 @@ export default async function FicheConsultantPage({
   ]);
 
   if (!resultat.succes) notFound();
-  const { consultant, salaireVisible, coutJournalier, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
+  const { consultant, salaireVisible, peutSaisirSalaire, coutJournalier, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
     resultat.donnees;
 
   const seniorite = lireReferentiel(SENIORITES, consultant.seniorite);
@@ -166,11 +166,25 @@ export default async function FicheConsultantPage({
                       ) : null}
                     </div>
                   ) : null}
-                  <FormulaireSalaire
-                    consultantId={consultant.id}
-                    salaireAnnuelCentimes={consultant.salaireAnnuelCentimes}
-                  />
-                  <CoutsSaisis consultantId={consultant.id} couts={coutsSaisis} />
+                  {peutSaisirSalaire ? (
+                    <>
+                      <FormulaireSalaire
+                        consultantId={consultant.id}
+                        salaireAnnuelCentimes={consultant.salaireAnnuelCentimes}
+                      />
+                      <CoutsSaisis consultantId={consultant.id} couts={coutsSaisis} />
+                    </>
+                  ) : (
+                    // Le porteur de sa mission le VOIT, sans le saisir.
+                    <div>
+                      <p className="text-xs text-texte-doux">Rémunération brute</p>
+                      <p className="text-sm font-semibold text-texte">
+                        {consultant.salaireAnnuelCentimes !== null
+                          ? `${euros(consultant.salaireAnnuelCentimes)} par an`
+                          : "Non renseignée"}
+                      </p>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p className="text-sm leading-relaxed text-texte-doux">

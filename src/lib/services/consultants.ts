@@ -361,6 +361,16 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
     },
     salaireVisible,
     /**
+     * VOIR N'EST PAS SAISIR (décision de Louis du 02/12/2026) : le porteur de
+     * la mission voit le salaire, il ne le saisit pas. Saisir demande la
+     * permission des coûts ET le droit sur la fiche du consultant — les
+     * mêmes conditions que `renseignerSalaire`, qui revérifie de toute façon.
+     */
+    peutSaisirSalaire:
+      salaireVisible &&
+      aLaPermission(contexte, "FINANCE_MODIFIER_COUTS") &&
+      (await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", consultant)) === null,
+    /**
      * Le COÛT JOURNALIER CALCULÉ (corrections terrain V1, point 4), sous le
      * même masque que le salaire : on ne déduit pas un salaire de son coût.
      * Les paramètres se règlent dans Administration, plus sur la fiche.

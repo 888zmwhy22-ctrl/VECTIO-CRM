@@ -60,6 +60,14 @@ describe("le salaire se voit par la mission", () => {
     expect(await voit(candidat.id, voisin)).toBeNull();
   });
 
+  it("le porteur le voit, sans pouvoir le saisir (décision du 02/12/2026)", async () => {
+    const { candidat, porteur } = await situation();
+    const fiche = attendreReussite(await consultants.lireFicheConsultant(candidat.id, contexteDUn(porteur)));
+    expect([fiche.salaireVisible, fiche.peutSaisirSalaire]).toEqual([true, false]);
+    const refus = await consultants.renseignerSalaire(candidat.id, { salaireAnnuelCentimes: 5_000_000 }, contexteDUn(porteur));
+    expect(refus.succes).toBe(false);
+  });
+
   it("une mission terminée ne l'ouvre plus", async () => {
     const { candidat, porteur } = await situation("TERMINEE");
     expect(await voit(candidat.id, porteur)).toBeNull();

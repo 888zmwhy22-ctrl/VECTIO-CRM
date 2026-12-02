@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { lireCoutEtMargeMission } from "@/lib/services/pilotage";
+import { lireChiffres, lireCoutEtMargeMission } from "@/lib/services/pilotage";
 import { contexteDUn, creerBesoinEnBase, creerCandidatEnBase, creerCompte, creerUtilisateur } from "../outils";
 
 const PARAMETRES = {
@@ -99,5 +99,19 @@ describe("le coût et la marge d'une mission", () => {
     const { mission: m } = await mission();
     const voisin = await creerUtilisateur("MANAGER");
     expect(await lireCoutEtMargeMission(m.id, contexteDUn(voisin), maintenant)).toBeNull();
+  });
+});
+
+describe("le coût calculé dans les tableaux de bord (décision du 02/12/2026)", () => {
+  it("compte dans la marge du portefeuille pour qui voit le salaire, et pour lui seul", async () => {
+    const { porteur, mission: m } = await mission();
+    await db.mission.update({ where: { id: m.id }, data: { entite: "mistral" } });
+
+    const vu = await lireChiffres({ portee: "mistral" }, contexteDUn(porteur), maintenant);
+    expect(vu.missionsSansCout).toBe(0);
+    expect(vu.margeParJour).toBe(600 - 349);
+
+    const masque = await lireChiffres({ portee: "mistral" }, sansLesSalaires(porteur), maintenant);
+    expect(masque.missionsSansCout).toBe(1);
   });
 });
