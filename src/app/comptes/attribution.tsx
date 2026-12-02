@@ -27,6 +27,7 @@ import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import { attribuerComptes } from "@/app/comptes/actions";
 import type { ResultatAction } from "@/lib/validations";
+import { ListeManques, cleDuManque } from "@/components/manques/liste-manques";
 
 export function FormulaireAttribution({
   compteIds,
@@ -42,6 +43,9 @@ export function FormulaireAttribution({
 }) {
   const router = useRouter();
   const [etat, agir, enCours] = useActionState(attribuerComptes, null);
+  // Les accès partagés déjà donnés dans cette fenêtre (lot « Blocages
+  // d'administration ») : la ligne se coche, le compte ne bouge pas.
+  const [leves, setLeves] = useState<ReadonlySet<string>>(new Set());
 
   // LA CONFIRMATION SE DÉDUIT DU RÉSULTAT, elle ne se recopie pas dans un
   // état : un `setState` dans un effet ajoute une passe de rendu et un état
@@ -108,6 +112,16 @@ export function FormulaireAttribution({
         >
           {etat.message}
         </p>
+      ) : null}
+      {etat && !etat.succes && etat.manques?.length ? (
+        <ListeManques
+          className="mb-3"
+          titre="Plutôt que de déplacer le compte :"
+          manques={etat.manques}
+          cleAction="attribuer-comptes"
+          leves={leves}
+          surLeve={(leve) => setLeves((avant) => new Set([...avant, cleDuManque(leve)]))}
+        />
       ) : null}
 
       <Libelle obligatoire>Qui reprend ces comptes</Libelle>

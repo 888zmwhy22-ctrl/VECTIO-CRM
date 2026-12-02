@@ -375,7 +375,7 @@ export async function lireDepart(
 }
 
 async function refusCommun(id: string, contexte: Contexte): Promise<EchecService | null> {
-  return refusSoiMeme(id, contexte) ?? (await refusDernierFondateur(id));
+  return refusSoiMeme(id, contexte) ?? (await refusDernierFondateur(id, contexte));
 }
 
 async function compterAuDepart(id: string): Promise<PortefeuilleAuDepart> {

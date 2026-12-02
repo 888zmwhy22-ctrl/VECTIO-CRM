@@ -100,6 +100,9 @@ import {
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
 import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
+import type { CoutManquant } from "@/lib/finance";
+import { manque, type ManqueAffiche } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 
 export { repartirObjectifs, type ObjectifReparti } from "@/lib/rythmes-objectifs";
 
@@ -601,7 +604,7 @@ export type Realise = {
   /** Pourquoi il n'y a pas de chiffre, ou jusqu'où il est arrêté. */
   note: string | null;
   /** Ce qui manque pour calculer la marge réelle (coûts non renseignés). */
-  manquants: string[];
+  manquants: CoutManquant[];
 };
 
 /**
@@ -904,6 +907,25 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
     };
   });
 
+  // LES COÛTS MANQUANTS SE SAISISSENT SUR LA FICHE DU CONSULTANT (lot
+  // « Blocages d'administration ») : chacun devient un lien, pour qui a la
+  // permission de saisir un coût, sinon le nom de qui le peut. Une seule
+  // résolution pour toute la grille, par consultant et par mois.
+  const realises = new Map(
+    reparts.map((objectif) => [
+      `${objectif.utilisateurId}:${objectif.indicateur}`,
+      suivi.realise(objectif.utilisateurId, objectif.indicateur, objectif.prospectsSeulement),
+    ]),
+  );
+  const tousManquants = [...new Map([...realises.values()].flatMap((r) => r.manquants).map((m) => [m.libelle, m])).values()];
+  const resolus = await resoudreManques(
+    tousManquants.map((m) => manque("MARGE_COUT_NON_RENSEIGNE", `le coût de ${m.libelle}`, { ficheId: m.candidatId })),
+    contexte,
+  );
+  const resoluDe = new Map(tousManquants.map((m, i) => [m.libelle, resolus[i]]));
+  const manquesDe = (realise: Realise): ManqueAffiche[] =>
+    realise.manquants.map((m) => resoluDe.get(m.libelle)).filter((m): m is ManqueAffiche => m !== undefined);
+
   return reussite({
     ...vide,
     personnes,
@@ -924,7 +946,8 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
           debutPeriode,
           joursOuvres: vide.joursOuvres,
         }),
-        realise: suivi.realise(objectif.utilisateurId, objectif.indicateur, objectif.prospectsSeulement),
+        realise: realises.get(`${objectif.utilisateurId}:${objectif.indicateur}`)!,
+        manquesMarge: manquesDe(realises.get(`${objectif.utilisateurId}:${objectif.indicateur}`)!),
       };
     }),
     alertes: reparts.filter((objectif) => objectif.depasse),

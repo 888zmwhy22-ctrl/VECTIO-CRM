@@ -26,6 +26,7 @@ import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
 import { fonctionActive } from "@/lib/interrupteurs";
 import {
   CATALOGUE_MANQUES,
+  CODES_BLOCAGES_ADMINISTRATION,
   definitionDuManque,
   type CodeManque,
   type DefinitionManque,
@@ -81,7 +82,7 @@ async function lireFiche(objet: DefinitionManque & { nature: "MANQUE" }, ficheId
  * chaque éditeur du catalogue y a sa ligne.
  */
 async function refusDeLever(
-  definition: DefinitionManque & { nature: "MANQUE" },
+  definition: Exclude<DefinitionManque, { nature: "REFUS" } | { resolution: "DEMANDER" }>,
   lue: FicheLue,
   contexte: Contexte,
 ): Promise<EchecService | null> {
@@ -115,6 +116,9 @@ async function refusDeLever(
     // `restaurerPositionnement` (via `changerArchivage`)
     case "RESTAURER_POSITIONNEMENT":
       return exigerDroitSurFiche(contexte, "modifier", "POSITIONNEMENT", lue?.fiche);
+    // `accorderAcces` : sa permission ; la société du compte, il la revérifie.
+    case "ACCES_PARTAGE":
+      return aLaPermission(contexte, "ACCORDER_ACCES_COMPTES") ? null : echecDroit("Accorder un accès est réservé.");
   }
 }
 
@@ -133,6 +137,7 @@ async function aQuiDemander(lue: FicheLue): Promise<string> {
  */
 export async function resoudreManques(manques: readonly Manque[], contexte: Contexte): Promise<ManqueAffiche[]> {
   const active = fonctionActive("DEBLOQUER_EN_UN_CLIC");
+  const blocagesActifs = fonctionActive("BLOCAGES_ADMINISTRATION");
   const fiches = new Map<string, Promise<FicheLue>>();
 
   return Promise.all(
@@ -140,6 +145,13 @@ export async function resoudreManques(manques: readonly Manque[], contexte: Cont
       const definition = definitionDuManque(entree.code);
       if (definition.nature === "REFUS") return { ...entree, nature: "REFUS", resolution: null };
       if (!active) return { ...entree, nature: "MANQUE", resolution: null };
+      if (!blocagesActifs && CODES_BLOCAGES_ADMINISTRATION.has(entree.code)) {
+        return { ...entree, nature: "MANQUE", resolution: null };
+      }
+      // À qui demander : le service l'a nommé, il n'y a rien à vérifier.
+      if (definition.resolution === "DEMANDER") {
+        return { ...entree, nature: "MANQUE", resolution: { mode: "DEMANDER", aQui: entree.aQui ?? definition.parDefaut } };
+      }
 
       const sansFiche = definition.objet === "ACTION" || definition.objet === "AUCUN";
       let lue: FicheLue = null;
@@ -164,7 +176,10 @@ export async function resoudreManques(manques: readonly Manque[], contexte: Cont
   );
 }
 
-function resolutionPermise(definition: DefinitionManque & { nature: "MANQUE" }, entree: Manque): ResolutionManque {
+function resolutionPermise(
+  definition: Exclude<DefinitionManque, { nature: "REFUS" } | { resolution: "DEMANDER" }>,
+  entree: Manque,
+): ResolutionManque {
   if (definition.resolution === "SUR_PLACE") {
     return {
       mode: "SUR_PLACE",

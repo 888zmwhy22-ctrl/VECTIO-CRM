@@ -920,11 +920,24 @@ export async function attribuerComptes(
   // accès partagé ; on ne déplace pas le compte.
   const siennes = vers.societes.map((ligne) => ligne.societeCode);
   const auGroupe = estRattacheAuGroupe(vers);
-  const horsSociete = comptes.find((compte) => !auGroupe && !siennes.includes(compte.entite));
-  if (horsSociete) {
-    return echec(
-      `${nomComplet(vers.prenom, vers.nom)} n'est pas rattaché à la société de « ${horsSociete.nom} » : donnez-lui plutôt un accès partagé à ce compte.`,
-      { proprietaireId: ["Cette personne n'est pas dans la société de ce compte."] },
+  const horsSociete = comptes.filter((compte) => !auGroupe && !siennes.includes(compte.entite));
+  if (horsSociete.length > 0) {
+    // Lot « Blocages d'administration » : l'accès partagé se donne SUR PLACE,
+    // compte par compte, par le geste ordinaire (`accorderAcces`).
+    return avecManques(
+      echec(
+        `${nomComplet(vers.prenom, vers.nom)} n'est pas rattaché à la société de « ${horsSociete[0].nom} » : donnez-lui plutôt un accès partagé à ce compte.`,
+        { proprietaireId: ["Cette personne n'est pas dans la société de ce compte."] },
+      ),
+      await resoudreManques(
+        horsSociete.map((compte) =>
+          manque("COMPTE_AUTRE_SOCIETE", `un accès partagé à « ${compte.nom} » pour ${nomComplet(vers.prenom, vers.nom)}`, {
+            ficheId: compte.id,
+            personneId: vers.id,
+          }),
+        ),
+        contexte,
+      ),
     );
   }
 

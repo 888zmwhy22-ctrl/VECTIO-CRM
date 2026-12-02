@@ -1537,6 +1537,18 @@ décision, pas paraphraser le *quoi* du code.
       une date future.
     - Interrupteur `DEBLOQUER_EN_UN_CLIC` (règle 40) : éteint, les manques
       restent nommés sans résolution, et les éditeurs refusent.
+    - **LES BLOCAGES D'ADMINISTRATION AUSSI** (03/12/2026, interrupteur
+      `BLOCAGES_ADMINISTRATION`, `CODES_BLOCAGES_ADMINISTRATION`) : un geste
+      de mission qui ne correspond plus au statut mène au bon formulaire ; un
+      compte confié hors de sa société propose l'ACCÈS PARTAGÉ sur place
+      (éditeur `ACCES_PARTAGE`, `accorderAcces`) — le compte ne bouge pas ;
+      poste occupé, habilitation portée, dernier COSMIC FOUNDER, collaborateur
+      actif et facture à référence OUVRENT l'écran qui règle (avec sa
+      permission, sinon « à qui demander ») ; un coût manquant de la marge
+      réelle mène à la fiche du consultant (`CoutManquant` porte son
+      identifiant). Un point hebdo validé est la seule résolution DEMANDER du
+      catalogue : le service NOMME qui l'a validé (`Manque.aQui`), seul la
+      ligne le rouvre.
 
 42. **La qualité est un registre, et il se lit comme ses fiches** (lot
     « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur

@@ -880,6 +880,12 @@ function libelleMois(mois: Mois): string {
 }
 
 /**
+ * Un coût qui manque pour calculer une marge réelle : le consultant (c'est sur
+ * sa fiche qu'il se saisit) et la phrase qui le nomme, « Nom — mois ».
+ */
+export type CoutManquant = { candidatId: string; libelle: string };
+
+/**
  * Le coût réel imputé à chaque porteur, mois par mois, et ce qui manque pour
  * le connaître. PURE : les lectures sont faites par `lireMargeReelle`.
  */
@@ -896,7 +902,7 @@ export function imputerCoutsReels(p: {
    * paie, de coût saisi du mois et de coût saisi sur la mission.
    */
   coutJournalierCalcule?: (candidatId: string, mois: Mois) => number | null;
-}): Map<string, { coutsCentimes: number; manquants: string[] }> {
+}): Map<string, { coutsCentimes: number; manquants: CoutManquant[] }> {
   const paie = new Map<string, number>();
   for (const cout of p.couts) {
     if (!cout.candidatId) continue;
@@ -906,8 +912,8 @@ export function imputerCoutsReels(p: {
   const moisPayes = (candidatId: string) =>
     p.couts.filter((cout) => cout.candidatId === candidatId).map((cout) => cout.mois);
 
-  const resultat = new Map<string, { coutsCentimes: number; manquants: string[] }>();
-  const imputer = (porteur: string, centimes: number | null, manque: string) => {
+  const resultat = new Map<string, { coutsCentimes: number; manquants: CoutManquant[] }>();
+  const imputer = (porteur: string, centimes: number | null, manque: CoutManquant) => {
     const ligne = resultat.get(porteur) ?? { coutsCentimes: 0, manquants: [] };
     if (centimes === null) ligne.manquants.push(manque);
     else ligne.coutsCentimes += centimes;
@@ -919,7 +925,7 @@ export function imputerCoutsReels(p: {
       const reference = missionDeReference(consultant.missions, mois);
       const porteur = reference?.mission.proprietaireId;
       if (!reference || !porteur || !p.porteurs.has(porteur)) continue;
-      const manque = `${consultant.nom} — ${libelleMois(mois)}`;
+      const manque = { candidatId: consultant.id, libelle: `${consultant.nom} — ${libelleMois(mois)}` };
 
       const payee = paie.get(`${consultant.id}:${mois}`);
       if (payee !== undefined) {
@@ -945,18 +951,18 @@ export function imputerCoutsReels(p: {
           imputer(porteur, 0, manque);
           continue;
         }
-        imputer(porteur, coutDesJours(), `${manque} (CRA validé ou coût journalier)`);
+        imputer(porteur, coutDesJours(), { ...manque, libelle: `${manque.libelle} (CRA validé ou coût journalier)` });
         continue;
       }
       if (reference.enMission) {
-        imputer(porteur, coutDesJours(), `${manque} (paie, ou CRA validé et coût journalier)`);
+        imputer(porteur, coutDesJours(), { ...manque, libelle: `${manque.libelle} (paie, ou CRA validé et coût journalier)` });
         continue;
       }
       // Intercontrat sans paie : encore salarié si une paie le connaît le
       // mois d'avant ou plus tard.
       const payes = moisPayes(consultant.id);
       const encoreLa = payes.some((m) => m > mois || m === decalerMois(mois, -1));
-      imputer(porteur, encoreLa ? null : 0, `${manque} (paie, intercontrat)`);
+      imputer(porteur, encoreLa ? null : 0, { ...manque, libelle: `${manque.libelle} (paie, intercontrat)` });
     }
   }
   return resultat;

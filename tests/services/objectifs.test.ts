@@ -646,7 +646,7 @@ describe("la marge réelle du périmètre", () => {
       cra: [{ candidatId: "free", mois: "2026-02", quantiteCentiemes: 1000, statut: "VALIDE" }],
       porteurs: new Set(["bm1", "bm2"]),
     });
-    expect(imputes.get("bm1")?.manquants).toEqual([expect.stringContaining("Sam Salarié — mars 2026")]);
+    expect(imputes.get("bm1")?.manquants).toEqual([expect.objectContaining({ libelle: expect.stringContaining("Sam Salarié — mars 2026") })]);
     // 10 jours à 400 € en février, puis intercontrat en mars : 4 000 €.
     expect(imputes.get("bm2")).toEqual({ coutsCentimes: 400_000, manquants: [] });
   });

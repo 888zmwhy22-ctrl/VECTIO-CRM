@@ -43,7 +43,10 @@ import {
   type Portee,
 } from "@/lib/permissions";
 import { schemaHabilitation } from "@/lib/validations";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echecDroit,
   echecEtat,
   echecIntrouvable,
@@ -585,8 +588,11 @@ export async function changerArchivageHabilitation(
   // personne l'ait décidé pour eux — et le message ne le dirait pas.
   if (operation === "archiver" && actuelle.utilisateurs.length > 0) {
     const nombre = actuelle.utilisateurs.length;
-    return echecEtat(
-      `${nombre} utilisateur(s) portent encore cette habilitation : donnez-leur en une autre avant de l'archiver.`,
+    return avecManques(
+      echecEtat(
+        `${nombre} utilisateur(s) portent encore cette habilitation : donnez-leur en une autre avant de l'archiver.`,
+      ),
+      await resoudreManques([manque("HABILITATION_PORTEE", `une autre habilitation pour ${nombre} utilisateur(s)`)], contexte),
     );
   }
 

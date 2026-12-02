@@ -16,7 +16,10 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { posteEnVigueur, type AffectationPoste } from "@/lib/postes";
 import { schemaModificationPoste, schemaPoste, schemaPosteUtilisateur } from "@/lib/validations";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecEtat,
@@ -152,7 +155,10 @@ export async function changerArchivagePoste(
     const occupe = (compterOccupants(affectations, aujourdhui).get(id) ?? 0) > 0;
     const aVenir = affectations.some((ligne) => ligne.posteId === id && ligne.du > aujourdhui);
     if (occupe || aVenir) {
-      return echecEtat("Ce poste est encore occupé (ou le sera) : affectez d'abord ces personnes à un autre poste.");
+      return avecManques(
+        echecEtat("Ce poste est encore occupé (ou le sera) : affectez d'abord ces personnes à un autre poste."),
+        await resoudreManques([manque("POSTE_OCCUPE", "un autre poste pour les personnes qui l'occupent")], contexte),
+      );
     }
   }
 

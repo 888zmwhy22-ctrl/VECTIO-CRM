@@ -166,7 +166,7 @@ export default async function PageARapprocher() {
         </Carte>
 
         {/* --- Les factures, vers une mission --- */}
-        <Carte className="overflow-hidden">
+        <Carte id="rapprochement-factures" className="scroll-mt-24 overflow-hidden">
           <EnTeteCarte
             titre="Factures et missions"
             sousTitre="Factures rattachées à un compte, mais pas encore à une mission. Sans elles, le CA facturé ne se compare pas au CRA."

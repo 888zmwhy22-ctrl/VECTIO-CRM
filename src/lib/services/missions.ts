@@ -49,14 +49,18 @@ import {
   schemaRenouvellement,
 } from "@/lib/validations";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
+  type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { aLaPermission } from "@/lib/services/droits";
 import {
   changerArchivage,
@@ -944,6 +948,34 @@ async function sortirDesListesDeProspection(
  * cherche toujours quelqu'un. Le positionnement, lui, reste en R+ : il a eu
  * lieu, et les entonnoirs comptent le R+ à sa date.
  */
+/**
+ * LE GESTE NE CORRESPOND PLUS AU STATUT (lot « Blocages d'administration ») :
+ * on voulait annuler une mission qui a démarré entre-temps, ou terminer une
+ * mission qui n'a jamais démarré. Le refus mène au BON geste — l'écran de la
+ * mission ouvre alors le formulaire qui convient. Une mission close n'a plus
+ * de geste : c'est un refus, sans action.
+ */
+async function refusDuCycle(
+  mission: Mission,
+  voulu: "annuler" | "terminer",
+  contexte: Contexte,
+): Promise<EchecService> {
+  if (voulu === "annuler" && mission.statut === "EN_COURS") {
+    return avecManques(
+      echec("Cette mission a démarré : on ne l'annule plus, on la termine (avec un motif de fin)."),
+      await resoudreManques([manque("MISSION_A_TERMINER", "la mission a démarré : elle se termine, avec un motif de fin", { ficheId: mission.id })], contexte),
+    );
+  }
+  if (voulu === "terminer" && mission.statut === "A_DEMARRER") {
+    return avecManques(
+      echec("Cette mission n'a jamais démarré : annulez-la plutôt (avec un motif d'annulation)."),
+      await resoudreManques([manque("MISSION_A_ANNULER", "la mission n'a jamais démarré : elle s'annule, avec un motif", { ficheId: mission.id })], contexte),
+    );
+  }
+  const message = `Cette mission est déjà « ${libelleStatutMission(mission.statut)} ».`;
+  return avecManques(echec(message), await resoudreManques([manque("MISSION_CLOSE", message, { ficheId: mission.id })], contexte));
+}
+
 export async function annulerMission(
   id: string,
   entree: unknown,
@@ -960,13 +992,7 @@ export async function annulerMission(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
   if (refusDroit) return refusDroit;
 
-  if (mission.statut !== "A_DEMARRER") {
-    return echec(
-      mission.statut === "EN_COURS"
-        ? "Cette mission a démarré : on ne l'annule plus, on la termine (avec un motif de fin)."
-        : `Cette mission est déjà « ${libelleStatutMission(mission.statut)} ».`,
-    );
-  }
+  if (mission.statut !== "A_DEMARRER") return refusDuCycle(mission, "annuler", contexte);
 
   const annulee = await db.$transaction(async (transaction) => {
     const modifiee = await transaction.mission.update({
@@ -1053,13 +1079,7 @@ export async function terminerMission(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
   if (refusDroit) return refusDroit;
 
-  if (mission.statut !== "EN_COURS") {
-    return echec(
-      mission.statut === "A_DEMARRER"
-        ? "Cette mission n'a jamais démarré : annulez-la plutôt (avec un motif d'annulation)."
-        : `Cette mission est déjà « ${libelleStatutMission(mission.statut)} ».`,
-    );
-  }
+  if (mission.statut !== "EN_COURS") return refusDuCycle(mission, "terminer", contexte);
 
   if (mission.demarrageReelLe && analyse.data.finReelleLe <= mission.demarrageReelLe) {
     return echec("La fin ne peut pas précéder le démarrage réel.", {

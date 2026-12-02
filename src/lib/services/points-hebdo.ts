@@ -74,7 +74,10 @@ import {
   schemaReouverturePoint,
   schemaTextesPoint,
 } from "@/lib/validations";
+import { manque } from "@/lib/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import {
+  avecManques,
   echec,
   echecDroit,
   echecEtat,
@@ -684,7 +687,18 @@ async function preparerMonPoint(
 
   const actuel = await lirePointExistant(moi, semaine);
   if (actuel?.statut === "VALIDE") {
-    return echecEtat("Ce point est validé : il est verrouillé. Demandez à votre responsable de le rouvrir.");
+    // Lot « Blocages d'administration » : on NOMME à qui demander — qui l'a
+    // validé, sinon le responsable. Seule la ligne rouvre (`rouvrirPoint`).
+    const [valideur, responsable] = await Promise.all([
+      actuel.valideParId ? db.utilisateur.findUnique({ where: { id: actuel.valideParId }, select: { prenom: true, nom: true, actif: true } }) : null,
+      fiche.responsableId ? db.utilisateur.findUnique({ where: { id: fiche.responsableId }, select: { prenom: true, nom: true, actif: true } }) : null,
+    ]);
+    const nomme = valideur?.actif ? valideur : responsable?.actif ? responsable : null;
+    const aQui = nomme ? `${nomComplet(nomme.prenom, nomme.nom)}, ${nomme === valideur ? "qui l'a validé" : "votre responsable"}` : undefined;
+    return avecManques(
+      echecEtat("Ce point est validé : il est verrouillé. Demandez à votre responsable de le rouvrir."),
+      await resoudreManques([manque("POINT_HEBDO_VALIDE", "la réouverture de ce point, validé", aQui ? { aQui } : {})], contexte),
+    );
   }
   if (actuel?.statut === "NON_CONCERNE") {
     return echecEtat("Votre responsable a déclaré cette semaine « non concernée » : elle n'appelle pas de point.");

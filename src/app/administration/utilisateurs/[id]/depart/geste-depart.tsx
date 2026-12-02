@@ -20,6 +20,8 @@ import { Bouton, Champ } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
+import { ListeManques } from "@/components/manques/liste-manques";
+import type { ManqueAffiche } from "@/lib/manques";
 import {
   anonymiser,
   organiserLeDepart,
@@ -51,13 +53,16 @@ export function GesteDepart({
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  const [manques, setManques] = useState<ManqueAffiche[]>([]);
 
   function soumettre(donnees: FormData) {
     setErreur(null);
+    setManques([]);
     demarrerTransition(async () => {
       const resultat = await ACTIONS[geste](id, donnees);
       if (!resultat.succes) {
         setErreur(resultat.message);
+        setManques(resultat.manques ?? []);
         return;
       }
       // Une fiche supprimée n'a plus d'écran : on revient à la liste. Après un
@@ -116,6 +121,9 @@ export function GesteDepart({
           </p>
         ) : null}
       </div>
+      {manques.length > 0 ? (
+        <ListeManques titre="D'abord :" manques={manques} cleAction={`depart-${geste}`} surLeve={() => undefined} />
+      ) : null}
     </form>
   );
 }
