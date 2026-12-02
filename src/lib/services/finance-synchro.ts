@@ -54,6 +54,7 @@ import {
   cleFacture,
   sourceFacturation,
   sourcePaie,
+  identifiantsPayfit,
   identifiantsQonto,
   typeConnecteurFacturation,
   typeConnecteurPaie,
@@ -515,6 +516,11 @@ export async function synchroniserFinance(
   // Lot « Connexions API » : l'API Qonto a son interrupteur (règle 40), et
   // sans ses clés elle n'a parlé à personne — refus sans trace, comme
   // « rien n'est configuré ».
+  if (connecteur === "payfit" && !fichier) {
+    const eteinte = refusFonctionEteinte("CONNEXION_PAYFIT");
+    if (eteinte) return eteinte;
+    if (!identifiantsPayfit()) return echec(refusSourceFinanciere("paie", connecteur));
+  }
   if (connecteur === "qonto" && !fichier) {
     const eteinte = refusFonctionEteinte("CONNEXION_QONTO");
     if (eteinte) return eteinte;

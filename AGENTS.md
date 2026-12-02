@@ -913,6 +913,12 @@ décision, pas paraphraser le *quoi* du code.
       (`QONTO_IDENTIFIANT`, `QONTO_CLE_SECRETE`) désignent Qonto d'elles-mêmes ;
       absentes ou référence de coffre non résolue (`secretDeLEnvironnement`),
       c'est « non configuré », sans trace de synchronisation.
+    - **PAYFIT PAR SON JOURNAL COMPTABLE** (02/12/2026,
+      `src/lib/finance/payfit.ts`, interrupteur `CONNEXION_PAYFIT`) : seul
+      `accounting-v2` est lu ; coût = débits − crédits des comptes 64 par
+      `contractId`, même clé que l'export. Une charge sans contrat est
+      écartée ; un journal sans détail par salarié est REFUSÉ. Ni bulletin
+      PDF, ni CRA, ni notes de frais par l'API (décision de Louis).
     - **Payfit ne sait pas pour quel client un jour a été travaillé** : son
       endpoint rend un total par contrat et par mois, sans projet ni mission.
       La ventilation d'un CRA par mission est donc un RAPPROCHEMENT fait dans

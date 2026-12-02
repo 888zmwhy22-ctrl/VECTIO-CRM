@@ -66,10 +66,9 @@ function messageDeRefus(connecteur: TypeConnecteur, sujet: string, aide: string)
       return `Aucun export n'a été déposé : le CRM ne connaît donc ${sujet}. ${aide}`;
 
     case "payfit":
-      return [
-        "Le connecteur Payfit n'est pas activable : son API partenaire n'accepte pas de nouvelles intégrations.",
-        `En attendant, ${sujet} se lit depuis un export déposé. ${aide}`,
-      ].join(" ");
+      // Le connecteur du journal comptable existe (02/12/2026) ; ce qui manque,
+      // c'est la clé au coffre — « non configuré », pas « en panne ».
+      return `Payfit n'est pas configuré : la clé PAYFIT-CLE-API ou l'identifiant PAYFIT-ID-ENTREPRISE n'est pas au coffre, donc le CRM ne connaît ${sujet} par ce chemin. ${aide}`;
 
     case "qonto":
       // Lot « Connexions API » : le connecteur existe ; ce qui manque, ce sont

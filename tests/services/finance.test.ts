@@ -252,10 +252,10 @@ describe("la fabrique : le défaut est « aucune »", () => {
     });
   });
 
-  it("le connecteur Payfit dit pourquoi il n'est pas activable", async () => {
-    await avec({ FINANCE_PAIE: "payfit" }, async () => {
+  it("le connecteur Payfit sans sa clé dit « non configuré »", async () => {
+    await avec({ FINANCE_PAIE: "payfit", PAYFIT_CLE_API: "", PAYFIT_ID_ENTREPRISE: "" }, async () => {
       const message = attendreRefus(await (await sourcePaie()).lireCra("2026-09"));
-      expect(message).toContain("n'accepte pas de nouvelles intégrations");
+      expect(message).toContain("Payfit n'est pas configuré");
     });
   });
 

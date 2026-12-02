@@ -185,6 +185,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Décision du 02/12/2026 : le coût employeur par le journal comptable de
+  // Payfit (`accounting-v2`), en lecture seule. Éteint tant que Louis n'a pas
+  // vérifié, avec une vraie clé, que le journal est détaillé par salarié.
+  CONNEXION_PAYFIT: {
+    libelle: "Lire le coût employeur dans le journal comptable de Payfit",
+    chantier: "Lot « Payfit — journal comptable »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

@@ -119,6 +119,11 @@ var reglagesCommuns = {
   QONTO_IDENTIFIANT: reference(nomCoffre, 'qonto-identifiant')
   QONTO_CLE_SECRETE: reference(nomCoffre, 'qonto-cle-secrete')
   FLUNTER_CLE_API: reference(nomCoffre, 'flunter-cle-api')
+  // Payfit (02/12/2026) : le journal comptable, en lecture. La clé porte le
+  // seul droit « accounting:read » ; l'identifiant de l'entreprise se lit
+  // dans l'adresse de Payfit.
+  PAYFIT_CLE_API: reference(nomCoffre, 'payfit-cle-api')
+  PAYFIT_ID_ENTREPRISE: reference(nomCoffre, 'payfit-id-entreprise')
   // Le serveur MCP n'accepte que ces hôtes (protection contre le « DNS
   // rebinding ») : le domaine Azure du site, plus un domaine propre un jour.
   HOTES_MCP: empty(hotesMcpSupplementaires)
