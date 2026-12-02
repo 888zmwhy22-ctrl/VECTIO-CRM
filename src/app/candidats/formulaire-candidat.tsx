@@ -21,7 +21,7 @@ import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Loader2, ShieldOff } from "lucide-react";
+import { Loader2, ShieldAlert, ShieldOff, Sparkles } from "lucide-react";
 import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
 import { FORMATS_CV, ZoneDepot } from "@/components/ui/zone-depot";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
@@ -44,7 +44,9 @@ import {
 import type { CorrespondanceCandidat } from "@/lib/dedoublonnage";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import type { ResultatAction } from "@/lib/validations";
-import { verifierDoublonsCandidat } from "@/app/candidats/actions";
+import { lireFichierCandidat, verifierDoublonsCandidat } from "@/app/candidats/actions";
+import { ParcoursPropose, parcoursAEnvoyer, type LigneParcours } from "@/components/ui/parcours-propose";
+import type { LectureCandidat } from "@/lib/services/pre-remplissage";
 import { AlerteDoublons } from "@/app/candidats/alerte-doublons";
 
 export type CandidatModifiable = {
@@ -89,14 +91,46 @@ function versChampDate(date: Date | null | undefined): string {
   return `${d.getFullYear()}-${mois}-${jour}`;
 }
 
+/** Les champs qu'un fichier lu peut remplir, et d'où vient chacun. */
+function champsProposes(lecture: LectureCandidat): Record<string, string> {
+  const { champs } = lecture;
+  return {
+    prenom: champs.prenom ?? "",
+    nom: champs.nom ?? "",
+    titre: champs.titre ?? "",
+    email: champs.email ?? "",
+    telephone: champs.telephone ?? "",
+    linkedinUrl: champs.linkedinUrl ?? "",
+    localisation: champs.localisation ?? "",
+    anneesExperience: champs.anneesExperience ? String(champs.anneesExperience) : "",
+    competences: champs.competences.join(", "),
+  };
+}
+
+const LIBELLES_CHAMPS: Record<string, string> = {
+  prenom: "prénom",
+  nom: "nom",
+  titre: "poste",
+  email: "email",
+  telephone: "téléphone",
+  linkedinUrl: "LinkedIn",
+  localisation: "localisation",
+  anneesExperience: "années d'expérience",
+  competences: "compétences",
+  source: "source",
+};
+
 export function FormulaireCandidat({
   action,
   candidat,
   utilisateurs,
+  preRemplissage = false,
 }: {
   action: (etatPrecedent: ResultatAction | null, donnees: FormData) => Promise<ResultatAction>;
   candidat?: CandidatModifiable;
   utilisateurs: OptionSimple[];
+  /** Lot « Pré-remplissage » : un fichier déposé remplit les champs vides (interrupteur). */
+  preRemplissage?: boolean;
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
@@ -104,10 +138,82 @@ export function FormulaireCandidat({
   const [correspondances, setCorrespondances] = useState<CorrespondanceCandidat[]>([]);
   const [, demarrerVerification] = useTransition();
 
+  // LOT « PRÉ-REMPLISSAGE » : le fichier lu ne remplit que les champs
+  // VIDES — ce qui a été tapé n'est jamais écrasé, même esprit que la règle 5.
+  // Les champs du formulaire sont libres (`defaultValue`) : on recompose leurs
+  // valeurs, on remonte les sections (`cle`), et le fichier, lui, reste dans
+  // sa zone de dépôt, qui n'est pas remontée.
+  const [prerempli, setPrerempli] = useState<Record<string, string> | null>(null);
+  const [leviersPrerempli, setLeviersPrerempli] = useState<Set<string> | null>(null);
+  const [cle, setCle] = useState(0);
+  const [lectureEnCours, setLectureEnCours] = useState(false);
+  const [lecture, setLecture] = useState<LectureCandidat | null>(null);
+  const [messageLecture, setMessageLecture] = useState<string | null>(null);
+  const [remplis, setRemplis] = useState<string[]>([]);
+  const [parcours, setParcours] = useState<LigneParcours[]>([]);
+
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
   const saisie = etat?.succes === false ? etat.valeurs : undefined;
   function v(champ: string, valeurFiche?: string | number | null): string {
-    return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+    return saisie?.[champ] ?? prerempli?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+  }
+
+  async function lireLeFichier(fichier: File | null) {
+    setLecture(null);
+    setMessageLecture(null);
+    setRemplis([]);
+    setParcours([]);
+    if (!fichier || !preRemplissage || candidat) return;
+
+    setLectureEnCours(true);
+    const envoi = new FormData();
+    envoi.set("cv", fichier);
+    const resultat = await lireFichierCandidat(envoi);
+    setLectureEnCours(false);
+    if (!resultat.succes) {
+      setMessageLecture(resultat.message);
+      return;
+    }
+    const lu = resultat.donnees;
+
+    const actuelles: Record<string, string> = {};
+    const donnees = formulaire.current ? new FormData(formulaire.current) : new FormData();
+    for (const [champ, valeur] of donnees.entries()) {
+      if (typeof valeur === "string" && champ !== "leviers") actuelles[champ] = valeur;
+    }
+    const fusion = { ...actuelles };
+    const nouveaux: string[] = [];
+    for (const [champ, valeur] of Object.entries(champsProposes(lu))) {
+      if (valeur && !(actuelles[champ] ?? "").trim()) {
+        fusion[champ] = valeur;
+        nouveaux.push(champ);
+      }
+    }
+    // Un export LinkedIn dit d'où vient la personne (registre RGPD) ; une
+    // source déjà choisie à la main reste la sienne.
+    if (lu.origine === "LINKEDIN" && (actuelles.source ?? "SAISIE_MANUELLE") === "SAISIE_MANUELLE") {
+      fusion.source = "LINKEDIN";
+      nouveaux.push("source");
+    }
+    fusion.optOut = donnees.get("optOut") === "on" ? "on" : "";
+
+    setLeviersPrerempli(new Set(donnees.getAll("leviers").map(String)));
+    setPrerempli(fusion);
+    setCle((valeur) => valeur + 1);
+    setLecture(lu);
+    setRemplis(nouveaux);
+    setCorrespondances(lu.correspondances);
+    setParcours(
+      lu.experiences.map((experience) => ({
+        garder: true,
+        entreprise: experience.entreprise,
+        role: experience.role ?? "",
+        debut: experience.debut ?? "",
+        fin: experience.fin ?? "",
+        aVerifier: experience.aVerifier,
+        compte: experience.compte,
+      })),
+    );
   }
 
   // Ces deux choix commandent l'affichage d'autres champs : la date du titre
@@ -117,7 +223,7 @@ export function FormulaireCandidat({
   );
   const [typeContrat, setTypeContrat] = useState(v("typeContrat", candidat?.typeContrat));
 
-  const leviersCoches = new Set(candidat?.leviers.map((ligne) => ligne.levier) ?? []);
+  const leviersCoches = leviersPrerempli ?? new Set(candidat?.leviers.map((ligne) => ligne.levier) ?? []);
 
   useEffect(() => {
     if (etat?.succes && etat.id) {
@@ -155,6 +261,33 @@ export function FormulaireCandidat({
           <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} />
         ) : null}
 
+        {candidat ? null : (
+          <SectionFormulaire
+            titre={preRemplissage ? "Partir d'un CV ou d'un export LinkedIn" : "CV"}
+            description={
+              preRemplissage
+                ? "Déposez le fichier : les champs vides se remplissent, à vérifier avant d'enregistrer. Il est rangé comme CV de la fiche."
+                : "Facultatif. Joint maintenant, il valide la fiche : il faudra l'avoir pour l'EC1 et pour tout RT."
+            }
+          >
+            <ZoneDepot
+              name="cv"
+              aria-label="CV ou export LinkedIn"
+              texte={preRemplissage ? "Glisse le CV ou l'export PDF LinkedIn ici, ou clique pour le choisir" : "Glisse le CV ici ou clique pour le choisir"}
+              formats={FORMATS_CV}
+              surChoix={preRemplissage ? lireLeFichier : undefined}
+              className="sm:col-span-2"
+            />
+            <EtatDeLecture
+              enCours={lectureEnCours}
+              lecture={lecture}
+              message={messageLecture}
+              remplis={remplis}
+            />
+          </SectionFormulaire>
+        )}
+
+        <div key={cle}>
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire titre="Identité" description="Qui est le candidat.">
           <ChampFormulaire id="prenom" libelle="Prénom" obligatoire erreurs={erreurs?.prenom}>
@@ -177,14 +310,6 @@ export function FormulaireCandidat({
           </ChampFormulaire>
         </SectionFormulaire>
 
-        {candidat ? null : (
-          <SectionFormulaire
-            titre="CV"
-            description="Facultatif. Joint maintenant, il valide la fiche : il faudra l'avoir pour l'EC1 et pour tout RT."
-          >
-            <ZoneDepot name="cv" aria-label="CV" texte="Glisse le CV ici ou clique pour le choisir" formats={FORMATS_CV} className="sm:col-span-2" />
-          </SectionFormulaire>
-        )}
 
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire
@@ -227,7 +352,7 @@ export function FormulaireCandidat({
           description="Ce qu'exige le premier entretien, en plus du CV joint : disponibilité, autorisation de travail, prétention, levier, localisation."
         >
           <ChampFormulaire id="disponibleLe" libelle="Disponible le" erreurs={erreurs?.disponibleLe}>
-            <Champ id="disponibleLe" name="disponibleLe" type="date" defaultValue={saisie?.disponibleLe ?? versChampDate(candidat?.disponibleLe)} />
+            <Champ id="disponibleLe" name="disponibleLe" type="date" defaultValue={saisie?.disponibleLe ?? prerempli?.disponibleLe ?? versChampDate(candidat?.disponibleLe)} />
           </ChampFormulaire>
 
           <ChampFormulaire
@@ -258,7 +383,7 @@ export function FormulaireCandidat({
                 id="titreSejourJusquau"
                 name="titreSejourJusquau"
                 type="date"
-                defaultValue={saisie?.titreSejourJusquau ?? versChampDate(candidat?.titreSejourJusquau)}
+                defaultValue={saisie?.titreSejourJusquau ?? prerempli?.titreSejourJusquau ?? versChampDate(candidat?.titreSejourJusquau)}
               />
             </ChampFormulaire>
           ) : null}
@@ -340,6 +465,15 @@ export function FormulaireCandidat({
           </ChampFormulaire>
         </SectionFormulaire>
 
+        {parcours.length > 0 ? (
+          <SectionFormulaire
+            titre="Parcours lu dans le fichier"
+            description="Chaque expérience cochée est créée avec la fiche ; décochez celles qui sont fausses. Le compte se rattache d'office quand c'est la même entreprise, jamais il n'est créé."
+          >
+            <ParcoursPropose lignes={parcours} surChangement={setParcours} />
+          </SectionFormulaire>
+        ) : null}
+
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire titre="Suivi" description="Qui le suit, et d'où il vient.">
           <ChampFormulaire
@@ -384,7 +518,7 @@ export function FormulaireCandidat({
               id="optOut"
               name="optOut"
               type="checkbox"
-              defaultChecked={saisie ? saisie.optOut === "on" : (candidat?.optOut ?? false)}
+              defaultChecked={saisie ? saisie.optOut === "on" : prerempli ? prerempli.optOut === "on" : (candidat?.optOut ?? false)}
               className="mt-0.5 size-4 shrink-0 cursor-pointer accent-danger"
             />
             <span>
@@ -400,6 +534,10 @@ export function FormulaireCandidat({
             </span>
           </label>
         </section>
+
+        </div>
+
+        {parcours.length > 0 ? <input type="hidden" name="experiences" value={parcoursAEnvoyer(parcours)} /> : null}
 
         <div className="flex items-center justify-end gap-2.5 bg-surface-basse px-6 py-4">
           <BoutonLien href={candidat ? `/candidats/${candidat.id}` : "/candidats"} variante="fantome">
@@ -426,5 +564,65 @@ function BoutonEnvoi({ libelle }: { libelle: string }) {
         libelle
       )}
     </Bouton>
+  );
+}
+
+/** Ce que la lecture a donné, en une ou deux lignes sous la zone de dépôt. */
+function EtatDeLecture({
+  enCours,
+  lecture,
+  message,
+  remplis,
+}: {
+  enCours: boolean;
+  lecture: LectureCandidat | null;
+  message: string | null;
+  remplis: string[];
+}) {
+  if (enCours) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-texte-doux sm:col-span-2" role="status">
+        <Loader2 className="size-4 animate-spin" />
+        Lecture du fichier…
+      </p>
+    );
+  }
+  if (message) return <p className="text-sm text-danger sm:col-span-2" role="status">{message}</p>;
+  if (!lecture) return null;
+
+  const issue =
+    lecture.issue === "SCANNE"
+      ? "PDF scanné : il n'a pas de texte à lire. Saisissez les champs ; le fichier sera tout de même rangé comme CV."
+      : lecture.issue === "NON_LU"
+        ? "Ce format ne se lit pas (.doc, fichier abîmé) : saisissez les champs ; le fichier sera tout de même rangé comme CV."
+        : null;
+
+  return (
+    <div className="space-y-2 sm:col-span-2" role="status">
+      {issue ? <p className="text-sm text-texte-doux">{issue}</p> : null}
+      {lecture.issue === "LU" ? (
+        <p className="flex items-start gap-2 text-sm text-texte">
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-marque-texte" />
+          <span>
+            {lecture.origine === "LINKEDIN" ? "Export LinkedIn lu. " : "CV lu. "}
+            {remplis.length > 0
+              ? `Rempli : ${remplis.map((champ) => LIBELLES_CHAMPS[champ] ?? champ).join(", ")} — vérifiez avant d'enregistrer.`
+              : "Aucun champ vide à remplir : ce que vous aviez saisi est gardé."}
+            {lecture.experiences.length > 0 ? ` ${lecture.experiences.length} expérience(s) proposée(s) plus bas.` : ""}
+          </span>
+        </p>
+      ) : null}
+      {lecture.opposition === "OUI" ? (
+        <p className="flex items-start gap-2 rounded-lg border border-attention/40 bg-attention-doux p-3 text-sm text-attention">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+          Cette personne s&apos;est opposée au démarchage commercial. Cela n&apos;empêche pas sa candidature :
+          ne la sollicitez pas pour de la prospection.
+        </p>
+      ) : lecture.opposition === "INCONNU" ? (
+        <p className="text-xs text-texte-doux">
+          La liste d&apos;opposition au démarchage n&apos;a pas pu être vérifiée (clé des empreintes absente).
+        </p>
+      ) : null}
+    </div>
   );
 }

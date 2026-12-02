@@ -2,12 +2,15 @@
  * =============================================================================
  *  Service — la liste d'opposition qui survit à l'effacement (lot I6, règle 4)
  * =============================================================================
- *  Deux usages, et deux seulement :
+ *  Deux usages :
  *    - LIRE la liste, pour qu'un import ou une création ne fasse pas renaître
  *      une personne opposée dont la fiche a été anonymisée
  *      (`chargerListeOpposition`) ;
  *    - y ÉCRIRE, à l'anonymisation d'un contact opposé (`preparerEmpreintes`,
- *      appelée par le seul `rgpd-contacts.ts`).
+ *      appelée par le seul `rgpd-contacts.ts`) — toutes ses coordonnées
+ *      connues, profil LinkedIn compris.
+ *  Et depuis le lot « Pré-remplissage », AVERTIR qu'un candidat s'est opposé
+ *  au démarchage commercial (`oppositionCommercialeDe`), sans rien refuser.
  *  Rien ne s'y supprime.
  *
  *  UNE CLÉ ABSENTE OU CHANGÉE NE REND JAMAIS LA LISTE MUETTE : tant que la
@@ -36,6 +39,8 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission } from "@/lib/services/droits";
 import type { NatureEmpreinte } from "@/lib/referentiels";
+import { cleEmail, cleLinkedin } from "@/lib/dedoublonnage";
+import { contientTexte } from "@/lib/utils";
 
 const VOIR_EXPLOITATION = "Voir docs/EXPLOITATION.md, « Clé des empreintes d'opposition ».";
 
@@ -179,3 +184,57 @@ export async function preparerEmpreintes(
   if (!etat.donnees) return echec(MESSAGE_CLE_ABSENTE);
   return reussite({ cleId: etat.donnees.cleId, lignes: empreintesDe(etat.donnees.cle, coordonnees) });
 }
+
+/**
+ * UN CANDIDAT N'EST PAS REFUSÉ, IL EST SIGNALÉ (décision de Louis du
+ * 02/12/2026) : une opposition au démarchage vise la prospection
+ * commerciale, pas une candidature. Le refus reste réservé aux contacts.
+ *
+ * On regarde les deux endroits où vit une opposition : les EMPREINTES d'un
+ * contact opposé puis effacé (le nom seul n'y compte pas — sans entreprise,
+ * il ne désigne personne), et les contacts ENCORE EN BASE qui se sont
+ * opposés, par leur email ou leur profil LinkedIn. Toute la base, périmètre
+ * non compris (règle 17) : savoir qu'on ne doit pas démarcher n'est pas une
+ * information commerciale.
+ *
+ * « INCONNU » quand la liste existe mais ne se lit pas (clé absente ou
+ * changée) : on ne bloque rien, mais on ne prétend pas avoir vérifié.
+ */
+export async function oppositionCommercialeDe(
+  coordonnees: Pick<CoordonneesPourOpposition, "email" | "telephone" | "linkedinUrl">,
+): Promise<"OUI" | "NON" | "INCONNU"> {
+  const email = cleEmail(coordonnees.email);
+  const profil = cleLinkedin(coordonnees.linkedinUrl);
+
+  if (email || profil) {
+    const opposes = await db.contact.findMany({
+      where: {
+        optOut: true,
+        OR: [
+          ...(email ? [{ email }, { emailPerso: email }] : []),
+          ...(profil ? [{ linkedinUrl: contientTexte(profil) }] : []),
+        ],
+      },
+      select: { email: true, emailPerso: true, linkedinUrl: true },
+    });
+    const meme = opposes.some(
+      (contact) =>
+        (email && (contact.email === email || contact.emailPerso === email)) ||
+        (profil && cleLinkedin(contact.linkedinUrl) === profil),
+    );
+    if (meme) return "OUI";
+  }
+
+  const liste = await chargerListeOpposition();
+  if (!liste.succes) return "INCONNU";
+  const natures = liste.donnees.correspondances({
+    email: coordonnees.email,
+    telephone: coordonnees.telephone,
+    linkedinUrl: coordonnees.linkedinUrl,
+  });
+  return natures.length > 0 ? "OUI" : "NON";
+}
+
+/** Ce que l'écran affiche d'un candidat opposé : un avertissement, jamais un refus. */
+export const AVERTISSEMENT_OPPOSITION_CANDIDAT =
+  "Cette personne s'est opposée au démarchage commercial. Cela n'empêche pas sa candidature : ne la sollicitez pas pour de la prospection.";

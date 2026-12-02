@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import * as serviceCandidats from "@/lib/services/candidats";
 import * as serviceRecrutement from "@/lib/services/recrutement";
 import * as serviceDocuments from "@/lib/services/documents";
+import * as servicePreRemplissage from "@/lib/services/pre-remplissage";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { CorrespondanceCandidat } from "@/lib/dedoublonnage";
@@ -30,6 +31,7 @@ function lireFormulaireCandidat(donnees: FormData): Record<string, unknown> {
   const objet = lireFormulaire(donnees);
   objet.optOut = donnees.get("optOut") === "on" ? "true" : "false";
   objet.leviers = donnees.getAll("leviers").map(String);
+  delete objet.experiences;
   return objet;
 }
 
@@ -46,13 +48,47 @@ async function lireCvJoint(donnees: FormData) {
   return { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() };
 }
 
+/**
+ * Le parcours lu dans le fichier et gardé à l'écran (lot « Pré-remplissage »),
+ * envoyé en JSON dans un champ caché : une liste de lignes modifiables ne se
+ * décrit pas en champs de formulaire plats. Illisible = aucun parcours, et le
+ * service revalide chaque ligne de toute façon.
+ */
+function lireParcours(donnees: FormData): unknown[] {
+  const brut = donnees.get("experiences");
+  if (typeof brut !== "string" || brut.trim() === "") return [];
+  try {
+    const lu: unknown = JSON.parse(brut);
+    return Array.isArray(lu) ? lu : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Lit un CV ou un export LinkedIn déposé, SANS RIEN ÉCRIRE, pour remplir le formulaire. */
+export async function lireFichierCandidat(donnees: FormData) {
+  const fichier = await lireCvJoint(donnees);
+  if (!fichier) return { succes: false as const, message: "Aucun fichier reçu." };
+  try {
+    return await servicePreRemplissage.lireFichierPourCandidat(fichier, await contexteCourant());
+  } catch (erreur) {
+    console.error("Lecture du fichier impossible", erreur);
+    return { succes: false as const, message: "Le fichier n'a pas pu être lu : saisissez les champs à la main." };
+  }
+}
+
 export async function creerCandidat(
   _etatPrecedent: ResultatAction | null,
   donnees: FormData,
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () =>
-      serviceCandidats.creerCandidat(lireFormulaireCandidat(donnees), await contexteCourant(), await lireCvJoint(donnees)),
+      servicePreRemplissage.creerCandidatPrerempli(
+        lireFormulaireCandidat(donnees),
+        lireParcours(donnees),
+        await contexteCourant(),
+        await lireCvJoint(donnees),
+      ),
     "Le candidat n'a pas pu être enregistré. Réessayez.",
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);

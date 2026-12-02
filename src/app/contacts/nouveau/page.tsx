@@ -10,6 +10,7 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { creerContact } from "@/app/contacts/actions";
 import {
   listerOptionsComptes,
@@ -49,6 +50,7 @@ export default async function PageNouveauContact({
           managersPossibles={managersPossibles}
           utilisateurs={utilisateurs}
           compteParDefaut={parametres.compte}
+          preRemplissage={fonctionActive("PRE_REMPLISSAGE")}
         />
       </div>
     </>

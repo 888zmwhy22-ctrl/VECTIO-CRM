@@ -615,6 +615,8 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
     const lecture = [
       ...fichiersSource(path.join("src", "lib", "cv")),
       path.join("src", "lib", "services", "sourcing.ts"),
+      // Lot « Pré-remplissage » : la même lecture, pour un candidat ou un contact.
+      path.join("src", "lib", "services", "pre-remplissage.ts"),
     ];
     const sorties = lecture.flatMap((fichier) =>
       codeSansCommentaires(fichier)

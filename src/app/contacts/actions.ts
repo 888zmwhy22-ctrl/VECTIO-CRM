@@ -11,6 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceContacts from "@/lib/services/contacts";
+import * as servicePreRemplissage from "@/lib/services/pre-remplissage";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -24,7 +25,38 @@ import type { ResultatAction } from "@/lib/validations";
 function lireFormulaireContact(donnees: FormData): Record<string, unknown> {
   const objet = lireFormulaire(donnees);
   objet.optOut = donnees.get("optOut") === "on" ? "true" : "false";
+  for (const cle of Object.keys(objet)) if (cle.startsWith("nouveauCompte_")) delete objet[cle];
   return objet;
+}
+
+/**
+ * « Créer le compte prospect » (lot « Pré-remplissage ») : les champs du
+ * compte à créer, préfixés pour ne pas se mêler à ceux du contact. `null`
+ * quand la case n'est pas cochée.
+ */
+function lireNouveauCompte(donnees: FormData): Record<string, unknown> | null {
+  if (donnees.get("nouveauCompte_creer") !== "on") return null;
+  return {
+    nom: donnees.get("nouveauCompte_nom"),
+    typeCompte: donnees.get("nouveauCompte_typeCompte") || undefined,
+    marchesPublics: donnees.get("nouveauCompte_marchesPublics") === "on" ? "true" : "false",
+    decisionRessemblance: donnees.get("decisionRessemblance") || undefined,
+  };
+}
+
+/** Lit un export LinkedIn ou un CV déposé, SANS RIEN ÉCRIRE ni garder le fichier. */
+export async function lireFichierContact(donnees: FormData) {
+  const fichier = donnees.get("fichier");
+  if (!(fichier instanceof File) || fichier.size === 0) return { succes: false as const, message: "Aucun fichier reçu." };
+  try {
+    return await servicePreRemplissage.lireFichierPourContact(
+      { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() },
+      await contexteCourant(),
+    );
+  } catch (erreur) {
+    console.error("Lecture du fichier impossible", erreur);
+    return { succes: false as const, message: "Le fichier n'a pas pu être lu : saisissez les champs à la main." };
+  }
 }
 
 export async function creerContact(
@@ -33,7 +65,11 @@ export async function creerContact(
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () =>
-      serviceContacts.creerContact(lireFormulaireContact(donnees), await contexteCourant()),
+      servicePreRemplissage.creerContactPrerempli(
+        lireFormulaireContact(donnees),
+        lireNouveauCompte(donnees),
+        await contexteCourant(),
+      ),
     "Le contact n'a pas pu être enregistré. Réessayez.",
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);

@@ -791,6 +791,26 @@ décision, pas paraphraser le *quoi* du code.
       `tests/architecture.test.ts` le vérifie. La lecture N'ÉCRIT RIEN : le
       fichier reste en mémoire jusqu'à la décision, ce qui fait de « Pas de
       réponse : ne rien garder » une absence d'appel, pas un effacement.
+    - **UNE SEULE LECTURE POUR TOUT LE CRM** (lot « Pré-remplissage »,
+      interrupteur `PRE_REMPLISSAGE`) : `lireProfil` (`src/lib/cv/profil.ts`)
+      reconnaît un export PDF LinkedIn par sa forme fixe (`linkedin.ts`) et
+      lit tout autre CV par ses règles et ses périodes (`experiences.ts`,
+      toujours « à vérifier »). Sourcing éclair, « Nouveau candidat » et
+      « Nouveau contact » l'appellent (`services/pre-remplissage.ts`, sous la
+      même vérification « ni IA ni réseau »). Un fichier ne remplit que les
+      champs VIDES. Le parcours lu naît avec le candidat, dans sa transaction
+      (`preparerExperiencesDuNouveauCandidat`), sans jamais créer de compte.
+      Un export LinkedIn ne remplace pas un CV : sans CV il l'est, sinon il
+      devient une pièce `PROFIL_LINKEDIN` (`typePieceDuProfil`). Le fichier
+      d'un CONTACT n'est pas gardé. LE MÊME PROFIL LINKEDIN ne fait pas deux
+      contacts (`verifierLinkedinLibre`, refus qui nomme qui suit la fiche,
+      comme l'email). L'opposition au démarchage REFUSE un contact (profil
+      LinkedIn compris, par son empreinte) et n'est qu'un AVERTISSEMENT pour
+      un candidat (`oppositionCommercialeDe`) — elle vise la prospection, pas
+      une candidature. « Créer le compte prospect » depuis un contact passe
+      par `preparerCreationCompte` (même clé = refus, nom voisin = filiale ou
+      entité distincte), dans la transaction du contact, avec le type (ESN
+      concurrente) et le secteur public déclarables comme à l'import.
 
 24. **L'IA propose, une personne écrit.** Une analyse de réunion ne produit
     que des `PropositionIA`. Accepter l'une d'elles appelle le service
