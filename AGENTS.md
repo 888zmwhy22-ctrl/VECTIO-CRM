@@ -122,6 +122,14 @@ décision, pas paraphraser le *quoi* du code.
    et n'est pas dans le paquet livré — mais la dépendance est corrigée. Le
    jour où Prisma est mis à jour, retirer ce forçage s'il embarque une
    version ≥ 3.22.1.
+   **`minimatch` (sous `@typescript-eslint/typescript-estree`) est forcé en
+   ^11.0.8 et `cross-spawn` en ^7.1.0** (`overrides`, 02/12/2026, deux
+   alertes Dependabot) : tous deux ne servent qu'à ESLint, sur le poste et
+   dans la CI ; le paquet livré n'embarque que `minimatch` 3.1.5, hors de la
+   plage touchée, et la faille de `cross-spawn` ne vaut que sous Windows.
+   Rien d'exploitable en production, mais les dépendances sont corrigées.
+   Retirer ces forçages quand ESLint et `typescript-eslint` embarqueront
+   d'eux-mêmes des versions corrigées.
 
 7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
    objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
