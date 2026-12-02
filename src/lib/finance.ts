@@ -889,6 +889,13 @@ export function imputerCoutsReels(p: {
   couts: readonly CoutPourChiffres[];
   cra: readonly { candidatId: string | null; mois: Mois; quantiteCentiemes: number; statut: string }[];
   porteurs: ReadonlySet<string>;
+  /**
+   * Le coût journalier CALCULÉ d'un consultant pour un mois, en CENTIMES
+   * (corrections terrain V1, décision du 02/12/2026) : salaire du mois et
+   * paramètres en vigueur ce mois-là, ou TJM d'achat. Ne sert qu'à défaut de
+   * paie, de coût saisi du mois et de coût saisi sur la mission.
+   */
+  coutJournalierCalcule?: (candidatId: string, mois: Mois) => number | null;
 }): Map<string, { coutsCentimes: number; manquants: string[] }> {
   const paie = new Map<string, number>();
   for (const cout of p.couts) {
@@ -919,23 +926,30 @@ export function imputerCoutsReels(p: {
         imputer(porteur, payee, manque);
         continue;
       }
+      // SANS PAIE : le coût de la mission — SAISI s'il existe, sinon CALCULÉ —
+      // × les jours du CRA validé. Le même coût que les tableaux de bord
+      // (décision du 02/12/2026), pour un salarié comme pour un freelance.
+      const coutDesJours = () => {
+        const cra = p.cra.find(
+          (ligne) => ligne.candidatId === consultant.id && ligne.mois === mois && ligne.statut === "VALIDE",
+        );
+        if (!cra) return null;
+        if (reference.mission.coutJournalier !== null) {
+          return caDunJour(reference.mission.coutJournalier, cra.quantiteCentiemes);
+        }
+        const calcule = p.coutJournalierCalcule?.(consultant.id, mois) ?? null;
+        return calcule === null ? null : Math.round((calcule * cra.quantiteCentiemes) / 100);
+      };
       if (consultant.remuneration === "TJM") {
         if (!reference.enMission) {
           imputer(porteur, 0, manque);
           continue;
         }
-        const cra = p.cra.find(
-          (ligne) => ligne.candidatId === consultant.id && ligne.mois === mois && ligne.statut === "VALIDE",
-        );
-        const cout =
-          cra && reference.mission.coutJournalier !== null
-            ? caDunJour(reference.mission.coutJournalier, cra.quantiteCentiemes)
-            : null;
-        imputer(porteur, cout, `${manque} (CRA validé ou coût journalier)`);
+        imputer(porteur, coutDesJours(), `${manque} (CRA validé ou coût journalier)`);
         continue;
       }
       if (reference.enMission) {
-        imputer(porteur, null, `${manque} (paie)`);
+        imputer(porteur, coutDesJours(), `${manque} (paie, ou CRA validé et coût journalier)`);
         continue;
       }
       // Intercontrat sans paie : encore salarié si une paie le connaît le

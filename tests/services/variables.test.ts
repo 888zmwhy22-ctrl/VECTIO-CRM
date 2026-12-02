@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { cleFacture } from "@/lib/finance/source";
 import { calculerPrimesDeDemarrage, calculerVariable, lireVariable, lireVariableEquipe } from "@/lib/services/variables";
-import { saisirCoutMensuel } from "@/lib/services/consultants";
+import { renseignerSalaire, saisirCoutMensuel } from "@/lib/services/consultants";
 import { fixerObjectif } from "@/lib/services/objectifs";
 import { lireJournal } from "@/lib/services/journal";
 import { VALEUR_MASQUEE } from "@/lib/services/droits";
@@ -223,6 +223,72 @@ describe("les composantes trimestrielles lues en base", () => {
     expect(marge?.montantCentimes).toBe(60_000);
     expect(marge?.statut).toBe("ACQUISE");
     expect(marge?.acquisLe).toBe("2026-03");
+  });
+
+  it("sans paie ni coût saisi, la marge prend le coût CALCULÉ — et un mois passé ne bouge plus (02/12/2026)", async () => {
+    // EXEMPLE CHIFFRÉ. Le consultant de Bruno est salarié à 48 000 € brut par
+    // an ; paramètres en vigueur depuis le 1er janvier : charges 45 %,
+    // structure 10 %, 251 jours ouvrés − 25 de congés = 226 jours facturables,
+    // 10 € de frais par jour. Coût journalier :
+    //   48 000 × 1,45 × 1,10 ÷ 226 = 338,76 €, + 10 € = 348,76 €.
+    // Mars : 20 jours au CRA validé → coût 20 × 348,76 = 6 975,20 € ;
+    // facturé 12 000 € → marge 5 024,80 € ; Sofia, BUM depuis le 1er mars,
+    // touche 10 % → 502,48 €.
+    const { louis, sofia, consultant } = await equipe();
+    await db.parametresFinanciers.create({
+      data: {
+        dateEffet: "2026-01-01",
+        tauxChargesCentiemes: 4500,
+        tauxStructureCentiemes: 1000,
+        joursOuvresParAn: 251,
+        joursCongesParAn: 25,
+        ticketsRestaurantCentimesParJour: 600,
+        transportCentimesParJour: 400,
+      },
+    });
+    await db.candidat.update({ where: { id: consultant.id }, data: { statut: "CONSULTANT", typeContrat: "SALARIE", salaireAnnuelCentimes: 4_800_000 } });
+    // Aucun coût SAISI sur la mission : c'est le calcul qui le donne.
+    await db.mission.updateMany({ where: { candidatId: consultant.id }, data: { coutJournalier: null } });
+    for (const mois of ["2026-01", "2026-02", "2026-03"]) await cra(consultant.id, mois, 20);
+    const maintenant = jour("2026-05-10");
+
+    const prime = async () =>
+      (await calculerVariable(sofia.id, 2026, maintenant)).lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
+    expect(await prime()).toMatchObject({ montantCentimes: 50_248, statut: "ACQUISE", acquisLe: "2026-03" });
+
+    // Une NOUVELLE version des paramètres ne touche pas le passé : elle prend
+    // effet en juin, mars garde les siens.
+    await db.parametresFinanciers.create({
+      data: { dateEffet: "2026-06-01", tauxChargesCentiemes: 5000, tauxStructureCentiemes: 1500, joursOuvresParAn: 251, joursCongesParAn: 30 },
+    });
+    expect((await prime())?.montantCentimes).toBe(50_248);
+
+    // Une AUGMENTATION saisie après coup ne refait pas mars non plus : le
+    // salaire de mars est celui que le journal connaissait alors (le premier
+    // posé, faute d'antériorité), pas celui d'aujourd'hui.
+    await db.journalModification.create({
+      data: {
+        evenementId: "evt-salaire-initial",
+        objet: "CANDIDAT",
+        objetId: consultant.id,
+        action: "MODIFICATION",
+        champ: "salaireAnnuelCentimes",
+        nouvelleValeur: "4800000",
+        creeLe: jour("2026-01-02"),
+      },
+    });
+    attendreReussite(await renseignerSalaire(consultant.id, { salaireAnnuelCentimes: 6_000_000 }, contexteDUn(louis)));
+    expect((await prime())?.montantCentimes).toBe(50_248);
+
+    // Un coût SAISI sur la mission l'emporte sur le calcul : 20 × 400 € =
+    // 8 000 € → marge 4 000 € → 400 €.
+    await db.mission.updateMany({ where: { candidatId: consultant.id }, data: { coutJournalier: 400 } });
+    expect((await prime())?.montantCentimes).toBe(40_000);
+    await db.mission.updateMany({ where: { candidatId: consultant.id }, data: { coutJournalier: null } });
+
+    // Et un coût SAISI pour le mois (faute de paie) l'emporte aussi.
+    attendreReussite(await saisirCoutMensuel(consultant.id, { mois: "2026-03", cout: "6 000" }, contexteDUn(louis)));
+    expect((await prime())?.montantCentimes).toBe(60_000);
   });
 
   it("le coût saisi est réservé, journalisé, et la paie l'emporte", async () => {

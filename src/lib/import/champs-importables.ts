@@ -398,9 +398,9 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
   },
   {
     cle: "pretentionSalaire",
-    libelle: "Prétention salariale (k€ brut annuel)",
+    libelle: "Prétention salariale (brut annuel)",
     groupe: "Conditions",
-    aide: "« 55 », « 55k » ou « 55 000 » donnent tous 55 k€.",
+    aide: "« 55 », « 55k » ou « 55 000 » donnent tous 55 000 € ; « 54 500,50 » se lit en euros.",
     alias: ["pretention salariale", "pretentions salariales", "salaire", "salaire souhaite", "pretention", "pretentions", "package", "remuneration", "brut annuel"],
   },
   {

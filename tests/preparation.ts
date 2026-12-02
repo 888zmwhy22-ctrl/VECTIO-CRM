@@ -137,6 +137,7 @@ beforeEach(async () => {
     db.baremePalier.deleteMany(),
     db.baremeComposante.deleteMany(),
     db.bareme.deleteMany(),
+    db.parametresFinanciers.deleteMany(),
     db.lettreObjectifs.deleteMany(),
     db.poste.deleteMany({ where: { code: { notIn: POSTES_INITIAUX.map((poste) => poste.code) } } }),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son

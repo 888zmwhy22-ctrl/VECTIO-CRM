@@ -110,6 +110,18 @@ export const INTERRUPTEURS = {
     recette: false,
     production: false,
   },
+  // Corrections terrain V1, point 10 : compléter un compte depuis l'Annuaire
+  // des entreprises (recherche-entreprises.api.gouv.fr). Validé par Louis le
+  // 27/11/2026, ALLUMÉ en production dès la mise en production du lot
+  // (décision du 02/12/2026). Seul le SIRET ou le SIREN part, jamais une
+  // donnée personnelle. Provisoire (règle 40) : l'entrée et ses appels se
+  // retireront ensemble une fois la fonction tenue pour acquise.
+  ANNUAIRE_ENTREPRISES: {
+    libelle: "Compléter un compte depuis l'Annuaire des entreprises",
+    chantier: "Corrections terrain V1, point 10",
+    recette: true,
+    production: true,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

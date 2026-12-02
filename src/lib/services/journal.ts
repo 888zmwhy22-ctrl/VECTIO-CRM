@@ -37,6 +37,7 @@ import {
   refusSurPersonne,
   refusSurReclamation,
   visibiliteFinanciereDe,
+  ficheFinanciereDe,
   vueDuPointDeSuivi,
 } from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
@@ -468,13 +469,11 @@ export type EvenementAffiche = {
  * — un utilisateur, une agence — n'ont pas non plus de montants.
  */
 async function porteurDe(objet: ObjetJournalise, objetId: string) {
+  // Une personne : qui la suit, ET les porteurs de ses missions en cours
+  // (corrections terrain V1, point 5) — la même règle que sa fiche.
   if (objet === "CANDIDAT") {
-    return (
-      (await db.candidat.findUnique({
-        where: { id: objetId },
-        select: { proprietaireId: true },
-      })) ?? undefined
-    );
+    const candidat = await db.candidat.findUnique({ where: { id: objetId }, select: { id: true, proprietaireId: true } });
+    return candidat ? ficheFinanciereDe(candidat) : undefined;
   }
   if (objet === "MISSION") {
     return (
@@ -489,9 +488,9 @@ async function porteurDe(objet: ObjetJournalise, objetId: string) {
   if (objet === "COUT_SAISI") {
     const cout = await db.coutSaisi.findUnique({
       where: { id: objetId },
-      select: { candidat: { select: { proprietaireId: true } } },
+      select: { candidat: { select: { id: true, proprietaireId: true } } },
     });
-    return cout?.candidat ?? undefined;
+    return cout ? ficheFinanciereDe(cout.candidat) : undefined;
   }
   return undefined;
 }

@@ -15,14 +15,15 @@
  * =============================================================================
  */
 
+import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
+import { PropositionPropal } from "@/components/recrutement/proposition-propal";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Circle, Loader2, Rocket, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
-import { ListeChoix } from "@/components/ui/liste-choix";
 import { ZoneDepot } from "@/components/ui/zone-depot";
 import { Badge } from "@/components/ui/badge";
-import { CONTRATS_PROPOSABLES, ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
+import { ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
 import { cn, formaterDate } from "@/lib/utils";
 import { demanderAccord, demarrerAvecPieces, lireEtatDemarrage } from "@/app/missions/actions";
 import { ListeManques } from "@/components/manques/liste-manques";
@@ -156,6 +157,11 @@ export function PanneauDemarrage({
         return;
       }
       effacerBrouillon(cleAction);
+      // Le compte s'ouvre : l'annonce est remise à l'écran de l'auteur tout de
+      // suite, sans attendre le flux en direct (corrections terrain V1).
+      if (resultat.annonce) {
+        window.dispatchEvent(new CustomEvent(EVENEMENT_ANNONCE_LOCALE, { detail: resultat.annonce }));
+      }
       router.refresh();
       if (surReussite) surReussite();
       else surFermer();
@@ -172,7 +178,9 @@ export function PanneauDemarrage({
     };
     ecrireBrouillon(cleAction, {
       propositionContrat: texte("propositionContrat"),
-      propositionMontant: texte("propositionMontant"),
+      propositionSalaireCentimes: texte("propositionSalaireCentimes"),
+      propositionTjm: texte("propositionTjm"),
+      siretCompte: texte("siretCompte"),
       demarrageReelLe: texte("demarrageReelLe"),
     });
   }
@@ -243,20 +251,31 @@ export function PanneauDemarrage({
 
             {etat.propalNecessaire ? (
               <Section titre="Proposition (Propal)">
-                <Etiquette texte="Statut proposé">
-                  <ListeChoix
-                    aria-label="Statut proposé"
-                    name="propositionContrat"
-                    options={CONTRATS_PROPOSABLES}
-                    valeurInitiale={brouillon?.propositionContrat || etat.proposition.contrat || ""}
-                    libelleVide="À choisir"
+                <Etiquette texte="Statut et montant proposés">
+                  <PropositionPropal
+                    contratInitial={brouillon?.propositionContrat || etat.proposition.contrat || ""}
+                    salaireInitialCentimes={
+                      brouillon?.propositionSalaireCentimes
+                        ? Number(brouillon.propositionSalaireCentimes)
+                        : etat.proposition.salaireCentimes
+                    }
+                    tjmInitial={brouillon?.propositionTjm ? Number(brouillon.propositionTjm) : etat.proposition.tjm}
                   />
                 </Etiquette>
-                <Etiquette texte="Montant proposé (salaire annuel brut, ou TJM en €/jour)">
+              </Section>
+            ) : null}
+
+            {etat.siretExige ? (
+              <Section titre="Client">
+                {/* Corrections terrain V1, point 10 : ce D+ fait du compte un
+                    client, et un client a un SIRET — celui de l'établissement
+                    facturé. Le service le vérifie (clé, SIREN, doublon). */}
+                <Etiquette texte={`SIRET de ${etat.compte} (établissement facturé)`}>
                   <Champ
-                    name="propositionMontant"
+                    name="siretCompte"
                     inputMode="numeric"
-                    defaultValue={brouillon?.propositionMontant || (etat.proposition.montant ?? "")}
+                    placeholder="123 456 789 00012"
+                    defaultValue={brouillon?.siretCompte || ""}
                   />
                 </Etiquette>
               </Section>
@@ -268,11 +287,20 @@ export function PanneauDemarrage({
               {etat.etape === "RH_PLUS" && !etat.pieces.contrat ? null : (
                 <Piece
                   presente={etat.pieces.contrat}
-                  libelle={etat.estFreelance ? "Contrat freelance signé" : "Contrat signé"}
+                  libelle={etat.estFreelance ? "Contrat freelance signé (exigé pour le RH+)" : "Contrat signé (exigé pour le RH+)"}
                   nom="contrat"
                 />
               )}
               <Piece presente={etat.pieces.ordreDeMission} libelle="Ordre de mission" nom="ordreDeMission" />
+              {/* La PTC est facultative : un rappel, jamais un blocage. Le lot
+                  Documents de mission proposera ici celle que le CRM génère. */}
+              <Piece presente={etat.ptc.jointe} libelle="PTC (facultative)" nom="ptc" />
+              {etat.ptc.jointe ? null : (
+                <p className="rounded-lg border border-attention bg-attention-doux px-3 py-2 text-xs text-texte">
+                  Pas encore de PTC sur cette mission. Elle n&apos;est pas exigée pour l&apos;instant, mais
+                  pensez à la joindre : elle le deviendra.
+                </p>
+              )}
               {etat.titreSejourExige ? (
                 <Piece presente={etat.pieces.titreSejour} libelle="Copie du titre de séjour" nom="titreSejour" />
               ) : null}

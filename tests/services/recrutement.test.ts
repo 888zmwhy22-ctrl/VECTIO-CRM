@@ -109,8 +109,8 @@ describe("passage en EC1", () => {
   });
 
   it("exige la prétention qui correspond au statut recherché", async () => {
-    const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaire: undefined });
-    await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaire: null, pretentionTjm: 600 } });
+    const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaireCentimes: undefined });
+    await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaireCentimes: null, pretentionTjm: 600 } });
     // Un TJM ne remplace pas une prétention salariale pour un salarié.
     expect(attendreEchec(await passer(salarie.id, "EC1")).message).toContain("la prétention salariale");
 
@@ -237,19 +237,48 @@ describe("Propal et RH+", () => {
     expect(refus.message).toContain("le montant proposé");
 
     const propal = attendreReussite(
-      await passer(candidat.id, "PROPAL", { propositionContrat: "SALARIE", propositionMontant: 58 }),
+      await passer(candidat.id, "PROPAL", { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_800_000 }),
     );
-    expect([propal.etape, propal.propositionMontant]).toEqual(["PROPAL", 58]);
+    expect([propal.etape, propal.propositionSalaireCentimes]).toEqual(["PROPAL", 5_800_000]);
     expect(propal.propositionLe).not.toBeNull();
   });
 
-  it("la Propal exige un « go » au dernier entretien", async () => {
+  it("la Propal exige un « go » au dernier entretien MENÉ, l'EC1 au moins", async () => {
     const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
+    const propal = { propositionContrat: "FREELANCE", propositionTjm: 600 };
 
-    const refus = attendreEchec(
-      await passer(candidat.id, "PROPAL", { propositionContrat: "FREELANCE", propositionMontant: 600 }),
-    );
-    expect(refus.message).toContain(`l'EC${NIVEAUX_ENTRETIEN}`);
+    // Aucun entretien : c'est l'EC1 qui manque, jamais l'EC2 facultatif.
+    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
+
+    attendreReussite(await entretien(candidat.id, 1, "GO"));
+    attendreReussite(await entretien(candidat.id, 2, "NO_GO"));
+    await db.candidat.update({ where: { id: candidat.id }, data: { statut: "EN_PROCESS" } });
+    // Un EC2 mené compte : son « no go » ferme la Propal.
+    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC2");
+  });
+
+  it("passe d'EC1 directement en Propal : l'EC2 est facultatif", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "EC1" });
+    const propal = { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_200_000 };
+
+    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
+
+    attendreReussite(await entretien(candidat.id, 1, "GO"));
+    const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
+    expect(verification.etapeSuivante).toBe("EC2");
+    // Ne restent que les champs de la Propal elle-même, saisis au passage.
+    expect(verification.propalDirecte?.manques.map((manque) => manque.code).sort()).toEqual([
+      "CANDIDAT_PROPOSITION_CONTRAT",
+      "CANDIDAT_PROPOSITION_MONTANT",
+    ]);
+
+    expect(attendreReussite(await passer(candidat.id, "PROPAL", propal)).etape).toBe("PROPAL");
+  });
+
+  it("aucun autre saut : ni du Sourcing en Propal, ni de la Propal au-delà du RH+", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
+    expect(attendreEchec(await passer(candidat.id, "PROPAL")).message).toContain("une étape à la fois");
+    expect(recrutement.sautPermis("EC1", "RH_PLUS")).toBe(false);
   });
 
   it("RH+ exige le contrat signé", async () => {
@@ -262,6 +291,18 @@ describe("Propal et RH+", () => {
     await joindreDocument(candidat.id, "CONTRAT");
     const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
     expect(signe.rhPlusLe).not.toBeNull();
+  });
+
+  it("le RH+ fait le consultant, et revenir avant le défait tant qu'aucune mission n'a démarré", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "UE" });
+    await joindreDocument(candidat.id, "CONTRAT");
+
+    const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
+    expect(signe.statut).toBe("CONSULTANT");
+    expect(signe.consultantDepuisLe).not.toBeNull();
+
+    const corrige = attendreReussite(await passer(candidat.id, "PROPAL"));
+    expect([corrige.statut, corrige.consultantDepuisLe]).toEqual(["EN_PROCESS", null]);
   });
 
   it("RH+ exige aussi la copie du titre de séjour quand l'autorisation en dépend", async () => {

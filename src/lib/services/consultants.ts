@@ -32,11 +32,13 @@ import {
   calculerMarge,
   estOccupeLe,
   finQuiFaitFoi,
+  joursEntre,
   type Occupation,
 } from "@/lib/missions";
 import { filtreMissions } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
+import { remunerationDe } from "@/lib/referentiels";
 import { schemaCoutSaisi, schemaSalaire } from "@/lib/validations";
 import {
   echec,
@@ -48,7 +50,9 @@ import {
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
-import { visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { ficheFinanciereDe, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { coutJournalierDe } from "@/lib/cout-employeur";
+import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
@@ -128,12 +132,14 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       titre: true,
       seniorite: true,
       typeContrat: true,
+      propositionContrat: true,
       localisation: true,
       consultantDepuisLe: true,
       proprietaire: { select: { prenom: true, nom: true } },
       missions: {
         where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
         select: {
+          statut: true,
           demarragePrevuLe: true,
           demarrageReelLe: true,
           finPrevueLe: true,
@@ -150,7 +156,18 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
-    const enCours = intercontrats.find((periode) => periode.fin === null) ?? null;
+    const prisLe = occupe ? null : prochainDebut(occupations, maintenant);
+    // Signé sans aucune mission (corrections terrain V1) : son intercontrat
+    // court depuis qu'il est consultant, c'est-à-dire depuis le RH+.
+    const enCours =
+      intercontrats.find((periode) => periode.fin === null) ??
+      (occupations.length === 0 && consultant.consultantDepuisLe
+        ? {
+            debut: consultant.consultantDepuisLe,
+            fin: null,
+            jours: joursEntre(consultant.consultantDepuisLe, maintenant),
+          }
+        : null);
 
     return {
       ...consultant,
@@ -165,17 +182,70 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
        * promet une seconde fois. C'est précisément le double placement que
        * cette liste doit empêcher.
        */
-      prisLe: occupe ? null : prochainDebut(occupations, maintenant),
+      prisLe,
       /** Intercontrat en cours, s'il y en a un. */
       intercontrat: occupe ? null : enCours,
+      situation: situationDuConsultant({
+        // « EN MISSION » SEULEMENT APRÈS LE D+ (décision de Louis, 26/11/2026) :
+        // une mission dont la date prévue est passée sans D+ reste « à
+        // démarrer », et c'est l'alerte de démarrage en retard qui le dit.
+        // L'OCCUPATION, elle, compte toujours la mission prévue : c'est ce qui
+        // empêche de proposer deux fois la même personne (règle 19).
+        enMission: estOccupeLe(
+          missions.filter((mission) => mission.demarrageReelLe !== null).map(occupationDe),
+          maintenant,
+        ),
+        aDemarrer: missions.some((mission) => mission.statut === "A_DEMARRER"),
+        contrat: consultant.propositionContrat ?? consultant.typeContrat,
+      }),
+      /** Le démarrage prévu de la prochaine mission à démarrer, même dépassé. */
+      demarragePrevuLe: premierDemarragePrevu(missions),
+      /** Payé au TJM : sans mission, il ne coûte rien — jamais en intercontrat. */
+      auTjm: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "TJM",
       nbMissions: missions.length,
       ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null),
     };
   });
 
   return filtres.intercontratSeulement
-    ? avecOccupation.filter((consultant) => !consultant.occupe)
+    ? avecOccupation.filter(compteEnIntercontrat)
     : avecOccupation;
+}
+
+/**
+ * OÙ EN EST UN CONSULTANT AUJOURD'HUI (corrections terrain V1).
+ *
+ *   · EN_MISSION   — une mission l'occupe aujourd'hui ;
+ *   · A_DEMARRER   — rien aujourd'hui, mais une mission est prévue ;
+ *   · INTERCONTRAT — salarié sans mission : il coûte sans rapporter ;
+ *   · SANS_MISSION — payé au TJM (freelance, portage) sans mission : il ne
+ *     coûte rien, et l'appeler « intercontrat » fausserait le taux.
+ *
+ * Fonction pure, et la seule à trancher : l'écran et le filtre la lisent.
+ */
+export type SituationConsultant = "EN_MISSION" | "A_DEMARRER" | "INTERCONTRAT" | "SANS_MISSION";
+
+export function situationDuConsultant(etat: {
+  /** Une mission DÉMARRÉE (D+ fait) l'occupe aujourd'hui. */
+  enMission: boolean;
+  /** Une mission « à démarrer » existe, date prévue passée ou non. */
+  aDemarrer: boolean;
+  contrat: string | null;
+}): SituationConsultant {
+  if (etat.enMission) return "EN_MISSION";
+  if (etat.aDemarrer) return "A_DEMARRER";
+  return remunerationDe(etat.contrat) === "TJM" ? "SANS_MISSION" : "INTERCONTRAT";
+}
+
+function premierDemarragePrevu(missions: readonly { statut: string; demarragePrevuLe: Date }[]): Date | null {
+  const dates = missions.filter((mission) => mission.statut === "A_DEMARRER").map((mission) => mission.demarragePrevuLe);
+  return dates.length === 0 ? null : new Date(Math.min(...dates.map((date) => date.getTime())));
+}
+
+/** Un salarié qui ne facture pas aujourd'hui — « à démarrer » compris. */
+export function compteEnIntercontrat(consultant: { situation: SituationConsultant; auTjm: boolean }): boolean {
+  if (consultant.auTjm) return false;
+  return consultant.situation === "INTERCONTRAT" || consultant.situation === "A_DEMARRER";
 }
 
 export type ConsultantListe = Awaited<ReturnType<typeof listerConsultants>>[number];
@@ -272,9 +342,10 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
   // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : un responsable voit
   // les coûts de SON équipe, pas ceux de l'agence voisine.
   const visibilite = await visibiliteFinanciereDe(contexte);
-  const salaireVisible = visibilite.pour({ proprietaireId: consultant.proprietaireId });
+  // Le porteur de sa mission et sa ligne le voient aussi (point 5).
+  const salaireVisible = visibilite.pour(await ficheFinanciereDe(consultant));
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur, règle 19).
-  if (salaireVisible && consultant.salaireAnnuel !== null) {
+  if (salaireVisible && consultant.salaireAnnuelCentimes !== null) {
     await tracerConsultationSalaire(consultant.id, contexte, maintenant);
   }
 
@@ -284,9 +355,29 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       leviers: consultant.leviers.map((levier) => levier.levier),
       // LE MASQUE EST POSÉ ICI, dans le service : l'API et l'assistant IA du
       // lot 6 liront la même fiche, sans passer par un écran.
-      salaireAnnuel: salaireVisible ? consultant.salaireAnnuel : null,
+      salaireAnnuelCentimes: salaireVisible ? consultant.salaireAnnuelCentimes : null,
+      // L'ancienne colonne en k€ ne sort jamais : on ne la lit plus.
+      salaireAnnuel: null,
     },
     salaireVisible,
+    /**
+     * VOIR N'EST PAS SAISIR (décision de Louis du 02/12/2026) : le porteur de
+     * la mission voit le salaire, il ne le saisit pas. Saisir demande la
+     * permission des coûts ET le droit sur la fiche du consultant — les
+     * mêmes conditions que `renseignerSalaire`, qui revérifie de toute façon.
+     */
+    peutSaisirSalaire:
+      salaireVisible &&
+      aLaPermission(contexte, "FINANCE_MODIFIER_COUTS") &&
+      (await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", consultant)) === null,
+    /**
+     * Le COÛT JOURNALIER CALCULÉ (corrections terrain V1, point 4), sous le
+     * même masque que le salaire : on ne déduit pas un salaire de son coût.
+     * Les paramètres se règlent dans Administration, plus sur la fiche.
+     */
+    coutJournalier: salaireVisible
+      ? coutJournalierDe(consultant, await parametresFinanciersAu(maintenant))
+      : null,
     /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
     coutsSaisis: salaireVisible
       ? await db.coutSaisi.findMany({
@@ -359,7 +450,7 @@ export async function renseignerSalaire(
   const consultant = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({
       where: { id },
-      data: { salaireAnnuel: analyse.data.salaireAnnuel },
+      data: { salaireAnnuelCentimes: analyse.data.salaireAnnuelCentimes },
     });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
     return modifie;

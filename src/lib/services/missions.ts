@@ -50,12 +50,14 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecDroit,
   echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
+import { aLaPermission } from "@/lib/services/droits";
 import {
   changerArchivage,
   echecFicheArchivee,
@@ -295,17 +297,30 @@ export type FicheMission = Extract<
 // -----------------------------------------------------------------------------
 
 /**
- * Corrige une mission : client, contact, agence, porteur, tarifs, dates.
+ * Corrige une mission : client, contact, agence, porteur, tarifs, dates, lieu.
  *
  * Le consultant, le besoin d'origine et le positionnement n'y sont PAS : ce
  * sont eux qui font la mission. Se tromper de consultant, ce n'est pas une
  * faute de frappe, c'est une autre mission — on annule celle-ci et on repart
  * du besoin.
+ *
+ * CORRECTIONS TERRAIN V1, point 7 :
+ *   · UN CHAMP ABSENT DE LA DEMANDE GARDE SA VALEUR. Le formulaire envoie tout,
+ *     mais un appel d'API qui ne corrige que la date ne doit pas vider le
+ *     porteur ou le contact au passage.
+ *   · LE DÉMARRAGE RÉEL se corrige ici, une fois le D+ fait — jamais dans le
+ *     futur, jamais après la fin réelle. Les indicateurs le relisent à
+ *     l'affichage ; le variable aussi, et un mois déjà validé ne bouge pas :
+ *     l'écart part en régularisation le mois suivant (règle 39).
+ *   · LE TJM VENDU et LE COÛT JOURNALIER ont chacun leur permission
+ *     (`PLACEMENT_SAISIR_TJM_VENDU`, `FINANCE_MODIFIER_COUTS`), en plus du
+ *     droit sur la mission : porteur et sa ligne (règle 15).
  */
 export async function modifierMission(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Mission>> {
   const analyse = schemaMission.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -318,28 +333,49 @@ export async function modifierMission(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", actuelle);
   if (refusDroit) return refusDroit;
 
+  // Ce que la demande porte vraiment : le reste garde sa valeur.
+  const presents = new Set(typeof entree === "object" && entree !== null ? Object.keys(entree) : []);
+  const garder = <K extends keyof typeof analyse.data & keyof Mission>(cle: K) =>
+    presents.has(cle) ? analyse.data[cle] : actuelle[cle];
+  const voulue = {
+    compteId: analyse.data.compteId,
+    contactId: garder("contactId"),
+    agenceId: garder("agenceId"),
+    proprietaireId: garder("proprietaireId"),
+    entite: analyse.data.entite ?? actuelle.entite,
+    tjmVendu: analyse.data.tjmVendu,
+    coutJournalier: garder("coutJournalier"),
+    demarragePrevuLe: analyse.data.demarragePrevuLe,
+    demarrageReelLe: garder("demarrageReelLe"),
+    finPrevueLe: garder("finPrevueLe"),
+    notes: garder("notes"),
+    lieu: garder("lieu"),
+  };
+
+  if (voulue.tjmVendu !== actuelle.tjmVendu && !aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")) {
+    return echecDroit("Corriger le TJM vendu demande la permission « Saisir le TJM vendu ».");
+  }
+  if (voulue.coutJournalier !== actuelle.coutJournalier && !aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")) {
+    return echecDroit("Corriger le coût journalier demande la permission « saisir les coûts et les TJM d'achat ».");
+  }
+
+  const refusDemarrage = verifierDemarrageReel(actuelle, voulue.demarrageReelLe, maintenant);
+  if (refusDemarrage) return refusDemarrage;
+
   const refusArchives = await verifierReferencesActives(
-    { compteId: analyse.data.compteId, contactId: analyse.data.contactId },
+    { compteId: voulue.compteId, contactId: voulue.contactId },
     { compteId: actuelle.compteId, contactId: actuelle.contactId },
   );
   if (refusArchives) return refusArchives;
 
   const refusDates = verifierCoherenceDesDates({
-    demarragePrevuLe: analyse.data.demarragePrevuLe,
-    finPrevueLe: analyse.data.finPrevueLe,
+    demarragePrevuLe: voulue.demarragePrevuLe,
+    finPrevueLe: voulue.finPrevueLe,
   });
   if (refusDates) return refusDates;
 
   const mission = await db.$transaction(async (transaction) => {
-    const modifiee = await transaction.mission.update({
-      where: { id },
-      data: {
-        ...analyse.data,
-        // Sans entité précisée, la mission garde la sienne : un changement
-        // d'entité porteuse change qui facture, il doit rester explicite.
-        entite: analyse.data.entite ?? actuelle.entite,
-      },
-    });
+    const modifiee = await transaction.mission.update({ where: { id }, data: voulue });
     await journaliserModification(transaction, "MISSION", id, actuelle, modifiee, contexte);
 
     // La fin a pu bouger : les alertes suivent. L'opération est idempotente,
@@ -353,7 +389,7 @@ export async function modifierMission(
       modifiee,
       finQuiFaitFoi({ ...modifiee, renouvellements: avenants }),
       contexte,
-      new Date(),
+      maintenant,
     );
 
     return modifiee;
@@ -361,6 +397,38 @@ export async function modifierMission(
 
   signalerActivite();
   return reussite(mission);
+}
+
+/**
+ * Le démarrage RÉEL ne se corrige que sur une mission déjà démarrée : le D+
+ * lui-même passe par « Démarrer », qui vérifie pièces, RH+ et accord. Jamais
+ * dans le futur — un D+ est un fait —, jamais après la fin réelle.
+ */
+function verifierDemarrageReel(actuelle: Mission, demarrageReelLe: Date | null, maintenant: Date) {
+  const avant = actuelle.demarrageReelLe?.getTime() ?? null;
+  const apres = demarrageReelLe?.getTime() ?? null;
+  if (avant === apres) return null;
+  if (actuelle.demarrageReelLe === null) {
+    return echec("Le D+ d'une mission se fait par « Démarrer » : la date réelle se corrige ensuite.", {
+      demarrageReelLe: ["Cette mission n'a pas encore démarré."],
+    });
+  }
+  if (demarrageReelLe === null) {
+    return echec("Une mission démarrée garde une date de démarrage réelle : corrigez-la, ne la videz pas.", {
+      demarrageReelLe: ["La date de démarrage réelle est obligatoire une fois le D+ fait."],
+    });
+  }
+  if (demarrageReelLe.getTime() > maintenant.getTime()) {
+    return echec("Un démarrage réel a eu lieu : sa date ne peut pas être dans le futur.", {
+      demarrageReelLe: ["Choisissez la date à laquelle la mission a démarré."],
+    });
+  }
+  if (actuelle.finReelleLe && demarrageReelLe > actuelle.finReelleLe) {
+    return echec("Le démarrage réel ne peut pas suivre la fin réelle de la mission.", {
+      demarrageReelLe: ["Cette date suit la fin réelle."],
+    });
+  }
+  return null;
 }
 
 /**

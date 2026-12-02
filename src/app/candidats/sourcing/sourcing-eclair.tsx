@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -77,7 +78,8 @@ type Fiche = {
   disponibleLe: string;
   autorisationTravail: string;
   titreSejourJusquau: string;
-  pretentionSalaire: string;
+  /** En centimes bruts annuels, posé par `ChampSalaire`. */
+  pretentionSalaireCentimes: string;
   pretentionTjm: string;
   leviers: string[];
 };
@@ -97,7 +99,7 @@ const FICHE_VIDE: Fiche = {
   disponibleLe: "",
   autorisationTravail: "",
   titreSejourJusquau: "",
-  pretentionSalaire: "",
+  pretentionSalaireCentimes: "",
   pretentionTjm: "",
   leviers: [],
 };
@@ -618,7 +620,7 @@ function BlocEntretien({
     disponibleLe: !fiche.disponibleLe,
     autorisationTravail: !fiche.autorisationTravail || fiche.autorisationTravail === "A_VERIFIER",
     typeContrat: !fiche.typeContrat,
-    pretention: !fiche.pretentionSalaire && !fiche.pretentionTjm,
+    pretention: !fiche.pretentionSalaireCentimes && !fiche.pretentionTjm,
     leviers: fiche.leviers.length === 0,
     localisation: !fiche.localisation,
   }));
@@ -648,7 +650,18 @@ function BlocEntretien({
           <p className="text-xs text-attention sm:col-span-3">Choisissez plus haut ce qu&apos;il veut être (CDI, Freelance, Portage) : la prétention en dépend.</p>
         ) : null}
         {manquants.pretention && (remuneration === "SALAIRE" || remuneration === "LES_DEUX") ? (
-          <ChampSourcing libelle="Prétention (k€ brut / an)" type="number" valeur={fiche.pretentionSalaire} surChangement={(v) => maj("pretentionSalaire", v)} erreur={erreurDe("pretentionSalaire")} obligatoire />
+          <div className="space-y-1 sm:col-span-2">
+            <p className="text-xs font-medium text-texte-doux">Prétention salariale *</p>
+            <ChampSalaire
+              aria-label="Prétention salariale"
+              name="pretentionSalaireEcran"
+              valeurInitialeCentimes={fiche.pretentionSalaireCentimes ? Number(fiche.pretentionSalaireCentimes) : null}
+              surChangement={(centimes) => maj("pretentionSalaireCentimes", centimes === null ? "" : String(centimes))}
+            />
+            {erreurDe("pretentionSalaireCentimes") ? (
+              <p className="text-xs text-danger">{erreurDe("pretentionSalaireCentimes")}</p>
+            ) : null}
+          </div>
         ) : null}
         {manquants.pretention && (remuneration === "TJM" || remuneration === "LES_DEUX") ? (
           <ChampSourcing libelle="Prétention (TJM, €)" type="number" valeur={fiche.pretentionTjm} surChangement={(v) => maj("pretentionTjm", v)} erreur={erreurDe("pretentionTjm")} obligatoire />

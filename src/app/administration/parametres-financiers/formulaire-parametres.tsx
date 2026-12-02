@@ -1,0 +1,79 @@
+"use client";
+
+/**
+ * Le formulaire d'une version des paramètres financiers. Les taux se tapent
+ * en pour cent, les frais en euros : le service les relit en centièmes et en
+ * centimes (règle 27). Pré-rempli avec la version en vigueur, pour qu'une
+ * nouvelle version ne se tape pas de zéro.
+ */
+
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
+import { Loader2 } from "lucide-react";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ChampFormulaire } from "@/components/ui/champ-formulaire";
+import { enregistrerParametres } from "@/app/administration/parametres-financiers/actions";
+
+export type ValeursParametres = {
+  tauxCharges: string;
+  tauxStructure: string;
+  joursOuvresParAn: string;
+  joursCongesParAn: string;
+  ticketsRestaurant: string;
+  transport: string;
+  mutuelle: string;
+};
+
+function Envoyer() {
+  const { pending } = useFormStatus();
+  return (
+    <Bouton type="submit" disabled={pending}>
+      {pending ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
+      Enregistrer la version
+    </Bouton>
+  );
+}
+
+export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: string; initiales: ValeursParametres }) {
+  const [etat, envoyer] = useActionState(enregistrerParametres, null);
+  const erreurs = etat && !etat.succes ? etat.erreurs : undefined;
+  const v = (nom: keyof ValeursParametres) => (etat && !etat.succes ? etat.valeurs?.[nom] : undefined) ?? initiales[nom];
+
+  return (
+    <form action={envoyer} className="grid gap-4 p-5 sm:grid-cols-2">
+      <ChampFormulaire id="dateEffet" libelle="Date d'effet" obligatoire aide="Aujourd'hui ou plus tard : une version ne change jamais le passé." erreurs={erreurs?.dateEffet}>
+        <Champ id="dateEffet" name="dateEffet" type="date" min={aujourdhui} defaultValue={(etat && !etat.succes ? etat.valeurs?.dateEffet : undefined) ?? aujourdhui} required />
+      </ChampFormulaire>
+      <div className="hidden sm:block" />
+      <ChampFormulaire id="tauxCharges" libelle="Charges patronales (% du brut)" obligatoire erreurs={erreurs?.tauxCharges}>
+        <Champ id="tauxCharges" name="tauxCharges" inputMode="decimal" placeholder="45" defaultValue={v("tauxCharges")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="tauxStructure" libelle="Frais de structure (% du coût chargé)" obligatoire erreurs={erreurs?.tauxStructure}>
+        <Champ id="tauxStructure" name="tauxStructure" inputMode="decimal" placeholder="10" defaultValue={v("tauxStructure")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="joursOuvresParAn" libelle="Jours ouvrés par an" obligatoire aide="Hors week-ends et jours fériés." erreurs={erreurs?.joursOuvresParAn}>
+        <Champ id="joursOuvresParAn" name="joursOuvresParAn" inputMode="numeric" placeholder="251" defaultValue={v("joursOuvresParAn")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="joursCongesParAn" libelle="Jours de congés et RTT par an" obligatoire aide="Ils ne se facturent pas." erreurs={erreurs?.joursCongesParAn}>
+        <Champ id="joursCongesParAn" name="joursCongesParAn" inputMode="numeric" placeholder="25" defaultValue={v("joursCongesParAn")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="ticketsRestaurant" libelle="Tickets restaurant (€ par jour travaillé)" erreurs={erreurs?.ticketsRestaurant}>
+        <Champ id="ticketsRestaurant" name="ticketsRestaurant" inputMode="decimal" placeholder="0" defaultValue={v("ticketsRestaurant")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="transport" libelle="Transport (€ par jour travaillé)" erreurs={erreurs?.transport}>
+        <Champ id="transport" name="transport" inputMode="decimal" placeholder="0" defaultValue={v("transport")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="mutuelle" libelle="Mutuelle (€ par jour travaillé)" erreurs={erreurs?.mutuelle}>
+        <Champ id="mutuelle" name="mutuelle" inputMode="decimal" placeholder="0" defaultValue={v("mutuelle")} />
+      </ChampFormulaire>
+      <div className="flex items-center gap-3 sm:col-span-2">
+        <Envoyer />
+        {etat ? (
+          <p role={etat.succes ? "status" : "alert"} className={etat.succes ? "text-xs text-succes" : "text-xs text-danger"}>
+            {etat.succes ? etat.message : etat.message}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}

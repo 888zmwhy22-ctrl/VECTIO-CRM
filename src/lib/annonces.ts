@@ -77,6 +77,10 @@ export function ecouterLesAnnonces(auditeur: Auditeur): () => void {
  * suivent dans l'ensemble.
  */
 export function diffuserAnnonce(annonce: AnnonceDiffusee): void {
+  // UNE LIGNE DANS LE JOURNAL DU SERVEUR (corrections terrain V1) : le jour
+  // où une annonce n'arrive pas, le flux de journaux d'App Service dit si elle
+  // est partie, et vers combien d'écrans. Un identifiant, jamais un nom.
+  console.info(`Annonces — ouverture ${annonce.ouvertureId} diffusée à ${auditeurs().size} écran(s) connecté(s)`);
   for (const auditeur of [...auditeurs()]) {
     try {
       auditeur(annonce);

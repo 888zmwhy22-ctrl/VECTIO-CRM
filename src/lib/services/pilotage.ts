@@ -44,7 +44,12 @@ import {
   bornesDuMois,
   type MotifNonVentile,
 } from "@/lib/finance";
-import { cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { coutJournalierDe, parametresEnVigueur, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
+import { cleJour } from "@/lib/periodes";
+import { lireVersionsParametresFinanciers, parametresFinanciersAu } from "@/lib/services/parametres-financiers";
+import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
 import {
   intersection,
   perimetreRestreint,
@@ -53,7 +58,7 @@ import {
   type Perimetre,
 } from "@/lib/perimetre";
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
-import { decalerMois, moisDe } from "@/lib/finance/valeurs";
+import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
 import type { Contexte } from "@/lib/services/contexte";
 import { peutVoirCouts } from "@/lib/services/droits";
@@ -195,6 +200,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     db.mission.findMany({
       where: { ...dansLePerimetre, statut: "EN_COURS" },
       select: {
+        candidatId: true,
         tjmVendu: true,
         coutJournalier: true,
         finPrevueLe: true,
@@ -207,7 +213,7 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     }),
     db.mission.findMany({
       where: { ...dansLePerimetre, statut: "A_DEMARRER" },
-      select: { tjmVendu: true, coutJournalier: true, demarragePrevuLe: true, demarrageReelLe: true },
+      select: { candidatId: true, tjmVendu: true, coutJournalier: true, demarragePrevuLe: true, demarrageReelLe: true },
     }),
     db.besoin.findMany({
       where: {
@@ -264,10 +270,16 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     }),
   ]);
 
-  const cumul = cumulerMarges(enCours);
+  // Le coût CALCULÉ complète un coût vide, pour qui voit le salaire.
+  const coutsCalcules = await coutsCalculesVisibles(
+    [...enCours, ...aDemarrer].filter((mission) => mission.coutJournalier === null).map((mission) => mission.candidatId),
+    contexte,
+    maintenant,
+  );
+  const cumul = cumulerMarges(avecCoutCalcule(enCours, coutsCalcules));
   // Le CA prévisionnel inclut les missions « À démarrer » (section 3 bis) :
   // le client a dit oui, c'est du chiffre d'affaires engagé.
-  const cumulAVenir = cumulerMarges(aDemarrer);
+  const cumulAVenir = cumulerMarges(avecCoutCalcule(aDemarrer, coutsCalcules));
 
   // Fins de mission par palier : 30, 60, 90 jours.
   const finsParPalier = Object.fromEntries(PALIERS_ALERTE_FIN.map((palier) => [palier, 0]));
@@ -780,9 +792,21 @@ export async function lireChiffresFinanciers(
     }),
   ]);
 
+  // Le coût CALCULÉ complète un coût vide, pour qui voit le salaire
+  // (corrections terrain V1) — c'est le coût de repli de la marge.
+  const coutsCalcules = voitLesCouts
+    ? await coutsCalculesVisibles(consultantIds, contexte, maintenant)
+    : new Map<string, number>();
+
   // Chaque CRA est ventilé sur TOUTES les missions de son consultant…
   const missionsParConsultant = new Map(
-    consultants.map((consultant) => [consultant.id, consultant.missions]),
+    consultants.map((consultant) => [
+      consultant.id,
+      avecCoutCalcule(
+        consultant.missions.map((mission) => ({ ...mission, candidatId: consultant.id })),
+        coutsCalcules,
+      ),
+    ]),
   );
   const idsDuPerimetre = new Set(missions.map((mission) => mission.id));
 
@@ -941,6 +965,8 @@ export async function calculerMargeReelle(
         nom: true,
         typeContrat: true,
         propositionContrat: true,
+        salaireAnnuelCentimes: true,
+        propositionTjm: true,
         missions: {
           where: { ...ACTIF, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
           select: { proprietaireId: true, demarrageReelLe: true, finReelleLe: true, coutJournalier: true },
@@ -950,7 +976,7 @@ export async function calculerMargeReelle(
   ]);
   const ids = consultants.map((consultant) => consultant.id);
 
-  const [paie, saisis, cra] = await Promise.all([
+  const [paie, saisis, cra, versionsParametres, historiqueSalaires] = await Promise.all([
     // Les mois APRÈS la période aussi : une paie ultérieure prouve qu'un
     // consultant en intercontrat est toujours salarié.
     db.coutConsultant.findMany({
@@ -967,7 +993,38 @@ export async function calculerMargeReelle(
       where: { candidatId: { in: ids }, mois: { in: mois } },
       select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true },
     }),
+    // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
+    // coût saisi, le coût CALCULÉ — avec les paramètres et le salaire de CE
+    // mois-là, pour qu'aucun changement ultérieur ne refasse un mois passé.
+    lireVersionsParametresFinanciers(),
+    db.journalModification.findMany({
+      where: { objet: "CANDIDAT", objetId: { in: ids }, champ: "salaireAnnuelCentimes" },
+      select: { objetId: true, nouvelleValeur: true, creeLe: true },
+    }),
   ]);
+
+  const salaires = new Map<string, { le: Date; centimes: number | null }[]>();
+  for (const ligne of historiqueSalaires) {
+    const valeur = ligne.nouvelleValeur === null ? null : Number(ligne.nouvelleValeur);
+    salaires.set(ligne.objetId, [
+      ...(salaires.get(ligne.objetId) ?? []),
+      { le: ligne.creeLe, centimes: valeur !== null && Number.isInteger(valeur) ? valeur : null },
+    ]);
+  }
+  const parId = new Map(consultants.map((consultant) => [consultant.id, consultant]));
+  const coutJournalierCalcule = (candidatId: string, leMois: Mois): number | null => {
+    const consultant = parId.get(candidatId);
+    if (!consultant) return null;
+    const { debut, fin } = bornesDuMois(leMois);
+    const cout = coutJournalierDe(
+      {
+        ...consultant,
+        salaireAnnuelCentimes: salaireAuMois(salaires.get(candidatId) ?? [], consultant.salaireAnnuelCentimes, fin),
+      },
+      parametresEnVigueur(versionsParametres, cleJour(debut)),
+    );
+    return cout.connu ? cout.centimes : null;
+  };
 
   const payes = new Set(paie.map((cout) => `${cout.candidatId}:${cout.mois}`));
   const couts = [...paie, ...saisis.filter((cout) => !payes.has(`${cout.candidatId}:${cout.mois}`))];
@@ -984,6 +1041,7 @@ export async function calculerMargeReelle(
     couts,
     cra,
     porteurs,
+    coutJournalierCalcule,
   });
 
   const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: string[] }>();
@@ -1184,4 +1242,148 @@ export async function lireTopClients(
     .filter((client) => client.htCentimes > 0)
     .sort((a, b) => b.htCentimes - a.htCentimes)
     .slice(0, limite);
+}
+
+// -----------------------------------------------------------------------------
+//  Le coût CALCULÉ dans les tableaux de bord (corrections terrain V1)
+// -----------------------------------------------------------------------------
+
+/**
+ * LE COÛT JOURNALIER CALCULÉ de chaque consultant, en EUROS par jour — l'unité
+ * des coûts saisis sur une mission (règle 21) —, pour les seuls consultants
+ * dont qui regarde voit le salaire (décision de Louis du 02/12/2026, règle 19).
+ * Un coût calculé dit presque le salaire : pour les autres, la mission reste
+ * « coût non renseigné », jamais un zéro.
+ *
+ * Le VARIABLE prend le même coût (saisi, sinon calculé), mais par son propre
+ * chemin : `calculerMargeReelle` ne dépend pas de qui regarde, et calcule
+ * chaque mois avec les paramètres et le salaire de CE mois-là.
+ */
+async function coutsCalculesVisibles(
+  candidatIds: readonly string[],
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<Map<string, number>> {
+  const couts = new Map<string, number>();
+  if (candidatIds.length === 0) return couts;
+  const visibilite = await visibiliteFinanciereDe(contexte);
+  if (!visibilite.permise) return couts;
+
+  const ids = [...new Set(candidatIds)];
+  const [personnes, porteurs, parametres] = await Promise.all([
+    db.candidat.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        proprietaireId: true,
+        propositionContrat: true,
+        typeContrat: true,
+        salaireAnnuelCentimes: true,
+        propositionTjm: true,
+      },
+    }),
+    porteursDesMissionsActives(ids),
+    parametresFinanciersAu(maintenant),
+  ]);
+  for (const personne of personnes) {
+    if (!visibilite.pour({ proprietaireId: personne.proprietaireId, porteursDeMissions: porteurs.get(personne.id) ?? [] })) {
+      continue;
+    }
+    const cout = coutJournalierDe(personne, parametres);
+    // À l'euro près, comme un coût saisi : c'est l'unité des marges agrégées.
+    if (cout.connu) couts.set(personne.id, Math.round(cout.centimes / 100));
+  }
+  return couts;
+}
+
+/** Les missions, leur coût vide complété par le coût calculé quand on le voit. */
+function avecCoutCalcule<T extends { candidatId: string; coutJournalier: number | null }>(
+  missions: readonly T[],
+  couts: ReadonlyMap<string, number>,
+): T[] {
+  return missions.map((mission) =>
+    mission.coutJournalier === null && couts.has(mission.candidatId)
+      ? { ...mission, coutJournalier: couts.get(mission.candidatId)! }
+      : mission,
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Le coût et la marge d'UNE mission (corrections terrain V1, point 8)
+// -----------------------------------------------------------------------------
+
+export type CoutEtMargeMission =
+  | {
+      /** Le coût journalier, en centimes, et d'où il vient. */
+      cout: CoutJournalier & { connu: true };
+      /** « SAISI » : posé à la main sur la mission ; sinon calculé. */
+      saisi: boolean;
+      /** Marge en centimes par jour, et en pour cent du TJM vendu. */
+      marge: { parJourCentimes: number; pourcent: number | null };
+    }
+  | { cout: null; reserve: true }
+  | { cout: null; reserve: false; raison: string };
+
+/**
+ * LE COÛT ET LA MARGE D'UNE MISSION, pour sa fiche. Écrit ICI, une fois
+ * (règle 21) ; la marge elle-même vient de `calculerMarge` (règle 18), le coût
+ * du calcul pur des paramètres financiers (`coutJournalierDe`, point 4).
+ *
+ *   · Un coût SAISI sur la mission prime : c'est une décision, et il se voit
+ *     comme avant, dans le périmètre de la mission (règle 18).
+ *   · Sinon le coût se CALCULE — salaire et paramètres pour un salarié, TJM
+ *     d'achat pour un freelance. Ce coût dit presque le salaire : il ne se
+ *     montre qu'à qui voit ce salaire (`visibiliteFinanciere`, règle 19 —
+ *     porteur de la mission et sa ligne compris, point 5). Les autres lisent
+ *     « réservé », jamais un zéro.
+ *
+ * `null` pour une mission qu'on ne peut pas lire, ou dont les chiffres sont
+ * masqués par un accès partagé (règle 32) : c'est la fiche qui le dit.
+ */
+export async function lireCoutEtMargeMission(
+  missionId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<CoutEtMargeMission | null> {
+  const mission = await db.mission.findUnique({
+    where: { id: missionId },
+    select: {
+      tjmVendu: true,
+      coutJournalier: true,
+      proprietaireId: true,
+      entite: true,
+      compteId: true,
+      candidat: {
+        select: {
+          id: true,
+          proprietaireId: true,
+          propositionContrat: true,
+          typeContrat: true,
+          salaireAnnuelCentimes: true,
+          propositionTjm: true,
+        },
+      },
+    },
+  });
+  if (!mission) return null;
+  const perimetre = await perimetreDe(contexte);
+  // Accès partagé, ou hors périmètre : aucun chiffre (règle 32).
+  if (!ficheDansSonPerimetrePropre(perimetre, mission)) return null;
+
+  const tjmCentimes = mission.tjmVendu * 100;
+  const avecMarge = (cout: CoutJournalier & { connu: true }, saisi: boolean): CoutEtMargeMission => {
+    const marge = calculerMarge({ tjmVendu: tjmCentimes, coutJournalier: cout.centimes });
+    return { cout, saisi, marge: { parJourCentimes: marge.parJour ?? 0, pourcent: marge.pourcent } };
+  };
+
+  if (mission.coutJournalier !== null) {
+    return avecMarge({ connu: true, origine: "TJM_ACHAT", centimes: mission.coutJournalier * 100 }, true);
+  }
+
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
+  if (!visibilite.pour(await ficheFinanciereDe(mission.candidat))) return { cout: null, reserve: true };
+
+  const cout = coutJournalierDe(mission.candidat, await parametresFinanciersAu(maintenant));
+  if (!cout.connu) return { cout: null, reserve: false, raison: RAISONS_COUT_INCONNU[cout.raison] };
+  return avecMarge(cout, false);
 }

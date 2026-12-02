@@ -20,6 +20,7 @@ import { revalidatePath } from "next/cache";
 import * as serviceComptes from "@/lib/services/comptes";
 import * as serviceContacts from "@/lib/services/contacts";
 import * as serviceIa from "@/lib/services/ia";
+import * as serviceAnnuaire from "@/lib/services/annuaire";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -201,4 +202,27 @@ export async function attribuerComptes(
       : "";
 
   return { succes: true, message: `${detail} attribué(s) à ${versQui}.${reste}` };
+}
+
+// -----------------------------------------------------------------------------
+//  L'Annuaire des entreprises (corrections terrain V1, point 10)
+// -----------------------------------------------------------------------------
+
+/** La proposition de l'Annuaire. Rien n'est écrit. */
+export async function consulterAnnuaire(compteId: string) {
+  return appelerService(
+    async () => serviceAnnuaire.consulterAnnuaire(compteId, await contexteCourant()),
+    "L'Annuaire des entreprises n'a pas pu être consulté.",
+  );
+}
+
+/** Écrit ce qui a été coché, dans les seuls champs vides. */
+export async function appliquerAnnuaire(compteId: string, valeurs: Record<string, string>): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceAnnuaire.appliquerAnnuaire(compteId, valeurs, await contexteCourant()),
+    "Le compte n'a pas pu être complété.",
+  );
+  if (!resultat.succes) return resultat;
+  rafraichirCompte(compteId);
+  return { succes: true, id: compteId };
 }

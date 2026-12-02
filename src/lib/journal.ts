@@ -92,6 +92,7 @@ import {
 } from "@/lib/referentiels";
 import { ACCUEILS, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
+import { euros } from "@/lib/baremes";
 
 /** Fiche vers laquelle pointe un champ de rattachement. */
 export type CibleLien =
@@ -109,13 +110,15 @@ export type CibleLien =
   | "poste";
 
 export type DescriptionChamp = { libelle: string } & (
-  | { genre: "texte" | "nombre" | "booleen" | "date" | "dateHeure" }
+  | { genre: "texte" | "nombre" | "montant" | "booleen" | "date" | "dateHeure" }
   | { genre: "referentiel"; referentiel: readonly EntreeReferentiel<string>[] }
   | { genre: "lien"; vers: CibleLien }
 );
 
 const texte = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "texte" });
 const nombre = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "nombre" });
+/** Un entier de CENTIMES, lu en euros (« 52 000 € ») — règle 27. */
+const montant = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "montant" });
 const lien = (libelleChamp: string, vers: CibleLien): DescriptionChamp => ({
   libelle: libelleChamp,
   genre: "lien",
@@ -132,6 +135,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     siteWeb: texte("Site web"),
     linkedinUrl: texte("LinkedIn"),
     siren: texte("SIREN"),
+    siret: texte("SIRET"),
     linkedinId: texte("Identifiant LinkedIn"),
     statut: referentiel("Statut", STATUTS_COMPTE),
     typeCompte: referentiel("Type", TYPES_COMPTE),
@@ -337,7 +341,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     autorisationTravail: referentiel("Autorisation de travail", AUTORISATIONS_TRAVAIL),
     titreSejourJusquau: { libelle: "Titre de séjour valide jusqu'au", genre: "date" },
     typeContrat: referentiel("Type de contrat", TYPES_CONTRAT),
-    pretentionSalaire: nombre("Prétention salariale (k€)"),
+    pretentionSalaire: nombre("Prétention salariale (k€, ancienne saisie)"),
+    pretentionSalaireCentimes: montant("Prétention salariale (brut annuel)"),
     pretentionTjm: nombre("Prétention TJM (€)"),
     // Les leviers vivent dans une table de liaison : le service les passe ici
     // sous forme de texte (« Salaire, Télétravail ») pour que leurs
@@ -352,7 +357,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     statut: referentiel("Statut", STATUTS_CANDIDAT),
     source: referentiel("Source", SOURCES_CANDIDAT),
     propositionContrat: referentiel("Contrat proposé", TYPES_CONTRAT),
-    propositionMontant: nombre("Montant proposé"),
+    propositionMontant: nombre("Montant proposé (ancienne saisie)"),
+    propositionSalaireCentimes: montant("Salaire proposé (brut annuel)"),
+    propositionTjm: nombre("TJM proposé (€)"),
     proprietaireId: lien("Responsable", "utilisateur"),
     notes: texte("Notes"),
     dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },
@@ -372,7 +379,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Journalisée comme le reste — savoir QU'UN salaire a changé, par qui et
     // quand, relève de la traçabilité. Les MONTANTS, eux, sont masqués à la
     // lecture pour qui n'a pas le droit de les voir (`CHAMPS_SENSIBLES`).
-    salaireAnnuel: nombre("Rémunération annuelle (k€)"),
+    salaireAnnuel: nombre("Rémunération annuelle (k€, ancienne saisie)"),
+    salaireAnnuelCentimes: montant("Rémunération (brut annuel)"),
   },
   ENTRETIEN: {
     candidatId: lien("Candidat", "candidat"),
@@ -424,6 +432,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     finReelleLe: { libelle: "Fin réelle le", genre: "date" },
     // Il pèse dans les ETP en mission, donc dans les objectifs.
     tauxOccupation: nombre("Taux d'occupation (%)"),
+    lieu: texte("Lieu"),
     accueilClientConfirmeLe: { libelle: "Accueil client confirmé le", genre: "date" },
     statut: referentiel("Statut", STATUTS_MISSION),
     annuleeLe: { libelle: "Annulée le", genre: "dateHeure" },
@@ -619,6 +628,17 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Le barème entier en clair (`resumerBareme`) : qui a changé quelle prime,
     // et quand, se relit sans reconstituer cinq tables.
     contenu: texte("Contenu"),
+  },
+  // Corrections terrain V1, point 4 : chaque version, champ par champ.
+  PARAMETRES_FINANCIERS: {
+    dateEffet: texte("Date d'effet"),
+    tauxChargesCentiemes: nombre("Charges patronales (centièmes de %)"),
+    tauxStructureCentiemes: nombre("Frais de structure (centièmes de %)"),
+    joursOuvresParAn: nombre("Jours ouvrés par an"),
+    joursCongesParAn: nombre("Jours de congés et RTT par an"),
+    ticketsRestaurantCentimesParJour: montant("Tickets restaurant par jour"),
+    transportCentimesParJour: montant("Transport par jour"),
+    mutuelleCentimesParJour: montant("Mutuelle par jour"),
   },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),
@@ -881,6 +901,10 @@ export function formaterValeurJournal(
   switch (description.genre) {
     case "booleen":
       return valeur === "true" ? "Oui" : "Non";
+    case "montant": {
+      const centimes = Number(valeur);
+      return Number.isInteger(centimes) ? euros(centimes) : valeur;
+    }
     case "date":
       return formaterDate(valeur);
     case "dateHeure":

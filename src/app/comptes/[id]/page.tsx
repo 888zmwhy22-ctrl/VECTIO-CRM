@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { AnnuaireCompte } from "@/app/comptes/[id]/annuaire-compte";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -751,6 +752,23 @@ export default async function FicheCompte({
             archivePar={compte.archivePar}
             restaurer={restaurerCompte.bind(null, compte.id)}
           />
+        </div>
+      ) : null}
+
+      {/* Corrections terrain V1, point 10 : un client a un SIRET. Rappel
+          visible ; le service l'exige à la prochaine modification. */}
+      {resume?.client && !compte.siret && !compte.archiveLe ? (
+        <div className="px-8 pt-6">
+          <p role="status" className="rounded-lg border border-attention bg-attention-doux px-4 py-3 text-sm text-texte">
+            Ce compte est client mais n&apos;a pas de <span className="font-semibold">SIRET</span>. Renseignez celui de
+            l&apos;établissement facturé : il sera exigé à la prochaine modification de la fiche.
+          </p>
+        </div>
+      ) : null}
+
+      {fonctionActive("ANNUAIRE_ENTREPRISES") && !compte.archiveLe && (compte.siret || compte.siren) ? (
+        <div className="px-8 pt-6">
+          <AnnuaireCompte compteId={compte.id} />
         </div>
       ) : null}
 

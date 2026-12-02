@@ -1093,7 +1093,7 @@ async function main() {
       disponibleLe: dansNJours(20),
       autorisationTravail: "UE",
       typeContrat: "SALARIE",
-      pretentionSalaire: 58,
+      pretentionSalaireCentimes: 5_800_000,
       localisation: "Lyon",
       statut: "EN_PROCESS",
       source: "LINKEDIN",
@@ -1186,11 +1186,11 @@ async function main() {
       competences: "Spark, Databricks, Python, dbt",
       seniorite: "SENIOR",
       typeContrat: "SALARIE",
-      pretentionSalaire: 56,
+      pretentionSalaireCentimes: 5_600_000,
       // Rémunération contractuelle : visible seulement de qui porte la
       // permission des coûts. Un ingénieur d'affaires voit « — réservé », sur la fiche
       // comme dans le journal.
-      salaireAnnuel: 54,
+      salaireAnnuelCentimes: 5_400_000,
       localisation: "Paris",
     },
     {
@@ -1212,8 +1212,8 @@ async function main() {
       competences: "Go, PostgreSQL, gRPC, Kafka",
       seniorite: "CONFIRME",
       typeContrat: "SALARIE",
-      pretentionSalaire: 48,
-      salaireAnnuel: 47,
+      pretentionSalaireCentimes: 4_800_000,
+      salaireAnnuelCentimes: 4_700_000,
       localisation: "Lyon",
     },
   ];

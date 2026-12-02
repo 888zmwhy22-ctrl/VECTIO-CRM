@@ -62,11 +62,13 @@ utilisé.
 | **Compte** | Une entreprise : prospect, client, partenaire. Hiérarchie groupe → filiales. |
 | **Contact** | Une personne chez un compte. Hiérarchie « reporte à ». |
 | **Besoin** | Une recherche de profil exprimée par un client (« 2 Data Engineers senior »). Objet central de la vente. |
-| **Candidat** | Une personne sourcée par Vectio. Suit le processus de recrutement (Sourcing/Préqual → EC → Propal → RH+). Devient **consultant** à son premier D+. |
+| **Candidat** | Une personne sourcée par Vectio. Suit le processus de recrutement (Sourcing/Préqual → EC → Propal → RH+). Devient **consultant** à son **RH+** — salarié, freelance ou porté sous contrat signé (corrections terrain V1, 26/11/2026) ; il est alors « à démarrer », « intercontrat » (salarié) ou « sans mission » (payé au TJM) tant qu'il n'a pas de mission démarrée. |
 | **Prospect / Client** | Calculé, jamais saisi : un compte devient **client** à son premier D+ et le reste. Avant, c'est un **prospect**. Un client d'avant le CRM, qui n'a aucun D+ saisi ici, se déclare par la case **« Déjà client avant le CRM »** (lot 10a, réservée aux Founders). |
 | **Positionnement** | Le lien entre un besoin et un candidat. Commence au **RT**, se conclut en **R+** (retenu) ou refus, puis **D+** au démarrage. |
-| **Mission** | Un consultant placé chez un client : TJM vendu, coût journalier, dates, entité porteuse. Source de la marge. |
-| **Marge** | TJM vendu − coût journalier complet du consultant. |
+| **Mission** | Un consultant placé chez un client : TJM vendu, coût journalier, dates, lieu, entité porteuse. Source de la marge. Se corrige après sa création, par son porteur et sa ligne. |
+| **Marge** | TJM vendu − coût journalier complet du consultant. Le coût est **saisi** sur la mission, ou **calculé** : salaire et paramètres financiers pour un salarié, TJM d'achat pour un freelance ou un porté. |
+| **Paramètres financiers** | Ce qui transforme un salaire en coût journalier : charges patronales, frais de structure, jours ouvrés et de congés, frais par jour travaillé. Versionnés par date d'effet, réglés par les Founders (Administration). |
+| **SIRET** | Le numéro de l'établissement **facturé** d'un compte (14 chiffres). Un compte = un SIREN ; une filiale a son SIREN et se rattache par GROUPE. Exigé quand le compte devient client. |
 | **Intercontrat** | Consultant salarié sans mission. |
 | **CRA** | Compte rendu d'activité : jours travaillés par mission et par mois. Base de la facturation. |
 | **Activité** | Une interaction passée (appel, email, RDV). Ne se « termine » pas. |
@@ -89,18 +91,21 @@ précisément laquelle.
   appelé, pas encore vu en entretien.
 - **EC1, EC2, EC3** : entretiens internes successifs, par niveau de
   validation (ex. EC1 = alternant ou chargé de recrutement, EC2 = Louis).
-  Le **nombre de niveaux est un paramètre** (2 aujourd'hui, 3 plus tard) :
-  quand il vaut 2, on passe d'EC2 à Propal. Chaque EC enregistre qui l'a
-  mené, un compte-rendu et un avis (go / no go).
-- **Propal** : proposition faite au candidat (salarié ou freelance).
-- **RH+** : contrat signé.
+  Le **nombre de niveaux est un paramètre** (2 aujourd'hui, 3 plus tard).
+  **Les entretiens au-delà de l'EC1 sont FACULTATIFS** (corrections terrain
+  V1) : on passe d'EC1 (ou d'EC2) directement en Propal. Chaque EC enregistre
+  qui l'a mené, un compte-rendu et un avis (go / no go).
+- **Propal** : proposition faite au candidat — un statut (salarié, freelance,
+  portage) et un montant : un salaire en euros, annuel ou mensuel, ou un TJM.
+- **RH+** : contrat signé. **Il fait le consultant**, et le salaire proposé
+  devient sa rémunération si elle est vide.
 
 | Pour passer à | Conditions |
 |---|---|
 | Fiche validée | CV en pièce jointe (une fiche sans CV reste « incomplète ») |
 | **EC1** | CV + disponibilité (date) + autorisation de travail + prétention + levier + localisation |
-| EC suivant | EC précédent avec avis « go » |
-| **Propal** | Dernier EC « go » + statut (salarié / freelance) + montant proposé |
+| EC suivant (facultatif) | EC précédent avec avis « go » |
+| **Propal** | Dernier EC **mené** « go » (l'EC1 au moins) + statut (salarié / freelance / portage) + montant proposé. **Pas le contrat** : il n'est exigé qu'au RH+. |
 | **RH+** | Contrat signé en pièce jointe + copie du titre de séjour si autorisation de travail = titre de séjour |
 
 Précisions sur les champs :
@@ -186,10 +191,10 @@ d'entrée de menu.
 | RDV (rendez-vous réalisé) | Contact + compte | Compte-rendu (même court) + prochaine action datée |
 | **RT** | Besoin + candidat | Besoin existant + candidat avec CV et fiche validée |
 | **R+** | Besoin + candidat | TJM vendu + date de démarrage prévue |
-| **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) + candidat en process (ou déjà consultant) + accord si engagé ailleurs |
+| **D+** | Mission | Ordre de mission en pièce jointe + candidat en **RH+** (ou contrat freelance signé) + candidat en process (ou déjà consultant) + accord si engagé ailleurs + **EC1 « go »** pour un freelance (traçabilité de la sélection) + **SIRET du client** au premier D+ d'un compte. La **PTC** (proposition technique et commerciale) est facultative, avec un rappel. |
 
 Règle de jonction : **pas de D+ sans RH+.** Le premier D+ d'un compte le fait
-passer client ; le premier D+ d'un candidat en fait un consultant.
+passer client ; le **RH+** d'un candidat en fait un consultant.
 
 **Le démarrage se fait en un geste, par qui porte la mission** (lot 11b). Le
 panneau « Démarrage » — ouvert depuis la fiche mission, la checklist D+ de
@@ -834,7 +839,9 @@ Ma journée de qui doit décider), journalisés et
   à sa date, le CV envoyé à son envoi. Tous viennent d'un seul service
   (`src/lib/services/indicateurs.ts`).
 - **Entonnoir recrutement** : Sourcing/Préqual → EC1 → EC2 (→ EC3) → Propal
-  → RH+, avec les taux de passage et les motifs de no go.
+  → RH+, avec les taux de passage et les motifs de no go. Un EC facultatif
+  sauté n'est pas compté comme atteint, et le taux d'une marche se calcule sur
+  la dernière marche OBLIGATOIRE qui la précède.
 
 - **BM** : actions du jour, besoins actifs, positionnements en cours, taux de
   transformation positionnement → mission.
@@ -870,7 +877,9 @@ Tous les montants sont stockés en **centimes** et les quantités de jours en
 | **Jours non ventilés** | Jours travaillés qu'on n'a pas su attribuer à une mission — plusieurs missions le même mois, aucune mission, temps compté en heures. Comptés à part, **jamais à zéro**. | — |
 | **CA prévisionnel** | Jours **ouvrés** restants des missions en cours et à démarrer, d'ici leur fin qui fait foi, × TJM. **Majorant** : les congés et les jours fériés ne sont pas déduits. | Un encaissement promis. Il sert à dimensionner l'effort. |
 | **Pipeline pondéré** | Tarif du besoin (TJM vendu d'un R+, sinon TJM haut) × probabilité de son étape, réglée par le COSMIC FOUNDER (10 / 25 / 50 / 90 % par défaut). Le seul chiffre du CRM qui soit une estimation. | — |
-| **Marge théorique** | CA réalisé − (jours × coût journalier **saisi** sur la mission). Celle qu'on a vendue, connue dès le R+. | Ce que l'entreprise a réellement gagné. |
+| **Marge théorique** | CA réalisé − (jours × coût journalier de la mission). Celle qu'on a vendue, connue dès le R+. Le coût est celui **saisi** sur la mission ; à défaut, le coût **calculé** (salaire et paramètres financiers, ou TJM d'achat), arrondi à l'euro, **pour qui voit le salaire seulement** — les autres lisent « coût non renseigné ». Le **variable** prend le même coût (paie, sinon coût saisi, sinon calculé), avec les paramètres et le salaire du mois concerné : un mois passé ne bouge jamais. | Ce que l'entreprise a réellement gagné. |
+| **Coût journalier calculé** | Salarié : brut annuel × (1 + charges) × (1 + structure) ÷ (jours ouvrés − congés) + frais par jour travaillé. Freelance, portage : le TJM d'achat. Paramètres de la version en vigueur. Un seul calcul (`src/lib/cout-employeur.ts`). | — |
+| **Taux d'intercontrat (liste des consultants)** | Salariés sans mission démarrée aujourd'hui (« à démarrer » compris) ÷ salariés. Un payé au TJM sans mission ne coûte rien : il n'y entre pas. | — |
 | **Marge réelle** | CA réalisé − coût employeur **de la paie**, sur les seuls mois dont le coût est connu. Réservée à qui porte la permission « Voir les salaires et les TJM d'achat », dans son périmètre. | — |
 | **Encours client** | Reste à encaisser (TTC − payé) sur les factures qui comptent. | — |
 | **Retard de paiement** | Part de l'encours dont l'échéance est passée, par tranche de 30, 60, 90 jours et au-delà. Une facture **sans échéance** n'est jamais en retard. | — |
@@ -1048,6 +1057,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Qualité ISO 9001 | Arriver à l'audit de certification avec presque toutes les preuves dans le CRM (`docs/ISO9001-CORRESPONDANCE.md`) : registre des réclamations et actions correctives (Q1), suivi de mission et satisfaction client (Q2), évaluation des prestataires (Q3a), bilans annuels, entretiens de parcours professionnel et formations (Q3b), indicateurs et objectifs qualité (Q4), dossier ISO 9001 et revue de direction (Q5). Règle 42 | Local | **Livré** le 19/11/2026, derrière les interrupteurs `QUALITE_ISO` et `BILANS_RH`, **allumés en production** le 26/11/2026 sur décision de Louis (R1 à R12 validées, délais et modèle gardés ; date « Suivi qualité à partir du » et dates d'entrée à saisir juste après l'allumage). Cinq migrations additives, pas encore appliquées à la base réelle |
 | Conservation des contacts (I6) | 36 mois réglables après le dernier échange venu du contact, sa collecte ou la fin d'une mission qu'il suivait ; écran Conservation RGPD et fiche ; prolongation motivée et anonymisation (une fiche ou une sélection) ; opposition qui survit à l'effacement en empreintes HMAC, vérifiée par les imports et les créations | Local | **Livré** le 26/11/2026. Une migration additive, pas encore appliquée à la base réelle |
 | Intelligence de compte | Stratégie de chasse : parcours passé des candidats structuré (« Expériences »), rapprochement tolérant avec les comptes, anciens managers cités ; onglet Cartographie (groupe → directions → personnes, chaîne d'influence, nos gens chez ce client, références, trous de la carte) ; score explicable, 10 comptes à travailler et prochaine personne à approcher ; assistant d'IA préparé mais éteint. Règle 43 | Local | **Livré** le 25/11/2026 ; l'interrupteur `INTELLIGENCE_COMPTE` est **allumé en production** le 26/11/2026 (préalables E1 / I6 et clé des empreintes levés, poids du score gardés, registre T7 complété) ; assistant derrière `ASSISTANT_COMPTE`, éteint partout. Une migration additive, pas encore appliquée à la base réelle |
+| Corrections terrain V1 | Les défauts trouvés en production : EC2 facultatif, consultant dès le RH+, salaires en euros (annuel ou mensuel), paramètres financiers et coût journalier calculé, salaire visible du porteur de mission, PTC, mission corrigeable, coût et marge sur la mission et aux tableaux de bord (variable compris), annonce d'ouverture plein écran, SIRET et Annuaire des entreprises. Règles 44 et 45 ; recette : `docs/RECETTE-CORRECTIONS-TERRAIN-V1.md` | Local | **Livré** le 02/12/2026 sur la branche `corrections-terrain-v1`, en attente de fusion (après la branche qualité). Six migrations, toutes additives, dont trois écrivent des données (journalisées) ; `ANNUAIRE_ENTREPRISES` allumé en production. À vérifier en recette : l'annonce à deux navigateurs (repli décidé : vérification toutes les 30 s) |
 | Correctif · Import des panels | Importer les panels Excel de prospection MISTRAL et CONSULTING tels qu'ils sont tenus : code de suivi « S » et couleur des lignes (statut, étiquettes, opposition au démarchage), initiales des BM mémorisées, société choisie à l'import, numéros FullEnrich lus, compte rendu chiffré | Local | **Livré** le 25/11/2026, sans interrupteur. Une migration additive (`20261125220000_import_des_panels`), non appliquée à la base réelle du Mac (sans usage). Import réel : fiche « Importer un panel », `docs/EXPLOITATION.md` § 5 ter |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 

@@ -9,8 +9,9 @@
  *  MISSION)`, qui exige aussi la permission de placement. Hors de ce
  *  démarrage, la règle du recrutement reste entière.
  *
- *  CE QUE L'ON N'ASSOUPLIT PAS : aucun entretien sauté (la Propal exige le
- *  « go » au dernier EC, `preparerPassageEtape`), le contrat signé, l'ordre de
+ *  CE QUE L'ON N'ASSOUPLIT PAS : l'EC1 « go », freelance compris (la Propal
+ *  exige le « go » du dernier EC mené, `preparerPassageEtape` ; les EC
+ *  suivants sont facultatifs depuis le 26/11/2026), le contrat signé, l'ordre de
  *  mission, la date réelle, un candidat en process. La copie du titre de
  *  séjour n'est exigée que si l'autorisation de travail le demande (règle du
  *  RH+, inchangée). L'opposition au démarchage ne bloque pas : le candidat a
@@ -44,7 +45,6 @@ import {
 import type { MaillonPyramide } from "@/lib/point-hebdo";
 import {
   ETAPES_RECRUTEMENT,
-  NIVEAUX_ENTRETIEN,
   STATUTS_CANDIDAT,
   etapeEntretien,
   libelle,
@@ -76,6 +76,7 @@ import {
 } from "@/lib/services/documents";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { annoncerApresDPlus, ecrireDPlus } from "@/lib/services/missions";
+import { verifierSiretPourCompte } from "@/lib/services/comptes";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 import {
   lireEtatRecrutement,
@@ -95,13 +96,19 @@ export type FichiersDemarrage = {
   contrat?: FichierRecu | null;
   ordreDeMission?: FichierRecu | null;
   titreSejour?: FichierRecu | null;
+  /** Facultative (corrections terrain V1) : un rappel si elle manque, jamais un refus. */
+  ptc?: FichierRecu | null;
 };
 
 const PIECES = {
   contrat: { type: "CONTRAT", libelle: "Contrat signé" },
   ordreDeMission: { type: "ORDRE_MISSION", libelle: "Ordre de mission" },
   titreSejour: { type: "TITRE_SEJOUR", libelle: "Titre de séjour" },
+  ptc: { type: "PTC", libelle: "PTC" },
 } as const;
+
+/** Les pièces qui appartiennent à la MISSION, pas au dossier de la personne. */
+const PIECES_DE_MISSION: ReadonlySet<string> = new Set(["ORDRE_MISSION", "PTC"]);
 
 type CleDePiece = keyof typeof PIECES;
 
@@ -116,7 +123,10 @@ type Donnees = {
   mission: Mission;
   etat: EtatRecrutement;
   compte: string;
+  /** Le SIRET du client (point 10) : exigé au PREMIER D+ de ce compte. */
+  client: { id: string; nom: string; siren: string | null; siret: string | null; premierDPlus: boolean };
   ordreDeMissionJoint: boolean;
+  ptcJointe: boolean;
   conflits: string[];
   accords: (AccordDemarrage & { demandePar: Nom | null; decidePar: Nom | null })[];
   ligne: LigneDAccord;
@@ -193,10 +203,16 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
   const etat = await lireEtatRecrutement(mission.candidatId);
   if (!etat) return null;
 
-  const [compte, ordreDeMission, conflits, accords, parId] = await Promise.all([
-    db.compte.findUnique({ where: { id: mission.compteId }, select: { nom: true } }),
+  const [compte, ordreDeMission, ptc, conflits, accords, parId] = await Promise.all([
+    db.compte.findUnique({
+      where: { id: mission.compteId },
+      select: { id: true, nom: true, siren: true, siret: true, ouverture: { select: { id: true } } },
+    }),
     db.document.count({
       where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+    }),
+    db.document.count({
+      where: { missionId: mission.id, type: "PTC", ...ACTIF, fichierEffaceLe: null },
     }),
     lireConflits(mission),
     db.accordDemarrage.findMany({
@@ -214,7 +230,15 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
     mission,
     etat,
     compte: compte?.nom ?? "ce client",
+    client: {
+      id: mission.compteId,
+      nom: compte?.nom ?? "",
+      siren: compte?.siren ?? null,
+      siret: compte?.siret ?? null,
+      premierDPlus: !compte?.ouverture,
+    },
     ordreDeMissionJoint: ordreDeMission > 0,
+    ptcJointe: ptc > 0,
     conflits,
     accords,
     ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
@@ -228,7 +252,9 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
 
 type Saisie = {
   propositionContrat?: string | null;
-  propositionMontant?: number | null;
+  propositionSalaireCentimes?: number | null;
+  propositionTjm?: number | null;
+  siretCompte?: string | null;
   confirmerMalgreConflit?: boolean;
 };
 
@@ -252,6 +278,11 @@ type Analyse = {
 function nomDe(parId: Donnees["parId"], id: string | null): string | null {
   const fiche = id ? parId.get(id) : null;
   return fiche ? nomComplet(fiche.prenom, fiche.nom) : null;
+}
+
+/** Le SIRET manque et ce D+ fait du compte un client. */
+function siretExige(donnees: Pick<Donnees, "client">): boolean {
+  return donnees.client.premierDPlus && !donnees.client.siret;
 }
 
 function quiAccorde(donnees: Donnees): string {
@@ -313,15 +344,30 @@ function analyser(
     );
   }
 
+  // UN CLIENT A UN SIRET (corrections terrain V1, point 10) : le premier D+
+  // fait du compte un client, et c'est ici qu'on le demande, dans le geste.
+  if (siretExige(donnees) && !saisie.siretCompte) {
+    phrases.push(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
+    manques.push(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)"));
+  }
+
   if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
     phrases.push("l'ordre de mission en pièce jointe");
     manques.push(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe"));
   }
 
   if (estFreelance) {
+    // UN FREELANCE AUSSI A ÉTÉ SÉLECTIONNÉ (décision du 26/11/2026, ISO 9001,
+    // traçabilité de la sélection) : au moins un EC1 « go ». Pas pour une
+    // seconde mission : un consultant a déjà fait ses preuves.
+    if (candidat.statut !== "CONSULTANT" && etat.avisParNiveau.get(1) !== "GO") {
+      const entretien = `au moins son ${libelle(ETAPES_RECRUTEMENT, etapeEntretien(1))} avec un « go » (il se mène sur sa fiche)`;
+      phrases.push(entretien);
+      manques.push(manque("DEMARRAGE_ENTRETIENS", entretien, surLeCandidat));
+    }
     if (!dejaEnRhPlus && !documents.has("CONTRAT")) {
-      phrases.push("le contrat freelance signé en pièce jointe");
-      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe"));
+      phrases.push("le contrat freelance signé en pièce jointe (exigé pour le RH+)");
+      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe (exigé pour le RH+)"));
     }
   } else if (!dejaEnRhPlus) {
     // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
@@ -335,7 +381,10 @@ function analyser(
         case "CANDIDAT_ENTRETIEN":
           return manque("DEMARRAGE_ENTRETIENS", "ses entretiens, menés sur sa fiche", surLeCandidat);
         case "CANDIDAT_CONTRAT_SIGNE":
-          return manque("DEMARRAGE_CONTRAT", entree.libelle);
+          // Le contrat n'est pas une condition de la Propal : c'est le RH+,
+          // enchaîné dans ce geste, qui l'exige. Le dire évite de croire
+          // qu'une Propal attend un contrat signé.
+          return manque("DEMARRAGE_CONTRAT", `${entree.libelle} (exigé pour le RH+)`);
         case "CANDIDAT_COPIE_TITRE_SEJOUR":
           return manque("DEMARRAGE_TITRE_SEJOUR", entree.libelle);
         default:
@@ -343,11 +392,13 @@ function analyser(
       }
     };
     if (propalNecessaire) {
-      const dernierEc = etapeEntretien(NIVEAUX_ENTRETIEN);
+      // Les EC au-delà de l'EC1 sont FACULTATIFS (corrections terrain V1) :
+      // la Propal exige le « go » du dernier entretien MENÉ, et l'EC1 toujours.
+      const premierEc = etapeEntretien(1);
       const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
-      if (rang < rangEtapeRecrutement(dernierEc)) {
+      if (rang < rangEtapeRecrutement(premierEc)) {
         // Le « go » manquant découle de l'étape : le dire une fois suffit.
-        const entretiens = `ses entretiens jusqu'à l'${libelle(ETAPES_RECRUTEMENT, dernierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; ils se mènent sur sa fiche, aucun n'est sauté)`;
+        const entretiens = `au moins son ${libelle(ETAPES_RECRUTEMENT, premierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; il se mène sur sa fiche)`;
         chaine.push(entretiens);
         manques.push(manque("DEMARRAGE_ENTRETIENS", entretiens, surLeCandidat));
         const autres = propal.manques.filter(
@@ -451,9 +502,14 @@ export type EtatDemarrage = {
   etape: string;
   estFreelance: boolean;
   propalNecessaire: boolean;
-  proposition: { contrat: string | null; montant: number | null };
+  /** Ce qui est déjà proposé : salaire en centimes bruts annuels, ou TJM en euros. */
+  proposition: { contrat: string | null; salaireCentimes: number | null; tjm: number | null };
   titreSejourExige: boolean;
+  /** Point 10 : ce D+ fait du compte un client, et il n'a pas de SIRET. */
+  siretExige: boolean;
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
+  /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
+  ptc: { jointe: boolean; generee: null };
   conflits: string[];
   accord: AccordAffiche | null;
   accordObtenu: boolean;
@@ -504,7 +560,8 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     donnees,
     {
       propositionContrat: candidat.propositionContrat ?? "SALARIE",
-      propositionMontant: candidat.propositionMontant ?? 1,
+      propositionSalaireCentimes: candidat.propositionSalaireCentimes ?? 1,
+      propositionTjm: candidat.propositionTjm ?? 1,
     },
     tout,
     contexte,
@@ -520,13 +577,26 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     etape: candidat.etape,
     estFreelance: hypothese.estFreelance,
     propalNecessaire: hypothese.propalNecessaire,
-    proposition: { contrat: candidat.propositionContrat, montant: candidat.propositionMontant },
+    proposition: {
+      contrat: candidat.propositionContrat,
+      salaireCentimes: candidat.propositionSalaireCentimes,
+      tjm: candidat.propositionTjm,
+    },
     titreSejourExige: hypothese.titreSejourExige,
+    /** Point 10 : le SIRET du client se saisit dans le panneau. */
+    siretExige: siretExige(donnees),
     pieces: {
       contrat: donnees.etat.documents.has("CONTRAT"),
       ordreDeMission: donnees.ordreDeMissionJoint,
       titreSejour: donnees.etat.documents.has("TITRE_SEJOUR"),
     },
+    /**
+     * LA PTC, FACULTATIVE (corrections terrain V1) : l'écran rappelle qu'elle
+     * manque, le service ne la demande pas. `generee` est l'emplacement du lot
+     * Documents de mission : une PTC produite par le CRM y sera PROPOSÉE au
+     * lieu d'être déposée. Rien ne la produit encore.
+     */
+    ptc: { jointe: donnees.ptcJointe, generee: null },
     conflits: donnees.conflits,
     accord: donnees.accords[0] ? versAccordAffiche(donnees.accords[0]) : null,
     accordObtenu: hypothese.accordObtenu,
@@ -599,6 +669,16 @@ export async function demarrer(
     );
   }
 
+  // LE SIRET SAISI DANS LE PANNEAU (point 10) : vérifié AVANT toute écriture
+  // — cohérent avec le SIREN, à aucun autre compte —, écrit dans la
+  // transaction du D+. Un SIRET déjà posé ne se remplace pas ici.
+  let siretAEcrire: { siret: string; siren: string | null } | null = null;
+  if (saisie.siretCompte && !donnees.client.siret) {
+    const verifie = await verifierSiretPourCompte(donnees.client, saisie.siretCompte, contexte);
+    if (!verifie.succes) return verifie;
+    siretAEcrire = { siret: saisie.siretCompte, siren: verifie.donnees.siren };
+  }
+
   // Les fichiers sont rangés AVANT la transaction, sous un identifiant généré
   // ici ; si quoi que ce soit échoue ensuite, ils sont retirés.
   const candidat = donnees.etat.candidat;
@@ -617,6 +697,12 @@ export async function demarrer(
       const actuelle = await transaction.mission.findUniqueOrThrow({ where: { id: mission.id } });
       if (actuelle.statut !== "A_DEMARRER") throw new MissionDejaDemarree();
 
+      if (siretAEcrire) {
+        const avant = await transaction.compte.findUniqueOrThrow({ where: { id: donnees.client.id } });
+        const apres = await transaction.compte.update({ where: { id: avant.id }, data: siretAEcrire });
+        await journaliserModification(transaction, "COMPTE", avant.id, avant, apres, contexte);
+      }
+
       for (const piece of ranges) {
         const type = PIECES[piece.cle].type;
         await ecrireDocument(
@@ -626,7 +712,7 @@ export async function demarrer(
             candidatId: candidat.id,
             // L'ordre de mission appartient à la mission ; le contrat et le
             // titre de séjour, à la personne.
-            missionId: type === "ORDRE_MISSION" ? mission.id : null,
+            missionId: PIECES_DE_MISSION.has(type) ? mission.id : null,
             type,
             fichier: piece.fichier,
             cleStockage: piece.cleStockage,

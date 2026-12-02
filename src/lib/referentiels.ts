@@ -456,6 +456,19 @@ export type Teletravail = (typeof TELETRAVAIL)[number]["valeur"];
 export const NIVEAUX_ENTRETIEN: 2 | 3 = 2;
 
 /**
+ * Comment un salaire est saisi (corrections terrain V1). Il est toujours
+ * STOCKÉ en brut annuel, en centimes (règle 27) ; le mensuel n'est qu'une
+ * façon de le taper, converti ×12 (`salaireAnnuelEnCentimes`, `salaires.ts`).
+ * Un 13e mois se saisit en annuel.
+ */
+export const PERIODES_SALAIRE = [
+  { valeur: "ANNUEL", libelle: "Brut annuel", ton: "neutre" },
+  { valeur: "MENSUEL", libelle: "Brut mensuel", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PeriodeSalaire = (typeof PERIODES_SALAIRE)[number]["valeur"];
+
+/**
  * Étapes du recrutement, dans l'ordre du pipeline. Renommer une étape =
  * changer son `libelle` (principe 11) ; la `valeur` est stockée en base.
  * Les conditions pour ENTRER dans chaque étape sont dans
@@ -882,6 +895,15 @@ export const TYPES_DOCUMENT = [
     libelle: "Ordre de mission",
     ton: "premium",
     aide: "Exigé pour le D+ : sans lui, la mission ne démarre pas.",
+  },
+  {
+    // Corrections terrain V1 (26/11/2026) : facultative pour l'instant, avec un
+    // rappel au D+. Elle deviendra exigée — et pourra être GÉNÉRÉE par le CRM —
+    // avec le lot Documents de mission.
+    valeur: "PTC",
+    libelle: "PTC",
+    ton: "accent",
+    aide: "Proposition technique et commerciale, déposée au R+ ou au D+. Facultative pour l'instant.",
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
@@ -1362,6 +1384,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "POSTE", libelle: "Poste", ton: "neutre" },
   { valeur: "POSTE_UTILISATEUR", libelle: "Poste d'une personne", ton: "neutre" },
   { valeur: "BAREME", libelle: "Barème du variable", ton: "neutre" },
+  { valeur: "PARAMETRES_FINANCIERS", libelle: "Paramètres financiers", ton: "neutre" },
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
   { valeur: "VALIDATION_VARIABLE", libelle: "Variable validé pour la paie", ton: "succes" },

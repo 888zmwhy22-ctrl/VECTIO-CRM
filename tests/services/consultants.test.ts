@@ -263,7 +263,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     attendreReussite(
       await consultants.renseignerSalaire(
         candidat.id,
-        { salaireAnnuel: 52 },
+        { salaireAnnuelCentimes: 5_200_000 },
         contexteDUn(direction),
       ),
     );
@@ -278,7 +278,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     );
 
     expect(fiche.salaireVisible).toBe(true);
-    expect(fiche.consultant.salaireAnnuel).toBe(52);
+    expect(fiche.consultant.salaireAnnuelCentimes).toBe(5_200_000);
   });
 
   it("un responsable d'une AUTRE équipe ne le voit pas, malgré la permission", async () => {
@@ -293,7 +293,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     );
 
     expect(fiche.salaireVisible).toBe(false);
-    expect(fiche.consultant.salaireAnnuel).toBeNull();
+    expect(fiche.consultant.salaireAnnuelCentimes).toBeNull();
   });
 
   it("un recruteur ne le voit pas : il n'a pas la permission", async () => {
@@ -307,7 +307,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     // Le masque est posé dans le SERVICE : au lot 6, l'API et l'assistant IA
     // liront la même fiche, sans passer par un écran.
     expect(fiche.salaireVisible).toBe(false);
-    expect(fiche.consultant.salaireAnnuel).toBeNull();
+    expect(fiche.consultant.salaireAnnuelCentimes).toBeNull();
   });
 
   it("un alternant non plus", async () => {
@@ -318,7 +318,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
       await consultants.lireFicheConsultant(candidat.id, contexteDUn(responsable)),
     );
 
-    expect(fiche.consultant.salaireAnnuel).toBeNull();
+    expect(fiche.consultant.salaireAnnuelCentimes).toBeNull();
   });
 
   it("et il ne peut pas en écrire un", async () => {
@@ -328,7 +328,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     const refus = attendreEchec(
       await consultants.renseignerSalaire(
         candidat.id,
-        { salaireAnnuel: 90 },
+        { salaireAnnuelCentimes: 9_000_000 },
         contexteDUn(commercial),
       ),
     );
@@ -343,7 +343,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     const { evenements } = await lireJournal("CANDIDAT", candidat.id, contexteDUn(commercial));
     const ligne = evenements
       .flatMap((evenement) => evenement.changements)
-      .find((changement) => changement.champ === "salaireAnnuel");
+      .find((changement) => changement.champ === "salaireAnnuelCentimes");
 
     // Sans ce masque, il suffirait d'ouvrir l'historique pour lire
     // « Rémunération : vide → 52 », et le masque de la fiche ne protégerait rien.
@@ -358,9 +358,9 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     const { evenements } = await lireJournal("CANDIDAT", candidat.id, contexteDUn(direction));
     const ligne = evenements
       .flatMap((evenement) => evenement.changements)
-      .find((changement) => changement.champ === "salaireAnnuel");
+      .find((changement) => changement.champ === "salaireAnnuelCentimes");
 
-    expect(ligne?.apres).toBe("52");
+    expect(ligne?.apres).toMatch(/^52\s000\s€$/u);
   });
 
   it("sans contexte, le journal masque : en cas de doute, on n'accorde rien", async () => {
@@ -369,7 +369,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     const { evenements } = await lireJournal("CANDIDAT", candidat.id);
     const ligne = evenements
       .flatMap((evenement) => evenement.changements)
-      .find((changement) => changement.champ === "salaireAnnuel");
+      .find((changement) => changement.champ === "salaireAnnuelCentimes");
 
     expect(ligne?.apres).toBe("— réservé");
   });

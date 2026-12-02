@@ -475,9 +475,23 @@ décision, pas paraphraser le *quoi* du code.
       arrondi, et personne ne saurait quel chiffre croire. Un coût INCONNU
       n'est jamais compté comme une marge NULLE — l'un appelle une saisie,
       l'autre une négociation.
-    - Le `coutJournalier` de la mission fait la marge et se voit dans le
-      périmètre ; la **rémunération de la personne** relève de la fiche
+    - Le `coutJournalier` SAISI sur la mission fait la marge et se voit dans
+      le périmètre ; la **rémunération de la personne** relève de la fiche
       consultant et d'un droit à part (`peutVoirSalaire`).
+    - **UN COÛT VIDE SE CALCULE** (corrections terrain V1) : salaire et
+      paramètres financiers pour un salarié, TJM d'achat pour un freelance ou
+      un porté (`coutJournalierDe`, règle 44). Ce coût dit presque le salaire :
+      il ne se montre qu'à qui VOIT ce salaire (règle 19) — sur la fiche
+      mission (`lireCoutEtMargeMission`, `pilotage.ts`) comme dans les
+      tableaux de bord (`coutsCalculesVisibles`, arrondi à l'euro, l'unité
+      d'un coût saisi). Les autres lisent « réservé » ou « coût non
+      renseigné ». **Le variable prend le MÊME coût** (décision du 02/12/2026) :
+      paie, sinon coût saisi du mois, sinon coût saisi sur la mission, sinon
+      coût calculé — × les jours du CRA validé (`imputerCoutsReels`). Il ne
+      dépend pas de qui regarde, et chaque mois se calcule avec les paramètres
+      en vigueur son premier jour et le salaire de ce mois-là, relu au journal
+      (`salaireAuMois`) : une nouvelle version des paramètres ou une
+      augmentation ne refont jamais un mois passé, donc jamais un mois validé.
     - Un **renouvellement** ne réécrit pas la date de fin de la mission : il
       s'empile. `finQuiFaitFoi()` retient la date la plus lointaine parmi les
       avenants **signés** — un avenant encore en discussion ne doit pas faire
@@ -508,6 +522,17 @@ décision, pas paraphraser le *quoi* du code.
       `lireJournal` passe par la même fonction — sans quoi il suffirait
       d'ouvrir l'historique pour lire « Rémunération : 48 → 52 ». La liste des
       champs concernés est `CHAMPS_SENSIBLES`, dans `droits.ts`.
+      **DEPUIS LES CORRECTIONS TERRAIN V1**, le salaire est
+      `salaireAnnuelCentimes` (l'ancienne colonne en k€ ne sort plus), et la
+      fiche jugée est `ficheFinanciereDe` : qui suit la personne ET les
+      porteurs de ses missions en cours ou à démarrer
+      (`porteursDesMissionsActives`) — chacun avec sa ligne. Une mission
+      terminée n'ouvre plus rien.
+    - **VOIR N'EST PAS SAISIR** (décision du 02/12/2026) : le porteur de la
+      mission voit le salaire, il ne le saisit pas. Saisir demande la
+      permission des coûts ET le droit sur la fiche du consultant
+      (`peutSaisirSalaire`, `renseignerSalaire`). Le RH+ d'un salarié recopie
+      le salaire proposé à la Propal dans sa rémunération si elle est vide.
     - **Écrire un coût n'est pas le voir** : deux permissions distinctes. Un
       responsable consulte la marge de son équipe sans négocier les salaires.
       Les **prétentions** et le **montant proposé** n'en font pas partie : le
@@ -912,6 +937,16 @@ décision, pas paraphraser le *quoi* du code.
     un montant écrit par un humain. Il **refuse** ce qu'il ne sait pas lire
     plutôt que de recoller des chiffres : « 12,3,4 » rend `null`, pas 123,40.
 
+    **UN SALAIRE EST UN BRUT ANNUEL EN CENTIMES** (corrections terrain V1) :
+    prétention, salaire proposé, rémunération (`…SalaireCentimes`,
+    `salaireAnnuelCentimes`). Il se saisit par UN composant, `ChampSalaire`
+    (`src/components/ui/champ-salaire.tsx`) : un montant en euros, « / an » ou
+    « / mois » (×12, `src/lib/salaires.ts`), l'équivalent affiché dessous, et
+    AUCUN minimum ni avertissement (décision de Louis). Ne pas réécrire un
+    champ de salaire à la main. Le TJM proposé a sa colonne
+    (`propositionTjm`) : un champ ne mêle plus deux unités. Les anciennes
+    colonnes en k€ restent en base, sans plus être lues ni écrites.
+
 28. **Aucune liste native. Une seule liste à choix pour tout le CRM**
     (`src/components/ui/liste-choix.tsx`, lot 9a). Le `<select>` du navigateur
     ne montre pas ce qu'on a retenu sans se dérouler, et sa version multiple
@@ -1031,9 +1066,21 @@ décision, pas paraphraser le *quoi* du code.
     - **Elle ne fait perdre aucune saisie** : aucun `router.refresh()`, aucune
       navigation, aucun rendu de la page au-dessous. Elle est montée une fois
       dans `layout.tsx`, donc elle ne remonte jamais. Elle ne vole pas le
-      focus (`aria-live="polite"`), ne bloque aucun clic
-      (`pointer-events-none` sur le conteneur) et se tait quand on a demandé
-      moins d'animation.
+      focus (`aria-live="polite"`). Depuis les corrections terrain V1 elle
+      est PLEIN ÉCRAN (confettis aux couleurs de la charte, 6 secondes,
+      fermée d'un clic ou par Échap) — SAUF si une saisie est en cours : elle
+      se pose alors en bandeau, en haut. « Réduire les animations » retire
+      confettis et barre de durée.
+    - **L'AUTEUR LA REÇOIT SANS LE FLUX** : le panneau du D+ reçoit l'annonce
+      dans la réponse de son propre geste (`lireOuvertureDeLaMission`) et la
+      remet à l'écran par un événement de fenêtre
+      (`EVENEMENT_ANNONCE_LOCALE`) ; une annonce n'est jamais montrée deux
+      fois. Le consultant n'y est nommé qu'à qui voit la mission (règle 17).
+      Chaque diffusion écrit une ligne au journal du serveur avec le nombre
+      d'écrans connectés. Si, en ligne, le flux ne traverse pas Easy Auth, le
+      repli décidé par Louis est un rattrapage simple (une vérification toutes
+      les 30 secondes) — à poser seulement si la recette à deux navigateurs
+      échoue.
 
     **Le second flux, `/api/activite` (lot 10b), ne porte AUCUNE donnée** :
     « une activité a bougé », émis par `signalerActivite()`
@@ -1542,6 +1589,52 @@ décision, pas paraphraser le *quoi* du code.
       construit seul ce qui partirait, sans candidat, consultant ni nom ;
       `tests/architecture.test.ts` le vérifie. Interrupteur `ASSISTANT_COMPTE`
       éteint tant que Louis n'a pas tranché le point I2.
+
+44. **Un salaire devient un coût par des paramètres datés, et un seul calcul**
+    (corrections terrain V1, point 4).
+
+    - **LES PARAMÈTRES SONT DES DONNÉES** (`parametres_financiers`,
+      `services/parametres-financiers.ts`) : charges patronales, frais de
+      structure (en centièmes de %), jours ouvrés et de congés, frais par jour
+      travaillé (centimes). Réglés dans Administration › Paramètres financiers
+      par les Founders (`GERER_PARAMETRES_FINANCIERS`), JAMAIS sur une fiche.
+      Aucune valeur n'est inventée : sans version, le coût est « non
+      calculable », jamais zéro.
+    - **VERSIONNÉS PAR DATE D'EFFET** : jamais dans le passé ; une version à
+      venir se corrige à sa date ; journalisé champ par champ.
+    - **LE CALCUL EST PUR** (`src/lib/cout-employeur.ts`), en entiers (`BigInt`,
+      un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord, le
+      variable et demain la moulinette TJM le relisent. Ne pas en écrire un
+      second.
+
+45. **Les corrections terrain V1** (26/11–02/12/2026, `docs/RECETTE-CORRECTIONS-TERRAIN-V1.md`).
+
+    - **LES EC AU-DELÀ DE L'EC1 SONT FACULTATIFS** : on passe d'un EC
+      directement en Propal (`sautPermis`), et la Propal exige le « go » du
+      DERNIER entretien MENÉ (`dernierNiveauMene`), l'EC1 au moins. Aucun
+      autre saut. Un freelance exige un EC1 « go » pour démarrer (ISO 9001),
+      sauf seconde mission. La Propal n'exige pas le contrat : le RH+ si.
+    - **LE RH+ FAIT LE CONSULTANT** (`preparerPassageEtape`) ; revenir avant
+      le défait tant qu'aucune mission n'a démarré. La liste dit
+      `situationDuConsultant` : « en mission » seulement après le D+.
+    - **UNE MISSION SE CORRIGE** (`modifierMission`) par son porteur et sa
+      ligne ; un champ ABSENT de la demande garde sa valeur. Le TJM vendu
+      demande `PLACEMENT_SAISIR_TJM_VENDU` pour être CORRIGÉ — au R+, qui
+      l'exige, quiconque peut faire le R+ le saisit. Le démarrage réel ne se
+      corrige qu'une fois le D+ fait, jamais dans le futur.
+    - **LA PTC** est une pièce de la mission, facultative avec un rappel au
+      D+ ; `ptc.generee` attend le lot Documents de mission.
+    - **UN COMPTE = UN SIREN** (`src/lib/siret.ts`, `coherenceSiret`) : le
+      SIRET (établissement facturé, clé de Luhn, La Poste comprise) remplit le
+      SIREN et ne le contredit jamais ; même SIRET ou même SIREN → refus, à la
+      création comme à la modification. EXIGÉ au premier D+ (saisi dans le
+      panneau, écrit dans sa transaction) et à la prochaine modification d'un
+      client. Pas d'index unique sur le SIREN tant que la requête de la
+      recette trouve des doublons (fusion à la main).
+    - **L'ANNUAIRE DES ENTREPRISES** (`src/lib/annuaire/`, `services/annuaire.ts`,
+      interrupteur `ANNUAIRE_ENTREPRISES`) : seul le SIRET ou le SIREN part ;
+      une PROPOSITION confirmée, champs vides seulement (règle 5), journal,
+      alerte si la société ou l'établissement est fermé.
 
 ## Avant de livrer
 

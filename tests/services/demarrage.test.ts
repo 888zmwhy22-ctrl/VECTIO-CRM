@@ -99,7 +99,7 @@ async function situation(options: { surchargeCandidat?: Parameters<typeof candid
   return { diane, camille, bruno, compte, candidat, besoin, positionnement, mission, contexteBruno };
 }
 
-const SAISIE = { demarrageReelLe: "2026-12-01", propositionContrat: "SALARIE", propositionMontant: "52" };
+const SAISIE = { demarrageReelLe: "2026-12-01", propositionContrat: "SALARIE", propositionSalaireCentimes: "5200000" };
 const PIECES = { contrat: fichierPdf("contrat.pdf"), ordreDeMission: fichierPdf("odm.pdf") };
 
 describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () => {
@@ -112,7 +112,7 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
     expect(relu.etape).toBe("RH_PLUS");
     expect(relu.rhPlusLe).not.toBeNull();
-    expect(relu.propositionMontant).toBe(52);
+    expect(relu.propositionSalaireCentimes).toBe(5_200_000);
     expect(relu.statut).toBe("CONSULTANT");
     // Le porteur du candidat ne change JAMAIS.
     expect(relu.proprietaireId).toBe(camille.id);
@@ -189,10 +189,10 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
-  it("ne saute aucun entretien : sans « go » au dernier EC, il dit ce qui manque", async () => {
+  it("exige au moins l'EC1 « go » (les suivants sont facultatifs), et dit ce qui manque", async () => {
     const { mission, contexteBruno } = await situation({ avecGo: false });
     const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-    expect(refus.message).toContain("EC2");
+    expect(refus.message).toContain("EC1");
     expect(refus.message).toContain("pas de D+ sans RH+");
   });
 
@@ -203,12 +203,56 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     expect(refus.message).toContain("le montant proposé");
   });
 
+  it("refuse un freelance sans EC1 « go » : la sélection se trace (ISO 9001)", async () => {
+    const { mission, contexteBruno } = await situation({
+      surchargeCandidat: { typeContrat: "FREELANCE", pretentionTjm: 600 },
+      avecGo: false,
+    });
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
+    expect(refus.message).toContain("EC1");
+  });
+
   it("accepte un freelance avec son contrat, sans Propal ni RH+", async () => {
     const { candidat, mission, contexteBruno } = await situation({
       surchargeCandidat: { typeContrat: "FREELANCE", pretentionTjm: 600 },
     });
     attendreReussite(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
     expect((await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } })).etape).toBe("EC2");
+  });
+});
+
+describe("le SIRET du client au premier D+ (corrections terrain V1, point 10)", () => {
+  it("est exigé dans le panneau, puis écrit sur le compte avec le D+", async () => {
+    const { mission, contexteBruno } = await situation();
+    await db.compte.update({ where: { id: mission.compteId }, data: { siret: null, siren: null } });
+
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+    expect(refus.message).toContain("SIRET");
+    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).siretExige).toBe(true);
+
+    attendreReussite(await demarrage.demarrer(mission.id, { ...SAISIE, siretCompte: "732 829 320 00074" }, PIECES, contexteBruno));
+    const compte = await db.compte.findUniqueOrThrow({ where: { id: mission.compteId } });
+    expect([compte.siret, compte.siren]).toEqual(["73282932000074", "732829320"]);
+  });
+});
+
+describe("la PTC (corrections terrain V1)", () => {
+  it("est facultative : le D+ passe sans elle, et l'écran sait qu'elle manque", async () => {
+    const { mission, contexteBruno } = await situation();
+    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).ptc).toEqual({
+      jointe: false,
+      generee: null,
+    });
+    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+  });
+
+  it("déposée dans le geste, elle appartient à la MISSION", async () => {
+    const { mission, contexteBruno } = await situation();
+    attendreReussite(
+      await demarrage.demarrer(mission.id, SAISIE, { ...PIECES, ptc: fichierPdf("ptc.pdf") }, contexteBruno),
+    );
+    const ptc = await db.document.findFirstOrThrow({ where: { type: "PTC", missionId: mission.id } });
+    expect(ptc.missionId).toBe(mission.id);
   });
 });
 

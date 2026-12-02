@@ -3,6 +3,11 @@
  * vie, les avenants et le journal des modifications.
  */
 
+import { FormulaireMission } from "@/app/missions/[id]/formulaire-mission";
+import { cleJour } from "@/lib/periodes";
+import { aLaPermission } from "@/lib/services/droits";
+import { lireCoutEtMargeMission } from "@/lib/services/pilotage";
+import { euros } from "@/lib/baremes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -57,10 +62,11 @@ export default async function FicheMission({
   const parametres = await searchParams;
   const contexte = await contexteLecture();
 
-  const [fiche, journal, manques] = await Promise.all([
+  const [fiche, journal, manques, coutEtMarge] = await Promise.all([
     lireFicheMission(id, contexte),
     lireJournal("MISSION", id, contexte),
     lireDemarrage(id, contexte),
+    lireCoutEtMargeMission(id, contexte),
   ]);
 
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
@@ -112,26 +118,63 @@ export default async function FicheMission({
                   : "Ce qui est vendu, ce que cela coûte."
               }
             />
+            {/* Corrections terrain V1, point 7 : la mission se corrige. Le
+                service décide qui (porteur et sa ligne) et quoi (TJM, coût). */}
+            {mission.archiveLe || mission.chiffresMasques ? null : (
+              <div className="px-5 pt-3">
+                <FormulaireMission
+                  mission={{
+                    id: mission.id,
+                    compteId: mission.compteId,
+                    contactId: mission.contactId,
+                    agenceId: mission.agenceId,
+                    proprietaireId: mission.proprietaireId,
+                    entite: mission.entite,
+                    tjmVendu: mission.tjmVendu,
+                    coutJournalier: mission.coutJournalier,
+                    demarragePrevuLe: cleJour(mission.demarragePrevuLe),
+                    demarrageReelLe: mission.demarrageReelLe ? cleJour(mission.demarrageReelLe) : null,
+                    finPrevueLe: mission.finPrevueLe ? cleJour(mission.finPrevueLe) : null,
+                    lieu: mission.lieu,
+                    notes: mission.notes,
+                  }}
+                  peutCorrigerTjm={aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")}
+                  peutCorrigerCout={aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")}
+                />
+              </div>
+            )}
             <div className="grid gap-x-8 gap-y-1 p-5 sm:grid-cols-2">
               <LigneInfo libelle="TJM vendu">
                 {mission.tjmVendu === null ? <Reserve /> : `${formaterNombre(mission.tjmVendu)} €`}
               </LigneInfo>
+              {/* Corrections terrain V1, point 8 : le coût se CALCULE (salaire et
+                  paramètres financiers, ou TJM d'achat) quand il n'est pas saisi,
+                  et ne se montre qu'à qui voit le salaire (règle 19). */}
               <LigneInfo libelle="Coût journalier">
-                {mission.chiffresMasques ? (
+                {mission.chiffresMasques || !coutEtMarge ? (
                   <Reserve />
-                ) : mission.coutJournalier ? (
-                  `${formaterNombre(mission.coutJournalier)} €`
+                ) : coutEtMarge.cout ? (
+                  <span className="text-right">
+                    {euros(coutEtMarge.cout.centimes)}
+                    <span className="block text-xs text-texte-faible">
+                      {coutEtMarge.saisi
+                        ? "saisi sur la mission"
+                        : coutEtMarge.cout.origine === "SALAIRE"
+                          ? `calculé : salaire et paramètres du ${formaterDate(coutEtMarge.cout.detail.dateEffetParametres)}`
+                          : "calculé : son TJM d'achat"}
+                    </span>
+                  </span>
+                ) : coutEtMarge.reserve ? (
+                  <Reserve />
                 ) : (
-                  <Vide />
+                  <span className="text-right text-texte-doux">Non calculable : {coutEtMarge.raison}</span>
                 )}
               </LigneInfo>
               <LigneInfo libelle="Marge">
-                {!mission.marge ? (
-                  <Reserve />
-                ) : mission.marge.coutInconnu ? (
-                  <Vide />
+                {mission.chiffresMasques || !coutEtMarge || !coutEtMarge.cout ? (
+                  coutEtMarge && !coutEtMarge.cout && !coutEtMarge.reserve ? <Vide /> : <Reserve />
                 ) : (
-                  `${formaterNombre(mission.marge.parJour ?? 0)} € par jour · ${mission.marge.pourcent} %`
+                  `${euros(coutEtMarge.marge.parJourCentimes)} par jour · ${coutEtMarge.marge.pourcent ?? "—"} %`
                 )}
               </LigneInfo>
               <LigneInfo libelle="Démarrage prévu">
@@ -149,6 +192,7 @@ export default async function FicheMission({
                   modifiable={mission.archiveLe === null}
                 />
               </LigneInfo>
+              {mission.lieu ? <LigneInfo libelle="Lieu">{mission.lieu}</LigneInfo> : null}
               <LigneInfo libelle="Fin qui fait foi">
                 {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : <Vide />}
               </LigneInfo>

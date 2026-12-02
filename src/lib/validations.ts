@@ -15,7 +15,9 @@
  * =============================================================================
  */
 
+import { erreurSiret, MESSAGES_SIRET, normaliserNumero } from "@/lib/siret";
 import { z } from "zod";
+import type { AnnonceOuverture } from "@/lib/annonce-ouverture";
 import {
   DUREE_CONSERVATION_CONTACT_MAX_MOIS,
   DUREE_CONSERVATION_CONTACT_MIN_MOIS,
@@ -212,6 +214,23 @@ const urlOptionnelle = z.preprocess(
 //  Compte
 // -----------------------------------------------------------------------------
 
+/**
+ * Un SIRET (corrections terrain V1, point 10) : 14 chiffres, espaces tolérés,
+ * clé de contrôle vérifiée (`src/lib/siret.ts`). Vide = absent. La cohérence
+ * avec le SIREN se vérifie dans le service, qui voit les deux.
+ */
+const siretOptionnel = z.preprocess(
+  normaliserVide,
+  z
+    .string()
+    .transform((valeur) => normaliserNumero(valeur))
+    .transform((valeur) => (valeur === "" ? null : valeur))
+    .superRefine((valeur, ctx) => {
+      const erreur = valeur === null ? null : erreurSiret(valeur);
+      if (erreur) ctx.addIssue({ code: "custom", message: MESSAGES_SIRET[erreur] });
+    }),
+);
+
 export const schemaCompte = z.object({
   nom: z
     .string()
@@ -235,6 +254,8 @@ export const schemaCompte = z.object({
         message: "Le SIREN doit comporter exactement 9 chiffres.",
       }),
   ),
+  // L'établissement FACTURÉ (corrections terrain V1, point 10).
+  siret: siretOptionnel,
 
   statut: parmiReferentiel(STATUTS_COMPTE),
   typeCompte: parmiReferentiel(TYPES_COMPTE),
@@ -330,6 +351,16 @@ export type DonneesListe = z.infer<typeof schemaListe>;
 // -----------------------------------------------------------------------------
 
 /** Entier facultatif et positif (TJM, durée, nombre de postes). */
+/**
+ * Un SALAIRE, en centimes bruts annuels (corrections terrain V1, règle 27) :
+ * l'écran le convertit depuis une saisie en euros, annuelle ou mensuelle
+ * (`ChampSalaire`). Aucun minimum (décision de Louis) ; le plafond n'est que
+ * celui d'un entier en base — 20 millions d'euros.
+ */
+function salaireEnCentimes(libelle: string) {
+  return entierOptionnel(2_000_000_000, libelle);
+}
+
 function entierOptionnel(maximum: number, libelle: string) {
   return z.preprocess(
     normaliserVide,
@@ -1278,6 +1309,10 @@ export const schemaMission = z.object({
   demarragePrevuLe: dateObligatoire("La date de démarrage prévue est obligatoire."),
   finPrevueLe: dateOptionnelle,
   notes: texteOptionnel,
+  // Corrections terrain V1, point 7 : le lieu, et la correction du démarrage
+  // RÉEL d'une mission déjà démarrée (le D+ lui-même passe par « Démarrer »).
+  lieu: texteOptionnel,
+  demarrageReelLe: dateOptionnelle,
 });
 
 /**
@@ -1339,7 +1374,7 @@ export const schemaCoutSaisi = z.object({
 });
 
 export const schemaSalaire = z.object({
-  salaireAnnuel: entierOptionnel(500, "La rémunération (en k€)"),
+  salaireAnnuelCentimes: salaireEnCentimes("La rémunération"),
 });
 
 /** Un avenant : la mission est prolongée, parfois à un nouveau tarif. */
@@ -1404,7 +1439,7 @@ export const schemaCandidat = z
     autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
     titreSejourJusquau: dateOptionnelle,
     typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
-    pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+    pretentionSalaireCentimes: salaireEnCentimes("La prétention"),
     pretentionTjm: entierOptionnel(5000, "Le TJM"),
     leviers,
     levierCommentaire: texteOptionnel,
@@ -1453,7 +1488,7 @@ export const schemaCompletionCandidat = z.object({
   autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
   titreSejourJusquau: dateOptionnelle,
   typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
-  pretentionSalaire: entierOptionnel(500, "La prétention (en k€)"),
+  pretentionSalaireCentimes: salaireEnCentimes("La prétention"),
   pretentionTjm: entierOptionnel(5000, "Le TJM"),
   localisation: texteOptionnel,
   leviers,
@@ -1467,7 +1502,8 @@ export const schemaCompletionCandidat = z.object({
 export const schemaPassageEtape = z.object({
   etape: parmiReferentiel(ETAPES_RECRUTEMENT),
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
-  propositionMontant: entierOptionnel(5000, "Le montant"),
+  propositionSalaireCentimes: salaireEnCentimes("Le salaire proposé"),
+  propositionTjm: entierOptionnel(5000, "Le TJM proposé"),
 });
 
 /**
@@ -1478,8 +1514,11 @@ export const schemaPassageEtape = z.object({
  */
 export const schemaDemarrage = z.object({
   demarrageReelLe: dateObligatoire("La date de démarrage réelle est obligatoire."),
+  // Corrections terrain V1, point 10 : le SIRET du client, exigé au premier D+.
+  siretCompte: siretOptionnel,
   propositionContrat: enumOptionnel(valeursAutorisees(CONTRATS_PROPOSABLES)),
-  propositionMontant: entierOptionnel(5000, "Le montant"),
+  propositionSalaireCentimes: salaireEnCentimes("Le salaire proposé"),
+  propositionTjm: entierOptionnel(5000, "Le TJM proposé"),
   confirmerMalgreConflit: caseACocher.optional().default(false),
 });
 
@@ -2061,6 +2100,11 @@ export type ResultatAction =
        * laisserait croire que tout a suivi.
        */
       message?: string;
+      /**
+       * Corrections terrain V1 : l'ouverture de compte née de ce geste, que
+       * l'écran de l'AUTEUR annonce lui-même, sans attendre le flux en direct.
+       */
+      annonce?: AnnonceOuverture;
     }
   | {
       succes: false;
@@ -2923,3 +2967,53 @@ export const schemaGrilleEvaluation = z.object({
       ),
   ),
 });
+
+// -----------------------------------------------------------------------------
+//  Corrections terrain V1, point 4 — les paramètres financiers
+// -----------------------------------------------------------------------------
+
+/** Un texte lu par l'un des lecteurs de `finance/valeurs.ts`, ou un refus nommé. */
+function lu(lecteur: (texte: string) => number | null, libelle: string, obligatoire: boolean) {
+  return z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        if (texte === "") {
+          if (obligatoire) ctx.addIssue({ code: "custom", message: `${libelle} est obligatoire.` });
+          return obligatoire ? z.NEVER : 0;
+        }
+        const valeur = lecteur(texte);
+        if (valeur === null || valeur < 0) {
+          ctx.addIssue({ code: "custom", message: `${libelle} illisible : « ${texte} ».` });
+          return z.NEVER;
+        }
+        return valeur;
+      }),
+  );
+}
+
+const joursParAn = (libelle: string) =>
+  lu((texte) => (/^\d{1,3}$/.test(texte) && Number(texte) <= 366 ? Number(texte) : null), libelle, true);
+
+/**
+ * Une version des paramètres financiers. Les taux se tapent en pour cent
+ * (« 45 », « 12,5 % ») et se stockent en centièmes ; les frais en euros et se
+ * stockent en centimes (règle 27). Les frais vides valent zéro.
+ */
+export const schemaParametresFinanciers = z
+  .object({
+    dateEffet: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'effet attendue au format AAAA-MM-JJ."),
+    tauxCharges: lu(lireTauxCentiemes, "Le taux de charges patronales", true),
+    tauxStructure: lu(lireTauxCentiemes, "Le taux de structure", true),
+    joursOuvresParAn: joursParAn("Le nombre de jours ouvrés"),
+    joursCongesParAn: joursParAn("Le nombre de jours de congés"),
+    ticketsRestaurant: lu(lireMontantCentimes, "Les tickets restaurant", false),
+    transport: lu(lireMontantCentimes, "Le transport", false),
+    mutuelle: lu(lireMontantCentimes, "La mutuelle", false),
+  })
+  .refine((parametres) => parametres.joursCongesParAn < parametres.joursOuvresParAn, {
+    message: "Les jours de congés doivent être moins nombreux que les jours ouvrés.",
+    path: ["joursCongesParAn"],
+  });

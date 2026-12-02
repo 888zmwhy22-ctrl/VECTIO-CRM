@@ -18,6 +18,7 @@ import { db } from "@/lib/db";
 import type { Contexte } from "@/lib/services/contexte";
 import { choisirSocietePorteuse } from "@/lib/services/societes";
 import { normaliser } from "@/lib/utils";
+import { lireMontantCentimes } from "@/lib/finance/valeurs";
 
 /** Numéro de colonne du fichier → champ du CRM. */
 export type Correspondance = Record<number, string>;
@@ -153,6 +154,27 @@ export function lireNombre(valeur: string | null, enMilliers = false): number | 
     nombre = nombre * 1000;
   }
   return Math.round(nombre);
+}
+
+/**
+ * Une prétention salariale d'un fichier, en CENTIMES bruts annuels
+ * (corrections terrain V1, règle 27). Les fichiers de suivi l'écrivent de
+ * trois façons, et la convention de l'import — documentée dans l'aide de la
+ * colonne — est inchangée : « 55k » et « 55 » valent 55 000 € (un nombre
+ * sous mille se lit en k€), « 55 000 » ou « 54 500,50 » se lisent en euros.
+ * Le montant en euros passe par le seul lecteur de montants (`lireMontantCentimes`).
+ */
+export function lireSalaireAnnuelCentimes(valeur: string | null): number | null {
+  if (!valeur) return null;
+  const texte = valeur.toLowerCase().replace(/[\s  €$]/g, "");
+  const enK = /^(\d+(?:[.,]\d+)?)k/.exec(texte);
+  if (enK) {
+    const milliers = lireMontantCentimes(enK[1]);
+    return milliers === null ? null : milliers * 1000;
+  }
+  const centimes = lireMontantCentimes(texte);
+  if (centimes === null || centimes < 0) return null;
+  return centimes < 100_000 ? centimes * 1000 : centimes;
 }
 
 /**

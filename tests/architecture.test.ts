@@ -445,9 +445,9 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "habilitations.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
     "ia.ts": { nombre: 6, raison: "CHRONOMÈTRE — durée de trois appels au service d'IA (réunion, actualités, assistant de compte)." },
     "missions.ts": {
-      nombre: 5,
+      nombre: 4,
       raison:
-        "POINT D'ENTRÉE — modifier, annuler, terminer, redater posent les alertes de fin à l'heure du geste ; HORODATAGE — accueilClientConfirmeLe.",
+        "POINT D'ENTRÉE — annuler, terminer, redater posent les alertes de fin à l'heure du geste (modifier la reçoit en paramètre depuis les corrections terrain V1) ; HORODATAGE — accueilClientConfirmeLe.",
     },
     "positionnements.ts": {
       nombre: 4,
