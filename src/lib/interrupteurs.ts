@@ -159,6 +159,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Moulinette TJM » (03/12/2026) : coût, tarif de référence et marge
+  // d'un consultant, dans la bulle d'actions et sur les fiches. Éteint en
+  // production jusqu'à la recette des cinq cas de contrôle de Louis.
+  MOULINETTE_TJM: {
+    libelle: "Moulinette TJM : coût journalier, tarif de référence et marge",
+    chantier: "Lot « Moulinette TJM »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

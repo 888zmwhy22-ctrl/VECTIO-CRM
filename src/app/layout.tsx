@@ -16,6 +16,8 @@ import { BanniereNouveautes } from "@/components/layout/banniere-nouveautes";
 import { lireNouveautesAAfficher } from "@/lib/services/nouveautes";
 import { versionCrm } from "@/lib/version";
 import { BulleActions } from "@/components/layout/bulle-actions";
+import { FenetreMoulinette } from "@/components/moulinette/fenetre-moulinette";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { IndicateurBase } from "@/components/layout/indicateur-base";
 import { lireBaseActive } from "@/lib/base-active";
 import { Navigation } from "@/components/layout/navigation";
@@ -224,7 +226,11 @@ export default async function GabaritRacine({
         <AnnonceOuverture actif={Boolean(utilisateur)} />
         {/* LA BULLE D'ACTIONS (lot 10c) : montée une fois, posée sur la
             fenêtre, le seul bouton flottant du CRM. */}
-        <BulleActions actif={Boolean(utilisateur)} />
+        <BulleActions actif={Boolean(utilisateur)} moulinette={fonctionActive("MOULINETTE_TJM")} />
+        {/* Lot « Moulinette TJM » : la fenêtre que la bulle ouvre, montée une
+            fois comme elle. L'interrupteur n'est ici qu'une politesse : le
+            service refuse de lui-même. */}
+        <FenetreMoulinette actif={Boolean(utilisateur) && fonctionActive("MOULINETTE_TJM")} />
         {/* Posé sur la fenêtre, comme l'annonce : il ne suit pas la page et
             se voit donc sur chaque écran, y compris la 404. */}
         {base ? <IndicateurBase base={base} /> : null}

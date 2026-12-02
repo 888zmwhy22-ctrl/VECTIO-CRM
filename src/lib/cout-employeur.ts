@@ -10,8 +10,10 @@
  *    coût chargé       = brut annuel × (1 + charges patronales)
  *    coût complet      = coût chargé × (1 + frais de structure)
  *    jours facturables = jours ouvrés − congés et RTT
- *    coût journalier   = coût complet ÷ jours facturables
+ *    coût journalier   = (coût complet + transport mensuel × 12
+ *                         + frais annuels de la moulinette) ÷ jours facturables
  *                        + frais par jour (tickets restaurant, transport, mutuelle)
+ *                        + frais de mission par jour (moulinette)
  *  FREELANCE, PORTAGE : le coût journalier EST le TJM d'achat.
  *
  *  ENTIERS SEULEMENT (règle 27) : montants en centimes, taux en centièmes de
@@ -37,6 +39,20 @@ export type ParametresCout = {
   ticketsRestaurantCentimesParJour: number;
   transportCentimesParJour: number;
   mutuelleCentimesParJour: number;
+  /** Lot « Moulinette TJM » : le pass de transport, payé au MOIS. */
+  transportCentimesParMois: number;
+};
+
+/**
+ * Ce que la moulinette ajoute au cas qu'on simule (Louis : « ils entrent dans
+ * le coût »). Annuels SANS coefficient : une formation ou une prime
+ * d'expérience versée n'est pas un salaire brut, elle ne porte ni les charges
+ * ni la structure — choix signalé à Louis, réversible ici seulement.
+ */
+export type FraisSupplementaires = {
+  formationCentimesParAn?: number;
+  primeExperienceCentimesParAn?: number;
+  fraisMissionCentimesParJour?: number;
 };
 
 export type DetailCout = {
@@ -48,6 +64,8 @@ export type DetailCout = {
   coutCompletCentimes: number;
   joursFacturables: number;
   fraisParJourCentimes: number;
+  /** Transport mensuel × 12 + formation + prime d'expérience, en centimes. */
+  fraisAnnuelsCentimes: number;
   /** La version des paramètres appliquée. */
   dateEffetParametres: string;
 };
@@ -71,10 +89,22 @@ export function fraisParJour(parametres: ParametresCout): number {
   );
 }
 
+/**
+ * Les frais d'une ANNÉE qui ne dépendent pas des jours : transport mensuel,
+ * formation, prime d'expérience. Ajoutés AVANT la division, pour un seul
+ * arrondi (règle 27).
+ */
+export function fraisAnnuels(parametres: ParametresCout, frais: FraisSupplementaires = {}): number {
+  return (
+    parametres.transportCentimesParMois * 12 + (frais.formationCentimesParAn ?? 0) + (frais.primeExperienceCentimesParAn ?? 0)
+  );
+}
+
 /** Le coût journalier d'un SALARIÉ, depuis son brut annuel. */
 export function coutJournalierSalarie(
   brutAnnuelCentimes: number | null,
   parametres: ParametresCout | null,
+  supplementaires: FraisSupplementaires = {},
 ): CoutJournalier {
   if (brutAnnuelCentimes === null) return { connu: false, raison: "SALAIRE_INCONNU" };
   if (!parametres) return { connu: false, raison: "PARAMETRES_ABSENTS" };
@@ -84,11 +114,16 @@ export function coutJournalierSalarie(
   const brut = BigInt(brutAnnuelCentimes);
   const charges = DIX_MILLE + BigInt(parametres.tauxChargesCentiemes);
   const structure = DIX_MILLE + BigInt(parametres.tauxStructureCentiemes);
+  const annuels = fraisAnnuels(parametres, supplementaires);
 
   const coutCharge = diviserArrondi(brut * charges, DIX_MILLE);
   const coutComplet = diviserArrondi(brut * charges * structure, DIX_MILLE * DIX_MILLE);
-  const parJourHorsFrais = diviserArrondi(brut * charges * structure, DIX_MILLE * DIX_MILLE * BigInt(joursFacturables));
-  const frais = fraisParJour(parametres);
+  const echelle = DIX_MILLE * DIX_MILLE;
+  const parJourHorsFrais = diviserArrondi(
+    brut * charges * structure + BigInt(annuels) * echelle,
+    echelle * BigInt(joursFacturables),
+  );
+  const frais = fraisParJour(parametres) + (supplementaires.fraisMissionCentimesParJour ?? 0);
 
   return {
     connu: true,
@@ -100,6 +135,7 @@ export function coutJournalierSalarie(
       coutCompletCentimes: Number(coutComplet),
       joursFacturables,
       fraisParJourCentimes: frais,
+      fraisAnnuelsCentimes: annuels,
       dateEffetParametres: parametres.dateEffet,
     },
   };

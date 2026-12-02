@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
 import { addDays } from "date-fns";
 import { AlertTriangle, Mail, Phone, ShieldOff, UserX } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -441,6 +442,15 @@ export default async function FicheCandidat({
               <LigneInfo libelle="Télétravail">{candidat.teletravail ? libelle(TELETRAVAIL, candidat.teletravail) : <Vide />}</LigneInfo>
             </div>
           </Carte>
+
+          {/* Lot « Moulinette TJM » : coût, tarif de référence et marge, sur la
+              base que le service choisit (règle 19). Absent si éteint. */}
+          {fonctionActive("MOULINETTE_TJM") ? (
+            <Carte>
+              <EnTeteCarte titre="Moulinette TJM" />
+              <ApercuMoulinette candidatId={candidat.id} />
+            </Carte>
+          ) : null}
 
           {montantPropose(candidat) !== null ? (
             <Carte>

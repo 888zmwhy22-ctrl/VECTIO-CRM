@@ -4364,6 +4364,17 @@ model ParametresFinanciers {
   ticketsRestaurantCentimesParJour Int @default(0)
   transportCentimesParJour         Int @default(0)
   mutuelleCentimesParJour          Int @default(0)
+  /// Lot « Moulinette TJM » : transport payé au MOIS (pass Navigo), en centimes.
+  /// Ramené à l'année puis divisé une seule fois : un arrondi par jour
+  /// empêcherait la moulinette inverse de retomber sur le salaire.
+  transportCentimesParMois         Int @default(0)
+  /// Mois de salaire par an, en centièmes (12 → 1200) : un salaire mensuel
+  /// saisi dans la moulinette devient un brut annuel par ce facteur.
+  moisDeSalaireCentiemes           Int @default(1200)
+  /// Objectifs de marge par défaut de la moulinette, en centièmes de % du
+  /// PRIX DE VENTE (40 % salarié, 25 % freelance : décision de Louis).
+  objectifMargeSalarieCentiemes    Int @default(4000)
+  objectifMargeFreelanceCentiemes  Int @default(2500)
 
   modifieParId String?
   modifiePar   Utilisateur? @relation("ParametresFinanciersModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)

@@ -639,6 +639,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     ticketsRestaurantCentimesParJour: montant("Tickets restaurant par jour"),
     transportCentimesParJour: montant("Transport par jour"),
     mutuelleCentimesParJour: montant("Mutuelle par jour"),
+    transportCentimesParMois: montant("Transport par mois"),
+    moisDeSalaireCentiemes: nombre("Mois de salaire par an (centièmes)"),
+    objectifMargeSalarieCentiemes: nombre("Objectif de marge salarié (centièmes de %)"),
+    objectifMargeFreelanceCentiemes: nombre("Objectif de marge freelance (centièmes de %)"),
   },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),

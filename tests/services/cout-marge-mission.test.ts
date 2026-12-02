@@ -18,6 +18,7 @@ const PARAMETRES = {
   ticketsRestaurantCentimesParJour: 600,
   transportCentimesParJour: 400,
   mutuelleCentimesParJour: 0,
+  transportCentimesParMois: 0,
 };
 
 async function mission(options: { coutJournalier?: number | null; contrat?: string; parametres?: boolean } = {}) {

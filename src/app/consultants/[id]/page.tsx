@@ -8,6 +8,7 @@ import { RAISONS_COUT_INCONNU } from "@/lib/cout-employeur";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
 import { Briefcase, Lock, UserMinus } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -204,6 +205,14 @@ export default async function FicheConsultantPage({
             </div>
           </Carte>
         </div>
+
+        {/* Lot « Moulinette TJM » : le service choisit la base (règle 19). */}
+        {fonctionActive("MOULINETTE_TJM") ? (
+          <Carte>
+            <EnTeteCarte titre="Moulinette TJM" />
+            <ApercuMoulinette candidatId={consultant.id} />
+          </Carte>
+        ) : null}
 
         {/* ------------------------------------------------------------------ */}
         {/*  Le parcours                                                        */}

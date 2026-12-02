@@ -49,8 +49,24 @@ export default async function PageParametresFinanciers() {
         ticketsRestaurant: versEuros(enVigueur.ticketsRestaurantCentimesParJour),
         transport: versEuros(enVigueur.transportCentimesParJour),
         mutuelle: versEuros(enVigueur.mutuelleCentimesParJour),
+        transportMois: versEuros(enVigueur.transportCentimesParMois),
+        moisDeSalaire: versTaux(enVigueur.moisDeSalaireCentiemes),
+        objectifMargeSalarie: versTaux(enVigueur.objectifMargeSalarieCentiemes),
+        objectifMargeFreelance: versTaux(enVigueur.objectifMargeFreelanceCentiemes),
       }
-    : { tauxCharges: "", tauxStructure: "", joursOuvresParAn: "", joursCongesParAn: "", ticketsRestaurant: "", transport: "", mutuelle: "" };
+    : {
+        tauxCharges: "",
+        tauxStructure: "",
+        joursOuvresParAn: "",
+        joursCongesParAn: "",
+        ticketsRestaurant: "",
+        transport: "",
+        mutuelle: "",
+        transportMois: "",
+        moisDeSalaire: "12",
+        objectifMargeSalarie: "40",
+        objectifMargeFreelance: "25",
+      };
 
   const exemple = enVigueur ? coutJournalierSalarie(BRUT_EXEMPLE_CENTIMES, enVigueur) : null;
 
@@ -76,6 +92,11 @@ export default async function PageParametresFinanciers() {
                   {enVigueur.joursOuvresParAn - enVigueur.joursCongesParAn} ({enVigueur.joursOuvresParAn} ouvrés − {enVigueur.joursCongesParAn} de congés)
                 </LigneInfo>
                 <LigneInfo libelle="Frais par jour travaillé">{euros(fraisParJour(enVigueur))}</LigneInfo>
+                <LigneInfo libelle="Transport par mois">{euros(enVigueur.transportCentimesParMois)}</LigneInfo>
+                <LigneInfo libelle="Mois de salaire par an">{versTaux(enVigueur.moisDeSalaireCentiemes)}</LigneInfo>
+                <LigneInfo libelle="Objectifs de marge (moulinette)">
+                  {pourcent(enVigueur.objectifMargeSalarieCentiemes)} salarié · {pourcent(enVigueur.objectifMargeFreelanceCentiemes)} freelance
+                </LigneInfo>
               </div>
             ) : null}
           </Carte>

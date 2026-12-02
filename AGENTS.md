@@ -1660,8 +1660,19 @@ décision, pas paraphraser le *quoi* du code.
       venir se corrige à sa date ; journalisé champ par champ.
     - **LE CALCUL EST PUR** (`src/lib/cout-employeur.ts`), en entiers (`BigInt`,
       un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord, le
-      variable et demain la moulinette TJM le relisent. Ne pas en écrire un
+      variable et la moulinette TJM le relisent. Ne pas en écrire un
       second.
+    - **LA MOULINETTE TJM** (lot « Moulinette TJM », interrupteur
+      `MOULINETTE_TJM`) : calcul pur dans `src/lib/moulinette.ts`, AU-DESSUS
+      de `coutJournalierSalarie` (tarif de référence, marge sur le PRIX DE
+      VENTE, augmentation, inverse coût → salaire). Transport mensuel,
+      formation et prime d'expérience s'ajoutent AVANT la division (un seul
+      arrondi) ; mois de salaire et objectifs de marge sont des Paramètres
+      financiers. Ouverte à tous en fenêtre (bulle d'actions et ⌘K, aucune
+      page) ; sur une fiche, la base est choisie par `lireBaseMoulinette`
+      (`services/moulinette.ts`) : le salaire seulement pour qui le voit
+      (règle 19, tracé comme une consultation de salaire), sinon la
+      proposition ou la prétention, et l'écran le dit.
 
 45. **Les corrections terrain V1** (26/11–02/12/2026, `docs/RECETTE-CORRECTIONS-TERRAIN-V1.md`).
 
