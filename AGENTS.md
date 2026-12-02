@@ -485,8 +485,13 @@ décision, pas paraphraser le *quoi* du code.
       mission (`lireCoutEtMargeMission`, `pilotage.ts`) comme dans les
       tableaux de bord (`coutsCalculesVisibles`, arrondi à l'euro, l'unité
       d'un coût saisi). Les autres lisent « réservé » ou « coût non
-      renseigné ». **Le variable ne lit que le coût SAISI** (`calculerMargeReelle`) :
-      un coût calculé y changerait des primes dues.
+      renseigné ». **Le variable prend le MÊME coût** (décision du 02/12/2026) :
+      paie, sinon coût saisi du mois, sinon coût saisi sur la mission, sinon
+      coût calculé — × les jours du CRA validé (`imputerCoutsReels`). Il ne
+      dépend pas de qui regarde, et chaque mois se calcule avec les paramètres
+      en vigueur son premier jour et le salaire de ce mois-là, relu au journal
+      (`salaireAuMois`) : une nouvelle version des paramètres ou une
+      augmentation ne refont jamais un mois passé, donc jamais un mois validé.
     - Un **renouvellement** ne réécrit pas la date de fin de la mission : il
       s'empile. `finQuiFaitFoi()` retient la date la plus lointaine parmi les
       avenants **signés** — un avenant encore en discussion ne doit pas faire
@@ -1598,8 +1603,9 @@ décision, pas paraphraser le *quoi* du code.
     - **VERSIONNÉS PAR DATE D'EFFET** : jamais dans le passé ; une version à
       venir se corrige à sa date ; journalisé champ par champ.
     - **LE CALCUL EST PUR** (`src/lib/cout-employeur.ts`), en entiers (`BigInt`,
-      un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord et
-      demain la moulinette TJM le relisent. Ne pas en écrire un second.
+      un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord, le
+      variable et demain la moulinette TJM le relisent. Ne pas en écrire un
+      second.
 
 45. **Les corrections terrain V1** (26/11–02/12/2026, `docs/RECETTE-CORRECTIONS-TERRAIN-V1.md`).
 

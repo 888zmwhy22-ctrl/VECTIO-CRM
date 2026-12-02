@@ -197,7 +197,10 @@ ORDER BY 1, c."creeLe";
 
 1. **Coût calculé dans les tableaux de bord** : oui, pour qui voit les
    salaires seulement (règle 19) — marge du portefeuille et coût de repli de
-   la marge, explorateur compris. Le variable ne lit que le coût saisi.
+   la marge, explorateur compris. **Le variable prend le même coût** (paie,
+   sinon saisi, sinon calculé), avec les paramètres et le salaire du mois
+   concerné : un mois validé ne bouge jamais. Exemple chiffré :
+   `tests/services/variables.test.ts` (prime de 502,48 €).
 2. **Le porteur de mission voit le salaire, sans le saisir** : la fiche lui
    montre le montant en lecture seule ; le service refuse sa saisie.
 3. **TJM vendu au R+** : quiconque peut faire le R+ le saisit ; la permission
@@ -212,7 +215,14 @@ pas plus loin. Le repli décidé est un rattrapage simple — une vérification
 toutes les 30 secondes — à la place du flux en direct pour les autres écrans.
 Il demandera un lot court ; l'auteur, lui, voit déjà son annonce sans le flux.
 
+**Effet sur le variable, à savoir avant de valider le prochain mois** : une
+prime sur marge restée « en attente » faute de coût peut devenir DUE dès que
+le coût calculé la débloque (salaire et paramètres renseignés). Un mois déjà
+validé ne bouge pas : l'écart part en régularisation, comme toujours.
+
 Contrôles ajoutés dans la section 3 :
+- [ ] Mon variable d'un BUM / SBUM / Directeur : la prime sur marge se
+      calcule sur une mission sans coût saisi, salaire et paramètres connus.
 - [ ] Tableau de bord : une mission sans coût saisi compte dans la marge pour
       un Founder, reste « sans coût » pour qui ne voit pas les salaires.
 - [ ] Fiche consultant vue par le porteur de sa mission : montant en lecture
