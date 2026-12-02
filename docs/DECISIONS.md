@@ -41,8 +41,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
 | 16/11/2026 | **Convertir les objectifs de la base RÉELLE.** Aperçu calculé en lecture seule : 2 objectifs actifs (Antoine CERF, P+ 32 et RDV 25 en novembre), aucun conflit ; novembre repris à l'identique, puis 32 / mois et 25 / mois à partir du 1er décembre (décembre 33,5 et 26,2). La base réelle n'a pas encore les tables des lots 10f, 10g, 11b ni de ce lot : la migrer, puis cliquer « Convertir » dans Administration › Charge et point hebdo. | Les objectifs de la base réelle | Le propriétaire |
 | 16/11/2026 | **Migrer la base RÉELLE pour le variable**, puis y saisir les barèmes, le poste de chacun et les lettres d'objectifs ; donner « voir les salaires et les TJM d'achat » aux habilitations business si le détail de la marge doit leur être lisible. | Le variable réel | Le propriétaire |
-| 03/12/2026 | **Payfit par son API : ce qu'elle donne, ce qu'elle ne donne pas** (vérifié avant de coder, comme demandé). DONNE : les collaborateurs, leurs contrats, la liste des bulletins en PDF, les absences, le temps travaillé par contrat et par mois (France), et le journal comptable par salarié (`accounting-v2`, comptes 641x/645x — le coût employeur s'en DÉDUIRAIT, non confirmé sur un vrai compte). NE DONNE PAS : brut et coût employeur structurés, lignes de bulletin, notes de frais, CRA par jour ou par mission. Et la page partenaires annonçait ne plus accepter de nouvelles intégrations. À trancher : (a) tenter `accounting-v2` avec une clé de l'entreprise (lecture seule, coût = 641x + 645x par salarié) ; (b) sinon lecture SERVEUR des bulletins PDF, sans IA, brut et coût total SEULS, PDF jamais gardé, NIR jamais lu — extraction montrée à Louis avant d'allumer ; (c) garder l'export déposé. Rien n'est codé pour Payfit tant que ce n'est pas tranché | La donnée Payfit remplacerait alors la saisie ou le calcul, source affichée (« Payfit, reçu le … ») ; règle 19 et registre RGPD à jour ; clé `PAYFIT-CLE-API`, interrupteur éteint | Le propriétaire |
-| 03/12/2026 | **Flunter : un appel vers un contact opposé au démarchage.** L'import ne le consigne pas et le NOMME dans son compte rendu (« opposé(e) au démarchage : à vérifier »). L'autre choix — le consigner, puisqu'il a eu lieu — garderait la trace d'une erreur de démarchage dans l'historique du contact | Ce que dit l'historique d'un contact opposé | Le propriétaire |
+| 02/12/2026 | **Payfit : le journal comptable suffit-il ?** Décidé par Louis : ni bulletin PDF, ni notes de frais, ni CRA par l'API ; l'option « journal comptable » est PRÊTE (`src/lib/finance/payfit.ts`, interrupteur `CONNEXION_PAYFIT`, EXPLOITATION § 4.8). La documentation confirme le détail PAR SALARIÉ (`contractId`, `employeeFullName` sur chaque écriture) — À CONDITION que l'export comptable de Payfit soit réglé « par salarié ». Reste à vérifier avec une vraie clé : détail présent, montants en euros (déduit des exemples, non écrit), coût = débits − crédits des comptes 64 conforme au bulletin. Si non : on garde l'export déposé. Avant d'allumer en production : afficher la source du coût (« Payfit, reçu le … ») là où la marge réelle et le variable le montrent | Coût employeur réel, marge réelle, variable | Le propriétaire, avec une vraie clé |
 
 ## 4 · Modifications approuvées, pas encore faites
 
@@ -111,6 +110,22 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot « Payfit — journal comptable » (02/12/2026)
+
+Couvert par `tests/services/connexion-payfit.test.ts` sur réponses
+enregistrées ; jamais vu avec une vraie clé. Interrupteur `CONNEXION_PAYFIT`,
+allumé en recette, éteint en production. Clés : EXPLOITATION § 4.8.
+
+- [ ] Sans clé : une synchronisation « Coûts » sans fichier dit « Payfit
+      n'est pas configuré » et ne laisse aucune trace
+- [ ] Avec la clé : « Coûts » du dernier mois clos — trois salariés
+      comparés au coût employeur de leur bulletin, au centime
+- [ ] Un export non détaillé par salarié : refus qui le dit, rien d'écrit
+- [ ] Une seconde synchronisation n'ajoute rien ; un journal déjà déposé
+      pour ce mois est repris, pas doublé
+- **Nouveauté** : « Payfit branché : le coût employeur de chaque salarié lu
+  dans le journal comptable, sans export à déposer. »
 
 ### Lot « Connexions API » — Qonto et Flunter (03/12/2026)
 

@@ -318,11 +318,10 @@ export interface SourceFacturation {
 /**
  * Connecteurs possibles.
  *
- * `fichier` n'est pas un pis-aller. Pour la paie, c'est le chemin RÉEL : la
- * page « How to become a partner » de Payfit annonce qu'elle n'accepte
- * temporairement plus de nouvelles demandes d'intégration par API, sans délai.
- * Le connecteur `payfit` est donc écrit contre la forme documentée et laissé
- * non activable jusqu'à ce que cet accès s'ouvre.
+ * `fichier` n'est pas un pis-aller : pour les jours travaillés, c'est le
+ * chemin réel. Le connecteur `payfit` (02/12/2026) ne lit que le JOURNAL
+ * COMPTABLE, avec une clé de l'entreprise — pas l'API partenaire, fermée
+ * aux nouvelles intégrations.
  */
 export type TypeConnecteur = "aucun" | "fichier" | "payfit" | "qonto" | "pennylane";
 
@@ -347,6 +346,9 @@ function lireConnecteur(
 }
 
 export function typeConnecteurPaie(): TypeConnecteur {
+  // Payfit (journal comptable) : sa clé au coffre suffit à le désigner quand
+  // rien d'autre n'est écrit, comme Qonto. « fichier » l'emporte.
+  if (!process.env.FINANCE_PAIE?.trim() && identifiantsPayfit()) return "payfit";
   return lireConnecteur(process.env.FINANCE_PAIE, CONNECTEURS_PAIE);
 }
 
@@ -374,6 +376,13 @@ export function identifiantsQonto(): { identifiant: string; cleSecrete: string }
   const identifiant = secretDeLEnvironnement("QONTO_IDENTIFIANT");
   const cleSecrete = secretDeLEnvironnement("QONTO_CLE_SECRETE");
   return identifiant && cleSecrete ? { identifiant, cleSecrete } : null;
+}
+
+/** La clé Payfit et l'identifiant de l'entreprise, ou `null` tant que l'un manque. */
+export function identifiantsPayfit(): { entreprise: string; cle: string } | null {
+  const cle = secretDeLEnvironnement("PAYFIT_CLE_API");
+  const entreprise = secretDeLEnvironnement("PAYFIT_ID_ENTREPRISE");
+  return cle && entreprise ? { entreprise, cle } : null;
 }
 
 /**
@@ -407,10 +416,19 @@ export async function sourcePaie(fichier?: ExportDepose): Promise<SourcePaie> {
     return sourcePaieFichier(fichier);
   }
 
-  // Pas de fichier déposé : aucun connecteur de paie n'est activable
-  // aujourd'hui, l'API Payfit étant fermée. L'adaptateur qui refuse reçoit le
-  // connecteur configuré, pour que son message distingue « rien n'est
-  // configuré » de « ce connecteur attend un fichier ».
+  // Décision du 02/12/2026 : le JOURNAL COMPTABLE de Payfit, en lecture
+  // seule, dès que sa clé et l'identifiant de l'entreprise sont au coffre.
+  // L'interrupteur `CONNEXION_PAYFIT` est vérifié par le service de
+  // synchronisation, avant d'arriver ici.
+  const payfit = typeConnecteurPaie() === "payfit" ? identifiantsPayfit() : null;
+  if (payfit) {
+    const { sourcePaiePayfit } = await import("@/lib/finance/payfit");
+    return sourcePaiePayfit(payfit);
+  }
+
+  // Sinon, l'adaptateur qui refuse reçoit le connecteur configuré, pour que
+  // son message distingue « rien n'est configuré » de « ce connecteur attend
+  // un fichier » ou « sa clé manque ».
   const { sourcePaieAucune } = await import("@/lib/finance/aucune");
   return sourcePaieAucune(typeConnecteurPaie());
 }
