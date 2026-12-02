@@ -141,6 +141,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Contrôle du contenu des fichiers » (audit I4, 03/12/2026) : macros,
+  // scripts PDF, programmes cachés refusés au dépôt et à l'import. Éteint en
+  // production jusqu'à la recette : un refus à tort bloquerait un dépôt.
+  CONTROLE_CONTENU_FICHIERS: {
+    libelle: "Refuser au dépôt les fichiers à macros, à script PDF ou qui cachent un programme",
+    chantier: "Lot « Contrôle du contenu des fichiers » (audit I4)",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

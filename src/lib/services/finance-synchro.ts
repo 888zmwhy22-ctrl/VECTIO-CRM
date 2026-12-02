@@ -42,6 +42,7 @@
  * =============================================================================
  */
 
+import { fonctionActive } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import {
   enregistrerFichierDepose,
@@ -518,7 +519,11 @@ export async function synchroniserFinance(
   }
 
   if (fichier) {
-    const verification = verifierFichier(fichier.nom, fichier.tailleOctets);
+    const verification = verifierFichier(
+    fichier.nom,
+    fichier.tailleOctets,
+    fonctionActive("CONTROLE_CONTENU_FICHIERS") ? fichier.contenu : undefined,
+  );
     if (!verification.valide) return echec(verification.message);
   }
 

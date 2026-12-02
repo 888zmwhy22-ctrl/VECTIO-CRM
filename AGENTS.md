@@ -1405,6 +1405,10 @@ décision, pas paraphraser le *quoi* du code.
     - **UNE SEULE ZONE DE DÉPÔT** (`src/components/ui/zone-depot.tsx`) : un
       `<label>` autour d'un `<input type="file">` réel ; le glisser écrit
       dans ce même champ. Ne pas réécrire un `type="file"` à la main.
+    - **UN SEUL CONTRÔLE DU CONTENU** (audit I4, `src/lib/contenu-fichier.ts`) :
+      `verifierFichierDocument` et `verifierFichier` (imports) l'appellent ;
+      macros, scripts PDF, programmes déguisés refusés. Un nouveau chemin
+      de dépôt passe par l'une de ces deux fonctions, jamais à côté.
 
 39. **Le variable : des données datées, un calcul pur, un mois validé
     figé** (lot « Variable », section 3 bis de `docs/VISION.md`).

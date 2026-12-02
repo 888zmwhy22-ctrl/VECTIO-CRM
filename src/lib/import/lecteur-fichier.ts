@@ -11,6 +11,7 @@
  * =============================================================================
  */
 
+import { refusDeContenu } from "@/lib/contenu-fichier";
 import path from "node:path";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import ExcelJS from "exceljs";
@@ -206,6 +207,12 @@ export async function lireFichier(
 export function verifierFichier(
   nomFichier: string,
   tailleOctets: number,
+  /**
+   * Audit I4 : le contenu, quand l'appelant l'a. Un fichier d'import n'est lu
+   * que par le SERVEUR, jamais ouvert par quelqu'un : ses macros sont
+   * permises (les panels sont parfois des .xlsm), pas un programme caché.
+   */
+  contenu?: Uint8Array | ArrayBuffer,
 ): { valide: true } | { valide: false; message: string } {
   const extension = path.extname(nomFichier).toLowerCase();
 
@@ -225,6 +232,15 @@ export function verifierFichier(
       valide: false,
       message: `Fichier trop volumineux (${Math.round(tailleOctets / 1024 / 1024)} Mo). Maximum : 15 Mo.`,
     };
+  }
+
+  if (contenu) {
+    const octets = contenu instanceof Uint8Array ? contenu : new Uint8Array(contenu);
+    if (extension !== ".csv" && !(octets[0] === 0x50 && octets[1] === 0x4b)) {
+      return { valide: false, message: `Ce fichier n'est pas un vrai « ${extension} » : son contenu ne correspond pas à son extension.` };
+    }
+    const refus = refusDeContenu(extension, octets, { macrosPermises: true });
+    if (refus) return { valide: false, message: refus };
   }
 
   return { valide: true };
