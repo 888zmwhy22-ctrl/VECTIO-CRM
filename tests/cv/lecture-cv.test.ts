@@ -179,12 +179,11 @@ describe("l'information RGPD (article 14)", () => {
 
 describe("unpdf sur un PDF réel, dans la version de Node du projet (lot 3b)", () => {
   /**
-   * `unpdf` 2.1.0 déclare exiger Node 24, le projet tourne en Node 22. Il
-   * remplace lui-même les fonctions récentes dont l'extraction de texte a
-   * besoin ; celles qui lui manqueraient ne servent qu'aux formulaires XFA,
-   * aux signatures dessinées et aux polices d'un navigateur. Ce test le
-   * vérifie sur un VRAI PDF exporté, à chaque intégration : si une mise à jour
-   * de la bibliothèque cassait la lecture en Node 22, il deviendrait rouge.
+   * `unpdf` 2.1.0 déclare exiger Node 24 : c'est la version du projet depuis
+   * le 03/12/2026 (il avait tourné en Node 22 en remplaçant lui-même les
+   * fonctions récentes). Ce test lit un VRAI PDF exporté, à chaque
+   * intégration : si une mise à jour de la bibliothèque ou de Node cassait la
+   * lecture, il deviendrait rouge.
    */
   it("lit un CV exporté par un navigateur : deux pages, tableau, accents", async () => {
     const octets = new Uint8Array(readFileSync(path.join(__dirname, "fichiers", "cv-exporte-par-un-navigateur.pdf")));

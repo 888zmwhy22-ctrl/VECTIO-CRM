@@ -42,15 +42,15 @@ npm run db:seed
 npm run dev
 ```
 
-> **Node 22**, comme l'intégration continue et Azure : la version est écrite
+> **Node 24** (depuis le 03/12/2026), comme l'intégration continue et Azure : la version est écrite
 > dans `.nvmrc` et dans `engines`. Un gestionnaire de versions la lit tout
 > seul — `fnm use` ou `nvm use` dans le dossier. Sur une version plus récente,
 > rien n'échoue d'emblée : c'est précisément ce qui rend l'écart difficile à
 > voir, et c'est pourquoi la ligne est là.
 >
-> **npm 11.21.2**, pas celui que Node 22 apporte : écrit dans `packageManager`
-> et `engines`. Une fois Node 22 actif, une seule fois par poste :
-> `npm install -g npm@11.21.2`. Le npm 10 livré avec Node 22 ignore
+> **npm 11.21.2**, pas forcément celui que Node 24 apporte : écrit dans
+> `packageManager` et `engines`. Une fois Node 24 actif, une seule fois par
+> poste : `npm install -g npm@11.21.2`. Un npm 10 (celui de Node 22) ignore
 > `allowScripts` (voir *Sécurité : scripts d'installation*) et réécrit
 > `package-lock.json` à chaque installation : le verrou changerait de forme
 > d'un poste à l'autre.
@@ -1058,8 +1058,8 @@ exacte, et montent ensemble.
 ## Sécurité : scripts d'installation
 
 npm bloque par défaut les scripts d'installation des paquets — **à partir de
-npm 11**, d'où la version fixée dans `packageManager` : le npm 10 livré avec
-Node 22 ignore `allowScripts` et les exécute TOUS, sans un mot. Quatre d'entre
+npm 11**, d'où la version fixée dans `packageManager` : un npm 10 (celui
+de Node 22) ignore `allowScripts` et les exécute TOUS, sans un mot. Quatre d'entre
 eux sont explicitement autorisés dans la section `allowScripts` de
 `package.json` (`prisma`, `@prisma/engines`, `esbuild`, `unrs-resolver`) :
 tous compilent ou téléchargent un binaire natif indispensable. Toute nouvelle
@@ -1072,7 +1072,7 @@ son script ne ferait que le recompiler. Le refus explicite évite que chaque
 `npm install` sur le Mac le signale.
 
 L'intégration continue et le déploiement installent la même version : leur
-première étape lit `packageManager` et l'installe par-dessus le npm de Node 22.
+première étape lit `packageManager` et l'installe par-dessus le npm de Node 24.
 **Changer de version de npm, c'est donc changer `packageManager`** (et
 `engines`, qui la recopie pour les postes) — nulle part ailleurs.
 L'intégration vérifie ensuite deux choses, et échoue sinon : que npm est bien

@@ -36,7 +36,6 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
 | 18/11/2026 | **Rouvrir la remontée des emails et l'analyse de réunion en ligne ?** Le CRM ne demande que quatre droits Graph (`offline_access`, `User.Read`, `Calendars.Read`, `Mail.Send`) ; `Mail.Read`, `OnlineMeetings.Read` et `OnlineMeetingTranscript.Read.All` attendent le point I2 de l'audit. Rouvrir = déplacer la portée dans `PORTEES_DEMANDEES` (`jeton-graph.ts`) + nouveau consentement + réglage Teams des transcriptions. | *Mes échanges* (emails), *Réunions* | Le propriétaire |
-| 18/11/2026 | **Passer le projet en Node 24 avant le 30/04/2027** (fin de vie de Node 22) : poste Mac et PC, intégration GitHub, App Service (`NODE|24-lts`), `engines` de `package.json`. Constat du 18/11/2026 : `unpdf` 2.1.0 déclare exiger Node 24, mais lit bien les CV en Node 22 — il remplace lui-même les fonctions récentes nécessaires à l'extraction ; seules celles des formulaires XFA, des signatures dessinées et des polices d'un navigateur manquent. `npm` n'émet qu'un avertissement (`engine-strict` désactivé). Un vrai PDF exporté par un navigateur est lu à chaque intégration (`tests/cv/lecture-cv.test.ts`). Revenir à `unpdf` 1.9.1 (Node 22) a été écarté : une version majeure en arrière pour un avertissement | Le support de Node 22 ; la prochaine mise à jour d'`unpdf` | Le propriétaire |
 | 28/10/2026 | **Autorise-t-on un service d'IA en ligne ?** `CLE_API_ANTHROPIC` est documentée dans le jour J, mais l'infrastructure ne la lit pas — volontairement : la règle 23 fait de cette activation une autorisation explicite. | L'analyse des réunions Teams en production | Le propriétaire |
 | 28/10/2026 | **Faut-il avertir quand une facture est rattachée à la mission d'un AUTRE client ?** `affecterMissionAFacture` vérifie le droit, la facture, la règle de la référence et l'existence de la mission — mais jamais que la mission porte le même compte. Rien n'empêche donc de rattacher une facture Atlas à une mission Nova Retail. Un refus dur serait faux (un groupe facture pour sa filiale) ; un avertissement, peut-être pas. | Le « rapprochement faux » que la règle 26 redoute : il déplace du chiffre d'affaires d'un client à l'autre et ne se voit qu'à la fin du trimestre | Le propriétaire |
 | 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
@@ -111,6 +110,20 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot « Node 24 » (03/12/2026)
+
+Le code passe en Node 24 (`.nvmrc`, `engines`, les trois workflows,
+`NODE|24-lts` dans le Bicep) ; la suite complète est verte en Node 24 sur le
+Mac, `unpdf` 2.1.0 y est enfin dans la version qu'il déclare. **Quatre gestes
+de Louis, dans l'ordre d'EXPLOITATION § 4.6** :
+
+- [ ] Mac et PC : `fnm install`, `fnm default 24`, npm 11.21.2, `npm ci`
+- [ ] Recette : `az webapp config set … --linux-fx-version "NODE|24-lts"`
+      AVANT d'envoyer `main`, puis vérifier la recette (connexion, un CV lu)
+- [ ] Production : la même commande juste AVANT « Mise en production »
+- Pas d'interrupteur (une version de Node ne s'éteint pas) ; pas de
+  nouveauté à annoncer : rien ne change à l'écran.
 
 ### Lot « Blocages d'administration » (03/12/2026)
 

@@ -121,7 +121,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.hebergement.outputs.pret == 'oui' && env.DEPASSE != 'oui'
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Installer la version de npm du projet

@@ -50,7 +50,7 @@ resource site 'Microsoft.Web/sites@2024-04-01' = {
     serverFarmId: idPlan
     httpsOnly: true
     siteConfig: {
-      linuxFxVersion: 'NODE|22-lts'
+      linuxFxVersion: 'NODE|24-lts'
       // La sortie `standalone` de Next se lance ainsi (audit C9).
       appCommandLine: 'node server.js'
       alwaysOn: true
