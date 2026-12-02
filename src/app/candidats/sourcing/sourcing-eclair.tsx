@@ -352,6 +352,16 @@ export function SourcingEclair({
         <BandeauConnu key={connu.visible ? connu.id : `masque-${index}`} connu={connu} intervieweurs={intervieweurs} moi={moi} fichier={lecture?.connu ? fichier : null} competencesLues={lecture?.champs.competences ?? []} />
       ))}
 
+      {/* Lot « Pré-remplissage » : un avertissement, jamais un refus — une
+          opposition vise la prospection, pas une candidature. */}
+      {lecture?.opposition === "OUI" ? (
+        <p className="flex items-start gap-2 rounded-lg border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-attention">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+          Cette personne s&apos;est opposée au démarchage commercial. Cela n&apos;empêche pas sa candidature : ne la
+          sollicitez pas pour de la prospection.
+        </p>
+      ) : null}
+
       {lecture && lecture.homonymes.length > 0 && !lecture.connu ? (
         <p className="rounded-lg border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte">
           Même nom dans le vivier :{" "}

@@ -5,6 +5,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCandidat } from "@/app/candidats/formulaire-candidat";
 import { creerCandidat } from "@/app/candidats/actions";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Nouveau candidat" };
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function PageNouveauCandidat() {
         sousTitre="Seuls le prénom et le nom sont obligatoires : le reste se complète plus tard."
       />
       <div className="max-w-4xl p-8">
-        <FormulaireCandidat action={creerCandidat} utilisateurs={utilisateurs} />
+        <FormulaireCandidat action={creerCandidat} utilisateurs={utilisateurs} preRemplissage={fonctionActive("PRE_REMPLISSAGE")} />
       </div>
     </>
   );

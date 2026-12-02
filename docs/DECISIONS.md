@@ -113,6 +113,31 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Pré-remplissage » (02/12/2026)
+
+Couvert par les tests (lecture des deux exports LinkedIn de forme réelle, FR
+et EN, et d'un CV classique ; services) ; rien n'a encore été fait en cliquant.
+
+- [ ] **L'objectif du lot, en recette** : une fiche candidat créée en moins de
+      30 secondes, fichier déposé compris — puis la même chose pour un contact
+- [ ] « Nouveau candidat » : déposer son propre export LinkedIn, voir les
+      champs vides se remplir (pas ceux déjà tapés), la source passer à
+      « LinkedIn », le parcours coché, puis la fiche avec son CV et ses
+      expériences
+- [ ] Déposer un CV Word classique : expériences marquées « à vérifier »
+- [ ] « Nouveau contact » : déposer un export, voir l'entreprise rattachée ou
+      « Créer le compte prospect » (type, secteur public), puis le compte et le
+      contact créés ensemble
+- [ ] Déposer deux fois le même profil sur « Nouveau contact » : le refus
+      nomme qui suit la fiche
+- [ ] Sourcing éclair : un export LinkedIn joint à un candidat qui a déjà un
+      CV devient une pièce « Profil LinkedIn »
+- **Choix pris en route.** La ville lue après un code postal ne déborde plus
+  sur la ligne suivante (défaut du lot 10e trouvé par les tests de ce lot).
+  Un téléphone lu sur un contact va en « Mobile » s'il commence par 06 ou 07,
+  sinon en « Téléphone fixe ». L'import de contacts ne refuse pas encore un
+  profil LinkedIn déjà présent : il garde son propre rapprochement.
+
 ### Lot I6 — Conservation et effacement des contacts (26/11/2026)
 
 `npm run test:ecrans` (contrôle 27) vérifie l'écran et la fiche par leur HTML ;

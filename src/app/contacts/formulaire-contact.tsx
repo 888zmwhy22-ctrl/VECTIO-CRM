@@ -14,10 +14,10 @@
  * =============================================================================
  */
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Loader2, ShieldOff } from "lucide-react";
+import { Loader2, ShieldAlert, ShieldOff, Sparkles } from "lucide-react";
 import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
@@ -26,6 +26,8 @@ import {
   AlerteFormulaire,
 } from "@/components/ui/champ-formulaire";
 import {
+  TYPES_COMPTE,
+  TYPE_COMPTE_PAR_DEFAUT,
   SENIORITES,
   SOURCE_CONTACT_PAR_DEFAUT,
   SOURCES_CONTACT,
@@ -34,6 +36,28 @@ import {
 } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 import { ListeManques } from "@/components/manques/liste-manques";
+import { FORMATS_CV, ZoneDepot } from "@/components/ui/zone-depot";
+import { lireFichierContact } from "@/app/contacts/actions";
+import type { LectureContact } from "@/lib/services/pre-remplissage";
+
+/** Un mobile français : on le range dans « Mobile », le reste dans « Téléphone fixe ». */
+function estUnMobile(numero: string): boolean {
+  const chiffres = numero.replace(/\D/g, "");
+  return /^0[67]/.test(chiffres) || /^33[67]/.test(chiffres);
+}
+
+const LIBELLES_CHAMPS: Record<string, string> = {
+  prenom: "prénom",
+  nom: "nom",
+  intitulePoste: "poste",
+  localisation: "localisation",
+  linkedinUrl: "LinkedIn",
+  email: "email",
+  telephone: "téléphone",
+  mobile: "mobile",
+  compteId: "entreprise",
+  source: "source",
+};
 
 export type ContactModifiable = {
   id: string;
@@ -68,6 +92,7 @@ export function FormulaireContact({
   utilisateurs,
   /** Pré-sélection quand on crée un contact depuis la fiche d'un compte. */
   compteParDefaut,
+  preRemplissage = false,
 }: {
   action: (
     etatPrecedent: ResultatAction | null,
@@ -78,9 +103,24 @@ export function FormulaireContact({
   managersPossibles: OptionSimple[];
   utilisateurs: OptionSimple[];
   compteParDefaut?: string;
+  /** Lot « Pré-remplissage » : un export LinkedIn déposé remplit les champs vides (interrupteur). */
+  preRemplissage?: boolean;
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
+  const formulaire = useRef<HTMLFormElement>(null);
+
+  // LOT « PRÉ-REMPLISSAGE » : même principe que le formulaire candidat — le
+  // fichier ne remplit que les champs vides, puis les sections sont remontées.
+  // Le fichier n'est PAS gardé : un contact n'a pas de dossier de documents.
+  const [prerempli, setPrerempli] = useState<Record<string, string> | null>(null);
+  const [cle, setCle] = useState(0);
+  const [lectureEnCours, setLectureEnCours] = useState(false);
+  const [lecture, setLecture] = useState<LectureContact | null>(null);
+  const [messageLecture, setMessageLecture] = useState<string | null>(null);
+  const [remplis, setRemplis] = useState<string[]>([]);
+  const [creerCompte, setCreerCompte] = useState(false);
+  const [nomCompte, setNomCompte] = useState("");
 
   const enModification = Boolean(contact);
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
@@ -95,7 +135,62 @@ export function FormulaireContact({
 
   /** Valeur à afficher : la saisie précédente d'abord, la fiche ensuite. */
   function v(champ: string, valeurFiche?: string | number | null): string {
-    return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+    return saisie?.[champ] ?? prerempli?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
+  }
+
+  async function lireLeFichier(fichier: File | null) {
+    setLecture(null);
+    setMessageLecture(null);
+    setRemplis([]);
+    setCreerCompte(false);
+    if (!fichier || !preRemplissage || contact) return;
+
+    setLectureEnCours(true);
+    const envoi = new FormData();
+    envoi.set("fichier", fichier);
+    const resultat = await lireFichierContact(envoi);
+    setLectureEnCours(false);
+    if (!resultat.succes) {
+      setMessageLecture(resultat.message);
+      return;
+    }
+    const lu = resultat.donnees;
+    const { champs } = lu;
+
+    const actuelles: Record<string, string> = {};
+    const donnees = formulaire.current ? new FormData(formulaire.current) : new FormData();
+    for (const [champ, valeur] of donnees.entries()) {
+      if (typeof valeur === "string") actuelles[champ] = valeur;
+    }
+    const proposees: Record<string, string> = {
+      prenom: champs.prenom ?? "",
+      nom: champs.nom ?? "",
+      intitulePoste: champs.intitulePoste ?? "",
+      localisation: champs.localisation ?? "",
+      linkedinUrl: champs.linkedinUrl ?? "",
+      email: champs.email ?? "",
+      ...(champs.telephone ? { [estUnMobile(champs.telephone) ? "mobile" : "telephone"]: champs.telephone } : {}),
+      compteId: lu.compte.genre === "RETENU" ? lu.compte.compteId : "",
+    };
+    const fusion = { ...actuelles };
+    const nouveaux: string[] = [];
+    for (const [champ, valeur] of Object.entries(proposees)) {
+      if (valeur && !(actuelles[champ] ?? "").trim()) {
+        fusion[champ] = valeur;
+        nouveaux.push(champ);
+      }
+    }
+    if (lu.origine === "LINKEDIN" && (actuelles.source ?? SOURCE_CONTACT_PAR_DEFAUT) === SOURCE_CONTACT_PAR_DEFAUT) {
+      fusion.source = "LINKEDIN";
+      nouveaux.push("source");
+    }
+    fusion.optOut = donnees.get("optOut") === "on" ? "on" : "";
+
+    setPrerempli(fusion);
+    setCle((valeur) => valeur + 1);
+    setLecture(lu);
+    setRemplis(nouveaux);
+    setNomCompte(champs.entreprise ?? "");
   }
 
   /**
@@ -111,7 +206,7 @@ export function FormulaireContact({
   }, [etat, router]);
 
   return (
-    <form action={envoyer}>
+    <form ref={formulaire} action={envoyer}>
       <Carte className="overflow-hidden">
         {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
         {/* Lot « Débloquer en un clic » : la fiche existe déjà — on l'ouvre. */}
@@ -119,6 +214,27 @@ export function FormulaireContact({
           <ListeManques className="mx-5 mt-4" titre="Plutôt que d'en créer une seconde :" manques={etat.manques} cleAction="creer-contact" surLeve={() => undefined} />
         ) : null}
 
+        {etat?.succes === false && etat.ressemblances?.length && creerCompte ? (
+          <ChoixRessemblance ressemblances={etat.ressemblances} />
+        ) : null}
+
+        {preRemplissage && !contact ? (
+          <SectionFormulaire
+            titre="Partir d'un export LinkedIn"
+            description="Déposez l'export PDF du profil (ou un CV) : les champs vides se remplissent, à vérifier avant d'enregistrer. Le fichier n'est pas gardé."
+          >
+            <ZoneDepot
+              aria-label="Export LinkedIn ou CV"
+              texte="Glisse l'export PDF LinkedIn ici, ou clique pour le choisir"
+              formats={FORMATS_CV}
+              surChoix={lireLeFichier}
+              className="sm:col-span-2"
+            />
+            <EtatDeLecture enCours={lectureEnCours} lecture={lecture} message={messageLecture} remplis={remplis} />
+          </SectionFormulaire>
+        ) : null}
+
+        <div key={cle}>
         {/* ------------------------------------------------------------------ */}
         <SectionFormulaire
           titre="Identité"
@@ -270,14 +386,28 @@ export function FormulaireContact({
           description="L'entreprise et la position hiérarchique, qui alimentent les organigrammes."
         >
           <ChampFormulaire id="compteId" libelle="Entreprise" erreurs={erreurs?.compteId}>
-            <ListeChoix
-              id="compteId"
-              name="compteId"
-              options={optionsDeFiches(comptes)}
-              valeurInitiale={v("compteId", contact?.compteId) || compteParDefaut || ""}
-              libelleVide="Non rattaché"
-            />
+            {creerCompte ? (
+              <p className="py-2 text-sm text-texte-doux">Le compte « {nomCompte} » sera créé avec le contact.</p>
+            ) : (
+              <ListeChoix
+                id="compteId"
+                name="compteId"
+                options={optionsDeFiches(comptes)}
+                valeurInitiale={v("compteId", contact?.compteId) || compteParDefaut || ""}
+                libelleVide="Non rattaché"
+              />
+            )}
           </ChampFormulaire>
+
+          {lecture ? (
+            <CompteLu
+              lecture={lecture}
+              creerCompte={creerCompte}
+              surCreerCompte={setCreerCompte}
+              nomCompte={nomCompte}
+              surNomCompte={setNomCompte}
+            />
+          ) : null}
 
           <ChampFormulaire
             id="managerId"
@@ -380,7 +510,7 @@ export function FormulaireContact({
               // Une case non cochée n'apparaît pas dans le FormData : après une
               // erreur, son état se relit donc par la PRÉSENCE de la clé.
               defaultChecked={
-                saisie ? saisie.optOut === "on" : (contact?.optOut ?? false)
+                saisie ? saisie.optOut === "on" : prerempli ? prerempli.optOut === "on" : (contact?.optOut ?? false)
               }
               className="mt-0.5 size-4 shrink-0 cursor-pointer accent-danger"
             />
@@ -423,6 +553,8 @@ export function FormulaireContact({
           </section>
         ) : null}
 
+        </div>
+
         {/* ------------------------------------------------------------------ */}
         <div className="flex items-center justify-end gap-2.5 bg-surface-basse px-6 py-4">
           <BoutonLien href={contact ? `/contacts/${contact.id}` : "/comptes?onglet=contacts"} variante="fantome">
@@ -454,5 +586,178 @@ function BoutonEnvoi({ libelle }: { libelle: string }) {
         libelle
       )}
     </Bouton>
+  );
+}
+
+/** Le même choix que la création d'un compte : filiale, ou entité distincte. */
+function ChoixRessemblance({ ressemblances }: { ressemblances: { id: string; nom: string }[] }) {
+  return (
+    <div className="mx-5 mt-4 rounded-lg border border-attention bg-attention-doux p-4 text-sm">
+      <p className="font-semibold text-texte">Un compte au nom voisin existe déjà.</p>
+      <p className="mt-1 text-texte-doux">
+        Ce n&apos;est pas forcément la même entreprise : dites-le, le choix est consigné au journal.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {ressemblances.map((compte) => (
+          <Bouton key={compte.id} type="submit" name="decisionRessemblance" value={`FILIALE:${compte.id}`}>
+            Rattacher comme filiale de « {compte.nom} »
+          </Bouton>
+        ))}
+        <Bouton type="submit" name="decisionRessemblance" value="DISTINCTE" variante="principal">
+          C&apos;est une entité distincte
+        </Bouton>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Ce que le CRM sait de l'entreprise lue dans le fichier. Les EXCLUSIONS de
+ * l'import et des comptes à travailler sont dites ici : une ESN concurrente
+ * sort de la prospection, le secteur public aussi sauf exception.
+ */
+function CompteLu({
+  lecture,
+  creerCompte,
+  surCreerCompte,
+  nomCompte,
+  surNomCompte,
+}: {
+  lecture: LectureContact;
+  creerCompte: boolean;
+  surCreerCompte: (valeur: boolean) => void;
+  nomCompte: string;
+  surNomCompte: (valeur: string) => void;
+}) {
+  const { compte, champs } = lecture;
+  if (!champs.entreprise) return null;
+
+  if (compte.genre === "RETENU") {
+    return (
+      <p className="text-sm text-texte-doux sm:col-span-2">
+        « {champs.entreprise} » : rattaché au compte « {compte.nom} ».
+        {compte.esnConcurrente ? " C'est une ESN concurrente : ce contact restera hors de la base de prospection." : ""}
+        {compte.secteurPublic ? " Secteur public ou marchés publics : hors des comptes à travailler, sauf exception." : ""}
+      </p>
+    );
+  }
+  if (compte.genre === "AILLEURS") {
+    return (
+      <p className="text-sm text-texte-doux sm:col-span-2">
+        « {champs.entreprise} » : {compte.phrase} Demandez l&apos;accès depuis la recherche de comptes avant d&apos;y rattacher le contact.
+      </p>
+    );
+  }
+  if (compte.genre === "VOISINS") {
+    return (
+      <p className="text-sm text-texte-doux sm:col-span-2">
+        « {champs.entreprise} » ressemble à {compte.comptes.map((c) => `« ${c.nom} »`).join(", ")} : choisissez-le
+        dans la liste s&apos;il s&apos;agit de la même entreprise.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-bordure bg-surface-basse p-3 sm:col-span-2">
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-texte">
+        <input
+          type="checkbox"
+          name="nouveauCompte_creer"
+          checked={creerCompte}
+          onChange={(evenement) => surCreerCompte(evenement.target.checked)}
+          className="size-4 accent-marque"
+        />
+        « {champs.entreprise} » n&apos;existe pas dans le CRM : créer le compte prospect
+      </label>
+      {creerCompte ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ChampFormulaire id="nouveauCompte_nom" libelle="Nom du compte" obligatoire>
+            <Champ
+              id="nouveauCompte_nom"
+              name="nouveauCompte_nom"
+              value={nomCompte}
+              onChange={(evenement) => surNomCompte(evenement.target.value)}
+              required
+            />
+          </ChampFormulaire>
+          <ChampFormulaire
+            id="nouveauCompte_typeCompte"
+            libelle="Type"
+            aide="Une ESN concurrente n'entre pas dans la base de prospection."
+          >
+            <ListeChoix
+              id="nouveauCompte_typeCompte"
+              name="nouveauCompte_typeCompte"
+              options={TYPES_COMPTE}
+              valeurInitiale={TYPE_COMPTE_PAR_DEFAUT}
+            />
+          </ChampFormulaire>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-texte sm:col-span-2">
+            <input type="checkbox" name="nouveauCompte_marchesPublics" className="mt-0.5 size-4 accent-marque" />
+            <span>
+              Secteur public ou marchés publics
+              <span className="block text-xs text-texte-doux">
+                Le compte sort des comptes à travailler, sauf exception cochée ensuite sur sa fiche.
+              </span>
+            </span>
+          </label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Ce que la lecture a donné, sous la zone de dépôt. */
+function EtatDeLecture({
+  enCours,
+  lecture,
+  message,
+  remplis,
+}: {
+  enCours: boolean;
+  lecture: LectureContact | null;
+  message: string | null;
+  remplis: string[];
+}) {
+  if (enCours) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-texte-doux sm:col-span-2" role="status">
+        <Loader2 className="size-4 animate-spin" />
+        Lecture du fichier…
+      </p>
+    );
+  }
+  if (message) return <p className="text-sm text-danger sm:col-span-2" role="status">{message}</p>;
+  if (!lecture) return null;
+
+  return (
+    <div className="space-y-2 sm:col-span-2" role="status">
+      {lecture.issue === "SCANNE" ? (
+        <p className="text-sm text-texte-doux">PDF scanné : il n&apos;a pas de texte à lire. Saisissez les champs.</p>
+      ) : lecture.issue === "NON_LU" ? (
+        <p className="text-sm text-texte-doux">Ce format ne se lit pas : saisissez les champs.</p>
+      ) : (
+        <p className="flex items-start gap-2 text-sm text-texte">
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-marque-texte" />
+          <span>
+            {lecture.origine === "LINKEDIN" ? "Export LinkedIn lu. " : "CV lu. "}
+            {remplis.length > 0
+              ? `Rempli : ${remplis.map((champ) => LIBELLES_CHAMPS[champ] ?? champ).join(", ")} — vérifiez avant d'enregistrer.`
+              : "Aucun champ vide à remplir : ce que vous aviez saisi est gardé."}
+          </span>
+        </p>
+      )}
+      {lecture.doublon ? (
+        <p className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-doux p-3 text-sm text-danger">
+          <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+          {lecture.doublon}
+        </p>
+      ) : null}
+      {lecture.opposition ? (
+        <p className="flex items-start gap-2 rounded-lg border border-danger/40 bg-danger-doux p-3 text-sm text-danger">
+          <ShieldOff className="mt-0.5 size-4 shrink-0" />
+          {lecture.opposition}
+        </p>
+      ) : null}
+    </div>
   );
 }

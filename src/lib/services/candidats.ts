@@ -19,6 +19,7 @@
 
 import { estDocumentRh } from "@/lib/referentiels";
 import { db } from "@/lib/db";
+import { preparerExperiencesDuNouveauCandidat } from "@/lib/services/experiences";
 import { addDays } from "date-fns";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
@@ -680,6 +681,7 @@ export async function creerCandidat(
   entree: unknown,
   contexte: Contexte,
   cv: FichierRecu | null = null,
+  experiences: readonly unknown[] = [],
 ): Promise<ResultatService<Candidat>> {
   const analyse = schemaCandidat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -698,6 +700,11 @@ export async function creerCandidat(
     contexte,
   );
   if (doublon) return doublon;
+
+  // Lot « Pré-remplissage » : le parcours lu dans le fichier et gardé à
+  // l'écran, vérifié AVANT le dépôt — rien ne s'écrit si une ligne est fausse.
+  const parcours = await preparerExperiencesDuNouveauCandidat(experiences);
+  if (!parcours.succes) return parcours;
 
   // L'identifiant est fixé AVANT le dépôt : le dossier du fichier le porte.
   const candidatId = randomUUID().replaceAll("-", "");
@@ -724,6 +731,7 @@ export async function creerCandidat(
         },
       });
       await journaliserCreation(transaction, "CANDIDAT", cree.id, contexte);
+      await parcours.donnees(transaction, cree.id, contexte);
       if (verifie && documentId && cleStockage) {
         await ecrireDocument(
           transaction,

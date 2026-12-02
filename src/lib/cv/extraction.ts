@@ -154,8 +154,10 @@ const VILLES = [
 ];
 
 function villeDuCv(texte: string): string | null {
-  // « 69003 Lyon » : le code postal est l'indice le plus sûr.
-  const postal = /\b\d{5}\s+([\p{Lu}][\p{L}' ’-]+(?:\s[\p{Lu}][\p{L}' ’-]+)?)/u.exec(texte);
+  // « 69003 Lyon » : le code postal est l'indice le plus sûr. Sur la MÊME
+  // ligne seulement (`[ \t]`, pas `\s`) : sinon le titre en majuscules qui
+  // suit (« EXPÉRIENCES ») se collait à la ville (lot « Pré-remplissage »).
+  const postal = /\b\d{5}[ \t]+([\p{Lu}][\p{L}' ’-]+(?:[ \t][\p{Lu}][\p{L}' ’-]+)?)/u.exec(texte);
   if (postal) return capitaliser(postal[1].trim());
 
   const normalise = normaliser(texte);

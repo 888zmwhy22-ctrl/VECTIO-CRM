@@ -58,7 +58,7 @@ import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { preparerCreationCompte } from "@/lib/services/comptes";
 import { preparerCreationContact } from "@/lib/services/contacts";
 import { preparerCreationActivite } from "@/lib/services/activites";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { MISSIONS_QUI_OCCUPENT, refusSurPersonne } from "@/lib/services/visibilite";
 import type { ExperienceCandidat } from "@/generated/prisma/client";
@@ -163,6 +163,55 @@ export async function creerExperience(
     return creee;
   });
   return reussite(experience);
+}
+
+/** Au-delà, ce n'est plus un parcours lu dans un fichier : on refuse plutôt que de couper. */
+export const EXPERIENCES_MAX_A_LA_CREATION = 30;
+
+/**
+ * Les expériences lues dans le fichier d'un candidat qu'on CRÉE (lot
+ * « Pré-remplissage ») : vérifiées toutes SANS RIEN ÉCRIRE, puis écrites dans
+ * la transaction de la création — candidat, CV et parcours, tout ou rien. Le
+ * rattachement au compte se fait comme pour une saisie (`compteCertain`) :
+ * d'office si c'est la même entreprise, jamais une création de compte.
+ *
+ * Le droit est celui de la création du candidat, que l'appelant a vérifié :
+ * on n'écrit pas le parcours d'un autre.
+ */
+export async function preparerExperiencesDuNouveauCandidat(
+  entrees: readonly unknown[],
+): Promise<ResultatService<(transaction: ClientTransaction, candidatId: string, contexte: Contexte) => Promise<void>>> {
+  if (entrees.length === 0) return reussite(async () => {});
+  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
+  if (eteinte) return eteinte;
+  if (entrees.length > EXPERIENCES_MAX_A_LA_CREATION) {
+    return echecEtat(`Au plus ${EXPERIENCES_MAX_A_LA_CREATION} expériences à la création : retirez-en, ou ajoutez-les ensuite sur la fiche.`);
+  }
+
+  const lues = [];
+  for (const [index, entree] of entrees.entries()) {
+    const analyse = schemaExperience.safeParse(entree);
+    if (!analyse.success) {
+      const echecLigne = echecValidation(analyse.error);
+      return { ...echecLigne, message: `Expérience n° ${index + 1} : ${echecLigne.message}` };
+    }
+    lues.push(analyse.data);
+  }
+
+  const comptes = await comptesComparables();
+  const avecCompte = lues.map((donnees) => ({
+    donnees,
+    compteId: rattachementCertain(comptesRessemblants({ nom: donnees.entreprise, entite: donnees.entiteCitee }, comptes))?.id ?? null,
+  }));
+
+  return reussite(async (transaction: ClientTransaction, candidatId: string, contexte: Contexte) => {
+    for (const { donnees, compteId } of avecCompte) {
+      const creee = await transaction.experienceCandidat.create({
+        data: { ...donnees, candidatId, compteId, accordReferenceLe: null, accordReference: "A_DEMANDER" },
+      });
+      await journaliserCreation(transaction, "EXPERIENCE", creee.id, contexte);
+    }
+  });
 }
 
 /**

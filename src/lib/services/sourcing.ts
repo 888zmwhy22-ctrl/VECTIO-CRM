@@ -45,7 +45,8 @@ import {
   type CorrespondanceCandidat,
 } from "@/lib/dedoublonnage";
 import { lireTexteCv, type IssueLecture } from "@/lib/cv/lecture";
-import { AUCUN_CHAMP_LU, analyserTexteCv, ajouterCompetences, type ChampsLusDansLeCv } from "@/lib/cv/extraction";
+import { AUCUN_CHAMP_LU, ajouterCompetences, type ChampsLusDansLeCv } from "@/lib/cv/extraction";
+import { lireProfil, typePieceDuProfil } from "@/lib/cv/profil";
 import { echeanceInformation } from "@/lib/information-rgpd";
 import { etapeBusinessDe } from "@/lib/business";
 import {
@@ -91,6 +92,7 @@ import {
   type FichierRecu,
 } from "@/lib/services/documents";
 import { signalerActivite } from "@/lib/signaux-activite";
+import { oppositionCommercialeDe } from "@/lib/services/oppositions";
 import { Prisma, type Candidat } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -385,6 +387,8 @@ export type LectureCv = {
   /** Même prénom et nom seulement : un homonyme possible, qui n'empêche rien. */
   /** `id` vide : un homonyme qu'on ne voit pas — ni lien, ni nom (audit I3). */
   homonymes: { id: string | null; nom: string; phrase: string }[];
+  /** Opposée au démarchage commercial : un AVERTISSEMENT, jamais un refus (lot « Pré-remplissage »). */
+  opposition: "OUI" | "NON" | "INCONNU";
 };
 
 /** Une correspondance bloquante, décrite pour le bandeau « Déjà dans le CRM ». */
@@ -405,6 +409,7 @@ async function decrireCorrespondance(
 export async function lireCvPourSourcing(
   fichier: FichierRecu,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<LectureCv>> {
   const refus = exigerDroit(contexte, "creer", "CANDIDAT");
   if (refus) return refus;
@@ -413,7 +418,9 @@ export async function lireCvPourSourcing(
   if (!verifie.succes) return verifie;
 
   const { issue, texte } = await lireTexteCv(verifie.donnees.contenu, verifie.donnees.extension);
-  const champs = issue === "LU" ? analyserTexteCv(texte) : { ...AUCUN_CHAMP_LU };
+  // La même lecture que la création d'une fiche (lot « Pré-remplissage ») :
+  // un export LinkedIn s'y lit par sa forme fixe, un CV par ses règles.
+  const champs = issue === "LU" ? lireProfil(texte, maintenant).champs : { ...AUCUN_CHAMP_LU };
 
   const doublons = await chercherDoublonsCandidat(
     {
@@ -431,6 +438,7 @@ export async function lireCvPourSourcing(
   return reussite({
     issue,
     champs,
+    opposition: await oppositionCommercialeDe(champs),
     connu: bloquante ? await decrireCorrespondance(bloquante, contexte) : null,
     homonymes: correspondances
       .filter((correspondance) => !correspondance.bloquant)
@@ -728,7 +736,8 @@ export async function joindreCvSourcing(
   fichier: FichierRecu,
   competencesDetectees: readonly string[],
   contexte: Contexte,
-): Promise<ResultatService<{ competencesAjoutees: string[] }>> {
+  maintenant = new Date(),
+): Promise<ResultatService<{ competencesAjoutees: string[]; typePiece: "CV" | "PROFIL_LINKEDIN" }>> {
   const refusDroit = exigerDroit(contexte, "creer", "DOCUMENT");
   if (refusDroit) return refusDroit;
 
@@ -741,6 +750,14 @@ export async function joindreCvSourcing(
   const verifie = verifierFichierDocument(fichier);
   if (!verifie.succes) return verifie;
 
+  // Un export LinkedIn ne remplace pas le CV déjà là : il se range à côté,
+  // en « Profil LinkedIn » (décision de Louis du 02/12/2026).
+  const lecture = await lireTexteCv(verifie.donnees.contenu, verifie.donnees.extension);
+  const origine = lecture.issue === "LU" ? lireProfil(lecture.texte, maintenant).origine : "CV";
+  const aDejaUnCv =
+    (await db.document.count({ where: { candidatId, type: "CV", ...ACTIF, fichierEffaceLe: null } })) > 0;
+  const typePiece = typePieceDuProfil(origine, aDejaUnCv);
+
   const competences = ajouterCompetences(actuel.competences, competencesDetectees);
   const avant = normaliser(actuel.competences ?? "");
   const ajoutees = competencesDetectees.filter((libelleCompetence) => !avant.includes(normaliser(libelleCompetence)));
@@ -751,7 +768,7 @@ export async function joindreCvSourcing(
     await db.$transaction(async (transaction) => {
       await ecrireDocument(
         transaction,
-        { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, cleStockage },
+        { documentId, candidatId, missionId: null, type: typePiece, fichier: verifie.donnees, cleStockage },
         contexte,
       );
       if (competences !== actuel.competences) {
@@ -763,7 +780,7 @@ export async function joindreCvSourcing(
     await retirerFichierOrphelin(cleStockage);
     throw erreur;
   }
-  return reussite({ competencesAjoutees: competences === actuel.competences ? [] : ajoutees });
+  return reussite({ competencesAjoutees: competences === actuel.competences ? [] : ajoutees, typePiece });
 }
 
 // -----------------------------------------------------------------------------

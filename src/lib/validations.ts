@@ -662,6 +662,15 @@ export const schemaCompteACreer = schemaCompte.extend({
   statut: parmiReferentiel(STATUTS_COMPTE).default(STATUT_COMPTE_PAR_DEFAUT),
   typeCompte: parmiReferentiel(TYPES_COMPTE).default(TYPE_COMPTE_PAR_DEFAUT),
   /**
+   * Lot « Pré-remplissage » : un compte prospect créé depuis un contact se
+   * déclare d'emblée « secteur public ou marchés publics », comme à l'import —
+   * il sort alors des comptes à travailler, sauf exception cochée plus tard
+   * sur sa fiche. Absent : non (la valeur par défaut de la colonne).
+   */
+  marchesPublics: z
+    .preprocess((valeur) => (valeur === "on" || valeur === "true" ? true : valeur === "false" || valeur === "" ? false : valeur), z.boolean())
+    .optional(),
+  /**
    * Lot « Intelligence de compte » : la réponse à l'AVERTISSEMENT d'un nom
    * voisin (« Méridien » face à « Méridien Tech »). « DISTINCTE », ou
    * « FILIALE:<id> » pour rattacher le nouveau compte à celui-là. Absente

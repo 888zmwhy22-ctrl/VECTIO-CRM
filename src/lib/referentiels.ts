@@ -906,6 +906,15 @@ export const TYPES_DOCUMENT = [
     aide: "Proposition technique et commerciale, déposée au R+ ou au D+. Facultative pour l'instant.",
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
+  {
+    // Lot « Pré-remplissage » : un export PDF LinkedIn déposé pour un candidat
+    // qui a DÉJÀ un CV. Il ne le remplace pas (décision de Louis du
+    // 02/12/2026) — sans CV, l'export est rangé comme CV.
+    valeur: "PROFIL_LINKEDIN",
+    libelle: "Profil LinkedIn",
+    ton: "accent",
+    aide: "Export PDF du profil LinkedIn, rangé à côté du CV sans le remplacer.",
+  },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
   // Q3b : déposés par le dossier RH seulement, jamais par le dépôt ordinaire,
   // et lus par la ligne hiérarchique et les RH — pas par tout le vivier.

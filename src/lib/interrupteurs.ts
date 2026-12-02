@@ -122,6 +122,16 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
+  // Lot « Pré-remplissage » (02/12/2026) : un CV ou un export PDF LinkedIn
+  // déposé remplit la fiche d'un candidat ou d'un contact, lu sur place
+  // (règle 23). Éteint en production jusqu'à la recette de Louis — l'objectif
+  // à y vérifier : une fiche créée en moins de 30 secondes, fichier compris.
+  PRE_REMPLISSAGE: {
+    libelle: "Pré-remplir une fiche candidat ou contact depuis un CV ou un export LinkedIn",
+    chantier: "Lot « Pré-remplissage »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

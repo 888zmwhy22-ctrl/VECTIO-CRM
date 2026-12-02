@@ -22,6 +22,7 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin, ficheVisible, filtreContacts } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
+import { cleLinkedin } from "@/lib/dedoublonnage";
 import {
   schemaContact,
   schemaContactACreer,
@@ -276,7 +277,7 @@ export function calculerDateOptOut(
  * Le message NOMME DONC QUI LE SUIT — sans cela, « déjà utilisé par Sarah
  * Benali » enverrait chercher une fiche qu'on ne peut pas ouvrir.
  */
-async function verifierEmailLibre(
+export async function verifierEmailLibre(
   email: string | null,
   contexte: Contexte,
   idExclu?: string,
@@ -325,6 +326,62 @@ async function verifierEmailLibre(
   );
 }
 
+/**
+ * LE MÊME PROFIL LINKEDIN DÉSIGNE LA MÊME PERSONNE (lot « Pré-remplissage »,
+ * décision de Louis du 02/12/2026) : comme l'email, il ne se partage pas entre
+ * deux contacts, et le refus nomme qui suit la fiche existante. C'est la clé
+ * qui compte quand un export LinkedIn n'apporte aucun email.
+ *
+ * Toute la base, périmètre non compris (règle 17). Le contact n'a pas de
+ * colonne de clé : on présélectionne en SQL par l'identifiant du profil,
+ * insensible à la casse, puis on compare la clé normalisée en mémoire.
+ */
+export async function verifierLinkedinLibre(
+  linkedinUrl: string | null | undefined,
+  contexte: Contexte,
+  idExclu?: string,
+): Promise<EchecService | null> {
+  const cle = cleLinkedin(linkedinUrl);
+  if (!cle) return null;
+
+  const proches = await db.contact.findMany({
+    where: { linkedinUrl: contientTexte(cle), ...(idExclu ? { id: { not: idExclu } } : {}) },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      linkedinUrl: true,
+      archiveLe: true,
+      proprietaire: { select: { prenom: true, nom: true } },
+    },
+  });
+  const existant = proches.find((contact) => cleLinkedin(contact.linkedinUrl) === cle);
+  if (!existant) return null;
+
+  const suivi = existant.proprietaire
+    ? `, suivi par ${nomComplet(existant.proprietaire.prenom, existant.proprietaire.nom)} — demandez-lui le transfert`
+    : "";
+  const ouvrir = await resoudreManques(
+    [manque("CONTACT_EXISTANT", `la fiche existante de ${existant.prenom} ${existant.nom}`, { ficheId: existant.id })],
+    contexte,
+  );
+  if (existant.archiveLe) {
+    return avecManques(
+      echec(
+        `Ce profil LinkedIn appartient à ${existant.prenom} ${existant.nom}, dont la fiche est archivée : restaurez-la plutôt que d'en créer une nouvelle.`,
+        { linkedinUrl: ["Profil d'un contact archivé."] },
+      ),
+      ouvrir,
+    );
+  }
+  return avecManques(
+    echec(`Ce profil LinkedIn est déjà celui de ${existant.prenom} ${existant.nom}${suivi}.`, {
+      linkedinUrl: ["Profil déjà présent dans la base."],
+    }),
+    ouvrir,
+  );
+}
+
 export async function creerContact(
   entree: unknown,
   contexte: Contexte,
@@ -340,6 +397,9 @@ export async function creerContact(
  * pour un interlocuteur cité — sa famille de direction, et la date de la
  * citation comme date de collecte.
  */
+/** Le compte créé dans la même transaction que le contact. */
+export type RattachementEnCreation = { compteId: string; entite: string };
+
 export type ComplementContact = { familleDirection?: string | null; dateCollecte?: Date };
 
 /**
@@ -350,7 +410,8 @@ export async function preparerCreationContact(
   entree: unknown,
   contexte: Contexte,
   complement: ComplementContact = {},
-): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Contact>>> {
+  options: { compteEnCreation?: boolean } = {},
+): Promise<ResultatService<(transaction: ClientTransaction, rattachement?: RattachementEnCreation) => Promise<Contact>>> {
   const analyse = schemaContactACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -369,6 +430,16 @@ export async function preparerCreationContact(
 
   const conflit = await verifierEmailLibre(reste.email, contexte);
   if (conflit) return conflit;
+  const memeProfil = await verifierLinkedinLibre(reste.linkedinUrl, contexte);
+  if (memeProfil) return memeProfil;
+
+  // Le compte créé dans la MÊME transaction (« Créer le compte prospect »,
+  // lot « Pré-remplissage ») n'existe pas encore : c'est l'écriture qui en
+  // reçoit l'identifiant et la société. Sans lui, un compte nommé ici serait
+  // une seconde porte de rattachement.
+  if (options.compteEnCreation && reste.compteId) {
+    return echec("Choisissez un compte existant OU créez-en un, pas les deux.", { compteId: ["Un seul compte."] });
+  }
 
   const refus = await verifierReferencesActives({
     compteId: reste.compteId,
@@ -385,14 +456,19 @@ export async function preparerCreationContact(
   const societe = await societeDuContact(reste.compteId, contexte);
   if (!societe.succes) return societe;
 
-  return reussite(async (transaction: ClientTransaction) => {
+  return reussite(async (transaction: ClientTransaction, rattachement?: RattachementEnCreation) => {
+    if (options.compteEnCreation && !rattachement) {
+      throw new Error("Le compte créé avec ce contact n'a pas été transmis à son écriture.");
+    }
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
       data: {
         ...reste,
         ...complement,
-        entite: societe.donnees,
+        // RÈGLE 32 : un contact prend la société de son compte.
+        ...(rattachement ? { compteId: rattachement.compteId } : {}),
+        entite: rattachement?.entite ?? societe.donnees,
         proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         optOut,
         optOutLe: optOut ? new Date() : null,
@@ -444,6 +520,8 @@ export async function modifierContact(
 
   const conflit = await verifierEmailLibre(reste.email, contexte, id);
   if (conflit) return conflit;
+  const memeProfil = await verifierLinkedinLibre(reste.linkedinUrl, contexte, id);
+  if (memeProfil) return memeProfil;
 
   const refus = await verifierReferencesActives(
     { compteId: reste.compteId, managerId: reste.managerId },
