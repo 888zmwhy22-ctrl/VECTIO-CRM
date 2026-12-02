@@ -401,3 +401,20 @@ describe("contact : « Créer le compte prospect »", () => {
     expect(await db.compte.count()).toBe(1);
   });
 });
+
+describe("droits : lire un fichier, c'est déjà préparer une création", () => {
+  it("sans le droit de créer un candidat ni un contact, les deux lectures sont refusées et rien n'est écrit", async () => {
+    const sansDroit = contexteDe(null, {
+      habilitation: { id: "hab_vide", nom: "Aucune permission", permissions: new Set(), portee: "SOI" },
+    });
+    const avant = await empreinte();
+
+    expect(
+      attendreEchec(await preRemplissage.lireFichierPourCandidat(fichier(EXPORT_LINKEDIN_FR), sansDroit, MAINTENANT)).code,
+    ).toBe("DROIT");
+    expect(
+      attendreEchec(await preRemplissage.lireFichierPourContact(fichier(EXPORT_LINKEDIN_FR), sansDroit, MAINTENANT)).code,
+    ).toBe("DROIT");
+    expect(await empreinte()).toEqual(avant);
+  });
+});
