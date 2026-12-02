@@ -36,6 +36,7 @@ import {
 import { ListeManques, cleDuManque, plusRienAilleurs } from "@/components/manques/liste-manques";
 import { useBrouillon, useDefilerALaReprise, useReprise } from "@/components/manques/brouillon";
 import type { ManqueAffiche } from "@/lib/manques";
+import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
 
 export type PositionnementAffiche = {
   id: string;
@@ -341,6 +342,9 @@ function CartePositionnement({
         <div className="mt-2 space-y-1.5 rounded-md border border-succes/25 bg-succes/[0.05] p-2">
           <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM vendu (€)" className="h-7 text-xs" />
           <Champ aria-label="Démarrage prévu" type="date" value={demarrage} onChange={(e) => setDemarrage(e.target.value)} className="h-7 text-xs" />
+          {/* Lot « Moulinette TJM » : la marge du TJM tapé, avant de valider.
+              Se tait d'elle-même si la fonction est éteinte. */}
+          <ApercuMoulinette candidatId={positionnement.candidat.id} prixVente={tjm} compact />
           <div className="flex justify-end gap-1.5">
             <button type="button" onClick={abandonner} className="text-xs text-texte-doux hover:text-texte">Annuler</button>
             <Bouton

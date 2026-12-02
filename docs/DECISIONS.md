@@ -125,6 +125,33 @@ de Louis, dans l'ordre d'EXPLOITATION § 4.6** :
 - Pas d'interrupteur (une version de Node ne s'éteint pas) ; pas de
   nouveauté à annoncer : rien ne change à l'écran.
 
+### Lot « Moulinette TJM » (03/12/2026)
+
+Couvert par les tests (`tests/moulinette.test.ts` : les cinq cas de
+contrôle de Louis au centime ; `tests/services/moulinette.test.ts` : la
+règle 19). Fenêtre et aperçu de fiche vus à l'écran sur la base de démo.
+Interrupteur `MOULINETTE_TJM`, allumé en recette, éteint en production.
+
+Deux choix à confirmer par Louis :
+- l'Excel écrit « taux de charge 1,5 + structure 0,3 du brut » (× 1,8) ; le
+  CRM écrit charges 50 % puis structure 20 % du coût chargé — le même × 1,8.
+  Pour retrouver l'Excel, régler les Paramètres financiers ainsi, plus le
+  Navigo en « transport par mois » (90,80 €) ;
+- formation et prime d'expérience entrent dans le coût SANS charges ni
+  structure (ce ne sont pas du brut). Si la prime d'expérience est un
+  salaire chargé, il suffit de l'ajouter au brut.
+
+- [ ] Administration › Paramètres financiers : quatre nouveaux champs
+      (transport par mois, mois de salaire, objectifs de marge 40 % / 25 %)
+- [ ] ⌘K, taper « tjm » : « Moulinette TJM » ouvre la fenêtre sans quitter
+      la page (une saisie en cours reste là)
+- [ ] Les cinq cas de contrôle, avec les paramètres de l'Excel
+- [ ] Fiche candidat et fiche consultant : carte « Moulinette TJM » (base
+      nommée ; « salaire réservé » pour qui ne voit pas les coûts)
+- [ ] Fiche besoin › positionnement › R+ : la marge suit le TJM tapé
+- **Nouveauté** : « Moulinette TJM : coût, tarif de référence et marge d'un
+  consultant, depuis la bulle d'actions (⌘K) et sur chaque fiche. »
+
 ### Lot « Blocages d'administration » (03/12/2026)
 
 Couvert par les tests (`tests/services/blocages-administration.test.ts`,

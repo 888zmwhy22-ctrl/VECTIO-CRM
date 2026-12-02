@@ -30,6 +30,7 @@ import {
   ArrowRight,
   Briefcase,
   Building2,
+  Calculator,
   ClipboardCheck,
   CalendarPlus,
   Contact,
@@ -52,6 +53,14 @@ import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche"
 import { cn } from "@/lib/utils";
 import { Flottant } from "@/components/ui/flottant";
 import { challengeAMettreEnAvant, contexteDeLaPage, rechercher } from "@/app/recherche/actions";
+import { ouvrirMoulinette } from "@/components/moulinette/fenetre-moulinette";
+
+/**
+ * Lot « Moulinette TJM » : un OUTIL, pas une page — il s'ouvre en fenêtre
+ * par-dessus l'écran (décision de Louis : pas d'entrée de menu). La bulle le
+ * propose toujours, et la recherche ⌘K le retrouve par ces mots.
+ */
+const MOTS_MOULINETTE = /moulin|tjm|cjm|marge|tarif|salaire|cout|coût|augment/i;
 
 type Action = { libelle: string; href: string; icone: LucideIcon };
 
@@ -155,7 +164,7 @@ const LIBELLES: Record<ResultatRecherche["type"], string> = {
   CHALLENGE: "Challenges",
 };
 
-export function BulleActions({ actif }: { actif: boolean }) {
+export function BulleActions({ actif, moulinette = false }: { actif: boolean; moulinette?: boolean }) {
   const chemin = usePathname();
   const router = useRouter();
   const [ouverte, setOuverte] = useState(false);
@@ -241,7 +250,17 @@ export function BulleActions({ actif }: { actif: boolean }) {
     signaler,
   ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
-  const liens = recherche ? recherche.resultats.map((r) => r.href) : actions.map((a) => a.href);
+  // L'outil en tête de la recherche quand un mot l'appelle ; en fin de liste
+  // sinon. Il n'a pas d'adresse : Entrée l'ouvre au lieu de naviguer.
+  const outilTrouve = moulinette && requete.trim().length >= 2 && MOTS_MOULINETTE.test(requete);
+  const liens: (string | null)[] = recherche
+    ? [...(outilTrouve ? [null] : []), ...recherche.resultats.map((r) => r.href)]
+    : [...actions.map((a) => a.href), ...(moulinette ? [null] : [])];
+
+  function lancerMoulinette() {
+    setOuverte(false);
+    ouvrirMoulinette();
+  }
 
   function auClavierDansLaRecherche(evenement: React.KeyboardEvent<HTMLInputElement>) {
     if (evenement.key === "ArrowDown") {
@@ -250,9 +269,11 @@ export function BulleActions({ actif }: { actif: boolean }) {
     } else if (evenement.key === "ArrowUp") {
       evenement.preventDefault();
       setIndexActif((i) => Math.max(i - 1, 0));
-    } else if (evenement.key === "Enter" && liens[indexActif]) {
+    } else if (evenement.key === "Enter" && indexActif < liens.length) {
       evenement.preventDefault();
-      router.push(liens[indexActif]);
+      const lien = liens[indexActif];
+      if (lien === null) lancerMoulinette();
+      else router.push(lien);
     }
   }
 
@@ -289,8 +310,22 @@ export function BulleActions({ actif }: { actif: boolean }) {
           </label>
 
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
+            {recherche && outilTrouve ? (
+              <div className="py-1">
+                <span className="block px-4 py-1 text-xs font-bold tracking-wider text-texte-doux uppercase">Outils</span>
+                <button
+                  type="button"
+                  onClick={lancerMoulinette}
+                  onMouseEnter={() => setIndexActif(0)}
+                  className={cn("flex w-full items-center gap-3 px-4 py-2 text-left", indexActif === 0 && "bg-marque-doux")}
+                >
+                  <Calculator aria-hidden className="size-4 shrink-0 text-texte-doux" />
+                  <span className="text-sm font-semibold text-texte">Moulinette TJM</span>
+                </button>
+              </div>
+            ) : null}
             {recherche ? (
-              recherche.resultats.length === 0 && recherche.ailleurs.length === 0 ? (
+              recherche.resultats.length === 0 && recherche.ailleurs.length === 0 && !outilTrouve ? (
                 <p className="px-4 py-3 text-sm text-texte-doux">Rien ne correspond dans ce que vous voyez.</p>
               ) : (
                 <>
@@ -301,7 +336,7 @@ export function BulleActions({ actif }: { actif: boolean }) {
                       <div key={type} className="py-1">
                         <span className="block px-4 py-1 text-xs font-bold tracking-wider text-texte-doux uppercase">{LIBELLES[type]}</span>
                         {duType.map((resultat) => {
-                          const index = recherche.resultats.indexOf(resultat);
+                          const index = recherche.resultats.indexOf(resultat) + (outilTrouve ? 1 : 0);
                           const Icone = ICONES[type];
                           return (
                             <Link
@@ -352,6 +387,22 @@ export function BulleActions({ actif }: { actif: boolean }) {
                     {action.libelle}
                   </Link>
                 ))}
+                {moulinette ? (
+                  <button
+                    type="button"
+                    onClick={lancerMoulinette}
+                    onMouseEnter={() => setIndexActif(actions.length)}
+                    className={cn(
+                      "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-texte",
+                      indexActif === actions.length && "bg-marque-doux",
+                    )}
+                  >
+                    <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque-doux text-marque-texte">
+                      <Calculator className="size-4" />
+                    </span>
+                    Moulinette TJM
+                  </button>
+                ) : null}
               </>
             )}
           </div>

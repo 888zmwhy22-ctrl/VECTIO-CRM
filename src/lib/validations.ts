@@ -3003,6 +3003,25 @@ function lu(lecteur: (texte: string) => number | null, libelle: string, obligato
   );
 }
 
+/** Comme `lu`, mais un champ vide (ou absent) prend la valeur par défaut. */
+function luParDefaut(lecteur: (texte: string) => number | null, libelle: string, parDefaut: number) {
+  return z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        if (texte === "") return parDefaut;
+        const valeur = lecteur(texte);
+        if (valeur === null || valeur < 0) {
+          ctx.addIssue({ code: "custom", message: `${libelle} illisible : « ${texte} ».` });
+          return z.NEVER;
+        }
+        return valeur;
+      }),
+  );
+}
+
 const joursParAn = (libelle: string) =>
   lu((texte) => (/^\d{1,3}$/.test(texte) && Number(texte) <= 366 ? Number(texte) : null), libelle, true);
 
@@ -3021,8 +3040,21 @@ export const schemaParametresFinanciers = z
     ticketsRestaurant: lu(lireMontantCentimes, "Les tickets restaurant", false),
     transport: lu(lireMontantCentimes, "Le transport", false),
     mutuelle: lu(lireMontantCentimes, "La mutuelle", false),
+    // Lot « Moulinette TJM » : vides, ils prennent les valeurs de Louis.
+    transportMois: lu(lireMontantCentimes, "Le transport mensuel", false),
+    moisDeSalaire: luParDefaut(lireTauxCentiemes, "Le nombre de mois de salaire", 1200),
+    objectifMargeSalarie: luParDefaut(lireTauxCentiemes, "L'objectif de marge salarié", 4000),
+    objectifMargeFreelance: luParDefaut(lireTauxCentiemes, "L'objectif de marge freelance", 2500),
   })
   .refine((parametres) => parametres.joursCongesParAn < parametres.joursOuvresParAn, {
     message: "Les jours de congés doivent être moins nombreux que les jours ouvrés.",
     path: ["joursCongesParAn"],
+  })
+  .refine((parametres) => parametres.moisDeSalaire > 0, {
+    message: "Le nombre de mois de salaire doit être positif.",
+    path: ["moisDeSalaire"],
+  })
+  .refine((parametres) => parametres.objectifMargeSalarie < 10_000 && parametres.objectifMargeFreelance < 10_000, {
+    message: "Une marge sur le prix de vente reste sous 100 %.",
+    path: ["objectifMargeSalarie"],
   });

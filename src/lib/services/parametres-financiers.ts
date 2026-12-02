@@ -42,6 +42,7 @@ const CHAMPS_COUT = {
   ticketsRestaurantCentimesParJour: true,
   transportCentimesParJour: true,
   mutuelleCentimesParJour: true,
+  transportCentimesParMois: true,
 } as const;
 
 /**
@@ -113,6 +114,10 @@ export async function enregistrerParametresFinanciers(
     ticketsRestaurantCentimesParJour: donnees.ticketsRestaurant,
     transportCentimesParJour: donnees.transport,
     mutuelleCentimesParJour: donnees.mutuelle,
+    transportCentimesParMois: donnees.transportMois,
+    moisDeSalaireCentiemes: donnees.moisDeSalaire,
+    objectifMargeSalarieCentiemes: donnees.objectifMargeSalarie,
+    objectifMargeFreelanceCentiemes: donnees.objectifMargeFreelance,
     modifieParId: contexte.utilisateurId,
   };
 

@@ -22,6 +22,10 @@ export type ValeursParametres = {
   ticketsRestaurant: string;
   transport: string;
   mutuelle: string;
+  transportMois: string;
+  moisDeSalaire: string;
+  objectifMargeSalarie: string;
+  objectifMargeFreelance: string;
 };
 
 function Envoyer() {
@@ -65,6 +69,18 @@ export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: st
       </ChampFormulaire>
       <ChampFormulaire id="mutuelle" libelle="Mutuelle (€ par jour travaillé)" erreurs={erreurs?.mutuelle}>
         <Champ id="mutuelle" name="mutuelle" inputMode="decimal" placeholder="0" defaultValue={v("mutuelle")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="transportMois" libelle="Transport (€ par mois)" aide="Le pass Navigo : compté sur douze mois, puis réparti sur les jours facturables." erreurs={erreurs?.transportMois}>
+        <Champ id="transportMois" name="transportMois" inputMode="decimal" placeholder="0" defaultValue={v("transportMois")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="moisDeSalaire" libelle="Mois de salaire par an" aide="12 par défaut ; 13 avec un treizième mois." erreurs={erreurs?.moisDeSalaire}>
+        <Champ id="moisDeSalaire" name="moisDeSalaire" inputMode="decimal" placeholder="12" defaultValue={v("moisDeSalaire")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="objectifMargeSalarie" libelle="Objectif de marge salarié (% du prix de vente)" aide="Proposé par défaut dans la moulinette TJM." erreurs={erreurs?.objectifMargeSalarie}>
+        <Champ id="objectifMargeSalarie" name="objectifMargeSalarie" inputMode="decimal" placeholder="40" defaultValue={v("objectifMargeSalarie")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="objectifMargeFreelance" libelle="Objectif de marge freelance (% du prix de vente)" aide="Freelance et portage." erreurs={erreurs?.objectifMargeFreelance}>
+        <Champ id="objectifMargeFreelance" name="objectifMargeFreelance" inputMode="decimal" placeholder="25" defaultValue={v("objectifMargeFreelance")} />
       </ChampFormulaire>
       <div className="flex items-center gap-3 sm:col-span-2">
         <Envoyer />

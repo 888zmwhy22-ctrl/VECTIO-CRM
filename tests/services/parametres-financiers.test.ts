@@ -28,6 +28,7 @@ const PARAMETRES: ParametresCout = {
   ticketsRestaurantCentimesParJour: 600,
   transportCentimesParJour: 400,
   mutuelleCentimesParJour: 0,
+  transportCentimesParMois: 0,
 };
 
 describe("le coût journalier, pur", () => {
