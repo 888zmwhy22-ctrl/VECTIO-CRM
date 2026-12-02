@@ -25,3 +25,20 @@ export async function deconnecterMicrosoft(): Promise<ResultatAction> {
   revalidatePath("/utilisateur/connexions");
   return { succes: true };
 }
+
+/**
+ * Lot « Connexions API » : importer ses appels Flunter. Le service décide de
+ * tout (interrupteur, clé, rattachement) ; l'action rafraîchit les écrans
+ * qui comptent les cold calls.
+ */
+export async function importerMesAppelsFlunter(jours: number) {
+  const { importerAppelsFlunter } = await import("@/lib/services/flunter");
+  const resultat = await appelerService(
+    async () => importerAppelsFlunter({ jours }, await contexteCourant()),
+    "L'import des appels Flunter n'a pas abouti.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/utilisateur/connexions");
+  revalidatePath("/tableau-de-bord");
+  return { succes: true as const, bilan: resultat.donnees };
+}

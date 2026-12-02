@@ -1598,6 +1598,8 @@ export const SOURCES_ECHANGE = [
   { valeur: "OUTLOOK_EMAIL", libelle: "Email Outlook", ton: "accent" },
   { valeur: "OUTLOOK_RDV", libelle: "Rendez-vous Outlook", ton: "info" },
   { valeur: "TEAMS", libelle: "Réunion Teams", ton: "premium" },
+  // Lot « Connexions API » : un appel passé dans Flunter, importé d'un bouton.
+  { valeur: "FLUNTER_APPEL", libelle: "Appel Flunter", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type SourceEchange = (typeof SOURCES_ECHANGE)[number]["valeur"];

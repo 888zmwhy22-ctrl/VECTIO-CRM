@@ -42,7 +42,7 @@
  * =============================================================================
  */
 
-import { fonctionActive } from "@/lib/interrupteurs";
+import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import {
   enregistrerFichierDepose,
@@ -54,6 +54,7 @@ import {
   cleFacture,
   sourceFacturation,
   sourcePaie,
+  identifiantsQonto,
   typeConnecteurFacturation,
   typeConnecteurPaie,
   type ExportDepose,
@@ -510,6 +511,15 @@ export async function synchroniserFinance(
       : typeConnecteurFacturation();
 
   const source = fichier?.outil ?? OUTIL_DU_CONNECTEUR[connecteur] ?? null;
+
+  // Lot « Connexions API » : l'API Qonto a son interrupteur (règle 40), et
+  // sans ses clés elle n'a parlé à personne — refus sans trace, comme
+  // « rien n'est configuré ».
+  if (connecteur === "qonto" && !fichier) {
+    const eteinte = refusFonctionEteinte("CONNEXION_QONTO");
+    if (eteinte) return eteinte;
+    if (!identifiantsQonto()) return echec(refusSourceFinanciere("facturation", connecteur));
+  }
 
   if (!source) {
     // Rien n'a été appelé, rien n'est entré : on ne trace pas une

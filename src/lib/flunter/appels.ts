@@ -1,0 +1,152 @@
+/**
+ * =============================================================================
+ *  Flunter — lecture des appels (lot « Connexions API »)
+ * =============================================================================
+ *  Le CRM LIT Flunter, il ne lui écrit rien : uniquement des GET. Les formes
+ *  viennent de la spécification publique (`api.flunter.com/v1/doc.json`,
+ *  relue le 03/12/2026) :
+ *    · `GET /v1/users`   → `{ data: [UserItem] }` (clé administrateur ou manager)
+ *    · `GET /v1/me`      → `{ data: UserItem }`
+ *    · `GET /v1/calls`   → `{ data: { results: [CallItem], totalPages, currentPage } }`
+ *    · `GET /v1/contacts/{uuid}` → `{ data: ContactItem }` (téléphone, société)
+ *  Authentification par l'en-tête `x-api-key` ; la clé naît au coffre
+ *  (FLUNTER-CLE-API) et n'arrive ici que par l'environnement (règle 12).
+ *
+ *  DONNÉES MINIMALES (règle 25) : on ne lit ni la transcription, ni son
+ *  résumé, ni l'enregistrement — la parole d'un tiers n'a rien à faire dans
+ *  le CRM. Un appel, c'est qui, à qui, quand, combien de temps, et s'il a
+ *  abouti.
+ * =============================================================================
+ */
+
+export const ADRESSE_FLUNTER = "https://api.flunter.com/v1";
+
+/** Un `fetch` remplaçable : les tests rejouent des réponses enregistrées. */
+export type LecteurFlunter = (
+  adresse: string,
+  init: { headers: Record<string, string> },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export type AppelFlunter = {
+  uuid: string;
+  le: Date;
+  dureeSecondes: number;
+  /** Statut d'appel Flunter : 3 décroché, 7 terminé, 4 sans réponse, 5 occupé… */
+  statut: number;
+  messagerie: boolean;
+  entrant: boolean;
+  contactUuid: string | null;
+  contactEmail: string | null;
+  contactNom: string | null;
+  /** Le numéro appelé (E.164). */
+  numero: string | null;
+};
+
+export type EchecFlunter = { succes: false; statut: number | null; message: string };
+type Lu<T> = { succes: true; donnees: T } | EchecFlunter;
+
+type Brut = Record<string, unknown>;
+const objet = (v: unknown): Brut | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Brut) : null);
+const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+const entier = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
+
+async function lireJson(lire: LecteurFlunter, cle: string, chemin: string): Promise<Lu<Brut>> {
+  let reponse: Awaited<ReturnType<LecteurFlunter>>;
+  try {
+    reponse = await lire(`${ADRESSE_FLUNTER}${chemin}`, { headers: { "x-api-key": cle, Accept: "application/json" } });
+  } catch {
+    return { succes: false, statut: null, message: "Flunter ne répond pas. Rien n'a été importé ; réessayez plus tard." };
+  }
+  if (reponse.status === 401) return { succes: false, statut: 401, message: "Flunter refuse la clé d'API (expirée ou révoquée : à renouveler au coffre)." };
+  if (reponse.status === 429) return { succes: false, statut: 429, message: "Flunter limite les appels : réessayez dans une minute." };
+  if (!reponse.ok) return { succes: false, statut: reponse.status, message: `Flunter a répondu ${reponse.status}. Rien n'a été importé.` };
+  const corps = objet(await reponse.json());
+  if (!corps) return { succes: false, statut: reponse.status, message: "Réponse de Flunter illisible. Rien n'a été importé." };
+  return { succes: true, donnees: corps };
+}
+
+/**
+ * L'identifiant Flunter d'une personne du CRM, par son adresse. La liste des
+ * utilisateurs n'est ouverte qu'à une clé d'administrateur ; à défaut, la clé
+ * est peut-être celle de la personne elle-même (`/me`).
+ */
+export async function utilisateurFlunter(lire: LecteurFlunter, cle: string, email: string): Promise<Lu<string | null>> {
+  const voulu = email.trim().toLowerCase();
+  const liste = await lireJson(lire, cle, "/users");
+  if (liste.succes && Array.isArray(liste.donnees.data)) {
+    const trouve = liste.donnees.data.map(objet).find((u) => texte(u?.email)?.toLowerCase() === voulu);
+    return { succes: true, donnees: texte(trouve?.uuid) };
+  }
+  if (!liste.succes && liste.statut !== 403) return liste;
+  const moi = await lireJson(lire, cle, "/me");
+  if (!moi.succes) return moi;
+  const data = objet(moi.donnees.data);
+  return { succes: true, donnees: texte(data?.email)?.toLowerCase() === voulu ? texte(data?.uuid) : null };
+}
+
+function lireAppel(brut: unknown): AppelFlunter | null {
+  const appel = objet(brut);
+  const uuid = texte(appel?.uuid);
+  const le = texte(appel?.createdAt);
+  if (!appel || !uuid || !le || Number.isNaN(new Date(le).getTime())) return null;
+  const contact = objet(appel.contact);
+  return {
+    uuid,
+    le: new Date(le),
+    dureeSecondes: entier(appel.callDuration) ?? 0,
+    statut: entier(appel.callStatus) ?? -1,
+    messagerie: texte(appel.voiceMailMessageUrl) !== null,
+    entrant: appel.isIncoming === true,
+    contactUuid: texte(contact?.uuid),
+    contactEmail: texte(contact?.email),
+    contactNom: texte(contact?.name),
+    numero: texte(appel.to),
+  };
+}
+
+const jourIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** Les appels SORTANTS d'une personne sur une période (bornes incluses), toutes pages. */
+export async function lireAppels(
+  lire: LecteurFlunter,
+  cle: string,
+  utilisateurUuid: string,
+  du: Date,
+  au: Date,
+): Promise<Lu<{ appels: AppelFlunter[]; illisibles: number }>> {
+  const appels: AppelFlunter[] = [];
+  let illisibles = 0;
+  // Un plafond : 50 pages de 1 000 appels suffisent largement à une période.
+  for (let page = 1; page <= 50; page++) {
+    const requete = new URLSearchParams({
+      "search[user][]": utilisateurUuid,
+      "search[dateRange][from]": jourIso(du),
+      "search[dateRange][to]": jourIso(au),
+      "search[isIncoming]": "false",
+      "sort[createdAt]": "ASC",
+      page: String(page),
+      limit: "1000",
+    });
+    const lu = await lireJson(lire, cle, `/calls?${requete}`);
+    if (!lu.succes) return lu;
+    const data = objet(lu.donnees.data);
+    const resultats = data?.results;
+    if (!Array.isArray(resultats)) return { succes: false, statut: null, message: "Réponse de Flunter illisible. Rien n'a été importé." };
+    for (const brut of resultats) {
+      const appel = lireAppel(brut);
+      if (appel) appels.push(appel);
+      else illisibles += 1;
+    }
+    const totalPages = entier(data?.totalPages) ?? 1;
+    if (page >= totalPages) break;
+  }
+  return { succes: true, donnees: { appels, illisibles } };
+}
+
+/** Le téléphone d'un contact Flunter, quand l'appel ne porte pas d'email connu. */
+export async function telephonesDuContact(lire: LecteurFlunter, cle: string, uuid: string): Promise<string[]> {
+  const lu = await lireJson(lire, cle, `/contacts/${encodeURIComponent(uuid)}`);
+  if (!lu.succes) return [];
+  const contact = objet(lu.donnees.data);
+  return [contact?.phone, contact?.phone2, contact?.phone3].map(texte).filter((t): t is string => t !== null);
+}

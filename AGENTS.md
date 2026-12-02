@@ -863,6 +863,14 @@ décision, pas paraphraser le *quoi* du code.
       de veille exporte des fenêtres qui se recouvrent, et « À faire » rempli
       de doublons ne se répare pas, il se vide. Ces deux champs sont des clés
       externes, donc techniques : ils ne vont pas dans `CHAMPS_SUIVIS`.
+    - **FLUNTER** (lot « Connexions API », `services/flunter.ts`,
+      interrupteur `CONNEXION_FLUNTER`) : chacun importe SES appels
+      sortants, d'un bouton (Mes connexions), en « Appel sortant » à son nom
+      — donc des cold calls comptés comme une saisie. `sourceExterneId`
+      « flunter:<uuid> » unique ; contact reconnu par email puis par numéro
+      (`cleTelephone`, un numéro partagé n'est pas une clé) ; un contact
+      inconnu ou opposé n'est PAS consigné, il est nommé. Ni transcription,
+      ni résumé, ni enregistrement.
     - **Données minimales** : le sujet, la date, le sens et les participants
       connus d'un email — jamais son corps. Ce qu'on ne reçoit pas ne peut ni
       traîner dans un journal, ni partir par erreur vers un service d'IA.
@@ -898,6 +906,13 @@ décision, pas paraphraser le *quoi* du code.
     - **Une ligne écartée est NOMMÉE**, jamais comptée en silence
       (`LigneEcartee`) : un connecteur qui rend « 47 lignes » sans dire qu'il
       en a jeté trois fait croire à un chiffre complet.
+    - **L'API QONTO** (lot « Connexions API », `src/lib/finance/qonto.ts`,
+      interrupteur `CONNEXION_QONTO`) : GET seulement, mêmes clés que
+      l'export ; HT = total − TVA, reçus en centimes ; un règlement se lit
+      sur la facture (aucun endpoint d'encaissements). Les clés
+      (`QONTO_IDENTIFIANT`, `QONTO_CLE_SECRETE`) désignent Qonto d'elles-mêmes ;
+      absentes ou référence de coffre non résolue (`secretDeLEnvironnement`),
+      c'est « non configuré », sans trace de synchronisation.
     - **Payfit ne sait pas pour quel client un jour a été travaillé** : son
       endpoint rend un total par contrat et par mois, sans projet ni mission.
       La ventilation d'un CRA par mission est donc un RAPPROCHEMENT fait dans
