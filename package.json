@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "npm@11.21.2",
   "engines": {
-    "node": "22.x",
+    "node": "24.x",
     "npm": "11.21.2"
   },
   "scripts": {
