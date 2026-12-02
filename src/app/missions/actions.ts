@@ -72,8 +72,16 @@ function rafraichirApresDPlus(id: string): void {
 }
 
 export async function enregistrerMission(id: string, donnees: FormData): Promise<ResultatAction> {
+  const entree = lireFormulaire(donnees);
+  // Les cases « FRAIS » étaient à l'écran : une case absente est décochée.
+  // Sans ce repère, le service garderait la valeur (un champ absent d'une
+  // demande ne change pas), et décocher une case n'aurait aucun effet.
+  if (entree.fraisAffiches === "oui") {
+    for (const cle of ["fraisTransportsEnCommun", "fraisForfaitSite", "fraisTicketRestaurant"]) entree[cle] ??= "false";
+  }
+  delete entree.fraisAffiches;
   const resultat = await appelerService(
-    async () => modifierMission(id, lireFormulaire(donnees), await contexteCourant()),
+    async () => modifierMission(id, entree, await contexteCourant()),
     "Cette mission n'a pas pu être modifiée.",
   );
 

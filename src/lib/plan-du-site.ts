@@ -317,6 +317,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     ouvreLAdministration: true,
   },
   {
+    cle: "modeles-documents",
+    libelle: "Modèles de documents",
+    description: "PTC, ordre de mission et suivi de mission : les modèles Word de chaque société, versionnés.",
+    href: "/administration/modeles-documents",
+    condition: fonction("DOCUMENTS_MISSION", permission("GERER_MODELES_DOCUMENTS")),
+    ouvreLAdministration: true,
+  },
+  {
     cle: "validation-variable",
     libelle: "Variable à valider",
     description: "Les montants dus du mois, à figer pour la paie, et le fichier pour la paie.",
@@ -624,6 +632,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
   "/administration/aide-appel": [tuile("aide-appel")],
+  "/administration/modeles-documents": [tuile("modeles-documents")],
+  "/administration/modeles-documents/version/[id]": [technique("Téléchargement d'une version de modèle, depuis sa page.")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],

@@ -1273,6 +1273,14 @@ export const schemaPreferences = z.object({
 
 export type DonneesPreferences = z.infer<typeof schemaPreferences>;
 
+/** Lot « Documents de mission » : son téléphone professionnel, ou rien. */
+export const schemaTelephonePro = z.object({
+  telephone: texteOptionnel.refine(
+    (valeur) => !valeur || /^[+\d][\d\s.()-]{5,24}$/.test(valeur),
+    "Un numéro de téléphone : chiffres, espaces, points ou tirets.",
+  ),
+});
+
 /** Lot 10h : un onglet du tableau de bord, et seulement l'un d'eux. */
 export const schemaOngletTableauDeBord = z.enum(
   ONGLETS_TABLEAU_DE_BORD.map((onglet) => onglet.valeur) as [OngletTableauDeBord, ...OngletTableauDeBord[]],
@@ -1327,6 +1335,19 @@ export const schemaDepart = schemaConfirmationNom.extend({
  * changer reviendrait à en créer une autre. Pour corriger une erreur de
  * consultant, on annule et on repart du besoin.
  */
+/**
+ * Une case de la mission (lot « Documents de mission ») : ABSENTE, elle vaut
+ * `undefined`, et le service garde la valeur actuelle. Le formulaire, qui
+ * n'envoie pas une case décochée, le dit lui-même (`missions/actions.ts`).
+ */
+const caseOptionnelle = z.preprocess(
+  normaliserVide,
+  z
+    .union([z.boolean(), z.string()])
+    .transform((valeur) => (typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true"))
+    .optional(),
+);
+
 export const schemaMission = z.object({
   compteId: z.string().trim().min(1, "L'entreprise est obligatoire."),
   contactId: texteOptionnel,
@@ -1345,6 +1366,12 @@ export const schemaMission = z.object({
   // RÉEL d'une mission déjà démarrée (le D+ lui-même passe par « Démarrer »).
   lieu: texteOptionnel,
   demarrageReelLe: dateOptionnelle,
+  // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
+  // ABSENTES, elles gardent leur valeur (règle 45 : un champ absent de la
+  // demande ne change pas) — d'où `optional()` sans défaut.
+  fraisTransportsEnCommun: caseOptionnelle,
+  fraisForfaitSite: caseOptionnelle,
+  fraisTicketRestaurant: caseOptionnelle,
 });
 
 /**

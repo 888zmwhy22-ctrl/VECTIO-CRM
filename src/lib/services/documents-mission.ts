@@ -1,0 +1,576 @@
+/**
+ * =============================================================================
+ *  Service — documents de mission (lot « Documents de mission »)
+ * =============================================================================
+ *  Décisions de Louis du 02/12/2026 :
+ *
+ *    · UN MODÈLE PAR TYPE ET PAR SOCIÉTÉ, déposé par qui porte
+ *      `GERER_MODELES_DOCUMENTS` (les Founders). Chaque dépôt est une VERSION,
+ *      jamais modifiée, journalisée ; la plus récente fait foi. Le dépôt
+ *      refuse un champ inconnu et SIGNALE les formulations à risque, sans les
+ *      corriger : les modèles sont à faire valider par un avocat.
+ *    · LA PTC SE GÉNÈRE DEPUIS LE BESOIN, DÈS LE SHOOTÉ, pour un candidat
+ *      positionné (cité par son trigramme). L'ordre de mission et le suivi se
+ *      génèrent depuis la mission. Le droit est celui de MODIFIER la fiche
+ *      d'origine (règle 15).
+ *    · LE DOCUMENT GÉNÉRÉ EST UNE PIÈCE ORDINAIRE : rangé dans le dossier du
+ *      candidat (SharePoint en production), rattaché au besoin ou à la
+ *      mission, avec la version du modèle qui l'a produit. Il n'est pas signé :
+ *      il ne compte JAMAIS comme la pièce exigée au D+ (`ACTIF_DEPOSE`).
+ *    · RIEN N'EST INVENTÉ : ce que le CRM ne sait pas s'imprime « [à
+ *      compléter] », et l'aperçu le nomme avant la génération.
+ * =============================================================================
+ */
+
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle } from "@/lib/referentiels";
+import { lireChamps, ModeleIllisible, remplirModele, texteDuDocx } from "@/lib/documents/docx";
+import {
+  analyserModele,
+  BLOCS_SUIVI,
+  champsACompleter,
+  champsInconnus,
+  reference,
+  TYPES_MODELE_DOCUMENT,
+  typeModele,
+  valeursOrdreDeMission,
+  valeursPtc,
+  valeursSuiviDeMission,
+  type FaitsMission,
+  type Personne,
+  type TypeModeleDocument,
+  type ValeursDocument,
+} from "@/lib/documents-mission";
+import {
+  echec,
+  echecDroit,
+  echecEtat,
+  echecIntrouvable,
+  echecValidation,
+  reussite,
+  type Contexte,
+  type ResultatService,
+} from "@/lib/services/contexte";
+import { aLaPermission, exigerDroit, exigerPermission } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { journaliserModification } from "@/lib/services/journal";
+import {
+  ecrireDocument,
+  nouvelIdentifiantDocument,
+  rangerFichierCandidat,
+  retirerFichierOrphelin,
+  verifierFichierDocument,
+  type FichierRecu,
+} from "@/lib/services/documents";
+import type { Document } from "@/generated/prisma/client";
+
+/**
+ * Une pièce DÉPOSÉE : un document généré par le CRM n'est jamais signé, et ne
+ * doit pas faire passer un D+ qui exige l'ordre de mission signé.
+ */
+export const ACTIF_DEPOSE = { ...ACTIF, modeleVersionId: null } as const;
+
+const TYPES = TYPES_MODELE_DOCUMENT.map((type) => type.valeur) as [TypeModeleDocument, ...TypeModeleDocument[]];
+
+const MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+// -----------------------------------------------------------------------------
+//  Les modèles
+// -----------------------------------------------------------------------------
+
+export type VersionModele = {
+  id: string;
+  numero: number;
+  nomFichier: string;
+  tailleOctets: number;
+  commentaire: string | null;
+  alertes: string[];
+  deposeLe: Date;
+  deposePar: string | null;
+};
+
+export type ModeleDeSociete = {
+  type: TypeModeleDocument;
+  libelleType: string;
+  societe: { code: string; nom: string };
+  versions: VersionModele[];
+};
+
+function versVersion(version: {
+  id: string;
+  numero: number;
+  nomFichier: string;
+  tailleOctets: number;
+  commentaire: string | null;
+  alertes: string | null;
+  creeLe: Date;
+  deposePar: { prenom: string; nom: string } | null;
+}): VersionModele {
+  return {
+    id: version.id,
+    numero: version.numero,
+    nomFichier: version.nomFichier,
+    tailleOctets: version.tailleOctets,
+    commentaire: version.commentaire,
+    alertes: version.alertes ? version.alertes.split("\n") : [],
+    deposeLe: version.creeLe,
+    deposePar: version.deposePar ? `${version.deposePar.prenom} ${version.deposePar.nom}` : null,
+  };
+}
+
+/** Tous les modèles, société par société, versions les plus récentes d'abord. */
+export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModeleDeSociete[]>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecDroit("Les modèles de documents se règlent avec la permission dédiée.");
+
+  const [societes, modeles] = await Promise.all([
+    db.societe.findMany({ where: { couvreLeGroupe: false }, orderBy: { ordre: "asc" }, select: { code: true, nom: true } }),
+    db.modeleDocument.findMany({
+      include: {
+        versions: {
+          orderBy: { numero: "desc" },
+          select: {
+            id: true,
+            numero: true,
+            nomFichier: true,
+            tailleOctets: true,
+            commentaire: true,
+            alertes: true,
+            creeLe: true,
+            deposePar: { select: { prenom: true, nom: true } },
+          },
+        },
+      },
+    }),
+  ]);
+  const liste: ModeleDeSociete[] = [];
+  for (const societe of societes) {
+    for (const type of TYPES_MODELE_DOCUMENT) {
+      const modele = modeles.find((m) => m.entite === societe.code && m.type === type.valeur);
+      liste.push({ type: type.valeur, libelleType: type.libelle, societe, versions: (modele?.versions ?? []).map(versVersion) });
+    }
+  }
+  return reussite(liste);
+}
+
+const schemaDepotModele = z.object({
+  type: z.enum(TYPES),
+  entite: z.string().trim().min(1, "Choisissez la société."),
+  commentaire: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((valeur) => valeur || null),
+});
+
+/**
+ * Dépose une nouvelle version d'un modèle. Refuse un fichier qui n'est pas un
+ * .docx sain (le contrôle de contenu unique, règle 37) ou qui porte un champ
+ * inconnu ; rend les formulations signalées, que l'écran affiche.
+ */
+export async function deposerVersionModele(
+  entree: unknown,
+  fichier: FichierRecu,
+  contexte: Contexte,
+): Promise<ResultatService<VersionModele>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  const analyse = schemaDepotModele.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
+  if (refus) return refus;
+
+  const societe = await db.societe.findUnique({ where: { code: analyse.data.entite }, select: { code: true, couvreLeGroupe: true } });
+  if (!societe) return echecIntrouvable("Cette société n'existe pas.");
+  if (societe.couvreLeGroupe) return echec("Un modèle appartient à une société, pas au Groupe.");
+
+  if (!fichier.nom.toLowerCase().endsWith(".docx")) return echec("Un modèle est un document Word (.docx).");
+  const verifie = verifierFichierDocument(fichier);
+  if (!verifie.succes) return verifie;
+  const contenu = verifie.donnees.contenu;
+
+  let champs: string[];
+  let texte: string;
+  try {
+    champs = lireChamps(contenu);
+    texte = texteDuDocx(contenu);
+  } catch (erreur) {
+    if (erreur instanceof ModeleIllisible) return echec(erreur.message);
+    throw erreur;
+  }
+  const inconnus = champsInconnus(champs, analyse.data.type);
+  if (inconnus.length > 0) {
+    return echec(
+      `Champ${inconnus.length > 1 ? "s" : ""} inconnu${inconnus.length > 1 ? "s" : ""} pour ce type de document : ${inconnus.map((c) => `{${c}}`).join(", ")}. La liste des champs est sur cet écran.`,
+    );
+  }
+  const alertes = analyserModele(texte, analyse.data.type);
+
+  const version = await db.$transaction(async (transaction) => {
+    const modele = await transaction.modeleDocument.upsert({
+      where: { type_entite: { type: analyse.data.type, entite: societe.code } },
+      create: { type: analyse.data.type, entite: societe.code },
+      update: {},
+      include: { versions: { orderBy: { numero: "desc" }, take: 1 } },
+    });
+    const precedente = modele.versions[0] ?? null;
+    const creee = await transaction.modeleDocumentVersion.create({
+      data: {
+        modeleId: modele.id,
+        numero: (precedente?.numero ?? 0) + 1,
+        nomFichier: fichier.nom.slice(0, 200),
+        tailleOctets: contenu.byteLength,
+        contenu: Buffer.from(contenu),
+        commentaire: analyse.data.commentaire,
+        alertes: alertes.length > 0 ? alertes.join("\n") : null,
+        deposeParId: contexte.utilisateurId,
+      },
+      include: { deposePar: { select: { prenom: true, nom: true } } },
+    });
+    await journaliserModification(
+      transaction,
+      "MODELE_DOCUMENT",
+      modele.id,
+      precedente
+        ? { version: precedente.numero, nomFichier: precedente.nomFichier, commentaire: precedente.commentaire, alertes: precedente.alertes }
+        : {},
+      { version: creee.numero, nomFichier: creee.nomFichier, commentaire: creee.commentaire, alertes: creee.alertes },
+      contexte,
+    );
+    return creee;
+  });
+  return reussite(versVersion(version));
+}
+
+/** Le fichier d'une version, pour le relire dans Word. */
+export async function lireVersionModele(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<{ nomFichier: string; typeMime: string; contenu: Uint8Array }>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecIntrouvable("Ce modèle n'existe plus.");
+  const version = await db.modeleDocumentVersion.findUnique({ where: { id }, select: { nomFichier: true, contenu: true } });
+  if (!version) return echecIntrouvable("Ce modèle n'existe plus.");
+  return reussite({ nomFichier: version.nomFichier, typeMime: MIME_DOCX, contenu: new Uint8Array(version.contenu) });
+}
+
+// -----------------------------------------------------------------------------
+//  La génération
+// -----------------------------------------------------------------------------
+
+const schemaGeneration = z.object({
+  type: z.enum(TYPES),
+  /** L'identifiant du besoin (PTC) ou de la mission (ordre, suivi). */
+  ficheId: z.string().trim().min(1),
+  /** PTC : le candidat positionné à proposer. */
+  candidatId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((valeur) => valeur || null),
+});
+
+type Preparation = {
+  type: TypeModeleDocument;
+  entite: string;
+  candidat: { id: string; prenom: string; nom: string };
+  besoinId: string | null;
+  missionId: string | null;
+  valeurs: ValeursDocument;
+  nomFichier: string;
+  /** Les points de suivi au-delà des cinq blocs du modèle : comptés, jamais tus. */
+  pointsHorsModele: number;
+};
+
+function personne(fiche: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null): Personne | null {
+  return fiche ? { prenom: fiche.prenom, nom: fiche.nom, email: fiche.email, telephone: fiche.telephone ?? null } : null;
+}
+
+const CHAMPS_BESOIN = { numero: true, titre: true, description: true, dateDebut: true, dureeMois: true, lieu: true } as const;
+const CHAMPS_COMPTE = { nom: true, adresse: true, codePostal: true, ville: true } as const;
+const CHAMPS_PERSONNE = { prenom: true, nom: true, email: true, telephone: true } as const;
+
+/** Lit, vérifie le droit, et compose les valeurs — sans rien écrire. */
+async function preparer(
+  entree: z.infer<typeof schemaGeneration>,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<ResultatService<Preparation>> {
+  const type = typeModele(entree.type);
+  if (!type) return echecIntrouvable("Ce type de document n'existe pas.");
+
+  if (type.depuis === "BESOIN") {
+    const besoin = await db.besoin.findUnique({
+      where: { id: entree.ficheId },
+      select: {
+        id: true,
+        proprietaireId: true,
+        entite: true,
+        statut: true,
+        archiveLe: true,
+        ...CHAMPS_BESOIN,
+        compte: { select: CHAMPS_COMPTE },
+        proprietaire: { select: CHAMPS_PERSONNE },
+        positionnements: {
+          where: ACTIF,
+          select: { candidat: { select: { id: true, prenom: true, nom: true, titre: true, anneesExperience: true, anonymiseLe: true, archiveLe: true } } },
+        },
+      },
+    });
+    if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
+    if (besoin.archiveLe) return echec("Ce besoin est archivé : restaurez-le d'abord.");
+    const refus = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", besoin);
+    if (refus) return refus;
+    if (besoin.statut === "OUVERT") {
+      return echecEtat("La PTC se génère dès le Shooté : positionnez d'abord un candidat sur ce besoin.");
+    }
+    const positionnes = besoin.positionnements.map((p) => p.candidat).filter((c) => !c.anonymiseLe && !c.archiveLe);
+    const candidat = entree.candidatId ? positionnes.find((c) => c.id === entree.candidatId) : positionnes.length === 1 ? positionnes[0] : null;
+    if (!candidat) {
+      return echec(
+        positionnes.length === 0
+          ? "Aucun candidat positionné sur ce besoin n'a de dossier où ranger la PTC."
+          : "Choisissez le candidat proposé : la PTC est rangée dans son dossier.",
+      );
+    }
+    return reussite({
+      type: entree.type,
+      entite: besoin.entite,
+      candidat,
+      besoinId: besoin.id,
+      missionId: null,
+      valeurs: valeursPtc({
+        besoin,
+        compte: besoin.compte,
+        porteur: personne(besoin.proprietaire),
+        aujourdHui: maintenant,
+        consultant: { prenom: candidat.prenom, nom: candidat.nom, poste: candidat.titre, anneesExperience: candidat.anneesExperience },
+      }),
+      nomFichier: `PTC ${reference(besoin.numero)} ${besoin.compte.nom}.docx`,
+      pointsHorsModele: 0,
+    });
+  }
+
+  const mission = await db.mission.findUnique({
+    where: { id: entree.ficheId },
+    select: {
+      id: true,
+      proprietaireId: true,
+      entite: true,
+      archiveLe: true,
+      statut: true,
+      demarragePrevuLe: true,
+      finPrevueLe: true,
+      demarrageReelLe: true,
+      finReelleLe: true,
+      lieu: true,
+      fraisTransportsEnCommun: true,
+      fraisForfaitSite: true,
+      fraisTicketRestaurant: true,
+      besoin: { select: { id: true, ...CHAMPS_BESOIN, contact: { select: { ...CHAMPS_PERSONNE, mobile: true, intitulePoste: true } } } },
+      compte: { select: CHAMPS_COMPTE },
+      contact: { select: { ...CHAMPS_PERSONNE, mobile: true, intitulePoste: true } },
+      proprietaire: { select: CHAMPS_PERSONNE },
+      candidat: { select: { id: true, ...CHAMPS_PERSONNE, anonymiseLe: true, archiveLe: true } },
+      pointsSuivi: {
+        where: ACTIF,
+        select: { faitLe: true, avecQui: true, signal: true, compteRenduMission: true },
+      },
+    },
+  });
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echec("Cette mission est archivée : restaurez-la d'abord.");
+  const refus = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
+  if (refus) return refus;
+  if (mission.candidat.anonymiseLe) return echec("Ce consultant a été anonymisé : on ne lui joint plus de document.");
+  if (mission.candidat.archiveLe) return echec("Ce consultant est archivé : restaurez-le d'abord.");
+
+  const interlocuteur = mission.contact ?? mission.besoin.contact;
+  const faits: FaitsMission = {
+    besoin: mission.besoin,
+    compte: mission.compte,
+    porteur: personne(mission.proprietaire),
+    aujourdHui: maintenant,
+    rang: 1,
+    interlocuteur: interlocuteur
+      ? { ...personne(interlocuteur)!, telephone: interlocuteur.telephone ?? interlocuteur.mobile, fonction: interlocuteur.intitulePoste }
+      : null,
+    collaborateur: personne(mission.candidat)!,
+    mission,
+  };
+  const candidat = { id: mission.candidat.id, prenom: mission.candidat.prenom, nom: mission.candidat.nom };
+  const nomPersonne = `${mission.candidat.nom.toUpperCase()} ${mission.candidat.prenom}`;
+
+  if (entree.type === "ORDRE_MISSION") {
+    // Le rang suit les ordres déjà GÉNÉRÉS pour cette mission : un second
+    // ordre (après une correction de dates) ne reprend pas le même numéro.
+    const deja = await db.document.count({ where: { missionId: mission.id, type: "ORDRE_MISSION", modeleVersionId: { not: null } } });
+    const valeurs = valeursOrdreDeMission({ ...faits, rang: deja + 1 });
+    return reussite({
+      type: entree.type,
+      entite: mission.entite,
+      candidat,
+      besoinId: mission.besoin.id,
+      missionId: mission.id,
+      valeurs,
+      nomFichier: `Ordre de mission ${valeurs.numero} ${nomPersonne}.docx`,
+      pointsHorsModele: 0,
+    });
+  }
+
+  const points = mission.pointsSuivi.map((p) => ({ faitLe: p.faitLe, avecQui: p.avecQui, signal: p.signal, compteRendu: p.compteRenduMission }));
+  return reussite({
+    type: entree.type,
+    entite: mission.entite,
+    candidat,
+    besoinId: mission.besoin.id,
+    missionId: mission.id,
+    valeurs: valeursSuiviDeMission({
+      ...faits,
+      points,
+      libelles: { avecQui: (v) => libelle(AVEC_QUI_POINT_SUIVI, v), signal: (v) => libelle(SIGNAUX_POINT_SUIVI, v) },
+    }),
+    nomFichier: `Suivi de mission ${reference(mission.besoin.numero)} ${nomPersonne}.docx`,
+    pointsHorsModele: Math.max(0, points.length - BLOCS_SUIVI),
+  });
+}
+
+async function modeleEnVigueur(type: TypeModeleDocument, entite: string) {
+  return db.modeleDocumentVersion.findFirst({
+    where: { modele: { type, entite } },
+    orderBy: { numero: "desc" },
+    select: { id: true, numero: true, contenu: true },
+  });
+}
+
+export type ApercuGeneration = {
+  libelleType: string;
+  /** Les champs qui s'imprimeront « [à compléter] ». */
+  aCompleter: string[];
+  pointsHorsModele: number;
+  /** La version du modèle qui servira ; `null` = aucun modèle déposé pour la société. */
+  version: number | null;
+  nomFichier: string;
+};
+
+/** Ce que la génération produirait : l'écran le montre avant le clic. */
+export async function apercevoirGeneration(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<ApercuGeneration>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  const analyse = schemaGeneration.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const preparation = await preparer(analyse.data, contexte, maintenant);
+  if (!preparation.succes) return preparation;
+  const { type, entite, valeurs, pointsHorsModele, nomFichier } = preparation.donnees;
+  const version = await modeleEnVigueur(type, entite);
+  return reussite({
+    libelleType: typeModele(type)!.libelle,
+    aCompleter: champsACompleter(valeurs, type),
+    pointsHorsModele,
+    version: version?.numero ?? null,
+    nomFichier,
+  });
+}
+
+export type DocumentGenere = { document: Document; aCompleter: string[]; pointsHorsModele: number };
+
+/**
+ * Génère le document, le range dans le dossier du candidat et l'y rattache.
+ * Tout ou rien : un fichier rangé dont l'écriture en base échoue est retiré.
+ */
+export async function genererDocumentMission(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<DocumentGenere>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  const analyse = schemaGeneration.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");
+  if (refusDocument) return refusDocument;
+
+  const preparation = await preparer(analyse.data, contexte, maintenant);
+  if (!preparation.succes) return preparation;
+  const { type, entite, candidat, besoinId, missionId, valeurs, nomFichier, pointsHorsModele } = preparation.donnees;
+
+  const version = await modeleEnVigueur(type, entite);
+  if (!version) {
+    const societe = await db.societe.findUnique({ where: { code: entite }, select: { nom: true } });
+    return echecEtat(
+      `Aucun modèle « ${typeModele(type)!.libelle} » n'est déposé pour ${societe?.nom ?? entite} : Administration › Modèles de documents.`,
+    );
+  }
+
+  let contenu: Uint8Array;
+  try {
+    contenu = remplirModele(new Uint8Array(version.contenu), valeurs);
+  } catch (erreur) {
+    if (erreur instanceof ModeleIllisible) return echec(erreur.message);
+    throw erreur;
+  }
+  const verifie = verifierFichierDocument({ nom: nomFichier, tailleOctets: contenu.byteLength, contenu });
+  if (!verifie.succes) return verifie;
+
+  const documentId = nouvelIdentifiantDocument();
+  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
+  try {
+    const document = await db.$transaction((transaction) =>
+      ecrireDocument(
+        transaction,
+        {
+          documentId,
+          candidatId: candidat.id,
+          missionId,
+          besoinId,
+          modeleVersionId: version.id,
+          type: typeModele(type)!.typeDocument,
+          fichier: verifie.donnees,
+          cleStockage,
+        },
+        contexte,
+      ),
+    );
+    return reussite({ document, aCompleter: champsACompleter(valeurs, type), pointsHorsModele });
+  } catch (erreur) {
+    await retirerFichierOrphelin(cleStockage);
+    throw erreur;
+  }
+}
+
+/** Les candidats proposables dans une PTC : positionnés sur le besoin, avec leur trigramme. */
+export async function candidatsPourPtc(
+  besoinId: string,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string; libelle: string }[]>> {
+  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
+  if (eteinte) return eteinte;
+  const besoin = await db.besoin.findUnique({
+    where: { id: besoinId },
+    select: {
+      proprietaireId: true,
+      entite: true,
+      positionnements: { where: ACTIF, select: { candidat: { select: { id: true, prenom: true, nom: true, anonymiseLe: true, archiveLe: true } } } },
+    },
+  });
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
+  const refus = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", besoin);
+  if (refus) return refus;
+  return reussite(
+    besoin.positionnements
+      .map((p) => p.candidat)
+      .filter((c) => !c.anonymiseLe && !c.archiveLe)
+      .map((c) => ({ id: c.id, libelle: `${c.prenom} ${c.nom}` })),
+  );
+}
+

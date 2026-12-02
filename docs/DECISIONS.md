@@ -111,6 +111,48 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Documents de mission » (03/12/2026)
+
+Couvert par `tests/services/documents-mission.test.ts`. Interrupteur
+`DOCUMENTS_MISSION`, allumé en recette, éteint en production. Vu à l'écran
+sur le poste : dépôt des six modèles, ordre de mission et PTC générés,
+téléphone dans Mon profil.
+
+- [ ] Administration › Modèles de documents : déposer les six fichiers de
+      `modeles/documents-mission/` (PTC, ordre de mission, suivi × Mistral,
+      Consulting) ; chacun affiche ses « points à faire relire »
+- [ ] Mon profil : saisir son téléphone professionnel
+- [ ] Besoin au Shooté › « Générer la PTC » : la liste « [à compléter] »,
+      puis le .docx dans le dossier du candidat, trigramme cité
+- [ ] Mission › Corriger : cocher les frais ; « Générer l'ordre de
+      mission » : les cases cochées, OM1 puis OM2 ; badge « Généré, non
+      signé » ; le D+ réclame toujours l'ordre signé
+- [ ] Mission avec points de suivi › « Générer le suivi de mission » :
+      cinq blocs, compte rendu « mission » seulement
+- [ ] Ouvrir chaque .docx dans Word : mise en page intacte
+- **Nouveauté** : « PTC, ordre de mission et suivi se génèrent en Word
+  depuis le besoin ou la mission, sur vos modèles versionnés. »
+
+**À faire relire par l'avocat** (signalé, rien n'a été réécrit) :
+
+- Vocabulaire signalé au dépôt : « locaux du client », « poste de travail »,
+  « bureau dédié » (PTC § 4.1 et 4.5) ; « règlement intérieur », « en
+  concertation avec le client », « et au client », « jours de société fermée
+  du client », « Responsable Commercial », « Signature du manager » (ordre
+  de mission). Liste dans `VOCABULAIRE_A_RISQUE`, modifiable par commit.
+- Aucune section « Livrables » dans les deux PTC.
+- Ordres de mission Mistral et Consulting, suivi Mistral : un en-tête de
+  première page inactif porte l'ancienne adresse de Meudon, « capital
+  XXX € » et un RCS fictif. Invisible tant que l'option « première page
+  différente » reste éteinte.
+- PTC Consulting : l'en-tête porte la référence « 202501_COM_SCA_001 ».
+- PTC : « votre interlocutrice principale » est au féminin quel que soit
+  le porteur.
+- Suivi Consulting : un nom de consultant et de client réels figuraient dans
+  le modèle ; remplacés par des champs à la conversion.
+- PTC : « Contexte », « Budget prévisionnel » restent les crochets du
+  modèle, à rédiger par le BM.
+
 ### Lot « Aide à l'appel » (02/12/2026)
 
 Couvert par `tests/services/aide-appel.test.ts`. Interrupteur `AIDE_APPEL`,

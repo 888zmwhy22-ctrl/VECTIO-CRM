@@ -302,6 +302,12 @@ export const PERMISSIONS = [
     aide: "Les phrases proposées dans le panneau « Pour accrocher » du mode appel, communes au groupe. Elles ne se remplissent que de faits du CRM, jamais d'une IA.",
   },
   {
+    valeur: "GERER_MODELES_DOCUMENTS",
+    domaine: "ADMINISTRATION",
+    libelle: "Déposer les modèles de documents de mission",
+    aide: "Les modèles Word de la PTC, de l'ordre de mission et du suivi de mission, un par société. Chaque dépôt crée une version ; les formulations à risque sont signalées, jamais corrigées. Les modèles sont à faire valider par un avocat.",
+  },
+  {
     valeur: "VALIDER_VARIABLES",
     domaine: "ADMINISTRATION",
     libelle: "Valider le variable du mois pour la paie",

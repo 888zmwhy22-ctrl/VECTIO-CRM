@@ -15,6 +15,7 @@ import { Briefcase, Building2, Target, UserRound } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
 import { FormulairePieceMission } from "./pieces-mission";
+import { GenererDocument } from "@/components/documents/generer-document";
 import { AvenantsMission } from "./avenants-mission";
 import { Badge } from "@/components/ui/badge";
 import { JournalModifications } from "@/components/journal/journal-modifications";
@@ -37,6 +38,7 @@ import {
 } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
 
 export const dynamic = "force-dynamic";
@@ -137,6 +139,9 @@ export default async function FicheMission({
                     finPrevueLe: mission.finPrevueLe ? cleJour(mission.finPrevueLe) : null,
                     lieu: mission.lieu,
                     notes: mission.notes,
+                    fraisTransportsEnCommun: mission.fraisTransportsEnCommun,
+                    fraisForfaitSite: mission.fraisForfaitSite,
+                    fraisTicketRestaurant: mission.fraisTicketRestaurant,
                   }}
                   peutCorrigerTjm={aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")}
                   peutCorrigerCout={aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")}
@@ -334,12 +339,26 @@ export default async function FicheMission({
                     >
                       {document.nomFichier}
                     </Link>
+                    {/* Généré par le CRM : pas signé, il ne vaut pas la pièce du D+. */}
+                    {document.modeleVersionId ? (
+                      <Badge ton="neutre" petit>
+                        Généré, non signé
+                      </Badge>
+                    ) : null}
                     <span className="shrink-0 text-xs text-texte-doux">
                       {formaterDate(document.creeLe)}
                     </span>
                   </li>
                 ))}
               </ul>
+            )}
+            {/* Lot « Documents de mission » : l'ordre et le suivi se GÉNÈRENT
+                ici ; la version signée se dépose ensuite, juste en dessous. */}
+            {mission.archiveLe || !fonctionActive("DOCUMENTS_MISSION") ? null : (
+              <div className="flex flex-wrap items-start gap-2 border-t border-bordure px-5 py-3">
+                <GenererDocument type="ORDRE_MISSION" ficheId={mission.id} libelle="L'ordre de mission" />
+                <GenererDocument type="SUIVI_MISSION" ficheId={mission.id} libelle="Le suivi de mission" />
+              </div>
             )}
             {/* Une mission archivée est en lecture seule (règle 8). */}
             {mission.archiveLe ? null : (

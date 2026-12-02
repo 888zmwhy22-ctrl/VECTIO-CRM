@@ -39,7 +39,17 @@ export type MissionModifiable = {
   finPrevueLe: string | null;
   lieu: string | null;
   notes: string | null;
+  fraisTransportsEnCommun: boolean;
+  fraisForfaitSite: boolean;
+  fraisTicketRestaurant: boolean;
 };
+
+/** Les cases « FRAIS » de l'ordre de mission (lot « Documents de mission »). */
+const CASES_FRAIS = [
+  { nom: "fraisTransportsEnCommun", libelle: "Transports en commun" },
+  { nom: "fraisForfaitSite", libelle: "Forfait de 4 € par jour travaillé sur site" },
+  { nom: "fraisTicketRestaurant", libelle: "Un ticket restaurant par jour travaillé" },
+] as const;
 
 function Enregistrer() {
   const { pending } = useFormStatus();
@@ -135,6 +145,24 @@ export function FormulaireMission({
       ) : (
         <div className="hidden sm:block" />
       )}
+
+      <fieldset className="flex flex-col gap-1.5 sm:col-span-2">
+        <legend className="mb-1 text-xs font-semibold text-texte-doux">Frais (imprimés sur l&apos;ordre de mission)</legend>
+        {/* Une case décochée n'est pas envoyée : ce repère dit à l'action que
+            les trois cases étaient à l'écran, donc qu'une absente vaut « non ». */}
+        <input type="hidden" name="fraisAffiches" value="oui" />
+        {CASES_FRAIS.map((frais) => (
+          <label key={frais.nom} className="flex cursor-pointer items-center gap-2 text-sm text-texte">
+            <input
+              type="checkbox"
+              name={frais.nom}
+              defaultChecked={etat && !etat.succes && etat.valeurs ? etat.valeurs[frais.nom] === "on" : mission[frais.nom]}
+              className="size-4 accent-marque"
+            />
+            {frais.libelle}
+          </label>
+        ))}
+      </fieldset>
 
       <ChampFormulaire id="notes" libelle="Notes" erreurs={erreurs?.notes} className="sm:col-span-2">
         <ZoneTexte id="notes" name="notes" rows={3} defaultValue={v("notes", mission.notes)} />

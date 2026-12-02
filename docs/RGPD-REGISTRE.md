@@ -131,7 +131,9 @@
   de la mission.
 - **Données** (modèles `Candidat` devenu consultant, `Mission`,
   `Renouvellement`, `Document`) : contrat signé, ordre de mission, avenant,
-  titre de séjour, **salaire annuel** (visible seulement avec la permission
+  titre de séjour, PTC, ordres et suivis de mission générés depuis les
+  modèles (identité du consultant, client, dates, comptes rendus « mission »
+  des points de suivi ; la PTC ne cite que son trigramme), **salaire annuel** (visible seulement avec la permission
   « salaires » et dans le périmètre — règle 19), client, TJM vendu, coût
   journalier, dates, taux d'occupation.
 - **Destinataires** : porteur de la mission et sa hiérarchie ; un accès
@@ -308,6 +310,8 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 - **Données** (modèles `Utilisateur`, `JournalModification`,
   `ConnexionMicrosoft`, `AppelIa`) : email, prénom, nom, identifiant Entra,
   habilitation, responsable, agence, sociétés, dernière connexion,
+  téléphone professionnel (saisi par la personne dans « Mon profil », imprimé
+  sur les ordres de mission qu'elle porte),
   préférences d'affichage, seuils personnels ; journal (qui, quand, quel
   champ, ancienne et nouvelle valeur) ; jetons Microsoft Graph **chiffrés** ;
   appels à l'IA (qui, quand, quoi — **jamais le contenu**).

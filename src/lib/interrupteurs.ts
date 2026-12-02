@@ -202,6 +202,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Documents de mission » (02/12/2026) : PTC, ordre de mission et
+  // suivi de mission générés depuis les modèles Word de chaque société.
+  DOCUMENTS_MISSION: {
+    libelle: "Documents de mission : PTC, ordre de mission et suivi générés",
+    chantier: "Lot « Documents de mission »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
