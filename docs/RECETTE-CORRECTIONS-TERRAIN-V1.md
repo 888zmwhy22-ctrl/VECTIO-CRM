@@ -193,16 +193,27 @@ ORDER BY 1, c."creeLe";
 - un champ absent d'une modification de mission, ou le `siret` absent d'une
   modification de compte, **garde sa valeur**.
 
-## 5. Décisions qui restent à toi
+## 5. Décisions prises le 02/12/2026
 
-1. **Tableaux de bord et coût calculé** : ils ne lisent que le coût SAISI.
-   Bouton « reporter le coût calculé sur la mission », ou masquage de la marge
-   prévisionnelle pour qui ne voit pas les salaires ?
-2. **Le porteur de mission voit le salaire** ; doit-il aussi pouvoir le
-   saisir ? (Aujourd'hui : permission « saisir les coûts » + droit sur la
-   fiche du consultant.)
-3. **« Saisir le TJM vendu »** est désormais vérifiée à la correction d'une
-   mission ; elle ne l'est toujours pas au R+. L'y ajouter ?
-4. **Index unique du SIREN** : après fusion des doublons trouvés par la requête.
-5. **Annuaire en production** : à allumer (une ligne dans
-   `src/lib/interrupteurs.ts`) quand tu l'auras vu en recette.
+1. **Coût calculé dans les tableaux de bord** : oui, pour qui voit les
+   salaires seulement (règle 19) — marge du portefeuille et coût de repli de
+   la marge, explorateur compris. Le variable ne lit que le coût saisi.
+2. **Le porteur de mission voit le salaire, sans le saisir** : la fiche lui
+   montre le montant en lecture seule ; le service refuse sa saisie.
+3. **TJM vendu au R+** : quiconque peut faire le R+ le saisit ; la permission
+   dédiée ne sert qu'à le corriger ensuite.
+4. **Index unique du SIREN** : requête des doublons ci-dessus, à lancer en
+   production ; fusion à la main, puis l'index dans un prochain lot.
+5. **Annuaire des entreprises** : allumé en production dès cette mise en
+   production.
+
+**Point 9, si le test à deux navigateurs échoue en recette** : on ne cherche
+pas plus loin. Le repli décidé est un rattrapage simple — une vérification
+toutes les 30 secondes — à la place du flux en direct pour les autres écrans.
+Il demandera un lot court ; l'auteur, lui, voit déjà son annonce sans le flux.
+
+Contrôles ajoutés dans la section 3 :
+- [ ] Tableau de bord : une mission sans coût saisi compte dans la marge pour
+      un Founder, reste « sans coût » pour qui ne voit pas les salaires.
+- [ ] Fiche consultant vue par le porteur de sa mission : montant en lecture
+      seule, aucun formulaire.
