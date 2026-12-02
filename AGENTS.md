@@ -1673,8 +1673,10 @@ décision, pas paraphraser le *quoi* du code.
       SIREN et ne le contredit jamais ; même SIRET ou même SIREN → refus, à la
       création comme à la modification. EXIGÉ au premier D+ (saisi dans le
       panneau, écrit dans sa transaction) et à la prochaine modification d'un
-      client. Pas d'index unique sur le SIREN tant que la requête de la
-      recette trouve des doublons (fusion à la main).
+      client. Depuis le 03/12/2026, un INDEX UNIQUE sur le SIREN sans espaces
+      (migration `siren_unique`, archives comprises) : la migration refuse
+      s'il reste des doublons, et « Mise en production » les vérifie avant
+      la sauvegarde.
     - **L'ANNUAIRE DES ENTREPRISES** (`src/lib/annuaire/`, `services/annuaire.ts`,
       interrupteur `ANNUAIRE_ENTREPRISES`) : seul le SIRET ou le SIREN part ;
       une PROPOSITION confirmée, champs vides seulement (règle 5), journal,
