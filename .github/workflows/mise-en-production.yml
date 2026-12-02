@@ -264,6 +264,28 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17
           /usr/lib/postgresql/17/bin/pg_dump --version
 
+      - name: Vérifier qu'aucun SIREN n'est porté par deux comptes (avant l'index unique)
+        run: |
+          # Décision du 02/12/2026 (point 4) : la migration `siren_unique`
+          # pose un index unique sur le SIREN. Elle refuserait de s'appliquer
+          # s'il restait des doublons — mais une migration en échec reste
+          # marquée « en échec » pour Prisma et bloque toutes les mises en
+          # production suivantes. On s'arrête donc ICI, avant la sauvegarde et
+          # avant toute migration : la production reste telle qu'elle était.
+          DATABASE_URL="$(az keyvault secret show --vault-name "$COFFRE" --name url-base-de-donnees --query value -o tsv)"
+          echo "::add-mask::$DATABASE_URL"
+          comptes="$(/usr/lib/postgresql/17/bin/psql "$DATABASE_URL" -Atc "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'comptes'")"
+          if [ "$comptes" = "0" ]; then
+            echo "Base vide : aucun compte, aucun doublon possible."
+            exit 0
+          fi
+          doublons="$(/usr/lib/postgresql/17/bin/psql "$DATABASE_URL" -Atc "SELECT count(*) FROM (SELECT regexp_replace(siren, '\s', '', 'g') FROM comptes WHERE siren IS NOT NULL AND regexp_replace(siren, '\s', '', 'g') <> '' GROUP BY 1 HAVING count(*) > 1) AS partages")"
+          if [ "${doublons:-0}" != "0" ]; then
+            echo "::error::${doublons} SIREN sont portés par plusieurs comptes : l'index unique du SIREN ne peut pas être posé. Rien n'a été sauvegardé, migré ni livré. Fusionnez ces comptes à la main (requête des doublons : docs/RECETTE-CORRECTIONS-TERRAIN-V1.md, point 10 de la section 2 et décision 4 de la section 5), puis relancez la mise en production."
+            exit 1
+          fi
+          echo "Aucun SIREN en double."
+
       - name: Sauvegarder la base AVANT de toucher à quoi que ce soit, puis appliquer les migrations
         run: |
           # Lue au coffre, jamais affichée.

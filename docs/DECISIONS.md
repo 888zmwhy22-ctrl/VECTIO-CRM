@@ -113,6 +113,19 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Index unique du SIREN » (03/12/2026)
+
+Couvert par les tests (`tests/services/siren-unique.test.ts`) ; le refus de
+la migration a été éprouvé sur une base de test avec un doublon.
+
+- [ ] **Avant la mise en production** : la requête des doublons de SIREN
+      (`RECETTE-CORRECTIONS-TERRAIN-V1.md`, point 10) ne rend rien en
+      production — sinon, fusion à la main
+- [ ] Recette : créer un compte au SIREN d'un autre — refus qui nomme la
+      fiche existante (inchangé : c'est le service qui répond)
+- **Pas d'interrupteur** : un index ne s'éteint pas. Pas de nouveauté à
+  annoncer : rien ne change à l'écran.
+
 ### Lot « Contrôle du contenu des fichiers » — audit I4 (03/12/2026)
 
 Couvert par les tests (`tests/contenu-fichier.test.ts`, dont un vrai PDF

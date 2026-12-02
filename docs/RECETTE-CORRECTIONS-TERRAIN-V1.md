@@ -208,7 +208,11 @@ ORDER BY 1, c."creeLe";
 3. **TJM vendu au R+** : quiconque peut faire le R+ le saisit ; la permission
    dédiée ne sert qu'à le corriger ensuite.
 4. **Index unique du SIREN** : requête des doublons ci-dessus, à lancer en
-   production ; fusion à la main, puis l'index dans un prochain lot.
+   production ; fusion à la main, puis l'index dans un prochain lot. **Fait
+   le 03/12/2026** : migration `20261203100000_siren_unique` (index sur le
+   SIREN sans espaces, archives comprises). Elle refuse de s'appliquer s'il
+   reste des doublons, et le workflow « Mise en production » s'arrête avant
+   la sauvegarde dans ce cas : fusionner d'abord.
 5. **Annuaire des entreprises** : allumé en production dès cette mise en
    production.
 
