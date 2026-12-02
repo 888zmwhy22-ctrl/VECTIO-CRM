@@ -291,6 +291,29 @@ describe("les composantes trimestrielles lues en base", () => {
     expect((await prime())?.montantCentimes).toBe(60_000);
   });
 
+  it("une PREMIÈRE version des paramètres saisie après coup couvre aussi les mois passés (02/12/2026)", async () => {
+    // Même exemple chiffré que ci-dessus — 502,48 € en mars —, mais la toute
+    // première version des paramètres n'est saisie qu'en JUIN : elle vaut
+    // aussi pour mars, faute d'antériorité. La version suivante (septembre),
+    // elle, ne remonte jamais avant sa date : mars ne bouge pas.
+    const { sofia, consultant } = await equipe();
+    await db.candidat.update({ where: { id: consultant.id }, data: { statut: "CONSULTANT", typeContrat: "SALARIE", salaireAnnuelCentimes: 4_800_000 } });
+    await db.mission.updateMany({ where: { candidatId: consultant.id }, data: { coutJournalier: null } });
+    for (const mois of ["2026-01", "2026-02", "2026-03"]) await cra(consultant.id, mois, 20);
+    const maintenant = jour("2026-05-10");
+    const prime = async () =>
+      (await calculerVariable(sofia.id, 2026, maintenant)).lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
+
+    expect((await prime())?.statut).toBe("EN_ATTENTE");
+
+    const commun = { joursOuvresParAn: 251, joursCongesParAn: 25, ticketsRestaurantCentimesParJour: 600, transportCentimesParJour: 400 };
+    await db.parametresFinanciers.create({ data: { dateEffet: "2026-06-01", tauxChargesCentiemes: 4500, tauxStructureCentiemes: 1000, ...commun } });
+    expect(await prime()).toMatchObject({ montantCentimes: 50_248, statut: "ACQUISE", acquisLe: "2026-03" });
+
+    await db.parametresFinanciers.create({ data: { dateEffet: "2026-09-01", tauxChargesCentiemes: 6000, tauxStructureCentiemes: 2000, ...commun } });
+    expect((await prime())?.montantCentimes).toBe(50_248);
+  });
+
   it("le coût saisi est réservé, journalisé, et la paie l'emporte", async () => {
     const { louis, bruno, consultant } = await equipe();
     expect(attendreEchec(await saisirCoutMensuel(consultant.id, { mois: "2026-01", cout: "6000" }, contexteDUn(bruno))).message).toContain(

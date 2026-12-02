@@ -45,7 +45,7 @@ import {
   type MotifNonVentile,
 } from "@/lib/finance";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
-import { coutJournalierDe, parametresEnVigueur, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
+import { coutJournalierDe, parametresPourLeMois, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
 import { cleJour } from "@/lib/periodes";
 import { lireVersionsParametresFinanciers, parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
@@ -1021,7 +1021,7 @@ export async function calculerMargeReelle(
         ...consultant,
         salaireAnnuelCentimes: salaireAuMois(salaires.get(candidatId) ?? [], consultant.salaireAnnuelCentimes, fin),
       },
-      parametresEnVigueur(versionsParametres, cleJour(debut)),
+      parametresPourLeMois(versionsParametres, cleJour(debut)),
     );
     return cout.connu ? cout.centimes : null;
   };

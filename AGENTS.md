@@ -497,9 +497,12 @@ décision, pas paraphraser le *quoi* du code.
       paie, sinon coût saisi du mois, sinon coût saisi sur la mission, sinon
       coût calculé — × les jours du CRA validé (`imputerCoutsReels`). Il ne
       dépend pas de qui regarde, et chaque mois se calcule avec les paramètres
-      en vigueur son premier jour et le salaire de ce mois-là, relu au journal
-      (`salaireAuMois`) : une nouvelle version des paramètres ou une
-      augmentation ne refont jamais un mois passé, donc jamais un mois validé.
+      en vigueur son premier jour (`parametresPourLeMois` : avant la toute
+      PREMIÈRE version, c'est elle qui vaut — décision du 02/12/2026) et le
+      salaire de ce mois-là, relu au journal (`salaireAuMois`). Les versions
+      suivantes ne se datent que dans le futur : une nouvelle version ou une
+      augmentation ne refont jamais un mois passé ; un mois VALIDÉ ne bouge
+      jamais, une prime devenue due part en régularisation.
     - Un **renouvellement** ne réécrit pas la date de fin de la mission : il
       s'empile. `finQuiFaitFoi()` retient la date la plus lointaine parmi les
       avenants **signés** — un avenant encore en discussion ne doit pas faire

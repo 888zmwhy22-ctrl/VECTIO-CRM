@@ -9,6 +9,7 @@ import {
   coutJournalierDe,
   coutJournalierSalarie,
   parametresEnVigueur,
+  parametresPourLeMois,
   type ParametresCout,
 } from "@/lib/cout-employeur";
 import {
@@ -53,6 +54,18 @@ describe("le coût journalier, pur", () => {
       centimes: 50_000,
     });
     expect(coutJournalierDe({ ...personne, propositionContrat: "SALARIE" }, PARAMETRES)).toMatchObject({ centimes: 32_759 });
+  });
+
+  it("pour le variable, la PREMIÈRE version vaut aussi pour les mois qui la précèdent (02/12/2026)", () => {
+    const versions = [{ ...PARAMETRES, dateEffet: "2026-12-02" }, { ...PARAMETRES, dateEffet: "2027-03-01", tauxChargesCentiemes: 4700 }];
+    // Novembre précède toute version : il prend la première.
+    expect(parametresPourLeMois(versions, "2026-11-01")?.dateEffet).toBe("2026-12-02");
+    // Une version suivante ne remonte jamais avant sa date.
+    expect(parametresPourLeMois(versions, "2027-02-01")?.dateEffet).toBe("2026-12-02");
+    expect(parametresPourLeMois(versions, "2027-03-01")?.tauxChargesCentiemes).toBe(4700);
+    // Aujourd'hui, en revanche, une version de demain n'est pas « en vigueur ».
+    expect(parametresEnVigueur(versions, "2026-11-01")).toBeNull();
+    expect(parametresPourLeMois([], "2026-11-01")).toBeNull();
   });
 
   it("prend la version en vigueur à une date, jamais une version à venir", () => {
