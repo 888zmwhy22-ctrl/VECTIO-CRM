@@ -54,7 +54,7 @@ export const nomAnonyme = (numero: number) => `n°${numero}`;
 const emailAnonyme = (numero: number) => `ancien-utilisateur-${numero}@anonyme.invalid`;
 
 /** Les champs de SA fiche dont le journal garde les anciennes valeurs. */
-const CHAMPS_PERSONNELS = ["email", "prenom", "nom", "intitulePoste", "entraOid"];
+const CHAMPS_PERSONNELS = ["email", "prenom", "nom", "intitulePoste", "telephone", "entraOid"];
 
 /** Ce que l'anonymisation fait, en mots : l'écran le montre avant de confirmer. */
 export const CE_QUE_FAIT_L_ANONYMISATION = [
@@ -124,6 +124,7 @@ export async function anonymiserUtilisateur(
         nom: nomAnonyme(suivant),
         email: emailAnonyme(suivant),
         intitulePoste: null,
+        telephone: null,
         entraOid: null,
         accueilPrefere: null,
         anonymiseLe: maintenant,

@@ -557,6 +557,7 @@ async function exporterUtilisateur(id: string): Promise<ResultatService<Omit<Exp
     Nom: utilisateur.nom,
     Email: utilisateur.email,
     "Intitulé de poste": utilisateur.intitulePoste,
+    "Téléphone professionnel": utilisateur.telephone,
     "Entré le": date(utilisateur.entreeLe),
     Habilitation: utilisateur.habilitation?.nom ?? null,
     Responsable: personneDe(utilisateur.responsable),

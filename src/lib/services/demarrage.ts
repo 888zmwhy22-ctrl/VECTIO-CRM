@@ -127,6 +127,8 @@ type Donnees = {
   client: { id: string; nom: string; siren: string | null; siret: string | null; premierDPlus: boolean };
   ordreDeMissionJoint: boolean;
   ptcJointe: boolean;
+  /** Une PTC GÉNÉRÉE par le CRM pour le besoin de cette mission (lot « Documents de mission »). */
+  ptcGeneree: boolean;
   conflits: string[];
   accords: (AccordDemarrage & { demandePar: Nom | null; decidePar: Nom | null })[];
   ligne: LigneDAccord;
@@ -203,16 +205,19 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
   const etat = await lireEtatRecrutement(mission.candidatId);
   if (!etat) return null;
 
-  const [compte, ordreDeMission, ptc, conflits, accords, parId] = await Promise.all([
+  const [compte, ordreDeMission, ptc, ptcGeneree, conflits, accords, parId] = await Promise.all([
     db.compte.findUnique({
       where: { id: mission.compteId },
       select: { id: true, nom: true, siren: true, siret: true, ouverture: { select: { id: true } } },
     }),
     db.document.count({
-      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null, modeleVersionId: null },
     }),
     db.document.count({
-      where: { missionId: mission.id, type: "PTC", ...ACTIF, fichierEffaceLe: null },
+      where: { missionId: mission.id, type: "PTC", ...ACTIF, fichierEffaceLe: null, modeleVersionId: null },
+    }),
+    db.document.count({
+      where: { besoinId: mission.besoinId, type: "PTC", ...ACTIF, fichierEffaceLe: null, modeleVersionId: { not: null } },
     }),
     lireConflits(mission),
     db.accordDemarrage.findMany({
@@ -239,6 +244,7 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
     },
     ordreDeMissionJoint: ordreDeMission > 0,
     ptcJointe: ptc > 0,
+    ptcGeneree: ptcGeneree > 0,
     conflits,
     accords,
     ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
@@ -509,7 +515,7 @@ export type EtatDemarrage = {
   siretExige: boolean;
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
   /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
-  ptc: { jointe: boolean; generee: null };
+  ptc: { jointe: boolean; generee: boolean };
   conflits: string[];
   accord: AccordAffiche | null;
   accordObtenu: boolean;
@@ -592,11 +598,11 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     },
     /**
      * LA PTC, FACULTATIVE (corrections terrain V1) : l'écran rappelle qu'elle
-     * manque, le service ne la demande pas. `generee` est l'emplacement du lot
-     * Documents de mission : une PTC produite par le CRM y sera PROPOSÉE au
-     * lieu d'être déposée. Rien ne la produit encore.
+     * manque, le service ne la demande pas. `generee` dit qu'une PTC a été
+     * GÉNÉRÉE pour le besoin (lot « Documents de mission ») : l'écran le
+     * rappelle, mais seule la version signée, déposée, compte comme jointe.
      */
-    ptc: { jointe: donnees.ptcJointe, generee: null },
+    ptc: { jointe: donnees.ptcJointe, generee: donnees.ptcGeneree },
     conflits: donnees.conflits,
     accord: donnees.accords[0] ? versAccordAffiche(donnees.accords[0]) : null,
     accordObtenu: hypothese.accordObtenu,

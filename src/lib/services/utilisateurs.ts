@@ -35,6 +35,7 @@ import {
   schemaIdentiteConnectee,
   schemaInvitation,
   schemaPreferences,
+  schemaTelephonePro,
   schemaUtilisateur,
 } from "@/lib/validations";
 import { manque } from "@/lib/manques";
@@ -777,6 +778,8 @@ export type MonProfil = UtilisateurCourant & {
   responsable: { prenom: string; nom: string } | null;
   agence: { id: string; nom: string } | null;
   derniereConnexionLe: Date | null;
+  /** Lot « Documents de mission » : imprimé sur l'ordre de mission. */
+  telephone: string | null;
 };
 
 export async function lireMonProfil(
@@ -793,6 +796,7 @@ export async function lireMonProfil(
     select: {
       ...CHAMPS_UTILISATEUR,
       derniereConnexionLe: true,
+      telephone: true,
       responsable: { select: { prenom: true, nom: true } },
       agence: { select: { id: true, nom: true } },
     },
@@ -840,6 +844,33 @@ export async function enregistrerMesPreferences(
   });
 
   return reussite(versUtilisateur(ecrit));
+}
+
+/**
+ * Son propre téléphone professionnel (lot « Documents de mission ») : il
+ * s'imprime comme « Responsable de suivi » sur l'ordre de mission. Comme les
+ * préférences, aucun identifiant reçu — sa fiche seulement, rien en « voir
+ * comme » — mais JOURNALISÉ : c'est une coordonnée, pas un réglage d'écran.
+ */
+export async function enregistrerMonTelephone(
+  saisie: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ telephone: string | null }>> {
+  const analyse = schemaTelephonePro.safeParse(saisie);
+  if (!analyse.success) return echecValidation(analyse.error);
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+  const refus = exigerEcriture(contexte);
+  if (refus) return refus;
+
+  const id = contexte.utilisateurId;
+  return reussite(
+    await db.$transaction(async (transaction) => {
+      const avant = await transaction.utilisateur.findUniqueOrThrow({ where: { id } });
+      const apres = await transaction.utilisateur.update({ where: { id }, data: { telephone: analyse.data.telephone } });
+      await journaliserModification(transaction, "UTILISATEUR", id, avant, apres, contexte);
+      return { telephone: apres.telephone };
+    }),
+  );
 }
 
 /**

@@ -161,6 +161,10 @@ export async function ecrireDocument(
     documentId: string;
     candidatId: string;
     missionId: string | null;
+    /** Lot « Documents de mission » : le besoin d'une PTC générée. */
+    besoinId?: string | null;
+    /** La version du modèle d'un document GÉNÉRÉ ; absente pour un dépôt. */
+    modeleVersionId?: string | null;
     type: string;
     fichier: FichierVerifie;
     cleStockage: string;
@@ -172,6 +176,8 @@ export async function ecrireDocument(
       id: donnees.documentId,
       candidatId: donnees.candidatId,
       missionId: donnees.missionId,
+      besoinId: donnees.besoinId ?? null,
+      modeleVersionId: donnees.modeleVersionId ?? null,
       type: donnees.type,
       // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
       // il ne sert jamais à construire un chemin.

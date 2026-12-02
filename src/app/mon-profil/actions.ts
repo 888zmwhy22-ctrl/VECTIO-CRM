@@ -14,7 +14,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { enregistrerMesPreferences } from "@/lib/services/utilisateurs";
+import { enregistrerMesPreferences, enregistrerMonTelephone } from "@/lib/services/utilisateurs";
 import { fermerNouveautes } from "@/lib/services/nouveautes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
@@ -47,4 +47,18 @@ export async function fermerMesNouveautes(version: string): Promise<void> {
     async () => fermerNouveautes(version, await contexteCourant()),
     "La bannière n'a pas pu être fermée.",
   );
+}
+
+/** Son téléphone professionnel (lot « Documents de mission »). Journalisé. */
+export async function enregistrerTelephone(
+  _precedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => enregistrerMonTelephone(lireFormulaire(donnees), await contexteCourant()),
+    "Votre téléphone n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/mon-profil");
+  return { succes: true };
 }

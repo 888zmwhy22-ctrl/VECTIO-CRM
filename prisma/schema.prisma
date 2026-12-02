@@ -214,6 +214,10 @@ model Utilisateur {
   /// — c'est l'habilitation qui le fait — et c'est précisément pourquoi il
   /// peut dire la vérité du terrain sans conséquence technique.
   intitulePoste      String?
+  /// Lot « Documents de mission » : le numéro professionnel, imprimé comme
+  /// « Responsable de suivi » sur l'ordre de mission. Saisi par la personne
+  /// dans Mon profil, journalisé, vidé à l'anonymisation (règle 31).
+  telephone          String?
   /// Q3b — date d'entrée dans le groupe, saisie par les RH (entretiens de parcours).
   entreeLe           DateTime?
   /// Q3b — pourquoi cette personne n'a ni bilan ni entretien de parcours
@@ -319,31 +323,32 @@ model Utilisateur {
   tachesAssignees             Tache[]                           @relation("AssigneTache")
 
   // Recrutement
-  candidatsSuivis       Candidat[]       @relation("ProprietaireCandidat")
-  positionnementsSuivis Positionnement[] @relation("ProprietairePositionnement")
-  missionsPortees       Mission[]        @relation("PorteurMission")
-  missionsDemarrees     Mission[]        @relation("PorteurAuDPlus")
-  documentsDeposes      Document[]       @relation("DepotDocument")
-  candidatsAnonymises   Candidat[]       @relation("AnonymisationCandidat")
-  contactsAnonymises    Contact[]        @relation("AnonymisationContact")
-  parametresRgpdModifies ParametresRgpd[] @relation("ParametresRgpdModifiePar")
-  entretiensMenes       Entretien[]      @relation("IntervieweurEntretien")
+  candidatsSuivis         Candidat[]              @relation("ProprietaireCandidat")
+  positionnementsSuivis   Positionnement[]        @relation("ProprietairePositionnement")
+  missionsPortees         Mission[]               @relation("PorteurMission")
+  missionsDemarrees       Mission[]               @relation("PorteurAuDPlus")
+  documentsDeposes        Document[]              @relation("DepotDocument")
+  versionsModelesDeposees ModeleDocumentVersion[] @relation("DepotModeleDocument")
+  candidatsAnonymises     Candidat[]              @relation("AnonymisationCandidat")
+  contactsAnonymises      Contact[]               @relation("AnonymisationContact")
+  parametresRgpdModifies  ParametresRgpd[]        @relation("ParametresRgpdModifiePar")
+  entretiensMenes         Entretien[]             @relation("IntervieweurEntretien")
 
   // Ce que cet utilisateur a archivé (voir la section ARCHIVAGE plus bas)
-  habilitationsArchivees  Habilitation[]   @relation("HabilitationArchivee")
-  comptesArchives         Compte[]         @relation("ArchivageCompte")
-  contactsArchives        Contact[]        @relation("ArchivageContact")
-  besoinsArchives         Besoin[]         @relation("ArchivageBesoin")
-  activitesArchivees      Activite[]       @relation("ArchivageActivite")
-  tachesArchivees         Tache[]          @relation("ArchivageTache")
-  candidatsArchives       Candidat[]       @relation("ArchivageCandidat")
-  positionnementsArchives Positionnement[] @relation("ArchivagePositionnement")
-  documentsArchives       Document[]       @relation("ArchivageDocument")
-  entretiensArchives      Entretien[]      @relation("ArchivageEntretien")
+  habilitationsArchivees  Habilitation[]       @relation("HabilitationArchivee")
+  comptesArchives         Compte[]             @relation("ArchivageCompte")
+  contactsArchives        Contact[]            @relation("ArchivageContact")
+  besoinsArchives         Besoin[]             @relation("ArchivageBesoin")
+  activitesArchivees      Activite[]           @relation("ArchivageActivite")
+  tachesArchivees         Tache[]              @relation("ArchivageTache")
+  candidatsArchives       Candidat[]           @relation("ArchivageCandidat")
+  positionnementsArchives Positionnement[]     @relation("ArchivagePositionnement")
+  documentsArchives       Document[]           @relation("ArchivageDocument")
+  entretiensArchives      Entretien[]          @relation("ArchivageEntretien")
   /// Lot « Intelligence de compte ».
   experiencesArchivees    ExperienceCandidat[] @relation("ArchivageExperience")
-  missionsArchivees       Mission[]        @relation("ArchivageMission")
-  renouvellementsArchives Renouvellement[] @relation("ArchivageRenouvellement")
+  missionsArchivees       Mission[]            @relation("ArchivageMission")
+  renouvellementsArchives Renouvellement[]     @relation("ArchivageRenouvellement")
 
   // Ce que cet utilisateur a fait, d'après le journal des modifications
   modificationsJournalisees JournalModification[]    @relation("AuteurJournal")
@@ -395,58 +400,58 @@ model Utilisateur {
   pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
-  postes                     PosteUtilisateur[]      @relation("PosteDe")
-  postesFixes                PosteUtilisateur[]      @relation("PosteFixePar")
-  postesArchives             Poste[]                 @relation("ArchivagePoste")
-  baremesModifies            Bareme[]                @relation("BaremeModifiePar")
-  parametresFinanciersModifies ParametresFinanciers[] @relation("ParametresFinanciersModifiesPar")
-  lettresObjectifs           LettreObjectifs[]       @relation("LettreObjectifsDe")
-  lettresSaisies             LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
-  coutsSaisis                CoutSaisi[]             @relation("CoutSaisiPar")
-  validationsVariables       ValidationVariable[]    @relation("ValidationVariablePar")
-  variablesValides           LigneVariableValidee[]  @relation("LigneVariableDe")
-  reprisesVariables          RepriseVariable[]       @relation("RepriseVariableDe")
-  reprisesDecidees           RepriseVariable[]       @relation("RepriseVariableDecidePar")
+  postes                       PosteUtilisateur[]      @relation("PosteDe")
+  postesFixes                  PosteUtilisateur[]      @relation("PosteFixePar")
+  postesArchives               Poste[]                 @relation("ArchivagePoste")
+  baremesModifies              Bareme[]                @relation("BaremeModifiePar")
+  parametresFinanciersModifies ParametresFinanciers[]  @relation("ParametresFinanciersModifiesPar")
+  lettresObjectifs             LettreObjectifs[]       @relation("LettreObjectifsDe")
+  lettresSaisies               LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
+  coutsSaisis                  CoutSaisi[]             @relation("CoutSaisiPar")
+  validationsVariables         ValidationVariable[]    @relation("ValidationVariablePar")
+  variablesValides             LigneVariableValidee[]  @relation("LigneVariableDe")
+  reprisesVariables            RepriseVariable[]       @relation("RepriseVariableDe")
+  reprisesDecidees             RepriseVariable[]       @relation("RepriseVariableDecidePar")
   // Lot 3b : les problèmes signalés et traités, les nouveautés publiées.
-  signalementsFaits          Signalement[]           @relation("SignalementPar")
-  signalementsTraites        Signalement[]           @relation("SignalementTraitePar")
-  nouveautesPubliees         Nouveaute[]             @relation("NouveautePubliee")
+  signalementsFaits            Signalement[]           @relation("SignalementPar")
+  signalementsTraites          Signalement[]           @relation("SignalementTraitePar")
+  nouveautesPubliees           Nouveaute[]             @relation("NouveautePubliee")
   // Lot « Qualité ISO 9001 » : le registre des réclamations et des actions.
-  reclamationsDeclarees      Reclamation[]           @relation("ReclamationDeclareePar")
-  reclamationsPilotees       Reclamation[]           @relation("ReclamationPilotee")
-  reclamationsCloses         Reclamation[]           @relation("ReclamationClosePar")
-  reclamationsArchivees      Reclamation[]           @relation("ArchivageReclamation")
-  actionsQualite             ActionQualite[]         @relation("ActionQualiteResponsable")
-  actionsVerifiees           ActionQualite[]         @relation("ActionQualiteVerifieePar")
-  actionsArchivees           ActionQualite[]         @relation("ArchivageActionQualite")
+  reclamationsDeclarees        Reclamation[]           @relation("ReclamationDeclareePar")
+  reclamationsPilotees         Reclamation[]           @relation("ReclamationPilotee")
+  reclamationsCloses           Reclamation[]           @relation("ReclamationClosePar")
+  reclamationsArchivees        Reclamation[]           @relation("ArchivageReclamation")
+  actionsQualite               ActionQualite[]         @relation("ActionQualiteResponsable")
+  actionsVerifiees             ActionQualite[]         @relation("ActionQualiteVerifieePar")
+  actionsArchivees             ActionQualite[]         @relation("ArchivageActionQualite")
   // Q2 : suivi de mission et satisfaction.
-  parametresQualiteModifies  ParametresQualite[]     @relation("ParametresQualiteModifiesPar")
-  pointsSuiviMenes           PointSuivi[]            @relation("PointSuiviMenePar")
-  pointsSuiviArchives        PointSuivi[]            @relation("ArchivagePointSuivi")
-  enquetesSaisies            EnqueteSatisfaction[]   @relation("EnqueteSaisiePar")
-  enquetesArchivees          EnqueteSatisfaction[]   @relation("ArchivageEnquete")
+  parametresQualiteModifies    ParametresQualite[]     @relation("ParametresQualiteModifiesPar")
+  pointsSuiviMenes             PointSuivi[]            @relation("PointSuiviMenePar")
+  pointsSuiviArchives          PointSuivi[]            @relation("ArchivagePointSuivi")
+  enquetesSaisies              EnqueteSatisfaction[]   @relation("EnqueteSaisiePar")
+  enquetesArchivees            EnqueteSatisfaction[]   @relation("ArchivageEnquete")
   // Q3a : évaluation des prestataires.
-  grillesEvaluationCreees    GrilleEvaluation[]      @relation("GrilleEvaluationCreeePar")
-  evaluationsFaites          EvaluationPrestataire[] @relation("EvaluationFaitePar")
-  evaluationsArchivees       EvaluationPrestataire[] @relation("ArchivageEvaluation")
+  grillesEvaluationCreees      GrilleEvaluation[]      @relation("GrilleEvaluationCreeePar")
+  evaluationsFaites            EvaluationPrestataire[] @relation("EvaluationFaitePar")
+  evaluationsArchivees         EvaluationPrestataire[] @relation("ArchivageEvaluation")
   // Q3b : compétences, bilans et entretiens de parcours.
-  consultantsManages         Candidat[]              @relation("ManagerConsultant")
-  modelesBilanPublies        ModeleBilan[]           @relation("ModeleBilanPubliePar")
-  bilansRecus                BilanAnnuel[]           @relation("BilanDeLaPersonne")
-  bilansResponsable          BilanAnnuel[]           @relation("BilanResponsable")
-  bilansValidesCollaborateur BilanAnnuel[]           @relation("BilanValideCollaborateur")
-  bilansValidesResponsable   BilanAnnuel[]           @relation("BilanValideResponsable")
-  bilansRouverts             BilanAnnuel[]           @relation("BilanRouvertPar")
-  reponsesBilanEcrites       ReponseBilan[]          @relation("ReponseBilanAuteur")
-  entretiensParcoursRecus    EntretienParcours[]     @relation("EntretienParcoursDe")
-  entretiensParcoursMenes    EntretienParcours[]     @relation("EntretienParcoursMenePar")
-  entretiensParcoursArchives EntretienParcours[]     @relation("ArchivageEntretienParcours")
-  formationsSuivies          Formation[]             @relation("FormationDe")
-  formationsSaisies          Formation[]             @relation("FormationSaisiePar")
-  formationsArchivees        Formation[]             @relation("ArchivageFormation")
+  consultantsManages           Candidat[]              @relation("ManagerConsultant")
+  modelesBilanPublies          ModeleBilan[]           @relation("ModeleBilanPubliePar")
+  bilansRecus                  BilanAnnuel[]           @relation("BilanDeLaPersonne")
+  bilansResponsable            BilanAnnuel[]           @relation("BilanResponsable")
+  bilansValidesCollaborateur   BilanAnnuel[]           @relation("BilanValideCollaborateur")
+  bilansValidesResponsable     BilanAnnuel[]           @relation("BilanValideResponsable")
+  bilansRouverts               BilanAnnuel[]           @relation("BilanRouvertPar")
+  reponsesBilanEcrites         ReponseBilan[]          @relation("ReponseBilanAuteur")
+  entretiensParcoursRecus      EntretienParcours[]     @relation("EntretienParcoursDe")
+  entretiensParcoursMenes      EntretienParcours[]     @relation("EntretienParcoursMenePar")
+  entretiensParcoursArchives   EntretienParcours[]     @relation("ArchivageEntretienParcours")
+  formationsSuivies            Formation[]             @relation("FormationDe")
+  formationsSaisies            Formation[]             @relation("FormationSaisiePar")
+  formationsArchivees          Formation[]             @relation("ArchivageFormation")
   // Q5 : les pièces hors CRM du dossier ISO 9001.
-  piecesDossierIsoModifiees  PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
-  piecesDossierIsoArchivees  PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
+  piecesDossierIsoModifiees    PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
+  piecesDossierIsoArchivees    PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -485,14 +490,14 @@ model Compte {
 
   // --- Qualification ---
   /// PROSPECT | PROSPECT_QUALIFIE | CLIENT | CLIENT_INACTIF | EXCLU
-  statut          String  @default("PROSPECT")
+  statut           String  @default("PROSPECT")
   /// CLIENT_FINAL | ESN_CONCURRENT | PARTENAIRE | CABINET_CONSEIL | AUTRE
-  typeCompte      String  @default("CLIENT_FINAL")
-  secteur         String?
+  typeCompte       String  @default("CLIENT_FINAL")
+  secteur          String?
   /// LOT « AIDE À L'APPEL » — CODE NAF (APE) de l'entreprise, « 62.02A ».
   /// Rempli par l'Annuaire des entreprises (proposition confirmée, champ vide
   /// seulement, règle 5), sinon saisi. C'est lui qui fait « même secteur ».
-  codeNaf         String?
+  codeNaf          String?
   /// LOT « AIDE À L'APPEL » — RÉFÉRENCE CITABLE : ce client peut être NOMMÉ
   /// à un prospect du même secteur. Cochée par le porteur du compte ou par qui
   /// porte `DECLARER_REFERENCE_CITABLE`, journalisée. Décochée, on dit « un
@@ -500,8 +505,8 @@ model Compte {
   referenceCitable Boolean @default(false)
   /// Tranche d'effectif, ex. "201-500". Texte libre car les sources
   /// (LinkedIn, INSEE, saisie) n'utilisent pas les mêmes tranches.
-  effectif        String?
-  chiffreAffaires String?
+  effectif         String?
+  chiffreAffaires  String?
 
   // --- Localisation ---
   adresse    String?
@@ -645,7 +650,7 @@ model Contact {
 
   // --- Suivi commercial ---
   /// A_CONTACTER | CONTACTE | EN_DISCUSSION | INTERESSE | PAS_INTERESSE | NRP | INJOIGNABLE
-  statut         String       @default("A_CONTACTER")
+  statut String @default("A_CONTACTER")
 
   // --- Chaîne d'influence (lot « Intelligence de compte ») ---
   /// Voir ROLES_INFLUENCE : décideur, prescripteur, acheteur, utilisateur,
@@ -692,7 +697,7 @@ model Contact {
   /// ligne reste — statistiques, entonnoir —, l'identité disparaît.
   anonymiseLe         DateTime?
   anonymiseParId      String?
-  anonymisePar        Utilisateur? @relation("AnonymisationContact", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  anonymisePar        Utilisateur?           @relation("AnonymisationContact", fields: [anonymiseParId], references: [id], onDelete: SetNull)
   /// Les empreintes d'opposition posées à son anonymisation.
   oppositions         OppositionDemarchage[]
 
@@ -750,17 +755,17 @@ model Contact {
 /// retrouver en essayant tous les numéros de téléphone sans la clé.
 /// `src/lib/empreintes-opposition.ts`. Rien ne s'y supprime.
 model OppositionDemarchage {
-  id         String   @id @default(cuid())
+  id        String   @id @default(cuid())
   /// EMAIL | TELEPHONE | LINKEDIN (`NATURES_EMPREINTE`).
-  nature     String
+  nature    String
   /// HMAC-SHA256 de la valeur normalisée, en hexadécimal.
-  empreinte  String   @unique
+  empreinte String   @unique
   /// Identifiant court de la clé qui a calculé l'empreinte : une clé changée
   /// se VOIT (les contrôles refusent) au lieu de rendre la liste muette.
-  cleId      String
-  contactId  String?
-  contact    Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  creeLe     DateTime @default(now())
+  cleId     String
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  creeLe    DateTime @default(now())
 
   @@index([cleId])
   @@index([contactId])
@@ -962,6 +967,8 @@ model Besoin {
   taches          Tache[]
   positionnements Positionnement[]
   missions        Mission[]
+  /// Lot « Documents de mission » : la PTC générée depuis ce besoin.
+  documents       Document[]       @relation("DocumentBesoin")
 
   @@index([statut])
   @@index([compteId])
@@ -1018,37 +1025,37 @@ model Candidat {
   anneesExperience Int?
 
   // --- Ce qu'exige le passage en EC1 ---
-  disponibleLe        DateTime?
+  disponibleLe              DateTime?
   /// UE | TITRE_SEJOUR | A_VERIFIER — voir AUTORISATIONS_TRAVAIL.
   /// On enregistre le DROIT de travailler en France, JAMAIS la nationalité :
   /// celle-ci n'est pas nécessaire au recrutement, et sa collecte serait
   /// une discrimination au sens du Code du travail.
-  autorisationTravail String?
+  autorisationTravail       String?
   /// Fin de validité du titre de séjour, quand l'autorisation en dépend.
   /// L'outil alerte avant cette date.
-  titreSejourJusquau  DateTime?
+  titreSejourJusquau        DateTime?
   /// SALARIE | FREELANCE | LES_DEUX — voir TYPES_CONTRAT. Dit quelle
   /// prétention compte : salaire pour un salarié, TJM pour un indépendant.
-  typeContrat         String?
+  typeContrat               String?
   /// ANCIENNE prétention salariale, en k€ bruts annuels. NE PLUS LIRE NI
   /// ÉCRIRE (corrections terrain V1) : remplacée par `pretentionSalaireCentimes`,
   /// gardée en base parce qu'une migration n'efface rien.
-  pretentionSalaire   Int?
+  pretentionSalaire         Int?
   /// Prétention salariale, en CENTIMES bruts annuels (règle 27). Une saisie
   /// mensuelle est convertie ×12 à l'écran, avant d'arriver ici.
   pretentionSalaireCentimes Int?
   /// Prétention en TJM, en euros par jour.
-  pretentionTjm       Int?
+  pretentionTjm             Int?
   /// Ce qui le ferait bouger, en plus des choix de `leviers`.
-  levierCommentaire   String?
+  levierCommentaire         String?
   /// Ville où il vit.
-  localisation        String?
+  localisation              String?
   /// Voir MOBILITES.
-  mobilite            String?
+  mobilite                  String?
   /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).
-  mobiliteDetail      String?
+  mobiliteDetail            String?
   /// AUCUN | PARTIEL | HYBRIDE | TOTAL
-  teletravail         String?
+  teletravail               String?
 
   // --- Où il en est ---
   /// Voir ETAPES_RECRUTEMENT : SOURCING | EC1 | EC2 | EC3 | PROPAL | RH_PLUS.
@@ -1061,19 +1068,19 @@ model Candidat {
 
   // --- Propal (proposition faite au candidat) ---
   /// SALARIE | FREELANCE : la nature de ce qui est proposé.
-  propositionContrat String?
+  propositionContrat         String?
   /// ANCIEN montant proposé, qui mêlait des k€ et des TJM. NE PLUS LIRE NI
   /// ÉCRIRE (corrections terrain V1) : remplacé par les deux colonnes
   /// ci-dessous, que la migration a remplies selon le statut proposé.
-  propositionMontant Int?
+  propositionMontant         Int?
   /// Salaire proposé à la Propal, en CENTIMES bruts annuels.
   propositionSalaireCentimes Int?
   /// TJM proposé à la Propal (freelance, portage), en euros par jour.
-  propositionTjm Int?
+  propositionTjm             Int?
   /// Horodatages d'étape, posés au premier passage : ils alimentent les
   /// taux de passage du tableau de bord sans relire tout le journal.
-  propositionLe      DateTime?
-  rhPlusLe           DateTime?
+  propositionLe              DateTime?
+  rhPlusLe                   DateTime?
 
   proprietaireId String?
   proprietaire   Utilisateur? @relation("ProprietaireCandidat", fields: [proprietaireId], references: [id], onDelete: SetNull)
@@ -1136,7 +1143,7 @@ model Candidat {
   /// À NE PAS CONFONDRE avec `pretentionSalaire` (ce que le candidat demande)
   /// ni avec `propositionMontant` (ce qu'on lui a proposé) : ces deux-là
   /// restent visibles de tous, sans quoi le recrutement se bloquerait.
-  salaireAnnuel Int?
+  salaireAnnuel         Int?
   /// LA rémunération contractuelle (corrections terrain V1), en CENTIMES bruts
   /// annuels — remplace `salaireAnnuel` (k€), qu'on ne lit plus. Mêmes règles
   /// de visibilité : voir `visibiliteFinanciere`.
@@ -1327,6 +1334,18 @@ model Document {
   missionId String?
   mission   Mission? @relation(fields: [missionId], references: [id], onDelete: SetNull)
 
+  /// Lot « Documents de mission » : le besoin d'une PTC générée. Comme
+  /// `missionId`, un classement : le document reste dans le dossier du
+  /// candidat (la PTC naît au Shooté, quand un candidat est positionné).
+  besoinId String?
+  besoin   Besoin? @relation("DocumentBesoin", fields: [besoinId], references: [id], onDelete: SetNull)
+
+  /// La version du modèle qui a produit ce document ; vide pour une pièce
+  /// DÉPOSÉE. Un document généré n'est jamais signé : il ne compte pas comme
+  /// la pièce exigée au D+ (`ACTIF_DEPOSE`, `documents-mission.ts`).
+  modeleVersionId String?
+  modeleVersion   ModeleDocumentVersion? @relation(fields: [modeleVersionId], references: [id], onDelete: Restrict)
+
   /// Voir TYPES_DOCUMENT. Les règles de passage en dépendent : un CV pour
   /// valider la fiche, un contrat signé pour RH+, un ordre de mission pour le D+.
   type         String @default("CV")
@@ -1358,6 +1377,8 @@ model Document {
   entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
 
   @@index([candidatId, type])
+  @@index([besoinId])
+  @@index([modeleVersionId])
   @@index([missionId])
   @@index([archiveLe])
   @@map("documents")
@@ -1482,6 +1503,14 @@ model Mission {
   /// Où se déroule la mission : un texte libre (« Lyon, site client »),
   /// corrections terrain V1, point 7.
   lieu String?
+
+  /// Lot « Documents de mission » : les trois cases « FRAIS » de l'ordre de
+  /// mission (décision de Louis : elles se cochent depuis la mission). Une
+  /// case non cochée n'est pas un refus de remboursement : c'est ce que
+  /// l'ordre de mission imprime, rien d'autre.
+  fraisTransportsEnCommun Boolean @default(false)
+  fraisForfaitSite        Boolean @default(false)
+  fraisTicketRestaurant   Boolean @default(false)
 
   notes String?
 
@@ -2624,13 +2653,14 @@ model Societe {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  utilisateurs UtilisateurSociete[]
-  referents    SocieteReferent[]
-  agences      Agence[]             @relation("SocieteAgence")
-  comptes      Compte[]             @relation("SocieteCompte")
-  contacts     Contact[]            @relation("SocieteContact")
-  besoins      Besoin[]             @relation("SocieteBesoin")
-  missions     Mission[]            @relation("SocieteMission")
+  utilisateurs     UtilisateurSociete[]
+  referents        SocieteReferent[]
+  agences          Agence[]             @relation("SocieteAgence")
+  comptes          Compte[]             @relation("SocieteCompte")
+  contacts         Contact[]            @relation("SocieteContact")
+  besoins          Besoin[]             @relation("SocieteBesoin")
+  missions         Mission[]            @relation("SocieteMission")
+  modelesDocuments ModeleDocument[]     @relation("SocieteModeleDocument")
 
   @@map("societes")
 }
@@ -4381,13 +4411,13 @@ model ParametresFinanciers {
   dateEffet String @unique
 
   /// Charges patronales, en % du brut, en centièmes (45 % → 4500).
-  tauxChargesCentiemes   Int
+  tauxChargesCentiemes             Int
   /// Frais de structure, en % du coût chargé, en centièmes (12 % → 1200).
-  tauxStructureCentiemes Int
+  tauxStructureCentiemes           Int
   /// Jours ouvrés de l'année (sans les week-ends ni les fériés).
-  joursOuvresParAn       Int
+  joursOuvresParAn                 Int
   /// Jours de congés et de RTT : ils ne se facturent pas.
-  joursCongesParAn       Int
+  joursCongesParAn                 Int
   /// Frais par JOUR TRAVAILLÉ, en centimes.
   ticketsRestaurantCentimesParJour Int @default(0)
   transportCentimesParJour         Int @default(0)
@@ -4411,4 +4441,54 @@ model ParametresFinanciers {
   modifieLe DateTime @updatedAt
 
   @@map("parametres_financiers")
+}
+
+/// Lot « Documents de mission » (02/12/2026) : un modèle Word par type de
+/// document et par société — Mistral et Consulting ont chacun le leur. Le
+/// contenu vit dans ses VERSIONS, jamais modifiées : un document généré dit
+/// laquelle l'a produit. Ni archivé ni supprimé ; journalisé par version.
+model ModeleDocument {
+  id String @id @default(cuid())
+
+  /// PTC, ORDRE_MISSION ou SUIVI_MISSION (`TYPES_MODELE_DOCUMENT`).
+  type    String
+  entite  String
+  societe Societe @relation("SocieteModeleDocument", fields: [entite], references: [code], onDelete: Restrict)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  versions ModeleDocumentVersion[]
+
+  @@unique([type, entite])
+  @@map("modeles_documents")
+}
+
+/// Une version déposée d'un modèle : le fichier .docx lui-même, en base (un
+/// modèle pèse moins d'un mégaoctet, et le garder à côté de sa version évite
+/// un second stockage à tenir cohérent). La plus récente fait foi.
+model ModeleDocumentVersion {
+  id String @id @default(cuid())
+
+  modeleId String
+  modele   ModeleDocument @relation(fields: [modeleId], references: [id], onDelete: Restrict)
+
+  numero       Int
+  nomFichier   String
+  tailleOctets Int
+  contenu      Bytes
+  commentaire  String?
+  /// Les formulations signalées au dépôt, une par ligne (règle 2 : pas de
+  /// tableau). Signalées, jamais corrigées : Louis fait valider ses modèles.
+  alertes      String?
+
+  deposeParId String?
+  deposePar   Utilisateur? @relation("DepotModeleDocument", fields: [deposeParId], references: [id], onDelete: SetNull)
+
+  creeLe DateTime @default(now())
+
+  documents Document[]
+
+  @@unique([modeleId, numero])
+  @@map("modeles_documents_versions")
 }

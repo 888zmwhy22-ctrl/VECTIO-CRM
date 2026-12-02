@@ -1753,6 +1753,37 @@ décision, pas paraphraser le *quoi* du code.
       journalisées). Une phrase sans appui n'est pas proposée ; la question
       générique ne sort que seule, et le dit.
 
+47. **Un document de mission se GÉNÈRE depuis un modèle déposé, et ne
+    remplace jamais la pièce signée** (lot « Documents de mission »,
+    interrupteur `DOCUMENTS_MISSION`, `services/documents-mission.ts`).
+
+    - **LES MODÈLES SONT DES DONNÉES** (`modeles_documents`, une ligne par
+      type et société ; `modeles_documents_versions`, le fichier .docx en
+      base, numéroté, journalisé) : PTC, ordre de mission, suivi de mission.
+      Un Founder (`GERER_MODELES_DOCUMENTS`) dépose une version dans
+      Administration › Modèles de documents ; jamais au Groupe. Le dépôt
+      REFUSE un champ inconnu du catalogue (`CHAMPS_MODELE`,
+      `src/lib/documents-mission.ts`) et SIGNALE, sans bloquer ni corriger,
+      le vocabulaire à faire relire (`VOCABULAIRE_A_RISQUE`) et une section
+      manquante (`SECTIONS_ATTENDUES`). Le CRM ne réécrit pas un modèle :
+      c'est l'avocat de Louis qui le valide (`MENTION_AVOCAT`).
+    - **LE REMPLISSAGE EST PUR** (`valeursPtc`, `valeursOrdreDeMission`,
+      `valeursSuiviDeMission`), le moteur unique est `src/lib/documents/docx.ts`
+      (docxtemplater) : une donnée absente s'imprime « [à compléter] » et
+      l'écran la nomme AVANT de générer — jamais une valeur inventée.
+      Le responsable de suivi est le PORTEUR (son téléphone : Mon profil),
+      jamais un nom écrit dans le modèle. Le suivi ne reprend que le compte
+      rendu « mission » des points de suivi (règle 42), jamais celui du
+      consultant.
+    - **LA PTC SE GÉNÈRE DEPUIS LE BESOIN, DÈS LE SHOOTÉ**, avec un candidat
+      positionné cité par son TRIGRAMME (`trigramme`, « L_CO »), et se range
+      dans son dossier (`Document.besoinId`). L'ordre de mission et le suivi
+      partent de la mission (droit de la modifier).
+    - **UN DOCUMENT GÉNÉRÉ N'EST PAS SIGNÉ** : il porte `modeleVersionId`, et
+      les pièces exigées au D+ (`piecesDuDPlus`, `demarrage.ts`) ne comptent
+      que les pièces DÉPOSÉES (`modeleVersionId: null`). Une PTC générée se
+      dit au D+, elle ne remplace pas la PTC signée.
+
 ## Avant de livrer
 
 ```bash

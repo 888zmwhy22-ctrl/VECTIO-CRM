@@ -259,7 +259,7 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
       documents: {
         where: { ...ACTIF, fichierEffaceLe: null },
         orderBy: { creeLe: "desc" },
-        select: { id: true, type: true, nomFichier: true, creeLe: true },
+        select: { id: true, type: true, nomFichier: true, creeLe: true, modeleVersionId: true },
       },
     },
   });
@@ -354,6 +354,9 @@ export async function modifierMission(
     finPrevueLe: garder("finPrevueLe"),
     notes: garder("notes"),
     lieu: garder("lieu"),
+    fraisTransportsEnCommun: garder("fraisTransportsEnCommun") ?? actuelle.fraisTransportsEnCommun,
+    fraisForfaitSite: garder("fraisForfaitSite") ?? actuelle.fraisForfaitSite,
+    fraisTicketRestaurant: garder("fraisTicketRestaurant") ?? actuelle.fraisTicketRestaurant,
   };
 
   if (voulue.tjmVendu !== actuelle.tjmVendu && !aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")) {
@@ -652,7 +655,7 @@ export async function piecesDuDPlus(
       select: { etape: true, typeContrat: true, anonymiseLe: true },
     }),
     db.document.count({
-      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null },
+      where: { missionId: mission.id, type: "ORDRE_MISSION", ...ACTIF, fichierEffaceLe: null, modeleVersionId: null },
     }),
     db.document.count({
       where: { candidatId: mission.candidatId, type: "CONTRAT", ...ACTIF, fichierEffaceLe: null },

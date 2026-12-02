@@ -280,6 +280,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Descriptif, sans effet sur les droits — mais c'est ce que les gens
     // lisent sur une fiche, et une correction silencieuse serait trompeuse.
     intitulePoste: texte("Intitulé de poste"),
+    // Lot « Documents de mission » : imprimé sur l'ordre de mission.
+    telephone: texte("Téléphone professionnel"),
     // Q3b : la date d'entrée fait courir les entretiens de parcours.
     entreeLe: { libelle: "Date d'entrée", genre: "date" },
     rhNonConcerneMotif: texte("Hors bilans et entretiens (motif)"),
@@ -413,6 +415,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     typeMime: texte("Format"),
     tailleOctets: nombre("Taille (octets)"),
     deposeParId: lien("Déposé par", "utilisateur"),
+    // Lot « Documents de mission » : le besoin d'une PTC, et la version du
+    // modèle qui a produit un document généré (son numéro, en clair).
+    besoinId: lien("Besoin", "besoin"),
+    modeleVersionId: texte("Version du modèle"),
   },
   MISSION: {
     candidatId: lien("Consultant", "candidat"),
@@ -436,6 +442,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Il pèse dans les ETP en mission, donc dans les objectifs.
     tauxOccupation: nombre("Taux d'occupation (%)"),
     lieu: texte("Lieu"),
+    // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
+    fraisTransportsEnCommun: { libelle: "Frais : transports en commun", genre: "booleen" },
+    fraisForfaitSite: { libelle: "Frais : forfait de 4 € par jour sur site", genre: "booleen" },
+    fraisTicketRestaurant: { libelle: "Frais : ticket restaurant", genre: "booleen" },
     accueilClientConfirmeLe: { libelle: "Accueil client confirmé le", genre: "date" },
     statut: referentiel("Statut", STATUTS_MISSION),
     annuleeLe: { libelle: "Annulée le", genre: "dateHeure" },
@@ -571,6 +581,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   PARAMETRES_RGPD: {
     dureeConservationContactsMois: nombre("Conservation des contacts (mois)"),
     modifieParId: lien("Modifié par", "utilisateur"),
+  },
+  // Lot « Documents de mission » : une ligne par version déposée. Le fichier
+  // n'est pas recopié ; son nom, son numéro et ce qu'il a fait signaler, si.
+  MODELE_DOCUMENT: {
+    version: nombre("Version"),
+    nomFichier: texte("Fichier"),
+    commentaire: texte("Commentaire"),
+    alertes: texte("Formulations signalées"),
   },
   MODELE_ACCROCHE: {
     phraseMission: texte("Phrase : consultant en mission"),

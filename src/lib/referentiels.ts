@@ -907,6 +907,14 @@ export const TYPES_DOCUMENT = [
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   {
+    // Lot « Documents de mission » : le compte rendu de suivi, généré depuis
+    // les points de suivi Qualité de la mission.
+    valeur: "SUIVI_MISSION",
+    libelle: "Suivi de mission",
+    ton: "accent",
+    aide: "Compte rendu des points de suivi de la mission.",
+  },
+  {
     // Lot « Pré-remplissage » : un export PDF LinkedIn déposé pour un candidat
     // qui a DÉJÀ un CV. Il ne le remplace pas (décision de Louis du
     // 02/12/2026) — sans CV, l'export est rangé comme CV.
@@ -1405,6 +1413,7 @@ export const OBJETS_JOURNALISES = [
   // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
   { valeur: "MODELE_ACCROCHE", libelle: "Phrases d'accroche", ton: "neutre" },
+  { valeur: "MODELE_DOCUMENT", libelle: "Modèle de document", ton: "neutre" },
   // Lot I6 : la durée de conservation des contacts.
   { valeur: "PARAMETRES_RGPD", libelle: "Réglages de conservation RGPD", ton: "neutre" },
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert

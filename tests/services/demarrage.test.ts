@@ -241,7 +241,8 @@ describe("la PTC (corrections terrain V1)", () => {
     const { mission, contexteBruno } = await situation();
     expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).ptc).toEqual({
       jointe: false,
-      generee: null,
+      // Lot « Documents de mission » : aucune PTC générée pour ce besoin.
+      generee: false,
     });
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });

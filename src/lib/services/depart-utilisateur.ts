@@ -97,6 +97,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Activite", colonne: "auteurId", libelle: "échange(s) saisi(s)", compter: (id) => db.activite.count({ where: { auteurId: id } }) },
   { modele: "Entretien", colonne: "intervieweurId", libelle: "entretien(s) mené(s)", compter: (id) => db.entretien.count({ where: { intervieweurId: id } }) },
   { modele: "Document", colonne: "deposeParId", libelle: "document(s) déposé(s)", compter: (id) => db.document.count({ where: { deposeParId: id } }) },
+  { modele: "ModeleDocumentVersion", colonne: "deposeParId", libelle: "modèle(s) de document déposé(s)", compter: (id) => db.modeleDocumentVersion.count({ where: { deposeParId: id } }) },
   // Hors l'histoire de SA PROPRE fiche : se connecter une première fois
   // écrit une ligne (le rattachement au compte Microsoft) dont la personne
   // est l'auteur, et cela ne dit rien de ce qu'elle a fait dans le CRM.

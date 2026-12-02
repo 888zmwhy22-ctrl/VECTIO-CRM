@@ -26,6 +26,8 @@ import { infosEntite } from "@/lib/entite";
 import { contexteLecture, observateurCourant } from "@/lib/utilisateur-courant";
 import { formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
 import { PreferencesProfil } from "./preferences-profil";
+import { TelephoneProfil } from "./telephone-profil";
+import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Mon profil" };
 export const dynamic = "force-dynamic";
@@ -136,6 +138,12 @@ export default async function PageMonProfil() {
               )}
             </LigneInfo>
           </div>
+
+          {fonctionActive("DOCUMENTS_MISSION") ? (
+            <div className="border-t border-bordure">
+              <TelephoneProfil telephone={moi.telephone} />
+            </div>
+          ) : null}
 
           {observateur ? (
             <p className="flex items-start gap-2 border-t border-bordure px-5 py-3.5 text-xs leading-relaxed text-attention">

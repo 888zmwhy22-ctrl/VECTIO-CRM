@@ -28,6 +28,9 @@ import { lireJournal } from "@/lib/services/journal";
 import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { candidatsPourPtc } from "@/lib/services/documents-mission";
+import { GenererDocument } from "@/components/documents/generer-document";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import { ClotureBesoin } from "@/app/besoins/[id]/cloture-besoin";
 import {
@@ -87,6 +90,12 @@ export default async function FicheBesoin({
   // déjà une information sur l'affaire d'un collègue.
   if (!fiche.succes) notFound();
   const besoin = fiche.donnees;
+
+  // Lot « Documents de mission » : la PTC, dès le Shooté, pour qui peut
+  // modifier le besoin — le service le revérifie à la génération.
+  const ptcPossible =
+    fonctionActive("DOCUMENTS_MISSION") && !besoin.archiveLe && besoin.statut !== "OUVERT" && STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
+  const candidatsPtc = ptcPossible ? await candidatsPourPtc(besoin.id, contexte) : null;
 
   const statut = lireReferentiel(STATUTS_BESOIN, besoin.statut);
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);
@@ -191,6 +200,15 @@ export default async function FicheBesoin({
 
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6">
+          {candidatsPtc?.succes && candidatsPtc.donnees.length > 0 ? (
+            <Carte>
+              <EnTeteCarte titre="PTC" sousTitre="Générée depuis le modèle de la société, rangée dans le dossier du candidat proposé." />
+              <div className="p-5">
+                <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTC" candidats={candidatsPtc.donnees} />
+              </div>
+            </Carte>
+          ) : null}
+
           {/* --- Tâches --- */}
           <Carte>
             <EnTeteCarte
