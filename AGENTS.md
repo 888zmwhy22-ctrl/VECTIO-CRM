@@ -396,6 +396,15 @@ décision, pas paraphraser le *quoi* du code.
     anonymisée est archivée et ne se restaure pas.
     `tests/architecture.test.ts` le vérifie mécaniquement.
 
+    **LE DROIT D'ACCÈS A UNE SEULE PORTE** (audit I7) :
+    `services/export-personne.ts` rassemble ce que le CRM détient sur un
+    candidat, un contact ou un collaborateur ; `src/lib/export-personne.ts`
+    le range (page lisible, JSON, documents). Permission
+    `EXPORTER_DONNEES_PERSONNE`, périmètre de la fiche, salaire selon la
+    règle 19 — et ce qui manque est DIT dans l'archive, jamais tu. Une ligne
+    `EXPORT` est écrite avant le fichier. Un nouveau modèle qui porte une
+    donnée personnelle s'ajoute à cet export comme à l'anonymisation.
+
 17. **Le périmètre cloisonne les affaires, pas les personnes** (lot 5,
     section 3 ter de `docs/VISION.md`). L'organisation est une pyramide :
     chaque utilisateur a un `responsableId` (vide pour la direction) et une

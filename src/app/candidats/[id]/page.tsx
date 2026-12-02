@@ -38,6 +38,8 @@ import { euros } from "@/lib/baremes";
 import { lireAccordsDuCandidat } from "@/lib/services/demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
+import { aLaPermission } from "@/lib/services/droits";
+import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
   ETAPES_POSITIONNEMENT,
@@ -501,6 +503,13 @@ export default async function FicheCandidat({
                   lectureSeule={lectureSeule}
                   compact
                 />
+              </div>
+            ) : null}
+            {/* Droit d'accès (audit I7) : l'archive de tout ce que le CRM
+                détient sur la personne. Le service revérifie tout. */}
+            {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+              <div className="border-t border-bordure px-5 py-3">
+                <BoutonExportPersonne genre="CANDIDAT" id={candidat.id} />
               </div>
             ) : null}
             {/* La décision se prend à un seul endroit, réservé à l'ADMIN :

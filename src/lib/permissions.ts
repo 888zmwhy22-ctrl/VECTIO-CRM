@@ -272,6 +272,12 @@ export const PERMISSIONS = [
     aide: "Renouveler un consentement, prolonger une conservation, anonymiser. Rien ne se déclenche tout seul (règle 16) : c'est une décision, et elle a un responsable.",
   },
   {
+    valeur: "EXPORTER_DONNEES_PERSONNE",
+    domaine: "ADMINISTRATION",
+    libelle: "Exporter les données d'une personne (droit d'accès RGPD)",
+    aide: "Produire, depuis la fiche d'un candidat, d'un consultant, d'un contact ou d'un collaborateur, l'archive de tout ce que le CRM détient sur lui. Chaque export laisse une trace (Traces d'accès). Le salaire n'y figure que si l'on peut le voir.",
+  },
+  {
     valeur: "GERER_VARIABLES",
     domaine: "ADMINISTRATION",
     libelle: "Gérer les postes et les barèmes du variable",

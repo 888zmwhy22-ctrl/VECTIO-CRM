@@ -113,6 +113,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Export des données d'une personne » — audit I7 (03/12/2026)
+
+Couvert par les tests (`tests/services/export-personne.test.ts`) ; rien fait en cliquant.
+
+- [ ] Fiche candidat (carte RGPD), fiche consultant (en-tête), fiche contact
+      (carte « Origine de la donnée »), Administration › Utilisateurs (lien
+      sur la ligne) : « Exporter ses données » télécharge un .zip
+- [ ] Ouvrir `lisez-moi.html` : lisible sans outil, les documents dans
+      `documents/`, le même contenu dans `donnees.json`
+- [ ] Administration › Traces d'accès : la ligne « Export » sur la fiche
+- [ ] Avec une habilitation sans « voir les salaires » mais avec l'export :
+      la rémunération manque, et l'archive le dit en tête
+- **Nouveauté** : « Droit d'accès RGPD : “Exporter ses données” sur une fiche
+  produit une archive lisible de tout ce que le CRM détient sur la personne. »
+- **Choix pris en route.** Pas de PDF : la page HTML s'imprime en PDF depuis
+  le navigateur, sans bibliothèque de plus. Pour un collaborateur, les gestes
+  faits au titre de son travail (fiches créées, échanges saisis) ne sont pas
+  dans l'archive : ce sont des données de l'entreprise, l'archive le dit.
+
 ### Lot « Pré-remplissage » (02/12/2026)
 
 Couvert par les tests (lecture des deux exports LinkedIn de forme réelle, FR

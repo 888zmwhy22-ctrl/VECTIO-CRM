@@ -643,6 +643,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/dossier-iso": [tuile("dossier-iso"), lien("src/app/administration/dossier-iso/revue/page.tsx")],
   "/administration/dossier-iso/revue": [lien("src/app/administration/dossier-iso/page.tsx")],
   "/administration/dossier-iso/export": [technique("Téléchargement du dossier ISO 9001 (Excel, CSV), depuis sa page.")],
+  "/export-personne": [technique("Téléchargement de l'archive « Exporter ses données » (droit d'accès RGPD), depuis la fiche d'un candidat, d'un consultant, d'un contact ou d'un collaborateur.")],
   "/rh": [ALLER, lien("src/app/rh/[genre]/[id]/page.tsx")],
   "/rh/[genre]/[id]": [lien("src/lib/entretiens-parcours.ts")],
   "/qualite/reclamations/[id]": [

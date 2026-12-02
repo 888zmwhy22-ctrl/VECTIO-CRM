@@ -57,6 +57,9 @@ import {
 } from "@/lib/referentiels";
 import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { aLaPermission } from "@/lib/services/droits";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 
 export const dynamic = "force-dynamic";
 
@@ -547,6 +550,13 @@ export default async function FicheContact({
                       ceQuiReste={CE_QUI_RESTE_CONTACT}
                     />
                   )}
+                </div>
+              ) : null}
+              {/* Droit d'accès (audit I7) : l'archive de tout ce que le CRM
+                  détient sur la personne. Le service revérifie tout. */}
+              {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+                <div className="border-t border-bordure px-5 py-3">
+                  <BoutonExportPersonne genre="CONTACT" id={contact.id} />
                 </div>
               ) : null}
             </Carte>

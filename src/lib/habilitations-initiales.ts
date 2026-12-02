@@ -86,6 +86,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",
       "GERER_RGPD",
+      "EXPORTER_DONNEES_PERSONNE",
       "VOIR_COMME",
       "ENVOYER_DOCUMENTS_SHAREPOINT",
       "CONSULTER_ERREURS",
