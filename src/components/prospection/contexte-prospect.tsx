@@ -24,7 +24,7 @@ const APPUIS: Record<Prospect["accroche"]["appui"], string> = {
   GENERIQUE: "Question d'ouverture générique, faute d'élément sur ce compte",
 };
 
-export function ContexteProspect({ prospect }: { prospect: Prospect }) {
+export function ContexteProspect({ prospect, sansAccroche = false }: { prospect: Prospect; sansAccroche?: boolean }) {
   const compte = prospect.compte;
   return (
     <div className="flex flex-col gap-4">
@@ -92,6 +92,8 @@ export function ContexteProspect({ prospect }: { prospect: Prospect }) {
         </Carte>
       ) : null}
 
+      {/* Aide à l'appel : le panneau « Pour accrocher » la remplace. */}
+      {sansAccroche ? null : (
       <Carte className="flex flex-col gap-2 border-accent-profond/40 bg-accent-profond/5 p-4">
         <span className="flex items-center gap-2 text-xs font-bold tracking-wider text-accent-profond uppercase">
           <Lightbulb aria-hidden className="size-4" />
@@ -100,6 +102,7 @@ export function ContexteProspect({ prospect }: { prospect: Prospect }) {
         <p className="text-sm leading-relaxed text-texte">{prospect.accroche.texte}</p>
         <span className="text-xs text-texte-doux">{APPUIS[prospect.accroche.appui]}</span>
       </Carte>
+      )}
     </div>
   );
 }

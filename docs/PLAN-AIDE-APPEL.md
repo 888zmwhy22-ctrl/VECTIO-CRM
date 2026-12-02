@@ -1,7 +1,8 @@
 # Lot « Aide à l'appel » — inventaire, plan et maquette
 
-> **Rien n'est codé.** Ce document attend la validation de Louis
-> (03/12/2026). Les points à trancher sont en fin de document.
+> **Validé par Louis et livré le 02/12/2026** (règle 46 d'AGENTS). Ce
+> document garde l'inventaire et la maquette d'origine ; les décisions sont
+> en fin de document.
 
 ## 1. Inventaire : ce qui existe déjà
 

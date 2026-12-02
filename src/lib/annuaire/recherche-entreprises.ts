@@ -44,6 +44,8 @@ const schemaReponse = z.object({
         nom_raison_sociale: texte,
         /** « A » active, « C » cessée. */
         etat_administratif: texte,
+        /** Code NAF (APE) de l'unité légale, « 62.02A ». */
+        activite_principale: texte,
         siege: schemaEtablissement.nullish(),
         matching_etablissements: z.array(schemaEtablissement).nullish(),
       }),
@@ -54,6 +56,8 @@ const schemaReponse = z.object({
 export type FicheAnnuaire = {
   siren: string | null;
   raisonSociale: string | null;
+  /** Code NAF (APE), « 62.02A » — aide à l'appel : « même secteur ». */
+  codeNaf: string | null;
   /** L'établissement désigné par le SIRET, sinon le siège. */
   etablissement: { siret: string | null; adresse: string | null; codePostal: string | null; ville: string | null };
   societeFermee: boolean;
@@ -95,6 +99,7 @@ export async function chercherDansLAnnuaire(
   return {
     siren: entreprise.siren,
     raisonSociale: entreprise.nom_raison_sociale ?? entreprise.nom_complet,
+    codeNaf: entreprise.activite_principale,
     etablissement: {
       siret: etablissement?.siret ?? null,
       adresse: rueSeule(etablissement?.adresse ?? null, etablissement?.code_postal ?? null),

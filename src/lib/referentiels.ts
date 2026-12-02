@@ -1404,6 +1404,7 @@ export const OBJETS_JOURNALISES = [
   // Lot 10e : le texte qui informe les candidats sourcés de leurs droits.
   // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
+  { valeur: "MODELE_ACCROCHE", libelle: "Phrases d'accroche", ton: "neutre" },
   // Lot I6 : la durée de conservation des contacts.
   { valeur: "PARAMETRES_RGPD", libelle: "Réglages de conservation RGPD", ton: "neutre" },
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert

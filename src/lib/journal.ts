@@ -140,6 +140,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     statut: referentiel("Statut", STATUTS_COMPTE),
     typeCompte: referentiel("Type", TYPES_COMPTE),
     secteur: texte("Secteur"),
+    // Aide à l'appel : « même secteur » = même code NAF.
+    codeNaf: texte("Code NAF"),
+    referenceCitable: { libelle: "Référence citable", genre: "booleen" },
     effectif: texte("Effectif"),
     chiffreAffaires: texte("Chiffre d'affaires"),
     adresse: texte("Adresse"),
@@ -568,6 +571,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   PARAMETRES_RGPD: {
     dureeConservationContactsMois: nombre("Conservation des contacts (mois)"),
     modifieParId: lien("Modifié par", "utilisateur"),
+  },
+  MODELE_ACCROCHE: {
+    phraseMission: texte("Phrase : consultant en mission"),
+    phraseRencontre: texte("Phrase : collègue rencontré"),
+    phraseSignal: texte("Phrase : signal"),
+    phraseReference: texte("Phrase : référence du secteur"),
+    phraseHistorique: texte("Phrase : historique du compte"),
+    phraseGenerique: texte("Phrase : question d'ouverture"),
   },
   MODELE_INFORMATION_RGPD: {
     objet: texte("Objet"),

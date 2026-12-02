@@ -35,6 +35,7 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import {
   schemaAttributionComptes,
   schemaClientHistorique,
+  schemaReferenceCitable,
   schemaCompte,
   schemaCompteACreer,
   schemaMarchesPublics,
@@ -744,6 +745,52 @@ export async function declarerClientHistorique(
       data: { dejaClientAvantCrm: analyse.data.dejaClientAvantCrm },
     });
     await journaliserModification(transaction, "COMPTE", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(compte);
+}
+
+/**
+ * AIDE À L'APPEL — « Référence citable » (décision de Louis du 02/12/2026).
+ *
+ * Un client coché peut être NOMMÉ à un prospect du même secteur. C'est une
+ * parole donnée au nom du client : seul celui qui le PORTE la donne, ou qui
+ * porte `DECLARER_REFERENCE_CITABLE` (les Founders livrés) — jamais d'après
+ * le nom d'une habilitation (règle 15). Et il faut pouvoir modifier ce
+ * compte : la permission ne franchit pas le périmètre. Seul un CLIENT (D+ ou
+ * client d'avant le CRM) peut l'être. Journalisée.
+ */
+export async function declarerReferenceCitable(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Compte>> {
+  const eteinte = refusFonctionEteinte("AIDE_APPEL");
+  if (eteinte) return eteinte;
+  const analyse = schemaReferenceCitable.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.compte.findUnique({ where: { id }, include: { ouverture: { select: { id: true } } } });
+  if (!actuel) return echecIntrouvable("Ce compte n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce compte est archivé");
+
+  const porteur = !!contexte.utilisateurId && actuel.proprietaireId === contexte.utilisateurId;
+  if (!porteur) {
+    const refusPermission = exigerPermission(contexte, "DECLARER_REFERENCE_CITABLE");
+    if (refusPermission) return refusPermission;
+  }
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);
+  if (refusDroit) return refusDroit;
+
+  if (analyse.data.referenceCitable && !compteEstClient({ ouvert: !!actuel.ouverture, dejaClientAvantCrm: actuel.dejaClientAvantCrm })) {
+    return echecEtat("Seul un compte client peut être une référence citable.");
+  }
+  const { ouverture: _ouverture, ...avant } = actuel;
+  if (avant.referenceCitable === analyse.data.referenceCitable) return reussite(avant);
+
+  const compte = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.compte.update({ where: { id }, data: { referenceCitable: analyse.data.referenceCitable } });
+    await journaliserModification(transaction, "COMPTE", id, avant, modifie, contexte);
     return modifie;
   });
   return reussite(compte);

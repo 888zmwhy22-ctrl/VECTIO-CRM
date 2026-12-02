@@ -38,6 +38,7 @@ export type CompteModifiable = {
   statut: string;
   typeCompte: string;
   secteur: string | null;
+  codeNaf?: string | null;
   effectif: string | null;
   chiffreAffaires: string | null;
   adresse: string | null;
@@ -238,6 +239,10 @@ export function FormulaireCompte({
               defaultValue={v("secteur", compte?.secteur)}
               placeholder="Banque & Assurance"
             />
+          </ChampFormulaire>
+
+          <ChampFormulaire id="codeNaf" libelle="Code NAF" erreurs={erreurs?.codeNaf}>
+            <Champ id="codeNaf" name="codeNaf" defaultValue={v("codeNaf", compte?.codeNaf)} placeholder="62.02A" />
           </ChampFormulaire>
 
           <ChampFormulaire id="effectif" libelle="Effectif" erreurs={erreurs?.effectif}>
