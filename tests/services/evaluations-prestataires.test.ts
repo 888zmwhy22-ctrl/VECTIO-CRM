@@ -164,6 +164,22 @@ describe("évaluer", () => {
   });
 });
 
+describe("la grille livrée", () => {
+  // Décision de Louis du 26/11/2026 : « horaires » suggère une subordination
+  // au client (délit de marchandage). La v2 le retire ; la v1 reste, pour les
+  // évaluations faites avec elle. Placé AVANT « la grille versionnée », qui
+  // publie une version de plus que les tests ne retirent pas.
+  it("en vigueur dès le 26/11/2026, elle ne parle plus d'horaires du client", async () => {
+    const v2 = await evaluations.lireGrilleEnVigueur(new Date("2026-11-26T09:00:00"));
+    expect(v2?.id).toBe("grille_evaluation_v2");
+    const regles = v2?.criteres.find((c) => c.libelle === "Respect des règles du client");
+    expect(regles?.aide).toBe("Sécurité, confidentialité, conditions d'intervention prévues au contrat.");
+    expect(v2?.criteres.map((c) => `${c.libelle} ${c.aide ?? ""}`).join(" ")).not.toMatch(/horaire/i);
+    const v1 = await evaluations.lireGrilleEnVigueur(new Date("2026-11-25T09:00:00"));
+    expect(v1?.id).toBe("grille_evaluation_v1");
+  });
+});
+
 describe("la grille versionnée", () => {
   it("une nouvelle version ne réécrit pas une évaluation passée ; seul qui pilote la qualité la publie", async () => {
     const { porteur, candidat, mission } = await prestataireEnFinDeMission();
@@ -186,7 +202,14 @@ describe("la grille versionnée", () => {
         MAINTENANT,
       ),
     );
-    expect(publiee.version).toBe(avant!.version + 1);
+    // Le numéro suit la DERNIÈRE version publiée, pas celle en vigueur à
+    // cette date : la v2 livrée prend effet au 26/11/2026, après MAINTENANT.
+    const dernierePubliee = await db.grilleEvaluation.findFirst({
+      where: { id: { not: publiee.id } },
+      orderBy: { version: "desc" },
+      select: { version: true },
+    });
+    expect(publiee.version).toBe(dernierePubliee!.version + 1);
     const enVigueur = await evaluations.lireGrilleEnVigueur(MAINTENANT);
     expect(enVigueur?.criteres.map((c) => c.libelle)).toEqual(["Qualité du code", "Autonomie", "Respect des délais"]);
     expect(enVigueur?.criteres[0].aide).toBe("revue par le client");
