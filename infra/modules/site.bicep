@@ -112,6 +112,13 @@ var reglagesCommuns = {
   // personne, et le CRM refuse alors imports et anonymisations
   // (`src/lib/services/oppositions.ts`). Posée par `poser-les-secrets.sh`.
   CLE_EMPREINTES_OPPOSITION: reference(nomCoffre, 'cle-empreintes-opposition')
+  // Lot « Connexions API » : clés de LECTURE de Qonto et de Flunter, posées
+  // par Louis au coffre quand il le décide (EXPLOITATION § 4.7). Tant qu'un
+  // secret manque, App Service laisse la référence non résolue, que le CRM
+  // lit comme une ABSENCE (`secretDeLEnvironnement`) : « non configuré ».
+  QONTO_IDENTIFIANT: reference(nomCoffre, 'qonto-identifiant')
+  QONTO_CLE_SECRETE: reference(nomCoffre, 'qonto-cle-secrete')
+  FLUNTER_CLE_API: reference(nomCoffre, 'flunter-cle-api')
   // Le serveur MCP n'accepte que ces hôtes (protection contre le « DNS
   // rebinding ») : le domaine Azure du site, plus un domaine propre un jour.
   HOTES_MCP: empty(hotesMcpSupplementaires)

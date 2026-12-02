@@ -72,7 +72,9 @@ function messageDeRefus(connecteur: TypeConnecteur, sujet: string, aide: string)
       ].join(" ");
 
     case "qonto":
-      return `Le connecteur Qonto n'est pas encore branché sur cette installation : ${sujet} n'est pas lisible par ce chemin. ${aide}`;
+      // Lot « Connexions API » : le connecteur existe ; ce qui manque, ce sont
+      // les clés au coffre — l'écran dit « non configuré », pas « en panne ».
+      return `Qonto n'est pas configuré : les clés QONTO-IDENTIFIANT et QONTO-CLE-SECRETE ne sont pas au coffre, donc le CRM ne connaît ${sujet} par ce chemin. ${aide}`;
 
     case "pennylane":
       return `Le connecteur Pennylane est prévu mais non activé. ${aide}`;

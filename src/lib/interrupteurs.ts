@@ -168,6 +168,23 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Connexions API » (03/12/2026) : les factures et clients de Qonto lus
+  // par son API, en lecture seule. Allumé, il ne fait rien tant que les clés
+  // ne sont pas au coffre (« non configuré »).
+  CONNEXION_QONTO: {
+    libelle: "Lire les factures et les clients de Qonto par son API",
+    chantier: "Lot « Connexions API »",
+    recette: true,
+    production: false,
+  },
+  // Même lot : les appels passés dans Flunter importés en cold calls, d'un
+  // bouton, sans doublon.
+  CONNEXION_FLUNTER: {
+    libelle: "Importer ses appels Flunter en cold calls",
+    chantier: "Lot « Connexions API »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

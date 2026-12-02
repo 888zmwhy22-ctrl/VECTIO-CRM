@@ -41,7 +41,8 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | 05/11/2026 | **Où est « Équipe interne support » ?** Cette fiche, à retirer du jeu de démonstration, n'est ni dans `prisma/seed.ts`, ni dans l'historique git, ni dans la base du Mac. L'ancien jeu avait une utilisatrice SUPPORT (Myriam Tissot), retirée au lot 8 ; la fiche vit sans doute dans la base locale du PC, désactivée par la migration du lot 8. | Le nettoyage demandé : sur le PC, `npm run db:seed` la fait disparaître, ou « Départ… » sur sa ligne | Le propriétaire |
 | 16/11/2026 | **Convertir les objectifs de la base RÉELLE.** Aperçu calculé en lecture seule : 2 objectifs actifs (Antoine CERF, P+ 32 et RDV 25 en novembre), aucun conflit ; novembre repris à l'identique, puis 32 / mois et 25 / mois à partir du 1er décembre (décembre 33,5 et 26,2). La base réelle n'a pas encore les tables des lots 10f, 10g, 11b ni de ce lot : la migrer, puis cliquer « Convertir » dans Administration › Charge et point hebdo. | Les objectifs de la base réelle | Le propriétaire |
 | 16/11/2026 | **Migrer la base RÉELLE pour le variable**, puis y saisir les barèmes, le poste de chacun et les lettres d'objectifs ; donner « voir les salaires et les TJM d'achat » aux habilitations business si le détail de la marge doit leur être lisible. | Le variable réel | Le propriétaire |
-| 28/10/2026 | **Écrit-on les connecteurs d'API financiers ?** `src/lib/finance/` ne contient aujourd'hui que les lecteurs d'export. Payfit n'accepte plus de demandes d'intégration ; Qonto et Pennylane, si. | Savoir si le dépôt manuel d'exports est un mode permanent ou transitoire | Le propriétaire |
+| 03/12/2026 | **Payfit par son API : ce qu'elle donne, ce qu'elle ne donne pas** (vérifié avant de coder, comme demandé). DONNE : les collaborateurs, leurs contrats, la liste des bulletins en PDF, les absences, le temps travaillé par contrat et par mois (France), et le journal comptable par salarié (`accounting-v2`, comptes 641x/645x — le coût employeur s'en DÉDUIRAIT, non confirmé sur un vrai compte). NE DONNE PAS : brut et coût employeur structurés, lignes de bulletin, notes de frais, CRA par jour ou par mission. Et la page partenaires annonçait ne plus accepter de nouvelles intégrations. À trancher : (a) tenter `accounting-v2` avec une clé de l'entreprise (lecture seule, coût = 641x + 645x par salarié) ; (b) sinon lecture SERVEUR des bulletins PDF, sans IA, brut et coût total SEULS, PDF jamais gardé, NIR jamais lu — extraction montrée à Louis avant d'allumer ; (c) garder l'export déposé. Rien n'est codé pour Payfit tant que ce n'est pas tranché | La donnée Payfit remplacerait alors la saisie ou le calcul, source affichée (« Payfit, reçu le … ») ; règle 19 et registre RGPD à jour ; clé `PAYFIT-CLE-API`, interrupteur éteint | Le propriétaire |
+| 03/12/2026 | **Flunter : un appel vers un contact opposé au démarchage.** L'import ne le consigne pas et le NOMME dans son compte rendu (« opposé(e) au démarchage : à vérifier »). L'autre choix — le consigner, puisqu'il a eu lieu — garderait la trace d'une erreur de démarchage dans l'historique du contact | Ce que dit l'historique d'un contact opposé | Le propriétaire |
 
 ## 4 · Modifications approuvées, pas encore faites
 
@@ -110,6 +111,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot « Connexions API » — Qonto et Flunter (03/12/2026)
+
+Couvert par les tests sur réponses enregistrées (`tests/services/connexion-qonto.test.ts`,
+`tests/services/connexion-flunter.test.ts`), aucun appel réseau ; formes relues
+dans les documentations publiques le 03/12/2026. Rien vu avec de vraies clés.
+Interrupteurs `CONNEXION_QONTO` et `CONNEXION_FLUNTER`, allumés en recette,
+éteints en production. Clés à poser : EXPLOITATION § 4.7.
+
+- [ ] Sans clé : Mes connexions › Flunter dit « Non configuré » ; une
+      synchronisation de factures dit « Qonto n'est pas configuré » et ne
+      laisse aucune ligne d'échec
+- [ ] Avec la clé Qonto : Pilotage › Synchronisations › Factures du mois
+      dernier, sans fichier ; montants HT, TVA, TTC comparés à trois factures
+      dans Qonto ; une seconde synchronisation n'ajoute rien
+- [ ] Une clé Qonto fausse : message « refuse la clé », les factures déjà
+      lues restent, datées de la dernière synchronisation réussie
+- [ ] Avec la clé Flunter : « 7 derniers jours » — appels consignés à SON
+      nom en « Appel sortant », visibles dans le tableau de bord (cold calls),
+      un second clic n'ajoute rien, chaque appel écarté a sa raison
+- **Nouveauté** : « Qonto et Flunter branchés : factures lues par l'API, et
+  vos appels Flunter importés en cold calls d'un clic, sans doublon. »
 
 ### Lot « Node 24 » (03/12/2026)
 

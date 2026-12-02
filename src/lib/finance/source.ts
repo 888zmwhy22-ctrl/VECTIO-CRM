@@ -351,7 +351,29 @@ export function typeConnecteurPaie(): TypeConnecteur {
 }
 
 export function typeConnecteurFacturation(): TypeConnecteur {
+  // Lot « Connexions API » : des clés Qonto posées au coffre suffisent à
+  // désigner Qonto quand rien d'autre n'est écrit — un réglage de moins à
+  // oublier. Une valeur explicite (« fichier », « pennylane ») l'emporte.
+  if (!process.env.FINANCE_FACTURATION?.trim() && identifiantsQonto()) return "qonto";
   return lireConnecteur(process.env.FINANCE_FACTURATION, CONNECTEURS_FACTURATION);
+}
+
+/**
+ * Un secret lu dans l'environnement. Une référence de coffre NON RÉSOLUE
+ * (« @Microsoft.KeyVault(… ») est ce qu'App Service laisse quand le secret
+ * n'existe pas encore : elle vaut ABSENCE, jamais une clé.
+ */
+export function secretDeLEnvironnement(nom: string): string | null {
+  const valeur = process.env[nom]?.trim();
+  if (!valeur || valeur.startsWith("@Microsoft.KeyVault(")) return null;
+  return valeur;
+}
+
+/** Les deux clés de Qonto, ou `null` tant que l'une manque (« non configuré »). */
+export function identifiantsQonto(): { identifiant: string; cleSecrete: string } | null {
+  const identifiant = secretDeLEnvironnement("QONTO_IDENTIFIANT");
+  const cleSecrete = secretDeLEnvironnement("QONTO_CLE_SECRETE");
+  return identifiant && cleSecrete ? { identifiant, cleSecrete } : null;
 }
 
 /**
@@ -400,6 +422,16 @@ export async function sourceFacturation(fichier?: ExportDepose): Promise<SourceF
     return sourceFacturationFichier(fichier);
   }
 
+  // Lot « Connexions API » : l'API Qonto, en lecture seule, dès que ses deux
+  // clés sont au coffre. L'interrupteur `CONNEXION_QONTO` est vérifié par le
+  // service de synchronisation, avant d'arriver ici.
+  const connecteur = typeConnecteurFacturation();
+  const identifiants = identifiantsQonto();
+  if (connecteur === "qonto" && identifiants) {
+    const { sourceFacturationQonto } = await import("@/lib/finance/qonto");
+    return sourceFacturationQonto(identifiants);
+  }
+
   const { sourceFacturationAucune } = await import("@/lib/finance/aucune");
-  return sourceFacturationAucune(typeConnecteurFacturation());
+  return sourceFacturationAucune(connecteur);
 }

@@ -20,6 +20,8 @@ import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EnTeteCarte, LigneInfo } from "@/components/ui/primitives";
 import { BoutonDeconnexion } from "@/app/utilisateur/connexions/bouton-deconnexion";
 import { lireConnexion } from "@/lib/services/connexions";
+import { lireEtatFlunter } from "@/lib/services/flunter";
+import { ImportFlunter } from "@/app/utilisateur/connexions/import-flunter";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure } from "@/lib/utils";
 
@@ -69,7 +71,10 @@ export default async function PageConnexions({
   searchParams: Promise<{ connecte?: string; echec?: string }>;
 }) {
   const parametres = await searchParams;
-  const resultat = await lireConnexion(await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireConnexion(contexte);
+  // Lot « Connexions API » : absent si l'interrupteur est éteint.
+  const flunter = await lireEtatFlunter(contexte);
   const etat = resultat.succes ? resultat.donnees : null;
   const messageEchec = parametres.echec ? ECHECS[parametres.echec] : undefined;
 
@@ -164,6 +169,40 @@ export default async function PageConnexions({
             )}
           </div>
         </Carte>
+
+        {flunter.succes ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Flunter"
+              sousTitre="Vos appels sortants deviennent des cold calls, sans ressaisie ni doublon."
+              action={
+                <Badge ton={flunter.donnees.configure ? "succes" : "neutre"} petit>
+                  {flunter.donnees.configure ? "Configuré" : "Non configuré"}
+                </Badge>
+              }
+            />
+            <div className="space-y-4 p-5">
+              {flunter.donnees.configure ? (
+                <>
+                  <p className="text-sm leading-relaxed text-texte-doux">
+                    Le CRM lit l&apos;heure, la durée et l&apos;aboutissement de VOS appels — jamais leur
+                    enregistrement ni leur transcription — et les rattache au contact par son email ou
+                    son numéro.
+                    {flunter.donnees.dernierAppelImporteLe
+                      ? ` Dernier appel importé : le ${formaterDateHeure(flunter.donnees.dernierAppelImporteLe)}.`
+                      : " Aucun appel importé pour l'instant."}
+                  </p>
+                  <ImportFlunter />
+                </>
+              ) : (
+                <p className="text-sm leading-relaxed text-texte-doux">
+                  La clé d&apos;API de Flunter n&apos;est pas encore au coffre (FLUNTER-CLE-API). Rien
+                  n&apos;est lu tant qu&apos;elle manque ; le reste du CRM fonctionne normalement.
+                </p>
+              )}
+            </div>
+          </Carte>
+        ) : null}
 
         <Carte>
           <EnTeteCarte
