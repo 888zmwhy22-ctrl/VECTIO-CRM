@@ -224,7 +224,10 @@ s'il est activé, Payfit, Qonto, Pennylane) et leurs DPA.
 - **Risque** : un prospect qui demande l'effacement ne peut qu'être archivé ou passé en opposition. Ses données et les anciennes valeurs du journal restent.
 - **Correction proposée** : étendre l'écran Conservation aux contacts (36 mois, décision humaine, règle 16), avec `rgpd-contacts.ts` comme troisième fichier autorisé par le test d'architecture.
 
-### 🟠 I7 — Pas de réponse outillée au droit d'accès ni à la portabilité
+### 🟠 I7 — Pas de réponse outillée au droit d'accès ni à la portabilité — ✅ corrigé le 03/12/2026
+
+« Exporter ses données » (`services/export-personne.ts`), voir `RGPD-REGISTRE.md` § 9.
+
 
 Rien ne permet d'extraire « tout ce que le CRM sait de cette personne »
 (fiche, échanges, documents, journal). Le délai légal est d'un mois.

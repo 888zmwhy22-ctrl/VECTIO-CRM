@@ -18,7 +18,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Copy, Loader2, LogOut } from "lucide-react";
+import { Check, Copy, Loader2, LogOut, Download } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { Td, LigneTableau } from "@/components/ui/tableau";
@@ -48,9 +48,12 @@ export function LigneUtilisateur({
   habilitations,
   rattachement,
   societes,
+  peutExporter = false,
 }: {
   utilisateur: UtilisateurAffiche;
   estMoi: boolean;
+  /** Audit I7 : le lien « Exporter ses données ». Le service revérifie. */
+  peutExporter?: boolean;
   /** Les habilitations ouvertes, lues en base : ce sont des DONNÉES (lot 8). */
   habilitations: { id: string; nom: string; attribuable: boolean }[];
   /** Affiché seulement : il se change dans l'organigramme (cycles). */
@@ -106,6 +109,16 @@ export function LigneUtilisateur({
               <Copy className="size-3" />
               Créer comme…
             </Link>
+            {peutExporter ? (
+              <a
+                href={`/export-personne?genre=UTILISATEUR&id=${encodeURIComponent(utilisateur.id)}`}
+                className="inline-flex items-center gap-1 text-marque-texte hover:underline"
+                title="Droit d'accès RGPD : une archive avec tout ce que le CRM détient sur ce collaborateur. L'export laisse une trace."
+              >
+                <Download className="size-3" />
+                Exporter ses données
+              </a>
+            ) : null}
             {estMoi ? null : (
               <Link
                 href={`/administration/utilisateurs/${utilisateur.id}/depart`}

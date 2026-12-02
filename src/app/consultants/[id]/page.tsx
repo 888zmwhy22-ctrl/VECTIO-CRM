@@ -31,6 +31,9 @@ import {
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { libellePermission } from "@/lib/permissions";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { aLaPermission } from "@/lib/services/droits";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 
 export const dynamic = "force-dynamic";
 
@@ -96,9 +99,14 @@ export default async function FicheConsultantPage({
           </span>
         }
         actions={
-          <BoutonLien href={`/candidats/${consultant.id}`} variante="secondaire">
-            Fiche de recrutement
-          </BoutonLien>
+          <>
+            {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+              <BoutonExportPersonne genre="CANDIDAT" id={consultant.id} />
+            ) : null}
+            <BoutonLien href={`/candidats/${consultant.id}`} variante="secondaire">
+              Fiche de recrutement
+            </BoutonLien>
+          </>
         }
       />
 

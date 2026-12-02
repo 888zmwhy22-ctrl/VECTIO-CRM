@@ -349,8 +349,10 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
   survit à l'effacement (§ 1). Il ne bloque plus l'allumage de
   `INTELLIGENCE_COMPTE` (T7), sous réserve de la clé des empreintes au coffre
   de production.
-- **E2 — Droit d'accès et portabilité** : aucun export « tout ce que le CRM
-  sait de cette personne » (audit I7).
+- ~~**E2 — Droit d'accès et portabilité**~~ : **levé le 03/12/2026** —
+  « Exporter ses données » sur la fiche d'un candidat, d'un consultant, d'un
+  contact ou d'un collaborateur (§ 9), derrière l'interrupteur
+  `EXPORT_DONNEES_PERSONNE` jusqu'à sa recette.
 - **E3 — Analyse de réunion par IA** : une réunion avec un candidat pourrait
   être analysée si l'IA était activée (audit I2). Le défaut actuel est
   « aucune IA ».
@@ -384,7 +386,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 |---|---|
 | Information | Candidats sourcés : email de l'article 14 après aperçu, preuve sur la fiche ; retard calculé à un mois. Contacts et candidats spontanés : **[À COMPLÉTER PAR LOUIS : mentions sur les emails de prospection et les annonces]** |
 | Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes ; gardée en empreintes après l'effacement d'un contact |
-| Accès, portabilité | Manuel, à partir des fiches — pas d'export dédié (écart E2) |
+| Accès, portabilité | « Exporter ses données » sur la fiche (candidat, consultant, contact, collaborateur), permission `EXPORTER_DONNEES_PERSONNE` donnée aux habilitations qui portent `GERER_RGPD` : une archive .zip avec une page lisible (`lisez-moi.html`), les mêmes données en JSON (portabilité) et les documents déposés. Chaque export laisse une ligne « Export » (Administration › Traces d'accès). Hors de l'archive : les données de tiers (l'interlocuteur cité dans une expérience), les chiffres de Vectio (TJM vendu, marge) et, pour qui ne voit pas les salaires, la rémunération — l'archive le dit. Délai légal : un mois |
 | Rectification | Modification de la fiche, journalisée |
 | Effacement | Candidats, contacts et utilisateurs : anonymisation par un administrateur — pour un contact, depuis sa fiche à tout moment ou depuis l'écran de conservation ; son opposition survit en empreintes |
 | Contact pour exercer ses droits | **[À COMPLÉTER PAR LOUIS]** |

@@ -132,6 +132,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Export des données d'une personne » (audit I7, 03/12/2026) : le
+  // droit d'accès RGPD, depuis la fiche d'un candidat, d'un consultant, d'un
+  // contact ou d'un collaborateur. Éteint en production jusqu'à la recette.
+  EXPORT_DONNEES_PERSONNE: {
+    libelle: "Exporter les données d'une personne (droit d'accès RGPD)",
+    chantier: "Lot « Export des données d'une personne » (audit I7)",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
