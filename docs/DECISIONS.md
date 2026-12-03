@@ -111,6 +111,32 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Corrections de recette du 04/12/2026
+
+Couvert par `tests/services/dossier-competences.test.ts`, `tests/services/recrutement.test.ts`,
+`tests/contrats.test.ts`, `tests/services/contrats.test.ts` et
+`tests/services/aide-appel.test.ts`. Chaque correction a été vue à l'écran en
+local, base de démonstration, en COSMIC FOUNDER.
+
+- [ ] Dossier de compétences : un CV PDF, un CV Word et un export LinkedIn
+      donnent TOUTES leurs expériences et missions, sur le modèle Mistral
+      comme Consulting ; un PDF scanné dit quoi faire au lieu d'un dossier vide.
+      ⚠️ Le modèle Consulting n'a pas de rubrique LANGUES : les langues ne s'y
+      impriment pas tant que le modèle ne l'a pas
+- [ ] Dossier : la carte « Orienter vers un besoin » propose les besoins
+      positionnés puis les besoins actifs ; on corrige, ajoute, supprime et
+      déplace compétences, expériences et missions, et l'intitulé du poste
+- [ ] Candidat en Propal : « Voir / modifier la Propal » (statut, montant),
+      lien « Promesse d'embauche et contrat » ; plus de « Aller directement
+      en Propal »
+- [ ] Carte Contrat sans modèle : « Aucun modèle de contrat CDI cadre
+      déposé » ; le conseil de dépôt (C8) pour le COSMIC FOUNDER seul ;
+      marche à suivre : EXPLOITATION, section 5 quater
+- [ ] Compte client › Vue d'ensemble › carte « Aide à l'appel » : la case
+      « Référence citable »
+- [ ] Mode appel : titre « Pour accrocher », rubrique « Un acteur de votre
+      secteur », et la donnée qui manque quand elle est vide
+
 ### Lot 12 — Exports réservés (03/12/2026)
 
 Couvert par `tests/services/exports.test.ts`, `tests/services/paie-variable.test.ts`

@@ -13,6 +13,7 @@ import {
   etatVigilance,
   manquesVigilanceAuDPlus,
   montantPrevu,
+  decrireModeleManquant,
   proposerModeles,
   vigilanceExigee,
 } from "@/lib/contrats";
@@ -23,6 +24,25 @@ const modele = (id: string, etape: string | null, conditions: Partial<Record<"co
   conditionStatut: conditions.conditionStatut ?? null,
   conditionCadre: conditions.conditionCadre ?? null,
   conditionContrat: conditions.conditionContrat ?? null,
+});
+
+describe("decrireModeleManquant", () => {
+  it("dit le modèle qui manque avec les faits de la fiche, sans rien inventer", () => {
+    expect(decrireModeleManquant("RH_PLUS", { statut: "SALARIE", contrat: "CDI", cadre: "CADRE" })).toEqual({
+      constat: "Aucun modèle de contrat CDI cadre déposé",
+      conditions: ["Salarié", "CDI", "Cadre"],
+    });
+    expect(decrireModeleManquant("RH_PLUS", { statut: "FREELANCE", contrat: null, cadre: null }).constat).toBe("Aucun modèle de contrat freelance déposé");
+    // Un bon de matériel ne dépend ni du contrat ni du statut cadre.
+    expect(decrireModeleManquant("PRET_MATERIEL", { statut: "SALARIE", contrat: "CDI", cadre: "CADRE" })).toEqual({
+      constat: "Aucun modèle de bon de prêt de matériel déposé",
+      conditions: [],
+    });
+    expect(decrireModeleManquant("PROPAL", { statut: null, contrat: null, cadre: null })).toEqual({
+      constat: "Aucun modèle de promesse d'embauche déposé",
+      conditions: [],
+    });
+  });
 });
 
 describe("proposerModeles", () => {

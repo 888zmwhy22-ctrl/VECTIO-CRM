@@ -179,6 +179,12 @@ export default async function FicheCompte({
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
   const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
+  // « Référence citable » (aide à l'appel) : un client seulement — le D+ pose
+  // le statut client —, cochée par son porteur ou avec la permission. Le
+  // service revérifie tout (règle 15).
+  const referenceCitableVisible = fonctionActive("AIDE_APPEL") && (compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT"));
+  const referenceCitableModifiable =
+    !compte.archiveLe && (compte.proprietaireId === contexte.utilisateurId || aLaPermission(contexte, "DECLARER_REFERENCE_CITABLE"));
 
   /**
    * Sépare les contacts en deux groupes : ceux dont le manager n'est pas
@@ -607,16 +613,9 @@ export default async function FicheCompte({
               </LigneInfo>
               {/* Aide à l'appel : un client coché peut être NOMMÉ à un prospect
                   du même secteur. Le porteur du compte ou la permission. */}
-              {fonctionActive("AIDE_APPEL") && (compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT")) ? (
+              {referenceCitableVisible ? (
                 <LigneInfo libelle="Référence citable">
-                  <CaseReferenceCitable
-                    compteId={compte.id}
-                    coche={compte.referenceCitable}
-                    modifiable={
-                      !compte.archiveLe &&
-                      (compte.proprietaireId === contexte.utilisateurId || aLaPermission(contexte, "DECLARER_REFERENCE_CITABLE"))
-                    }
-                  />
+                  <CaseReferenceCitable compteId={compte.id} coche={compte.referenceCitable} modifiable={referenceCitableModifiable} />
                 </LigneInfo>
               ) : null}
               {/* Lot « Intelligence de compte » : un compte public s'achète par
@@ -801,6 +800,22 @@ export default async function FicheCompte({
               <ApercuOrganigramme compteId={compte.id} racines={racines} subordonnesPar={subordonnesPar} horsPerimetre={compte.contactsHorsPerimetre} />
             </div>
             <div className="space-y-6">
+              {/* Recette du 04/12/2026 : la case vivait seulement dans l'onglet
+                  Informations, où personne ne la trouvait. Sur la vue
+                  d'ensemble d'un CLIENT, pour qui peut la cocher. */}
+              {referenceCitableVisible && referenceCitableModifiable ? (
+                <Carte data-reference-citable>
+                  <EnTeteCarte
+                    titre="Aide à l'appel"
+                    sousTitre="Coché, ce client peut être NOMMÉ à un prospect du même secteur (même code NAF) dans « Pour accrocher », en mode appel. Sinon : « un acteur de votre secteur »."
+                  />
+                  <div className="px-5 py-3 text-sm">
+                    <LigneInfo libelle="Référence citable">
+                      <CaseReferenceCitable compteId={compte.id} coche={compte.referenceCitable} modifiable />
+                    </LigneInfo>
+                  </div>
+                </Carte>
+              ) : null}
               <Carte className="border-marque/40">
                 <EnTeteCarte titre="Prochaine action" sousTitre="La plus proche des relances ouvertes sur ce compte et ses contacts" />
                 {/* « Reporter » est la correction de la tâche, offerte par sa ligne. */}

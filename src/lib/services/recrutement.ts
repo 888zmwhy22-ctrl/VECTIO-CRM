@@ -44,6 +44,7 @@ import { schemaEntretien, schemaPassageEtape } from "@/lib/validations";
 import {
   avecManques,
   echec,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -133,7 +134,9 @@ export function ecFacultatif(etape: string): boolean {
  * étapes sautées sont des EC facultatifs. Aucun autre saut n'existe.
  */
 export function sautPermis(depuis: string, cible: string): boolean {
-  if (cible !== "PROPAL" || rang(depuis) < rang("EC1")) return false;
+  // Un saut AVANCE : depuis la Propal ou le RH+, « aller en Propal » n'a pas
+  // de sens — c'était le bouton muet de la recette du 04/12/2026.
+  if (cible !== "PROPAL" || rang(depuis) < rang("EC1") || rang(depuis) >= rang(cible)) return false;
   return ETAPES_RECRUTEMENT_EN_USAGE.slice(rang(depuis) + 1, rang(cible)).every((etape) =>
     ecFacultatif(etape.valeur),
   );
@@ -522,6 +525,55 @@ export async function changerEtapeCandidat(
     const demarree = await db.mission.count({ where: { candidatId: id, demarrageReelLe: { not: null } } });
     if (demarree === 0) donnees = { ...donnees, statut: "EN_PROCESS", consultantDepuisLe: null };
   }
+
+  const candidat = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
+    await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(candidat);
+}
+
+/**
+ * MODIFIER LA PROPAL D'UN CANDIDAT QUI Y EST DÉJÀ (recette du 04/12/2026) :
+ * statut et montant proposés. Avant, « Faire la Propal » sur un candidat déjà
+ * en Propal ne faisait rien. Seulement à l'étape Propal : après le RH+, ce
+ * qui compte est la rémunération signée, qui se corrige sur la fiche du
+ * consultant. Le montant qui ne correspond plus au statut est vidé — un
+ * salaire laissé sur une proposition de freelance se relirait un jour. La
+ * date de la Propal ne change pas : c'est le jour où elle a été faite.
+ */
+export async function modifierPropal(id: string, entree: unknown, contexte: Contexte): Promise<ResultatService<Candidat>> {
+  const analyse = schemaPassageEtape.omit({ etape: true }).safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.candidat.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce candidat n'existe plus.");
+  if (actuel.anonymiseLe) return echecFicheAnonymisee();
+  if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  if (actuel.etape !== "PROPAL") {
+    return echecEtat(
+      rang(actuel.etape) > rang("PROPAL")
+        ? "Le RH+ est fait : la rémunération signée se corrige sur la fiche du consultant, plus sur la Propal."
+        : "Ce candidat n'est pas encore en Propal : faites d'abord la Propal depuis son processus.",
+    );
+  }
+
+  const contrat = analyse.data.propositionContrat ?? actuel.propositionContrat;
+  const remuneration = remunerationDe(contrat);
+  const donnees = {
+    propositionContrat: contrat,
+    propositionSalaireCentimes: remuneration === "TJM" ? null : (analyse.data.propositionSalaireCentimes ?? actuel.propositionSalaireCentimes),
+    propositionTjm: remuneration === "SALAIRE" ? null : (analyse.data.propositionTjm ?? actuel.propositionTjm),
+  };
+  const manques: Manque[] = [];
+  if (!contrat) manques.push(manque("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)"));
+  if (!montantPropose(donnees)) manques.push(manque("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé"));
+  if (manques.length > 0) return echec(messageManques("Pour modifier la Propal", manques));
 
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({ where: { id }, data: donnees });

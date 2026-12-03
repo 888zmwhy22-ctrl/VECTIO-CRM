@@ -1710,6 +1710,9 @@ décision, pas paraphraser le *quoi* du code.
       DERNIER entretien MENÉ (`dernierNiveauMene`), l'EC1 au moins. Aucun
       autre saut. Un freelance exige un EC1 « go » pour démarrer (ISO 9001),
       sauf seconde mission. La Propal n'exige pas le contrat : le RH+ si.
+      Le raccourci vers la Propal n'AVANCE que (`sautPermis`) ; un candidat
+      déjà en Propal la voit et la MODIFIE (`modifierPropal`, statut et
+      montant, journalisé), jusqu'au RH+ (recette du 04/12/2026).
     - **LE RH+ FAIT LE CONSULTANT** (`preparerPassageEtape`) ; revenir avant
       le défait tant qu'aucune mission n'a démarré. La liste dit
       `situationDuConsultant` : « en mission » seulement après le D+.
@@ -1748,8 +1751,13 @@ décision, pas paraphraser le *quoi* du code.
     - **UNE RÉFÉRENCE N'EST NOMMÉE QUE CITABLE** : `Compte.referenceCitable`,
       cochée par le porteur du compte client ou avec
       `DECLARER_REFERENCE_CITABLE` (`declarerReferenceCitable`, journalisé),
-      jamais sur un prospect. Sinon « un acteur de votre secteur ». Même
-      secteur = même code NAF (`cleNaf`), sinon même secteur saisi.
+      jamais sur un prospect. La case est sur la VUE D'ENSEMBLE d'un compte
+      client (carte « Aide à l'appel ») pour qui peut la cocher, et dans
+      l'onglet Informations pour tous. Sinon « un acteur de votre secteur ». Même
+      secteur = même code NAF (`cleNaf`), sinon même secteur saisi. Le
+      panneau s'intitule « Pour accrocher » ; sa rubrique « Un acteur de
+      votre secteur » ne disparaît jamais en silence : vide ou masquée, elle
+      dit quelle donnée manque (`referenceManquante`, pur).
     - **LE CODE NAF** vient de l'Annuaire des entreprises (proposition
       confirmée, règle 45) ou se saisit sur la fiche compte.
     - **LE PRÉNOM D'UN CONSULTANT** ne sort que dans l'historique du compte
@@ -1804,9 +1812,14 @@ décision, pas paraphraser le *quoi* du code.
       (`CE_QUE_LE_CRM_NE_FAIT_PAS`) ; rien n'est rédigé à la place du BM.
     - **RIEN NE SE PERD, RIEN NE S'INVENTE** : chaque puce du CV devient une
       ligne (une phrase coupée se recolle), un niveau de langue absent reste
-      vide et se signale. L'ordre des expériences est CHRONOLOGIQUE et ne
-      change jamais ; orienter vers un besoin ne fait que remonter les
-      compétences et missions qui en citent les mots (`orienterVersBesoin`).
+      vide et se signale. La lecture range les expériences du plus récent au
+      plus ancien, et l'orientation ne change JAMAIS cet ordre d'elle-même :
+      elle ne fait que remonter les compétences et missions qui citent les
+      mots du besoin (`orienterVersBesoin`). Le BM, lui, corrige, ajoute,
+      supprime et déplace compétences, expériences et missions avant de
+      générer (recette du 04/12/2026). On oriente vers un besoin où le
+      candidat est positionné (en tête) ou vers tout besoin ACTIF du
+      périmètre — un dossier se prépare souvent avant le positionnement.
     - **LE TRIGRAMME, JAMAIS LE NOM** : il se RECALCULE au serveur, et un
       nom, un email ou un numéro du candidat resté dans le texte fait
       REFUSER la génération (`fuitesDIdentite`). Le fichier s'appelle
@@ -1887,7 +1900,11 @@ décision, pas paraphraser le *quoi* du code.
       CONDITIONS (statut, cadre, CDI/CDD). `proposerModeles` (pur) dit, pour
       une fiche, aucun, un ou plusieurs modèles — et ce qu'il faut renseigner
       quand une condition ne se juge pas. Le dépôt REFUSE un champ que
-      l'étape ne sait pas remplir (`champsInconnusPourEtape`).
+      l'étape ne sait pas remplir (`champsInconnusPourEtape`). Quand rien ne
+      convient, la fiche le DIT avec ses faits (`decrireModeleManquant` :
+      « Aucun modèle de contrat CDI cadre déposé ») ; où le déposer, avec
+      quelle étape et quelles conditions, est le conseil de direction C8
+      (règle 49). Marche à suivre : `docs/EXPLOITATION.md`, section 5 quater.
     - **RIEN NE S'INVENTE** : un champ vide s'imprime « [à compléter] » et
       l'écran le nomme. Date et lieu de naissance, numéro de sécurité sociale
       sont au catalogue (`CHAMPS_JAMAIS_REMPLIS`) pour que les modèles les

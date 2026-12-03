@@ -8,14 +8,17 @@
  *  le service, et un nom resté dans le texte fait refuser), le modèle, le
  *  droit. Il propose le brouillon lu dans le CV ; le BM écrit (règle 24).
  *
- *  L'ORDRE DES EXPÉRIENCES N'EST PAS MODIFIABLE : il est chronologique, et le
- *  guide de Louis l'interdit même pour orienter vers un besoin.
+ *  TOUT SE CORRIGE AVANT DE GÉNÉRER (recette du 04/12/2026) : chaque
+ *  compétence et chaque mission est une ligne qu'on corrige, ajoute, supprime
+ *  ou déplace ; les expériences aussi se déplacent. La lecture du CV les range
+ *  du plus récent au plus ancien, et l'orientation vers un besoin ne change
+ *  jamais cet ordre d'elle-même : seul le BM le change, à la main.
  * =============================================================================
  */
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Copy, FileText, Info, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Copy, FileText, Info, Loader2, Plus, Target, X } from "lucide-react";
 import { Bouton, Carte, Champ, EnTeteCarte, ZoneTexte } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix } from "@/components/ui/liste-choix";
@@ -47,19 +50,89 @@ function lireFormations(texte: string) {
   });
 }
 
-type ExperienceEditee = Omit<ExperienceDossier, "missions"> & { missions: string };
+type ExperienceEditee = ExperienceDossier & { cle: number };
+
+/** Déplace l'élément `index` d'un cran (−1 : vers le haut, +1 : vers le bas). */
+function deplacer<T>(liste: T[], index: number, sens: -1 | 1): T[] {
+  const cible = index + sens;
+  if (cible < 0 || cible >= liste.length) return liste;
+  const copie = [...liste];
+  [copie[index], copie[cible]] = [copie[cible], copie[index]];
+  return copie;
+}
+
+/** Les trois gestes d'une ligne : monter, descendre, supprimer. */
+function GestesLigne({ index, total, quoi, surDeplacer, surSupprimer }: {
+  index: number;
+  total: number;
+  quoi: string;
+  surDeplacer: (sens: -1 | 1) => void;
+  surSupprimer: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <Bouton type="button" taille="sm" variante="fantome" className="px-2" disabled={index === 0} onClick={() => surDeplacer(-1)} aria-label={`Monter ${quoi}`} title="Monter">
+        <ArrowUp className="size-3.5" />
+      </Bouton>
+      <Bouton type="button" taille="sm" variante="fantome" className="px-2" disabled={index === total - 1} onClick={() => surDeplacer(1)} aria-label={`Descendre ${quoi}`} title="Descendre">
+        <ArrowDown className="size-3.5" />
+      </Bouton>
+      <Bouton type="button" taille="sm" variante="fantome" className="px-2" onClick={surSupprimer} aria-label={`Supprimer ${quoi}`} title="Supprimer">
+        <X className="size-3.5" />
+      </Bouton>
+    </div>
+  );
+}
+
+/** Une liste de lignes de texte : chacune se corrige, se déplace, se supprime ; on en ajoute. */
+function ListeLignes({ id, lignes, surChangement, quoi, ajouter, placeholder }: {
+  id: string;
+  lignes: string[];
+  surChangement: (lignes: string[]) => void;
+  quoi: string;
+  ajouter: string;
+  placeholder?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5" data-liste-lignes={id}>
+      {lignes.map((ligne, index) => (
+        <div key={index} className="flex items-center gap-1.5">
+          <Champ
+            id={`${id}-${index}`}
+            value={ligne}
+            placeholder={placeholder}
+            aria-label={`${quoi} ${index + 1}`}
+            onChange={(e) => surChangement(lignes.map((l, i) => (i === index ? e.target.value : l)))}
+          />
+          <GestesLigne
+            index={index}
+            total={lignes.length}
+            quoi={`${quoi} ${index + 1}`}
+            surDeplacer={(sens) => surChangement(deplacer(lignes, index, sens))}
+            surSupprimer={() => surChangement(lignes.filter((_, i) => i !== index))}
+          />
+        </div>
+      ))}
+      <div>
+        <Bouton type="button" taille="sm" variante="secondaire" onClick={() => surChangement([...lignes, ""])}>
+          <Plus className="size-3.5" />
+          {ajouter}
+        </Bouton>
+      </div>
+    </div>
+  );
+}
 
 export function EditeurDossier({ candidatId, preparation }: { candidatId: string; preparation: PreparationDossier }) {
   const router = useRouter();
   const d = preparation.dossier;
   const [poste, setPoste] = useState(d.poste);
   const [anciennete, setAnciennete] = useState(d.anneesExperience ?? "");
-  const [competences, setCompetences] = useState(d.competences.join("\n"));
+  const [competences, setCompetences] = useState<string[]>(d.competences);
   const [langues, setLangues] = useState(languesEnTexte(d));
   const [formations, setFormations] = useState(formationsEnTexte(d));
-  const [experiences, setExperiences] = useState<ExperienceEditee[]>(
-    d.experiences.map((e) => ({ ...e, missions: e.missions.join("\n") })),
-  );
+  // Une clé stable par expérience : déplacer un bloc ne doit pas mêler les saisies.
+  const [experiences, setExperiences] = useState<ExperienceEditee[]>(d.experiences.map((e, cle) => ({ ...e, cle })));
   const [intitule, setIntitule] = useState(preparation.intitule);
   const [entite, setEntite] = useState(preparation.societeParDefaut ?? "");
   const [pitch, setPitch] = useState(preparation.pitch);
@@ -68,8 +141,10 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
   const [copie, setCopie] = useState(false);
   const [enCours, demarrer] = useTransition();
 
-  const changerExperience = (index: number, champ: keyof ExperienceEditee, valeur: string) =>
+  const changerExperience = <C extends keyof ExperienceDossier>(index: number, champ: C, valeur: ExperienceDossier[C]) =>
     setExperiences((liste) => liste.map((e, i) => (i === index ? { ...e, [champ]: valeur } : e)));
+  const besoinChoisi = preparation.besoins.find((b) => b.id === preparation.besoinId) ?? null;
+  const positionnes = preparation.besoins.filter((b) => b.positionne).length;
 
   function generer() {
     setErreur(null);
@@ -83,10 +158,10 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
         dossier: {
           poste,
           anneesExperience: anciennete,
-          competences: enLignes(competences),
+          competences: competences.map((c) => c.trim()).filter(Boolean),
           langues: lireLangues(langues),
           formations: lireFormations(formations),
-          experiences: experiences.map((e) => ({ ...e, missions: enLignes(e.missions) })),
+          experiences: experiences.map(({ cle: _cle, ...e }) => ({ ...e, missions: e.missions.map((m) => m.trim()).filter(Boolean) })),
         },
       });
       if (resultat.succes) {
@@ -99,21 +174,34 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex flex-col gap-6">
+        <Carte className="border-marque/40" data-orientation-besoin>
+          <EnTeteCarte
+            titre="Orienter vers un besoin"
+            sousTitre="Les compétences et missions qui citent les mots du besoin remontent dans leur liste ; l'ordre des expériences ne bouge pas. Changer de besoin relit le CV."
+            action={<Target className="size-5 text-marque-texte" aria-hidden />}
+          />
+          <div className="flex flex-col gap-2 p-5">
+            <ListeChoix
+              id="besoin"
+              options={preparation.besoins.map((b) => ({ valeur: b.id, libelle: b.libelle }))}
+              libelleVide="Aucun : dossier neutre"
+              valeur={preparation.besoinId ?? ""}
+              messageVide="Aucun besoin actif dans votre périmètre."
+              surChangement={(valeur) =>
+                router.push(`/candidats/${candidatId}/dossier-competences${valeur ? `?besoin=${encodeURIComponent(valeur)}` : ""}`)
+              }
+            />
+            <p className="text-xs text-texte-doux">
+              {besoinChoisi
+                ? `Dossier orienté vers ${besoinChoisi.libelle}. Il sera rangé aussi dans le dossier de ce besoin.`
+                : `${preparation.besoins.length} besoin(s) actif(s) proposé(s)${positionnes > 0 ? `, dont ${positionnes} où le candidat est positionné (en tête)` : ""}.`}
+            </p>
+          </div>
+        </Carte>
+
         <Carte>
           <EnTeteCarte titre="Pour qui" sousTitre={`Lu dans « ${preparation.cv} ».`} />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <ChampFormulaire id="besoin" libelle="Orienter vers un besoin" aide="Seul l'ordre change : ce qui cite les mots du besoin remonte. Changer de besoin relit le CV.">
-              <ListeChoix
-                id="besoin"
-                options={preparation.besoins.map((b) => ({ valeur: b.id, libelle: b.libelle }))}
-                libelleVide="Aucun : dossier neutre"
-                valeur={preparation.besoinId ?? ""}
-                messageVide="Le candidat n'est positionné sur aucun besoin que vous voyez."
-                surChangement={(valeur) =>
-                  router.push(`/candidats/${candidatId}/dossier-competences${valeur ? `?besoin=${encodeURIComponent(valeur)}` : ""}`)
-                }
-              />
-            </ChampFormulaire>
             <ChampFormulaire id="entite" libelle="Modèle de la société" obligatoire>
               <ListeChoix
                 id="entite"
@@ -144,8 +232,8 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
         <Carte>
           <EnTeteCarte titre="Compétences, langues, formation" />
           <div className="grid gap-4 p-5">
-            <ChampFormulaire id="competences" libelle="Compétences" aide="Une ligne par thème, mots-clés séparés par des virgules.">
-              <ZoneTexte id="competences" rows={Math.max(4, d.competences.length + 1)} value={competences} onChange={(e) => setCompetences(e.target.value)} />
+            <ChampFormulaire id="competences-0" libelle="Compétences" aide="Une ligne par thème, mots-clés séparés par des virgules : « Langages : Java, Python ».">
+              <ListeLignes id="competences" lignes={competences} surChangement={setCompetences} quoi="la compétence" ajouter="Ajouter une ligne de compétences" />
             </ChampFormulaire>
             <ChampFormulaire id="langues" libelle="Langues" aide="Une par ligne : « Anglais, courant ».">
               <ZoneTexte id="langues" rows={3} value={langues} onChange={(e) => setLangues(e.target.value)} />
@@ -157,10 +245,23 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
         </Carte>
 
         <Carte>
-          <EnTeteCarte titre="Expériences" sousTitre="Du plus récent au plus ancien ; l'ordre ne change pas. Une mission par ligne." />
+          <EnTeteCarte titre="Expériences" sousTitre="Lues du plus récent au plus ancien. Chaque expérience et chaque mission se corrige, se déplace ou se supprime." />
           <div className="flex flex-col divide-y divide-bordure">
             {experiences.map((experience, index) => (
-              <div key={index} className="grid gap-3 p-5 sm:grid-cols-2">
+              <div key={experience.cle} className="grid gap-3 p-5 sm:grid-cols-2" data-experience={index}>
+                <div className="flex items-center justify-between gap-2 sm:col-span-2">
+                  <span className="text-sm font-semibold text-texte">
+                    Expérience {index + 1}
+                    {experience.entreprise ? ` · ${experience.entreprise}` : ""}
+                  </span>
+                  <GestesLigne
+                    index={index}
+                    total={experiences.length}
+                    quoi={`l'expérience ${index + 1}`}
+                    surDeplacer={(sens) => setExperiences((liste) => deplacer(liste, index, sens))}
+                    surSupprimer={() => setExperiences((liste) => liste.filter((_, i) => i !== index))}
+                  />
+                </div>
                 <ChampFormulaire id={`periode-${index}`} libelle="Période">
                   <Champ id={`periode-${index}`} value={experience.periode} onChange={(e) => changerExperience(index, "periode", e.target.value)} placeholder="Mars 2021 – Avril 2023" />
                 </ChampFormulaire>
@@ -173,18 +274,18 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
                 <ChampFormulaire id={`contexte-${index}`} libelle="Contexte" aide="Projet ou client, et l'objectif : le CRM ne le rédige pas." className="sm:col-span-2">
                   <Champ id={`contexte-${index}`} value={experience.contexte ?? ""} onChange={(e) => changerExperience(index, "contexte", e.target.value)} />
                 </ChampFormulaire>
-                <ChampFormulaire id={`missions-${index}`} libelle="Missions" className="sm:col-span-2">
-                  <ZoneTexte id={`missions-${index}`} rows={Math.max(3, experience.missions.split("\n").length + 1)} value={experience.missions} onChange={(e) => changerExperience(index, "missions", e.target.value)} />
+                <ChampFormulaire id={`missions-${experience.cle}-0`} libelle="Missions" className="sm:col-span-2">
+                  <ListeLignes
+                    id={`missions-${experience.cle}`}
+                    lignes={experience.missions}
+                    surChangement={(missions) => changerExperience(index, "missions", missions)}
+                    quoi="la mission"
+                    ajouter="Ajouter une mission"
+                  />
                 </ChampFormulaire>
                 <ChampFormulaire id={`environnement-${index}`} libelle="Environnement technique" className="sm:col-span-2">
                   <Champ id={`environnement-${index}`} value={experience.environnement ?? ""} onChange={(e) => changerExperience(index, "environnement", e.target.value)} />
                 </ChampFormulaire>
-                <div className="sm:col-span-2">
-                  <Bouton type="button" taille="sm" variante="secondaire" onClick={() => setExperiences((liste) => liste.filter((_, i) => i !== index))}>
-                    <Trash2 className="mr-1.5 size-3.5" />
-                    Retirer (lecture erronée du CV seulement)
-                  </Bouton>
-                </div>
               </div>
             ))}
             <div className="p-5">
@@ -192,10 +293,15 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
                 type="button"
                 taille="sm"
                 variante="secondaire"
-                onClick={() => setExperiences((liste) => [...liste, { periode: "", entreprise: "", titre: "", contexte: null, missions: "", environnement: null }])}
+                onClick={() =>
+                  setExperiences((liste) => [
+                    ...liste,
+                    { cle: Math.max(-1, ...liste.map((e) => e.cle)) + 1, periode: "", entreprise: "", titre: "", contexte: null, missions: [""], environnement: null },
+                  ])
+                }
               >
                 <Plus className="mr-1.5 size-3.5" />
-                Ajouter une expérience oubliée par la lecture
+                Ajouter une expérience
               </Bouton>
             </div>
           </div>

@@ -47,6 +47,12 @@ export const CONSEILS_DIRECTION: readonly ConseilDirection[] = [
     reserve: "VOIR_CONSEILS_DIRECTION",
   },
   {
+    code: "C8",
+    libelle: "Où et comment déposer un modèle de contrat manquant (étape, conditions)",
+    ou: "carte Contrat d'une fiche candidat, mission ou collaborateur",
+    reserve: "VOIR_CONSEILS_DIRECTION",
+  },
+  {
     code: "C6",
     libelle: "Contrôles de mise en ligne",
     ou: "Administration › Contrôles de mise en ligne (CONSULTER_ERREURS)",

@@ -137,7 +137,16 @@ function GenererEtape({
           </Bouton>
         ) : null}
       </div>
-      {proposition.message ? <p className="text-xs text-texte-doux">{proposition.message}</p> : null}
+      {proposition.message ? <p className="text-xs text-texte-doux" data-modele-manquant={proposition.etape}>{proposition.message}</p> : null}
+      {proposition.conseil ? (
+        <p className="text-xs text-texte-doux" data-conseil-direction="C8">
+          <span className="font-semibold text-texte">Conseil de direction · </span>
+          {proposition.conseil}{" "}
+          <a href="/bibliotheque" className="text-marque-texte hover:underline">
+            Ouvrir la Bibliothèque
+          </a>
+        </p>
+      ) : null}
       {genere ? (
         <div className="text-xs text-succes">
           Brouillon généré : {genere.nomFichier}. Sa version signée se dépose ci-dessous, sur ce brouillon.

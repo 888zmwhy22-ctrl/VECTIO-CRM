@@ -21,7 +21,7 @@
 
 import { cleJour } from "@/lib/periodes";
 import { dateDocument } from "@/lib/documents-mission";
-import { remunerationDe, type EtapeModele } from "@/lib/referentiels";
+import { CONTRATS_TRAVAIL, STATUTS_CADRE, TYPES_CONTRAT, lireReferentiel, remunerationDe, type EtapeModele } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
 //  1. Le bon modèle
@@ -96,6 +96,54 @@ export function proposerModeles<M extends ConditionsModele & { etape: string | n
     return convient;
   });
   return { retenus, aRenseigner: [...aRenseigner] };
+}
+
+/** Ce que génère chaque étape, pour dire QUEL modèle manque. */
+const DOCUMENT_DE_L_ETAPE: Record<EtapeModele, string> = {
+  PROPAL: "promesse d'embauche",
+  RH_PLUS: "contrat",
+  D_PLUS: "contrat de sous-traitance",
+  FIN_PERIODE_ESSAI: "courrier de fin de période d'essai",
+  RENOUVELLEMENT: "avenant de renouvellement",
+  VARIABLE: "annexe variable",
+  PRET_MATERIEL: "bon de prêt de matériel",
+  RESTITUTION_MATERIEL: "bon de restitution de matériel",
+};
+
+/**
+ * AUCUN MODÈLE NE CONVIENT : le dire avec les FAITS de la fiche (recette du
+ * 04/12/2026) — « Aucun modèle de contrat CDI cadre déposé » —, et les
+ * conditions à poser au dépôt. Un fait inconnu n'est pas inventé : il manque
+ * à la description, et `proposerModeles` le nomme à renseigner.
+ */
+/**
+ * Les conditions qui DISTINGUENT deux modèles d'une étape : une promesse ou
+ * un contrat de travail change avec le CDI, le CDD et le statut cadre ; un
+ * courrier de fin d'essai seulement avec le statut ; un bon de matériel ou un
+ * avenant, avec rien. Conseiller plus serait écarter le modèle à tort.
+ */
+const CONDITIONS_UTILES: Record<EtapeModele, readonly (keyof FaitsDeLaFiche)[]> = {
+  PROPAL: ["statut", "contrat", "cadre"],
+  RH_PLUS: ["statut", "contrat", "cadre"],
+  D_PLUS: ["statut"],
+  FIN_PERIODE_ESSAI: ["statut"],
+  RENOUVELLEMENT: [],
+  VARIABLE: [],
+  PRET_MATERIEL: [],
+  RESTITUTION_MATERIEL: [],
+};
+
+export function decrireModeleManquant(etape: EtapeModele, faits: FaitsDeLaFiche): { constat: string; conditions: string[] } {
+  const utile = (cle: keyof FaitsDeLaFiche) => (CONDITIONS_UTILES[etape].includes(cle) ? faits[cle] : null);
+  const statut = utile("statut") ? lireReferentiel(TYPES_CONTRAT, faits.statut!).libelle : null;
+  const contrat = utile("contrat") ? lireReferentiel(CONTRATS_TRAVAIL, faits.contrat!).libelle : null;
+  const cadre = utile("cadre") ? lireReferentiel(STATUTS_CADRE, faits.cadre!).libelle : null;
+  // Un CDI ou un CDD dit déjà « salarié » : on ne l'écrit pas deux fois.
+  const decrit = [contrat ?? (statut ? statut.toLocaleLowerCase("fr-FR") : null), cadre?.toLocaleLowerCase("fr-FR") ?? null].filter(Boolean);
+  return {
+    constat: `Aucun modèle de ${DOCUMENT_DE_L_ETAPE[etape]}${decrit.length > 0 ? ` ${decrit.join(" ")}` : ""} déposé`,
+    conditions: [statut, contrat, cadre].filter((c): c is string => c !== null),
+  };
 }
 
 /** Le statut d'une personne pour les conditions : le contrat proposé, sinon celui recherché, jamais « les deux ». */

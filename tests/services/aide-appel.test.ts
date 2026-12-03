@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { choisirReference, cleNaf, composerPhrases, MODELES_ACCROCHE_PAR_DEFAUT } from "@/lib/aide-appel";
+import { choisirReference, cleNaf, composerPhrases, MODELES_ACCROCHE_PAR_DEFAUT, referenceManquante } from "@/lib/aide-appel";
 import { lireAideAppel, modifierModelesAccroche } from "@/lib/services/aide-appel";
 import { declarerReferenceCitable } from "@/lib/services/comptes";
 import {
@@ -121,6 +121,21 @@ describe("le panneau « Pour accrocher »", () => {
     const aide = attendreReussite(await lireAideAppel(contact.id, contexteDUn(moi)));
     expect(aide.reference?.texte).toBe("un acteur de votre secteur");
     expect(JSON.stringify(aide)).not.toContain(citable.nom);
+    // La rubrique dit pourquoi le nom est masqué, et comment le montrer.
+    expect(aide.referenceManquante).toContain("Référence citable");
+  });
+
+  it("« Un acteur de votre secteur » vide dit quelle donnée manque (recette du 04/12/2026)", async () => {
+    const { moi, contact, appele } = await scene();
+    expect(attendreReussite(await lireAideAppel(contact.id, contexteDUn(moi))).referenceManquante).toBeNull();
+    await db.compte.update({ where: { id: appele.id }, data: { codeNaf: null, secteur: null } });
+    const aide = attendreReussite(await lireAideAppel(contact.id, contexteDUn(moi)));
+    expect(aide.reference).toBeNull();
+    expect(aide.referenceManquante).toContain("ni code NAF ni secteur");
+
+    expect(referenceManquante({ aUnCompte: true, naf: "62.02A", secteur: null, reference: null })).toContain("même code NAF");
+    expect(referenceManquante({ aUnCompte: true, naf: null, secteur: "banque", reference: null })).toContain("pas de code NAF");
+    expect(referenceManquante({ aUnCompte: false, naf: null, secteur: null, reference: null })).toContain("aucun compte");
   });
 
   it("un contact opposé : seule l'opposition, rien pour accrocher", async () => {
@@ -128,7 +143,7 @@ describe("le panneau « Pour accrocher »", () => {
     const oppose = await creerContact({ email: `o-${unique()}@novalys.fr`, compteId: appele.id, proprietaireId: moi.id, optOut: true });
     const aide = attendreReussite(await lireAideAppel(oppose.id, contexteDUn(moi)));
     expect(aide.opposition?.contact).toBe(true);
-    expect(aide).toMatchObject({ reference: null, histoire: null, personnes: null, signaux: [], phrases: [] });
+    expect(aide).toMatchObject({ reference: null, referenceManquante: null, histoire: null, personnes: null, signaux: [], phrases: [] });
   });
 
   it("un contact hors de mon périmètre est introuvable", async () => {
