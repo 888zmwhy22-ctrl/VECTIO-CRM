@@ -1,7 +1,9 @@
 # Lot 11 — Bibliothèque documentaire ISO, contrats, messages de direction
 
-> **Plan à valider par Louis (03/12/2026). Rien n'est codé.** Interrupteur
-> `BIBLIOTHEQUE_DOCUMENTAIRE`, allumé en recette, éteint en production.
+> **Plan validé par Louis le 03/12/2026** (décisions au § 4, plan de
+> classement paramétrable à l'étape 6, inventaire OneDrive au § 5).
+> Ordre : 11c, puis 11a, puis 11b. Interrupteur `BIBLIOTHEQUE_DOCUMENTAIRE`,
+> allumé en recette, éteint en production.
 
 ## 1. Inventaire : ce qui existe déjà
 
@@ -12,7 +14,7 @@
 | Signaler ce qu'un avocat doit relire | `VOCABULAIRE_A_RISQUE`, `SECTIONS_ATTENDUES`, `MENTION_AVOCAT` : signalés, jamais corrigés | `src/lib/documents-mission.ts` |
 | Un document | `documents` : **toujours rattaché à un candidat** (`candidatId` obligatoire), plus `missionId` / `besoinId` en classement ; `modeleVersionId` vide = pièce déposée, rempli = générée | `schema.prisma` |
 | Pièces exigées | RH+ : `CONTRAT` déposé (+ titre de séjour si besoin). D+ : contrat, ordre de mission, titre de séjour ; PTC facultative avec rappel. Une pièce GÉNÉRÉE ne compte jamais | `recrutement.ts` (`preparerPassageEtape`), `demarrage.ts` (`piecesDuDPlus`) |
-| SharePoint | Stockage écrit et testé contre un faux serveur, **pas encore branché** : un dossier par CANDIDAT (« NOM Prénom — id ») sous « Candidats ». En production, aucun dépôt tant qu'il n'est pas branché (I8) | `src/lib/documents/stockage-sharepoint.ts` |
+| SharePoint | **Branché en PRODUCTION** dès que `SHAREPOINT_PROD` désigne la bibliothèque (`STOCKAGE_DOCUMENTS = sharepoint`, `infra/modules/site.bicep`). **La recette n'en a pas, par choix** (EXPLOITATION) : elle range sur son disque, d'où l'arborescence locale identique prévue à l'étape 3. Aujourd'hui, un dossier par CANDIDAT (« NOM Prénom — id ») sous « Candidats » | `src/lib/documents/stockage-sharepoint.ts` |
 | Dossier ISO 9001 | Rassemble les sections qualité, ne recalcule pas | `services/dossier-iso.ts` |
 
 **Ce qui manque pour les contrats** (aucune de ces données n'existe dans le CRM) :
@@ -21,9 +23,17 @@
 - **CDI / CDD**, et pour un CDD sa date de fin et son motif ;
 - **période d'essai** : durée, date de fin, renouvellement ;
 - **adresse postale** du salarié (déjà « non tenue par le CRM » dans l'ordre de mission) ;
-- **date et lieu de naissance**, **n° de sécurité sociale** : voir la décision D3 ;
+- **date et lieu de naissance**, **n° de sécurité sociale** : JAMAIS dans
+  le CRM (décision D3), « [à compléter] » dans Word ;
 - **société de portage** d'un candidat porté (raison sociale, SIREN, adresse) ;
-- le **poste et la classification** (coefficient Syntec, position) d'un salarié.
+- le **poste et la classification Syntec** d'un salarié : **position** et
+  **coefficient**.
+
+**Toutes ces données entrent au lot 11b** (décision de Louis), sauf
+naissance et sécurité sociale : cadre / non cadre, CDI / CDD, période
+d'essai, adresse postale, société de portage, position et coefficient
+Syntec. Elles entrent aussi dans l'export du droit d'accès et dans
+l'anonymisation (règle 16).
 
 ## 2. Le plan, en six étapes
 
@@ -126,9 +136,31 @@ Une nouvelle permission **`VOIR_CONSEILS_DIRECTION`**, donnée au seul
 COSMIC FOUNDER. Elle est vérifiée dans les SERVICES qui rendent ces
 messages (règle 15), jamais par un écran qui les cache. Chaque message
 reçoit sa catégorie dans le code, à un seul endroit — la liste du § 3 est
-la proposition à valider.
+la liste validée.
 
-### Étape 6 — Recette, docs, nouveauté
+### Étape 6 — Un plan de classement PARAMÉTRABLE
+
+Décision de Louis : rien de ce classement n'est écrit en dur.
+
+| Donnée | Ce qu'elle porte | Réglée où |
+|---|---|---|
+| **Processus** | code (« GRH »), libellé, ordre, actif | Administration › Plan de classement |
+| **Types de document** | code (« FOR »), libellé, processus par défaut, **durée de conservation** (vide = « à fixer », D5) et son point de départ | idem |
+| **Codification** | le gabarit d'un code de modèle (« {type}-{processus}-{numéro} ») : un code déposé qui ne le suit pas est SIGNALÉ, jamais refusé | idem |
+| **Règle de rangement** | le gabarit du chemin SharePoint, fait de jetons connus seulement — `{societe}`, `{processus}`, `{type}`, `{annee}`, `{fiche}` —, jamais un nom de personne (D4) | idem |
+
+- **Versionné** : chaque changement est une version datée (comme les
+  paramètres financiers, règle 44) ; un document garde le chemin qu'il a
+  reçu — changer la règle ne déplace RIEN de déjà rangé.
+- **Journalisé** champ par champ ; **jamais supprimé** : un processus ou
+  un type se retire (`actif` faux), et son code, une fois employé, ne
+  change plus (règle 14).
+- **Réservé au COSMIC FOUNDER** (`GERER_MODELES_DOCUMENTS`, D1).
+- **Les valeurs de départ** sont celles du § 5 : COM, GRH, FIN, MGT, et
+  les types relevés dans tes dossiers QUALITÉ — posées par la migration,
+  modifiables ensuite à l'écran.
+
+### Étape 7 — Recette, docs, nouveauté
 
 Contrôle d'écran : un BM ne lit aucun conseil de direction, ni sur une
 fiche, ni en tapant l'adresse ; un document d'une autre société ou hors
@@ -136,12 +168,11 @@ périmètre n'apparaît pas dans la recherche. Mises à jour d'AGENTS (une
 règle 49), VISION, DECISIONS, EXPLOITATION, RGPD (les nouvelles données
 personnelles des contrats, et leur effacement).
 
-**Découpage proposé**, chacun fusionné éteint dès qu'il est vert : 11a
-bibliothèque et classement (étapes 1, 3, 4) ; 11b contrats (étape 2) ;
-11c messages de direction (étape 5). Le 11c ne dépend pas des deux autres
-et peut passer en premier si tu préfères.
+**Découpage décidé (D6)**, chacun fusionné éteint dès qu'il est vert :
+**11c** messages de direction (étape 5), puis **11a** bibliothèque et
+classement (étapes 1, 3, 4, 6), puis **11b** contrats (étape 2).
 
-## 3. Les messages existants, classés (à valider)
+## 3. Les messages existants, classés (validé)
 
 **Conseil de direction** → visible seulement avec `VOIR_CONSEILS_DIRECTION` :
 
@@ -176,28 +207,54 @@ démarchage, doublon, fichier refusé, fiche archivée), les informations
 (annonce d'ouverture de compte, nouveautés, avis de vente croisée, avis de
 démarrage), et les bandeaux de « voir comme ».
 
-## 4. Décisions à prendre avant de coder
+## 4. Décisions de Louis (03/12/2026)
 
-- **D1 — Les avertissements de dépôt (C2 à C4).** Un Founder qui dépose un
-  modèle ne verrait plus les formulations à risque. Les garder visibles de
-  qui dépose (ma recommandation : ils sont l'aide au dépôt, pas un conseil),
-  ou les réserver au Cosmic Founder comme tu l'as écrit ?
-- **D2 — La qualité (C5).** Le pilote qualité (Founder, Directeur) a besoin
-  des indicateurs non tenus pour agir. Réserver au Cosmic Founder seulement
-  la **revue de direction** et ses conclusions, et laisser les indicateurs
-  au pilote (ma recommandation) ?
-- **D3 — Les données personnelles des contrats.** Date et lieu de naissance
-  et n° de sécurité sociale : le CRM ne les tient pas et le registre RGPD ne
-  les prévoit pas. Ma recommandation : ils restent « [à compléter] » et se
-  remplissent dans Word ; le CRM ne prend que l'adresse postale, le statut
-  cadre, CDI / CDD, la période d'essai et la société de portage. Jamais de
-  nationalité (règle 16).
-- **D4 — Le nom du dossier `<fiche>` dans SharePoint.** « NOM Prénom » est
-  une donnée personnelle dans un chemin ISO que beaucoup de gens
-  parcourent, et l'anonymisation devrait renommer un dossier par processus
-  et par année. Ma recommandation : la référence de la fiche (« C-0142 »,
-  « M-0031 », « B-0041 », le nom du compte), jamais un nom de personne.
-- **D5 — Les durées de conservation.** Je ne les invente pas : tu les
-  saisis (ou ton avocat) dans la bibliothèque ; sans durée, « à fixer ».
-  D'accord ?
-- **D6 — Le découpage** 11a / 11b / 11c, et l'ordre.
+- **D1 — Les modèles ne se déposent que par le COSMIC FOUNDER.**
+  `GERER_MODELES_DOCUMENTS` lui est réservée (habilitations livrées et
+  migration de données pour les bases existantes). Les avertissements de
+  dépôt (C1 à C4) sont des conseils de direction : lui seul les voit.
+- **D2 — Tout le pilotage qualité est réservé au COSMIC FOUNDER** :
+  indicateurs non tenus ET revue de direction (`QUALITE_PILOTER` retirée
+  aux Founders et Directeurs). Seules les ACTIONS concrètes — point de
+  suivi à faire, pièce manquante — vont aux BM concernés.
+- **D3 — Ni date ni lieu de naissance, ni n° de sécurité sociale** dans le
+  CRM : « [à compléter] » dans Word. Jamais de nationalité.
+- **D4 — Les dossiers SharePoint se nomment par la RÉFÉRENCE de la
+  fiche** (« C-0142 », « M-0031 »), jamais par un nom de personne.
+- **D5 — Les durées de conservation se saisissent** par Louis ; sans
+  durée, « à fixer ».
+- **D6 — L'ordre : 11c, 11a, 11b.**
+
+## 5. Tes dossiers OneDrive, et ce que le CRM en reprend
+
+Inventaire du 03/12/2026 : **noms de dossiers seulement**, aucun fichier
+ouvert, arrêt au-dessus de tout dossier nommé d'après une personne. Trois
+espaces : GROUPE, MISTRAL, CONSULTING (les deux sociétés ont la même
+arborescence CLIENTS / CONSULTANTS ; DIRECTION n'existe que chez MISTRAL).
+« Repris » veut dire : les NOUVEAUX documents de ce genre se génèrent ou se
+rangent dans le CRM. **Aucun ancien fichier n'est importé** (ta décision).
+
+| Dossier | Proposition | Dans le CRM |
+|---|---|---|
+| GROUPE › QUALITÉ › <société> › SMQ ISO 9001 (COM, GRH, FIN, MGT) | **Dès ce lot** | les quatre processus de départ ; tes formulaires déposés comme modèles de la bibliothèque, par toi (D1) |
+| GROUPE › QUALITÉ › MISTRAL › RÉFÉRENTIEL | **Dès ce lot** | la liste des types et la codification (étape 6) |
+| GROUPE › QUALITÉ › MISTRAL › KPI | Hors CRM | le CRM calcule ses indicateurs qualité (règle 42, Q4) ; un tableau à part ferait une seconde vérité |
+| GROUPE › QUALITÉ › MISTRAL › RGPD | Plus tard | le registre des traitements reste un document ; ce que le CRM fait déjà (export, anonymisation, conservation) n'y est pas recopié |
+| GROUPE › QUALITÉ › CIR, RSE, JEI | Hors CRM | dossiers fiscaux et extra-financiers |
+| CLIENTS › <client> › BESOINS | **Dès ce lot** | la PTF rangée sous COM, dossier du besoin (`B-…`) |
+| CLIENTS › <client> › ADMINISTRATIF | Plus tard | contrats-cadres et référencements client : un type « contrat client » rattaché au compte, à décider |
+| CLIENTS › PROSPECTS, ANCIENS FICHIERS AO | Hors CRM | la prospection vit dans le CRM ; les anciens appels d'offres restent des archives |
+| CONSULTANTS › DOSSIERS › <personne> › contrat de travail | **11b** | contrats générés puis signés (étape 2) |
+| … › documents administratifs | **Dès ce lot** | les pièces déposées sur la fiche (titre de séjour…), rangées sous GRH |
+| … › dossier de compétences, ordre de mission | **Dès ce lot** | déjà générés par le CRM (règles 47, 48) ; seul le rangement change |
+| … › EA – EP | **Dès ce lot** | les pièces RH du bilan (règle 42, Q3b), rangées sous GRH, lues par la pyramide |
+| … › formation, changement de statut | Plus tard | types à créer dans la bibliothèque le jour où un modèle existe |
+| … › santé sécurité | Hors CRM | donnée de santé : aucune raison de la faire entrer |
+| CONSULTANTS › PACK ADMINISTRATIF EMBAUCHE, DOCUMENTS VIERGES | **Dès ce lot** | ce sont des modèles : tu les déposes dans la bibliothèque, après relecture (jamais copiés par moi) |
+| CONSULTANTS › SOUS TRAITANTS | **11b** | contrat de sous-traitance (freelance, portage), rangé sous la mission |
+| CONSULTANTS › FORMATION | Plus tard | |
+| RECRUTEMENT › CANDIDATS VALIDÉS | **Dès ce lot** | documents de la fiche candidat, dossier `C-…` |
+| RECRUTEMENT › ANNONCES | Plus tard | un type « annonce » rattaché au besoin, si tu le veux |
+| RECRUTEMENT › CVTHÈQUE | Hors CRM | le vivier est dans le CRM ; pas de reprise |
+| DIRECTION (juridique, finance, RH interne, achats, academy) | Hors CRM | statuts, banque, URSSAF, comptabilité : rien que le CRM doive générer ; la RH interne attend un dossier collaborateur (plus tard) |
+| COMMUNICATION, CRM, ESPACE ÉQUIPE, PROSPECTION | Hors CRM | |
