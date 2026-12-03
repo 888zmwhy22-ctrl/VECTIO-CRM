@@ -1506,8 +1506,9 @@ async function laNavigation(utilisateurs: Personne[]) {
 
     const page = await ouvrir("/tableau-de-bord?onglet=journee", personne);
     const aside = (page.html.split('id="navigation-principale"')[1] ?? "").split("</aside>")[0];
-    const lus = [...aside.matchAll(/<a [^>]*href="[^"]*"[^>]*>([\s\S]*?)<\/a>/g)]
-      .map((m) => m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").trim())
+    // Un lien, ou un bouton d'outil (la moulinette, qui n'a pas de page).
+    const lus = [...aside.matchAll(/<(a [^>]*href="[^"]*"|button [^>]*data-outil="[^"]*")[^>]*>([\s\S]*?)<\/(?:a|button)>/g)]
+      .map((m) => m[2].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").trim())
       .filter(Boolean);
     verifier(
       `${personne.prenom} (${code}) : le menu porte exactement ${attendu.length} entrées prévues`,

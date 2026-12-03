@@ -17,7 +17,7 @@ import { lireNouveautesAAfficher } from "@/lib/services/nouveautes";
 import { versionCrm } from "@/lib/version";
 import { BulleActions } from "@/components/layout/bulle-actions";
 import { FenetreMoulinette } from "@/components/moulinette/fenetre-moulinette";
-import { fonctionActive } from "@/lib/interrupteurs";
+import { fonctionActive, fonctionsActives } from "@/lib/interrupteurs";
 import { IndicateurBase } from "@/components/layout/indicateur-base";
 import { lireBaseActive } from "@/lib/base-active";
 import { Navigation } from "@/components/layout/navigation";
@@ -186,6 +186,7 @@ export default async function GabaritRacine({
             profil={menuProfil}
             demandesEnAttente={demandesEnAttente}
             participeAUnChallengePublic={participeAUnChallengePublic}
+            fonctionsActives={[...fonctionsActives()]}
           />
           {/* `min-w-0` est indispensable : sans lui, un tableau large ferait
               déborder toute la mise en page au lieu de défiler dans sa zone.
