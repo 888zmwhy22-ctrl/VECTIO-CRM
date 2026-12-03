@@ -347,6 +347,15 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: fonction(["DOCUMENTS_MISSION", "DOSSIER_COMPETENCES"], permission("GERER_MODELES_DOCUMENTS")),
     ouvreLAdministration: true,
   },
+  // Lot 11a : processus, types et règle de rangement (ISO 9001, 7.5).
+  {
+    cle: "plan-classement",
+    libelle: "Plan de classement",
+    description: "Processus, types de document, durées de conservation et règle de rangement SharePoint.",
+    href: "/administration/plan-classement",
+    condition: fonction("BIBLIOTHEQUE_DOCUMENTAIRE", permission("GERER_MODELES_DOCUMENTS")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "validation-variable",
     libelle: "Variable à valider",
@@ -659,6 +668,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
+  "/administration/plan-classement": [tuile("plan-classement")],
   "/administration/modeles-documents/version/[id]": [technique("Téléchargement d'une version de modèle, depuis sa page.")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],

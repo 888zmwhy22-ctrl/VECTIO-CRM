@@ -4497,3 +4497,85 @@ model ModeleDocumentVersion {
   @@unique([modeleId, numero])
   @@map("modeles_documents_versions")
 }
+
+// =============================================================================
+//  LOT 11a — LE PLAN DE CLASSEMENT (ISO 9001, 7.5)
+// =============================================================================
+//
+//  Décision de Louis (03/12/2026) : rien du classement n'est écrit en dur.
+//  Processus, types et règles de rangement sont des DONNÉES, réglées dans
+//  Administration › Plan de classement par le COSMIC FOUNDER
+//  (`GERER_MODELES_DOCUMENTS`). Un code, une fois posé, ne change jamais
+//  (règle 14) : on le retire (`actif` faux), on ne le supprime pas. Chaque
+//  changement est journalisé ; le journal est l'historique.
+
+/// Un processus du système qualité : COM, GRH, FIN, MGT au départ.
+model ProcessusDocumentaire {
+  id String @id @default(cuid())
+
+  /// Court, en majuscules, figé : il entre dans les codes et les chemins.
+  code    String  @unique
+  libelle String
+  ordre   Int     @default(0)
+  actif   Boolean @default(true)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  types TypeDocumentaire[]
+
+  @@map("processus_documentaires")
+}
+
+/// Un type de document. Deux usages, que `nature` distingue :
+///   · PIECE  — ce qu'on range sur une fiche (CV, contrat, ordre de mission…) :
+///     son code est la valeur de `Document.type` ; il porte le processus et
+///     la durée de conservation ;
+///   · MODELE — la nature ISO d'un modèle de la bibliothèque (formulaire,
+///     procédure, politique…), qui entre dans sa codification.
+model TypeDocumentaire {
+  id String @id @default(cuid())
+
+  code    String @unique
+  libelle String
+  /// PIECE | MODELE — `NATURES_TYPE_DOCUMENTAIRE` (src/lib/plan-classement.ts).
+  nature  String @default("PIECE")
+
+  processusCode String
+  processus     ProcessusDocumentaire @relation(fields: [processusCode], references: [code], onDelete: Restrict)
+
+  /// Durée de conservation, en mois après `departConservation`. VIDE = « à
+  /// fixer » (décision D5) : aucune valeur n'est inventée.
+  dureeConservationMois Int?
+  /// CREATION | SIGNATURE | FIN_MISSION | DEPART_SALARIE.
+  departConservation    String?
+
+  ordre Int     @default(0)
+  actif Boolean @default(true)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([processusCode])
+  @@map("types_documentaires")
+}
+
+/// La règle de rangement et de codification, VERSIONNÉE par date d'effet
+/// (« AAAA-MM-JJ »), comme les paramètres financiers : une version ne prend
+/// jamais effet dans le passé, et un document garde le chemin qu'il a reçu.
+model RegleClassement {
+  id String @id @default(cuid())
+
+  dateEffet     String @unique
+  /// Le chemin de rangement, fait de jetons connus seulement :
+  /// {societe}/{processus}/{type}/{annee}/{fiche}. Jamais un nom de personne (D4).
+  gabaritChemin String
+  /// La codification attendue d'un modèle : {type}-{processus}-{numero}.
+  /// Un code qui ne la suit pas est SIGNALÉ, jamais refusé.
+  gabaritCode   String
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@map("regles_classement")
+}

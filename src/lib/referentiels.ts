@@ -1419,6 +1419,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
   { valeur: "MODELE_ACCROCHE", libelle: "Phrases d'accroche", ton: "neutre" },
   { valeur: "MODELE_DOCUMENT", libelle: "Modèle de document", ton: "neutre" },
+  // Lot 11a : le plan de classement (ISO 9001, 7.5), réglé à l'écran.
+  { valeur: "PROCESSUS_DOCUMENTAIRE", libelle: "Processus documentaire", ton: "neutre" },
+  { valeur: "TYPE_DOCUMENTAIRE", libelle: "Type de document", ton: "neutre" },
+  { valeur: "REGLE_CLASSEMENT", libelle: "Règle de classement", ton: "neutre" },
   // Lot I6 : la durée de conservation des contacts.
   { valeur: "PARAMETRES_RGPD", libelle: "Réglages de conservation RGPD", ton: "neutre" },
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert

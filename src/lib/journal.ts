@@ -590,6 +590,29 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     commentaire: texte("Commentaire"),
     alertes: texte("Formulations signalées"),
   },
+  // Lot 11a : le plan de classement. Le code ne change jamais, il n'est donc
+  // journalisé qu'à la création ; le reste, champ par champ.
+  PROCESSUS_DOCUMENTAIRE: {
+    code: texte("Code"),
+    libelle: texte("Libellé"),
+    ordre: nombre("Ordre"),
+    actif: { libelle: "Actif", genre: "booleen" },
+  },
+  TYPE_DOCUMENTAIRE: {
+    code: texte("Code"),
+    libelle: texte("Libellé"),
+    nature: texte("Nature"),
+    processusCode: texte("Processus"),
+    dureeConservationMois: nombre("Conservation (mois)"),
+    departConservation: texte("Conservation à partir de"),
+    ordre: nombre("Ordre"),
+    actif: { libelle: "Actif", genre: "booleen" },
+  },
+  REGLE_CLASSEMENT: {
+    dateEffet: texte("Date d'effet"),
+    gabaritChemin: texte("Chemin de rangement"),
+    gabaritCode: texte("Codification"),
+  },
   MODELE_ACCROCHE: {
     phraseMission: texte("Phrase : consultant en mission"),
     phraseRencontre: texte("Phrase : collègue rencontré"),
