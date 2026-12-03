@@ -589,6 +589,13 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     nomFichier: texte("Fichier"),
     commentaire: texte("Commentaire"),
     alertes: texte("Formulations signalées"),
+    // Lot 11a : la fiche ISO du modèle et l'indice de révision de sa version.
+    indiceIso: texte("Indice de révision"),
+    code: texte("Code"),
+    intitule: texte("Intitulé"),
+    processusCode: texte("Processus"),
+    natureCode: texte("Nature"),
+    retireLe: { libelle: "Retiré le", genre: "dateHeure" },
   },
   // Lot 11a : le plan de classement. Le code ne change jamais, il n'est donc
   // journalisé qu'à la création ; le reste, champ par champ.

@@ -190,6 +190,13 @@ const schemaDepotModele = z.object({
     .max(500)
     .optional()
     .transform((valeur) => valeur || null),
+  // Lot 11a : l'indice de révision ISO (« V3 »), facultatif.
+  indiceIso: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .transform((valeur) => valeur || null),
 });
 
 /**
@@ -260,6 +267,7 @@ export async function deposerVersionModele(
         tailleOctets: contenu.byteLength,
         contenu: Buffer.from(contenu),
         commentaire: analyse.data.commentaire,
+        indiceIso: analyse.data.indiceIso,
         alertes: alertes.length > 0 ? alertes.join("\n") : null,
         deposeParId: contexte.utilisateurId,
       },
@@ -270,9 +278,15 @@ export async function deposerVersionModele(
       "MODELE_DOCUMENT",
       modele.id,
       precedente
-        ? { version: precedente.numero, nomFichier: precedente.nomFichier, commentaire: precedente.commentaire, alertes: precedente.alertes }
+        ? {
+            version: precedente.numero,
+            nomFichier: precedente.nomFichier,
+            commentaire: precedente.commentaire,
+            alertes: precedente.alertes,
+            indiceIso: precedente.indiceIso,
+          }
         : {},
-      { version: creee.numero, nomFichier: creee.nomFichier, commentaire: creee.commentaire, alertes: creee.alertes },
+      { version: creee.numero, nomFichier: creee.nomFichier, commentaire: creee.commentaire, alertes: creee.alertes, indiceIso: creee.indiceIso },
       contexte,
     );
     return creee;

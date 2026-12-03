@@ -23,7 +23,7 @@ export async function deposerModele(
   const resultat = await appelerService(
     async () =>
       deposerVersionModele(
-        { type, entite, commentaire: donnees.get("commentaire") ?? undefined },
+        { type, entite, commentaire: donnees.get("commentaire") ?? undefined, indiceIso: donnees.get("indiceIso") ?? undefined },
         { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() },
         await contexteCourant(),
       ),

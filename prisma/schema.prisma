@@ -4455,10 +4455,26 @@ model ParametresFinanciers {
 model ModeleDocument {
   id String @id @default(cuid())
 
-  /// PTC, ORDRE_MISSION ou SUIVI_MISSION (`TYPES_MODELE_DOCUMENT`).
+  /// Le MOTEUR qui s'en sert : PTC, ORDRE_MISSION, SUIVI_MISSION,
+  /// DOSSIER_COMPETENCES (`TYPES_MODELE_DOCUMENT`) — ou, pour un modèle de la
+  /// seule bibliothèque (lot 11a), « BIBLIOTHEQUE:<code> », qui ne se génère
+  /// nulle part : une politique, une procédure, un formulaire à imprimer.
   type    String
   entite  String
   societe Societe @relation("SocieteModeleDocument", fields: [entite], references: [code], onDelete: Restrict)
+
+  // --- Lot 11a : la fiche ISO du modèle (ISO 9001, 7.5.2) ---
+  /// « FOR-GRH-05 » : unique par société, figé une fois posé (règle 14).
+  /// Vide tant que Louis ne l'a pas codifié.
+  code          String?
+  /// « CDI cadre », « Politique qualité ».
+  intitule      String?
+  /// Le processus et la nature : des codes du plan de classement.
+  processusCode String?
+  natureCode    String?
+  /// Retiré de la bibliothèque : ne se consulte plus, ne se génère plus. Rien
+  /// ne se supprime.
+  retireLe      DateTime?
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -4466,6 +4482,7 @@ model ModeleDocument {
   versions ModeleDocumentVersion[]
 
   @@unique([type, entite])
+  @@unique([code, entite])
   @@map("modeles_documents")
 }
 
@@ -4486,6 +4503,9 @@ model ModeleDocumentVersion {
   /// Les formulations signalées au dépôt, une par ligne (règle 2 : pas de
   /// tableau). Signalées, jamais corrigées : Louis fait valider ses modèles.
   alertes      String?
+  /// Lot 11a : l'indice de révision ISO saisi (« V3 »), distinct du numéro
+  /// de dépôt que le CRM compte lui-même.
+  indiceIso    String?
 
   deposeParId String?
   deposePar   Utilisateur? @relation("DepotModeleDocument", fields: [deposeParId], references: [id], onDelete: SetNull)
