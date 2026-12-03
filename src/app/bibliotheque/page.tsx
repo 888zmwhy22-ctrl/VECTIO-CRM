@@ -22,6 +22,7 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { lireBibliotheque, rechercherDocuments, type ModeleDeBibliotheque } from "@/lib/services/bibliotheque";
 import { listerSocietes } from "@/lib/services/societes";
 import { formaterDate } from "@/lib/utils";
+import { ETAPES_MODELE, libelle } from "@/lib/referentiels";
 import { BoutonRetrait, FicheModele, NouveauModele, NouvelleVersion, type OptionsClassement } from "./gestion";
 import { RechercheDocuments, type CriteresRecherche } from "./recherche-documents";
 
@@ -57,6 +58,7 @@ function Modele({
             {modele.processusCode ? <span>{processus.get(modele.processusCode) ?? modele.processusCode}</span> : null}
             {modele.natureCode ? <span>· {natures.get(modele.natureCode) ?? modele.natureCode}</span> : null}
             {modele.moteur ? <span>· rempli par le CRM ({modele.moteur})</span> : null}
+            {modele.etape ? <span data-etape-modele={modele.etape}>· se génère à l&apos;étape {libelle(ETAPES_MODELE, modele.etape)}</span> : null}
             {modele.retireLe ? (
               <Badge petit ton="attention">
                 Retiré le {formaterDate(modele.retireLe)}
@@ -90,12 +92,17 @@ function Modele({
             <FicheModele
               modeleId={modele.id}
               codeFige={Boolean(modele.code)}
+              avecEtape={!modele.moteur}
               options={options}
               initiales={{
                 code: modele.code ?? "",
                 intitule: modele.intitule,
                 processusCode: modele.processusCode ?? "",
                 natureCode: modele.natureCode ?? "",
+                etape: modele.etape ?? "",
+                conditionStatut: modele.conditionStatut ?? "",
+                conditionCadre: modele.conditionCadre ?? "",
+                conditionContrat: modele.conditionContrat ?? "",
               }}
             />
             {modele.moteur ? (

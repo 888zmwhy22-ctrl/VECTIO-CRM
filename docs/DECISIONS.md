@@ -111,6 +111,38 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 11b — Contrats, vigilance URSSAF, contrats clients (03/12/2026)
+
+Couvert par `tests/contrats.test.ts` (pur), `tests/services/contrats.test.ts`
+et par `npm run test:ecrans` (contrôle 30). Interrupteur `CONTRATS_VIGILANCE` :
+allumé en recette, ÉTEINT en production — éteint, aucune carte n'apparaît et
+le D+ ne demande aucune pièce de vigilance.
+
+- [ ] Bibliothèque, en COSMIC FOUNDER : déposer un modèle .docx avec l'étape
+      « RH+ » et les conditions CDI / cadre ; un champ inconnu est refusé
+- [ ] Fiche candidat › Contrat : renseigner CDI et cadre, le modèle apparaît ;
+      « Générer » → brouillon, liste des « [à compléter] » ; déposer la
+      version signée sur le brouillon
+- [ ] Mission d'un freelance : carte « Vigilance du sous-traitant », montant
+      prévu, D+ bloqué tant que l'attestation URSSAF et le Kbis manquent ;
+      les déposer (date d'abord, le fichier part au choix), le D+ se libère
+- [ ] Compte › Informations › Contrats client : un contrat-cadre avec une
+      échéance à moins de deux mois → « Action requise » dans Ma journée
+- [ ] Bilans et entretiens d'un collaborateur : « Documents du collaborateur »
+- **Choix faits sans Louis, à confirmer** :
+  - préfixes de référence : E- pour un compte, U- pour un collaborateur ;
+  - une PTF générée depuis un besoin se range sous B-, un ordre de mission
+    sous M- (C- auparavant) ; les documents déjà rangés ne bougent pas ;
+  - un TJM d'achat ou une fin de mission INCONNUS rendent la vigilance
+    exigée (la loi vise le contrat, pas ce que le CRM sait) ;
+  - la société VECTIO n'a ni adresse ni SIREN dans le CRM : ces champs
+    s'impriment « [à compléter] » — à ajouter à la fiche société si Louis le
+    veut ;
+  - les documents d'un collaborateur s'écrivent avec `GERER_VARIABLES` ou
+    `RH_ENTRETIENS`, jamais par lui-même ; ils ne s'effacent pas à son
+    anonymisation (conservation légale des pièces RH) ;
+  - le CRM ne vérifie pas l'authenticité d'une attestation URSSAF.
+
 ### Lot 11a — Bibliothèque documentaire et plan de classement (03/12/2026)
 
 Couvert par `tests/services/bibliotheque.test.ts`, `plan-classement` (pur et
@@ -130,13 +162,13 @@ un document se range comme avant, dans le dossier du candidat.
 - [ ] Générer une PTF : elle naît « Brouillon » ; « Marquer envoyé »
 - [ ] Dossier ISO 9001 : la section 7.5 « Maîtrise des informations documentées »
 - [ ] Partout : « PTF », « technique et financière » ; plus de « PTC » à l'écran
-- **Pas encore fait, renvoyé à 11b** : un document rattaché à une MISSION, un
-  COMPTE ou un COLLABORATEUR sans candidat (`candidatId` facultatif), et la
-  référence de mission (« M-0031 ») dans le chemin. Aujourd'hui, toute pièce
-  se range sous la référence de son candidat.
-- **Avant d'allumer en production** : SharePoint range à la RACINE de la
-  bibliothèque sous le chemin de la règle (Graph crée les dossiers). Si Louis
-  veut un dossier commun, l'écrire en tête de la règle (« CRM/{societe}/… »).
+- **Fait au lot 11b** : un document rattaché à une MISSION, un COMPTE ou un
+  COLLABORATEUR sans candidat, et la référence de la fiche (« M-0031 »,
+  « E-0012 », « U-0004 », « B-0020 ») dans le chemin.
+- **Rangement SharePoint, décidé par Louis le 03/12/2026** : PAS de préfixe —
+  la bibliothèque « ENREGISTREMENTS CRM » est déjà dédiée au CRM. La règle
+  reste `{societe}/{processus}/{type}/{annee}/{fiche}`, à la racine de la
+  bibliothèque (Graph crée les dossiers).
 - **Nouveauté** : « La bibliothèque documentaire : les modèles en vigueur de
   chaque société et la recherche des documents rangés, classés par société,
   processus et type, sous la référence de la fiche — jamais un nom. »

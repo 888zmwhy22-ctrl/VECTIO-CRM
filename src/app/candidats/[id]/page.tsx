@@ -39,6 +39,10 @@ import { euros } from "@/lib/baremes";
 import { lireAccordsDuCandidat } from "@/lib/services/demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
+import { lireContrats } from "@/lib/services/contrats";
+import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
+import { DonneesContrat } from "@/components/contrats/donnees-contrat";
+import { cleJour } from "@/lib/periodes";
 import { aLaPermission } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
@@ -108,6 +112,9 @@ export default async function FicheCandidat({
   // Lot « Intelligence de compte » : son parcours passé, derrière
   // l'interrupteur (règle 40) — éteint, la carte n'existe pas.
   const experiences = fonctionActive("INTELLIGENCE_COMPTE") ? await listerExperiences(id, contexte) : null;
+  // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
+  // derrière leur interrupteur (règle 40).
+  const contrats = fonctionActive("CONTRATS_VIGILANCE") ? await lireContrats({ source: "CANDIDAT", id }, contexte) : null;
 
   // La barrière est dans le service ; `notFound()` est la politesse due au
   // navigateur.
@@ -471,6 +478,40 @@ export default async function FicheCandidat({
                 {candidat.propositionLe ? <LigneInfo libelle="Faite le">{formaterDate(candidat.propositionLe)}</LigneInfo> : null}
                 {candidat.rhPlusLe ? <LigneInfo libelle="RH+ le">{formaterDate(candidat.rhPlusLe)}</LigneInfo> : null}
               </div>
+            </Carte>
+          ) : null}
+
+          {contrats?.succes ? (
+            <Carte id="contrat">
+              <EnTeteCarte
+                titre="Contrat"
+                sousTitre="Les données que les modèles attendent, puis les documents à générer à chaque étape. Seule la version signée compte au RH+."
+              />
+              <DonneesContrat
+                candidatId={candidat.id}
+                portage={candidat.typeContrat === "PORTAGE" || candidat.propositionContrat === "PORTAGE"}
+                modifiable={contrats.donnees.peutEcrire && !lectureSeule}
+                valeurs={{
+                  statutCadre: candidat.statutCadre,
+                  contratTravail: candidat.contratTravail,
+                  cddFinLe: candidat.cddFinLe ? cleJour(candidat.cddFinLe) : null,
+                  cddMotif: candidat.cddMotif,
+                  essaiDureeMois: candidat.essaiDureeMois,
+                  essaiFinLe: candidat.essaiFinLe ? cleJour(candidat.essaiFinLe) : null,
+                  essaiRenouvelleJusquAu: candidat.essaiRenouvelleJusquAu ? cleJour(candidat.essaiRenouvelleJusquAu) : null,
+                  adressePostale: candidat.adressePostale,
+                  portageRaisonSociale: candidat.portageRaisonSociale,
+                  portageSiren: candidat.portageSiren,
+                  portageAdresse: candidat.portageAdresse,
+                  syntecPosition: candidat.syntecPosition,
+                  syntecCoefficient: candidat.syntecCoefficient,
+                }}
+              />
+              {lectureSeule ? null : (
+                <div className="border-t border-bordure">
+                  <ContratsDeLaFiche source="CANDIDAT" ficheId={candidat.id} donnees={contrats.donnees} />
+                </div>
+              )}
             </Carte>
           ) : null}
 

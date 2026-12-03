@@ -170,6 +170,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot 11b (03/12/2026) : contrats générés au bon moment, vigilance des
+  // sous-traitants, contrat client, documents de compte et de collaborateur.
+  CONTRATS_VIGILANCE: {
+    libelle: "Contrats, vigilance des sous-traitants et contrats clients",
+    chantier: "Lot 11b « Contrats »",
+    recette: true,
+    production: false,
+  },
   MOULINETTE_TJM: {
     libelle: "Moulinette TJM : coût journalier, tarif de référence et marge",
     chantier: "Lot « Moulinette TJM »",

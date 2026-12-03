@@ -14,6 +14,7 @@ import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix, type OptionChoix } from "@/components/ui/liste-choix";
 import { ZoneDepot } from "@/components/ui/zone-depot";
 import type { ResultatAction } from "@/lib/validations";
+import { CONDITIONS_STATUT, CONTRATS_TRAVAIL, ETAPES_MODELE, STATUTS_CADRE } from "@/lib/referentiels";
 import { changerRetraitAction, creerModeleAction, deposerVersionAction, modifierFicheAction } from "./actions";
 
 const FORMATS = { accept: ".docx,.pdf", libelle: "Word (.docx) ou PDF · 10 Mo au plus" };
@@ -41,6 +42,38 @@ function valeur(etat: ResultatAction | null, nom: string, initiale = ""): string
   return (etat && !etat.succes ? etat.valeurs?.[nom] : undefined) ?? initiale;
 }
 
+const enOptions = (liste: readonly { valeur: string; libelle: string }[]): OptionChoix[] =>
+  liste.map((entree) => ({ valeur: entree.valeur, libelle: entree.libelle }));
+
+export type InitialesEtape = { etape: string; conditionStatut: string; conditionCadre: string; conditionContrat: string };
+
+/**
+ * LOT 11b — OÙ LE MODÈLE EST PROPOSÉ. Sans étape, il se range et se consulte
+ * sans se générer nulle part. Avec une étape, le service n'accepte qu'un
+ * .docx dont chaque champ est connu de cette étape. Les conditions départagent
+ * deux modèles de la même étape (CDI cadre, CDD non cadre…) ; vides, le
+ * modèle convient à tous.
+ */
+function ChampsEtape({ prefixe, etat, initiales }: { prefixe: string; etat: ResultatAction | null; initiales?: InitialesEtape }) {
+  const erreurs = etat && !etat.succes ? etat.erreurs : undefined;
+  return (
+    <div className="grid gap-3 sm:col-span-full sm:grid-cols-4" data-champs-etape>
+      <ChampFormulaire id={`${prefixe}-etape`} libelle="Étape où il se génère" erreurs={erreurs?.etape}>
+        <ListeChoix id={`${prefixe}-etape`} name="etape" options={enOptions(ETAPES_MODELE)} libelleVide="Aucune (consultation seule)" valeurInitiale={valeur(etat, "etape", initiales?.etape)} />
+      </ChampFormulaire>
+      <ChampFormulaire id={`${prefixe}-statut`} libelle="Pour le statut" erreurs={erreurs?.conditionStatut}>
+        <ListeChoix id={`${prefixe}-statut`} name="conditionStatut" options={enOptions(CONDITIONS_STATUT)} libelleVide="Tous" valeurInitiale={valeur(etat, "conditionStatut", initiales?.conditionStatut)} />
+      </ChampFormulaire>
+      <ChampFormulaire id={`${prefixe}-cadre`} libelle="Cadre ou non" erreurs={erreurs?.conditionCadre}>
+        <ListeChoix id={`${prefixe}-cadre`} name="conditionCadre" options={enOptions(STATUTS_CADRE)} libelleVide="Les deux" valeurInitiale={valeur(etat, "conditionCadre", initiales?.conditionCadre)} />
+      </ChampFormulaire>
+      <ChampFormulaire id={`${prefixe}-contrat`} libelle="CDI ou CDD" erreurs={erreurs?.conditionContrat}>
+        <ListeChoix id={`${prefixe}-contrat`} name="conditionContrat" options={enOptions(CONTRATS_TRAVAIL)} libelleVide="Les deux" valeurInitiale={valeur(etat, "conditionContrat", initiales?.conditionContrat)} />
+      </ChampFormulaire>
+    </div>
+  );
+}
+
 export type OptionsClassement = { societes: OptionChoix[]; processus: OptionChoix[]; natures: OptionChoix[] };
 
 export function NouveauModele({ options }: { options: OptionsClassement }) {
@@ -66,6 +99,7 @@ export function NouveauModele({ options }: { options: OptionsClassement }) {
       <ChampFormulaire id="nm-indice" libelle="Indice de révision" erreurs={erreurs?.indiceIso}>
         <Champ id="nm-indice" name="indiceIso" placeholder="V1" defaultValue={valeur(etat, "indiceIso")} />
       </ChampFormulaire>
+      <ChampsEtape prefixe="nm" etat={etat} />
       <div className="sm:col-span-3">
         <ZoneDepot name="fichier" formats={FORMATS} requis compacte aria-label="Fichier du modèle" />
       </div>
@@ -83,9 +117,12 @@ export function FicheModele({
   initiales,
   options,
   codeFige,
+  avecEtape,
 }: {
   modeleId: string;
-  initiales: { code: string; intitule: string; processusCode: string; natureCode: string };
+  /** Un modèle de mission (PTF, ordre…) a son étape dans le code : on ne la règle pas ici. */
+  avecEtape: boolean;
+  initiales: { code: string; intitule: string; processusCode: string; natureCode: string } & InitialesEtape;
   options: OptionsClassement;
   codeFige: boolean;
 }) {
@@ -109,6 +146,7 @@ export function FicheModele({
         <Envoyer libelle="Enregistrer" />
         <Retour etat={etat} />
       </div>
+      {avecEtape ? <ChampsEtape prefixe={`fm-${modeleId}`} etat={etat} initiales={initiales} /> : null}
     </form>
   );
 }

@@ -80,7 +80,9 @@ export async function lireEtatRecrutement(candidatId: string): Promise<EtatRecru
     where: { id: candidatId },
     include: {
       leviers: { select: { levier: true } },
-      documents: { where: { ...ACTIF, fichierEffaceLe: null }, select: { type: true } },
+      // Une pièce GÉNÉRÉE ne compte jamais (règle 47) : seul un dépôt, ou la
+      // version signée redéposée sur un brouillon (lot 11b), fait foi.
+      documents: { where: { ...ACTIF, fichierEffaceLe: null, modeleVersionId: null }, select: { type: true } },
       entretiens: {
         where: ACTIF,
         orderBy: { dateEntretien: "asc" },

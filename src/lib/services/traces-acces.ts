@@ -156,7 +156,8 @@ async function lireTraces(
   const nomDocument = new Map(
     documents.map((d) => [
       d.id,
-      `${libelle(TYPES_DOCUMENT, d.type)} — ${d.candidat.anonymiseLe ? "candidat anonymisé" : nomComplet(d.candidat.prenom, d.candidat.nom)}`,
+      // Lot 11b : un document peut n'appartenir à aucun candidat (contrat client).
+      `${libelle(TYPES_DOCUMENT, d.type)} — ${!d.candidat ? "sans candidat" : d.candidat.anonymiseLe ? "candidat anonymisé" : nomComplet(d.candidat.prenom, d.candidat.nom)}`,
     ]),
   );
 

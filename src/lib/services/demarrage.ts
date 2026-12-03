@@ -77,6 +77,7 @@ import {
 } from "@/lib/services/documents";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { annoncerApresDPlus, ecrireDPlus } from "@/lib/services/missions";
+import { manquesVigilanceDeLaMission } from "@/lib/services/contrats";
 import { verifierSiretPourCompte } from "@/lib/services/comptes";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 import {
@@ -113,6 +114,15 @@ const PIECES_DE_MISSION: ReadonlySet<string> = new Set(["ORDRE_MISSION", "PTC"])
 
 type CleDePiece = keyof typeof PIECES;
 
+/**
+ * Lot 11b : le contrat d'un freelance ou d'un porté EST le contrat de
+ * sous-traitance de la mission — il se range sous elle (« M-0031 »), comme
+ * dans le dossier SOUS TRAITANTS de Louis. Celui d'un salarié reste à la personne.
+ */
+function pieceDeLaMission(type: string, sousTraitance: boolean): boolean {
+  return PIECES_DE_MISSION.has(type) || (sousTraitance && type === "CONTRAT");
+}
+
 /** Le candidat peut démarrer s'il est en process, ou déjà consultant (seconde mission). */
 const STATUTS_QUI_DEMARRENT = new Set(["EN_PROCESS", "CONSULTANT"]);
 
@@ -131,6 +141,8 @@ type Donnees = {
   /** Une PTC GÉNÉRÉE par le CRM pour le besoin de cette mission (lot « Documents de mission »). */
   ptcGeneree: boolean;
   conflits: string[];
+  /** Lot 11b : les pièces de vigilance d'un sous-traitant qui bloquent ce D+. */
+  vigilance: string[];
   accords: (AccordDemarrage & { demandePar: Nom | null; decidePar: Nom | null })[];
   ligne: LigneDAccord;
   parId: Map<string, MaillonPyramide & Nom>;
@@ -202,11 +214,11 @@ async function lireConflits(mission: Mission): Promise<string[]> {
   );
 }
 
-async function lireDonnees(mission: Mission): Promise<Donnees | null> {
+async function lireDonnees(mission: Mission, maintenant: Date): Promise<Donnees | null> {
   const etat = await lireEtatRecrutement(mission.candidatId);
   if (!etat) return null;
 
-  const [compte, ordreDeMission, ptc, ptcGeneree, conflits, accords, parId] = await Promise.all([
+  const [compte, ordreDeMission, ptc, ptcGeneree, conflits, accords, parId, vigilance] = await Promise.all([
     db.compte.findUnique({
       where: { id: mission.compteId },
       select: { id: true, nom: true, siren: true, siret: true, ouverture: { select: { id: true } } },
@@ -230,6 +242,7 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
       },
     }),
     lirePyramideDesDecideurs(),
+    manquesVigilanceDeLaMission(mission.id, maintenant),
   ]);
 
   return {
@@ -247,6 +260,7 @@ async function lireDonnees(mission: Mission): Promise<Donnees | null> {
     ptcJointe: ptc > 0,
     ptcGeneree: ptcGeneree > 0,
     conflits,
+    vigilance,
     accords,
     ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
     parId,
@@ -356,6 +370,14 @@ function analyser(
   if (siretExige(donnees) && !saisie.siretCompte) {
     phrases.push(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
     manques.push(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)"));
+  }
+
+  // LA VIGILANCE D'UN SOUS-TRAITANT (lot 11b, L8222-1, D8222-5) : au D+, une
+  // attestation URSSAF et une preuve d'immatriculation en cours de validité.
+  // Datées, elles se déposent sur la mission ; ensuite, le CRM signale.
+  for (const phrase of donnees.vigilance) {
+    phrases.push(phrase);
+    manques.push(manque("DEMARRAGE_VIGILANCE", phrase, { ficheId: donnees.mission.id }));
   }
 
   if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
@@ -550,7 +572,11 @@ function versAccordAffiche(accord: Donnees["accords"][number]): AccordAffiche {
  * trois pièces, le contrat et le montant proposés : ce qui reste est ce qu'il
  * faut aller régler ailleurs (un entretien, un statut, un accord).
  */
-export async function lireDemarrage(missionId: string, contexte: Contexte): Promise<ResultatService<EtatDemarrage>> {
+export async function lireDemarrage(
+  missionId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<EtatDemarrage>> {
   const lue = await lireMissionPourDemarrage(missionId);
   if (!lue.succes) return lue;
   const mission = lue.donnees;
@@ -558,7 +584,7 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
   if (refus) return refus;
 
-  const donnees = await lireDonnees(mission);
+  const donnees = await lireDonnees(mission, maintenant);
   if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
 
   const candidat = donnees.etat.candidat;
@@ -572,7 +598,7 @@ export async function lireDemarrage(missionId: string, contexte: Contexte): Prom
     },
     tout,
     contexte,
-    new Date(),
+    maintenant,
   );
 
   return reussite({
@@ -663,7 +689,7 @@ export async function demarrer(
   }
   if (refusFichiers.length > 0) return echec(`Pièce refusée — ${refusFichiers.join(" ; ")}`);
 
-  const donnees = await lireDonnees(mission);
+  const donnees = await lireDonnees(mission, maintenant);
   if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
 
   const typesJoints = new Set(verifies.map((piece) => PIECES[piece.cle].type));
@@ -699,7 +725,7 @@ export async function demarrer(
         candidat,
         documentId,
         piece.fichier,
-        { type, missionId: PIECES_DE_MISSION.has(type) ? mission.id : null },
+        { type, missionId: pieceDeLaMission(type, resultat.estFreelance) ? mission.id : null },
         contexte,
         maintenant,
       );
@@ -727,7 +753,7 @@ export async function demarrer(
             candidatId: candidat.id,
             // L'ordre de mission appartient à la mission ; le contrat et le
             // titre de séjour, à la personne.
-            missionId: PIECES_DE_MISSION.has(type) ? mission.id : null,
+            missionId: pieceDeLaMission(type, resultat.estFreelance) ? mission.id : null,
             type,
             fichier: piece.fichier,
             range: piece.range,
@@ -789,6 +815,7 @@ class MissionDejaDemarree extends Error {}
 export async function demanderAccordDemarrage(
   missionId: string,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<AccordDemarrage>> {
   const lue = await lireMissionPourDemarrage(missionId);
   if (!lue.succes) return lue;
@@ -798,7 +825,7 @@ export async function demanderAccordDemarrage(
   if (refusDroit) return refusDroit;
   if (mission.statut !== "A_DEMARRER") return echecEtat("Cette mission n'est plus « À démarrer ».");
 
-  const donnees = await lireDonnees(mission);
+  const donnees = await lireDonnees(mission, maintenant);
   if (!donnees) return echecIntrouvable("Le consultant de cette mission n'existe plus.");
 
   if (donnees.conflits.length === 0) {

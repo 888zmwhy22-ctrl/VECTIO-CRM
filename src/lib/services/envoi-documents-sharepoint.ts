@@ -138,6 +138,8 @@ function documentsAvecFichier() {
       tailleOctets: true,
       cleStockage: true,
       cheminClassement: true,
+      compteId: true,
+      utilisateurId: true,
       candidat: { select: { prenom: true, nom: true } },
     },
   });
@@ -145,10 +147,23 @@ function documentsAvecFichier() {
 
 type DocumentATransferer = Awaited<ReturnType<typeof documentsAvecFichier>>[number];
 
+/**
+ * Le dossier attendu d'un fichier : celui de son candidat, comme avant le
+ * lot 11b. Un document SANS candidat (contrat client, annexe variable) n'a que
+ * son chemin de classement, dont le dernier dossier est la référence de sa
+ * fiche (« E-0012 »).
+ */
+function bienRange(dossier: string, document: Pick<DocumentATransferer, "cheminClassement" | "candidatId">): boolean {
+  if (document.candidatId) return estDossierDuCandidat(dossier, document.candidatId);
+  const dernier = document.cheminClassement?.split("/").filter(Boolean).at(-1);
+  return dernier !== undefined && dossier === dernier;
+}
+
 function anomalie(document: DocumentATransferer, probleme: string): AnomalieDocument {
   return {
     documentId: document.id,
-    candidat: libelleCandidat(document.candidat),
+    // Lot 11b : un contrat client, une annexe variable n'ont pas de candidat.
+    candidat: document.candidat ? libelleCandidat(document.candidat) : "—",
     nomFichier: document.nomFichier,
     probleme,
   };
@@ -232,10 +247,10 @@ export async function envoyerDocumentsVersSharePoint(
     }
 
     const nouvelleCle = await stockages.cible.deposer({
-      candidatId: document.candidatId,
+      candidatId: document.candidatId ?? document.compteId ?? document.utilisateurId ?? document.id,
       documentId: document.id,
       extension: path.extname(document.cleStockage),
-      nomDossier: nomDossierCandidat(document.candidat),
+      nomDossier: document.candidat ? nomDossierCandidat(document.candidat) : (document.cheminClassement ?? document.id),
       // Lot 11a : un document classé garde le chemin qu'il a reçu.
       chemin: document.cheminClassement,
       nomFichier: document.nomFichier,
@@ -292,7 +307,7 @@ export async function controlerApresEnvoi(
     const fichier = await stockages.inventaire.decrire(document.cleStockage);
     if (!fichier) {
       anomalies.push(anomalie(document, "Introuvable dans SharePoint"));
-    } else if (!fichier.dossier || !estDossierDuCandidat(fichier.dossier, document.candidatId)) {
+    } else if (!fichier.dossier || !bienRange(fichier.dossier, document)) {
       anomalies.push(
         anomalie(
           document,

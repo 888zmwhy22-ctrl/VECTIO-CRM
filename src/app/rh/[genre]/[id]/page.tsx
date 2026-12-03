@@ -14,6 +14,10 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { DossierRhVue } from "@/components/rh/dossier-rh";
 import { lireDossierRh } from "@/lib/services/competences";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
+import { lireContrats } from "@/lib/services/contrats";
+import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Bilans et entretiens" };
 export const dynamic = "force-dynamic";
@@ -21,9 +25,15 @@ export const dynamic = "force-dynamic";
 export default async function PageDossierRh({ params }: { params: Promise<{ genre: string; id: string }> }) {
   const { genre, id } = await params;
   if (genre !== "collaborateurs" && genre !== "consultants") notFound();
-  const resultat = await lireDossierRh({ genre: genre === "collaborateurs" ? "UTILISATEUR" : "CANDIDAT", id }, await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireDossierRh({ genre: genre === "collaborateurs" ? "UTILISATEUR" : "CANDIDAT", id }, contexte);
   if (!resultat.succes) notFound();
   const dossier = resultat.donnees;
+  // Lot 11b : les documents d'un COLLABORATEUR (annexe variable, prêt de
+  // matériel) se rangent sous sa référence U-, et se lisent comme son
+  // dossier RH. Ceux d'un consultant vivent sur sa fiche candidat.
+  const contrats =
+    genre === "collaborateurs" && fonctionActive("CONTRATS_VIGILANCE") ? await lireContrats({ source: "COLLABORATEUR", id }, contexte) : null;
 
   return (
     <>
@@ -34,6 +44,12 @@ export default async function PageDossierRh({ params }: { params: Promise<{ genr
       />
       <div className="max-w-4xl p-4 sm:p-8">
         <DossierRhVue dossier={dossier} />
+        {contrats?.succes ? (
+          <Carte className="mt-6" id="documents-collaborateur">
+            <EnTeteCarte titre="Documents du collaborateur" sousTitre="Annexe de variable, prêt et restitution de matériel. Seule la version signée fait foi." />
+            <ContratsDeLaFiche source="COLLABORATEUR" ficheId={id} donnees={contrats.donnees} />
+          </Carte>
+        ) : null}
       </div>
     </>
   );

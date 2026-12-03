@@ -435,8 +435,8 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "connexions.ts": { nombre: 2, raison: "HORODATAGE — connecteLe, revoqueeLe d'une connexion Microsoft." },
     "contacts.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },
     "demarrage.ts": {
-      nombre: 2,
-      raison: "POINT D'ENTRÉE — l'hypothèse de démarrage affichée (lireDemarrage) ; HORODATAGE — decideLe d'un accord.",
+      nombre: 1,
+      raison: "HORODATAGE — decideLe d'un accord. (lireDemarrage reçoit l'heure en paramètre depuis le lot 11b.)",
     },
     "finance-synchro.ts": {
       nombre: 4,

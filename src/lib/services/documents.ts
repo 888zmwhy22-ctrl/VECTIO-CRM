@@ -18,12 +18,11 @@
 
 import { estDocumentRh, statutALaNaissance } from "@/lib/referentiels";
 import { cleJour } from "@/lib/periodes";
-import { classerDocument, referenceCandidat, type Classement } from "@/lib/plan-classement";
+import { classerDocument, PREFIXES_REFERENCE, referenceCandidat, referenceDeFiche, type Classement } from "@/lib/plan-classement";
 import { lireReglesDeRangement } from "@/lib/services/plan-classement";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { refusDeContenu } from "@/lib/contenu-fichier";
 import { fonctionActive } from "@/lib/interrupteurs";
-import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
@@ -44,7 +43,7 @@ import { changerArchivage } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, tracerTelechargement } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { MISSION_PARENTE, MISSIONS_QUI_OCCUPENT, refusSurDocument } from "@/lib/services/visibilite";
+import { PARENTS_DU_DOCUMENT, voitLeDocument } from "@/lib/services/visibilite-documents";
 import type { Document, Prisma } from "@/generated/prisma/client";
 
 /** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
@@ -137,8 +136,19 @@ export function verifierFichierDocument(fichier: FichierRecu): ResultatService<F
   });
 }
 
-/** Ce qui décide où un fichier se range (lot 11a) : son type, et la fiche qui donne sa société. */
-export type Rangement = { type: string; missionId?: string | null; besoinId?: string | null };
+/**
+ * Ce qui décide où un fichier se range (lot 11a) : son type, et la fiche qui
+ * donne sa société et nomme son dossier. Lot 11b : un document peut aussi
+ * appartenir à un compte (contrat client) ou à un collaborateur (annexe
+ * variable, matériel).
+ */
+export type Rangement = {
+  type: string;
+  missionId?: string | null;
+  besoinId?: string | null;
+  compteId?: string | null;
+  utilisateurId?: string | null;
+};
 
 /** Un fichier rangé : sa clé de stockage, et le classement qu'il a reçu — à écrire sur le document. */
 export type FichierRange = { cle: string; classement: Classement };
@@ -157,25 +167,50 @@ export async function reserverNumeroCandidat(): Promise<number> {
 }
 
 /**
+ * LA FICHE QUI NOMME LE DOSSIER (D4, lot 11b) : la mission (« M-0031 »), le
+ * compte (« E-0012 »), le collaborateur (« U-0007 »), le besoin (« B-0041 »),
+ * sinon le candidat (« C-0142 »). Une pièce de mission se range sous la
+ * mission — un contrat de sous-traitance, une attestation de vigilance, un
+ * ordre de mission —, une PTF sous son besoin. Jamais un nom de personne.
+ */
+async function ficheDuRangement(
+  numeroCandidat: number | null,
+  rangement: Rangement,
+): Promise<{ reference: string | null; entite: string | null }> {
+  if (rangement.missionId) {
+    const mission = await db.mission.findUnique({ where: { id: rangement.missionId }, select: { numero: true, entite: true } });
+    if (mission) return { reference: referenceDeFiche(PREFIXES_REFERENCE.mission, mission.numero), entite: mission.entite };
+  }
+  if (rangement.compteId) {
+    const compte = await db.compte.findUnique({ where: { id: rangement.compteId }, select: { numero: true, entite: true } });
+    if (compte) return { reference: referenceDeFiche(PREFIXES_REFERENCE.compte, compte.numero), entite: compte.entite };
+  }
+  if (rangement.utilisateurId) {
+    const utilisateur = await db.utilisateur.findUnique({ where: { id: rangement.utilisateurId }, select: { numero: true } });
+    if (utilisateur) return { reference: referenceDeFiche(PREFIXES_REFERENCE.collaborateur, utilisateur.numero), entite: null };
+  }
+  if (rangement.besoinId) {
+    const besoin = await db.besoin.findUnique({ where: { id: rangement.besoinId }, select: { numero: true, entite: true } });
+    if (besoin) return { reference: referenceDeFiche(PREFIXES_REFERENCE.besoin, besoin.numero), entite: besoin.entite };
+  }
+  return { reference: numeroCandidat === null ? null : referenceCandidat(numeroCandidat), entite: null };
+}
+
+/**
  * Le classement d'un document qui va naître (lot 11a, ISO 9001, 7.5) : la
- * société de sa mission ou de son besoin, sinon celle de qui dépose ; le
- * processus de son type ; le chemin de la règle EN VIGUEUR. Interrupteur
- * éteint : aucun classement, le fichier se range comme avant.
+ * société de sa fiche, sinon celle de qui dépose ; le processus de son type ;
+ * le chemin de la règle EN VIGUEUR. Interrupteur éteint : aucun classement.
  */
 async function classementDuDepot(
-  numeroCandidat: number,
+  fiche: { reference: string | null; entite: string | null },
   rangement: Rangement,
   contexte: Contexte,
   maintenant: Date,
 ): Promise<Classement> {
   if (!fonctionActive("BIBLIOTHEQUE_DOCUMENTAIRE")) return SANS_CLASSEMENT;
   const jour = cleJour(maintenant);
-  const [mission, besoin, regles] = await Promise.all([
-    rangement.missionId ? db.mission.findUnique({ where: { id: rangement.missionId }, select: { entite: true } }) : null,
-    rangement.besoinId ? db.besoin.findUnique({ where: { id: rangement.besoinId }, select: { entite: true } }) : null,
-    lireReglesDeRangement(jour),
-  ]);
-  let entite = mission?.entite ?? besoin?.entite ?? null;
+  const regles = await lireReglesDeRangement(jour);
+  let entite = fiche.entite;
   if (!entite) {
     const porteuses = await societesPorteusesDe(contexte);
     entite = porteuses.find((societe) => societe.code === contexte.entite)?.code ?? porteuses[0]?.code ?? null;
@@ -183,7 +218,7 @@ async function classementDuDepot(
   return classerDocument({
     type: rangement.type,
     entite,
-    fiche: referenceCandidat(numeroCandidat),
+    fiche: fiche.reference ?? "",
     jour,
     types: regles.types,
     regle: regles.regle,
@@ -195,10 +230,10 @@ async function classementDuDepot(
  * avec le classement reçu. Si la transaction qui suit échoue, l'appelant
  * l'efface (`retirerFichierOrphelin`) : rien ne reste orphelin.
  *
- * Depuis le lot 11a, le fichier se range sous le chemin de la règle en
- * vigueur — `{societe}/{processus}/{type}/{annee}/{fiche}` —, la fiche
- * désignée par sa RÉFÉRENCE, jamais par un nom (D4). Sans règle ou
- * interrupteur éteint, il va dans le dossier du candidat, comme avant.
+ * Le fichier se range sous le chemin de la règle en vigueur —
+ * `{societe}/{processus}/{type}/{annee}/{fiche}` —, la fiche désignée par sa
+ * RÉFÉRENCE, jamais par un nom (D4). Sans règle ou interrupteur éteint, il va
+ * dans le dossier du candidat, comme avant.
  */
 export async function rangerFichierCandidat(
   candidat: { id: string; prenom: string; nom: string; numero?: number },
@@ -211,7 +246,8 @@ export async function rangerFichierCandidat(
   const numero =
     candidat.numero ??
     (await db.candidat.findUniqueOrThrow({ where: { id: candidat.id }, select: { numero: true } })).numero;
-  const classement = await classementDuDepot(numero, rangement, contexte, maintenant);
+  const fiche = await ficheDuRangement(numero, rangement);
+  const classement = await classementDuDepot(fiche, rangement, contexte, maintenant);
   const cle = await stockageDocuments().deposer({
     candidatId: candidat.id,
     documentId,
@@ -225,13 +261,51 @@ export async function rangerFichierCandidat(
   return { cle, classement };
 }
 
+/**
+ * Lot 11b : range le fichier d'un document SANS candidat — un contrat client
+ * (compte), une annexe variable (collaborateur). Faute de classement
+ * (interrupteur éteint), le dossier est la référence de la fiche : jamais un
+ * nom (D4).
+ */
+export async function rangerFichierDeFiche(
+  rangement: Rangement & ({ compteId: string } | { utilisateurId: string }),
+  documentId: string,
+  fichier: FichierVerifie,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<FichierRange> {
+  const fiche = await ficheDuRangement(null, rangement);
+  if (!fiche.reference) throw new Error("Fiche de rangement introuvable.");
+  const classement = await classementDuDepot(fiche, rangement, contexte, maintenant);
+  const cle = await stockageDocuments().deposer({
+    candidatId: (rangement.compteId ?? rangement.utilisateurId)!,
+    documentId,
+    extension: fichier.extension,
+    nomDossier: fiche.reference,
+    chemin: classement.chemin ?? fiche.reference,
+    nomFichier: fichier.nom,
+    typeMime: fichier.mime,
+    contenu: fichier.contenu,
+  });
+  return { cle, classement };
+}
+
 /** La ligne du document et son journal, dans la transaction de l'appelant. */
 export async function ecrireDocument(
   transaction: Prisma.TransactionClient,
   donnees: {
     documentId: string;
-    candidatId: string;
+    /** Lot 11b : `null` pour un document de compte ou de collaborateur seul. */
+    candidatId: string | null;
     missionId: string | null;
+    compteId?: string | null;
+    utilisateurId?: string | null;
+    /** Lot 11b : la pièce signée garde le lien vers son brouillon. */
+    brouillonId?: string | null;
+    /** Lot 11b : la date que porte la pièce (attestation, Kbis). */
+    datePiece?: Date | null;
+    /** Lot 11b : l'échéance d'un contrat client. */
+    echeanceLe?: Date | null;
     /** Lot « Documents de mission » : le besoin d'une PTC générée. */
     besoinId?: string | null;
     /** La version du modèle d'un document GÉNÉRÉ ; absente pour un dépôt. */
@@ -245,13 +319,19 @@ export async function ecrireDocument(
   maintenant: Date = new Date(),
 ): Promise<Document> {
   const genere = Boolean(donnees.modeleVersionId);
-  const statut = donnees.range.classement.chemin || donnees.range.classement.entite ? statutALaNaissance(donnees.type, genere) : null;
+  const classe = Boolean(donnees.range.classement.chemin || donnees.range.classement.entite || donnees.brouillonId);
+  const statut = classe ? statutALaNaissance(donnees.type, genere) : null;
   const cree = await transaction.document.create({
     data: {
       id: donnees.documentId,
       candidatId: donnees.candidatId,
       missionId: donnees.missionId,
       besoinId: donnees.besoinId ?? null,
+      compteId: donnees.compteId ?? null,
+      utilisateurId: donnees.utilisateurId ?? null,
+      brouillonId: donnees.brouillonId ?? null,
+      datePiece: donnees.datePiece ?? null,
+      echeanceLe: donnees.echeanceLe ?? null,
       modeleVersionId: donnees.modeleVersionId ?? null,
       type: donnees.type,
       // Le nom d'origine est gardé pour l'affichage et le téléchargement ;
@@ -390,20 +470,15 @@ export async function lireDocument(
   const [document, perimetre] = await Promise.all([
     db.document.findUnique({
       where: { id },
-      include: {
-        mission: MISSION_PARENTE,
-        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
-      },
+      include: PARENTS_DU_DOCUMENT,
     }),
     perimetreDe(contexte),
   ]);
   if (!document) return echecIntrouvable(DOCUMENT_INTROUVABLE);
-  if (refusSurDocument(contexte, perimetre, document)) return echecIntrouvable(DOCUMENT_INTROUVABLE);
-  // Q3b : une pièce RH se lit comme le dossier RH — la ligne et les RH —, pas
-  // comme la fiche, qu'un consultant au vivier ouvre à tous.
-  if (estDocumentRh(document.type) && !(await peutVoirLeDossierDuConsultant(document.candidatId, contexte))) {
-    return echecIntrouvable(DOCUMENT_INTROUVABLE);
-  }
+  // La fiche parente, et pour une pièce RH ou de collaborateur, la pyramide
+  // et les RH (Q3b, lot 11b) — pas la fiche, qu'un consultant au vivier
+  // ouvre à tous.
+  if (!(await voitLeDocument(contexte, perimetre, document))) return echecIntrouvable(DOCUMENT_INTROUVABLE);
   if (document.fichierEffaceLe) {
     return echec("Ce document a été effacé lors de l'anonymisation du candidat.");
   }

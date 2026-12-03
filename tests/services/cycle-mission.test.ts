@@ -31,6 +31,7 @@ import {
   creerContact,
   creerUtilisateur,
   joindreDocument,
+  joindrePiecesDeVigilance,
 } from "../outils";
 
 /**
@@ -214,6 +215,8 @@ describe("le D+ exige ses conditions", () => {
     });
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
     await joindreDocument(candidat.id, "CONTRAT");
+    // Lot 11b : un sous-traitant fournit ses pièces de vigilance.
+    await joindrePiecesDeVigilance(candidat.id, mission.id);
     // Sa sélection se trace (ISO 9001) : un EC1 « go », comme pour un salarié.
     await db.entretien.create({
       data: { candidatId: candidat.id, niveau: 1, dateEntretien: new Date("2026-10-01T10:00:00"), compteRendu: "Bien", avis: "GO" },
