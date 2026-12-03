@@ -26,6 +26,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import {
@@ -204,6 +206,7 @@ export async function OngletFinance({
         sousTitre={`${VUES.find((entree) => entree.valeur === vue)?.libelle} — ${libellePortee(portee)}. Mois en cours et année, sur votre périmètre.`}
         actions={
           <div className="flex items-center gap-2">
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_FINANCE" titre="Tableau de bord — Finance" /> : null}
             <SelecteurPortee portee={portee} entiteActive={contexte.entite} />
           </div>
         }

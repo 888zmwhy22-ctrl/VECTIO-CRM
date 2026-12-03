@@ -10,6 +10,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -65,7 +67,8 @@ export default async function PageRevueDeDirection({
 }: {
   searchParams: Promise<{ du?: string; au?: string }>;
 }) {
-  const resultat = await lireDossierIso({ ...(await searchParams), textes: "" }, await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireDossierIso({ ...(await searchParams), textes: "" }, contexte);
   if (!resultat.succes) notFound();
   const { du, au, mesures, synthese, piecesHorsCrm } = resultat.donnees;
   const pieces = (exigences: string[]) => piecesHorsCrm.filter((piece) => exigences.some((e) => piece.exigence.startsWith(e)));
@@ -80,7 +83,9 @@ export default async function PageRevueDeDirection({
           Données du {formaterDate(du)} au {formaterDate(au)}, tirées du CRM le {formaterDate(new Date())}.
         </p>
         <div className="flex flex-wrap items-center gap-4" data-impression-masquer>
-          <BoutonImprimer />
+          {/* Lot 12 : l'export de la revue est tracé (COSMIC FOUNDER seul) ; sans
+              l'interrupteur, l'impression simple d'avant. */}
+          {peutExporter(contexte) ? <BoutonsExport quoi="REVUE_DIRECTION" titre="Revue de direction" /> : <BoutonImprimer />}
           <Link href="/administration/dossier-iso" className="text-sm text-marque-texte hover:text-marque-texte-fort">
             Retour au dossier
           </Link>

@@ -65,6 +65,8 @@ import {
 } from "@/lib/services/contexte";
 import { exigerPermission, peutVoirCouts } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { refusExport } from "@/lib/services/exports";
+import { tracerExportExplorateur } from "@/lib/services/journal";
 import { lireChiffresFinanciers, type FiltresFinanciers } from "@/lib/services/pilotage";
 
 /**
@@ -978,4 +980,22 @@ export async function lireDetailDeLaLigne(
     },
     contexte,
   );
+}
+
+/**
+ * L'EXPORT EXCEL DE L'EXPLORATION (lot 12) : réservé à `EXPORTER_DONNEES`
+ * — voir l'explorateur ne suffit plus pour en sortir un fichier. Le contenu
+ * est EXACTEMENT celui de l'écran (`explorerIndicateurs`, mêmes paramètres),
+ * et la ligne du journal est écrite AVANT de le rendre (audit I5).
+ */
+export async function exporterExploration(
+  parametres: Record<string, string>,
+  contexte: Contexte,
+): Promise<ResultatService<Exploration>> {
+  const refus = refusExport(contexte);
+  if (refus) return refus;
+  const resultat = await explorerIndicateurs(parametres, contexte);
+  if (!resultat.succes) return resultat;
+  await tracerExportExplorateur(parametres, resultat.donnees.lignes.length, contexte);
+  return resultat;
 }

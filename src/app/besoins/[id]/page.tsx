@@ -29,7 +29,7 @@ import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
-import { candidatsPourPtc } from "@/lib/services/documents-mission";
+import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
 import { GenererDocument } from "@/components/documents/generer-document";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import { ClotureBesoin } from "@/app/besoins/[id]/cloture-besoin";
@@ -37,6 +37,7 @@ import {
   MOTIFS_CLOTURE_BESOIN,
   STATUTS_BESOIN,
   STATUTS_BESOIN_ACTIFS,
+  STATUTS_DOCUMENT,
   PRIORITES,
   SENIORITES,
   TELETRAVAIL,
@@ -96,6 +97,8 @@ export default async function FicheBesoin({
   const ptcPossible =
     fonctionActive("DOCUMENTS_MISSION") && !besoin.archiveLe && besoin.statut !== "OUVERT" && STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
   const candidatsPtc = ptcPossible ? await candidatsPourPtc(besoin.id, contexte) : null;
+  // Lot 12 : les PTF du besoin se retrouvent ici, pour qui le voit.
+  const ptfs = fonctionActive("DOCUMENTS_MISSION") ? await lirePtfDuBesoin(besoin.id, contexte) : [];
 
   const statut = lireReferentiel(STATUTS_BESOIN, besoin.statut);
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);
@@ -200,12 +203,31 @@ export default async function FicheBesoin({
 
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6">
-          {candidatsPtc?.succes && candidatsPtc.donnees.length > 0 ? (
-            <Carte>
-              <EnTeteCarte titre="PTC" sousTitre="Générée depuis le modèle de la société, rangée dans le dossier du candidat proposé." />
-              <div className="p-5">
-                <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
-              </div>
+          {(candidatsPtc?.succes && candidatsPtc.donnees.length > 0) || ptfs.length > 0 ? (
+            <Carte data-ptf-besoin>
+              <EnTeteCarte titre="PTF" sousTitre="Proposition technique et financière : générée depuis le modèle de la société, rangée sous le besoin." />
+              {ptfs.length > 0 ? (
+                <ul className="divide-y divide-bordure border-b border-bordure">
+                  {ptfs.map((ptf) => (
+                    <li key={ptf.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm">
+                      <a href={`/documents/${ptf.id}`} className="font-semibold text-marque-texte hover:underline">
+                        {ptf.nomFichier}
+                      </a>
+                      {ptf.statut ? (
+                        <Badge ton={lireReferentiel(STATUTS_DOCUMENT, ptf.statut).ton} petit>
+                          {lireReferentiel(STATUTS_DOCUMENT, ptf.statut).libelle}
+                        </Badge>
+                      ) : null}
+                      <span className="text-xs text-texte-doux">{ptf.genere ? "générée" : "déposée"} le {formaterDate(ptf.creeLe)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {candidatsPtc?.succes && candidatsPtc.donnees.length > 0 ? (
+                <div className="p-5">
+                  <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
+                </div>
+              ) : null}
             </Carte>
           ) : null}
 

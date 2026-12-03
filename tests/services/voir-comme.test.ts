@@ -279,7 +279,7 @@ describe("entrer dans le mode", () => {
         "FINANCE_RAPPROCHER",
         "FINANCE_SYNCHRONISER",
         "REPARTIR_SES_COMPTES",
-        "EXPORTER",
+        "EXPORTER_DONNEES",
         "JOURNAL_COMPLET",
         "GERER_ORGANIGRAMME",
       ],

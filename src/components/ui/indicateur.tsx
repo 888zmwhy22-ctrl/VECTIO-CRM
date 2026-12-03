@@ -45,6 +45,11 @@ export function Indicateur({
   return (
     <Link
       href={href}
+      // Lot 12 : l'export de la page relit ce chiffre tel qu'il est affiché.
+      data-export-chiffre={libelle}
+      data-export-valeur={valeur}
+      data-export-unite={suffixe ?? ""}
+      data-export-precision={precision}
       className="group rounded-xl border border-bordure bg-surface p-5 transition-colors hover:border-bordure-forte hover:bg-surface-haute"
     >
       <div className="flex items-start justify-between">

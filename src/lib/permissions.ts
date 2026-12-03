@@ -226,10 +226,10 @@ export const PERMISSIONS = [
     aide: "La case « Référence citable » d'un compte client : son nom peut alors être cité, au téléphone, à un prospect du même secteur. Le porteur du compte la coche sans cette permission.",
   },
   {
-    valeur: "EXPORTER",
+    valeur: "EXPORTER_DONNEES",
     domaine: "TRANSVERSE",
-    libelle: "Exporter vers Excel ou CSV",
-    aide: "Ce qui sort de l'écran sort aussi du contrôle du CRM : un export emporte ce que la personne voit, et rien de plus.",
+    libelle: "Exporter les listes et les analyses (Excel, PDF)",
+    aide: "Liste de prospection, comptes, tableaux de bord, explorateur, variable et pilotage, en Excel ou en page imprimable. Un export emporte ce que la personne voit à l'écran, et rien de plus ; chacun laisse une ligne dans Traces d'accès. Le téléchargement d'un document d'une fiche (PTF, contrat…) n'en dépend pas.",
   },
   {
     valeur: "JOURNAL_COMPLET",

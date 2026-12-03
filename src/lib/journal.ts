@@ -544,6 +544,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     filtres: texte("Filtres"),
     lignes: nombre("Lignes exportées"),
   },
+  EXPORT_DONNEES: {
+    format: texte("Format"),
+    filtres: texte("Filtres"),
+    lignes: nombre("Lignes exportées"),
+  },
   API: {
     nature: texte("Nature des données"),
     parametres: texte("Paramètres de l'appel"),

@@ -42,6 +42,7 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserExport, journaliserModification } from "@/lib/services/journal";
+import { refusExport } from "@/lib/services/exports";
 import { calculerVariable } from "@/lib/services/variables";
 import { dernierMoisValide, reprisesEnCours } from "@/lib/services/verrou-variable";
 
@@ -399,6 +400,10 @@ export async function exporterValidationCsv(
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "VALIDER_VARIABLES");
   if (refus) return refus;
+  // Le fichier de paie sort du CRM : en plus de valider, il faut le droit
+  // d'exporter (lot 12, choix de Louis) — et l'interrupteur EXPORTS allumé.
+  const refusDExport = refusExport(contexte);
+  if (refusDExport) return refusDExport;
 
   const validation = await db.validationVariable.findUnique({
     where: { mois: analyse.data.mois },
@@ -444,7 +449,7 @@ export async function exporterValidationCsv(
     ]),
   ];
   await db.$transaction(async (transaction) => {
-    await journaliserExport(transaction, "VALIDATION_VARIABLE", validation.id, contexte);
+    await journaliserExport(transaction, "VALIDATION_VARIABLE", validation.id, contexte, validation.lignes.length);
   });
   return reussite({
     nomFichier: `variable-${validation.mois}.csv`,

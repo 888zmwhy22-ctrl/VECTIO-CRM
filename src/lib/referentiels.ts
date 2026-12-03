@@ -1566,6 +1566,8 @@ export const OBJETS_JOURNALISES = [
   // font sortir de l'argent ou des salaires du CRM. L'export Excel de
   // l'explorateur, et les lectures sensibles par l'API ou le serveur MCP.
   { valeur: "EXPLORATEUR", libelle: "Explorateur", ton: "neutre" },
+  // Lot 12 : une liste ou une analyse sortie en Excel ou en page imprimable.
+  { valeur: "EXPORT_DONNEES", libelle: "Export de données", ton: "neutre" },
   { valeur: "API", libelle: "API", ton: "neutre" },
   // L'export CSV des traces d'accès est lui-même une sortie de données.
   { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },

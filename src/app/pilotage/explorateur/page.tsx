@@ -56,6 +56,7 @@ import {
 } from "@/lib/services/explorateur";
 import { peutVoirCouts } from "@/lib/services/droits";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutExporter } from "@/lib/services/exports";
 import { formaterDate, formaterNombre } from "@/lib/utils";
 import { FormulaireVue } from "./formulaire-vue";
 
@@ -232,15 +233,18 @@ export default async function PageExplorateur({
         sousTitre="Un indicateur, un découpage, une période. Les filtres sont dans l'adresse : la vue se partage en copiant le lien."
         actions={
           <div className="flex items-center gap-2">
-            <BoutonLien
-              href={adresse(pourLiens, {}, "/pilotage/explorateur/export")}
-              variante="secondaire"
-              taille="sm"
-              prefetch={false}
-            >
-              <Download className="size-4" />
-              Excel
-            </BoutonLien>
+            {/* Lot 12 : réservé à EXPORTER_DONNEES — le service le revérifie. */}
+            {peutExporter(contexte) ? (
+              <BoutonLien
+                href={adresse(pourLiens, {}, "/pilotage/explorateur/export")}
+                variante="secondaire"
+                taille="sm"
+                prefetch={false}
+              >
+                <Download className="size-4" />
+                Excel
+              </BoutonLien>
+            ) : null}
           </div>
         }
       />

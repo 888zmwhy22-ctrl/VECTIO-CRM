@@ -20,6 +20,7 @@
  * =============================================================================
  */
 
+import { libelleExport } from "@/lib/exports";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { cleJour, dateDeCle } from "@/lib/periodes";
@@ -178,6 +179,8 @@ async function lireTraces(
               ? "Export des traces d'accès"
               : premiere.objet === "VALIDATION_VARIABLE"
                 ? "Fichier de paie du variable"
+                : premiere.objet === "EXPORT_DONNEES"
+                  ? `Export ${champ("format") === "PDF" ? "PDF" : "Excel"} — ${libelleExport(premiere.objetId)}`
                 : `Export — ${libelle(OBJETS_JOURNALISES, premiere.objet)}`;
         if (lignesExportees) quoi += ` (${lignesExportees} ligne${lignesExportees === "1" ? "" : "s"})`;
         detail = champ("filtres");

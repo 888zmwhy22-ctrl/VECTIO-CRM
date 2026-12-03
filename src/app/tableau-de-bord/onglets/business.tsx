@@ -15,6 +15,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import {
@@ -143,7 +145,12 @@ export async function OngletBusiness({
         onglets={onglets}
         titre="Business"
         sousTitre={`${VUES.find((entree) => entree.valeur === vue)?.libelle} — ${libellePortee(portee)}.`}
-        actions={<SelecteurPortee portee={portee} entiteActive={contexte.entite} />}
+        actions={
+          <div className="flex items-center gap-2">
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_BUSINESS" titre="Tableau de bord — Business" /> : null}
+            <SelecteurPortee portee={portee} entiteActive={contexte.entite} />
+          </div>
+        }
       >
         <BarreFiltres
           filtres={[

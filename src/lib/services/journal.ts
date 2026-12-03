@@ -189,9 +189,12 @@ export async function journaliserExport(
   objet: ObjetJournalise,
   objetId: string,
   contexte: Contexte,
+  /** Le nombre de lignes du fichier (lot 12), quand l'export en a. */
+  lignes?: number,
 ): Promise<void> {
+  const ligne = ligneEvenement(randomUUID(), objet, objetId, "EXPORT", contexte);
   await client.journalModification.create({
-    data: ligneEvenement(randomUUID(), objet, objetId, "EXPORT", contexte),
+    data: lignes === undefined ? ligne : { ...ligne, champ: "lignes", nouvelleValeur: String(lignes) },
   });
 }
 
@@ -308,6 +311,31 @@ export async function tracerExportExplorateur(
     data: [
       { ...base, champ: "filtres", nouvelleValeur: tronquer(JSON.stringify(filtres)) },
       { ...base, champ: "lignes", nouvelleValeur: String(lignes) },
+    ],
+  });
+}
+
+/**
+ * Une liste ou une analyse vient de sortir du CRM (lot 12) : une ligne PAR
+ * EXPORT, écrite AVANT le fichier — qui, quoi, quel format, quels filtres,
+ * combien de lignes. Au nom de qui regarde vraiment ; mais `refusExport`
+ * refuse déjà tout export en « voir comme ».
+ */
+export async function tracerExport(
+  quoi: string,
+  format: "EXCEL" | "PDF",
+  filtres: Record<string, unknown>,
+  lignes: number | null,
+  contexte: Contexte,
+): Promise<void> {
+  const evenementId = randomUUID();
+  const auteurId = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  const base = { evenementId, objet: "EXPORT_DONNEES", objetId: quoi, action: "EXPORT", origine: contexte.origine, auteurId };
+  await db.journalModification.createMany({
+    data: [
+      { ...base, champ: "format", nouvelleValeur: format },
+      { ...base, champ: "filtres", nouvelleValeur: tronquer(JSON.stringify(filtres)) },
+      ...(lignes === null ? [] : [{ ...base, champ: "lignes", nouvelleValeur: String(lignes) }]),
     ],
   });
 }

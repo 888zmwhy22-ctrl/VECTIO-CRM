@@ -118,12 +118,21 @@ export function TuileFinanciere({
   );
 
   const habillage = "rounded-xl border border-bordure bg-surface p-5";
+  // Lot 12 : l'export de la page relit ce chiffre tel qu'il est affiché — une
+  // valeur inconnue part vide, jamais à zéro.
+  const exportable = {
+    "data-export-chiffre": libelle,
+    "data-export-valeur": valeur === null ? "" : String(valeur),
+    "data-export-unite": suffixe ?? "",
+    "data-export-precision": valeur === null ? motifInconnu : precision,
+  };
 
-  if (!href) return <div className={habillage}>{contenu}</div>;
+  if (!href) return <div className={habillage} {...exportable}>{contenu}</div>;
 
   return (
     <Link
       href={href}
+      {...exportable}
       className={cn(
         habillage,
         "transition-colors hover:border-bordure-forte hover:bg-surface-haute",

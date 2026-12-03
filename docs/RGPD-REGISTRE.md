@@ -360,7 +360,7 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 | Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
 | Accès sur invitation ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 |
 | Salaires et coûts : double condition permission + périmètre | règle 19 |
-| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39 ; audit B1, I5 |
+| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, et depuis le lot 12 tout export de liste ou d'analyse — réservé aux Founders, avec son nombre de lignes —, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39, 52 ; audit B1, I5 |
 | Aucune suppression des données métier ; anonymisation seulement par deux fichiers contrôlés | règles 8, 16 |
 | Secrets dans Azure Key Vault, lus par identité managée ; aucun secret dans le dépôt | règle 12 |
 | Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |
@@ -416,7 +416,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 |---|---|
 | Information | Candidats sourcés : email de l'article 14 après aperçu, preuve sur la fiche ; retard calculé à un mois. Contacts et candidats spontanés : **[À COMPLÉTER PAR LOUIS : mentions sur les emails de prospection et les annonces]** |
 | Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes ; gardée en empreintes après l'effacement d'un contact |
-| Accès, portabilité | « Exporter ses données » sur la fiche (candidat, consultant, contact, collaborateur), permission `EXPORTER_DONNEES_PERSONNE` donnée aux habilitations qui portent `GERER_RGPD` : une archive .zip avec une page lisible (`lisez-moi.html`), les mêmes données en JSON (portabilité) et les documents déposés. Chaque export laisse une ligne « Export » (Administration › Traces d'accès). Hors de l'archive : les données de tiers (l'interlocuteur cité dans une expérience), les chiffres de Vectio (TJM vendu, marge) et, pour qui ne voit pas les salaires, la rémunération — l'archive le dit. Délai légal : un mois |
+| Accès, portabilité | « Exporter ses données » sur la fiche (candidat, consultant, contact, collaborateur), permission `EXPORTER_DONNEES_PERSONNE`, réservée depuis le lot 12 au COSMIC FOUNDER et au Founder : une archive .zip avec une page lisible (`lisez-moi.html`), les mêmes données en JSON (portabilité) et les documents déposés. Chaque export laisse une ligne « Export » (Administration › Traces d'accès). Hors de l'archive : les données de tiers (l'interlocuteur cité dans une expérience), les chiffres de Vectio (TJM vendu, marge) et, pour qui ne voit pas les salaires, la rémunération — l'archive le dit. Délai légal : un mois |
 | Rectification | Modification de la fiche, journalisée |
 | Effacement | Candidats, contacts et utilisateurs : anonymisation par un administrateur — pour un contact, depuis sa fiche à tout moment ou depuis l'écran de conservation ; son opposition survit en empreintes |
 | Contact pour exercer ses droits | **[À COMPLÉTER PAR LOUIS]** |

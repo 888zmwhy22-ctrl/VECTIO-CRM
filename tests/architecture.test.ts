@@ -510,9 +510,33 @@ describe("I5 — une lecture sensible par l'API laisse une trace, quelle que soi
   });
 
   it("l'export de l'explorateur écrit sa ligne avant de rendre le fichier", () => {
+    // Lot 12 : la trace est écrite par le SERVICE, après le droit d'exporter,
+    // avant de rendre les données ; la route ne passe que par lui.
     const route = codeSansCommentaires(path.join("src", "app", "pilotage", "explorateur", "export", "route.ts"));
-    expect(route).toContain("await tracerExportExplorateur(");
-    expect(route.indexOf("await tracerExportExplorateur(")).toBeLessThan(route.indexOf("return new Response(contenu"));
+    expect(route).toContain("await exporterExploration(");
+    expect(route).not.toContain("explorerIndicateurs(");
+    const service = codeSansCommentaires(path.join("src", "lib", "services", "explorateur.ts"));
+    const corps = service.slice(service.indexOf("export async function exporterExploration("));
+    expect(corps.indexOf("refusExport(contexte)")).toBeGreaterThan(-1);
+    expect(corps.indexOf("refusExport(contexte)")).toBeLessThan(corps.indexOf("await tracerExportExplorateur("));
+    expect(corps.indexOf("await tracerExportExplorateur(")).toBeLessThan(corps.lastIndexOf("return resultat;"));
+  });
+
+  it("lot 12 : chaque export réservé passe par la porte commune (droit, puis trace)", () => {
+    for (const fichier of ["exports-listes.ts", "exports-analyses.ts"]) {
+      const code = codeSansCommentaires(path.join("src", "lib", "services", fichier));
+      const fonctions = code.split(/export async function /).slice(1);
+      expect(fonctions.length).toBeGreaterThan(0);
+      for (const fonction of fonctions) {
+        const nom = fonction.slice(0, fonction.indexOf("("));
+        // Le droit d'abord, la trace ensuite (autoriserExport l'écrit), et rien ne part sans elle.
+        expect(fonction, `${fichier} › ${nom}`).toContain("refusExport(contexte)");
+        expect(fonction, `${fichier} › ${nom}`).toContain("autoriserExport(");
+        if (fonction.includes("return reussite(")) {
+          expect(fonction.indexOf("autoriserExport("), `${fichier} › ${nom}`).toBeLessThan(fonction.lastIndexOf("return reussite("));
+        }
+      }
+    }
   });
 });
 

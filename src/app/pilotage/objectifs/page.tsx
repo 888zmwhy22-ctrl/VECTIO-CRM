@@ -13,6 +13,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -43,7 +45,8 @@ export default async function PageObjectifs({
     ? clePeriode(new Date(`${parametres.debut}T12:00:00`), periodicite)
     : clePeriode(new Date(), periodicite);
 
-  const resultat = await lireObjectifs({ periodicite, debutPeriode: debutDemande }, await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireObjectifs({ periodicite, debutPeriode: debutDemande }, contexte);
   if (!resultat.succes) notFound();
   const donnees = resultat.donnees;
 
@@ -58,6 +61,7 @@ export default async function PageObjectifs({
         sousTitre={`${donnees.libelle} — l'objectif de votre périmètre, et sa répartition en cascade.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {peutExporter(contexte) ? <BoutonsExport quoi="OBJECTIFS" titre={`Objectifs — ${donnees.libelle}`} /> : null}
             <BoutonLien href={lien(periodicite, donnees.precedente)} taille="sm">
               ← Précédent
             </BoutonLien>

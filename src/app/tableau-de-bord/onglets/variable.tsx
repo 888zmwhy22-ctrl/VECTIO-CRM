@@ -10,6 +10,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -72,7 +74,7 @@ export async function OngletVariable({
   if (vueEquipe) {
     return (
       <>
-        <EnTetePage onglets={onglets} titre="Le variable de mon équipe" sousTitre="Chaque personne placée sous vous, avec les mêmes chiffres que son propre onglet." actions={bascule} />
+        <EnTetePage onglets={onglets} titre="Le variable de mon équipe" sousTitre="Chaque personne placée sous vous, avec les mêmes chiffres que son propre onglet." actions={<div className="flex flex-wrap items-center gap-2">{bascule}{peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_VARIABLE" titre="Le variable de mon équipe" /> : null}</div>} />
         <div className="p-4 sm:p-8">
           {equipe.succes && equipe.donnees.length > 0 ? (
             <Carte>
@@ -129,6 +131,7 @@ export async function OngletVariable({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {bascule}
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_VARIABLE" titre="Variable" /> : null}
             <BoutonLien href="/tableau-de-bord/variable/regles" taille="sm">
               Voir les règles
             </BoutonLien>

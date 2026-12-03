@@ -16,9 +16,10 @@
  * =============================================================================
  */
 
+import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Building2, ChevronLeft, ChevronRight, ListChecks, Mail, MapPin, Phone } from "lucide-react";
+import { Building2, ChevronLeft, ChevronRight, Download, ListChecks, Mail, MapPin, Phone } from "lucide-react";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
@@ -112,6 +113,12 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
             ) : null}
             {/* Lot 10h : les listes de prospection quittent le menu ; elles
                 s'ouvrent d'ici, de Ma journée, d'une fiche contact ou de ⌘K. */}
+{peutExporter(contexte) ? (
+              <BoutonLien className="h-11" href={`/exports/prospection?${requete}`} prefetch={false}>
+                <Download aria-hidden className="size-4" />
+                Excel
+              </BoutonLien>
+            ) : null}
             <BoutonLien href="/listes" className="h-11">
               <ListChecks aria-hidden className="size-4" />
               Listes
