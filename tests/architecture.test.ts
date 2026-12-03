@@ -620,6 +620,9 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
       // Lot « Aide à l'appel » : des faits du CRM seulement, aucune IA, aucun réseau.
       path.join("src", "lib", "aide-appel.ts"),
       path.join("src", "lib", "services", "aide-appel.ts"),
+      // Lot « Dossier de compétences » : le CV mis en forme sans IA.
+      path.join("src", "lib", "dossier-competences.ts"),
+      path.join("src", "lib", "services", "dossier-competences.ts"),
     ];
     const sorties = lecture.flatMap((fichier) =>
       codeSansCommentaires(fichier)

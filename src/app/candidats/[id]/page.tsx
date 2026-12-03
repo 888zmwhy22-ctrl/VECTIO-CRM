@@ -324,6 +324,12 @@ export default async function FicheCandidat({
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6">
           <DemandesAccord demandes={accords.demandes} titre="Demandes de démarrage à décider" />
+          {/* Lot « Dossier de compétences » : le CV mis en forme VECTIO, anonymisé. */}
+          {fonctionActive("DOSSIER_COMPETENCES") && !lectureSeule && !candidat.anonymiseLe ? (
+            <BoutonLien href={`/candidats/${candidat.id}/dossier-competences`} variante="secondaire" taille="sm">
+              Générer le dossier de compétences
+            </BoutonLien>
+          ) : null}
           <DocumentsCandidat
             candidatId={candidat.id}
             documents={candidat.documents.map((document) => ({

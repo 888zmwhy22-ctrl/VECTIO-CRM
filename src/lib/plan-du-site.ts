@@ -47,9 +47,10 @@ export type Condition =
   /**
    * Une fonction derrière un INTERRUPTEUR (règle 40) ET une autre condition :
    * éteinte en production, sa page n'est proposée nulle part — ⌘K ne mène
-   * pas à une page « introuvable ».
+   * pas à une page « introuvable ». Plusieurs fonctions : l'une suffit
+   * (les modèles de documents servent deux lots).
    */
-  | { type: "fonction"; fonction: CleInterrupteur; puis: Condition };
+  | { type: "fonction"; fonction: CleInterrupteur | readonly CleInterrupteur[]; puis: Condition };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
 export type Situation = {
@@ -74,7 +75,7 @@ export type Situation = {
 const TOUJOURS: Condition = { type: "toujours" };
 const permission = (valeur: Permission): Condition => ({ type: "permission", permission: valeur });
 const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parmi", permissions });
-const fonction = (cle: CleInterrupteur, puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
+const fonction = (cle: CleInterrupteur | readonly CleInterrupteur[], puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
   switch (condition.type) {
@@ -89,7 +90,11 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
     case "variable":
       return situation.aUnVariable === true;
     case "fonction":
-      return situation.fonctionsActives?.has(condition.fonction) === true && satisfait(condition.puis, situation);
+      return (
+        (typeof condition.fonction === "string" ? [condition.fonction] : condition.fonction).some(
+          (cle) => situation.fonctionsActives?.has(cle) === true,
+        ) && satisfait(condition.puis, situation)
+      );
   }
 }
 
@@ -319,9 +324,9 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "modeles-documents",
     libelle: "Modèles de documents",
-    description: "PTC, ordre de mission et suivi de mission : les modèles Word de chaque société, versionnés.",
+    description: "PTC, ordre de mission, suivi de mission et dossier de compétences : les modèles Word de chaque société, versionnés.",
     href: "/administration/modeles-documents",
-    condition: fonction("DOCUMENTS_MISSION", permission("GERER_MODELES_DOCUMENTS")),
+    condition: fonction(["DOCUMENTS_MISSION", "DOSSIER_COMPETENCES"], permission("GERER_MODELES_DOCUMENTS")),
     ouvreLAdministration: true,
   },
   {
@@ -604,6 +609,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/candidats/nouveau": [lien("src/app/candidats/page.tsx"), BULLE],
   "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
+  "/candidats/[id]/dossier-competences": [lien("src/app/candidats/[id]/page.tsx")],
 
   // --- Management ---
   "/missions": [menu("missions")],

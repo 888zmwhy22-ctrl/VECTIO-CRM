@@ -25,7 +25,8 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
+import { analyserModeleDossier } from "@/lib/documents/dossier-docx";
 import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle } from "@/lib/referentiels";
 import { lireChamps, ModeleIllisible, remplirModele, texteDuDocx } from "@/lib/documents/docx";
 import {
@@ -33,6 +34,7 @@ import {
   BLOCS_SUIVI,
   champsACompleter,
   champsInconnus,
+  interrupteurDuModele,
   reference,
   TYPES_MODELE_DOCUMENT,
   typeModele,
@@ -122,9 +124,14 @@ function versVersion(version: {
 }
 
 /** Tous les modèles, société par société, versions les plus récentes d'abord. */
+/**
+ * Les modèles servent deux lots : l'écran s'ouvre dès que l'un est allumé, et
+ * ne montre que les types dont la fonction l'est.
+ */
+const typesOuverts = () => TYPES_MODELE_DOCUMENT.filter((type) => fonctionActive(interrupteurDuModele(type.valeur)));
+
 export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModeleDeSociete[]>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
+  if (typesOuverts().length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecDroit("Les modèles de documents se règlent avec la permission dédiée.");
 
   const [societes, modeles] = await Promise.all([
@@ -149,7 +156,7 @@ export async function listerModelesDocuments(contexte: Contexte): Promise<Result
   ]);
   const liste: ModeleDeSociete[] = [];
   for (const societe of societes) {
-    for (const type of TYPES_MODELE_DOCUMENT) {
+    for (const type of typesOuverts()) {
       const modele = modeles.find((m) => m.entite === societe.code && m.type === type.valeur);
       liste.push({ type: type.valeur, libelleType: type.libelle, societe, versions: (modele?.versions ?? []).map(versVersion) });
     }
@@ -178,10 +185,10 @@ export async function deposerVersionModele(
   fichier: FichierRecu,
   contexte: Contexte,
 ): Promise<ResultatService<VersionModele>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
   const analyse = schemaDepotModele.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+  const eteinte = refusFonctionEteinte(interrupteurDuModele(analyse.data.type));
+  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
   if (refus) return refus;
 
@@ -210,6 +217,15 @@ export async function deposerVersionModele(
     );
   }
   const alertes = analyserModele(texte, analyse.data.type);
+  if (analyse.data.type === "DOSSIER_COMPETENCES") {
+    // Un modèle de dossier se remplit en clonant ses lignes d'exemple : sans
+    // elles, rien ne s'imprimerait. Refusé au dépôt, pas à la génération.
+    const structure = analyserModeleDossier(contenu);
+    if (structure.manques.length > 0) {
+      return echec(`Ce modèle de dossier ne se remplirait pas, rubriques introuvables : ${structure.manques.join(", ")}.`);
+    }
+    alertes.push(...structure.signalements);
+  }
 
   const version = await db.$transaction(async (transaction) => {
     const modele = await transaction.modeleDocument.upsert({
@@ -252,8 +268,7 @@ export async function lireVersionModele(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ nomFichier: string; typeMime: string; contenu: Uint8Array }>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
+  if (typesOuverts().length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecIntrouvable("Ce modèle n'existe plus.");
   const version = await db.modeleDocumentVersion.findUnique({ where: { id }, select: { nomFichier: true, contenu: true } });
   if (!version) return echecIntrouvable("Ce modèle n'existe plus.");
@@ -265,7 +280,8 @@ export async function lireVersionModele(
 // -----------------------------------------------------------------------------
 
 const schemaGeneration = z.object({
-  type: z.enum(TYPES),
+  // Le dossier de compétences a son propre chemin (`dossier-competences.ts`).
+  type: z.enum(["PTC", "ORDRE_MISSION", "SUIVI_MISSION"]),
   /** L'identifiant du besoin (PTC) ou de la mission (ordre, suivi). */
   ficheId: z.string().trim().min(1),
   /** PTC : le candidat positionné à proposer. */
@@ -441,7 +457,7 @@ async function preparer(
   });
 }
 
-async function modeleEnVigueur(type: TypeModeleDocument, entite: string) {
+export async function modeleEnVigueur(type: TypeModeleDocument, entite: string) {
   return db.modeleDocumentVersion.findFirst({
     where: { modele: { type, entite } },
     orderBy: { numero: "desc" },

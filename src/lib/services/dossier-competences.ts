@@ -1,0 +1,347 @@
+/**
+ * =============================================================================
+ *  Service — le dossier de compétences (lot « Dossier de compétences »)
+ * =============================================================================
+ *  Le CV du candidat, mis en forme VECTIO et anonymisé, généré depuis sa
+ *  fiche. Deux temps, comme le guide que Louis suivait hors du CRM :
+ *
+ *    1. PRÉPARER : le CV déposé sur la fiche est lu SUR PLACE (règle 23 :
+ *       ni IA, ni réseau — même vérification que `src/lib/cv/`), et le CRM
+ *       en tire un brouillon, orienté s'il le faut vers un besoin où le
+ *       candidat est positionné. Rien n'est écrit.
+ *    2. GÉNÉRER : le brouillon CORRIGÉ par le BM revient, est revalidé
+ *       (règle 3), et le .docx naît du modèle de la société, rangé dans le
+ *       dossier du candidat comme toute pièce. Le trigramme est recalculé
+ *       ICI, jamais repris de l'écran ; un nom, un email ou un téléphone du
+ *       candidat resté dans le texte fait refuser (délit de marchandage).
+ *
+ *  LE DROIT est de voir le candidat (règle du vivier, `refusSurPersonne`) et
+ *  de créer un document : un BM d'une autre équipe envoie le dossier d'un
+ *  candidat disponible pour son besoin, sans porter la fiche.
+ * =============================================================================
+ */
+
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { lireTexteCv } from "@/lib/cv/lecture";
+import { ModeleIllisible } from "@/lib/documents/docx";
+import { construireDossier } from "@/lib/documents/dossier-docx";
+import { trigramme } from "@/lib/documents-mission";
+import {
+  brouillonDuDossier,
+  canevasPitch,
+  CE_QUE_LE_CRM_NE_FAIT_PAS,
+  fuitesDIdentite,
+  nomFichierDossier,
+  orienterVersBesoin,
+  pointsAVerifier,
+  type Dossier,
+} from "@/lib/dossier-competences";
+import { filtreBesoins } from "@/lib/perimetre";
+import { echec, echecEtat, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { exigerDroit } from "@/lib/services/droits";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { MISSIONS_QUI_OCCUPENT, refusSurPersonne } from "@/lib/services/visibilite";
+import {
+  ecrireDocument,
+  lireDocument,
+  nouvelIdentifiantDocument,
+  rangerFichierCandidat,
+  retirerFichierOrphelin,
+  verifierFichierDocument,
+} from "@/lib/services/documents";
+import { modeleEnVigueur } from "@/lib/services/documents-mission";
+import type { Document } from "@/generated/prisma/client";
+
+const INTROUVABLE = "Ce candidat est introuvable.";
+/** Ce que le CRM lit pour un dossier : le CV, sinon l'export LinkedIn. */
+const TYPES_SOURCE = ["CV", "PROFIL_LINKEDIN"] as const;
+
+type BesoinPropose = { id: string; libelle: string; entite: string };
+
+/** Le candidat, s'il est visible ; un refus sinon (le même « introuvable » qu'ailleurs). */
+async function lireCandidat(candidatId: string, contexte: Contexte) {
+  const [candidat, perimetre] = await Promise.all([
+    db.candidat.findUnique({
+      where: { id: candidatId },
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        email: true,
+        telephone: true,
+        titre: true,
+        competences: true,
+        anneesExperience: true,
+        statut: true,
+        proprietaireId: true,
+        anonymiseLe: true,
+        archiveLe: true,
+        missions: MISSIONS_QUI_OCCUPENT,
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+  if (!candidat) return { refus: echecIntrouvable(INTROUVABLE), candidat: null, perimetre };
+  const refus = refusSurPersonne(contexte, perimetre, candidat);
+  if (refus) return { refus: echecIntrouvable(INTROUVABLE), candidat: null, perimetre };
+  if (candidat.anonymiseLe) return { refus: echecEtat("Ce candidat a été anonymisé : aucun dossier ne se génère."), candidat: null, perimetre };
+  return { refus: null, candidat, perimetre };
+}
+
+/** Les besoins visibles où le candidat est positionné : ceux vers lesquels on peut orienter. */
+async function besoinsDuCandidat(candidatId: string, perimetre: Awaited<ReturnType<typeof perimetreDe>>) {
+  const positionnements = await db.positionnement.findMany({
+    where: { candidatId, ...ACTIF, besoin: { ...ACTIF, ...filtreBesoins(perimetre) } },
+    select: { besoin: { select: { id: true, numero: true, titre: true, description: true, competences: true, entite: true } } },
+    orderBy: { creeLe: "desc" },
+  });
+  return positionnements.map((p) => p.besoin);
+}
+
+/** Le texte du CV le plus récent de la fiche, ou un refus qui dit quoi faire. */
+async function texteDuCv(candidatId: string, contexte: Contexte) {
+  const source = await db.document.findFirst({
+    where: { candidatId, type: { in: [...TYPES_SOURCE] }, ...ACTIF, fichierEffaceLe: null },
+    orderBy: [{ type: "asc" }, { creeLe: "desc" }],
+    select: { id: true, nomFichier: true },
+  });
+  if (!source) return { refus: echecEtat("Aucun CV sur la fiche : déposez-le d'abord, le dossier se lit dedans."), texte: "", nomFichier: null };
+  const fichier = await lireDocument(source.id, contexte);
+  if (!fichier.succes) return { refus: fichier, texte: "", nomFichier: null };
+  const extension = /\.[a-z0-9]+$/i.exec(source.nomFichier)?.[0].toLowerCase() ?? "";
+  const { issue, texte } = await lireTexteCv(fichier.donnees.contenu, extension);
+  if (issue === "SCANNE") {
+    return { refus: echec(`« ${source.nomFichier} » est une image (PDF scanné) : il faut un CV dont le texte se sélectionne.`), texte: "", nomFichier: null };
+  }
+  if (issue !== "LU") return { refus: echec(`« ${source.nomFichier} » ne se lit pas : un PDF ou un Word (.docx) est attendu.`), texte: "", nomFichier: null };
+  return { refus: null, texte, nomFichier: source.nomFichier };
+}
+
+function texteDuBesoin(besoin: { titre: string; description: string | null; competences: string | null }): string {
+  return [besoin.titre, besoin.description ?? "", besoin.competences ?? ""].join("\n");
+}
+
+async function societesAvecModele() {
+  const modeles = await db.modeleDocument.findMany({
+    where: { type: "DOSSIER_COMPETENCES", versions: { some: {} } },
+    select: { entite: true, societe: { select: { nom: true, ordre: true } } },
+  });
+  return modeles
+    .sort((a, b) => a.societe.ordre - b.societe.ordre)
+    .map((m) => ({ code: m.entite, nom: m.societe.nom }));
+}
+
+// -----------------------------------------------------------------------------
+//  Préparer
+// -----------------------------------------------------------------------------
+
+const schemaPreparation = z.object({
+  candidatId: z.string().trim().min(1),
+  besoinId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((valeur) => valeur || null),
+});
+
+export type PreparationDossier = {
+  dossier: Dossier;
+  /** Ce que le BM doit regarder avant d'envoyer. */
+  aVerifier: string[];
+  ceQueLeCrmNeFaitPas: typeof CE_QUE_LE_CRM_NE_FAIT_PAS;
+  pitch: string;
+  /** L'intitulé du fichier : le besoin choisi, sinon le poste. */
+  intitule: string;
+  cv: string;
+  besoins: BesoinPropose[];
+  besoinId: string | null;
+  societes: { code: string; nom: string }[];
+  societeParDefaut: string | null;
+  /** Le téléphone du BM manque dans « Mon profil » : son pied de page serait incomplet. */
+  telephoneManquant: boolean;
+};
+
+export async function preparerDossierCompetences(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<PreparationDossier>> {
+  const eteinte = refusFonctionEteinte("DOSSIER_COMPETENCES");
+  if (eteinte) return eteinte;
+  const analyse = schemaPreparation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const lu = await lireCandidat(analyse.data.candidatId, contexte);
+  if (lu.refus) return lu.refus;
+  const candidat = lu.candidat!;
+
+  const besoins = await besoinsDuCandidat(candidat.id, lu.perimetre);
+  const besoin = analyse.data.besoinId ? (besoins.find((b) => b.id === analyse.data.besoinId) ?? null) : null;
+  if (analyse.data.besoinId && !besoin) return echecIntrouvable("Ce besoin est introuvable, ou le candidat n'y est pas positionné.");
+
+  const cv = await texteDuCv(candidat.id, contexte);
+  if (cv.refus) return cv.refus;
+
+  let dossier = brouillonDuDossier(cv.texte, candidat, maintenant);
+  if (besoin) dossier = orienterVersBesoin(dossier, texteDuBesoin(besoin));
+
+  const fuites = fuitesDIdentite(dossier, candidat);
+  const [societes, moi] = await Promise.all([
+    societesAvecModele(),
+    contexte.utilisateurId ? db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { telephone: true } }) : null,
+  ]);
+  const preferee = besoin?.entite ?? contexte.entite;
+  return reussite({
+    dossier,
+    aVerifier: [
+      ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
+      ...pointsAVerifier(dossier),
+    ],
+    ceQueLeCrmNeFaitPas: CE_QUE_LE_CRM_NE_FAIT_PAS,
+    pitch: canevasPitch(dossier),
+    intitule: besoin?.titre ?? dossier.poste,
+    cv: cv.nomFichier!,
+    besoins: besoins.map((b) => ({ id: b.id, libelle: `B-${String(b.numero).padStart(4, "0")} · ${b.titre}`, entite: b.entite })),
+    besoinId: besoin?.id ?? null,
+    societes,
+    societeParDefaut: societes.find((s) => s.code === preferee)?.code ?? societes[0]?.code ?? null,
+    telephoneManquant: !moi?.telephone,
+  });
+}
+
+// -----------------------------------------------------------------------------
+//  Générer
+// -----------------------------------------------------------------------------
+
+const texte = (max: number) => z.string().trim().max(max);
+const facultatif = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((valeur) => valeur || null);
+const lignes = (max: number) =>
+  z
+    .array(texte(max))
+    .max(200)
+    .transform((liste) => liste.filter(Boolean));
+
+const schemaDossier = z.object({
+  poste: texte(150),
+  anneesExperience: facultatif(60),
+  competences: lignes(600),
+  langues: z.array(z.object({ langue: texte(60).min(1), niveau: facultatif(80) })).max(20),
+  formations: z.array(z.object({ annee: facultatif(10), diplome: texte(300).min(1), etablissement: facultatif(300) })).max(30),
+  experiences: z
+    .array(
+      z.object({
+        periode: texte(80),
+        entreprise: texte(150),
+        titre: texte(200),
+        contexte: facultatif(1000),
+        missions: lignes(1000),
+        environnement: facultatif(1000),
+      }),
+    )
+    .max(60),
+});
+
+const schemaGeneration = z.object({
+  candidatId: z.string().trim().min(1),
+  besoinId: z
+    .string()
+    .trim()
+    .optional()
+    .transform((valeur) => valeur || null),
+  entite: z.string().trim().min(1, "Choisissez le modèle de la société."),
+  intitule: texte(80).min(1, "Donnez un intitulé au dossier : il nomme le fichier."),
+  dossier: schemaDossier,
+});
+
+export type DossierGenere = { document: Document };
+
+export async function genererDossierCompetences(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<DossierGenere>> {
+  const eteinte = refusFonctionEteinte("DOSSIER_COMPETENCES");
+  if (eteinte) return eteinte;
+  const analyse = schemaGeneration.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");
+  if (refusDocument) return refusDocument;
+
+  const lu = await lireCandidat(analyse.data.candidatId, contexte);
+  if (lu.refus) return lu.refus;
+  const candidat = lu.candidat!;
+  if (candidat.archiveLe) return echecEtat("Cette fiche est archivée : rien ne s'y rattache.");
+
+  if (analyse.data.besoinId) {
+    const besoins = await besoinsDuCandidat(candidat.id, lu.perimetre);
+    if (!besoins.some((b) => b.id === analyse.data.besoinId)) {
+      return echecIntrouvable("Ce besoin est introuvable, ou le candidat n'y est pas positionné.");
+    }
+  }
+
+  // Le trigramme se recalcule ici : l'écran ne décide pas de l'anonymat.
+  const code = trigramme(candidat.prenom, candidat.nom);
+  const dossier: Dossier = { ...analyse.data.dossier, trigramme: code };
+  const fuites = fuitesDIdentite(dossier, candidat);
+  if (fuites.length > 0) {
+    return echec(`Le nom ou les coordonnées du candidat apparaissent dans ${fuites.join(", ")} : retirez-les, le dossier part chez le client sous son trigramme.`);
+  }
+
+  const version = await modeleEnVigueur("DOSSIER_COMPETENCES", analyse.data.entite);
+  if (!version) return echecEtat("Aucun modèle de dossier de compétences n'est déposé pour cette société : Administration › Modèles de documents.");
+
+  const moi = contexte.utilisateurId
+    ? await db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { prenom: true, nom: true, email: true, telephone: true } })
+    : null;
+  // Une coordonnée absente du BM reste vide plutôt que « [à compléter] » :
+  // le dossier part chez le client, et l'écran l'a signalée avant.
+  const pied = {
+    bm_nom: moi ? `${moi.prenom} ${moi.nom}` : "",
+    bm_telephone: moi?.telephone ?? "",
+    bm_email: moi?.email ?? "",
+  };
+
+  let contenu: Uint8Array;
+  try {
+    contenu = construireDossier(new Uint8Array(version.contenu), dossier, pied);
+  } catch (erreur) {
+    if (erreur instanceof ModeleIllisible) return echec(erreur.message);
+    throw erreur;
+  }
+  const nomFichier = nomFichierDossier(analyse.data.intitule, code);
+  const verifie = verifierFichierDocument({ nom: nomFichier, tailleOctets: contenu.byteLength, contenu });
+  if (!verifie.succes) return verifie;
+
+  const documentId = nouvelIdentifiantDocument();
+  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
+  try {
+    const document = await db.$transaction((transaction) =>
+      ecrireDocument(
+        transaction,
+        {
+          documentId,
+          candidatId: candidat.id,
+          missionId: null,
+          besoinId: analyse.data.besoinId,
+          modeleVersionId: version.id,
+          type: "DOSSIER_COMPETENCES",
+          fichier: verifie.donnees,
+          cleStockage,
+        },
+        contexte,
+      ),
+    );
+    return reussite({ document });
+  } catch (erreur) {
+    await retirerFichierOrphelin(cleStockage);
+    throw erreur;
+  }
+}

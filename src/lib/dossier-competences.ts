@@ -1,0 +1,560 @@
+/**
+ * =============================================================================
+ *  Le dossier de compétences — fonctions pures (lot « Dossier de compétences »)
+ * =============================================================================
+ *  Décisions de Louis du 02/12/2026, reprises du guide qu'il utilisait avec
+ *  Claude hors du CRM (`GUIDE_EXTRACTION.md`) :
+ *
+ *    · NE RIEN PERDRE, NE RIEN INVENTER. Chaque ligne d'une expérience du CV
+ *      devient une puce ; aucune n'est coupée, aucune n'est écrite par le CRM.
+ *    · L'ORDRE CHRONOLOGIQUE NE CHANGE JAMAIS (du plus récent au plus
+ *      ancien). Orienter vers un besoin ne fait que REMONTER, dans la liste
+ *      des compétences et dans les missions de chaque expérience, ce qui cite
+ *      les mots du besoin.
+ *    · ANONYMISÉ : le trigramme (« L_CO ») remplace le nom, dans le document
+ *      comme dans son nom de fichier (délit de marchandage). Ni adresse, ni
+ *      téléphone, ni email du candidat.
+ *    · LES ENTREPRISES EN MAJUSCULES.
+ *
+ *  SANS IA (règle 23) : ce que le guide demandait à un modèle de langage et
+ *  que des règles ne savent pas faire est NOMMÉ (`CE_QUE_LE_CRM_NE_FAIT_PAS`),
+ *  avec ce que le CRM fait à la place. Le brouillon se corrige à l'écran
+ *  avant la génération : le CRM propose, le BM écrit (règle 24).
+ * =============================================================================
+ */
+
+import { COMPETENCES } from "@/lib/referentiels";
+import { competencesDuTexte } from "@/lib/cv/extraction";
+import { lirePeriode, anneesDepuis, type Mois } from "@/lib/cv/periodes-cv";
+import { premierMois, type ExperienceLue } from "@/lib/cv/linkedin";
+import { lireProfil } from "@/lib/cv/profil";
+import { trigramme } from "@/lib/documents-mission";
+import { normaliser } from "@/lib/utils";
+
+export type LangueDossier = { langue: string; niveau: string | null };
+export type FormationDossier = { annee: string | null; diplome: string; etablissement: string | null };
+export type ExperienceDossier = {
+  periode: string;
+  entreprise: string;
+  titre: string;
+  contexte: string | null;
+  missions: string[];
+  environnement: string | null;
+};
+
+export type Dossier = {
+  trigramme: string;
+  poste: string;
+  anneesExperience: string | null;
+  competences: string[];
+  langues: LangueDossier[];
+  formations: FormationDossier[];
+  experiences: ExperienceDossier[];
+};
+
+/** Ce que le guide confiait à une IA, et ce que le CRM fait à la place. */
+export const CE_QUE_LE_CRM_NE_FAIT_PAS: readonly { tache: string; aLaPlace: string }[] = [
+  {
+    tache: "Reformuler chaque réalisation en puce, verbe d'action en tête",
+    aLaPlace: "les lignes du CV sont reprises telles quelles, recollées quand une phrase est coupée en fin de ligne",
+  },
+  {
+    tache: "Rédiger le contexte d'une expérience",
+    aLaPlace: "repris seulement quand le CV a une ligne « Contexte », « Projet » ou « Client » ; sinon le champ reste vide",
+  },
+  {
+    tache: "Regrouper les compétences par thème",
+    aLaPlace: "regroupées par famille du référentiel du CRM ; ce qu'il ne connaît pas va dans « Autres »",
+  },
+  {
+    tache: "Reprendre le vocabulaire du besoin client",
+    aLaPlace: "seul l'ORDRE change : ce qui cite les mots du besoin remonte, rien n'est réécrit",
+  },
+  {
+    tache: "Estimer un niveau de langue non précisé",
+    aLaPlace: "le niveau reste vide et la langue est signalée à vérifier",
+  },
+  {
+    tache: "Écrire le texte de présentation (pitch) de l'email",
+    aLaPlace: "un canevas factuel — poste, ancienneté, entreprises, compétences — à réécrire",
+  },
+  {
+    tache: "Lire un PDF scanné",
+    aLaPlace: "refusé et nommé : il faut un CV dont le texte se sélectionne",
+  },
+];
+
+// -----------------------------------------------------------------------------
+//  Les rubriques du CV
+// -----------------------------------------------------------------------------
+
+type Rubrique = "EXPERIENCE" | "COMPETENCES" | "LANGUES" | "FORMATION" | "AUTRE";
+
+const RUBRIQUES: readonly { rubrique: Rubrique; motif: RegExp }[] = [
+  { rubrique: "EXPERIENCE", motif: /^(experiences?( professionnelles?)?|parcours( professionnel)?|experience|work experience|emplois?)$/ },
+  { rubrique: "COMPETENCES", motif: /^(competences( techniques| cles| fonctionnelles)?|principales competences|top skills|skills|savoir-faire|environnement technique|outils)$/ },
+  { rubrique: "LANGUES", motif: /^(langues?|languages?)$/ },
+  { rubrique: "FORMATION", motif: /^(formations?( academiques?)?|education|diplomes?|etudes|cursus)$/ },
+  {
+    rubrique: "AUTRE",
+    motif: /^(certifications?|centres? d'interets?|interets|loisirs|hobbies|projets( personnels| academiques)?|benevolat|volunteer experience|resume|summary|profil|a propos|coordonnees|contact|references?|publications?|distinctions?|honors-awards)$/,
+  },
+];
+
+function rubriqueDe(ligne: string): Rubrique | null {
+  const t = normaliser(ligne).replace(/[:•\-–—_*#]+$/g, "").replace(/^[•\-–—_*#\s]+/, "").trim();
+  if (t.length > 40) return null;
+  return RUBRIQUES.find((r) => r.motif.test(t))?.rubrique ?? null;
+}
+
+/** Les lignes du texte, nettoyées, avec la rubrique dans laquelle chacune tombe. */
+function lignesRangees(texte: string): { ligne: string; rubrique: Rubrique | null; titre: boolean }[] {
+  const lignes = texte
+    .replace(/&amp;/g, "&")
+    .split(/\r?\n/)
+    .map((ligne) => ligne.replace(/\s+/g, " ").trim())
+    .filter((ligne) => ligne !== "" && !/^page \d+ (?:of|sur|de) \d+$/i.test(ligne));
+  let courante: Rubrique | null = null;
+  return lignes.map((ligne) => {
+    const rubrique = rubriqueDe(ligne);
+    if (rubrique) {
+      courante = rubrique;
+      return { ligne, rubrique, titre: true };
+    }
+    return { ligne, rubrique: courante, titre: false };
+  });
+}
+
+const PUCE = /^(?:[•●▪▫◦‣∙·○■□➢➤►▶✓✔→*]|[-–—](?=\s)|o(?=\s))\s*/;
+
+/** Retire la puce, et dit s'il y en avait une. */
+function sansPuce(ligne: string): { texte: string; puce: boolean } {
+  const puce = PUCE.test(ligne);
+  return { texte: ligne.replace(PUCE, "").trim(), puce };
+}
+
+/**
+ * RECOLLER, SANS COUPER : une ligne sans puce qui commence par une minuscule,
+ * après une ligne qui ne finit pas sa phrase, en est la suite. Une sous-liste
+ * (« permettant : / l'ingestion, / la transformation ») reste une puce par
+ * élément : le guide les voulait réunies, mais choisir lesquelles serait
+ * réécrire.
+ */
+export function recollerLignes(lignes: readonly string[]): string[] {
+  const puces: string[] = [];
+  for (const brute of lignes) {
+    const { texte, puce } = sansPuce(brute);
+    if (!texte) continue;
+    const precedente = puces.at(-1);
+    const suite = !puce && precedente !== undefined && /^[a-zà-ÿ(]/.test(texte) && !/[.;!?:]$/.test(precedente);
+    if (suite) puces[puces.length - 1] = `${precedente} ${texte}`;
+    else puces.push(texte);
+  }
+  return puces;
+}
+
+// -----------------------------------------------------------------------------
+//  Les expériences
+// -----------------------------------------------------------------------------
+
+const MOIS_LONGS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+
+function moisEnClair(texte: string | null): string | null {
+  const trouve = texte ? /^(\d{4})-(\d{2})$/.exec(texte) : null;
+  if (!trouve) return null;
+  return `${MOIS_LONGS[Number(trouve[2]) - 1]} ${trouve[1]}`;
+}
+
+/** « Depuis Mars 2021 » pour le poste actuel, sinon « Mars 2021 – Avril 2023 ». */
+export function periodeEnClair(experience: Pick<ExperienceLue, "debut" | "fin" | "enCours">): string {
+  const debut = moisEnClair(experience.debut);
+  if (!debut) return "";
+  if (experience.enCours) return `Depuis ${debut}`;
+  const fin = moisEnClair(experience.fin);
+  return fin ? `${debut} – ${fin}` : debut;
+}
+
+export function enMajuscules(texte: string): string {
+  return texte.trim().toLocaleUpperCase("fr-FR");
+}
+
+/** Le rang d'un « AAAA-MM », pour trier ; un début inconnu va en dernier. */
+function rang(texte: string | null): number {
+  const trouve = texte ? /^(\d{4})-(\d{2})$/.exec(texte) : null;
+  return trouve ? Number(trouve[1]) * 12 + Number(trouve[2]) : -1;
+}
+
+const CONTEXTE = /^(?:contexte|projet|client|mission)\s*:\s*/i;
+const ENVIRONNEMENT = /^(?:environnement(?: technique)?|technologies?|outils|stack(?: technique)?|technos?)\s*:\s*/i;
+
+/**
+ * Les lignes qui appartiennent à chaque expérience : de la ligne qui la nomme
+ * jusqu'à celle qui nomme la suivante. L'entreprise, l'intitulé et la
+ * période ne sont pas des missions.
+ */
+function experiencesDuTexte(lignes: ReturnType<typeof lignesRangees>, lues: readonly ExperienceLue[]): ExperienceDossier[] {
+  const corps = lignes.map((l) => l.ligne);
+  const normales = corps.map((ligne) => normaliser(ligne));
+  // Où commence chaque expérience : la première ligne, après la précédente,
+  // qui cite son entreprise ou son intitulé.
+  const debuts: number[] = [];
+  // On cherche dans la rubrique Expérience quand le CV en a une : l'intitulé
+  // du poste figure aussi en tête du CV, sous le nom.
+  const rubriqueExperience = lignes.findIndex((l) => l.titre && l.rubrique === "EXPERIENCE");
+  let depuis = rubriqueExperience >= 0 ? rubriqueExperience + 1 : 0;
+  for (const lue of lues) {
+    const cibles = [lue.entreprise, lue.role].filter((t): t is string => !!t).map((t) => normaliser(t));
+    let trouve = -1;
+    for (let i = depuis; i < normales.length && trouve < 0; i++) {
+      if (lignes[i].titre) continue;
+      if (cibles.some((cible) => cible.length >= 2 && normales[i].includes(cible))) trouve = i;
+    }
+    debuts.push(trouve);
+    if (trouve >= 0) depuis = trouve + 1;
+  }
+
+  return lues.map((lue, index) => {
+    const debut = debuts[index];
+    const suivants = debuts.slice(index + 1).filter((d) => d > debut);
+    let fin = suivants.length > 0 ? Math.min(...suivants) : corps.length;
+    // Une autre rubrique (formation, langues…) arrête l'expérience.
+    for (let i = debut + 1; i < fin; i++) {
+      if (lignes[i].titre && lignes[i].rubrique !== "EXPERIENCE") {
+        fin = i;
+        break;
+      }
+    }
+    const entete = [lue.entreprise, lue.role].filter((t): t is string => !!t).map((t) => normaliser(t));
+    const bloc = debut < 0 ? [] : corps.slice(debut, fin).filter((ligne, rangDansBloc) => {
+      const t = normaliser(ligne);
+      if (rangDansBloc === 0 && entete.some((e) => t.includes(e))) return false;
+      if (entete.includes(t)) return false;
+      if (lirePeriode(ligne) && ligne.length < 60) return false;
+      if (lignes[debut + rangDansBloc].titre) return false;
+      return true;
+    });
+
+    const contexte: string[] = [];
+    const environnement: string[] = [];
+    const missions: string[] = [];
+    for (const ligne of bloc) {
+      const { texte } = sansPuce(ligne);
+      // « Contexte : » est une étiquette ; « Projet : » et « Client : » disent quelque chose.
+      if (CONTEXTE.test(texte)) contexte.push(texte.replace(/^contexte\s*:\s*/i, ""));
+      else if (ENVIRONNEMENT.test(texte)) environnement.push(texte.replace(ENVIRONNEMENT, ""));
+      else missions.push(ligne);
+    }
+    return {
+      periode: periodeEnClair(lue),
+      entreprise: enMajuscules(lue.entreprise),
+      titre: lue.role ?? "",
+      contexte: contexte.length > 0 ? contexte.join(" ") : null,
+      missions: recollerLignes(missions),
+      environnement: environnement.length > 0 ? environnement.join(", ") : null,
+    };
+  });
+}
+
+// -----------------------------------------------------------------------------
+//  Compétences, langues, formations
+// -----------------------------------------------------------------------------
+
+const FAMILLES = new Map(COMPETENCES.map((c) => [normaliser(c.libelle), c.famille]));
+const ORDRE_FAMILLES = [...new Set(COMPETENCES.map((c) => c.famille))];
+export const FAMILLE_AUTRES = "Autres";
+
+/**
+ * Les compétences, une ligne par famille du référentiel (« Cloud : AWS,
+ * Azure »). Celles qu'il ne connaît pas vont dans « Autres », jamais à la
+ * corbeille. Les lignes de la rubrique Compétences du CV qui apportent un mot
+ * de plus sont reprises telles quelles : toute technologie citée reste.
+ */
+export function regrouperCompetences(saisies: readonly string[], lignesDuCv: readonly string[] = []): string[] {
+  const parFamille = new Map<string, string[]>();
+  const vues = new Set<string>();
+  for (const brute of saisies) {
+    const competence = brute.trim();
+    const cle = normaliser(competence);
+    if (!competence || vues.has(cle)) continue;
+    vues.add(cle);
+    const famille = FAMILLES.get(cle) ?? FAMILLE_AUTRES;
+    parFamille.set(famille, [...(parFamille.get(famille) ?? []), competence]);
+  }
+  const lignes = [...ORDRE_FAMILLES, FAMILLE_AUTRES]
+    .filter((famille) => parFamille.has(famille))
+    .map((famille) => `${famille} : ${parFamille.get(famille)!.join(", ")}`);
+
+  const couverts = new Set([...vues].flatMap((cle) => cle.split(/[\s/]+/)));
+  for (const ligne of recollerLignes(lignesDuCv)) {
+    const mots = normaliser(ligne)
+      .split(/[\s,;/|()]+/)
+      .map((mot) => mot.replace(/[.:]+$/, ""))
+      .filter((mot) => mot.length >= 2);
+    if (mots.some((mot) => !couverts.has(mot)) && !lignes.includes(ligne)) lignes.push(ligne);
+  }
+  return lignes;
+}
+
+/** « Anglais : courant », « Anglais (B2) », « Anglais - courant ». */
+export function lireLangue(ligne: string): LangueDossier | null {
+  const { texte } = sansPuce(ligne);
+  const trouve = /^([\p{L}' ]{2,30}?)\s*([:(–—,-])\s*(.+)$/u.exec(texte);
+  if (trouve) {
+    // « Anglais (B2) » : la parenthèse fermante part avec l'ouvrante, pas une autre.
+    const niveau = trouve[2] === "(" ? trouve[3].replace(/\)\s*$/, "") : trouve[3];
+    return { langue: trouve[1].trim(), niveau: niveau.trim() || null };
+  }
+  if (/^[\p{L}' ]{2,30}$/u.test(texte)) return { langue: texte, niveau: null };
+  return null;
+}
+
+const ANNEE = /\b(19[5-9]\d|20\d{2})\b/g;
+
+/**
+ * Les formations : une ligne qui porte une année ouvre une entrée (sa
+ * dernière année fait foi), la ligne suivante sans année est l'établissement.
+ * Un export LinkedIn met l'établissement AVANT le diplôme daté : une ligne
+ * sans année suivie d'une ligne datée en est l'établissement.
+ */
+export function lireFormations(lignes: readonly string[]): FormationDossier[] {
+  const formations: FormationDossier[] = [];
+  const nettes = lignes.map((ligne) => sansPuce(ligne).texte).filter(Boolean);
+  for (let i = 0; i < nettes.length; i++) {
+    const ligne = nettes[i];
+    const annees = ligne.match(ANNEE);
+    if (!annees) continue;
+    const annee = annees.at(-1)!;
+    const diplome = ligne
+      .replace(/[·•]?\s*\(?\s*(?:19|20)\d{2}(?:\s*[-–]\s*(?:(?:19|20)\d{2}|aujourd'hui|present))?\s*\)?/gi, " ")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s:,–-]+|[\s:,–-]+$/g, "");
+    const avant = i > 0 && !nettes[i - 1].match(ANNEE) && !formations.some((f) => f.etablissement === nettes[i - 1]) ? nettes[i - 1] : null;
+    const apres = nettes[i + 1] && !nettes[i + 1].match(ANNEE) ? nettes[i + 1] : null;
+    const linkedin = /·|\(\s*(?:19|20)\d{2}/.test(ligne);
+    const etablissement = linkedin ? (avant ?? apres) : (apres ?? avant);
+    if (etablissement === apres && apres) i++;
+    formations.push({ annee, diplome: diplome || (etablissement ?? ""), etablissement: diplome ? etablissement : null });
+  }
+  return formations.sort((a, b) => Number(b.annee ?? 0) - Number(a.annee ?? 0));
+}
+
+// -----------------------------------------------------------------------------
+//  Le brouillon
+// -----------------------------------------------------------------------------
+
+export type CandidatDuDossier = {
+  prenom: string;
+  nom: string;
+  titre: string | null;
+  competences: string | null;
+  anneesExperience: number | null;
+};
+
+export function anneesEnClair(annees: number | null): string | null {
+  if (annees === null || annees <= 0) return null;
+  return `${annees} an${annees > 1 ? "s" : ""} d'expérience`;
+}
+
+/**
+ * Le brouillon du dossier, lu dans le texte du CV et sur la fiche. Rien n'y
+ * est rédigé : tout vient de l'un ou de l'autre.
+ */
+export function brouillonDuDossier(texteCv: string, candidat: CandidatDuDossier, maintenant: Date): Dossier {
+  const profil = lireProfil(texteCv, maintenant);
+  const lignes = lignesRangees(texteCv);
+  const dans = (rubrique: Rubrique) => lignes.filter((l) => !l.titre && l.rubrique === rubrique).map((l) => l.ligne);
+
+  // L'ordre chronologique, figé : le plus récent d'abord, le poste actuel en tête.
+  const lues = [...profil.experiences].sort(
+    (a, b) => Number(b.enCours) - Number(a.enCours) || rang(b.debut) - rang(a.debut),
+  );
+  const debut: Mois | null = premierMois(profil.experiences);
+
+  const saisies = [
+    ...(candidat.competences ?? "").split(/[,;\n]/),
+    ...profil.champs.competences,
+    ...competencesDuTexte(texteCv),
+  ];
+  return {
+    trigramme: trigramme(candidat.prenom, candidat.nom),
+    poste: candidat.titre ?? profil.champs.titre ?? "",
+    anneesExperience: anneesEnClair(
+      candidat.anneesExperience ?? profil.champs.anneesExperience ?? (debut ? anneesDepuis(debut, maintenant) : null),
+    ),
+    competences: regrouperCompetences(saisies, dans("COMPETENCES")),
+    langues: dans("LANGUES").map(lireLangue).filter((l): l is LangueDossier => l !== null),
+    formations: lireFormations(dans("FORMATION")),
+    experiences: experiencesDuTexte(lignes, lues),
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Orienter vers un besoin : l'ordre seulement
+// -----------------------------------------------------------------------------
+
+const MOTS_VIDES = new Set(
+  "avec dans pour des les une sur par aux est sont nous vous leur leurs plus tres ainsi cette ces son ses notre nos votre vos mission missions client clients projet equipe equipes poste profil recherche besoin experience ans annees".split(" "),
+);
+
+/** Les mots qui comptent dans un besoin : ses compétences connues, et ses mots de plus de trois lettres. */
+export function motsDuBesoin(texte: string): string[] {
+  const connues = competencesDuTexte(texte).map((c) => normaliser(c));
+  const mots = normaliser(texte)
+    .split(/[^\p{L}\p{N}+#.]+/u)
+    .map((mot) => mot.replace(/\.+$/, ""))
+    .filter((mot) => mot.length > 3 && !MOTS_VIDES.has(mot));
+  return [...new Set([...connues, ...mots])];
+}
+
+function score(texte: string, mots: readonly string[]): number {
+  const t = ` ${normaliser(texte)} `;
+  return mots.filter((mot) => t.includes(mot)).length;
+}
+
+/** Tri STABLE par pertinence : à égalité, l'ordre d'origine. Rien n'est retiré. */
+function remonter(liste: readonly string[], mots: readonly string[]): string[] {
+  return liste
+    .map((texte, index) => ({ texte, index, score: score(texte, mots) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((entree) => entree.texte);
+}
+
+/**
+ * LE DOSSIER ORIENTÉ : mêmes lignes, même nombre, mêmes expériences dans le
+ * même ordre ; seules les compétences et les missions de chaque expérience
+ * changent de place.
+ */
+export function orienterVersBesoin(dossier: Dossier, texteBesoin: string): Dossier {
+  const mots = motsDuBesoin(texteBesoin);
+  if (mots.length === 0) return dossier;
+  return {
+    ...dossier,
+    competences: remonter(dossier.competences, mots),
+    experiences: dossier.experiences.map((experience) => ({ ...experience, missions: remonter(experience.missions, mots) })),
+  };
+}
+
+// -----------------------------------------------------------------------------
+//  Ce qui reste à vérifier, le canevas du pitch, le nom du fichier
+// -----------------------------------------------------------------------------
+
+export function pointsAVerifier(dossier: Dossier): string[] {
+  const points: string[] = [];
+  if (!dossier.poste.trim()) points.push("L'intitulé du poste est vide.");
+  if (!dossier.anneesExperience) points.push("L'ancienneté est vide.");
+  if (dossier.competences.length === 0) points.push("Aucune compétence.");
+  if (dossier.experiences.length === 0) points.push("Aucune expérience n'a été reconnue dans le CV : à saisir.");
+  for (const langue of dossier.langues) {
+    if (!langue.niveau) points.push(`${langue.langue} : niveau non précisé dans le CV.`);
+  }
+  for (const formation of dossier.formations) {
+    if (!formation.etablissement) points.push(`Formation « ${formation.diplome} » : établissement non reconnu.`);
+  }
+  for (const experience of dossier.experiences) {
+    const nom = experience.entreprise || "Une expérience";
+    if (!experience.periode) points.push(`${nom} : période non reconnue.`);
+    if (experience.missions.length === 0) points.push(`${nom} : aucune mission reconnue sous cette expérience.`);
+  }
+  return points;
+}
+
+/**
+ * L'ANONYMAT, VÉRIFIÉ : le nom de famille, l'email ou le téléphone du
+ * candidat ne doivent figurer nulle part — un CV les porte souvent dans une
+ * ligne qu'on recopie sans y penser. Rend où ils apparaissent ; vide = sûr.
+ */
+export function fuitesDIdentite(
+  dossier: Dossier,
+  identite: { nom: string; email: string | null; telephone: string | null },
+): string[] {
+  const textes: [string, string][] = [
+    ["l'en-tête", `${dossier.poste} ${dossier.anneesExperience ?? ""}`],
+    ["les compétences", dossier.competences.join(" ")],
+    ["les langues", dossier.langues.map((l) => `${l.langue} ${l.niveau ?? ""}`).join(" ")],
+    ["les formations", dossier.formations.map((f) => `${f.diplome} ${f.etablissement ?? ""}`).join(" ")],
+    ...dossier.experiences.map((e): [string, string] => [
+      `l'expérience ${e.entreprise || e.titre || "sans nom"}`,
+      [e.periode, e.entreprise, e.titre, e.contexte ?? "", e.environnement ?? "", ...e.missions].join(" "),
+    ]),
+  ];
+  const nom = normaliser(identite.nom);
+  const chiffres = (identite.telephone ?? "").replace(/\D/g, "").slice(-9);
+  const email = identite.email ? normaliser(identite.email) : null;
+  const motNom = nom.length >= 3 ? new RegExp(`(?<![\\p{L}])${nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "u") : null;
+  return textes
+    .filter(([, texte]) => {
+      const t = normaliser(texte);
+      return (
+        (motNom !== null && motNom.test(t)) ||
+        (email !== null && t.includes(email)) ||
+        (chiffres.length === 9 && texte.replace(/\D/g, "").includes(chiffres))
+      );
+    })
+    .map(([ou]) => ou);
+}
+
+/** Le canevas du pitch : des faits du dossier, à réécrire. Aucun adjectif. */
+export function canevasPitch(dossier: Dossier): string {
+  const entreprises = [...new Set(dossier.experiences.map((e) => e.entreprise).filter(Boolean))].slice(0, 3);
+  const competences = dossier.competences
+    .flatMap((ligne) => ligne.replace(/^[^:]{1,40}:\s*/, "").split(/,\s*/))
+    .filter(Boolean)
+    .slice(0, 4);
+  const phrases = [
+    `Le candidat (réf. ${dossier.trigramme})${dossier.poste ? `, ${dossier.poste}` : ""}${dossier.anneesExperience ? `, ${dossier.anneesExperience}` : ""}.`,
+  ];
+  if (entreprises.length > 0) phrases.push(`Parcours récent : ${entreprises.join(", ")}.`);
+  if (competences.length > 0) phrases.push(`Compétences : ${competences.join(", ")}.`);
+  return phrases.join(" ");
+}
+
+/** « Vectio dossier Data Engineer GCP L_CO.docx » — jamais le nom du candidat. */
+export function nomFichierDossier(intitule: string, code: string): string {
+  const propre = intitule.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Profil";
+  return `Vectio dossier ${propre} ${code}.docx`;
+}
+
+// -----------------------------------------------------------------------------
+//  La page 1 (constantes de `docx_builder.py`, calibrées sur le modèle Vectio)
+// -----------------------------------------------------------------------------
+
+const CARACTERES_PAR_LIGNE = 98;
+const HAUTEUR_LIGNE = 12.6;
+const ECART_PARAGRAPHE = 22.0;
+const DECALAGE_TITRE_COMPETENCES = 32.8;
+const FIN_COMPETENCES_VERS_LANGUES = 12.6;
+const DECALAGE_TITRE_LANGUES = 14.7;
+const HAUTEUR_LIGNE_LANGUE = 14.6;
+const FIN_LANGUES_VERS_FORMATION = 15.3;
+const DECALAGE_TITRE_FORMATION = 32.3;
+const HAUTEUR_LIGNE_FORMATION = 14.6;
+const ECART_FORMATION = 22.7;
+const ENTETE_VERS_COMPETENCES = 98.7;
+const HAUT_DE_PAGE = 131.6;
+/** Marge de sécurité avant le pied de page (~785). */
+const LIMITE_PAGE_1 = 760;
+
+function lignesEstimees(texte: string): number {
+  return Math.max(1, Math.ceil(texte.trim().length / CARACTERES_PAR_LIGNE));
+}
+
+/**
+ * COMPÉTENCES, LANGUES et FORMATION tiennent-elles ensemble sur la page 1 ?
+ * Si oui, EXPÉRIENCE commence en haut de la page 2 ; sinon rien n'est forcé,
+ * pour ne jamais laisser une page presque vide.
+ */
+export function formationTientEnPage1(competences: readonly string[], langues: readonly unknown[], formations: readonly unknown[]): boolean {
+  let y = HAUT_DE_PAGE + ENTETE_VERS_COMPETENCES + DECALAGE_TITRE_COMPETENCES;
+  const lignesCompetences = competences.length > 0 ? competences : [""];
+  lignesCompetences.forEach((ligne, i) => {
+    y += (lignesEstimees(ligne) - 1) * HAUTEUR_LIGNE;
+    y += i < lignesCompetences.length - 1 ? ECART_PARAGRAPHE : FIN_COMPETENCES_VERS_LANGUES;
+  });
+  y += DECALAGE_TITRE_LANGUES;
+  const nLangues = langues.length || 1;
+  for (let j = 0; j < nLangues; j++) y += j < nLangues - 1 ? HAUTEUR_LIGNE_LANGUE : FIN_LANGUES_VERS_FORMATION;
+  y += DECALAGE_TITRE_FORMATION;
+  const nFormations = formations.length || 1;
+  for (let k = 0; k < nFormations; k++) y += k < nFormations - 1 ? HAUTEUR_LIGNE_FORMATION + ECART_FORMATION : HAUTEUR_LIGNE_FORMATION;
+  return y + HAUTEUR_LIGNE <= LIMITE_PAGE_1;
+}

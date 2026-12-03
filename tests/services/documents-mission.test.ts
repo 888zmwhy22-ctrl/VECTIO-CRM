@@ -31,11 +31,15 @@ import {
 let numero = 0;
 const unique = () => `${Date.now()}-${++numero}`;
 
-const DOSSIER = path.join(process.cwd(), "modeles/documents-mission");
-const FICHIERS: Record<TypeModeleDocument, string> = { PTC: "ptc", ORDRE_MISSION: "ordre-mission", SUIVI_MISSION: "suivi-mission" };
+const FICHIERS: Record<TypeModeleDocument, string> = {
+  PTC: "documents-mission/{s}-ptc",
+  ORDRE_MISSION: "documents-mission/{s}-ordre-mission",
+  SUIVI_MISSION: "documents-mission/{s}-suivi-mission",
+  DOSSIER_COMPETENCES: "dossier-competences/{s}-dossier-competences",
+};
 
 function modele(societe: "mistral" | "consulting", type: TypeModeleDocument): Uint8Array {
-  return new Uint8Array(readFileSync(path.join(DOSSIER, `${societe}-${FICHIERS[type]}.docx`)));
+  return new Uint8Array(readFileSync(path.join(process.cwd(), "modeles", `${FICHIERS[type].replace("{s}", societe)}.docx`)));
 }
 
 function fichier(contenu: Uint8Array, nom = "modele.docx") {

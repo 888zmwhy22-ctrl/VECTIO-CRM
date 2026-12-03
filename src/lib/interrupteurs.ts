@@ -210,6 +210,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
+  // anonymisé, depuis la fiche candidat — sans IA.
+  DOSSIER_COMPETENCES: {
+    libelle: "Dossier de compétences généré depuis le CV, sans IA",
+    chantier: "Lot « Dossier de compétences »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
