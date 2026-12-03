@@ -37,3 +37,13 @@ describe("le dépôt d'un modèle de document", () => {
     expect(code).not.toMatch(/>\s*Déposer\s*</);
   });
 });
+
+describe("la nouvelle version d'un modèle de la bibliothèque (lot 11a)", () => {
+  const code = codeSansCommentaires("src/app/bibliotheque/gestion.tsx");
+  const nouvelleVersion = code.slice(code.indexOf("export function NouvelleVersion"), code.indexOf("export function BoutonRetrait"));
+
+  it("part dès que le fichier est choisi, sans bouton à part", () => {
+    expect(nouvelleVersion).toMatch(/surChoix=\{[\s\S]*?requestSubmit\(\)/);
+    expect(nouvelleVersion).not.toMatch(/type="submit"/);
+  });
+});
