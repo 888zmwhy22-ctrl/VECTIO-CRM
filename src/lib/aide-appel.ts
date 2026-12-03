@@ -87,6 +87,32 @@ export function choisirReference(comptes: readonly CompteReference[], libelleSec
   };
 }
 
+/**
+ * POURQUOI « UN ACTEUR DE VOTRE SECTEUR » RESTE VIDE (recette du 04/12/2026) :
+ * la rubrique ne disparaît plus en silence, elle dit quelle donnée manque.
+ * `null` quand une référence a été trouvée et qu'elle peut être nommée.
+ */
+export function referenceManquante(faits: {
+  aUnCompte: boolean;
+  naf: string | null;
+  secteur: string | null;
+  reference: ReferenceSecteur | null;
+}): string | null {
+  if (!faits.aUnCompte) return "Ce contact n'est rattaché à aucun compte : rien à comparer.";
+  if (!faits.naf && !faits.secteur) {
+    return "Le compte appelé n'a ni code NAF ni secteur : renseignez son code NAF sur sa fiche (ou proposez-le depuis l'Annuaire des entreprises, par son SIRET).";
+  }
+  if (!faits.reference) {
+    return faits.naf
+      ? "Aucun client du CRM n'a le même code NAF ni le même secteur. Un client sans code NAF ne se compare que par son secteur saisi."
+      : "Aucun client du CRM n'a le même secteur saisi, et le compte appelé n'a pas de code NAF : renseignez-le, la comparaison sera plus juste.";
+  }
+  if (faits.reference.cites.length === 0) {
+    return "Aucun de ces clients n'est une référence citable : son nom reste masqué. Le porteur du client coche « Référence citable » sur sa vue d'ensemble.";
+  }
+  return null;
+}
+
 /** Une phrase proposée, et ce sur quoi elle s'appuie (l'écran le dit). */
 export type PhraseAccroche = { texte: string; appui: string };
 

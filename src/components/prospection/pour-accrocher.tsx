@@ -5,7 +5,8 @@
  *  À droite du mode appel, à la place de l'« Accroche suggérée ». Tout vient
  *  de `lireAideAppel`, qui a déjà appliqué périmètre et visibilité : ce
  *  composant affiche, il ne choisit rien. Une rubrique vide n'est pas
- *  rendue ; l'opposition au démarchage passe TOUJOURS en premier, et seule
+ *  rendue — sauf « Un acteur de votre secteur », qui dit alors quelle donnée
+ *  manque (recette du 04/12/2026) ; l'opposition au démarchage passe TOUJOURS en premier, et seule
  *  quand le contact lui-même est opposé. Lecture seule : rien ici n'écrit.
  * =============================================================================
  */
@@ -25,9 +26,15 @@ function periode(debut: Date | null, fin: Date | null, enCours: boolean): string
 }
 
 export function PourAccrocher({ aide }: { aide: AideAppel }) {
-  const { opposition, reference, histoire, personnes, signaux, phrases } = aide;
+  const { opposition, reference, referenceManquante, histoire, personnes, signaux, phrases } = aide;
+  // Un contact opposé ne reçoit QUE l'opposition (règle 46).
+  const contactOppose = opposition?.contact === true;
   return (
-    <div className="flex flex-col gap-4" aria-label="Pour accrocher">
+    <section className="flex flex-col gap-4" aria-labelledby="titre-pour-accrocher">
+      <h2 id="titre-pour-accrocher" className="flex items-center gap-2 text-sm font-semibold text-texte">
+        <Lightbulb aria-hidden className="size-4 text-accent-profond" />
+        Pour accrocher
+      </h2>
       {opposition ? (
         <Carte className="flex flex-col gap-1.5 border-danger/40 bg-danger-doux p-4">
           <span className="flex items-center gap-2 text-xs font-bold tracking-wider text-danger uppercase">
@@ -49,25 +56,30 @@ export function PourAccrocher({ aide }: { aide: AideAppel }) {
         </Carte>
       ) : null}
 
-      {reference ? (
-        <Carte className="flex flex-col gap-1.5 p-4">
+      {contactOppose ? null : (
+        <Carte className="flex flex-col gap-1.5 p-4" data-rubrique="acteur-du-secteur">
           <span className={TITRE}>
             <Star aria-hidden className="size-4" />
-            Dans leur secteur
+            Un acteur de votre secteur
           </span>
-          <p className="text-sm text-texte">
-            Nous accompagnons <span className="font-semibold">{reference.texte}</span>
-            {reference.autres > 0 && reference.cites.length > 0
-              ? `, et ${reference.autres} autre${reference.autres > 1 ? "s" : ""} client${reference.autres > 1 ? "s" : ""} non cité${reference.autres > 1 ? "s" : ""}`
-              : ""}
-            .
-          </p>
-          <span className="text-xs text-texte-doux">
-            {reference.appui === "NAF" ? "Même code NAF" : "Même secteur saisi (pas de code NAF commun)"}
-            {reference.cites.length > 0 ? " · référence citable" : " · aucun client citable : ne pas nommer"}
-          </span>
+          {reference ? (
+            <>
+              <p className="text-sm text-texte">
+                Nous accompagnons <span className="font-semibold">{reference.texte}</span>
+                {reference.autres > 0 && reference.cites.length > 0
+                  ? `, et ${reference.autres} autre${reference.autres > 1 ? "s" : ""} client${reference.autres > 1 ? "s" : ""} non cité${reference.autres > 1 ? "s" : ""}`
+                  : ""}
+                .
+              </p>
+              <span className="text-xs text-texte-doux">
+                {reference.appui === "NAF" ? "Même code NAF" : "Même secteur saisi (pas de code NAF commun)"}
+                {reference.cites.length > 0 ? " · référence citable" : " · aucun client citable : ne pas nommer"}
+              </span>
+            </>
+          ) : null}
+          {referenceManquante ? <p className="text-xs text-texte-doux">{referenceManquante}</p> : null}
         </Carte>
-      ) : null}
+      )}
 
       {histoire ? (
         <Carte className="flex flex-col gap-2 p-4">
@@ -157,6 +169,6 @@ export function PourAccrocher({ aide }: { aide: AideAppel }) {
           ))}
         </Carte>
       ) : null}
-    </div>
+    </section>
   );
 }

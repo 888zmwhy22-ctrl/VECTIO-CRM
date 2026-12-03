@@ -1754,7 +1754,10 @@ décision, pas paraphraser le *quoi* du code.
       jamais sur un prospect. La case est sur la VUE D'ENSEMBLE d'un compte
       client (carte « Aide à l'appel ») pour qui peut la cocher, et dans
       l'onglet Informations pour tous. Sinon « un acteur de votre secteur ». Même
-      secteur = même code NAF (`cleNaf`), sinon même secteur saisi.
+      secteur = même code NAF (`cleNaf`), sinon même secteur saisi. Le
+      panneau s'intitule « Pour accrocher » ; sa rubrique « Un acteur de
+      votre secteur » ne disparaît jamais en silence : vide ou masquée, elle
+      dit quelle donnée manque (`referenceManquante`, pur).
     - **LE CODE NAF** vient de l'Annuaire des entreprises (proposition
       confirmée, règle 45) ou se saisit sur la fiche compte.
     - **LE PRÉNOM D'UN CONSULTANT** ne sort que dans l'historique du compte

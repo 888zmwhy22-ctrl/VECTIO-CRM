@@ -43,6 +43,7 @@ import {
   choisirReference,
   cleNaf,
   cleSecteur,
+  referenceManquante,
   composerPhrases,
   MODELES_ACCROCHE_PAR_DEFAUT,
   type ModelesAccroche,
@@ -60,6 +61,8 @@ import { nomComplet } from "@/lib/utils";
 export type AideAppel = {
   opposition: { contact: boolean; nommes: string[]; horsPerimetre: number } | null;
   reference: ReferenceSecteur | null;
+  /** Ce qui manque pour que « Un acteur de votre secteur » nomme quelqu'un ; `null` sinon. */
+  referenceManquante: string | null;
   histoire: {
     clientDepuis: Date | null;
     missions: { id: string; poste: string; compte: string; debut: Date | null; fin: Date | null; enCours: boolean; consultant: string | null }[];
@@ -155,12 +158,16 @@ export async function lireAideAppel(contactId: string, contexte: Contexte, maint
         }
       : null;
 
-  const vide: AideAppel = { opposition, reference: null, histoire: null, personnes: null, signaux: [], phrases: [] };
+  const vide: AideAppel = { opposition, reference: null, referenceManquante: null, histoire: null, personnes: null, signaux: [], phrases: [] };
   // On n'aide pas à appeler quelqu'un qu'on ne doit pas appeler.
   if (contact.optOut) return reussite(vide);
   const modeles = await lireModelesAccroche();
   if (!compte) {
-    return reussite({ ...vide, phrases: composerPhrases(modeles, { compte: null, consultant: null, collegue: null, signal: null, reference: null, secteur: null, clientDepuis: null, note: contact.notes }) });
+    return reussite({
+      ...vide,
+      referenceManquante: referenceManquante({ aUnCompte: false, naf: null, secteur: null, reference: null }),
+      phrases: composerPhrases(modeles, { compte: null, consultant: null, collegue: null, signal: null, reference: null, secteur: null, clientDepuis: null, note: contact.notes }),
+    });
   }
 
   const ilYa90Jours = addDays(maintenant, -90);
@@ -310,7 +317,15 @@ export async function lireAideAppel(contactId: string, contexte: Contexte, maint
     note: contact.notes,
   });
 
-  return reussite({ opposition, reference, histoire, personnes, signaux: lignesSignaux, phrases });
+  return reussite({
+    opposition,
+    reference,
+    referenceManquante: referenceManquante({ aUnCompte: true, naf, secteur, reference }),
+    histoire,
+    personnes,
+    signaux: lignesSignaux,
+    phrases,
+  });
 }
 
 // -----------------------------------------------------------------------------
