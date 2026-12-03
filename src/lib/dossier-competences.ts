@@ -25,7 +25,7 @@
 
 import { COMPETENCES } from "@/lib/referentiels";
 import { competencesDuTexte } from "@/lib/cv/extraction";
-import { lirePeriode, anneesDepuis, type Mois } from "@/lib/cv/periodes-cv";
+import { lirePeriode, anneesDepuis, type Mois, type PeriodeLue } from "@/lib/cv/periodes-cv";
 import { premierMois, type ExperienceLue } from "@/lib/cv/linkedin";
 import { lireProfil } from "@/lib/cv/profil";
 import { trigramme } from "@/lib/documents-mission";
@@ -327,7 +327,7 @@ export function lireFormations(lignes: readonly string[]): FormationDossier[] {
     const diplome = ligne
       .replace(/[·•]?\s*\(?\s*(?:19|20)\d{2}(?:\s*[-–]\s*(?:(?:19|20)\d{2}|aujourd'hui|present))?\s*\)?/gi, " ")
       .replace(/\s+/g, " ")
-      .replace(/^[\s:,–-]+|[\s:,–-]+$/g, "");
+      .replace(/^[\s:,·•—–-]+|[\s:,·•—–-]+$/g, "");
     const avant = i > 0 && !nettes[i - 1].match(ANNEE) && !formations.some((f) => f.etablissement === nettes[i - 1]) ? nettes[i - 1] : null;
     const apres = nettes[i + 1] && !nettes[i + 1].match(ANNEE) ? nettes[i + 1] : null;
     const linkedin = /·|\(\s*(?:19|20)\d{2}/.test(ligne);
@@ -370,6 +370,8 @@ export function brouillonDuDossier(texteCv: string, candidat: CandidatDuDossier,
   );
   const debut: Mois | null = premierMois(profil.experiences);
 
+  const posteEgare = dans("LANGUES").find(estUnIntitule) ?? null;
+
   const saisies = [
     ...(candidat.competences ?? "").split(/[,;\n]/),
     ...profil.champs.competences,
@@ -377,15 +379,164 @@ export function brouillonDuDossier(texteCv: string, candidat: CandidatDuDossier,
   ];
   return {
     trigramme: trigramme(candidat.prenom, candidat.nom),
-    poste: candidat.titre ?? profil.champs.titre ?? "",
+    // Sur un CV en deux colonnes, l'intitulé du poste tombe parfois dans la
+    // rubrique voisine (sous LANGUES, souvent) : il y sert de poste à défaut
+    // d'un autre, et n'y passe jamais pour une langue.
+    poste: candidat.titre ?? profil.champs.titre ?? posteEgare ?? "",
     anneesExperience: anneesEnClair(
       candidat.anneesExperience ?? profil.champs.anneesExperience ?? (debut ? anneesDepuis(debut, maintenant) : null),
     ),
     competences: regrouperCompetences(saisies, dans("COMPETENCES")),
-    langues: dans("LANGUES").map(lireLangue).filter((l): l is LangueDossier => l !== null),
+    langues: dans("LANGUES").filter((ligne) => !estUnIntitule(ligne)).map(lireLangue).filter((l): l is LangueDossier => l !== null),
     formations: lireFormations(dans("FORMATION")),
-    experiences: experiencesDuTexte(lignes, lues),
+    // Un export LinkedIn a sa forme fixe, déjà bien lue ; un CV classique
+    // s'ancre sur ses dates, et ne retombe sur l'ancienne lecture que s'il
+    // n'a ni rubrique Expérience ni dates.
+    experiences: (profil.origine === "CV" ? experiencesParPeriodes(lignes, lues) : null) ?? experiencesDuTexte(lignes, lues),
   };
+}
+
+// -----------------------------------------------------------------------------
+//  Les expériences d'un CV classique : ancrées sur leurs dates (recette du 04/12/2026)
+// -----------------------------------------------------------------------------
+//  La lecture des périodes de `lireProfil` sert le pré-remplissage : elle ne
+//  dit pas OÙ chaque expérience commence ni ce qui lui appartient. Sur un CV
+//  dont les dates sont seules sur leur ligne, ou au-dessous de l'intitulé et de
+//  l'entreprise, le dossier sortait mal coupé, voire vide. Ici, chaque ligne
+//  de dates de la rubrique Expérience OUVRE une expérience, et la FORME du CV
+//  se lit sur la première : des lignes d'en-tête au-dessus (forme LinkedIn,
+//  « intitulé, entreprise, dates ») ou aucune (« dates, puis en-tête »). Tout
+//  ce qui suit, jusqu'à l'en-tête suivant, devient contexte, missions ou
+//  environnement : rien ne se perd.
+
+const CONTRAT = /^(cdi|cdd|freelance|independante?|stage|alternance|interim|temps plein|temps partiel|full[- ]time|part[- ]time|portage salarial|salariee?|contrat pro(fessionnalisation)?)$/;
+const DUREE = /\(?\b\d+\s*(?:ans?|mois|years?|yrs?|months?)\b(?:\s*(?:et\s*)?\d+\s*(?:mois|months?))?\)?/gi;
+const ROLE =
+  /\b(chef|cheffe|responsable|directeur|directrice|manager|consultante?|ingenieure?|developpeuse|developpeur|analyste?|architecte|lead|stagiaire|technicienne?|administrat(?:eur|rice)|experte?|product owner|scrum master|devops|engineer|developer|charge|chargee|assistante?|controleur|controleuse|auditeur|auditrice|formateur|formatrice|head|cto|cio|dsi|pmo|moa|moe|amoa|designer|testeur|testeuse|business analyst|commerciale?|ceo|fondateur|fondatrice|gerante?)\b/;
+const SEPARATEURS_ENTETE = /\s+[|·•@—–-]\s+|\s+chez\s+|\s+at\s+/;
+const BORDS = /^[\s|·•,;:—–-]+|[\s|·•,;:—–-]+$/g;
+
+/** Une ligne courte, sans niveau ni ponctuation, qui nomme un métier : un intitulé de poste. */
+function estUnIntitule(ligne: string): boolean {
+  const { texte } = sansPuce(ligne);
+  return texte.length <= 60 && !/[:(),;.]/.test(texte) && ROLE.test(normaliser(texte));
+}
+
+/** Les mois sont-ils écrits ? « 2013 – 2017 » ne devient pas « Janvier 2013 – Décembre 2017 ». */
+function periodeEcrite(periode: PeriodeLue): string {
+  const avecMois = /(?<!\d)\d{1,2}\s*[/.-]\s*\d{2,4}|\b(janv|fevr|fev|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)/.test(periode.ecrit);
+  const enTexte = (mois: Mois) => `${mois.annee}-${String(mois.mois).padStart(2, "0")}`;
+  if (avecMois) {
+    return periodeEnClair({ debut: periode.debut ? enTexte(periode.debut) : null, fin: periode.fin ? enTexte(periode.fin) : null, enCours: periode.enCours });
+  }
+  const debut = periode.debut?.annee;
+  if (!debut) return "";
+  if (periode.enCours) return `Depuis ${debut}`;
+  return periode.fin && periode.fin.annee !== debut ? `${debut} – ${periode.fin.annee}` : String(debut);
+}
+
+/** La ligne de dates sans ses dates ni sa durée : ce qui reste est un en-tête (« ENTREPRISE — Titre »). */
+function resteDeLaLigne(ligne: string, periode: PeriodeLue): string {
+  const normale = normaliser(ligne);
+  const position = normale.indexOf(periode.ecrit);
+  const reste =
+    position >= 0 && normale.length === ligne.length
+      ? `${ligne.slice(0, position)} ${ligne.slice(position + periode.ecrit.length)}`
+      : "";
+  return reste.replace(DUREE, " ").replace(/\s+/g, " ").replace(BORDS, "").trim();
+}
+
+/** Une ligne qui peut être un intitulé ou une entreprise : courte, sans puce ni ponctuation finale. */
+function enteteProbable(ligne: string): boolean {
+  return !PUCE.test(ligne) && ligne.length <= 90 && !CONTEXTE.test(ligne) && !ENVIRONNEMENT.test(ligne) && !/[.;:!?]$/.test(ligne) && !lirePeriode(ligne);
+}
+
+/** L'intitulé et l'entreprise d'un en-tête ; la lecture du profil départage quand elle les a trouvés. */
+function titreEtEntreprise(entete: readonly string[], lue: ExperienceLue | undefined): { titre: string; entreprise: string } {
+  const texte = normaliser(entete.join(" "));
+  if (lue?.entreprise && lue.role && texte.includes(normaliser(lue.entreprise)) && texte.includes(normaliser(lue.role))) {
+    return { titre: lue.role, entreprise: lue.entreprise };
+  }
+  const morceaux = entete
+    .flatMap((ligne) => ligne.split(SEPARATEURS_ENTETE))
+    .map((morceau) => morceau.replace(DUREE, " ").replace(/\s+/g, " ").replace(BORDS, "").trim())
+    .filter((morceau) => morceau && !CONTRAT.test(normaliser(morceau)));
+  const estRole = (morceau: string) => ROLE.test(normaliser(morceau));
+  const enCapitales = (morceau: string) => /\p{L}/u.test(morceau) && morceau === morceau.toLocaleUpperCase("fr-FR");
+  const entreprise =
+    morceaux.find((m) => enCapitales(m) && !estRole(m)) ?? morceaux.find((m) => !estRole(m)) ?? (morceaux.length > 1 ? morceaux[1] : "");
+  const titre = morceaux.find((m) => m !== entreprise && estRole(m)) ?? morceaux.find((m) => m !== entreprise) ?? "";
+  return { titre, entreprise };
+}
+
+function experiencesParPeriodes(
+  lignes: ReturnType<typeof lignesRangees>,
+  lues: readonly ExperienceLue[],
+): ExperienceDossier[] | null {
+  const titreExperience = lignes.findIndex((l) => l.titre && l.rubrique === "EXPERIENCE");
+  if (titreExperience < 0) return null;
+  // La rubrique, jusqu'à la rubrique suivante.
+  const zone: string[] = [];
+  for (let i = titreExperience + 1; i < lignes.length && !(lignes[i].titre && lignes[i].rubrique !== "EXPERIENCE"); i++) {
+    if (!lignes[i].titre) zone.push(lignes[i].ligne);
+  }
+  const ancres = zone
+    .map((ligne, index) => ({ index, periode: ligne.length <= 120 ? lirePeriode(ligne) : null }))
+    .filter((a): a is { index: number; periode: PeriodeLue } => a.periode !== null);
+  if (ancres.length === 0) return null;
+
+  // La forme du CV, lue sur la première expérience : combien de lignes d'en-tête AU-DESSUS des dates.
+  let auDessus = 0;
+  if (!resteDeLaLigne(zone[ancres[0].index], ancres[0].periode)) {
+    while (auDessus < 2 && ancres[0].index - auDessus - 1 >= 0 && enteteProbable(zone[ancres[0].index - auDessus - 1])) auDessus += 1;
+  }
+
+  const blocs = ancres.map((ancre, rangAncre) => {
+    const precedente = rangAncre > 0 ? ancres[rangAncre - 1].index : -1;
+    const reste = resteDeLaLigne(zone[ancre.index], ancre.periode);
+    const entete: string[] = [];
+    let debut = ancre.index;
+    let finEntete = ancre.index;
+    if (reste) entete.push(reste);
+    else if (auDessus > 0) {
+      for (let i = ancre.index - 1; i > precedente && i >= ancre.index - auDessus && enteteProbable(zone[i]); i--) {
+        entete.unshift(zone[i]);
+        debut = i;
+      }
+    } else if (ancre.index + 1 < zone.length && enteteProbable(zone[ancre.index + 1])) {
+      entete.push(zone[ancre.index + 1]);
+      finEntete = ancre.index + 1;
+    }
+    return { ancre, entete, debut, finEntete };
+  });
+
+  return blocs.map((bloc, rangBloc) => {
+    const finCorps = rangBloc + 1 < blocs.length ? blocs[rangBloc + 1].debut : zone.length;
+    const corps = zone.slice(bloc.finEntete + 1, finCorps);
+    const lue = lues.find(
+      (experience) =>
+        bloc.ancre.periode.debut &&
+        experience.debut === `${bloc.ancre.periode.debut.annee}-${String(bloc.ancre.periode.debut.mois).padStart(2, "0")}`,
+    );
+    const { titre, entreprise } = titreEtEntreprise(bloc.entete, lue);
+    const contexte: string[] = [];
+    const environnement: string[] = [];
+    const missions: string[] = [];
+    for (const ligne of corps) {
+      const { texte } = sansPuce(ligne);
+      if (CONTEXTE.test(texte)) contexte.push(texte.replace(/^contexte\s*:\s*/i, ""));
+      else if (ENVIRONNEMENT.test(texte)) environnement.push(texte.replace(ENVIRONNEMENT, ""));
+      else missions.push(ligne);
+    }
+    return {
+      periode: periodeEcrite(bloc.ancre.periode),
+      entreprise: enMajuscules(entreprise),
+      titre,
+      contexte: contexte.length > 0 ? contexte.join(" ") : null,
+      missions: recollerLignes(missions),
+      environnement: environnement.length > 0 ? environnement.join(", ") : null,
+    };
+  });
 }
 
 // -----------------------------------------------------------------------------

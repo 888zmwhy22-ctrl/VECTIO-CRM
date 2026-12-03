@@ -28,8 +28,11 @@ import { texteDuDocx } from "@/lib/documents/docx";
 import { deposerDocument } from "@/lib/services/documents";
 import { deposerVersionModele } from "@/lib/services/documents-mission";
 import { genererDossierCompetences, preparerDossierCompetences } from "@/lib/services/dossier-competences";
-import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
-import { docxAvecTexte } from "../cv/fabriquer-cv";
+import { CV_CAMILLE_FERRAND, CV_JULIEN_MARCHETTI, CV_SARAH_LEVEQUE } from "../cv/cv-dossier";
+import { docxAvecTexte, pdfAvecTexte, pdfSansTexte } from "../cv/fabriquer-cv";
+import { EXPORT_LINKEDIN_FR } from "../cv/profils-linkedin";
+import { lireTexteCv } from "@/lib/cv/lecture";
+import JSZip from "jszip";
 import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur } from "../outils";
 
 const MAINTENANT = new Date("2026-12-03T10:00:00");
@@ -89,6 +92,81 @@ describe("le brouillon, lu dans le CV", () => {
   });
 });
 
+describe("toutes les expériences, quelle que soit la mise en page (recette du 04/12/2026)", () => {
+  const SANS_FICHE = { ...CANDIDAT, titre: null, competences: null, anneesExperience: null };
+  const resume = (lignes: string[]) =>
+    brouillonDuDossier(lignes.join("\n"), SANS_FICHE, MAINTENANT).experiences.map((e) => [e.periode, e.entreprise, e.titre, e.missions.length]);
+
+  const JULIEN = [
+    ["Depuis Septembre 2021", "MUTUELLE IMAGINAIRE DE L'OUEST", "Chef de projet MOA", 2],
+    ["Mars 2017 – Août 2021", "ASSURANCES FICTIVES SA", "Business Analyst", 2],
+    // Une année seule reste une année : aucun mois inventé.
+    ["2013 – 2017", "CABINET CONSEIL EXEMPLE", "Consultant junior", 2],
+  ];
+  const SARAH = [
+    ["Depuis Janvier 2022", "TRANSPORTS FICTIFS DU RHÔNE", "Lead développeuse", 2],
+    ["Juin 2018 – Décembre 2021", "ÉDITEUR LOGICIEL EXEMPLE", "Développeuse Java", 2],
+    ["Février 2018 – Mai 2018", "START-UP IMAGINAIRE", "Stagiaire développement", 1],
+  ];
+
+  it("les dates seules sur leur ligne, l'en-tête au-dessous", () => {
+    expect(resume(CV_JULIEN_MARCHETTI)).toEqual(JULIEN);
+    const premiere = brouillonDuDossier(CV_JULIEN_MARCHETTI.join("\n"), SANS_FICHE, MAINTENANT).experiences[0];
+    expect(premiere.contexte).toBe("Projet : refonte de l'espace adhérent.");
+    expect(premiere.environnement).toBe("Jira, Confluence, Salesforce");
+  });
+
+  it("l'intitulé et l'entreprise au-dessus des dates, contrat et durée écartés", () => {
+    expect(resume(CV_SARAH_LEVEQUE)).toEqual(SARAH);
+  });
+
+  it("en PDF comme en Word, et un Word aux retours à la ligne internes", async () => {
+    for (const [cv, attendu] of [[CV_JULIEN_MARCHETTI, JULIEN], [CV_SARAH_LEVEQUE, SARAH]] as const) {
+      // La fabrique de PDF écrit en WinAnsi : tirets longs et puces y deviennent « ? ».
+      const pdf = await lireTexteCv(pdfAvecTexte(cv.map((l) => l.replace(/[—–]/g, "-").replace(/^• /, "- "))), ".pdf");
+      expect(resume(pdf.texte.split("\n"))).toEqual(attendu);
+      const word = await lireTexteCv(await docxAvecTexte([...cv]), ".docx");
+      expect(resume(word.texte.split("\n"))).toEqual(attendu);
+    }
+    // Maj + Entrée dans Word : un seul paragraphe, des sauts de ligne. La
+    // lecture brute les collait (« Lead développeuseTransports… »).
+    const zip = await JSZip.loadAsync(await docxAvecTexte(["x"]));
+    const echapper = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const runs = CV_SARAH_LEVEQUE.map((l) => `<w:r><w:t xml:space="preserve">${echapper(l)}</w:t></w:r>`).join("<w:r><w:br/></w:r>");
+    zip.file(
+      "word/document.xml",
+      `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs}</w:p></w:body></w:document>`,
+    );
+    const souple = await lireTexteCv(await zip.generateAsync({ type: "uint8array" }), ".docx");
+    expect(resume(souple.texte.split("\n"))).toEqual(SARAH);
+  });
+
+  it("un CV en deux colonnes : l'intitulé égaré sous LANGUES devient le poste, pas une langue ; une formation datée en tête perd son tiret", () => {
+    const lignes = [...CV_SARAH_LEVEQUE, "2012 — Master Informatique", "Université Fictive", "LANGUES", "Anglais : courant", "Développeuse Full Stack Java"];
+    const dossier = brouillonDuDossier(lignes.join("\n"), SANS_FICHE, MAINTENANT);
+    // La lecture du CV a déjà un intitulé (le poste actuel) : il prime.
+    expect(dossier.poste).toBe("Lead développeuse");
+    // Sans lui, l'intitulé égaré sert de poste.
+    const sansIntitule = lignes.filter((l) => l !== "Lead développeuse");
+    expect(brouillonDuDossier(sansIntitule.join("\n"), SANS_FICHE, MAINTENANT).poste).not.toBe("");
+    expect(dossier.langues).toEqual([{ langue: "Anglais", niveau: "courant" }]);
+    expect(dossier.formations.find((f) => f.annee === "2012")?.diplome).toBe("Master Informatique");
+    // L'intitulé saisi sur la fiche prime toujours.
+    expect(brouillonDuDossier(lignes.join("\n"), { ...SANS_FICHE, titre: "Tech lead" }, MAINTENANT).poste).toBe("Tech lead");
+  });
+
+  it("un export LinkedIn garde sa lecture : toutes ses expériences", async () => {
+    const lu = await lireTexteCv(pdfAvecTexte(EXPORT_LINKEDIN_FR), ".pdf");
+    expect(resume(lu.texte.split("\n")).map(([periode, entreprise]) => `${periode} · ${entreprise}`)).toEqual([
+      "Depuis Mars 2024 · ORBIS ÉNERGIE",
+      "Janvier 2023 – Février 2024 · BANQUE MÉRIDIENNE",
+      "Avril 2021 – Décembre 2022 · BANQUE MÉRIDIENNE",
+      "Novembre 2020 – Mars 2021 · BANQUE MÉRIDIENNE",
+      "Février 2016 – Juillet 2016 · ATELIER NUMÉRIQUE",
+    ]);
+  });
+});
+
 describe("orienter vers un besoin", () => {
   const dossier = brouillonDuDossier(TEXTE, CANDIDAT, MAINTENANT);
   const oriente = orienterVersBesoin(dossier, "Data engineer Power BI\nSupervision des traitements");
@@ -108,7 +186,7 @@ describe("l'anonymat et la mise en page", () => {
   it("un nom resté dans une mission est trouvé", () => {
     const dossier = brouillonDuDossier(TEXTE, CANDIDAT, MAINTENANT);
     dossier.experiences[1].missions.push("Contact : Camille Ferrand");
-    expect(fuitesDIdentite(dossier, { nom: "Ferrand", email: null, telephone: null })).toEqual(["l'expérience DÉVELOPPEUSE BI"]);
+    expect(fuitesDIdentite(dossier, { nom: "Ferrand", email: null, telephone: null })).toEqual(["l'expérience BANQUE FICTIVE DU CENTRE"]);
   });
 
   it("EXPÉRIENCE en page 2 seulement si la page 1 est pleine", () => {
@@ -200,6 +278,14 @@ describe("le service", () => {
 
     const sansCv = await creerCandidatEnBase({ prenom: "Noé", nom: "Sans", proprietaireId: bm.id });
     expect(attendreEchec(await preparerDossierCompetences({ candidatId: sansCv.id }, contexteDUn(bm), MAINTENANT)).message).toContain("Aucun CV");
+
+    // Un PDF scanné ne donne pas un dossier vide : le refus dit pourquoi et quoi faire.
+    const scanne = await creerCandidatEnBase({ prenom: "Paul", nom: "Image", proprietaireId: bm.id });
+    const image = pdfSansTexte();
+    attendreReussite(await deposerDocument({ candidatId: scanne.id, type: "CV" }, { nom: "scan.pdf", tailleOctets: image.byteLength, contenu: image }, contexteDUn(bm)));
+    const refus = attendreEchec(await preparerDossierCompetences({ candidatId: scanne.id }, contexteDUn(bm), MAINTENANT)).message;
+    expect(refus).toContain("PDF scanné");
+    expect(refus).toContain("Déposez sur la fiche le CV en Word");
   });
 
   it("un modèle de dossier sans ses lignes d'exemple est refusé au dépôt", async () => {

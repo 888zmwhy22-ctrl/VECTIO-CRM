@@ -114,7 +114,7 @@ async function texteDuCv(candidatId: string, contexte: Contexte) {
   const extension = /\.[a-z0-9]+$/i.exec(source.nomFichier)?.[0].toLowerCase() ?? "";
   const { issue, texte } = await lireTexteCv(fichier.donnees.contenu, extension);
   if (issue === "SCANNE") {
-    return { refus: echec(`« ${source.nomFichier} » est une image (PDF scanné) : il faut un CV dont le texte se sélectionne.`), texte: "", nomFichier: null };
+    return { refus: echec(`« ${source.nomFichier} » est une image (PDF scanné) : le CRM n'y lit aucun texte, donc aucune expérience. Déposez sur la fiche le CV en Word, ou un PDF enregistré depuis Word (son texte se sélectionne), puis rouvrez le dossier.`), texte: "", nomFichier: null };
   }
   if (issue !== "LU") return { refus: echec(`« ${source.nomFichier} » ne se lit pas : un PDF ou un Word (.docx) est attendu.`), texte: "", nomFichier: null };
   return { refus: null, texte, nomFichier: source.nomFichier };

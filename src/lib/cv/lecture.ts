@@ -41,10 +41,26 @@ async function texteDuPdf(octets: Uint8Array): Promise<string> {
   return text;
 }
 
+/**
+ * Le texte d'un Word, LIGNE PAR LIGNE. La lecture brute de mammoth perd les
+ * retours à la ligne internes d'un paragraphe (Maj + Entrée) et colle les
+ * cellules d'un tableau : « Lead développeuseTransports Fictifs du Rhône ».
+ * On passe donc par son HTML : un paragraphe, un saut de ligne, une cellule
+ * ou un titre ferment une ligne ; un élément de liste garde sa puce.
+ */
 async function texteDuDocx(octets: Uint8Array): Promise<string> {
   const mammoth = await import("mammoth");
-  const { value } = await mammoth.extractRawText({ buffer: Buffer.from(octets) });
-  return value;
+  const { value } = await mammoth.convertToHtml({ buffer: Buffer.from(octets) });
+  return value
+    .replace(/<li[^>]*>/gi, "\n• ")
+    .replace(/<br\s*\/?>|<\/(?:p|li|td|th|tr|h[1-6]|div)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 /**
