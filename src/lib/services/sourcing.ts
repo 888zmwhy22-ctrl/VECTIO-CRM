@@ -87,6 +87,7 @@ import {
   ecrireDocument,
   nouvelIdentifiantDocument,
   rangerFichierCandidat,
+  reserverNumeroCandidat,
   retirerFichierOrphelin,
   verifierFichierDocument,
   type FichierRecu,
@@ -557,9 +558,18 @@ export async function sourcerCandidat(
 
   const candidatId = randomUUID().replaceAll("-", "");
   const documentId = verifie ? nouvelIdentifiantDocument() : null;
-  const cleStockage =
-    verifie && documentId
-      ? await rangerFichierCandidat({ id: candidatId, prenom: fiche.prenom, nom: fiche.nom }, documentId, verifie.donnees)
+  // Lot 11a : la référence est réservée avant le dépôt, que le dossier porte.
+  const numero = verifie && documentId ? await reserverNumeroCandidat() : null;
+  const range =
+    verifie && documentId && numero
+      ? await rangerFichierCandidat(
+          { id: candidatId, prenom: fiche.prenom, nom: fiche.nom, numero },
+          documentId,
+          verifie.donnees,
+          { type: "CV" },
+          contexte,
+          maintenant,
+        )
       : null;
 
   try {
@@ -569,6 +579,7 @@ export async function sourcerCandidat(
           ...fiche,
           ...clesDeDedoublonnage(fiche),
           id: candidatId,
+          ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
           source,
           etape: "SOURCING",
@@ -584,11 +595,12 @@ export async function sourcerCandidat(
       });
       await journaliserCreation(transaction, "CANDIDAT", candidat.id, contexte);
 
-      if (verifie && documentId && cleStockage) {
+      if (verifie && documentId && range) {
         await ecrireDocument(
           transaction,
-          { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, cleStockage },
+          { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, range },
           contexte,
+          maintenant,
         );
       }
 
@@ -626,14 +638,14 @@ export async function sourcerCandidat(
         issue,
         etape: candidat.etape,
         statut: candidat.statut,
-        cvRange: Boolean(cleStockage),
+        cvRange: Boolean(range),
         informationAvantLe: candidat.informationRgpdAvantLe,
       };
     });
     signalerActivite();
     return reussite(bilan);
   } catch (erreur) {
-    if (cleStockage) await retirerFichierOrphelin(cleStockage);
+    if (range) await retirerFichierOrphelin(range.cle);
     if (estDoublonEnBase(erreur)) {
       return echec(
         "Un candidat avec cet email, ce téléphone ou ce profil LinkedIn vient d'être enregistré par quelqu'un d'autre. Relancez la recherche pour le retrouver.",
@@ -763,12 +775,12 @@ export async function joindreCvSourcing(
   const ajoutees = competencesDetectees.filter((libelleCompetence) => !avant.includes(normaliser(libelleCompetence)));
 
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat(actuel, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat(actuel, documentId, verifie.donnees, { type: typePiece }, contexte, maintenant);
   try {
     await db.$transaction(async (transaction) => {
       await ecrireDocument(
         transaction,
-        { documentId, candidatId, missionId: null, type: typePiece, fichier: verifie.donnees, cleStockage },
+        { documentId, candidatId, missionId: null, type: typePiece, fichier: verifie.donnees, range },
         contexte,
       );
       if (competences !== actuel.competences) {
@@ -777,7 +789,7 @@ export async function joindreCvSourcing(
       }
     });
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
   return reussite({ competencesAjoutees: competences === actuel.competences ? [] : ajoutees, typePiece });

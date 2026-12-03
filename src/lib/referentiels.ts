@@ -905,10 +905,12 @@ export const TYPES_DOCUMENT = [
     // Corrections terrain V1 (26/11/2026) : facultative pour l'instant, avec un
     // rappel au D+. Elle deviendra exigée — et pourra être GÉNÉRÉE par le CRM —
     // avec le lot Documents de mission.
+    // Lot 11a : « PTF » à la lecture, technique et FINANCIÈRE. La valeur
+    // stockée reste PTC (règle 14) : elle est en base et au journal.
     valeur: "PTC",
-    libelle: "PTC",
+    libelle: "PTF",
     ton: "accent",
-    aide: "Proposition technique et commerciale, déposée au R+ ou au D+. Facultative pour l'instant.",
+    aide: "Proposition technique et financière, déposée au R+ ou au D+. Facultative pour l'instant.",
   },
   { valeur: "AVENANT", libelle: "Avenant", ton: "accent", aide: "Renouvellement signé d'une mission." },
   {
@@ -942,6 +944,39 @@ export const TYPES_DOCUMENT_RH: readonly TypeDocument[] = ["BILAN_SIGNE", "ENTRE
 
 export function estDocumentRh(type: string): boolean {
   return (TYPES_DOCUMENT_RH as readonly string[]).includes(type);
+}
+
+/**
+ * Lot 11a — le statut d'un document (ISO 9001, 7.5). Un document GÉNÉRÉ naît
+ * BROUILLON ; il passe ENVOYÉ d'un geste ; la pièce SIGNÉE est celle qu'on
+ * DÉPOSE ensuite — un document généré ne devient jamais « signé » (règle 47).
+ */
+export const STATUTS_DOCUMENT = [
+  { valeur: "BROUILLON", libelle: "Brouillon", ton: "neutre", aide: "Généré par le CRM, pas encore envoyé." },
+  { valeur: "ENVOYE", libelle: "Envoyé", ton: "info", aide: "Généré et envoyé, en attente de la pièce signée." },
+  { valeur: "SIGNE", libelle: "Signé", ton: "succes", aide: "La pièce signée, déposée." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutDocument = (typeof STATUTS_DOCUMENT)[number]["valeur"];
+
+/**
+ * Les pièces qui se SIGNENT : déposées, elles naissent « signées ». Les autres
+ * (un CV, un titre de séjour) n'ont pas de statut : la signature n'y a pas de sens.
+ */
+export const TYPES_DOCUMENT_SIGNES: readonly TypeDocument[] = [
+  "CONTRAT",
+  "ORDRE_MISSION",
+  "PTC",
+  "AVENANT",
+  "SUIVI_MISSION",
+  "BILAN_SIGNE",
+  "ENTRETIEN_PARCOURS_SIGNE",
+];
+
+/** Le statut d'un document à sa naissance : généré, déposé et signé, ou sans objet. */
+export function statutALaNaissance(type: string, genere: boolean): StatutDocument | null {
+  if (genere) return "BROUILLON";
+  return (TYPES_DOCUMENT_SIGNES as readonly string[]).includes(type) ? "SIGNE" : null;
 }
 
 /** Ce que le dépôt ORDINAIRE propose et accepte : tout sauf les pièces RH. */
@@ -1419,6 +1454,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },
   { valeur: "MODELE_ACCROCHE", libelle: "Phrases d'accroche", ton: "neutre" },
   { valeur: "MODELE_DOCUMENT", libelle: "Modèle de document", ton: "neutre" },
+  // Lot 11a : le plan de classement (ISO 9001, 7.5), réglé à l'écran.
+  { valeur: "PROCESSUS_DOCUMENTAIRE", libelle: "Processus documentaire", ton: "neutre" },
+  { valeur: "TYPE_DOCUMENTAIRE", libelle: "Type de document", ton: "neutre" },
+  { valeur: "REGLE_CLASSEMENT", libelle: "Règle de classement", ton: "neutre" },
   // Lot I6 : la durée de conservation des contacts.
   { valeur: "PARAMETRES_RGPD", libelle: "Réglages de conservation RGPD", ton: "neutre" },
   // Lot 10f : le point hebdo. Trace ISO 9001 — qui a envoyé, validé, rouvert

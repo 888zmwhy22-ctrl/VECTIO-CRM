@@ -2251,6 +2251,102 @@ async function lesConseilsDeDirection(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT 11a : la bibliothèque documentaire. Sa recherche ne montre que ce
+ * qu'on ouvrirait depuis la fiche — un document hors du périmètre n'y
+ * apparaît pas, même cherché par son nom — et un BM n'y lit aucun conseil de
+ * direction, là où le COSMIC FOUNDER lit « à codifier » sur un modèle sans code.
+ */
+async function laBibliotheque(utilisateurs: Personne[]) {
+  titre("29. La bibliothèque documentaire");
+  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!alternant || !manager || !fondateur) {
+    verifier("un Alternant, un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+
+  // Un document de mission, rangé et classé, sur un consultant que l'Alternant ne voit pas.
+  const missions = await db.mission.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    select: { id: true, candidatId: true, proprietaireId: true, entite: true },
+  });
+  let choisie: (typeof missions)[number] | undefined;
+  for (const mission of missions) {
+    if ((await ouvrir(`/candidats/${mission.candidatId}`, alternant)).statut === 404) {
+      choisie = mission;
+      break;
+    }
+  }
+  const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
+  if (!choisie || !porteur) {
+    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    return;
+  }
+  const nomFichier = "controle-ecrans-bibliotheque.pdf";
+  const document =
+    (await db.document.findFirst({ orderBy: ORDRE_FIXE, where: { candidatId: choisie.candidatId, nomFichier }, select: { id: true } })) ??
+    (await db.document.create({
+      data: {
+        candidatId: choisie.candidatId,
+        missionId: choisie.id,
+        type: "ORDRE_MISSION",
+        nomFichier,
+        typeMime: "application/pdf",
+        tailleOctets: 9,
+        cleStockage: `${choisie.candidatId}/controlebibliotheque.pdf`,
+        entite: choisie.entite,
+        processusCode: "GRH",
+        cheminClassement: `${choisie.entite}/GRH/ORDRE_MISSION/2026/C-0000`,
+        statut: "SIGNE",
+      },
+      select: { id: true },
+    }));
+
+  const recherche = "/bibliotheque?texte=controle-ecrans-bibliotheque";
+  const parLePorteur = await ouvrir(recherche, porteur);
+  verifier(
+    "le porteur de la mission trouve le document",
+    parLePorteur.statut === 200 && parLePorteur.html.includes(`data-document="${document.id}"`),
+    `Statut ${parLePorteur.statut}.`,
+  );
+  const parLAlternant = await ouvrir(recherche, alternant);
+  verifier(
+    "l'Alternant ouvre la bibliothèque, mais le document hors de son périmètre n'y apparaît pas",
+    parLAlternant.statut === 200 && !parLAlternant.html.includes(document.id) && parLAlternant.html.includes('data-recherche-documents="vide"'),
+    `Statut ${parLAlternant.statut}.`,
+  );
+
+  // Un modèle de la bibliothèque sans code : un conseil de direction (« à codifier »).
+  const societe = await db.societe.findFirst({ orderBy: { code: "asc" }, where: { couvreLeGroupe: false }, select: { code: true } });
+  if (!societe) {
+    verifier("une société porteuse existe", false);
+    return;
+  }
+  const modele = await db.modeleDocument.upsert({
+    where: { type_entite: { type: "BIBLIOTHEQUE:CONTROLE_ECRANS", entite: societe.code } },
+    update: { code: null, retireLe: null },
+    create: { type: "BIBLIOTHEQUE:CONTROLE_ECRANS", entite: societe.code, intitule: "Contrôle des écrans", processusCode: "MGT", natureCode: "PRO" },
+  });
+  if ((await db.modeleDocumentVersion.count({ where: { modeleId: modele.id } })) === 0) {
+    await db.modeleDocumentVersion.create({
+      data: { modeleId: modele.id, numero: 1, nomFichier: "controle.pdf", tailleOctets: 9, contenu: Buffer.from("%PDF-1.7\n") },
+    });
+  }
+  const parLeFondateur = await ouvrir("/bibliotheque", fondateur);
+  verifier(
+    "le COSMIC FOUNDER lit le conseil « à codifier »",
+    parLeFondateur.statut === 200 && parLeFondateur.texte.includes("Conseil de direction") && parLeFondateur.texte.includes("à codifier"),
+  );
+  const parLeManager = await ouvrir("/bibliotheque", manager);
+  verifier(
+    "un BM lit la bibliothèque, sans aucun conseil de direction",
+    parLeManager.statut === 200 && parLeManager.texte.includes("Contrôle des écrans") && !parLeManager.texte.includes("Conseil de direction"),
+  );
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2410,6 +2506,7 @@ async function main() {
     await lOngletQualite(utilisateurs);
     await leDossierIsoSeTrace(utilisateurs);
     await lesConseilsDeDirection(utilisateurs);
+    await laBibliotheque(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

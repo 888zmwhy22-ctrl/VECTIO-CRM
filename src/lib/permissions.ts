@@ -305,7 +305,7 @@ export const PERMISSIONS = [
     valeur: "GERER_MODELES_DOCUMENTS",
     domaine: "ADMINISTRATION",
     libelle: "Déposer les modèles de documents",
-    aide: "Les modèles Word de la PTC, de l'ordre de mission et du suivi de mission, un par société. Chaque dépôt crée une version ; les formulations à risque sont signalées, jamais corrigées. Les modèles sont à faire valider par un avocat.",
+    aide: "Les modèles Word de la PTF, de l'ordre de mission et du suivi de mission, un par société. Chaque dépôt crée une version ; les formulations à risque sont signalées, jamais corrigées. Les modèles sont à faire valider par un avocat.",
   },
   {
     valeur: "VOIR_CONSEILS_DIRECTION",

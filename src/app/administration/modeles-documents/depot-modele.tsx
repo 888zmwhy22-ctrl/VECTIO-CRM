@@ -29,6 +29,8 @@ export function DepotModele({ type, entite, libelle }: { type: string; entite: s
   return (
     <form ref={formulaire} action={envoyer} className="flex flex-col gap-2" data-depot-immediat>
       <div className="flex flex-wrap items-center gap-2">
+        {/* Lot 11a : l'indice de révision ISO, saisi avant le fichier, comme le commentaire. */}
+        <Champ name="indiceIso" placeholder="Indice (V3)" aria-label="Indice de révision ISO" className="w-28" disabled={enCours} />
         <Champ name="commentaire" placeholder="Ce qui change (facultatif)" aria-label="Commentaire de la version" className="min-w-0 flex-1" disabled={enCours} />
       </div>
       <ZoneDepot

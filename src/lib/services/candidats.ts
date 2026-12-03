@@ -80,6 +80,7 @@ import {
   ecrireDocument,
   nouvelIdentifiantDocument,
   rangerFichierCandidat,
+  reserverNumeroCandidat,
   retirerFichierOrphelin,
   verifierFichierDocument,
   type FichierRecu,
@@ -709,9 +710,18 @@ export async function creerCandidat(
   // L'identifiant est fixé AVANT le dépôt : le dossier du fichier le porte.
   const candidatId = randomUUID().replaceAll("-", "");
   const documentId = verifie ? nouvelIdentifiantDocument() : null;
-  const cleStockage =
-    verifie && documentId
-      ? await rangerFichierCandidat({ id: candidatId, prenom: reste.prenom, nom: reste.nom }, documentId, verifie.donnees)
+  // Lot 11a : la référence (« C-0142 ») est réservée avant le dépôt, car le
+  // dossier de rangement la porte — le candidat n'existe pas encore.
+  const numero = verifie && documentId ? await reserverNumeroCandidat() : null;
+  const range =
+    verifie && documentId && numero
+      ? await rangerFichierCandidat(
+          { id: candidatId, prenom: reste.prenom, nom: reste.nom, numero },
+          documentId,
+          verifie.donnees,
+          { type: "CV" },
+          contexte,
+        )
       : null;
 
   try {
@@ -721,6 +731,7 @@ export async function creerCandidat(
           ...reste,
           ...cles,
           id: candidatId,
+          ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
           ...(statut ? { statut } : {}),
           ...(source ? { source } : {}),
@@ -732,10 +743,10 @@ export async function creerCandidat(
       });
       await journaliserCreation(transaction, "CANDIDAT", cree.id, contexte);
       await parcours.donnees(transaction, cree.id, contexte);
-      if (verifie && documentId && cleStockage) {
+      if (verifie && documentId && range) {
         await ecrireDocument(
           transaction,
-          { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, cleStockage },
+          { documentId, candidatId, missionId: null, type: "CV", fichier: verifie.donnees, range },
           contexte,
         );
       }
@@ -743,7 +754,7 @@ export async function creerCandidat(
     });
     return reussite(candidat);
   } catch (erreur) {
-    if (cleStockage) await retirerFichierOrphelin(cleStockage);
+    if (range) await retirerFichierOrphelin(range.cle);
     if (estDoublonEnBase(erreur)) return echec(MESSAGE_DOUBLON_CONCURRENT);
     throw erreur;
   }

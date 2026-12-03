@@ -190,6 +190,13 @@ const schemaDepotModele = z.object({
     .max(500)
     .optional()
     .transform((valeur) => valeur || null),
+  // Lot 11a : l'indice de révision ISO (« V3 »), facultatif.
+  indiceIso: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .transform((valeur) => valeur || null),
 });
 
 /**
@@ -260,6 +267,7 @@ export async function deposerVersionModele(
         tailleOctets: contenu.byteLength,
         contenu: Buffer.from(contenu),
         commentaire: analyse.data.commentaire,
+        indiceIso: analyse.data.indiceIso,
         alertes: alertes.length > 0 ? alertes.join("\n") : null,
         deposeParId: contexte.utilisateurId,
       },
@@ -270,9 +278,15 @@ export async function deposerVersionModele(
       "MODELE_DOCUMENT",
       modele.id,
       precedente
-        ? { version: precedente.numero, nomFichier: precedente.nomFichier, commentaire: precedente.commentaire, alertes: precedente.alertes }
+        ? {
+            version: precedente.numero,
+            nomFichier: precedente.nomFichier,
+            commentaire: precedente.commentaire,
+            alertes: precedente.alertes,
+            indiceIso: precedente.indiceIso,
+          }
         : {},
-      { version: creee.numero, nomFichier: creee.nomFichier, commentaire: creee.commentaire, alertes: creee.alertes },
+      { version: creee.numero, nomFichier: creee.nomFichier, commentaire: creee.commentaire, alertes: creee.alertes, indiceIso: creee.indiceIso },
       contexte,
     );
     return creee;
@@ -361,15 +375,15 @@ async function preparer(
     const refus = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", besoin);
     if (refus) return refus;
     if (besoin.statut === "OUVERT") {
-      return echecEtat("La PTC se génère dès le Shooté : positionnez d'abord un candidat sur ce besoin.");
+      return echecEtat("La PTF se génère dès le Shooté : positionnez d'abord un candidat sur ce besoin.");
     }
     const positionnes = besoin.positionnements.map((p) => p.candidat).filter((c) => !c.anonymiseLe && !c.archiveLe);
     const candidat = entree.candidatId ? positionnes.find((c) => c.id === entree.candidatId) : positionnes.length === 1 ? positionnes[0] : null;
     if (!candidat) {
       return echec(
         positionnes.length === 0
-          ? "Aucun candidat positionné sur ce besoin n'a de dossier où ranger la PTC."
-          : "Choisissez le candidat proposé : la PTC est rangée dans son dossier.",
+          ? "Aucun candidat positionné sur ce besoin n'a de dossier où ranger la PTF."
+          : "Choisissez le candidat proposé : la PTF est rangée dans son dossier.",
       );
     }
     return reussite({
@@ -385,7 +399,7 @@ async function preparer(
         aujourdHui: maintenant,
         consultant: { prenom: candidat.prenom, nom: candidat.nom, poste: candidat.titre, anneesExperience: candidat.anneesExperience },
       }),
-      nomFichier: `PTC ${reference(besoin.numero)} ${besoin.compte.nom}.docx`,
+      nomFichier: `PTF ${reference(besoin.numero)} ${besoin.compte.nom}.docx`,
       pointsHorsModele: 0,
     });
   }
@@ -559,7 +573,13 @@ export async function genererDocumentMission(
   if (!verifie.succes) return verifie;
 
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat(
+    candidat,
+    documentId,
+    verifie.donnees,
+    { type: typeModele(type)!.typeDocument, missionId, besoinId },
+    contexte,
+  );
   try {
     const document = await db.$transaction((transaction) =>
       ecrireDocument(
@@ -572,14 +592,14 @@ export async function genererDocumentMission(
           modeleVersionId: version.id,
           type: typeModele(type)!.typeDocument,
           fichier: verifie.donnees,
-          cleStockage,
+          range,
         },
         contexte,
       ),
     );
     return reussite({ document, aCompleter: champsACompleter(valeurs, type), pointsHorsModele });
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
 }

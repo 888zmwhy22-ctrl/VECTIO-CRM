@@ -204,7 +204,7 @@ export default async function FicheBesoin({
             <Carte>
               <EnTeteCarte titre="PTC" sousTitre="Générée depuis le modèle de la société, rangée dans le dossier du candidat proposé." />
               <div className="p-5">
-                <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTC" candidats={candidatsPtc.donnees} />
+                <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
               </div>
             </Carte>
           ) : null}

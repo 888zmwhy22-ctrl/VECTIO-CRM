@@ -273,7 +273,9 @@ def main():
     source, cible = Path(sys.argv[1]), Path(sys.argv[2])
     cible.mkdir(parents=True, exist_ok=True)
     for (societe, type_document), nom in FICHIERS.items():
-        sortie = cible / f"{societe}-{type_document.lower().replace('_', '-')}.docx"
+        # Lot 11a : la PTC se nomme PTF à la lecture (valeur stockée inchangée).
+        nom_lisible = "ptf" if type_document == "PTC" else type_document.lower().replace('_', '-')
+        sortie = cible / f"{societe}-{nom_lisible}.docx"
         convertir(source / nom, sortie, type_document)
         print(f"{nom} → {sortie}")
 

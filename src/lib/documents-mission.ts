@@ -22,7 +22,7 @@
 import type { TypeDocument } from "@/lib/referentiels";
 
 export const TYPES_MODELE_DOCUMENT = [
-  { valeur: "PTC", libelle: "PTC (proposition technique et financière)", depuis: "BESOIN", typeDocument: "PTC" },
+  { valeur: "PTC", libelle: "PTF (proposition technique et financière)", depuis: "BESOIN", typeDocument: "PTC" },
   { valeur: "ORDRE_MISSION", libelle: "Ordre de mission", depuis: "MISSION", typeDocument: "ORDRE_MISSION" },
   { valeur: "SUIVI_MISSION", libelle: "Suivi de mission", depuis: "MISSION", typeDocument: "SUIVI_MISSION" },
   // Lot « Dossier de compétences » : même dépôt, même versionnement ; le

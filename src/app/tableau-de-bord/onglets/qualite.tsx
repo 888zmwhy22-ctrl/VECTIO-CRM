@@ -144,6 +144,14 @@ export async function OngletQualite({
               </Link>{" "}
               <span className="text-texte-faible">— au trimestre ou à l&apos;année</span>
             </li>
+            {fonctionActive("BIBLIOTHEQUE_DOCUMENTAIRE") ? (
+              <li>
+                <Link href="/bibliotheque" className="text-marque-texte hover:text-marque-texte-fort">
+                  Bibliothèque documentaire
+                </Link>{" "}
+                <span className="text-texte-faible">— modèles en vigueur et documents rangés</span>
+              </li>
+            ) : null}
           </ul>
         </Carte>
       </div>

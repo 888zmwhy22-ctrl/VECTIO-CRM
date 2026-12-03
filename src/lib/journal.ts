@@ -38,6 +38,7 @@ import {
   STATUTS_MISSION,
   TYPES_CONTRAT,
   TYPES_DOCUMENT,
+  STATUTS_DOCUMENT,
   SENS_ACTIVITE,
   SOURCES_CONTACT,
   STATUTS_BESOIN,
@@ -333,6 +334,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     actif: { libelle: "Agence active", genre: "booleen" },
   },
   CANDIDAT: {
+    // Lot 11a : posée par la base, jamais écrite par un service (comme celle d'un besoin).
+    numero: nombre("Référence"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),
     email: texte("Email"),
@@ -419,6 +422,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // modèle qui a produit un document généré (son numéro, en clair).
     besoinId: lien("Besoin", "besoin"),
     modeleVersionId: texte("Version du modèle"),
+    // Lot 11a : le classement ISO, posé au dépôt ; le statut change d'un geste.
+    entite: texte("Société"),
+    processusCode: texte("Processus"),
+    cheminClassement: texte("Rangé sous"),
+    statut: referentiel("Statut", STATUTS_DOCUMENT),
+    signeLe: { libelle: "Signé le", genre: "dateHeure" },
   },
   MISSION: {
     candidatId: lien("Consultant", "candidat"),
@@ -589,6 +598,36 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     nomFichier: texte("Fichier"),
     commentaire: texte("Commentaire"),
     alertes: texte("Formulations signalées"),
+    // Lot 11a : la fiche ISO du modèle et l'indice de révision de sa version.
+    indiceIso: texte("Indice de révision"),
+    code: texte("Code"),
+    intitule: texte("Intitulé"),
+    processusCode: texte("Processus"),
+    natureCode: texte("Nature"),
+    retireLe: { libelle: "Retiré le", genre: "dateHeure" },
+  },
+  // Lot 11a : le plan de classement. Le code ne change jamais, il n'est donc
+  // journalisé qu'à la création ; le reste, champ par champ.
+  PROCESSUS_DOCUMENTAIRE: {
+    code: texte("Code"),
+    libelle: texte("Libellé"),
+    ordre: nombre("Ordre"),
+    actif: { libelle: "Actif", genre: "booleen" },
+  },
+  TYPE_DOCUMENTAIRE: {
+    code: texte("Code"),
+    libelle: texte("Libellé"),
+    nature: texte("Nature"),
+    processusCode: texte("Processus"),
+    dureeConservationMois: nombre("Conservation (mois)"),
+    departConservation: texte("Conservation à partir de"),
+    ordre: nombre("Ordre"),
+    actif: { libelle: "Actif", genre: "booleen" },
+  },
+  REGLE_CLASSEMENT: {
+    dateEffet: texte("Date d'effet"),
+    gabaritChemin: texte("Chemin de rangement"),
+    gabaritCode: texte("Codification"),
   },
   MODELE_ACCROCHE: {
     phraseMission: texte("Phrase : consultant en mission"),

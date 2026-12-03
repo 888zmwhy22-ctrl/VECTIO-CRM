@@ -641,12 +641,12 @@ export async function validerPourLeConsultant(bilanId: string, fichier: FichierR
   if (!verifie.succes) return verifie;
 
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat({ id: lu.fiche.id, ...lu.fiche.consultant.candidat }, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat({ id: lu.fiche.id, ...lu.fiche.consultant.candidat }, documentId, verifie.donnees, { type: "BILAN_SIGNE" }, contexte, maintenant);
   try {
     await db.$transaction(async (transaction) => {
       await ecrireDocument(
         transaction,
-        { documentId, candidatId: lu.fiche.id, missionId: null, type: "BILAN_SIGNE", fichier: verifie.donnees, cleStockage },
+        { documentId, candidatId: lu.fiche.id, missionId: null, type: "BILAN_SIGNE", fichier: verifie.donnees, range },
         contexte,
       );
       const avant = await transaction.bilanAnnuel.findUniqueOrThrow({ where: { id: bilanId } });
@@ -657,7 +657,7 @@ export async function validerPourLeConsultant(bilanId: string, fichier: FichierR
       await journaliserModification(transaction, "BILAN_ANNUEL", bilanId, avant, apres, contexte);
     });
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
   return reussite({ id: bilanId });
@@ -749,12 +749,12 @@ export async function enregistrerEntretienParcours(
   const verifie = verifierFichierDocument(fichier);
   if (!verifie.succes) return verifie;
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat({ id: fiche.id, ...fiche.consultant!.candidat }, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat({ id: fiche.id, ...fiche.consultant!.candidat }, documentId, verifie.donnees, { type: "ENTRETIEN_PARCOURS_SIGNE" }, contexte);
   try {
     const cree = await db.$transaction(async (transaction) => {
       await ecrireDocument(
         transaction,
-        { documentId, candidatId: fiche.id, missionId: null, type: "ENTRETIEN_PARCOURS_SIGNE", fichier: verifie.donnees, cleStockage },
+        { documentId, candidatId: fiche.id, missionId: null, type: "ENTRETIEN_PARCOURS_SIGNE", fichier: verifie.donnees, range },
         contexte,
       );
       const entretien = await transaction.entretienParcours.create({
@@ -773,7 +773,7 @@ export async function enregistrerEntretienParcours(
     });
     return reussite(cree);
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
 }

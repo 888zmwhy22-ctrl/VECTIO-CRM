@@ -295,12 +295,12 @@ export function PanneauDemarrage({
               {/* La PTC est facultative : un rappel, jamais un blocage. Une PTC
                   GÉNÉRÉE par le CRM se rappelle, mais ne compte pas comme
                   jointe : seule la version signée, déposée, compte. */}
-              <Piece presente={etat.ptc.jointe} libelle="PTC (facultative)" nom="ptc" />
+              <Piece presente={etat.ptc.jointe} libelle="PTF (facultative)" nom="ptc" />
               {etat.ptc.jointe ? null : (
                 <p className="rounded-lg border border-attention bg-attention-doux px-3 py-2 text-xs text-texte">
                   {etat.ptc.generee
-                    ? "Une PTC a été générée pour ce besoin : joignez ici la version signée par le client."
-                    : "Pas encore de PTC sur cette mission. Elle n'est pas exigée pour l'instant, mais pensez à la joindre : elle le deviendra."}
+                    ? "Une PTF a été générée pour ce besoin : joignez ici la version signée par le client."
+                    : "Pas encore de PTF sur cette mission. Elle n'est pas exigée pour l'instant, mais pensez à la joindre : elle le deviendra."}
                 </p>
               )}
               {etat.titreSejourExige ? (

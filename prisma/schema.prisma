@@ -1004,6 +1004,11 @@ model Besoin {
 /// règles de dédoublonnage.
 model Candidat {
   id String @id @default(cuid())
+  /// Référence lisible (« C-0142 », lot 11a) : elle nomme le dossier de
+  /// rangement de ses documents à la place de son nom (décision D4). Posée
+  /// par la base — ou réservée avant la création quand un CV est rangé dans
+  /// la même opération (`reserverNumeroCandidat`) —, jamais saisie.
+  numero Int @unique @default(autoincrement())
 
   // --- Identité et coordonnées ---
   prenom      String
@@ -1372,6 +1377,20 @@ model Document {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
 
+  /// Lot 11a — le classement ISO 9001 (7.5), posé au dépôt et jamais
+  /// recalculé : la société (code de `societes`), le processus du type, et le
+  /// CHEMIN où le fichier a été rangé (`{societe}/{processus}/{type}/{annee}/
+  /// {fiche}`, règle en vigueur ce jour-là). Changer la règle ne déplace rien.
+  /// Vides pour un document d'avant ce lot : pas de reprise.
+  entite           String?
+  processusCode    String?
+  cheminClassement String?
+  /// Voir STATUTS_DOCUMENT : BROUILLON (généré), ENVOYE, SIGNE (pièce signée
+  /// déposée) ; vide quand la signature n'a pas de sens (un CV).
+  statut           String?
+  /// Le point de départ d'une conservation « à la signature ».
+  signeLe          DateTime?
+
   /// Q3b : un bilan signé ou le compte rendu d'un entretien de parcours.
   bilansSignes       BilanAnnuel[]       @relation("BilanDocumentSigne")
   entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
@@ -1381,6 +1400,8 @@ model Document {
   @@index([modeleVersionId])
   @@index([missionId])
   @@index([archiveLe])
+  @@index([entite, processusCode])
+  @@index([creeLe])
   @@map("documents")
 }
 
@@ -4455,10 +4476,26 @@ model ParametresFinanciers {
 model ModeleDocument {
   id String @id @default(cuid())
 
-  /// PTC, ORDRE_MISSION ou SUIVI_MISSION (`TYPES_MODELE_DOCUMENT`).
+  /// Le MOTEUR qui s'en sert : PTC, ORDRE_MISSION, SUIVI_MISSION,
+  /// DOSSIER_COMPETENCES (`TYPES_MODELE_DOCUMENT`) — ou, pour un modèle de la
+  /// seule bibliothèque (lot 11a), « BIBLIOTHEQUE:<code> », qui ne se génère
+  /// nulle part : une politique, une procédure, un formulaire à imprimer.
   type    String
   entite  String
   societe Societe @relation("SocieteModeleDocument", fields: [entite], references: [code], onDelete: Restrict)
+
+  // --- Lot 11a : la fiche ISO du modèle (ISO 9001, 7.5.2) ---
+  /// « FOR-GRH-05 » : unique par société, figé une fois posé (règle 14).
+  /// Vide tant que Louis ne l'a pas codifié.
+  code          String?
+  /// « CDI cadre », « Politique qualité ».
+  intitule      String?
+  /// Le processus et la nature : des codes du plan de classement.
+  processusCode String?
+  natureCode    String?
+  /// Retiré de la bibliothèque : ne se consulte plus, ne se génère plus. Rien
+  /// ne se supprime.
+  retireLe      DateTime?
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -4466,6 +4503,7 @@ model ModeleDocument {
   versions ModeleDocumentVersion[]
 
   @@unique([type, entite])
+  @@unique([code, entite])
   @@map("modeles_documents")
 }
 
@@ -4486,6 +4524,9 @@ model ModeleDocumentVersion {
   /// Les formulations signalées au dépôt, une par ligne (règle 2 : pas de
   /// tableau). Signalées, jamais corrigées : Louis fait valider ses modèles.
   alertes      String?
+  /// Lot 11a : l'indice de révision ISO saisi (« V3 »), distinct du numéro
+  /// de dépôt que le CRM compte lui-même.
+  indiceIso    String?
 
   deposeParId String?
   deposePar   Utilisateur? @relation("DepotModeleDocument", fields: [deposeParId], references: [id], onDelete: SetNull)
@@ -4496,4 +4537,86 @@ model ModeleDocumentVersion {
 
   @@unique([modeleId, numero])
   @@map("modeles_documents_versions")
+}
+
+// =============================================================================
+//  LOT 11a — LE PLAN DE CLASSEMENT (ISO 9001, 7.5)
+// =============================================================================
+//
+//  Décision de Louis (03/12/2026) : rien du classement n'est écrit en dur.
+//  Processus, types et règles de rangement sont des DONNÉES, réglées dans
+//  Administration › Plan de classement par le COSMIC FOUNDER
+//  (`GERER_MODELES_DOCUMENTS`). Un code, une fois posé, ne change jamais
+//  (règle 14) : on le retire (`actif` faux), on ne le supprime pas. Chaque
+//  changement est journalisé ; le journal est l'historique.
+
+/// Un processus du système qualité : COM, GRH, FIN, MGT au départ.
+model ProcessusDocumentaire {
+  id String @id @default(cuid())
+
+  /// Court, en majuscules, figé : il entre dans les codes et les chemins.
+  code    String  @unique
+  libelle String
+  ordre   Int     @default(0)
+  actif   Boolean @default(true)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  types TypeDocumentaire[]
+
+  @@map("processus_documentaires")
+}
+
+/// Un type de document. Deux usages, que `nature` distingue :
+///   · PIECE  — ce qu'on range sur une fiche (CV, contrat, ordre de mission…) :
+///     son code est la valeur de `Document.type` ; il porte le processus et
+///     la durée de conservation ;
+///   · MODELE — la nature ISO d'un modèle de la bibliothèque (formulaire,
+///     procédure, politique…), qui entre dans sa codification.
+model TypeDocumentaire {
+  id String @id @default(cuid())
+
+  code    String @unique
+  libelle String
+  /// PIECE | MODELE — `NATURES_TYPE_DOCUMENTAIRE` (src/lib/plan-classement.ts).
+  nature  String @default("PIECE")
+
+  processusCode String
+  processus     ProcessusDocumentaire @relation(fields: [processusCode], references: [code], onDelete: Restrict)
+
+  /// Durée de conservation, en mois après `departConservation`. VIDE = « à
+  /// fixer » (décision D5) : aucune valeur n'est inventée.
+  dureeConservationMois Int?
+  /// CREATION | SIGNATURE | FIN_MISSION | DEPART_SALARIE.
+  departConservation    String?
+
+  ordre Int     @default(0)
+  actif Boolean @default(true)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([processusCode])
+  @@map("types_documentaires")
+}
+
+/// La règle de rangement et de codification, VERSIONNÉE par date d'effet
+/// (« AAAA-MM-JJ »), comme les paramètres financiers : une version ne prend
+/// jamais effet dans le passé, et un document garde le chemin qu'il a reçu.
+model RegleClassement {
+  id String @id @default(cuid())
+
+  dateEffet     String @unique
+  /// Le chemin de rangement, fait de jetons connus seulement :
+  /// {societe}/{processus}/{type}/{annee}/{fiche}. Jamais un nom de personne (D4).
+  gabaritChemin String
+  /// La codification attendue d'un modèle : {type}-{processus}-{numero}.
+  /// Un code qui ne la suit pas est SIGNALÉ, jamais refusé.
+  gabaritCode   String
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@map("regles_classement")
 }

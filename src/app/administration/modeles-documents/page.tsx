@@ -92,7 +92,7 @@ export default async function PageModelesDocuments() {
     <>
       <EnTetePage
         titre="Modèles de documents"
-        sousTitre="PTC, ordre de mission et suivi de mission : un modèle Word par société. Chaque dépôt est une version ; la plus récente sert à générer."
+        sousTitre="PTF, ordre de mission et suivi de mission : un modèle Word par société. Chaque dépôt est une version ; la plus récente sert à générer."
       />
       <div className="flex flex-col gap-6 px-8 py-6">
         {/* Conseil de direction (lot 11c, C1) : le service ne le rend qu'à qui le lit. */}

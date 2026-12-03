@@ -162,6 +162,14 @@ export const INTERRUPTEURS = {
   // Lot « Moulinette TJM » (03/12/2026) : coût, tarif de référence et marge
   // d'un consultant, dans la bulle d'actions et sur les fiches. Éteint en
   // production jusqu'à la recette des cinq cas de contrôle de Louis.
+  // Lot 11a (03/12/2026) : le plan de classement paramétrable, la
+  // bibliothèque de modèles et le rangement ISO des documents.
+  BIBLIOTHEQUE_DOCUMENTAIRE: {
+    libelle: "Bibliothèque documentaire : plan de classement, modèles et rangement ISO",
+    chantier: "Lot 11a « Bibliothèque documentaire »",
+    recette: true,
+    production: false,
+  },
   MOULINETTE_TJM: {
     libelle: "Moulinette TJM : coût journalier, tarif de référence et marge",
     chantier: "Lot « Moulinette TJM »",
@@ -205,7 +213,7 @@ export const INTERRUPTEURS = {
   // Lot « Documents de mission » (02/12/2026) : PTC, ordre de mission et
   // suivi de mission générés depuis les modèles Word de chaque société.
   DOCUMENTS_MISSION: {
-    libelle: "Documents de mission : PTC, ordre de mission et suivi générés",
+    libelle: "Documents de mission : PTF, ordre de mission et suivi générés",
     chantier: "Lot « Documents de mission »",
     recette: true,
     production: false,

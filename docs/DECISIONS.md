@@ -111,6 +111,36 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 11a — Bibliothèque documentaire et plan de classement (03/12/2026)
+
+Couvert par `tests/services/bibliotheque.test.ts`, `plan-classement` (pur et
+service), `documents`, et par `npm run test:ecrans` (contrôle 29). Interrupteur
+`BIBLIOTHEQUE_DOCUMENTAIRE` : allumé en recette, ÉTEINT en production — éteint,
+un document se range comme avant, dans le dossier du candidat.
+
+- [ ] Recette, en COSMIC FOUNDER : Administration › Plan de classement —
+      processus, types, règle ; régler une durée de conservation sur un type
+- [ ] ⌘K « Bibliothèque documentaire » (et le lien de l'onglet Qualité) :
+      ajouter une procédure en PDF, la codifier, en déposer une V2, la retirer
+- [ ] En BM : la bibliothèque se lit, la procédure se télécharge, aucun
+      « Conseil de direction », aucun bouton de gestion
+- [ ] Déposer un CV puis un contrat sur une fiche : la recherche les retrouve
+      par « C-0142 », avec leur chemin `SOCIÉTÉ/GRH/…/C-0142` et la
+      conservation (« durée à fixer » ou la date)
+- [ ] Générer une PTF : elle naît « Brouillon » ; « Marquer envoyé »
+- [ ] Dossier ISO 9001 : la section 7.5 « Maîtrise des informations documentées »
+- [ ] Partout : « PTF », « technique et financière » ; plus de « PTC » à l'écran
+- **Pas encore fait, renvoyé à 11b** : un document rattaché à une MISSION, un
+  COMPTE ou un COLLABORATEUR sans candidat (`candidatId` facultatif), et la
+  référence de mission (« M-0031 ») dans le chemin. Aujourd'hui, toute pièce
+  se range sous la référence de son candidat.
+- **Avant d'allumer en production** : SharePoint range à la RACINE de la
+  bibliothèque sous le chemin de la règle (Graph crée les dossiers). Si Louis
+  veut un dossier commun, l'écrire en tête de la règle (« CRM/{societe}/… »).
+- **Nouveauté** : « La bibliothèque documentaire : les modèles en vigueur de
+  chaque société et la recherche des documents rangés, classés par société,
+  processus et type, sous la référence de la fiche — jamais un nom. »
+
 ### Lot 11c — Les conseils de direction (03/12/2026)
 
 Couvert par `tests/conseils-direction.test.ts`, `documents-mission` et
