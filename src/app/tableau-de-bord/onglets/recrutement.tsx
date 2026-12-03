@@ -12,6 +12,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { differenceInDays } from "date-fns";
@@ -36,7 +38,7 @@ import {
 } from "@/lib/services/tableau-recrutement";
 import { ETAPES_RECRUTEMENT, STATUTS_CANDIDAT, libelle } from "@/lib/referentiels";
 import { PARAMETRE_PORTEE, libellePortee, lirePortee } from "@/lib/entite";
-import { entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
+import { contexteLecture, entiteActive, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 
 export async function OngletRecrutement({
@@ -52,9 +54,10 @@ export async function OngletRecrutement({
   const suffixePortee = parametrePortee ? `?${PARAMETRE_PORTEE}=${portee}` : "";
   const maintenant = new Date();
 
-  const [tableau, moi] = await Promise.all([
+  const [tableau, moi, contexte] = await Promise.all([
     lireTableauRecrutement({ portee, maintenant }),
     utilisateurCourant(),
+    contexteLecture(),
   ]);
   const { indicateurs, entonnoir } = tableau;
   const maximum = Math.max(1, ...entonnoir.map((marche) => marche.atteinte));
@@ -72,6 +75,7 @@ export async function OngletRecrutement({
               Sourcing éclair
             </BoutonLien>
             <SelecteurPortee portee={portee} entiteActive={entite} />
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_RECRUTEMENT" titre="Tableau de bord — Recrutement" /> : null}
           </>
         }
       />

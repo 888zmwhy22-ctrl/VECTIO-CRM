@@ -15,6 +15,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { format, getISOWeek } from "date-fns";
@@ -135,6 +137,7 @@ export default async function PointHebdoPage({
         }`}
         actions={
           <div className="flex items-center gap-2">
+            {peutExporter(contexte) ? <BoutonsExport quoi="POINT_HEBDO" titre={`Point hebdo · ${personne.nom}`} /> : null}
             <Link
               href={adresse(personne.id, semaine.precedente)}
               className="inline-flex h-9 items-center gap-1 rounded-lg border border-bordure px-3 text-sm text-texte-doux hover:text-texte"

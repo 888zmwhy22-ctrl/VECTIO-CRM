@@ -18,6 +18,8 @@
  * =============================================================================
  */
 
+import { BoutonsExport } from "@/components/exports/boutons-export";
+import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BandeauChallenge } from "@/components/challenges/bandeau-challenge";
@@ -134,6 +136,7 @@ export async function OngletActivite({
         sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
         actions={
           <div className="flex items-center gap-2">
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_ACTIVITE" titre="Tableau de bord — Activité & objectifs" /> : null}
             {peutGererChallenges ? (
               // Depuis le lot 10h, les challenges ont leur liste et leur entrée de menu.
               <BoutonLien href="/challenges" variante="secondaire">

@@ -9,8 +9,10 @@
  * =============================================================================
  */
 
+import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
-import { Building2, Globe, Network, PartyPopper } from "lucide-react";
+import { Building2, Download, Globe, Network, PartyPopper } from "lucide-react";
+import { requeteSansPage } from "@/lib/exports";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
@@ -122,9 +124,17 @@ export default async function PageComptes({
         titre="Comptes & contacts"
         sousTitre="Les entreprises que vous adressez : prospects, clients et partenaires."
         actions={
-          <BoutonLien href="/comptes/nouveau" variante="principal">
-            Nouveau compte
-          </BoutonLien>
+          <>
+            {peutExporter(contexte) ? (
+              <BoutonLien href={`/exports/comptes?${requeteSansPage(parametres)}`} prefetch={false}>
+                <Download aria-hidden className="size-4" />
+                Excel
+              </BoutonLien>
+            ) : null}
+            <BoutonLien href="/comptes/nouveau" variante="principal">
+              Nouveau compte
+            </BoutonLien>
+          </>
         }
       >
         <BarreFiltres

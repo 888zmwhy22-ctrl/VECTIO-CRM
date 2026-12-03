@@ -1937,6 +1937,43 @@ décision, pas paraphraser le *quoi* du code.
       vérifié par la clé de Luhn, journalisé). Absentes, le contrat imprime
       « [à compléter] » — jamais une valeur écrite dans le code.
 
+52. **Un export réservé passe par une seule porte, et dit ce qu'il emporte**
+    (lot 12, interrupteur `EXPORTS`, `src/lib/services/exports.ts`).
+
+    - **RÉSERVÉ AUX FOUNDERS** : permission `EXPORTER_DONNEES` (l'ancienne
+      `EXPORTER`, que rien ne vérifiait, a quitté le catalogue), portée par
+      le COSMIC FOUNDER et le Founder seuls ; le Directeur a perdu l'export
+      Excel de l'explorateur (choix de Louis). Le droit d'accès RGPD
+      (`EXPORTER_DONNEES_PERSONNE`) est aussi aux deux Founders seuls. Le
+      dossier ISO et la revue de direction exigent EN PLUS `QUALITE_PILOTER`
+      (COSMIC FOUNDER, règle 49) ; le fichier de paie du variable exige EN
+      PLUS `VALIDER_VARIABLES`.
+    - **UNE PORTE** : `refusExport` (interrupteur, puis `exigerPermission`,
+      donc rien en « voir comme »), puis `autoriserExport`, qui écrit la
+      trace AVANT le fichier — objet `EXPORT_DONNEES`, format, filtres,
+      nombre de lignes — lue dans Traces d'accès. `tests/architecture.test.ts`
+      exige les deux appels dans chaque export de `exports-listes.ts` et
+      `exports-analyses.ts`. Le bouton se montre par `peutExporter`, mais
+      c'est le service qui décide (règle 15).
+    - **UNE LISTE S'EXPORTE PAR SON SERVICE** (`exports-listes.ts`, route
+      `/exports/[quoi]`) : mêmes filtres, même ordre, toutes les pages, rien
+      de plus que le périmètre. Au-delà de 20 000 lignes, REFUS — jamais une
+      liste tronquée. Un contact opposé au démarchage est MARQUÉ (colonne
+      « Opposé au démarchage ») et part SANS ses coordonnées ; la base de
+      prospection, qui les écarte, le dit en tête.
+    - **UNE PAGE D'ANALYSE S'EXPORTE TELLE QU'AFFICHÉE** (`BoutonsExport`,
+      `src/lib/export-page.ts`) : l'écran envoie ses tableaux et les chiffres
+      que portent `data-export-chiffre` (tuiles, jauges, indicateurs) ; le
+      service valide (Zod, bornes), trace et range. On ne RECALCULE rien : le
+      masque des salaires et des marges (règle 19) est celui de l'écran. Une
+      valeur masquée part VIDE, jamais zéro. Le PDF est l'impression de la
+      zone principale par le navigateur, après la trace. Un nouveau composant
+      qui affiche un chiffre clé porte `data-export-chiffre`.
+    - **PAS D'EXPORT GROUPÉ** : aucun zip de listes ou d'analyses. Les
+      documents d'une fiche (PTF, ordre de mission, contrats, dossier de
+      compétences) se téléchargent un par un par qui voit la fiche
+      (`voitLeDocument`, règle 51), hors de cette porte.
+
 ## Avant de livrer
 
 ```bash
@@ -1946,7 +1983,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43 et 46 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43, 46 et 52 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

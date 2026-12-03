@@ -76,7 +76,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "POINT_HEBDO_VALIDER",
       "DECLARER_CLIENT_HISTORIQUE",
       "DECLARER_REFERENCE_CITABLE",
-      "EXPORTER",
+      "EXPORTER_DONNEES",
       "JOURNAL_COMPLET",
       "GERER_UTILISATEURS",
       "GERER_HABILITATIONS",
@@ -142,7 +142,9 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "RH_ENTRETIENS",
       "DECLARER_CLIENT_HISTORIQUE",
       "DECLARER_REFERENCE_CITABLE",
-      "EXPORTER",
+      "EXPORTER_DONNEES",
+      // Lot 12 : le droit d'accès RGPD va aux deux Founders (décision de Louis).
+      "EXPORTER_DONNEES_PERSONNE",
       "JOURNAL_COMPLET",
     ],
   },
@@ -175,7 +177,6 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       // Lot 11c (décision D2 de Louis) : le pilotage qualité — indicateurs,
       // revue de direction, réglages — est réservé au COSMIC FOUNDER.
       "RH_ENTRETIENS",
-      "EXPORTER",
       "JOURNAL_COMPLET",
       "GERER_ORGANIGRAMME",
     ],
@@ -202,7 +203,6 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
       "QUALITE_TRAITER",
-      "EXPORTER",
     ],
   },
   {

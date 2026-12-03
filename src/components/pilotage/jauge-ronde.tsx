@@ -74,7 +74,13 @@ export function JaugeRonde({
   const pourcentage = ratio === null ? null : Math.round(ratio * 100);
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-bordure bg-surface-basse p-3">
+    <div
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-bordure bg-surface-basse p-3"
+      // Lot 12 : l'export de la page relit la jauge telle qu'elle est affichée.
+      data-export-chiffre={libelle}
+      data-export-valeur={valeur}
+      data-export-precision={[sur, pourcentage === null ? null : `${pourcentage} % de l'objectif`].filter(Boolean).join(" · ")}
+    >
       <span className="text-xs leading-tight font-semibold tracking-wider text-texte-doux uppercase">
         {libelle}
       </span>

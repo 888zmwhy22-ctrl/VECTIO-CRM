@@ -543,6 +543,16 @@ const CHAMPS_PROSPECT = {
   compteId: true,
 } satisfies Prisma.ContactSelect;
 
+/**
+ * Le détail des prospects d'une sélection, avec les champs que la base
+ * affiche (lot 12, export) : des identifiants DÉJÀ retenus par
+ * `selectionnerProspects`, donc déjà dans le périmètre de qui demande.
+ */
+export async function detaillerProspects(ids: readonly string[]) {
+  const details = await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT });
+  return new Map(details.map((contact) => [contact.id, contact]));
+}
+
 export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
   relanceLe: Date | null;
   metiers: string[];

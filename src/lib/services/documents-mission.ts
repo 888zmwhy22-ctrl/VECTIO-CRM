@@ -59,7 +59,8 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { voitLesConseils } from "@/lib/conseils-direction";
-import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { PARENTS_DU_DOCUMENT, voitLeDocument } from "@/lib/services/visibilite-documents";
 import { journaliserModification } from "@/lib/services/journal";
 import {
   ecrireDocument,
@@ -602,6 +603,33 @@ export async function genererDocumentMission(
     await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
+}
+
+/**
+ * LES PTF D'UN BESOIN (lot 12) : générées ou déposées, téléchargeables par
+ * qui voit le besoin — chacune jugée comme sa fiche (`voitLeDocument`), comme
+ * partout ailleurs. Avant, seul qui la générait voyait son lien, le temps
+ * d'un écran ; qui ouvrait le besoin ensuite ne la retrouvait pas.
+ */
+export async function lirePtfDuBesoin(
+  besoinId: string,
+  contexte: Contexte,
+): Promise<{ id: string; nomFichier: string; statut: string | null; genere: boolean; creeLe: Date }[]> {
+  const [documents, perimetre] = await Promise.all([
+    db.document.findMany({
+      where: { ...ACTIF, besoinId, type: "PTC", fichierEffaceLe: null },
+      orderBy: { creeLe: "desc" },
+      include: PARENTS_DU_DOCUMENT,
+    }),
+    perimetreDe(contexte),
+  ]);
+  const visibles = [];
+  for (const document of documents) {
+    if (await voitLeDocument(contexte, perimetre, document)) {
+      visibles.push({ id: document.id, nomFichier: document.nomFichier, statut: document.statut, genere: document.modeleVersionId !== null, creeLe: document.creeLe });
+    }
+  }
+  return visibles;
 }
 
 /** Les candidats proposables dans une PTC : positionnés sur le besoin, avec leur trigramme. */

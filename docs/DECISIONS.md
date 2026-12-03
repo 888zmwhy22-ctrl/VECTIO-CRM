@@ -111,6 +111,31 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 12 — Exports réservés (03/12/2026)
+
+Couvert par `tests/services/exports.test.ts`, `tests/services/paie-variable.test.ts`
+et par `npm run test:ecrans` (contrôle 31). Interrupteur `EXPORTS` : allumé
+en recette, ÉTEINT en production — éteint, aucun bouton n'apparaît et chaque
+export répond « introuvable ».
+
+- [ ] En Founder : Base de prospection, Comptes, Contacts › « Excel » ; le
+      fichier reprend les filtres de l'écran, et un contact opposé porte
+      « OUI » sans email ni téléphone
+- [ ] Tableau de bord (Activité, Business, Recrutement, Finance, Mon
+      variable), Objectifs, Point hebdo › « Excel » puis « PDF » : le
+      classeur reprend les tuiles et les tableaux affichés ; l'impression ne
+      montre que la page, avec ses courbes
+- [ ] Administration › Traces d'accès › type « Export » : chaque export y
+      est, avec son format et son nombre de lignes
+- [ ] En Directeur ou en Manager : aucun bouton d'export, ni sur
+      l'explorateur ; `/exports/contacts` tapé à la main est refusé
+- [ ] Revue de direction : export pour le COSMIC FOUNDER seul
+- **Parcourus en local le 03/12/2026**, base de démonstration, en COSMIC
+  FOUNDER : tableau de bord Activité et Finance (Excel et PDF), les trois
+  listes, Traces d'accès, carte « PTF » d'un besoin. Corrigé ce jour-là :
+  l'heure du nom de fichier était en UTC ; une cellule qui empile un montant
+  et un pourcentage sortait collée (« 8 715 €33 % »).
+
 ### Lot 11b — Contrats, vigilance URSSAF, contrats clients (03/12/2026)
 
 Couvert par `tests/contrats.test.ts` (pur), `tests/services/contrats.test.ts`

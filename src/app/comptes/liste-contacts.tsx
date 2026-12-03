@@ -9,8 +9,10 @@
  * =============================================================================
  */
 
+import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
-import { Users, Mail, Phone, ShieldOff } from "lucide-react";
+import { Download, Users, Mail, Phone, ShieldOff } from "lucide-react";
+import { requeteSansPage } from "@/lib/exports";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -65,6 +67,7 @@ export async function ListeContacts({
 
   // La liste vient du SERVICE, avec ses filtres et son plafond de pagination :
   // au lot 6, l'API et l'assistant IA demandent exactement la même.
+  const contexte = await contexteLecture();
   const {
     lignes: contacts,
     total,
@@ -81,7 +84,7 @@ export async function ListeContacts({
       page,
       parPage: PAR_PAGE,
     },
-    await contexteLecture(),
+    contexte,
   );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
@@ -98,6 +101,12 @@ export async function ListeContacts({
         }
         actions={
           <>
+{peutExporter(contexte) ? (
+              <BoutonLien href={`/exports/contacts?${requeteSansPage(parametres)}`} prefetch={false}>
+                <Download aria-hidden className="size-4" />
+                Excel
+              </BoutonLien>
+            ) : null}
             <BoutonLien href="/import">Importer</BoutonLien>
             <BoutonLien href="/contacts/nouveau" variante="principal">
               Nouveau contact

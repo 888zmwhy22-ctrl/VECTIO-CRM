@@ -167,7 +167,14 @@ describe("le fichier de paie", () => {
     expect(lignes[0].split(";").slice(0, 3)).toEqual(["Mois", "Nom", "Prénom"]);
     expect(lignes.slice(1).map((ligne) => ligne.split(";")[7]).sort()).toEqual(["1000,00", "500,00"]);
     expect(await db.journalModification.count({ where: { objet: "VALIDATION_VARIABLE", objetId: id, action: "EXPORT" } })).toBe(1);
+    // Lot 12 : la trace dit combien de lignes sont parties.
+    expect(
+      (await db.journalModification.findFirst({ where: { objet: "VALIDATION_VARIABLE", objetId: id, action: "EXPORT" } }))?.nouvelleValeur,
+    ).toBe("2");
     expect(attendreEchec(await exporterValidationCsv({ mois: "2026-03" }, contexte)).code).toBe("INTROUVABLE");
+    // Valider ne suffit plus pour sortir le fichier : il faut aussi le droit d'exporter.
+    const sansExport = { ...contexte, habilitation: { ...contexte.habilitation, permissions: new Set([...contexte.habilitation.permissions].filter((p) => p !== "EXPORTER_DONNEES")) } };
+    expect(attendreEchec(await exporterValidationCsv({ mois: "2026-04" }, sansExport)).code).toBe("DROIT");
   });
 });
 

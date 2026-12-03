@@ -9,6 +9,7 @@
  * =============================================================================
  */
 
+import { peutExporter } from "@/lib/services/exports";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -41,6 +42,8 @@ export default async function PageValidationVariable({
   const [apercu, validations] = await Promise.all([apercevoirValidation({ mois }, contexte), listerValidations(contexte)]);
   if (!validations.succes) notFound();
   const dejaValide = validations.donnees.find((validation) => validation.mois === mois);
+  // Le fichier de paie sort du CRM : il faut aussi le droit d'exporter (lot 12).
+  const exporter = peutExporter(contexte);
 
   return (
     <>
@@ -74,7 +77,7 @@ export default async function PageValidationVariable({
             <EnTeteCarte
               titre={`${libelleMois(mois)} est validé`}
               sousTitre={`Le ${formaterDateHeure(dejaValide.valideLe)}${dejaValide.validePar ? ` par ${dejaValide.validePar}` : ""} : ${euros(dejaValide.totalCentimes)} en ${dejaValide.lignes} ligne(s).`}
-              action={<LienExport mois={mois} />}
+              action={exporter ? <LienExport mois={mois} /> : undefined}
             />
           </Carte>
         ) : (
@@ -171,7 +174,7 @@ export default async function PageValidationVariable({
                     {validation.validePar ? ` par ${validation.validePar}` : ""}
                   </span>
                   <span className="ml-auto">
-                    <LienExport mois={validation.mois} />
+                    {exporter ? <LienExport mois={validation.mois} /> : null}
                   </span>
                 </li>
               ))}

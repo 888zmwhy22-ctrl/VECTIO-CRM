@@ -2499,6 +2499,59 @@ async function lAllerRetourDUnBlocage(admin: Personne) {
   }
 }
 
+/**
+ * LOT 12 : les exports réservés aux Founders. Les boutons n'apparaissent
+ * qu'à qui peut exporter, et le fichier se refuse à qui tape l'adresse sans
+ * le droit — sans rien écrire. Un export accordé laisse sa ligne au journal,
+ * avec son nombre de lignes. La fiche d'un besoin montre ses PTF à tous ceux
+ * qui la voient.
+ */
+async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string) {
+  titre("31. Les exports réservés aux Founders");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!fondateur || !directeur || !manager) {
+    verifier("un COSMIC FOUNDER, un Directeur et un Manager existent dans le jeu de démonstration", false);
+    return;
+  }
+  const finance = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
+  verifier("le COSMIC FOUNDER voit « Excel » et « PDF » sur le tableau de bord", finance.html.includes('data-exports="TABLEAU_FINANCE"'));
+  const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
+  verifier(
+    "le Directeur ouvre le même onglet sans ces boutons",
+    financeDirecteur.statut === 200 && !financeDirecteur.html.includes("data-exports="),
+  );
+  const explorateur = await ouvrir("/pilotage/explorateur", directeur);
+  verifier("le Directeur n'a plus l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
+  const contacts = await ouvrir("/comptes?onglet=contacts", manager);
+  verifier("un Manager n'a pas de lien d'export sur sa liste de contacts", contacts.statut === 200 && !contacts.html.includes("/exports/contacts"));
+
+  const traces = () => db.journalModification.count({ where: { objet: "EXPORT_DONNEES", action: "EXPORT" } });
+  const avant = await traces();
+  for (const quoi of ["contacts", "comptes", "prospection"]) {
+    const refus = await ouvrir(`/exports/${quoi}`, manager);
+    verifier(`un Manager qui tape /exports/${quoi} n'obtient pas le fichier`, refus.statut === 403, `Statut ${refus.statut}.`);
+  }
+  verifier("et ses refus n'écrivent rien", (await traces()) === avant);
+
+  const reponse = await fetch(`${BASE}/exports/contacts`, { headers: enTetesDe(fondateur, "mistral"), redirect: "manual" });
+  const octets = Buffer.from(await reponse.arrayBuffer());
+  verifier(
+    "le COSMIC FOUNDER obtient un classeur Excel",
+    reponse.status === 200 && octets.subarray(0, 2).toString() === "PK",
+    `Statut ${reponse.status}.`,
+  );
+  const ligne = await db.journalModification.findFirst({
+    where: { objet: "EXPORT_DONNEES", objetId: "CONTACTS", action: "EXPORT", auteurId: fondateur.id, champ: "lignes" },
+    orderBy: { creeLe: "desc" },
+  });
+  verifier("et l'export a laissé sa ligne, avec son nombre de lignes", Number(ligne?.nouvelleValeur) > 0 && (await traces()) > avant);
+
+  const besoin = await ouvrir(`/besoins/${besoinId}`, fondateur);
+  verifier("la fiche d'un besoin montre sa carte « PTF »", besoin.statut === 200 && besoin.html.includes("data-ptf-besoin"), `Statut ${besoin.statut}.`);
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -2614,6 +2667,7 @@ async function main() {
     await lesConseilsDeDirection(utilisateurs);
     await laBibliotheque(utilisateurs);
     await lesContratsEtLaVigilance(utilisateurs);
+    await lesExportsSontReserves(utilisateurs, besoin.id);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

@@ -234,6 +234,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot 12 « Exports » (03/12/2026) : listes et analyses en Excel ou en page
+  // imprimable, réservées à `EXPORTER_DONNEES`, chacune tracée au journal.
+  EXPORTS: {
+    libelle: "Exporter les listes et les analyses (Excel, PDF) — réservé aux Founders",
+    chantier: "Lot 12 « Exports »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;
