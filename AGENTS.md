@@ -2003,6 +2003,12 @@ pas que l'écran dit la vérité.
   impayée se lirait payée, et du CA facturé deviendrait du CA encaissé. Les
   connecteurs financiers traduisent donc par correspondance EXACTE
   (`STATUTS_FACTURE_RECONNUS`).
+- **Une zone de dépôt qui affiche un fichier choisi n'a rien envoyé**
+  (03/12/2026). Sur Administration › Modèles de documents, huit zones et un
+  bouton « Déposer » à part : des modèles glissés semblaient déposés, rien
+  n'était parti, la recette n'en gardait ni ligne ni journal. Une zone seule
+  dans une liste dépose DÈS LE CHOIX (`surChoix` → `requestSubmit()`, voir
+  `depot-modele.tsx`) ; un formulaire qui demande d'autres champs le dit.
 - Un `useState` initialisé depuis une propriété NE SUIT PAS le serveur : il
   garde sa valeur tant que le composant n'est pas remonté. `SelecteurRapide`
   affichait donc un statut périmé après qu'un AUTRE geste de la même ligne
