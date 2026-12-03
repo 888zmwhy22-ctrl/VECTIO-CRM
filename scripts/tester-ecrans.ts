@@ -52,6 +52,14 @@ import {
 } from "../src/lib/plan-du-site";
 
 const db = creerClientPrisma();
+
+// TOUTE donnée choisie en base l'est dans un ORDRE FIXE (03/12/2026). Sans
+// tri, PostgreSQL rend les lignes dans l'ordre où il les trouve, qui change
+// après un `db:seed` ou une mise à jour : deux contrôles (10 et 26) passaient
+// sur le poste et échouaient en CI, sur le même code. L'identifiant suit
+// l'ordre de création du jeu de démonstration, le même partout.
+// `tests/tester-ecrans-ordre.test.ts` refuse une lecture sans `orderBy`.
+const ORDRE_FIXE = { id: "asc" } as const;
 const BASE = process.env.URL_ECRANS ?? "http://localhost:3000";
 
 // -----------------------------------------------------------------------------
@@ -524,6 +532,7 @@ async function laPorteeBorne(admin: Personne) {
 
   // Un candidat positionné dans l'autre entité que celle qu'on regarde.
   const ailleurs = await db.positionnement.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, besoin: { is: { entite: "consulting" } } },
     select: { etape: true, candidat: { select: { prenom: true, nom: true } } },
   });
@@ -604,6 +613,7 @@ async function uneListeNeMontreQueLePerimetre(admin: Personne) {
   // Un membre de liste porté par quelqu'un qui n'est NI l'admin NI sous lui.
   // L'admin a une portée « groupe » : son périmètre est total, il voit tout.
   const membres = await db.contactDansListe.findMany({
+    orderBy: [{ contactId: "asc" }, { listeId: "asc" }],
     where: { contact: { is: { ...ACTIF, optOut: false, proprietaireId: { not: null } } } },
     select: {
       listeId: true,
@@ -861,13 +871,14 @@ async function laSocieteBorneLesComptes() {
   // (03/12/2026). Un homonyme d'un collaborateur ne prouverait rien non plus :
   // la fiche refusée nomme qui suit le compte.
   const collaborateurs = new Set(
-    (await db.utilisateur.findMany({ select: { prenom: true, nom: true } })).map((u) => `${u.prenom} ${u.nom}`),
+    (await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, select: { prenom: true, nom: true } })).map((u) => `${u.prenom} ${u.nom}`),
   );
   for (const compte of comptes) {
     const nomsDeContacts = compte.contacts
       .map((contact) => `${contact.prenom} ${contact.nom}`)
       .filter((nomComplet) => !collaborateurs.has(nomComplet));
     const etranger = await db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
       where: {
         actif: true,
         habilitation: { isNot: null },
@@ -920,6 +931,7 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
   titre("12. Ma journée et le tableau de bord");
 
   const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null },
     select: { id: true, prenom: true, nom: true, responsableId: true },
   });
@@ -1034,6 +1046,7 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
   titre("13. Base de prospection et mode appel");
 
   const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null },
     select: {
       id: true,
@@ -1097,10 +1110,11 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
     const portee = fiche?.habilitation?.portee ?? "SOI";
     const societes = fiche?.societes.map((s) => s.societeCode) ?? [];
     const visibles = cascade(lecteur.id);
-    const partages = (await db.accesCompte.findMany({ where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })).map((a) => a.compteId);
+    const partages = (await db.accesCompte.findMany({ orderBy: ORDRE_FIXE, where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })).map((a) => a.compteId);
     const horsPyramide = portee === "GROUPE" ? [] : [{ proprietaireId: { notIn: [...visibles] } }];
     const horsSociete = societes.includes("groupe") ? [] : [{ entite: { notIn: societes } }];
     const caches = horsPyramide.length + horsSociete.length === 0 ? [] : await db.contact.findMany({
+      orderBy: ORDRE_FIXE,
       where: {
         archiveLe: null,
         NOT: [{ proprietaireId: null }, { proprietaireId: lecteur.id }],
@@ -1141,6 +1155,7 @@ async function lesBesoinsEnColonnes(utilisateurs: Personne[]) {
   titre("14. RT & besoins en colonnes");
 
   const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null },
     select: { id: true, responsableId: true, habilitation: { select: { portee: true } } },
   });
@@ -1202,9 +1217,10 @@ async function lesBesoinsEnColonnes(utilisateurs: Personne[]) {
     if (portee === "GROUPE") continue;
     const miens = cascade(lecteur.id);
     const partages = (
-      await db.accesCompte.findMany({ where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })
+      await db.accesCompte.findMany({ orderBy: ORDRE_FIXE, where: { utilisateurId: lecteur.id, statut: "ACCORDE" }, select: { compteId: true } })
     ).map((a) => a.compteId);
     const horsCascade = await db.besoin.findMany({
+      orderBy: ORDRE_FIXE,
       where: {
         archiveLe: null,
         OR: [{ proprietaireId: null }, { proprietaireId: { notIn: [...miens] } }],
@@ -1267,6 +1283,7 @@ async function leSourcingEclair(utilisateurs: Personne[]) {
   verifier("le sourcing s'ouvre depuis le recrutement, la liste et le pipeline", portes.length === 0, `Sans lien : ${portes.join(", ")}.`);
 
   const source = await db.candidat.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { archiveLe: null, anonymiseLe: null, informationRgpdAvantLe: { not: null } },
     select: { id: true },
   });
@@ -1292,6 +1309,7 @@ async function lePointHebdo(utilisateurs: Personne[]) {
   titre("16. Point hebdo");
 
   const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { anonymiseLe: null },
     select: { id: true, prenom: true, nom: true, responsableId: true, actif: true },
   });
@@ -1374,7 +1392,7 @@ async function lePointHebdo(utilisateurs: Personne[]) {
   }
 
   // 4. Un point envoyé remonte chez son validateur attendu.
-  const envoye = await db.pointHebdo.findFirst({ where: { statut: "REMPLI" }, select: { utilisateurId: true } });
+  const envoye = await db.pointHebdo.findFirst({ orderBy: ORDRE_FIXE, where: { statut: "REMPLI" }, select: { utilisateurId: true } });
   const validateurId = envoye ? ascendants(envoye.utilisateurId).find((id) => parId.get(id)?.actif) : undefined;
   const validateur = validateurId ? lecteurs.find((l) => l.id === validateurId) : undefined;
   if (envoye && validateur) {
@@ -1445,7 +1463,7 @@ async function laNavigation(utilisateurs: Personne[]) {
     const personnes = new Set([id]);
     let niveau = [id];
     while (niveau.length > 0) {
-      const enfants = await db.utilisateur.findMany({ where: { responsableId: { in: niveau } }, select: { id: true } });
+      const enfants = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, where: { responsableId: { in: niveau } }, select: { id: true } });
       niveau = enfants.map((enfant) => enfant.id).filter((enfant) => !personnes.has(enfant));
       niveau.forEach((enfant) => personnes.add(enfant));
     }
@@ -1528,9 +1546,10 @@ async function laNavigation(utilisateurs: Personne[]) {
 async function leVariable(utilisateurs: Personne[]) {
   titre("18. Variable");
 
-  const fiches = await db.utilisateur.findMany({ where: { actif: true }, select: { id: true, responsableId: true } });
+  const fiches = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, where: { actif: true }, select: { id: true, responsableId: true } });
   const responsableDe = new Map(fiches.map((fiche) => [fiche.id, fiche.responsableId]));
   const bms = await db.posteUtilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { poste: { code: "BUSINESS_MANAGER" } },
     select: { utilisateurId: true },
   });
@@ -1615,6 +1634,7 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 
   // Un consultant en mission dont l'Alternant ne peut pas ouvrir la fiche.
   const missions = await db.mission.findMany({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
     select: { id: true, candidatId: true, proprietaireId: true },
   });
@@ -1638,6 +1658,7 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
     for (const deMission of [false, true]) {
       const nomFichier = `controle-ecrans-${deMission ? "mission" : "personne"}-${type.toLowerCase()}.pdf`;
       const existante = await db.document.findFirst({
+        orderBy: ORDRE_FIXE,
         where: { candidatId: choisie.candidatId, nomFichier },
         select: { id: true, cleStockage: true },
       });
@@ -1736,6 +1757,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
 
   const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
   const existante = await db.experienceCandidat.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
   });
   if (!existante) {
@@ -1781,9 +1803,10 @@ async function laConservationDesContacts(admin: Personne, sansGestion: Personne)
   // Un compte de la société de l'Alternant : ses fiches doivent lui être
   // ouvertes, sinon « il ne voit rien » serait vrai pour une autre raison.
   const societes = (
-    await db.utilisateurSociete.findMany({ where: { utilisateurId: sansGestion.id }, select: { societeCode: true } })
+    await db.utilisateurSociete.findMany({ orderBy: [{ utilisateurId: "asc" }, { societeCode: "asc" }], where: { utilisateurId: sansGestion.id }, select: { societeCode: true } })
   ).map((ligne) => ligne.societeCode);
   const compte = await db.compte.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, ...(societes.length > 0 ? { entite: { in: societes } } : {}) },
     select: { id: true, entite: true },
   });
@@ -1819,6 +1842,7 @@ async function laConservationDesContacts(admin: Personne, sansGestion: Personne)
     data: { type: "EMAIL", sens: "ENTRANT", sujet: "Réponse", dateActivite: ilYA(2), contactId: repondu.id },
   });
   const enMission = await db.mission.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: "EN_COURS", contactId: { not: null } },
     select: { contact: { select: { id: true } } },
   });
@@ -1904,6 +1928,7 @@ async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
     return;
   }
   const missions = await db.mission.findMany({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
     select: { id: true, proprietaireId: true },
   });
@@ -1923,7 +1948,7 @@ async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
   // Idempotent : relancé, le contrôle retrouve sa réclamation au lieu d'en créer une autre.
   const TITRE = "Contrôle des écrans : réclamation de mission";
   const reclamation =
-    (await db.reclamation.findFirst({ where: { missionId: choisie.id, titre: TITRE }, select: { id: true } })) ??
+    (await db.reclamation.findFirst({ orderBy: ORDRE_FIXE, where: { missionId: choisie.id, titre: TITRE }, select: { id: true } })) ??
     (await db.reclamation.create({
       data: {
         type: "RECLAMATION",
@@ -1966,12 +1991,14 @@ const NOTE_MISSION_CONTROLE = "Mission fabriquée par npm run test:ecrans (contr
 
 async function fabriquerMissionPasseeHorsPerimetre(alternant: Personne) {
   const existante = await db.mission.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { notes: NOTE_MISSION_CONTROLE },
     select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
   });
   if (existante) return existante;
 
   const besoins = await db.besoin.findMany({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, proprietaireId: { not: null } },
     select: { id: true, compteId: true, proprietaireId: true, entite: true },
     take: 50,
@@ -1984,6 +2011,7 @@ async function fabriquerMissionPasseeHorsPerimetre(alternant: Personne) {
     }
   }
   const candidats = await db.candidat.findMany({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, anonymiseLe: null, missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } },
     select: { id: true },
     take: 30,
@@ -2030,6 +2058,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
   }
   // Une mission TERMINÉE que l'Alternant ne voit pas, d'un consultant qu'il voit.
   const missions = await db.mission.findMany({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: "TERMINEE", proprietaireId: { not: null }, candidat: { is: { missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } } } },
     select: { id: true, candidatId: true, proprietaireId: true, compte: { select: { nom: true } } },
   });
@@ -2054,7 +2083,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
 
   const SECRET = "Contrôle des écrans : propos sur le client";
   const PERSONNEL = "Contrôle des écrans : propos sur la personne";
-  const existant = await db.pointSuivi.findFirst({ where: { missionId: choisie.id, compteRenduMission: SECRET }, select: { id: true } });
+  const existant = await db.pointSuivi.findFirst({ orderBy: ORDRE_FIXE, where: { missionId: choisie.id, compteRenduMission: SECRET }, select: { id: true } });
   if (!existant) {
     await db.pointSuivi.create({
       data: {
@@ -2074,7 +2103,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
   // commentaire parle de la mission.
   const AVIS = "Contrôle des écrans : avis sur la mission";
   const grille = await db.grilleEvaluation.findFirst({ orderBy: { version: "desc" }, select: { id: true } });
-  if (grille && !(await db.evaluationPrestataire.findFirst({ where: { missionId: choisie.id, commentaire: AVIS } }))) {
+  if (grille && !(await db.evaluationPrestataire.findFirst({ orderBy: ORDRE_FIXE, where: { missionId: choisie.id, commentaire: AVIS } }))) {
     await db.evaluationPrestataire.create({
       data: {
         candidatId: choisie.candidatId,
@@ -2113,6 +2142,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
 async function unBilanNeSeLitPasEntrePairs(utilisateurs: Personne[]) {
   titre("23. Un bilan ne se lit pas entre pairs");
   const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
     where: { actif: true, responsableId: { not: null } },
     select: { id: true, responsableId: true },
   });
@@ -2201,6 +2231,7 @@ async function lAllerRetourDUnBlocage(admin: Personne) {
   titre("20. Débloquer en un clic : l'aller-retour");
 
   const mission = await db.mission.findFirst({
+    orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: "A_DEMARRER" },
     select: { id: true, besoinId: true },
   });
@@ -2247,6 +2278,7 @@ async function main() {
   try {
     // Pas de `ACTIF` ici : un utilisateur ne s'archive pas, il se désactive.
     const utilisateurs = (await db.utilisateur.findMany({
+      orderBy: ORDRE_FIXE,
       select: {
         id: true,
         prenom: true,
@@ -2295,12 +2327,12 @@ async function main() {
     }
 
     const [compte, contact, besoin, candidat, mission, liste] = await Promise.all([
-      db.compte.findFirst({ where: ACTIF, select: { id: true } }),
-      db.contact.findFirst({ where: ACTIF, select: { id: true } }),
-      db.besoin.findFirst({ where: ACTIF, select: { id: true } }),
-      db.candidat.findFirst({ where: ACTIF, select: { id: true } }),
-      db.mission.findFirst({ where: ACTIF, select: { id: true, candidatId: true } }),
-      db.liste.findFirst({ select: { id: true } }),
+      db.compte.findFirst({ orderBy: ORDRE_FIXE, where: ACTIF, select: { id: true } }),
+      db.contact.findFirst({ orderBy: ORDRE_FIXE, where: ACTIF, select: { id: true } }),
+      db.besoin.findFirst({ orderBy: ORDRE_FIXE, where: ACTIF, select: { id: true } }),
+      db.candidat.findFirst({ orderBy: ORDRE_FIXE, where: ACTIF, select: { id: true } }),
+      db.mission.findFirst({ orderBy: ORDRE_FIXE, where: ACTIF, select: { id: true, candidatId: true } }),
+      db.liste.findFirst({ orderBy: ORDRE_FIXE, select: { id: true } }),
     ]);
 
     if (!compte || !contact || !besoin || !candidat || !mission || !liste) {
