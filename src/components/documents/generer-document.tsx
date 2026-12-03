@@ -17,7 +17,6 @@ import { Download, FileText, Loader2 } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { apercevoirDocument, genererDocument } from "@/app/documents/actions";
-import { MENTION_AVOCAT } from "@/lib/documents-mission";
 import type { ApercuGeneration } from "@/lib/services/documents-mission";
 
 type Genere = { id: string; nomFichier: string; aCompleter: string[]; pointsHorsModele: number };
@@ -127,7 +126,8 @@ export function GenererDocument({
               {apercu.pointsHorsModele > 1 ? "s" : ""} n&apos;y figurer{apercu.pointsHorsModele > 1 ? "ont" : "a"} pas.
             </p>
           ) : null}
-          <p>{MENTION_AVOCAT}</p>
+          {/* Conseil de direction (lot 11c, C1) : rendu par le service à la seule direction. */}
+          {apercu.mentionAvocat ? <p>{apercu.mentionAvocat}</p> : null}
         </div>
       ) : null}
       {genere ? (

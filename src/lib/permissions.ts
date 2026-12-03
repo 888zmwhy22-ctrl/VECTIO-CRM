@@ -304,8 +304,14 @@ export const PERMISSIONS = [
   {
     valeur: "GERER_MODELES_DOCUMENTS",
     domaine: "ADMINISTRATION",
-    libelle: "Déposer les modèles de documents de mission",
+    libelle: "Déposer les modèles de documents",
     aide: "Les modèles Word de la PTC, de l'ordre de mission et du suivi de mission, un par société. Chaque dépôt crée une version ; les formulations à risque sont signalées, jamais corrigées. Les modèles sont à faire valider par un avocat.",
+  },
+  {
+    valeur: "VOIR_CONSEILS_DIRECTION",
+    domaine: "ADMINISTRATION",
+    libelle: "Lire les conseils de direction",
+    aide: "Les messages qui s'adressent à la direction et non à qui agit : modèles à faire relire par un avocat, formulations à risque et rubriques absentes d'un modèle déposé, objectifs qualité tenus ou non. Sans cette case, ils ne s'affichent nulle part — les actions concrètes, elles, restent à qui doit agir.",
   },
   {
     valeur: "VALIDER_VARIABLES",

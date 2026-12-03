@@ -3,7 +3,8 @@
  *  Administration › Modèles de documents (lot « Documents de mission »)
  * =============================================================================
  *  Un modèle Word par type de document et par société, versionné. Réservé à
- *  `GERER_MODELES_DOCUMENTS` ; la barrière est dans le service, le « page
+ *  `GERER_MODELES_DOCUMENTS` (le seul COSMIC FOUNDER, décision D1 du lot 11) ;
+ *  les points à faire relire sont des conseils de direction (lot 11c). La barrière est dans le service, le « page
  *  introuvable » n'est qu'une politesse pour le navigateur. Les formulations
  *  à risque sont SIGNALÉES, jamais corrigées : les modèles sont à faire
  *  valider par un avocat.
@@ -17,7 +18,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { listerModelesDocuments, type ModeleDeSociete } from "@/lib/services/documents-mission";
-import { CHAMPS_MODELE, MENTION_AVOCAT, TYPES_MODELE_DOCUMENT } from "@/lib/documents-mission";
+import { CHAMPS_MODELE, TYPES_MODELE_DOCUMENT } from "@/lib/documents-mission";
 import { formaterDate } from "@/lib/utils";
 import { DepotModele } from "./depot-modele";
 
@@ -46,7 +47,7 @@ function Modele({ modele }: { modele: ModeleDeSociete }) {
           {courante.commentaire ? ` — « ${courante.commentaire} »` : ""}
         </p>
       ) : null}
-      {courante && courante.alertes.length > 0 ? (
+      {courante?.alertes && courante.alertes.length > 0 ? (
         <div className="flex flex-col gap-1 rounded-lg border border-attention bg-attention-doux px-3 py-2">
           <span className="flex items-center gap-1.5 text-xs font-semibold text-texte">
             <AlertTriangle className="size-3.5 text-attention" />
@@ -84,7 +85,8 @@ export default async function PageModelesDocuments() {
   const resultat = await listerModelesDocuments(await contexteLecture());
   if (!resultat.succes) notFound();
   const parSociete = new Map<string, ModeleDeSociete[]>();
-  for (const modele of resultat.donnees) parSociete.set(modele.societe.nom, [...(parSociete.get(modele.societe.nom) ?? []), modele]);
+  const { modeles, mentionAvocat } = resultat.donnees;
+  for (const modele of modeles) parSociete.set(modele.societe.nom, [...(parSociete.get(modele.societe.nom) ?? []), modele]);
 
   return (
     <>
@@ -93,10 +95,13 @@ export default async function PageModelesDocuments() {
         sousTitre="PTC, ordre de mission et suivi de mission : un modèle Word par société. Chaque dépôt est une version ; la plus récente sert à générer."
       />
       <div className="flex flex-col gap-6 px-8 py-6">
-        <p className="flex items-start gap-2 rounded-lg border border-attention bg-attention-doux px-4 py-3 text-sm text-texte">
-          <Scale className="mt-0.5 size-4 shrink-0 text-attention" />
-          {MENTION_AVOCAT}
-        </p>
+        {/* Conseil de direction (lot 11c, C1) : le service ne le rend qu'à qui le lit. */}
+        {mentionAvocat ? (
+          <p className="flex items-start gap-2 rounded-lg border border-attention bg-attention-doux px-4 py-3 text-sm text-texte">
+            <Scale className="mt-0.5 size-4 shrink-0 text-attention" />
+            {mentionAvocat}
+          </p>
+        ) : null}
         {[...parSociete].map(([societe, modeles]) => (
           <Carte key={societe}>
             <EnTeteCarte titre={societe} sousTitre="Le modèle de la société qui porte le besoin ou la mission." />

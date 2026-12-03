@@ -1823,6 +1823,20 @@ décision, pas paraphraser le *quoi* du code.
       de présentation. Seul le .docx généré se range, dans le dossier du
       candidat (et du besoin choisi), comme un document généré.
 
+49. **Un conseil de direction ne s'adresse qu'à la direction** (lot 11c,
+    décisions D1 et D2 de Louis, `docs/PLAN-BIBLIOTHEQUE-DOCUMENTAIRE.md`).
+    Le catalogue est UN fichier, `src/lib/conseils-direction.ts` : modèles à
+    faire valider par un avocat, formulations à risque, sections et rubriques
+    absentes d'un modèle, objectifs qualité tenus ou non. Le SERVICE qui en
+    rend un appelle `voitLesConseils` (permission `VOIR_CONSEILS_DIRECTION`,
+    COSMIC FOUNDER seul) et rend `null` aux autres — jamais un écran qui le
+    cache. Une ACTION REQUISE (pièce manquante, point de suivi à faire) reste
+    à qui doit agir. Déposer un modèle (`GERER_MODELES_DOCUMENTS`) et piloter
+    la qualité (`QUALITE_PILOTER`) sont réservés au COSMIC FOUNDER ; contrôles
+    de mise en ligne, signalements et erreurs le sont par leur propre
+    permission. `tests/conseils-direction.test.ts` vérifie qu'aucune autre
+    habilitation livrée, ni en base, ne les porte.
+
 ## Avant de livrer
 
 ```bash

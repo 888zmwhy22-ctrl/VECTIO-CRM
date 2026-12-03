@@ -64,7 +64,10 @@ describe("le dossier ISO 9001", () => {
   it("suit la visibilité des fiches : une réclamation hors périmètre n'y est pas", async () => {
     await situation();
     const directeur = await creerUtilisateur("DIRECTEUR");
-    const restreint = contexteDUn(directeur, { societes: { codes: ["consulting"], toutLeGroupe: false } });
+    // Depuis le lot 11c (D2), seul le COSMIC FOUNDER pilote la qualité : on
+    // redonne la permission à ce Directeur, comme Louis pourrait le faire.
+    const base = contexteDUn(directeur, { societes: { codes: ["consulting"], toutLeGroupe: false } });
+    const restreint = { ...base, habilitation: { ...base.habilitation, permissions: new Set([...base.habilitation.permissions, "QUALITE_PILOTER" as const]) } };
     const vu = attendreReussite(await dossier.lireDossierIso(PERIODE, restreint, MAINTENANT));
     expect(vu.sections.find((s) => s.cle === "reclamations")?.lignes).toHaveLength(0);
   });
