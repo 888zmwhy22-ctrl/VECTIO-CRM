@@ -19,7 +19,7 @@ import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SuiviDuConsultant } from "@/components/qualite/sections-suivi";
 import { EvaluationsDuPrestataire } from "@/components/qualite/evaluations-prestataire";
 import { LienDossierRh } from "@/components/rh/lien-dossier-rh";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
 import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
@@ -64,7 +64,7 @@ export default async function FicheConsultantPage({
 
   const [resultat, journal] = await Promise.all([
     lireFicheConsultant(id, contexte),
-    lireJournal("CANDIDAT", id, contexte),
+    lireJournalReserve("CANDIDAT", id, contexte),
   ]);
 
   if (!resultat.succes) notFound();
@@ -295,7 +295,7 @@ export default async function FicheConsultantPage({
           messageVide="Aucune réclamation sur ce consultant."
         />
 
-        <JournalModifications evenements={journal.evenements} total={journal.total} />
+        {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
       </div>
     </>
   );

@@ -111,6 +111,31 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 13 — Journal réservé au COSMIC FOUNDER (04/12/2026)
+
+Couvert par `tests/journal-reserve.test.ts`, `tests/architecture.test.ts`
+(règle 53) et par `npm run test:ecrans` (contrôle 32). Interrupteur
+`JOURNAL_RESERVE` : allumé en recette, ÉTEINT en production — éteint, le
+journal se lit comme avant le lot.
+
+- [ ] En COSMIC FOUNDER : la carte « Journal des modifications » est en bas
+      d'un compte, d'un contact, d'un besoin, d'un candidat, d'un consultant
+      et d'une mission ; une réclamation montre son journal et celui de ses
+      actions ; Administration › Traces d'accès s'ouvre
+- [ ] En Founder, Directeur ou Manager : les mêmes fiches s'ouvrent, SANS la
+      carte ; pas de tuile « Traces d'accès » ; `/administration/traces` tapé
+      à la main donne une page introuvable
+- [ ] « Voir comme » un Directeur : la carte disparaît aussi
+- [ ] Un candidat anonymisé : tout le monde lit la date ; « par … » n'est lu
+      que par le COSMIC FOUNDER
+- [ ] Export RGPD d'une personne (Founder) : l'archive contient toujours son
+      journal
+- [ ] Inchangés : « réalisé par » des imports, auteur d'une activité, d'un
+      document, d'un entretien
+- **Parcourus en local le 04/12/2026**, base de démonstration : une mission
+  en COSMIC FOUNDER (carte présente) puis en Directeur (fiche ouverte, sans
+  la carte ; traces : page introuvable).
+
 ### Corrections de recette du 04/12/2026
 
 Couvert par `tests/services/dossier-competences.test.ts`, `tests/services/recrutement.test.ts`,

@@ -23,7 +23,7 @@ import {
   TYPES_RECLAMATION,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireJournalDesActions, listerPersonnesQualite, lireReclamation } from "@/lib/services/reclamations";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
@@ -40,7 +40,7 @@ export default async function PageReclamation({ params }: { params: Promise<{ id
   const fiche = resultat.donnees;
   const [personnes, journal, journalActions] = await Promise.all([
     listerPersonnesQualite(contexte),
-    lireJournal("RECLAMATION", id, contexte),
+    lireJournalReserve("RECLAMATION", id, contexte),
     lireJournalDesActions(id, contexte),
   ]);
   const etape = lireReferentiel(ETAPES_RECLAMATION, fiche.etape);
@@ -101,8 +101,8 @@ export default async function PageReclamation({ params }: { params: Promise<{ id
               ) : null}
             </dl>
           </Carte>
-          <JournalModifications titre="Journal de la réclamation" evenements={journal.evenements} total={journal.total} />
-          <JournalModifications titre="Journal des actions" evenements={journalActions.evenements} total={journalActions.total} />
+          {journal ? <JournalModifications titre="Journal de la réclamation" evenements={journal.evenements} total={journal.total} /> : null}
+          {journalActions ? <JournalModifications titre="Journal des actions" evenements={journalActions.evenements} total={journalActions.total} /> : null}
         </div>
       </div>
     </>

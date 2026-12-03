@@ -1723,3 +1723,18 @@ describe("lot « Intelligence de compte » — l'assistant ne lit aucune donnée
     }
   });
 });
+
+describe("règle 53 — le journal des modifications passe par sa porte réservée", () => {
+  /**
+   * Lot 13 : un écran qui appellerait `lireJournal` directement afficherait
+   * l'historique à tout le monde, et la réservation au COSMIC FOUNDER ne
+   * vaudrait que pour les écrans qui y pensent. Les pages passent par
+   * `lireJournalReserve`, qui rend `null` à qui n'a pas `VOIR_JOURNAL`.
+   */
+  it("aucun écran n'appelle lireJournal sans passer par lireJournalReserve", () => {
+    const fautifs = INTERFACE.filter((fichier) => /\blireJournal\s*\(/.test(codeSansCommentaires(fichier))).map(
+      (fichier) => path.relative(".", fichier),
+    );
+    expect(fautifs).toEqual([]);
+  });
+});

@@ -50,7 +50,15 @@ export type Condition =
    * pas à une page « introuvable ». Plusieurs fonctions : l'une suffit
    * (les modèles de documents servent deux lots).
    */
-  | { type: "fonction"; fonction: CleInterrupteur | readonly CleInterrupteur[]; puis: Condition };
+  | { type: "fonction"; fonction: CleInterrupteur | readonly CleInterrupteur[]; puis: Condition }
+  /**
+   * Lot 13 : une condition de plus QUAND une fonction est allumée — le journal
+   * réservé ajoute `VOIR_JOURNAL` aux traces d'accès, et éteint il ne retire
+   * rien. Sans savoir ce qui est allumé, on suppose « allumée » : dans le
+   * doute, on ne propose pas une page que le service refuserait.
+   */
+  | { type: "si-fonction"; fonction: CleInterrupteur; alors: Condition }
+  | { type: "toutes"; conditions: readonly Condition[] };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
 export type Situation = {
@@ -89,6 +97,12 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
     case "variable":
       return situation.aUnVariable === true;
+    case "si-fonction":
+      return situation.fonctionsActives !== undefined && !situation.fonctionsActives.has(condition.fonction)
+        ? true
+        : satisfait(condition.alors, situation);
+    case "toutes":
+      return condition.conditions.every((sous) => satisfait(sous, situation));
     case "fonction":
       return (
         (typeof condition.fonction === "string" ? [condition.fonction] : condition.fonction).some(
@@ -393,7 +407,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Traces d'accès",
     description: "Qui a exporté, lu par l'API, téléchargé ou consulté des données sensibles.",
     href: "/administration/traces",
-    condition: permission("CONSULTER_TRACES_ACCES"),
+    // Les traces sont des lignes du journal : réservées comme lui (lot 13).
+    condition: {
+      type: "toutes",
+      conditions: [
+        permission("CONSULTER_TRACES_ACCES"),
+        { type: "si-fonction", fonction: "JOURNAL_RESERVE", alors: permission("VOIR_JOURNAL") },
+      ],
+    },
     ouvreLAdministration: true,
   },
   // Lot 3b : ce que l'équipe signale, ce qu'on lui annonce, et la preuve

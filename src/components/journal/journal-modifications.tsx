@@ -60,7 +60,7 @@ export function JournalModifications({
   titre?: string;
 }) {
   return (
-    <Carte>
+    <Carte data-journal-modifications="">
       <EnTeteCarte
         titre={titre}
         sousTitre={

@@ -2552,6 +2552,57 @@ async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string
   verifier("la fiche d'un besoin montre sa carte « PTF »", besoin.statut === 200 && besoin.html.includes("data-ptf-besoin"), `Statut ${besoin.statut}.`);
 }
 
+/**
+ * 32. LE JOURNAL DES MODIFICATIONS EST RÉSERVÉ AU COSMIC FOUNDER (lot 13,
+ * règle 53). Les fiches sont celles d'un Manager : le Directeur les voit par
+ * la pyramide, le Manager parce qu'elles sont à lui — chacun OUVRE donc la
+ * fiche (statut 200), et c'est seulement la carte qui lui manque. Sans cette
+ * précaution, un refus d'accès à la fiche passerait pour un journal masqué.
+ */
+async function leJournalEstReserve(utilisateurs: Personne[]) {
+  titre("32. Le journal des modifications, réservé au COSMIC FOUNDER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!fondateur || !directeur || !manager) {
+    verifier("un COSMIC FOUNDER, un Directeur et un Manager existent dans le jeu de démonstration", false);
+    return;
+  }
+  const compte = await db.compte.findFirst({ where: { proprietaireId: manager.id, ...ACTIF }, orderBy: ORDRE_FIXE, select: { id: true } });
+  const mission = await db.mission.findFirst({ where: { proprietaireId: manager.id, ...ACTIF }, orderBy: ORDRE_FIXE, select: { id: true } });
+  if (!compte || !mission) {
+    verifier("le Manager de démonstration porte un compte et une mission", false);
+    return;
+  }
+  const CARTE = "data-journal-modifications";
+  for (const [libelle, adresse] of [
+    // Sur un compte, la carte vit dans l'onglet « Informations ».
+    ["un compte", `/comptes/${compte.id}?onglet=informations`],
+    ["une mission", `/missions/${mission.id}`],
+  ] as const) {
+    const vu = await ouvrir(adresse, fondateur);
+    verifier(`le COSMIC FOUNDER voit « Journal des modifications » sur ${libelle}`, vu.statut === 200 && vu.html.includes(CARTE), `Statut ${vu.statut}.`);
+    for (const qui of [directeur, manager]) {
+      const page = await ouvrir(adresse, qui);
+      verifier(
+        `le ${qui.habilitation === "DIRECTEUR" ? "Directeur" : "Manager"} ouvre ${libelle} sans le journal`,
+        page.statut === 200 && !page.html.includes(CARTE),
+        `Statut ${page.statut}.`,
+      );
+    }
+  }
+  for (const qui of [directeur, manager]) {
+    const traces = await ouvrir("/administration/traces", qui);
+    verifier(
+      `le ${qui.habilitation === "DIRECTEUR" ? "Directeur" : "Manager"} qui tape /administration/traces obtient une page introuvable`,
+      traces.statut === 404,
+      `Statut ${traces.statut}.`,
+    );
+  }
+  const traces = await ouvrir("/administration/traces", fondateur);
+  verifier("le COSMIC FOUNDER, lui, ouvre les traces d'accès", traces.statut === 200, `Statut ${traces.statut}.`);
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -2668,6 +2719,7 @@ async function main() {
     await laBibliotheque(utilisateurs);
     await lesContratsEtLaVigilance(utilisateurs);
     await lesExportsSontReserves(utilisateurs, besoin.id);
+    await leJournalEstReserve(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

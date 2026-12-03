@@ -22,7 +22,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SuiviDeLaMission } from "@/components/qualite/sections-suivi";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheMission, lireMission } from "@/lib/services/missions";
 import { lireDemarrage } from "@/lib/services/demarrage";
 import { CycleMission } from "@/app/missions/[id]/cycle-mission";
@@ -73,7 +73,7 @@ export default async function FicheMission({
   const contratsActifs = fonctionActive("CONTRATS_VIGILANCE");
   const [fiche, journal, manques, coutEtMarge, contrats, vigilance] = await Promise.all([
     lireFicheMission(id, contexte),
-    lireJournal("MISSION", id, contexte),
+    lireJournalReserve("MISSION", id, contexte),
     lireDemarrage(id, contexte),
     lireCoutEtMargeMission(id, contexte),
     contratsActifs ? lireContrats({ source: "MISSION", id }, contexte) : null,
@@ -424,7 +424,7 @@ export default async function FicheMission({
           messageVide="Aucune réclamation sur cette mission."
         />
 
-        <JournalModifications evenements={journal.evenements} total={journal.total} />
+        {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
       </div>
     </>
   );

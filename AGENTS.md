@@ -1991,6 +1991,35 @@ décision, pas paraphraser le *quoi* du code.
       compétences) se téléchargent un par un par qui voit la fiche
       (`voitLeDocument`, règle 51), hors de cette porte.
 
+53. **Le journal des modifications ne se lit que par le COSMIC FOUNDER**
+    (lot 13, interrupteur `JOURNAL_RESERVE`, permission `VOIR_JOURNAL`).
+    Savoir qui a changé quoi, et quand, sur chaque fiche, c'est surveiller
+    le travail de chacun : Louis l'a réservé.
+
+    - **UNE RÈGLE, `voitLeJournal`** (`services/journal.ts`) : interrupteur
+      éteint = tout le monde, comme avant ; allumé = `VOIR_JOURNAL`, testé
+      par `aLaPermission` (c'est une lecture). En « voir comme », le contexte
+      est celui de la personne regardée : elle ne l'a pas, la carte disparaît.
+    - **UNE PORTE POUR LES ÉCRANS, `lireJournalReserve`**, qui rend `null` —
+      l'écran n'affiche alors pas la carte, plutôt qu'une carte vide qui
+      dirait « rien ne s'est passé ». `tests/architecture.test.ts` refuse
+      `lireJournal(` dans `src/app` et `src/components`. `lireJournal` reste
+      le lecteur (masque des salaires, visibilité de la fiche) : c'est lui
+      que les tests du masquage éprouvent.
+    - **CE QUI EST RÉSERVÉ** : la carte des fiches compte, contact, besoin,
+      candidat, consultant et mission ; le journal d'une réclamation et de
+      ses actions (`lireJournalDesActions`) ; les traces d'accès
+      (`peutLireLesTraces` : `CONSULTER_TRACES_ACCES` ET `voitLeJournal`,
+      tuile comprise, condition `si-fonction` du plan du site) ; le NOM de
+      qui a anonymisé un candidat (la date reste à tous).
+    - **CE QUI NE L'EST PAS** : l'auteur d'une activité, d'un document, d'un
+      entretien, « réalisé par » d'un import, `JOURNAL_COMPLET` (qui n'ouvre
+      que la section Administration), et l'export RGPD d'une personne, qui lit
+      `db.journalModification` lui-même et garde son journal (droit d'accès).
+    - `tests/journal-reserve.test.ts` vérifie qu'aucune autre habilitation
+      livrée, ni en base, ne porte `VOIR_JOURNAL` ; `npm run test:ecrans`
+      (contrôle 32) l'éprouve à l'écran, dans les deux sens.
+
 ## Avant de livrer
 
 ```bash
@@ -2000,7 +2029,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43, 46 et 52 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43, 46, 52 et 53 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

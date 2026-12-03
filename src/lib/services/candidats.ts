@@ -75,7 +75,7 @@ import {
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
-import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModification, tracerConsultationSalaire, voitLeJournal } from "@/lib/services/journal";
 import {
   ecrireDocument,
   nouvelIdentifiantDocument,
@@ -340,6 +340,10 @@ export async function lireFicheCandidat(
     salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, ficheFinanciere),
     salaireAnnuel: null,
     salaireVisible: visibilite.pour(ficheFinanciere),
+    // LOT 13 (B11) : la DATE de l'anonymisation reste visible de tous — la
+    // fiche doit dire pourquoi elle est vide —, mais QUI l'a faite est une
+    // information du journal, réservée comme lui.
+    anonymisePar: voitLeJournal(contexte) ? candidat.anonymisePar : null,
     positionnements,
     positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
     activites: candidat.activites.map((activite) => ({

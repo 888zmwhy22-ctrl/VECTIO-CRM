@@ -314,6 +314,12 @@ export const PERMISSIONS = [
     aide: "Les messages qui s'adressent à la direction et non à qui agit : modèles à faire relire par un avocat, formulations à risque et rubriques absentes d'un modèle déposé, objectifs qualité tenus ou non. Sans cette case, ils ne s'affichent nulle part — les actions concrètes, elles, restent à qui doit agir.",
   },
   {
+    valeur: "VOIR_JOURNAL",
+    domaine: "ADMINISTRATION",
+    libelle: "Lire le journal des modifications",
+    aide: "L'historique des fiches (compte, contact, besoin, candidat, consultant, mission, réclamation) : qui a changé quoi, et quand. Ouvre aussi les traces d'accès, avec leur propre permission. Sans cette case, la carte « Journal des modifications » n'apparaît nulle part. Réservée au COSMIC FOUNDER (lot 13).",
+  },
+  {
     valeur: "VALIDER_VARIABLES",
     domaine: "ADMINISTRATION",
     libelle: "Valider le variable du mois pour la paie",

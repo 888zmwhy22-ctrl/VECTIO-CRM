@@ -41,7 +41,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { tracerExportTracesAcces } from "@/lib/services/journal";
+import { tracerExportTracesAcces, voitLeJournal } from "@/lib/services/journal";
 import { nomComplet } from "@/lib/utils";
 import { schemaFiltresTracesAcces } from "@/lib/validations";
 
@@ -233,9 +233,19 @@ function lireFiltres(entree: unknown): ResultatService<FiltresTraces> {
 
 const REFUS = "Votre habilitation ne permet pas de consulter les traces d'accès.";
 
+/**
+ * Les traces d'accès sont des lignes du JOURNAL : depuis le lot 13, elles
+ * demandent en plus de lire le journal (`voitLeJournal`, réservé au COSMIC
+ * FOUNDER quand `JOURNAL_RESERVE` est allumé). Écrit une fois, pour l'écran
+ * comme pour l'export.
+ */
+export function peutLireLesTraces(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "CONSULTER_TRACES_ACCES") && voitLeJournal(contexte);
+}
+
 /** Les traces à l'écran, avec la liste des personnes pour le filtre. */
 export async function listerTracesAcces(entree: unknown, contexte: Contexte) {
-  if (!aLaPermission(contexte, "CONSULTER_TRACES_ACCES")) return echecDroit(REFUS);
+  if (!peutLireLesTraces(contexte)) return echecDroit(REFUS);
   const filtres = lireFiltres(entree);
   if (!filtres.succes) return filtres;
 
@@ -277,7 +287,7 @@ export async function exporterTracesAcces(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ nomFichier: string; contenu: string; lignes: number }>> {
-  if (!aLaPermission(contexte, "CONSULTER_TRACES_ACCES")) return echecDroit(REFUS);
+  if (!peutLireLesTraces(contexte)) return echecDroit(REFUS);
   const filtres = lireFiltres(entree);
   if (!filtres.succes) return filtres;
 

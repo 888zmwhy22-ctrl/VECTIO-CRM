@@ -40,7 +40,7 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerContact } from "@/app/contacts/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheContact } from "@/lib/services/contacts";
 import {
   CE_QUI_EST_EFFACE_CONTACT,
@@ -96,7 +96,7 @@ export default async function FicheContact({
       select: { id: true, nom: true, couleur: true },
     }),
     listerOptionsUtilisateurs(),
-    lireJournal("CONTACT", id, contexte),
+    lireJournalReserve("CONTACT", id, contexte),
     // Lot I6 : l'échéance et l'anonymisation, pour qui en décide seulement.
     lireConservationDuContact(id, contexte),
   ]);
@@ -351,7 +351,7 @@ export default async function FicheContact({
             </Carte>
 
             {/* --- Journal des modifications --- */}
-            <JournalModifications evenements={journal.evenements} total={journal.total} />
+            {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
           </div>
 
           {/* ---------------------------------------------------------------- */}

@@ -30,7 +30,8 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { aLaPermission, estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { fonctionActive, type Environnement } from "@/lib/interrupteurs";
 import {
   MISSIONS_QUI_OCCUPENT,
   RELECTURE_RECLAMATION,
@@ -521,6 +522,46 @@ async function porteurDe(objet: ObjetJournalise, objetId: string) {
     return cout ? ficheFinanciereDe(cout.candidat) : undefined;
   }
   return undefined;
+}
+
+/**
+ * LOT 13 — LE JOURNAL DES MODIFICATIONS EST RÉSERVÉ AU COSMIC FOUNDER.
+ *
+ * Savoir qui a changé quoi, et quand, sur chaque fiche, c'est surveiller le
+ * travail de chacun : Louis l'a réservé à la direction. La règle vit ICI, une
+ * fois, et la carte « Journal des modifications » de chaque fiche, le journal
+ * d'une réclamation et les traces d'accès la suivent.
+ *
+ * C'est une LECTURE : on teste la permission avec `aLaPermission`, pas avec
+ * `exigerPermission` (qui refuse tout en « voir comme »). En « voir comme »,
+ * le contexte est celui de la personne REGARDÉE : elle n'a pas la permission,
+ * donc l'observateur ne voit pas le journal — ce qui est exactement ce qu'elle
+ * verrait.
+ *
+ * Interrupteur `JOURNAL_RESERVE` (règle 40) : éteint, le journal reste lisible
+ * de qui voit la fiche, comme avant le lot.
+ */
+export function voitLeJournal(contexte: Contexte | undefined, env: Environnement = process.env): boolean {
+  if (!fonctionActive("JOURNAL_RESERVE", env)) return true;
+  return contexte !== undefined && aLaPermission(contexte, "VOIR_JOURNAL");
+}
+
+/**
+ * La porte des ÉCRANS vers le journal d'une fiche : `null` quand le lecteur
+ * n'a pas à le voir — l'écran n'affiche alors pas la carte du tout, plutôt
+ * qu'une carte vide qui laisserait croire qu'il ne s'est rien passé.
+ * `tests/architecture.test.ts` refuse un appel direct à `lireJournal` dans
+ * `src/app`.
+ */
+export async function lireJournalReserve(
+  objet: ObjetJournalise,
+  objetId: string,
+  contexte: Contexte,
+  limite = 20,
+  env: Environnement = process.env,
+): Promise<{ evenements: EvenementAffiche[]; total: number } | null> {
+  if (!voitLeJournal(contexte, env)) return null;
+  return lireJournal(objet, objetId, contexte, limite);
 }
 
 export async function lireJournal(
