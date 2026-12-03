@@ -287,6 +287,12 @@ Deux choix à confirmer par Louis :
 
 - [ ] Administration › Paramètres financiers : quatre nouveaux champs
       (transport par mois, mois de salaire, objectifs de marge 40 % / 25 %)
+- [ ] Administration › Paramètres financiers : UN champ « Jours facturables
+      par an », saisi tel quel (décision de Louis du 03/12/2026), à la place
+      de « jours ouvrés » et « congés et RTT ». Une version existante garde
+      la soustraction d'avant ; l'en-tête de la moulinette dit « N jours
+      facturables » sans détail. Migration `jours_facturables_saisis`
+      (additive) en recette, puis en production
 - [ ] ⌘K, taper « tjm » : « Moulinette TJM » ouvre la fenêtre sans quitter
       la page (une saisie en cours reste là)
 - [ ] Menu de gauche, FINANCE › « Moulinette TJM », sous l'Explorateur (décision

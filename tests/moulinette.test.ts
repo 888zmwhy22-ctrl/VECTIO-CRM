@@ -1,6 +1,6 @@
 /**
  * La moulinette TJM : les cinq cas de contrôle de Louis, au centime près, avec
- * les paramètres de son fichier Excel — 251 jours ouvrés, 35 de congés,
+ * les paramètres de son fichier Excel — 216 jours facturables (251 ouvrés − 35),
  * tickets 7,20 €/jour, Navigo 90,80 €/mois, taux de charge 1,5 et structure
  * 0,3 du brut, soit charges 50 % et structure 20 % du coût chargé (1,8).
  */
@@ -23,8 +23,7 @@ const EXCEL: ParametresCout = {
   dateEffet: "2026-01-01",
   tauxChargesCentiemes: 5_000,
   tauxStructureCentiemes: 2_000,
-  joursOuvresParAn: 251,
-  joursCongesParAn: 35,
+  joursFacturablesParAn: 216,
   ticketsRestaurantCentimesParJour: 720,
   transportCentimesParJour: 0,
   mutuelleCentimesParJour: 0,

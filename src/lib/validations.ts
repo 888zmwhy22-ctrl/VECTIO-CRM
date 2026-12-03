@@ -3085,8 +3085,9 @@ export const schemaParametresFinanciers = z
     dateEffet: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date d'effet attendue au format AAAA-MM-JJ."),
     tauxCharges: lu(lireTauxCentiemes, "Le taux de charges patronales", true),
     tauxStructure: lu(lireTauxCentiemes, "Le taux de structure", true),
-    joursOuvresParAn: joursParAn("Le nombre de jours ouvrés"),
-    joursCongesParAn: joursParAn("Le nombre de jours de congés"),
+    // Saisis directement (décision de Louis du 03/12/2026), plus déduits des
+    // jours ouvrés moins les congés et RTT.
+    joursFacturablesParAn: joursParAn("Le nombre de jours facturables"),
     ticketsRestaurant: lu(lireMontantCentimes, "Les tickets restaurant", false),
     transport: lu(lireMontantCentimes, "Le transport", false),
     mutuelle: lu(lireMontantCentimes, "La mutuelle", false),
@@ -3096,9 +3097,9 @@ export const schemaParametresFinanciers = z
     objectifMargeSalarie: luParDefaut(lireTauxCentiemes, "L'objectif de marge salarié", 4000),
     objectifMargeFreelance: luParDefaut(lireTauxCentiemes, "L'objectif de marge freelance", 2500),
   })
-  .refine((parametres) => parametres.joursCongesParAn < parametres.joursOuvresParAn, {
-    message: "Les jours de congés doivent être moins nombreux que les jours ouvrés.",
-    path: ["joursCongesParAn"],
+  .refine((parametres) => parametres.joursFacturablesParAn > 0, {
+    message: "Le nombre de jours facturables doit être positif.",
+    path: ["joursFacturablesParAn"],
   })
   .refine((parametres) => parametres.moisDeSalaire > 0, {
     message: "Le nombre de mois de salaire doit être positif.",

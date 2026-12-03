@@ -23,8 +23,7 @@ const PARAMETRES: ParametresCout = {
   dateEffet: "2026-01-01",
   tauxChargesCentiemes: 4500,
   tauxStructureCentiemes: 1000,
-  joursOuvresParAn: 251,
-  joursCongesParAn: 25,
+  joursFacturablesParAn: 226,
   ticketsRestaurantCentimesParJour: 600,
   transportCentimesParJour: 400,
   mutuelleCentimesParJour: 0,
@@ -82,8 +81,7 @@ describe("les versions des paramètres", () => {
     dateEffet: "2026-12-01",
     tauxCharges: "45",
     tauxStructure: "10",
-    joursOuvresParAn: "251",
-    joursCongesParAn: "25",
+    joursFacturablesParAn: "226",
     ticketsRestaurant: "6",
     transport: "4",
     mutuelle: "",
@@ -100,6 +98,27 @@ describe("les versions des paramètres", () => {
     expect([version.tauxChargesCentiemes, version.ticketsRestaurantCentimesParJour, version.mutuelleCentimesParJour]).toEqual([
       4500, 600, 0,
     ]);
+  });
+
+  // Décision de Louis du 03/12/2026 : les jours facturables se SAISISSENT,
+  // ils ne se déduisent plus des jours ouvrés moins les congés et RTT.
+  it("prennent les jours facturables tels qu'ils sont saisis", async () => {
+    const founder = await creerUtilisateur("COSMIC_FOUNDER");
+    const version = attendreReussite(
+      await enregistrerParametresFinanciers({ ...SAISIE, joursFacturablesParAn: "209" }, contexteDUn(founder), maintenant),
+    );
+    expect(version.joursFacturablesParAn).toBe(209);
+    expect(version.joursOuvresParAn).toBeNull();
+    expect(version.joursCongesParAn).toBeNull();
+    const cout = coutJournalierSalarie(4_500_000, version);
+    expect(cout.connu && cout.origine === "SALAIRE" && cout.detail.joursFacturables).toBe(209);
+
+    for (const valeur of ["", "0", "400", "deux cents"]) {
+      const refus = attendreEchec(
+        await enregistrerParametresFinanciers({ ...SAISIE, joursFacturablesParAn: valeur }, contexteDUn(founder), maintenant),
+      );
+      expect(refus.code, valeur).toBe("VALIDATION");
+    }
   });
 
   it("ne changent jamais le passé", async () => {

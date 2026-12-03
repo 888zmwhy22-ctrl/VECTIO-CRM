@@ -17,8 +17,7 @@ import { enregistrerParametres } from "@/app/administration/parametres-financier
 export type ValeursParametres = {
   tauxCharges: string;
   tauxStructure: string;
-  joursOuvresParAn: string;
-  joursCongesParAn: string;
+  joursFacturablesParAn: string;
   ticketsRestaurant: string;
   transport: string;
   mutuelle: string;
@@ -55,11 +54,16 @@ export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: st
       <ChampFormulaire id="tauxStructure" libelle="Frais de structure (% du coût chargé)" obligatoire erreurs={erreurs?.tauxStructure}>
         <Champ id="tauxStructure" name="tauxStructure" inputMode="decimal" placeholder="10" defaultValue={v("tauxStructure")} />
       </ChampFormulaire>
-      <ChampFormulaire id="joursOuvresParAn" libelle="Jours ouvrés par an" obligatoire aide="Hors week-ends et jours fériés." erreurs={erreurs?.joursOuvresParAn}>
-        <Champ id="joursOuvresParAn" name="joursOuvresParAn" inputMode="numeric" placeholder="251" defaultValue={v("joursOuvresParAn")} />
-      </ChampFormulaire>
-      <ChampFormulaire id="joursCongesParAn" libelle="Jours de congés et RTT par an" obligatoire aide="Ils ne se facturent pas." erreurs={erreurs?.joursCongesParAn}>
-        <Champ id="joursCongesParAn" name="joursCongesParAn" inputMode="numeric" placeholder="25" defaultValue={v("joursCongesParAn")} />
+      {/* Saisis tels quels (décision de Louis du 03/12/2026) : ils ne se
+          déduisent plus des jours ouvrés moins les congés et RTT. */}
+      <ChampFormulaire
+        id="joursFacturablesParAn"
+        libelle="Jours facturables par an"
+        obligatoire
+        aide="Le nombre de jours qu'un salarié facture dans l'année : il divise le coût annuel."
+        erreurs={erreurs?.joursFacturablesParAn}
+      >
+        <Champ id="joursFacturablesParAn" name="joursFacturablesParAn" inputMode="numeric" placeholder="216" defaultValue={v("joursFacturablesParAn")} />
       </ChampFormulaire>
       <ChampFormulaire id="ticketsRestaurant" libelle="Tickets restaurant (€ par jour travaillé)" erreurs={erreurs?.ticketsRestaurant}>
         <Champ id="ticketsRestaurant" name="ticketsRestaurant" inputMode="decimal" placeholder="0" defaultValue={v("ticketsRestaurant")} />

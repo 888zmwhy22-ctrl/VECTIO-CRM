@@ -9,7 +9,8 @@
  *  SALARIÉ :
  *    coût chargé       = brut annuel × (1 + charges patronales)
  *    coût complet      = coût chargé × (1 + frais de structure)
- *    jours facturables = jours ouvrés − congés et RTT
+ *    jours facturables = SAISIS dans les paramètres (plus déduits des jours
+ *                        ouvrés et des congés depuis le 03/12/2026)
  *    coût journalier   = (coût complet + transport mensuel × 12
  *                         + frais annuels de la moulinette) ÷ jours facturables
  *                        + frais par jour (tickets restaurant, transport, mutuelle)
@@ -34,8 +35,7 @@ export type ParametresCout = {
   dateEffet: string;
   tauxChargesCentiemes: number;
   tauxStructureCentiemes: number;
-  joursOuvresParAn: number;
-  joursCongesParAn: number;
+  joursFacturablesParAn: number;
   ticketsRestaurantCentimesParJour: number;
   transportCentimesParJour: number;
   mutuelleCentimesParJour: number;
@@ -108,7 +108,7 @@ export function coutJournalierSalarie(
 ): CoutJournalier {
   if (brutAnnuelCentimes === null) return { connu: false, raison: "SALAIRE_INCONNU" };
   if (!parametres) return { connu: false, raison: "PARAMETRES_ABSENTS" };
-  const joursFacturables = parametres.joursOuvresParAn - parametres.joursCongesParAn;
+  const joursFacturables = parametres.joursFacturablesParAn;
   if (joursFacturables <= 0) return { connu: false, raison: "JOURS_INVALIDES" };
 
   const brut = BigInt(brutAnnuelCentimes);

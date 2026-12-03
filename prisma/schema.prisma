@@ -4414,10 +4414,15 @@ model ParametresFinanciers {
   tauxChargesCentiemes             Int
   /// Frais de structure, en % du coût chargé, en centièmes (12 % → 1200).
   tauxStructureCentiemes           Int
-  /// Jours ouvrés de l'année (sans les week-ends ni les fériés).
-  joursOuvresParAn                 Int
-  /// Jours de congés et de RTT : ils ne se facturent pas.
-  joursCongesParAn                 Int
+  /// Jours FACTURABLES de l'année, SAISIS (décision de Louis du 03/12/2026) :
+  /// ils ne se déduisent plus des jours ouvrés moins les congés et RTT. La
+  /// migration les a remplis par cette soustraction pour les versions déjà
+  /// là, de sorte qu'aucun coût passé ne bouge.
+  joursFacturablesParAn            Int
+  /// ANCIENNES colonnes : ni lues ni écrites depuis le 03/12/2026 (règle 27,
+  /// même chemin que les salaires en k€). Elles gardent ce qui a été saisi.
+  joursOuvresParAn                 Int?
+  joursCongesParAn                 Int?
   /// Frais par JOUR TRAVAILLÉ, en centimes.
   ticketsRestaurantCentimesParJour Int @default(0)
   transportCentimesParJour         Int @default(0)

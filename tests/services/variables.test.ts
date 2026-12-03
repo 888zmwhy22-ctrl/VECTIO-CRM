@@ -240,8 +240,7 @@ describe("les composantes trimestrielles lues en base", () => {
         dateEffet: "2026-01-01",
         tauxChargesCentiemes: 4500,
         tauxStructureCentiemes: 1000,
-        joursOuvresParAn: 251,
-        joursCongesParAn: 25,
+        joursFacturablesParAn: 226,
         ticketsRestaurantCentimesParJour: 600,
         transportCentimesParJour: 400,
       },
@@ -259,7 +258,7 @@ describe("les composantes trimestrielles lues en base", () => {
     // Une NOUVELLE version des paramètres ne touche pas le passé : elle prend
     // effet en juin, mars garde les siens.
     await db.parametresFinanciers.create({
-      data: { dateEffet: "2026-06-01", tauxChargesCentiemes: 5000, tauxStructureCentiemes: 1500, joursOuvresParAn: 251, joursCongesParAn: 30 },
+      data: { dateEffet: "2026-06-01", tauxChargesCentiemes: 5000, tauxStructureCentiemes: 1500, joursFacturablesParAn: 221 },
     });
     expect((await prime())?.montantCentimes).toBe(50_248);
 
@@ -306,7 +305,7 @@ describe("les composantes trimestrielles lues en base", () => {
 
     expect((await prime())?.statut).toBe("EN_ATTENTE");
 
-    const commun = { joursOuvresParAn: 251, joursCongesParAn: 25, ticketsRestaurantCentimesParJour: 600, transportCentimesParJour: 400 };
+    const commun = { joursFacturablesParAn: 226, ticketsRestaurantCentimesParJour: 600, transportCentimesParJour: 400 };
     await db.parametresFinanciers.create({ data: { dateEffet: "2026-06-01", tauxChargesCentiemes: 4500, tauxStructureCentiemes: 1000, ...commun } });
     expect(await prime()).toMatchObject({ montantCentimes: 50_248, statut: "ACQUISE", acquisLe: "2026-03" });
 
