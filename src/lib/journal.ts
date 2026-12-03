@@ -663,6 +663,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dateEffet: texte("Date d'effet"),
     tauxChargesCentiemes: nombre("Charges patronales (centièmes de %)"),
     tauxStructureCentiemes: nombre("Frais de structure (centièmes de %)"),
+    joursFacturablesParAn: nombre("Jours facturables par an"),
+    // Anciennes colonnes (avant le 03/12/2026) : gardées pour relire l'historique.
     joursOuvresParAn: nombre("Jours ouvrés par an"),
     joursCongesParAn: nombre("Jours de congés et RTT par an"),
     ticketsRestaurantCentimesParJour: montant("Tickets restaurant par jour"),

@@ -44,8 +44,7 @@ export default async function PageParametresFinanciers() {
     ? {
         tauxCharges: versTaux(enVigueur.tauxChargesCentiemes),
         tauxStructure: versTaux(enVigueur.tauxStructureCentiemes),
-        joursOuvresParAn: String(enVigueur.joursOuvresParAn),
-        joursCongesParAn: String(enVigueur.joursCongesParAn),
+        joursFacturablesParAn: String(enVigueur.joursFacturablesParAn),
         ticketsRestaurant: versEuros(enVigueur.ticketsRestaurantCentimesParJour),
         transport: versEuros(enVigueur.transportCentimesParJour),
         mutuelle: versEuros(enVigueur.mutuelleCentimesParJour),
@@ -57,8 +56,7 @@ export default async function PageParametresFinanciers() {
     : {
         tauxCharges: "",
         tauxStructure: "",
-        joursOuvresParAn: "",
-        joursCongesParAn: "",
+        joursFacturablesParAn: "",
         ticketsRestaurant: "",
         transport: "",
         mutuelle: "",
@@ -88,9 +86,7 @@ export default async function PageParametresFinanciers() {
               <div className="divide-y divide-bordure px-5 py-1">
                 <LigneInfo libelle="Charges patronales">{pourcent(enVigueur.tauxChargesCentiemes)} du brut</LigneInfo>
                 <LigneInfo libelle="Frais de structure">{pourcent(enVigueur.tauxStructureCentiemes)} du coût chargé</LigneInfo>
-                <LigneInfo libelle="Jours facturables">
-                  {enVigueur.joursOuvresParAn - enVigueur.joursCongesParAn} ({enVigueur.joursOuvresParAn} ouvrés − {enVigueur.joursCongesParAn} de congés)
-                </LigneInfo>
+                <LigneInfo libelle="Jours facturables">{enVigueur.joursFacturablesParAn} par an</LigneInfo>
                 <LigneInfo libelle="Frais par jour travaillé">{euros(fraisParJour(enVigueur))}</LigneInfo>
                 <LigneInfo libelle="Transport par mois">{euros(enVigueur.transportCentimesParMois)}</LigneInfo>
                 <LigneInfo libelle="Mois de salaire par an">{versTaux(enVigueur.moisDeSalaireCentiemes)}</LigneInfo>
@@ -155,7 +151,7 @@ export default async function PageParametresFinanciers() {
                     </Td>
                     <Td libelle="Charges">{pourcent(version.tauxChargesCentiemes)}</Td>
                     <Td libelle="Structure">{pourcent(version.tauxStructureCentiemes)}</Td>
-                    <Td libelle="Jours facturables">{version.joursOuvresParAn - version.joursCongesParAn}</Td>
+                    <Td libelle="Jours facturables">{version.joursFacturablesParAn}</Td>
                     <Td libelle="Frais / jour">{euros(fraisParJour(version))}</Td>
                     <Td libelle="Saisie par" className="text-texte-doux">
                       {version.modifiePar ? nomComplet(version.modifiePar.prenom, version.modifiePar.nom) : "—"}

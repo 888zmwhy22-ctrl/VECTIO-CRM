@@ -1678,7 +1678,9 @@ décision, pas paraphraser le *quoi* du code.
 
     - **LES PARAMÈTRES SONT DES DONNÉES** (`parametres_financiers`,
       `services/parametres-financiers.ts`) : charges patronales, frais de
-      structure (en centièmes de %), jours ouvrés et de congés, frais par jour
+      structure (en centièmes de %), jours FACTURABLES par an — saisis, plus
+      déduits des jours ouvrés moins les congés depuis le 03/12/2026 (les
+      anciennes colonnes restent, ni lues ni écrites) —, frais par jour
       travaillé (centimes). Réglés dans Administration › Paramètres financiers
       par les Founders (`GERER_PARAMETRES_FINANCIERS`), JAMAIS sur une fiche.
       Aucune valeur n'est inventée : sans version, le coût est « non

@@ -378,14 +378,12 @@ function BlocInverse({ parametres }: { parametres: ParametresMoulinette }) {
 
 /** La ligne qui dit avec quels paramètres on calcule — l'Excel les montrait en tête. */
 export function LigneParametres({ parametres }: { parametres: ParametresMoulinette }) {
-  const jours = parametres.joursOuvresParAn - parametres.joursCongesParAn;
   const fraisJour =
     parametres.ticketsRestaurantCentimesParJour + parametres.transportCentimesParJour + parametres.mutuelleCentimesParJour;
   return (
     <p className="text-xs leading-relaxed text-texte-doux">
       Taux de charge {((10_000 + parametres.tauxChargesCentiemes) / 10_000).toLocaleString("fr-FR", { maximumFractionDigits: 4 })} · structure +{pourcent(parametres.tauxStructureCentiemes)} du coût
-      chargé (coefficient {coefficientGlobal(parametres).toLocaleString("fr-FR", { maximumFractionDigits: 4 })}) · {jours} jours facturables (
-      {parametres.joursOuvresParAn} − {parametres.joursCongesParAn}) · frais {euros(fraisJour)} / j
+      chargé (coefficient {coefficientGlobal(parametres).toLocaleString("fr-FR", { maximumFractionDigits: 4 })}) · {parametres.joursFacturablesParAn} jours facturables · frais {euros(fraisJour)} / j
       {parametres.transportCentimesParMois > 0 ? ` · transport ${euros(parametres.transportCentimesParMois)} / mois` : ""} · paramètres
       du {formaterDate(parametres.dateEffet)}.
     </p>
