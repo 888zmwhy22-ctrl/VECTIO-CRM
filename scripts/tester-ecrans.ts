@@ -1697,6 +1697,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
   }
   const missions = await db.mission.findMany({
     where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
+    orderBy: { id: "asc" },
     select: { candidatId: true, proprietaireId: true, candidat: { select: { prenom: true, nom: true } } },
   });
   let choisie: (typeof missions)[number] | undefined;
@@ -1712,18 +1713,24 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
     return;
   }
 
-  // Un compte dont l'Alternant ouvre la carte.
-  const comptes = await db.compte.findMany({ where: ACTIF, select: { id: true, nom: true }, take: 40 });
+  // Un compte dont l'Alternant ET le porteur ouvrent la carte. Le porteur
+  // n'était pas vérifié : sur un tirage sans tri, la CI est tombée sur un
+  // compte d'une société qu'il ne voit pas, et le contrôle a crié sur une
+  // fiche refusée au lieu de juger la carte (03/12/2026).
+  const ouvreLaCarte = async (id: string, personne: Personne) => {
+    const page = await ouvrir(`/comptes/${id}?onglet=cartographie`, personne);
+    return page.statut === 200 && page.texte.includes("Carte du compte");
+  };
+  const comptes = await db.compte.findMany({ where: ACTIF, orderBy: { id: "asc" }, select: { id: true, nom: true }, take: 40 });
   let compte: (typeof comptes)[number] | undefined;
   for (const candidat of comptes) {
-    const page = await ouvrir(`/comptes/${candidat.id}?onglet=cartographie`, alternant);
-    if (page.statut === 200 && page.texte.includes("Carte du compte")) {
+    if ((await ouvreLaCarte(candidat.id, alternant)) && (await ouvreLaCarte(candidat.id, porteur))) {
       compte = candidat;
       break;
     }
   }
   if (!compte) {
-    verifier("l'Alternant ouvre la carte d'au moins un compte", false);
+    verifier("l'Alternant et le porteur de la mission ouvrent la carte d'un même compte", false);
     return;
   }
 
