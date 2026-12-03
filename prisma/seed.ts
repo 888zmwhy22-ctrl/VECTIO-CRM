@@ -90,6 +90,12 @@ async function main() {
   await db.entretienParcours.deleteMany();
   await db.formation.deleteMany();
   await db.document.deleteMany();
+  // Lots « Documents de mission » et « Dossier de compétences » : un modèle
+  // déposé désigne sa société en `Restrict`, et un document généré sa version
+  // (supprimé juste au-dessus). Oubliés au 03/12/2026 : un modèle déposé
+  // avant le jeu de démonstration le faisait échouer sur les sociétés.
+  await db.modeleDocumentVersion.deleteMany();
+  await db.modeleDocument.deleteMany();
   await db.accordDemarrage.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();

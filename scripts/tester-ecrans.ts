@@ -848,11 +848,25 @@ async function lesMoisRetombentSurLAnnee(admin: Personne) {
 async function laSocieteBorneLesComptes() {
   titre("10. Un compte d'une autre société ne s'ouvre pas");
 
+  // Tri explicite : sans lui, le compte retenu dépendait de l'ordre des
+  // lignes en base, et le contrôle changeait d'avis après un `db:seed`.
   const comptes = await db.compte.findMany({
     where: ACTIF,
-    select: { id: true, entite: true, contacts: { where: ACTIF, select: { nom: true } } },
+    orderBy: { id: "asc" },
+    select: { id: true, entite: true, contacts: { where: ACTIF, select: { prenom: true, nom: true } } },
   });
+  // On cherche le NOM COMPLET d'un contact, et jamais celui d'un collaborateur :
+  // le nom de famille seul a fait crier le contrôle sur « Benali », que la
+  // page affichait parce que la personne qui regarde s'appelle Sofia Benali
+  // (03/12/2026). Un homonyme d'un collaborateur ne prouverait rien non plus :
+  // la fiche refusée nomme qui suit le compte.
+  const collaborateurs = new Set(
+    (await db.utilisateur.findMany({ select: { prenom: true, nom: true } })).map((u) => `${u.prenom} ${u.nom}`),
+  );
   for (const compte of comptes) {
+    const nomsDeContacts = compte.contacts
+      .map((contact) => `${contact.prenom} ${contact.nom}`)
+      .filter((nomComplet) => !collaborateurs.has(nomComplet));
     const etranger = await db.utilisateur.findFirst({
       where: {
         actif: true,
@@ -862,7 +876,7 @@ async function laSocieteBorneLesComptes() {
       },
       select: { id: true, prenom: true, nom: true, email: true, habilitation: { select: { code: true } } },
     });
-    if (!etranger || compte.contacts.length === 0) continue;
+    if (!etranger || nomsDeContacts.length === 0) continue;
 
     const personne = { ...etranger, habilitation: etranger.habilitation?.code ?? "" };
     const page = await ouvrir(`/comptes/${compte.id}`, personne);
@@ -871,10 +885,14 @@ async function laSocieteBorneLesComptes() {
       page.statut === 200 && page.html.includes("Demander l") && page.html.includes("autre société"),
       `Statut ${page.statut} — la fiche d'un compte d'une autre société ne dit pas où demander l'accès.`,
     );
+    // Une balise devient un retour à la ligne : « Sarah<!-- --> Benali » se
+    // lirait sur deux lignes. On compare blancs ramenés à un espace.
+    const texteSuivi = page.texte.replace(/\s+/g, " ");
+    const visibles = nomsDeContacts.filter((nomComplet) => texteSuivi.includes(nomComplet));
     verifier(
       `${personne.prenom} (autre société) : aucun contact du compte n'apparaît`,
-      !compte.contacts.some((contact) => page.texte.includes(contact.nom)),
-      "Un nom de contact d'une autre société est visible sans accès.",
+      visibles.length === 0,
+      `Un contact d'une autre société est visible sans accès : ${visibles.join(", ")}.`,
     );
     return;
   }
