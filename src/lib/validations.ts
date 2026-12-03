@@ -2227,6 +2227,25 @@ export const schemaSociete = z.object({
   ordre: z.coerce.number().int().min(0).max(999).optional(),
 });
 
+/**
+ * Les coordonnées légales d'une société (lot 11b). Toutes facultatives : une
+ * coordonnée absente s'imprime « [à compléter] » dans un contrat. Le SIREN
+ * a neuf chiffres et une clé de Luhn valide.
+ */
+const texteSocieteFacultatif = (max: number) =>
+  z.preprocess((v) => (v === undefined || v === null || (typeof v === "string" && v.trim() === "") ? null : v), z.string().trim().max(max).nullable());
+export const schemaCoordonneesSociete = z.object({
+  raisonSociale: texteSocieteFacultatif(160),
+  formeJuridique: texteSocieteFacultatif(60),
+  adresseSiege: texteSocieteFacultatif(300),
+  siren: z.preprocess(
+    (v) => (typeof v === "string" ? (v.replace(/\s+/g, "") === "" ? null : v.replace(/\s+/g, "")) : (v ?? null)),
+    z.string().regex(/^\d{9}$/, "Un SIREN compte neuf chiffres.").nullable(),
+  ),
+  representantNom: texteSocieteFacultatif(120),
+  representantQualite: texteSocieteFacultatif(80),
+});
+
 /** Les Founders référents d'une société. */
 export const schemaReferentsSociete = z.object({
   utilisateurIds: z.array(z.string().trim().min(1)).max(20),

@@ -56,7 +56,7 @@ export function DonneesContrat({
 
   return (
     <form action={envoyer} className="space-y-3 px-5 py-4 text-sm" data-donnees-contrat>
-      <fieldset disabled={!modifiable || enCours} className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={!modifiable || enCours} className="grid gap-3">
         <div className="space-y-1">
           <Libelle>Statut</Libelle>
           <ListeChoix name="statutCadre" aria-label="Statut cadre" libelleVide="Non renseigné" options={options(STATUTS_CADRE)} valeurInitiale={valeurs.statutCadre ?? ""} />
@@ -96,7 +96,7 @@ export function DonneesContrat({
           <Libelle>Renouvelée jusqu&apos;au</Libelle>
           <Champ type="date" name="essaiRenouvelleJusquAu" defaultValue={valeurs.essaiRenouvelleJusquAu ?? ""} />
         </label>
-        <label className="space-y-1 sm:col-span-2">
+        <label className="space-y-1">
           <Libelle>Adresse postale</Libelle>
           <Champ name="adressePostale" maxLength={300} defaultValue={valeurs.adressePostale ?? ""} />
         </label>
@@ -118,7 +118,7 @@ export function DonneesContrat({
               <Libelle>Son SIREN</Libelle>
               <Champ name="portageSiren" inputMode="numeric" defaultValue={valeurs.portageSiren ?? ""} />
             </label>
-            <label className="space-y-1 sm:col-span-2">
+            <label className="space-y-1">
               <Libelle>Son adresse</Libelle>
               <Champ name="portageAdresse" maxLength={300} defaultValue={valeurs.portageAdresse ?? ""} />
             </label>

@@ -602,9 +602,28 @@ async function valeursDeLaFiche(
   contexte: Contexte,
   maintenant: Date,
 ): Promise<{ valeurs: ValeursContrat; reference: string; rattachement: Rattachement } | null> {
-  const societe = entite ? await db.societe.findUnique({ where: { code: entite }, select: { nom: true } }) : null;
-  // La société ne porte encore ni adresse ni SIREN dans le CRM : « [à compléter] ».
-  const commun = { aujourdhui: maintenant, societe: societe ? { nom: societe.nom, adresse: null, siren: null } : null, signataire: await signataire(contexte) };
+  // Les coordonnées LÉGALES de la société (Administration › Organigramme) :
+  // celles qui manquent s'impriment « [à compléter] ».
+  const societe = entite
+    ? await db.societe.findUnique({
+        where: { code: entite },
+        select: { raisonSociale: true, formeJuridique: true, adresseSiege: true, siren: true, representantNom: true, representantQualite: true },
+      })
+    : null;
+  const commun = {
+    aujourdhui: maintenant,
+    societe: societe
+      ? {
+          raisonSociale: societe.raisonSociale,
+          forme: societe.formeJuridique,
+          adresse: societe.adresseSiege,
+          siren: societe.siren,
+          representant: societe.representantNom,
+          representantQualite: societe.representantQualite,
+        }
+      : null,
+    signataire: await signataire(contexte),
+  };
 
   if (fiche.source === "CANDIDAT") {
     const candidat = await lireCandidatPourContrat(fiche.id);
@@ -855,7 +874,7 @@ export async function manquesVigilanceDeLaMission(missionId: string, maintenant:
   if (!mission) return [];
   const aujourdhui = cleJour(maintenant);
   const calcul = await calculerVigilance(mission, aujourdhui);
-  return calcul.exigee ? manquesVigilanceAuDPlus(calcul.etats, aujourdhui) : [];
+  return calcul.exigee ? manquesVigilanceAuDPlus(calcul.etats, aujourdhui, calcul.portage) : [];
 }
 
 const schemaPieceVigilance = z.object({

@@ -149,13 +149,17 @@
   CDD avec fin et motif, période d'essai, adresse postale, classification
   Syntec, société de portage), contrats générés et leurs versions signées ;
   pour un freelance ou un porté, pièces de vigilance (attestation URSSAF,
-  Kbis ou avis SIRENE, liste des salariés étrangers d'une société de
+  Kbis, avis de situation SIRENE ou carte d'artisan, liste des salariés étrangers d'une société de
   portage, RC professionnelle) — obligation légale du donneur d'ordre,
   articles L8222-1 et D8222-5 du Code du travail. **Jamais** la date ni le
   lieu de naissance, ni le numéro de sécurité sociale (décision D3) : le
   document généré les laisse « [à compléter] ». Contrats clients (personnes
   morales) rattachés au compte. Documents d'un COLLABORATEUR (annexe de
-  variable, prêt de matériel), lus comme son dossier RH. L'anonymisation
+  variable, prêt de matériel), lus comme son dossier RH ; ils sont GARDÉS à
+  l'anonymisation du collaborateur, le temps de la durée de conservation de
+  leur type (décision de Louis, 03/12/2026). Les coordonnées légales des
+  sociétés du groupe nomment leur représentant légal (donnée
+  professionnelle, imprimée sur les contrats). L'anonymisation
   d'un candidat vide les données du contrat ; l'export des données d'une
   personne les inclut.
 - **Destinataires** : porteur de la mission et sa hiérarchie ; un accès

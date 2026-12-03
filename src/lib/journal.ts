@@ -948,6 +948,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   SOCIETE: {
     nom: texte("Nom"),
+    raisonSociale: texte("Raison sociale"),
+    formeJuridique: texte("Forme juridique"),
+    adresseSiege: texte("Adresse du siège"),
+    siren: texte("SIREN"),
+    representantNom: texte("Représentant légal"),
+    representantQualite: texte("Qualité du représentant"),
     ordre: nombre("Ordre d'affichage"),
     couvreLeGroupe: { libelle: "Couvre tout le groupe", genre: "booleen" },
     // La liste de ses Founders référents, recopiée à chaque changement.

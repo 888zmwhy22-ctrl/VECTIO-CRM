@@ -25,7 +25,7 @@ import { ZoneDepot } from "@/components/ui/zone-depot";
 import { lireReferentiel, TYPES_DOCUMENT } from "@/lib/referentiels";
 import { deposerPieceVigilanceAction } from "@/app/documents/contrats-actions";
 import type { Vigilance } from "@/lib/services/contrats";
-import type { EtatPiece } from "@/lib/contrats";
+import { preuvesImmatriculation, type EtatPiece } from "@/lib/contrats";
 
 const DATE = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 const jour = (cle: string | null) => (cle ? DATE.format(new Date(`${cle}T12:00:00`)) : "—");
@@ -52,28 +52,28 @@ export function VigilanceMission({ missionId, vigilance, aujourdhui }: { mission
       <p className="text-xs text-texte-doux">
         {montant}{" "}
         {vigilance.exigee
-          ? "Le D+ attend une attestation URSSAF et une preuve d'immatriculation en cours de validité ; ensuite, le CRM rappelle tous les six mois."
+          ? `Le D+ attend une attestation URSSAF et ${preuvesImmatriculation(vigilance.portage)} de moins de trois mois ; ensuite, le CRM rappelle tous les six mois.`
           : "Sous 5 000 € HT : la vigilance n'est pas exigée."}{" "}
         Le CRM ne vérifie pas l&apos;authenticité d&apos;une attestation : elle se contrôle sur le site de l&apos;URSSAF.
       </p>
       <table className="w-full text-left text-sm">
         <thead className="text-xs text-texte-doux">
           <tr>
-            <th className="py-1 font-semibold">Pièce</th>
-            <th className="py-1 font-semibold">Datée du</th>
-            <th className="py-1 font-semibold">Valable jusqu&apos;au</th>
+            <th className="py-1 pr-3 font-semibold">Pièce</th>
+            <th className="py-1 pr-3 font-semibold">Datée du</th>
+            <th className="py-1 pr-3 font-semibold">Valable jusqu&apos;au</th>
             <th className="py-1 font-semibold">État</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-bordure">
           {vigilance.pieces.map((piece) => (
             <tr key={piece.type} data-piece-vigilance={piece.type} data-etat={piece.etat}>
-              <td className="py-1.5">
+              <td className="py-1.5 pr-3">
                 {lireReferentiel(TYPES_DOCUMENT, piece.type).libelle}
                 {piece.obligatoire ? null : <span className="text-xs text-texte-doux"> (facultative)</span>}
               </td>
-              <td className="py-1.5">{jour(piece.date)}</td>
-              <td className="py-1.5">{jour(piece.valableJusquau)}</td>
+              <td className="whitespace-nowrap py-1.5 pr-3">{jour(piece.date)}</td>
+              <td className="whitespace-nowrap py-1.5 pr-3">{jour(piece.valableJusquau)}</td>
               <td className="py-1.5">
                 <Badge ton={piece.obligatoire || piece.etat === "VALIDE" ? ETATS[piece.etat].ton : "neutre"} petit>
                   {ETATS[piece.etat].libelle}
@@ -124,7 +124,10 @@ function DeposerPiece({ missionId, portage, aujourdhui }: { missionId: string; p
   }, [etat, router]);
   const types = [
     { valeur: "ATTESTATION_VIGILANCE", libelle: "Attestation de vigilance URSSAF" },
-    { valeur: "IMMATRICULATION", libelle: "Preuve d'immatriculation (Kbis, SIRENE)" },
+    {
+      valeur: "IMMATRICULATION",
+      libelle: portage ? "Kbis de la société de portage" : "Preuve d'immatriculation (Kbis, avis SIRENE, carte d'artisan)",
+    },
     ...(portage ? [{ valeur: "LISTE_SALARIES_ETRANGERS", libelle: "Liste des salariés étrangers" }] : []),
     { valeur: "ATTESTATION_RC_PRO", libelle: "Attestation RC professionnelle" },
   ];

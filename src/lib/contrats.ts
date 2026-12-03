@@ -115,6 +115,9 @@ const CHAMPS_COMMUNS: readonly Champ[] = [
   { nom: "societe_nom", libelle: "Raison sociale de la société VECTIO" },
   { nom: "societe_adresse", libelle: "Adresse de la société" },
   { nom: "societe_siren", libelle: "SIREN de la société" },
+  { nom: "societe_forme", libelle: "Forme juridique et capital de la société" },
+  { nom: "societe_representant", libelle: "Représentant légal de la société" },
+  { nom: "societe_representant_qualite", libelle: "Qualité du représentant légal" },
   { nom: "signataire", libelle: "Qui génère le document" },
 ];
 
@@ -199,16 +202,27 @@ export type ValeursContrat = Record<string, string | null>;
 
 export type FaitsCommunsContrat = {
   aujourdhui: Date;
-  societe: { nom: string; adresse: string | null; siren: string | null } | null;
+  /** Les coordonnées LÉGALES (Administration › Organigramme) : vides = « [à compléter] ». */
+  societe: {
+    raisonSociale: string | null;
+    forme: string | null;
+    adresse: string | null;
+    siren: string | null;
+    representant: string | null;
+    representantQualite: string | null;
+  } | null;
   signataire: string | null;
 };
 
 function communs(faits: FaitsCommunsContrat): ValeursContrat {
   return {
     date_du_jour: dateDocument(faits.aujourdhui),
-    societe_nom: faits.societe?.nom ?? null,
+    societe_nom: faits.societe?.raisonSociale ?? null,
+    societe_forme: faits.societe?.forme ?? null,
     societe_adresse: faits.societe?.adresse ?? null,
-    societe_siren: faits.societe?.siren ?? null,
+    societe_siren: faits.societe?.siren ? faits.societe.siren.replace(/^(\d{3})(\d{3})(\d{3})$/, "$1 $2 $3") : null,
+    societe_representant: faits.societe?.representant ?? null,
+    societe_representant_qualite: faits.societe?.representantQualite ?? null,
     signataire: faits.signataire,
     // D3 : jamais dans le CRM. Le moteur les imprime « [à compléter] ».
     date_naissance: null,
@@ -347,7 +361,7 @@ export const SEUIL_VIGILANCE_CENTIMES = 500_000;
 /** Tous les six mois jusqu'à la fin de l'exécution (D8222-5). */
 export const VALIDITE_PIECE_VIGILANCE_MOIS = 6;
 
-/** Un Kbis de moins de trois mois à la conclusion du contrat. */
+/** Une preuve d'immatriculation (Kbis, avis SIRENE, carte d'artisan) de moins de trois mois à la conclusion. */
 export const ANCIENNETE_MAX_KBIS_MOIS = 3;
 
 /** Le rappel d'un contrat client : deux mois avant son échéance (plan, étape 2). */
@@ -452,13 +466,26 @@ function decalerCle(cle: string, jours: number): string {
  * conclusion), et pour une société de portage la liste des salariés
  * étrangers. Après le D+, plus rien ne bloque : le CRM signale.
  */
-export function manquesVigilanceAuDPlus(etats: readonly EtatPiece[], aujourdhui: string): string[] {
+/**
+ * CE QUI PROUVE L'IMMATRICULATION (D8222-5, décision de Louis du 03/12/2026) :
+ * un micro-entrepreneur n'a pas de Kbis — l'avis de situation INSEE (SIRENE)
+ * ou la carte d'artisan valent autant. Pour un PORTÉ, c'est la société de
+ * portage qui contracte : son Kbis à elle. Écrit une fois, lu par le blocage
+ * du D+ et par l'écran de dépôt.
+ */
+export function preuvesImmatriculation(portage: boolean): string {
+  return portage
+    ? "le Kbis de la société de portage"
+    : "un Kbis, un avis de situation INSEE (SIRENE) ou une carte d'artisan";
+}
+
+export function manquesVigilanceAuDPlus(etats: readonly EtatPiece[], aujourdhui: string, portage = false): string[] {
   const manques: string[] = [];
   for (const piece of etats) {
     if (!piece.obligatoire) continue;
     if (piece.type === "IMMATRICULATION") {
       if (!piece.date || piece.date < ajouterMoisCle(aujourdhui, -ANCIENNETE_MAX_KBIS_MOIS)) {
-        manques.push("une preuve d'immatriculation de moins de trois mois (Kbis, ou avis de situation SIRENE)");
+        manques.push(`une preuve d'immatriculation de moins de trois mois (${preuvesImmatriculation(portage)})`);
       }
     } else if (piece.etat === "MANQUANTE" || piece.etat === "ECHUE") {
       manques.push(

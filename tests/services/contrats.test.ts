@@ -12,11 +12,13 @@ import { db } from "@/lib/db";
 import { texteDuDocx } from "@/lib/documents/docx";
 import { stockageDocuments } from "@/lib/documents/stockage";
 import { creerModeleBibliotheque } from "@/lib/services/bibliotheque";
+import { enregistrerCoordonneesSociete } from "@/lib/services/societes";
 import {
   deposerContratClient,
   deposerPieceVigilance,
   deposerVersionSignee,
   genererContrat,
+  lireActionsDocumentsRequises,
   lireContrats,
   lireContratsClient,
   lireVigilance,
@@ -143,6 +145,43 @@ describe("générer un contrat à son étape, puis le signer", () => {
   });
 });
 
+describe("les coordonnées légales de la société", () => {
+  it("s'impriment dans le contrat ; une absente reste « [à compléter] » ; un SIREN faux est refusé", async () => {
+    const societe = await societeJetable();
+    const cosmic = await fondateur();
+
+    expect(attendreEchec(await enregistrerCoordonneesSociete(societe, { siren: "123 456 789" }, cosmic)).message).toContain("SIREN");
+    attendreReussite(
+      await enregistrerCoordonneesSociete(
+        societe,
+        { raisonSociale: "VECTIO ESSAI SAS", formeJuridique: "SAS au capital de 1 000 €", siren: "732 829 320", adresseSiege: "1 rue de l'Essai, 69002 Lyon" },
+        cosmic,
+      ),
+    );
+    const journal = await db.journalModification.findFirst({ where: { objet: "SOCIETE", objetId: societe, action: "MODIFICATION" } });
+    expect(journal).not.toBeNull();
+
+    attendreReussite(
+      await creerModeleBibliotheque(
+        { entite: societe, code: `FOR-GRH-${unique()}`, intitule: "Contrat", processusCode: "GRH", natureCode: "FOR", etape: "RH_PLUS" },
+        fichier(docx(["societe_nom", "societe_siren", "societe_adresse", "societe_representant"])),
+        cosmic,
+      ),
+    );
+    const recruteur = await creerUtilisateur("MANAGER");
+    await rattacherA(recruteur.id, societe);
+    const contexte = contexteDUn(recruteur, { societes: societesDe(societe) });
+    const candidat = await creerCandidatEnBase({ proprietaireId: recruteur.id, typeContrat: "SALARIE" });
+    const genere = attendreReussite(await genererContrat({ source: "CANDIDAT", id: candidat.id, etape: "RH_PLUS" }, contexte));
+    const texte = texteDuDocx(new Uint8Array(await stockageDocuments().lire(genere.document.cleStockage)));
+    expect(texte).toContain("VECTIO ESSAI SAS");
+    expect(texte).toContain("732 829 320");
+    expect(texte).toContain("1 rue de l'Essai, 69002 Lyon");
+    // Le représentant n'a pas été saisi : rien n'est inventé.
+    expect(texte).toContain("societe_representant : [à compléter]");
+  });
+});
+
 describe("la vigilance d'un sous-traitant", () => {
   async function missionFreelance(coutJournalier: number | null) {
     const porteur = await creerUtilisateur("MANAGER");
@@ -172,6 +211,9 @@ describe("la vigilance d'un sous-traitant", () => {
 
     const bloque = attendreReussite(await lireDemarrage(mission.id, porteur, aujourdhui));
     expect(JSON.stringify(bloque)).toContain("DEMARRAGE_VIGILANCE");
+    // « Ma journée » du porteur le dit, sans qu'aucune tâche soit posée.
+    const aFaire = await lireActionsDocumentsRequises(porteur, aujourdhui);
+    expect(aFaire.find((a) => a.quoi === "VIGILANCE" && a.missionId === mission.id)).toMatchObject({ echue: true });
 
     // Une pièce datée du futur est refusée.
     expect(
@@ -182,6 +224,7 @@ describe("la vigilance d'un sous-traitant", () => {
 
     const leve = attendreReussite(await lireDemarrage(mission.id, porteur, aujourdhui));
     expect(JSON.stringify(leve)).not.toContain("DEMARRAGE_VIGILANCE");
+    expect((await lireActionsDocumentsRequises(porteur, aujourdhui)).some((a) => a.quoi === "VIGILANCE" && a.missionId === mission.id)).toBe(false);
   });
 
   it("un TJM d'achat inconnu l'exige aussi ; un salarié n'en a jamais", async () => {
@@ -212,6 +255,12 @@ describe("les contrats d'un client", () => {
 
     const lus = attendreReussite(await lireContratsClient(compte.id, contextePorteur, new Date("2026-12-03T10:00:00")));
     expect(lus.contrats[0].etat.etat).toBe("A_RENOUVELER");
+
+    // Le rappel va au PORTEUR du compte, dans « Ma journée » — à lui seul.
+    const rappel = await lireActionsDocumentsRequises(contextePorteur, new Date("2026-12-03T10:00:00"));
+    expect(rappel.find((a) => a.quoi === "CONTRAT_CLIENT" && a.compteId === compte.id)).toMatchObject({ echeanceLe: "2027-01-31", echu: false });
+    const collegue = contexteDUn(await creerUtilisateur("MANAGER"), { societes: societesDe("mistral") });
+    expect((await lireActionsDocumentsRequises(collegue, new Date("2026-12-03T10:00:00"))).some((a) => a.quoi === "CONTRAT_CLIENT" && a.compteId === compte.id)).toBe(false);
 
     // Une autre société ne voit ni le compte, ni son contrat.
     const ailleurs = await creerUtilisateur("MANAGER");

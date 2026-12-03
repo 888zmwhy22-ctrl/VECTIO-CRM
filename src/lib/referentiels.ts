@@ -951,7 +951,7 @@ export const TYPES_DOCUMENT = [
     valeur: "IMMATRICULATION",
     libelle: "Preuve d'immatriculation",
     ton: "attention",
-    aide: "Kbis de moins de trois mois, ou avis de situation SIRENE ; tous les six mois.",
+    aide: "Kbis, avis de situation INSEE (SIRENE) ou carte d'artisan de moins de trois mois ; pour un porté, le Kbis de la société de portage. Tous les six mois.",
   },
   {
     valeur: "LISTE_SALARIES_ETRANGERS",

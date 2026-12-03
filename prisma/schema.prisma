@@ -2723,6 +2723,15 @@ model Societe {
   /// Ordre d'affichage : la bascule de marque et les listes le suivent.
   ordre          Int     @default(0)
 
+  /// Coordonnées légales (lot 11b), imprimées dans les contrats générés.
+  /// Vides = « [à compléter] » : rien n'est inventé.
+  raisonSociale       String?
+  formeJuridique      String?
+  adresseSiege        String?
+  siren               String?
+  representantNom     String?
+  representantQualite String?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

@@ -17,7 +17,8 @@ import { Check, Loader2, Plus } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import type { OptionSimple } from "@/lib/options-formulaire";
-import { enregistrerReferents, enregistrerUneSociete } from "@/app/administration/organigramme/actions";
+import { enregistrerCoordonnees, enregistrerReferents, enregistrerUneSociete } from "@/app/administration/organigramme/actions";
+import type { CoordonneesSociete } from "@/lib/services/societes";
 
 type Societe = {
   code: string;
@@ -25,7 +26,51 @@ type Societe = {
   couvreLeGroupe: boolean;
   referents: { id: string }[];
   membres: number;
+  coordonnees: CoordonneesSociete;
 };
+
+const CHAMPS_COORDONNEES: { nom: keyof CoordonneesSociete; libelle: string; exemple: string; large?: boolean }[] = [
+  { nom: "raisonSociale", libelle: "Raison sociale", exemple: "VECTIO MISTRAL" },
+  { nom: "formeJuridique", libelle: "Forme juridique et capital", exemple: "SAS au capital de 10 000 €" },
+  { nom: "siren", libelle: "SIREN", exemple: "123 456 789" },
+  { nom: "adresseSiege", libelle: "Adresse du siège", exemple: "12 rue …, 69002 Lyon", large: true },
+  { nom: "representantNom", libelle: "Représentant légal", exemple: "Prénom NOM" },
+  { nom: "representantQualite", libelle: "Sa qualité", exemple: "Président" },
+];
+
+/**
+ * LOT 11b — LES COORDONNÉES LÉGALES, imprimées dans les contrats générés.
+ * Une coordonnée vide s'y imprime « [à compléter] » : rien n'est inventé.
+ */
+function CoordonneesLegales({ societe }: { societe: Societe }) {
+  const { enCours, message, envoyer } = useEnvoi();
+  const manquantes = CHAMPS_COORDONNEES.filter((champ) => !societe.coordonnees[champ.nom]).length;
+  return (
+    <details className="rounded-md border border-bordure px-3 py-2" data-coordonnees-societe={societe.code}>
+      <summary className="cursor-pointer text-xs text-texte-doux">
+        Coordonnées légales{manquantes > 0 ? ` · ${manquantes} à compléter` : " · complètes"}
+      </summary>
+      <form
+        action={(donnees) => envoyer(() => enregistrerCoordonnees(societe.code, donnees), "Coordonnées enregistrées.")}
+        className="mt-3 grid gap-2 sm:grid-cols-3"
+      >
+        {CHAMPS_COORDONNEES.map((champ) => (
+          <label key={champ.nom} className={`flex flex-col gap-1 text-xs text-texte-doux ${champ.large ? "sm:col-span-3" : ""}`}>
+            {champ.libelle}
+            <Champ name={champ.nom} placeholder={champ.nom === "raisonSociale" ? societe.nom : champ.exemple} defaultValue={societe.coordonnees[champ.nom] ?? ""} className="h-9 text-xs" />
+          </label>
+        ))}
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+          <Bouton type="submit" disabled={enCours} className="h-9 text-xs">
+            {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            Enregistrer les coordonnées
+          </Bouton>
+          <span className="text-xs text-texte-faible">Imprimées dans les contrats générés ; vides, elles s&apos;impriment « [à compléter] ».</span>
+        </div>
+      </form>
+    </details>
+  );
+}
 
 function useEnvoi() {
   const router = useRouter();
@@ -81,6 +126,7 @@ function LigneSociete({ societe, personnes }: { societe: Societe; personnes: Opt
         </Bouton>
       </form>
       <Message message={message} />
+      {societe.couvreLeGroupe ? null : <CoordonneesLegales societe={societe} />}
     </li>
   );
 }

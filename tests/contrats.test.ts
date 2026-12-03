@@ -128,7 +128,16 @@ describe("vigilance d'un sous-traitant", () => {
       { portage: false, aujourdhui },
     );
     expect(manquesVigilanceAuDPlus(vieuxKbis, aujourdhui)).toHaveLength(1);
-    expect(manquesVigilanceAuDPlus(etatVigilance([], { portage: true, aujourdhui }), aujourdhui)).toHaveLength(3);
+    expect(manquesVigilanceAuDPlus(etatVigilance([], { portage: true, aujourdhui }), aujourdhui, true)).toHaveLength(3);
+  });
+
+  it("un micro-entrepreneur prouve son immatriculation sans Kbis ; un porté, par le Kbis de sa société de portage", () => {
+    const aujourdhui = "2026-12-03";
+    const [independant] = manquesVigilanceAuDPlus(etatVigilance([], { portage: false, aujourdhui }), aujourdhui, false).filter((m) => m.includes("immatriculation"));
+    expect(independant).toContain("avis de situation INSEE (SIRENE)");
+    expect(independant).toContain("carte d'artisan");
+    const [porte] = manquesVigilanceAuDPlus(etatVigilance([], { portage: true, aujourdhui }), aujourdhui, true).filter((m) => m.includes("immatriculation"));
+    expect(porte).toContain("Kbis de la société de portage");
   });
 });
 

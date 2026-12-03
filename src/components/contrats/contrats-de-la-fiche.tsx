@@ -84,7 +84,17 @@ function GenererEtape({
   peutEcrire: boolean;
 }) {
   const router = useRouter();
-  const [modeleId, setModeleId] = useState(proposition.modeles.length === 1 ? proposition.modeles[0].id : "");
+  // Le choix ne se garde que s'il y a à choisir : un modèle unique s'impose.
+  // Un état initialisé une fois ne suivrait pas le serveur — enregistrer les
+  // données du contrat fait passer de zéro modèle à un, et le bouton restait
+  // grisé (recette du 03/12/2026).
+  const [choisi, setModeleId] = useState("");
+  const modeleId =
+    proposition.modeles.length === 1
+      ? proposition.modeles[0].id
+      : proposition.modeles.some((m) => m.id === choisi)
+        ? choisi
+        : "";
   const [genere, setGenere] = useState<{ id: string; nomFichier: string; aCompleter: string[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();

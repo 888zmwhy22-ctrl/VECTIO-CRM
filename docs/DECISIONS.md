@@ -129,19 +129,21 @@ le D+ ne demande aucune pièce de vigilance.
 - [ ] Compte › Informations › Contrats client : un contrat-cadre avec une
       échéance à moins de deux mois → « Action requise » dans Ma journée
 - [ ] Bilans et entretiens d'un collaborateur : « Documents du collaborateur »
-- **Choix faits sans Louis, à confirmer** :
-  - préfixes de référence : E- pour un compte, U- pour un collaborateur ;
-  - une PTF générée depuis un besoin se range sous B-, un ordre de mission
-    sous M- (C- auparavant) ; les documents déjà rangés ne bougent pas ;
-  - un TJM d'achat ou une fin de mission INCONNUS rendent la vigilance
-    exigée (la loi vise le contrat, pas ce que le CRM sait) ;
-  - la société VECTIO n'a ni adresse ni SIREN dans le CRM : ces champs
-    s'impriment « [à compléter] » — à ajouter à la fiche société si Louis le
-    veut ;
-  - les documents d'un collaborateur s'écrivent avec `GERER_VARIABLES` ou
-    `RH_ENTRETIENS`, jamais par lui-même ; ils ne s'effacent pas à son
-    anonymisation (conservation légale des pièces RH) ;
-  - le CRM ne vérifie pas l'authenticité d'une attestation URSSAF.
+- **Parcourus en local le 03/12/2026**, base de démonstration : les cinq
+  écrans tiennent. Corrigé ce jour-là : « Générer » restait grisé après
+  l'enregistrement des données du contrat (le modèle apparaissait, le choix
+  ne suivait pas) ; le cycle de la mission ne nommait qu'UNE pièce de
+  vigilance sur deux ; colonnes de dates collées dans le tableau de
+  vigilance ; formulaire du contrat trop serré dans la colonne de la fiche.
+  Les cases ci-dessus restent à cocher en recette EN LIGNE.
+- Les choix du lot (préfixes E- et U-, PTF sous B-, ordre de mission sous
+  M-, vigilance exigée si montant ou fin inconnus, documents RH gardés à
+  l'anonymisation) ont été validés par Louis le 03/12/2026 : ils vivent
+  désormais dans la règle 51 d'`AGENTS.md`.
+- [ ] Administration › Organigramme : saisir les coordonnées légales de
+      chaque société (raison sociale, forme et capital, SIREN, siège,
+      représentant et sa qualité) — tant qu'elles manquent, les contrats
+      impriment « [à compléter] »
 
 ### Lot 11a — Bibliothèque documentaire et plan de classement (03/12/2026)
 

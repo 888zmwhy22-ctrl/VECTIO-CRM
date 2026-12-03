@@ -479,10 +479,13 @@ function analyser(
   }
 
   // Une seule voix par manque : « le contrat signé » vient du RH+ et du
-  // freelance, jamais deux fois.
+  // freelance, jamais deux fois. Les pièces de vigilance, elles, partagent un
+  // code et une fiche mais sont des manques DISTINCTS (URSSAF, immatriculation,
+  // liste des salariés étrangers) : leur libellé entre dans la clé, sinon
+  // l'écran n'en nommait qu'une (recette du 03/12/2026).
   const vus = new Set<string>();
   const manquesUniques = manques.filter((entree) => {
-    const cle = `${entree.code}:${entree.ficheId ?? ""}`;
+    const cle = `${entree.code}:${entree.ficheId ?? ""}${entree.code === "DEMARRAGE_VIGILANCE" ? `:${entree.libelle}` : ""}`;
     if (vus.has(cle)) return false;
     vus.add(cle);
     return true;

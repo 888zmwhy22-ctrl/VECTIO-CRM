@@ -1916,6 +1916,26 @@ décision, pas paraphraser le *quoi* du code.
     - **UN CONTRAT CLIENT SE RANGE SOUS LE COMPTE** et se lit comme lui ;
       deux mois avant son échéance, « Action requise » au porteur dans Ma
       journée (`lireActionsDocumentsRequises`, calculé, aucune tâche posée).
+    - **LES CHOIX DE LOUIS** (03/12/2026) : une PTF générée depuis un besoin
+      se range sous B-, un ordre de mission sous M- (les documents déjà
+      rangés ne bougent pas) ; un TJM d'achat ou une fin INCONNUS rendent la
+      vigilance exigée — la loi vise le contrat, pas ce que le CRM sait ; les
+      documents d'un collaborateur s'écrivent avec `GERER_VARIABLES` ou
+      `RH_ENTRETIENS`, jamais par lui-même, et SURVIVENT à son anonymisation
+      (`rgpd-utilisateurs.ts` ne les touche pas) : ils suivent la durée de
+      conservation de leur type (règle 50).
+    - **LA PREUVE D'IMMATRICULATION N'EST PAS QUE LE KBIS** : un
+      micro-entrepreneur n'en a pas — avis de situation INSEE (SIRENE) ou
+      carte d'artisan valent aussi ; pour un porté, c'est le Kbis de la
+      société de PORTAGE (`preuvesImmatriculation`). Un même code de manque
+      (`DEMARRAGE_VIGILANCE`) porte une pièce par ligne : le dédoublonnage du
+      démarrage les garde distinctes.
+    - **LES COORDONNÉES LÉGALES D'UNE SOCIÉTÉ SONT DES DONNÉES**
+      (`societes` : raison sociale, forme et capital, siège, SIREN,
+      représentant et sa qualité ; Administration › Organigramme,
+      `enregistrerCoordonneesSociete`, droit de gérer l'organigramme, SIREN
+      vérifié par la clé de Luhn, journalisé). Absentes, le contrat imprime
+      « [à compléter] » — jamais une valeur écrite dans le code.
 
 ## Avant de livrer
 

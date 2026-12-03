@@ -221,6 +221,14 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     // ses pièces de vigilance.
     const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
     expect(refus.message).toContain("attestation de vigilance URSSAF");
+    // L'écran nomme CHAQUE pièce : même code, même mission, deux manques.
+    const vigilance = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).manquesHorsPanneau.filter(
+      (entree) => entree.code === "DEMARRAGE_VIGILANCE",
+    );
+    expect(vigilance.map((entree) => entree.libelle)).toEqual([
+      expect.stringContaining("URSSAF"),
+      expect.stringContaining("immatriculation"),
+    ]);
     await joindrePiecesDeVigilance(candidat.id, mission.id);
     attendreReussite(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
     expect((await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } })).etape).toBe("EC2");
