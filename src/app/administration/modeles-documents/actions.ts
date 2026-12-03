@@ -31,7 +31,8 @@ export async function deposerModele(
   );
   if (!resultat.succes) return resultat;
   revalidatePath("/administration/modeles-documents");
-  const alertes = resultat.donnees.alertes.length;
+  // Les points à relire sont des conseils de direction (lot 11c) : `null` pour qui ne les lit pas.
+  const alertes = resultat.donnees.alertes?.length ?? 0;
   return {
     succes: true,
     id: resultat.donnees.id,

@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { voitLesConseils } from "@/lib/conseils-direction";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
@@ -181,8 +182,13 @@ export async function lireTableauQualite(
     debut: Date;
     fin: Date;
     mesures: MesuresQualite;
-    /** Les objectifs qualité de qui regarde, sur la période — ils portent sur son périmètre. */
-    objectifs: Record<string, number>;
+    /**
+     * Les objectifs qualité de qui regarde, sur la période — ils portent sur
+     * son périmètre. Les confronter aux mesures (« tenu », « non tenu ») est un
+     * CONSEIL DE DIRECTION (lot 11c, C5, décision D2) : `null` pour qui ne lit
+     * pas les conseils, qui garde les mesures et les actions concrètes.
+     */
+    objectifs: Record<string, number> | null;
   }>
 > {
   const eteinte = refusFonctionEteinte("QUALITE_ISO");
@@ -196,7 +202,7 @@ export async function lireTableauQualite(
   const porteurs = perimetre.total ? null : [...perimetre.utilisateurIds];
   const [mesures, objectifs] = await Promise.all([
     mesurerQualite({ porteurs, debut, fin, maintenant }),
-    contexte.utilisateurId
+    contexte.utilisateurId && voitLesConseils(contexte)
       ? lireObjectifsSurPeriode({
           utilisateurIds: [contexte.utilisateurId],
           debut: periode,
@@ -211,6 +217,8 @@ export async function lireTableauQualite(
     debut,
     fin,
     mesures,
-    objectifs: Object.fromEntries(objectifs.map((objectif) => [objectif.indicateur, Math.round(enNombre(objectif.cible))])),
+    objectifs: voitLesConseils(contexte)
+      ? Object.fromEntries(objectifs.map((objectif) => [objectif.indicateur, Math.round(enNombre(objectif.cible))]))
+      : null,
   });
 }

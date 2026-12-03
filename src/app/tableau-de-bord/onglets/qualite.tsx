@@ -64,7 +64,11 @@ export async function OngletQualite({
       <EnTetePage
         onglets={onglets}
         titre="Tableau de bord"
-        sousTitre="Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3), face à vos objectifs qualité."
+        sousTitre={
+          objectifs
+            ? "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3), face à vos objectifs qualité."
+            : "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3)."
+        }
       />
       <div className="space-y-6 p-4 sm:p-8">
         <nav aria-label="Période" className="flex flex-wrap items-center gap-2 text-sm">
@@ -88,7 +92,8 @@ export async function OngletQualite({
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {indicateurs.map((indicateur) => {
             const valeur = valeurPourObjectif(mesures, indicateur.valeur);
-            const cible = objectifs[indicateur.valeur] ?? null;
+            // Objectifs null : le jugement est un conseil de direction (lot 11c, C5).
+            const cible = objectifs?.[indicateur.valeur] ?? null;
             const tenu = cible !== null ? objectifQualiteTenu(valeur, cible, sensIndicateur(indicateur.valeur)) : null;
             return (
               <Carte key={indicateur.valeur} className="space-y-2 p-4">
@@ -100,9 +105,9 @@ export async function OngletQualite({
                     Objectif {sensIndicateur(indicateur.valeur) === "PLUS_BAS" ? "≤" : "≥"} {formaterValeurIndicateur(indicateur.unite, cible)}
                     {tenu === null ? "" : tenu ? " · tenu" : " · non tenu"}
                   </Badge>
-                ) : (
+                ) : objectifs ? (
                   <p className="text-xs text-texte-faible">Aucun objectif fixé sur la période.</p>
-                )}
+                ) : null}
               </Carte>
             );
           })}

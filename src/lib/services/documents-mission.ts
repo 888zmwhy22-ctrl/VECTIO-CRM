@@ -35,6 +35,7 @@ import {
   champsACompleter,
   champsInconnus,
   interrupteurDuModele,
+  MENTION_AVOCAT,
   reference,
   TYPES_MODELE_DOCUMENT,
   typeModele,
@@ -57,6 +58,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerDroit, exigerPermission } from "@/lib/services/droits";
+import { voitLesConseils } from "@/lib/conseils-direction";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserModification } from "@/lib/services/journal";
 import {
@@ -89,9 +91,20 @@ export type VersionModele = {
   nomFichier: string;
   tailleOctets: number;
   commentaire: string | null;
-  alertes: string[];
+  /**
+   * Les points à faire relire (formulations à risque, sections ou rubriques
+   * absentes) : des CONSEILS DE DIRECTION (lot 11c, C2 à C4). `null` pour qui
+   * ne les lit pas — ce n'est pas « aucun point ».
+   */
+  alertes: string[] | null;
   deposeLe: Date;
   deposePar: string | null;
+};
+
+export type ModelesDocuments = {
+  modeles: ModeleDeSociete[];
+  /** « À faire valider par un avocat » (C1) : `null` pour qui ne lit pas les conseils. */
+  mentionAvocat: string | null;
 };
 
 export type ModeleDeSociete = {
@@ -101,7 +114,8 @@ export type ModeleDeSociete = {
   versions: VersionModele[];
 };
 
-function versVersion(version: {
+function versVersion(
+  version: {
   id: string;
   numero: number;
   nomFichier: string;
@@ -110,14 +124,16 @@ function versVersion(version: {
   alertes: string | null;
   creeLe: Date;
   deposePar: { prenom: string; nom: string } | null;
-}): VersionModele {
+  },
+  voitConseils: boolean,
+): VersionModele {
   return {
     id: version.id,
     numero: version.numero,
     nomFichier: version.nomFichier,
     tailleOctets: version.tailleOctets,
     commentaire: version.commentaire,
-    alertes: version.alertes ? version.alertes.split("\n") : [],
+    alertes: voitConseils ? (version.alertes ? version.alertes.split("\n") : []) : null,
     deposeLe: version.creeLe,
     deposePar: version.deposePar ? `${version.deposePar.prenom} ${version.deposePar.nom}` : null,
   };
@@ -130,7 +146,7 @@ function versVersion(version: {
  */
 const typesOuverts = () => TYPES_MODELE_DOCUMENT.filter((type) => fonctionActive(interrupteurDuModele(type.valeur)));
 
-export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModeleDeSociete[]>> {
+export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModelesDocuments>> {
   if (typesOuverts().length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecDroit("Les modèles de documents se règlent avec la permission dédiée.");
 
@@ -158,10 +174,11 @@ export async function listerModelesDocuments(contexte: Contexte): Promise<Result
   for (const societe of societes) {
     for (const type of typesOuverts()) {
       const modele = modeles.find((m) => m.entite === societe.code && m.type === type.valeur);
-      liste.push({ type: type.valeur, libelleType: type.libelle, societe, versions: (modele?.versions ?? []).map(versVersion) });
+      const versions = (modele?.versions ?? []).map((version) => versVersion(version, voitLesConseils(contexte)));
+      liste.push({ type: type.valeur, libelleType: type.libelle, societe, versions });
     }
   }
-  return reussite(liste);
+  return reussite({ modeles: liste, mentionAvocat: voitLesConseils(contexte) ? MENTION_AVOCAT : null });
 }
 
 const schemaDepotModele = z.object({
@@ -260,7 +277,7 @@ export async function deposerVersionModele(
     );
     return creee;
   });
-  return reussite(versVersion(version));
+  return reussite(versVersion(version, voitLesConseils(contexte)));
 }
 
 /** Le fichier d'une version, pour le relire dans Word. */
@@ -473,6 +490,8 @@ export type ApercuGeneration = {
   /** La version du modèle qui servira ; `null` = aucun modèle déposé pour la société. */
   version: number | null;
   nomFichier: string;
+  /** « À faire valider par un avocat » (C1) : `null` pour qui ne lit pas les conseils. */
+  mentionAvocat: string | null;
 };
 
 /** Ce que la génération produirait : l'écran le montre avant le clic. */
@@ -495,6 +514,7 @@ export async function apercevoirGeneration(
     pointsHorsModele,
     version: version?.numero ?? null,
     nomFichier,
+    mentionAvocat: voitLesConseils(contexte) ? MENTION_AVOCAT : null,
   });
 }
 

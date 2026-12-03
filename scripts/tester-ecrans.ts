@@ -2223,6 +2223,34 @@ async function leDossierIsoSeTrace(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT 11c : les conseils de direction ne s'adressent qu'au COSMIC FOUNDER
+ * (décisions D1 et D2). Un Directeur garde l'onglet Qualité — ses mesures et
+ * ses actions —, mais ni le jugement des objectifs, ni le dépôt des modèles,
+ * ni le dossier ISO, même en tapant l'adresse.
+ */
+async function lesConseilsDeDirection(utilisateurs: Personne[]) {
+  titre("28. Les conseils de direction");
+  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!directeur || !fondateur) {
+    verifier("un Directeur et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const qualite = await ouvrir("/tableau-de-bord?onglet=qualite", directeur);
+  verifier("le Directeur ouvre l'onglet Qualité", qualite.statut === 200 && qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
+  verifier(
+    "sans le jugement des objectifs qualité",
+    !/non tenu|· tenu|Aucun objectif fixé|face à vos objectifs/.test(qualite.texte),
+  );
+  for (const adresse of ["/administration/modeles-documents", "/administration/dossier-iso", "/administration/qualite"]) {
+    const refus = await ouvrir(adresse, directeur);
+    verifier(`le Directeur n'ouvre pas ${adresse}`, refus.statut === 404, `Statut ${refus.statut}.`);
+  }
+  const modeles = await ouvrir("/administration/modeles-documents", fondateur);
+  verifier("le COSMIC FOUNDER lit « à faire valider par un avocat »", modeles.statut === 200 && modeles.texte.includes("faire valider par un avocat"));
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2381,6 +2409,7 @@ async function main() {
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
     await lOngletQualite(utilisateurs);
     await leDossierIsoSeTrace(utilisateurs);
+    await lesConseilsDeDirection(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

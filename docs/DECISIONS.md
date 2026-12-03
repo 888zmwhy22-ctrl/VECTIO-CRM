@@ -111,6 +111,23 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 11c — Les conseils de direction (03/12/2026)
+
+Couvert par `tests/conseils-direction.test.ts`, `documents-mission` et
+`indicateurs-qualite`, et par `npm run test:ecrans` (contrôle 28). Pas
+d'interrupteur : la réserve vaut dès la mise en production (décisions D1, D2).
+
+- [ ] Recette, en Directeur (ou Founder) : onglet Qualité ouvert, mesures
+      lisibles, AUCUN badge « tenu / non tenu » ni « face à vos objectifs »
+- [ ] Même compte : Administration n'a plus « Modèles de documents »,
+      « Qualité » ni « Dossier ISO 9001 » ; taper leurs adresses donne 404
+- [ ] Un BM génère un ordre de mission : l'aperçu ne dit plus « à faire
+      valider par un avocat » ; en COSMIC FOUNDER, il le dit
+- [ ] Administration › Habilitations : Founder et Directeur n'ont plus
+      « Déposer les modèles de documents » ni « Piloter la qualité » (migration)
+- **Nouveauté** : « Les conseils de direction (modèles à faire relire,
+  objectifs qualité tenus ou non) ne s'affichent plus qu'au COSMIC FOUNDER. »
+
 ### Lot « Dossier de compétences » (03/12/2026)
 
 Couvert par `tests/services/dossier-competences.test.ts`. Interrupteur

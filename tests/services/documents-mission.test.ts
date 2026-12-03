@@ -11,10 +11,10 @@ import path from "node:path";
 import PizZip from "pizzip";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { analyserModele, champsInconnus, trigramme, TYPES_MODELE_DOCUMENT, type TypeModeleDocument } from "@/lib/documents-mission";
+import { analyserModele, champsInconnus, MENTION_AVOCAT, trigramme, TYPES_MODELE_DOCUMENT, type TypeModeleDocument } from "@/lib/documents-mission";
 import { lireChamps, texteDuDocx } from "@/lib/documents/docx";
 import { stockageDocuments } from "@/lib/documents/stockage";
-import { apercevoirGeneration, deposerVersionModele, genererDocumentMission } from "@/lib/services/documents-mission";
+import { apercevoirGeneration, deposerVersionModele, genererDocumentMission, listerModelesDocuments } from "@/lib/services/documents-mission";
 import { piecesDuDPlus } from "@/lib/services/missions";
 import {
   attendreEchec,
@@ -86,6 +86,28 @@ describe("les modèles livrés (convertis des fichiers de Louis)", () => {
 });
 
 describe("le dépôt d'un modèle", () => {
+  // Lot 11c, décisions D1 : seul le COSMIC FOUNDER dépose, et les points à
+  // faire relire sont des conseils de direction.
+  it("un Founder ne dépose plus ; qui dépose sans lire les conseils ne reçoit pas les points à relire", async () => {
+    const code = await societe();
+    const founder = await creerUtilisateur("FOUNDER");
+    const contenu = modele("mistral", "ORDRE_MISSION");
+    expect(attendreEchec(await deposerVersionModele({ type: "ORDRE_MISSION", entite: code }, fichier(contenu), contexteDUn(founder))).code).toBe("DROIT");
+
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const sansConseils = contexteDUn(fondateur);
+    sansConseils.habilitation = { ...sansConseils.habilitation, permissions: new Set([...sansConseils.habilitation.permissions].filter((p) => p !== "VOIR_CONSEILS_DIRECTION")) };
+    const version = attendreReussite(await deposerVersionModele({ type: "ORDRE_MISSION", entite: code }, fichier(contenu), sansConseils));
+    expect(version.alertes).toBeNull();
+    const liste = attendreReussite(await listerModelesDocuments(sansConseils));
+    expect(liste.mentionAvocat).toBeNull();
+    expect(liste.modeles.flatMap((m) => m.versions).every((v) => v.alertes === null)).toBe(true);
+
+    const vu = attendreReussite(await listerModelesDocuments(contexteDUn(fondateur)));
+    expect(vu.mentionAvocat).toBe(MENTION_AVOCAT);
+    expect(vu.modeles.find((m) => m.societe.code === code && m.type === "ORDRE_MISSION")?.versions[0].alertes?.length).toBeGreaterThan(0);
+  });
+
   it("réservé à la permission ; chaque dépôt est une version, journalisée ; un champ inconnu refuse", async () => {
     const code = await societe();
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
@@ -96,7 +118,7 @@ describe("le dépôt d'un modèle", () => {
 
     const v1 = attendreReussite(await deposerVersionModele({ type: "ORDRE_MISSION", entite: code }, fichier(contenu), contexteDUn(fondateur)));
     expect(v1.numero).toBe(1);
-    expect(v1.alertes.length).toBeGreaterThan(0);
+    expect(v1.alertes?.length).toBeGreaterThan(0);
     const v2 = attendreReussite(
       await deposerVersionModele({ type: "ORDRE_MISSION", entite: code, commentaire: "relu" }, fichier(contenu), contexteDUn(fondateur)),
     );
@@ -144,6 +166,8 @@ describe("la génération", () => {
     const { porteur, compte, mission } = await scene();
     const apercu = attendreReussite(await apercevoirGeneration({ type: "ORDRE_MISSION", ficheId: mission.id }, contexteDUn(porteur)));
     expect(apercu.version).toBe(1);
+    // Lot 11c (C1) : « à faire valider par un avocat » n'est pas pour le BM qui génère.
+    expect(apercu.mentionAvocat).toBeNull();
     expect(apercu.aCompleter.join(" ")).toContain("adresse postale");
 
     const { document, aCompleter } = attendreReussite(await genererDocumentMission({ type: "ORDRE_MISSION", ficheId: mission.id }, contexteDUn(porteur)));

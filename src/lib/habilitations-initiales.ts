@@ -85,6 +85,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",
       "GERER_MODELES_DOCUMENTS",
+      // Lot 11c : les conseils de direction ne s'adressent qu'à lui.
+      "VOIR_CONSEILS_DIRECTION",
       "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",
@@ -122,7 +124,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       // Corrections terrain V1 : les paramètres financiers sont réservés aux Founders.
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",
-      "GERER_MODELES_DOCUMENTS",
+      // Lot 11c (décision D1 de Louis) : seul le COSMIC FOUNDER dépose les
+      // modèles de documents — GERER_MODELES_DOCUMENTS n'est plus ici.
       "FINANCE_MODIFIER_COUTS",
       "FINANCE_EXPLORER",
       "FINANCE_RAPPROCHER",
@@ -134,7 +137,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
       "QUALITE_TRAITER",
-      "QUALITE_PILOTER",
+      // Lot 11c (décision D2 de Louis) : le pilotage qualité — indicateurs,
+      // revue de direction, réglages — est réservé au COSMIC FOUNDER.
       "RH_ENTRETIENS",
       "DECLARER_CLIENT_HISTORIQUE",
       "DECLARER_REFERENCE_CITABLE",
@@ -168,7 +172,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "FIXER_OBJECTIFS",
       "POINT_HEBDO_VALIDER",
       "QUALITE_TRAITER",
-      "QUALITE_PILOTER",
+      // Lot 11c (décision D2 de Louis) : le pilotage qualité — indicateurs,
+      // revue de direction, réglages — est réservé au COSMIC FOUNDER.
       "RH_ENTRETIENS",
       "EXPORTER",
       "JOURNAL_COMPLET",

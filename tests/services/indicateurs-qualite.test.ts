@@ -152,5 +152,9 @@ describe("mesurer", () => {
     const sien = attendreReussite(await lireTableauQualite({ echelle: "TRIMESTRE" }, contexteDUn(porteur), MAINTENANT));
     expect(sien.mesures.satisfactionCentiemes).toBe(200);
     expect(sien.periode).toBe("2026-10-01");
+    // Lot 11c (C5, décision D2) : « tenu / non tenu » est un conseil de direction.
+    expect(sien.objectifs).toBeNull();
+    const direction = attendreReussite(await lireTableauQualite({ echelle: "TRIMESTRE" }, contexteDUn(await creerUtilisateur("COSMIC_FOUNDER")), MAINTENANT));
+    expect(direction.objectifs).not.toBeNull();
   });
 });
