@@ -90,6 +90,38 @@ lien vers son brouillon et son modèle). Le RH+ et le D+ comptent une pièce
 `CONTRAT` signée — déposée seule, ou signée d'après un brouillon. Une pièce
 générée non signée ne compte toujours pas (règle 47).
 
+#### Deux ajouts de Louis (03/12/2026)
+
+**Les pièces de vigilance d'un sous-traitant** (freelance ou société de
+portage). Le Code du travail (L8222-1, D8222-5) les exige du donneur d'ordre
+pour tout contrat d'au moins **5 000 € HT**, à la conclusion **puis tous les
+six mois** jusqu'à la fin de l'exécution. Ce que le CRM exigera :
+
+| Pièce | Quand | Pourquoi |
+|---|---|---|
+| **Attestation de vigilance URSSAF** (datée) | au D+, puis tous les 6 mois | obligation légale ; sans elle, solidarité financière en cas de travail dissimulé |
+| **Preuve d'immatriculation** : Kbis de moins de 3 mois pour une société (de portage comprise) ; avis de situation SIRENE pour un micro-entrepreneur | au D+, puis tous les 6 mois | même article (D8222-5, 2°) : c'est l'autre pièce obligatoire |
+| **Liste nominative des salariés étrangers** soumis à autorisation de travail | au D+, puis tous les 6 mois, **société de portage seulement** | D8254-2 ; un freelance seul n'a pas de salarié |
+| Attestation d'assurance responsabilité civile professionnelle | au D+, facultative avec rappel | pas une obligation légale, mais l'usage chez les clients grands comptes |
+
+- Le seuil de 5 000 € HT se juge sur le montant **prévu** de la mission
+  (TJM d'achat × jours prévus), recalculé à chaque renouvellement : un
+  contrat qui le franchit par avenant fait naître l'exigence.
+- Chaque pièce porte sa **date**, et l'échéance (date + 6 mois) se calcule à
+  l'affichage : « Action requise » au **BM porteur** de la mission tant
+  qu'elle court (Ma journée, fiche mission), sans tâche écrite d'avance
+  (règle 20). Le D+ est bloqué sans attestation de vigilance ni preuve
+  d'immatriculation en cours de validité ; ensuite, le CRM signale, il ne
+  bloque rien.
+- À faire confirmer par ton avocat : le CRM rappelle, il ne vérifie pas
+  l'authenticité d'une attestation (elle se contrôle sur le site de
+  l'URSSAF, avec son code de sécurité).
+
+**Le contrat client** (CLIENTS › ADMINISTRATIF) : un type « contrat client »
+(contrat-cadre, référencement) rattaché au COMPTE, avec sa date
+d'échéance. Rappel « Action requise » au BM porteur du compte **deux mois**
+avant l'échéance, calculé à l'affichage. Lu comme le compte (règle 32).
+
 ### Étape 3 — Le classement ISO 9001 (7.5)
 
 Chaque document, généré ou déposé, porte : société, processus, type ISO,
@@ -227,6 +259,9 @@ démarrage), et les bandeaux de « voir comme ».
 
 ## 5. Tes dossiers OneDrive, et ce que le CRM en reprend
 
+> Correspondance validée par Louis le 03/12/2026. « CLIENTS › ADMINISTRATIF »
+> passe en **11b** (contrat client, ci-dessus).
+
 Inventaire du 03/12/2026 : **noms de dossiers seulement**, aucun fichier
 ouvert, arrêt au-dessus de tout dossier nommé d'après une personne. Trois
 espaces : GROUPE, MISTRAL, CONSULTING (les deux sociétés ont la même
@@ -242,7 +277,7 @@ rangent dans le CRM. **Aucun ancien fichier n'est importé** (ta décision).
 | GROUPE › QUALITÉ › MISTRAL › RGPD | Plus tard | le registre des traitements reste un document ; ce que le CRM fait déjà (export, anonymisation, conservation) n'y est pas recopié |
 | GROUPE › QUALITÉ › CIR, RSE, JEI | Hors CRM | dossiers fiscaux et extra-financiers |
 | CLIENTS › <client> › BESOINS | **Dès ce lot** | la PTF rangée sous COM, dossier du besoin (`B-…`) |
-| CLIENTS › <client> › ADMINISTRATIF | Plus tard | contrats-cadres et référencements client : un type « contrat client » rattaché au compte, à décider |
+| CLIENTS › <client> › ADMINISTRATIF | **11b** | le contrat client (contrat-cadre, référencement) rattaché au compte, rappel deux mois avant l'échéance |
 | CLIENTS › PROSPECTS, ANCIENS FICHIERS AO | Hors CRM | la prospection vit dans le CRM ; les anciens appels d'offres restent des archives |
 | CONSULTANTS › DOSSIERS › <personne> › contrat de travail | **11b** | contrats générés puis signés (étape 2) |
 | … › documents administratifs | **Dès ce lot** | les pièces déposées sur la fiche (titre de séjour…), rangées sous GRH |
