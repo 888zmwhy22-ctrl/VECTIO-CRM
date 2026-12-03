@@ -1895,7 +1895,11 @@ décision, pas paraphraser le *quoi* du code.
       CONDITIONS (statut, cadre, CDI/CDD). `proposerModeles` (pur) dit, pour
       une fiche, aucun, un ou plusieurs modèles — et ce qu'il faut renseigner
       quand une condition ne se juge pas. Le dépôt REFUSE un champ que
-      l'étape ne sait pas remplir (`champsInconnusPourEtape`).
+      l'étape ne sait pas remplir (`champsInconnusPourEtape`). Quand rien ne
+      convient, la fiche le DIT avec ses faits (`decrireModeleManquant` :
+      « Aucun modèle de contrat CDI cadre déposé ») ; où le déposer, avec
+      quelle étape et quelles conditions, est le conseil de direction C8
+      (règle 49). Marche à suivre : `docs/EXPLOITATION.md`, section 5 quater.
     - **RIEN NE S'INVENTE** : un champ vide s'imprime « [à compléter] » et
       l'écran le nomme. Date et lieu de naissance, numéro de sécurité sociale
       sont au catalogue (`CHAMPS_JAMAIS_REMPLIS`) pour que les modèles les

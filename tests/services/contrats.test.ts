@@ -127,6 +127,13 @@ describe("générer un contrat à son étape, puis le signer", () => {
 
     const apres = attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, contexte));
     expect(apres.propositions.find((p) => p.etape === "RH_PLUS")!.modeles).toHaveLength(1);
+    // Aucune promesse d'embauche déposée : la fiche le dit avec ses faits, et
+    // où la déposer n'est dit qu'au COSMIC FOUNDER (conseil C8, règle 49).
+    const propal = apres.propositions.find((p) => p.etape === "PROPAL")!;
+    expect(propal.message).toContain("Aucun modèle de promesse d'embauche CDI cadre déposé");
+    expect(propal.conseil).toBeNull();
+    const vuParCosmic = attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, cosmic)).propositions.find((p) => p.etape === "PROPAL")!;
+    expect(vuParCosmic.conseil).toBe("Déposez-le dans la Bibliothèque avec l'étape Propal et les conditions Salarié / CDI / Cadre.");
 
     const genere = attendreReussite(await genererContrat({ source: "CANDIDAT", id: candidat.id, etape: "RH_PLUS" }, contexte));
     expect(genere.document).toMatchObject({ type: "CONTRAT", statut: "BROUILLON", candidatId: candidat.id });

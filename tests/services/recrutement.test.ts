@@ -285,11 +285,8 @@ describe("Propal et RH+", () => {
     // Le raccourci n'avance jamais vers l'étape où l'on est, ni en arrière.
     expect(recrutement.sautPermis("PROPAL", "PROPAL")).toBe(false);
     expect(recrutement.sautPermis("RH_PLUS", "PROPAL")).toBe(false);
-    const candidat = await creerCandidatEnBase({
-      etape: "PROPAL",
-      propositionContrat: "SALARIE",
-      propositionSalaireCentimes: 5_000_000,
-    });
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL" });
+    await db.candidat.update({ where: { id: candidat.id }, data: { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_000_000 } });
     expect(attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null))).propalDirecte).toBeNull();
 
     // Passer en freelance vide le salaire proposé, et le journal garde l'ancien.

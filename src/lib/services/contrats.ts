@@ -48,6 +48,7 @@ import {
   etatVigilance,
   GENERATION_PAR_ETAPE,
   manquesVigilanceAuDPlus,
+  decrireModeleManquant,
   montantPrevu,
   proposerModeles,
   statutContractuel,
@@ -63,6 +64,7 @@ import {
   type ValeursContrat,
 } from "@/lib/contrats";
 import { PREFIXES_REFERENCE, referenceDeFiche } from "@/lib/plan-classement";
+import { voitLesConseils } from "@/lib/conseils-direction";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { nomComplet } from "@/lib/utils";
 import { lireCalendrier } from "@/lib/services/calendrier";
@@ -315,6 +317,8 @@ export type PropositionDEtape = {
   aRenseigner: string[];
   /** Ce que l'écran dit quand rien ne convient : jamais une liste vide muette. */
   message: string | null;
+  /** Où et comment déposer le modèle manquant : conseil de direction (C8), `null` pour les autres. */
+  conseil: string | null;
 };
 
 export type DocumentDeContrat = {
@@ -466,13 +470,24 @@ export async function lireContrats(entree: unknown, contexte: Contexte): Promise
     modelesProposables(lue.donnees.entite),
     lue.donnees.entite ? db.societe.findUnique({ where: { code: lue.donnees.entite }, select: { nom: true } }) : null,
   ]);
+  const conseils = voitLesConseils(contexte);
   const propositions = etapes.map((etape): PropositionDEtape => {
     const proposition = proposerModeles(modeles, etape, lue.donnees.faits);
     const libelleEtape = libelle(ETAPES_MODELE, etape);
     let message: string | null = null;
+    let conseil: string | null = null;
     if (proposition.retenus.length === 0) {
-      message = `Aucun modèle « ${libelleEtape} » ne convient pour ${societe?.nom ?? "cette société"} : à déposer dans la bibliothèque.`;
-      if (proposition.aRenseigner.length > 0) message += ` Renseignez d'abord ${proposition.aRenseigner.join(", ")}.`;
+      const manquant = decrireModeleManquant(etape, lue.donnees.faits);
+      message = `${manquant.constat} pour ${societe?.nom ?? "cette société"}.`;
+      if (proposition.aRenseigner.length > 0) message += ` Renseignez d'abord ${proposition.aRenseigner.join(", ")} sur la fiche.`;
+      // Où et comment déposer : un conseil de direction (C8, règle 49) — le
+      // dépôt d'un modèle est réservé au COSMIC FOUNDER, le dire à un BM ne
+      // l'aiderait pas.
+      if (conseils) {
+        conseil = `Déposez-le dans la Bibliothèque avec l'étape ${libelleEtape}${
+          manquant.conditions.length > 0 ? ` et les conditions ${manquant.conditions.join(" / ")}` : ""
+        }.`;
+      }
     } else if (proposition.retenus.length > 1) {
       message = "Plusieurs modèles conviennent : choisissez lequel.";
     }
@@ -482,6 +497,7 @@ export async function lireContrats(entree: unknown, contexte: Contexte): Promise
       modeles: proposition.retenus.map((m) => ({ id: m.id, code: m.code, intitule: m.intitule ?? m.code ?? "Modèle" })),
       aRenseigner: proposition.aRenseigner,
       message,
+      conseil,
     };
   });
   const types = [...new Set(etapes.map((etape) => GENERATION_PAR_ETAPE[etape].typeDocument))];
