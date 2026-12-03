@@ -1751,7 +1751,9 @@ décision, pas paraphraser le *quoi* du code.
     - **UNE RÉFÉRENCE N'EST NOMMÉE QUE CITABLE** : `Compte.referenceCitable`,
       cochée par le porteur du compte client ou avec
       `DECLARER_REFERENCE_CITABLE` (`declarerReferenceCitable`, journalisé),
-      jamais sur un prospect. Sinon « un acteur de votre secteur ». Même
+      jamais sur un prospect. La case est sur la VUE D'ENSEMBLE d'un compte
+      client (carte « Aide à l'appel ») pour qui peut la cocher, et dans
+      l'onglet Informations pour tous. Sinon « un acteur de votre secteur ». Même
       secteur = même code NAF (`cleNaf`), sinon même secteur saisi.
     - **LE CODE NAF** vient de l'Annuaire des entreprises (proposition
       confirmée, règle 45) ou se saisit sur la fiche compte.
