@@ -27,6 +27,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ClipboardCheck,
+  FileWarning,
   ArrowRight,
   ListChecks,
   Phone,
@@ -278,6 +279,44 @@ export async function MaJournee({
                   </li>
                 );
               })}
+            </ul>
+          </Carte>
+        ) : null}
+
+        {/* --- Lot 11b : actions requises sur les documents (règle 20) ----- */}
+        {journee.actionsDocuments.length > 0 ? (
+          <Carte aria-label="Actions requises : documents" className="p-0" data-actions-documents>
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <FileWarning className="h-4 w-4 text-attention" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Action requise : documents</h2>
+              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.actionsDocuments.length, "geste")} à faire</span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.actionsDocuments.map((action) =>
+                action.quoi === "VIGILANCE" ? (
+                  <li key={`v-${action.missionId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                    <Link href={`/missions/${action.missionId}#vigilance`} className="font-semibold text-texte hover:text-marque-texte">
+                      {action.reference} · {action.client}
+                    </Link>
+                    <Badge ton={action.echue ? "danger" : "attention"} petit>
+                      Vigilance sous-traitant
+                    </Badge>
+                    <span className="text-xs text-texte-doux">{action.pieces.join(", ")}</span>
+                  </li>
+                ) : (
+                  <li key={`c-${action.compteId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                    <Link href={`/comptes/${action.compteId}?onglet=informations#contrats-client`} className="font-semibold text-texte hover:text-marque-texte">
+                      {action.compte}
+                    </Link>
+                    <Badge ton={action.echu ? "danger" : "attention"} petit>
+                      Contrat client
+                    </Badge>
+                    <span className={cn("text-xs", action.echu ? "text-danger" : "text-texte-doux")}>
+                      {action.echu ? "échu le" : "à renouveler avant le"} {DATE_COURTE.format(new Date(`${action.echeanceLe}T12:00:00`))}
+                    </span>
+                  </li>
+                ),
+              )}
             </ul>
           </Carte>
         ) : null}

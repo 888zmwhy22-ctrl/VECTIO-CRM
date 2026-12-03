@@ -2347,6 +2347,112 @@ async function laBibliotheque(utilisateurs: Personne[]) {
 }
 
 /**
+ * LOT 11b : un contrat client se lit comme son COMPTE (règle 32). Le porteur
+ * du compte le voit sur la fiche, le retrouve dans la bibliothèque et lit
+ * « Action requise » dans Ma journée deux mois avant l'échéance ; une personne
+ * d'une autre société ne le voit nulle part, même cherché par son nom. Une
+ * mission de freelance montre sa vigilance à son porteur.
+ */
+async function lesContratsEtLaVigilance(utilisateurs: Personne[]) {
+  titre("30. Contrats client et vigilance");
+  const compte = await db.compte.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { ...ACTIF, proprietaireId: { in: utilisateurs.map((u) => u.id) }, entite: { in: ["mistral", "consulting"] } },
+    select: { id: true, numero: true, entite: true, proprietaireId: true },
+  });
+  const porteur = utilisateurs.find((u) => u.id === compte?.proprietaireId);
+  if (!compte || !porteur) {
+    verifier("le jeu de démonstration a un compte porté par un utilisateur", false);
+    return;
+  }
+  // Quelqu'un d'une AUTRE société seulement : ni la société du compte, ni le
+  // Groupe, ni un accès partagé à ce compte, ni COSMIC FOUNDER (toujours au Groupe).
+  const ailleurs = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: {
+      actif: true,
+      id: { in: utilisateurs.filter((u) => u.habilitation !== "COSMIC_FOUNDER").map((u) => u.id) },
+      societes: { some: {}, none: { societeCode: { in: [compte.entite, "groupe"] } } },
+      habilitation: { verrouillee: false },
+    },
+    select: { id: true },
+  });
+  const autre = utilisateurs.find((u) => u.id === ailleurs?.id);
+  if (!autre) {
+    verifier("le jeu de démonstration a quelqu'un d'une autre société que ce compte", false);
+    return;
+  }
+  const nomFichier = "controle-ecrans-contrat-client.pdf";
+  // Une échéance dans un mois : le rappel de deux mois est ouvert.
+  const echeanceLe = new Date(Date.now() + 30 * 86_400_000);
+  const existant = await db.document.findFirst({ orderBy: ORDRE_FIXE, where: { compteId: compte.id, nomFichier }, select: { id: true } });
+  const document = existant
+    ? await db.document.update({ where: { id: existant.id }, data: { echeanceLe, archiveLe: null }, select: { id: true } })
+    : await db.document.create({
+        data: {
+          compteId: compte.id,
+          type: "CONTRAT_CLIENT",
+          nomFichier,
+          typeMime: "application/pdf",
+          tailleOctets: 9,
+          cleStockage: `controle/${compte.id}-contrat-client.pdf`,
+          entite: compte.entite,
+          processusCode: "COM",
+          cheminClassement: `${compte.entite}/COM/CONTRAT_CLIENT/2026/E-${String(compte.numero).padStart(4, "0")}`,
+          statut: "SIGNE",
+          echeanceLe,
+        },
+        select: { id: true },
+      });
+
+  const fiche = `/comptes/${compte.id}?onglet=informations`;
+  const parLePorteur = await ouvrir(fiche, porteur);
+  verifier(
+    "le porteur lit le contrat sur la fiche du compte",
+    parLePorteur.statut === 200 && parLePorteur.html.includes("data-contrats-client") && parLePorteur.html.includes(`/documents/${document.id}`),
+    `Statut ${parLePorteur.statut}.`,
+  );
+  const recherche = "/bibliotheque?texte=controle-ecrans-contrat-client";
+  const chercheParLePorteur = await ouvrir(recherche, porteur);
+  verifier("le porteur le retrouve dans la bibliothèque", chercheParLePorteur.html.includes(`data-document="${document.id}"`));
+  const journee = await ouvrir("/tableau-de-bord?onglet=journee", porteur);
+  verifier(
+    "Ma journée du porteur annonce l'échéance du contrat",
+    journee.statut === 200 && journee.html.includes("data-actions-documents") && journee.html.includes(`/comptes/${compte.id}?onglet=informations#contrats-client`),
+  );
+
+  const parLAutre = await ouvrir(fiche, autre);
+  verifier("une autre société ne lit pas le contrat sur la fiche", !parLAutre.html.includes(document.id), `Statut ${parLAutre.statut}.`);
+  const chercheParLAutre = await ouvrir(recherche, autre);
+  verifier(
+    "ni dans la bibliothèque, même cherché par son nom",
+    chercheParLAutre.statut === 200 && !chercheParLAutre.html.includes(document.id),
+    `Statut ${chercheParLAutre.statut}.`,
+  );
+  // Pas de contrôle par l'adresse du fichier : ce document n'a pas de fichier
+  // sur le disque, la route répondrait 404 même code cassé (vérifié). La
+  // lecture d'un document est éprouvée par tests/services/contrats.test.ts.
+
+  // La vigilance d'une mission de freelance, vue par son porteur.
+  const mission = await db.mission.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { in: utilisateurs.map((u) => u.id) }, candidat: { typeContrat: { in: ["FREELANCE", "PORTAGE"] } } },
+    select: { id: true, proprietaireId: true },
+  });
+  const porteurMission = utilisateurs.find((u) => u.id === mission?.proprietaireId);
+  if (!mission || !porteurMission) {
+    console.log("  ⚠️  Aucune mission de freelance dans le jeu : vigilance non contrôlée à l'écran.");
+    return;
+  }
+  const page = await ouvrir(`/missions/${mission.id}`, porteurMission);
+  verifier(
+    "la mission d'un freelance montre sa vigilance",
+    page.statut === 200 && page.html.includes('id="vigilance"') && page.html.includes("data-piece-vigilance=\"ATTESTATION_VIGILANCE\""),
+    `Statut ${page.statut}.`,
+  );
+}
+
+/**
  * LOT « DÉBLOQUER EN UN CLIC » : un « aller à » ouvre l'écran exact — la zone
  * dépliée, le champ désigné — et montre le bandeau qui ramènera
  * l'utilisateur. Un retour qui ne serait pas un chemin interne n'est JAMAIS
@@ -2507,6 +2613,7 @@ async function main() {
     await leDossierIsoSeTrace(utilisateurs);
     await lesConseilsDeDirection(utilisateurs);
     await laBibliotheque(utilisateurs);
+    await lesContratsEtLaVigilance(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

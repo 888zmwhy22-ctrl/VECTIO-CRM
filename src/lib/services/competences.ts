@@ -973,6 +973,16 @@ export async function peutVoirLeDossierDuConsultant(candidatId: string, contexte
   return fiche !== null && peutVoirLeRh(contexte, fiche, await lirePyramideRh());
 }
 
+/**
+ * Lot 11b : le dossier d'un COLLABORATEUR (annexe variable, prêt de
+ * matériel) se lit comme ses bilans — la personne, sa ligne, `RH_ENTRETIENS`
+ * —, jamais par la portée (règle 42).
+ */
+export async function peutVoirLeDossierDuCollaborateur(utilisateurId: string, contexte: Contexte): Promise<boolean> {
+  const fiche = await chargerPersonne({ genre: "UTILISATEUR", id: utilisateurId });
+  return fiche !== null && peutVoirLeRh(contexte, fiche, await lirePyramideRh());
+}
+
 // -----------------------------------------------------------------------------
 //  La liste et Ma journée
 // -----------------------------------------------------------------------------

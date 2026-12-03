@@ -40,6 +40,10 @@ import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
+import { lireContrats, lireVigilance } from "@/lib/services/contrats";
+import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
+import { VigilanceMission } from "@/components/contrats/vigilance-mission";
+import { referenceMission } from "@/lib/plan-classement";
 
 export const dynamic = "force-dynamic";
 
@@ -64,11 +68,16 @@ export default async function FicheMission({
   const parametres = await searchParams;
   const contexte = await contexteLecture();
 
-  const [fiche, journal, manques, coutEtMarge] = await Promise.all([
+  // Lot 11b : contrats et vigilance, seulement si la fonction est allumée
+  // (règle 40) — le service le revérifie de lui-même.
+  const contratsActifs = fonctionActive("CONTRATS_VIGILANCE");
+  const [fiche, journal, manques, coutEtMarge, contrats, vigilance] = await Promise.all([
     lireFicheMission(id, contexte),
     lireJournal("MISSION", id, contexte),
     lireDemarrage(id, contexte),
     lireCoutEtMargeMission(id, contexte),
+    contratsActifs ? lireContrats({ source: "MISSION", id }, contexte) : null,
+    contratsActifs ? lireVigilance(id, contexte) : null,
   ]);
 
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
@@ -92,6 +101,10 @@ export default async function FicheMission({
               {entite.libelle}
             </Badge>
             <span>chez {mission.compte.nom}</span>
+            {/* La référence de la mission nomme son dossier de documents. */}
+            <span className="font-mono text-xs" title="Référence de la mission">
+              {referenceMission(mission.numero)}
+            </span>
           </span>
         }
       />
@@ -370,6 +383,29 @@ export default async function FicheMission({
             )}
           </Carte>
         </div>
+
+        {contrats?.succes || vigilance?.succes ? (
+          <div className="grid gap-6 xl:grid-cols-2">
+            {contrats?.succes ? (
+              <Carte>
+                <EnTeteCarte
+                  titre="Contrats de la mission"
+                  sousTitre="Le contrat de sous-traitance au D+, l'avenant au renouvellement. Le document généré est un brouillon : seule sa version signée compte."
+                />
+                <ContratsDeLaFiche source="MISSION" ficheId={mission.id} donnees={contrats.donnees} />
+              </Carte>
+            ) : null}
+            {vigilance?.succes ? (
+              <Carte id="vigilance" className="scroll-mt-24">
+                <EnTeteCarte
+                  titre="Vigilance du sous-traitant"
+                  sousTitre="Code du travail, L8222-1 : à partir de 5 000 € HT, les pièces à la conclusion, puis tous les six mois."
+                />
+                <VigilanceMission missionId={mission.id} vigilance={vigilance.donnees} aujourdhui={cleJour(new Date())} />
+              </Carte>
+            ) : null}
+          </div>
+        ) : null}
 
         {mission.notes ? (
           <Carte>

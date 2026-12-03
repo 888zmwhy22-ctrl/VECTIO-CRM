@@ -53,6 +53,9 @@ import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique"
 import { CaseMarchesPublics } from "@/app/comptes/[id]/case-marches-publics";
 import { CaseReferenceCitable } from "@/app/comptes/[id]/case-reference-citable";
 import { fonctionActive } from "@/lib/interrupteurs";
+import { lireContratsClient } from "@/lib/services/contrats";
+import { ContratsClient } from "@/components/contrats/contrats-client";
+import { referenceDeFiche, PREFIXES_REFERENCE } from "@/lib/plan-classement";
 import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
 import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
 import { AssistantCompte } from "@/app/comptes/[id]/assistant-compte";
@@ -167,9 +170,11 @@ export default async function FicheCompte({
   const compte = fiche.donnees;
   // Les accès partagés de ce compte, pour qui voit le compte par sa société
   // et peut l'ouvrir à d'autres : le service rend une liste vide aux autres.
-  const [accesDuCompte, aQuiPartager] = await Promise.all([
+  // Lot 11b : les contrats du client ne se lisent que pour leur onglet.
+  const [accesDuCompte, aQuiPartager, contratsClient] = await Promise.all([
     listerAccesDuCompte(compte.id, contexte),
     personnesAQuiPartager(compte.id, contexte),
+    fonctionActive("CONTRATS_VIGILANCE") && onglet === "informations" ? lireContratsClient(compte.id, contexte) : null,
   ]);
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
@@ -875,6 +880,15 @@ export default async function FicheCompte({
         {onglet === "informations" ? (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
+              {contratsClient?.succes ? (
+                <Carte id="contrats-client" className="scroll-mt-24">
+                  <EnTeteCarte
+                    titre="Contrats client"
+                    sousTitre={`Contrat-cadre, référencement : rangés sous ${referenceDeFiche(PREFIXES_REFERENCE.compte, compte.numero)}. Deux mois avant l'échéance, le porteur du compte est prévenu dans Ma journée.`}
+                  />
+                  <ContratsClient compteId={compte.id} donnees={contratsClient.donnees} />
+                </Carte>
+              ) : null}
               {blocAcces}
               {blocJournalModifs}
             </div>

@@ -242,6 +242,17 @@ export const CATALOGUE_MANQUES = {
   DEMARRAGE_TITRE_SEJOUR: champAction("titreSejour"),
   DEMARRAGE_CONFIRMATION: champAction("confirmerMalgreConflit"),
   DEMARRAGE_ACCORD: champAction("accord"),
+  // Lot 11b : les pièces de vigilance d'un sous-traitant (L8222-1, D8222-5),
+  // datées, se déposent sur la mission — pas dans le panneau du D+, qui ne
+  // sait pas demander une date par pièce.
+  DEMARRAGE_VIGILANCE: {
+    nature: "MANQUE",
+    objet: "MISSION",
+    resolution: "OUVRIR",
+    route: "/missions/[id]",
+    ancre: "vigilance",
+    libelleBouton: "Déposer les pièces de vigilance sur la mission",
+  },
   DEMARRAGE_ENTRETIENS: {
     nature: "MANQUE",
     objet: "CANDIDAT",

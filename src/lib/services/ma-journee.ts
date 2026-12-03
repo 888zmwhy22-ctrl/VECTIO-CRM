@@ -30,6 +30,7 @@
 import { listerInformationsEnRetard } from "@/lib/services/information-rgpd";
 import { lireRappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { lireRelancesQualite } from "@/lib/services/reclamations";
+import { lireActionsDocumentsRequises } from "@/lib/services/contrats";
 import { lireRelancesSuivi } from "@/lib/services/suivi-mission";
 import { lireRelancesEvaluation } from "@/lib/services/evaluations-prestataires";
 import { lireRelancesRh } from "@/lib/services/competences";
@@ -149,6 +150,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesSuivi,
     relancesEvaluation,
     relancesRh,
+    actionsDocuments,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -212,6 +214,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireRelancesEvaluation(contexte, maintenant),
     // Q3b : entretiens de parcours et bilans de mon équipe (R9), et le mien.
     lireRelancesRh(contexte, maintenant),
+    // Lot 11b : la vigilance des sous-traitants de MES missions, et mes
+    // contrats clients deux mois avant leur échéance. Calculé ici (règle 20).
+    lireActionsDocumentsRequises(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -280,6 +285,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesSuivi,
     relancesEvaluation,
     relancesRh,
+    actionsDocuments,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

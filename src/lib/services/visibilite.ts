@@ -229,14 +229,26 @@ export function refusSurDocument(
   document: {
     missionId: string | null;
     mission: FicheProtegee | null;
-    candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] };
+    /** Lot 11b : le contrat client suit le COMPTE (lu dans toute sa société, règle 32). */
+    compte?: { id: string; entite: string; proprietaireId: string | null } | null;
+    candidat: { statut?: string | null; proprietaireId?: string | null; missions: readonly MissionDuVivier[] } | null;
   },
 ): EchecService | null {
   if (document.missionId) {
     return exigerLecture(contexte, "MISSION", document.mission ?? undefined, perimetre);
   }
-  return refusSurPersonne(contexte, perimetre, document.candidat);
+  if (document.compte) {
+    return compteVisible(perimetre, document.compte) ? null : echecDroit("Ce document est hors de votre périmètre.", "PERIMETRE");
+  }
+  if (document.candidat) return refusSurPersonne(contexte, perimetre, document.candidat);
+  // Lot 11b : un document de COLLABORATEUR seul (annexe variable, matériel)
+  // ne se juge pas ici — il se lit par la pyramide et les RH, ce qui demande
+  // une lecture (`refusSurDocumentComplet`). Sans elle : refusé, jamais ouvert.
+  return echecDroit("Ce document est hors de votre périmètre.", "PERIMETRE");
 }
+
+/** Ce qu'il faut relire d'un compte pour décider si l'on voit ses pièces (lot 11b). */
+export const COMPTE_PARENT = { select: { id: true, entite: true, proprietaireId: true } } as const;
 
 /**
  * LE VERDICT D'UNE RÉCLAMATION (lot « Qualité ISO 9001 ») : celui de la fiche

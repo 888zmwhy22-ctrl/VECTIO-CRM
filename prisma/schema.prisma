@@ -193,7 +193,10 @@ model Agence {
 /// inscrire ses collègues à la main. Un ADMIN ajuste ensuite le rôle dans
 /// l'écran d'administration.
 model Utilisateur {
-  id     String @id @default(cuid())
+  id String @id @default(cuid())
+
+  /// Lot 11b : la référence « U-0007 », qui nomme le dossier de rangement (D4).
+  numero Int    @unique @default(autoincrement())
   email  String @unique
   prenom String
   nom    String
@@ -453,6 +456,8 @@ model Utilisateur {
   piecesDossierIsoModifiees    PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
   piecesDossierIsoArchivees    PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
+  documentsCollaborateur Document[] @relation("DocumentCollaborateur")
+
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
   /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
@@ -468,8 +473,11 @@ model Utilisateur {
 /// Une entreprise. C'est le pivot du CRM : les contacts, et plus tard les
 /// opportunités, les missions et les factures s'y rattachent.
 model Compte {
-  id  String @id @default(cuid())
-  nom String
+  id String @id @default(cuid())
+
+  /// Lot 11b : la référence « E-0012 », qui nomme le dossier de rangement (D4).
+  numero Int    @unique @default(autoincrement())
+  nom    String
 
   // --- Identité ---
   siteWeb     String?
@@ -574,6 +582,8 @@ model Compte {
   /// Lot « Qualité ISO 9001 » : réclamations rattachées au compte lui-même.
   reclamations  Reclamation[]
   reunionsTeams ReunionTeams[]
+
+  documents Document[] @relation("DocumentCompte")
 
   @@index([statut])
   @@index([nom])
@@ -1003,12 +1013,12 @@ model Besoin {
 /// le dernier contact pour un candidat, contre 3 pour un prospect), et les
 /// règles de dédoublonnage.
 model Candidat {
-  id String @id @default(cuid())
+  id     String @id @default(cuid())
   /// Référence lisible (« C-0142 », lot 11a) : elle nomme le dossier de
   /// rangement de ses documents à la place de son nom (décision D4). Posée
   /// par la base — ou réservée avant la création quand un CV est rangé dans
   /// la même opération (`reserverNumeroCandidat`) —, jamais saisie.
-  numero Int @unique @default(autoincrement())
+  numero Int    @unique @default(autoincrement())
 
   // --- Identité et coordonnées ---
   prenom      String
@@ -1153,6 +1163,22 @@ model Candidat {
   /// annuels — remplace `salaireAnnuel` (k€), qu'on ne lit plus. Mêmes règles
   /// de visibilité : voir `visibiliteFinanciere`.
   salaireAnnuelCentimes Int?
+
+  // --- Lot 11b : les données d'un contrat (plan, § 1). Jamais la naissance
+  // ni le numéro de sécurité sociale (décision D3). ---
+  statutCadre            String?
+  contratTravail         String?
+  cddFinLe               DateTime?
+  cddMotif               String?
+  essaiDureeMois         Int?
+  essaiFinLe             DateTime?
+  essaiRenouvelleJusquAu DateTime?
+  adressePostale         String?
+  portageRaisonSociale   String?
+  portageSiren           String?
+  portageAdresse         String?
+  syntecPosition         String?
+  syntecCoefficient      Int?
 
   // --- Clés de dédoublonnage ---
   //  Calculées par src/lib/dedoublonnage.ts à chaque écriture, jamais saisies.
@@ -1327,8 +1353,28 @@ model Positionnement {
 model Document {
   id String @id @default(cuid())
 
-  candidatId String
-  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  /// Lot 11b : facultatif. Une contrainte SQL exige au moins une fiche
+  /// (candidat, compte, collaborateur ou mission).
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// Lot 11b : le contrat client appartient au compte.
+  compteId String?
+  compte   Compte? @relation("DocumentCompte", fields: [compteId], references: [id], onDelete: Restrict)
+
+  /// Lot 11b : l'annexe variable, le prêt de matériel d'un collaborateur.
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("DocumentCollaborateur", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Lot 11b : la pièce signée garde le lien vers le brouillon généré dont elle est née.
+  brouillonId String?
+  brouillon   Document?  @relation("BrouillonSigne", fields: [brouillonId], references: [id], onDelete: Restrict)
+  signees     Document[] @relation("BrouillonSigne")
+
+  /// Lot 11b : la date que PORTE la pièce (attestation, Kbis) ; l'échéance se calcule.
+  datePiece  DateTime?
+  /// Lot 11b : l'échéance d'un contrat client, saisie.
+  echeanceLe DateTime?
 
   /// La mission concernée, pour un ordre de mission ou un avenant.
   ///
@@ -1395,6 +1441,9 @@ model Document {
   bilansSignes       BilanAnnuel[]       @relation("BilanDocumentSigne")
   entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
 
+  @@index([compteId, type])
+  @@index([utilisateurId, type])
+  @@index([brouillonId])
   @@index([candidatId, type])
   @@index([besoinId])
   @@index([modeleVersionId])
@@ -1430,6 +1479,9 @@ model Document {
 /// Un consultant en mission chez un client.
 model Mission {
   id String @id @default(cuid())
+
+  /// Lot 11b : la référence « M-0031 », qui nomme le dossier de rangement (D4).
+  numero Int @unique @default(autoincrement())
 
   /// Le consultant. C'est une fiche Candidat : elle devient « consultant » à
   /// son premier D+ (voir STATUTS_CANDIDAT), sans changer de table — son
@@ -2670,6 +2722,15 @@ model Societe {
   couvreLeGroupe Boolean @default(false)
   /// Ordre d'affichage : la bascule de marque et les listes le suivent.
   ordre          Int     @default(0)
+
+  /// Coordonnées légales (lot 11b), imprimées dans les contrats générés.
+  /// Vides = « [à compléter] » : rien n'est inventé.
+  raisonSociale       String?
+  formeJuridique      String?
+  adresseSiege        String?
+  siren               String?
+  representantNom     String?
+  representantQualite String?
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -4445,20 +4506,20 @@ model ParametresFinanciers {
   joursOuvresParAn                 Int?
   joursCongesParAn                 Int?
   /// Frais par JOUR TRAVAILLÉ, en centimes.
-  ticketsRestaurantCentimesParJour Int @default(0)
-  transportCentimesParJour         Int @default(0)
-  mutuelleCentimesParJour          Int @default(0)
+  ticketsRestaurantCentimesParJour Int  @default(0)
+  transportCentimesParJour         Int  @default(0)
+  mutuelleCentimesParJour          Int  @default(0)
   /// Lot « Moulinette TJM » : transport payé au MOIS (pass Navigo), en centimes.
   /// Ramené à l'année puis divisé une seule fois : un arrondi par jour
   /// empêcherait la moulinette inverse de retomber sur le salaire.
-  transportCentimesParMois         Int @default(0)
+  transportCentimesParMois         Int  @default(0)
   /// Mois de salaire par an, en centièmes (12 → 1200) : un salaire mensuel
   /// saisi dans la moulinette devient un brut annuel par ce facteur.
-  moisDeSalaireCentiemes           Int @default(1200)
+  moisDeSalaireCentiemes           Int  @default(1200)
   /// Objectifs de marge par défaut de la moulinette, en centièmes de % du
   /// PRIX DE VENTE (40 % salarié, 25 % freelance : décision de Louis).
-  objectifMargeSalarieCentiemes    Int @default(4000)
-  objectifMargeFreelanceCentiemes  Int @default(2500)
+  objectifMargeSalarieCentiemes    Int  @default(4000)
+  objectifMargeFreelanceCentiemes  Int  @default(2500)
 
   modifieParId String?
   modifiePar   Utilisateur? @relation("ParametresFinanciersModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
@@ -4496,6 +4557,12 @@ model ModeleDocument {
   /// Retiré de la bibliothèque : ne se consulte plus, ne se génère plus. Rien
   /// ne se supprime.
   retireLe      DateTime?
+
+  // --- Lot 11b : où il est proposé, et pour qui (vide = peu importe) ---
+  etape            String?
+  conditionStatut  String?
+  conditionCadre   String?
+  conditionContrat String?
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt

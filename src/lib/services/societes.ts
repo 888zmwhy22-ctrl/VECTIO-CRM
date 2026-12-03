@@ -17,7 +17,8 @@
 import { db } from "@/lib/db";
 import { compteVisible, comptesPartages, type Perimetre } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
-import { schemaReferentsSociete, schemaSociete, schemaSocietesUtilisateur } from "@/lib/validations";
+import { schemaCoordonneesSociete, schemaReferentsSociete, schemaSociete, schemaSocietesUtilisateur } from "@/lib/validations";
+import { cleDeLuhnValide } from "@/lib/siret";
 import {
   echec,
   echecDroit,
@@ -40,6 +41,17 @@ export type SocieteAffichee = {
   ordre: number;
   referents: { id: string; prenom: string; nom: string }[];
   membres: number;
+  /** Lot 11b : ses coordonnées légales, imprimées dans les contrats. */
+  coordonnees: CoordonneesSociete;
+};
+
+export type CoordonneesSociete = {
+  raisonSociale: string | null;
+  formeJuridique: string | null;
+  adresseSiege: string | null;
+  siren: string | null;
+  representantNom: string | null;
+  representantQualite: string | null;
 };
 
 /** Toutes les sociétés, dans l'ordre d'affichage. Sans droit : ce sont des noms. */
@@ -58,6 +70,14 @@ export async function listerSocietes(): Promise<SocieteAffichee[]> {
     ordre: societe.ordre,
     referents: societe.referents.map((ligne) => ligne.utilisateur),
     membres: societe._count.utilisateurs,
+    coordonnees: {
+      raisonSociale: societe.raisonSociale,
+      formeJuridique: societe.formeJuridique,
+      adresseSiege: societe.adresseSiege,
+      siren: societe.siren,
+      representantNom: societe.representantNom,
+      representantQualite: societe.representantQualite,
+    },
   }));
 }
 
@@ -239,6 +259,34 @@ export async function enregistrerSociete(
     }
     await transaction.societe.create({ data: { code, nom, ordre: ordre ?? 99 } });
     await journaliserCreation(transaction, "SOCIETE", code, contexte);
+  });
+  return reussite({ code });
+}
+
+/**
+ * LES COORDONNÉES LÉGALES d'une société (lot 11b) : raison sociale, forme,
+ * siège, SIREN, représentant. Les contrats générés les impriment ; une
+ * coordonnée vide reste « [à compléter] ». Même droit que la société
+ * elle-même ; chaque changement est journalisé.
+ */
+export async function enregistrerCoordonneesSociete(
+  code: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ code: string }>> {
+  const analyse = schemaCoordonneesSociete.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refus = exigerDroit(contexte, "gerer", "AGENCE");
+  if (refus) return refus;
+  const donnees = analyse.data;
+  if (donnees.siren && !cleDeLuhnValide(donnees.siren)) {
+    return echec("Ce SIREN n'est pas valide : sa clé de contrôle ne correspond pas.", { siren: ["SIREN invalide."] });
+  }
+  const existante = await db.societe.findUnique({ where: { code } });
+  if (!existante) return echecIntrouvable("Cette société n'existe pas.");
+  await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.societe.update({ where: { code }, data: donnees });
+    await journaliserModification(transaction, "SOCIETE", code, existante, modifiee, contexte);
   });
   return reussite({ code });
 }

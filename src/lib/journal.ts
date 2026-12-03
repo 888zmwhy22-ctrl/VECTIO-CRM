@@ -90,6 +90,11 @@ import {
   ACCORDS_REFERENCE,
   type EntreeReferentiel,
   type ObjetJournalise,
+  CONDITIONS_STATUT,
+  CONTRATS_TRAVAIL,
+  ETAPES_MODELE,
+  MOTIFS_CDD,
+  STATUTS_CADRE,
 } from "@/lib/referentiels";
 import { ACCUEILS, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { formaterDate, formaterDateHeure } from "@/lib/utils";
@@ -389,6 +394,20 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // lecture pour qui n'a pas le droit de les voir (`CHAMPS_SENSIBLES`).
     salaireAnnuel: nombre("Rémunération annuelle (k€, ancienne saisie)"),
     salaireAnnuelCentimes: montant("Rémunération (brut annuel)"),
+    // Lot 11b : les données d'un contrat (jamais la naissance ni la sécurité sociale, D3).
+    statutCadre: referentiel("Cadre / non cadre", STATUTS_CADRE),
+    contratTravail: referentiel("Contrat de travail", CONTRATS_TRAVAIL),
+    cddFinLe: { libelle: "Fin du CDD", genre: "date" },
+    cddMotif: referentiel("Motif du CDD", MOTIFS_CDD),
+    essaiDureeMois: nombre("Période d'essai (mois)"),
+    essaiFinLe: { libelle: "Fin de la période d'essai", genre: "date" },
+    essaiRenouvelleJusquAu: { libelle: "Période d'essai renouvelée jusqu'au", genre: "date" },
+    adressePostale: texte("Adresse postale"),
+    portageRaisonSociale: texte("Société de portage"),
+    portageSiren: texte("SIREN de la société de portage"),
+    portageAdresse: texte("Adresse de la société de portage"),
+    syntecPosition: texte("Position Syntec"),
+    syntecCoefficient: nombre("Coefficient Syntec"),
   },
   ENTRETIEN: {
     candidatId: lien("Candidat", "candidat"),
@@ -428,6 +447,13 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     cheminClassement: texte("Rangé sous"),
     statut: referentiel("Statut", STATUTS_DOCUMENT),
     signeLe: { libelle: "Signé le", genre: "dateHeure" },
+    // Lot 11b : les fiches d'un document sans candidat, le brouillon d'une
+    // pièce signée, la date portée par une pièce, l'échéance d'un contrat client.
+    compteId: lien("Compte", "compte"),
+    utilisateurId: lien("Collaborateur", "utilisateur"),
+    brouillonId: texte("Brouillon d'origine"),
+    datePiece: { libelle: "Date de la pièce", genre: "date" },
+    echeanceLe: { libelle: "Échéance", genre: "date" },
   },
   MISSION: {
     candidatId: lien("Consultant", "candidat"),
@@ -605,6 +631,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     processusCode: texte("Processus"),
     natureCode: texte("Nature"),
     retireLe: { libelle: "Retiré le", genre: "dateHeure" },
+    // Lot 11b : où le modèle est proposé, et pour qui.
+    etape: referentiel("Étape", ETAPES_MODELE),
+    conditionStatut: referentiel("Pour le statut", CONDITIONS_STATUT),
+    conditionCadre: referentiel("Pour", STATUTS_CADRE),
+    conditionContrat: referentiel("Pour le contrat", CONTRATS_TRAVAIL),
   },
   // Lot 11a : le plan de classement. Le code ne change jamais, il n'est donc
   // journalisé qu'à la création ; le reste, champ par champ.
@@ -917,6 +948,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   SOCIETE: {
     nom: texte("Nom"),
+    raisonSociale: texte("Raison sociale"),
+    formeJuridique: texte("Forme juridique"),
+    adresseSiege: texte("Adresse du siège"),
+    siren: texte("SIREN"),
+    representantNom: texte("Représentant légal"),
+    representantQualite: texte("Qualité du représentant"),
     ordre: nombre("Ordre d'affichage"),
     couvreLeGroupe: { libelle: "Couvre tout le groupe", genre: "booleen" },
     // La liste de ses Founders référents, recopiée à chaque changement.

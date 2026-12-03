@@ -19,7 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { creerAgence, modifierAgence, rattacherUtilisateur } from "@/lib/services/agences";
 import { reattribuerPortefeuille } from "@/lib/services/perimetre";
-import { definirReferents, enregistrerSociete } from "@/lib/services/societes";
+import { definirReferents, enregistrerCoordonneesSociete, enregistrerSociete } from "@/lib/services/societes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -111,6 +111,17 @@ export async function enregistrerReferents(code: string, donnees: FormData): Pro
     "Les référents n'ont pas pu être enregistrés.",
   );
   if (!resultat.succes) return resultat;
+  revalidatePath("/administration/organigramme");
+  return { succes: true, id: code };
+}
+
+/** Lot 11b : les coordonnées légales d'une société, imprimées dans les contrats. */
+export async function enregistrerCoordonnees(code: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => enregistrerCoordonneesSociete(code, lireFormulaire(donnees), await contexteCourant()),
+    "Les coordonnées n'ont pas pu être enregistrées.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath("/administration/organigramme");
   return { succes: true, id: code };
 }

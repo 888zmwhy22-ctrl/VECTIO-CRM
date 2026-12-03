@@ -127,7 +127,8 @@ async function situation() {
 describe("le classement d'un document déposé (ISO 9001, 7.5)", () => {
   it("reçoit sa société, son processus, son chemin par la référence — jamais un nom — et un statut s'il se signe", async () => {
     const { porteur, candidat, mission } = await situation();
-    const reference = `C-${String(candidat.numero).padStart(4, "0")}`;
+    // Lot 11b : une pièce de mission se range sous la référence de la MISSION.
+    const reference = `M-${String(mission.numero).padStart(4, "0")}`;
 
     const contrat = attendreReussite(
       await deposerDocument({ candidatId: candidat.id, type: "ORDRE_MISSION", missionId: mission.id }, pdf("ordre signé.pdf"), porteur),
@@ -163,6 +164,10 @@ describe("la recherche de documents", () => {
     const trouves = attendreReussite(await rechercherDocuments({ texte: reference }, porteur)).documents;
     expect(trouves.map((d) => d.id)).toContain(document.id);
     expect(trouves.find((d) => d.id === document.id)).toMatchObject({ fiche: { reference }, statut: "SIGNE" });
+    // Lot 11b : rangée sous la référence de la MISSION, qui la retrouve aussi.
+    const referenceMission = `M-${String(mission.numero).padStart(4, "0")}`;
+    const parMission = attendreReussite(await rechercherDocuments({ texte: referenceMission }, porteur)).documents;
+    expect(parMission.map((d) => d.id)).toContain(document.id);
 
     const parLAlternante = attendreReussite(await rechercherDocuments({ texte: reference }, alternante)).documents;
     expect(parLAlternante.map((d) => d.id)).not.toContain(document.id);

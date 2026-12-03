@@ -278,6 +278,20 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     "Entré le": date(candidat.entreeLe),
     Manager: personneDe(candidat.manager),
     "Rémunération (brut annuel)": salaireVisible ? montant(candidat.salaireAnnuelCentimes) : null,
+    // Lot 11b : les données d'un contrat (jamais la naissance ni la sécurité sociale, D3).
+    "Cadre / non cadre": candidat.statutCadre,
+    "Contrat de travail": candidat.contratTravail,
+    "Fin du CDD": date(candidat.cddFinLe),
+    "Motif du CDD": candidat.cddMotif,
+    "Période d'essai (mois)": candidat.essaiDureeMois,
+    "Fin de la période d'essai": date(candidat.essaiFinLe),
+    "Période d'essai renouvelée jusqu'au": date(candidat.essaiRenouvelleJusquAu),
+    "Adresse postale": candidat.adressePostale,
+    "Société de portage": candidat.portageRaisonSociale,
+    "SIREN de la société de portage": candidat.portageSiren,
+    "Adresse de la société de portage": candidat.portageAdresse,
+    "Position Syntec": candidat.syntecPosition,
+    "Coefficient Syntec": candidat.syntecCoefficient,
     Notes: candidat.notes,
     "Suivi par": personneDe(candidat.proprietaire),
     "Source de la donnée": candidat.source,
@@ -542,7 +556,7 @@ async function exporterUtilisateur(id: string): Promise<ResultatService<Omit<Exp
   });
   if (!utilisateur) return echecIntrouvable("Ce collaborateur n'existe pas.");
 
-  const [postes, points, lignesVariable] = await Promise.all([
+  const [postes, points, lignesVariable, documents] = await Promise.all([
     db.posteUtilisateur.findMany({ where: { utilisateurId: id }, orderBy: { du: "asc" }, include: { poste: { select: { libelle: true } } } }),
     db.pointHebdo.findMany({ where: { utilisateurId: id }, orderBy: { semaine: "asc" } }),
     db.ligneVariableValidee.findMany({
@@ -550,7 +564,26 @@ async function exporterUtilisateur(id: string): Promise<ResultatService<Omit<Exp
       include: { validation: { select: { mois: true } } },
       orderBy: { validation: { mois: "asc" } },
     }),
+    // Lot 11b : les documents du collaborateur (annexe variable, matériel).
+    db.document.findMany({ where: { utilisateurId: id }, orderBy: { creeLe: "asc" } }),
   ]);
+
+  const stockage = stockageDocuments();
+  const fichiers: FichierExport[] = [];
+  const lignesDocuments: LigneExport[] = [];
+  for (const document of documents) {
+    let inclus = "fichier effacé";
+    if (!document.fichierEffaceLe) {
+      try {
+        const chemin = `documents/${String(lignesDocuments.length + 1).padStart(2, "0")}-${nomDeFichierSur(document.nomFichier)}`;
+        fichiers.push({ chemin, contenu: await stockage.lire(document.cleStockage) });
+        inclus = chemin;
+      } catch {
+        inclus = "fichier illisible dans le stockage";
+      }
+    }
+    lignesDocuments.push({ Type: document.type, Fichier: document.nomFichier, "Déposé le": date(document.creeLe, true), Statut: document.statut, "Dans l'archive": inclus });
+  }
 
   const fiche: LigneExport = {
     Prénom: utilisateur.prenom,
@@ -577,9 +610,10 @@ async function exporterUtilisateur(id: string): Promise<ResultatService<Omit<Exp
     nonInclus: [
       "Les gestes faits dans le CRM au titre de son travail (fiches créées, échanges saisis) : ce sont des données de l'entreprise, et chacun porte son nom comme auteur. Ils se consultent fiche par fiche.",
     ],
-    fichiers: [],
+    fichiers,
     sections: [
       { cle: "fiche", titre: "Fiche collaborateur", lignes: [fiche] },
+      { cle: "documents", titre: "Documents", lignes: lignesDocuments },
       {
         cle: "postes",
         titre: "Postes occupés (variable)",

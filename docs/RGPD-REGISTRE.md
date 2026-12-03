@@ -145,6 +145,23 @@
   des points de suivi ; la PTC ne cite que son trigramme), **salaire annuel** (visible seulement avec la permission
   « salaires » et dans le périmètre — règle 19), client, TJM vendu, coût
   journalier, dates, taux d'occupation.
+  **Depuis le lot 11b** : données du contrat de travail (statut cadre, CDI ou
+  CDD avec fin et motif, période d'essai, adresse postale, classification
+  Syntec, société de portage), contrats générés et leurs versions signées ;
+  pour un freelance ou un porté, pièces de vigilance (attestation URSSAF,
+  Kbis, avis de situation SIRENE ou carte d'artisan, liste des salariés étrangers d'une société de
+  portage, RC professionnelle) — obligation légale du donneur d'ordre,
+  articles L8222-1 et D8222-5 du Code du travail. **Jamais** la date ni le
+  lieu de naissance, ni le numéro de sécurité sociale (décision D3) : le
+  document généré les laisse « [à compléter] ». Contrats clients (personnes
+  morales) rattachés au compte. Documents d'un COLLABORATEUR (annexe de
+  variable, prêt de matériel), lus comme son dossier RH ; ils sont GARDÉS à
+  l'anonymisation du collaborateur, le temps de la durée de conservation de
+  leur type (décision de Louis, 03/12/2026). Les coordonnées légales des
+  sociétés du groupe nomment leur représentant légal (donnée
+  professionnelle, imprimée sur les contrats). L'anonymisation
+  d'un candidat vide les données du contrat ; l'export des données d'une
+  personne les inclut.
 - **Destinataires** : porteur de la mission et sa hiérarchie ; un accès
   partagé à un compte ouvre les fiches, jamais les chiffres (règle 32).
 - **Sous-traitants** : Microsoft (Azure, SharePoint à terme) ; Payfit (jours

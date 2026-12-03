@@ -120,7 +120,22 @@ export const MOTIF_CODE_CLASSEMENT = /^[A-Z][A-Z0-9_]{1,29}$/;
 
 /** La référence d'un candidat (« C-0142 ») : elle nomme son dossier, jamais son nom (D4). */
 export function referenceCandidat(numero: number): string {
-  return `C-${String(numero).padStart(4, "0")}`;
+  return referenceDeFiche("C", numero);
+}
+
+/**
+ * Les références qui nomment un dossier (D4, lot 11b) : C candidat, M mission,
+ * B besoin, E entreprise (compte), U utilisateur (collaborateur). Le préfixe
+ * n'est écrit qu'ici ; le numéro, lui, est en base et ne change jamais.
+ */
+export const PREFIXES_REFERENCE = { candidat: "C", mission: "M", besoin: "B", compte: "E", collaborateur: "U" } as const;
+
+export function referenceDeFiche(prefixe: string, numero: number): string {
+  return `${prefixe}-${String(numero).padStart(4, "0")}`;
+}
+
+export function referenceMission(numero: number): string {
+  return referenceDeFiche(PREFIXES_REFERENCE.mission, numero);
 }
 
 export type Classement = { entite: string | null; processusCode: string | null; chemin: string | null };

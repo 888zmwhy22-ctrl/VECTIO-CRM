@@ -1878,6 +1878,65 @@ décision, pas paraphraser le *quoi* du code.
       modèles (`mistral-ptf.docx`) disent « proposition technique et
       financière » ; la valeur stockée reste `PTC` (règle 14).
 
+51. **Un contrat se génère à son étape, se signe à part, et la vigilance
+    bloque le D+** (lot 11b, interrupteur `CONTRATS_VIGILANCE`,
+    `services/contrats.ts`, calculs purs dans `src/lib/contrats.ts`).
+
+    - **UN MODÈLE DE LA BIBLIOTHÈQUE A UNE ÉTAPE** (`ETAPES_MODELE` : Propal,
+      RH+, D+, fin d'essai, renouvellement, variable, matériel) et des
+      CONDITIONS (statut, cadre, CDI/CDD). `proposerModeles` (pur) dit, pour
+      une fiche, aucun, un ou plusieurs modèles — et ce qu'il faut renseigner
+      quand une condition ne se juge pas. Le dépôt REFUSE un champ que
+      l'étape ne sait pas remplir (`champsInconnusPourEtape`).
+    - **RIEN NE S'INVENTE** : un champ vide s'imprime « [à compléter] » et
+      l'écran le nomme. Date et lieu de naissance, numéro de sécurité sociale
+      sont au catalogue (`CHAMPS_JAMAIS_REMPLIS`) pour que les modèles les
+      gardent, et ne sont JAMAIS remplis (D3).
+    - **LE BROUILLON N'EST PAS LE CONTRAT** : généré, il naît BROUILLON avec
+      `modeleVersionId` ; la version signée se dépose SUR lui
+      (`deposerVersionSignee`, `brouillonId`), même type, mêmes fiches, SIGNÉE.
+      Le RH+ et le D+ ne comptent que les pièces déposées (règle 47).
+    - **UNE PIÈCE SE RANGE SOUS LA FICHE QUI LA PORTE** : `rangerFichierDeFiche`
+      et `ficheDuRangement` (`documents.ts`) — mission M-, compte E-,
+      collaborateur U-, besoin B-, sinon candidat C-. `candidatId` est
+      facultatif ; une contrainte de la base exige au moins une fiche.
+    - **UN DOCUMENT SE LIT COMME SA FICHE** (`voitLeDocument`,
+      `services/visibilite-documents.ts`) : mission, puis compte (règle 32),
+      puis candidat ; un document de COLLABORATEUR suit son dossier RH
+      (`peutVoirLeRh`, règle 42). L'écriture : `refusEcritureSurDocument`.
+    - **LA VIGILANCE (L8222-1, D8222-5)** : pour un freelance ou un porté,
+      dès 5 000 € HT prévus (TJM d'achat × jours ouvrés × occupation) — et
+      quand le montant est INCONNU. Attestation URSSAF et immatriculation à
+      la conclusion (Kbis de moins de trois mois), puis tous les six mois
+      depuis la date portée par la pièce ; la liste des salariés étrangers
+      pour le portage. Le manque `DEMARRAGE_VIGILANCE` bloque le D+
+      (`manquesVigilanceDeLaMission`, sans contexte, hors catalogue d'API).
+      L'échéance se calcule à l'affichage (règle 20) ; le CRM ne juge pas
+      l'authenticité d'une attestation.
+    - **UN CONTRAT CLIENT SE RANGE SOUS LE COMPTE** et se lit comme lui ;
+      deux mois avant son échéance, « Action requise » au porteur dans Ma
+      journée (`lireActionsDocumentsRequises`, calculé, aucune tâche posée).
+    - **LES CHOIX DE LOUIS** (03/12/2026) : une PTF générée depuis un besoin
+      se range sous B-, un ordre de mission sous M- (les documents déjà
+      rangés ne bougent pas) ; un TJM d'achat ou une fin INCONNUS rendent la
+      vigilance exigée — la loi vise le contrat, pas ce que le CRM sait ; les
+      documents d'un collaborateur s'écrivent avec `GERER_VARIABLES` ou
+      `RH_ENTRETIENS`, jamais par lui-même, et SURVIVENT à son anonymisation
+      (`rgpd-utilisateurs.ts` ne les touche pas) : ils suivent la durée de
+      conservation de leur type (règle 50).
+    - **LA PREUVE D'IMMATRICULATION N'EST PAS QUE LE KBIS** : un
+      micro-entrepreneur n'en a pas — avis de situation INSEE (SIRENE) ou
+      carte d'artisan valent aussi ; pour un porté, c'est le Kbis de la
+      société de PORTAGE (`preuvesImmatriculation`). Un même code de manque
+      (`DEMARRAGE_VIGILANCE`) porte une pièce par ligne : le dédoublonnage du
+      démarrage les garde distinctes.
+    - **LES COORDONNÉES LÉGALES D'UNE SOCIÉTÉ SONT DES DONNÉES**
+      (`societes` : raison sociale, forme et capital, siège, SIREN,
+      représentant et sa qualité ; Administration › Organigramme,
+      `enregistrerCoordonneesSociete`, droit de gérer l'organigramme, SIREN
+      vérifié par la clé de Luhn, journalisé). Absentes, le contrat imprime
+      « [à compléter] » — jamais une valeur écrite dans le code.
+
 ## Avant de livrer
 
 ```bash

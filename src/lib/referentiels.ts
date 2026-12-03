@@ -935,6 +935,33 @@ export const TYPES_DOCUMENT = [
   // et lus par la ligne hiérarchique et les RH — pas par tout le vivier.
   { valeur: "BILAN_SIGNE", libelle: "Bilan annuel signé", ton: "premium" },
   { valeur: "ENTRETIEN_PARCOURS_SIGNE", libelle: "Compte rendu d'entretien de parcours", ton: "premium" },
+  // --- Lot 11b : les contrats, générés au bon moment (plan, étape 2) ---
+  { valeur: "PROMESSE_EMBAUCHE", libelle: "Promesse d'embauche", ton: "accent", aide: "Générée à la Propal, puis signée." },
+  { valeur: "PERIODE_ESSAI", libelle: "Courrier de période d'essai", ton: "accent", aide: "Fin ou renouvellement de la période d'essai." },
+  { valeur: "ANNEXE_VARIABLE", libelle: "Annexe variable", ton: "premium", aide: "Le barème du poste, au contrat du collaborateur." },
+  { valeur: "MATERIEL", libelle: "Prêt ou restitution de matériel", ton: "neutre" },
+  // --- Lot 11b : la vigilance d'un sous-traitant (L8222-1, D8222-5) ---
+  {
+    valeur: "ATTESTATION_VIGILANCE",
+    libelle: "Attestation de vigilance URSSAF",
+    ton: "attention",
+    aide: "Datée ; à renouveler tous les six mois tant que la mission court.",
+  },
+  {
+    valeur: "IMMATRICULATION",
+    libelle: "Preuve d'immatriculation",
+    ton: "attention",
+    aide: "Kbis, avis de situation INSEE (SIRENE) ou carte d'artisan de moins de trois mois ; pour un porté, le Kbis de la société de portage. Tous les six mois.",
+  },
+  {
+    valeur: "LISTE_SALARIES_ETRANGERS",
+    libelle: "Liste des salariés étrangers",
+    ton: "attention",
+    aide: "Société de portage seulement (D8254-2) ; tous les six mois.",
+  },
+  { valeur: "ATTESTATION_RC_PRO", libelle: "Attestation RC professionnelle", ton: "neutre", aide: "Facultative, avec un rappel." },
+  // --- Lot 11b : le contrat client, rattaché au COMPTE ---
+  { valeur: "CONTRAT_CLIENT", libelle: "Contrat client", ton: "info", aide: "Contrat-cadre, référencement : rappel deux mois avant l'échéance." },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
@@ -971,6 +998,27 @@ export const TYPES_DOCUMENT_SIGNES: readonly TypeDocument[] = [
   "SUIVI_MISSION",
   "BILAN_SIGNE",
   "ENTRETIEN_PARCOURS_SIGNE",
+  // Lot 11b
+  "PROMESSE_EMBAUCHE",
+  "PERIODE_ESSAI",
+  "ANNEXE_VARIABLE",
+  "MATERIEL",
+  "CONTRAT_CLIENT",
+];
+
+/**
+ * Lot 11b : les pièces qui ont LEUR chemin de dépôt, jamais le dépôt
+ * ordinaire de la fiche candidat — la vigilance se dépose sur la mission
+ * (avec sa date), le contrat client sur le compte (avec son échéance),
+ * l'annexe variable sur le collaborateur.
+ */
+export const TYPES_DOCUMENT_A_PART: readonly TypeDocument[] = [
+  "ATTESTATION_VIGILANCE",
+  "IMMATRICULATION",
+  "LISTE_SALARIES_ETRANGERS",
+  "ATTESTATION_RC_PRO",
+  "CONTRAT_CLIENT",
+  "ANNEXE_VARIABLE",
 ];
 
 /** Le statut d'un document à sa naissance : généré, déposé et signé, ou sans objet. */
@@ -980,7 +1028,52 @@ export function statutALaNaissance(type: string, genere: boolean): StatutDocumen
 }
 
 /** Ce que le dépôt ORDINAIRE propose et accepte : tout sauf les pièces RH. */
-export const TYPES_DOCUMENT_DEPOSABLES = TYPES_DOCUMENT.filter((type) => !estDocumentRh(type.valeur));
+export const TYPES_DOCUMENT_DEPOSABLES = TYPES_DOCUMENT.filter(
+  (type) => !estDocumentRh(type.valeur) && !(TYPES_DOCUMENT_A_PART as readonly string[]).includes(type.valeur),
+);
+
+// -----------------------------------------------------------------------------
+//  Lot 11b — les données d'un contrat, et où un modèle est proposé
+// -----------------------------------------------------------------------------
+
+export const STATUTS_CADRE = [
+  { valeur: "CADRE", libelle: "Cadre", ton: "info" },
+  { valeur: "NON_CADRE", libelle: "Non cadre", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const CONTRATS_TRAVAIL = [
+  { valeur: "CDI", libelle: "CDI", ton: "succes" },
+  { valeur: "CDD", libelle: "CDD", ton: "attention", aide: "Sa date de fin et son motif sont exigés." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Les motifs de recours au CDD du Code du travail (L1242-2), dans les mots du métier. */
+export const MOTIFS_CDD = [
+  { valeur: "REMPLACEMENT", libelle: "Remplacement d'un salarié absent", ton: "neutre" },
+  { valeur: "ACCROISSEMENT", libelle: "Accroissement temporaire d'activité", ton: "neutre" },
+  { valeur: "OBJET_DEFINI", libelle: "Contrat à objet défini", ton: "neutre" },
+  { valeur: "AUTRE", libelle: "Autre motif légal", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/**
+ * OÙ UN MODÈLE DE LA BIBLIOTHÈQUE EST PROPOSÉ (plan, étapes 1 et 2), et la
+ * fiche qui le remplit. Un modèle sans étape se range et se consulte, il ne
+ * se génère nulle part.
+ */
+export const ETAPES_MODELE = [
+  { valeur: "PROPAL", libelle: "Propal", ton: "accent", aide: "Promesse d'embauche, depuis la fiche candidat." },
+  { valeur: "RH_PLUS", libelle: "RH+", ton: "accent", aide: "Contrat de travail, depuis la fiche candidat." },
+  { valeur: "D_PLUS", libelle: "D+ (sous-traitance)", ton: "accent", aide: "Contrat de sous-traitance, depuis la mission." },
+  { valeur: "FIN_PERIODE_ESSAI", libelle: "Fin de période d'essai", ton: "accent", aide: "Courrier, depuis la fiche du consultant." },
+  { valeur: "RENOUVELLEMENT", libelle: "Renouvellement", ton: "accent", aide: "Avenant, depuis la mission." },
+  { valeur: "VARIABLE", libelle: "Variable", ton: "premium", aide: "Annexe variable, depuis le collaborateur." },
+  { valeur: "PRET_MATERIEL", libelle: "Prêt de matériel", ton: "neutre", aide: "Depuis le consultant ou le collaborateur." },
+  { valeur: "RESTITUTION_MATERIEL", libelle: "Restitution de matériel", ton: "neutre", aide: "Depuis le consultant ou le collaborateur." },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type EtapeModele = (typeof ETAPES_MODELE)[number]["valeur"];
+
+/** Le statut (salarié, freelance, portage) qu'un modèle peut exiger : `TYPES_CONTRAT` sans « les deux ». */
+export const CONDITIONS_STATUT = TYPES_CONTRAT.filter((type) => type.valeur !== "LES_DEUX");
 
 // -----------------------------------------------------------------------------
 //  Missions

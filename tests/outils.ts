@@ -302,6 +302,18 @@ export async function joindreDocument(candidatId: string, type: string, missionI
 }
 
 /**
+ * Lot 11b — les pièces de vigilance d'un sous-traitant (attestation URSSAF et
+ * Kbis), datées d'hier : sans elles, le D+ d'un freelance au-delà de
+ * 5 000 € HT est refusé.
+ */
+export async function joindrePiecesDeVigilance(candidatId: string, missionId: string, datePiece = new Date(Date.now() - 86_400_000)) {
+  for (const type of ["ATTESTATION_VIGILANCE", "IMMATRICULATION"]) {
+    const document = await joindreDocument(candidatId, type, missionId);
+    await db.document.update({ where: { id: document.id }, data: { datePiece } });
+  }
+}
+
+/**
  * Candidat qui remplit toutes les conditions d'entrée en EC1 : CV joint,
  * disponibilité, autorisation de travail, prétention, levier, localisation.
  * Chaque test de règle retire UNE de ces conditions pour vérifier qu'elle

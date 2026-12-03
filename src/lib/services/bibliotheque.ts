@@ -30,17 +30,29 @@ import { db } from "@/lib/db";
 import { cleJour, dateDeCle } from "@/lib/periodes";
 import { ACTIF } from "@/lib/archivage";
 import { contientTexte, nomComplet } from "@/lib/utils";
-import { estDocumentRh, STATUTS_DOCUMENT, type StatutDocument } from "@/lib/referentiels";
-import { echeanceConservation, referenceCandidat, type EcheanceConservation } from "@/lib/plan-classement";
-import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import {
+  CONDITIONS_STATUT,
+  CONTRATS_TRAVAIL,
+  estDocumentRh,
+  ETAPES_MODELE,
+  STATUTS_CADRE,
+  STATUTS_DOCUMENT,
+  valeursAutorisees,
+  type EtapeModele,
+  type StatutDocument,
+} from "@/lib/referentiels";
+import { echeanceConservation, PREFIXES_REFERENCE, referenceCandidat, referenceDeFiche, type EcheanceConservation } from "@/lib/plan-classement";
+import { perimetreDe } from "@/lib/services/perimetre";
 import type { Perimetre } from "@/lib/perimetre";
-import { MISSION_PARENTE, MISSIONS_QUI_OCCUPENT, refusSurDocument } from "@/lib/services/visibilite";
-import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
+import { COMPTE_PARENT, MISSION_PARENTE, MISSIONS_QUI_OCCUPENT } from "@/lib/services/visibilite";
+import { PARENTS_DU_DOCUMENT, refusEcritureSurDocument, voitLeDocument, type DocumentAJuger } from "@/lib/services/visibilite-documents";
 import type { Prisma } from "@/generated/prisma/client";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { codeSuitLaCodification, regleEnVigueur } from "@/lib/plan-classement";
 import { typeModele } from "@/lib/documents-mission";
+import { lireChamps, ModeleIllisible } from "@/lib/documents/docx";
+import { champsDeLEtape, champsInconnusPourEtape } from "@/lib/contrats";
 import { verifierFichierDocument, type FichierRecu } from "@/lib/services/documents";
 import {
   echec,
@@ -85,6 +97,11 @@ export type ModeleDeBibliotheque = {
   intitule: string;
   processusCode: string | null;
   natureCode: string | null;
+  /** Lot 11b : où le modèle est proposé (`ETAPES_MODELE`), et pour qui ; `null` = peu importe. */
+  etape: string | null;
+  conditionStatut: string | null;
+  conditionCadre: string | null;
+  conditionContrat: string | null;
   societe: { code: string; nom: string };
   retireLe: Date | null;
   enVigueur: VersionDeBibliotheque | null;
@@ -151,6 +168,10 @@ export async function lireBibliotheque(contexte: Contexte, maintenant: Date = ne
         intitule: modele.intitule ?? moteur ?? modele.type,
         processusCode: modele.processusCode,
         natureCode: modele.natureCode,
+        etape: modele.etape,
+        conditionStatut: modele.conditionStatut,
+        conditionCadre: modele.conditionCadre,
+        conditionContrat: modele.conditionContrat,
         societe: modele.societe,
         retireLe: modele.retireLe,
         enVigueur: versions[0] ?? null,
@@ -174,12 +195,49 @@ const texteFacultatif = (max: number) =>
     .optional()
     .transform((valeur) => valeur || null);
 
+/** Une valeur d'une liste fermée, ou « peu importe » (vide). */
+const choixFacultatif = (valeurs: readonly string[], message: string) =>
+  z
+    .union([z.literal(""), z.null(), z.string().refine((valeur) => valeurs.includes(valeur), message)])
+    .optional()
+    .transform((valeur) => valeur || null);
+
 const schemaFiche = z.object({
   code: z.union([z.literal(""), champCode]).optional().transform((valeur) => valeur || null),
   intitule: z.string().trim().min(1, "Donnez un intitulé.").max(160),
   processusCode: z.string().trim().min(1, "Choisissez le processus."),
   natureCode: z.string().trim().min(1, "Choisissez la nature."),
+  // Lot 11b : où le modèle est proposé, et pour qui.
+  etape: choixFacultatif(valeursAutorisees(ETAPES_MODELE), "Cette étape n'existe pas."),
+  conditionStatut: choixFacultatif(valeursAutorisees(CONDITIONS_STATUT), "Ce statut n'existe pas."),
+  conditionCadre: choixFacultatif(valeursAutorisees(STATUTS_CADRE), "Choisissez cadre ou non cadre."),
+  conditionContrat: choixFacultatif(valeursAutorisees(CONTRATS_TRAVAIL), "Choisissez CDI ou CDD."),
 });
+
+/**
+ * Lot 11b : un modèle PROPOSÉ à une étape est rempli par le CRM. Il doit donc
+ * être un .docx dont chaque `{champ}` est connu des fiches de cette étape —
+ * sinon le dépôt est REFUSÉ, avec la liste de ceux qui existent (plan, étape 1).
+ */
+function refusChampsPourEtape(etape: string | null, nomFichier: string, contenu: Uint8Array): string | null {
+  if (!etape) return null;
+  if (path.extname(nomFichier).toLowerCase() !== ".docx") {
+    return "Un modèle proposé à une étape est rempli par le CRM : déposez un document Word (.docx).";
+  }
+  let champs: string[];
+  try {
+    champs = lireChamps(contenu);
+  } catch (erreur) {
+    if (erreur instanceof ModeleIllisible) return erreur.message;
+    throw erreur;
+  }
+  const inconnus = champsInconnusPourEtape(champs, etape as EtapeModele);
+  if (inconnus.length === 0) return null;
+  const permis = champsDeLEtape(etape as EtapeModele).map((champ) => `{${champ.nom}}`);
+  return `Champ${inconnus.length > 1 ? "s" : ""} inconnu${inconnus.length > 1 ? "s" : ""} pour cette étape : ${inconnus
+    .map((nom) => `{${nom}}`)
+    .join(", ")}. Champs possibles : ${permis.join(", ")}.`;
+}
 
 /** Le processus et la nature existent, sont actifs, et la nature est bien une nature de modèle. */
 async function verifierClassement(processusCode: string, natureCode: string): Promise<string | null> {
@@ -231,6 +289,8 @@ export async function creerModeleBibliotheque(
   const verifie = verifierFichierDocument(fichier);
   if (!verifie.succes) return verifie;
   if (!MIMES_BIBLIOTHEQUE[verifie.donnees.extension]) return echec("Un modèle de la bibliothèque est un document Word (.docx) ou un PDF.");
+  const refusChamps = refusChampsPourEtape(donnees.etape, verifie.donnees.nom, verifie.donnees.contenu);
+  if (refusChamps) return echec(refusChamps);
 
   const modele = await db.$transaction(async (transaction) => {
     const cree = await transaction.modeleDocument.create({
@@ -241,6 +301,10 @@ export async function creerModeleBibliotheque(
         intitule: donnees.intitule,
         processusCode: donnees.processusCode,
         natureCode: donnees.natureCode,
+        etape: donnees.etape,
+        conditionStatut: donnees.conditionStatut,
+        conditionCadre: donnees.conditionCadre,
+        conditionContrat: donnees.conditionContrat,
       },
     });
     const version = await transaction.modeleDocumentVersion.create({
@@ -294,6 +358,8 @@ export async function deposerVersionBibliotheque(
   const verifie = verifierFichierDocument(fichier);
   if (!verifie.succes) return verifie;
   if (!MIMES_BIBLIOTHEQUE[verifie.donnees.extension]) return echec("Un modèle de la bibliothèque est un document Word (.docx) ou un PDF.");
+  const refusChamps = refusChampsPourEtape(modele.etape, verifie.donnees.nom, verifie.donnees.contenu);
+  if (refusChamps) return echec(refusChamps);
 
   const precedente = modele.versions[0] ?? null;
   await db.$transaction(async (transaction) => {
@@ -348,11 +414,30 @@ export async function modifierFicheModele(modeleId: string, entree: unknown, con
   }
   const classement = await verifierClassement(donnees.processusCode, donnees.natureCode);
   if (classement) return echec(classement);
+  // Lot 11b : seul un modèle de la bibliothèque se propose à une étape ; ceux
+  // d'un moteur (PTF, ordre de mission…) ont déjà leur moment.
+  const proposition = estModeleDeBibliotheque(modele.type)
+    ? {
+        etape: donnees.etape,
+        conditionStatut: donnees.conditionStatut,
+        conditionCadre: donnees.conditionCadre,
+        conditionContrat: donnees.conditionContrat,
+      }
+    : {};
+  if (proposition.etape && proposition.etape !== modele.etape) {
+    const enVigueur = await db.modeleDocumentVersion.findFirst({
+      where: { modeleId: modele.id },
+      orderBy: { numero: "desc" },
+      select: { nomFichier: true, contenu: true },
+    });
+    const refusChamps = enVigueur ? refusChampsPourEtape(proposition.etape, enVigueur.nomFichier, new Uint8Array(enVigueur.contenu)) : null;
+    if (refusChamps) return echec(refusChamps);
+  }
 
   await db.$transaction(async (transaction) => {
     const modifie = await transaction.modeleDocument.update({
       where: { id: modele.id },
-      data: { code, intitule: donnees.intitule, processusCode: donnees.processusCode, natureCode: donnees.natureCode },
+      data: { code, intitule: donnees.intitule, processusCode: donnees.processusCode, natureCode: donnees.natureCode, ...proposition },
     });
     await journaliserModification(transaction, "MODELE_DOCUMENT", modele.id, modele, modifie, contexte);
   });
@@ -451,8 +536,12 @@ export type DocumentTrouve = {
   processusCode: string | null;
   cheminClassement: string | null;
   statut: string | null;
-  /** « C-0142 · Prénom NOM » : la fiche, pour qui la voit — donc pour tous ceux qui lisent ce résultat. */
-  fiche: { id: string; reference: string; nom: string };
+  /**
+   * « C-0142 · Prénom NOM » : la fiche, pour qui la voit — donc pour tous
+   * ceux qui lisent ce résultat. Lot 11b : un candidat, sinon un compte
+   * (« E-0012 »), un collaborateur (« U-0007 ») ou une mission (« M-0031 »).
+   */
+  fiche: { id: string; reference: string; nom: string; lien: string | null };
   /** Le modèle qui l'a produit : « PTF-COM-01 v3 », ou `null` pour une pièce déposée. */
   modele: string | null;
   conservation: EcheanceConservation;
@@ -486,7 +575,9 @@ export async function rechercherDocuments(
   const filtres = analyse.data;
 
   const texte = filtres.texte;
-  const reference = texte ? /^c-?0*(\d{1,7})$/i.exec(texte.replace(/\s+/g, "")) : null;
+  // Une RÉFÉRENCE de fiche (« C-0142 », « M-0031 », « E-0012 », « U-0007 »,
+  // « B-0041 ») cherche les documents de cette fiche.
+  const reference = texte ? /^([cmebu])-?0*(\d{1,7})$/i.exec(texte.replace(/\s+/g, "")) : null;
   const where: Prisma.DocumentWhereInput = {
     ...ACTIF,
     fichierEffaceLe: null,
@@ -504,7 +595,7 @@ export async function rechercherDocuments(
         }
       : {}),
     ...(reference
-      ? { candidat: { numero: Number(reference[1]) } }
+      ? filtreParReference(reference[1].toUpperCase(), Number(reference[2]))
       : texte
         ? {
             OR: [
@@ -522,7 +613,9 @@ export async function rechercherDocuments(
       orderBy: [{ creeLe: "desc" }, { id: "asc" }],
       take: LECTURE_MAXIMALE,
       include: {
-        mission: { select: { ...MISSION_PARENTE.select, finReelleLe: true } },
+        mission: { select: { ...MISSION_PARENTE.select, numero: true, finReelleLe: true } },
+        compte: { select: { ...COMPTE_PARENT.select, numero: true, nom: true } },
+        utilisateur: { select: { id: true, numero: true, prenom: true, nom: true } },
         candidat: {
           select: { id: true, numero: true, prenom: true, nom: true, statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT },
         },
@@ -546,11 +639,7 @@ export async function rechercherDocuments(
     processusCode: document.processusCode,
     cheminClassement: document.cheminClassement,
     statut: document.statut,
-    fiche: {
-      id: document.candidat.id,
-      reference: referenceCandidat(document.candidat.numero),
-      nom: nomComplet(document.candidat.prenom, document.candidat.nom),
-    },
+    fiche: ficheDuDocument(document),
     modele: document.modeleVersion
       ? `${document.modeleVersion.modele.code ?? "modèle"} v${document.modeleVersion.numero}`
       : null,
@@ -574,23 +663,86 @@ export async function rechercherDocuments(
  * règle de la recherche et du dossier ISO, écrite une fois. Une pièce RH se
  * juge en plus par le dossier RH (règle 42), une fois par personne.
  */
-async function garderLesVisibles<
-  D extends Parameters<typeof refusSurDocument>[2] & { type: string; candidatId: string },
->(documents: readonly D[], contexte: Contexte, perimetre: Perimetre, limite: number): Promise<D[]> {
-  const dossiersRh = new Map<string, boolean>();
+async function garderLesVisibles<D extends DocumentAJuger>(
+  documents: readonly D[],
+  contexte: Contexte,
+  perimetre: Perimetre,
+  limite: number,
+): Promise<D[]> {
+  // La pyramide ne se lit qu'une fois par personne : un dossier RH de vingt
+  // pièces ne fait pas vingt lectures.
+  const parPersonne = new Map<string, boolean>();
   const visibles: D[] = [];
   for (const document of documents) {
-    if (refusSurDocument(contexte, perimetre, document)) continue;
-    if (estDocumentRh(document.type)) {
-      if (!dossiersRh.has(document.candidatId)) {
-        dossiersRh.set(document.candidatId, await peutVoirLeDossierDuConsultant(document.candidatId, contexte));
-      }
-      if (!dossiersRh.get(document.candidatId)) continue;
+    const personne = document.candidatId ?? document.utilisateurId ?? "";
+    const parLaPyramide = estDocumentRh(document.type) || (!document.missionId && !document.compte && !document.candidat);
+    let voit: boolean;
+    if (parLaPyramide && parPersonne.has(personne)) voit = parPersonne.get(personne)!;
+    else {
+      voit = await voitLeDocument(contexte, perimetre, document);
+      if (parLaPyramide) parPersonne.set(personne, voit);
     }
+    if (!voit) continue;
     visibles.push(document);
     if (visibles.length >= limite) break;
   }
   return visibles;
+}
+
+/** La clause d'une référence de fiche tapée dans la recherche (lot 11b). */
+function filtreParReference(prefixe: string, numero: number): Prisma.DocumentWhereInput {
+  switch (prefixe) {
+    case "M":
+      return { mission: { is: { numero } } };
+    case "E":
+      return { compte: { is: { numero } } };
+    case "U":
+      return { utilisateur: { is: { numero } } };
+    case "B":
+      return { besoin: { is: { numero } } };
+    default:
+      return { candidat: { is: { numero } } };
+  }
+}
+
+/** La fiche qui nomme un document dans la recherche : son candidat, sinon son compte, son collaborateur, sa mission. */
+function ficheDuDocument(document: {
+  candidat: { id: string; numero: number; prenom: string; nom: string } | null;
+  compte: { id: string; numero: number; nom: string } | null;
+  utilisateur: { id: string; numero: number; prenom: string; nom: string } | null;
+  mission: { id: string; numero: number } | null;
+}): DocumentTrouve["fiche"] {
+  if (document.candidat) {
+    return {
+      id: document.candidat.id,
+      reference: referenceCandidat(document.candidat.numero),
+      nom: nomComplet(document.candidat.prenom, document.candidat.nom),
+      lien: `/candidats/${document.candidat.id}`,
+    };
+  }
+  if (document.compte) {
+    return {
+      id: document.compte.id,
+      reference: referenceDeFiche(PREFIXES_REFERENCE.compte, document.compte.numero),
+      nom: document.compte.nom,
+      lien: `/comptes/${document.compte.id}`,
+    };
+  }
+  if (document.utilisateur) {
+    return {
+      id: document.utilisateur.id,
+      reference: referenceDeFiche(PREFIXES_REFERENCE.collaborateur, document.utilisateur.numero),
+      nom: nomComplet(document.utilisateur.prenom, document.utilisateur.nom),
+      lien: null,
+    };
+  }
+  const mission = document.mission!;
+  return {
+    id: mission.id,
+    reference: referenceDeFiche(PREFIXES_REFERENCE.mission, mission.numero),
+    nom: referenceDeFiche(PREFIXES_REFERENCE.mission, mission.numero),
+    lien: `/missions/${mission.id}`,
+  };
 }
 
 /**
@@ -613,11 +765,11 @@ export async function lireInformationDocumentee(
       select: {
         type: true,
         candidatId: true,
+        utilisateurId: true,
         missionId: true,
         processusCode: true,
         statut: true,
-        mission: MISSION_PARENTE,
-        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+        ...PARENTS_DU_DOCUMENT,
       },
     }),
     perimetreDe(contexte),
@@ -656,20 +808,15 @@ export async function changerStatutDocument(
   const [document, perimetre] = await Promise.all([
     db.document.findUnique({
       where: { id: documentId },
-      include: {
-        mission: MISSION_PARENTE,
-        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
-      },
+      include: PARENTS_DU_DOCUMENT,
     }),
     perimetreDe(contexte),
   ]);
-  if (!document || document.archiveLe || refusSurDocument(contexte, perimetre, document)) {
+  if (!document || document.archiveLe || !(await voitLeDocument(contexte, perimetre, document))) {
     return echecIntrouvable("Ce document n'existe plus.");
   }
   if (!document.modeleVersionId || !document.statut) return echec("Seul un document généré par le CRM change de statut.");
-  const refus = document.missionId
-    ? await exigerDroitSurFiche(contexte, "modifier", "MISSION", document.mission ?? undefined)
-    : await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", { proprietaireId: document.candidat.proprietaireId });
+  const refus = await refusEcritureSurDocument(contexte, document);
   if (refus) return refus;
   if (document.statut === analyse.data) return reussite({ id: document.id, statut: analyse.data });
 
