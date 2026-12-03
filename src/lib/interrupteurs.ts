@@ -213,7 +213,7 @@ export const INTERRUPTEURS = {
   // Lot « Documents de mission » (02/12/2026) : PTC, ordre de mission et
   // suivi de mission générés depuis les modèles Word de chaque société.
   DOCUMENTS_MISSION: {
-    libelle: "Documents de mission : PTC, ordre de mission et suivi générés",
+    libelle: "Documents de mission : PTF, ordre de mission et suivi générés",
     chantier: "Lot « Documents de mission »",
     recette: true,
     production: false,

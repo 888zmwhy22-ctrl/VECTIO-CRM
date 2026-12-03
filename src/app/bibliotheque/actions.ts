@@ -9,6 +9,7 @@
 import { revalidatePath } from "next/cache";
 import {
   changerRetraitModele,
+  changerStatutDocument,
   creerModeleBibliotheque,
   deposerVersionBibliotheque,
   modifierFicheModele,
@@ -80,4 +81,14 @@ export async function changerRetraitAction(modeleId: string, retirer: boolean): 
   if (!resultat.succes) return resultat;
   rafraichir();
   return { succes: true, id: resultat.donnees.id, message: retirer ? "Modèle retiré." : "Modèle rétabli." };
+}
+
+export async function changerStatutDocumentAction(documentId: string, statut: "BROUILLON" | "ENVOYE"): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => changerStatutDocument(documentId, statut, await contexteCourant()),
+    "Le statut du document n'a pas pu être changé.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/bibliotheque");
+  return { succes: true, id: resultat.donnees.id, message: statut === "ENVOYE" ? "Document marqué envoyé." : "Document revenu au brouillon." };
 }

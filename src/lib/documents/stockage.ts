@@ -31,6 +31,13 @@ export type DepotDocument = {
   extension: string;
   /** Nom lisible du dossier du candidat (SharePoint) ; ignoré en local. */
   nomDossier: string;
+  /**
+   * Lot 11a : le chemin de CLASSEMENT reçu par le document
+   * (« MISTRAL/GRH/CV/2026/C-0142 »), fait de codes et d'une référence, jamais
+   * d'un nom (D4). Présent, il remplace le dossier du candidat, en local comme
+   * dans SharePoint ; absent (interrupteur éteint, aucune règle), rien ne change.
+   */
+  chemin?: string | null;
   /** Nom lisible du fichier (SharePoint) ; ignoré en local. */
   nomFichier: string;
   typeMime: string;

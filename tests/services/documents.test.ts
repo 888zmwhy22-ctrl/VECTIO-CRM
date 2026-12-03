@@ -32,8 +32,12 @@ describe("dépôt d'un document", () => {
       ),
     );
 
-    // Aucun nom fourni par l'utilisateur dans le chemin : seulement des identifiants.
-    expect(document.cleStockage).toBe(`${candidat.id}/${document.id}.pdf`);
+    // Aucun nom fourni par l'utilisateur dans le chemin : des codes, la
+    // RÉFÉRENCE du candidat (lot 11a, D4) et l'identifiant du document.
+    const reference = `C-${String(candidat.numero).padStart(4, "0")}`;
+    expect(document.cleStockage).toMatch(new RegExp(`^[A-Za-z0-9_-]+/GRH/CV/\\d{4}/${reference}/${document.id}\\.pdf$`));
+    expect(document.cleStockage).not.toContain("Lemoine");
+    expect(document).toMatchObject({ processusCode: "GRH", statut: null, cheminClassement: expect.stringContaining(reference) });
     expect(existsSync(path.join(racineDocuments(), document.cleStockage))).toBe(true);
 
     const relu = attendreReussite(await documents.lireDocument(document.id, contexteDe("lecteur")));

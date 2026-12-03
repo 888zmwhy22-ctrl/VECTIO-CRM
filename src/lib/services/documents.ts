@@ -16,7 +16,11 @@
  * =============================================================================
  */
 
-import { estDocumentRh } from "@/lib/referentiels";
+import { estDocumentRh, statutALaNaissance } from "@/lib/referentiels";
+import { cleJour } from "@/lib/periodes";
+import { classerDocument, referenceCandidat, type Classement } from "@/lib/plan-classement";
+import { lireReglesDeRangement } from "@/lib/services/plan-classement";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { refusDeContenu } from "@/lib/contenu-fichier";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
@@ -133,25 +137,92 @@ export function verifierFichierDocument(fichier: FichierRecu): ResultatService<F
   });
 }
 
+/** Ce qui décide où un fichier se range (lot 11a) : son type, et la fiche qui donne sa société. */
+export type Rangement = { type: string; missionId?: string | null; besoinId?: string | null };
+
+/** Un fichier rangé : sa clé de stockage, et le classement qu'il a reçu — à écrire sur le document. */
+export type FichierRange = { cle: string; classement: Classement };
+
+const SANS_CLASSEMENT: Classement = { entite: null, processusCode: null, chemin: null };
+
 /**
- * Range le fichier dans le dossier du candidat, AVANT toute écriture en base,
- * et rend la clé de stockage. Si la transaction qui suit échoue, l'appelant
- * l'efface (`stockageDocuments().effacer`) : rien ne reste orphelin.
+ * Réserve la référence d'un candidat qui n'existe pas encore : son CV se
+ * range AVANT la transaction qui le crée, et son dossier porte déjà sa
+ * référence (« C-0142 », décision D4). Un numéro réservé puis abandonné
+ * laisse un trou, comme toute séquence : c'est sans conséquence.
+ */
+export async function reserverNumeroCandidat(): Promise<number> {
+  const [ligne] = await db.$queryRaw<{ numero: bigint }[]>`SELECT nextval('"candidats_numero_seq"') AS numero`;
+  return Number(ligne.numero);
+}
+
+/**
+ * Le classement d'un document qui va naître (lot 11a, ISO 9001, 7.5) : la
+ * société de sa mission ou de son besoin, sinon celle de qui dépose ; le
+ * processus de son type ; le chemin de la règle EN VIGUEUR. Interrupteur
+ * éteint : aucun classement, le fichier se range comme avant.
+ */
+async function classementDuDepot(
+  numeroCandidat: number,
+  rangement: Rangement,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<Classement> {
+  if (!fonctionActive("BIBLIOTHEQUE_DOCUMENTAIRE")) return SANS_CLASSEMENT;
+  const jour = cleJour(maintenant);
+  const [mission, besoin, regles] = await Promise.all([
+    rangement.missionId ? db.mission.findUnique({ where: { id: rangement.missionId }, select: { entite: true } }) : null,
+    rangement.besoinId ? db.besoin.findUnique({ where: { id: rangement.besoinId }, select: { entite: true } }) : null,
+    lireReglesDeRangement(jour),
+  ]);
+  let entite = mission?.entite ?? besoin?.entite ?? null;
+  if (!entite) {
+    const porteuses = await societesPorteusesDe(contexte);
+    entite = porteuses.find((societe) => societe.code === contexte.entite)?.code ?? porteuses[0]?.code ?? null;
+  }
+  return classerDocument({
+    type: rangement.type,
+    entite,
+    fiche: referenceCandidat(numeroCandidat),
+    jour,
+    types: regles.types,
+    regle: regles.regle,
+  });
+}
+
+/**
+ * Range le fichier, AVANT toute écriture en base, et rend sa clé de stockage
+ * avec le classement reçu. Si la transaction qui suit échoue, l'appelant
+ * l'efface (`retirerFichierOrphelin`) : rien ne reste orphelin.
+ *
+ * Depuis le lot 11a, le fichier se range sous le chemin de la règle en
+ * vigueur — `{societe}/{processus}/{type}/{annee}/{fiche}` —, la fiche
+ * désignée par sa RÉFÉRENCE, jamais par un nom (D4). Sans règle ou
+ * interrupteur éteint, il va dans le dossier du candidat, comme avant.
  */
 export async function rangerFichierCandidat(
-  candidat: { id: string; prenom: string; nom: string },
+  candidat: { id: string; prenom: string; nom: string; numero?: number },
   documentId: string,
   fichier: FichierVerifie,
-): Promise<string> {
-  return stockageDocuments().deposer({
+  rangement: Rangement,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<FichierRange> {
+  const numero =
+    candidat.numero ??
+    (await db.candidat.findUniqueOrThrow({ where: { id: candidat.id }, select: { numero: true } })).numero;
+  const classement = await classementDuDepot(numero, rangement, contexte, maintenant);
+  const cle = await stockageDocuments().deposer({
     candidatId: candidat.id,
     documentId,
     extension: fichier.extension,
     nomDossier: `${candidat.nom.toUpperCase()} ${candidat.prenom}`,
+    chemin: classement.chemin,
     nomFichier: fichier.nom,
     typeMime: fichier.mime,
     contenu: fichier.contenu,
   });
+  return { cle, classement };
 }
 
 /** La ligne du document et son journal, dans la transaction de l'appelant. */
@@ -167,10 +238,14 @@ export async function ecrireDocument(
     modeleVersionId?: string | null;
     type: string;
     fichier: FichierVerifie;
-    cleStockage: string;
+    /** Ce que `rangerFichierCandidat` a rendu : la clé et le classement reçu. */
+    range: FichierRange;
   },
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<Document> {
+  const genere = Boolean(donnees.modeleVersionId);
+  const statut = donnees.range.classement.chemin || donnees.range.classement.entite ? statutALaNaissance(donnees.type, genere) : null;
   const cree = await transaction.document.create({
     data: {
       id: donnees.documentId,
@@ -185,8 +260,14 @@ export async function ecrireDocument(
       // Le type déduit du contenu, pas celui annoncé par le navigateur.
       typeMime: donnees.fichier.mime,
       tailleOctets: donnees.fichier.tailleOctets,
-      cleStockage: donnees.cleStockage,
+      cleStockage: donnees.range.cle,
       deposeParId: contexte.utilisateurId,
+      // Lot 11a : le classement reçu au rangement, écrit une fois pour toutes.
+      entite: donnees.range.classement.entite,
+      processusCode: donnees.range.classement.processusCode,
+      cheminClassement: donnees.range.classement.chemin,
+      statut,
+      signeLe: statut === "SIGNE" ? maintenant : null,
     },
   });
   await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);
@@ -250,7 +331,13 @@ export async function deposerDocument(
   // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
   // si l'écriture en base échoue ensuite, on l'efface, et rien ne reste orphelin.
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat(
+    candidat,
+    documentId,
+    verifie.donnees,
+    { type: analyse.data.type, missionId: analyse.data.missionId },
+    contexte,
+  );
 
   try {
     const document = await db.$transaction((transaction) =>
@@ -262,14 +349,14 @@ export async function deposerDocument(
           missionId: analyse.data.missionId,
           type: analyse.data.type,
           fichier: verifie.donnees,
-          cleStockage,
+          range,
         },
         contexte,
       ),
     );
     return reussite(document);
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
 }

@@ -27,7 +27,16 @@
 import path from "node:path";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { cleJour } from "@/lib/periodes";
+import { cleJour, dateDeCle } from "@/lib/periodes";
+import { ACTIF } from "@/lib/archivage";
+import { contientTexte, nomComplet } from "@/lib/utils";
+import { estDocumentRh, STATUTS_DOCUMENT, type StatutDocument } from "@/lib/referentiels";
+import { echeanceConservation, referenceCandidat, type EcheanceConservation } from "@/lib/plan-classement";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import type { Perimetre } from "@/lib/perimetre";
+import { MISSION_PARENTE, MISSIONS_QUI_OCCUPENT, refusSurDocument } from "@/lib/services/visibilite";
+import { peutVoirLeDossierDuConsultant } from "@/lib/services/competences";
+import type { Prisma } from "@/generated/prisma/client";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { codeSuitLaCodification, regleEnVigueur } from "@/lib/plan-classement";
@@ -92,6 +101,9 @@ export type Bibliotheque = {
   modeles: ModeleDeBibliotheque[];
   peutGerer: boolean;
   gabaritCode: string | null;
+  /** Les libellés du plan de classement : des noms, lisibles par tous. */
+  processus: { code: string; libelle: string; actif: boolean }[];
+  natures: { code: string; libelle: string; actif: boolean }[];
 };
 
 /** La bibliothèque : tout le monde la lit ; les modèles retirés et l'historique, seul qui la gère. */
@@ -102,7 +114,7 @@ export async function lireBibliotheque(contexte: Contexte, maintenant: Date = ne
   const peutGerer = aLaPermission(contexte, "GERER_MODELES_DOCUMENTS");
   const conseils = voitLesConseils(contexte);
 
-  const [modeles, regles] = await Promise.all([
+  const [modeles, regles, processus, natures] = await Promise.all([
     db.modeleDocument.findMany({
       where: peutGerer ? {} : { retireLe: null },
       orderBy: [{ entite: "asc" }, { code: "asc" }, { creeLe: "asc" }],
@@ -112,6 +124,12 @@ export async function lireBibliotheque(contexte: Contexte, maintenant: Date = ne
       },
     }),
     db.regleClassement.findMany({ select: { dateEffet: true, gabaritCode: true } }),
+    db.processusDocumentaire.findMany({ orderBy: [{ ordre: "asc" }, { code: "asc" }], select: { code: true, libelle: true, actif: true } }),
+    db.typeDocumentaire.findMany({
+      where: { nature: "MODELE" },
+      orderBy: [{ ordre: "asc" }, { code: "asc" }],
+      select: { code: true, libelle: true, actif: true },
+    }),
   ]);
   const gabaritCode = regleEnVigueur(regles, cleJour(maintenant))?.gabaritCode ?? null;
 
@@ -140,7 +158,7 @@ export async function lireBibliotheque(contexte: Contexte, maintenant: Date = ne
         conseils: conseils ? problemes : null,
       };
     });
-  return reussite({ modeles: liste, peutGerer, gabaritCode });
+  return reussite({ modeles: liste, peutGerer, gabaritCode, processus, natures });
 }
 
 const champCode = z
@@ -401,4 +419,264 @@ export async function lireFichierBibliotheque(
   const enVigueur = !version.modele.retireLe && version.modele.versions[0]?.numero === version.numero;
   if (!enVigueur && !aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecIntrouvable("Ce modèle n'existe plus.");
   return reussite({ nomFichier: version.nomFichier, typeMime: mimeDe(version.nomFichier), contenu: new Uint8Array(version.contenu) });
+}
+
+// -----------------------------------------------------------------------------
+//  La recherche des documents rangés sur les fiches (étape 3 du plan)
+// -----------------------------------------------------------------------------
+
+/** Au-delà, la recherche le DIT plutôt que de couper en silence : on affine. */
+export const PLAFOND_RECHERCHE = 200;
+/** Ce qu'on relit au plus avant de trier ce qu'on voit (le cloisonnement se juge en mémoire). */
+const LECTURE_MAXIMALE = 2000;
+
+const schemaRecherche = z.object({
+  texte: texteFacultatif(80),
+  processus: texteFacultatif(30),
+  type: texteFacultatif(40),
+  societe: texteFacultatif(30),
+  statut: z.union([z.literal(""), z.enum(STATUTS_DOCUMENT.map((s) => s.valeur) as [StatutDocument, ...StatutDocument[]])]).optional().transform((v) => v || null),
+  du: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date s'écrit AAAA-MM-JJ.")]).optional().transform((v) => v || null),
+  au: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date s'écrit AAAA-MM-JJ.")]).optional().transform((v) => v || null),
+});
+
+export type FiltresRecherche = z.input<typeof schemaRecherche>;
+
+export type DocumentTrouve = {
+  id: string;
+  type: string;
+  nomFichier: string;
+  deposeLe: Date;
+  entite: string | null;
+  processusCode: string | null;
+  cheminClassement: string | null;
+  statut: string | null;
+  /** « C-0142 · Prénom NOM » : la fiche, pour qui la voit — donc pour tous ceux qui lisent ce résultat. */
+  fiche: { id: string; reference: string; nom: string };
+  /** Le modèle qui l'a produit : « PTF-COM-01 v3 », ou `null` pour une pièce déposée. */
+  modele: string | null;
+  conservation: EcheanceConservation;
+};
+
+export type ResultatRecherche = {
+  documents: DocumentTrouve[];
+  /** Vrai quand il y en avait plus que le plafond : l'écran dit d'affiner. */
+  tronque: boolean;
+};
+
+/**
+ * Les documents que l'on VOIT, filtrés. On n'y trouve que ce qu'on ouvrirait
+ * depuis sa fiche : `refusSurDocument` (la même règle que la fiche parente,
+ * règle 17), et le dossier RH pour les pièces RH (règle 42). Un document
+ * qu'on ne voit pas n'apparaît pas — il n'est pas même compté.
+ *
+ * L'échéance de conservation se CALCULE ici, à l'affichage, d'après la durée
+ * réglée sur le type (« à fixer » sans durée, D5) ; rien ne s'efface (règle 16).
+ */
+export async function rechercherDocuments(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<ResultatRecherche>> {
+  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
+  if (eteinte) return eteinte;
+  if (!contexte.utilisateurId) return echecIntrouvable("La recherche se fait une fois connecté.");
+  const analyse = schemaRecherche.safeParse(entree ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  const filtres = analyse.data;
+
+  const texte = filtres.texte;
+  const reference = texte ? /^c-?0*(\d{1,7})$/i.exec(texte.replace(/\s+/g, "")) : null;
+  const where: Prisma.DocumentWhereInput = {
+    ...ACTIF,
+    fichierEffaceLe: null,
+    ...(filtres.processus ? { processusCode: filtres.processus } : {}),
+    ...(filtres.type ? { type: filtres.type } : {}),
+    ...(filtres.societe ? { entite: filtres.societe } : {}),
+    ...(filtres.statut ? { statut: filtres.statut } : {}),
+    ...(filtres.du || filtres.au
+      ? {
+          creeLe: {
+            ...(filtres.du ? { gte: dateDeCle(filtres.du) } : {}),
+            // « au » est inclus : on s'arrête au lendemain, minuit.
+            ...(filtres.au ? { lt: new Date(dateDeCle(filtres.au).getTime() + 24 * 3600 * 1000) } : {}),
+          },
+        }
+      : {}),
+    ...(reference
+      ? { candidat: { numero: Number(reference[1]) } }
+      : texte
+        ? {
+            OR: [
+              { nomFichier: contientTexte(texte) },
+              { cheminClassement: contientTexte(texte) },
+              { modeleVersion: { modele: { code: contientTexte(texte) } } },
+            ],
+          }
+        : {}),
+  };
+
+  const [lus, perimetre, typesDocumentaires] = await Promise.all([
+    db.document.findMany({
+      where,
+      orderBy: [{ creeLe: "desc" }, { id: "asc" }],
+      take: LECTURE_MAXIMALE,
+      include: {
+        mission: { select: { ...MISSION_PARENTE.select, finReelleLe: true } },
+        candidat: {
+          select: { id: true, numero: true, prenom: true, nom: true, statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT },
+        },
+        modeleVersion: { select: { numero: true, modele: { select: { code: true } } } },
+      },
+    }),
+    perimetreDe(contexte),
+    db.typeDocumentaire.findMany({ select: { code: true, dureeConservationMois: true, departConservation: true } }),
+  ]);
+
+  const visibles = await garderLesVisibles(lus, contexte, perimetre, PLAFOND_RECHERCHE + 1);
+
+  const aujourdhui = cleJour(maintenant);
+  const conservations = new Map(typesDocumentaires.map((t) => [t.code, t]));
+  const documents = visibles.slice(0, PLAFOND_RECHERCHE).map((document) => ({
+    id: document.id,
+    type: document.type,
+    nomFichier: document.nomFichier,
+    deposeLe: document.creeLe,
+    entite: document.entite,
+    processusCode: document.processusCode,
+    cheminClassement: document.cheminClassement,
+    statut: document.statut,
+    fiche: {
+      id: document.candidat.id,
+      reference: referenceCandidat(document.candidat.numero),
+      nom: nomComplet(document.candidat.prenom, document.candidat.nom),
+    },
+    modele: document.modeleVersion
+      ? `${document.modeleVersion.modele.code ?? "modèle"} v${document.modeleVersion.numero}`
+      : null,
+    conservation: echeanceConservation(
+      conservations.get(document.type) ?? null,
+      {
+        depose: cleJour(document.creeLe),
+        signe: document.signeLe ? cleJour(document.signeLe) : null,
+        finMission: document.mission?.finReelleLe ? cleJour(document.mission.finReelleLe) : null,
+        // Le départ d'un salarié n'est pas encore une date du CRM : l'échéance attend.
+        departSalarie: null,
+      },
+      aujourdhui,
+    ),
+  }));
+  return reussite({ documents, tronque: visibles.length > PLAFOND_RECHERCHE || lus.length === LECTURE_MAXIMALE });
+}
+
+/**
+ * Les documents qu'on ouvrirait depuis leur fiche, dans l'ordre reçu : LA
+ * règle de la recherche et du dossier ISO, écrite une fois. Une pièce RH se
+ * juge en plus par le dossier RH (règle 42), une fois par personne.
+ */
+async function garderLesVisibles<
+  D extends Parameters<typeof refusSurDocument>[2] & { type: string; candidatId: string },
+>(documents: readonly D[], contexte: Contexte, perimetre: Perimetre, limite: number): Promise<D[]> {
+  const dossiersRh = new Map<string, boolean>();
+  const visibles: D[] = [];
+  for (const document of documents) {
+    if (refusSurDocument(contexte, perimetre, document)) continue;
+    if (estDocumentRh(document.type)) {
+      if (!dossiersRh.has(document.candidatId)) {
+        dossiersRh.set(document.candidatId, await peutVoirLeDossierDuConsultant(document.candidatId, contexte));
+      }
+      if (!dossiersRh.get(document.candidatId)) continue;
+    }
+    visibles.push(document);
+    if (visibles.length >= limite) break;
+  }
+  return visibles;
+}
+
+/**
+ * Le dossier ISO 9001, section 7.5 : les modèles en vigueur, et le décompte
+ * des documents déposés sur la période par processus et statut — comptés sur
+ * ce que l'on VOIT, comme toutes les sections du dossier. `null` quand la
+ * fonction est éteinte : la section le dit.
+ */
+export async function lireInformationDocumentee(
+  du: Date,
+  au: Date,
+  contexte: Contexte,
+): Promise<{ modeles: ModeleDeBibliotheque[]; decompte: { processusCode: string | null; statut: string | null; nombre: number }[] } | null> {
+  if (refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE")) return null;
+  const [bibliotheque, lus, perimetre] = await Promise.all([
+    lireBibliotheque(contexte),
+    db.document.findMany({
+      where: { ...ACTIF, fichierEffaceLe: null, creeLe: { gte: du, lte: au } },
+      orderBy: [{ creeLe: "asc" }, { id: "asc" }],
+      select: {
+        type: true,
+        candidatId: true,
+        missionId: true,
+        processusCode: true,
+        statut: true,
+        mission: MISSION_PARENTE,
+        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+  const visibles = await garderLesVisibles(lus, contexte, perimetre, Number.POSITIVE_INFINITY);
+  const decompte = new Map<string, { processusCode: string | null; statut: string | null; nombre: number }>();
+  for (const document of visibles) {
+    const cle = `${document.processusCode ?? ""}|${document.statut ?? ""}`;
+    const ligne = decompte.get(cle) ?? { processusCode: document.processusCode, statut: document.statut, nombre: 0 };
+    ligne.nombre += 1;
+    decompte.set(cle, ligne);
+  }
+  return {
+    modeles: bibliotheque.succes ? bibliotheque.donnees.modeles.filter((m) => !m.retireLe) : [],
+    decompte: [...decompte.values()].sort(
+      (a, b) => (a.processusCode ?? "~").localeCompare(b.processusCode ?? "~") || (a.statut ?? "~").localeCompare(b.statut ?? "~"),
+    ),
+  };
+}
+
+/**
+ * Le statut d'un document GÉNÉRÉ : brouillon ↔ envoyé. « Signé » ne se pose
+ * pas d'un geste : la pièce signée est celle qu'on dépose (règle 47). Droit
+ * de modifier la fiche parente, comme pour l'archiver.
+ */
+export async function changerStatutDocument(
+  documentId: string,
+  statut: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string; statut: StatutDocument }>> {
+  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
+  if (eteinte) return eteinte;
+  const analyse = z.enum(["BROUILLON", "ENVOYE"]).safeParse(statut);
+  if (!analyse.success) return echec("Un document généré est « brouillon » ou « envoyé » ; la pièce signée se dépose.");
+
+  const [document, perimetre] = await Promise.all([
+    db.document.findUnique({
+      where: { id: documentId },
+      include: {
+        mission: MISSION_PARENTE,
+        candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } },
+      },
+    }),
+    perimetreDe(contexte),
+  ]);
+  if (!document || document.archiveLe || refusSurDocument(contexte, perimetre, document)) {
+    return echecIntrouvable("Ce document n'existe plus.");
+  }
+  if (!document.modeleVersionId || !document.statut) return echec("Seul un document généré par le CRM change de statut.");
+  const refus = document.missionId
+    ? await exigerDroitSurFiche(contexte, "modifier", "MISSION", document.mission ?? undefined)
+    : await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", { proprietaireId: document.candidat.proprietaireId });
+  if (refus) return refus;
+  if (document.statut === analyse.data) return reussite({ id: document.id, statut: analyse.data });
+
+  await db.$transaction(async (transaction) => {
+    const avant = await transaction.document.findUniqueOrThrow({ where: { id: document.id } });
+    const apres = await transaction.document.update({ where: { id: document.id }, data: { statut: analyse.data } });
+    await journaliserModification(transaction, "DOCUMENT", document.id, avant, apres, contexte);
+  });
+  return reussite({ id: document.id, statut: analyse.data });
 }

@@ -69,6 +69,7 @@ import {
   ecrireDocument,
   nouvelIdentifiantDocument,
   rangerFichierCandidat,
+  type FichierRange,
   retirerFichierOrphelin,
   verifierFichierDocument,
   type FichierRecu,
@@ -688,13 +689,21 @@ export async function demarrer(
   // Les fichiers sont rangés AVANT la transaction, sous un identifiant généré
   // ici ; si quoi que ce soit échoue ensuite, ils sont retirés.
   const candidat = donnees.etat.candidat;
-  const ranges: { cle: CleDePiece; documentId: string; cleStockage: string; fichier: FichierVerifie }[] = [];
+  const ranges: { cle: CleDePiece; documentId: string; range: FichierRange; fichier: FichierVerifie }[] = [];
   let ouvertureAAnnoncer: string | null = null;
   try {
     for (const piece of verifies) {
       const documentId = nouvelIdentifiantDocument();
-      const cleStockage = await rangerFichierCandidat(candidat, documentId, piece.fichier);
-      ranges.push({ ...piece, documentId, cleStockage });
+      const type = PIECES[piece.cle].type;
+      const range = await rangerFichierCandidat(
+        candidat,
+        documentId,
+        piece.fichier,
+        { type, missionId: PIECES_DE_MISSION.has(type) ? mission.id : null },
+        contexte,
+        maintenant,
+      );
+      ranges.push({ ...piece, documentId, range });
     }
 
     const demarree = await db.$transaction(async (transaction) => {
@@ -721,9 +730,10 @@ export async function demarrer(
             missionId: PIECES_DE_MISSION.has(type) ? mission.id : null,
             type,
             fichier: piece.fichier,
-            cleStockage: piece.cleStockage,
+            range: piece.range,
           },
           contexte,
+          maintenant,
         );
       }
 
@@ -758,7 +768,7 @@ export async function demarrer(
     annoncerApresDPlus(ouvertureAAnnoncer);
     return reussite(demarree);
   } catch (erreur) {
-    for (const piece of ranges) await retirerFichierOrphelin(piece.cleStockage);
+    for (const piece of ranges) await retirerFichierOrphelin(piece.range.cle);
     if (erreur instanceof MissionDejaDemarree) {
       return echecEtat("Cette mission vient d'être démarrée par quelqu'un d'autre.");
     }

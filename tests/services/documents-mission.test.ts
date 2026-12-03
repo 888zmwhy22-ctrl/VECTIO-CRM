@@ -32,7 +32,7 @@ let numero = 0;
 const unique = () => `${Date.now()}-${++numero}`;
 
 const FICHIERS: Record<TypeModeleDocument, string> = {
-  PTC: "documents-mission/{s}-ptc",
+  PTC: "documents-mission/{s}-ptf",
   ORDRE_MISSION: "documents-mission/{s}-ordre-mission",
   SUIVI_MISSION: "documents-mission/{s}-suivi-mission",
   DOSSIER_COMPETENCES: "dossier-competences/{s}-dossier-competences",

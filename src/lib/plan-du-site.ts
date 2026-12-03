@@ -342,7 +342,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "modeles-documents",
     libelle: "Modèles de documents",
-    description: "PTC, ordre de mission, suivi de mission et dossier de compétences : les modèles Word de chaque société, versionnés.",
+    description: "PTF, ordre de mission, suivi de mission et dossier de compétences : les modèles Word de chaque société, versionnés.",
     href: "/administration/modeles-documents",
     condition: fonction(["DOCUMENTS_MISSION", "DOSSIER_COMPETENCES"], permission("GERER_MODELES_DOCUMENTS")),
     ouvreLAdministration: true,
@@ -507,6 +507,14 @@ export const ALLER_A: readonly Raccourci[] = [
     href: "/qualite/reclamations",
     condition: fonction("QUALITE_ISO", uneParmi("QUALITE_DECLARER", "QUALITE_TRAITER")),
   },
+  // Lot 11a : les modèles en vigueur et la recherche des documents, lus par
+  // tous (ISO 9001, 7.5) — aucune entrée de menu (règle 34).
+  {
+    libelle: "Bibliothèque documentaire",
+    motsCles: "bibliotheque documents modeles iso 9001 procedure formulaire classement ptf contrat",
+    href: "/bibliotheque",
+    condition: fonction("BIBLIOTHEQUE_DOCUMENTAIRE", TOUJOURS),
+  },
   // Q3b : son propre dossier, et ceux de son équipe.
   {
     libelle: "Bilans et entretiens",
@@ -669,6 +677,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/plan-classement": [tuile("plan-classement")],
+  "/bibliotheque": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],
+  "/bibliotheque/fichier/[id]": [technique("Téléchargement d'un modèle de la bibliothèque, depuis sa page.")],
   "/administration/modeles-documents/version/[id]": [technique("Téléchargement d'une version de modèle, depuis sa page.")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],

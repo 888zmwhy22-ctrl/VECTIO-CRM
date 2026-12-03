@@ -1837,6 +1837,47 @@ décision, pas paraphraser le *quoi* du code.
     permission. `tests/conseils-direction.test.ts` vérifie qu'aucune autre
     habilitation livrée, ni en base, ne les porte.
 
+50. **Un document se classe à sa naissance, sous une RÉFÉRENCE, et garde ce
+    qu'il a reçu** (lot 11a, ISO 9001 7.5, interrupteur
+    `BIBLIOTHEQUE_DOCUMENTAIRE`, `docs/PLAN-BIBLIOTHEQUE-DOCUMENTAIRE.md`).
+
+    - **LE PLAN DE CLASSEMENT EST UNE DONNÉE** (Administration › Plan de
+      classement, `services/plan-classement.ts`, COSMIC FOUNDER seul, D1) :
+      processus, types de document (processus, durée de conservation et son
+      point de départ), codification des modèles, règle de rangement —
+      versionnée par date d'effet, jamais dans le passé. Un code ne change
+      plus (règle 14) ; tout se retire, rien ne se supprime. Les JETONS d'un
+      chemin sont une liste fermée (`JETONS_CHEMIN`, `src/lib/plan-classement.ts`) :
+      société, processus, type, année, fiche — AUCUN nom de personne (D4).
+    - **UN SEUL CHEMIN DE RANGEMENT** : `rangerFichierCandidat`
+      (`services/documents.ts`) calcule le classement (`classerDocument`, pur)
+      et range ; `ecrireDocument` l'ÉCRIT sur le document — `entite`,
+      `processusCode`, `cheminClassement`, `statut`, `signeLe`. Changer la
+      règle ne déplace rien. La fiche est la référence du candidat
+      (« C-0142 », `Candidat.numero`, réservée par `reserverNumeroCandidat`
+      quand le CV naît avec la fiche). Le stockage local suit la même
+      arborescence que SharePoint, pour que la recette la montre.
+    - **LE STATUT** (`STATUTS_DOCUMENT`) : un document généré naît
+      BROUILLON et passe ENVOYÉ d'un geste (`changerStatutDocument`) ; une
+      pièce signée DÉPOSÉE naît SIGNÉE (`statutALaNaissance`) ; « signé » ne
+      se pose jamais d'un clic (règle 47).
+    - **LA CONSERVATION SE CALCULE À L'AFFICHAGE** (`echeanceConservation`) :
+      « à fixer » sans durée réglée (D5), « en attente » sans point de départ,
+      datée sinon. Elle se SIGNALE ; rien ne s'efface (règle 16).
+    - **LA BIBLIOTHÈQUE SE LIT PAR TOUS, SE GÈRE PAR LE COSMIC FOUNDER**
+      (`services/bibliotheque.ts`, page `/bibliotheque`, ⌘K et onglet
+      Qualité, aucune entrée de menu) : un modèle retiré et une ancienne
+      version ne se téléchargent que par qui gère ; un code hors
+      codification est un CONSEIL (règle 49), jamais un refus.
+    - **LA RECHERCHE DE DOCUMENTS SUIT LA FICHE** : `garderLesVisibles`
+      applique `refusSurDocument` et le dossier RH (règle 42), en mémoire ;
+      ce qu'on ne voit pas n'apparaît pas, n'est pas compté, et la section 7.5
+      du dossier ISO compte avec la même fonction. Au-delà de 200 résultats,
+      l'écran le DIT. `npm run test:ecrans` (contrôle 29) le vérifie.
+    - **« PTF » À LA LECTURE, `PTC` EN BASE** : libellés, fichiers générés et
+      modèles (`mistral-ptf.docx`) disent « proposition technique et
+      financière » ; la valeur stockée reste `PTC` (règle 14).
+
 ## Avant de livrer
 
 ```bash

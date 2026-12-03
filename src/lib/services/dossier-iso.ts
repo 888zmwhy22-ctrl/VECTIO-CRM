@@ -37,11 +37,13 @@ import {
   ORIGINES_RECLAMATION,
   SIGNAUX_POINT_SUIVI,
   STATUTS_BILAN,
+  STATUTS_DOCUMENT,
   TYPES_ENTRETIEN_PARCOURS,
   TYPES_RECLAMATION,
   ETAPES_RECRUTEMENT,
   libelle,
 } from "@/lib/referentiels";
+import { lireInformationDocumentee } from "@/lib/services/bibliotheque";
 import { moyenneDesNotes } from "@/lib/suivi";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import {
@@ -299,6 +301,7 @@ async function construireDossier(p: ParametresDossier, contexte: Contexte, maint
   });
 
   sections.push(await sectionCompetences(du, au, contexte));
+  sections.push(await sectionInformationDocumentee(du, au, contexte));
 
   sections.push({
     cle: "recrutement",
@@ -348,6 +351,45 @@ async function construireDossier(p: ParametresDossier, contexte: Contexte, maint
       enquetes: enquetesVisibles.length,
       satisfactionMoyenne: moyenneDesNotes(enquetesVisibles.map((e) => e.note)),
     },
+  };
+}
+
+/**
+ * Section 7.5 (lot 11a) : les modèles en vigueur — code, version, indice,
+ * date —, puis le décompte des documents déposés sur la période, par
+ * processus et statut. Relu dans la bibliothèque, jamais recalculé ici
+ * (règle 42) ; les documents comptés sont ceux que l'on voit.
+ */
+async function sectionInformationDocumentee(du: Date, au: Date, contexte: Contexte): Promise<SectionDossier> {
+  const base = {
+    cle: "information-documentee",
+    exigence: "7.5",
+    titre: "Maîtrise des informations documentées",
+    description:
+      "Les modèles en vigueur de la bibliothèque, puis les documents déposés sur la période, comptés par processus et statut (ceux que vous voyez).",
+    colonnes: ["Quoi", "Code", "Intitulé ou processus", "Version ou statut", "Date ou nombre"],
+  };
+  const lu = await lireInformationDocumentee(du, au, contexte);
+  if (!lu) return { ...base, lignes: [], reserve: "Fonction éteinte ici." };
+  return {
+    ...base,
+    reserve: null,
+    lignes: [
+      ...lu.modeles.map((m) => [
+        `Modèle · ${m.societe.nom}`,
+        m.code ?? "à codifier",
+        m.intitule,
+        m.enVigueur ? `v${m.enVigueur.numero}${m.enVigueur.indiceIso ? ` (${m.enVigueur.indiceIso})` : ""}` : "",
+        date(m.enVigueur?.deposeLe),
+      ]),
+      ...lu.decompte.map((ligne) => [
+        "Documents déposés",
+        "",
+        ligne.processusCode ?? "non classés",
+        ligne.statut ? libelle(STATUTS_DOCUMENT, ligne.statut) : "sans statut",
+        String(ligne.nombre),
+      ]),
+    ],
   };
 }
 

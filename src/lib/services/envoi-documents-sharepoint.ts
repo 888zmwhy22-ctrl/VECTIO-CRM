@@ -137,6 +137,7 @@ function documentsAvecFichier() {
       typeMime: true,
       tailleOctets: true,
       cleStockage: true,
+      cheminClassement: true,
       candidat: { select: { prenom: true, nom: true } },
     },
   });
@@ -235,6 +236,8 @@ export async function envoyerDocumentsVersSharePoint(
       documentId: document.id,
       extension: path.extname(document.cleStockage),
       nomDossier: nomDossierCandidat(document.candidat),
+      // Lot 11a : un document classé garde le chemin qu'il a reçu.
+      chemin: document.cheminClassement,
       nomFichier: document.nomFichier,
       typeMime: document.typeMime,
       contenu: lecture.contenu,

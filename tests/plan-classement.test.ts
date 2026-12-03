@@ -4,7 +4,15 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { appliquerGabarit, codeSuitLaCodification, problemesGabarit, regleEnVigueur } from "@/lib/plan-classement";
+import {
+  appliquerGabarit,
+  classerDocument,
+  codeSuitLaCodification,
+  echeanceConservation,
+  problemesGabarit,
+  referenceCandidat,
+  regleEnVigueur,
+} from "@/lib/plan-classement";
 
 const CHEMIN = "{societe}/{processus}/{type}/{annee}/{fiche}";
 
@@ -52,5 +60,44 @@ describe("la version en vigueur", () => {
     expect(regleEnVigueur(versions, "2026-12-31")?.dateEffet).toBe("2026-01-01");
     expect(regleEnVigueur(versions, "2027-01-01")?.dateEffet).toBe("2027-01-01");
     expect(regleEnVigueur(versions, "2025-06-01")).toBeNull();
+  });
+});
+
+describe("le classement d'un document (lot 11a)", () => {
+  const types = [{ code: "CONTRAT", processusCode: "GRH" }];
+  const regle = { gabaritChemin: "{societe}/{processus}/{type}/{annee}/{fiche}" };
+
+  it("la référence d'un candidat nomme son dossier, jamais son nom (D4)", () => {
+    expect(referenceCandidat(142)).toBe("C-0142");
+    expect(referenceCandidat(12345)).toBe("C-12345");
+  });
+
+  it("le chemin suit la règle en vigueur ; sans règle, aucun chemin", () => {
+    const entree = { type: "CONTRAT", entite: "MISTRAL", fiche: "C-0142", jour: "2026-12-03", types, regle };
+    expect(classerDocument(entree)).toEqual({ entite: "MISTRAL", processusCode: "GRH", chemin: "MISTRAL/GRH/CONTRAT/2026/C-0142" });
+    expect(classerDocument({ ...entree, regle: null }).chemin).toBeNull();
+    // Un type non classé, une société absente : le trou se voit, il ne se comble pas.
+    expect(classerDocument({ ...entree, type: "INCONNU", entite: null }).chemin).toBe("sans-societe/sans-processus/INCONNU/2026/C-0142");
+  });
+
+  it("l'échéance de conservation : à fixer sans durée, en attente sans point de départ, datée sinon", () => {
+    const dates = { depose: "2026-01-31", signe: null, finMission: null, departSalarie: null };
+    expect(echeanceConservation(null, dates, "2026-12-03")).toEqual({ etat: "A_FIXER" });
+    expect(echeanceConservation({ dureeConservationMois: null, departConservation: "CREATION" }, dates, "2026-12-03")).toEqual({ etat: "A_FIXER" });
+    expect(echeanceConservation({ dureeConservationMois: 12, departConservation: "SIGNATURE" }, dates, "2026-12-03")).toEqual({
+      etat: "EN_ATTENTE",
+      depart: "SIGNATURE",
+    });
+    // Un 31 janvier + 1 mois tombe le dernier jour de février, pas en mars.
+    expect(echeanceConservation({ dureeConservationMois: 1, departConservation: "CREATION" }, dates, "2026-12-03")).toEqual({
+      etat: "DATEE",
+      le: "2026-02-28",
+      depassee: true,
+    });
+    expect(echeanceConservation({ dureeConservationMois: 60, departConservation: "CREATION" }, dates, "2026-12-03")).toEqual({
+      etat: "DATEE",
+      le: "2031-01-31",
+      depassee: false,
+    });
   });
 });

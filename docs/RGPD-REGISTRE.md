@@ -111,6 +111,12 @@
   sans IA, il ne porte que son TRIGRAMME — nom, email et téléphone font
   refuser la génération (règle 48) ; il se range parmi ses documents et
   disparaît avec eux à l'anonymisation.
+  Depuis le lot 11a (règle 50), un document se range sous la RÉFÉRENCE du
+  candidat (« C-0142 »), jamais sous son nom : l'arborescence de stockage ne
+  désigne plus personne. Chaque type de document porte une **durée de
+  conservation** saisie par Louis (Administration › Plan de classement) ;
+  sans durée, l'écran dit « à fixer » — l'échéance est signalée, rien ne
+  s'efface tout seul (règle 16).
 - **Sous-traitants** : Microsoft (Azure ; Microsoft 365 pour l'email
   d'information et, à terme, SharePoint pour les documents).
 - **IA** : un CV est lu sur le serveur du CRM, **jamais** par un service d'IA

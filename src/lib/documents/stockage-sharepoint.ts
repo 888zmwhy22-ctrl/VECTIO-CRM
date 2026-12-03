@@ -130,6 +130,21 @@ export function stockageSharePoint(options: OptionsSharePoint = {}): StockageDoc
 
   return {
     async deposer(depot: DepotDocument) {
+      // Lot 11a : un document CLASSÉ se range sous son chemin, à la racine de
+      // la bibliothèque (la règle peut commencer par un dossier fixe). Graph
+      // crée les dossiers manquants à l'envoi par chemin : aucune création à
+      // part, et aucun nom de personne dans l'arborescence (D4).
+      if (depot.chemin) {
+        const segments = depot.chemin.split("/").filter(Boolean).map(nomCompatibleSharePoint);
+        const fichier = nomCompatibleSharePoint(`${depot.documentId.slice(-6)}-${depot.nomFichier}`);
+        const envoi = await graph(
+          `/root:/${cheminEncode(...segments, fichier)}:/content?@microsoft.graph.conflictBehavior=rename`,
+          { method: "PUT", headers: { "Content-Type": depot.typeMime }, body: new Uint8Array(depot.contenu) },
+        );
+        if (!envoi.ok) throw new Error(`Envoi du document vers SharePoint impossible (${envoi.status}).`);
+        return ((await envoi.json()) as { id: string }).id;
+      }
+
       const dossier = dossierDuCandidat(depot.candidatId, depot.nomDossier);
 
       // Le dossier du candidat est créé au premier dépôt. « fail » : s'il

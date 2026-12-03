@@ -1004,6 +1004,11 @@ model Besoin {
 /// règles de dédoublonnage.
 model Candidat {
   id String @id @default(cuid())
+  /// Référence lisible (« C-0142 », lot 11a) : elle nomme le dossier de
+  /// rangement de ses documents à la place de son nom (décision D4). Posée
+  /// par la base — ou réservée avant la création quand un CV est rangé dans
+  /// la même opération (`reserverNumeroCandidat`) —, jamais saisie.
+  numero Int @unique @default(autoincrement())
 
   // --- Identité et coordonnées ---
   prenom      String
@@ -1372,6 +1377,20 @@ model Document {
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
 
+  /// Lot 11a — le classement ISO 9001 (7.5), posé au dépôt et jamais
+  /// recalculé : la société (code de `societes`), le processus du type, et le
+  /// CHEMIN où le fichier a été rangé (`{societe}/{processus}/{type}/{annee}/
+  /// {fiche}`, règle en vigueur ce jour-là). Changer la règle ne déplace rien.
+  /// Vides pour un document d'avant ce lot : pas de reprise.
+  entite           String?
+  processusCode    String?
+  cheminClassement String?
+  /// Voir STATUTS_DOCUMENT : BROUILLON (généré), ENVOYE, SIGNE (pièce signée
+  /// déposée) ; vide quand la signature n'a pas de sens (un CV).
+  statut           String?
+  /// Le point de départ d'une conservation « à la signature ».
+  signeLe          DateTime?
+
   /// Q3b : un bilan signé ou le compte rendu d'un entretien de parcours.
   bilansSignes       BilanAnnuel[]       @relation("BilanDocumentSigne")
   entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
@@ -1381,6 +1400,8 @@ model Document {
   @@index([modeleVersionId])
   @@index([missionId])
   @@index([archiveLe])
+  @@index([entite, processusCode])
+  @@index([creeLe])
   @@map("documents")
 }
 

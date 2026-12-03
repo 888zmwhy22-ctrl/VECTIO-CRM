@@ -38,6 +38,7 @@ import {
   STATUTS_MISSION,
   TYPES_CONTRAT,
   TYPES_DOCUMENT,
+  STATUTS_DOCUMENT,
   SENS_ACTIVITE,
   SOURCES_CONTACT,
   STATUTS_BESOIN,
@@ -333,6 +334,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     actif: { libelle: "Agence active", genre: "booleen" },
   },
   CANDIDAT: {
+    // Lot 11a : posée par la base, jamais écrite par un service (comme celle d'un besoin).
+    numero: nombre("Référence"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),
     email: texte("Email"),
@@ -419,6 +422,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // modèle qui a produit un document généré (son numéro, en clair).
     besoinId: lien("Besoin", "besoin"),
     modeleVersionId: texte("Version du modèle"),
+    // Lot 11a : le classement ISO, posé au dépôt ; le statut change d'un geste.
+    entite: texte("Société"),
+    processusCode: texte("Processus"),
+    cheminClassement: texte("Rangé sous"),
+    statut: referentiel("Statut", STATUTS_DOCUMENT),
+    signeLe: { libelle: "Signé le", genre: "dateHeure" },
   },
   MISSION: {
     candidatId: lien("Consultant", "candidat"),

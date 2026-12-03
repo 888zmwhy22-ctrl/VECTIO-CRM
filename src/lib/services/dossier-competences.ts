@@ -321,7 +321,13 @@ export async function genererDossierCompetences(
   if (!verifie.succes) return verifie;
 
   const documentId = nouvelIdentifiantDocument();
-  const cleStockage = await rangerFichierCandidat(candidat, documentId, verifie.donnees);
+  const range = await rangerFichierCandidat(
+    candidat,
+    documentId,
+    verifie.donnees,
+    { type: "DOSSIER_COMPETENCES", besoinId: analyse.data.besoinId },
+    contexte,
+  );
   try {
     const document = await db.$transaction((transaction) =>
       ecrireDocument(
@@ -334,14 +340,14 @@ export async function genererDossierCompetences(
           modeleVersionId: version.id,
           type: "DOSSIER_COMPETENCES",
           fichier: verifie.donnees,
-          cleStockage,
+          range,
         },
         contexte,
       ),
     );
     return reussite({ document });
   } catch (erreur) {
-    await retirerFichierOrphelin(cleStockage);
+    await retirerFichierOrphelin(range.cle);
     throw erreur;
   }
 }

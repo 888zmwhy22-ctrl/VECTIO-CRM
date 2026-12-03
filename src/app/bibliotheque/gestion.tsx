@@ -6,9 +6,9 @@
  * Le service décide de tout ; ces formulaires ne font que le lui demander.
  */
 
-import { useActionState, useTransition } from "react";
+import { useActionState, useRef, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, Upload } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix, type OptionChoix } from "@/components/ui/liste-choix";
@@ -69,8 +69,9 @@ export function NouveauModele({ options }: { options: OptionsClassement }) {
       <div className="sm:col-span-3">
         <ZoneDepot name="fichier" formats={FORMATS} requis compacte aria-label="Fichier du modèle" />
       </div>
-      <div className="flex items-center gap-3 sm:col-span-3">
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <Envoyer libelle="Ajouter à la bibliothèque" />
+        <span className="text-xs text-texte-faible">Le fichier choisi ne part qu&apos;au clic sur « Ajouter à la bibliothèque ».</span>
         <Retour etat={etat} />
       </div>
     </form>
@@ -112,19 +113,38 @@ export function FicheModele({
   );
 }
 
+/**
+ * LE CHOIX DU FICHIER DÉPOSE (correctif du 03/12/2026, piège trouvé en
+ * recette) : une zone qui montre un fichier choisi laisse croire qu'il est
+ * parti, alors qu'un bouton « Déposer » à part restait à cliquer. L'indice et
+ * le commentaire se saisissent donc AVANT, et choisir le fichier envoie.
+ */
 export function NouvelleVersion({ modeleId, libelle }: { modeleId: string; libelle: string }) {
-  const [etat, envoyer] = useActionState(deposerVersionAction.bind(null, modeleId), null);
+  const [etat, envoyer, enCours] = useActionState(deposerVersionAction.bind(null, modeleId), null);
+  const formulaire = useRef<HTMLFormElement>(null);
   return (
-    <form action={envoyer} className="flex flex-col gap-2">
-      <ZoneDepot name="fichier" formats={FORMATS} requis compacte aria-label={`Nouvelle version : ${libelle}`} />
+    <form ref={formulaire} action={envoyer} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Champ name="indiceIso" placeholder="Indice (V3)" aria-label="Indice de révision ISO" className="w-28" />
         <Champ name="commentaire" placeholder="Ce qui change (facultatif)" aria-label="Commentaire de la version" className="min-w-0 flex-1" />
-        <Bouton type="submit" taille="sm" variante="secondaire">
-          <Upload className="mr-1.5 size-3.5" />
-          Déposer
-        </Bouton>
       </div>
+      <ZoneDepot
+        name="fichier"
+        formats={FORMATS}
+        requis
+        compacte
+        aria-label={`Nouvelle version : ${libelle}`}
+        surChoix={(fichier) => {
+          if (fichier) formulaire.current?.requestSubmit();
+        }}
+      />
+      {enCours ? (
+        <p className="flex items-center gap-1.5 text-xs text-texte-doux">
+          <Loader2 className="size-3.5 animate-spin" /> Dépôt en cours…
+        </p>
+      ) : (
+        <p className="text-xs text-texte-faible">Choisir le fichier le dépose aussitôt : remplissez l&apos;indice et le commentaire avant.</p>
+      )}
       <Retour etat={etat} />
     </form>
   );

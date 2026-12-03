@@ -113,3 +113,84 @@ export function regleEnVigueur<R extends { dateEffet: string }>(versions: readon
 
 /** Un code de processus ou de type : majuscules, chiffres et « _ », figé une fois posé (règle 14). */
 export const MOTIF_CODE_CLASSEMENT = /^[A-Z][A-Z0-9_]{1,29}$/;
+
+// -----------------------------------------------------------------------------
+//  Le classement d'un document
+// -----------------------------------------------------------------------------
+
+/** La référence d'un candidat (« C-0142 ») : elle nomme son dossier, jamais son nom (D4). */
+export function referenceCandidat(numero: number): string {
+  return `C-${String(numero).padStart(4, "0")}`;
+}
+
+export type Classement = { entite: string | null; processusCode: string | null; chemin: string | null };
+
+/**
+ * Où se range un document, d'après la règle EN VIGUEUR ce jour-là. Le type
+ * donne le processus ; la règle, le chemin. Sans règle, pas de chemin : le
+ * fichier se range comme avant ce lot, dans le dossier de sa fiche. Le
+ * résultat est ÉCRIT sur le document et ne se recalcule jamais : changer la
+ * règle ne déplace rien.
+ */
+export function classerDocument(entree: {
+  type: string;
+  entite: string | null;
+  fiche: string;
+  jour: string;
+  types: readonly { code: string; processusCode: string }[];
+  regle: { gabaritChemin: string } | null;
+}): Classement {
+  const processusCode = entree.types.find((type) => type.code === entree.type)?.processusCode ?? null;
+  const chemin = entree.regle
+    ? appliquerGabarit(entree.regle.gabaritChemin, {
+        societe: entree.entite,
+        processus: processusCode,
+        type: entree.type,
+        annee: entree.jour.slice(0, 4),
+        fiche: entree.fiche,
+      })
+    : null;
+  return { entite: entree.entite, processusCode, chemin };
+}
+
+/**
+ * L'échéance de conservation d'un document, CALCULÉE À L'AFFICHAGE (règle 16 :
+ * elle se signale, rien ne s'efface tout seul). Sans durée réglée sur son
+ * type, elle est « à fixer » (décision D5) — jamais une durée inventée.
+ */
+export type EcheanceConservation =
+  | { etat: "A_FIXER" }
+  /** Le point de départ n'est pas encore atteint (pas signé, mission en cours…). */
+  | { etat: "EN_ATTENTE"; depart: DepartConservation }
+  | { etat: "DATEE"; le: string; depassee: boolean };
+
+export function echeanceConservation(
+  regle: { dureeConservationMois: number | null; departConservation: string | null } | null,
+  dates: { depose: string; signe: string | null; finMission: string | null; departSalarie: string | null },
+  aujourdhui: string,
+): EcheanceConservation {
+  if (!regle?.dureeConservationMois || !regle.departConservation) return { etat: "A_FIXER" };
+  const depart = regle.departConservation as DepartConservation;
+  const debut =
+    depart === "CREATION"
+      ? dates.depose
+      : depart === "SIGNATURE"
+        ? dates.signe
+        : depart === "FIN_MISSION"
+          ? dates.finMission
+          : dates.departSalarie;
+  if (!debut) return { etat: "EN_ATTENTE", depart };
+  const le = ajouterMois(debut, regle.dureeConservationMois);
+  return { etat: "DATEE", le, depassee: le <= aujourdhui };
+}
+
+/** « AAAA-MM-JJ » + N mois, en jours civils ; un 31 qui n'existe pas devient le dernier jour du mois. */
+function ajouterMois(jour: string, mois: number): string {
+  const [annee, moisDepart, quantieme] = jour.split("-").map(Number);
+  const total = annee * 12 + (moisDepart - 1) + mois;
+  const anneeFin = Math.floor(total / 12);
+  const moisFin = (total % 12) + 1;
+  const dernier = new Date(Date.UTC(anneeFin, moisFin, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${anneeFin}-${pad(moisFin)}-${pad(Math.min(quantieme, dernier))}`;
+}
