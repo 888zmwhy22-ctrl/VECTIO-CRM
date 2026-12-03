@@ -1784,6 +1784,37 @@ décision, pas paraphraser le *quoi* du code.
       que les pièces DÉPOSÉES (`modeleVersionId: null`). Une PTC générée se
       dit au D+, elle ne remplace pas la PTC signée.
 
+48. **Un dossier de compétences se lit dans le CV, sous trigramme, sans rien
+    perdre ni inventer** (lot « Dossier de compétences », interrupteur
+    `DOSSIER_COMPETENCES`, `services/dossier-competences.ts`).
+
+    - **LA LECTURE EST CELLE DU CRM** : le dernier CV déposé sur la fiche,
+      lu par `lireTexteCv` et `lireProfil` (règle 23), rangé par des
+      fonctions pures (`src/lib/dossier-competences.ts`) — ni IA ni réseau,
+      sous la même vérification que `src/lib/cv/`. Ce que le CRM ne sait
+      pas faire sans IA est DIT à l'écran, avec quoi faire à la place
+      (`CE_QUE_LE_CRM_NE_FAIT_PAS`) ; rien n'est rédigé à la place du BM.
+    - **RIEN NE SE PERD, RIEN NE S'INVENTE** : chaque puce du CV devient une
+      ligne (une phrase coupée se recolle), un niveau de langue absent reste
+      vide et se signale. L'ordre des expériences est CHRONOLOGIQUE et ne
+      change jamais ; orienter vers un besoin ne fait que remonter les
+      compétences et missions qui en citent les mots (`orienterVersBesoin`).
+    - **LE TRIGRAMME, JAMAIS LE NOM** : il se RECALCULE au serveur, et un
+      nom, un email ou un numéro du candidat resté dans le texte fait
+      REFUSER la génération (`fuitesDIdentite`). Le fichier s'appelle
+      « Vectio dossier <intitulé> <trigramme>.docx » ; les entreprises sont
+      en majuscules ; le pied de page porte le BM qui génère (Mon profil).
+    - **LE MOTEUR CLONE LES PARAGRAPHES DU MODÈLE** (`src/lib/documents/dossier-docx.ts`,
+      portage de `docx_builder`) : il ne clone JAMAIS la barre décorative,
+      et EXPÉRIENCE ne saute de page que si la page 1 est pleine
+      (`formationTientEnPage1`, constantes reprises telles quelles). Le
+      modèle est un type de `modeles_documents` (règle 47), déposé par
+      société ; le dépôt refuse un modèle sans ses rubriques
+      (`analyserModeleDossier`) et signale celles qui manquent sans bloquer.
+    - **RIEN N'EST GARDÉ DU BROUILLON** : ni le dossier corrigé, ni le texte
+      de présentation. Seul le .docx généré se range, dans le dossier du
+      candidat (et du besoin choisi), comme un document généré.
+
 ## Avant de livrer
 
 ```bash

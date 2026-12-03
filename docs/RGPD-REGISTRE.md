@@ -107,7 +107,10 @@
 - **Destinataires** : le vivier des disponibles est commun ; une personne en
   mission ne se voit que dans le périmètre de la mission (règle 17) ; ses
   documents suivent la même règle (audit B1). Les clients reçoivent le dossier
-  de compétences d'un candidat positionné.
+  de compétences d'un candidat positionné : généré depuis son CV par le CRM,
+  sans IA, il ne porte que son TRIGRAMME — nom, email et téléphone font
+  refuser la génération (règle 48) ; il se range parmi ses documents et
+  disparaît avec eux à l'anonymisation.
 - **Sous-traitants** : Microsoft (Azure ; Microsoft 365 pour l'email
   d'information et, à terme, SharePoint pour les documents).
 - **IA** : un CV est lu sur le serveur du CRM, **jamais** par un service d'IA

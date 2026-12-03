@@ -25,7 +25,15 @@ export const TYPES_MODELE_DOCUMENT = [
   { valeur: "PTC", libelle: "PTC (proposition technique et financière)", depuis: "BESOIN", typeDocument: "PTC" },
   { valeur: "ORDRE_MISSION", libelle: "Ordre de mission", depuis: "MISSION", typeDocument: "ORDRE_MISSION" },
   { valeur: "SUIVI_MISSION", libelle: "Suivi de mission", depuis: "MISSION", typeDocument: "SUIVI_MISSION" },
-] as const satisfies readonly { valeur: string; libelle: string; depuis: "BESOIN" | "MISSION"; typeDocument: TypeDocument }[];
+  // Lot « Dossier de compétences » : même dépôt, même versionnement ; le
+  // remplissage est celui de `src/lib/documents/dossier-docx.ts`.
+  { valeur: "DOSSIER_COMPETENCES", libelle: "Dossier de compétences", depuis: "CANDIDAT", typeDocument: "DOSSIER_COMPETENCES" },
+] as const satisfies readonly { valeur: string; libelle: string; depuis: "BESOIN" | "MISSION" | "CANDIDAT"; typeDocument: TypeDocument }[];
+
+/** L'interrupteur qui ouvre chaque type (règle 40). */
+export function interrupteurDuModele(type: TypeModeleDocument): "DOCUMENTS_MISSION" | "DOSSIER_COMPETENCES" {
+  return type === "DOSSIER_COMPETENCES" ? "DOSSIER_COMPETENCES" : "DOCUMENTS_MISSION";
+}
 
 export type TypeModeleDocument = (typeof TYPES_MODELE_DOCUMENT)[number]["valeur"];
 
@@ -86,6 +94,11 @@ export const CHAMPS_MODELE: Record<TypeModeleDocument, readonly { nom: string; l
     { nom: "case_forfait", libelle: "Case « forfait de 4 € par jour sur site » (fiche mission)" },
     { nom: "case_ticket", libelle: "Case « ticket restaurant » (fiche mission)" },
     { nom: "date_document", libelle: "Date du jour" },
+  ],
+  DOSSIER_COMPETENCES: [
+    { nom: "bm_nom", libelle: "Pied de page : le BM qui envoie le dossier" },
+    { nom: "bm_telephone", libelle: "Pied de page : son téléphone (Mon profil)" },
+    { nom: "bm_email", libelle: "Pied de page : son e-mail" },
   ],
   SUIVI_MISSION: [
     { nom: "consultant", libelle: "Le consultant" },

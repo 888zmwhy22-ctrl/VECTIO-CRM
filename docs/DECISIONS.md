@@ -111,6 +111,49 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot « Dossier de compétences » (03/12/2026)
+
+Couvert par `tests/services/dossier-competences.test.ts`. Interrupteur
+`DOSSIER_COMPETENCES`, allumé en recette, éteint en production. Vu à l'écran
+sur le poste : lien sur la fiche, page de relecture, dossier généré et rangé
+dans le dossier du candidat.
+
+- [ ] Administration › Modèles de documents : déposer les deux fichiers de
+      `modeles/dossier-competences/` (Mistral, Consulting) ; Consulting
+      signale l'absence de rubrique LANGUES
+- [ ] Fiche candidat avec CV › « Générer le dossier de compétences » : tout
+      le CV est là, entreprises en majuscules, ordre chronologique ; « À
+      vérifier » nomme ce qui manque
+- [ ] Choisir un besoin positionné : seul l'ordre change
+- [ ] Écrire le nom du candidat dans une mission : la génération refuse
+- [ ] Générer : « Vectio dossier <intitulé> <trigramme>.docx » dans le
+      dossier du candidat ; l'ouvrir dans Word — trigramme en tête, votre
+      nom et téléphone en pied de page, barre décorative unique,
+      EXPÉRIENCE en page 2 seulement si la page 1 est pleine
+- **Nouveauté** : « Le dossier de compétences se prépare depuis le CV de la
+  fiche, se relit, puis se génère en Word sous trigramme. »
+
+**Sans IA, le CRM ne fait pas** (dit à l'écran, avec l'alternative,
+`CE_QUE_LE_CRM_NE_FAIT_PAS`) : reformuler chaque réalisation verbe en tête,
+rédiger le contexte d'une expérience, regrouper par thème ce que le
+référentiel ne connaît pas (« Autres »), reprendre le vocabulaire du besoin
+(il ne fait que réordonner), estimer un niveau de langue non précisé, écrire
+le texte de présentation (un canevas factuel seulement), lire un PDF scanné.
+
+**Points pour Louis** :
+
+- L'exemple Consulting portait le téléphone et l'email d'un BM réel et le
+  parcours d'un candidat réel ; le modèle Mistral, un parcours réel et vos
+  coordonnées. Les deux modèles livrés ne gardent que la mise en forme :
+  chaque texte est remplacé par son rôle, le pied de page par les champs du
+  BM, l'auteur du fichier par « VECTIO » (`scripts/modeles/convertir-modeles-dossier.py`).
+- Consulting n'a pas de rubrique LANGUES : les langues ne s'y impriment pas.
+  L'ajouter au modèle si vous les voulez.
+- « PROJETS ACADÉMIQUES » (Consulting) a été retiré : le CRM ne sait pas le
+  remplir.
+- Le lecteur de CV peut prendre « Développeuse BI | Banque X » pour une
+  entreprise mal découpée : le BM corrige dans l'écran avant de générer.
+
 ### Lot « Documents de mission » (03/12/2026)
 
 Couvert par `tests/services/documents-mission.test.ts`. Interrupteur
