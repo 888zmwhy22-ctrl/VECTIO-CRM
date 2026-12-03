@@ -43,7 +43,9 @@ export default async function PageDossierCompetences({
       />
       <div className="px-8 py-6">
         {preparation.succes ? (
-          <EditeurDossier candidatId={id} preparation={preparation.donnees} />
+          // Changer de besoin relit le CV : l'éditeur repart du nouveau
+          // brouillon (un état React initialisé une fois ne suivrait pas).
+          <EditeurDossier key={preparation.donnees.besoinId ?? "neutre"} candidatId={id} preparation={preparation.donnees} />
         ) : (
           <Carte className="flex flex-col gap-2 p-5">
             <p className="text-sm text-texte">{preparation.message}</p>

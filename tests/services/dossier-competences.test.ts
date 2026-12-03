@@ -151,6 +151,8 @@ describe("toutes les expériences, quelle que soit la mise en page (recette du 0
     expect(brouillonDuDossier(sansIntitule.join("\n"), SANS_FICHE, MAINTENANT).poste).not.toBe("");
     expect(dossier.langues).toEqual([{ langue: "Anglais", niveau: "courant" }]);
     expect(dossier.formations.find((f) => f.annee === "2012")?.diplome).toBe("Master Informatique");
+    // L'ancienneté collée à l'intitulé a son propre champ.
+    expect(brouillonDuDossier(lignes.join("\n"), { ...SANS_FICHE, titre: "Chef de projet MOA — 12 ans d'expérience" }, MAINTENANT).poste).toBe("Chef de projet MOA");
     // L'intitulé saisi sur la fiche prime toujours.
     expect(brouillonDuDossier(lignes.join("\n"), { ...SANS_FICHE, titre: "Tech lead" }, MAINTENANT).poste).toBe("Tech lead");
   });

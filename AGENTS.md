@@ -1804,9 +1804,14 @@ décision, pas paraphraser le *quoi* du code.
       (`CE_QUE_LE_CRM_NE_FAIT_PAS`) ; rien n'est rédigé à la place du BM.
     - **RIEN NE SE PERD, RIEN NE S'INVENTE** : chaque puce du CV devient une
       ligne (une phrase coupée se recolle), un niveau de langue absent reste
-      vide et se signale. L'ordre des expériences est CHRONOLOGIQUE et ne
-      change jamais ; orienter vers un besoin ne fait que remonter les
-      compétences et missions qui en citent les mots (`orienterVersBesoin`).
+      vide et se signale. La lecture range les expériences du plus récent au
+      plus ancien, et l'orientation ne change JAMAIS cet ordre d'elle-même :
+      elle ne fait que remonter les compétences et missions qui citent les
+      mots du besoin (`orienterVersBesoin`). Le BM, lui, corrige, ajoute,
+      supprime et déplace compétences, expériences et missions avant de
+      générer (recette du 04/12/2026). On oriente vers un besoin où le
+      candidat est positionné (en tête) ou vers tout besoin ACTIF du
+      périmètre — un dossier se prépare souvent avant le positionnement.
     - **LE TRIGRAMME, JAMAIS LE NOM** : il se RECALCULE au serveur, et un
       nom, un email ou un numéro du candidat resté dans le texte fait
       REFUSER la génération (`fuitesDIdentite`). Le fichier s'appelle

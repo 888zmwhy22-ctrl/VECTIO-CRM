@@ -382,7 +382,8 @@ export function brouillonDuDossier(texteCv: string, candidat: CandidatDuDossier,
     // Sur un CV en deux colonnes, l'intitulé du poste tombe parfois dans la
     // rubrique voisine (sous LANGUES, souvent) : il y sert de poste à défaut
     // d'un autre, et n'y passe jamais pour une langue.
-    poste: candidat.titre ?? profil.champs.titre ?? posteEgare ?? "",
+    // « Chef de projet — 12 ans d'expérience » : l'ancienneté a son propre champ.
+    poste: (candidat.titre ?? profil.champs.titre ?? posteEgare ?? "").replace(/\s*[—–,|-]\s*\d+\s*(?:ans?|years?)\b.*$/i, "").trim(),
     anneesExperience: anneesEnClair(
       candidat.anneesExperience ?? profil.champs.anneesExperience ?? (debut ? anneesDepuis(debut, maintenant) : null),
     ),

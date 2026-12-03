@@ -40,6 +40,7 @@ import {
   type Dossier,
 } from "@/lib/dossier-competences";
 import { filtreBesoins } from "@/lib/perimetre";
+import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
 import { echec, echecEtat, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -59,7 +60,7 @@ const INTROUVABLE = "Ce candidat est introuvable.";
 /** Ce que le CRM lit pour un dossier : le CV, sinon l'export LinkedIn. */
 const TYPES_SOURCE = ["CV", "PROFIL_LINKEDIN"] as const;
 
-type BesoinPropose = { id: string; libelle: string; entite: string };
+type BesoinPropose = { id: string; libelle: string; entite: string; positionne: boolean };
 
 /** Le candidat, s'il est visible ; un refus sinon (le même « introuvable » qu'ailleurs). */
 async function lireCandidat(candidatId: string, contexte: Contexte) {
@@ -91,14 +92,33 @@ async function lireCandidat(candidatId: string, contexte: Contexte) {
   return { refus: null, candidat, perimetre };
 }
 
-/** Les besoins visibles où le candidat est positionné : ceux vers lesquels on peut orienter. */
+/**
+ * Les besoins vers lesquels on peut orienter le dossier : ceux où le candidat
+ * est positionné d'abord, puis les besoins ACTIFS du périmètre (recette du
+ * 04/12/2026) — un dossier se prépare souvent AVANT le positionnement, et une
+ * liste limitée aux positionnements restait vide, donc l'orientation
+ * paraissait introuvable. Les besoins clos n'y figurent pas : on n'y envoie
+ * plus de CV.
+ */
+const BESOINS_PROPOSES_MAX = 200;
 async function besoinsDuCandidat(candidatId: string, perimetre: Awaited<ReturnType<typeof perimetreDe>>) {
-  const positionnements = await db.positionnement.findMany({
-    where: { candidatId, ...ACTIF, besoin: { ...ACTIF, ...filtreBesoins(perimetre) } },
-    select: { besoin: { select: { id: true, numero: true, titre: true, description: true, competences: true, entite: true } } },
-    orderBy: { creeLe: "desc" },
-  });
-  return positionnements.map((p) => p.besoin);
+  const choix = { id: true, numero: true, titre: true, description: true, competences: true, entite: true } as const;
+  const [positionnements, actifs] = await Promise.all([
+    db.positionnement.findMany({
+      where: { candidatId, ...ACTIF, besoin: { ...ACTIF, ...filtreBesoins(perimetre) } },
+      select: { besoin: { select: choix } },
+      orderBy: { creeLe: "desc" },
+    }),
+    db.besoin.findMany({
+      where: { ...ACTIF, statut: { in: STATUTS_BESOIN_ACTIFS }, ...filtreBesoins(perimetre) },
+      select: choix,
+      orderBy: { creeLe: "desc" },
+      take: BESOINS_PROPOSES_MAX,
+    }),
+  ]);
+  const positionnes = positionnements.map((p) => ({ ...p.besoin, positionne: true }));
+  const vus = new Set(positionnes.map((b) => b.id));
+  return [...positionnes, ...actifs.filter((b) => !vus.has(b.id)).map((b) => ({ ...b, positionne: false }))];
 }
 
 /** Le texte du CV le plus récent de la fiche, ou un refus qui dit quoi faire. */
@@ -180,7 +200,7 @@ export async function preparerDossierCompetences(
 
   const besoins = await besoinsDuCandidat(candidat.id, lu.perimetre);
   const besoin = analyse.data.besoinId ? (besoins.find((b) => b.id === analyse.data.besoinId) ?? null) : null;
-  if (analyse.data.besoinId && !besoin) return echecIntrouvable("Ce besoin est introuvable, ou le candidat n'y est pas positionné.");
+  if (analyse.data.besoinId && !besoin) return echecIntrouvable("Ce besoin est introuvable, clos, ou hors de votre périmètre.");
 
   const cv = await texteDuCv(candidat.id, contexte);
   if (cv.refus) return cv.refus;
@@ -204,7 +224,12 @@ export async function preparerDossierCompetences(
     pitch: canevasPitch(dossier),
     intitule: besoin?.titre ?? dossier.poste,
     cv: cv.nomFichier!,
-    besoins: besoins.map((b) => ({ id: b.id, libelle: `B-${String(b.numero).padStart(4, "0")} · ${b.titre}`, entite: b.entite })),
+    besoins: besoins.map((b) => ({
+      id: b.id,
+      libelle: `B-${String(b.numero).padStart(4, "0")} · ${b.titre}${b.positionne ? " · positionné" : ""}`,
+      entite: b.entite,
+      positionne: b.positionne,
+    })),
     besoinId: besoin?.id ?? null,
     societes,
     societeParDefaut: societes.find((s) => s.code === preferee)?.code ?? societes[0]?.code ?? null,
@@ -283,7 +308,7 @@ export async function genererDossierCompetences(
   if (analyse.data.besoinId) {
     const besoins = await besoinsDuCandidat(candidat.id, lu.perimetre);
     if (!besoins.some((b) => b.id === analyse.data.besoinId)) {
-      return echecIntrouvable("Ce besoin est introuvable, ou le candidat n'y est pas positionné.");
+      return echecIntrouvable("Ce besoin est introuvable, clos, ou hors de votre périmètre.");
     }
   }
 
