@@ -10,7 +10,9 @@
  *  façon, mais personne n'aime découvrir une règle par un message d'erreur.
  *
  *  Pour la Propal, le statut et le montant proposés se saisissent au moment
- *  du passage : c'est là qu'ils sont fixés.
+ *  du passage : c'est là qu'ils sont fixés. Un candidat DÉJÀ en Propal a son
+ *  bloc « Voir / modifier la Propal » (recette du 04/12/2026) : aucun bouton
+ *  d'étape ne doit rester muet.
  * =============================================================================
  */
 
@@ -30,7 +32,7 @@ import {
   remunerationDe,
 } from "@/lib/referentiels";
 import { cn } from "@/lib/utils";
-import { changerEtapeCandidat } from "@/app/candidats/actions";
+import { changerEtapeCandidat, modifierPropal } from "@/app/candidats/actions";
 import { ListeManques, plusRienAilleurs } from "@/components/manques/liste-manques";
 import { useBrouillon, useDefilerALaReprise, useReprise } from "@/components/manques/brouillon";
 import type { ManqueAffiche } from "@/lib/manques";
@@ -43,6 +45,7 @@ export function ProcessusCandidat({
   etapeSuivante,
   manques: manquesSuivante,
   propalDirecte,
+  propal,
   utilisateurs,
   lectureSeule,
 }: {
@@ -56,6 +59,14 @@ export function ProcessusCandidat({
    * aller DIRECTEMENT en Propal. `null` quand ce raccourci n'existe pas.
    */
   propalDirecte: { manques: ManqueAffiche[] } | null;
+  /** Le candidat est en Propal : ce qui a été proposé, à voir et à modifier. */
+  propal: {
+    contrat: string;
+    salaireCentimes: number | null;
+    tjm: number | null;
+    faiteLe: string | null;
+    versLesContrats: string | null;
+  } | null;
   /** Pour l'EC saisi sur place : qui peut l'avoir mené. */
   utilisateurs: OptionSimple[];
   lectureSeule: boolean;
@@ -168,6 +179,10 @@ export function ProcessusCandidat({
 
       {/* La cible d'un « aller à » depuis un démarrage : on y complète les EC. */}
       <div ref={zone} id="processus" data-champ="processus" className="space-y-3 p-5">
+        {propal ? (
+          <BlocPropal candidatId={candidatId} propal={propal} modifiable={!lectureSeule} surEnregistre={() => router.refresh()} />
+        ) : null}
+
         {suivante ? (
           <>
             <p className="text-sm text-texte">
@@ -295,5 +310,99 @@ export function ProcessusCandidat({
         ) : null}
       </div>
     </Carte>
+  );
+}
+
+/**
+ * « Voir / modifier la Propal » : ce qui a été proposé, modifiable tant que le
+ * RH+ n'est pas fait, et le chemin vers la promesse d'embauche et le contrat.
+ */
+function BlocPropal({
+  candidatId,
+  propal,
+  modifiable,
+  surEnregistre,
+}: {
+  candidatId: string;
+  propal: NonNullable<Parameters<typeof ProcessusCandidat>[0]["propal"]>;
+  modifiable: boolean;
+  surEnregistre: () => void;
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const [contrat, setContrat] = useState(propal.contrat);
+  const [salaireCentimes, setSalaireCentimes] = useState<number | null>(propal.salaireCentimes);
+  const [tjm, setTjm] = useState(propal.tjm === null ? "" : String(propal.tjm));
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enregistre, setEnregistre] = useState(false);
+  const [enCours, demarrer] = useTransition();
+  const remuneration = remunerationDe(propal.contrat);
+  const montantLu =
+    remuneration === "TJM"
+      ? propal.tjm !== null ? `${propal.tjm.toLocaleString("fr-FR")} € / jour` : null
+      : propal.salaireCentimes !== null ? `${(propal.salaireCentimes / 100).toLocaleString("fr-FR")} € brut / an` : null;
+
+  function enregistrer() {
+    setErreur(null);
+    setEnregistre(false);
+    demarrer(async () => {
+      const resultat = await modifierPropal(
+        candidatId,
+        remunerationDe(contrat) === "TJM"
+          ? { propositionContrat: contrat, propositionTjm: tjm }
+          : { propositionContrat: contrat, propositionSalaireCentimes: salaireCentimes === null ? "" : String(salaireCentimes) },
+      );
+      if (!resultat.succes) {
+        setErreur(resultat.message);
+        return;
+      }
+      setEnregistre(true);
+      setOuvert(false);
+      surEnregistre();
+    });
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-bordure p-3" data-bloc-propal>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-texte">
+          <span className="font-semibold">Propal faite</span>
+          {propal.faiteLe ? ` le ${propal.faiteLe}` : ""} :{" "}
+          {lireReferentiel(CONTRATS_PROPOSABLES, propal.contrat).libelle}
+          {montantLu ? ` · ${montantLu}` : ""}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {propal.versLesContrats ? (
+            <a href={propal.versLesContrats} className="text-xs text-marque-texte hover:underline">
+              Promesse d&apos;embauche et contrat
+            </a>
+          ) : null}
+          {modifiable ? (
+            <Bouton type="button" taille="sm" variante="secondaire" onClick={() => setOuvert((valeur) => !valeur)} aria-expanded={ouvert}>
+              {ouvert ? "Fermer" : "Voir / modifier la Propal"}
+            </Bouton>
+          ) : null}
+        </div>
+      </div>
+      {ouvert ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <ListeChoix aria-label="Statut proposé" options={CONTRATS_PROPOSABLES} valeur={contrat} surChangement={setContrat} className="w-44" />
+          {remunerationDe(contrat) === "TJM" ? (
+            <Champ aria-label="TJM proposé" inputMode="numeric" value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM (€ / jour)" className="h-8 w-40 text-xs" />
+          ) : (
+            <ChampSalaire aria-label="Salaire proposé" name="salaireProposeModifie" valeurInitialeCentimes={salaireCentimes} surChangement={setSalaireCentimes} compact />
+          )}
+          <Bouton type="button" taille="sm" variante="principal" onClick={enregistrer} disabled={enCours}>
+            {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            Enregistrer la Propal
+          </Bouton>
+        </div>
+      ) : null}
+      {enregistre ? <p className="text-xs text-succes">Propal modifiée.</p> : null}
+      {erreur ? (
+        <p role="alert" className="text-xs text-danger">
+          {erreur}
+        </p>
+      ) : null}
+    </div>
   );
 }

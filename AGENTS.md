@@ -1710,6 +1710,9 @@ décision, pas paraphraser le *quoi* du code.
       DERNIER entretien MENÉ (`dernierNiveauMene`), l'EC1 au moins. Aucun
       autre saut. Un freelance exige un EC1 « go » pour démarrer (ISO 9001),
       sauf seconde mission. La Propal n'exige pas le contrat : le RH+ si.
+      Le raccourci vers la Propal n'AVANCE que (`sautPermis`) ; un candidat
+      déjà en Propal la voit et la MODIFIE (`modifierPropal`, statut et
+      montant, journalisé), jusqu'au RH+ (recette du 04/12/2026).
     - **LE RH+ FAIT LE CONSULTANT** (`preparerPassageEtape`) ; revenir avant
       le défait tant qu'aucune mission n'a démarré. La liste dit
       `situationDuConsultant` : « en mission » seulement après le D+.

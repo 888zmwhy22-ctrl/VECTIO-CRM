@@ -281,6 +281,31 @@ describe("Propal et RH+", () => {
     expect(recrutement.sautPermis("EC1", "RH_PLUS")).toBe(false);
   });
 
+  it("déjà en Propal : aucun « aller en Propal », mais la Propal se modifie (recette du 04/12/2026)", async () => {
+    // Le raccourci n'avance jamais vers l'étape où l'on est, ni en arrière.
+    expect(recrutement.sautPermis("PROPAL", "PROPAL")).toBe(false);
+    expect(recrutement.sautPermis("RH_PLUS", "PROPAL")).toBe(false);
+    const candidat = await creerCandidatEnBase({
+      etape: "PROPAL",
+      propositionContrat: "SALARIE",
+      propositionSalaireCentimes: 5_000_000,
+    });
+    expect(attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null))).propalDirecte).toBeNull();
+
+    // Passer en freelance vide le salaire proposé, et le journal garde l'ancien.
+    const modifie = attendreReussite(
+      await recrutement.modifierPropal(candidat.id, { propositionContrat: "FREELANCE", propositionTjm: "650" }, contexteDe(null)),
+    );
+    expect([modifie.propositionContrat, modifie.propositionTjm, modifie.propositionSalaireCentimes]).toEqual(["FREELANCE", 650, null]);
+    const journal = await db.journalModification.findMany({ where: { objet: "CANDIDAT", objetId: candidat.id, champ: "propositionTjm" } });
+    expect(journal.map((ligne) => ligne.nouvelleValeur)).toEqual(["650"]);
+
+    // Un montant manquant se nomme ; après le RH+, la Propal ne se modifie plus.
+    expect(attendreEchec(await recrutement.modifierPropal(candidat.id, { propositionContrat: "SALARIE" }, contexteDe(null))).message).toContain("le montant proposé");
+    const signe = await creerCandidatEnBase({ etape: "RH_PLUS" });
+    expect(attendreEchec(await recrutement.modifierPropal(signe.id, { propositionContrat: "SALARIE", propositionSalaireCentimes: "4000000" }, contexteDe(null))).message).toContain("fiche du consultant");
+  });
+
   it("RH+ exige le contrat signé", async () => {
     const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "UE" });
 

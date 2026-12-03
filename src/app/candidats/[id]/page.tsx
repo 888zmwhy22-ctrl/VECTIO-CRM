@@ -236,6 +236,18 @@ export default async function FicheCandidat({
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
             propalDirecte={passage.succes ? passage.donnees.propalDirecte : null}
+            propal={
+              candidat.etape === "PROPAL"
+                ? {
+                    contrat: candidat.propositionContrat ?? "",
+                    salaireCentimes: candidat.propositionSalaireCentimes,
+                    tjm: candidat.propositionTjm,
+                    faiteLe: candidat.propositionLe ? formaterDate(candidat.propositionLe) : null,
+                    // Promesse d'embauche et contrat se génèrent dans la carte « Contrat ».
+                    versLesContrats: contrats?.succes ? "#contrat" : null,
+                  }
+                : null
+            }
             utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
           />

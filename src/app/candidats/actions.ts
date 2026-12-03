@@ -177,6 +177,20 @@ export async function restaurerCandidat(id: string): Promise<ResultatAction> {
   return { succes: true, id };
 }
 
+/** Modifier la Propal d'un candidat qui y est déjà : statut et montant proposés. */
+export async function modifierPropal(
+  id: string,
+  proposition: { propositionContrat?: string; propositionSalaireCentimes?: string; propositionTjm?: string },
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceRecrutement.modifierPropal(id, proposition, await contexteCourant()),
+    "La Propal n'a pas pu être modifiée.",
+  );
+  if (!resultat.succes) return resultat;
+  rafraichir(id);
+  return { succes: true, id };
+}
+
 /**
  * Passage à une étape du processus. Les règles (CV, autorisation de travail,
  * avis go…) sont vérifiées par le service, qui dit ce qui manque.
