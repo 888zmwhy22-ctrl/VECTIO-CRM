@@ -26,6 +26,7 @@ import { usePathname } from "next/navigation";
 import {
   Briefcase,
   Building2,
+  Calculator,
   Contact,
   Flag,
   LayoutDashboard,
@@ -52,8 +53,10 @@ import {
   satisfait,
   type CleMenu,
   type EntreeMenu,
+  type OutilMenu,
   type Situation,
 } from "@/lib/plan-du-site";
+import { ouvrirMoulinette } from "@/components/moulinette/fenetre-moulinette";
 import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
 
 /**
@@ -74,6 +77,7 @@ const ICONES: Record<CleMenu, LucideIcon> = {
   missions: Briefcase,
   consultants: UserSearch,
   explorateur: TableProperties,
+  moulinette: Calculator,
   administration: Settings,
 };
 
@@ -119,7 +123,12 @@ function rubriqueActive(chemin: string): CleMenu | null {
   return meilleure ? meilleure[1] : null;
 }
 
-type Rubrique = { cle: CleMenu; libelle: string; href: string };
+type Rubrique = { cle: CleMenu; libelle: string; href: string } | { cle: CleMenu; libelle: string; outil: OutilMenu };
+
+/** Ce qu'ouvre chaque outil du menu : la fenêtre montée une fois dans `layout.tsx`. */
+const OUTILS: Record<OutilMenu, () => void> = {
+  moulinette: ouvrirMoulinette,
+};
 
 export function Navigation({
   entite,
@@ -128,6 +137,7 @@ export function Navigation({
   profil,
   demandesEnAttente = 0,
   participeAUnChallengePublic = false,
+  fonctionsActives = [],
 }: {
   entite: Entite;
   /**
@@ -150,6 +160,12 @@ export function Navigation({
    * s'affiche pour qui gère les challenges ou participe à un challenge public.
    */
   participeAUnChallengePublic?: boolean;
+  /**
+   * Les fonctions allumées ici (règle 40), lues par le SERVEUR : le
+   * navigateur ne connaît pas l'environnement. Sans elles, une entrée
+   * derrière un interrupteur (la moulinette) ne s'affiche pas.
+   */
+  fonctionsActives?: readonly string[];
   /**
    * Le bouton « Mon profil », fabriqué par le gabarit. Sous `lg`, la barre
    * haute appartient à la navigation (c'est elle qui ouvre le tiroir) : le
@@ -199,6 +215,7 @@ export function Navigation({
   const situation: Situation = {
     permissions: utilisateur?.habilitation.permissions ?? new Set(),
     participeAUnChallengePublic,
+    fonctionsActives: new Set(fonctionsActives),
   };
   // Sans identité, aucune entrée : l'écran de connexion dit quoi faire.
   const sections = utilisateur
@@ -206,7 +223,11 @@ export function Navigation({
         titre: section.titre,
         rubriques: (section.entrees as readonly EntreeMenu[])
           .filter((entree) => satisfait(entree.condition, situation))
-          .map((entree) => ({ cle: entree.cle as CleMenu, libelle: entree.libelle, href: entree.href })),
+          .map((entree): Rubrique =>
+            "href" in entree
+              ? { cle: entree.cle as CleMenu, libelle: entree.libelle, href: entree.href }
+              : { cle: entree.cle as CleMenu, libelle: entree.libelle, outil: entree.outil },
+          ),
       })).filter((section) => section.rubriques.length > 0)
     : [];
   const administration = utilisateur && administrationVisible(situation);
@@ -276,7 +297,19 @@ export function Navigation({
             <ul className="space-y-0.5">
               {section.rubriques.map((rubrique) => (
                 <li key={rubrique.cle}>
-                  <LienRubrique rubrique={rubrique} active={active === rubrique.cle} />
+                  {"outil" in rubrique ? (
+                    <BoutonOutil
+                      rubrique={rubrique}
+                      ouvrir={() => {
+                        // Le tiroir se referme, comme après un lien : sinon la
+                        // fenêtre s'ouvrirait derrière lui sur un téléphone.
+                        setOuvert(false);
+                        OUTILS[rubrique.outil]();
+                      }}
+                    />
+                  ) : (
+                    <LienRubrique rubrique={rubrique} active={active === rubrique.cle} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -316,12 +349,28 @@ export function Navigation({
   );
 }
 
+/** Une entrée qui ouvre un outil en fenêtre : jamais « active », elle n'a pas de page. */
+function BoutonOutil({ rubrique, ouvrir }: { rubrique: Extract<Rubrique, { outil: OutilMenu }>; ouvrir: () => void }) {
+  const Icone = ICONES[rubrique.cle];
+  return (
+    <button
+      type="button"
+      onClick={ouvrir}
+      data-outil={rubrique.outil}
+      className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-texte-doux transition-colors hover:bg-survol hover:text-texte"
+    >
+      <Icone className="size-4 shrink-0" strokeWidth={2} />
+      <span className="truncate">{rubrique.libelle}</span>
+    </button>
+  );
+}
+
 function LienRubrique({
   rubrique,
   active,
   compteur = 0,
 }: {
-  rubrique: Rubrique;
+  rubrique: Extract<Rubrique, { href: string }>;
   active: boolean;
   /** Un nombre à signaler à côté du libellé ; rien n'est affiché à zéro. */
   compteur?: number;

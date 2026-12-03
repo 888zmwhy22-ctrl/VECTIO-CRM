@@ -289,6 +289,10 @@ Deux choix à confirmer par Louis :
       (transport par mois, mois de salaire, objectifs de marge 40 % / 25 %)
 - [ ] ⌘K, taper « tjm » : « Moulinette TJM » ouvre la fenêtre sans quitter
       la page (une saisie en cours reste là)
+- [ ] Menu de gauche, FINANCE › « Moulinette TJM », sous l'Explorateur (décision
+      de Louis du 03/12/2026) : visible de tous, y compris d'un Manager qui
+      n'a pas l'Explorateur ; ouvre la même fenêtre, sans changer de page ;
+      sur téléphone, le tiroir se referme
 - [ ] Les cinq cas de contrôle, avec les paramètres de l'Excel
 - [ ] Fiche candidat et fiche consultant : carte « Moulinette TJM » (base
       nommée ; « salaire réservé » pour qui ne voit pas les coûts)

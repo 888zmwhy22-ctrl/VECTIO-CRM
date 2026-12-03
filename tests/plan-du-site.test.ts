@@ -36,6 +36,7 @@ import {
   satisfait,
   TUILES_ADMINISTRATION,
   tuilesVisibles,
+  estLienDeMenu,
   type EntreeMenu,
   type Situation,
 } from "@/lib/plan-du-site";
@@ -124,7 +125,7 @@ describe("plan du site — chaque page a un point d'accès", () => {
             const href =
               point.cle === "administration"
                 ? ENTREE_ADMINISTRATION.href
-                : ENTREES_MENU.find((entree) => entree.cle === point.cle)?.href;
+                : ENTREES_MENU.filter(estLienDeMenu).find((entree) => entree.cle === point.cle)?.href;
             if (!href || cheminDe(href) !== route) faux.push(`${route} : entrée de menu « ${point.cle} »`);
             break;
           }
@@ -279,6 +280,34 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     expect(menuDe({ permissions: permissionsDe("MANAGER"), participeAUnChallengePublic: false })).not.toContain(
       "challenges",
     );
+  });
+
+  // Décision de Louis du 03/12/2026 : la moulinette dans FINANCE, sous
+  // l'explorateur, pour tous — mais seulement là où elle est allumée.
+  it("« Moulinette TJM » s'ouvre pour tous dans Finance, sous l'explorateur, si elle est allumée", () => {
+    for (const code of Object.keys(MENUS_ATTENDUS)) {
+      const allumee = menuDe({
+        permissions: permissionsDe(code),
+        participeAUnChallengePublic: false,
+        fonctionsActives: new Set(["MOULINETTE_TJM"]),
+      });
+      const attendu = MENUS_ATTENDUS[code].menu.filter((cle) => cle !== "administration");
+      expect(allumee.filter((cle) => cle !== "administration"), code).toEqual([...attendu, "moulinette"]);
+      expect(menuDe({ permissions: permissionsDe(code), participeAUnChallengePublic: false }), code).not.toContain(
+        "moulinette",
+      );
+    }
+  });
+
+  it("une entrée « outil » n'a pas d'adresse, et ⌘K ne la propose pas comme une page", () => {
+    const outils = ENTREES_MENU.filter((entree) => !estLienDeMenu(entree));
+    expect(outils.map((entree) => entree.cle)).toEqual(["moulinette"]);
+    const destinations = destinationsVisibles({
+      permissions: permissionsDe("COSMIC_FOUNDER"),
+      participeAUnChallengePublic: false,
+      fonctionsActives: new Set(["MOULINETTE_TJM"]),
+    });
+    expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette TJM");
   });
 
   it("l'ordre des sections est celui de la cible : sans titre, Prospection, Recrutement, Management, Finance", () => {

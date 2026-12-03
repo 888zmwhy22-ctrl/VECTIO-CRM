@@ -1322,6 +1322,12 @@ décision, pas paraphraser le *quoi* du code.
     `GERER_CHALLENGES` ou participe à au moins un challenge public ; pour
     les autres elle est ABSENTE, jamais une page vide.
 
+    **UNE SECONDE EXCEPTION** (03/12/2026) : « Moulinette TJM », dans
+    FINANCE sous l'Explorateur, pour TOUS quand `MOULINETTE_TJM` est
+    allumé. C'est une entrée « outil » (`outil`, sans `href`) : elle ouvre
+    la fenêtre de la bulle, elle ne mène à aucune page, et ⌘K ne la compte
+    pas parmi les destinations (`estLienDeMenu`).
+
     **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
     le menu, les onglets du tableau de bord, les tuiles de l'administration,
     la rubrique « Aller à… » de ⌘K et les redirections des anciennes
@@ -1689,8 +1695,8 @@ décision, pas paraphraser le *quoi* du code.
       VENTE, augmentation, inverse coût → salaire). Transport mensuel,
       formation et prime d'expérience s'ajoutent AVANT la division (un seul
       arrondi) ; mois de salaire et objectifs de marge sont des Paramètres
-      financiers. Ouverte à tous en fenêtre (bulle d'actions et ⌘K, aucune
-      page) ; sur une fiche, la base est choisie par `lireBaseMoulinette`
+      financiers. Ouverte à tous en fenêtre (bulle d'actions, ⌘K et menu
+      Finance, aucune page) ; sur une fiche, la base est choisie par `lireBaseMoulinette`
       (`services/moulinette.ts`) : le salaire seulement pour qui le voit
       (règle 19, tracé comme une consultation de salaire), sinon la
       proposition ou la prétention, et l'écran le dit.

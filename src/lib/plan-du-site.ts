@@ -104,8 +104,9 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
 
 /**
  * LE MENU EST COURT (règle 34) : une nouvelle page ne s'y ajoute pas d'elle-
- * même. Elle s'ouvre depuis un onglet, une tuile, la bulle ou ⌘K. Seule
- * exception décidée par Louis : « Challenge », qui a sa propre entrée.
+ * même. Elle s'ouvre depuis un onglet, une tuile, la bulle ou ⌘K. Exceptions
+ * décidées par Louis : « Challenge », qui a sa propre entrée, et « Moulinette
+ * TJM » (03/12/2026), sous l'explorateur.
  */
 export const MENU = [
   {
@@ -142,11 +143,28 @@ export const MENU = [
     titre: "Finance",
     entrees: [
       { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: permission("FINANCE_EXPLORER") },
+      // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
+      // la bulle d'actions. Ouverte à tous, comme la moulinette elle-même —
+      // donc la section Finance apparaît pour chacun quand elle est allumée.
+      { cle: "moulinette", libelle: "Moulinette TJM", outil: "moulinette", condition: fonction("MOULINETTE_TJM", TOUJOURS) },
     ],
   },
 ] as const satisfies readonly { titre: string | null; entrees: readonly EntreeMenu[] }[];
 
-export type EntreeMenu = { cle: string; libelle: string; href: string; condition: Condition };
+/**
+ * Une entrée mène à une PAGE (`href`) ou ouvre un OUTIL en fenêtre (`outil`),
+ * sans adresse : ⌘K et le contrôle « chaque page a un point d'accès » ne
+ * comptent que les premières.
+ */
+export type EntreeMenu =
+  | { cle: string; libelle: string; href: string; condition: Condition }
+  | { cle: string; libelle: string; outil: OutilMenu; condition: Condition };
+export type OutilMenu = "moulinette";
+
+/** Les entrées qui mènent à une page. */
+export function estLienDeMenu(entree: EntreeMenu): entree is Extract<EntreeMenu, { href: string }> {
+  return "href" in entree;
+}
 export type CleMenu = (typeof MENU)[number]["entrees"][number]["cle"] | "administration";
 
 /** L'entrée du bas : elle n'apparaît que si une tuile au moins le justifie. */
@@ -495,7 +513,9 @@ export const ALLER_A: readonly Raccourci[] = [
  * s'en sert pour dire ce qui est accessible.
  */
 export function destinationsVisibles(situation: Situation): { libelle: string; motsCles: string; href: string }[] {
+  // Un outil n'a pas d'adresse : ⌘K le propose déjà par la bulle.
   const menu = MENU.flatMap((section) => section.entrees as readonly EntreeMenu[])
+    .filter(estLienDeMenu)
     .filter((entree) => satisfait(entree.condition, situation))
     .map((entree) => ({ libelle: entree.libelle, motsCles: "", href: entree.href }));
   const onglets = ONGLETS_TABLEAU_DE_BORD.filter((onglet) => satisfait(onglet.condition, situation)).map((onglet) => ({
