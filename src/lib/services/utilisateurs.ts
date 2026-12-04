@@ -289,6 +289,48 @@ async function noterConnexion(id: string, derniere: Date | null): Promise<void> 
 }
 
 /**
+ * La fiche d'une identité Microsoft : par son identifiant Entra d'abord (il
+ * survit à un changement d'adresse), sinon par son adresse. Écrite une fois,
+ * pour `resoudreUtilisateurConnecte` ET pour `identiteAdmise` — deux
+ * recherches écrites à part finiraient par ne pas trouver la même fiche.
+ */
+function clauseDeLIdentite(oid: string | undefined, email: string) {
+  return oid ? { OR: [{ entraOid: oid }, { email }] } : { email };
+}
+
+/**
+ * QUI ENTRE, en une ligne (lot 8, règle 10) : une fiche qui existe, ACTIVE, et
+ * dotée d'une habilitation. Une invitée sans habilitation est dans la liste,
+ * pas encore dans le CRM. Aucune création : une identité sans fiche n'ouvre
+ * rien.
+ */
+function ficheAdmise(
+  fiche: { actif: boolean; habilitation: unknown } | null,
+): fiche is NonNullable<typeof fiche> & { habilitation: NonNullable<unknown> } {
+  return fiche !== null && fiche.actif && fiche.habilitation !== null;
+}
+
+/**
+ * La même décision que `resoudreUtilisateurConnecte`, SANS RIEN ÉCRIRE : ni
+ * rattachement au compte Microsoft, ni date de connexion. C'est ce que le
+ * proxy demande à CHAQUE requête (`src/proxy.ts`) pour refuser d'emblée — page,
+ * action, API, document, flux — toute identité que le CRM n'a pas invitée.
+ * Microsoft laisse entrer tout compte du tenant (l'application Entra n'exige
+ * pas d'attribution) : c'est ici que la porte se ferme.
+ */
+export async function identiteAdmise(identite: unknown): Promise<boolean> {
+  const analyse = schemaIdentiteConnectee.safeParse(identite);
+  if (!analyse.success) return false;
+  const { oid, email } = analyse.data;
+  const fiche = await db.utilisateur.findFirst({
+    where: clauseDeLIdentite(oid, email),
+    select: { actif: true, habilitation: { select: { id: true } } },
+    orderBy: { entraOid: { sort: "desc", nulls: "last" } },
+  });
+  return ficheAdmise(fiche);
+}
+
+/**
  * Établit l'utilisateur courant à partir de l'identité prouvée.
  *
  * `administrateursInitiaux` reçoit les adresses déclarées dans la
@@ -308,8 +350,7 @@ export async function resoudreUtilisateurConnecte(
   const { oid, email } = analyse.data;
 
   const existant = await db.utilisateur.findFirst({
-    // L'identifiant Microsoft d'abord : il survit à un changement d'adresse.
-    where: oid ? { OR: [{ entraOid: oid }, { email }] } : { email },
+    where: clauseDeLIdentite(oid, email),
     select: { ...CHAMPS_UTILISATEUR, actif: true, entraOid: true, derniereConnexionLe: true },
     orderBy: { entraOid: { sort: "desc", nulls: "last" } },
   });
@@ -318,11 +359,7 @@ export async function resoudreUtilisateurConnecte(
   // si cette personne entre. Une identité valide sans fiche n'ouvre donc rien
   // — et le message ne dit pas si l'adresse est connue : il n'y a rien à
   // apprendre d'un refus.
-  if (!existant) return echecDroit(MESSAGE_SANS_ACCES);
-  if (!existant.actif) return echecDroit(MESSAGE_SANS_ACCES);
-  // Invitée, mais sans habilitation choisie : on l'a fait entrer dans la
-  // liste, pas encore dans le CRM.
-  if (!existant.habilitation) return echecDroit(MESSAGE_SANS_ACCES);
+  if (!ficheAdmise(existant)) return echecDroit(MESSAGE_SANS_ACCES);
 
   // Première connexion d'une fiche invitée : on l'attache au compte Microsoft,
   // et on le journalise — c'est un changement d'identité.

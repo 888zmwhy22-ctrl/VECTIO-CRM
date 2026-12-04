@@ -2603,6 +2603,83 @@ async function leJournalEstReserve(utilisateurs: Personne[]) {
   verifier("le COSMIC FOUNDER, lui, ouvre les traces d'accès", traces.statut === 200, `Statut ${traces.statut}.`);
 }
 
+/**
+ * 33. UNE IDENTITÉ MICROSOFT N'EST PAS UNE INVITATION (04/12/2026).
+ * L'application Entra n'exige pas d'attribution : tout compte du tenant passe
+ * Easy Auth. Un compte sans fiche, ou dont la fiche est désactivée, doit être
+ * refusé PARTOUT — page, fiche, action, API, MCP, document, export, flux —, avec
+ * le même message, et sans qu'aucune fiche naisse. Une personne invitée et
+ * active, elle, entre : sans ce témoin, un serveur qui refuserait tout le monde
+ * passerait le contrôle.
+ */
+async function uneIdentiteNonInviteeNEntrePas(utilisateurs: Personne[]) {
+  titre("33. Un compte Microsoft sans fiche active est refusé partout");
+  const temoin = utilisateurs.find((u) => u.habilitation === "ALTERNANT") ?? utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const candidat = await db.candidat.findFirst({ where: { ...ACTIF, anonymiseLe: null }, orderBy: ORDRE_FIXE, select: { id: true, nom: true } });
+  const document = await db.document.findFirst({ where: ACTIF, orderBy: ORDRE_FIXE, select: { id: true } });
+  if (!temoin || !candidat || !document) {
+    verifier("le jeu de démonstration a un témoin, un candidat et un document", false);
+    return;
+  }
+  const habilitation = await db.habilitation.findUniqueOrThrow({ where: { code: "ALTERNANT" }, select: { id: true } });
+  const suffixe = Date.now().toString(36);
+  const partie = await db.utilisateur.create({
+    data: { email: `partie-${suffixe}@vectio.test`, prenom: "Partie", nom: "Controle", actif: false, habilitationId: habilitation.id },
+  });
+  const inconnu: Personne = { id: `oid-inconnu-${suffixe}`, prenom: "Compte", nom: "DuTenant", email: `tenant-${suffixe}@vectio.test`, habilitation: "" };
+  const desactive: Personne = { id: partie.id, prenom: partie.prenom, nom: partie.nom, email: partie.email, habilitation: "ALTERNANT" };
+
+  const adresses = [
+    "/",
+    "/tableau-de-bord",
+    "/candidats",
+    `/candidats/${candidat.id}`,
+    "/comptes",
+    "/administration",
+    `/documents/${document.id}`,
+    "/exports/contacts",
+    "/api/v1/comptes",
+    "/api/v1/openapi.json",
+    "/mcp",
+    "/api/annonces",
+  ];
+  const MESSAGE = "Accès non autorisé";
+  const avant = await db.utilisateur.count();
+
+  for (const [libelle, qui] of [
+    ["un compte du tenant sans fiche", inconnu],
+    ["une fiche désactivée", desactive],
+  ] as const) {
+    const fuites: string[] = [];
+    for (const adresse of adresses) {
+      const reponse = await fetch(`${BASE}${adresse}`, { headers: enTetesDe(qui, "mistral"), redirect: "manual" });
+      const corps = await reponse.text();
+      if (reponse.status !== 403 || !corps.startsWith(MESSAGE) || corps.includes(candidat.nom)) {
+        fuites.push(`${adresse} → ${reponse.status}`);
+      }
+    }
+    // Une ACTION serveur est un POST : elle passe par la même porte.
+    const action = await fetch(`${BASE}/candidats`, {
+      method: "POST",
+      headers: { ...enTetesDe(qui, "mistral"), "next-action": "0".repeat(42), "content-type": "text/plain;charset=UTF-8" },
+      body: "[]",
+      redirect: "manual",
+    });
+    if (action.status !== 403) fuites.push(`action serveur → ${action.status}`);
+    verifier(`${libelle} : 403 « ${MESSAGE} » sur les ${adresses.length + 1} portes`, fuites.length === 0, fuites.join(", "));
+  }
+  verifier("aucune fiche n'est née de ces requêtes", (await db.utilisateur.count()) === avant);
+  verifier(
+    "ni la fiche désactivée n'a été rattachée au compte Microsoft",
+    (await db.utilisateur.findUniqueOrThrow({ where: { id: partie.id }, select: { entraOid: true } })).entraOid === null,
+  );
+
+  const page = await ouvrir(`/candidats/${candidat.id}`, temoin);
+  verifier("une personne invitée et active, elle, ouvre la même fiche", page.statut === 200, `Statut ${page.statut}.`);
+  const sante = await fetch(`${BASE}/sante`);
+  verifier("la sonde /sante reste publique", sante.status === 200, `Statut ${sante.status}.`);
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -2720,6 +2797,7 @@ async function main() {
     await lesContratsEtLaVigilance(utilisateurs);
     await lesExportsSontReserves(utilisateurs, besoin.id);
     await leJournalEstReserve(utilisateurs);
+    await uneIdentiteNonInviteeNEntrePas(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

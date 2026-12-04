@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
+  identiteAdmise,
   inviterUtilisateur,
   modifierUtilisateur,
   resoudreUtilisateurConnecte,
@@ -102,6 +103,55 @@ describe("une personne, deux portes, une seule identité", () => {
       where: { objet: "UTILISATEUR", objetId: parLEcran.id, champ: "entraOid" },
     });
     expect(identites).toBe(1);
+  });
+});
+
+describe("la porte du proxy : identiteAdmise (04/12/2026)", () => {
+  /**
+   * La même décision que `resoudreUtilisateurConnecte`, sans rien écrire :
+   * c'est elle que le proxy pose devant chaque page et chaque route.
+   */
+  it("une adresse inconnue du CRM n'est pas admise, et aucune fiche n'est créée", async () => {
+    const avant = await db.utilisateur.count();
+    expect(await identiteAdmise(identiteDe("compte.du.tenant@vectio.fr"))).toBe(false);
+    expect(await db.utilisateur.count()).toBe(avant);
+  });
+
+  it("une fiche désactivée, ou sans habilitation, n'est pas admise", async () => {
+    const partie = await creerUtilisateur("MANAGER");
+    await db.utilisateur.update({ where: { id: partie.id }, data: { actif: false } });
+    expect(await identiteAdmise(identiteDe(partie.email))).toBe(false);
+    // Même par son identifiant Microsoft, avec une autre adresse.
+    await db.utilisateur.update({ where: { id: partie.id }, data: { entraOid: "oid-partie" } });
+    expect(await identiteAdmise(identiteDe("autre-adresse@vectio.fr", "oid-partie"))).toBe(false);
+
+    const enAttente = await db.utilisateur.create({ data: { email: "porte-attente@vectio.fr", prenom: "A", nom: "B" } });
+    expect(await identiteAdmise(identiteDe(enAttente.email))).toBe(false);
+  });
+
+  it("une fiche active et habilitée est admise — sans que rien ne soit écrit", async () => {
+    const invitee = await creerUtilisateur("MANAGER");
+    const avant = await db.utilisateur.findUniqueOrThrow({ where: { id: invitee.id } });
+    expect(await identiteAdmise(identiteDe(invitee.email))).toBe(true);
+    const apres = await db.utilisateur.findUniqueOrThrow({ where: { id: invitee.id } });
+    expect(apres.entraOid).toBe(avant.entraOid);
+    expect(apres.derniereConnexionLe).toEqual(avant.derniereConnexionLe);
+  });
+
+  it("une identité illisible n'est pas admise", async () => {
+    expect(await identiteAdmise({})).toBe(false);
+    expect(await identiteAdmise(null)).toBe(false);
+  });
+
+  it("elle dit toujours la même chose que resoudreUtilisateurConnecte", async () => {
+    const active = await creerUtilisateur("MANAGER");
+    const desactivee = await creerUtilisateur("MANAGER");
+    await db.utilisateur.update({ where: { id: desactivee.id }, data: { actif: false } });
+    for (const identite of [identiteDe(active.email), identiteDe(desactivee.email), identiteDe("personne@vectio.fr")]) {
+      const admise = await identiteAdmise(identite);
+      const resolue = await resoudreUtilisateurConnecte(identite);
+      expect(admise).toBe(resolue.succes);
+    }
   });
 });
 

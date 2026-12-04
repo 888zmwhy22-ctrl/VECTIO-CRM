@@ -112,6 +112,19 @@ export function exigerUneAuthentificationSure(): void {
 const ADRESSES_PUBLIQUES = new Set(["/sante"]);
 
 /**
+ * Les adresses où une identité NON ADMISE passe quand même (`identiteNonAdmise`,
+ * `src/proxy.ts`) : la sonde, et en local l'écran de connexion — sans lui, un
+ * cookie qui désigne une fiche désactivée enfermerait le poste dehors. En
+ * ligne, `/connexion` renvoie sur l'accueil, qui refuse. Pure : les tests la
+ * lisent sans serveur.
+ */
+export function verifierLAdmission(mode: ModeAuthentification | null, chemin: string): boolean {
+  if (ADRESSES_PUBLIQUES.has(chemin)) return false;
+  if (mode === AUTHENTIFICATION_LOCALE && (chemin === "/connexion" || chemin.startsWith("/connexion/"))) return false;
+  return true;
+}
+
+/**
  * Le refus d'une requête, ou `null` pour la laisser passer. Pure : les tests
  * la lisent sans serveur.
  */

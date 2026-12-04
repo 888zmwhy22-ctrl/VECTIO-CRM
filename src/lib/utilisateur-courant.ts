@@ -42,6 +42,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
+  identiteAdmise,
   resoudreUtilisateurConnecte,
   type UtilisateurCourant,
 } from "@/lib/services/utilisateurs";
@@ -289,6 +290,28 @@ export async function contexteDeRequete(
       origine,
     },
   });
+}
+
+/**
+ * LA PORTE D'ENTRÉE, à chaque requête (sécurité du 04/12/2026). L'application
+ * Entra du CRM n'exige pas d'attribution : TOUT compte du Microsoft 365 du
+ * groupe passe Easy Auth et arrive ici avec un en-tête d'identité valide.
+ * Vrai quand cet en-tête désigne une personne que le CRM n'a pas invitée —
+ * aucune fiche, fiche désactivée, ou sans habilitation —, et le proxy répond
+ * alors « Accès non autorisé » avant toute page, action, route d'API,
+ * document ou flux. Sans cette porte, un tel compte ouvrait les pages en
+ * « non connecté », et celles qui lisent le vivier partagé montraient des
+ * noms de candidats.
+ *
+ * Faux quand il n'y a pas d'en-tête du tout : ce cas-là est déjà tranché par
+ * `refusDeRequete` (en ligne, 401 ; en local, l'écran de connexion). Ne
+ * décide qu'avec `identiteAdmise`, la même règle que `resoudreUtilisateurConnecte`,
+ * et n'écrit rien.
+ */
+export async function identiteNonAdmise(enTeteIdentite: string | null): Promise<boolean> {
+  const principal = decoderPrincipal(enTeteIdentite);
+  if (!principal) return false;
+  return !(await identiteAdmise(principal));
 }
 
 /**
