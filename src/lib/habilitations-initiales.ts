@@ -87,6 +87,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_MODELES_DOCUMENTS",
       // Lot 11c : les conseils de direction ne s'adressent qu'à lui.
       "VOIR_CONSEILS_DIRECTION",
+      // Lot 13 : le journal des modifications ne se lit que par lui.
+      "VOIR_JOURNAL",
       "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",

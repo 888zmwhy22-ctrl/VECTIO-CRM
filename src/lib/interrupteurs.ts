@@ -42,7 +42,7 @@ export type Interrupteur = {
   production: boolean;
 };
 
-type Environnement = Partial<Record<string, string | undefined>>;
+export type Environnement = Partial<Record<string, string | undefined>>;
 
 /**
  * LE CATALOGUE. Vide tant qu'aucun chantier n'est fusionné éteint.
@@ -239,6 +239,12 @@ export const INTERRUPTEURS = {
   EXPORTS: {
     libelle: "Exporter les listes et les analyses (Excel, PDF) — réservé aux Founders",
     chantier: "Lot 12 « Exports »",
+    recette: true,
+    production: false,
+  },
+  JOURNAL_RESERVE: {
+    libelle: "Journal des modifications et traces d'accès réservés au COSMIC FOUNDER",
+    chantier: "Lot 13 « Journal réservé »",
     recette: true,
     production: false,
   },

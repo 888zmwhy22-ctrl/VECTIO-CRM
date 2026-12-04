@@ -341,8 +341,13 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
   préférences d'affichage, seuils personnels ; journal (qui, quand, quel
   champ, ancienne et nouvelle valeur) ; jetons Microsoft Graph **chiffrés** ;
   appels à l'IA (qui, quand, quoi — **jamais le contenu**).
-- **Destinataires** : administrateurs ; la personne (« Mon profil ») ;
-  l'historique d'une fiche suit sa visibilité.
+- **Destinataires** : administrateurs ; la personne (« Mon profil »).
+  **Depuis le lot 13 (interrupteur `JOURNAL_RESERVE`), l'historique des
+  fiches et les traces d'accès ne se lisent que par le COSMIC FOUNDER**
+  (permission `VOIR_JOURNAL`) : le journal dit qui a fait quoi, il ne sert
+  pas à surveiller le travail de chacun. Le nom de qui a anonymisé une fiche
+  suit la même règle ; la date reste visible. L'export des données d'une
+  personne (droit d'accès, article 15) garde son journal.
 - **Sous-traitants** : Microsoft (Entra ID pour l'authentification, Azure).
 - **Conservation appliquée** : au départ, désactivation ; **anonymisation à
   la demande** d'un administrateur (« Ancien utilisateur n°X », règle 31). Le
@@ -360,7 +365,7 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 | Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
 | Accès sur invitation ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 |
 | Salaires et coûts : double condition permission + périmètre | règle 19 |
-| Journal de toute écriture, dans la même transaction ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, et depuis le lot 12 tout export de liste ou d'analyse — réservé aux Founders, avec son nombre de lignes —, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39, 52 ; audit B1, I5 |
+| Journal de toute écriture, dans la même transaction, lisible du seul COSMIC FOUNDER depuis le lot 13 (`VOIR_JOURNAL`, règle 53) ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, et depuis le lot 12 tout export de liste ou d'analyse — réservé aux Founders, avec son nombre de lignes —, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39, 52, 53 ; audit B1, I5 |
 | Aucune suppression des données métier ; anonymisation seulement par deux fichiers contrôlés | règles 8, 16 |
 | Secrets dans Azure Key Vault, lus par identité managée ; aucun secret dans le dépôt | règle 12 |
 | Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |

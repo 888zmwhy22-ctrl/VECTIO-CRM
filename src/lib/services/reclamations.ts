@@ -51,7 +51,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerEcriture, exigerLecture, exigerPermission } from "@/lib/services/droits";
-import { journaliserArchivage, journaliserCreation, journaliserModification, lireJournal } from "@/lib/services/journal";
+import { journaliserArchivage, journaliserCreation, journaliserModification, lireJournal, voitLeJournal } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
 import {
   MISSIONS_QUI_OCCUPENT,
@@ -814,9 +814,12 @@ export async function lireRattachementPropose(
  * Le journal des ACTIONS d'une réclamation, fusionné et du plus récent au plus
  * ancien : qui a décidé quoi, qui l'a dit fait, qui a jugé l'efficacité —
  * ce que l'auditeur cherche en premier (10.2.2). Chaque événement passe par
- * `lireJournal`, donc par la même visibilité que la réclamation.
+ * `lireJournal`, donc par la même visibilité que la réclamation. Et, depuis le
+ * lot 13, réservé comme tout journal (`voitLeJournal`) : `null` pour qui n'a
+ * pas à le lire.
  */
 export async function lireJournalDesActions(reclamationId: string, contexte: Contexte) {
+  if (!voitLeJournal(contexte)) return null;
   if (refusFonctionEteinte("QUALITE_ISO")) return { evenements: [], total: 0 };
   const actions = await db.actionQualite.findMany({ where: { reclamationId }, select: { id: true } });
   const journaux = await Promise.all(actions.map((action) => lireJournal("ACTION_QUALITE", action.id, contexte, 50)));

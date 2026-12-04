@@ -24,7 +24,7 @@ import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerBesoin } from "@/app/besoins/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
 import { suggererCandidats } from "@/lib/services/positionnements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -82,7 +82,7 @@ export default async function FicheBesoin({
   const [fiche, utilisateurs, journal, suggestions] = await Promise.all([
     lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
-    lireJournal("BESOIN", id, contexte),
+    lireJournalReserve("BESOIN", id, contexte),
     suggererCandidats(id, contexte),
   ]);
 
@@ -198,7 +198,7 @@ export default async function FicheBesoin({
           ) : null}
 
           {/* --- Journal des modifications --- */}
-          <JournalModifications evenements={journal.evenements} total={journal.total} />
+          {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
         </div>
 
         {/* ------------------------------------------------------------------ */}

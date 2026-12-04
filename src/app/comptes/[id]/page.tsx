@@ -46,7 +46,7 @@ import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SatisfactionDuCompte } from "@/components/qualite/sections-suivi";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheCompte, lireResumeCompte, type FicheCompte as DonneesFiche, type ResumeCompte } from "@/lib/services/comptes";
 import { listerAccesDuCompte, personnesAQuiPartager } from "@/lib/services/acces-comptes";
 import { CaseClientHistorique } from "@/app/comptes/[id]/case-client-historique";
@@ -139,7 +139,7 @@ export default async function FicheCompte({
   const [fiche, utilisateurs, journal, collaborateurs, resume, carte, score] = await Promise.all([
     lireFicheCompte(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
-    lireJournal("COMPTE", id, contexte),
+    lireJournalReserve("COMPTE", id, contexte),
     // On n'interroge pas la base pour une liste qu'on n'affichera pas.
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
     lireResumeCompte(id, contexte),
@@ -445,7 +445,7 @@ export default async function FicheCompte({
   const blocJournalModifs = (
     <>
           {/* --- Journal des modifications --- */}
-          <JournalModifications evenements={journal.evenements} total={journal.total} />
+          {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
     </>
   );
   const blocTaches = (

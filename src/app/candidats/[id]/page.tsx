@@ -32,7 +32,7 @@ import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from 
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
-import { lireJournal } from "@/lib/services/journal";
+import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheCandidat } from "@/lib/services/candidats";
 import { montantPropose, verifierPassage } from "@/lib/services/recrutement";
 import { euros } from "@/lib/baremes";
@@ -102,7 +102,7 @@ export default async function FicheCandidat({
   const [fiche, utilisateurs, journal, passage, moi, accords] = await Promise.all([
     lireFicheCandidat(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
-    lireJournal("CANDIDAT", id, contexte),
+    lireJournalReserve("CANDIDAT", id, contexte),
     verifierPassage(id, contexte),
     utilisateurCourant(),
     // Lot 11b : toute personne de la ligne de qui suit ce candidat peut
@@ -337,7 +337,7 @@ export default async function FicheCandidat({
             </Carte>
           ) : null}
 
-          <JournalModifications evenements={journal.evenements} total={journal.total} />
+          {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
         </div>
 
         {/* ------------------------------------------------------------------ */}
