@@ -30,6 +30,11 @@
  *     passer du tout (défaut B3) : l'application refuse déjà de démarrer
  *     (`src/lib/authentification.ts`), ceci est la seconde ceinture.
  *
+ *  4. (Plus bas, avant la CSP.) UNE IDENTITÉ QUE LE CRM N'A PAS INVITÉE EST
+ *     REFUSÉE ICI, quelle que soit l'adresse : aucune fiche, fiche
+ *     désactivée ou sans habilitation → 403 « Accès non autorisé ». Easy
+ *     Auth laisse entrer tout le tenant ; c'est cette ligne qui ferme.
+ *
  *  3. LA POLITIQUE DE SÉCURITÉ DU CONTENU (CSP). Elle interdit au navigateur
  *     d'exécuter un script qui ne vient pas de nous — la dernière barrière si
  *     une faille permettait d'injecter du code dans une fiche. Elle doit être
@@ -39,8 +44,10 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { modeAuthentification, refusDeRequete } from "@/lib/authentification";
+import { modeAuthentification, refusDeRequete, verifierLAdmission } from "@/lib/authentification";
 import { COOKIE_PRINCIPAL, EN_TETE_PRINCIPAL } from "@/lib/principal-client";
+import { MESSAGE_SANS_ACCES } from "@/lib/services/utilisateurs";
+import { identiteNonAdmise } from "@/lib/utilisateur-courant";
 
 /**
  * Jeton à usage unique. Le navigateur n'exécutera que les scripts qui le
@@ -78,7 +85,7 @@ function politiqueSecurite(nonce: string, enDeveloppement: boolean): string {
   ].join("; ");
 }
 
-export function proxy(requete: NextRequest) {
+export async function proxy(requete: NextRequest) {
   const enTetes = new Headers(requete.headers);
   const enDeveloppement = process.env.NODE_ENV !== "production";
   const mode = modeAuthentification();
@@ -95,6 +102,19 @@ export function proxy(requete: NextRequest) {
   if (refus) {
     return new NextResponse(refus.message, {
       status: refus.statut,
+      headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+
+  // 4. UNE IDENTITÉ MICROSOFT N'EST PAS UNE INVITATION (04/12/2026). Tout
+  //    compte du tenant passe Easy Auth ; seul celui qui a une fiche ACTIVE
+  //    et HABILITÉE va plus loin. Le même message dans tous les cas (règle 10).
+  if (
+    verifierLAdmission(mode, requete.nextUrl.pathname) &&
+    (await identiteNonAdmise(enTetes.get(EN_TETE_PRINCIPAL)))
+  ) {
+    return new NextResponse(MESSAGE_SANS_ACCES, {
+      status: 403,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
   }

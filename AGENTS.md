@@ -162,7 +162,19 @@ décision, pas paraphraser le *quoi* du code.
     active ET dotée d'une habilitation, la réponse est « Accès non autorisé »
     — le même message dans tous les cas, parce qu'un refus qui distinguerait
     « inconnue » de « désactivée » apprendrait à un inconnu qui travaille ici.
-    Il n'y a plus de création automatique à la première connexion. Jusqu'au
+    Il n'y a plus de création automatique à la première connexion.
+    **LA PORTE EST LE PROXY** (04/12/2026) : l'application Entra n'exige pas
+    d'attribution, donc TOUT compte du tenant passe Easy Auth avec un
+    en-tête valide. `src/proxy.ts` appelle `identiteNonAdmise`
+    (`utilisateur-courant.ts` → `identiteAdmise`, `services/utilisateurs.ts`,
+    même règle `ficheAdmise` que `resoudreUtilisateurConnecte`, SANS
+    écriture) sur CHAQUE requête et répond 403 « Accès non autorisé » —
+    pages, actions, API, MCP, documents, exports, flux. Seules `/sante` et,
+    en local, `/connexion` y échappent (`verifierLAdmission`). Avant cette
+    porte, un tel compte ouvrait les pages en « non connecté » et lisait les
+    noms du vivier partagé. `tests/authentification.test.ts`,
+    `tests/services/utilisateurs.test.ts` et `npm run test:ecrans`
+    (contrôle 33) la tiennent. Jusqu'au
     lot 3, c'est un simple choix mémorisé dans un cookie, PAS une
     authentification. Au lot 3, seul ce fichier changera (Entra ID). Toute
     création renseigne son propriétaire, son auteur ou son assigné avec

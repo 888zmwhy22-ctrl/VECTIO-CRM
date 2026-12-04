@@ -112,6 +112,19 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Accès refusé partout à un compte non invité (04/12/2026)
+
+Couvert par `tests/authentification.test.ts`, `tests/services/utilisateurs.test.ts`
+et `npm run test:ecrans` (contrôle 33). Aucun interrupteur : c'est une
+correction de sécurité, active partout dès la livraison.
+
+- [ ] En recette, avec un compte Microsoft du groupe qui n'a PAS de fiche
+      dans le CRM : l'accueil, une fiche, `/api/v1/comptes` répondent
+      « Accès non autorisé — contactez votre administrateur. » ; aucune fiche
+      n'apparaît dans Administration › Utilisateurs
+- [ ] Désactiver une fiche de test, puis s'y connecter : même message
+- [ ] Avec un compte invité et actif : tout s'ouvre comme avant
+
 ### Dossier de compétences déposé à la main (04/12/2026)
 
 Couvert par `tests/services/dossier-competences-manuel.test.ts`.

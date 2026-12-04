@@ -13,6 +13,7 @@ import {
   modeAuthentification,
   refusAuthentification,
   refusDeRequete,
+  verifierLAdmission,
 } from "@/lib/authentification";
 import { encoderPrincipal } from "@/lib/principal-client";
 
@@ -91,6 +92,39 @@ describe("le proxy refuse une requête sans identité Easy Auth", () => {
 
   it("mode local : l'identité vient du cookie, le proxy ne refuse rien", () => {
     expect(refusDeRequete("locale", "/tableau-de-bord", null)).toBeNull();
+  });
+});
+
+describe("une identité Microsoft n'est pas une invitation (04/12/2026)", () => {
+  /**
+   * L'application Entra n'exige pas d'attribution : tout compte du tenant
+   * passe Easy Auth. Le proxy vérifie donc, à CHAQUE requête, que l'identité
+   * désigne une fiche active et habilitée (`identiteNonAdmise`). Seules la
+   * sonde et, en local, l'écran de connexion y échappent.
+   */
+  it("partout, pages comme API, l'admission est vérifiée", () => {
+    for (const chemin of ["/", "/candidats/x", "/api/v1/comptes", "/mcp", "/documents/x", "/exports/contacts", "/api/annonces"]) {
+      expect(verifierLAdmission("azure", chemin), chemin).toBe(true);
+      expect(verifierLAdmission("locale", chemin), chemin).toBe(true);
+    }
+  });
+
+  it("la sonde y échappe ; l'écran de connexion seulement sur le poste", () => {
+    expect(verifierLAdmission("azure", "/sante")).toBe(false);
+    expect(verifierLAdmission("locale", "/connexion")).toBe(false);
+    expect(verifierLAdmission("azure", "/connexion")).toBe(true);
+    expect(verifierLAdmission("locale", "/connexionx")).toBe(true);
+  });
+
+  it("le proxy appelle la vérification avant de laisser passer quoi que ce soit", () => {
+    const proxy = readFileSync("src/proxy.ts", "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const verification = proxy.indexOf("identiteNonAdmise(");
+    expect(proxy).toContain("verifierLAdmission(mode, requete.nextUrl.pathname)");
+    expect(verification).toBeGreaterThan(-1);
+    expect(verification).toBeLessThan(proxy.indexOf("NextResponse.next("));
+    expect(proxy).toContain("MESSAGE_SANS_ACCES");
   });
 });
 
