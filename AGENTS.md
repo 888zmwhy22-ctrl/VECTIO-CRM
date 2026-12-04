@@ -1804,6 +1804,12 @@ décision, pas paraphraser le *quoi* du code.
     perdre ni inventer** (lot « Dossier de compétences », interrupteur
     `DOSSIER_COMPETENCES`, `services/dossier-competences.ts`).
 
+    - **ÉTEINT EN RECETTE COMME EN PRODUCTION** (décision de Louis du
+      04/12/2026, point I2 non tranché, option C) : les dossiers se font
+      hors du CRM et se DÉPOSENT à la main, pièce « Dossier de compétences »
+      du dépôt ordinaire, qui ne dépend pas de l'interrupteur. Ne pas retirer
+      le code du générateur : il attend la décision.
+
     - **LA LECTURE EST CELLE DU CRM** : le dernier CV déposé sur la fiche,
       lu par `lireTexteCv` et `lireProfil` (règle 23), rangé par des
       fonctions pures (`src/lib/dossier-competences.ts`) — ni IA ni réseau,

@@ -228,10 +228,14 @@ export const INTERRUPTEURS = {
   },
   // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
   // anonymisé, depuis la fiche candidat — sans IA.
+  // ÉTEINT AUSSI EN RECETTE (décision de Louis du 04/12/2026) : les dossiers
+  // se font par son agent, sur son Mac, et se déposent à la main sur la fiche
+  // (pièce « Dossier de compétences », dépôt ordinaire, qui ne dépend pas de
+  // cet interrupteur). Le code reste : le point I2 n'est pas tranché.
   DOSSIER_COMPETENCES: {
     libelle: "Dossier de compétences généré depuis le CV, sans IA",
     chantier: "Lot « Dossier de compétences »",
-    recette: true,
+    recette: false,
     production: false,
   },
   // Lot 12 « Exports » (03/12/2026) : listes et analyses en Excel ou en page

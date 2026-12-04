@@ -32,6 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
+| 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
@@ -110,6 +111,19 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Dossier de compétences déposé à la main (04/12/2026)
+
+Couvert par `tests/services/dossier-competences-manuel.test.ts`.
+Interrupteur `DOSSIER_COMPETENCES` éteint en recette et en production
+(point I2 non tranché, option C — section 3).
+
+- [ ] En recette, fiche d'un candidat : plus de bouton « Dossier de
+      compétences », et `/candidats/<id>/dossier-competences` tapé à la main
+      donne une page introuvable
+- [ ] Documents › déposer un .docx puis un PDF de type « Dossier de
+      compétences » : les deux apparaissent dans la liste des pièces, se
+      téléchargent, et la Bibliothèque les retrouve sous la référence C-…
 
 ### Lot 13 — Journal réservé au COSMIC FOUNDER (04/12/2026)
 
