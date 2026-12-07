@@ -245,9 +245,11 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
     menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
     tuiles: ["synchronisations", "rapprochement", "acces", "import", "parametres-financiers", "ia", "api"],
   },
+  // Lot 15 : la finance est réservée à `VOIR_FINANCE` (les deux Founders) —
+  // le Directeur perd l'explorateur, la synchronisation et le rapprochement.
   DIRECTEUR: {
-    menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
-    tuiles: ["organigramme", "synchronisations", "rapprochement", "import", "ia", "api"],
+    menu: [...SOCLE_DU_MENU, "administration"],
+    tuiles: ["organigramme", "import", "ia", "api"],
   },
   RESPONSABLE: { menu: SOCLE_DU_MENU, tuiles: [] },
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
@@ -397,6 +399,14 @@ function apresMigration(permissions: Set<Permission>): Set<Permission> {
   return suite;
 }
 
+/** Les pages que le lot 15 réserve à `VOIR_FINANCE`. */
+const PAGES_FINANCIERES = [
+  "/tableau-de-bord?onglet=finance",
+  "/pilotage/synchronisations",
+  "/pilotage/rapprochement",
+  "/pilotage/explorateur",
+];
+
 describe("plan du site — aucune habilitation ne perd une page", () => {
   for (const habilitation of HABILITATIONS_INITIALES) {
     it(`${habilitation.code} garde l'accès à chaque page qu'il avait`, () => {
@@ -411,7 +421,10 @@ describe("plan du site — aucune habilitation ne perd une page", () => {
       );
       const perdues = ANCIEN_MENU.filter((entree) => entree.visible(avant))
         .map((entree) => REDIRECTIONS.find((r) => r.source === entree.href)?.destination ?? entree.href)
-        .filter((cible) => !destinations.some((destination) => couvre(destination, cible)));
+        .filter((cible) => !destinations.some((destination) => couvre(destination, cible)))
+        // LOT 15, DÉCISION DE LOUIS : la finance est retirée à qui n'a pas
+        // `VOIR_FINANCE`. La seule perte voulue, et elle est nommée.
+        .filter((cible) => apres.has("VOIR_FINANCE") || !PAGES_FINANCIERES.includes(cible));
       expect(perdues).toEqual([]);
     });
   }

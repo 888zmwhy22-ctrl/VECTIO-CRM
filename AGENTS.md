@@ -567,8 +567,8 @@ décision, pas paraphraser le *quoi* du code.
       le salaire proposé à la Propal dans sa rémunération si elle est vide.
     - **Écrire un coût n'est pas le voir** : deux permissions distinctes. Un
       responsable consulte la marge de son équipe sans négocier les salaires.
-      Les **prétentions** et le **montant proposé** n'en font pas partie : le
-      recrutement en a besoin pour décider d'un passage en EC1 ou en Propal.
+      **DEPUIS LE LOT 15, LES PRÉTENTIONS ET LE MONTANT PROPOSÉ SONT RÉSERVÉS
+      AUSSI** (règle 55) : décision de Louis, qui remplace celle d'avant.
     - Une mission ANNULÉE avant démarrage n'a occupé personne ; une mission
       « à démarrer » occupe déjà, pour l'avenir. L'écran de staffing dit donc
       « disponible, puis pris le JJ/MM » — sans quoi il mentirait.
@@ -724,11 +724,10 @@ décision, pas paraphraser le *quoi* du code.
       arithmétiquement et faux pour tout le monde. Et un mois entier se compare
       au mois entier précédent, pas aux 31 jours qui précèdent — du 31 août au
       30 septembre est juste et incompréhensible.
-    - **Les tableaux de bord financiers sont OUVERTS À TOUT LE MONDE**
-      (onglet Finance du tableau de bord), à la différence de l'explorateur et du
-      rapprochement. C'est voulu : un ingénieur d'affaires doit voir ses CRA
-      manquants et ses factures en retard, sinon les contrôles ne servent qu'à
-      faire des reproches en réunion. Le périmètre borne ce qu'il voit
+    - **Les tableaux de bord financiers sont RÉSERVÉS À `VOIR_FINANCE`**
+      depuis le lot 15 (règle 55, décision de Louis qui remplace l'ouverture
+      à tous) : onglet Finance, explorateur, rapprochement, synchronisation,
+      alertes financières, exports financiers. Le périmètre borne ce qu'on voit
       (règle 17), la marge réelle lui reste masquée (règle 19), et les trois
       déclinaisons — entité, agence, personne — rappellent le même
       `lireChiffresFinanciers` plutôt que de regrouper en SQL. **Le masque doit
@@ -1477,7 +1476,9 @@ décision, pas paraphraser le *quoi* du code.
       Les fonctions `calculer…` n'ont pas de contexte et restent hors du
       catalogue d'API ; la lecture publique est `lireVariable`.
     - **QUI VOIT SE LIT DANS LA PYRAMIDE** (`peutVoirLeVariable`) : le sien et
-      sa descendance, jamais un pair ni par la portée. Le détail des lignes
+      sa descendance, jamais un pair ni par la portée — sauf avec
+      `VOIR_VARIABLES_DE_TOUS` (lot 15, les deux Founders), qui ouvre tout le
+      monde (`personnesDuVariable`). Le détail des lignes
       calculées sur la marge est masqué sans `FINANCE_VOIR_COUTS`. Consulter
       le variable d'un autre écrit une ligne `CONSULTATION_VARIABLE` au
       journal, UNE par lecteur, personne et jour — garantie par un index
@@ -1592,6 +1593,11 @@ décision, pas paraphraser le *quoi* du code.
 42. **La qualité est un registre, et il se lit comme ses fiches** (lot
     « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur
     `QUALITE_ISO` (règle 40).
+
+    **DEPUIS LE LOT 15, LA QUALITÉ EST AU COSMIC FOUNDER SEUL** (règle 55) :
+    `refusQualite` (`droits.ts`, case `QUALITE_PILOTER`) ferme chaque service
+    de la qualité. Ce qui suit vaut pour qui l'a. Les autres ne gardent que
+    « Signaler une réclamation » (`QUALITE_DECLARER`, `declarerReclamation`).
 
     - **UNE RÉCLAMATION SE LIT COMME SA FICHE RATTACHÉE** — mission, compte
       ou consultant — par UNE fonction, `refusSurReclamation`
@@ -2076,6 +2082,44 @@ décision, pas paraphraser le *quoi* du code.
       `DECISION` au journal du contact. Elle lève les échanges SAISIS avant
       elle (`creeLe`) : un appel consigné ensuite réserve de nouveau.
     - `npm run test:ecrans` (contrôle 34) l'éprouve dans les deux sens.
+
+55. **Qui voit quoi : la qualité, l'argent et le variable** (lot 15,
+    décisions de Louis du 07/12/2026, qui remplacent celles qui les
+    contredisent, règle 19 comprise). Louis compose lui-même ses
+    habilitations ; le code ne pose les nouvelles cases que sur COSMIC
+    FOUNDER et Founder (migration `lot15_visibilite`).
+
+    - **LA QUALITÉ** : registre, réclamations, points de suivi, enquêtes,
+      prestataires, indicateurs, dossier ISO et relances de Ma journée se
+      ferment par `refusQualite` (`QUALITE_PILOTER`, COSMIC FOUNDER seul) —
+      « introuvable » pour les autres, onglet et ⌘K compris. SEULE EXCEPTION :
+      « Signaler une réclamation » (`QUALITE_DECLARER`), un bouton sur les
+      fiches et dans ⌘K. La réclamation part chez qui pilote
+      (`piloteDeLaQualite`, désigné par sa PERMISSION) ; le déclarant lit
+      « transmise » et n'en voit ni le registre ni la suite.
+    - **LES RÉMUNÉRATIONS, TROIS CASES** (`visibilite.ts`, seul endroit) :
+      · `FINANCE_VOIR_COUTS` (« Voir toutes les rémunérations ») : tout, dans
+        son périmètre — tout le groupe pour les Founders ;
+      · `VOIR_REMUNERATIONS_RECRUTEMENT` : prétention, salaire et TJM
+        proposés d'un candidat EN RECRUTEMENT (`STATUTS_EN_RECRUTEMENT` : en
+        process, en veille), dans tout le groupe (`remunerationRecrutementVisible`) ;
+      · `VOIR_REMUNERATIONS_MISSIONS` : salaire ou TJM d'achat d'une personne
+        dont une mission EN COURS OU À DÉMARRER est dans son périmètre
+        (`visibiliteFinanciere`), et TJM vendu, coût et marge d'une mission
+        de son périmètre (`chiffresDeMissionVisibles`).
+      Rien sur les autres consultants. Le masque vaut pour la fiche, la
+      liste, le formulaire, le journal, l'export RGPD, la moulinette, la
+      suggestion de candidats, le panneau du D+ et l'API. **On n'efface pas ce
+      qu'on ne voit pas** : `modifierCandidat` garde une prétention masquée.
+    - **LE VARIABLE** : soi et toute sa descendance ; `VOIR_VARIABLES_DE_TOUS`
+      ouvre tout le monde.
+    - **LA FINANCE** : `VOIR_FINANCE` (`voitLaFinance`, `refusSansFinance`)
+      ferme l'onglet Finance, l'explorateur, le rapprochement, la
+      synchronisation, les alertes financières, les exports financiers et
+      `consulterChiffresFinanciers` (la porte de l'API). `lireChiffresFinanciers`
+      reste le CALCUL que relisent objectifs, variable et challenges.
+    - `tests/services/visibilite-lot15.test.ts` éprouve chaque case dans les
+      deux sens ; `npm run test:ecrans` (contrôle 35) l'éprouve à l'écran.
 
 ## Avant de livrer
 

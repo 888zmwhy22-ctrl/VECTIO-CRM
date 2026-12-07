@@ -427,7 +427,21 @@ export async function calculerVariable(personneId: string, annee: number, mainte
 export async function peutVoirLeVariable(contexte: Contexte, personneId: string): Promise<boolean> {
   if (!contexte.utilisateurId) return false;
   if (personneId === contexte.utilisateurId) return true;
-  return (await descendanceDe(contexte.utilisateurId)).includes(personneId);
+  return (await personnesDuVariable(contexte)).includes(personneId);
+}
+
+/**
+ * Les personnes dont on voit le variable : soi et sa descendance (N-1, N-2…),
+ * ou TOUT LE MONDE avec « Voir le variable de tout le monde » (lot 15, posée
+ * sur les deux Founders). Une permission, pas une portée : la règle ci-dessus
+ * tient pour tous les autres.
+ */
+async function personnesDuVariable(contexte: Contexte): Promise<string[]> {
+  if (!contexte.utilisateurId) return [];
+  if (aLaPermission(contexte, "VOIR_VARIABLES_DE_TOUS")) {
+    return (await db.utilisateur.findMany({ select: { id: true } })).map((personne) => personne.id);
+  }
+  return descendanceDe(contexte.utilisateurId);
 }
 
 /**
@@ -435,9 +449,9 @@ export async function peutVoirLeVariable(contexte: Contexte, personneId: string)
  * sa descendance quelqu'un qui en a un. Pour les autres, il est ABSENT —
  * jamais une page vide.
  */
-export async function aUnVariableAVoir(utilisateurId: string | null): Promise<boolean> {
-  if (!utilisateurId) return false;
-  const personnes = await descendanceDe(utilisateurId);
+export async function aUnVariableAVoir(contexte: Contexte): Promise<boolean> {
+  if (!contexte.utilisateurId) return false;
+  const personnes = await personnesDuVariable(contexte);
   return (await db.posteUtilisateur.count({ where: { utilisateurId: { in: personnes }, posteId: { not: null } } })) > 0;
 }
 
@@ -775,7 +789,7 @@ export async function lireVariableEquipe(
   if (!analyse.success) return echecValidation(analyse.error);
   if (!contexte.utilisateurId) return echecDroit("Connectez-vous pour voir votre équipe.");
   const annee = analyse.data.annee ?? maintenant.getFullYear();
-  const descendance = (await descendanceDe(contexte.utilisateurId)).filter((id) => id !== contexte.utilisateurId);
+  const descendance = (await personnesDuVariable(contexte)).filter((id) => id !== contexte.utilisateurId);
   const avecPoste = await db.utilisateur.findMany({
     where: { id: { in: descendance }, postes: { some: { posteId: { not: null }, du: { lte: `${annee}-12-31` } } } },
     orderBy: [{ prenom: "asc" }, { nom: "asc" }],

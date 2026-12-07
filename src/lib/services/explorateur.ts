@@ -63,7 +63,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerPermission, peutVoirCouts } from "@/lib/services/droits";
+import { exigerPermission, peutVoirCouts, refusSansFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { refusExport } from "@/lib/services/exports";
 import { tracerExportExplorateur } from "@/lib/services/journal";
@@ -135,7 +135,7 @@ export async function explorerIndicateurs(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<Exploration>> {
-  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaExploration.safeParse(entree);
@@ -633,7 +633,7 @@ export async function lireDetailIndicateur(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DetailIndicateur>> {
-  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaDetailIndicateur.safeParse(entree);
@@ -861,7 +861,7 @@ export type VueMiseDeCote = {
 
 /** Les vues du groupe, par ordre alphabétique. */
 export async function listerVues(contexte: Contexte): Promise<ResultatService<VueMiseDeCote[]>> {
-  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const vues = await db.vueFinanciere.findMany({
@@ -892,7 +892,7 @@ export async function enregistrerVue(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; nom: string }>> {
-  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaVueFinanciere.safeParse(entree);
@@ -936,7 +936,7 @@ export async function lireDetailDeLaLigne(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DetailIndicateur>> {
-  const refus = exigerPermission(contexte, "FINANCE_EXPLORER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_EXPLORER");
   if (refus) return refus;
 
   const analyse = schemaExploration.safeParse(entree);

@@ -140,8 +140,28 @@ export const PERMISSIONS = [
   {
     valeur: "FINANCE_VOIR_COUTS",
     domaine: "FINANCE",
-    libelle: "Voir les salaires et les TJM d'achat",
-    aide: "Uniquement dans son périmètre : la rémunération d'un consultant suivi par une autre équipe reste masquée, journal des modifications compris.",
+    libelle: "Voir toutes les rémunérations",
+    aide: "Salaires, TJM d'achat, prétentions, montants proposés et TJM vendus de tout son périmètre — tout le groupe pour qui a la portée groupe. C'est la case des Founders ; pour un manager, préférer les deux cases ci-dessous.",
+  },
+  // Lot 15 (décision de Louis du 07/12/2026) : deux cases plus étroites que
+  // la précédente, pour un Business Manager.
+  {
+    valeur: "VOIR_REMUNERATIONS_RECRUTEMENT",
+    domaine: "FINANCE",
+    libelle: "Voir les rémunérations en recrutement",
+    aide: "Prétention, salaire proposé et TJM des candidats, freelances et portés EN COURS DE RECRUTEMENT (en process ou en veille), dans tout le groupe. Rien sur les consultants déjà recrutés.",
+  },
+  {
+    valeur: "VOIR_REMUNERATIONS_MISSIONS",
+    domaine: "FINANCE",
+    libelle: "Voir les rémunérations de mes missions",
+    aide: "Pour les consultants, freelances et portés EN MISSION dans son périmètre : salaire ou TJM d'achat, TJM vendu au client et marge de la mission. Rien sur les autres consultants.",
+  },
+  {
+    valeur: "VOIR_FINANCE",
+    domaine: "FINANCE",
+    libelle: "Voir la finance",
+    aide: "L'onglet Finance du tableau de bord, l'espace Finance, l'explorateur, le rapprochement, les alertes financières et les exports financiers. Sans cette case, rien de tout cela n'apparaît — ni onglet, ni bouton, ni adresse tapée à la main.",
   },
   {
     valeur: "FINANCE_MODIFIER_COUTS",
@@ -324,6 +344,12 @@ export const PERMISSIONS = [
     domaine: "ADMINISTRATION",
     libelle: "Libérer la réservation de n'importe quel contact",
     aide: "Un contact avec qui un collègue a eu un vrai échange lui est réservé : il sort du mode appel des autres. Celui qui le suit et sa ligne hiérarchique peuvent toujours lever cette réservation ; cette case le permet sur tous les contacts. Chaque libération est journalisée. Réservée au COSMIC FOUNDER (lot 14).",
+  },
+  {
+    valeur: "VOIR_VARIABLES_DE_TOUS",
+    domaine: "ADMINISTRATION",
+    libelle: "Voir le variable de tout le monde",
+    aide: "Chacun voit déjà le sien et celui de toute sa descendance. Cette case ouvre celui de tous les collaborateurs.",
   },
   {
     valeur: "VALIDER_VARIABLES",

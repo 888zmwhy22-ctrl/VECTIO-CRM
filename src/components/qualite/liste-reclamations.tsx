@@ -17,6 +17,7 @@ import {
   TYPES_RECLAMATION,
   lireReferentiel,
 } from "@/lib/referentiels";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { listerReclamations, type ReclamationResumee } from "@/lib/services/reclamations";
 import type { Contexte } from "@/lib/services/contexte";
 import { formaterDate } from "@/lib/utils";
@@ -149,8 +150,22 @@ export async function ReclamationsDeLaFiche({
   messageVide: string;
 }) {
   const resultat = await listerReclamations(contexte, { ...filtre, ouvertesSeulement: false });
-  if (!resultat.succes) return null;
-  const peutDeclarer = modifiable && !contexte.observateur && contexte.habilitation.permissions.has("QUALITE_DECLARER");
+  const peutDeclarer =
+    fonctionActive("QUALITE_ISO") &&
+    modifiable &&
+    !contexte.observateur &&
+    contexte.habilitation.permissions.has("QUALITE_DECLARER");
+  // Lot 15 : sans le registre (COSMIC FOUNDER seul), il reste le bouton.
+  if (!resultat.succes) {
+    return peutDeclarer ? (
+      <div className="flex justify-end">
+        <Link href={adresseDeclarer} className="inline-flex items-center gap-2 text-sm text-marque-texte hover:text-marque-texte-fort">
+          <ShieldAlert className="h-4 w-4" aria-hidden />
+          Signaler une réclamation
+        </Link>
+      </div>
+    ) : null;
+  }
   return (
     <SectionReclamations
       reclamations={resultat.donnees}

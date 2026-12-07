@@ -22,10 +22,10 @@
  * =============================================================================
  */
 
+import { refusQualite } from "@/lib/services/droits";
 import { addDays, endOfDay, startOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { compteVisible } from "@/lib/perimetre";
 import {
   RYTHMES_QUALITE_PAR_DEFAUT,
@@ -81,7 +81,7 @@ export async function modifierParametresQualite(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<ReglagesQualite>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_PILOTER");
   if (refus) return refus;
@@ -127,7 +127,7 @@ export async function enregistrerPointSuivi(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string; proposerReclamation: boolean }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaPointSuivi.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -200,7 +200,7 @@ export async function enregistrerEnquete(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string; proposerReclamation: boolean }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaEnqueteSatisfaction.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -240,7 +240,7 @@ export async function changerArchivageSuivi(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const fiche =
     objet === "POINT_SUIVI"
@@ -357,7 +357,7 @@ export async function lireSuiviMission(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<SuiviDeMission>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const mission = await db.mission.findUnique({
     where: { id: missionId },
@@ -391,7 +391,7 @@ export async function lireSuiviConsultant(
   candidatId: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ points: PointDeLaPersonne[]; peutSaisirHorsMission: boolean }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const candidat = await db.candidat.findUnique({
     where: { id: candidatId },
@@ -443,7 +443,7 @@ export async function lireSatisfactionCompte(
   compteId: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ moyenne: number | null; nombre: number; dernieres: { reponduLe: Date; note: number; commentaire: string | null; missionId: string }[] }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const compte = await db.compte.findUnique({ where: { id: compteId }, select: { id: true, entite: true, proprietaireId: true } });
   const perimetre = await perimetreDe(contexte);
@@ -485,7 +485,7 @@ export const HORIZON_SUIVI_JOURS = 7;
 
 /** Ce que JE dois faire sur les missions que je porte : points dus, enquêtes attendues. */
 export async function lireRelancesSuivi(contexte: Contexte, maintenant = new Date()): Promise<RelanceSuivi[]> {
-  if (refusFonctionEteinte("QUALITE_ISO") || !contexte.utilisateurId) return [];
+  if (refusQualite(contexte) || !contexte.utilisateurId) return [];
   const reglages = await lireParametresQualite();
   const [missions] = await Promise.all([
     db.mission.findMany({

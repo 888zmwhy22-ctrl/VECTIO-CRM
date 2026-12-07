@@ -62,6 +62,7 @@ import {
   MISSIONS_QUI_OCCUPENT,
   refusSurPersonne,
   visibiliteFinanciere,
+  remunerationRecrutementVisible,
 } from "@/lib/services/visibilite";
 
 export const GENRES_EXPORT = ["CANDIDAT", "CONTACT", "UTILISATEUR"] as const;
@@ -210,7 +211,11 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
   const refus = refusSurPersonne(contexte, perimetre, candidat);
   if (refus) return refus;
 
-  const salaireVisible = visibiliteFinanciere(contexte, perimetre).pour(await ficheFinanciereDe(candidat));
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
+  const ficheFinanciere = await ficheFinanciereDe(candidat);
+  const salaireVisible = visibilite.pour(ficheFinanciere);
+  // Lot 15 : prétention et Propal suivent leur case, ici comme sur la fiche.
+  const recrutementVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, ficheFinanciere);
   const nonInclus: string[] = [];
   if (!salaireVisible && (candidat.salaireAnnuelCentimes !== null || candidat.consultantDepuisLe)) {
     nonInclus.push(
@@ -265,14 +270,14 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     "Autorisation de travail": candidat.autorisationTravail,
     "Titre de séjour jusqu'au": date(candidat.titreSejourJusquau),
     "Type de contrat souhaité": candidat.typeContrat,
-    "Prétention salariale (brut annuel)": montant(candidat.pretentionSalaireCentimes),
-    "Prétention (TJM, €/jour)": candidat.pretentionTjm,
+    "Prétention salariale (brut annuel)": recrutementVisible ? montant(candidat.pretentionSalaireCentimes) : null,
+    "Prétention (TJM, €/jour)": recrutementVisible ? candidat.pretentionTjm : null,
     "Leviers (commentaire)": candidat.levierCommentaire,
     Étape: candidat.etape,
     Statut: candidat.statut,
     "Proposition : contrat": candidat.propositionContrat,
-    "Proposition : salaire (brut annuel)": montant(candidat.propositionSalaireCentimes),
-    "Proposition : TJM (€/jour)": candidat.propositionTjm,
+    "Proposition : salaire (brut annuel)": recrutementVisible ? montant(candidat.propositionSalaireCentimes) : null,
+    "Proposition : TJM (€/jour)": recrutementVisible ? candidat.propositionTjm : null,
     "Proposition faite le": date(candidat.propositionLe),
     "Consultant depuis le": date(candidat.consultantDepuisLe),
     "Entré le": date(candidat.entreeLe),

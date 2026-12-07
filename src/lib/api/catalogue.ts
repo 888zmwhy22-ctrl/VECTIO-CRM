@@ -1128,12 +1128,7 @@ export const OPERATIONS: readonly Operation[] = [
     entree: schemaFiltresFinanciers,
     appeler: ({ entree }, contexte) => {
       const filtres = entree as z.infer<typeof schemaFiltresFinanciers>;
-      return donnees(
-        pilotage.lireChiffresFinanciers(
-          { ...filtres, portee: porteeDe(filtres, contexte) },
-          contexte,
-        ),
-      );
+      return pilotage.consulterChiffresFinanciers({ ...filtres, portee: porteeDe(filtres, contexte) }, contexte);
     },
   },
   {

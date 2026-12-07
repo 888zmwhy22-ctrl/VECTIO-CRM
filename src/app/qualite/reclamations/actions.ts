@@ -43,6 +43,14 @@ export async function declarer(_precedent: ResultatAction | null, donnees: FormD
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   rafraichir(resultat.donnees.id);
+  // Lot 15 : qui ne pilote pas la qualité n'ouvre pas la fiche — on lui dit
+  // seulement que sa réclamation est partie.
+  if (!resultat.donnees.suiviVisible) {
+    return {
+      succes: true,
+      message: `Réclamation n° ${resultat.donnees.numero} transmise. Elle sera traitée par le responsable qualité.`,
+    };
+  }
   return { succes: true, id: resultat.donnees.id };
 }
 

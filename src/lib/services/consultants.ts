@@ -336,6 +336,7 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
         finQuiFaitFoi: mission.finReelleLe ?? finQuiFaitFoi(mission),
       },
       perimetre,
+      contexte,
     ),
   );
 

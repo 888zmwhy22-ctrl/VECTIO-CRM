@@ -35,7 +35,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
-  contexteDuCode,
+  avecFinance,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -46,7 +46,7 @@ import {
 const MAINTENANT = new Date("2026-10-22T09:00:00");
 
 const direction = async () =>
-  contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...contexteDuCode("DIRECTEUR") });
+  contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...avecFinance("DIRECTEUR") });
 
 // -----------------------------------------------------------------------------
 //  Le moteur, sans base de données
@@ -285,7 +285,7 @@ describe("qui peut rapprocher", () => {
     // n'est pas l'écran d'un ingénieur d'affaires, et la liste elle-même ne
     // doit pas lui montrer les factures des équipes voisines.
     const moi = await creerUtilisateur("MANAGER");
-    const contexte = contexteDe(moi.id, { ...contexteDuCode("MANAGER") });
+    const contexte = contexteDe(moi.id, { ...avecFinance("MANAGER") });
 
     expect(attendreEchec(await listerARapprocher(contexte)).code).toBe("DROIT");
     expect(
@@ -509,7 +509,7 @@ describe("rapprocher une facture d'une mission", () => {
       demarragePrevuLe: new Date("2026-01-05T00:00:00"),
       finPrevueLe: new Date("2027-01-05T00:00:00"),
     });
-    return { contexte: contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") }), compte, mission };
+    return { contexte: contexteDe(moi.id, { ...avecFinance("DIRECTEUR") }), compte, mission };
   }
 
   async function uneFacture(

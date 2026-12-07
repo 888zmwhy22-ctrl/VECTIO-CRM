@@ -28,13 +28,17 @@
  * =============================================================================
  */
 
+import {
+  chiffresDeMissionVisibles,
+  remunerationRecrutementVisible,
+  visibiliteFinanciereDe,
+} from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
-  ficheDansSonPerimetrePropre,
   filtrePerimetrePositionnement,
   societeVisible,
   type Perimetre,
@@ -165,10 +169,9 @@ export async function listerPositionnements(
 function masquerTjm<
   T extends { proprietaireId: string | null; tjmVendu: number | null; besoin: { proprietaireId: string | null; entite: string } },
 >(positionnement: T, perimetre: Perimetre, contexte: Contexte): T {
-  if (positionnement.proprietaireId && positionnement.proprietaireId === contexte.utilisateurId) {
-    return positionnement;
-  }
-  if (ficheDansSonPerimetrePropre(perimetre, positionnement.besoin)) return positionnement;
+  // Lot 15 : le TJM vendu demande aussi l'une des cases de rémunération —
+  // même pour qui a posé le R+ (voir n'est pas saisir).
+  if (chiffresDeMissionVisibles(contexte, perimetre, positionnement.besoin)) return positionnement;
   return { ...positionnement, tjmVendu: null };
 }
 
@@ -612,6 +615,8 @@ export async function suggererCandidats(
       seniorite: true,
       disponibleLe: true,
       pretentionTjm: true,
+      statut: true,
+      proprietaireId: true,
       _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
     },
   });
@@ -620,8 +625,12 @@ export async function suggererCandidats(
   // si le besoin n'a pas de date.
   const limiteDispo = besoin.dateDebut ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
+  // Lot 15 : la prétention ne se montre qu'à qui voit les rémunérations en
+  // recrutement ; les autres lisent seulement qu'elle est compatible.
+  const visibilite = await visibiliteFinanciereDe(contexte);
   const suggestions = candidats
     .map((candidat): Suggestion => {
+      const pretentionVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, candidat);
       const texte = normaliser(`${candidat.competences ?? ""} ${candidat.titre ?? ""}`);
       const trouves = mots.filter((mot) => texte.includes(mot)).length;
 
@@ -640,7 +649,9 @@ export async function suggererCandidats(
       }
       if (candidat.pretentionTjm && besoin.tjmMax && candidat.pretentionTjm <= besoin.tjmMax) {
         score += 3;
-        raisons.push(`TJM ${formaterNombre(candidat.pretentionTjm)} € dans la fourchette`);
+        raisons.push(
+          pretentionVisible ? `TJM ${formaterNombre(candidat.pretentionTjm)} € dans la fourchette` : "TJM compatible",
+        );
       }
       // Pas de RT sans CV : le dire tout de suite évite un clic pour rien.
       const aUnCv = candidat._count.documents > 0;
@@ -654,7 +665,7 @@ export async function suggererCandidats(
           titre: candidat.titre,
           seniorite: candidat.seniorite,
           disponibleLe: candidat.disponibleLe,
-          pretentionTjm: candidat.pretentionTjm,
+          pretentionTjm: pretentionVisible ? candidat.pretentionTjm : null,
         },
         aUnCv,
         score,

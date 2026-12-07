@@ -65,7 +65,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
   const situation = {
     permissions: moi?.habilitation.permissions ?? new Set<never>(),
     participeAUnChallengePublic: false,
-    aUnVariable: await aUnVariableAVoir(contexte.utilisateurId),
+    aUnVariable: await aUnVariableAVoir(contexte),
     fonctionsActives: fonctionsActives(),
   };
   const visibles = ONGLETS_TABLEAU_DE_BORD.filter((onglet) => satisfait(onglet.condition, situation));

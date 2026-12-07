@@ -112,6 +112,27 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 15 — Qui voit quoi (07/12/2026)
+
+Couvert par `tests/services/visibilite-lot15.test.ts` et `npm run test:ecrans`
+(contrôle 35). Aucun interrupteur : décision de Louis, active dès la recette.
+Les quatre cases nouvelles sont sur COSMIC FOUNDER et Founder ; Louis coche
+lui-même « Voir les rémunérations en recrutement » et « … de mes missions »
+sur BUSINESS MANAGER, et décoche « Voir toutes les rémunérations » sur
+Directeur, Responsable et Manager s'il le souhaite.
+
+- [ ] En BM (voir comme) : ni onglet Finance, ni Explorateur, ni onglet
+      Qualité ; `/pilotage/explorateur` et `/qualite/reclamations` tapés à la
+      main donnent une page introuvable
+- [ ] Connecté en BM : une fiche mission propose « Signaler une
+      réclamation » ; le formulaire dit « transmise » à l'envoi, et la
+      réclamation apparaît dans le registre du COSMIC FOUNDER, pilotée par lui
+- [ ] Fiche d'un candidat en process d'une autre équipe : prétention et
+      Propal visibles avec la case recrutement, « — réservé » sans
+- [ ] Fiche mission de son équipe : TJM vendu, coût et marge avec la case
+      missions, vides sans ; salaire d'un consultant en intercontrat jamais
+- [ ] Onglet « Mon variable » d'un Founder : toute l'équipe, pairs compris
+
 ### Accès refusé partout à un compte non invité (04/12/2026)
 
 Couvert par `tests/authentification.test.ts`, `tests/services/utilisateurs.test.ts`

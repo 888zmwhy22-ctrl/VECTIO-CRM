@@ -43,7 +43,7 @@ import { lireContrats } from "@/lib/services/contrats";
 import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
 import { DonneesContrat } from "@/components/contrats/donnees-contrat";
 import { cleJour } from "@/lib/periodes";
-import { aLaPermission } from "@/lib/services/droits";
+import { aLaPermission, VALEUR_MASQUEE } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
@@ -426,7 +426,9 @@ export default async function FicheCandidat({
               </LigneInfo>
               <LigneInfo libelle="Statut recherché">{candidat.typeContrat ? libelle(TYPES_CONTRAT, candidat.typeContrat) : <Vide />}</LigneInfo>
               <LigneInfo libelle="Prétention">
-                {candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
+                {!candidat.remunerationRecrutementVisible ? (
+                  <span className="text-texte-doux">{VALEUR_MASQUEE}</span>
+                ) : candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
                   <span className="text-right tabular-nums">
                     {candidat.pretentionSalaireCentimes ? (
                       <span className="block">{euros(candidat.pretentionSalaireCentimes)} brut / an</span>

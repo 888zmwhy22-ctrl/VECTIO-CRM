@@ -24,7 +24,7 @@ import {
 } from "@/lib/services/pilotage";
 import {
   contexteDe,
-  contexteDuCode,
+  avecFinance,
   creerAgenceEnBase,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -88,7 +88,7 @@ async function unePlacementFacture(options: {
 describe("les déclinaisons retombent sur le total", () => {
   it("par entité : MISTRAL plus CONSULTING font le groupe", async () => {
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -128,7 +128,7 @@ describe("les déclinaisons retombent sur le total", () => {
 
   it("par agence : chaque agence ne voit que ses missions", async () => {
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
     const paris = await creerAgenceEnBase({ nom: "Paris", entite: "mistral" });
     const lyon = await creerAgenceEnBase({ nom: "Lyon", entite: "mistral" });
 
@@ -176,7 +176,7 @@ describe("les déclinaisons retombent sur le total", () => {
 
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
+      contexteDe(direction.id, { ...avecFinance("DIRECTEUR") }),
       MAINTENANT,
     );
 
@@ -201,7 +201,7 @@ describe("les déclinaisons retombent sur le total", () => {
     const isole = await creerUtilisateur("RESPONSABLE", { prenom: "Isole" });
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(isole.id, { ...contexteDuCode("RESPONSABLE") }),
+      contexteDe(isole.id, { ...avecFinance("RESPONSABLE") }),
       MAINTENANT,
     );
 
@@ -213,7 +213,7 @@ describe("les déclinaisons retombent sur le total", () => {
 describe("les principaux clients", () => {
   it("classe par chiffre d'affaires et donne le reste dû", async () => {
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -242,7 +242,7 @@ describe("les principaux clients", () => {
     // mêmes factures : c'est pour cela que la répartition se fait en mémoire,
     // avec la même fonction de total.
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
 
     await unePlacementFacture({
       proprietaireId: direction.id,
@@ -270,7 +270,7 @@ describe("les principaux clients", () => {
 
   it("écarte un brouillon, comme le chiffre global", async () => {
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
 
     const { mission, compte } = await unePlacementFacture({
       proprietaireId: direction.id,
@@ -304,7 +304,7 @@ describe("les principaux clients", () => {
     // Son montant se lit dans « CA non affecté », et l'écran renvoie vers
     // « À rapprocher ».
     const direction = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(direction.id, { ...avecFinance("DIRECTEUR") });
     const compte = await creerCompte("Client orphelin");
 
     await db.factureClient.create({
@@ -382,7 +382,7 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
 
     const lignes = await lireFinancesParPersonne(
       { portee: "mistral", ...ANNEE },
-      contexteDe(manager.id, { ...contexteDuCode("RECRUTEUR") }),
+      contexteDe(manager.id, { ...avecFinance("RECRUTEUR") }),
       MAINTENANT,
     );
 
@@ -427,7 +427,7 @@ describe("le masque des coûts tient dans les déclinaisons", () => {
 
     const chiffres = await lireChiffresFinanciers(
       { portee: "mistral", ...ANNEE },
-      contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
+      contexteDe(direction.id, { ...avecFinance("DIRECTEUR") }),
       MAINTENANT,
     );
 

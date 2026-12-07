@@ -76,7 +76,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerDroit, peutSynchroniserFinance } from "@/lib/services/droits";
+import { exigerDroit, peutSynchroniserFinance, refusSansFinance } from "@/lib/services/droits";
 import { appliquerRapprochements } from "@/lib/services/rapprochements";
 
 /**
@@ -497,7 +497,8 @@ export async function synchroniserFinance(
 ): Promise<ResultatService<BilanSynchro>> {
   // Le droit AVANT tout : une synchronisation appelle un service extérieur et
   // réécrit les miroirs dont tous les tableaux de bord dépendent.
-  const refus = exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
+  // Lot 15 : la finance est réservée (`VOIR_FINANCE`).
+  const refus = refusSansFinance(contexte) ?? exigerDroit(contexte, "creer", "SYNCHRO_FINANCE");
   if (refus) return refus;
 
   const valide = schemaSynchroFinance.safeParse(entree);

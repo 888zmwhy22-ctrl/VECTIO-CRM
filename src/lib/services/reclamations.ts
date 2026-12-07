@@ -24,6 +24,7 @@
  * =============================================================================
  */
 
+import { refusQualite } from "@/lib/services/droits";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -126,7 +127,7 @@ export async function declarerReclamation(
   entree: unknown,
   contexte: Contexte,
   maintenant = new Date(),
-): Promise<ResultatService<{ id: string; numero: number }>> {
+): Promise<ResultatService<{ id: string; numero: number; suiviVisible: boolean }>> {
   const eteinte = refusFonctionEteinte("QUALITE_ISO");
   if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_DECLARER");
@@ -183,10 +184,14 @@ export async function declarerReclamation(
     porteurId = candidat.proprietaireId;
   }
 
-  const porteurActif = porteurId
-    ? await db.utilisateur.findFirst({ where: { id: porteurId, actif: true }, select: { id: true } })
-    : null;
-  const piloteId = porteurActif?.id ?? contexte.utilisateurId;
+  // LOT 15 : LA RÉCLAMATION ARRIVE CHEZ QUI PILOTE LA QUALITÉ (le COSMIC
+  // FOUNDER, `QUALITE_PILOTER`) — désigné par sa permission, jamais par le
+  // nom de son habilitation (règle 15). Qui pilote lui-même garde l'ancienne
+  // règle : le porteur de la fiche rattachée, sinon lui.
+  const piloteId = aLaPermission(contexte, "QUALITE_PILOTER")
+    ? ((porteurId ? await db.utilisateur.findFirst({ where: { id: porteurId, actif: true }, select: { id: true } }) : null)?.id ??
+      contexte.utilisateurId)
+    : ((await piloteDeLaQualite()) ?? contexte.utilisateurId);
 
   const cree = await db.$transaction(async (transaction) => {
     const reclamation = await transaction.reclamation.create({
@@ -209,7 +214,24 @@ export async function declarerReclamation(
     return reclamation;
   });
 
-  return reussite(cree);
+  // Le déclarant qui ne pilote pas la qualité n'en voit pas la suite.
+  return reussite({ ...cree, suiviVisible: refusQualite(contexte) === null });
+}
+
+/**
+ * La personne active la plus anciennement inscrite qui porte `QUALITE_PILOTER`
+ * — en pratique, le COSMIC FOUNDER. `null` s'il n'y en a aucune.
+ */
+async function piloteDeLaQualite(): Promise<string | null> {
+  const pilote = await db.utilisateur.findFirst({
+    where: {
+      actif: true,
+      habilitation: { archiveLe: null, permissions: { some: { permission: "QUALITE_PILOTER" } } },
+    },
+    orderBy: { creeLe: "asc" },
+    select: { id: true },
+  });
+  return pilote?.id ?? null;
 }
 
 // -----------------------------------------------------------------------------
@@ -222,7 +244,7 @@ export async function qualifierReclamation(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaQualificationReclamation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -256,7 +278,7 @@ export async function analyserReclamation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaAnalyseReclamation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -287,7 +309,7 @@ export async function cloreReclamation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const { refus: invisible, reclamation } = await relireVisible(id, contexte);
   if (invisible) return invisible;
@@ -319,7 +341,7 @@ export async function cloreSansSuite(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaClotureSansSuite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -355,7 +377,7 @@ export async function changerArchivageReclamation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const { refus: invisible, reclamation } = await relireVisible(id, contexte);
   if (invisible) return invisible;
@@ -387,7 +409,7 @@ export async function ajouterActionQualite(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaActionQualite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -427,7 +449,7 @@ export async function realiserActionQualite(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaRealisationAction.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -463,7 +485,7 @@ export async function verifierEfficaciteAction(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaVerificationEfficacite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -592,7 +614,7 @@ export async function listerReclamations(
   } = {},
   maintenant = new Date(),
 ): Promise<ResultatService<ReclamationResumee[]>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return reussite([]);
 
@@ -675,7 +697,7 @@ export async function lireReclamation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<FicheReclamation>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const { refus } = await relireVisible(id, contexte);
   if (refus) return refus;
@@ -684,7 +706,7 @@ export async function lireReclamation(
 
 /** Les personnes actives à qui confier un pilotage ou une action. */
 export async function listerPersonnesQualite(contexte: Contexte): Promise<ResultatService<{ valeur: string; libelle: string }[]>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecDroit("Connectez-vous.");
   const personnes = await db.utilisateur.findMany({
@@ -712,7 +734,7 @@ export type RelanceQualite = {
 export const HORIZON_ACTIONS_JOURS = 7;
 
 export async function lireRelancesQualite(contexte: Contexte, maintenant = new Date()): Promise<RelanceQualite[]> {
-  if (refusFonctionEteinte("QUALITE_ISO") || !contexte.utilisateurId) return [];
+  if (refusQualite(contexte) || !contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
   const horizon = endOfDay(addDays(startOfDay(maintenant), HORIZON_ACTIONS_JOURS));
 
@@ -820,7 +842,7 @@ export async function lireRattachementPropose(
  */
 export async function lireJournalDesActions(reclamationId: string, contexte: Contexte) {
   if (!voitLeJournal(contexte)) return null;
-  if (refusFonctionEteinte("QUALITE_ISO")) return { evenements: [], total: 0 };
+  if (refusQualite(contexte)) return { evenements: [], total: 0 };
   const actions = await db.actionQualite.findMany({ where: { reclamationId }, select: { id: true } });
   const journaux = await Promise.all(actions.map((action) => lireJournal("ACTION_QUALITE", action.id, contexte, 50)));
   const evenements = journaux

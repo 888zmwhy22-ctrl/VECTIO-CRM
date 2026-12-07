@@ -31,6 +31,7 @@
  * =============================================================================
  */
 
+import { ficheFinanciereDe, remunerationRecrutementVisible, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { db } from "@/lib/db";
 import { estUnChampDeLAction, manque, messageManques, type Manque, type ManqueAffiche } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
@@ -613,11 +614,16 @@ export async function lireDemarrage(
     etape: candidat.etape,
     estFreelance: hypothese.estFreelance,
     propalNecessaire: hypothese.propalNecessaire,
-    proposition: {
-      contrat: candidat.propositionContrat,
-      salaireCentimes: candidat.propositionSalaireCentimes,
-      tjm: candidat.propositionTjm,
-    },
+    // Lot 15 : le montant proposé ne se montre qu'à qui le voit.
+    proposition: await (async () => {
+      const visibilite = await visibiliteFinanciereDe(contexte);
+      const voit = remunerationRecrutementVisible(contexte, visibilite, candidat, await ficheFinanciereDe(candidat));
+      return {
+        contrat: candidat.propositionContrat,
+        salaireCentimes: voit ? candidat.propositionSalaireCentimes : null,
+        tjm: voit ? candidat.propositionTjm : null,
+      };
+    })(),
     titreSejourExige: hypothese.titreSejourExige,
     /** Point 10 : le SIRET du client se saisit dans le panneau. */
     siretExige: siretExige(donnees),

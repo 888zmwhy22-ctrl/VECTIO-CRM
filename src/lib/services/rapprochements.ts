@@ -64,7 +64,7 @@ import {
   type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerPermission } from "@/lib/services/droits";
+import { exigerPermission, refusSansFinance } from "@/lib/services/droits";
 import {
   journaliserCreation,
   journaliserModification,
@@ -159,7 +159,7 @@ export type ARapprocher = {
 export async function listerARapprocher(contexte: Contexte): Promise<ResultatService<ARapprocher>> {
   // Rapprocher écrit, et ce qu'on écrit déplace des chiffres : même droit que
   // la synchronisation, vérifié ici comme à l'écriture.
-  const refus = exigerPermission(contexte, "FINANCE_RAPPROCHER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_RAPPROCHER");
   if (refus) return refus;
 
   const [craOrphelins, facturesOrphelines, facturesSansMission, consultants, comptes, contacts] =
@@ -409,7 +409,7 @@ export async function confirmerRapprochement(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<BilanRapprochement>> {
-  const refus = exigerPermission(contexte, "FINANCE_RAPPROCHER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_RAPPROCHER");
   if (refus) return refus;
 
   const analyse = schemaRapprochement.safeParse(entree);
@@ -535,7 +535,7 @@ export async function affecterMissionAFacture(
   missionId: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ factureId: string }>> {
-  const refus = exigerPermission(contexte, "FINANCE_RAPPROCHER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_RAPPROCHER");
   if (refus) return refus;
 
   const facture = await db.factureClient.findUnique({
@@ -718,7 +718,7 @@ export async function listerRegles(
   contexte: Contexte,
   source?: SourceFinanciere,
 ): Promise<ResultatService<Awaited<ReturnType<typeof lireRegles>>>> {
-  const refus = exigerPermission(contexte, "FINANCE_RAPPROCHER");
+  const refus = refusSansFinance(contexte) ?? exigerPermission(contexte, "FINANCE_RAPPROCHER");
   if (refus) return refus;
   return reussite(await lireRegles(source));
 }

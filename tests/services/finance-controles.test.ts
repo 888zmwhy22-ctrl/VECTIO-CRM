@@ -24,7 +24,7 @@ import { cleFacture } from "@/lib/finance/source";
 import { lireAlertesFinancieres } from "@/lib/services/alertes";
 import {
   contexteDe,
-  contexteDuCode,
+  avecFinance,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -167,7 +167,7 @@ async function unePlacement(
     finPrevueLe: jour("2027-01-05"),
   });
 
-  return { bm, compte, consultant, mission, contexte: contexteDe(bm.id, { ...contexteDuCode("DIRECTEUR") }) };
+  return { bm, compte, consultant, mission, contexte: contexteDe(bm.id, { ...avecFinance("DIRECTEUR") }) };
 }
 
 /** 20,5 jours sur un mois, dans l'état demandé. */
@@ -498,7 +498,7 @@ describe("le périmètre et les écritures", () => {
     const spectateur = await creerUtilisateur("MANAGER", { prenom: "Spectateur" });
     const alertes = await lireAlertesFinancieres(
       SUR_MISTRAL,
-      contexteDe(spectateur.id, { ...contexteDuCode("MANAGER") }),
+      contexteDe(spectateur.id, { ...avecFinance("MANAGER") }),
       MAINTENANT,
     );
 

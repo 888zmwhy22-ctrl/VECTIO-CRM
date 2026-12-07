@@ -83,6 +83,8 @@ export type Situation = {
 const TOUJOURS: Condition = { type: "toujours" };
 const permission = (valeur: Permission): Condition => ({ type: "permission", permission: valeur });
 const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parmi", permissions });
+/** Lot 15 : la finance exige `VOIR_FINANCE` EN PLUS de sa propre case. */
+const finance = (valeur: Permission): Condition => ({ type: "toutes", conditions: [permission("VOIR_FINANCE"), permission(valeur)] });
 const fonction = (cle: CleInterrupteur | readonly CleInterrupteur[], puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
@@ -156,7 +158,7 @@ export const MENU = [
   {
     titre: "Finance",
     entrees: [
-      { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: permission("FINANCE_EXPLORER") },
+      { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: finance("FINANCE_EXPLORER") },
       // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
       // la bulle d'actions. Ouverte à tous, comme la moulinette elle-même —
       // donc la section Finance apparaît pour chacun quand elle est allumée.
@@ -202,13 +204,14 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "activite", libelle: "Activité & objectifs", condition: TOUJOURS },
   { valeur: "business", libelle: "Business", condition: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
   { valeur: "recrutement", libelle: "Recrutement", condition: permission("RECRUTEMENT_VOIR") },
-  // Ouvert à tous (règle 21) : le périmètre borne, la marge réelle reste masquée.
-  { valeur: "finance", libelle: "Finance", condition: TOUJOURS },
+  // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders).
+  { valeur: "finance", libelle: "Finance", condition: permission("VOIR_FINANCE") },
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
   // Q4 : les indicateurs et objectifs qualité.
-  { valeur: "qualite", libelle: "Qualité", condition: { type: "fonction", fonction: "QUALITE_ISO", puis: { type: "une-parmi", permissions: ["QUALITE_TRAITER", "QUALITE_PILOTER"] } } },
+  // Lot 15 : la qualité est au COSMIC FOUNDER seul (`QUALITE_PILOTER`).
+  { valeur: "qualite", libelle: "Qualité", condition: { type: "fonction", fonction: "QUALITE_ISO", puis: { type: "permission", permission: "QUALITE_PILOTER" } } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];
@@ -286,7 +289,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Synchronisations",
     description: "Lire Payfit et Qonto, ou déposer un export.",
     href: "/pilotage/synchronisations",
-    condition: permission("FINANCE_SYNCHRONISER"),
+    condition: finance("FINANCE_SYNCHRONISER"),
     ouvreLAdministration: true,
   },
   {
@@ -294,7 +297,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "À rapprocher",
     description: "Rattacher CRA et factures à un client et à une mission.",
     href: "/pilotage/rapprochement",
-    condition: permission("FINANCE_RAPPROCHER"),
+    condition: finance("FINANCE_RAPPROCHER"),
     ouvreLAdministration: true,
   },
   {
@@ -526,7 +529,14 @@ export const ALLER_A: readonly Raccourci[] = [
     libelle: "Registre des réclamations",
     motsCles: "qualite iso 9001 reclamation non conformite action corrective",
     href: "/qualite/reclamations",
-    condition: fonction("QUALITE_ISO", uneParmi("QUALITE_DECLARER", "QUALITE_TRAITER")),
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+  },
+  // Lot 15 : chacun SIGNALE une réclamation sans voir le registre.
+  {
+    libelle: "Signaler une réclamation",
+    motsCles: "qualite reclamation signaler non conformite client consultant",
+    href: "/qualite/reclamations/nouvelle",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_DECLARER")),
   },
   // Lot 11a : les modèles en vigueur et la recherche des documents, lus par
   // tous (ISO 9001, 7.5) — aucune entrée de menu (règle 34).

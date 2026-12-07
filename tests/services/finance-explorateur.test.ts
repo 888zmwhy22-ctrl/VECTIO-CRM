@@ -32,7 +32,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
-  contexteDuCode,
+  avecFinance,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -227,7 +227,7 @@ async function unJeuChiffre(options: { finPrevueLe?: Date } = {}) {
     compte,
     consultant,
     mission,
-    contexte: contexteDe(direction.id, { ...contexteDuCode("DIRECTEUR") }),
+    contexte: contexteDe(direction.id, { ...avecFinance("DIRECTEUR") }),
   };
 }
 
@@ -241,7 +241,7 @@ describe("explorer", () => {
     const refus = attendreEchec(
       await explorerIndicateurs(
         { ...ANNEE, indicateurs: "CA_FACTURE", dimension: "MOIS" },
-        contexteDe(moi.id, { ...contexteDuCode("MANAGER") }),
+        contexteDe(moi.id, { ...avecFinance("MANAGER") }),
       ),
     );
 
@@ -404,7 +404,7 @@ describe("explorer", () => {
         id: "hab_analyste",
         nom: "Analyste",
         portee: "GROUPE",
-        permissions: new Set(["FINANCE_EXPLORER", "PLACEMENT_VOIR"] as const),
+        permissions: new Set(["FINANCE_EXPLORER", "PLACEMENT_VOIR", "VOIR_FINANCE"] as const),
       },
     });
 
@@ -424,7 +424,7 @@ describe("explorer", () => {
       attendreEchec(
         await explorerIndicateurs(
           { ...ANNEE, indicateurs: "CA_FACTURE", dimension: "CLIENT" },
-          contexteDe(analyste.id, { ...contexteDuCode("RECRUTEUR") }),
+          contexteDe(analyste.id, { ...avecFinance("RECRUTEUR") }),
         ),
       ).code,
     ).toBe("DROIT");
@@ -544,7 +544,7 @@ describe("le détail derrière un chiffre", () => {
       attendreReussite(
         await lireDetailDeLaLigne(
           { ...ANNEE, indicateurs: "MARGE_REELLE", dimension: "CLIENT", detail: "MARGE_REELLE", ligne: compte.id },
-          contexteDe(admin.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
+          contexteDe(admin.id, { ...avecFinance("COSMIC_FOUNDER") }),
         ),
       ).famille,
     ).toBe("CRA");
@@ -556,7 +556,7 @@ describe("les vues mises de côté", () => {
 
   it("enregistre une vue et la retrouve", async () => {
     const moi = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(moi.id, { ...avecFinance("DIRECTEUR") });
 
     attendreReussite(await enregistrerVue({ nom: "CA par agence", requete: REQUETE }, contexte));
 
@@ -570,7 +570,7 @@ describe("les vues mises de côté", () => {
     // Enregistrer deux fois « CA par agence » signifie qu'on vient de
     // l'améliorer : refuser obligerait à inventer « CA par agence 2 ».
     const moi = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(moi.id, { ...avecFinance("DIRECTEUR") });
 
     attendreReussite(await enregistrerVue({ nom: "Ma vue", requete: REQUETE }, contexte));
     const autre = `${REQUETE}&comparaison=N_MOINS_1`;
@@ -585,7 +585,7 @@ describe("les vues mises de côté", () => {
     // Ce texte ressort dans un `href` : une vue partagée est faite pour être
     // cliquée de confiance.
     const moi = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(moi.id, { ...avecFinance("DIRECTEUR") });
 
     const refus = attendreEchec(
       await enregistrerVue(
@@ -598,7 +598,7 @@ describe("les vues mises de côté", () => {
 
   it("refuse une vue qui ne s'ouvrirait pas", async () => {
     const moi = await creerUtilisateur("DIRECTEUR");
-    const contexte = contexteDe(moi.id, { ...contexteDuCode("DIRECTEUR") });
+    const contexte = contexteDe(moi.id, { ...avecFinance("DIRECTEUR") });
 
     const refus = attendreEchec(
       await enregistrerVue({ nom: "Sans dates", requete: "indicateurs=CA_FACTURE" }, contexte),
@@ -609,7 +609,7 @@ describe("les vues mises de côté", () => {
   it("refuse un ingénieur d'affaires", async () => {
     const moi = await creerUtilisateur("MANAGER");
     expect(
-      attendreEchec(await listerVues(contexteDe(moi.id, { ...contexteDuCode("MANAGER") }))).code,
+      attendreEchec(await listerVues(contexteDe(moi.id, { ...avecFinance("MANAGER") }))).code,
     ).toBe("DROIT");
   });
 });

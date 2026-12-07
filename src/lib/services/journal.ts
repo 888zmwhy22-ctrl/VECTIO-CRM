@@ -40,11 +40,14 @@ import {
   visibiliteFinanciereDe,
   ficheFinanciereDe,
   vueDuPointDeSuivi,
+  chiffresDeMissionVisibles,
+  CHAMPS_REMUNERATION_RECRUTEMENT,
+  remunerationRecrutementVisible,
 } from "@/lib/services/visibilite";
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
-import { compteVisible, ficheDansSonPerimetrePropre, ficheVisible } from "@/lib/perimetre";
+import { compteVisible, ficheVisible } from "@/lib/perimetre";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -590,9 +593,16 @@ export async function lireJournal(
   const visibilite = await ficheDuJournalVisible(objet, objetId, contexte);
   if (!visibilite.visible) return { evenements: [], total: 0 };
 
-  const salaireVisible = contexte
-    ? (await visibiliteFinanciereDe(contexte)).pour(await porteurDe(objet, objetId))
-    : false;
+  const visibiliteMontants = contexte ? await visibiliteFinanciereDe(contexte) : null;
+  const porteur = await porteurDe(objet, objetId);
+  const salaireVisible = visibiliteMontants ? visibiliteMontants.pour(porteur) : false;
+  // Lot 15 : prétention et Propal d'un candidat suivent leur propre case.
+  const candidatJournal =
+    objet === "CANDIDAT" ? await db.candidat.findUnique({ where: { id: objetId }, select: { statut: true } }) : null;
+  const recrutementVisible =
+    contexte && visibiliteMontants && candidatJournal
+      ? remunerationRecrutementVisible(contexte, visibiliteMontants, candidatJournal, porteur)
+      : objet !== "CANDIDAT";
   const filtre = { objet, objetId };
 
   const [groupes, recents] = await Promise.all([
@@ -637,6 +647,7 @@ export async function lireJournal(
       // son historique, pas plus que sur sa fiche (règle 32).
       const masquer =
         (estChampSensible(ligne.champ) && !salaireVisible) ||
+        (!recrutementVisible && (CHAMPS_REMUNERATION_RECRUTEMENT as readonly string[]).includes(ligne.champ)) ||
         (visibilite.chiffresMasques && CHAMPS_CHIFFRES_D_AFFAIRE.includes(ligne.champ));
       evenement.changements.push({
         champ: ligne.champ,
@@ -832,7 +843,7 @@ async function ficheDuJournalVisible(
   const affaire = fiche as { proprietaireId: string | null; entite: string; compteId: string | null };
   return {
     visible: ficheVisible(perimetre, affaire),
-    chiffresMasques: !ficheDansSonPerimetrePropre(perimetre, affaire),
+    chiffresMasques: !chiffresDeMissionVisibles(contexte, perimetre, affaire),
   };
 }
 

@@ -29,7 +29,14 @@ import type { BaseMoulinette, ParametresMoulinette } from "@/lib/moulinette";
 import { remunerationDe } from "@/lib/referentiels";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { echecDroit, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
-import { ficheFinanciereDe, MISSIONS_QUI_OCCUPENT, refusSurPersonne, visibiliteFinanciere } from "@/lib/services/visibilite";
+import {
+  ficheFinanciereDe,
+  masquerRemunerationRecrutement,
+  MISSIONS_QUI_OCCUPENT,
+  refusSurPersonne,
+  remunerationRecrutementVisible,
+  visibiliteFinanciere,
+} from "@/lib/services/visibilite";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { tracerConsultationSalaire } from "@/lib/services/journal";
 
@@ -91,13 +98,20 @@ export async function lireBaseMoulinette(
   if (refusFiche) return refusFiche;
 
   const enVigueur = parametres.succes ? parametres.donnees : null;
+  // Lot 15 : prétention et Propal ne servent de base qu'à qui les voit.
+  const visibilite = visibiliteFinanciere(contexte, perimetre);
+  const ficheFinanciere = await ficheFinanciereDe(candidat);
+  const recrutement = masquerRemunerationRecrutement(
+    { pretentionSalaireCentimes: candidat.pretentionSalaireCentimes, pretentionTjm: candidat.pretentionTjm, propositionSalaireCentimes: candidat.propositionSalaireCentimes, propositionTjm: candidat.propositionTjm },
+    remunerationRecrutementVisible(contexte, visibilite, candidat, ficheFinanciere),
+  );
   const remuneration = remunerationDe(candidat.propositionContrat ?? candidat.typeContrat);
 
   if (remuneration === "TJM") {
-    const tjm = candidat.propositionTjm ?? candidat.pretentionTjm;
+    const tjm = recrutement.propositionTjm ?? recrutement.pretentionTjm;
     return reussite({
       paiement: "TJM",
-      base: tjm === null ? null : { origine: candidat.propositionTjm !== null ? "TJM_PROPOSE" : "TJM_PRETENTION", centimes: tjm * 100 },
+      base: tjm === null ? null : { origine: recrutement.propositionTjm !== null ? "TJM_PROPOSE" : "TJM_PRETENTION", centimes: tjm * 100 },
       salaireReserve: false,
       parametres: enVigueur,
     });
@@ -106,17 +120,14 @@ export async function lireBaseMoulinette(
     return reussite({ paiement: null, base: null, salaireReserve: false, parametres: enVigueur });
   }
 
-  const salaireVisible = visibiliteFinanciere(contexte, perimetre).masquer(
-    candidat.salaireAnnuelCentimes,
-    await ficheFinanciereDe(candidat),
-  );
+  const salaireVisible = visibilite.masquer(candidat.salaireAnnuelCentimes, ficheFinanciere);
   const base: BaseMoulinette["base"] =
     salaireVisible !== null
       ? { origine: "SALAIRE", centimes: salaireVisible }
-      : candidat.propositionSalaireCentimes !== null
-        ? { origine: "PROPOSITION", centimes: candidat.propositionSalaireCentimes }
-        : candidat.pretentionSalaireCentimes !== null
-          ? { origine: "PRETENTION", centimes: candidat.pretentionSalaireCentimes }
+      : recrutement.propositionSalaireCentimes !== null
+        ? { origine: "PROPOSITION", centimes: recrutement.propositionSalaireCentimes }
+        : recrutement.pretentionSalaireCentimes !== null
+          ? { origine: "PRETENTION", centimes: recrutement.pretentionSalaireCentimes }
           : null;
   // Un coût calculé sur le salaire DIT presque le salaire : il laisse la même
   // trace que l'affichage du salaire sur la fiche (une ligne par jour).
