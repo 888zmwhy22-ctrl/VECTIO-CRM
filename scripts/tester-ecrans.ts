@@ -1749,23 +1749,45 @@ async function leVariable(utilisateurs: Personne[]) {
  *
  * `/documents/<id>` servait le fichier à toute personne connectée, alors que
  * la fiche du même candidat répondait 404. Le contrôle pose une pièce de
- * CHAQUE type sur un consultant que l'Alternant ne voit pas — une pièce de la
+ * CHAQUE type sur un consultant que le BM sans équipe ne voit pas — une pièce de la
  * personne et une pièce de sa mission —, puis vérifie, par la vraie route :
  * fiche en 404 ⇒ chaque pièce en 404, et le porteur, lui, les télécharge.
  *
  * Les pièces sont posées une fois (repérées par leur nom) : relancer le
  * contrôle n'en ajoute pas.
  */
+/**
+ * Le Business Manager au périmètre le plus étroit : sans personne sous lui,
+ * il ne voit que ses propres affaires. Il tient le rôle du BM sans équipe
+ * d'avant les trois habilitations (07/12/2026) — quelqu'un qui ne peut pas
+ * ouvrir les fiches des autres.
+ */
+async function unBusinessManagerSansEquipe(utilisateurs: Personne[]): Promise<Personne | undefined> {
+  // Parmi eux, celui qui porte le MOINS de fiches : un BM qui a sourcé tous
+  // les candidats de la démonstration les verrait tous, et rien ne lui
+  // serait « hors périmètre ».
+  let retenu: { personne: Personne; fiches: number } | undefined;
+  for (const personne of utilisateurs.filter((u) => u.habilitation === "MANAGER")) {
+    if ((await db.utilisateur.count({ where: { responsableId: personne.id, actif: true } })) > 0) continue;
+    const fiches =
+      (await db.candidat.count({ where: { proprietaireId: personne.id } })) +
+      (await db.mission.count({ where: { proprietaireId: personne.id } })) +
+      (await db.compte.count({ where: { proprietaireId: personne.id } }));
+    if (!retenu || fiches < retenu.fiches) retenu = { personne, fiches };
+  }
+  return retenu?.personne;
+}
+
 async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
   titre("19. Un document se lit comme sa fiche");
 
-  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const alternant = await unBusinessManagerSansEquipe(utilisateurs);
   if (!alternant) {
-    verifier("un Alternant existe dans le jeu de démonstration", false);
+    verifier("un Business Manager sans équipe existe dans le jeu de démonstration", false);
     return;
   }
 
-  // Un consultant en mission dont l'Alternant ne peut pas ouvrir la fiche.
+  // Un consultant en mission dont le BM sans équipe ne peut pas ouvrir la fiche.
   const missions = await db.mission.findMany({
     orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
@@ -1780,7 +1802,7 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
   }
   const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
   if (!choisie || !porteur) {
-    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    verifier("le jeu de démonstration a un consultant hors du périmètre du BM sans équipe", false);
     return;
   }
 
@@ -1823,7 +1845,7 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
     const libelle = `${piece.type} (${piece.deMission ? "pièce de mission" : "pièce de la personne"})`;
     const refus = await ouvrir(`/documents/${piece.id}`, alternant);
     verifier(
-      `${libelle} : 404 pour l'Alternant, comme la fiche — et le même texte qu'une adresse inventée`,
+      `${libelle} : 404 pour le BM sans équipe, comme la fiche — et le même texte qu'une adresse inventée`,
       refus.statut === 404 && refus.texte === inventee.texte,
       `Statut ${refus.statut}.`,
     );
@@ -1835,18 +1857,18 @@ async function unDocumentSeLitCommeSaFiche(utilisateurs: Personne[]) {
 /**
  * LOT « INTELLIGENCE DE COMPTE » : LA CARTE D'UN COMPTE N'EXPOSE JAMAIS UN
  * CANDIDAT à qui ne pourrait pas ouvrir sa fiche (règle du vivier). On prend
- * un consultant en mission dont l'Alternant ne peut pas ouvrir la fiche, on
+ * un consultant en mission dont le BM sans équipe ne peut pas ouvrir la fiche, on
  * lui donne une expérience — avec un interlocuteur cité — sur un compte que
- * l'Alternant VOIT, puis on lit la carte de ce compte : ni son nom, ni
+ * le BM sans équipe VOIT, puis on lit la carte de ce compte : ni son nom, ni
  * l'interlocuteur qu'il a cité, seulement « hors de votre périmètre ». Le
  * porteur de la mission, lui, le voit.
  */
 async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
   titre("26. La carte d'un compte n'expose pas un candidat hors périmètre");
 
-  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const alternant = await unBusinessManagerSansEquipe(utilisateurs);
   if (!alternant) {
-    verifier("un Alternant existe dans le jeu de démonstration", false);
+    verifier("un Business Manager sans équipe existe dans le jeu de démonstration", false);
     return;
   }
   const missions = await db.mission.findMany({
@@ -1863,11 +1885,11 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
   }
   const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
   if (!choisie || !porteur) {
-    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    verifier("le jeu de démonstration a un consultant hors du périmètre du BM sans équipe", false);
     return;
   }
 
-  // Un compte dont l'Alternant ET le porteur ouvrent la carte. Le porteur
+  // Un compte dont le BM sans équipe ET le porteur ouvrent la carte. Le porteur
   // n'était pas vérifié : sur un tirage sans tri, la CI est tombée sur un
   // compte d'une société qu'il ne voit pas, et le contrôle a crié sur une
   // fiche refusée au lieu de juger la carte (03/12/2026).
@@ -1884,7 +1906,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
     }
   }
   if (!compte) {
-    verifier("l'Alternant et le porteur de la mission ouvrent la carte d'un même compte", false);
+    verifier("le BM sans équipe et le porteur de la mission ouvrent la carte d'un même compte", false);
     return;
   }
 
@@ -1902,7 +1924,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
   const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
   const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
   verifier(
-    "l'Alternant ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
+    "le BM sans équipe ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
     vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
     `Statut ${vueAlternant.statut}.`,
   );
@@ -1924,7 +1946,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
  * n'a jamais répondu, l'autre a reçu un appel resté sans réponse, le dernier
  * a écrit il y a deux mois. Les deux premiers sont échus — une relance sans
  * réponse ne repousse rien —, le troisième non. Un interlocuteur de mission
- * en cours n'a pas d'échéance. L'Alternant n'ouvre pas l'écran et ne voit ni
+ * en cours n'a pas d'échéance. Le BM sans équipe n'ouvre pas l'écran et ne voit ni
  * l'échéance ni le bouton sur la fiche ; une fiche anonymisée ne propose pas
  * de restauration. Aucun contact n'est réellement anonymisé ici : la liste
  * d'opposition de la base de démonstration reste vide, donc aucune clé n'est
@@ -1933,7 +1955,7 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
 async function laConservationDesContacts(admin: Personne, sansGestion: Personne) {
   titre("27. La conservation des contacts : l'échéance se voit, de qui décide seulement");
 
-  // Un compte de la société de l'Alternant : ses fiches doivent lui être
+  // Un compte de la société du BM sans équipe : ses fiches doivent lui être
   // ouvertes, sinon « il ne voit rien » serait vrai pour une autre raison.
   const societes = (
     await db.utilisateurSociete.findMany({ orderBy: [{ utilisateurId: "asc" }, { societeCode: "asc" }], where: { utilisateurId: sansGestion.id }, select: { societeCode: true } })
@@ -2048,16 +2070,16 @@ async function laConservationDesContacts(admin: Personne, sansGestion: Personne)
 /**
  * LOT « QUALITÉ ISO 9001 » : une réclamation se lit comme la fiche à laquelle
  * elle est rattachée (règle 17). Sur une mission hors de son périmètre,
- * l'Alternant ne la trouve ni par son adresse — la même réponse qu'une adresse
+ * le BM sans équipe ne la trouve ni par son adresse — la même réponse qu'une adresse
  * inventée — ni dans le registre ; le porteur de la mission la voit, sur la
  * fiche mission comme dans le registre.
  */
 async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
   titre("21. Une réclamation se lit comme sa mission");
 
-  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const alternant = await unBusinessManagerSansEquipe(utilisateurs);
   if (!alternant) {
-    verifier("un Alternant existe dans le jeu de démonstration", false);
+    verifier("un Business Manager sans équipe existe dans le jeu de démonstration", false);
     return;
   }
   const missions = await db.mission.findMany({
@@ -2074,7 +2096,7 @@ async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
   }
   const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
   if (!choisie || !porteur) {
-    verifier("le jeu de démonstration a une mission hors du périmètre de l'Alternant", false);
+    verifier("le jeu de démonstration a une mission hors du périmètre du BM sans équipe", false);
     return;
   }
 
@@ -2106,7 +2128,7 @@ async function uneReclamationSeLitCommeSaMission(utilisateurs: Personne[]) {
   );
   const registreAlternant = await ouvrir("/qualite/reclamations?vue=toutes", alternant);
   verifier(
-    "le registre de l'Alternant ne la montre pas",
+    "le registre du BM sans équipe ne la montre pas",
     registreAlternant.statut === 200 && !registreAlternant.texte.includes(TITRE),
     `Statut ${registreAlternant.statut}.`,
   );
@@ -2184,12 +2206,12 @@ async function fabriquerMissionPasseeHorsPerimetre(alternant: Personne) {
 async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
   titre("22. Le suivi d'un consultant ne laisse pas fuir le client");
 
-  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const alternant = await unBusinessManagerSansEquipe(utilisateurs);
   if (!alternant) {
-    verifier("un Alternant existe dans le jeu de démonstration", false);
+    verifier("un Business Manager sans équipe existe dans le jeu de démonstration", false);
     return;
   }
-  // Une mission TERMINÉE que l'Alternant ne voit pas, d'un consultant qu'il voit.
+  // Une mission TERMINÉE que le BM sans équipe ne voit pas, d'un consultant qu'il voit.
   const missions = await db.mission.findMany({
     orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: "TERMINEE", proprietaireId: { not: null }, candidat: { is: { missions: { none: { statut: { in: ["A_DEMARRER", "EN_COURS"] } } } } } },
@@ -2206,11 +2228,11 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
     }
   }
   // Le jeu de démonstration n'a pas toujours ce cas : on le FABRIQUE, une
-  // fois — une mission terminée, d'un besoin que l'Alternant ne voit pas,
+  // fois — une mission terminée, d'un besoin que le BM sans équipe ne voit pas,
   // pour un consultant du vivier qu'il voit. Relancé, le contrôle la retrouve.
   if (!choisie) choisie = (await fabriquerMissionPasseeHorsPerimetre(alternant)) ?? undefined;
   if (!choisie) {
-    verifier("le jeu de démonstration a un besoin hors du périmètre de l'Alternant et un consultant au vivier", false);
+    verifier("le jeu de démonstration a un besoin hors du périmètre du BM sans équipe et un consultant au vivier", false);
     return;
   }
 
@@ -2252,7 +2274,7 @@ async function leSuiviNeLaissePasFuirLeClient(utilisateurs: Personne[]) {
   }
 
   const fiche = await ouvrir(`/consultants/${choisie.candidatId}`, alternant);
-  verifier("l'Alternant lit le compte rendu « consultant »", fiche.texte.includes(PERSONNEL));
+  verifier("le BM sans équipe lit le compte rendu « consultant »", fiche.texte.includes(PERSONNEL));
   verifier("ni le commentaire d'une évaluation de fin de mission", grille !== null && !fiche.texte.includes(AVIS));
   verifier("mais jamais le compte rendu « mission »", !fiche.texte.includes(SECRET));
   verifier(
@@ -2288,7 +2310,7 @@ async function unBilanNeSeLitPasEntrePairs(utilisateurs: Personne[]) {
     const lePair = utilisateurs.find((u) => u.id === pair?.id);
     const responsable = utilisateurs.find((u) => u.id === fiche.responsableId);
     // Le pair ne doit pas porter `RH_ENTRETIENS`, qui ouvre tout.
-    if (personne && lePair && responsable && !["COSMIC_FOUNDER", "FOUNDER", "DIRECTEUR"].includes(lePair.habilitation)) {
+    if (personne && lePair && responsable && !["COSMIC_FOUNDER", "FOUNDER"].includes(lePair.habilitation)) {
       trio = { personne, pair: lePair, responsable };
       break;
     }
@@ -2356,21 +2378,22 @@ async function leDossierIsoSeTrace(utilisateurs: Personne[]) {
 
 /**
  * LOT 11c : les conseils de direction ne s'adressent qu'au COSMIC FOUNDER
- * (décisions D1 et D2). Depuis le lot 15, le Directeur n'a plus l'onglet
+ * (décisions D1 et D2). Depuis le lot 15, le Founder n'a plus l'onglet
  * Qualité ; il n'ouvre ni le dépôt des modèles, ni le dossier ISO, ni la
  * qualité de l'administration, même en tapant l'adresse.
  */
 async function lesConseilsDeDirection(utilisateurs: Personne[]) {
   titre("28. Les conseils de direction");
-  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  // Le Founder : la direction, sans la qualité ni les conseils (lot 15).
+  const directeur = utilisateurs.find((u) => u.habilitation === "FOUNDER");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!directeur || !fondateur) {
-    verifier("un Directeur et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    verifier("un Founder et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
-  // Lot 15 : la qualité est au COSMIC FOUNDER seul — le Directeur n'a plus l'onglet.
+  // Lot 15 : la qualité est au COSMIC FOUNDER seul — le Founder n'a plus l'onglet.
   const qualite = await ouvrir("/tableau-de-bord?onglet=qualite", directeur);
-  verifier("le Directeur n'obtient pas l'onglet Qualité", !qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
+  verifier("le Founder n'obtient pas l'onglet Qualité", !qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
   const qualiteFondateur = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
   verifier("le COSMIC FOUNDER l'obtient", qualiteFondateur.statut === 200 && qualiteFondateur.texte.includes("Les indicateurs qualité"));
   verifier(
@@ -2379,7 +2402,7 @@ async function lesConseilsDeDirection(utilisateurs: Personne[]) {
   );
   for (const adresse of ["/administration/modeles-documents", "/administration/dossier-iso", "/administration/qualite"]) {
     const refus = await ouvrir(adresse, directeur);
-    verifier(`le Directeur n'ouvre pas ${adresse}`, refus.statut === 404, `Statut ${refus.statut}.`);
+    verifier(`le Founder n'ouvre pas ${adresse}`, refus.statut === 404, `Statut ${refus.statut}.`);
   }
   const modeles = await ouvrir("/administration/modeles-documents", fondateur);
   verifier("le COSMIC FOUNDER lit « à faire valider par un avocat »", modeles.statut === 200 && modeles.texte.includes("faire valider par un avocat"));
@@ -2393,15 +2416,15 @@ async function lesConseilsDeDirection(utilisateurs: Personne[]) {
  */
 async function laBibliotheque(utilisateurs: Personne[]) {
   titre("29. La bibliothèque documentaire");
-  const alternant = utilisateurs.find((u) => u.habilitation === "ALTERNANT");
+  const alternant = await unBusinessManagerSansEquipe(utilisateurs);
   const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!alternant || !manager || !fondateur) {
-    verifier("un Alternant, un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    verifier("un Business Manager sans équipe et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
 
-  // Un document de mission, rangé et classé, sur un consultant que l'Alternant ne voit pas.
+  // Un document de mission, rangé et classé, sur un consultant que le BM sans équipe ne voit pas.
   const missions = await db.mission.findMany({
     orderBy: ORDRE_FIXE,
     where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] }, proprietaireId: { not: null } },
@@ -2416,7 +2439,7 @@ async function laBibliotheque(utilisateurs: Personne[]) {
   }
   const porteur = utilisateurs.find((u) => u.id === choisie?.proprietaireId);
   if (!choisie || !porteur) {
-    verifier("le jeu de démonstration a un consultant hors du périmètre de l'Alternant", false);
+    verifier("le jeu de démonstration a un consultant hors du périmètre du BM sans équipe", false);
     return;
   }
   const nomFichier = "controle-ecrans-bibliotheque.pdf";
@@ -2448,7 +2471,7 @@ async function laBibliotheque(utilisateurs: Personne[]) {
   );
   const parLAlternant = await ouvrir(recherche, alternant);
   verifier(
-    "l'Alternant ouvre la bibliothèque, mais le document hors de son périmètre n'y apparaît pas",
+    "le BM sans équipe ouvre la bibliothèque, mais le document hors de son périmètre n'y apparaît pas",
     parLAlternant.statut === 200 && !parLAlternant.html.includes(document.id) && parLAlternant.html.includes('data-recherche-documents="vide"'),
     `Statut ${parLAlternant.statut}.`,
   );
@@ -2644,37 +2667,37 @@ async function lAllerRetourDUnBlocage(admin: Personne) {
 async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string) {
   titre("31. Les exports réservés aux Founders");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
-  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
   const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const directeur = manager;
   if (!fondateur || !directeur || !manager) {
-    verifier("un COSMIC FOUNDER, un Directeur et un Manager existent dans le jeu de démonstration", false);
+    verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
     return;
   }
   if (!ESPACE_FINANCE) {
     const finance = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
     verifier("le COSMIC FOUNDER voit « Excel » et « PDF » sur le tableau de bord", finance.html.includes('data-exports="TABLEAU_FINANCE"'));
   }
-  // Lot 15 : l'onglet Finance exige VOIR_FINANCE ; on la prête au Directeur
+  // Lot 15 : l'onglet Finance exige VOIR_FINANCE ; on la prête au Business Manager
   // pour éprouver ce qui compte ici — l'onglet sans les boutons d'export.
-  await avecPermissions(["DIRECTEUR"], ["VOIR_FINANCE"], async () => {
+  await avecPermissions(["MANAGER"], ["VOIR_FINANCE"], async () => {
     if (!ESPACE_FINANCE) {
       const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
       verifier(
-        "le Directeur ouvre le même onglet sans ces boutons",
+        "le Business Manager ouvre le même onglet sans ces boutons",
         financeDirecteur.statut === 200 && financeDirecteur.texte.includes("CA facturé") && !financeDirecteur.html.includes("data-exports="),
       );
     }
     const explorateur = await ouvrir("/pilotage/explorateur", directeur);
-    verifier("le Directeur n'a plus l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
+    verifier("le Business Manager n'a pas l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
   });
   const contacts = await ouvrir("/comptes?onglet=contacts", manager);
-  verifier("un Manager n'a pas de lien d'export sur sa liste de contacts", contacts.statut === 200 && !contacts.html.includes("/exports/contacts"));
+  verifier("un Business Manager n'a pas de lien d'export sur sa liste de contacts", contacts.statut === 200 && !contacts.html.includes("/exports/contacts"));
 
   const traces = () => db.journalModification.count({ where: { objet: "EXPORT_DONNEES", action: "EXPORT" } });
   const avant = await traces();
   for (const quoi of ["contacts", "comptes", "prospection"]) {
     const refus = await ouvrir(`/exports/${quoi}`, manager);
-    verifier(`un Manager qui tape /exports/${quoi} n'obtient pas le fichier`, refus.statut === 403, `Statut ${refus.statut}.`);
+    verifier(`un Business Manager qui tape /exports/${quoi} n'obtient pas le fichier`, refus.statut === 403, `Statut ${refus.statut}.`);
   }
   verifier("et ses refus n'écrivent rien", (await traces()) === avant);
 
@@ -2697,7 +2720,7 @@ async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string
 
 /**
  * 32. LE JOURNAL DES MODIFICATIONS EST RÉSERVÉ AU COSMIC FOUNDER (lot 13,
- * règle 53). Les fiches sont celles d'un Manager : le Directeur les voit par
+ * règle 53). Les fiches sont celles d'un Business Manager : le Founder les voit par
  * la pyramide, le Manager parce qu'elles sont à lui — chacun OUVRE donc la
  * fiche (statut 200), et c'est seulement la carte qui lui manque. Sans cette
  * précaution, un refus d'accès à la fiche passerait pour un journal masqué.
@@ -2705,16 +2728,23 @@ async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string
 async function leJournalEstReserve(utilisateurs: Personne[]) {
   titre("32. Le journal des modifications, réservé au COSMIC FOUNDER");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
-  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
-  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const directeur = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  // Un Business Manager qui porte un compte ET une mission : il en ouvre les fiches.
+  const [missions, comptes] = await Promise.all([
+    db.mission.findMany({ where: ACTIF, orderBy: ORDRE_FIXE, select: { proprietaireId: true } }),
+    db.compte.findMany({ where: ACTIF, orderBy: ORDRE_FIXE, select: { proprietaireId: true } }),
+  ]);
+  const manager = utilisateurs.find(
+    (u) => u.habilitation === "MANAGER" && missions.some((m) => m.proprietaireId === u.id) && comptes.some((c) => c.proprietaireId === u.id),
+  );
   if (!fondateur || !directeur || !manager) {
-    verifier("un COSMIC FOUNDER, un Directeur et un Manager existent dans le jeu de démonstration", false);
+    verifier("un COSMIC FOUNDER, un Founder et un Business Manager existent dans le jeu de démonstration", false);
     return;
   }
   const compte = await db.compte.findFirst({ where: { proprietaireId: manager.id, ...ACTIF }, orderBy: ORDRE_FIXE, select: { id: true } });
   const mission = await db.mission.findFirst({ where: { proprietaireId: manager.id, ...ACTIF }, orderBy: ORDRE_FIXE, select: { id: true } });
   if (!compte || !mission) {
-    verifier("le Manager de démonstration porte un compte et une mission", false);
+    verifier("un Business Manager de démonstration porte un compte et une mission", false);
     return;
   }
   const CARTE = "data-journal-modifications";
@@ -2728,7 +2758,7 @@ async function leJournalEstReserve(utilisateurs: Personne[]) {
     for (const qui of [directeur, manager]) {
       const page = await ouvrir(adresse, qui);
       verifier(
-        `le ${qui.habilitation === "DIRECTEUR" ? "Directeur" : "Manager"} ouvre ${libelle} sans le journal`,
+        `le ${qui.habilitation === "FOUNDER" ? "Founder" : "Business Manager"} ouvre ${libelle} sans le journal`,
         page.statut === 200 && !page.html.includes(CARTE),
         `Statut ${page.statut}.`,
       );
@@ -2737,7 +2767,7 @@ async function leJournalEstReserve(utilisateurs: Personne[]) {
   for (const qui of [directeur, manager]) {
     const traces = await ouvrir("/administration/traces", qui);
     verifier(
-      `le ${qui.habilitation === "DIRECTEUR" ? "Directeur" : "Manager"} qui tape /administration/traces obtient une page introuvable`,
+      `le ${qui.habilitation === "FOUNDER" ? "Founder" : "Business Manager"} qui tape /administration/traces obtient une page introuvable`,
       traces.statut === 404,
       `Statut ${traces.statut}.`,
     );
@@ -2757,20 +2787,20 @@ async function leJournalEstReserve(utilisateurs: Personne[]) {
  */
 async function uneIdentiteNonInviteeNEntrePas(utilisateurs: Personne[]) {
   titre("33. Un compte Microsoft sans fiche active est refusé partout");
-  const temoin = utilisateurs.find((u) => u.habilitation === "ALTERNANT") ?? utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const temoin = utilisateurs.find((u) => u.habilitation === "MANAGER");
   const candidat = await db.candidat.findFirst({ where: { ...ACTIF, anonymiseLe: null }, orderBy: ORDRE_FIXE, select: { id: true, nom: true } });
   const document = await db.document.findFirst({ where: ACTIF, orderBy: ORDRE_FIXE, select: { id: true } });
   if (!temoin || !candidat || !document) {
     verifier("le jeu de démonstration a un témoin, un candidat et un document", false);
     return;
   }
-  const habilitation = await db.habilitation.findUniqueOrThrow({ where: { code: "ALTERNANT" }, select: { id: true } });
+  const habilitation = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" }, select: { id: true } });
   const suffixe = Date.now().toString(36);
   const partie = await db.utilisateur.create({
     data: { email: `partie-${suffixe}@vectio.test`, prenom: "Partie", nom: "Controle", actif: false, habilitationId: habilitation.id },
   });
   const inconnu: Personne = { id: `oid-inconnu-${suffixe}`, prenom: "Compte", nom: "DuTenant", email: `tenant-${suffixe}@vectio.test`, habilitation: "" };
-  const desactive: Personne = { id: partie.id, prenom: partie.prenom, nom: partie.nom, email: partie.email, habilitation: "ALTERNANT" };
+  const desactive: Personne = { id: partie.id, prenom: partie.prenom, nom: partie.nom, email: partie.email, habilitation: "MANAGER" };
   try {
 
     const adresses = [
@@ -2921,7 +2951,7 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
 
 /**
  * 35. QUI VOIT QUOI (lot 15). Dans les DEUX sens, à l'écran :
- *   · la finance : un Directeur (sans `VOIR_FINANCE`) n'obtient ni l'onglet
+ *   · la finance : un Business Manager (sans `VOIR_FINANCE`) n'obtient ni l'onglet
  *     Finance ni l'explorateur, même en tapant l'adresse ; un Founder, si ;
  *   · la qualité : un Manager n'ouvre pas le registre (introuvable) mais
  *     ouvre « Signaler une réclamation » ; le COSMIC FOUNDER ouvre le registre.
@@ -3120,15 +3150,15 @@ async function lesProfilsQuiCorrespondent(utilisateurs: Personne[]) {
  *     absente, et ses deux interrupteurs sont grisés ;
  *   · ni la fiche d'un besoin ni le dossier de compétences ne proposent
  *     Claude.
- * Et un Directeur n'a pas d'interrupteur à actionner (ACTIVER_CLAUDE est au
+ * Et un Founder n'a pas d'interrupteur à actionner (ACTIVER_CLAUDE est au
  * COSMIC FOUNDER seul).
  */
 async function claudeResteEteint(utilisateurs: Personne[]) {
   titre("39. Claude reste éteint tant qu'on ne l'active pas (lot 20)");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
-  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  const directeur = utilisateurs.find((u) => u.habilitation === "FOUNDER");
   if (!fondateur || !directeur) {
-    verifier("un COSMIC FOUNDER et un Directeur existent dans le jeu de démonstration", false);
+    verifier("un COSMIC FOUNDER et un Founder existent dans le jeu de démonstration", false);
     return;
   }
   if (process.env.IA_FOURNISSEUR?.trim()) {
@@ -3162,41 +3192,41 @@ async function claudeResteEteint(utilisateurs: Personne[]) {
 
   const pageDirecteur = await ouvrir("/administration/ia", directeur);
   const actifs = [...pageDirecteur.html.matchAll(/<input[^>]*data-bascule-claude="[A-Z]+"[^>]*>/g)].filter((b) => !/\sdisabled(?:=""|\s|>|\/)/.test(b[0]));
-  verifier("un Directeur n'a aucun interrupteur à actionner", actifs.length === 0, `${actifs.length} interrupteur(s) actif(s).`);
+  verifier("un Founder n'a aucun interrupteur à actionner", actifs.length === 0, `${actifs.length} interrupteur(s) actif(s).`);
 }
 
 async function quiVoitQuoi(utilisateurs: Personne[]) {
   titre("35. Qui voit quoi : finance et qualité (lot 15)");
-  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
   const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const directeur = manager;
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   // Le jeu de démonstration n'a pas toujours de Founder : le COSMIC FOUNDER
   // porte les mêmes permissions du lot 15.
   const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER") ?? fondateur;
   if (!directeur || !founder || !manager || !fondateur) {
-    verifier("un Directeur, un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    verifier("un Business Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
   if (ESPACE_FINANCE) {
     const espaceDirecteur = await ouvrir("/finance", directeur);
-    verifier("l'espace Finance est introuvable pour un Directeur", espaceDirecteur.statut === 404, `Statut ${espaceDirecteur.statut}.`);
+    verifier("l'espace Finance est introuvable pour un Business Manager", espaceDirecteur.statut === 404, `Statut ${espaceDirecteur.statut}.`);
     const espaceFounder = await ouvrir("/finance", founder);
     verifier("un Founder l'ouvre", espaceFounder.statut === 200 && espaceFounder.texte.includes("CA prévu"), `Statut ${espaceFounder.statut}.`);
   } else {
     const ONGLET_FINANCE = "CA facturé — année";
     const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
-    verifier("un Directeur qui tape l'adresse n'obtient pas l'onglet Finance", !financeDirecteur.texte.includes(ONGLET_FINANCE));
+    verifier("un Business Manager qui tape l'adresse n'obtient pas l'onglet Finance", !financeDirecteur.texte.includes(ONGLET_FINANCE));
     const financeFounder = await ouvrir("/tableau-de-bord?onglet=finance", founder);
     verifier("un Founder l'obtient", financeFounder.statut === 200 && financeFounder.texte.includes(ONGLET_FINANCE));
   }
   const explorateur = await ouvrir("/pilotage/explorateur", directeur);
-  verifier("l'explorateur est introuvable pour le Directeur", explorateur.statut === 404, `Statut ${explorateur.statut}.`);
+  verifier("l'explorateur est introuvable pour le Business Manager", explorateur.statut === 404, `Statut ${explorateur.statut}.`);
   const explorateurFounder = await ouvrir("/pilotage/explorateur", founder);
   verifier("et s'ouvre pour le Founder", explorateurFounder.statut === 200, `Statut ${explorateurFounder.statut}.`);
 
   if (!fonctionsActives().has("QUALITE_ISO")) return;
   const registre = await ouvrir("/qualite/reclamations", manager);
-  verifier("le registre des réclamations est introuvable pour un Manager", registre.statut === 404, `Statut ${registre.statut}.`);
+  verifier("le registre des réclamations est introuvable pour un Business Manager", registre.statut === 404, `Statut ${registre.statut}.`);
   const signaler = await ouvrir("/qualite/reclamations/nouvelle", manager);
   verifier(
     "mais il ouvre « Signaler une réclamation »",
@@ -3205,7 +3235,7 @@ async function quiVoitQuoi(utilisateurs: Personne[]) {
   );
   const registreFondateur = await ouvrir("/qualite/reclamations", fondateur);
   verifier("le COSMIC FOUNDER ouvre le registre", registreFondateur.statut === 200, `Statut ${registreFondateur.statut}.`);
-  // Sur la fiche d'une mission qu'il porte, le Manager garde le bouton seul.
+  // Sur la fiche d'une mission qu'il porte, le Business Manager garde le bouton seul.
   const sienne = await db.mission.findFirst({ orderBy: ORDRE_FIXE, where: { ...ACTIF, proprietaireId: manager.id }, select: { id: true, entite: true } });
   if (sienne) {
     const fiche = await ouvrir(`/missions/${sienne.id}`, manager, sienne.entite);
@@ -3255,17 +3285,16 @@ async function main() {
       return undefined;
     };
 
-    const admin = parHabilitation("COSMIC_FOUNDER", "DIRECTEUR");
-    const direction = parHabilitation("DIRECTEUR", "COSMIC_FOUNDER");
-    // Qui ne voit PAS les coûts : depuis le lot 8, c'est le recruteur —
-    // Manager et Responsable les voient dans leur périmètre.
-    const sansSalaire = parHabilitation("RECRUTEUR", "ALTERNANT");
-    const sansDirection = parHabilitation("ALTERNANT", "RECRUTEUR");
-    // Qui ne gère PAS les utilisateurs, au plus haut : le Founder s'il existe,
-    // sinon le Directeur — ni l'un ni l'autre ne porte la permission.
-    const sansGestion = parHabilitation("FOUNDER", "DIRECTEUR");
+    const admin = parHabilitation("COSMIC_FOUNDER");
+    const direction = parHabilitation("FOUNDER", "COSMIC_FOUNDER");
+    // Depuis les trois habilitations (07/12/2026) : le Business Manager ne
+    // porte ni « Voir toutes les rémunérations », ni la vue de direction.
+    const sansSalaire = parHabilitation("MANAGER");
+    const sansDirection = parHabilitation("MANAGER");
+    // Qui ne gère PAS les utilisateurs, au plus haut : le Founder.
+    const sansGestion = parHabilitation("FOUNDER");
     // Le départ de qui ouvrir : un collègue, jamais soi-même.
-    const cible = parHabilitation("MANAGER", "RECRUTEUR");
+    const cible = parHabilitation("MANAGER");
 
     if (!admin || !direction || !sansSalaire || !sansDirection || !sansGestion || !cible) {
       console.error(
@@ -3310,7 +3339,7 @@ async function main() {
     await laPorteeBorne(admin);
     await chaqueChiffreDitSaPeriode(admin);
     await uneListeNeMontreQueLePerimetre(admin);
-    // Le recruteur ne porte pas « Répartir ses comptes » dans la grille livrée.
+    // Le Business Manager ne porte pas « Répartir ses comptes » dans la grille livrée.
     await attribuerResteFerme(admin, sansSalaire, compte.id);
     await leDepartResteReserve(admin, sansGestion, cible);
     await laSocieteBorneLesComptes();
@@ -3329,7 +3358,7 @@ async function main() {
     // La règle « une réclamation, un point de suivi se lisent comme leur
     // fiche » vaut pour quiconque reçoit la qualité : on la prête le temps
     // du contrôle aux habilitations non verrouillées.
-    const NON_VERROUILLEES = ["FOUNDER", "DIRECTEUR", "RESPONSABLE", "MANAGER", "RECRUTEUR", "ALTERNANT"];
+    const NON_VERROUILLEES = ["FOUNDER", "MANAGER"];
     await avecPermissions(NON_VERROUILLEES, ["QUALITE_PILOTER"], async () => {
       await uneReclamationSeLitCommeSaMission(utilisateurs);
       await leSuiviNeLaissePasFuirLeClient(utilisateurs);

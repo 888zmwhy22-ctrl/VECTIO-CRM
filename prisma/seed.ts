@@ -185,7 +185,9 @@ async function main() {
   //
   //  DEUX PERSONNES AU SOMMET, et c'est volontaire : Louis administre l'outil
   //  (habilitation COSMIC FOUNDER, la seule qui distribue les droits), Sabine
-  //  le dirige (habilitation Directeur). Sans elle, cette habilitation ne
+  //  le dirige (habilitation Founder, depuis qu'il ne reste que trois
+  //  habilitations — 07/12/2026). Tous les autres sont Business Manager.
+  //  Sans elle, l'habilitation Founder ne
   //  jeu de démonstration, et l'on ne pourrait pas vérifier qu'il voit tout
   //  sans pour autant pouvoir nommer un administrateur.
   //
@@ -246,7 +248,7 @@ async function main() {
       nom: "Roussel",
       // Périmètre total et vue groupe, mais aucun droit d'administration :
       // changer un rôle reste réservé à l'ADMIN.
-      habilitationId: habilitation("DIRECTEUR"),
+      habilitationId: habilitation("FOUNDER"),
     },
   });
 
@@ -255,7 +257,7 @@ async function main() {
       email: "thomas.vidal@vectio-mistral.com",
       prenom: "Thomas",
       nom: "Vidal",
-      habilitationId: habilitation("RESPONSABLE"),
+      habilitationId: habilitation("MANAGER"),
       responsableId: louis.id,
     },
   });
@@ -265,7 +267,7 @@ async function main() {
       email: "sofia.benali@vectio-consulting.com",
       prenom: "Sofia",
       nom: "Benali",
-      habilitationId: habilitation("RESPONSABLE"),
+      habilitationId: habilitation("MANAGER"),
       responsableId: louis.id,
     },
   });
@@ -285,7 +287,7 @@ async function main() {
       email: "recrutement.demo@vectio-consulting.com",
       prenom: "Inès",
       nom: "Garnier",
-      habilitationId: habilitation("RECRUTEUR"),
+      habilitationId: habilitation("MANAGER"),
       responsableId: directionParis.id,
     },
   });
@@ -2023,7 +2025,7 @@ async function main() {
       prenom: "Antoine",
       nom: "Leroy",
       intitulePoste: "Alternant business",
-      habilitationId: habilitation("ALTERNANT"),
+      habilitationId: habilitation("MANAGER"),
       responsableId: commercial.id,
       agenceId: agenceParis.id,
       societes: { create: [{ societeCode: "mistral" }] },

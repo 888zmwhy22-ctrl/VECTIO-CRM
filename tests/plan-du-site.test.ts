@@ -245,20 +245,12 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
     menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
     tuiles: ["synchronisations", "rapprochement", "acces", "import", "parametres-financiers", "ia", "api"],
   },
-  // Lot 15 : la finance est réservée à `VOIR_FINANCE` (les deux Founders) —
-  // le Directeur perd l'explorateur, la synchronisation et le rapprochement.
-  DIRECTEUR: {
-    menu: [...SOCLE_DU_MENU, "administration"],
-    tuiles: ["organigramme", "import", "ia", "api"],
-  },
-  RESPONSABLE: { menu: SOCLE_DU_MENU, tuiles: [] },
+  // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
-  RECRUTEUR: { menu: SOCLE_DU_MENU, tuiles: [] },
-  ALTERNANT: { menu: SOCLE_DU_MENU, tuiles: [] },
 };
 
 describe("plan du site — chaque habilitation voit exactement les entrées prévues", () => {
-  it("les sept habilitations livrées sont toutes décrites", () => {
+  it("les trois habilitations livrées sont toutes décrites", () => {
     expect(Object.keys(MENUS_ATTENDUS).sort()).toEqual(HABILITATIONS_INITIALES.map((h) => h.code).sort());
   });
 

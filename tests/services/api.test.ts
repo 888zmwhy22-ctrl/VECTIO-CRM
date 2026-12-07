@@ -168,16 +168,10 @@ describe("les droits sont ceux des services, pour toutes les habilitations", () 
   const ATTENDU: Record<string, { compte: boolean; besoin: boolean; candidat: boolean }> = {
     COSMIC_FOUNDER: { compte: true, besoin: true, candidat: true },
     FOUNDER: { compte: true, besoin: true, candidat: true },
-    DIRECTEUR: { compte: true, besoin: true, candidat: true },
-    RESPONSABLE: { compte: true, besoin: true, candidat: true },
     MANAGER: { compte: true, besoin: true, candidat: true },
-    // Le recrutement n'adresse pas les entreprises : ni compte, ni besoin.
-    RECRUTEUR: { compte: false, besoin: false, candidat: true },
-    // L'alternant saisit dans son propre portefeuille, sans toucher aux coûts.
-    ALTERNANT: { compte: true, besoin: true, candidat: true },
   };
 
-  it("les sept habilitations livrées sont couvertes", () => {
+  it("les trois habilitations livrées sont couvertes", () => {
     expect(Object.keys(ATTENDU).sort()).toEqual(
       HABILITATIONS_INITIALES.map((habilitation) => habilitation.code).sort(),
     );

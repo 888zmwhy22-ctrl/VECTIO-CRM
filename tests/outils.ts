@@ -11,7 +11,8 @@
 import { db } from "@/lib/db";
 import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
-import { habilitationInitiale } from "@/lib/habilitations-initiales";
+import { HABILITATIONS_INITIALES, type HabilitationInitiale } from "@/lib/habilitations-initiales";
+import { PROFILS_ESSAI } from "./profils-essai";
 import type { Permission } from "@/lib/permissions";
 import type { ResultatService } from "@/lib/services/contexte";
 import { natureObjectif, type PeriodiciteObjectif } from "@/lib/referentiels";
@@ -133,8 +134,15 @@ export async function creerBesoinEnBase(donnees: {
  * centaines de fois dans la suite, et le rendre asynchrone pour aller lire
  * sept lignes qui ne changent jamais aurait alourdi chaque test.
  */
+/** Une habilitation livrée, ou un profil d'essai (`tests/profils-essai.ts`). */
+export function profilDuCode(code: string): HabilitationInitiale {
+  const trouve = [...HABILITATIONS_INITIALES, ...PROFILS_ESSAI].find((habilitation) => habilitation.code === code);
+  if (!trouve) throw new Error(`Habilitation inconnue des tests : ${code}`);
+  return trouve;
+}
+
 export function contexteDuCode(code: string): Pick<Contexte, "habilitation"> {
-  const modele = habilitationInitiale(code);
+  const modele = profilDuCode(code);
   return {
     habilitation: {
       id: `hab_${code.toLowerCase()}`,

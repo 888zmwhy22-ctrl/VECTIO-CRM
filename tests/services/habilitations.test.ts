@@ -336,7 +336,8 @@ describe("lire les habilitations", () => {
   });
 
   it("dit, pour chacune, si celui qui regarde peut l'attribuer", async () => {
-    const delegue = await creerUtilisateur("RESPONSABLE");
+    // Business Manager : la liste ne montre que les habilitations actives.
+    const delegue = await creerUtilisateur("MANAGER");
     const liste = attendreReussite(
       await listerHabilitations(
         contexteAvec(delegue.id, ["GERER_UTILISATEURS", "PROSPECTION_VOIR"], "EQUIPE"),

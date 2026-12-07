@@ -13,6 +13,7 @@ import {
   attendreReussite,
   contexteDe,
   contexteDUn,
+  contexteDuCodeAvec,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -52,11 +53,18 @@ const voit = async (candidatId: string, qui: { id: string; code: string }) =>
   attendreReussite(await consultants.lireFicheConsultant(candidatId, contexteDUn(qui))).consultant.salaireAnnuelCentimes;
 
 describe("le salaire se voit par la mission", () => {
-  it("le porteur de la mission et sa ligne le voient, comme le recruteur ; un voisin non", async () => {
+  it("le porteur de la mission et sa ligne le voient ; qui suit le consultant seulement avec « toutes les rémunérations » ; un voisin non", async () => {
     const { candidat, recruteur, responsable, porteur, voisin } = await situation();
     expect(await voit(candidat.id, porteur)).toBe(4_800_000);
     expect(await voit(candidat.id, responsable)).toBe(4_800_000);
-    expect(await voit(candidat.id, recruteur)).toBe(4_800_000);
+    // Depuis le 07/12/2026, Business Manager ne porte plus FINANCE_VOIR_COUTS :
+    // suivre la fiche d'un consultant n'ouvre plus son salaire, porter sa
+    // mission si (VOIR_REMUNERATIONS_MISSIONS).
+    expect(await voit(candidat.id, recruteur)).toBeNull();
+    const avecToutes = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(recruteur, contexteDuCodeAvec("MANAGER", "FINANCE_VOIR_COUTS"))),
+    ).consultant.salaireAnnuelCentimes;
+    expect(avecToutes).toBe(4_800_000);
     expect(await voit(candidat.id, voisin)).toBeNull();
   });
 
