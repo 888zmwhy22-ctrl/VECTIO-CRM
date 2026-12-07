@@ -388,6 +388,7 @@ model Utilisateur {
   objectifsAnnuels       ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
   rythmesFixes           RythmeObjectif[]        @relation("RythmeFixePar")
   objectifsMensuelsFixes ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
+  chargesMensuellesSaisies ChargesMensuelles[]   @relation("ChargesMensuellesSaisiesPar")
   calendriersModifies    CalendrierAnnee[]       @relation("CalendrierModifiePar")
   modelesRgpdModifies    ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
@@ -1611,6 +1612,8 @@ model Mission {
   /// plusieurs.
   factures          FactureClient[]
   lignesFacturees   LigneFactureClient[]
+  /// Lot 17 : les CRA saisis à la main sur cette mission.
+  crasSaisis        CraMensuel[]
   rapprochements    RapprochementFinancier[]
   accordsDemarrage  AccordDemarrage[]
   /// Lot « Qualité ISO 9001 » : réclamations et non-conformités sur la mission.
@@ -2271,6 +2274,14 @@ model CraMensuel {
 
   /// PAYFIT | QONTO | PENNYLANE (`SOURCES_FINANCIERES`). Elle nomme l'OUTIL et
   /// non le tuyau : un export CSV de Qonto porte la même source que son API.
+  /// LOT 17 — UN CRA SAISI À LA MAIN porte sa mission : la ventilation
+  /// (`ventilerCra`) la prend telle quelle. Vide pour une ligne de Payfit,
+  /// qui ne sait pas pour quel client un jour a été travaillé (règle 26).
+  missionId String?
+  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  /// Le CRA est-il REÇU (date) ; « validé » est le statut VALIDE.
+  recuLe    DateTime?
+
   sourceExterne   String
   /// Clé d'idempotence, construite par `cleCra` (`src/lib/finance/source.ts`).
   sourceExterneId String   @unique
@@ -2396,6 +2407,13 @@ model FactureClient {
   /// qu'une référence de mission a une chance de se trouver, et le
   /// rapprochement automatique la cherche.
   reference String?
+
+  /// LOT 17 — envoyée au client le (saisie). Aucun outil ne le dit.
+  envoyeeLe        DateTime?
+  /// Qui a dit « réglée » : SAISIE ou QONTO (`SOURCES_REGLEMENT`). Qonto,
+  /// allumé, coche une facture SAISIE de même numéro sans en créer une
+  /// seconde.
+  reglementSource  String?
 
   sourceExterne   String
   sourceExterneId String   @unique
@@ -4764,4 +4782,30 @@ model LiberationReservation {
 
   @@index([contactId, libereLe])
   @@map("liberations_reservations")
+}
+
+/// LOT 17 — LES CHARGES D'UN MOIS, PAR SOCIÉTÉ : de quoi passer de la marge
+/// à l'EBITDA (charges d'exploitation hors coût des consultants) puis à
+/// l'EBIT (dotations aux amortissements). Saisies par les Founders
+/// (`SAISIR_FINANCE`), journalisées (objet `CHARGES_MENSUELLES`). Une ligne
+/// par société et par mois ; un champ vide = « non saisi », jamais zéro.
+model ChargesMensuelles {
+  id String @id @default(cuid())
+
+  /// Le code de la société (table `societes`), jamais le Groupe.
+  entite String
+  /// « AAAA-MM ».
+  mois   String
+
+  chargesExploitationCentimes Int?
+  amortissementsCentimes      Int?
+
+  saisiParId String?
+  saisiPar   Utilisateur? @relation("ChargesMensuellesSaisiesPar", fields: [saisiParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([entite, mois])
+  @@map("charges_mensuelles")
 }

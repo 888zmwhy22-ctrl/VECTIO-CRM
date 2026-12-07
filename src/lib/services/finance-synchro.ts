@@ -67,7 +67,8 @@ import {
   type Periode,
   type TypeConnecteur,
 } from "@/lib/finance/source";
-import { estObjetDePaie, type ObjetFinancier, type SourceFinanciere } from "@/lib/referentiels";
+import { estObjetDePaie, SOURCE_SAISIE, type ObjetFinancier, type SourceFinanciere } from "@/lib/referentiels";
+import { numeroNormalise } from "@/lib/services/finance-saisie";
 import { schemaSynchroFinance } from "@/lib/validations";
 import {
   echec,
@@ -252,15 +253,83 @@ function cleLigneFacture(cleDeLaFacture: string, rang: number): string {
   return `${cleDeLaFacture}:ligne:${rang}`;
 }
 
+/**
+ * LOT 17 — UNE FACTURE SAISIE À LA MAIN NE SE DOUBLE PAS. Quand Qonto rend une
+ * facture dont le CRM n'a pas la clé mais qu'une facture SAISIE porte le même
+ * numéro, c'est la même : Qonto ne fait que dire si elle est RÉGLÉE (statut,
+ * date, montant payé, source du règlement). Rien d'autre n'est réécrit — la
+ * saisie reste celle de qui l'a tapée —, et un montant différent est NOMMÉ
+ * dans le bilan, jamais remplacé.
+ *
+ * Rend `null` quand aucune facture saisie ne porte ce numéro : la facture
+ * s'écrit alors comme toute autre.
+ */
+async function cocherFactureSaisie(
+  facture: LigneFacture,
+  maintenant: Date,
+  signalees: LigneEcartee[],
+): Promise<"modifiee" | "inchangee" | null> {
+  if (!facture.numero) return null;
+  const numero = numeroNormalise(facture.numero);
+  const candidates = await db.factureClient.findMany({
+    where: { sourceExterne: SOURCE_SAISIE, numero: { not: null } },
+    select: { id: true, numero: true, montantHtCentimes: true, statut: true, payeeLe: true, montantPayeCentimes: true, reglementSource: true },
+  });
+  const saisie = candidates.find((candidate) => candidate.numero !== null && numeroNormalise(candidate.numero) === numero);
+  if (!saisie) return null;
+
+  if (saisie.montantHtCentimes !== facture.montantHtCentimes) {
+    signalees.push({
+      repere: `Facture n° ${facture.numero}`,
+      motif: `montant différent : ${(facture.montantHtCentimes / 100).toLocaleString("fr-FR")} € HT chez Qonto, ${(saisie.montantHtCentimes / 100).toLocaleString("fr-FR")} € HT saisis — la saisie n'est pas remplacée, à vérifier.`,
+    });
+  }
+  if (facture.statut !== "PAYEE") return "inchangee";
+
+  const reglement = {
+    statut: "PAYEE",
+    payeeLe: facture.payeeLe,
+    montantPayeCentimes: facture.montantPayeCentimes,
+    reglementSource: "QONTO",
+  };
+  if (
+    saisie.statut === reglement.statut &&
+    saisie.reglementSource === "QONTO" &&
+    saisie.montantPayeCentimes === reglement.montantPayeCentimes &&
+    (saisie.payeeLe?.getTime() ?? null) === (reglement.payeeLe?.getTime() ?? null)
+  ) {
+    return "inchangee";
+  }
+  await db.factureClient.update({ where: { id: saisie.id }, data: { ...reglement, synchroniseLe: maintenant } });
+  return "modifiee";
+}
+
 async function ecrireFactures(
   lignes: LigneFacture[],
   periode: Periode,
   source: SourceFinanciere,
   maintenant: Date,
+  signalees: LigneEcartee[] = [],
 ): Promise<Compteurs> {
   const compteurs = { ...AUCUN_COMPTEUR };
 
   for (const facture of lignes) {
+    const dejaConnue = await db.factureClient.findUnique({
+      where: { sourceExterneId: facture.sourceExterneId },
+      select: { id: true },
+    });
+    if (!dejaConnue) {
+      const cochee = await cocherFactureSaisie(facture, maintenant, signalees);
+      if (cochee === "modifiee") {
+        compteurs.modifiees += 1;
+        continue;
+      }
+      if (cochee === "inchangee") {
+        compteurs.inchangees += 1;
+        continue;
+      }
+    }
+
     const contenu = {
       tiersExterneId: facture.tiersExterneId,
       tiersExterneNom: facture.tiersExterneNom,
@@ -676,11 +745,12 @@ async function lireDepuisLaSource(
   if (demande.objet === "FACTURES") {
     const lecture = await adaptateur.lireFactures(periode);
     if (!lecture.succes) return lecture;
+    const signalees: LigneEcartee[] = [];
     return {
       succes: true,
-      compteurs: await ecrireFactures(lecture.lignes, periode, source, maintenant),
+      compteurs: await ecrireFactures(lecture.lignes, periode, source, maintenant, signalees),
       lignesLues: lecture.lignes.length,
-      ecartees: lecture.ecartees,
+      ecartees: [...lecture.ecartees, ...signalees],
     };
   }
 

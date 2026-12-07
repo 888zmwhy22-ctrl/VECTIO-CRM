@@ -334,6 +334,8 @@ export type CraPourChiffres = {
   quantiteCentiemes: number;
   unite: string;
   statut: string;
+  /** Lot 17 : un CRA SAISI porte sa mission ; une ligne de Payfit, non. */
+  missionId?: string | null;
 };
 
 export type CraVentile = {
@@ -382,6 +384,13 @@ export function ventilerCra(
   if (cra.unite !== "JOURS") return sans("UNITE_NON_JOURS");
 
   const { debut, fin } = bornesDuMois(cra.mois);
+
+  // LOT 17 — UN CRA SAISI DIT SA MISSION : on ne la devine pas. Il a été
+  // tapé sur la ligne de cette mission, dans l'espace Finance.
+  if (cra.missionId) {
+    const designee = missions.find((mission) => mission.id === cra.missionId);
+    if (designee) return { cra, mission: designee, tjmEuros: tjmEnVigueur(designee, fin), motifNonVentile: null };
+  }
 
   const couvrantes = missions.filter((mission) => {
     // Une mission annulée avant démarrage n'a occupé personne (règle 19).
@@ -635,6 +644,8 @@ export type PrevisionDuMois = {
   margeCentimes: number;
   /** Le CA des missions sans coût connu : il n'entre pas dans la marge. */
   caSansCoutCentimes: number;
+  /** Lot 17 : les jours ouvrés prévus, en centièmes — l'occupation prévue. */
+  joursCentiemes: number;
 };
 
 export type PrevisionAnnuelle = {
@@ -666,6 +677,7 @@ export function previsionMensuelle(missions: readonly MissionPourChiffres[], ann
     caCentimes: 0,
     margeCentimes: 0,
     caSansCoutCentimes: 0,
+    joursCentiemes: 0,
   }));
   const sansCout = new Set<string>();
   const sansFin = new Set<string>();
@@ -682,6 +694,7 @@ export function previsionMensuelle(missions: readonly MissionPourChiffres[], ann
       if (part.sansFin && mission.statut !== "TERMINEE") sansFin.add(mission.id);
       const ca = caDunJour(part.tjmEuros, part.joursOuvres * 100);
       ligne.caCentimes += ca;
+      ligne.joursCentiemes += part.joursOuvres * 100;
       if (mission.coutJournalier === null) {
         sansCout.add(mission.id);
         ligne.caSansCoutCentimes += ca;
@@ -1058,4 +1071,61 @@ export function imputerCoutsReels(p: {
     }
   }
   return resultat;
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 17 — de la marge à l'EBITDA et à l'EBIT
+// -----------------------------------------------------------------------------
+
+/** Les charges d'un mois d'une société ; un champ vide = « non saisi ». */
+export type ChargesDuMois = {
+  chargesExploitationCentimes: number | null;
+  amortissementsCentimes: number | null;
+};
+
+/**
+ * EBITDA ET EBIT, depuis une marge (prévue ou réelle) et les charges du mois
+ * (décision de Louis du 07/12/2026) :
+ *
+ *     EBITDA = marge − charges d'exploitation (hors coût des consultants)
+ *     EBIT   = EBITDA − dotations aux amortissements
+ *
+ * RIEN N'EST INVENTÉ : une marge inconnue, ou des charges non saisies,
+ * donnent `null` — jamais un zéro qu'on croirait (règle 18).
+ */
+export function resultatsExploitation(
+  margeCentimes: number | null,
+  charges: ChargesDuMois | null,
+): { ebitdaCentimes: number | null; ebitCentimes: number | null } {
+  if (margeCentimes === null || !charges || charges.chargesExploitationCentimes === null) {
+    return { ebitdaCentimes: null, ebitCentimes: null };
+  }
+  const ebitdaCentimes = margeCentimes - charges.chargesExploitationCentimes;
+  return {
+    ebitdaCentimes,
+    ebitCentimes: charges.amortissementsCentimes === null ? null : ebitdaCentimes - charges.amortissementsCentimes,
+  };
+}
+
+/** Additionne des montants dont certains sont inconnus : un seul inconnu rend le total inconnu. */
+export function sommeConnue(valeurs: readonly (number | null)[]): number | null {
+  let total = 0;
+  for (const valeur of valeurs) {
+    if (valeur === null) return null;
+    total += valeur;
+  }
+  return total;
+}
+
+/**
+ * LOT 17 — les jours qu'une mission doit produire sur un mois, en centièmes :
+ * la colonne « jours prévus » de l'espace Finance. Même règle que le
+ * prévisionnel (`productionSur`), pour que la ligne et le total disent la
+ * même chose.
+ */
+export function joursPrevusDuMois(mission: MissionPourChiffres, mois: Mois): number {
+  if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER" && mission.statut !== "TERMINEE") return 0;
+  const { debut, fin } = bornesDuMois(mois);
+  const part = productionSur(mission, debut, fin);
+  return part ? part.joursOuvres * 100 : 0;
 }

@@ -252,6 +252,14 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot 17 (07/12/2026) : l'espace Finance remplace l'onglet Finance du
+  // tableau de bord. Éteint, l'onglet d'avant reste en place.
+  ESPACE_FINANCE: {
+    libelle: "Espace Finance : prévu et réel par société, CRA, factures, créances, EBITDA et EBIT",
+    chantier: "Lot 17 « Espace Finance »",
+    recette: true,
+    production: false,
+  },
   ANTI_DOUBLE_APPEL: {
     libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
     chantier: "Lot 14 « Pas de double appel »",

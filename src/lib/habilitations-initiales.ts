@@ -70,6 +70,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
+      // Lot 17 : la saisie de l'espace Finance, aux deux Founders seulement.
+      "SAISIR_FINANCE",
       "FINANCE_MODIFIER_COUTS",
       "FINANCE_EXPLORER",
       "FINANCE_RAPPROCHER",
@@ -135,6 +137,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
+      // Lot 17 : la saisie de l'espace Finance, aux deux Founders seulement.
+      "SAISIR_FINANCE",
       // Corrections terrain V1 : les paramètres financiers sont réservés aux Founders.
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",

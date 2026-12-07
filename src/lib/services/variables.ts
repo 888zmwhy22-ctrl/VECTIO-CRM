@@ -123,7 +123,7 @@ async function lireJoursParMission(missions: readonly MissionDuVariable[]): Prom
     }),
     db.craMensuel.findMany({
       where: { candidatId: { in: candidats }, statut: "VALIDE", unite: "JOURS" },
-      select: { mois: true, candidatId: true, quantiteCentiemes: true, unite: true, statut: true },
+      select: { mois: true, candidatId: true, quantiteCentiemes: true, unite: true, statut: true, missionId: true },
     }),
     db.factureClient.findMany({
       where: { missionId: { in: ids }, absenteDepuisLe: null },

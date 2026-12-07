@@ -112,6 +112,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 17 — Espace Finance (07/12/2026)
+
+Couvert par `tests/services/espace-finance.test.ts` et `npm run test:ecrans`
+(contrôle 37). Interrupteur `ESPACE_FINANCE` : allumé en recette, éteint en
+production. Nouvelle permission `SAISIR_FINANCE`, posée sur COSMIC FOUNDER et
+Founder seulement — rien à cocher pour BUSINESS MANAGER.
+
+- [ ] Menu › Finance : sélecteur Groupe / sociétés, ← → année ; le tableau
+      des douze mois et son total ; « — » au survol dit ce qui manque
+- [ ] L'onglet Finance du tableau de bord a disparu
+- [ ] Missions du mois : « CRA » ouvre le panneau sur la ligne (jours, reçu,
+      validé) ; « Facture » propose jours × TJM ; numéro obligatoire ; une
+      facture réglée affiche sa date ; « Modifier » rouvre la saisie
+- [ ] Un numéro déjà pris est refusé
+- [ ] Créances clients : échu en rouge, total
+- [ ] Administration › Charges mensuelles : janvier saisi, février le
+      reprend « à confirmer » ; l'EBITDA et l'EBIT du mois apparaissent dans
+      l'espace dès que la marge du mois est complète
+
 ### Lot 16 — Tableau de bord : objectifs mensuels, prévisionnel (07/12/2026)
 
 Couvert par `tests/services/objectifs-mensuels.test.ts` et `npm run test:ecrans`

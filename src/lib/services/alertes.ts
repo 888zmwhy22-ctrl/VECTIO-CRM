@@ -340,7 +340,7 @@ export async function lireAlertesFinancieres(
             candidatId: true,
             quantiteCentiemes: true,
             unite: true,
-            statut: true,
+            statut: true, missionId: true,
           },
         }),
     db.factureClient.findMany({

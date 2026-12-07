@@ -941,6 +941,9 @@ décision, pas paraphraser le *quoi* du code.
       par personne. Seules les colonnes de rapprochement
       (`candidatId`, `compteId`, `missionId`) sont des décisions du CRM, et
       c'est le rapprochement qui porte le journal.
+      **Depuis le lot 17**, une ligne SAISIE à la main (source `SAISIE`,
+      règle 57) n'est pas une copie mais une décision : elle se journalise
+      (`CRA_SAISI`, `FACTURE_SAISIE`), et seul `finance-saisie.ts` l'écrit.
     - **Une donnée qu'on ne sait pas rattacher EXISTE quand même** :
       `candidatId`, `compteId` et `missionId` sont facultatifs, et une ligne
       sans eux se compte en « Non affecté ». La refuser la perdrait, et un
@@ -2146,6 +2149,48 @@ décision, pas paraphraser le *quoi* du code.
       l'écran le dit, comme une mission sans fin comptée jusqu'au 31/12.
     - `tests/services/objectifs-mensuels.test.ts` ; `npm run test:ecrans`
       (contrôles 11 bis et 36).
+
+57. **L'espace Finance : un écran, la saisie d'abord, les connexions ne font
+    que remplir les mêmes champs** (lot 17, interrupteur `ESPACE_FINANCE`,
+    décisions de Louis du 07/12/2026).
+
+    - **UN ÉCRAN** (`/finance`, entrée « Finance » du menu, `VOIR_FINANCE`) :
+      l'année mois par mois — CA prévu, réalisé, facturé ; marge prévue et
+      réelle ; occupation prévue et réelle ; EBITDA et EBIT prévus et réels —,
+      les missions du mois (CRA, factures) et les créances par client. Par
+      société, ou le GROUPE, qui est la SOMME de ses sociétés et non un calcul
+      de plus. Allumé, il REMPLACE l'onglet Finance du tableau de bord
+      (condition `sans-fonction` du plan du site) ; éteint, l'onglet reste.
+    - **LA LECTURE NE CALCULE RIEN** (`lireEspaceFinance`, `pilotage.ts`) :
+      prévu = `previsionMensuelle`, réel = `lireChiffresFinanciers`, marge
+      réelle = `lireMargeReelle` (mois clos seulement), une fois PAR SOCIÉTÉ
+      et par mois. EBITDA = marge − charges d'exploitation, EBIT = EBITDA −
+      amortissements (`resultatsExploitation`, pur). Une marge à laquelle il
+      manque un coût, ou un mois sans charges saisies, n'a PAS d'EBITDA :
+      « — », et le survol dit pourquoi (règle 18).
+    - **LA SAISIE** (`services/finance-saisie.ts`, `SAISIR_FINANCE`, COSMIC
+      FOUNDER et Founder seulement) : un CRA par mission et par mois (jours,
+      reçu, validé), une facture (numéro OBLIGATOIRE et unique sans casse ni
+      espaces, HT, TVA, émise, échéance, envoyée, réglée le), dans un panneau
+      sur la ligne. Elle écrit dans les MÊMES tables que les connexions
+      (`cra_mensuels`, `factures_clients`), source `SAISIE`, et se journalise
+      (`CRA_SAISI`, `FACTURE_SAISIE`) — à la différence d'une ligne remontée
+      (règle 26). Un CRA saisi porte sa mission (`ventilerCra` la prend
+      telle quelle). Ce qui vient de Payfit ou de Qonto ne se saisit pas ici.
+    - **QONTO ALLUMÉ UN JOUR** (`cocherFactureSaisie`, `finance-synchro.ts`) :
+      une facture de Qonto dont le numéro est celui d'une facture SAISIE ne
+      crée rien ; elle ne fait que dire « réglée » (statut, date, montant
+      payé, `reglementSource` QONTO), qui ne se réécrit plus à la main. Un
+      montant différent est NOMMÉ dans le bilan, jamais remplacé. Payfit ne
+      fournit que le coût réel ; un CRA saisi refuse de doubler celui de
+      Payfit.
+    - **LES CHARGES** (Administration › Charges mensuelles,
+      `charges_mensuelles`, journalisées) : deux montants par société et par
+      mois, jamais pour le Groupe ; un mois vide PROPOSE le précédent, sans
+      rien écrire.
+    - `tests/services/espace-finance.test.ts` ; `npm run test:ecrans`
+      (contrôle 37 : Groupe = somme, coût inconnu jamais zéro, aucune facture
+      en double).
 
 ## Avant de livrer
 

@@ -58,6 +58,12 @@ export type Condition =
    * doute, on ne propose pas une page que le service refuserait.
    */
   | { type: "si-fonction"; fonction: CleInterrupteur; alors: Condition }
+  /**
+   * Lot 17 : ce qu'une fonction REMPLACE — l'ancien onglet Finance tant que
+   * l'espace Finance est éteint. Sans savoir ce qui est allumé, on garde
+   * l'ancien : il existe toujours.
+   */
+  | { type: "sans-fonction"; fonction: CleInterrupteur; puis: Condition }
   | { type: "toutes"; conditions: readonly Condition[] };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
@@ -103,6 +109,8 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return situation.fonctionsActives !== undefined && !situation.fonctionsActives.has(condition.fonction)
         ? true
         : satisfait(condition.alors, situation);
+    case "sans-fonction":
+      return situation.fonctionsActives?.has(condition.fonction) !== true && satisfait(condition.puis, situation);
     case "toutes":
       return condition.conditions.every((sous) => satisfait(sous, situation));
     case "fonction":
@@ -158,6 +166,8 @@ export const MENU = [
   {
     titre: "Finance",
     entrees: [
+      // Lot 17 : l'espace Finance — prévu et réel, CRA, factures, créances.
+      { cle: "finance", libelle: "Finance", href: "/finance", condition: fonction("ESPACE_FINANCE", permission("VOIR_FINANCE")) },
       { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: finance("FINANCE_EXPLORER") },
       // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
       // la bulle d'actions. Ouverte à tous, comme la moulinette elle-même —
@@ -204,8 +214,9 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "activite", libelle: "Activité & objectifs", condition: TOUJOURS },
   { valeur: "business", libelle: "Business", condition: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
   { valeur: "recrutement", libelle: "Recrutement", condition: permission("RECRUTEMENT_VOIR") },
-  // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders).
-  { valeur: "finance", libelle: "Finance", condition: permission("VOIR_FINANCE") },
+  // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders). Lot 17 : il
+  // disparaît quand l'espace Finance est allumé — son prévisionnel y est.
+  { valeur: "finance", libelle: "Finance", condition: { type: "sans-fonction", fonction: "ESPACE_FINANCE", puis: permission("VOIR_FINANCE") } },
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
@@ -346,6 +357,14 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     description: "Charges, structure, jours ouvrés et frais par jour : ce qui fait le coût journalier d'un salarié.",
     href: "/administration/parametres-financiers",
     condition: permission("GERER_PARAMETRES_FINANCIERS"),
+    ouvreLAdministration: true,
+  },
+  {
+    cle: "charges-mensuelles",
+    libelle: "Charges mensuelles",
+    description: "Charges d'exploitation et amortissements, par société et par mois : ce qui fait l'EBITDA et l'EBIT.",
+    href: "/administration/charges-mensuelles",
+    condition: fonction("ESPACE_FINANCE", finance("SAISIR_FINANCE")),
     ouvreLAdministration: true,
   },
   {
@@ -705,6 +724,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/bareme/[posteId]": [lien("src/app/administration/variables/page.tsx")],
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
+  "/administration/charges-mensuelles": [tuile("charges-mensuelles")],
+  "/finance": [menu("finance")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/plan-classement": [tuile("plan-classement")],

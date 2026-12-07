@@ -805,7 +805,7 @@ export async function lireDetailIndicateur(
             candidatId: true,
             quantiteCentiemes: true,
             unite: true,
-            statut: true,
+            statut: true, missionId: true,
           },
         });
 
