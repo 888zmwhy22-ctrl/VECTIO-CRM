@@ -19,6 +19,7 @@ import type { Contexte } from "@/lib/services/contexte";
 import { choisirSocietePorteuse } from "@/lib/services/societes";
 import { normaliser } from "@/lib/utils";
 import { lireMontantCentimes } from "@/lib/finance/valeurs";
+import { cleTelephone } from "@/lib/dedoublonnage";
 
 /** Numéro de colonne du fichier → champ du CRM. */
 export type Correspondance = Record<number, string>;
@@ -39,6 +40,45 @@ export function valeurChamp(
     }
   }
   return null;
+}
+
+/**
+ * Un numéro tel qu'un tableur l'a laissé. Excel range « 06 11 22 33 44 »
+ * écrit sans espaces dans une cellule NOMBRE, et le zéro initial disparaît :
+ * « 611223344 ». Neuf chiffres nus commençant comme un numéro français
+ * (1 à 7, ou 9) ne sont rien d'autre — on rend le zéro, sinon l'appel, le
+ * dédoublonnage et le rapprochement avec l'outil d'appels échouent. Tout
+ * autre texte passe tel quel : on n'invente pas un numéro.
+ */
+export function numeroImporte(valeur: string | null): string | null {
+  if (!valeur) return null;
+  const texte = valeur.trim();
+  if (!texte) return null;
+  return /^[1-79]\d{8}$/.test(texte) ? `0${texte}` : texte;
+}
+
+/** Un mobile français (06, 07, ou +33 6 / +33 7). */
+export function estMobileFrancais(valeur: string | null): boolean {
+  const cle = cleTelephone(valeur);
+  return cle !== null && /^\+33[67]\d{8}$/.test(cle);
+}
+
+/**
+ * Les trois numéros d'un contact importé. Une colonne « Phone » se range par
+ * défaut en téléphone FIXE ; quand elle porte en réalité un 06 ou un 07 et
+ * que le mobile est vide, le numéro va au mobile — c'est lui que le mode
+ * appel compose en premier. Rien n'est perdu : un fixe reste un fixe.
+ */
+export function rangerNumerosImportes(numeros: {
+  telephone: string | null;
+  mobile: string | null;
+  mobilePerso: string | null;
+}): { telephone: string | null; mobile: string | null; mobilePerso: string | null } {
+  const telephone = numeroImporte(numeros.telephone);
+  const mobile = numeroImporte(numeros.mobile);
+  const mobilePerso = numeroImporte(numeros.mobilePerso);
+  if (telephone && !mobile && estMobileFrancais(telephone)) return { telephone: null, mobile: telephone, mobilePerso };
+  return { telephone, mobile, mobilePerso };
 }
 
 /** Ajoute « https:// » si le protocole manque. */

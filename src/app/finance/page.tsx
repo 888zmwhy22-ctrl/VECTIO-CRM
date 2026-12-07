@@ -145,7 +145,13 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
         ? undefined
         : "Des missions sans coût connu : leur CA n'y est pas (un coût inconnu n'est jamais compté zéro).";
   const sansCharges = (l: LigneEspaceFinance) =>
-    l.chargesSaisies ? undefined : "Aucune charge mensuelle saisie, ni pour ce mois ni avant.";
+    !l.chargesSaisies
+      ? "Aucune charge mensuelle saisie, ni pour ce mois ni avant."
+      : l.ebitdaHors.length > 0
+        ? `Hors ${l.ebitdaHors.join(", ")} : aucune charge saisie.`
+        : undefined;
+  /** Une valeur du Groupe qui laisse une société de côté porte « * », comme une marge incomplète. */
+  const horsSocietes = (l: LigneEspaceFinance, texte: string) => (texte !== "—" && l.ebitdaHors.length > 0 ? `${texte} *` : texte);
   const reelEstime = (l: LigneEspaceFinance) => l.reelEstime;
   const ebitdaReelEstime = (l: LigneEspaceFinance) => l.reelEstime || l.chargesReellesProposees;
   const colonnes: Colonne[] = [
@@ -167,15 +173,20 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
     { titre: "Occup. réelle", valeur: (l) => taux(l.occupationReelle), estime: reelEstime },
     {
       titre: "EBITDA prévu",
-      valeur: (l) => montant(l.ebitdaPrevuCentimes),
+      valeur: (l) => horsSocietes(l, montant(l.ebitdaPrevuCentimes)),
+      // « ≈ » est réservé à l'estimé du RÉEL : un prévu est toujours calculé,
+      // le survol dit seulement d'où viennent ses charges.
       pourquoi: (l) =>
         sansCharges(l) ??
         (l.margePrevueComplete ? (l.chargesPrevuesProposees ? "Charges reprises du dernier mois saisi." : undefined) : "Marge prévue incomplète."),
-      estime: (l) => l.chargesPrevuesProposees,
     },
-    { titre: "EBITDA réel", valeur: (l) => montant(l.ebitdaReelCentimes), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
-    { titre: "EBIT prévu", valeur: (l) => montant(l.ebitPrevuCentimes), pourquoi: sansCharges, estime: (l) => l.chargesPrevuesProposees },
-    { titre: "EBIT réel", valeur: (l) => montant(l.ebitReelCentimes), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
+    { titre: "EBITDA réel", valeur: (l) => horsSocietes(l, montant(l.ebitdaReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
+    {
+      titre: "EBIT prévu",
+      valeur: (l) => horsSocietes(l, montant(l.ebitPrevuCentimes)),
+      pourquoi: (l) => sansCharges(l) ?? (l.chargesPrevuesProposees ? "Charges reprises du dernier mois saisi." : undefined),
+    },
+    { titre: "EBIT réel", valeur: (l) => horsSocietes(l, montant(l.ebitReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
   ];
   /** Une cellule : estimée, elle porte « ≈ », l'italique et le survol qui le dit. */
   const cellule = (colonne: Colonne, ligne: LigneEspaceFinance) => {
@@ -328,6 +339,10 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
               <p className="text-xs text-texte-doux">« — » : des missions sans coût connu — un coût inconnu n&apos;est jamais compté zéro.</p>
             ) : aujourdhui.ebitdaCentimes === null || aujourdhui.ebitdaMoisCentimes === null ? (
               <p className="text-xs text-texte-doux">« — » : aucune charge mensuelle saisie, l&apos;EBITDA ne se calcule pas.</p>
+            ) : aujourdhui.ebitdaHors.length > 0 ? (
+              <p className="text-xs text-texte-doux" data-ebitda-hors>
+                EBITDA hors {aujourdhui.ebitdaHors.join(", ")} : aucune charge mensuelle saisie pour cette société.
+              </p>
             ) : aujourdhui.chargesProposees ? (
               <p className="text-xs text-texte-doux">Charges du mois reprises du dernier mois saisi, au prorata des jours ouvrés.</p>
             ) : null}
@@ -435,6 +450,15 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             ) : null}
             {espace.missionsSansFin > 0 ? (
               <p>{espace.missionsSansFin} mission(s) sans fin connue : comptées jusqu&apos;au bout de la plage.</p>
+            ) : null}
+            {espace.total.ebitdaHors.length > 0 ? (
+              <p data-ebitda-hors>
+                « * » sur l&apos;EBITDA et l&apos;EBIT : le Groupe les additionne hors {espace.total.ebitdaHors.join(", ")}, faute de
+                charges mensuelles saisies pour elle — son EBITDA n&apos;est pas compté zéro.{" "}
+                <Link href="/administration/charges-mensuelles" className="text-marque-texte underline">
+                  Charges mensuelles
+                </Link>
+              </p>
             ) : null}
             {espace.periodes.some((l) => !l.chargesSaisies) ? (
               <p>

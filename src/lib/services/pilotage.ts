@@ -100,6 +100,7 @@ import {
   type DecompteActivite,
 } from "@/lib/services/indicateurs";
 import { listerRendezVousAConclure } from "@/lib/services/activites";
+import { sansCraEnDouble } from "@/lib/finance/cra-en-double";
 
 /** Nombre de semaines affichées par défaut dans l'entonnoir. */
 export const SEMAINES_PAR_DEFAUT = 8;
@@ -825,9 +826,10 @@ export async function lireChiffresFinanciers(
             quantiteCentiemes: true,
             unite: true,
             statut: true, missionId: true,
+            sourceExterne: true,
             hno: SELECTION_HNO_CRA,
           },
-        }),
+        }).then(sansCraEnDouble),
     // LE COÛT RÉEL NE SE LIT MÊME PAS sans le droit : masquer après coup
     // laisserait le chiffre traverser le serveur et, un jour, un journal
     // d'erreur (règle 19).
@@ -1058,10 +1060,12 @@ export async function calculerMargeReelle(
       where: { candidatId: { in: ids }, mois: { gte: decalerMois(mois[0], -1) } },
       select: { candidatId: true, mois: true, coutCentimes: true },
     }),
-    db.craMensuel.findMany({
-      where: { candidatId: { in: ids }, mois: { in: mois } },
-      select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true, missionId: true, hno: SELECTION_HNO_CRA },
-    }),
+    db.craMensuel
+      .findMany({
+        where: { candidatId: { in: ids }, mois: { in: mois } },
+        select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true, missionId: true, sourceExterne: true, hno: SELECTION_HNO_CRA },
+      })
+      .then(sansCraEnDouble),
     // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
     // coût saisi, le coût CALCULÉ — avec les paramètres et le salaire de CE
     // mois-là, pour qu'aucun changement ultérieur ne refasse un mois passé.
@@ -1602,12 +1606,6 @@ type BriquesDePeriode = {
   capaciteReelleCentiemes: number;
   /** Au moins une mission-mois sans CRA réel : la valeur est ESTIMÉE (CRA théorique). */
   estime: boolean;
-  /**
-   * La marge réelle du lot 17 (facturé − coûts réels, intercontrat compris) :
-   * vue mensuelle, période close, aucun coût manquant. `null` sinon.
-   */
-  margeReelleOfficielleCentimes: number | null;
-  coutsManquants: number;
   chargesReelles: ChargesDuMois;
   chargesReellesProposees: boolean;
   caFactureCentimes: number;
@@ -1629,15 +1627,18 @@ export type LigneEspaceFinance = {
   /** `null` : période non commencée. Incomplète (`margeReelleComplete`) si un coût manque. */
   margeReelleCentimes: number | null;
   margeReelleComplete: boolean;
-  /** La marge réelle vient-elle du lot 17 (facturé − coûts réels) plutôt que des CRA ? */
-  margeReelleOfficielle: boolean;
-  coutsManquants: number;
   occupationPrevue: number | null;
   occupationReelle: number | null;
   /** Les valeurs réelles sont-elles (au moins en partie) ESTIMÉES — CRA théorique ? */
   reelEstime: boolean;
   /** Charges inconnues (aucun mois saisi avant) : pas d'EBITDA. */
   chargesSaisies: boolean;
+  /**
+   * Le Groupe : les sociétés laissées HORS de son EBITDA et de son EBIT, faute
+   * de charges saisies. Leur EBITDA n'est pas compté zéro, il est absent, et
+   * l'écran les nomme. Vide pour une société seule.
+   */
+  ebitdaHors: string[];
   /** Les charges viennent-elles du dernier mois saisi plutôt que du mois lui-même ? */
   chargesPrevuesProposees: boolean;
   chargesReellesProposees: boolean;
@@ -1739,6 +1740,8 @@ export type AujourdhuiFinance = {
   reserve: boolean;
   margeCentimes: number | null;
   ebitdaCentimes: number | null;
+  /** Les sociétés laissées hors de l'EBITDA du Groupe : aucune charge saisie. */
+  ebitdaHors: string[];
   /** Depuis le 1er du mois, aujourd'hui compris. */
   caMoisCentimes: number;
   margeMoisCentimes: number | null;
@@ -1751,13 +1754,15 @@ export type AujourdhuiFinance = {
 function versLigne(b: BriquesDePeriode, libelle: string, voitLesCouts: boolean): LigneEspaceFinance {
   const margePrevueComplete = b.caPrevuSansCoutCentimes === 0;
   const prevus = resultatsExploitation(margePrevueComplete ? b.margePrevueCentimes : null, b.chargesPrevues);
-  // La marge réelle du lot 17 quand la période est entièrement réelle ; sinon
-  // celle des CRA (réels, ou théoriques là où il n'y en a pas).
-  const officielle = b.estime ? null : b.margeReelleOfficielleCentimes;
-  const margeReelleComplete = officielle !== null || b.caReelSansCoutCentimes === 0;
+  // LA MARGE RÉELLE SE LIT SUR LES CRA, quelle que soit la vue (décision de
+  // Louis du 07/12/2026, audit « Business first ») : CRA réel là où il
+  // existe, théorique ailleurs. Un mois clos la lisait auparavant sur le CA
+  // FACTURÉ (`lireMargeReelle`) : sans facture saisie, elle était négative,
+  // alors que la vue semaine du même mois était positive.
+  const margeReelleComplete = b.caReelSansCoutCentimes === 0;
   // LA MARGE RÉELLE RESTE MASQUÉE à qui ne voit pas les rémunérations, même
   // estimée : elle dirait les coûts (règle 19, contrôle 3 de test:ecrans).
-  const margeReelle = !b.commence || !voitLesCouts ? null : (officielle ?? b.margeReelleCraCentimes);
+  const margeReelle = !b.commence || !voitLesCouts ? null : b.margeReelleCraCentimes;
   const reels = b.commence && voitLesCouts
     ? resultatsExploitation(margeReelleComplete ? margeReelle : null, b.chargesReelles)
     : { ebitdaCentimes: null, ebitCentimes: null };
@@ -1774,13 +1779,12 @@ function versLigne(b: BriquesDePeriode, libelle: string, voitLesCouts: boolean):
     margePrevueComplete,
     margeReelleCentimes: margeReelle,
     margeReelleComplete,
-    margeReelleOfficielle: officielle !== null,
-    coutsManquants: b.coutsManquants,
     occupationPrevue: b.capacitePrevueCentiemes > 0 ? Math.round((b.joursPrevusCentiemes / b.capacitePrevueCentiemes) * 100) : null,
     occupationReelle:
       b.commence && b.capaciteReelleCentiemes > 0 ? Math.round((b.joursReelsCentiemes / b.capaciteReelleCentiemes) * 100) : null,
     reelEstime: b.commence && b.estime,
     chargesSaisies: b.chargesPrevues.chargesExploitationCentimes !== null,
+    ebitdaHors: [],
     chargesPrevuesProposees: b.chargesPrevuesProposees,
     chargesReellesProposees: b.commence && b.chargesReellesProposees,
     ebitdaPrevuCentimes: prevus.ebitdaCentimes,
@@ -1817,8 +1821,6 @@ function additionnerBriques(liste: readonly BriquesDePeriode[]): BriquesDePeriod
     joursReelsCentiemes: somme("joursReelsCentiemes"),
     capaciteReelleCentiemes: somme("capaciteReelleCentiemes"),
     estime: liste.some((b) => b.estime),
-    margeReelleOfficielleCentimes: sommeConnue(liste.map((b) => b.margeReelleOfficielleCentimes)),
-    coutsManquants: somme("coutsManquants"),
     chargesReelles: charges("chargesReelles"),
     chargesReellesProposees: liste.some((b) => b.chargesReellesProposees),
     caFactureCentimes: somme("caFactureCentimes"),
@@ -1864,8 +1866,8 @@ async function productionDeLaSociete(
       unite: "JOURS",
       OR: [{ missionId: { in: [...ids] } }, { missionId: null, candidatId: { in: candidats } }],
     },
-    select: { missionId: true, candidatId: true, mois: true, quantiteCentiemes: true, unite: true, statut: true, hno: SELECTION_HNO_CRA },
-  });
+    select: { missionId: true, candidatId: true, mois: true, quantiteCentiemes: true, unite: true, statut: true, sourceExterne: true, hno: SELECTION_HNO_CRA },
+  }).then(sansCraEnDouble);
   // Un CRA SAISI porte sa mission ; une ligne de Payfit se ventile (règle 26).
   const parCandidat = new Map<string, typeof missions>();
   for (const mission of missions) parCandidat.set(mission.candidatId, [...(parCandidat.get(mission.candidatId) ?? []), mission]);
@@ -1895,7 +1897,6 @@ async function briquesDeLaSociete(
   mensuel: boolean,
   contexte: Contexte,
   maintenant: Date,
-  utilisateurIds: readonly string[],
   options: { cal: Calendrier; heuresParJour: (mois: Mois) => number },
 ): Promise<{ briques: BriquesDePeriode[]; missionsSansFin: number; aujourdhui: BriquesDuJour | null }> {
   const portee = societe as Portee;
@@ -1913,28 +1914,13 @@ async function briquesDeLaSociete(
       const commence = periode.du <= maintenant;
       const clos = periode.au < debutMoisCourant;
       const auReel = periode.au < finDuJour ? periode.au : finDuJour;
-      const [chiffres, marge] = await Promise.all([
-        // Le CA facturé et le nombre de consultants (dénominateur de l'occupation).
-        lireChiffresFinanciers(
-          { portee, agenceId: null, proprietaireId: null, du: periode.du, au: periode.au } as FiltresFinanciers,
-          contexte,
-          maintenant,
-          SANS_ACTIVITE,
-        ),
-        mensuel && clos
-          ? lireMargeReelle({ du: periode.du, au: periode.au, utilisateurIds, portee }, contexte, maintenant)
-          : Promise.resolve(null),
-      ]);
-      let officielle: number | null = null;
-      let coutsManquants = 0;
-      if (marge?.visible && marge.arreteAu) {
-        let totale = 0;
-        for (const ligne of marge.parPersonne.values()) {
-          totale += ligne.caFactureCentimes - ligne.coutsCentimes;
-          coutsManquants += ligne.manquants.length;
-        }
-        officielle = coutsManquants > 0 ? null : totale;
-      }
+      // Le CA facturé et le nombre de consultants (dénominateur de l'occupation).
+      const chiffres = await lireChiffresFinanciers(
+        { portee, agenceId: null, proprietaireId: null, du: periode.du, au: periode.au } as FiltresFinanciers,
+        contexte,
+        maintenant,
+        SANS_ACTIVITE,
+      );
       const prevu = production?.prevu.periodes[i] ?? vide;
       const reel = production?.reel.periodes[i] ?? vide;
       const chargesPrevues = chargesAuProrata(saisies, periode.du, periode.au, options.cal);
@@ -1961,8 +1947,6 @@ async function briquesDeLaSociete(
         joursReelsCentiemes: reel.joursCentiemes,
         capaciteReelleCentiemes: commence ? joursOuvresEntre(periode.du, auReel, options.cal) * consultants * 100 : 0,
         estime: reel.estime,
-        margeReelleOfficielleCentimes: officielle,
-        coutsManquants,
         chargesReelles: chargesReelles.charges,
         chargesReellesProposees: chargesReelles.proposees,
         caFactureCentimes: chiffres.caFactureHtCentimes,
@@ -1992,28 +1976,62 @@ type BriquesDuJour = {
 };
 
 /** La carte « Aujourd'hui » : la somme des sociétés, puis EBITDA = marge − charges au prorata. */
-function carteAujourdhui(liste: readonly BriquesDuJour[], jourOuvre: boolean, voitLesCouts: boolean): AujourdhuiFinance | null {
+function carteAujourdhui(
+  liste: readonly (BriquesDuJour & { nom: string })[],
+  jourOuvre: boolean,
+  voitLesCouts: boolean,
+): AujourdhuiFinance | null {
   if (liste.length === 0) return null;
-  const somme = (cle: "jour" | "mois", champ: keyof ProductionDePeriode) =>
-    liste.reduce((total, b) => total + (b[cle][champ] as number), 0);
-  const complete = (cle: "jour" | "mois") => somme(cle, "caSansCoutCentimes") === 0;
-  const charges = (cle: "chargesJour" | "chargesMois") =>
-    sommeConnue(liste.map((b) => b[cle].charges.chargesExploitationCentimes));
-  const ebitda = (marge: number | null, chargesExploitation: number | null) =>
-    marge === null || chargesExploitation === null ? null : marge - chargesExploitation;
+  const somme = (cle: "jour" | "mois", champ: keyof ProductionDePeriode, parmi: readonly BriquesDuJour[] = liste) =>
+    parmi.reduce((total, b) => total + (b[cle][champ] as number), 0);
+  const complete = (cle: "jour" | "mois", parmi: readonly BriquesDuJour[] = liste) => somme(cle, "caSansCoutCentimes", parmi) === 0;
   // Masquées comme la marge réelle du tableau (règle 19).
   const margeJour = voitLesCouts && complete("jour") ? somme("jour", "margeCentimes") : null;
   const margeMois = voitLesCouts && complete("mois") ? somme("mois", "margeCentimes") : null;
+  // L'EBITDA du Groupe est la somme de celui des sociétés QUI ONT des
+  // charges ; les autres sont nommées (`ebitdaHors`), jamais comptées zéro.
+  const avecCharges = liste.filter((b) => b.chargesMois.charges.chargesExploitationCentimes !== null);
+  const ebitda = (cle: "jour" | "mois", charges: "chargesJour" | "chargesMois") => {
+    if (!voitLesCouts || avecCharges.length === 0 || !complete(cle, avecCharges)) return null;
+    return somme(cle, "margeCentimes", avecCharges) - avecCharges.reduce((t, b) => t + (b[charges].charges.chargesExploitationCentimes ?? 0), 0);
+  };
   return {
     jourOuvre,
     reserve: !voitLesCouts,
     margeCentimes: margeJour,
-    ebitdaCentimes: ebitda(margeJour, charges("chargesJour")),
+    ebitdaCentimes: ebitda("jour", "chargesJour"),
+    ebitdaHors: avecCharges.length > 0 ? liste.filter((b) => !avecCharges.includes(b)).map((b) => b.nom) : [],
     caMoisCentimes: somme("mois", "caCentimes"),
     margeMoisCentimes: margeMois,
-    ebitdaMoisCentimes: ebitda(margeMois, charges("chargesMois")),
+    ebitdaMoisCentimes: ebitda("mois", "chargesMois"),
     estime: liste.some((b) => b.jour.estime || b.mois.estime),
     chargesProposees: liste.some((b) => b.chargesJour.proposees || b.chargesMois.proposees),
+  };
+}
+
+/**
+ * L'EBITDA et l'EBIT du Groupe (audit « Business first », 07/12/2026) : la
+ * somme de ceux des sociétés QUI ONT des charges. Avant, une seule société
+ * sans charges rendait tout le Groupe « — ». Une société sans charges est
+ * NOMMÉE (`ebitdaHors`) ; une société dont un coût manque garde l'EBITDA du
+ * Groupe inconnu — on ne l'écarte pas en silence.
+ */
+function avecEbitdaPartiel(groupe: LigneEspaceFinance, parSociete: readonly { nom: string; ligne: LigneEspaceFinance }[]): LigneEspaceFinance {
+  if (parSociete.length < 2) return groupe;
+  const avecCharges = parSociete.filter((s) => s.ligne.chargesSaisies);
+  if (avecCharges.length === 0 || avecCharges.length === parSociete.length) return groupe;
+  const sommeDe = (champ: "ebitdaPrevuCentimes" | "ebitPrevuCentimes" | "ebitdaReelCentimes" | "ebitReelCentimes") =>
+    sommeConnue(avecCharges.map((s) => s.ligne[champ]));
+  return {
+    ...groupe,
+    chargesSaisies: true,
+    chargesPrevuesProposees: avecCharges.some((s) => s.ligne.chargesPrevuesProposees),
+    chargesReellesProposees: avecCharges.some((s) => s.ligne.chargesReellesProposees),
+    ebitdaHors: parSociete.filter((s) => !s.ligne.chargesSaisies).map((s) => s.nom),
+    ebitdaPrevuCentimes: sommeDe("ebitdaPrevuCentimes"),
+    ebitPrevuCentimes: sommeDe("ebitPrevuCentimes"),
+    ebitdaReelCentimes: sommeDe("ebitdaReelCentimes"),
+    ebitReelCentimes: sommeDe("ebitReelCentimes"),
   };
 }
 
@@ -2046,22 +2064,23 @@ export async function lireEspaceFinance(
   const periodes = periodesFinance(vue, plage, fin);
   const mensuel = vueEnMoisEntiers(vue);
 
-  const [utilisateurs, cal, heuresParJour] = await Promise.all([
-    db.utilisateur.findMany({ select: { id: true } }),
-    lireCalendrier(),
-    lireHeuresParJour(),
-  ]);
-  const utilisateurIds = utilisateurs.map((u) => u.id);
+  const [cal, heuresParJour] = await Promise.all([lireCalendrier(), lireHeuresParJour()]);
   const voitLesCouts = peutVoirCouts(contexte);
   const parSociete = await Promise.all(
     codes.map((code) =>
-      briquesDeLaSociete(code, periodes, mensuel, contexte, maintenant, utilisateurIds, { cal, heuresParJour }),
+      briquesDeLaSociete(code, periodes, mensuel, contexte, maintenant, { cal, heuresParJour }),
     ),
   );
 
   // LE GROUPE EST LA SOMME DE SES SOCIÉTÉS, période par période.
   const briquesDuGroupe = periodes.map((_, i) => additionnerBriques(parSociete.map((s) => s.briques[i])));
-  const lignes = briquesDuGroupe.map((briques, i) => versLigne(briques, periodes[i].libelle, voitLesCouts));
+  const nomDe = (code: string) => societes.find((s) => s.code === code)?.nom ?? code;
+  const lignes = briquesDuGroupe.map((briques, i) =>
+    avecEbitdaPartiel(
+      versLigne(briques, periodes[i].libelle, voitLesCouts),
+      codes.map((code, k) => ({ nom: nomDe(code), ligne: versLigne(parSociete[k].briques[i], "", voitLesCouts) })),
+    ),
+  );
 
   // LE TOTAL EST LA SOMME DES LIGNES : le prévu sur toutes, le réel sur les
   // périodes commencées. Un inconnu dans une ligne rend le total inconnu.
@@ -2086,12 +2105,11 @@ export async function lireEspaceFinance(
     margePrevueComplete: lignes.every((l) => l.margePrevueComplete),
     margeReelleCentimes: sommeDes(commencees, "margeReelleCentimes"),
     margeReelleComplete: commencees.every((l) => l.margeReelleComplete),
-    margeReelleOfficielle: commencees.length > 0 && commencees.every((l) => l.margeReelleOfficielle),
-    coutsManquants: lignes.reduce((t, l) => t + l.coutsManquants, 0),
     occupationPrevue: capacitePrevue > 0 ? Math.round((tousLesJours("joursPrevusCentiemes", briquesDuGroupe) / capacitePrevue) * 100) : null,
     occupationReelle: capaciteReelle > 0 ? Math.round((tousLesJours("joursReelsCentiemes", commenceesB) / capaciteReelle) * 100) : null,
     reelEstime: commencees.some((l) => l.reelEstime),
     chargesSaisies: lignes.every((l) => l.chargesSaisies),
+    ebitdaHors: [...new Set(lignes.flatMap((l) => l.ebitdaHors))],
     chargesPrevuesProposees: lignes.some((l) => l.chargesPrevuesProposees),
     chargesReellesProposees: commencees.some((l) => l.chargesReellesProposees),
     ebitdaPrevuCentimes: sommeDes(lignes, "ebitdaPrevuCentimes"),
@@ -2105,7 +2123,9 @@ export async function lireEspaceFinance(
   const dernierePeriodeReelle = briquesDuGroupe.findLastIndex((b) => b.commence);
 
   const creances = await lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant);
-  const jours = parSociete.map((s) => s.aujourdhui).filter((b): b is BriquesDuJour => b !== null);
+  const jours = parSociete
+    .map((s, k) => (s.aujourdhui ? { nom: nomDe(codes[k]), ...s.aujourdhui } : null))
+    .filter((b): b is BriquesDuJour & { nom: string } => b !== null);
 
   return reussite({
     societes,
@@ -2244,10 +2264,23 @@ async function lireMissionsDuMoisFinance(
 
   const heuresParJour = (await lireHeuresParJour())(mois);
   const lignes: MissionDuMoisFinance[] = [];
+  // UN CRA DE PAYFIT S'AFFICHE UNE FOIS (audit « Business first ») : il ne dit
+  // pas sa mission, et le consultant qui en a deux ce mois-là le voyait sur
+  // les deux — dont une terminée, à zéro jour prévu. Il va sur celle qui a le
+  // plus de jours prévus.
+  const missionDuPayfit = new Map<string, { id: string; jours: number }>();
+  for (const mission of missions) {
+    const jours = joursPrevusDuMois(mission, mois);
+    const retenue = missionDuPayfit.get(mission.candidatId);
+    if (!retenue || jours > retenue.jours) missionDuPayfit.set(mission.candidatId, { id: mission.id, jours });
+  }
   for (const mission of missions) {
     const jours = joursPrevusDuMois(mission, mois);
     const cra = cras.find((c) => c.missionId === mission.id);
-    const payfit = cras.filter((c) => c.missionId === null && c.candidatId === mission.candidatId);
+    const payfit =
+      missionDuPayfit.get(mission.candidatId)?.id === mission.id
+        ? cras.filter((c) => c.missionId === null && c.candidatId === mission.candidatId)
+        : [];
     const sesFactures = factures.filter((f) => f.missionId === mission.id);
     if (jours === 0 && !cra && payfit.length === 0 && sesFactures.length === 0) continue;
     lignes.push({
