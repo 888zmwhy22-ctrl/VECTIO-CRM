@@ -16,5 +16,6 @@ export async function enregistrerChargesAction(_etat: ResultatAction | null, don
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath("/administration/charges-mensuelles");
   revalidatePath("/finance");
+  revalidatePath("/finance/saisie");
   return { succes: true, message: "Enregistré." };
 }

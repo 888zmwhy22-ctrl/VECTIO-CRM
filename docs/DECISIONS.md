@@ -112,6 +112,26 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Espace Finance v2 — période, courbe, page Saisie (07/12/2026)
+
+Règle 57. Couvert par `tests/services/espace-finance.test.ts` et
+`npm run test:ecrans` (contrôles 37 et 40 — ce dernier suit chaque lien de
+l'espace en COSMIC FOUNDER, en Founder et en « voir comme » un Founder).
+Même interrupteur `ESPACE_FINANCE`, toujours éteint en production. Nouvelle
+dépendance : Recharts 3.11.0 (MIT), version figée.
+
+- [ ] « Charges mensuelles » s'ouvre en « voir comme » un Founder (en
+      lecture seule, sans « Enregistrer ») — c'était le 404
+- [ ] Menu › Finance : société, créances échues / non échues (cliquables
+      vers Saisie › Créances), Jour à Année, ← → et la plage, l'indicateur
+- [ ] La courbe : « Prévu » en pointillés, « Réel » en trait plein, qui
+      commence et s'arrête aux périodes saisies ; le survol donne la valeur
+      exacte
+- [ ] Jour et Semaine : une ligne dit que l'EBITDA, l'EBIT et le réel des
+      CRA n'y figurent pas (charges, coûts et CRA sont mensuels)
+- [ ] Trimestre, semestre, année = somme des mois
+- [ ] Finance › Saisie : missions du mois (CRA, facture), créances par client
+
 ### Aucune justification demandée (07/12/2026)
 
 Règle 62. Couvert par les tests des services.

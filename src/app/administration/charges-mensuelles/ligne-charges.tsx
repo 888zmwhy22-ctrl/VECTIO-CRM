@@ -32,6 +32,7 @@ export function LigneCharges({
   amortissementsCentimes,
   reprise,
   premiere,
+  lectureSeule,
 }: {
   entite: string;
   mois: string;
@@ -40,8 +41,25 @@ export function LigneCharges({
   amortissementsCentimes: number | null;
   reprise: boolean;
   premiere: boolean;
+  /** Sans `SAISIR_FINANCE`, ou en « voir comme » : les montants se lisent, rien ne s'écrit. */
+  lectureSeule: boolean;
 }) {
   const [etat, envoyer] = useActionState(enregistrerChargesAction, null);
+  if (lectureSeule) {
+    const lu = (centimes: number | null) =>
+      reprise || centimes === null ? "—" : `${(centimes / 100).toLocaleString("fr-FR")} €`;
+    return (
+      <div className="grid items-start gap-3 px-5 py-3 text-sm sm:grid-cols-[9rem_1fr_1fr]" data-charges-lecture={mois}>
+        <div className="font-medium text-texte">{libelleMois}</div>
+        <div className="text-texte-doux">
+          Charges d&apos;exploitation : <span className="text-texte tabular-nums">{lu(chargesExploitationCentimes)}</span>
+        </div>
+        <div className="text-texte-doux">
+          Amortissements : <span className="text-texte tabular-nums">{lu(amortissementsCentimes)}</span>
+        </div>
+      </div>
+    );
+  }
   const valeur = (nom: string, defaut: number | null) =>
     (etat && !etat.succes ? etat.valeurs?.[nom] : undefined) ?? versSaisie(defaut);
   const aRepris = reprise && !etat?.succes && (chargesExploitationCentimes !== null || amortissementsCentimes !== null);

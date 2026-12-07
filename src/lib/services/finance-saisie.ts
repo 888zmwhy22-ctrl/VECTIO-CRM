@@ -36,12 +36,32 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerPermission } from "@/lib/services/droits";
+import { aLaPermission, exigerPermission, refusSansFinance } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 
 /** Les deux portes de toute saisie : l'interrupteur, puis la permission. */
 function refusSaisie(contexte: Contexte) {
   return refusFonctionEteinte("ESPACE_FINANCE") ?? exigerPermission(contexte, "SAISIR_FINANCE");
+}
+
+/**
+ * LIRE N'EST PAS SAISIR (correction du 07/12/2026). Les charges se LISAIENT
+ * derrière `refusSaisie`, donc derrière `exigerEcriture` : en « voir comme »
+ * un Founder, la page des charges tombait en 404 alors que le bouton de
+ * l'espace Finance l'annonçait. Les lire demande ce que demande l'espace
+ * Finance qui les affiche (`VOIR_FINANCE`) ; les écrire reste `refusSaisie`.
+ */
+function refusLecture(contexte: Contexte) {
+  return refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+}
+
+/**
+ * La page peut-elle proposer d'écrire ? La permission ET hors « voir comme » —
+ * le service refuserait de toute façon (règle 15), l'écran ne promet pas ce
+ * qui serait refusé.
+ */
+export function peutSaisirFinance(contexte: Contexte): boolean {
+  return !contexte.observateur && aLaPermission(contexte, "SAISIR_FINANCE");
 }
 
 /** La clé d'un CRA saisi : une mission, un mois. */
@@ -318,7 +338,7 @@ export async function lireChargesDeLAnnee(
   { entite, annee }: { entite: string; annee: number },
   contexte: Contexte,
 ): Promise<ResultatService<LigneCharges[]>> {
-  const refus = refusSaisie(contexte);
+  const refus = refusLecture(contexte);
   if (refus) return refus;
   const premier: Mois = `${annee}-01`;
   const lignes = await db.chargesMensuelles.findMany({

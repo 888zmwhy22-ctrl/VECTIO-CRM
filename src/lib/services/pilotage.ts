@@ -43,6 +43,7 @@ import {
   imputerCoutsReels,
   bornesDuMois,
   previsionMensuelle,
+  previsionSurPeriodes,
   joursPrevusDuMois,
   compteDansLesChiffres,
   resultatsExploitation,
@@ -54,6 +55,17 @@ import {
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import { coutJournalierDe, parametresPourLeMois, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
 import { cleJour } from "@/lib/periodes";
+import {
+  ecrireDateFin,
+  lireDateFin,
+  lirePlage,
+  lireVue,
+  memePeriode,
+  periodesFinance,
+  vueEnMoisEntiers,
+  type PeriodeFinance,
+  type VueFinance,
+} from "@/lib/periodes-finance";
 import { lireVersionsParametresFinanciers, parametresFinanciersAu } from "@/lib/services/parametres-financiers";
 import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
@@ -1443,27 +1455,58 @@ export async function lirePrevisionnelFinancier(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<PrevisionFinanciere | null> {
+  const missions = await missionsDuPrevu(
+    { ...filtres, du: new Date(filtres.annee, 0, 1), au: new Date(filtres.annee, 11, 31, 23, 59, 59, 999) },
+    contexte,
+    maintenant,
+  );
+  if (!missions) return null;
+  return { annee: filtres.annee, ...previsionMensuelle(missions, filtres.annee) };
+}
+
+/**
+ * Le même prévu, sur des périodes quelconques (Finance v2) : mêmes missions,
+ * même calcul (`previsionSurPeriodes`, que `previsionMensuelle` appelle).
+ */
+export async function lirePrevisionSurPeriodes(
+  filtres: { periodes: readonly { du: Date; au: Date }[] } & Pick<FiltresPilotage, "portee" | "agenceId" | "proprietaireId">,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ReturnType<typeof previsionSurPeriodes> | null> {
+  if (filtres.periodes.length === 0) return null;
+  const missions = await missionsDuPrevu(
+    { ...filtres, du: filtres.periodes[0].du, au: filtres.periodes[filtres.periodes.length - 1].au },
+    contexte,
+    maintenant,
+  );
+  if (!missions) return null;
+  return previsionSurPeriodes(missions, filtres.periodes);
+}
+
+/** Les missions qui produisent entre `du` et `au`, avec leur coût calculé quand il est visible. */
+async function missionsDuPrevu(
+  filtres: { du: Date; au: Date } & Pick<FiltresPilotage, "portee" | "agenceId" | "proprietaireId">,
+  contexte: Contexte,
+  maintenant: Date,
+) {
   if (!voitLaFinance(contexte)) return null;
   const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
-  const debutAnnee = new Date(filtres.annee, 0, 1);
-  const finAnnee = new Date(filtres.annee, 11, 31, 23, 59, 59, 999);
-
   const missions = await db.mission.findMany({
     where: {
       ...ACTIF,
       ...filtreBesoinsParPortee(filtres.portee),
       ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
       statut: { in: ["A_DEMARRER", "EN_COURS", "TERMINEE"] },
-      // Une mission qui commence après l'année, ou finie avant, n'y produit
-      // rien : `previsionMensuelle` l'écarterait, la base le fait d'abord.
+      // Une mission qui commence après la fenêtre, ou finie avant, n'y
+      // produit rien : le calcul l'écarterait, la base le fait d'abord.
       // Jamais de `NOT` sur une date facultative : il ferait disparaître les
       // missions sans fin réelle (piège connu) — on écrit ce qu'on GARDE. Le
       // périmètre est un `AND` lui aussi : il entre dans la même liste.
       AND: [
         ...(filtreMissions(perimetre).AND ?? []),
-        { OR: [{ demarrageReelLe: { lte: finAnnee } }, { demarrageReelLe: null, demarragePrevuLe: { lte: finAnnee } }] },
-        { OR: [{ finReelleLe: null }, { finReelleLe: { gte: debutAnnee } }] },
+        { OR: [{ demarrageReelLe: { lte: filtres.au } }, { demarrageReelLe: null, demarragePrevuLe: { lte: filtres.au } }] },
+        { OR: [{ finReelleLe: null }, { finReelleLe: { gte: filtres.du } }] },
       ],
     },
     select: { ...CHAMPS_MISSION, candidatId: true },
@@ -1473,7 +1516,7 @@ export async function lirePrevisionnelFinancier(
     contexte,
     maintenant,
   );
-  return { annee: filtres.annee, ...previsionMensuelle(avecCoutCalcule(missions, coutsCalcules), filtres.annee) };
+  return avecCoutCalcule(missions, coutsCalcules);
 }
 
 // -----------------------------------------------------------------------------
@@ -1498,12 +1541,19 @@ export async function lirePrevisionnelFinancier(
 export const SOCIETE_GROUPE = "GROUPE";
 
 /** Ce qu'on additionne d'une société à l'autre, avant de diviser. */
-type BriquesDuMois = {
-  mois: Mois;
-  /** Le mois est-il commencé ? Un mois futur n'a pas de réel. */
+type BriquesDePeriode = {
+  cle: string;
+  /** La période est-elle commencée ? Une période future n'a pas de réel. */
   commence: boolean;
-  /** Le mois est-il clos ? La marge réelle ne se lit qu'à mois clos. */
+  /** La période est-elle close (finie avant le mois en cours) ? La marge réelle ne se lit qu'ainsi. */
   clos: boolean;
+  /**
+   * Faite de mois entiers ? Les CRA, les coûts réels et les charges sont
+   * MENSUELS : en Jour et en Semaine, le réalisé, la marge réelle, l'EBITDA
+   * et l'EBIT ne se calculent pas — un CRA de mars posé sur une semaine
+   * mentirait.
+   */
+  mensuel: boolean;
   caPrevuCentimes: number;
   margePrevueCentimes: number;
   /** CA prévu des missions sans coût connu : la marge prévue est alors incomplète. */
@@ -1521,16 +1571,19 @@ type BriquesDuMois = {
 };
 
 export type LigneEspaceFinance = {
-  mois: Mois;
+  /** Clé de la période (« 2026-03 », « 2026-T1 », « 2026-S10 », « 2026-03-14 »…) ; « total » pour le total. */
+  cle: string;
+  libelle: string;
   commence: boolean;
   clos: boolean;
+  mensuel: boolean;
   caPrevuCentimes: number;
-  /** `null` pour un mois qui n'a pas commencé. */
+  /** `null` : période non commencée, ou vue Jour / Semaine (les CRA sont mensuels). */
   caRealiseCentimes: number | null;
   caFactureCentimes: number | null;
   margePrevueCentimes: number;
   margePrevueComplete: boolean;
-  /** `null` : mois non clos, coûts non visibles, ou incomplète (`coutsManquants`). */
+  /** `null` : période non close, coûts non visibles, incomplète (`coutsManquants`), ou Jour / Semaine. */
   margeReelleCentimes: number | null;
   coutsManquants: number;
   occupationPrevue: number | null;
@@ -1579,12 +1632,33 @@ export type CreanceClient = {
 export type EspaceFinance = {
   societes: { code: string; nom: string }[];
   societe: string;
-  annee: number;
-  mois: Mois;
-  lignes: LigneEspaceFinance[];
+  vue: VueFinance;
+  plage: number;
+  /** La date de fin demandée (ou aujourd'hui), « AAAA-MM-JJ ». */
+  fin: string;
+  /** La plage finit-elle par la période en cours ? (« 12 derniers mois ») */
+  finitAujourdhui: boolean;
+  /** Faux en Jour et en Semaine : réalisé, marge réelle, EBITDA et EBIT ne s'y calculent pas. */
+  enMoisEntiers: boolean;
+  periodes: LigneEspaceFinance[];
   total: LigneEspaceFinance;
+  /**
+   * Les index de la première et de la dernière période qui ont du réel (CRA
+   * ou facture), −1 sinon : la courbe « Réel » commence et s'arrête là,
+   * plutôt que de courir à zéro sur des mois où rien n'était encore saisi.
+   */
+  premierePeriodeReelle: number;
+  dernierePeriodeReelle: number;
   missionsSansFin: number;
   voitLesCouts: boolean;
+  creancesTotal: { echuCentimes: number; nonEchuCentimes: number };
+};
+
+export type SaisieFinance = {
+  societes: { code: string; nom: string }[];
+  societe: string;
+  annee: number;
+  mois: Mois;
   missions: MissionDuMoisFinance[];
   creances: CreanceClient[];
   creancesTotal: { echuCentimes: number; nonEchuCentimes: number };
@@ -1599,29 +1673,36 @@ function tauxTvaDe(htCentimes: number, tvaCentimes: number): string {
   );
 }
 
-function versLigne(briques: BriquesDuMois): LigneEspaceFinance {
+function versLigne(briques: BriquesDePeriode, libelle: string): LigneEspaceFinance {
   const charges = {
     chargesExploitationCentimes: briques.chargesExploitationCentimes,
     amortissementsCentimes: briques.amortissementsCentimes,
   };
   const margePrevueComplete = briques.caPrevuSansCoutCentimes === 0;
-  const prevus = resultatsExploitation(margePrevueComplete ? briques.margePrevueCentimes : null, charges);
-  const reels = resultatsExploitation(briques.margeReelleCentimes, charges);
+  const prevus = briques.mensuel
+    ? resultatsExploitation(margePrevueComplete ? briques.margePrevueCentimes : null, charges)
+    : { ebitdaCentimes: null, ebitCentimes: null };
+  const reels = briques.mensuel
+    ? resultatsExploitation(briques.margeReelleCentimes, charges)
+    : { ebitdaCentimes: null, ebitCentimes: null };
   const capacite = briques.capaciteCentiemes;
+  const reelLisible = briques.commence && briques.mensuel;
   return {
-    mois: briques.mois,
+    cle: briques.cle,
+    libelle,
     commence: briques.commence,
     clos: briques.clos,
+    mensuel: briques.mensuel,
     caPrevuCentimes: briques.caPrevuCentimes,
-    caRealiseCentimes: briques.commence ? briques.caRealiseCentimes : null,
+    caRealiseCentimes: reelLisible ? briques.caRealiseCentimes : null,
     caFactureCentimes: briques.commence ? briques.caFactureCentimes : null,
     margePrevueCentimes: briques.margePrevueCentimes,
     margePrevueComplete,
-    margeReelleCentimes: briques.margeReelleCentimes,
+    margeReelleCentimes: briques.mensuel ? briques.margeReelleCentimes : null,
     coutsManquants: briques.coutsManquants,
     occupationPrevue: capacite > 0 ? Math.round((briques.joursPrevusCentiemes / capacite) * 100) : null,
-    occupationReelle: briques.commence && capacite > 0 ? Math.round((briques.joursRealisesCentiemes / capacite) * 100) : null,
-    chargesSaisies: briques.chargesExploitationCentimes !== null,
+    occupationReelle: reelLisible && capacite > 0 ? Math.round((briques.joursRealisesCentiemes / capacite) * 100) : null,
+    chargesSaisies: briques.mensuel && briques.chargesExploitationCentimes !== null,
     ebitdaPrevuCentimes: prevus.ebitdaCentimes,
     ebitPrevuCentimes: prevus.ebitCentimes,
     ebitdaReelCentimes: reels.ebitdaCentimes,
@@ -1629,13 +1710,20 @@ function versLigne(briques: BriquesDuMois): LigneEspaceFinance {
   };
 }
 
-/** Additionne les briques de plusieurs sociétés (ou de plusieurs mois) : un inconnu le reste. */
-function additionnerBriques(mois: Mois, liste: readonly BriquesDuMois[], commence: boolean, clos: boolean): BriquesDuMois {
-  const somme = (cle: keyof BriquesDuMois) => liste.reduce((total, b) => total + (b[cle] as number), 0);
+/** Additionne des briques (plusieurs sociétés, ou plusieurs périodes) : un inconnu le reste. */
+function additionnerBriques(
+  cle: string,
+  liste: readonly BriquesDePeriode[],
+  { commence, clos, mensuel }: { commence: boolean; clos: boolean; mensuel: boolean },
+): BriquesDePeriode {
+  const somme = (champ: keyof BriquesDePeriode) => liste.reduce((total, b) => total + (b[champ] as number), 0);
+  const connue = (champ: "margeReelleCentimes" | "chargesExploitationCentimes" | "amortissementsCentimes") =>
+    liste.length === 0 ? null : sommeConnue(liste.map((b) => b[champ]));
   return {
-    mois,
+    cle,
     commence,
     clos,
+    mensuel,
     caPrevuCentimes: somme("caPrevuCentimes"),
     margePrevueCentimes: somme("margePrevueCentimes"),
     caPrevuSansCoutCentimes: somme("caPrevuSansCoutCentimes"),
@@ -1644,47 +1732,60 @@ function additionnerBriques(mois: Mois, liste: readonly BriquesDuMois[], commenc
     caFactureCentimes: somme("caFactureCentimes"),
     joursRealisesCentiemes: somme("joursRealisesCentiemes"),
     capaciteCentiemes: somme("capaciteCentiemes"),
-    margeReelleCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.margeReelleCentimes)),
+    margeReelleCentimes: connue("margeReelleCentimes"),
     coutsManquants: somme("coutsManquants"),
-    chargesExploitationCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.chargesExploitationCentimes)),
-    amortissementsCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.amortissementsCentimes)),
+    chargesExploitationCentimes: connue("chargesExploitationCentimes"),
+    amortissementsCentimes: connue("amortissementsCentimes"),
   };
 }
 
-/** Les douze mois d'UNE société : le seul endroit qui appelle les calculs. */
+/** Les mois (« AAAA-MM ») que couvre une période. */
+function moisDeLaPeriodeFinance(periode: PeriodeFinance): Mois[] {
+  const liste: Mois[] = [];
+  for (let mois = moisDe(periode.du); mois <= moisDe(periode.au); mois = decalerMois(mois, 1)) liste.push(mois);
+  return liste;
+}
+
+/** Les périodes d'UNE société : le seul endroit qui appelle les calculs. */
 async function briquesDeLaSociete(
   societe: string,
-  annee: number,
+  periodes: readonly PeriodeFinance[],
+  mensuel: boolean,
   contexte: Contexte,
   maintenant: Date,
   utilisateurIds: readonly string[],
-): Promise<{ briques: BriquesDuMois[]; missionsSansFin: number }> {
+): Promise<{ briques: BriquesDePeriode[]; missionsSansFin: number }> {
   const portee = societe as Portee;
-  const moisCourant = moisDe(maintenant);
+  const debutMoisCourant = bornesDuMois(moisDe(maintenant)).debut;
+  const premier = periodes[0];
+  const dernier = periodes[periodes.length - 1];
   const [prevision, charges] = await Promise.all([
-    lirePrevisionnelFinancier({ annee, portee, agenceId: null, proprietaireId: null }, contexte, maintenant),
-    db.chargesMensuelles.findMany({ where: { entite: societe, mois: { gte: `${annee}-01`, lte: `${annee}-12` } } }),
+    lirePrevisionSurPeriodes({ periodes, portee, agenceId: null, proprietaireId: null }, contexte, maintenant),
+    mensuel
+      ? db.chargesMensuelles.findMany({ where: { entite: societe, mois: { gte: moisDe(premier.du), lte: moisDe(dernier.au) } } })
+      : Promise.resolve([]),
   ]);
   const chargesParMois = new Map(charges.map((ligne) => [ligne.mois, ligne]));
 
   const briques = await Promise.all(
-    Array.from({ length: 12 }, async (_, i): Promise<BriquesDuMois> => {
-      const mois: Mois = `${annee}-${String(i + 1).padStart(2, "0")}`;
-      const { debut, fin } = bornesDuMois(mois);
-      const commence = mois <= moisCourant;
-      const clos = mois < moisCourant;
+    periodes.map(async (periode, i): Promise<BriquesDePeriode> => {
+      const commence = periode.du <= maintenant;
+      const clos = periode.au < debutMoisCourant;
       const [chiffres, marge] = await Promise.all([
+        // Appelé aussi pour une période future, comme avant : c'est lui qui
+        // donne la capacité (jours ouvrés × consultants), dénominateur de
+        // l'occupation PRÉVUE. Son réel y vaut zéro, et `versLigne` le tait.
         lireChiffresFinanciers(
-          { portee, agenceId: null, proprietaireId: null, du: debut, au: fin } as FiltresFinanciers,
+          { portee, agenceId: null, proprietaireId: null, du: periode.du, au: periode.au } as FiltresFinanciers,
           contexte,
           maintenant,
           SANS_ACTIVITE,
         ),
-        clos
-          ? lireMargeReelle({ du: debut, au: fin, utilisateurIds, portee }, contexte, maintenant)
+        mensuel && clos
+          ? lireMargeReelle({ du: periode.du, au: periode.au, utilisateurIds, portee }, contexte, maintenant)
           : Promise.resolve(null),
       ]);
-      const prevu = prevision?.mois[i];
+      const prevu = prevision?.periodes[i];
       let margeReelleCentimes: number | null = null;
       let coutsManquants = 0;
       if (marge?.visible && marge.arreteAu) {
@@ -1695,11 +1796,16 @@ async function briquesDeLaSociete(
         }
         margeReelleCentimes = coutsManquants > 0 ? null : totale;
       }
-      const chargesDuMois = chargesParMois.get(mois);
+      // Les charges d'une période sont la somme de celles de ses mois : un
+      // mois non saisi rend la période inconnue (`sommeConnue`), jamais zéro.
+      const chargesDesMois = mensuel ? moisDeLaPeriodeFinance(periode).map((mois) => chargesParMois.get(mois)) : [];
+      const chargesDe = (champ: "chargesExploitationCentimes" | "amortissementsCentimes") =>
+        !mensuel ? null : sommeConnue(chargesDesMois.map((ligne) => ligne?.[champ] ?? null));
       return {
-        mois,
+        cle: periode.cle,
         commence,
         clos,
+        mensuel,
         caPrevuCentimes: prevu?.caCentimes ?? 0,
         margePrevueCentimes: prevu?.margeCentimes ?? 0,
         caPrevuSansCoutCentimes: prevu?.caSansCoutCentimes ?? 0,
@@ -1710,95 +1816,148 @@ async function briquesDeLaSociete(
         capaciteCentiemes: chiffres.periode.joursOuvres * chiffres.consultants * 100,
         margeReelleCentimes,
         coutsManquants,
-        chargesExploitationCentimes: chargesDuMois?.chargesExploitationCentimes ?? null,
-        amortissementsCentimes: chargesDuMois?.amortissementsCentimes ?? null,
+        chargesExploitationCentimes: chargesDe("chargesExploitationCentimes"),
+        amortissementsCentimes: chargesDe("amortissementsCentimes"),
       };
     }),
   );
+
   return { briques, missionsSansFin: prevision?.missionsSansFin ?? 0 };
 }
 
 /**
  * L'espace Finance : réservé à `VOIR_FINANCE` (règle 55), derrière
- * l'interrupteur `ESPACE_FINANCE`. Les saisies, elles, demandent
- * `SAISIR_FINANCE` (`services/finance-saisie.ts`).
+ * l'interrupteur `ESPACE_FINANCE`. Une vue, une plage, une date de fin
+ * (`src/lib/periodes-finance.ts`) ; une ligne par période. Les saisies se
+ * lisent par `lireSaisieFinance` et s'écrivent par `services/finance-saisie.ts`.
  */
 export async function lireEspaceFinance(
-  demande: { societe?: string | null; annee: number; mois: number },
+  demande: { societe?: string | null; vue?: string | null; plage?: string | null; fin?: string | null },
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<EspaceFinance>> {
   const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
   if (refus) return refus;
 
-  const societes = await societesPorteusesDe(contexte);
-  if (societes.length === 0) return echecIntrouvable("Vous n'êtes rattaché à aucune société.");
-  const societe =
-    demande.societe === SOCIETE_GROUPE || societes.some((s) => s.code === demande.societe)
-      ? (demande.societe as string)
-      : societes.length > 1
-        ? SOCIETE_GROUPE
-        : societes[0].code;
-  const codes = societe === SOCIETE_GROUPE ? societes.map((s) => s.code) : [societe];
-  const annee = demande.annee;
-  const moisChoisi: Mois = `${annee}-${String(demande.mois).padStart(2, "0")}`;
+  const choix = await choisirSocieteFinance(demande.societe, contexte);
+  if (!choix.succes) return choix;
+  const { societes, societe, codes } = choix.donnees;
+
+  const vue = lireVue(demande.vue ?? undefined);
+  const plage = lirePlage(vue, demande.plage ?? undefined);
+  const fin = lireDateFin(demande.fin ?? undefined) ?? maintenant;
+  const periodes = periodesFinance(vue, plage, fin);
+  const mensuel = vueEnMoisEntiers(vue);
 
   const utilisateurIds = (await db.utilisateur.findMany({ select: { id: true } })).map((u) => u.id);
   const parSociete = await Promise.all(
-    codes.map((code) => briquesDeLaSociete(code, annee, contexte, maintenant, utilisateurIds)),
+    codes.map((code) => briquesDeLaSociete(code, periodes, mensuel, contexte, maintenant, utilisateurIds)),
   );
 
-  const moisCourant = moisDe(maintenant);
-  const briquesDuGroupe = Array.from({ length: 12 }, (_, i) => {
-    const mois: Mois = `${annee}-${String(i + 1).padStart(2, "0")}`;
-    return additionnerBriques(mois, parSociete.map((s) => s.briques[i]), mois <= moisCourant, mois < moisCourant);
+  // LE GROUPE EST LA SOMME DE SES SOCIÉTÉS, période par période.
+  const briquesDuGroupe = periodes.map((periode, i) => {
+    const deLaPeriode = parSociete.map((s) => s.briques[i]);
+    return additionnerBriques(periode.cle, deLaPeriode, deLaPeriode[0]);
   });
-  const lignes = briquesDuGroupe.map(versLigne);
+  const lignes = briquesDuGroupe.map((briques, i) => versLigne(briques, periodes[i].libelle));
 
-  // LE TOTAL DE L'ANNÉE : le prévu sur douze mois ; le réel sur les mois
-  // commencés seulement, la marge réelle et l'EBITDA réel sur les mois clos.
-  const totalPrevu = additionnerBriques(`${annee}`, briquesDuGroupe, true, true);
-  const commences = briquesDuGroupe.filter((b) => b.commence);
-  const clos = briquesDuGroupe.filter((b) => b.clos);
-  const totalReel = additionnerBriques(`${annee}`, commences, commences.length > 0, clos.length > 0);
-  const margeReelleClos = clos.length === 0 ? null : sommeConnue(clos.map((b) => b.margeReelleCentimes));
-  const chargesClos = (cle: "chargesExploitationCentimes" | "amortissementsCentimes") =>
-    clos.length === 0 ? null : sommeConnue(clos.map((b) => b[cle]));
-  const reelsAnnee = resultatsExploitation(margeReelleClos, {
-    chargesExploitationCentimes: chargesClos("chargesExploitationCentimes"),
-    amortissementsCentimes: chargesClos("amortissementsCentimes"),
+  // LE TOTAL DE LA PLAGE : le prévu sur toutes les périodes ; le réel sur les
+  // périodes commencées ; la marge réelle et l'EBITDA réel sur les closes.
+  const totalPrevu = additionnerBriques("total", briquesDuGroupe, { commence: true, clos: true, mensuel });
+  const commencees = briquesDuGroupe.filter((b) => b.commence);
+  const closes = briquesDuGroupe.filter((b) => b.clos);
+  const totalReel = additionnerBriques("total", commencees, { commence: commencees.length > 0, clos: closes.length > 0, mensuel });
+  const margeReelleCloses = !mensuel || closes.length === 0 ? null : sommeConnue(closes.map((b) => b.margeReelleCentimes));
+  const chargesCloses = (champ: "chargesExploitationCentimes" | "amortissementsCentimes") =>
+    !mensuel || closes.length === 0 ? null : sommeConnue(closes.map((b) => b[champ]));
+  const reelsPlage = resultatsExploitation(margeReelleCloses, {
+    chargesExploitationCentimes: chargesCloses("chargesExploitationCentimes"),
+    amortissementsCentimes: chargesCloses("amortissementsCentimes"),
   });
-  const ligneTotalPrevu = versLigne(totalPrevu);
-  const ligneTotalReel = versLigne(totalReel);
+  const ligneTotalPrevu = versLigne(totalPrevu, "Total");
+  const ligneTotalReel = versLigne(totalReel, "Total");
   const total: LigneEspaceFinance = {
     ...ligneTotalPrevu,
     caRealiseCentimes: ligneTotalReel.caRealiseCentimes,
     caFactureCentimes: ligneTotalReel.caFactureCentimes,
     occupationReelle: ligneTotalReel.occupationReelle,
-    margeReelleCentimes: margeReelleClos,
+    margeReelleCentimes: margeReelleCloses,
     coutsManquants: totalReel.coutsManquants,
-    ebitdaReelCentimes: reelsAnnee.ebitdaCentimes,
-    ebitReelCentimes: reelsAnnee.ebitCentimes,
+    ebitdaReelCentimes: reelsPlage.ebitdaCentimes,
+    ebitReelCentimes: reelsPlage.ebitCentimes,
   };
 
-  const [missions, creances] = await Promise.all([
-    lireMissionsDuMoisFinance(codes, moisChoisi, contexte),
-    lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant),
-  ]);
+  const aDuReel = (b: BriquesDePeriode) =>
+    b.commence && (b.caRealiseCentimes > 0 || b.caFactureCentimes > 0 || b.joursRealisesCentiemes > 0);
+  const premierePeriodeReelle = briquesDuGroupe.findIndex(aDuReel);
+  const dernierePeriodeReelle = briquesDuGroupe.findLastIndex(aDuReel);
+
+  const creances = await lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant);
 
   return reussite({
     societes,
     societe,
-    annee,
-    mois: moisChoisi,
-    lignes,
+    vue,
+    plage,
+    fin: ecrireDateFin(fin),
+    finitAujourdhui: memePeriode(vue, fin, maintenant),
+    enMoisEntiers: mensuel,
+    periodes: lignes,
     total,
+    premierePeriodeReelle,
+    dernierePeriodeReelle,
     missionsSansFin: parSociete.reduce((n, s) => n + s.missionsSansFin, 0),
     voitLesCouts: peutVoirCouts(contexte),
+    creancesTotal: creances.total,
+  });
+}
+
+/**
+ * La page « Saisie » de l'espace Finance : les missions d'un mois (CRA,
+ * factures) et les créances par client. Mêmes portes que l'espace ; écrire
+ * demande en plus `SAISIR_FINANCE` (`services/finance-saisie.ts`).
+ */
+export async function lireSaisieFinance(
+  demande: { societe?: string | null; annee: number; mois: number },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<SaisieFinance>> {
+  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+  if (refus) return refus;
+  const choix = await choisirSocieteFinance(demande.societe, contexte);
+  if (!choix.succes) return choix;
+  const { societes, societe, codes } = choix.donnees;
+  const mois: Mois = `${demande.annee}-${String(demande.mois).padStart(2, "0")}`;
+  const [missions, creances] = await Promise.all([
+    lireMissionsDuMoisFinance(codes, mois, contexte),
+    lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant),
+  ]);
+  return reussite({
+    societes,
+    societe,
+    annee: demande.annee,
+    mois,
     missions,
     creances: creances.parClient,
     creancesTotal: creances.total,
   });
+}
+
+/** La société demandée, le Groupe (plusieurs sociétés), ou l'unique société de la personne. */
+async function choisirSocieteFinance(
+  demandee: string | null | undefined,
+  contexte: Contexte,
+): Promise<ResultatService<{ societes: { code: string; nom: string }[]; societe: string; codes: string[] }>> {
+  const societes = await societesPorteusesDe(contexte);
+  if (societes.length === 0) return echecIntrouvable("Vous n'êtes rattaché à aucune société.");
+  const societe =
+    demandee === SOCIETE_GROUPE || societes.some((s) => s.code === demandee)
+      ? (demandee as string)
+      : societes.length > 1
+        ? SOCIETE_GROUPE
+        : societes[0].code;
+  const codes = societe === SOCIETE_GROUPE ? societes.map((s) => s.code) : [societe];
+  return reussite({ societes, societe, codes });
 }
 
 async function lireMissionsDuMoisFinance(

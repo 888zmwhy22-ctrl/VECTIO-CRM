@@ -18,6 +18,7 @@ export async function enregistrerCraAction(_etat: ResultatAction | null, donnees
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath("/finance");
+  revalidatePath("/finance/saisie");
   return { succes: true, id: resultat.donnees.id, message: "CRA enregistré." };
 }
 
@@ -28,5 +29,6 @@ export async function enregistrerFactureAction(_etat: ResultatAction | null, don
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath("/finance");
+  revalidatePath("/finance/saisie");
   return { succes: true, id: resultat.donnees.id, message: "Facture enregistrée." };
 }

@@ -15,7 +15,7 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { lireChargesDeLAnnee } from "@/lib/services/finance-saisie";
+import { lireChargesDeLAnnee, peutSaisirFinance } from "@/lib/services/finance-saisie";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { LigneCharges } from "@/app/administration/charges-mensuelles/ligne-charges";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,7 @@ export default async function PageChargesMensuelles({ searchParams }: { searchPa
 
   const resultat = await lireChargesDeLAnnee({ entite: societe.code, annee }, contexte);
   if (!resultat.succes) notFound();
+  const lectureSeule = !peutSaisirFinance(contexte);
   const adresse = (code: string, an: number) => `/administration/charges-mensuelles?societe=${encodeURIComponent(code)}&annee=${an}`;
 
   return (
@@ -85,7 +86,11 @@ export default async function PageChargesMensuelles({ searchParams }: { searchPa
         <Carte className="overflow-hidden">
           <EnTeteCarte
             titre={`${societe.nom} · ${annee}`}
-            sousTitre="Un mois vide reprend les montants du précédent : vérifiez, puis enregistrez. Un champ vide reste inconnu, jamais zéro."
+            sousTitre={
+              lectureSeule
+                ? "En lecture seule. « — » : mois non saisi, inconnu et jamais compté zéro."
+                : "Un mois vide reprend les montants du précédent : vérifiez, puis enregistrez. Un champ vide reste inconnu, jamais zéro."
+            }
           />
           <div className="divide-y divide-bordure">
             {resultat.donnees.map((ligne, i) => (
@@ -98,6 +103,7 @@ export default async function PageChargesMensuelles({ searchParams }: { searchPa
                 amortissementsCentimes={ligne.amortissementsCentimes}
                 reprise={ligne.reprise}
                 premiere={i === 0}
+                lectureSeule={lectureSeule}
               />
             ))}
           </div>
