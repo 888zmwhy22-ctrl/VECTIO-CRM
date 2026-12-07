@@ -29,6 +29,7 @@ import {
   type AnnonceDiffusee,
 } from "@/lib/annonces";
 import {
+  enProduction,
   attendreReussite,
   candidatPretPourEc1,
   contexteDe,
@@ -72,6 +73,8 @@ async function pretPourLeDPlus(prenom = "Louis") {
   });
   await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
   await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+  // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+  await joindreDocument(candidat.id, "CONTRAT");
 
   return { porteur, compte, mission, contexte };
 }
@@ -153,11 +156,14 @@ describe("la diffusion de l'annonce", () => {
     // annoncerait une ouverture qui n'a pas eu lieu.
     await db.document.deleteMany({ where: { missionId: scene.mission.id } });
 
+    // Règle éteinte (production) : allumée, l'ordre de mission n'est qu'un rappel.
     const recues = await annoncesPendant(() =>
-      missions.demarrerMission(
-        scene.mission.id,
-        { demarrageReelLe: "2026-12-07" },
-        scene.contexte,
+      enProduction(() =>
+        missions.demarrerMission(
+          scene.mission.id,
+          { demarrageReelLe: "2026-12-07" },
+          scene.contexte,
+        ),
       ),
     );
 

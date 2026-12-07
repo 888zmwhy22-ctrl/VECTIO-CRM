@@ -87,6 +87,9 @@ export function ProcessusCandidat({
   const raccourci = versPropal && propalDirecte !== null;
   const cible = raccourci ? "PROPAL" : etapeSuivante;
   const manques = raccourci ? propalDirecte.manques : manquesSuivante;
+  // Lot S3 (business first) : un RAPPEL se dit sans retenir le passage.
+  const bloquants = manques.filter((manque) => !manque.rappel);
+  const aCompleter = manques.filter((manque) => manque.rappel);
 
   // La saisie de la Propal survit à un aller-retour (texte seulement), et
   // s'efface dès que le passage aboutit.
@@ -107,8 +110,8 @@ export function ProcessusCandidat({
 
   // Tout est levé, sauf ce qui part avec le passage lui-même : un clic suffit.
   const pret =
-    plusRienAilleurs(manques, new Set()) &&
-    manques.every((manque) =>
+    plusRienAilleurs(bloquants, new Set()) &&
+    bloquants.every((manque) =>
       manque.code === "CANDIDAT_PROPOSITION_CONTRAT"
         ? Boolean(contrat)
         : manque.code === "CANDIDAT_PROPOSITION_MONTANT"
@@ -136,6 +139,37 @@ export function ProcessusCandidat({
       router.refresh();
     });
   }
+
+  const champDeLAction = (champ: string) =>
+    champ === "propositionContrat" ? (
+                  <ListeChoix
+                    aria-label="Statut proposé"
+                    options={CONTRATS_PROPOSABLES}
+                    valeur={contrat}
+                    surChangement={setContrat}
+                    placeholder="Statut proposé…"
+                    className="w-44"
+                  />
+                ) : champ === "propositionMontant" ? (
+                  remunerationDe(contrat) === "TJM" ? (
+                    <Champ
+                      aria-label="TJM proposé"
+                      inputMode="numeric"
+                      value={tjm}
+                      onChange={(e) => setTjm(e.target.value)}
+                      placeholder="TJM (€ / jour)"
+                      className="h-8 w-40 text-xs"
+                    />
+                  ) : (
+                    <ChampSalaire
+                      aria-label="Salaire proposé"
+                      name="salaireProposeEcran"
+                      valeurInitialeCentimes={salaireCentimes}
+                      surChangement={setSalaireCentimes}
+                      compact
+                    />
+                  )
+                ) : null;
 
   return (
     <Carte>
@@ -220,41 +254,20 @@ export function ProcessusCandidat({
                 CV, disponibilité, EC mené, remise en process — puis le passage
                 se fait d'un clic. Le service revérifie tout au passage. */}
             <ListeManques
-              manques={lectureSeule ? manques.map((manque) => ({ ...manque, resolution: null })) : manques}
+              manques={lectureSeule ? bloquants.map((manque) => ({ ...manque, resolution: null })) : bloquants}
               cleAction={cleAction}
               surLeve={() => router.refresh()}
               donnees={{ utilisateurs }}
-              champAction={(champ) =>
-                champ === "propositionContrat" ? (
-                  <ListeChoix
-                    aria-label="Statut proposé"
-                    options={CONTRATS_PROPOSABLES}
-                    valeur={contrat}
-                    surChangement={setContrat}
-                    placeholder="Statut proposé…"
-                    className="w-44"
-                  />
-                ) : champ === "propositionMontant" ? (
-                  remunerationDe(contrat) === "TJM" ? (
-                    <Champ
-                      aria-label="TJM proposé"
-                      inputMode="numeric"
-                      value={tjm}
-                      onChange={(e) => setTjm(e.target.value)}
-                      placeholder="TJM (€ / jour)"
-                      className="h-8 w-40 text-xs"
-                    />
-                  ) : (
-                    <ChampSalaire
-                      aria-label="Salaire proposé"
-                      name="salaireProposeEcran"
-                      valeurInitialeCentimes={salaireCentimes}
-                      surChangement={setSalaireCentimes}
-                      compact
-                    />
-                  )
-                ) : null
-              }
+              champAction={champDeLAction}
+            />
+            <ListeManques
+              manques={lectureSeule ? aCompleter.map((manque) => ({ ...manque, resolution: null })) : aCompleter}
+              cleAction={cleAction}
+              surLeve={() => router.refresh()}
+              donnees={{ utilisateurs }}
+              champAction={champDeLAction}
+              titre="Ne bloque pas — à compléter quand vous pourrez (rappel dans Ma journée) :"
+              className="border-bordure bg-surface-basse"
             />
 
             {lectureSeule || !enProcess ? null : (

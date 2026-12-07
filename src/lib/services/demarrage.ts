@@ -33,8 +33,8 @@
 
 import { ficheFinanciereDe, remunerationRecrutementVisible, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { db } from "@/lib/db";
-import { estUnChampDeLAction, manque, messageManques, type Manque, type ManqueAffiche } from "@/lib/manques";
-import { resoudreManques } from "@/lib/services/manques";
+import { enRappel, estUnChampDeLAction, manque, manquesBloquants, manquesEnRappel, messageManques, type Manque, type ManqueAffiche } from "@/lib/manques";
+import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
 import { ACTIF } from "@/lib/archivage";
 import {
   conflitsDeDemarrage,
@@ -333,6 +333,17 @@ function analyser(
   const manques: Manque[] = [];
   const surLeCandidat = { ficheId: candidat.id };
   const passages: Analyse["passages"] = [];
+  // BUSINESS FIRST (lot S3, décisions de Louis du 07/12/2026) : SIRET, ordre
+  // de mission, EC1 d'un freelance et remise en process ne retiennent plus
+  // le D+. Ils restent dits, et reviennent dans « À compléter » jusqu'à ce
+  // qu'ils soient faits. Contrat, vigilance, titre de séjour et accord du n+1
+  // restent bloquants.
+  const rappels = rappelsActifs();
+  /** Un manque qui ne retient pas le D+ : il est dit, sans phrase de refus. */
+  const rappeler = (entree: Manque) => manques.push(rappels ? enRappel(entree) : entree);
+  const dire = (phrase: string) => {
+    if (!rappels) phrases.push(phrase);
+  };
 
   // Le portage se contractualise comme un freelance (`remunerationDe`).
   const estFreelance = remunerationDe(candidat.typeContrat) === "TJM";
@@ -345,12 +356,18 @@ function analyser(
     manques.push(manque("CANDIDAT_ANONYMISE", "un consultant non anonymisé", surLeCandidat));
   } else if (!STATUTS_QUI_DEMARRENT.has(candidat.statut)) {
     const statut = libelle(STATUTS_CANDIDAT, candidat.statut);
-    phrases.push(`un candidat « en process » (il est « ${statut} » : remettez-le en process sur sa fiche)`);
+    // Lot S3 : un candidat simplement sorti du process (désisté, en veille)
+    // y revient par le D+ lui-même — le D+ en fait un consultant. Un « no go »
+    // et une opposition restent des décisions de fiche.
+    const simpleSortie = !candidat.optOut && !(niveauNoGo(etat) !== null && candidat.statut === "ECARTE");
+    if (!(rappels && simpleSortie)) {
+      phrases.push(`un candidat « en process » (il est « ${statut} » : remettez-le en process sur sa fiche)`);
+    }
     // L'opposition au démarchage n'arrête pas un démarrage (règle 37) ; mais
     // elle interdit de REMETTRE en process d'un clic (décision de Louis) :
     // c'est alors une décision de fiche, pas un manque à lever ici.
     const noGo = niveauNoGo(etat);
-    manques.push(
+    (simpleSortie ? rappeler : (entree: Manque) => manques.push(entree))(
       candidat.optOut
         ? manque(
             "CANDIDAT_OPPOSE_DEMARCHAGE",
@@ -369,8 +386,8 @@ function analyser(
   // UN CLIENT A UN SIRET (corrections terrain V1, point 10) : le premier D+
   // fait du compte un client, et c'est ici qu'on le demande, dans le geste.
   if (siretExige(donnees) && !saisie.siretCompte) {
-    phrases.push(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
-    manques.push(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)"));
+    dire(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
+    rappeler(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)", { ficheId: donnees.client.id }));
   }
 
   // LA VIGILANCE D'UN SOUS-TRAITANT (lot 11b, L8222-1, D8222-5) : au D+, une
@@ -382,8 +399,8 @@ function analyser(
   }
 
   if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
-    phrases.push("l'ordre de mission en pièce jointe");
-    manques.push(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe"));
+    dire("l'ordre de mission en pièce jointe");
+    rappeler(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: donnees.mission.id }));
   }
 
   if (estFreelance) {
@@ -392,14 +409,21 @@ function analyser(
     // seconde mission : un consultant a déjà fait ses preuves.
     if (candidat.statut !== "CONSULTANT" && etat.avisParNiveau.get(1) !== "GO") {
       const entretien = `au moins son ${libelle(ETAPES_RECRUTEMENT, etapeEntretien(1))} avec un « go » (il se mène sur sa fiche)`;
-      phrases.push(entretien);
-      manques.push(manque("DEMARRAGE_ENTRETIENS", entretien, surLeCandidat));
+      dire(entretien);
+      rappeler(manque("DEMARRAGE_ENTRETIENS", entretien, surLeCandidat));
     }
-    if (!dejaEnRhPlus && !documents.has("CONTRAT")) {
-      phrases.push("le contrat freelance signé en pièce jointe (exigé pour le RH+)");
-      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe (exigé pour le RH+)"));
+    if ((!dejaEnRhPlus || rappels) && !documents.has("CONTRAT")) {
+      phrases.push("le contrat freelance signé en pièce jointe (exigé pour le D+)");
+      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe (exigé pour le D+)"));
     }
-  } else if (!dejaEnRhPlus) {
+  } else if (dejaEnRhPlus) {
+    // Le RH+ a pu se faire SANS le contrat (un rappel, lot S3) : le D+, lui,
+    // l'exige toujours (décision de Louis du 07/12/2026).
+    if (rappels && !documents.has("CONTRAT")) {
+      phrases.push("le contrat signé en pièce jointe (exigé pour le D+)");
+      manques.push(manque("DEMARRAGE_CONTRAT", "le contrat signé en pièce jointe (exigé pour le D+)"));
+    }
+  } else {
     // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
     // un candidat qui n'est pas encore à ce dernier EC se fait avancer sur
     // sa fiche, par qui le suit.
@@ -414,7 +438,7 @@ function analyser(
           // Le contrat n'est pas une condition de la Propal : c'est le RH+,
           // enchaîné dans ce geste, qui l'exige. Le dire évite de croire
           // qu'une Propal attend un contrat signé.
-          return manque("DEMARRAGE_CONTRAT", `${entree.libelle} (exigé pour le RH+)`);
+          return manque("DEMARRAGE_CONTRAT", `${entree.libelle} (exigé pour le D+)`);
         case "CANDIDAT_COPIE_TITRE_SEJOUR":
           return manque("DEMARRAGE_TITRE_SEJOUR", entree.libelle);
         default:
@@ -434,18 +458,20 @@ function analyser(
         const autres = propal.manques.filter(
           (entree) => entree.code !== "CANDIDAT_ENTRETIEN" && entree.code !== "CANDIDAT_AVIS_NO_GO",
         );
-        chaine.push(...autres.map((entree) => entree.libelle));
+        chaine.push(...manquesBloquants(autres).map((entree) => entree.libelle));
         manques.push(...autres.map(reporter));
       } else {
-        chaine.push(...propal.manques.map((entree) => entree.libelle));
+        chaine.push(...manquesBloquants(propal.manques).map((entree) => entree.libelle));
         manques.push(...propal.manques.map(reporter));
       }
       passages.push({ cible: "PROPAL", donnees: propal.donnees });
       etatCourant = { ...etatCourant, candidat: { ...etatCourant.candidat, ...propal.donnees } as Candidat };
     }
     const rhPlus = preparerPassageEtape(etatCourant, "RH_PLUS", {}, maintenant);
-    chaine.push(...rhPlus.manques.map((entree) => entree.libelle));
-    manques.push(...rhPlus.manques.map(reporter));
+    // Le contrat, rappel au RH+, redevient bloquant ici (`reporter`).
+    const rhPlusAuDPlus = rhPlus.manques.map(reporter);
+    chaine.push(...manquesBloquants(rhPlusAuDPlus).map((entree) => entree.libelle));
+    manques.push(...rhPlusAuDPlus);
     passages.push({ cible: "RH_PLUS", donnees: rhPlus.donnees });
     if (chaine.length > 0) {
       phrases.push(`le passage du candidat en RH+ (pas de D+ sans RH+), qui demande : ${chaine.join(", ")}`);
@@ -540,6 +566,11 @@ export type EtatDemarrage = {
   titreSejourExige: boolean;
   /** Point 10 : ce D+ fait du compte un client, et il n'a pas de SIRET. */
   siretExige: boolean;
+  /**
+   * Lot S3 : ce qui manque sans retenir le D+ (SIRET, ordre de mission, EC1
+   * d'un freelance…). L'écran le dit ; Ma journée le rappelle ensuite.
+   */
+  aCompleterEnsuite: ManqueAffiche[];
   pieces: { contrat: boolean; ordreDeMission: boolean; titreSejour: boolean };
   /** La PTC : jointe, ou (demain) générée par le CRM et proposée. */
   ptc: { jointe: boolean; generee: boolean };
@@ -646,7 +677,18 @@ export async function lireDemarrage(
     quiAccorde: quiAccorde(donnees),
     // Les pièces, la Propal, la confirmation et l'accord sont DANS le panneau.
     manquesHorsPanneau: await resoudreManques(
-      hypothese.manques.filter((entree) => !estUnChampDeLAction(entree.code)),
+      manquesBloquants(hypothese.manques).filter((entree) => !estUnChampDeLAction(entree.code)),
+      contexte,
+    ),
+    aCompleterEnsuite: await resoudreManques(
+      [
+        ...manquesEnRappel(hypothese.manques),
+        // L'hypothèse suppose les pièces jointes : ce qui manque VRAIMENT et
+        // ne bloque pas se redit ici, pour que l'écran l'annonce.
+        ...(rappelsActifs() && !donnees.ordreDeMissionJoint
+          ? [manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: mission.id, rappel: true })]
+          : []),
+      ],
       contexte,
     ),
   });
@@ -703,11 +745,12 @@ export async function demarrer(
 
   const typesJoints = new Set(verifies.map((piece) => PIECES[piece.cle].type));
   const resultat = analyser(donnees, saisie, typesJoints, contexte, maintenant);
-  if (resultat.manques.length > 0) {
-    // Comme pour les passages d'étape : on énumère TOUT ce qui manque.
+  const bloquants = manquesBloquants(resultat.manques);
+  if (bloquants.length > 0) {
+    // Comme pour les passages d'étape : on énumère TOUT ce qui BLOQUE.
     return avecManques(
       echec(messageManques("Pour le D+", resultat.phrases.map((phrase) => ({ libelle: phrase })))),
-      await resoudreManques(resultat.manques, contexte),
+      await resoudreManques(bloquants, contexte),
     );
   }
 

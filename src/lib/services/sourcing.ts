@@ -80,7 +80,7 @@ import { journaliserCreation, journaliserModification } from "@/lib/services/jou
 import { chercherDoublonsCandidat, echecFicheAnonymisee, lireCandidatVisible } from "@/lib/services/candidats";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { ecrireEntretien, lireEtatRecrutement, manquesPourEtape } from "@/lib/services/recrutement";
-import { messageManques } from "@/lib/manques";
+import { manquesBloquants, messageManques } from "@/lib/manques";
 import { creerActivite } from "@/lib/services/activites";
 import { creerTache } from "@/lib/services/taches";
 import {
@@ -543,7 +543,10 @@ export async function sourcerCandidat(
     );
     // Le candidat n'existe pas encore : ses manques sont les champs mêmes du
     // formulaire de sourcing, qu'on complète là où l'on est déjà.
-    if (manques.length > 0) return echec(messageManques("Pour enregistrer l'entretien (EC1)", manques));
+    // Lot S3 : les rappels ne retiennent pas l'entretien ; ils reviennent
+    // dans « À compléter » une fois la fiche créée.
+    const bloquants = manquesBloquants(manques);
+    if (bloquants.length > 0) return echec(messageManques("Pour enregistrer l'entretien (EC1)", bloquants));
   }
 
   // Le dédoublonnage du lot 4, tel quel : une clé qui n'appartient qu'à une

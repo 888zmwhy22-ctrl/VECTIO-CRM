@@ -20,6 +20,7 @@ import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
 import * as listes from "@/lib/services/listes";
 import {
+  enProduction,
   attendreEchec,
   attendreReussite,
   candidatPretPourEc1,
@@ -192,7 +193,11 @@ describe("le D+ exige ses conditions", () => {
   it("refuse sans ordre de mission ni RH+, et dit TOUT ce qui manque", async () => {
     const { mission, contexte } = await missionADemarrer();
 
-    const refus = attendreEchec(await missions.demarrerMission(mission.id, demarrage, contexte));
+    // Règle éteinte (production) : depuis la simplification, l'ordre de
+    // mission et l'étape RH+ sont des rappels (tests/services/demarrage.test.ts).
+    const refus = attendreEchec(
+      await enProduction(() => missions.demarrerMission(mission.id, demarrage, contexte)),
+    );
 
     expect(refus.message).toContain("l'ordre de mission en pièce jointe");
     expect(refus.message).toContain("RH+");
@@ -202,7 +207,10 @@ describe("le D+ exige ses conditions", () => {
     const { mission, candidat, contexte } = await missionADemarrer();
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
 
-    const refus = attendreEchec(await missions.demarrerMission(mission.id, demarrage, contexte));
+    // Règle éteinte (production) : allumée, le D+ fait lui-même le consultant.
+    const refus = attendreEchec(
+      await enProduction(() => missions.demarrerMission(mission.id, demarrage, contexte)),
+    );
 
     expect(refus.message).toContain("pas de D+ sans RH+");
   });
@@ -257,6 +265,8 @@ async function missionDemarree() {
   const situation = await missionADemarrer({ dureeMois: 12 });
   await db.candidat.update({ where: { id: situation.candidat.id }, data: { etape: "RH_PLUS" } });
   await joindreDocument(situation.candidat.id, "ORDRE_MISSION", situation.mission.id);
+  // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+  await joindreDocument(situation.candidat.id, "CONTRAT");
 
   const demarree = attendreReussite(
     await missions.demarrerMission(
@@ -497,6 +507,8 @@ async function pretPourLeDPlus() {
   const situation = await missionADemarrer({ dureeMois: 12 });
   await db.candidat.update({ where: { id: situation.candidat.id }, data: { etape: "RH_PLUS" } });
   await joindreDocument(situation.candidat.id, "ORDRE_MISSION", situation.mission.id);
+  // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+  await joindreDocument(situation.candidat.id, "CONTRAT");
   return situation;
 }
 
@@ -524,6 +536,8 @@ async function secondeMissionChez(
   });
   await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
   await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+  // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+  await joindreDocument(candidat.id, "CONTRAT");
   return { mission, contexte };
 }
 

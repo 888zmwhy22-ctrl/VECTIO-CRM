@@ -97,6 +97,8 @@ async function missionDemarree(finDansNJours: number) {
 
   await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
   await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+  // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+  await joindreDocument(candidat.id, "CONTRAT");
 
   attendreReussite(
     await missions.demarrerMission(
@@ -169,6 +171,8 @@ describe("les tâches de renouvellement naissent du D+", () => {
     });
     await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+    // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+    await joindreDocument(candidat.id, "CONTRAT");
 
     attendreReussite(
       await missions.demarrerMission(

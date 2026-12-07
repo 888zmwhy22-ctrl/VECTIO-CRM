@@ -28,6 +28,7 @@ import {
   type ColonneDuTableau,
 } from "@/lib/services/tableau-besoins";
 import {
+  enProduction,
   attendreEchec,
   attendreReussite,
   contexteDe,
@@ -250,7 +251,12 @@ describe("un déplacement de carte passe par les règles du service", () => {
     const positionnement = attendreReussite(
       await positionnements.positionnerCandidat({ besoinId: besoin.id, candidatId: candidat.id, etape: "RT" }, contexte),
     );
-    const refus = attendreEchec(await positionnements.changerEtapePositionnement(positionnement.id, { etape: "R_PLUS" }, contexte));
+    // Règle éteinte (production) : allumée, le R+ prend le tarif du besoin.
+    const refus = attendreEchec(
+      await enProduction(() =>
+        positionnements.changerEtapePositionnement(positionnement.id, { etape: "R_PLUS" }, contexte),
+      ),
+    );
     expect(refus.message).toBe("Pour le R+, il manque : le TJM vendu ; la date de démarrage prévue.");
 
     attendreReussite(
@@ -284,7 +290,10 @@ describe("un déplacement de carte passe par les règles du service", () => {
       ),
     );
     const mission = colonne(await lire(contexte), "R_PLUS").cartes[0].missionsADemarrer[0];
-    const refus = attendreEchec(await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-01" }, contexte));
+    // Règle éteinte (production) : allumée, l'ordre de mission n'est qu'un rappel.
+    const refus = attendreEchec(
+      await enProduction(() => missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-01" }, contexte)),
+    );
     expect(refus.message).toContain("ordre de mission");
     expect(refus.message).toContain("RH+");
   });
@@ -336,6 +345,8 @@ describe("un Manager ne déplace que les besoins de son périmètre", () => {
     const mission = await db.mission.findUniqueOrThrow({ where: { positionnementId: positionnement.id } });
     await db.candidat.update({ where: { id: candidat.id }, data: { etape: "RH_PLUS" } });
     await joindreDocument(candidat.id, "ORDRE_MISSION", mission.id);
+    // Le contrat signé est exigé au D+ (décision 1 de la simplification).
+    await joindreDocument(candidat.id, "CONTRAT");
     const dPlus = attendreEchec(await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-01" }, contexte));
     expect(dPlus.code).toBe("PERIMETRE");
     expect((await db.besoin.findUniqueOrThrow({ where: { id: besoin.id } })).statut).toBe("R_PLUS");

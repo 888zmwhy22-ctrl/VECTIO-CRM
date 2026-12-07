@@ -9,7 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import * as recrutement from "@/lib/services/recrutement";
-import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
+import { ETAPES_RECRUTEMENT, NIVEAUX_ENTRETIEN, libelle, type EtapeRecrutement } from "@/lib/referentiels";
+import { messageManques } from "@/lib/manques";
 import {
   attendreEchec,
   attendreReussite,
@@ -22,6 +23,18 @@ import {
 
 const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
   recrutement.changerEtapeCandidat(id, { etape, ...extra }, contexteDe(null));
+
+/**
+ * LA RÈGLE QUAND « BUSINESS FIRST » EST ÉTEINT (production, avant la recette
+ * du lot S3) : tout manque bloque. Sur le poste, l'interrupteur est allumé ;
+ * la fonction pure, elle, se juge dans les deux sens.
+ */
+async function regleEteinte(id: string, etape: EtapeRecrutement): Promise<{ message: string }> {
+  const etat = await recrutement.lireEtatRecrutement(id);
+  const manques = recrutement.manquesPourEtape(etat!, etape, new Date(), { rappels: false });
+  expect(manques.length).toBeGreaterThan(0);
+  return { message: messageManques(`Pour passer en ${libelle(ETAPES_RECRUTEMENT, etape)}`, manques) };
+}
 
 async function entretien(candidatId: string, niveau: number, avis: "GO" | "NO_GO") {
   const intervieweur = await creerUtilisateur();
@@ -40,6 +53,16 @@ async function entretien(candidatId: string, niveau: number, avis: "GO" | "NO_GO
 }
 
 describe("passage en EC1", () => {
+  it("lot S3 : une fiche vide passe en EC1 — chaque manque devient un rappel, nommé", async () => {
+    const candidat = await creerCandidatEnBase();
+
+    const annonce = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
+    expect(annonce.manques.length).toBeGreaterThan(0);
+    expect(annonce.manques.every((manque) => manque.rappel)).toBe(true);
+
+    expect(attendreReussite(await passer(candidat.id, "EC1")).etape).toBe("EC1");
+  });
+
   it("est permis quand tout est réuni, et journalisé", async () => {
     const candidat = await candidatPretPourEc1();
 
@@ -55,7 +78,7 @@ describe("passage en EC1", () => {
   it("énumère TOUT ce qui manque sur une fiche vide", async () => {
     const candidat = await creerCandidatEnBase();
 
-    const refus = attendreEchec(await passer(candidat.id, "EC1"));
+    const refus = (await regleEteinte(candidat.id, "EC1"));
 
     for (const manque of [
       "le CV en pièce jointe",
@@ -73,7 +96,7 @@ describe("passage en EC1", () => {
     const candidat = await candidatPretPourEc1();
     await db.document.updateMany({ where: { candidatId: candidat.id }, data: { archiveLe: new Date() } });
 
-    const refus = attendreEchec(await passer(candidat.id, "EC1"));
+    const refus = (await regleEteinte(candidat.id, "EC1"));
     expect(refus.message).toBe("Pour passer en EC1, il manque : le CV en pièce jointe.");
   });
 
@@ -81,13 +104,13 @@ describe("passage en EC1", () => {
     const candidat = await candidatPretPourEc1();
     await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
 
-    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("la date de disponibilité");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("la date de disponibilité");
   });
 
   it("refuse une autorisation de travail encore « à vérifier »", async () => {
     const candidat = await candidatPretPourEc1({ autorisationTravail: "A_VERIFIER" });
 
-    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("encore « à vérifier »");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("encore « à vérifier »");
   });
 
   it("refuse un titre de séjour expiré", async () => {
@@ -96,7 +119,7 @@ describe("passage en EC1", () => {
       titreSejourJusquau: new Date("2020-01-01T00:00:00"),
     });
 
-    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("a expiré le");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("a expiré le");
   });
 
   it("accepte un titre de séjour en cours de validité", async () => {
@@ -112,10 +135,10 @@ describe("passage en EC1", () => {
     const salarie = await candidatPretPourEc1({ typeContrat: "SALARIE", pretentionSalaireCentimes: undefined });
     await db.candidat.update({ where: { id: salarie.id }, data: { pretentionSalaireCentimes: null, pretentionTjm: 600 } });
     // Un TJM ne remplace pas une prétention salariale pour un salarié.
-    expect(attendreEchec(await passer(salarie.id, "EC1")).message).toContain("la prétention salariale");
+    expect((await regleEteinte(salarie.id, "EC1")).message).toContain("la prétention salariale");
 
     const freelance = await candidatPretPourEc1({ typeContrat: "FREELANCE" });
-    expect(attendreEchec(await passer(freelance.id, "EC1")).message).toContain("la prétention en TJM");
+    expect((await regleEteinte(freelance.id, "EC1")).message).toContain("la prétention en TJM");
 
     // Ouvert aux deux : l'une ou l'autre suffit.
     const ouvert = await candidatPretPourEc1({ typeContrat: "LES_DEUX" });
@@ -126,14 +149,14 @@ describe("passage en EC1", () => {
     const candidat = await candidatPretPourEc1();
     await db.levierCandidat.deleteMany({ where: { candidatId: candidat.id } });
 
-    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("au moins un levier");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("au moins un levier");
   });
 
   it("exige la localisation", async () => {
     const candidat = await candidatPretPourEc1();
     await db.candidat.update({ where: { id: candidat.id }, data: { localisation: null } });
 
-    expect(attendreEchec(await passer(candidat.id, "EC1")).message).toContain("la localisation");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("la localisation");
   });
 });
 
@@ -232,7 +255,7 @@ describe("Propal et RH+", () => {
   it("la Propal exige le statut et le montant proposés", async () => {
     const candidat = await candidatEnDernierEc();
 
-    const refus = attendreEchec(await passer(candidat.id, "PROPAL"));
+    const refus = await regleEteinte(candidat.id, "PROPAL");
     expect(refus.message).toContain("le statut proposé");
     expect(refus.message).toContain("le montant proposé");
 
@@ -306,13 +329,37 @@ describe("Propal et RH+", () => {
   it("RH+ exige le contrat signé", async () => {
     const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "UE" });
 
-    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toBe(
+    expect((await regleEteinte(candidat.id, "RH_PLUS")).message).toBe(
       "Pour passer en RH+, il manque : le contrat signé en pièce jointe.",
     );
 
     await joindreDocument(candidat.id, "CONTRAT");
     const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
     expect(signe.rhPlusLe).not.toBeNull();
+  });
+
+  it("lot S3 : la Propal prend le statut recherché, le RH+ passe sans contrat (rappel, exigé au D+)", async () => {
+    const candidat = await candidatEnDernierEc();
+    await db.candidat.update({ where: { id: candidat.id }, data: { typeContrat: "FREELANCE", autorisationTravail: "UE" } });
+
+    const propal = attendreReussite(await passer(candidat.id, "PROPAL"));
+    expect([propal.etape, propal.propositionContrat, propal.propositionTjm]).toEqual(["PROPAL", "FREELANCE", null]);
+
+    const signe = attendreReussite(await passer(candidat.id, "RH_PLUS"));
+    expect([signe.etape, signe.statut]).toEqual(["RH_PLUS", "CONSULTANT"]);
+  });
+
+  it("lot S3 : l'autorisation de travail, rappel à l'EC1, BLOQUE le RH+ (L5221-8)", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "A_VERIFIER" });
+    await joindreDocument(candidat.id, "CONTRAT");
+    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain("encore « à vérifier »");
+
+    await db.candidat.update({
+      where: { id: candidat.id },
+      data: { autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: new Date("2020-01-01T00:00:00") },
+    });
+    await joindreDocument(candidat.id, "TITRE_SEJOUR");
+    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain("a expiré le");
   });
 
   it("le RH+ fait le consultant, et revenir avant le défait tant qu'aucune mission n'a démarré", async () => {

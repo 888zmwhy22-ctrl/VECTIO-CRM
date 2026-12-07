@@ -51,6 +51,14 @@ export type Manque = {
   personneId?: string;
   /** Pour un manque qui se lève en DEMANDANT : à qui, en clair. */
   aQui?: string;
+  /**
+   * UN RAPPEL, PAS UN BLOCAGE (chantier « Simplification », lot S3) : le
+   * manque est dit, il ne retient pas l'action — il reviendra dans « À
+   * compléter » de Ma journée. Posé par le SERVICE qui constate, pour une
+   * étape donnée : l'autorisation de travail est un rappel avant l'EC1 et un
+   * blocage au RH+. Absent = bloquant, comme avant.
+   */
+  rappel?: boolean;
 };
 
 /**
@@ -476,6 +484,21 @@ export type ManqueAffiche = Manque & {
 /** Le message de refus, écrit UNE fois : « Pour X, il manque : a ; b. » */
 export function messageManques(prefixe: string, manques: readonly Pick<Manque, "libelle">[]): string {
   return `${prefixe}, il manque : ${manques.map((entree) => entree.libelle).join(" ; ")}.`;
+}
+
+/** Ce qui retient l'action : tout ce qui n'est pas un simple rappel. */
+export function manquesBloquants<T extends Pick<Manque, "rappel">>(manques: readonly T[]): T[] {
+  return manques.filter((entree) => !entree.rappel);
+}
+
+/** Ce qui se dit sans retenir l'action (« À compléter »). */
+export function manquesEnRappel<T extends Pick<Manque, "rappel">>(manques: readonly T[]): T[] {
+  return manques.filter((entree) => entree.rappel === true);
+}
+
+/** Le même manque, devenu rappel. */
+export function enRappel<T extends Manque>(entree: T): T {
+  return { ...entree, rappel: true };
 }
 
 /** Les manques qui restent à lever : tout sauf les refus. */

@@ -1295,7 +1295,8 @@ décision, pas paraphraser le *quoi* du code.
     - **LA RELANCE DU LENDEMAIN N'EST PAS UNE TÂCHE** : `listerRendezVousAConclure`
       la calcule à l'affichage (règles 16 et 20). Elle n'est posée qu'à
       l'auteur du rendez-vous. Le seul chemin qui fasse d'un P+ un RDV est
-      `conclureRendezVous`, qui exige compte rendu et prochaine action.
+      `conclureRendezVous`, qui exige compte rendu et prochaine action —
+      sauf « Business first » allumé (règle 63) : valeurs par défaut.
     - **LE STATUT D'UN BESOIN SE CALCULE** (`statutBesoinCalcule`, pur) et
       s'écrit par `recalculerStatutBesoin`, dans la transaction de
       l'écriture qui le change — CV envoyé, RT, R+, D+, mission annulée,
@@ -2371,6 +2372,35 @@ décision, pas paraphraser le *quoi* du code.
       d'entretien. Aucun texte libre n'y est exigé.
     - Une confirmation n'est pas une justification : retaper le nom avant un
       départ ou une anonymisation (gestes irréversibles) reste.
+
+63. **Business first : ce qui manque devient un rappel, pas un mur** (lot S3
+    du chantier « Simplification », interrupteur `RAPPELS_PLUTOT_QUE_BLOCAGES`,
+    décisions de Louis du 07/12/2026, `docs/PLAN-SIMPLIFICATION.md`). Allumé,
+    un manque marqué `rappel` (`src/lib/manques.ts`) laisse passer l'action ;
+    seuls les manques BLOQUANTS (`manquesBloquants`) refusent. Éteint, tout
+    redevient bloquant comme avant (règles 33, 37, 41 et 45).
+
+    - **CE QUI RESTE BLOQUANT** : le contrat signé AU D+ seulement (rappel au
+      RH+) ; le titre de séjour et l'autorisation de travail au RH+ et au D+
+      (rappel avant) ; le « go » du dernier EC mené pour la Propal ; la
+      vigilance d'un sous-traitant (règle 51) ; l'accord du n+1 en cas de
+      conflit (règle 37), en un clic ; et tout REFUS (opposition, « no go »,
+      fiche archivée). Le « go » d'EC1 d'un freelance, l'ordre de mission et
+      le SIRET au D+ (Annuaire en un clic), le passage par RH+ d'un candidat
+      qui sort simplement du vivier sont des RAPPELS.
+    - **DES VALEURS PAR DÉFAUT, JAMAIS INVENTÉES** : un RDV « Réalisé » se
+      conclut d'un clic, compte rendu facultatif, prochaine action
+      « Relancer » sept jours ouvrés plus tard à 9 h (`echeanceParDefaut`,
+      `business.ts`) ; la Propal prend le statut recherché du candidat ; le R+
+      prend le tarif du besoin (`tarifDuBesoin`) et la disponibilité du
+      candidat — sans tarif, le TJM reste exigé.
+    - **« À COMPLÉTER » SE CALCULE** (`lireACompleter`,
+      `services/a-completer.ts`, règle 20) : rien n'est stocké, une ligne
+      disparaît quand le manque est levé. Il relit `manquesPourEtape` — le
+      même catalogue que le blocage, jamais une seconde liste. Ma journée le
+      montre replié, à qui porte la fiche.
+    - `tests/services/a-completer.test.ts` ; chaque ancien test de blocage
+      tourne en « règle éteinte » (`enProduction`, `tests/outils.ts`).
 
 ## Avant de livrer
 

@@ -25,6 +25,7 @@ import * as activites from "@/lib/services/activites";
 import * as pilotage from "@/lib/services/pilotage";
 import {
   attendreEchec,
+  enProduction,
   attendreReussite,
   contexteDe,
   creerCompte,
@@ -191,11 +192,11 @@ describe("le service pose l'étape et exige ce qu'il faut", () => {
     expect(relue.natureCompte).toBe("PROSPECT");
   });
 
-  it("refuse un rendez-vous RÉALISÉ sans compte rendu ni prochaine action, et dit tout ce qui manque", async () => {
+  it("refuse un rendez-vous RÉALISÉ sans compte rendu ni prochaine action (règle éteinte, production)", async () => {
     const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
 
     const refus = attendreEchec(
-      await activites.creerActivite(echange({ compteId: compte.id }), contexteDe(moi.id)),
+      await enProduction(() => activites.creerActivite(echange({ compteId: compte.id }), contexteDe(moi.id))),
     );
 
     expect(refus.message).toContain("RDV");
@@ -219,18 +220,33 @@ describe("le service pose l'étape et exige ce qu'il faut", () => {
     expect(creee.rendezVousPrisLe!.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
-  it("refuse une prochaine action sans date", async () => {
+  it("refuse une prochaine action sans date (règle éteinte, production)", async () => {
     const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
 
     const refus = attendreEchec(
-      await activites.creerActivite(
-        echange({ compteId: compte.id, ...complet, prochaineActionEcheanceLe: "" }),
-        contexteDe(moi.id),
+      await enProduction(() =>
+        activites.creerActivite(
+          echange({ compteId: compte.id, ...complet, prochaineActionEcheanceLe: "" }),
+          contexteDe(moi.id),
+        ),
       ),
     );
 
     // Une action sans date ne remonte jamais dans « À faire ».
     expect(refus.erreurs?.prochaineActionEcheanceLe).toBeDefined();
+  });
+
+  it("lot S3 : un RDV RÉALISÉ sans rien passe — « Relancer » sept jours ouvrés plus tard, à 9 h", async () => {
+    const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
+
+    const rdv = attendreReussite(await activites.creerActivite(echange({ compteId: compte.id }), contexteDe(moi.id)));
+    expect([rdv.etatRendezVous, rdv.compteRendu]).toEqual(["REALISE", null]);
+
+    const tache = await db.tache.findFirstOrThrow({ where: { compteId: compte.id } });
+    expect(tache.titre).toBe("Relancer");
+    // Une date saisie l'emporte ; sans elle, 7 jours ouvrés après la saisie.
+    expect(tache.echeanceLe?.getHours()).toBe(9);
+    expect([0, 6]).not.toContain(tache.echeanceLe?.getDay());
   });
 
   it("n'exige rien de tel sur un cold call", async () => {
@@ -368,7 +384,7 @@ describe("un P+ devient RDV quand il a eu lieu", () => {
     const rdv = await rendezVousPrisHier(moi.id, compte.id);
 
     const refus = attendreEchec(
-      await activites.conclureRendezVous(rdv.id, { issue: "REALISE" }, contexteDe(moi.id)),
+      await enProduction(() => activites.conclureRendezVous(rdv.id, { issue: "REALISE" }, contexteDe(moi.id))),
     );
     expect(refus.erreurs?.compteRendu).toBeDefined();
 

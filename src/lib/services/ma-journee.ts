@@ -27,6 +27,7 @@
  * =============================================================================
  */
 
+import { lireACompleter } from "@/lib/services/a-completer";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireConsommationIa } from "@/lib/services/ia";
 import { compterCorrespondances } from "@/lib/services/positionnements";
@@ -168,6 +169,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     actionsDocuments,
     clientsSansNouvelles,
     consommationIa,
+    aCompleter,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -240,6 +242,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     listerClientsSansNouvelles(contexte, maintenant),
     // Lot 20 : le plafond des appels à Claude, pour qui gère les utilisateurs.
     lireConsommationIa(contexte, maintenant),
+    // Simplification, lot S3 : ce que les rappels ont laissé passer, calculé
+    // depuis les fiches (règle 20). Vide tant que la règle est éteinte.
+    lireACompleter(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -292,6 +297,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Lot 20 : rien sous l'alerte — une ligne qui dit « tout va bien » se lit
     // une fois, puis plus jamais.
     alerteIa: consommationIa && consommationIa.etat !== "NORMAL" ? consommationIa : null,
+    aCompleter,
     prenom: fiche?.prenom ?? null,
     nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : null,
     maintenant,

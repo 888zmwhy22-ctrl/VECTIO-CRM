@@ -279,6 +279,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Chantier « Simplification », lot S3 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
+  // un manque qui n'est ni la loi ni une vraie sécurité ne bloque plus
+  // l'action ; il devient une ligne de « À compléter » dans Ma journée.
+  RAPPELS_PLUTOT_QUE_BLOCAGES: {
+    libelle: "Business first : ce qui manque devient un rappel « À compléter » au lieu de bloquer l'action",
+    chantier: "Simplification, lot S3",
+    recette: true,
+    production: false,
+  },
   ANTI_DOUBLE_APPEL: {
     libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
     chantier: "Lot 14 « Pas de double appel »",

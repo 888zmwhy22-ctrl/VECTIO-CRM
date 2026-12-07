@@ -52,8 +52,8 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { manque, messageManques, type CodeManque, type Manque, type ManqueAffiche } from "@/lib/manques";
-import { resoudreManques } from "@/lib/services/manques";
+import { manque, manquesBloquants, messageManques, type CodeManque, type Manque, type ManqueAffiche } from "@/lib/manques";
+import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
@@ -190,14 +190,44 @@ export function manquesPourEtape(
   etat: Omit<EtatRecrutement, "candidat"> & { candidat: CandidatPourRegles },
   cible: EtapeRecrutement,
   maintenant: Date = new Date(),
+  options: { rappels?: boolean } = {},
 ): Manque[] {
   const { candidat, leviers, documents, avisParNiveau } = etat;
   const manques: Manque[] = [];
+  // BUSINESS FIRST (chantier « Simplification », lot S3) : ce qui ne relève
+  // ni de la loi ni d'une vraie sécurité devient un RAPPEL — dit, jamais
+  // bloquant. Le marquage est fait ICI, étape par étape : le même champ peut
+  // être un rappel à l'EC1 et un blocage au RH+ (autorisation de travail).
+  const rappels = options.rappels ?? rappelsActifs();
   // Le candidat du sourcing éclair n'existe pas encore : pas de fiche à
   // désigner, ses manques se complètent dans le formulaire même.
   const surLaFiche = candidat.id ? { ficheId: candidat.id } : {};
-  const ajouter = (code: CodeManque, libelle: string, precision: { niveau?: number } = {}) =>
-    manques.push(manque(code, libelle, { ...surLaFiche, ...precision }));
+  const ajouter = (code: CodeManque, libelle: string, precision: { niveau?: number; rappel?: boolean } = {}) => {
+    const { rappel, ...reste } = precision;
+    manques.push(manque(code, libelle, { ...surLaFiche, ...reste, ...(rappel && rappels ? { rappel: true } : {}) }));
+  };
+  /** Un manque qui devient un rappel quand la règle « business first » est en vigueur. */
+  const rappeler = (code: CodeManque, libelle: string) => ajouter(code, libelle, { rappel: true });
+  /**
+   * L'AUTORISATION DE TRAVAIL (C. trav. L5221-8) : vérifiée avant l'embauche.
+   * Rappel avant (EC1), blocage au RH+ — et donc au D+, qui l'enchaîne.
+   */
+  const verifierAutorisation = (signaler: (code: CodeManque, libelle: string) => void) => {
+    if (!candidat.autorisationTravail) {
+      signaler("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail en France");
+    } else if (candidat.autorisationTravail === "A_VERIFIER") {
+      signaler("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail, encore « à vérifier »");
+    } else if (candidat.autorisationTravail === "TITRE_SEJOUR") {
+      if (!candidat.titreSejourJusquau) {
+        signaler("CANDIDAT_TITRE_SEJOUR_FIN", "la date de fin de validité du titre de séjour");
+      } else if (candidat.titreSejourJusquau < maintenant) {
+        signaler(
+          "CANDIDAT_TITRE_SEJOUR_FIN",
+          `un titre de séjour valide (celui enregistré a expiré le ${formaterDate(candidat.titreSejourJusquau)})`,
+        );
+      }
+    }
+  };
 
   if (rang(cible) === -1) {
     return [
@@ -222,43 +252,30 @@ export function manquesPourEtape(
       break;
 
     case "EC1": {
-      if (!documents.has("CV")) ajouter("CANDIDAT_CV", "le CV en pièce jointe");
-      if (!candidat.disponibleLe) ajouter("CANDIDAT_DISPONIBILITE", "la date de disponibilité");
+      if (!documents.has("CV")) rappeler("CANDIDAT_CV", "le CV en pièce jointe");
+      if (!candidat.disponibleLe) rappeler("CANDIDAT_DISPONIBILITE", "la date de disponibilité");
 
-      if (!candidat.autorisationTravail) {
-        ajouter("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail en France");
-      } else if (candidat.autorisationTravail === "A_VERIFIER") {
-        ajouter("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail, encore « à vérifier »");
-      } else if (candidat.autorisationTravail === "TITRE_SEJOUR") {
-        if (!candidat.titreSejourJusquau) {
-          ajouter("CANDIDAT_TITRE_SEJOUR_FIN", "la date de fin de validité du titre de séjour");
-        } else if (candidat.titreSejourJusquau < maintenant) {
-          ajouter(
-            "CANDIDAT_TITRE_SEJOUR_FIN",
-            `un titre de séjour valide (celui enregistré a expiré le ${formaterDate(candidat.titreSejourJusquau)})`,
-          );
-        }
-      }
+      verifierAutorisation(rappeler);
 
       // La prétention qui compte dépend de la façon dont le contrat se paie
       // (`remunerationDe`) : le portage se paie au TJM, comme un freelance.
       const remuneration = remunerationDe(candidat.typeContrat);
       if (!remuneration) {
-        ajouter("CANDIDAT_STATUT_RECHERCHE", "le statut recherché (salarié, freelance ou portage)");
+        rappeler("CANDIDAT_STATUT_RECHERCHE", "le statut recherché (salarié, freelance ou portage)");
       } else if (remuneration === "SALAIRE" && !candidat.pretentionSalaireCentimes) {
-        ajouter("CANDIDAT_PRETENTION_SALAIRE", "la prétention salariale");
+        rappeler("CANDIDAT_PRETENTION_SALAIRE", "la prétention salariale");
       } else if (remuneration === "TJM" && !candidat.pretentionTjm) {
-        ajouter("CANDIDAT_PRETENTION_TJM", "la prétention en TJM");
+        rappeler("CANDIDAT_PRETENTION_TJM", "la prétention en TJM");
       } else if (
         remuneration === "LES_DEUX" &&
         !candidat.pretentionSalaireCentimes &&
         !candidat.pretentionTjm
       ) {
-        ajouter("CANDIDAT_PRETENTION", "une prétention (salaire ou TJM)");
+        rappeler("CANDIDAT_PRETENTION", "une prétention (salaire ou TJM)");
       }
 
-      if (leviers.length === 0) ajouter("CANDIDAT_LEVIERS", "au moins un levier");
-      if (!candidat.localisation) ajouter("CANDIDAT_LOCALISATION", "la localisation");
+      if (leviers.length === 0) rappeler("CANDIDAT_LEVIERS", "au moins un levier");
+      if (!candidat.localisation) rappeler("CANDIDAT_LOCALISATION", "la localisation");
       break;
     }
 
@@ -275,15 +292,20 @@ export function manquesPourEtape(
       // mais l'EC1 ne l'est jamais — sans aucun entretien, c'est lui qui manque.
       exigerGo(dernierNiveauMene(avisParNiveau) ?? 1);
       if (!candidat.propositionContrat) {
-        ajouter("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)");
+        rappeler("CANDIDAT_PROPOSITION_CONTRAT", "le statut proposé (salarié ou freelance)");
       }
       // Le montant qui compte suit le statut proposé : un salaire pour un
       // salarié, un TJM pour un freelance ou un porté (`remunerationDe`).
-      if (!montantPropose(candidat)) ajouter("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé");
+      if (!montantPropose(candidat)) rappeler("CANDIDAT_PROPOSITION_MONTANT", "le montant proposé");
       break;
 
     case "RH_PLUS":
-      if (!documents.has("CONTRAT")) ajouter("CANDIDAT_CONTRAT_SIGNE", "le contrat signé en pièce jointe");
+      // Décision de Louis du 07/12/2026 : le contrat signé est un RAPPEL au
+      // RH+ et un BLOCAGE au D+ (le démarrage le redemande, `demarrage.ts`).
+      if (!documents.has("CONTRAT")) rappeler("CANDIDAT_CONTRAT_SIGNE", "le contrat signé en pièce jointe");
+      // L5221-8 : l'autorisation de travail se vérifie, et la copie du titre
+      // se conserve, AVANT l'embauche — toujours bloquant.
+      verifierAutorisation(ajouter);
       if (candidat.autorisationTravail === "TITRE_SEJOUR" && !documents.has("TITRE_SEJOUR")) {
         ajouter("CANDIDAT_COPIE_TITRE_SEJOUR", "la copie du titre de séjour en pièce jointe");
       }
@@ -323,9 +345,13 @@ export function preparerPassageEtape(
   // La Propal fixe ce qui est proposé : les valeurs de la demande comptent
   // pour la vérification, et sont enregistrées avec le passage.
   if (cible === "PROPAL") {
+    // DÉFAUT (lot S3) : le statut proposé est, faute d'autre choix, le statut
+    // que le candidat recherche — sauf « ouvert aux deux », qui ne dit rien.
+    const statutRecherche =
+      rappelsActifs() && actuel.typeContrat && actuel.typeContrat !== "LES_DEUX" ? actuel.typeContrat : null;
     donnees = {
       ...donnees,
-      propositionContrat: demande.propositionContrat ?? actuel.propositionContrat,
+      propositionContrat: demande.propositionContrat || actuel.propositionContrat || statutRecherche,
       propositionSalaireCentimes: demande.propositionSalaireCentimes ?? actuel.propositionSalaireCentimes,
       propositionTjm: demande.propositionTjm ?? actuel.propositionTjm,
       propositionLe: actuel.propositionLe ?? maintenant,
@@ -509,11 +535,11 @@ export async function changerEtapeCandidat(
     }
 
     const passage = preparerPassageEtape(etat, cible, analyse.data, maintenant);
-    if (passage.manques.length > 0) {
-      return avecManques(
-        echec(messagePassageRefuse(cible, passage.manques)),
-        await resoudreManques(passage.manques, contexte),
-      );
+    // Seul ce qui BLOQUE retient le passage ; les rappels reviendront dans
+    // « À compléter » de Ma journée, calculés depuis la fiche (règle 20).
+    const bloquants = manquesBloquants(passage.manques);
+    if (bloquants.length > 0) {
+      return avecManques(echec(messagePassageRefuse(cible, bloquants)), await resoudreManques(bloquants, contexte));
     }
     donnees = passage.donnees;
   }

@@ -26,7 +26,7 @@ import {
   JOURS_MAX,
   remonterEchanges,
 } from "@/lib/services/outlook";
-import { attendreEchec, attendreReussite, contexteDe, creerCompte, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDe, creerCompte, creerUtilisateur, enProduction } from "../outils";
 
 beforeAll(() => {
   process.env.TENANT_ENTRA = "00000000-1111-2222-3333-444444444444";
@@ -338,8 +338,9 @@ describe("consigner un rendez-vous complété", () => {
   it("sans compte rendu, la règle du projet refuse — la remontée ne la contourne pas", async () => {
     const { contexte, contact, compte } = await situation();
 
+    // Règle éteinte (production) : allumée, le compte rendu est facultatif.
     const refus = attendreEchec(
-      await consignerRendezVous(
+      await enProduction(() => consignerRendezVous(
         {
           sourceId: "rdv-11",
           sujet: "Cadrage",
@@ -350,7 +351,7 @@ describe("consigner un rendez-vous complété", () => {
           prochaineActionEcheanceLe: "2026-10-25T09:00",
         },
         contexte,
-      ),
+      )),
     );
 
     expect(refus.message).toContain("compte rendu");
