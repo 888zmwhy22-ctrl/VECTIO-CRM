@@ -279,6 +279,16 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Chantier « Simplification », lot S2 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
+  // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
+  // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
+  // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
+  JOURNEE_ESSENTIELLE: {
+    libelle: "Ma journée essentielle : trois alertes, les files, le reste replié ou masqué",
+    chantier: "Simplification, lot S2",
+    recette: true,
+    production: false,
+  },
   // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien
   // et ⌘K ; Mes échanges et Réunions sont masqués (Graph ne les ouvre pas en

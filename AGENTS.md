@@ -2411,6 +2411,15 @@ décision, pas paraphraser le *quoi* du code.
       disparaît quand le manque est levé. Il relit `manquesPourEtape` — le
       même catalogue que le blocage, jamais une seconde liste. Ma journée le
       montre replié, à qui porte la fiche.
+    - **MA JOURNÉE ESSENTIELLE** (lot S2, interrupteur `JOURNEE_ESSENTIELLE`) :
+      trois alertes visibles, rangées par `classerAlertes`
+      (`src/lib/alertes-journee.ts`, pur — la loi, une décision attendue,
+      l'argent ; le retard d'abord), les autres repliées derrière « + N
+      autres » — jamais retirées. Charge, agenda, D+ de la semaine et
+      candidats démarrés par un autre sont masqués (l'annonce plein écran
+      dit les démarrages) ; les objectifs du mois tiennent sur une ligne.
+      Une nouvelle alerte de Ma journée reçoit sa priorité dans la liste
+      `alertes` du composant, sinon elle n'apparaît pas une fois allumé.
     - `tests/services/a-completer.test.ts` ; chaque ancien test de blocage
       tourne en « règle éteinte » (`enProduction`, `tests/outils.ts`).
 

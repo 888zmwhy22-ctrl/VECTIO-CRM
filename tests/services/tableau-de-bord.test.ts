@@ -28,6 +28,7 @@ import {
   creerContact,
   creerMissionEnBase,
   creerUtilisateur,
+  enProduction,
   objectifSurPeriode,
 } from "../outils";
 import type { PeriodiciteObjectif } from "@/lib/referentiels";
@@ -381,7 +382,8 @@ describe("Ma journée", () => {
       demarragePrevuLe: new Date(2026, 10, 13),
     });
 
-    const avant = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    // Règle éteinte (production) : Ma journée essentielle (lot S2) masque ce bloc.
+    const avant = attendreReussite(await enProduction(() => maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT)))!;
     expect(avant.demarrages).toHaveLength(1);
     expect(avant.demarrages[0]).toMatchObject({
       compte: "Nova Retail",
@@ -393,7 +395,7 @@ describe("Ma journée", () => {
     attendreEchec(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(collegue)));
 
     attendreReussite(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(manager)));
-    const apres = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    const apres = attendreReussite(await enProduction(() => maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT)))!;
     expect(apres.demarrages[0].accueilClientConfirme).toBe(true);
     const trace = await db.journalModification.findMany({ where: { objetId: mission.id } });
     expect(trace.some((ligneJournal) => ligneJournal.champ === "accueilClientConfirmeLe")).toBe(true);
