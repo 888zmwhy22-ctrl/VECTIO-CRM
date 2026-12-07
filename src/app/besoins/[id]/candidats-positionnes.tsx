@@ -51,19 +51,31 @@ export type SuggestionAffichee = {
   candidat: { id: string; prenom: string; nom: string; titre: string | null };
   aUnCv: boolean;
   raisons: string[];
+  /** Lot 19 : un consultant salarié sans mission, et depuis quand. */
+  intercontrat?: { depuis: Date | null } | null;
 };
+
+/** Lot 19 : les profils montrés d'emblée ; « Voir les N » déplie le reste. */
+const PROFILS_D_EMBLEE = 5;
 
 export function CandidatsPositionnes({
   besoinId,
   positionnements,
   suggestions,
+  totalCorrespondances = null,
   lectureSeule,
 }: {
   besoinId: string;
   positionnements: PositionnementAffiche[];
   suggestions: SuggestionAffichee[];
+  /**
+   * Lot 19 (interrupteur `CORRESPONDANCE_BESOIN`) : le nombre de profils qui
+   * correspondent. `null` : l'ancienne carte « Candidats suggérés ».
+   */
+  totalCorrespondances?: number | null;
   lectureSeule: boolean;
 }) {
+  const [tousLesProfils, setTousLesProfils] = useState(false);
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -175,7 +187,90 @@ export function CandidatsPositionnes({
         )}
       </Carte>
 
-      {lectureSeule || suggestions.length === 0 ? null : (
+      {lectureSeule || totalCorrespondances === null ? null : (
+        <Carte id="profils" className="scroll-mt-20" data-profils-total={totalCorrespondances}>
+          <EnTeteCarte
+            titre={
+              <span className="flex items-center gap-2">
+                <Sparkles className="size-4 text-marque-texte" />
+                {totalCorrespondances === 0
+                  ? "Aucun profil ne correspond"
+                  : `${totalCorrespondances} profil${totalCorrespondances > 1 ? "s correspondent" : " correspond"}`}
+              </span>
+            }
+            sousTitre={
+              totalCorrespondances === 0
+                ? "Aucun candidat du vivier ni consultant en intercontrat ne cite une compétence de ce besoin."
+                : "Par les compétences du besoin, puis la disponibilité, la séniorité et le tarif ; à score proche, l'intercontrat d'abord."
+            }
+          />
+          {suggestions.length > 0 ? (
+            <ul className="divide-y divide-bordure">
+              {(tousLesProfils ? suggestions : suggestions.slice(0, PROFILS_D_EMBLEE)).map((suggestion) => (
+                <li key={suggestion.candidat.id} data-profil className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/candidats/${suggestion.candidat.id}`}
+                        className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
+                      >
+                        {nomComplet(suggestion.candidat.prenom, suggestion.candidat.nom)}
+                      </Link>
+                      {suggestion.intercontrat ? (
+                        <Badge ton="attention" petit>
+                          {suggestion.intercontrat.depuis
+                            ? `Intercontrat depuis le ${formaterDate(suggestion.intercontrat.depuis)}`
+                            : "Intercontrat"}
+                        </Badge>
+                      ) : null}
+                      {suggestion.candidat.titre ? (
+                        <span className="text-xs text-texte-doux">{suggestion.candidat.titre}</span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
+                      {suggestion.raisons.join(" · ")}
+                    </p>
+                  </div>
+                  <Bouton
+                    type="button"
+                    taille="sm"
+                    variante="principal"
+                    disabled={enCours}
+                    title={
+                      suggestion.aUnCv
+                        ? "Envoie son CV au client : il passe en « CV envoyé »."
+                        : "Son CV manque : vous pourrez le joindre au moment de l'envoi."
+                    }
+                    onClick={() => presenter(suggestion.candidat.id, "SHOOTE")}
+                  >
+                    <Plus className="size-3.5" />
+                    Positionner
+                  </Bouton>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {!tousLesProfils && suggestions.length > PROFILS_D_EMBLEE ? (
+            <button
+              type="button"
+              onClick={() => setTousLesProfils(true)}
+              className="block w-full border-t border-bordure px-5 py-3 text-left text-sm font-semibold text-marque-texte hover:text-marque-texte-fort"
+            >
+              {totalCorrespondances > suggestions.length
+                ? `Voir les ${suggestions.length} premiers sur ${totalCorrespondances}`
+                : `Voir les ${totalCorrespondances}`}
+            </button>
+          ) : null}
+          {tousLesProfils && totalCorrespondances > suggestions.length ? (
+            <p className="border-t border-bordure px-5 py-3 text-xs text-texte-doux">
+              Les {suggestions.length} premiers sur {totalCorrespondances} : précisez les compétences du besoin pour
+              resserrer.
+            </p>
+          ) : null}
+        </Carte>
+      )}
+
+      {lectureSeule || totalCorrespondances !== null || suggestions.length === 0 ? null : (
         <Carte>
           <EnTeteCarte
             titre={

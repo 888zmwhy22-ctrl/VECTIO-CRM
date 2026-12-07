@@ -269,6 +269,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot 19 (07/12/2026) : « X profils correspondent » sur un besoin,
+  // consultants en intercontrat compris, et l'alerte de Ma journée. Éteint,
+  // la carte « Candidats suggérés » d'avant reste en place.
+  CORRESPONDANCE_BESOIN: {
+    libelle: "Profils qui correspondent à un besoin, intercontrat en tête, et alerte dans Ma journée",
+    chantier: "Lot 19 « Correspondance besoin »",
+    recette: true,
+    production: false,
+  },
   ANTI_DOUBLE_APPEL: {
     libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
     chantier: "Lot 14 « Pas de double appel »",

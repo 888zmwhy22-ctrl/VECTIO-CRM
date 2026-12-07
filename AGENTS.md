@@ -2206,6 +2206,24 @@ décision, pas paraphraser le *quoi* du code.
     affiché dans une base : sa fiche dit qui le suit. `npm run test:ecrans`
     (contrôle 13) l'éprouve dans les deux sens.
 
+59. **« X profils correspondent » : un calcul, l'intercontrat en tête à
+    score proche** (lot 19, interrupteur `CORRESPONDANCE_BESOIN`, décisions
+    de Louis du 07/12/2026). `lireCorrespondances`
+    (`services/positionnements.ts`) est le SEUL calcul : la carte du besoin
+    (`#profils`, cinq profils puis « Voir les N »), l'ancienne carte et l'API
+    (`suggererCandidats`, ses huit premiers) et l'alerte de Ma journée
+    (`compterCorrespondances`, besoins à staffer montrés) le relisent. Il
+    rend le TOTAL et les `PROFILS_MAX` (20) premiers — la présélection que
+    l'IA du lot 20 reclassera. Les consultants SALARIÉS en intercontrat y
+    entrent, reconnus par `listerConsultants` (règle 19 : ni occupé, ni pris
+    plus tard, pas au TJM) et JAMAIS par le statut saisi ; ils comptent
+    « disponible » et reçoivent `BONUS_INTERCONTRAT` (4) — les deux restent
+    sous une compétence (10) — puis passent devant à score égal, avec le
+    badge « Intercontrat depuis le … ». Un consultant en mission n'y entre
+    jamais. « Positionner » envoie le CV (étape « CV envoyé »), par le
+    service ordinaire. `tests/services/correspondances-besoin.test.ts` ;
+    `npm run test:ecrans` (contrôle 38).
+
 ## Avant de livrer
 
 ```bash

@@ -450,8 +450,8 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
         "POINT D'ENTRÉE — annuler, terminer, redater posent les alertes de fin à l'heure du geste (modifier la reçoit en paramètre depuis les corrections terrain V1) ; HORODATAGE — accueilClientConfirmeLe.",
     },
     "positionnements.ts": {
-      nombre: 4,
-      raison: "HORODATAGE — rtLe ; POINT D'ENTRÉE — changerEtapePositionnement, et les suggestions (disponible aujourd'hui, horizon à 30 jours).",
+      nombre: 2,
+      raison: "HORODATAGE — rtLe ; POINT D'ENTRÉE — changerEtapePositionnement (les correspondances reçoivent l'heure depuis le lot 19).",
     },
     "postes.ts": { nombre: 4, raison: "POINT D'ENTRÉE — le poste occupé aujourd'hui, pour trois lectures ; HORODATAGE — archiveLe." },
     "preparation.ts": { nombre: 1, raison: "POINT D'ENTRÉE — preparerRendezVous." },
