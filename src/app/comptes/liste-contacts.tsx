@@ -107,6 +107,10 @@ export async function ListeContacts({
                 Excel
               </BoutonLien>
             ) : null}
+            {/* Lot 18 : la base de prospection a quitté le menu ; les listes
+                de prospection se créent et s'ouvrent d'ici et du Mode appel. */}
+            <BoutonLien href="/listes">Listes</BoutonLien>
+            <BoutonLien href="/listes/nouveau">Nouvelle liste</BoutonLien>
             <BoutonLien href="/import">Importer</BoutonLien>
             <BoutonLien href="/contacts/nouveau" variante="principal">
               Nouveau contact

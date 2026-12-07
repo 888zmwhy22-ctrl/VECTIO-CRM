@@ -264,9 +264,10 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/administration/pilotage",
     // Lot 10c. Le mode appel reçoit son heure de début, sinon il redirige
     // pour la poser — et une redirection n'est pas un écran qui répond.
-    "/prospection",
-    "/prospection?portee=BASE",
-    "/prospection?statut=TOUS&comptes=PROSPECTS",
+    // Lot 18 : sans base, l'ancienne adresse redirige — le contrôle 13 l'éprouve.
+    ...(fonctionsActives().has("MODE_APPEL_SEUL")
+      ? [`/prospection/appel?portee=BASE&depuis=${encodeURIComponent(new Date().toISOString())}`]
+      : ["/prospection", "/prospection?portee=BASE", "/prospection?statut=TOUS&comptes=PROSPECTS"]),
     `/prospection/appel?depuis=${encodeURIComponent(new Date().toISOString())}`,
     "/administration/utilisateurs",
     "/administration/habilitations",
@@ -1106,6 +1107,15 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
  *     service ne les tient ensemble ;
  *   · en « Toute la base Vectio », aucun NOM d'un contact suivi hors de sa
  *     cascade (et hors d'un accès partagé) n'apparaît — un nombre, oui.
+ *
+ * LOT 18 (`MODE_APPEL_SEUL`) : la base a quitté le menu. Le premier
+ * invariant devient trois :
+ *
+ *   · l'ancienne adresse de la base mène au Mode appel avec EXACTEMENT les
+ *     mêmes critères, et le menu ne la propose plus ;
+ *   · le nombre de la session est la somme des « restants » de ses comptes —
+ *     un total et son détail comptent la même chose ;
+ *   · « Exporter » ne s'y montre qu'avec EXPORTER_DONNEES (règle 52).
  */
 async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
   titre("13. Base de prospection et mode appel");
@@ -1150,8 +1160,62 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
     return /Personne à appeler dans cette sélection/.test(texte) ? 0 : -1;
   };
 
+  const MODE_APPEL_SEUL = fonctionsActives().has("MODE_APPEL_SEUL");
+  const EXPORTS = fonctionsActives().has("EXPORTS");
+  // Les « N restants » de la colonne des comptes, additionnés.
+  const sommeDesRestants = (texte: string) =>
+    [...fragment(texte, "Comptes de la session", "Changer les critères").matchAll(/(\d+)\s*restants?/g)].reduce(
+      (n, m) => n + Number(m[1]),
+      0,
+    );
+
   for (const lecteur of lecteurs) {
-    for (const criteres of ["", "statut=TOUS&comptes=PROSPECTS"]) {
+    if (MODE_APPEL_SEUL) {
+      const permissions = new Set(
+        (
+          await db.utilisateur.findUniqueOrThrow({
+            where: { id: lecteur.id },
+            select: { habilitation: { select: { permissions: { select: { permission: true } } } } },
+          })
+        ).habilitation?.permissions.map((p) => p.permission) ?? [],
+      );
+      for (const criteres of ["", "statut=TOUS&comptes=PROSPECTS"]) {
+        const ancienne = await fetch(`${BASE}/prospection${criteres ? `?${criteres}` : ""}`, {
+          headers: enTetesDe(lecteur, "mistral"),
+          redirect: "manual",
+        });
+        const cible = new URL(ancienne.headers.get("location") ?? "", BASE);
+        verifier(
+          `${lecteur.prenom} : l'ancienne base${criteres ? " filtrée" : ""} mène au Mode appel sur les mêmes critères`,
+          cible.pathname === "/prospection/appel" && cible.searchParams.toString() === new URLSearchParams(criteres).toString(),
+          `Statut ${ancienne.status}, vers « ${cible.pathname}${cible.search} ».`,
+        );
+        const session = await ouvrir(`/prospection/appel?${criteres ? `${criteres}&` : ""}depuis=${depuis}`, lecteur);
+        if (session.statut !== 200) {
+          verifier(`${lecteur.prenom} : le Mode appel s'ouvre`, false, `Statut ${session.statut}.`);
+          continue;
+        }
+        const n = nombreSession(session.texte);
+        verifier(
+          `${lecteur.prenom} (${lecteur.habilitation}) : la session${criteres ? " filtrée" : ""} (${n}) est la somme des restants de ses comptes`,
+          n >= 0 && sommeDesRestants(session.texte) === n,
+          `Session : ${n} ; restants : ${sommeDesRestants(session.texte)}.`,
+        );
+        verifier(
+          `${lecteur.prenom} : le menu ne propose plus la base de prospection`,
+          !session.html.includes('href="/prospection"'),
+          "Un lien vers /prospection est encore là.",
+        );
+        const exporte = /href="\/exports\/prospection/.test(session.html);
+        const attendu = EXPORTS && permissions.has("EXPORTER_DONNEES");
+        verifier(
+          `${lecteur.prenom} (${lecteur.habilitation}) : « Exporter » ${attendu ? "est" : "n'est pas"} dans le Mode appel`,
+          exporte === attendu,
+          exporte ? "Le bouton est là sans EXPORTER_DONNEES." : "Le bouton manque.",
+        );
+      }
+    }
+    for (const criteres of MODE_APPEL_SEUL ? [] : ["", "statut=TOUS&comptes=PROSPECTS"]) {
       const base = await ouvrir(`/prospection${criteres ? `?${criteres}` : ""}`, lecteur);
       if (base.statut !== 200) {
         verifier(`${lecteur.prenom} : la base de prospection s'ouvre`, false, `Statut ${base.statut}.`);
@@ -1188,7 +1252,10 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
       },
       select: { prenom: true, nom: true },
     });
-    const toutLaBase = await ouvrir("/prospection?portee=BASE&statut=TOUS", lecteur);
+    const toutLaBase = await ouvrir(
+      MODE_APPEL_SEUL ? `/prospection/appel?portee=BASE&statut=TOUS&depuis=${depuis}` : "/prospection?portee=BASE&statut=TOUS",
+      lecteur,
+    );
     const contenu = (toutLaBase.html.split("<main")[1] ?? "").split("</main>")[0].replace(/<[^>]+>/g, "\n");
     // Le Founder voit tout : son périmètre est total, il n'y a rien à cacher.
     const total = toutLaBase.texte.includes("Mon périmètre") === false;
@@ -2827,11 +2894,14 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
     });
     verifier("après l'appel du Manager, il reste dans SON mode appel", await dansLeModeAppel(appelant));
     verifier("après l'appel du Manager, il sort du mode appel de son responsable", !(await dansLeModeAppel(responsable)));
-    const base = await ouvrir(`/prospection?${criteres}`, responsable, societe);
-    verifier(
-      "la base du responsable l'affiche encore, « Suivi par » le Manager",
-      base.html.includes("data-blocage-prospect") && base.texte.includes(`Suivi par ${appelant.prenom} ${appelant.nom}`),
-    );
+    // Lot 18 : sans base de prospection, c'est la fiche (ci-dessous) qui dit qui suit.
+    if (!fonctionsActives().has("MODE_APPEL_SEUL")) {
+      const base = await ouvrir(`/prospection?${criteres}`, responsable, societe);
+      verifier(
+        "la base du responsable l'affiche encore, « Suivi par » le Manager",
+        base.html.includes("data-blocage-prospect") && base.texte.includes(`Suivi par ${appelant.prenom} ${appelant.nom}`),
+      );
+    }
     const fiche = await ouvrir(`/contacts/${contact.id}`, responsable, societe);
     verifier(
       "la fiche s'ouvre pour le responsable et dit qui suit, avec « Libérer »",

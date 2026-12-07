@@ -9,6 +9,11 @@
  *
  *  Trois colonnes : les comptes de la session et ce qui y reste, la carte du
  *  contact en cours, et à droite ce qu'il faut savoir avant de décrocher.
+ *
+ *  LOT 18 (interrupteur `MODE_APPEL_SEUL`) : la base de prospection a quitté
+ *  le menu. Ses critères (le même composant, la même adresse), ses listes et
+ *  son export arrivent ici, au-dessus de la session. Changer un critère
+ *  réécrit l'adresse sans `depuis` : c'est une nouvelle session.
  * =============================================================================
  */
 
@@ -16,7 +21,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { addDays, format, setHours, setMinutes } from "date-fns";
-import { ChevronLeft, Mail, PartyPopper, Phone } from "lucide-react";
+import { ChevronLeft, Download, ListChecks, ListPlus, Mail, PartyPopper, Phone, SlidersHorizontal } from "lucide-react";
+import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
+import { db } from "@/lib/db";
+import { peutExporter } from "@/lib/services/exports";
+import { listerFiltresProspection } from "@/lib/services/filtres-prospection";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -32,11 +41,12 @@ import {
   SENIORITES,
   TYPES_ACTIVITE,
 } from "@/lib/referentiels";
-import { lireSessionAppel } from "@/lib/services/prospection";
+import { lireOptionsFiltresProspection, lireSessionAppel } from "@/lib/services/prospection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
 import { enregistrerAppel } from "../actions";
 import { CarteAppel } from "./carte-appel";
+import { FiltresProspection } from "../filtres";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mode appel" };
@@ -78,14 +88,25 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     redirect(`/prospection/appel?${p.toString()}`);
   }
 
-  const session = await lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte);
+  const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
+  const [session, options, enregistres, listes] = await Promise.all([
+    lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
+    modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
+    modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
+    modeAppelSeul
+      ? db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } })
+      : Promise.resolve([]),
+  ]);
 
   const adresseSession = (() => {
     const p = new URLSearchParams(requete);
     p.set("depuis", depuis.toISOString());
     return `/prospection/appel?${p.toString()}`;
   })();
-  const adresseBase = `/prospection${requete ? `?${requete}` : ""}`;
+  // Sans base de prospection, terminer une session ramène à Ma journée.
+  const adresseBase = modeAppelSeul ? "/tableau-de-bord?onglet=journee" : `/prospection${requete ? `?${requete}` : ""}`;
+  // Lot 12 : l'export reste aux Founders (EXPORTER_DONNEES) ; le service décide.
+  const exporter = modeAppelSeul && peutExporter(contexte);
   const progression = session.total > 0 ? Math.round((session.traites / session.total) * 100) : 0;
   const courant = session.courant;
   // Aide à l'appel (interrupteur `AIDE_APPEL`) : le panneau « Pour accrocher ».
@@ -126,6 +147,63 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
         </BoutonLien>
       </header>
 
+      {modeAppelSeul && options ? (
+        <section aria-label="Critères de la session" className="flex flex-wrap items-start gap-3 px-8 pt-5">
+          <details open={session.total === 0} className="group min-w-0 flex-[999_1_32rem] rounded-xl border border-bordure bg-surface">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3">
+              <SlidersHorizontal aria-hidden className="size-4 text-marque-texte" />
+              <span className="font-bold text-texte">Critères de la session</span>
+              <span className="min-w-0 flex-1 truncate text-xs text-texte-doux">{resumeDesCriteres(filtres)}</span>
+              <span className="text-xs font-semibold text-marque-texte">
+                <span className="group-open:hidden">Modifier</span>
+                <span className="hidden group-open:inline">Replier</span>
+              </span>
+            </summary>
+            <div id="criteres" className="flex flex-col gap-3 border-t border-bordure p-4">
+              {!session.perimetreTotal ? (
+                <div role="group" aria-label="Portée" className="flex w-fit rounded-xl border border-bordure bg-surface-basse p-1">
+                  {(["PERIMETRE", "BASE"] as const).map((portee) => {
+                    const actif = filtres.portee === portee;
+                    const cible = versRequete({ ...filtres, portee });
+                    return (
+                      <Link
+                        key={portee}
+                        href={`/prospection/appel${cible ? `?${cible}` : ""}`}
+                        aria-current={actif ? "true" : undefined}
+                        className={cn(
+                          "inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-bold",
+                          actif ? "bg-marque text-sur-marque" : "text-texte-doux hover:text-texte",
+                        )}
+                      >
+                        {portee === "PERIMETRE" ? "Mon périmètre" : "Toute la base Vectio"}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <FiltresProspection options={options} enregistres={enregistres} />
+              <p className="text-xs text-texte-doux">Changer un critère commence une nouvelle session.</p>
+            </div>
+          </details>
+          <div className="flex flex-wrap gap-2">
+            <BoutonLien href="/listes" className="h-11">
+              <ListChecks aria-hidden className="size-4" />
+              Listes
+            </BoutonLien>
+            <BoutonLien href="/listes/nouveau" className="h-11">
+              <ListPlus aria-hidden className="size-4" />
+              Nouvelle liste
+            </BoutonLien>
+            {exporter ? (
+              <BoutonLien className="h-11" href={`/exports/prospection?${requete}`} prefetch={false}>
+                <Download aria-hidden className="size-4" />
+                Exporter
+              </BoutonLien>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       <div className="flex flex-wrap items-start gap-5 px-8 py-6 pb-28">
         <section aria-label="Comptes de la session" className="max-w-[18rem] flex-[1_1_15rem]">
           <Carte className="overflow-hidden">
@@ -151,9 +229,15 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 </div>
               );
             })}
-            <Link href={adresseBase} className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
-              Changer la sélection dans la base
-            </Link>
+            {modeAppelSeul ? (
+              <a href="#criteres" className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
+                Changer les critères
+              </a>
+            ) : (
+              <Link href={adresseBase} className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
+                Changer la sélection dans la base
+              </Link>
+            )}
           </Carte>
         </section>
 
@@ -236,6 +320,26 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 action={enregistrerAppel.bind(null, adresseSession)}
                 rappelPropose={rappelPropose}
               />
+
+              {modeAppelSeul ? (
+                <div className="flex flex-col gap-3 border-t border-bordure pt-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-bold text-texte">Listes de prospection</span>
+                    <Link href="/listes/nouveau" className="text-xs text-marque-texte hover:text-marque-texte-fort">
+                      Nouvelle liste
+                    </Link>
+                  </div>
+                  <GestionListes
+                    key={courant.id}
+                    contactId={courant.id}
+                    optOut={courant.optOut}
+                    listes={listes.map((liste) => ({
+                      ...liste,
+                      present: courant.listes.some((l) => l.listeId === liste.id),
+                    }))}
+                  />
+                </div>
+              ) : null}
             </Carte>
           </section>
         ) : (
@@ -246,12 +350,14 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 titre={session.total === 0 ? "Personne à appeler dans cette sélection" : "Session terminée"}
                 description={
                   session.total === 0
-                    ? "Élargissez les critères dans la base de prospection."
+                    ? modeAppelSeul
+                      ? "Élargissez les critères ci-dessus."
+                      : "Élargissez les critères dans la base de prospection."
                     : `${session.compteurs.appels} appel${session.compteurs.appels > 1 ? "s" : ""}, ${session.compteurs.decroches} décroché${session.compteurs.decroches > 1 ? "s" : ""}, ${session.compteurs.rdv} RDV posé${session.compteurs.rdv > 1 ? "s" : ""}.`
                 }
                 action={
                   <BoutonLien href={adresseBase} variante="principal">
-                    Retour à la base de prospection
+                    {modeAppelSeul ? "Retour à Ma journée" : "Retour à la base de prospection"}
                   </BoutonLien>
                 }
               />

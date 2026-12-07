@@ -260,6 +260,15 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Lot 18 (07/12/2026) : la base de prospection quitte le menu ; ses
+  // critères, ses listes et son export passent dans le Mode appel. Éteint,
+  // la base reste où elle était.
+  MODE_APPEL_SEUL: {
+    libelle: "Mode appel seul : la base de prospection quitte le menu, ses critères passent dans le Mode appel",
+    chantier: "Lot 18 « Mode appel seul »",
+    recette: true,
+    production: false,
+  },
   ANTI_DOUBLE_APPEL: {
     libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
     chantier: "Lot 14 « Pas de double appel »",

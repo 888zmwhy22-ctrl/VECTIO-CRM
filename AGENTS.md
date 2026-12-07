@@ -2192,6 +2192,20 @@ décision, pas paraphraser le *quoi* du code.
       (contrôle 37 : Groupe = somme, coût inconnu jamais zéro, aucune facture
       en double).
 
+58. **La prospection se fait dans le Mode appel** (lot 18, interrupteur
+    `MODE_APPEL_SEUL`, décision de Louis du 07/12/2026). La base de
+    prospection quitte le menu et la bulle d'actions ; `/prospection`
+    redirige vers `/prospection/appel` avec les MÊMES critères (la page le
+    fait, l'interrupteur décidant). Les critères (`FiltresProspection`, même
+    adresse, même `selectionnerProspects` — règle 21), la portée, « Listes »,
+    « Nouvelle liste » et « Exporter » vivent au-dessus de la session ;
+    changer un critère commence une nouvelle session. « Exporter » garde la
+    règle 52 (`peutExporter`, Founders). La carte du contact appelé coche ses
+    listes (`GestionListes`, le même composant que la fiche) ; Comptes &
+    contacts ouvre aussi les listes. Un contact réservé (règle 54) n'est plus
+    affiché dans une base : sa fiche dit qui le suit. `npm run test:ecrans`
+    (contrôle 13) l'éprouve dans les deux sens.
+
 ## Avant de livrer
 
 ```bash
