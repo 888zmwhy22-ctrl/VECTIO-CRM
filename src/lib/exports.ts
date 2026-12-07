@@ -17,7 +17,7 @@ export const EXPORTS_RESERVES = [
   { valeur: "PROSPECTION", libelle: "Base de prospection" },
   { valeur: "COMPTES", libelle: "Liste des comptes" },
   { valeur: "CONTACTS", libelle: "Liste des contacts" },
-  { valeur: "TABLEAU_ACTIVITE", libelle: "Tableau de bord — Activité & objectifs" },
+  { valeur: "TABLEAU_ACTIVITE", libelle: "Tableau de bord" },
   { valeur: "TABLEAU_BUSINESS", libelle: "Tableau de bord — Business" },
   { valeur: "TABLEAU_RECRUTEMENT", libelle: "Tableau de bord — Recrutement" },
   { valeur: "TABLEAU_FINANCE", libelle: "Tableau de bord — Finance" },

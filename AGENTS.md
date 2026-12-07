@@ -130,6 +130,14 @@ décision, pas paraphraser le *quoi* du code.
    Rien d'exploitable en production, mais les dépendances sont corrigées.
    Retirer ces forçages quand ESLint et `typescript-eslint` embarqueront
    d'eux-mêmes des versions corrigées.
+   **`glob` 7.2.3 N'EST PAS FORCÉ** (alerte Dependabot n° 10, 07/12/2026,
+   GHSA-c6wh-w8c3-cv3g : un motif `ignore` absolu contourné quand le chemin
+   contient des accolades). Il n'arrive que par `exceljs` (archiver,
+   unzipper → rimraf), qui écrit ses classeurs depuis la mémoire : le CRM
+   n'appelle jamais `glob` avec un motif, un `ignore` ou un chemin venu d'un
+   utilisateur. Non exploitable ; le forcer en 14 casserait l'API dont
+   archiver et rimraf dépendent. À revoir quand `exceljs` changera ses
+   dépendances.
 
 7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
    objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
@@ -599,7 +607,8 @@ décision, pas paraphraser le *quoi* du code.
       la même transaction que l'écriture, plus une contrainte d'unicité sur
       ce qui en résulte. Deux lectures concurrentes après l'échéance ne
       figent qu'une fois (`figerChallengeSiEcheance`,
-      `services/challenges.ts`). N'étant l'action de personne, elle
+      `services/challenges.ts` ; depuis le 07/12/2026, l'envoi automatique
+      d'un point hebdo échu, `envoyerLesPointsEchus`, règle 63). N'étant l'action de personne, elle
       FONCTIONNE MÊME EN MODE « VOIR COMME » — elle ne passe ni par
       `exigerDroit` ni par `exigerPermission` — et se journalise sous
       l'origine dédiée `SYSTEME` plutôt que sous le nom de qui a déclenché la
@@ -1414,6 +1423,11 @@ décision, pas paraphraser le *quoi* du code.
     - **AUCUNE SUPPRESSION, AUCUN ARCHIVAGE** : un point validé se rouvre,
       motif facultatif (règle 62), au journal. `rgpd-utilisateurs.ts` vide ses textes
       libres à l'anonymisation d'un partant.
+    - **UN POINT ÉCHU PART TOUT SEUL** quand `POINT_HEBDO_AUTO` est allumé
+      (règle 63), pour les QUATRE dernières semaines écoulées
+      (`SEMAINES_SURVEILLEES`) : une semaine plus ancienne, échue avant la
+      mise en service, reste « en retard » — rien n'est envoyé
+      rétroactivement.
 
     **L'APPLICATION REFUSE DE DÉMARRER HORS DE `Europe/Paris`**
     (`src/instrumentation.ts`, `src/lib/fuseau.ts`) : toutes les semaines du
@@ -2430,22 +2444,34 @@ décision, pas paraphraser le *quoi* du code.
       lisent que les entretiens menés. L'entonnoir dit « dont N sautés » à
       l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
     - **LE TABLEAU DE BORD UNIQUE** (lot S6, interrupteur
-      `TABLEAU_DE_BORD_UNIQUE`) : « Activité & objectifs » s'intitule
-      « Tableau de bord » ; les six chiffres d'activité du mois
-      (`ACTIVITE_DU_MOIS` : P+, RDV, besoins, RT, R+, D+) ont leur jauge même
-      sans objectif — sans cible ni jugement ; la grille passe sous « Détail
+      `TABLEAU_DE_BORD_UNIQUE`) : l'onglet « Activité & objectifs » s'appelle
+      « Tableau de bord » partout (libellé, titre, export — interrupteur ou
+      non) ; les sept chiffres d'activité du mois (`ACTIVITE_DU_MOIS` : P+,
+      RDV, puis l'entonnoir Besoins → CV envoyés (Shooté) → RT → R+ → D+) ont
+      leur jauge même sans objectif — sans cible ni jugement. « CV envoyés »
+      est REDEVENU un indicateur d'objectif (même valeur `CV_ENVOYE`,
+      règle 14 ; le fait compté est `SHOOTE`, correspondance écrite une fois,
+      `evenementDeLObjectif`, `objectifs.ts`) ; la grille passe sous « Détail
       par semaine ». Qui a une équipe et `PLACEMENT_VOIR` y lit missions en
       cours, à démarrer, intercontrat, besoins actifs (`lireChiffres`) ; qui a
       `RECRUTEMENT_VOIR`, les indicateurs du recrutement et les titres de
       séjour à renouveler (`lireTableauRecrutement`). Les onglets Business et
       Recrutement sont MASQUÉS (condition `sans-fonction`), leur adresse ramène
       au tableau ; éteint, tout revient.
-    - **LE POINT HEBDO PRÊT** (lot S5, interrupteur `POINT_HEBDO_AUTO`) :
-      `envoyerMonPoint` n'exige plus de texte — chiffres et faits se figent
-      comme avant — et Ma journée dit « prêt · à envoyer » avec « Envoyer »
-      d'un clic (`envoyerMonPointTelQuel`, brouillon gardé). La validation du
-      n+1 ne change pas (règle 36). Rien ne part TOUT SEUL : c'est une
-      décision de Louis (`docs/DECISIONS.md`, § 3).
+    - **LE POINT HEBDO PART TOUT SEUL** (lot S5, interrupteur
+      `POINT_HEBDO_AUTO`, décision de Louis du 07/12/2026) : `envoyerMonPoint`
+      n'exige plus de texte, et Ma journée dit « prêt · à envoyer » avec
+      « Envoyer » d'un clic (`envoyerMonPointTelQuel`, brouillon gardé). À
+      l'ÉCHÉANCE, un point non envoyé part de lui-même avec ses chiffres
+      calculés (`envoyerLesPointsEchus`, `points-hebdo.ts`) — troisième
+      mécanisme de la règle 20 : écrit depuis une LECTURE (Ma journée, la page
+      du point, l'état de l'équipe), idempotent par la base (mise à jour
+      conditionnelle sur `A_REMPLIR`, unicité personne × semaine), origine
+      `SYSTEME` (`contexteSysteme`, `contexte.ts`), même en « voir comme ».
+      Il porte `envoiAutomatique` : le n+1 lit « envoyé automatiquement, non
+      relu ». La personne peut encore le compléter jusqu'à la validation ; le
+      compléter le rend « relu ». La validation du n+1 ne change pas
+      (règle 36).
     - `tests/services/a-completer.test.ts` ; chaque ancien test de blocage
       tourne en « règle éteinte » (`enProduction`, `tests/outils.ts`).
 

@@ -761,6 +761,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     rouvertLe: { libelle: "Rouvert le", genre: "dateHeure" },
     rouvertParId: lien("Rouvert par", "utilisateur"),
     motifReouverture: texte("Motif de réouverture"),
+    envoiAutomatique: { libelle: "Envoyé automatiquement, non relu", genre: "booleen" },
   },
   CHALLENGE: {
     nom: texte("Nom"),

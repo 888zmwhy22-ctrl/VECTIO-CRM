@@ -174,8 +174,8 @@ section repliée « À compléter » qui liste les rappels.
 
 **Le tableau de bord, un par profil** (lu par les permissions, jamais le nom
 d'une habilitation) :
-- BM : 6 chiffres du mois face à l'objectif — P+, RDV, besoins, CV envoyés,
-  R+, D+ — et « reste à faire » ; la grille par semaine derrière « Détail » ;
+- BM : 7 chiffres du mois face à l'objectif — P+, RDV, besoins, CV envoyés,
+  RT, R+, D+ — et « reste à faire » ; la grille par semaine derrière « Détail » ;
 - Manager : les mêmes pour l'équipe, une ligne par personne, plus en cours /
   à démarrer / intercontrat / besoins actifs ;
 - Founders : celui du manager + l'espace Finance.
@@ -224,7 +224,7 @@ Ma journée, puis la suite.
 | S1 | `MENU_COURT` | Ma journée en entrée et accueil ; Missions + Consultants ; Objectifs et Challenge dans le tableau de bord ; Explorateur dans Finance ; Moulinette hors menu ; Mes échanges et Réunions masqués tant que Graph est fermé | livré (07/12/2026), règle 34 d'`AGENTS.md` |
 | S2 | `JOURNEE_ESSENTIELLE` | Ordre des alertes en fonction pure, 3 visibles et « + N », 4 files ; blocs du tableau masqués | livré (07/12/2026), règle 63 d'`AGENTS.md` |
 | S4 | `PARCOURS_EXPRESS` | « Passer en Propal / RH+ » depuis toute étape ; étapes sautées enregistrées avec l'origine « sauté » ; entonnoir et délais qui les distinguent | livré (07/12/2026), règle 63 d'`AGENTS.md` : le saut se journalise (`etapesSautees`), aucun entretien fictif n'est écrit |
-| S5 | `POINT_HEBDO_AUTO` | Envoi sans texte, « Envoyer » en un clic depuis Ma journée, validation du n+1 inchangée ; l'envoi AUTOMATIQUE attend Louis (`DECISIONS.md` § 3) | livré (07/12/2026), règle 63 d'`AGENTS.md` |
-| S6 | `TABLEAU_DE_BORD_UNIQUE` | BM, manager, Founders, lus par les permissions ; anciens onglets masqués, rallumables | livré (07/12/2026), règle 63 d'`AGENTS.md`. « CV envoyés » n'est plus un indicateur d'objectif : la sixième jauge est le RT |
+| S5 | `POINT_HEBDO_AUTO` | Envoi sans texte, « Envoyer » en un clic depuis Ma journée, validation du n+1 inchangée ; envoi AUTOMATIQUE à l'échéance, « envoyé automatiquement, non relu » pour le n+1, commentaire possible jusqu'à la validation (décision de Louis du 07/12/2026) | livré (07/12/2026), règle 63 d'`AGENTS.md` |
+| S6 | `TABLEAU_DE_BORD_UNIQUE` | BM, manager, Founders, lus par les permissions ; anciens onglets masqués, rallumables | livré (07/12/2026), règle 63 d'`AGENTS.md`. sept jauges : P+, RDV, Besoins → CV envoyés (Shooté) → RT → R+ → D+ ; « CV envoyés » redevient un indicateur d'objectif (décision de Louis du 07/12/2026) ; l'onglet s'appelle « Tableau de bord » |
 | S0 | — | Chronométrer les parcours en recette avec Louis (à la fin) | à faire |
 | S7 | — | Bilan après deux semaines : taux de complétude, rappels jamais traités, pages rouvertes par ⌘K ; suppressions proposées pour accord écrit | à faire |

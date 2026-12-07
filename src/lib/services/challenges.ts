@@ -40,7 +40,6 @@ import {
 import { cleJour, dateDeCle } from "@/lib/periodes";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { typeConnecteurFacturation, typeConnecteurPaie } from "@/lib/finance/source";
-import { TOUTES_LES_PERMISSIONS } from "@/lib/permissions";
 import { type IndicateurChallenge } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import {
@@ -49,6 +48,7 @@ import {
   schemaVisibiliteChallenge,
 } from "@/lib/validations";
 import {
+  contexteSysteme,
   echec,
   echecIntrouvable,
   echecValidation,
@@ -92,16 +92,6 @@ function verifierDisponibiliteFinanciere(bareme: readonly BaremeIndicateur[]): E
   const indisponible = bareme.find((b) => !financeDisponiblePour(b.indicateur));
   if (!indisponible) return null;
   return echec(MESSAGE_FINANCE_INDISPONIBLE, { bareme: [MESSAGE_FINANCE_INDISPONIBLE] });
-}
-
-function contexteSysteme(): Contexte {
-  return {
-    utilisateurId: null,
-    habilitation: { id: null, nom: "Système", permissions: new Set(TOUTES_LES_PERMISSIONS), portee: "GROUPE" },
-    entite: "mistral",
-    societes: { codes: [], toutLeGroupe: true },
-    origine: "SYSTEME",
-  };
 }
 
 // -----------------------------------------------------------------------------

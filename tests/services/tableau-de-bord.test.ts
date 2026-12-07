@@ -302,11 +302,20 @@ describe("les jauges", () => {
       expect(mois.jauges[0].cible).toBeNull();
     }));
 
-  it("lot S6 : les six chiffres d'activité ont leur jauge même sans objectif, sans cible ni jugement", async () => {
+  it("lot S6 : les sept chiffres d'activité ont leur jauge même sans objectif, sans cible ni jugement", async () => {
     const { manager } = await pyramide();
+    // Un CV envoyé ce mois-ci : la jauge « CV envoyés (Shooté) » le compte.
+    const besoin = await creerBesoinEnBase({ compteId: (await creerCompte()).id, proprietaireId: manager.id });
+    const candidat = await creerCandidatEnBase();
+    await db.positionnement.create({
+      data: { besoinId: besoin.id, candidatId: candidat.id, etape: "SHOOTE", proprietaireId: manager.id, creeLe: new Date(2026, 10, 4, 10) },
+    });
     const mois = await lire(manager, { periodicite: "MOIS" });
     const indicateurs = mois.jauges.map((j) => j.indicateur);
-    for (const attendu of ["P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS", "ETP"]) expect(indicateurs).toContain(attendu);
+    // La prospection, puis l'entonnoir complet, dans cet ordre.
+    expect(indicateurs.filter((i) => i !== "ETP")).toEqual(["P_PLUS", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"]);
+    expect(indicateurs).toContain("ETP");
+    expect(mois.jauges.find((j) => j.indicateur === "CV_ENVOYE")?.realise).toBe(1);
     // Ni CA ni marge : l'argent ne s'affiche pas sans objectif.
     expect(indicateurs).not.toContain("CA");
     for (const jauge of mois.jauges) {

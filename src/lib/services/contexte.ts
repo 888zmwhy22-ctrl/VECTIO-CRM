@@ -38,7 +38,7 @@
 import type { z } from "zod";
 import type { Entite } from "@/lib/entite";
 import type { OrigineEcriture } from "@/lib/referentiels";
-import type { Permission, Portee } from "@/lib/permissions";
+import { TOUTES_LES_PERMISSIONS, type Permission, type Portee } from "@/lib/permissions";
 import type { ManqueAffiche } from "@/lib/manques";
 import { erreursParChamp } from "@/lib/validations";
 
@@ -241,4 +241,21 @@ export function echecEtat(
 /** Trop d'appels en peu de temps. */
 export function echecCadence(message: string): EchecService {
   return { succes: false, code: "CADENCE", message };
+}
+
+/**
+ * LE CONTEXTE DU SYSTÈME (règle 20, troisième mécanisme) : une écriture qui
+ * n'est l'action de PERSONNE — figer un challenge à son échéance, envoyer un
+ * point hebdo échu (lot S5 bis). Elle se journalise sous l'origine `SYSTEME`,
+ * jamais au nom de qui a déclenché la lecture. Ne JAMAIS le donner à une
+ * écriture qu'une personne demande : il porte toutes les permissions.
+ */
+export function contexteSysteme(): Contexte {
+  return {
+    utilisateurId: null,
+    habilitation: { id: null, nom: "Système", permissions: new Set(TOUTES_LES_PERMISSIONS), portee: "GROUPE" },
+    entite: "mistral",
+    societes: { codes: [], toutLeGroupe: true },
+    origine: "SYSTEME",
+  };
 }

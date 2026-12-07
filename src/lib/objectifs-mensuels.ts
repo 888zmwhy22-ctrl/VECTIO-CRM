@@ -70,7 +70,7 @@ export function moisEntiersDe(debut: string, fin: string): Mois[] | null {
  * LE PAS ENTIER d'un indicateur, dans son unité de stockage : 1 pour un
  * nombre, 100 centimes pour un euro, 100 centièmes pour une personne en
  * mission. Les objectifs QUALITÉ sont des niveaux (une note de 4,2 sur 5, un
- * taux de 85 %) : ils gardent leurs centièmes — « Activité & objectifs » ne
+ * taux de 85 %) : ils gardent leurs centièmes — l'onglet « Tableau de bord » ne
  * les montre pas.
  */
 export function pasEntier(indicateur: string): bigint {

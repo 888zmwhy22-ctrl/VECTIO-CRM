@@ -3211,6 +3211,12 @@ model PointHebdo {
   rouvertPar       Utilisateur? @relation("PointHebdoRouvertPar", fields: [rouvertParId], references: [id], onDelete: SetNull)
   motifReouverture String?
 
+  /// Lot S5 bis (décision de Louis du 07/12/2026) : parti TOUT SEUL à
+  /// l'échéance, chiffres calculés, sans que la personne l'ait relu. Le n+1
+  /// le lit « envoyé automatiquement, non relu » ; une correction de la
+  /// personne le remet à faux (le journal garde les deux).
+  envoiAutomatique Boolean @default(false)
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

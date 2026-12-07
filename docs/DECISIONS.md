@@ -32,7 +32,6 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
-| 07/12/2026 | **Le point hebdo doit-il partir TOUT SEUL ?** Le plan Simplification dit « il se remplit seul ». Le lot S5 fait la partie sûre : l'envoi n'exige plus de texte, et Ma journée propose « Envoyer » en un clic (`POINT_HEBDO_AUTO`). Un envoi AUTOMATIQUE (à l'échéance, sans clic) déciderait seul du moment où les chiffres se figent et ouvrirait la validation du n+1 sur un point que personne n'a regardé ; il demanderait aussi une écriture déclenchée par une lecture (troisième mécanisme de la règle 20). | Le rappel « Point hebdo » de Ma journée, qui reste tant que rien n'est envoyé | Le propriétaire |
 | 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. *Depuis le lot 20 (07/12/2026)*, le dossier s'ouvre AUSSI quand le COSMIC FOUNDER active « Claude · Dossier de compétences » (Administration › IA, clé posée) : la décision se prend alors à l'écran, sans livraison. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
@@ -130,11 +129,18 @@ chronométrage S0 se fait en recette avec Louis.
 - [ ] Fiche candidat en Sourcing : « Aller directement en Propal / en RH+ » ;
       le journal dit « Étapes sautées : EC1, EC2 : sauté (non renseigné) » ;
       l'entonnoir, « dont N sautés »
-- [ ] Tableau de bord : six jauges du mois même sans objectif ; un manager
+- [ ] L'onglet s'appelle « Tableau de bord » (plus « Activité & objectifs ») ;
+      sept jauges du mois même sans objectif, dans l'ordre P+, RDV, Besoins,
+      CV envoyés (Shooté), RT, R+, D+ ; « CV envoyés (Shooté) » se fixe dans
+      Objectifs, par mois, en entier ; un manager
       voit missions, à démarrer, intercontrat, besoins actifs ; la grille
       sous « Détail par semaine » ; plus d'onglets Business ni Recrutement
 - [ ] Point hebdo : « prêt · à envoyer », « Envoyer » d'un clic ; le n+1 le
       voit « Rempli » et le valide comme avant
+- [ ] Point hebdo échu non envoyé : il part tout seul à la première lecture
+      après l'échéance ; le n+1 lit « Envoyé automatiquement, non relu » (page
+      du point et Ma journée) ; le BM le complète, la mention disparaît ;
+      le journal du point dit l'origine « Système »
 
 ### Finance au jour et HNO (07/12/2026)
 

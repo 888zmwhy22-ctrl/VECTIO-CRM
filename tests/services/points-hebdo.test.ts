@@ -88,7 +88,10 @@ describe("qui voit le point (la ligne hiérarchique, et elle seule)", () => {
 
   it("l'équipe affichée est celle de qui regarde, avec l'état de chacun", async () => {
     const p = await pyramide();
-    const vue = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.manager), MAINTENANT));
+    // Règle éteinte : allumée, la lecture enverrait les points échus.
+    const vue = attendreReussite(
+      await enProduction(() => points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.manager), MAINTENANT)),
+    );
     expect(vue.equipe.map((ligne) => ligne.id).sort()).toEqual([p.manager.id, p.alternant.id].sort());
     expect(vue.equipe.every((ligne) => ligne.etat === "EN_RETARD")).toBe(true);
   });
@@ -196,6 +199,8 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
 
   it("lot S5 : envoyé en un clic, le point garde son brouillon et quitte le rappel", async () => {
     const p = await pyramide();
+    // Avant l'échéance (lundi suivant au soir) : après, il serait déjà parti seul.
+    const MAINTENANT = new Date(2026, 10, 9, 10);
     const avant = await points.lireRappelsPointHebdo(contexteDUn(p.alternant), MAINTENANT);
     expect(avant?.envoiEnUnClic).toBe(true);
     expect(avant?.mesPoints.some((m) => m.semaine === S45)).toBe(true);
@@ -210,6 +215,31 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
 
     const apres = await points.lireRappelsPointHebdo(contexteDUn(p.alternant), MAINTENANT);
     expect(apres?.mesPoints.some((m) => m.semaine === S45) ?? false).toBe(false);
+  });
+
+  it("lot S5 bis : échu, le point part tout seul — chiffres figés, « non relu », une seule fois", async () => {
+    const p = await pyramide();
+    // MAINTENANT est après l'échéance de S45 : une simple LECTURE l'envoie.
+    const etats = await points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S45, MAINTENANT);
+    expect(etats[p.alternant.id]).toBe("REMPLI");
+    const point = await db.pointHebdo.findFirstOrThrow({ where: { utilisateurId: p.alternant.id, semaine: S45 } });
+    expect([point.statut, point.envoiAutomatique]).toEqual(["REMPLI", true]);
+    expect(point.chiffresArretesLe).not.toBeNull();
+    const creation = await db.journalModification.findFirstOrThrow({
+      where: { objet: "POINT_HEBDO", objetId: point.id, action: "CREATION" },
+    });
+    expect([creation.auteurId, creation.origine]).toEqual([null, "SYSTEME"]);
+
+    // Une seconde lecture ne renvoie rien.
+    await points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT);
+    expect(await db.pointHebdo.count({ where: { utilisateurId: p.alternant.id, semaine: S45 } })).toBe(1);
+
+    // Le n+1 le voit « non relu » ; la personne le complète, il devient relu.
+    const rappel = await points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT);
+    expect(rappel?.aValider.find((a) => a.personneId === p.alternant.id && a.semaine === S45)?.envoiAutomatique).toBe(true);
+    attendreReussite(await points.enregistrerMonPoint(textes(), contexteDUn(p.alternant), MAINTENANT));
+    const relu = await db.pointHebdo.findUniqueOrThrow({ where: { id: point.id } });
+    expect([relu.statut, relu.envoiAutomatique]).toEqual(["REMPLI", false]);
   });
 
   it("règle éteinte : pas d'envoi en un clic", async () => {
@@ -285,10 +315,10 @@ describe("validation, verrou et réouverture", () => {
   it("le validateur attendu voit le point à valider dans Ma journée", async () => {
     const p = await pyramide();
     attendreReussite(await points.envoyerMonPoint(textes(), contexteDUn(p.alternant), MAINTENANT));
-    const rappel = await points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT);
+    const rappel = await enProduction(() => points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT));
     expect(rappel?.aValider.map((ligne) => ligne.personneId)).toEqual([p.alternant.id]);
     // Le directeur peut valider, mais ce n'est pas à lui qu'on le rappelle.
-    const rappelDirecteur = await points.lireRappelsPointHebdo(contexteDUn(p.directeur), MAINTENANT);
+    const rappelDirecteur = await enProduction(() => points.lireRappelsPointHebdo(contexteDUn(p.directeur), MAINTENANT));
     expect(rappelDirecteur?.aValider ?? []).toEqual([]);
   });
 });
@@ -315,7 +345,7 @@ describe("semaine non concernée", () => {
     expect(refus.code).toBe("ETAT");
 
     attendreReussite(await points.annulerNonConcerne({ personneId: p.alternant.id, semaine: S44 }, contexteDUn(p.manager)));
-    const apres = await points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S44, MAINTENANT);
+    const apres = await enProduction(() => points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S44, MAINTENANT));
     expect(apres[p.alternant.id]).toBe("EN_RETARD");
   });
 });
@@ -355,17 +385,20 @@ describe("arrivées et départs (règle 31)", () => {
       },
     });
 
-    const etats = await points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S45, MAINTENANT);
+    // Règle éteinte : allumée, toute lecture enverrait les points échus.
+    const etats = await enProduction(() => points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S45, MAINTENANT));
     expect(etats[p.alternant.id]).toBe("HORS_PERIODE");
     // La semaine du départ, elle, reste due.
-    const semaineDuDepart = await points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S44, MAINTENANT);
+    const semaineDuDepart = await enProduction(() =>
+      points.lireEtatsDesPoints(contexteDUn(p.manager), [p.alternant.id], S44, MAINTENANT),
+    );
     expect(semaineDuDepart[p.alternant.id]).toBe("EN_RETARD");
-    const rappel = await points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT);
+    const rappel = await enProduction(() => points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT));
     // Le manager a lui-même ses points en retard, mais le retard de l'équipe
     // ne compte que la semaine du départ (S44) : S45 n'est pas due.
     const compteAvant = rappel?.enRetard ?? 0;
     await db.journalModification.updateMany({ where: { evenementId: "depart-test" }, data: { creeLe: new Date(2026, 8, 1) } });
-    const rappelPlusTot = await points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT);
+    const rappelPlusTot = await enProduction(() => points.lireRappelsPointHebdo(contexteDUn(p.manager), MAINTENANT));
     expect(rappelPlusTot?.enRetard ?? 0).toBeLessThan(compteAvant);
   });
 });

@@ -106,7 +106,7 @@ type Page = { statut: number; html: string; texte: string };
  */
 const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
 // Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
-// sont masqués (leur adresse ramène à « Activité & objectifs »).
+// sont masqués (leur adresse ramène à l'onglet « Tableau de bord »).
 const TABLEAU_UNIQUE = fonctionsActives().has("TABLEAU_DE_BORD_UNIQUE");
 
 async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {

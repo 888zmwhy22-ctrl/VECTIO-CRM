@@ -415,7 +415,7 @@ async function lireObjectifsDuMois(moi: string, mois: string) {
 }
 
 /** Les indicateurs d'activité, les seuls qui se comptent dans la semaine de « Ma journée ». */
-const ACTIVITE_DE_LA_SEMAINE = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
+const ACTIVITE_DE_LA_SEMAINE = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"];
 
 /**
  * Le bloc « D+ cette semaine » : mes missions qui démarrent cette semaine,

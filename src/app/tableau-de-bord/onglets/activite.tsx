@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- *  Onglet « Activité & objectifs » du tableau de bord (lot 10b, maquette
+ *  Onglet « Tableau de bord » du tableau de bord (« Activité & objectifs » jusqu'au 07/12/2026) (lot 10b, maquette
  *  TableauDeBord.dc.html ; onglet depuis le lot 10h)
  * =============================================================================
  *  Moi et mon équipe, en cascade : les jauges des objectifs de la période,
@@ -96,7 +96,7 @@ export async function OngletActivite({
   if (!resultat.succes) {
     return (
       <>
-        <EnTetePage onglets={onglets} titre="Activité & objectifs" />
+        <EnTetePage onglets={onglets} titre="Tableau de bord" />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Tableau de bord indisponible" description={resultat.message} />
         </div>
@@ -108,7 +108,7 @@ export async function OngletActivite({
   if (!tableau) {
     return (
       <>
-        <EnTetePage onglets={onglets} titre="Activité & objectifs" />
+        <EnTetePage onglets={onglets} titre="Tableau de bord" />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Personne n'est connecté" description="Le tableau de bord apparaît dès que vous êtes identifié." />
         </div>
@@ -169,11 +169,11 @@ export async function OngletActivite({
     <>
       <EnTetePage
         onglets={onglets}
-        titre={unique ? "Tableau de bord" : "Activité & objectifs"}
+        titre="Tableau de bord"
         sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
         actions={
           <div className="flex items-center gap-2">
-            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_ACTIVITE" titre="Tableau de bord — Activité & objectifs" /> : null}
+            {peutExporter(contexte) ? <BoutonsExport quoi="TABLEAU_ACTIVITE" titre="Tableau de bord" /> : null}
             {peutGererChallenges ? (
               // Depuis le lot 10h, les challenges ont leur liste et leur entrée de menu.
               <BoutonLien href="/challenges" variante="secondaire">
