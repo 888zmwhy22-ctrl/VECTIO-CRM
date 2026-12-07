@@ -238,8 +238,8 @@ export const ENTREE_ADMINISTRATION = {
  */
 export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "journee", libelle: "Ma journée", condition: TOUJOURS },
-  { valeur: "activite", libelle: "Activité & objectifs", condition: TOUJOURS },
-  // Lot S6 (« Simplification ») : fondus dans « Activité & objectifs » quand
+  { valeur: "activite", libelle: "Tableau de bord", condition: TOUJOURS },
+  // Lot S6 (« Simplification ») : fondus dans l'onglet « Tableau de bord » quand
   // le tableau de bord unique est allumé — masqués, jamais retirés.
   {
     valeur: "business",

@@ -584,7 +584,7 @@ appel, Base de prospection, Besoins & RT, Comptes & contacts) ;
 **Recrutement** (Candidats) ; **Management** (Objectifs, Challenge,
 Missions, Consultants) ; **Finance** (Explorateur) ; en bas,
 **Administration**. Le reste s'ouvre là où il sert : onglets du tableau de
-bord (Ma journée, Activité & objectifs, Business, Recrutement, Finance),
+bord (Ma journée, Tableau de bord, Business, Recrutement, Finance),
 fiches compte et contact (Mes échanges, Réunions, Demandes d'accès), bulle
 d'actions, recherche ⌘K (« Aller à… »), tuiles de l'administration. Une
 ancienne adresse redirige vers la nouvelle. La page Candidats s'ouvre sur

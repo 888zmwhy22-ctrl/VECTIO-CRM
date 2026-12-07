@@ -6,7 +6,7 @@
  *  dans « Mon profil », sinon dans l'habilitation :
  *
  *    · « Ma journée » (par défaut) → l'onglet du même nom ;
- *    · « Tableau de bord » → l'onglet « Activité & objectifs » ;
+ *    · « Tableau de bord » → l'onglet « Tableau de bord » ;
  *    · « Pipeline recrutement » → la page Candidats, en colonnes.
  *
  *  CETTE ADRESSE EST L'ACCUEIL, PAS LE BOUTON DU MENU : « Tableau de bord »

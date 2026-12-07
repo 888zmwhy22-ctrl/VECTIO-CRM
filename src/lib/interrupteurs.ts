@@ -284,12 +284,12 @@ export const INTERRUPTEURS = {
   // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
   // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
   // Chantier « Simplification », lot S6 (07/12/2026) : UN tableau de bord.
-  // « Activité & objectifs » montre les six chiffres d'activité du mois, même
+  // L'onglet « Tableau de bord » montre les sept chiffres d'activité du mois, même
   // sans objectif, la grille derrière « Détail par semaine », et pour qui a
   // une équipe ou suit le recrutement les chiffres des onglets Business et
   // Recrutement, qui se masquent. Rallumer l'ancien = éteindre ceci.
   TABLEAU_DE_BORD_UNIQUE: {
-    libelle: "Tableau de bord unique : six chiffres du mois, onglets Business et Recrutement fondus",
+    libelle: "Tableau de bord unique : sept chiffres du mois, onglets Business et Recrutement fondus",
     chantier: "Simplification, lot S6",
     recette: true,
     production: false,
@@ -309,7 +309,7 @@ export const INTERRUPTEURS = {
   // déjà calculés ; le n+1 valide comme avant. L'envoi AUTOMATIQUE n'est pas
   // fait : il déciderait seul quand les chiffres se figent (décision de Louis).
   POINT_HEBDO_AUTO: {
-    libelle: "Point hebdo prêt : envoi sans texte, en un clic depuis Ma journée",
+    libelle: "Point hebdo : envoi sans texte, en un clic, et automatique à l'échéance (« non relu » pour le n+1)",
     chantier: "Simplification, lot S5",
     recette: true,
     production: false,

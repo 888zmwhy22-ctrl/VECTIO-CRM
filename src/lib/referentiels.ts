@@ -2200,14 +2200,19 @@ const TOUTES_ECHELLES: readonly PeriodiciteObjectif[] = ["SEMAINE", "MOIS", "TRI
  * l'autre n'a de sens à la semaine.
  * `prospects` : la cible peut ne porter que sur les prospects.
  *
- * « CV envoyés » (12/11/2026) et la MARGE THÉORIQUE (16/11/2026) n'en font
- * plus partie : ils restent des indicateurs, sans objectif.
+ * La MARGE THÉORIQUE (16/11/2026) n'en fait plus partie : elle reste un
+ * indicateur, sans objectif. « CV envoyés », retiré le 12/11/2026, est
+ * revenu le 07/12/2026.
  */
 export const INDICATEURS_OBJECTIF = [
   { valeur: "COLD_CALL", libelle: "Cold calls", ton: "neutre", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "P_PLUS", libelle: "P+ (RDV pris)", ton: "accent", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES, prospects: true },
   { valeur: "RDV", libelle: "RDV réalisés", ton: "info", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES, prospects: true },
   { valeur: "BESOIN", libelle: "Besoins", ton: "info", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
+  // Revenu le 07/12/2026 (décision de Louis) : l'entonnoir complet, Besoins →
+  // CV envoyés → RT → R+ → D+. Même valeur qu'avant son retrait (règle 14) :
+  // ses anciennes cibles se relisent et se convertissent.
+  { valeur: "CV_ENVOYE", libelle: "CV envoyés (Shooté)", ton: "info", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "RT", libelle: "RT", ton: "premium", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "R_PLUS", libelle: "R+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "D_PLUS", libelle: "D+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
@@ -2330,7 +2335,6 @@ export function sensIndicateur(indicateur: string): "PLUS_HAUT" | "PLUS_BAS" {
  */
 export const INDICATEURS_OBJECTIF_RETIRES = [
   { valeur: "MARGE", libelle: "Marge théorique (plus d'objectif)", ton: "neutre" },
-  { valeur: "CV_ENVOYE", libelle: "CV envoyés (plus d'objectif)", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 /**

@@ -2,7 +2,7 @@
  * =============================================================================
  *  Le tableau de bord, un seul, à onglets (lot 10h)
  * =============================================================================
- *  Ma journée · Activité & objectifs · Business · Recrutement · Finance. Il
+ *  Ma journée · Tableau de bord · Business · Recrutement · Finance. Il
  *  remplace cinq écrans qui avaient chacun leur entrée de menu ; leurs
  *  anciennes adresses redirigent vers l'onglet (`REDIRECTIONS`,
  *  `src/lib/plan-du-site.ts`).

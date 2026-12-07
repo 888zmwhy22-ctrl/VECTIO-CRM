@@ -689,6 +689,15 @@ export function compterPourObjectif(
 }
 
 /**
+ * L'objectif « CV envoyés » porte la valeur `CV_ENVOYE` (règle 14) ; le fait
+ * qu'il compte s'appelle `SHOOTE` dans les indicateurs d'activité. La
+ * correspondance n'est écrite qu'ici.
+ */
+function evenementDeLObjectif(indicateur: string): string {
+  return indicateur === "CV_ENVOYE" ? "SHOOTE" : indicateur;
+}
+
+/**
  * Les faits que `compterPourObjectif` compte — la même règle, écrite une
  * fois. Exportée pour la courbe des jauges, qui compte ces faits à plusieurs
  * dates : filtrer une fois puis borner donne exactement les mêmes nombres
@@ -704,12 +713,12 @@ export function retenirPourObjectif(
     (e) =>
       e.personneId !== null &&
       personneIds.includes(e.personneId) &&
-      e.indicateur === indicateur &&
+      e.indicateur === evenementDeLObjectif(indicateur) &&
       (!prospectsSeulement || e.nature === "PROSPECT"),
   );
 }
 
-const ACTIVITE: readonly string[] = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
+const ACTIVITE: readonly string[] = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"];
 
 /** « à fin octobre 2026 ». */
 function libelleArret(date: Date): string {

@@ -79,6 +79,7 @@ import { manque } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
 import {
   avecManques,
+  contexteSysteme,
   echec,
   echecDroit,
   echecEtat,
@@ -478,6 +479,7 @@ export async function lirePointHebdo(entree: unknown, contexte: Contexte, mainte
   if (!voitLePointDe(moi, personneId, organisation.parId)) return echecDroit(REFUS_VISIBILITE);
 
   const maDescendance = organisation.descendance(moi);
+  await envoyerLesPointsEchus([fiche, ...maDescendance.map((ligne) => ligne.fiche)], maintenant);
   const [parametres, desactivations] = await Promise.all([
     lireParametresPilotage(),
     datesDeDesactivation([fiche, ...maDescendance.map((ligne) => ligne.fiche)]),
@@ -616,6 +618,7 @@ export async function lirePointHebdo(entree: unknown, contexte: Contexte, mainte
           priorites: point.priorites,
           envoyeLe: point.envoyeLe,
           chiffresArretesLe: point.chiffresArretesLe,
+          envoiAutomatique: point.envoiAutomatique,
           commentaire: point.commentaire,
           commentePar: nomOuVide(point.commentePar),
           valideLe: point.valideLe,
@@ -736,7 +739,12 @@ export async function enregistrerMonPoint(entree: unknown, contexte: Contexte, m
       await journaliserModification(transaction, "POINT_HEBDO", cree.id, {}, cree, contexte);
       return cree;
     }
-    const modifie = await transaction.pointHebdo.update({ where: { id: pret.actuel.id }, data: textes });
+    // Lot S5 bis : la personne reprend un point parti tout seul — il est
+    // désormais RELU, le n+1 ne lit plus « non relu ».
+    const modifie = await transaction.pointHebdo.update({
+      where: { id: pret.actuel.id },
+      data: { ...textes, ...(pret.actuel.envoiAutomatique ? { envoiAutomatique: false } : {}) },
+    });
     await journaliserModification(transaction, "POINT_HEBDO", pret.actuel.id, pret.actuel, modifie, contexte);
     return modifie;
   });
@@ -1042,6 +1050,83 @@ export async function annulerNonConcerne(entree: unknown, contexte: Contexte) {
 const SEMAINES_SURVEILLEES = 4;
 
 /**
+ * L'ENVOI AUTOMATIQUE À L'ÉCHÉANCE (lot S5 bis, décision de Louis du
+ * 07/12/2026, interrupteur `POINT_HEBDO_AUTO`). Un point resté « à remplir »
+ * après son échéance part TOUT SEUL, avec ses chiffres et ses faits calculés
+ * — ceux de la grille — et `envoiAutomatique` : le n+1 le lit « envoyé
+ * automatiquement, non relu ». La personne peut encore le compléter jusqu'à
+ * la validation.
+ *
+ * Troisième mécanisme de la règle 20, comme la clôture d'un challenge : AUCUN
+ * minuteur. L'envoi est ÉCRIT DEPUIS UNE LECTURE — Ma journée, le point
+ * hebdo, la grille — et il est IDEMPOTENT PAR LA BASE : une création protégée
+ * par l'unicité (personne, semaine), une mise à jour conditionnée au statut
+ * « à remplir ». N'étant l'action de personne, il passe par
+ * `contexteSysteme()` (origine `SYSTEME`), y compris en « voir comme ».
+ */
+async function envoyerLesPointsEchus(fiches: readonly FichePersonne[], maintenant: Date): Promise<void> {
+  if (!fonctionActive("POINT_HEBDO_AUTO") || fiches.length === 0) return;
+  const semaines = semainesEcoulees(maintenant, SEMAINES_SURVEILLEES);
+  const [parametres, desactivations, points] = await Promise.all([
+    lireParametresPilotage(),
+    datesDeDesactivation(fiches),
+    db.pointHebdo.findMany({
+      where: { utilisateurId: { in: fiches.map((fiche) => fiche.id) }, semaine: { in: semaines } },
+      select: { utilisateurId: true, semaine: true, statut: true },
+    }),
+  ]);
+  for (const fiche of fiches) {
+    for (const semaine of semaines) {
+      const statut = (points.find((p) => p.utilisateurId === fiche.id && p.semaine === semaine)?.statut ??
+        null) as StatutPointHebdo | null;
+      const etat = etatDuPoint({
+        statut,
+        semaine,
+        jourPointHebdo: parametres.jourPointHebdo,
+        maintenant,
+        presence: presenceDe(fiche, desactivations),
+      });
+      if (etat === "EN_RETARD") await envoyerAutomatiquement(fiche.id, semaine, maintenant);
+    }
+  }
+}
+
+async function envoyerAutomatiquement(personneId: string, semaine: string, maintenant: Date): Promise<void> {
+  const systeme = contexteSysteme();
+  const lecteur = await lecteurDeCases(systeme, personneId, [semaine, periodePrecedente(semaine, "SEMAINE")], maintenant);
+  if (!lecteur) return;
+  const chiffres = chiffresVivants(lecteur.lire, personneId, semaine);
+  const { debut, fin } = bornesPeriode(semaine, "SEMAINE");
+  const faits = await lireFaitsMarquants(lecteur.perimetre, { debut, fin, personneId });
+  const donnees = { statut: "REMPLI", envoyeLe: maintenant, chiffresArretesLe: maintenant, envoiAutomatique: true };
+  try {
+    await db.$transaction(async (transaction) => {
+      const actuel = await lirePointExistant(personneId, semaine);
+      let ecrit;
+      if (actuel) {
+        // Seul un point encore « à remplir », jamais figé, part : une lecture
+        // concurrente qui l'a déjà envoyé ne le renvoie pas.
+        const maj = await transaction.pointHebdo.updateMany({
+          where: { id: actuel.id, statut: "A_REMPLIR", chiffresArretesLe: null },
+          data: donnees,
+        });
+        if (maj.count === 0) return;
+        ecrit = await transaction.pointHebdo.findUniqueOrThrow({ where: { id: actuel.id } });
+      } else {
+        ecrit = await transaction.pointHebdo.create({ data: { utilisateurId: personneId, semaine, ...donnees } });
+        await journaliserCreation(transaction, "POINT_HEBDO", ecrit.id, systeme);
+      }
+      await journaliserModification(transaction, "POINT_HEBDO", ecrit.id, actuel ?? {}, ecrit, systeme);
+      await figer(transaction, ecrit.id, chiffres, faits);
+    });
+  } catch (erreur) {
+    // Une autre lecture l'a créé au même instant : l'unicité a joué, il est parti.
+    if (erreur instanceof Error && "code" in erreur && (erreur as { code?: string }).code === "P2002") return;
+    throw erreur;
+  }
+}
+
+/**
  * LE RAPPEL de « Ma journée », calculé à l'affichage (règle 20) :
  *   · MES points à remplir ou en retard sur les dernières semaines, et celui
  *     de la semaine en cours dès qu'il peut partir (le vendredi) ;
@@ -1059,6 +1144,7 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
   const fiche = organisation.parId.get(moi);
   if (!fiche) return null;
   const sousMoi = organisation.descendance(moi).filter((ligne) => ligne.fiche.id !== moi);
+  await envoyerLesPointsEchus([fiche, ...sousMoi.map((ligne) => ligne.fiche)], maintenant);
   const [parametres, desactivations] = await Promise.all([
     lireParametresPilotage(),
     datesDeDesactivation(sousMoi.map((ligne) => ligne.fiche)),
@@ -1070,7 +1156,7 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
   const ids = [moi, ...sousMoi.map((ligne) => ligne.fiche.id)];
   const points = await db.pointHebdo.findMany({
     where: { utilisateurId: { in: ids }, semaine: { in: [courante, ...semaines] } },
-    select: { utilisateurId: true, semaine: true, statut: true },
+    select: { utilisateurId: true, semaine: true, statut: true, envoiAutomatique: true },
   });
   const statutDe = (id: string, semaine: string) =>
     (points.find((p) => p.utilisateurId === id && p.semaine === semaine)?.statut ?? null) as StatutPointHebdo | null;
@@ -1095,7 +1181,7 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
         .filter((ligne) => ligne.etat === "A_REMPLIR" || ligne.etat === "EN_RETARD")
     : [];
 
-  let aValider: { personneId: string; nom: string; semaine: string; libelle: string }[] = [];
+  let aValider: { personneId: string; nom: string; semaine: string; libelle: string; envoiAutomatique: boolean }[] = [];
   let enRetard = 0;
   if (valide) {
     const parId = organisation.parId;
@@ -1109,6 +1195,7 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
           nom: personne ? nomComplet(personne.prenom, personne.nom) : "—",
           semaine: p.semaine,
           libelle: libellePeriode(p.semaine, "SEMAINE"),
+          envoiAutomatique: p.envoiAutomatique,
         };
       });
     for (const { fiche: membre } of sousMoi) {
@@ -1156,6 +1243,7 @@ export async function lireEtatsDesPoints(
   const visibles = personneIds
     .map((id) => organisation.parId.get(id))
     .filter((fiche): fiche is FichePersonne => fiche !== undefined && voitLePointDe(moi, fiche.id, organisation.parId));
+  await envoyerLesPointsEchus(visibles, maintenant);
   const [parametres, desactivations, points] = await Promise.all([
     lireParametresPilotage(),
     datesDeDesactivation(visibles),

@@ -484,7 +484,7 @@ donc pas la même chose pour tout le monde.
   checklist, puis quatre files dans l'ordre — RT à closer, besoins à staffer,
   rendez-vous à préparer, prospection du jour.
 - **Accueil « pilotage »** (habilitation ou « Mon profil ») → l'onglet
-  **Activité & objectifs** du tableau de bord : jauges d'objectifs et grille
+  l'onglet **Tableau de bord** (anciennement « Activité & objectifs ») : jauges d'objectifs et grille
   d'activité, pour soi et ses n-1 en cascade. **Accueil « pipeline »** → la
   page Candidats en colonnes.
 

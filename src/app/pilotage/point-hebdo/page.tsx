@@ -229,6 +229,12 @@ export default async function PointHebdoPage({
           <div className="flex flex-wrap items-center gap-3">
             <BadgeEtat etat={vue.etat} />
             <span className="text-sm text-texte-doux">{statutLong}</span>
+            {/* Lot S5 bis : parti tout seul à l'échéance, chiffres calculés. */}
+            {point?.envoiAutomatique ? (
+              <Badge ton="attention" petit data-envoi-automatique="">
+                Envoyé automatiquement, non relu
+              </Badge>
+            ) : null}
             {point?.reouverture ? (
               <span className="text-xs text-texte-doux">
                 · rouvert le {formaterDateHeure(point.reouverture.le)} par {point.reouverture.par ?? "—"} : «{" "}

@@ -486,8 +486,12 @@ type ParametresJauges = {
   objectifsDe?: { debut: string; fin: string };
 };
 
-/** Lot S6 : les six chiffres d'activité qu'un BM lit chaque mois, objectif fixé ou non. */
-export const ACTIVITE_DU_MOIS: readonly string[] = ["P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
+/**
+ * Lot S6 : les sept chiffres d'activité qu'un BM lit chaque mois, objectif
+ * fixé ou non — la prospection (P+, RDV) puis l'entonnoir complet, Besoins →
+ * CV envoyés (Shooté) → RT → R+ → D+ (décision de Louis du 07/12/2026).
+ */
+export const ACTIVITE_DU_MOIS: readonly string[] = ["P_PLUS", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"];
 
 async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const indicateurs = INDICATEURS_OBJECTIF.filter((definition) =>
@@ -557,7 +561,7 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
     const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
     // Une jauge sans objectif ne mesure rien : elle n'est pas affichée — sauf
     // les ETP, qui disent la croissance du périmètre même sans cible, et,
-    // tableau de bord unique allumé (lot S6), les six chiffres d'activité :
+    // tableau de bord unique allumé (lot S6), les sept chiffres d'activité :
     // le réalisé du mois se lit même quand personne n'a fixé d'objectif.
     if (!objectif && indicateur !== "ETP" && !(unique && ACTIVITE_DU_MOIS.includes(indicateur))) continue;
 

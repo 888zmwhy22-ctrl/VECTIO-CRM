@@ -1056,6 +1056,9 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
               À valider · {point.nom}
             </Link>
             <span className="text-xs text-texte-doux">{point.libelle.replace(/ \(.*\)$/, "")}</span>
+            {point.envoiAutomatique ? (
+              <span className="text-xs text-attention">envoyé automatiquement, non relu</span>
+            ) : null}
           </li>
         ))}
         {rappel.enRetard > 0 ? (
