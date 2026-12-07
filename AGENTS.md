@@ -2420,6 +2420,12 @@ décision, pas paraphraser le *quoi* du code.
       dit les démarrages) ; les objectifs du mois tiennent sur une ligne.
       Une nouvelle alerte de Ma journée reçoit sa priorité dans la liste
       `alertes` du composant, sinon elle n'apparaît pas une fois allumé.
+    - **LE POINT HEBDO PRÊT** (lot S5, interrupteur `POINT_HEBDO_AUTO`) :
+      `envoyerMonPoint` n'exige plus de texte — chiffres et faits se figent
+      comme avant — et Ma journée dit « prêt · à envoyer » avec « Envoyer »
+      d'un clic (`envoyerMonPointTelQuel`, brouillon gardé). La validation du
+      n+1 ne change pas (règle 36). Rien ne part TOUT SEUL : c'est une
+      décision de Louis (`docs/DECISIONS.md`, § 3).
     - `tests/services/a-completer.test.ts` ; chaque ancien test de blocage
       tourne en « règle éteinte » (`enProduction`, `tests/outils.ts`).
 

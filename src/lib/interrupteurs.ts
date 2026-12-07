@@ -283,6 +283,16 @@ export const INTERRUPTEURS = {
   // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
   // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
   // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
+  // Chantier « Simplification », lot S5 (07/12/2026) : le point hebdo part
+  // sans texte, en un clic depuis Ma journée. Ses chiffres et ses faits sont
+  // déjà calculés ; le n+1 valide comme avant. L'envoi AUTOMATIQUE n'est pas
+  // fait : il déciderait seul quand les chiffres se figent (décision de Louis).
+  POINT_HEBDO_AUTO: {
+    libelle: "Point hebdo prêt : envoi sans texte, en un clic depuis Ma journée",
+    chantier: "Simplification, lot S5",
+    recette: true,
+    production: false,
+  },
   JOURNEE_ESSENTIELLE: {
     libelle: "Ma journée essentielle : trois alertes, les files, le reste replié ou masqué",
     chantier: "Simplification, lot S2",

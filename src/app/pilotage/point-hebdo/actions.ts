@@ -55,6 +55,15 @@ export async function envoyerMonPoint(entree: Textes): Promise<ResultatAction> {
   );
 }
 
+/** Lot S5 : envoyer le point tel qu'il est, en un clic depuis Ma journée. */
+export async function envoyerMonPointTelQuel(semaine: string): Promise<ResultatAction> {
+  return executer(
+    async () => servicePoints.envoyerMonPointTelQuel({ semaine }, await contexteCourant()),
+    "Le point n'a pas pu être envoyé.",
+    "Point envoyé : vos chiffres sont arrêtés à cet instant.",
+  );
+}
+
 export async function commenterPoint(entree: PointDe & { commentaire: string }): Promise<ResultatAction> {
   return executer(
     async () => servicePoints.commenterPoint(entree, await contexteCourant()),
