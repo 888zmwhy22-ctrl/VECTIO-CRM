@@ -290,15 +290,29 @@ describe("les jauges", () => {
     expect(jauge.moisDeReference).toBeTruthy();
   });
 
-  it("un indicateur sans objectif n'a pas de jauge ; l'ETP en a une à chaque échelle, même sans cible", async () => {
-    const { manager } = await pyramide();
-    // Un stock se lit à toutes les échelles, la semaine comprise.
-    const semaine = await lire(manager);
-    expect(semaine.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
+  it("règle éteinte : un indicateur sans objectif n'a pas de jauge ; l'ETP en a une à chaque échelle, même sans cible", () =>
+    enProduction(async () => {
+      const { manager } = await pyramide();
+      // Un stock se lit à toutes les échelles, la semaine comprise.
+      const semaine = await lire(manager);
+      expect(semaine.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
 
+      const mois = await lire(manager, { periodicite: "MOIS" });
+      expect(mois.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
+      expect(mois.jauges[0].cible).toBeNull();
+    }));
+
+  it("lot S6 : les six chiffres d'activité ont leur jauge même sans objectif, sans cible ni jugement", async () => {
+    const { manager } = await pyramide();
     const mois = await lire(manager, { periodicite: "MOIS" });
-    expect(mois.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
-    expect(mois.jauges[0].cible).toBeNull();
+    const indicateurs = mois.jauges.map((j) => j.indicateur);
+    for (const attendu of ["P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS", "ETP"]) expect(indicateurs).toContain(attendu);
+    // Ni CA ni marge : l'argent ne s'affiche pas sans objectif.
+    expect(indicateurs).not.toContain("CA");
+    for (const jauge of mois.jauges) {
+      expect(jauge.cible).toBeNull();
+      expect(jauge.mot).toBeNull();
+    }
   });
 
   it("la cible ETP d'un trimestre vaut pour chacun de ses mois : un stock ne se répartit pas", async () => {

@@ -113,10 +113,10 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
-### Simplification — S1 à S5 (07/12/2026)
+### Simplification — S1 à S6 (07/12/2026)
 
 Règle 63 (et 34 pour le menu). Interrupteurs `RAPPELS_PLUTOT_QUE_BLOCAGES`,
-`MENU_COURT`, `JOURNEE_ESSENTIELLE`, `PARCOURS_EXPRESS`, `POINT_HEBDO_AUTO` : allumés en recette,
+`MENU_COURT`, `JOURNEE_ESSENTIELLE`, `PARCOURS_EXPRESS`, `POINT_HEBDO_AUTO`, `TABLEAU_DE_BORD_UNIQUE` : allumés en recette,
 éteints en production. Plan et décisions : `docs/PLAN-SIMPLIFICATION.md`. Le
 chronométrage S0 se fait en recette avec Louis.
 
@@ -130,6 +130,9 @@ chronométrage S0 se fait en recette avec Louis.
 - [ ] Fiche candidat en Sourcing : « Aller directement en Propal / en RH+ » ;
       le journal dit « Étapes sautées : EC1, EC2 : sauté (non renseigné) » ;
       l'entonnoir, « dont N sautés »
+- [ ] Tableau de bord : six jauges du mois même sans objectif ; un manager
+      voit missions, à démarrer, intercontrat, besoins actifs ; la grille
+      sous « Détail par semaine » ; plus d'onglets Business ni Recrutement
 - [ ] Point hebdo : « prêt · à envoyer », « Envoyer » d'un clic ; le n+1 le
       voit « Rempli » et le valide comme avant
 

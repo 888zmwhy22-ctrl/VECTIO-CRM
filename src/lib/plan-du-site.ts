@@ -239,8 +239,18 @@ export const ENTREE_ADMINISTRATION = {
 export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "journee", libelle: "Ma journée", condition: TOUJOURS },
   { valeur: "activite", libelle: "Activité & objectifs", condition: TOUJOURS },
-  { valeur: "business", libelle: "Business", condition: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
-  { valeur: "recrutement", libelle: "Recrutement", condition: permission("RECRUTEMENT_VOIR") },
+  // Lot S6 (« Simplification ») : fondus dans « Activité & objectifs » quand
+  // le tableau de bord unique est allumé — masqués, jamais retirés.
+  {
+    valeur: "business",
+    libelle: "Business",
+    condition: { type: "sans-fonction", fonction: "TABLEAU_DE_BORD_UNIQUE", puis: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
+  },
+  {
+    valeur: "recrutement",
+    libelle: "Recrutement",
+    condition: { type: "sans-fonction", fonction: "TABLEAU_DE_BORD_UNIQUE", puis: permission("RECRUTEMENT_VOIR") },
+  },
   // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders). Lot 17 : il
   // disparaît quand l'espace Finance est allumé — son prévisionnel y est.
   { valeur: "finance", libelle: "Finance", condition: { type: "sans-fonction", fonction: "ESPACE_FINANCE", puis: permission("VOIR_FINANCE") } },
