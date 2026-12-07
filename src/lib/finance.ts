@@ -672,24 +672,51 @@ export type PrevisionAnnuelle = {
  * Une marge partielle qui se présenterait comme entière mentirait.
  */
 export function previsionMensuelle(missions: readonly MissionPourChiffres[], annee: number): PrevisionAnnuelle {
-  const mois: PrevisionDuMois[] = Array.from({ length: 12 }, (_, i) => ({
-    mois: i + 1,
-    caCentimes: 0,
-    margeCentimes: 0,
-    caSansCoutCentimes: 0,
-    joursCentiemes: 0,
+  const periodes = Array.from({ length: 12 }, (_, i) => ({
+    du: new Date(annee, i, 1),
+    au: new Date(annee, i + 1, 0, 23, 59, 59, 999),
   }));
+  const parPeriode = previsionSurPeriodes(missions, periodes);
+  const mois: PrevisionDuMois[] = parPeriode.periodes.map((ligne, i) => ({ mois: i + 1, ...ligne }));
+  const somme = (cle: "caCentimes" | "margeCentimes" | "caSansCoutCentimes") =>
+    mois.reduce((total, ligne) => total + ligne[cle], 0);
+  return {
+    mois,
+    caCentimes: somme("caCentimes"),
+    margeCentimes: somme("margeCentimes"),
+    caSansCoutCentimes: somme("caSansCoutCentimes"),
+    missionsSansCout: parPeriode.missionsSansCout,
+    missionsSansFin: parPeriode.missionsSansFin,
+    missions: parPeriode.missions,
+  };
+}
+
+/**
+ * LE MÊME PRÉVU SUR DES PÉRIODES QUELCONQUES (Finance v2) : jours, semaines,
+ * mois, trimestres… La règle est celle de `previsionMensuelle`, qui l'appelle
+ * avec ses douze mois : un seul calcul (règle 21). Les périodes ne doivent
+ * pas se chevaucher, sinon un jour serait compté deux fois.
+ */
+export function previsionSurPeriodes(
+  missions: readonly MissionPourChiffres[],
+  periodes: readonly { du: Date; au: Date }[],
+): {
+  periodes: Omit<PrevisionDuMois, "mois">[];
+  missionsSansCout: number;
+  missionsSansFin: number;
+  missions: number;
+} {
+  const lignes = periodes.map(() => ({ caCentimes: 0, margeCentimes: 0, caSansCoutCentimes: 0, joursCentiemes: 0 }));
   const sansCout = new Set<string>();
   const sansFin = new Set<string>();
   const comptees = new Set<string>();
 
   for (const mission of missions) {
     if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER" && mission.statut !== "TERMINEE") continue;
-    for (const ligne of mois) {
-      const du = new Date(annee, ligne.mois - 1, 1);
-      const au = new Date(annee, ligne.mois, 0, 23, 59, 59, 999);
+    periodes.forEach(({ du, au }, i) => {
       const part = productionSur(mission, du, au);
-      if (!part) continue;
+      if (!part) return;
+      const ligne = lignes[i];
       comptees.add(mission.id);
       if (part.sansFin && mission.statut !== "TERMINEE") sansFin.add(mission.id);
       const ca = caDunJour(part.tjmEuros, part.joursOuvres * 100);
@@ -701,20 +728,9 @@ export function previsionMensuelle(missions: readonly MissionPourChiffres[], ann
       } else {
         ligne.margeCentimes += caDunJour(part.tjmEuros - mission.coutJournalier, part.joursOuvres * 100);
       }
-    }
+    });
   }
-
-  const somme = (cle: "caCentimes" | "margeCentimes" | "caSansCoutCentimes") =>
-    mois.reduce((total, ligne) => total + ligne[cle], 0);
-  return {
-    mois,
-    caCentimes: somme("caCentimes"),
-    margeCentimes: somme("margeCentimes"),
-    caSansCoutCentimes: somme("caSansCoutCentimes"),
-    missionsSansCout: sansCout.size,
-    missionsSansFin: sansFin.size,
-    missions: comptees.size,
-  };
+  return { periodes: lignes, missionsSansCout: sansCout.size, missionsSansFin: sansFin.size, missions: comptees.size };
 }
 
 // -----------------------------------------------------------------------------

@@ -257,7 +257,18 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/tableau-de-bord?onglet=activite&periodicite=TRIMESTRE",
     "/tableau-de-bord?onglet=business",
     "/tableau-de-bord?onglet=recrutement",
-    ...(ESPACE_FINANCE ? ["/finance", "/finance?societe=GROUPE&mois=1", "/administration/charges-mensuelles"] : ["/tableau-de-bord?onglet=finance"]),
+    ...(ESPACE_FINANCE
+      ? [
+          "/finance",
+          "/finance?societe=GROUPE&vue=JOUR",
+          "/finance?societe=GROUPE&vue=SEMAINE&indicateur=OCCUPATION",
+          "/finance?societe=GROUPE&vue=TRIMESTRE&indicateur=EBITDA",
+          "/finance?societe=GROUPE&vue=ANNEE&plage=5",
+          "/finance/saisie",
+          "/finance/saisie?societe=GROUPE&mois=1",
+          "/administration/charges-mensuelles",
+        ]
+      : ["/tableau-de-bord?onglet=finance"]),
     // Lot 10h.
     "/challenges",
     "/administration",
@@ -393,8 +404,8 @@ async function totalEtDetailSAccordent(admin: Personne) {
   let total = 0;
   if (ESPACE_FINANCE) {
     // Le total facturé de l'année, lu dans l'espace Finance du Groupe.
-    const espace = await ouvrir("/finance?societe=GROUPE", admin);
-    const cellule = espace.html.match(/data-mois="total" data-indicateur="CA facturé"[^>]*>([^<]*)</);
+    const espace = await ouvrir(`/finance?societe=GROUPE&vue=MOIS&plage=12&fin=${new Date().getFullYear()}-12-15`, admin);
+    const cellule = espace.html.match(/data-export-chiffre="CA facturé · total"[^>]*>([^<]*)</);
     total = cellule ? Number(cellule[1].replace(/[^\d]/g, "")) || 0 : 0;
   } else {
     const page = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", admin);
@@ -461,11 +472,13 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
     // L'espace Finance : la ligne « Marge réelle » n'a aucun montant pour qui
     // ne voit pas les rémunérations — ou l'espace lui est fermé.
     const masquee = await ouvrir("/finance?societe=GROUPE", sansSalaire);
-    const ligne = fragment(masquee.texte, "Marge réelle", "Occupation prévue");
+    // Chaque case de la colonne « Marge réelle », total compris.
+    const cellules = [...masquee.html.matchAll(/data-indicateur="Marge réelle"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    const montants = cellules.filter((texte) => euros(texte).length > 0);
     verifier(
       `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne lit aucune marge réelle dans l'espace Finance`,
-      masquee.statut === 404 || euros(ligne).length === 0,
-      `Statut ${masquee.statut} ; la ligne porte ${euros(ligne).length} montant(s).`,
+      masquee.statut === 404 || montants.length === 0,
+      `Statut ${masquee.statut} ; ${montants.length} case(s) portent un montant.`,
     );
     return;
   }
@@ -623,9 +636,14 @@ async function laPorteeBorne(admin: Personne) {
 async function chaqueChiffreDitSaPeriode(admin: Personne) {
   titre("6. Les cartes financières annoncent leur période");
   if (ESPACE_FINANCE) {
-    // L'espace Finance n'a pas de cartes : chaque colonne est un mois nommé.
+    // L'espace Finance n'a pas de cartes : chaque ligne est une période nommée.
     const espace = await ouvrir("/finance", admin);
-    verifier("l'espace Finance nomme ses douze mois et son total", espace.statut === 200 && espace.texte.includes("janv.") && espace.texte.includes("Total"));
+    const periodes = [...espace.html.matchAll(/data-periode="([^"]+)"/g)].map((m) => m[1]);
+    verifier(
+      "l'espace Finance nomme ses douze derniers mois et son total",
+      espace.statut === 200 && espace.texte.includes("12 derniers mois") && periodes.length === 13 && periodes.includes("total"),
+      `Statut ${espace.statut} ; ${periodes.length} ligne(s).`,
+    );
     return;
   }
 
@@ -2977,7 +2995,7 @@ async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
   const annee = new Date().getFullYear();
   if (ESPACE_FINANCE) {
     // Lot 17 : le prévisionnel vit dans l'espace Finance, et l'onglet a disparu.
-    const espace = await ouvrir(`/finance?annee=${annee - 1}`, fondateur);
+    const espace = await ouvrir(`/finance?vue=MOIS&plage=12&fin=${annee - 1}-12-15`, fondateur);
     verifier(
       "l'espace Finance porte le prévu de l'année demandée, mois par mois",
       espace.statut === 200 && espace.texte.includes(String(annee - 1)) && espace.texte.includes("CA prévu") && espace.texte.includes("Marge prévue"),
@@ -3012,26 +3030,31 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
     return;
   }
   const annee = new Date().getFullYear();
-  /** Les cases d'une ligne de l'année, lues sur leurs attributs : mois → texte. */
+  /** Les cases d'une colonne du tableau, lues sur leurs attributs : période → texte. */
   const cases = (html: string, indicateur: string) => {
     const resultat = new Map<string, string>();
-    const motif = new RegExp(`data-mois="([^"]+)" data-indicateur="${indicateur}"[^>]*>([^<]*)<`, "g");
-    for (const m of html.matchAll(motif)) resultat.set(m[1], m[2].replace(/&nbsp;| | /g, " ").trim());
+    for (const ligne of html.split('data-periode="').slice(1)) {
+      const periode = ligne.slice(0, ligne.indexOf('"'));
+      const fin = ligne.indexOf("</tr>");
+      const m = ligne.slice(0, fin).match(new RegExp(`data-indicateur="${indicateur}"[^>]*>([^<]*)<`));
+      if (m) resultat.set(periode, m[1].replace(/&nbsp;| | /g, " ").trim());
+    }
     return resultat;
   };
   const enCentimes = (texte: string | undefined) =>
     !texte || texte === "—" ? null : Number(texte.replace(/[^\d-]/g, ""));
 
-  const groupe = await ouvrir(`/finance?societe=GROUPE&annee=${annee}`, fondateur);
-  const codes = [...groupe.html.matchAll(/href="\/finance\?societe=([^&"]+)&amp;annee/g)].map((m) => decodeURIComponent(m[1])).filter((c) => c !== "GROUPE");
+  const plage = `vue=MOIS&plage=12&fin=${annee}-12-15`;
+  const groupe = await ouvrir(`/finance?societe=GROUPE&${plage}`, fondateur);
+  const codes = [...groupe.html.matchAll(/href="\/finance\?societe=([^&"]+)&amp;vue/g)].map((m) => decodeURIComponent(m[1])).filter((c) => c !== "GROUPE");
   const societes = [...new Set(codes)];
   verifier("l'espace Finance du Groupe répond, avec ses sociétés", groupe.statut === 200 && societes.length > 0, `Statut ${groupe.statut}.`);
-  const parSociete = await Promise.all(societes.map((code) => ouvrir(`/finance?societe=${encodeURIComponent(code)}&annee=${annee}`, fondateur)));
+  const parSociete = await Promise.all(societes.map((code) => ouvrir(`/finance?societe=${encodeURIComponent(code)}&${plage}`, fondateur)));
 
   const ecarts: string[] = [];
   for (const indicateur of ["CA prévu", "CA facturé"]) {
     const duGroupe = cases(groupe.html, indicateur);
-    verifier(`la ligne « ${indicateur} » a ses douze mois et son total`, duGroupe.size === 13, `${duGroupe.size} case(s).`);
+    verifier(`la colonne « ${indicateur} » a ses douze mois et son total`, duGroupe.size === 13, `${duGroupe.size} case(s).`);
     for (const [mois, texte] of duGroupe) {
       const attendu = enCentimes(texte);
       if (attendu === null) continue;
@@ -3056,6 +3079,65 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
   }
   const doubles = [...vus].filter(([, n]) => n > 1).map(([cle]) => cle);
   verifier("aucune facture en double : un numéro, une facture", doubles.length === 0, doubles.slice(0, 5).join(", "));
+}
+
+/**
+ * 40. CHAQUE LIEN DE L'ESPACE FINANCE S'OUVRE (Finance v2, 07/12/2026). En
+ * « voir comme » un Founder, « Charges mensuelles » tombait en 404 : la page
+ * lisait les charges derrière le contrôle d'ÉCRITURE, que « voir comme »
+ * refuse toujours. Aucun contrôle ne suivait les liens d'un écran ; celui-ci
+ * les suit TOUS, depuis l'écran Finance (chaque vue), la page Saisie et la
+ * page des charges, pour un COSMIC FOUNDER, un Founder et un COSMIC FOUNDER
+ * qui regarde comme un Founder. Un lien qui ne répond pas 200 (ou une
+ * redirection) est nommé.
+ */
+async function chaqueLienDeLaFinanceSOuvre(utilisateurs: Personne[]) {
+  titre("40. Chaque lien de l'espace Finance s'ouvre, « voir comme » compris (Finance v2)");
+  if (!ESPACE_FINANCE) return;
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!fondateur || !founder) {
+    verifier("un COSMIC FOUNDER et un Founder existent dans le jeu de démonstration", false);
+    return;
+  }
+  const regards: { nom: string; enTetes: Record<string, string> }[] = [
+    { nom: "COSMIC FOUNDER", enTetes: enTetesDe(fondateur, "mistral") },
+    { nom: "Founder", enTetes: enTetesDe(founder, "mistral") },
+    {
+      nom: "COSMIC FOUNDER en « voir comme » un Founder",
+      enTetes: (() => {
+        const enTetes = enTetesDe(fondateur, "mistral");
+        return { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` };
+      })(),
+    },
+  ];
+  const DEPARTS = ["/finance", "/finance?vue=JOUR", "/finance?vue=SEMAINE", "/finance?vue=TRIMESTRE", "/finance?vue=ANNEE", "/finance/saisie", "/administration/charges-mensuelles"];
+  for (const regard of regards) {
+    const lire = (chemin: string) => fetch(`${BASE}${chemin}`, { headers: regard.enTetes, redirect: "manual" });
+    const liens = new Set<string>();
+    const departsEnPanne: string[] = [];
+    for (const depart of DEPARTS) {
+      const reponse = await lire(depart);
+      if (reponse.status !== 200) departsEnPanne.push(`${depart} → ${reponse.status}`);
+      const html = await reponse.text();
+      // Le contenu de la page seulement : le menu a ses propres contrôles.
+      const principal = html.slice(Math.max(0, html.indexOf("<main")));
+      for (const m of principal.matchAll(/href="(\/(?:finance|administration\/charges-mensuelles)[^"#]*)/g)) {
+        liens.add(m[1].replace(/&amp;/g, "&"));
+      }
+    }
+    verifier(`${regard.nom} : les écrans de départ s'ouvrent`, departsEnPanne.length === 0, departsEnPanne.join(" ; "));
+    const enPanne: string[] = [];
+    for (const lien of liens) {
+      const reponse = await lire(lien);
+      if (reponse.status !== 200 && (reponse.status < 300 || reponse.status >= 400)) enPanne.push(`${lien} → ${reponse.status}`);
+    }
+    verifier(
+      `${regard.nom} : les ${liens.size} liens de l'espace Finance s'ouvrent`,
+      liens.size > 10 && enPanne.length === 0,
+      enPanne.length > 0 ? enPanne.slice(0, 5).join(" ; ") : `${liens.size} lien(s) trouvé(s) seulement.`,
+    );
+  }
 }
 
 /**
@@ -3376,6 +3458,7 @@ async function main() {
     await quiVoitQuoi(utilisateurs);
     await leTableauDeBordDuLot16(utilisateurs);
     await lEspaceFinance(utilisateurs);
+    await chaqueLienDeLaFinanceSOuvre(utilisateurs);
     await lesProfilsQuiCorrespondent(utilisateurs);
     await claudeResteEteint(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);

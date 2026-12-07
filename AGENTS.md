@@ -2168,9 +2168,18 @@ décision, pas paraphraser le *quoi* du code.
     décisions de Louis du 07/12/2026).
 
     - **UN ÉCRAN** (`/finance`, entrée « Finance » du menu, `VOIR_FINANCE`) :
-      l'année mois par mois — CA prévu, réalisé, facturé ; marge prévue et
-      réelle ; occupation prévue et réelle ; EBITDA et EBIT prévus et réels —,
-      les missions du mois (CRA, factures) et les créances par client. Par
+      en haut la société, les créances échues et non échues, la VUE (jour,
+      semaine, mois, trimestre, semestre, année — `src/lib/periodes-finance.ts`,
+      pur), ← → d'une plage entière et l'indicateur ; puis une COURBE
+      « Prévu » / « Réel » (Recharts, version figée ; le réel s'arrête à la
+      dernière période saisie, un « — » est un trou, jamais un zéro) ; puis
+      le tableau, une ligne par période — CA prévu, réalisé, facturé ; marge
+      prévue et réelle ; occupation prévue et réelle ; EBITDA et EBIT prévus
+      et réels. Trimestre, semestre et année sont la SOMME des mois. En jour
+      et en semaine, seuls le prévu (`previsionSurPeriodes`, même règle que
+      `previsionMensuelle`) et le CA facturé s'affichent : CRA, coûts réels
+      et charges sont mensuels, et l'écran le dit. Les missions du mois et
+      le détail des créances vivent sur `/finance/saisie`. Par
       société, ou le GROUPE, qui est la SOMME de ses sociétés et non un calcul
       de plus. Allumé, il REMPLACE l'onglet Finance du tableau de bord
       (condition `sans-fonction` du plan du site) ; éteint, l'onglet reste.
@@ -2200,10 +2209,13 @@ décision, pas paraphraser le *quoi* du code.
     - **LES CHARGES** (Administration › Charges mensuelles,
       `charges_mensuelles`, journalisées) : deux montants par société et par
       mois, jamais pour le Groupe ; un mois vide PROPOSE le précédent, sans
-      rien écrire.
+      rien écrire. Elles se LISENT avec `VOIR_FINANCE` et s'écrivent avec
+      `SAISIR_FINANCE` hors « voir comme » (`peutSaisirFinance`) : lire par
+      la porte d'écriture renvoyait un 404 en « voir comme » un Founder.
     - `tests/services/espace-finance.test.ts` ; `npm run test:ecrans`
       (contrôle 37 : Groupe = somme, coût inconnu jamais zéro, aucune facture
-      en double).
+      en double ; contrôle 40 : chaque lien de l'espace s'ouvre, en COSMIC
+      FOUNDER, en Founder et en « voir comme » un Founder).
 
 58. **La prospection se fait dans le Mode appel** (lot 18, interrupteur
     `MODE_APPEL_SEUL`, décision de Louis du 07/12/2026). La base de

@@ -17,17 +17,19 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
-import { resultatsExploitation, sommeConnue } from "@/lib/finance";
+import { previsionMensuelle, previsionSurPeriodes, resultatsExploitation, sommeConnue } from "@/lib/finance";
+import { finDecalee, libellePlage, lireDateFin, lirePlage, lireVue, periodesFinance } from "@/lib/periodes-finance";
 import {
   enregistrerCharges,
   enregistrerCra,
   enregistrerFacture,
   lireChargesDeLAnnee,
   numeroNormalise,
+  peutSaisirFinance,
   tvaDe,
 } from "@/lib/services/finance-saisie";
 import { synchroniserFinance, type ExportFinancier } from "@/lib/services/finance-synchro";
-import { lireEspaceFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
+import { lireEspaceFinance, lireSaisieFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import {
   attendreEchec,
   attendreReussite,
@@ -84,6 +86,45 @@ describe("le calcul, sans base", () => {
     expect(tvaDe(1_200_000, 2000)).toBe(240_000);
     expect(tvaDe(1_000, 550)).toBe(55);
     expect(numeroNormalise(" fa-2026 12 ")).toBe(numeroNormalise("FA-202612"));
+  });
+});
+
+describe("les périodes, sans base", () => {
+  it("les N périodes qui finissent par celle de la date, semaines du lundi au dimanche", () => {
+    const semaines = periodesFinance("SEMAINE", 2, new Date(2026, 11, 7));
+    expect(semaines.map((p) => p.cle)).toEqual(["2026-S49", "2026-S50"]);
+    expect(semaines[1].du).toEqual(new Date(2026, 11, 7));
+    expect(semaines[1].au).toEqual(new Date(2026, 11, 13, 23, 59, 59, 999));
+    const mois = periodesFinance("MOIS", 12, new Date(2026, 11, 7));
+    expect(mois[0].cle).toBe("2026-01");
+    expect(mois[11].cle).toBe("2026-12");
+    // Le 31 mars au soir appartient à mars, heure d'été comprise.
+    expect(mois[2].au).toEqual(new Date(2026, 2, 31, 23, 59, 59, 999));
+    expect(periodesFinance("SEMESTRE", 2, new Date(2026, 7, 1)).map((p) => p.cle)).toEqual(["2026-S1", "2026-S2"]);
+    expect(periodesFinance("ANNEE", 3, new Date(2026, 0, 1)).map((p) => p.cle)).toEqual(["2024", "2025", "2026"]);
+    // La semaine du 1er janvier 2027 (un vendredi) est la 53e de 2026.
+    expect(periodesFinance("SEMAINE", 1, new Date(2027, 0, 1))[0].cle).toBe("2026-S53");
+  });
+
+  it("← → décalent d'une plage entière ; l'adresse se lit sans rien inventer", () => {
+    expect(finDecalee("MOIS", 12, new Date(2026, 11, 7), -1)).toEqual(new Date(2025, 11, 1));
+    expect(finDecalee("JOUR", 7, new Date(2026, 2, 30), 1)).toEqual(new Date(2026, 3, 6));
+    expect(libellePlage("MOIS", 12, true)).toBe("12 derniers mois");
+    expect(libellePlage("SEMAINE", 13, true)).toBe("13 dernières semaines");
+    expect(libellePlage("MOIS", 12, false)).toBe("12 mois");
+    expect(lireVue("n'importe quoi")).toBe("MOIS");
+    expect(lirePlage("MOIS", "7")).toBe(12);
+    expect(lirePlage("JOUR", "31")).toBe(31);
+    expect(lireDateFin("2026-02-30")).toBeNull();
+  });
+
+  it("le prévu par périodes retombe sur le prévu mensuel", async () => {
+    const mission = await missionDeTest();
+    const missions = [{ ...mission, statut: "EN_COURS" }] as unknown as Parameters<typeof previsionMensuelle>[0];
+    const mensuel = previsionMensuelle(missions, 2026);
+    const parTrimestre = previsionSurPeriodes(missions, periodesFinance("TRIMESTRE", 4, new Date(2026, 11, 1)));
+    expect(parTrimestre.periodes.reduce((n, p) => n + p.caCentimes, 0)).toBe(mensuel.caCentimes);
+    expect(parTrimestre.periodes[0].caCentimes).toBe(mensuel.mois.slice(0, 3).reduce((n, m) => n + m.caCentimes, 0));
   });
 });
 
@@ -250,6 +291,25 @@ describe("Qonto allumé un jour", () => {
 });
 
 describe("les charges mensuelles", () => {
+  it("se LISENT en « voir comme » un Founder (la page tombait en 404), mais ne s'y écrivent pas", async () => {
+    const moi = await creerUtilisateur("COSMIC_FOUNDER");
+    const founder = await creerUtilisateur("FOUNDER");
+    const vu = contexteDe(founder.id, { observateur: { utilisateurId: moi.id, prenom: "L", nom: "D", depuisLe: new Date() } });
+    attendreReussite(await lireChargesDeLAnnee({ entite: "mistral", annee: 2026 }, vu));
+    expect(peutSaisirFinance(vu)).toBe(false);
+    expect(peutSaisirFinance(contexteDe(founder.id))).toBe(true);
+    attendreEchec(await enregistrerCharges({ entite: "mistral", mois: "2026-02", chargesExploitation: "1" }, vu));
+    expect(await db.chargesMensuelles.count()).toBe(0);
+  });
+
+  it("restent fermées à qui ne voit pas la finance", async () => {
+    const manager = await creerUtilisateur("MANAGER");
+    const refus = attendreEchec(
+      await lireChargesDeLAnnee({ entite: "mistral", annee: 2026 }, contexteDe(manager.id, { habilitation: { id: "x", nom: "x", permissions: new Set(), portee: "SOI" } })),
+    );
+    expect(refus.code).toBe("INTROUVABLE");
+  });
+
   it("se saisissent par société, jamais pour le Groupe, et un mois vide propose le précédent", async () => {
     const contexte = await fondateur();
     attendreReussite(
@@ -269,6 +329,8 @@ describe("les charges mensuelles", () => {
 
 describe("l'espace Finance", () => {
   const MARS_CLOS = new Date("2026-04-15T12:00:00");
+  /** L'ancienne vue de l'espace : les douze mois de 2026. */
+  const ANNEE_2026 = { vue: "MOIS", plage: "12", fin: "2026-12-15" };
 
   it("le Groupe est la somme de ses sociétés, mois par mois", async () => {
     // Deux sociétés seulement : une société sans charges saisies rendrait,
@@ -280,31 +342,31 @@ describe("l'espace Finance", () => {
     attendreReussite(await enregistrerCharges({ entite: "consulting", mois: "2026-03", chargesExploitation: "2000", amortissements: "200" }, contexte));
 
     const lire = async (societe: string) =>
-      attendreReussite(await lireEspaceFinance({ societe, annee: 2026, mois: 3 }, contexte, MARS_CLOS));
+      attendreReussite(await lireEspaceFinance({ societe, ...ANNEE_2026 }, contexte, MARS_CLOS));
     const [groupe, mistral, consulting] = await Promise.all([lire(SOCIETE_GROUPE), lire("mistral"), lire("consulting")]);
 
     for (let i = 0; i < 12; i += 1) {
-      expect(groupe.lignes[i].caPrevuCentimes).toBe(mistral.lignes[i].caPrevuCentimes + consulting.lignes[i].caPrevuCentimes);
-      expect(groupe.lignes[i].margePrevueCentimes).toBe(mistral.lignes[i].margePrevueCentimes + consulting.lignes[i].margePrevueCentimes);
+      expect(groupe.periodes[i].caPrevuCentimes).toBe(mistral.periodes[i].caPrevuCentimes + consulting.periodes[i].caPrevuCentimes);
+      expect(groupe.periodes[i].margePrevueCentimes).toBe(mistral.periodes[i].margePrevueCentimes + consulting.periodes[i].margePrevueCentimes);
     }
-    expect(groupe.lignes[2].caPrevuCentimes).toBeGreaterThan(0);
+    expect(groupe.periodes[2].caPrevuCentimes).toBeGreaterThan(0);
     // EBITDA prévu de mars = marge prévue − charges, et le Groupe en est la somme.
-    expect(mistral.lignes[2].ebitdaPrevuCentimes).toBe(mistral.lignes[2].margePrevueCentimes - 100_000);
-    expect(groupe.lignes[2].ebitdaPrevuCentimes).toBe(
-      (mistral.lignes[2].ebitdaPrevuCentimes ?? 0) + (consulting.lignes[2].ebitdaPrevuCentimes ?? 0),
+    expect(mistral.periodes[2].ebitdaPrevuCentimes).toBe(mistral.periodes[2].margePrevueCentimes - 100_000);
+    expect(groupe.periodes[2].ebitdaPrevuCentimes).toBe(
+      (mistral.periodes[2].ebitdaPrevuCentimes ?? 0) + (consulting.periodes[2].ebitdaPrevuCentimes ?? 0),
     );
-    expect(groupe.lignes[2].ebitPrevuCentimes).toBe((groupe.lignes[2].ebitdaPrevuCentimes ?? 0) - 30_000);
+    expect(groupe.periodes[2].ebitPrevuCentimes).toBe((groupe.periodes[2].ebitdaPrevuCentimes ?? 0) - 30_000);
     // Avril n'a pas de charges : pas d'EBITDA, jamais un zéro.
-    expect(groupe.lignes[3].ebitdaPrevuCentimes).toBeNull();
+    expect(groupe.periodes[3].ebitdaPrevuCentimes).toBeNull();
   });
 
   it("un coût inconnu n'est jamais compté zéro : marge prévue incomplète, pas d'EBITDA prévu", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral", coutJournalier: null });
     attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000" }, contexte));
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
-    expect(espace.lignes[2].margePrevueComplete).toBe(false);
-    expect(espace.lignes[2].ebitdaPrevuCentimes).toBeNull();
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
+    expect(espace.periodes[2].margePrevueComplete).toBe(false);
+    expect(espace.periodes[2].ebitdaPrevuCentimes).toBeNull();
   });
 
   it("montre les missions du mois avec leurs saisies, et les créances échues", async () => {
@@ -317,18 +379,59 @@ describe("l'espace Finance", () => {
         contexte,
       ),
     );
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
-    const ligne = espace.missions.find((m) => m.id === mission.id);
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
+    const saisie = attendreReussite(await lireSaisieFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
+    const ligne = saisie.missions.find((m) => m.id === mission.id);
     expect(ligne?.cra).toMatchObject({ joursCentiemes: 2000, valide: true, recu: true });
     expect(ligne?.factures.map((f) => f.numero)).toEqual(["F-1"]);
-    expect(espace.lignes[2].caRealiseCentimes).toBe(1_200_000);
-    expect(espace.lignes[2].caFactureCentimes).toBe(1_200_000);
+    expect(espace.periodes[2].caRealiseCentimes).toBe(1_200_000);
+    expect(espace.periodes[2].caFactureCentimes).toBe(1_200_000);
     expect(espace.creancesTotal.echuCentimes).toBe(1_440_000);
+    expect(saisie.creancesTotal).toEqual(espace.creancesTotal);
+    // Le réel s'arrête au dernier mois qui en a : mars, pas avril commencé et vide.
+    expect(espace.dernierePeriodeReelle).toBe(2);
+  });
+
+  it("un trimestre est la somme de ses mois ; un mois sans charges laisse le trimestre sans EBITDA", async () => {
+    const contexte = await fondateur();
+    await missionDeTest({ entite: "mistral" });
+    for (const mois of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) {
+      attendreReussite(await enregistrerCharges({ entite: "mistral", mois, chargesExploitation: "1000", amortissements: "100" }, contexte));
+    }
+    const [mois, trimestres] = await Promise.all([
+      lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS).then(attendreReussite),
+      lireEspaceFinance({ societe: "mistral", vue: "TRIMESTRE", plage: "4", fin: "2026-12-15" }, contexte, MARS_CLOS).then(attendreReussite),
+    ]);
+    expect(trimestres.periodes.map((p) => p.cle)).toEqual(["2026-T1", "2026-T2", "2026-T3", "2026-T4"]);
+    const somme = (de: number, a: number, cle: "caPrevuCentimes" | "margePrevueCentimes") =>
+      mois.periodes.slice(de, a).reduce((n, p) => n + p[cle], 0);
+    expect(trimestres.periodes[0].caPrevuCentimes).toBe(somme(0, 3, "caPrevuCentimes"));
+    expect(trimestres.periodes[1].margePrevueCentimes).toBe(somme(3, 6, "margePrevueCentimes"));
+    expect(trimestres.periodes[0].ebitdaPrevuCentimes).toBe(somme(0, 3, "margePrevueCentimes") - 300_000);
+    // Juin n'a pas de charges : le 2e trimestre n'a pas d'EBITDA, jamais un zéro.
+    expect(trimestres.periodes[1].ebitdaPrevuCentimes).toBeNull();
+    expect(trimestres.total.caPrevuCentimes).toBe(mois.total.caPrevuCentimes);
+  });
+
+  it("en semaine, le prévu se lit ; le réalisé, la marge réelle, l'EBITDA et l'EBIT ne se calculent pas", async () => {
+    const contexte = await fondateur();
+    await missionDeTest({ entite: "mistral" });
+    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000" }, contexte));
+    const espace = attendreReussite(
+      await lireEspaceFinance({ societe: "mistral", vue: "SEMAINE", plage: "4", fin: "2026-03-20" }, contexte, MARS_CLOS),
+    );
+    expect(espace.enMoisEntiers).toBe(false);
+    expect(espace.periodes).toHaveLength(4);
+    // Une semaine pleine de mission : cinq jours ouvrés × 600 €.
+    expect(espace.periodes[3].caPrevuCentimes).toBe(5 * 60_000);
+    for (const ligne of espace.periodes) {
+      expect(ligne).toMatchObject({ caRealiseCentimes: null, margeReelleCentimes: null, ebitdaPrevuCentimes: null, ebitReelCentimes: null });
+    }
   });
 
   it("est fermé à qui ne voit pas la finance", async () => {
     const manager = await creerUtilisateur("MANAGER");
-    const refus = attendreEchec(await lireEspaceFinance({ annee: 2026, mois: 3 }, contexteDe(manager.id, { habilitation: { id: "x", nom: "x", permissions: new Set(), portee: "SOI" } })));
+    const refus = attendreEchec(await lireEspaceFinance({}, contexteDe(manager.id, { habilitation: { id: "x", nom: "x", permissions: new Set(), portee: "SOI" } })));
     expect(refus.code).toBe("INTROUVABLE");
   });
 });
