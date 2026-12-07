@@ -468,6 +468,10 @@ model Utilisateur {
   /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
   @@index([responsableId])
   @@index([agenceId])
+  /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
+  lectureFlunter   LectureFlunter?
+  campagnesFlunter CampagneFlunter[]
+
   @@map("utilisateurs")
 }
 
@@ -761,6 +765,10 @@ model Contact {
   @@index([entite])
   @@index([managerId])
   @@index([anonymiseLe])
+  /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
+  contactFlunter          ContactFlunter?
+  membresCampagnesFlunter MembreCampagneFlunter[]
+
   @@map("contacts")
 }
 
@@ -809,6 +817,8 @@ model Liste {
   modifieLe DateTime @updatedAt
 
   membres ContactDansListe[]
+  /// Lot « Flunter » : la campagne d'appel de chacun qui l'a envoyée.
+  campagnesFlunter CampagneFlunter[]
 
   @@map("listes")
 }
@@ -4903,4 +4913,69 @@ model ChargesMensuelles {
 
   @@unique([entite, mois])
   @@map("charges_mensuelles")
+}
+
+/// LOT « FLUNTER » (décisions de Louis du 08/12/2026) — CE QUE LE CRM A ÉCRIT
+/// CHEZ FLUNTER. Modèles TECHNIQUES, comme `ConnexionMicrosoft` : ni archivés,
+/// ni journalisés — l'envoi lui-même laisse sa ligne au journal (action
+/// `EXPORT`, objet `FLUNTER`), car des coordonnées sortent du CRM.
+///
+/// LA RELECTURE AUTOMATIQUE DES APPELS : une ligne par personne, la date de sa
+/// dernière lecture. Le délai minimum entre deux lectures se garantit PAR LA
+/// BASE — une mise à jour conditionnelle (`luLe` plus ancien que le délai) —,
+/// de sorte que deux écrans ouverts au même instant ne lisent qu'une fois.
+model LectureFlunter {
+  utilisateurId String      @id
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  luLe          DateTime
+
+  @@map("lectures_flunter")
+}
+
+/// Le contact du CRM tel que Flunter le connaît : son identifiant là-bas, créé
+/// au premier envoi. `nePasAppelerLe` dit quand l'opposition au démarchage
+/// (règle 4) y a été posée — vide tant qu'elle ne l'a pas été.
+model ContactFlunter {
+  contactId      String    @id
+  contact        Contact   @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  flunterUuid    String
+  creeLe         DateTime  @default(now())
+  nePasAppelerLe DateTime?
+
+  @@map("contacts_flunter")
+}
+
+/// Une liste de prospection envoyée par une personne devient SA campagne
+/// Flunter (la campagne appartient à un appelant). Deux personnes qui
+/// envoient la même liste ont chacune la leur.
+model CampagneFlunter {
+  id             String      @id @default(cuid())
+  listeId        String
+  liste          Liste       @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  utilisateurId  String
+  utilisateur    Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  campagneUuid   String
+  creeLe         DateTime    @default(now())
+  dernierEnvoiLe DateTime    @default(now())
+
+  membres MembreCampagneFlunter[]
+
+  @@unique([listeId, utilisateurId])
+  @@map("campagnes_flunter")
+}
+
+/// Qui le CRM a mis dans une campagne, et quand il l'en a retiré : renvoyer
+/// une liste n'ajoute que les nouveaux, et retire ceux qui ne doivent plus
+/// être appelés.
+model MembreCampagneFlunter {
+  campagneId String
+  campagne   CampagneFlunter @relation(fields: [campagneId], references: [id], onDelete: Cascade)
+  contactId  String
+  contact    Contact         @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  ajouteLe   DateTime        @default(now())
+  retireLe   DateTime?
+
+  @@id([campagneId, contactId])
+  @@index([contactId])
+  @@map("membres_campagnes_flunter")
 }

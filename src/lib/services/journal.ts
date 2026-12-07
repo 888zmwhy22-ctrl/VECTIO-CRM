@@ -321,6 +321,24 @@ export async function tracerExport(
   });
 }
 
+/**
+ * Une liste de prospection vient de partir chez Flunter (décisions de Louis
+ * du 08/12/2026) : des noms et des numéros sortent du CRM, c'est un export.
+ * Une ligne par envoi, AVANT que rien ne parte : quelle liste, combien de
+ * contacts. Lue dans les traces d'accès, avec les autres exports.
+ */
+export async function tracerEnvoiFlunter(listeId: string, lignes: number, contexte: Contexte): Promise<void> {
+  const evenementId = randomUUID();
+  const auteurId = contexte.observateur?.utilisateurId ?? contexte.utilisateurId;
+  const base = { evenementId, objet: "FLUNTER", objetId: listeId, action: "EXPORT", origine: contexte.origine, auteurId };
+  await db.journalModification.createMany({
+    data: [
+      { ...base, champ: "format", nouvelleValeur: "CAMPAGNE_FLUNTER" },
+      { ...base, champ: "lignes", nouvelleValeur: String(lignes) },
+    ],
+  });
+}
+
 /** Ce que rend une opération d'API sensible : de l'argent du groupe, ou la paie d'une personne. */
 export type NatureLectureSensible = "FINANCIERE" | "SALARIALE";
 

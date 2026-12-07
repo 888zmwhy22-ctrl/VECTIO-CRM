@@ -894,6 +894,22 @@ décision, pas paraphraser le *quoi* du code.
       (`cleTelephone`, un numéro partagé n'est pas une clé) ; un contact
       inconnu ou opposé n'est PAS consigné, il est nommé. Ni transcription,
       ni résumé, ni enregistrement.
+      **DEPUIS LE 08/12/2026, LE CRM ÉCRIT CHEZ FLUNTER** (décisions de
+      Louis, `services/flunter-envoi.ts`, `src/lib/flunter/ecriture.ts`,
+      éteint en recette et en production tant que la clé n'est pas posée) :
+      `FLUNTER_AUTO` relit les appels des deux derniers jours à l'ouverture
+      de Ma journée et du Mode appel — cinq minutes au moins entre deux
+      lectures, garanti par la base (`lectures_flunter`, mise à jour
+      conditionnelle), jamais en « voir comme », une panne se tait ;
+      `ENVOI_FLUNTER` fait d'une liste la campagne d'appel de qui l'envoie
+      (contacts visibles, ni opposés, ni réservés ni clients — règle 54 —,
+      avec un numéro ; les autres NOMMÉS ; 500 par envoi ; renvoyer ajoute
+      les nouveaux et retire les sortants ; ligne `EXPORT` objet `FLUNTER`
+      AVANT l'envoi) et pose « ne pas appeler » (`doNotCall`) sur tout
+      contact opposé que Flunter connaît, en le retirant des campagnes. Ce
+      rattrapage lit l'ÉTAT (`optOut` et `nePasAppelerLe` vide), pas les
+      portes qui posent une opposition : il tourne avant chaque envoi et à
+      chaque relecture. Rien d'autre ne s'écrit chez Flunter.
     - **Données minimales** : le sujet, la date, le sens et les participants
       connus d'un email — jamais son corps. Ce qu'on ne reçoit pas ne peut ni
       traîner dans un journal, ni partir par erreur vers un service d'IA.

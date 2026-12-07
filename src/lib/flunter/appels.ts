@@ -2,7 +2,9 @@
  * =============================================================================
  *  Flunter — lecture des appels (lot « Connexions API »)
  * =============================================================================
- *  Le CRM LIT Flunter, il ne lui écrit rien : uniquement des GET. Les formes
+ *  Ce fichier ne fait que LIRE : uniquement des GET. Ce que le CRM écrit chez
+ *  Flunter depuis le 08/12/2026 (campagnes, « ne pas appeler ») vit à part,
+ *  dans `ecriture.ts`, pour qu'une lecture ne puisse rien changer. Les formes
  *  viennent de la spécification publique (`api.flunter.com/v1/doc.json`,
  *  relue le 03/12/2026) :
  *    · `GET /v1/users`   → `{ data: [UserItem] }` (clé administrateur ou manager)
@@ -24,7 +26,7 @@ export const ADRESSE_FLUNTER = "https://api.flunter.com/v1";
 /** Un `fetch` remplaçable : les tests rejouent des réponses enregistrées. */
 export type LecteurFlunter = (
   adresse: string,
-  init: { headers: Record<string, string> },
+  init: { method?: "GET" | "POST" | "PUT" | "DELETE"; headers: Record<string, string>; body?: string },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export type AppelFlunter = {
