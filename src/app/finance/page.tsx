@@ -25,6 +25,7 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { aLaPermission } from "@/lib/services/droits";
 import { lireEspaceFinance, SOCIETE_GROUPE, type LigneEspaceFinance } from "@/lib/services/pilotage";
 import {
   ecrireDateFin,
@@ -191,9 +192,17 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
         titre="Finance"
         sousTitre="Prévu (calculé depuis le CRM) et réel (CRA et factures saisis), par période."
         actions={
-          <BoutonLien href={saisie} taille="sm">
-            Saisie
-          </BoutonLien>
+          <div className="flex flex-wrap gap-2">
+            {/* Lot S1 : l'explorateur quitte le menu court ; il s'ouvre d'ici. */}
+            {aLaPermission(contexte, "FINANCE_EXPLORER") ? (
+              <BoutonLien href="/pilotage/explorateur" taille="sm">
+                Explorateur
+              </BoutonLien>
+            ) : null}
+            <BoutonLien href={saisie} taille="sm">
+              Saisie
+            </BoutonLien>
+          </div>
         }
       />
       <div className="space-y-5 p-4 sm:p-8">

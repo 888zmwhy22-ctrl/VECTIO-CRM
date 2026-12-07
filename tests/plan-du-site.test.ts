@@ -304,6 +304,55 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette TJM");
   });
 
+  // Chantier « Simplification », lot S1 : le menu court (docs/PLAN-SIMPLIFICATION.md).
+  describe("menu court (MENU_COURT allumé)", () => {
+    const court = (code: string, autres: string[] = []) => ({
+      permissions: permissionsDe(code),
+      participeAUnChallengePublic: true,
+      fonctionsActives: new Set(["MENU_COURT", "MODE_APPEL_SEUL", "MOULINETTE_TJM", "ESPACE_FINANCE", ...autres]),
+    });
+
+    it("un Business Manager a sept entrées, dans l'ordre de la cible", () => {
+      expect(menuDe(court("MANAGER"))).toEqual([
+        "ma-journee",
+        "appeler",
+        "besoins",
+        "comptes",
+        "candidats",
+        "missions",
+        "tableau-de-bord-court",
+      ]);
+    });
+
+    it("les Founders y ajoutent Finance et Administration, sans l'explorateur", () => {
+      for (const code of ["FOUNDER", "COSMIC_FOUNDER"]) {
+        expect(menuDe(court(code)).slice(7), code).toEqual(["finance", "administration"]);
+      }
+    });
+
+    it("aucune page ne se perd : ce qui sort du menu se retrouve par ⌘K", () => {
+      for (const code of Object.keys(MENUS_ATTENDUS)) {
+        const avant = destinationsVisibles({ ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE", "MODE_APPEL_SEUL"]) });
+        const apres = destinationsVisibles(court(code)).map((d) => d.href);
+        const perdues = avant
+          .map((d) => d.href)
+          .filter((href) => !apres.some((destination) => couvre(destination, href)))
+          // Décision de Louis : masqués tant que Graph ne les ouvre pas.
+          .filter((href) => href !== "/echanges" && href !== "/reunions");
+        expect(perdues, code).toEqual([]);
+      }
+    });
+
+    it("Mes échanges et Réunions sont masqués, et reviennent quand on l'éteint", () => {
+      const allume = destinationsVisibles(court("MANAGER")).map((d) => d.href);
+      expect(allume).not.toContain("/echanges");
+      expect(allume).not.toContain("/reunions");
+      const eteint = destinationsVisibles({ ...court("MANAGER"), fonctionsActives: new Set<string>() }).map((d) => d.href);
+      expect(eteint).toContain("/echanges");
+      expect(eteint).toContain("/reunions");
+    });
+  });
+
   it("l'ordre des sections est celui de la cible : sans titre, Prospection, Recrutement, Management, Finance", () => {
     expect(MENU.map((section) => section.titre)).toEqual([null, "Prospection", "Recrutement", "Management", "Finance"]);
   });

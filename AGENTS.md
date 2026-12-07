@@ -1348,6 +1348,18 @@ décision, pas paraphraser le *quoi* du code.
     la fenêtre de la bulle, elle ne mène à aucune page, et ⌘K ne la compte
     pas parmi les destinations (`estLienDeMenu`).
 
+    **LE MENU COURT** (lot S1 du chantier « Simplification », interrupteur
+    `MENU_COURT`, décisions de Louis du 07/12/2026) : un BM voit sept entrées
+    — Ma journée, Appeler, Besoins, Comptes, Candidats, Missions, Tableau de
+    bord — et les Founders y ajoutent Finance et Administration. Objectifs,
+    Challenge, Consultants, Explorateur et Moulinette quittent le MENU, pas le
+    CRM : chacun garde son lien (onglet Activité, Missions, Finance, bulle)
+    et ⌘K, qui les met en tête (`HORS_MENU_COURT`). Mes échanges et Réunions
+    sont masqués de ⌘K, de la bulle et des fiches. Les entrées retirées
+    portent `horsMenuCourt(…)`, les nouvelles `menuCourt(…)` : éteint, le menu
+    d'avant revient à l'identique. `tests/plan-du-site.test.ts` vérifie
+    qu'aucune page ne se perd.
+
     **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
     le menu, les onglets du tableau de bord, les tuiles de l'administration,
     la rubrique « Aller à… » de ⌘K et les redirections des anciennes

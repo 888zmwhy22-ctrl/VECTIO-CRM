@@ -92,6 +92,13 @@ const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parm
 /** Lot 15 : la finance exige `VOIR_FINANCE` EN PLUS de sa propre case. */
 const finance = (valeur: Permission): Condition => ({ type: "toutes", conditions: [permission("VOIR_FINANCE"), permission(valeur)] });
 const fonction = (cle: CleInterrupteur | readonly CleInterrupteur[], puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
+/**
+ * Chantier « Simplification », lot S1 : ce que le MENU COURT retire. Éteint,
+ * l'entrée reste ; allumé, elle quitte le menu — jamais la page, qui garde
+ * son lien et ⌘K (`HORS_MENU_COURT`). Rien n'est supprimé, tout se rallume.
+ */
+const horsMenuCourt = (puis: Condition): Condition => ({ type: "sans-fonction", fonction: "MENU_COURT", puis });
+const menuCourt = (puis: Condition): Condition => fonction("MENU_COURT", puis);
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
   switch (condition.type) {
@@ -135,13 +142,19 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
 export const MENU = [
   {
     titre: null,
-    entrees: [{ cle: "tableau-de-bord", libelle: "Tableau de bord", href: "/tableau-de-bord", condition: TOUJOURS }],
+    entrees: [
+      // Lot S1 : Ma journée devient une entrée — c'est aussi l'accueil (`/`).
+      { cle: "ma-journee", libelle: "Ma journée", href: "/tableau-de-bord?onglet=journee", condition: menuCourt(TOUJOURS) },
+      { cle: "tableau-de-bord", libelle: "Tableau de bord", href: "/tableau-de-bord", condition: horsMenuCourt(TOUJOURS) },
+    ],
   },
   {
     titre: "Prospection",
     entrees: [
       // MES contacts à appeler — « moi » est résolu par la page.
-      { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: permission("PROSPECTION_VOIR") },
+      { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: horsMenuCourt(permission("PROSPECTION_VOIR")) },
+      // Lot S1 : le même écran, nommé par ce qu'on y fait.
+      { cle: "appeler", libelle: "Appeler", href: "/prospection/appel?porteur=moi", condition: menuCourt(permission("PROSPECTION_VOIR")) },
       // Lot 18 : la base quitte le menu quand le Mode appel porte ses critères.
       {
         cle: "prospection",
@@ -161,12 +174,19 @@ export const MENU = [
     titre: "Management",
     entrees: [
       // Ouvert à tous : chacun y lit ses objectifs ; le service décide qui écrit.
-      { cle: "objectifs", libelle: "Objectifs", href: "/pilotage/objectifs", condition: TOUJOURS },
+      { cle: "objectifs", libelle: "Objectifs", href: "/pilotage/objectifs", condition: horsMenuCourt(TOUJOURS) },
       // Absente plutôt qu'une page vide : qui n'a aucun challenge à voir ne
       // voit pas l'entrée (décision de Louis, exception à la règle 34).
-      { cle: "challenges", libelle: "Challenge", href: "/challenges", condition: { type: "challenges" } as Condition },
+      { cle: "challenges", libelle: "Challenge", href: "/challenges", condition: horsMenuCourt({ type: "challenges" }) },
       { cle: "missions", libelle: "Missions", href: "/missions", condition: permission("PLACEMENT_VOIR") },
-      { cle: "consultants", libelle: "Consultants", href: "/consultants", condition: permission("PLACEMENT_VOIR") },
+      { cle: "consultants", libelle: "Consultants", href: "/consultants", condition: horsMenuCourt(permission("PLACEMENT_VOIR")) },
+      // Lot S1 : le tableau de bord, une page parmi d'autres, après Ma journée.
+      {
+        cle: "tableau-de-bord-court",
+        libelle: "Tableau de bord",
+        href: "/tableau-de-bord?onglet=activite",
+        condition: menuCourt(TOUJOURS),
+      },
     ],
   },
   {
@@ -174,11 +194,12 @@ export const MENU = [
     entrees: [
       // Lot 17 : l'espace Finance — prévu et réel, CRA, factures, créances.
       { cle: "finance", libelle: "Finance", href: "/finance", condition: fonction("ESPACE_FINANCE", permission("VOIR_FINANCE")) },
-      { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: finance("FINANCE_EXPLORER") },
+      { cle: "explorateur", libelle: "Explorateur", href: "/pilotage/explorateur", condition: horsMenuCourt(finance("FINANCE_EXPLORER")) },
       // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
       // la bulle d'actions. Ouverte à tous, comme la moulinette elle-même —
       // donc la section Finance apparaît pour chacun quand elle est allumée.
-      { cle: "moulinette", libelle: "Moulinette TJM", outil: "moulinette", condition: fonction("MOULINETTE_TJM", TOUJOURS) },
+      // Lot S1 : hors du menu court — la bulle d'actions et ⌘K l'ouvrent.
+      { cle: "moulinette", libelle: "Moulinette TJM", outil: "moulinette", condition: horsMenuCourt(fonction("MOULINETTE_TJM", TOUJOURS)) },
     ],
   },
 ] as const satisfies readonly { titre: string | null; entrees: readonly EntreeMenu[] }[];
@@ -529,14 +550,27 @@ export function tuilesVisibles(situation: Situation): Tuile[] {
 //  « Aller à… » : les pages sans entrée de menu, trouvées par ⌘K
 // -----------------------------------------------------------------------------
 
+/**
+ * Les pages que le menu court retire (lot S1) : ⌘K les propose EN TÊTE quand
+ * il est allumé (`services/recherche.ts`), puisqu'il est devenu leur porte.
+ */
+export const HORS_MENU_COURT: readonly string[] = ["/pilotage/objectifs", "/challenges", "/consultants", "/pilotage/explorateur"];
+
 export type Raccourci = { libelle: string; motsCles: string; href: string; condition: Condition };
 
 export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mon point hebdo", motsCles: "point hebdo semaine bilan", href: "/pilotage/point-hebdo", condition: TOUJOURS },
   { libelle: "Sourcing éclair", motsCles: "sourcing cv candidat", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
   { libelle: "À faire", motsCles: "taches a faire relances", href: "/taches", condition: TOUJOURS },
-  { libelle: "Mes échanges", motsCles: "echanges outlook emails", href: "/echanges", condition: TOUJOURS },
-  { libelle: "Réunions", motsCles: "reunions teams transcription compte rendu", href: "/reunions", condition: TOUJOURS },
+  // Lot S1 (décision de Louis) : masqués avec le menu court — Graph ne les
+  // ouvre pas en production, la page serait vide. Ils se rallument avec lui.
+  { libelle: "Mes échanges", motsCles: "echanges outlook emails", href: "/echanges", condition: horsMenuCourt(TOUJOURS) },
+  { libelle: "Réunions", motsCles: "reunions teams transcription compte rendu", href: "/reunions", condition: horsMenuCourt(TOUJOURS) },
+  // Lot S1 : ce qui quitte le menu court se retrouve ici (`HORS_MENU_COURT`).
+  { libelle: "Objectifs", motsCles: "objectifs cibles fixer mois", href: "/pilotage/objectifs", condition: menuCourt(TOUJOURS) },
+  { libelle: "Challenge", motsCles: "challenge concours classement", href: "/challenges", condition: menuCourt({ type: "challenges" }) },
+  { libelle: "Consultants", motsCles: "consultants intercontrat occupation", href: "/consultants", condition: menuCourt(permission("PLACEMENT_VOIR")) },
+  { libelle: "Explorateur", motsCles: "explorateur finance ca marge analyse", href: "/pilotage/explorateur", condition: menuCourt(finance("FINANCE_EXPLORER")) },
   { libelle: "Listes de prospection", motsCles: "listes campagne", href: "/listes", condition: TOUJOURS },
   { libelle: "Contacts", motsCles: "contacts interlocuteurs", href: "/comptes?onglet=contacts", condition: permission("PROSPECTION_VOIR") },
   { libelle: "Comptes ouverts récemment", motsCles: "ouvertures nouveaux clients d+", href: "/comptes?filtre=ouverts", condition: TOUJOURS },
@@ -657,8 +691,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/connexion": [technique("L'écran de qui n'est pas connecté, et la sortie du menu Mon profil.")],
 
   // --- Tableau de bord et pilotage ---
-  "/tableau-de-bord": [menu("tableau-de-bord"), { type: "onglet" }],
-  "/pilotage/objectifs": [menu("objectifs"), lien("src/app/tableau-de-bord/onglets/activite.tsx")],
+  "/tableau-de-bord": [menu("tableau-de-bord"), menu("ma-journee"), menu("tableau-de-bord-court"), { type: "onglet" }],
+  "/pilotage/objectifs": [menu("objectifs"), lien("src/app/tableau-de-bord/onglets/activite.tsx"), ALLER],
   "/pilotage/point-hebdo": [
     lien("src/app/tableau-de-bord/grille-activite.tsx"),
     lien("src/components/journee/ma-journee.tsx"),
@@ -666,13 +700,13 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     ALLER,
   ],
   "/tableau-de-bord/variable/regles": [lien("src/app/administration/variables/page.tsx"), lien("src/app/tableau-de-bord/onglets/variable.tsx")],
-  "/challenges": [menu("challenges")],
+  "/challenges": [menu("challenges"), ALLER],
   "/challenges/[id]": [lien("src/app/challenges/page.tsx"), lien("src/components/challenges/bandeau-challenge.tsx"), BULLE],
   "/challenges/nouveau": [lien("src/app/challenges/page.tsx"), lien("src/app/challenges/[id]/page.tsx")],
 
   // --- Prospection ---
   "/prospection": [menu("prospection"), BULLE],
-  "/prospection/appel": [menu("mode-appel"), BULLE],
+  "/prospection/appel": [menu("mode-appel"), menu("appeler"), BULLE],
   "/listes": [
     lien("src/app/prospection/page.tsx"),
     lien("src/app/prospection/appel/page.tsx"),
@@ -717,11 +751,11 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Management ---
   "/missions": [menu("missions")],
   "/missions/[id]": [lien("src/app/missions/page.tsx")],
-  "/consultants": [menu("consultants")],
+  "/consultants": [menu("consultants"), lien("src/app/missions/page.tsx"), ALLER],
   "/consultants/[id]": [lien("src/app/consultants/page.tsx")],
 
   // --- Finance ---
-  "/pilotage/explorateur": [menu("explorateur")],
+  "/pilotage/explorateur": [menu("explorateur"), lien("src/app/finance/page.tsx"), ALLER],
   "/pilotage/synchronisations": [tuile("synchronisations")],
   "/pilotage/rapprochement": [tuile("rapprochement"), lien("src/app/tableau-de-bord/onglets/finance.tsx")],
 

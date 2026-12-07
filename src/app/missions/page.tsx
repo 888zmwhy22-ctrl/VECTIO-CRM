@@ -84,7 +84,15 @@ export default async function PageMissions({
       <EnTetePage
         titre="Missions"
         sousTitre={`Vos consultants en mission et ceux qui démarrent — ${libellePortee(portee)}.`}
-        actions={<SelecteurPortee portee={portee} entiteActive={entite} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Lot S1 : les consultants quittent le menu court ; ils s'ouvrent d'ici. */}
+            <BoutonLien href="/consultants" taille="sm">
+              Consultants
+            </BoutonLien>
+            <SelecteurPortee portee={portee} entiteActive={entite} />
+          </div>
+        }
       >
         <BarreFiltres
           placeholderRecherche="Rechercher un consultant, un client, un besoin…"
