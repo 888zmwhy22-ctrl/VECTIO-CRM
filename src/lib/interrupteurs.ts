@@ -351,6 +351,12 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  FIN_DE_MOIS_RAPIDE: {
+    libelle: "Fin de mois en cinq minutes : valider les CRA, facturer, régler et reprendre les charges en quelques gestes",
+    chantier: "Audit « Business first », fin de mois",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

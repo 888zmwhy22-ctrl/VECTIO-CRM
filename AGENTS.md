@@ -2287,6 +2287,17 @@ décision, pas paraphraser le *quoi* du code.
       le dit. Tout se choisit dans des listes, sauf le montant d'un forfait.
       Le coût d'achat des HNO ne s'ajoute qu'à un coût tiré des jours : une
       paie Payfit le contient déjà.
+    - **LA FIN DE MOIS EN CINQ MINUTES** (audit Business first,
+      interrupteur `FIN_DE_MOIS_RAPIDE`, `services/fin-de-mois.ts`) : sur
+      Finance › Saisie, valider les CRA prévus, facturer les CRA validés
+      (émise aujourd'hui, 30 jours, TVA 20 %, numéro `SOCIETE-AAAA-NNNN`
+      qui suit le plus grand déjà pris), cocher des règlements, reprendre les
+      charges du mois précédent. Chaque ligne passe par `enregistrerCra`,
+      `enregistrerFacture`, `enregistrerCharges` : pas de transaction
+      d'ensemble, un compte rendu qui NOMME chaque ligne écartée, et rejouer
+      ne refait rien. **AUCUN CRA NI FACTURE AVANT LE D+** : une mission « à
+      démarrer », ou un mois antérieur à son démarrage (réel, sinon prévu),
+      est refusée par la saisie elle-même.
     - `tests/services/espace-finance.test.ts` ; `npm run test:ecrans`
       (contrôle 37 : Groupe = somme, coût inconnu jamais zéro, aucune facture
       en double ; contrôle 40 : chaque lien de l'espace s'ouvre, en COSMIC

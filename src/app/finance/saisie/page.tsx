@@ -24,6 +24,10 @@ import { lireSaisieFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import { peutSaisirFinance } from "@/lib/services/finance-saisie";
 import { LigneMissionFinance } from "@/app/finance/ligne-mission";
 import { cn } from "@/lib/utils";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { aFacturer, craAValider, listerFacturesARegler } from "@/lib/services/fin-de-mois";
+import { FinDeMois } from "@/app/finance/saisie/fin-de-mois";
+import { format } from "date-fns";
 
 export const metadata: Metadata = { title: "Finance · Saisie" };
 export const dynamic = "force-dynamic";
@@ -51,6 +55,17 @@ export default async function PageSaisieFinance({ searchParams }: { searchParams
   if (!resultat.succes) notFound();
   const saisie = resultat.donnees;
   const peutSaisir = peutSaisirFinance(contexte);
+  // Audit Business first : la fin de mois groupée, pour qui saisit.
+  const finDeMois = peutSaisir && fonctionActive("FIN_DE_MOIS_RAPIDE");
+  const facturesARegler = finDeMois
+    ? await listerFacturesARegler(
+        {
+          societe: saisie.societe,
+          codes: saisie.societe === SOCIETE_GROUPE ? saisie.societes.map((societe) => societe.code) : [saisie.societe],
+        },
+        contexte,
+      )
+    : [];
 
   const adresse = (changements: Partial<{ societe: string; annee: number; mois: number }>) => {
     const cible = { societe: saisie.societe, annee, mois, ...changements };
@@ -90,6 +105,18 @@ export default async function PageSaisieFinance({ searchParams }: { searchParams
             {annee + 1} →
           </BoutonLien>
         </div>
+
+        {finDeMois ? (
+          <FinDeMois
+            demande={{ societe: saisie.societe, annee, mois }}
+            libelleMois={`${NOMS_MOIS_LONGS[mois - 1]} ${annee}`}
+            libelleMoisPrecedent={NOMS_MOIS_LONGS[(mois + 10) % 12]}
+            craAValider={saisie.missions.filter(craAValider).length}
+            aFacturer={saisie.missions.filter(aFacturer).length}
+            facturesARegler={facturesARegler}
+            aujourdhui={format(maintenant, "yyyy-MM-dd")}
+          />
+        ) : null}
 
         {/* Les missions du mois */}
         <Carte className="overflow-hidden">

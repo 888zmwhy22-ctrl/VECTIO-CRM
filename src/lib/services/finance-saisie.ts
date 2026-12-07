@@ -86,6 +86,8 @@ async function lireMissionPourSaisie(missionId: string) {
       id: true,
       statut: true,
       archiveLe: true,
+      demarrageReelLe: true,
+      demarragePrevuLe: true,
       candidatId: true,
       compteId: true,
       entite: true,
@@ -99,6 +101,29 @@ async function lireMissionPourSaisie(missionId: string) {
     return { refus: echecEtat("Cette mission a été annulée avant de démarrer : rien à saisir.") } as const;
   }
   return { mission } as const;
+}
+
+/**
+ * PAS DE CRA NI DE FACTURE AVANT LE D+ (audit Business first) : une mission
+ * « à démarrer » n'a rien produit, et un mois antérieur à son démarrage réel
+ * non plus. Sans ce refus, un CRA saisi d'avance comptait du chiffre
+ * d'affaires réel sur une mission que personne n'avait démarrée.
+ */
+function refusAvantLeDPlus(
+  mission: { statut: string; demarrageReelLe: Date | null; demarragePrevuLe: Date },
+  mois: Mois,
+  quoi: "un CRA" | "une facture",
+) {
+  if (mission.statut === "A_DEMARRER") {
+    return echecEtat(`Cette mission n'a pas encore démarré (pas de D+) : ${quoi} se saisit après le démarrage.`);
+  }
+  // Une mission reprise d'avant le CRM peut n'avoir que sa date prévue.
+  const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+  const moisDuDemarrage = `${debut.getFullYear()}-${String(debut.getMonth() + 1).padStart(2, "0")}`;
+  if (mois < moisDuDemarrage) {
+    return echecEtat(`Cette mission a démarré en ${moisDuDemarrage} : pas de ${quoi === "un CRA" ? "CRA" : "facture"} pour ${mois}.`);
+  }
+  return null;
 }
 
 // -----------------------------------------------------------------------------
@@ -132,6 +157,8 @@ export async function enregistrerCra(
   const lue = await lireMissionPourSaisie(missionId);
   if (lue.refus) return lue.refus;
   const { mission } = lue;
+  const avantDPlus = refusAvantLeDPlus(mission, mois, "un CRA");
+  if (avantDPlus) return avantDPlus;
 
   // PAYFIT FAIT FOI quand il a parlé : on ne tape pas à côté de lui un second
   // CRA du même consultant pour le même mois — les jours compteraient deux fois.
@@ -239,6 +266,8 @@ export async function enregistrerFacture(
   const lue = await lireMissionPourSaisie(saisie.missionId);
   if (lue.refus) return lue.refus;
   const { mission } = lue;
+  const avantDPlus = refusAvantLeDPlus(mission, saisie.mois, "une facture");
+  if (avantDPlus) return avantDPlus;
 
   const existante = saisie.id ? await db.factureClient.findUnique({ where: { id: saisie.id } }) : null;
   if (saisie.id && !existante) return echecIntrouvable("Cette facture n'existe plus.");
