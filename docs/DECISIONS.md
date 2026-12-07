@@ -138,6 +138,44 @@ Interrupteur `DOSSIER_COMPETENCES` éteint en recette et en production
       compétences » : les deux apparaissent dans la liste des pièces, se
       téléchargent, et la Bibliothèque les retrouve sous la référence C-…
 
+### Lot 14 — Pas de double appel (07/12/2026)
+
+Couvert par `tests/reservation-contact.test.ts` (règle pure),
+`tests/services/reservations.test.ts` (sélection, client, numéro partagé,
+libération, listes, permission) et `npm run test:ecrans` (contrôle 34, dans
+les deux sens). Interrupteur `ANTI_DOUBLE_APPEL` : allumé en recette, ÉTEINT
+en production — éteint, le mode appel est celui d'avant (clients silencieux
+compris) et rien n'est réservé.
+
+- [ ] Un BM appelle un prospect (décroché) : le contact sort du mode appel
+      d'un collègue ou de son responsable ; il reste dans le sien
+- [ ] La base de prospection du collègue l'affiche « Suivi par X jusqu'au
+      JJ/MM », sans « Appeler maintenant » ; le compte sans personne à
+      appeler n'offre plus « Appeler ce compte »
+- [ ] Fiche du contact : bandeau « Suivi par X jusqu'au JJ/MM » ; la fiche
+      reste modifiable ; « Libérer » pour qui suit, sa ligne et le COSMIC
+      FOUNDER, absent pour un collègue d'une autre branche ; une libération
+      apparaît au journal (« Réservation »)
+- [ ] Un appel sans réponse (répondeur, NRP) ou un email envoyé : 14 jours ;
+      un email reçu : 90 jours
+- [ ] Deux fiches au même numéro, dans deux sociétés : l'appel de l'une
+      réserve l'autre ; un homonyme sans numéro commun n'est pas touché
+- [ ] Un contact client (D+, déjà client, mission non annulée, statut
+      « Client » ou « Client inactif ») n'est dans le mode appel de personne,
+      porteur compris ; une filiale cliente ne ferme pas sa maison-mère
+- [ ] « Ma journée » du porteur d'un compte client : « Mes clients sans
+      nouvelles depuis 30 jours » ; personne d'autre ne la voit
+- [ ] Réglages du pilotage : les deux délais (90 et 14) se règlent et se
+      journalisent
+- [ ] Une liste de prospection refuse un contact suivi par un collègue
+- [ ] Import Flunter : un appel sur un contact suivi par un collègue est
+      consigné ET signalé dans le compte rendu
+- [ ] Un BM désactivé : ses contacts reviennent dans le mode appel des autres
+- **Parcourus en local le 07/12/2026**, base de démonstration, en COSMIC
+  FOUNDER : la base et la fiche d'un contact appelé par Sofia Benali
+  (« Suivi par Sofia Benali jusqu'au 04/03 »), la libération (bandeau parti,
+  ligne au journal), les réglages, et « Ma journée » (10 clients silencieux).
+
 ### Lot 13 — Journal réservé au COSMIC FOUNDER (04/12/2026)
 
 Couvert par `tests/journal-reserve.test.ts`, `tests/architecture.test.ts`

@@ -71,6 +71,14 @@
   jamais. La clé de production ne vit que dans le coffre de production et
   le gestionnaire de mots de passe de Louis. Valeurs normalisées avant calcul : email en minuscules sans
   espaces, téléphone au format +33, profil LinkedIn sans paramètres.
+- **Pas de double appel** (lot 14, interrupteur `ANTI_DOUBLE_APPEL`) : un
+  contact avec qui un collaborateur a eu un vrai échange ne lui est
+  « réservé » que par un calcul sur les échanges déjà consignés — aucune
+  donnée nouvelle sur la personne. Seule une libération décidée à la main
+  s'écrit (`liberations_reservations` : le contact, qui le suivait, qui a
+  libéré, quand), au journal du contact, donc dans son export RGPD. Un
+  contact client ou suivi par un collègue sort du mode appel des autres :
+  c'est une limite de plus au démarchage, jamais une ouverture.
 - **Conservation appliquée** (lot I6, décision de Louis du 25/11/2026) :
   **36 mois**, réglables entre 6 et 36 dans Administration › Conservation
   RGPD, à compter de la date la plus récente entre le **dernier échange VENU

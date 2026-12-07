@@ -28,7 +28,13 @@ type Probabilites = {
 };
 
 export async function modifierReglageGeneral(
-  entree: Seuils & Probabilites & { jourPointHebdo: string; annoncerOuverturesAuGroupe: boolean },
+  entree: Seuils &
+    Probabilites & {
+      jourPointHebdo: string;
+      annoncerOuverturesAuGroupe: boolean;
+      joursReservationEchange: string;
+      joursReservationSansReponse: string;
+    },
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceReglages.modifierParametresPilotage(entree, await contexteCourant()),
@@ -40,6 +46,7 @@ export async function modifierReglageGeneral(
   // Les probabilités changent les montants pondérés de ces écrans-là.
   revalidatePath("/besoins");
   revalidatePath("/tableau-de-bord");
+  revalidatePath("/prospection");
   return { succes: true, message: "Réglage général enregistré." };
 }
 

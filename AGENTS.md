@@ -2038,6 +2038,45 @@ décision, pas paraphraser le *quoi* du code.
       livrée, ni en base, ne porte `VOIR_JOURNAL` ; `npm run test:ecrans`
       (contrôle 32) l'éprouve à l'écran, dans les deux sens.
 
+54. **Pas de double appel : un contact suivi par un collègue ou chez un
+    client sort du mode appel, jamais de la base ni de sa fiche** (lot 14,
+    interrupteur `ANTI_DOUBLE_APPEL`, décisions de Louis du 07/12/2026).
+
+    - **LA RÉSERVATION SE CALCULE, ELLE NE S'ÉCRIT PAS** (règle 20) : la
+      nature d'un échange et la réservation sont des fonctions pures
+      (`src/lib/reservation-contact.ts`) ; `services/reservations.ts` lit
+      les échanges et juge. Vrai échange (appel décroché — « pas intéressé »,
+      Flunter répondu sans issue compris —, message REÇU, rendez-vous pris ou
+      réalisé, sauf annulé) : 90 jours ; appel sans réponse ou message ENVOYÉ :
+      14 jours — réglables (`ParametresPilotage`, Réglages du pilotage). Celui
+      qui suit = l'auteur du DERNIER vrai échange ; un auteur désactivé ne
+      réserve plus rien. Les codes RDV / ECHANGE d'un panel ne réservent rien.
+    - **UNE SEULE PORTE, `blocagesDeDemarchage`** : la sélection
+      (`selectionnerProspects`, donc base, mode appel, « Ma journée », export),
+      les listes (`basculerContactDansListe`), le bilan Flunter, le refus de
+      doublon d'un contact et la prochaine personne de l'intelligence de
+      compte l'appellent. Un contact bloqué reste AFFICHÉ avec son motif
+      (`blocage`), jamais dans `ordre`. Sa propre réservation n'écarte rien.
+    - **ELLE IGNORE LE PÉRIMÈTRE ET LES SOCIÉTÉS**, comme l'opposition
+      (règle 17) : elle vaut sur la fiche et sur toutes les fiches au MÊME
+      NUMÉRO (`cleTelephone`, en mémoire), jamais sur un nom seul.
+      L'opposition au démarchage prime : un opposé n'a pas de « suivi par ».
+    - **LE CLIENT EST DÉFINI UNE FOIS** : `CLAUSE_COMPTE_CLIENT`
+      (`src/lib/prospection.ts`) et son jumeau `compteClientPourLeDemarchage`,
+      confrontés par un test — D+, déjà client avant le CRM, mission non
+      annulée, statut « Client » / « Client inactif », le compte lui-même
+      (une filiale cliente ne ferme pas sa maison-mère). `compteEstClient`
+      (règle 33) garde sa définition figée. Un client n'est dans le mode
+      appel de PERSONNE : son porteur le retrouve dans « Ma journée » après
+      30 jours de silence (`listerClientsSansNouvelles`).
+    - **LIBÉRER** (`libererReservation`) : qui suit, sa ligne (`ascendantsDe`),
+      ou `LIBERER_RESERVATIONS` (COSMIC FOUNDER seul, vérifié par
+      `tests/services/reservations.test.ts`). Jamais en « voir comme ». Une
+      ligne `liberations_reservations` par fiche au même numéro, et une ligne
+      `DECISION` au journal du contact. Elle lève les échanges SAISIS avant
+      elle (`creeLe`) : un appel consigné ensuite réserve de nouveau.
+    - `npm run test:ecrans` (contrôle 34) l'éprouve dans les deux sens.
+
 ## Avant de livrer
 
 ```bash

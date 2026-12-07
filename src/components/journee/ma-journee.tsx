@@ -209,6 +209,43 @@ export async function MaJournee({
           </Carte>
         ) : null}
 
+        {/* Lot 14 : mes clients silencieux depuis trente jours. Ils ne sont plus
+            dans le mode appel — ni le mien, ni celui d'un collègue : c'est le
+            porteur du compte qui les rappelle, depuis leur fiche. */}
+        {journee.clientsSansNouvelles && journee.clientsSansNouvelles.total > 0 ? (
+          <Carte aria-label="Mes clients sans nouvelles" data-clients-sans-nouvelles="" className="p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <Phone className="h-4 w-4 text-marque-texte" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">
+                Mes clients sans nouvelles depuis {journee.clientsSansNouvelles.jours} jours
+              </h2>
+              <span className="ml-auto text-xs text-texte-doux">
+                {pluriel(journee.clientsSansNouvelles.total, "contact")} à rappeler
+              </span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.clientsSansNouvelles.lignes.map((contact) => (
+                <li key={contact.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <Link href={`/contacts/${contact.id}`} className="font-semibold text-texte hover:text-marque-texte">
+                    {contact.nom}
+                  </Link>
+                  {contact.compte ? <span className="text-xs text-texte-doux">{contact.compte}</span> : null}
+                  <span className="ml-auto text-xs text-texte-doux">
+                    {contact.dernierContactLe
+                      ? `dernier échange le ${DATE_COURTE.format(contact.dernierContactLe)}`
+                      : "aucun échange consigné"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {journee.clientsSansNouvelles.total > journee.clientsSansNouvelles.lignes.length ? (
+              <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+                + {journee.clientsSansNouvelles.total - journee.clientsSansNouvelles.lignes.length} autres
+              </p>
+            ) : null}
+          </Carte>
+        ) : null}
+
         {journee.relancesSuivi.length + journee.relancesEvaluation.length > 0 ? (
           <Carte aria-label="Suivi des missions" className="p-0">
             <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">

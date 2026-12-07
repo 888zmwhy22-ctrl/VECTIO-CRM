@@ -59,6 +59,8 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
+import { antiDoubleAppelActif, blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
+import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -166,7 +168,11 @@ function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
 }
 
 /** « À appeler » et « à rappeler », tels que le référentiel les décrit. */
-function clauseStatut(filtres: FiltresBase, maintenant: Date): Prisma.ContactWhereInput | null {
+function clauseStatut(
+  filtres: FiltresBase,
+  maintenant: Date,
+  antiDoubleAppel = antiDoubleAppelActif(),
+): Prisma.ContactWhereInput | null {
   const finDuJour = endOfDay(maintenant);
   const seuilClient = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
 
@@ -186,13 +192,20 @@ function clauseStatut(filtres: FiltresBase, maintenant: Date): Prisma.ContactWhe
           },
           // Chez un CLIENT, c'est le silence : trente jours sans nouvelles,
           // quel que soit le statut — sauf qui a dit non ou reste injoignable.
-          {
-            AND: [
-              { compte: { is: COMPTE_CLIENT } },
-              { statut: { in: STATUTS_CLIENT_A_RELANCER } },
-              { OR: [{ dernierContactLe: null }, { dernierContactLe: { lt: seuilClient } }] },
-            ],
-          },
+          // LOT 14 : interrupteur allumé, un client ne s'appelle plus depuis
+          // le mode appel ; son porteur le retrouve dans « Ma journée »
+          // (`listerClientsSansNouvelles`).
+          ...(antiDoubleAppel
+            ? []
+            : [
+                {
+                  AND: [
+                    { compte: { is: COMPTE_CLIENT } },
+                    { statut: { in: STATUTS_CLIENT_A_RELANCER } },
+                    { OR: [{ dernierContactLe: null }, { dernierContactLe: { lt: seuilClient } }] },
+                  ],
+                },
+              ]),
         ],
       },
       // On lui a dit quand on rappellerait : il n'est pas « à appeler » avant.
@@ -251,6 +264,13 @@ export type ProspectSelectionne = {
   /** Échéance de la relance arrivée à terme, s'il y en a une. */
   relanceLe: Date | null;
   dernierContactLe: Date | null;
+  /**
+   * Lot 14 : pourquoi on ne l'appelle pas — « Client — contact géré par X »,
+   * « Suivi par X jusqu'au JJ/MM ». Un contact bloqué reste AFFICHÉ (la base
+   * dit qui le suit) mais n'entre jamais dans `ordre` : le mode appel ne le
+   * propose pas.
+   */
+  blocage: string | null;
 };
 
 export type CompteDeLaSelection = {
@@ -298,6 +318,8 @@ export type Selection = {
     jamaisAppeles: number;
     /** Prospects de la sélection suivis par un collègue (« Toute la base » seulement). */
     horsPerimetre: number;
+    /** Lot 14 : affichés, mais hors du mode appel (client, ou suivi par un collègue). */
+    bloques: number;
   };
 };
 
@@ -317,6 +339,8 @@ function comparerProspects(
   a: ProspectSelectionne & { seniorite: string | null; nom: string },
   b: ProspectSelectionne & { seniorite: string | null; nom: string },
 ): number {
+  // Un contact qu'on n'appelle pas ferme la marche de son compte.
+  if (!a.blocage !== !b.blocage) return a.blocage ? 1 : -1;
   if (a.relanceLe || b.relanceLe) {
     if (!a.relanceLe) return 1;
     if (!b.relanceLe) return -1;
@@ -384,8 +408,19 @@ export async function selectionnerProspects(
     else caches.push(ligne);
   }
 
-  const comptes = regrouper(visibles, filtres, contexte.utilisateurId);
-  const ordre = comptes.flatMap((compte) => compte.prospects.map((prospect) => prospect.id));
+  // LOT 14 : client, ou réservé à un collègue. Calculé sur les seuls
+  // contacts visibles : ce sont les seuls qu'on montre ou qu'on appelle.
+  const blocages = await blocagesDeDemarchage(
+    visibles.map((ligne) => ligne.id),
+    contexte,
+    maintenant,
+  );
+  const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
+
+  const comptes = regrouper(visibles, filtres, contexte.utilisateurId, blocages);
+  const ordre = comptes.flatMap((compte) =>
+    compte.prospects.filter((prospect) => !prospect.blocage).map((prospect) => prospect.id),
+  );
   const ailleursParCompte = toutLaBase ? suivisAilleurs(caches, filtres) : [];
   const parId = new Map(comptes.map((compte) => [compte.id, compte]));
   for (const compte of ailleursParCompte) {
@@ -405,9 +440,10 @@ export async function selectionnerProspects(
     stats: {
       contacts: ordre.length,
       comptes: comptes.length,
-      aRappelerAujourdhui: visibles.filter((ligne) => ligne.taches.length > 0).length,
-      jamaisAppeles: visibles.filter((ligne) => !ligne.dernierContactLe).length,
+      aRappelerAujourdhui: appelables.filter((ligne) => ligne.taches.length > 0).length,
+      jamaisAppeles: appelables.filter((ligne) => !ligne.dernierContactLe).length,
       horsPerimetre: caches.length,
+      bloques: visibles.length - appelables.length,
     },
   };
 }
@@ -416,6 +452,7 @@ function regrouper(
   lignes: (LigneLegere & { taches: { echeanceLe: Date }[] })[],
   filtres: FiltresBase,
   moi: string | null,
+  blocages: ReadonlyMap<string, Blocage>,
 ): CompteDeLaSelection[] {
   const groupes = new Map<string, CompteDeLaSelection & { cles: (ProspectSelectionne & { seniorite: string | null; nom: string })[] }>();
 
@@ -443,6 +480,7 @@ function regrouper(
       compteId: ligne.compteId,
       relanceLe: ligne.taches[0]?.echeanceLe ?? null,
       dernierContactLe: ligne.dernierContactLe,
+      blocage: blocages.get(ligne.id)?.libelle ?? null,
       seniorite: ligne.seniorite,
       nom: ligne.nom,
     });
@@ -453,7 +491,13 @@ function regrouper(
     const { cles, ...reste } = groupe;
     return {
       ...reste,
-      prospects: cles.map(({ id, compteId, relanceLe, dernierContactLe }) => ({ id, compteId, relanceLe, dernierContactLe })),
+      prospects: cles.map(({ id, compteId, relanceLe, dernierContactLe, blocage }) => ({
+        id,
+        compteId,
+        relanceLe,
+        dernierContactLe,
+        blocage,
+      })),
       _tete: cles[0],
     };
   });
@@ -555,6 +599,7 @@ export async function detaillerProspects(ids: readonly string[]) {
 
 export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
   relanceLe: Date | null;
+  blocage: string | null;
   metiers: string[];
 };
 
@@ -606,6 +651,7 @@ export async function lireBaseProspection(
             ? {
                 ...detail,
                 relanceLe: prospect.relanceLe,
+                blocage: prospect.blocage,
                 metiers: metiersDuPoste(detail.intitulePoste, detail.departement).map((m) =>
                   libelle(METIERS_PROSPECT, m),
                 ),
@@ -836,7 +882,7 @@ export async function lireSessionAppel(
   const comptesParId = new Map(elargie.comptes.map((compte) => [compte.id ?? "", compte]));
   const restantsParCompte = new Map<string, number>();
   for (const compte of selection.comptes) {
-    restantsParCompte.set(compte.id ?? "", compte.prospects.filter((p) => !traites.has(p.id)).length);
+    restantsParCompte.set(compte.id ?? "", compte.prospects.filter((p) => !p.blocage && !traites.has(p.id)).length);
   }
   const traitesParCompte = new Map<string, number>();
   for (const compte of elargie.comptes) {
@@ -942,7 +988,9 @@ export async function compterProspectionDuJour(contexte: Contexte, maintenant = 
   // Clients et prospects PARTAGENT la sélection : un contact sans entreprise
   // est un prospect (`clauseCriteres`). Les deux nombres font donc le total,
   // et chaque lien ouvre exactement sa part.
-  const clients = selection.comptes.filter((c) => c.client).reduce((n, c) => n + c.prospects.length, 0);
+  const clients = selection.comptes
+    .filter((c) => c.client)
+    .reduce((n, c) => n + c.prospects.filter((p) => !p.blocage).length, 0);
   return {
     total: selection.stats.contacts,
     clients,
@@ -953,5 +1001,57 @@ export async function compterProspectionDuJour(contexte: Contexte, maintenant = 
       clients: `/prospection?${versRequete({ ...filtres, comptes: "CLIENTS" })}`,
       prospects: `/prospection?${versRequete({ ...filtres, comptes: "PROSPECTS" })}`,
     },
+  };
+}
+
+/** Combien de clients silencieux « Ma journée » montre avant « + N autres ». */
+const CLIENTS_SANS_NOUVELLES_AFFICHES = 8;
+
+/**
+ * LOT 14 — LES CLIENTS SANS NOUVELLES DEPUIS TRENTE JOURS, chez leur seul
+ * porteur. Ils ont quitté le mode appel (un client ne se démarche pas à
+ * froid, ni par un collègue) : c'est ici que celui qui porte le compte les
+ * retrouve. Même règle de silence qu'avant (`JOURS_SANS_NOUVELLES_CLIENT`,
+ * sauf qui a dit non ou reste injoignable), même définition du client que le
+ * mode appel (`CLAUSE_COMPTE_CLIENT`).
+ *
+ * `null` interrupteur éteint : le mode appel les propose encore.
+ */
+export async function listerClientsSansNouvelles(contexte: Contexte, maintenant = new Date()) {
+  if (!antiDoubleAppelActif() || !contexte.utilisateurId) return null;
+  const seuil = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
+  const where: Prisma.ContactWhereInput = {
+    ...ACTIF,
+    optOut: false,
+    statut: { in: STATUTS_CLIENT_A_RELANCER },
+    compte: { is: { ...ACTIF, ...CLAUSE_COMPTE_CLIENT, proprietaireId: contexte.utilisateurId } },
+    OR: [{ dernierContactLe: null }, { dernierContactLe: { lt: seuil } }],
+  };
+  const [total, contacts] = await Promise.all([
+    db.contact.count({ where }),
+    db.contact.findMany({
+      where,
+      orderBy: [{ dernierContactLe: { sort: "asc", nulls: "first" } }, { nom: "asc" }],
+      take: CLIENTS_SANS_NOUVELLES_AFFICHES,
+      select: {
+        id: true,
+        prenom: true,
+        nom: true,
+        intitulePoste: true,
+        dernierContactLe: true,
+        compte: { select: { id: true, nom: true } },
+      },
+    }),
+  ]);
+  return {
+    total,
+    jours: JOURS_SANS_NOUVELLES_CLIENT,
+    lignes: contacts.map((c) => ({
+      id: c.id,
+      nom: nomComplet(c.prenom, c.nom),
+      poste: c.intitulePoste,
+      compte: c.compte?.nom ?? null,
+      dernierContactLe: c.dernierContactLe,
+    })),
   };
 }

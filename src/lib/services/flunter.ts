@@ -30,6 +30,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { cleTelephone } from "@/lib/dedoublonnage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
@@ -46,6 +47,12 @@ export type BilanFlunter = {
   dejaConnus: number;
   /** Les appels non consignés, chacun avec sa raison. */
   ecartes: { repere: string; motif: string }[];
+  /**
+   * Lot 14 : les appels CONSIGNÉS sur un contact qu'un collègue suivait, ou
+   * chez un client. L'appel a eu lieu, il s'écrit ; mais il le dit, pour que
+   * le double appel se règle entre les deux personnes plutôt qu'au téléphone.
+   */
+  signales: { repere: string; motif: string }[];
 };
 
 /** Statuts Flunter d'un appel encore en cours : 0 créé, 1 lancé, 2 sonne. */
@@ -135,7 +142,7 @@ export async function importerAppelsFlunter(
   const lus = await lireAppels(lire, cle, uuid.donnees, du, maintenant);
   if (!lus.succes) return echec(lus.message);
 
-  const bilan: BilanFlunter = { consignes: 0, dejaConnus: 0, ecartes: [] };
+  const bilan: BilanFlunter = { consignes: 0, dejaConnus: 0, ecartes: [], signales: [] };
   if (lus.donnees.illisibles > 0) {
     bilan.ecartes.push({ repere: `${lus.donnees.illisibles} appel(s)`, motif: "Réponse de Flunter incomplète (identifiant ou date absents)." });
   }
@@ -149,6 +156,7 @@ export async function importerAppelsFlunter(
     ).map((a) => a.sourceExterneId),
   );
   const { parEmail, parNumero } = await annuaire();
+  const aConsigner: { appel: AppelFlunter; repere: string; contact: ContactAppele }[] = [];
 
   for (const appel of sortants) {
     const repere = `${appel.contactNom ?? appel.numero ?? "Appel"} — ${appel.le.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}`;
@@ -189,7 +197,18 @@ export async function importerAppelsFlunter(
       bilan.ecartes.push({ repere, motif: `${contact.nom} est opposé(e) au démarchage : l'appel n'est pas consigné, à vérifier.` });
       continue;
     }
+    aConsigner.push({ appel, repere, contact });
+  }
 
+  // Lot 14 : qui suivait ces contacts AVANT ces appels — lu une fois, avant
+  // d'écrire, sinon l'appel répondu se serait déjà réservé à soi.
+  const blocages = await blocagesDeDemarchage(
+    [...new Set(aConsigner.map((a) => a.contact.id))],
+    contexte,
+    maintenant,
+  );
+
+  for (const { appel, repere, contact } of aConsigner) {
     const resultat = await creerActivite(
       {
         type: "APPEL",
@@ -203,8 +222,11 @@ export async function importerAppelsFlunter(
       contexte,
       { source: SOURCE_FLUNTER, sourceId: cleAppel(appel.uuid) },
     );
-    if (resultat.succes) bilan.consignes += 1;
-    else bilan.ecartes.push({ repere, motif: resultat.message });
+    if (resultat.succes) {
+      bilan.consignes += 1;
+      const blocage = blocages.get(contact.id);
+      if (blocage) bilan.signales.push({ repere, motif: `${blocage.libelle} : consigné, à voir avec la personne qui le suit.` });
+    } else bilan.ecartes.push({ repere, motif: resultat.message });
   }
 
   return reussite(bilan);

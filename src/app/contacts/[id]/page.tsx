@@ -42,6 +42,8 @@ import { restaurerContact } from "@/app/contacts/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheContact } from "@/lib/services/contacts";
+import { lireReservationDuContact } from "@/lib/services/reservations";
+import { BandeauReservation } from "@/app/contacts/[id]/bandeau-reservation";
 import {
   CE_QUI_EST_EFFACE_CONTACT,
   CE_QUI_RESTE_CONTACT,
@@ -89,7 +91,7 @@ export default async function FicheContact({
   const afficherArchives = archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue] = await Promise.all([
+  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue, reservation] = await Promise.all([
     lireFicheContact(id, { archives: afficherArchives }, contexte),
     db.liste.findMany({
       orderBy: { nom: "asc" },
@@ -99,6 +101,8 @@ export default async function FicheContact({
     lireJournalReserve("CONTACT", id, contexte),
     // Lot I6 : l'échéance et l'anonymisation, pour qui en décide seulement.
     lireConservationDuContact(id, contexte),
+    // Lot 14 : qui le suit, et si l'on peut le libérer.
+    lireReservationDuContact(id, contexte),
   ]);
 
   // La barrière est dans le service ; `notFound()` n'est que la politesse due
@@ -201,6 +205,11 @@ export default async function FicheContact({
               </p>
             </div>
           </div>
+        ) : null}
+
+        {/* Lot 14 : l'opposition prime — un opposé n'a pas de « suivi par ». */}
+        {reservation && !contact.optOut && !contact.archiveLe ? (
+          <BandeauReservation contactId={contact.id} {...reservation} />
         ) : null}
 
         <div className="grid gap-6 lg:grid-cols-3">

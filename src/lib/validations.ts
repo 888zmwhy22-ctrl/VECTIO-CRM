@@ -2422,6 +2422,11 @@ export const schemaParametresPilotage = z.object({
   // Audit du 16/11/2026 : ABSENT, il ne change pas — même raison que les
   // probabilités.
   annoncerOuverturesAuGroupe: z.boolean().optional(),
+  // Lot 14 : les délais de réservation d'un contact. ABSENTS, ils ne changent
+  // pas — même raison que les probabilités. Au moins un jour : zéro ferait
+  // disparaître la règle sans le dire.
+  joursReservationEchange: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
+  joursReservationSansReponse: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
 });
 
 /** Seuil personnel facultatif : VIDE = suivre le réglage général. */

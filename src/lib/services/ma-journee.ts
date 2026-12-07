@@ -55,7 +55,7 @@ import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
 import { lireAccordsADonner, lireAvisDemarrage } from "@/lib/services/demarrage";
 import { compterPourObjectif, lireObjectifsSurPeriode, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { compterProspectionDuJour } from "@/lib/services/prospection";
+import { compterProspectionDuJour, listerClientsSansNouvelles } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
 import { seuilsDe, type SeuilsDeCharge } from "@/lib/services/reglages-pilotage";
 import { lireAvisVenteCroisee } from "@/lib/services/tableau-besoins";
@@ -151,6 +151,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesEvaluation,
     relancesRh,
     actionsDocuments,
+    clientsSansNouvelles,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -217,6 +218,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Lot 11b : la vigilance des sous-traitants de MES missions, et mes
     // contrats clients deux mois avant leur échéance. Calculé ici (règle 20).
     lireActionsDocumentsRequises(contexte, maintenant),
+    // Lot 14 : mes clients silencieux depuis trente jours. Ils ont quitté le
+    // mode appel ; c'est ici que le porteur du compte les retrouve.
+    listerClientsSansNouvelles(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -286,6 +290,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesEvaluation,
     relancesRh,
     actionsDocuments,
+    clientsSansNouvelles,
     besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

@@ -56,6 +56,8 @@ export async function lireParametresPilotage(): Promise<
     | "probabiliteRt"
     | "probabiliteRPlus"
     | "annoncerOuverturesAuGroupe"
+    | "joursReservationEchange"
+    | "joursReservationSansReponse"
   >
 > {
   const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
@@ -70,6 +72,8 @@ export async function lireParametresPilotage(): Promise<
       probabiliteRt: PONDERATIONS_PIPELINE.RT,
       probabiliteRPlus: PONDERATIONS_PIPELINE.R_PLUS,
       annoncerOuverturesAuGroupe: false,
+      joursReservationEchange: 90,
+      joursReservationSansReponse: 14,
     }
   );
 }

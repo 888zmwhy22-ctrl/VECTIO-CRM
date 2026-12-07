@@ -89,6 +89,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_CONSEILS_DIRECTION",
       // Lot 13 : le journal des modifications ne se lit que par lui.
       "VOIR_JOURNAL",
+      // Lot 14 : lever la réservation d'un contact que l'on ne suit pas.
+      "LIBERER_RESERVATIONS",
       "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",

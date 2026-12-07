@@ -111,6 +111,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // l'import les signale « collaborateur inactif ».
   { modele: "CorrespondanceResponsableImport", colonne: "utilisateurId", libelle: "correspondance(s) d'import", compter: (id) => db.correspondanceResponsableImport.count({ where: { utilisateurId: id } }) },
   { modele: "CorrespondanceResponsableImport", colonne: "modifieParId", libelle: "correspondance(s) d'import fixée(s)", compter: (id) => db.correspondanceResponsableImport.count({ where: { modifieParId: id } }) },
+  // Lot 14 : lever une réservation est une décision ; en avoir eu une levée,
+  // c'est avoir suivi un contact.
+  { modele: "LiberationReservation", colonne: "libereParId", libelle: "réservation(s) de contact levée(s)", compter: (id) => db.liberationReservation.count({ where: { libereParId: id } }) },
+  { modele: "LiberationReservation", colonne: "reservationDeId", libelle: "réservation(s) de contact levée(s) sur ses contacts", compter: (id) => db.liberationReservation.count({ where: { reservationDeId: id } }) },
   { modele: "OuvertureDeCompte", colonne: "ouvertParId", libelle: "ouverture(s) de compte", compter: (id) => db.ouvertureDeCompte.count({ where: { ouvertParId: id } }) },
   { modele: "ReunionTeams", colonne: "organisateurId", libelle: "réunion(s) analysée(s)", compter: (id) => db.reunionTeams.count({ where: { organisateurId: id } }) },
   { modele: "PropositionIA", colonne: "decideParId", libelle: "proposition(s) d'IA décidée(s)", compter: (id) => db.propositionIA.count({ where: { decideParId: id } }) },

@@ -2628,56 +2628,149 @@ async function uneIdentiteNonInviteeNEntrePas(utilisateurs: Personne[]) {
   });
   const inconnu: Personne = { id: `oid-inconnu-${suffixe}`, prenom: "Compte", nom: "DuTenant", email: `tenant-${suffixe}@vectio.test`, habilitation: "" };
   const desactive: Personne = { id: partie.id, prenom: partie.prenom, nom: partie.nom, email: partie.email, habilitation: "ALTERNANT" };
+  try {
 
-  const adresses = [
-    "/",
-    "/tableau-de-bord",
-    "/candidats",
-    `/candidats/${candidat.id}`,
-    "/comptes",
-    "/administration",
-    `/documents/${document.id}`,
-    "/exports/contacts",
-    "/api/v1/comptes",
-    "/api/v1/openapi.json",
-    "/mcp",
-    "/api/annonces",
-  ];
-  const MESSAGE = "Accès non autorisé";
-  const avant = await db.utilisateur.count();
+    const adresses = [
+      "/",
+      "/tableau-de-bord",
+      "/candidats",
+      `/candidats/${candidat.id}`,
+      "/comptes",
+      "/administration",
+      `/documents/${document.id}`,
+      "/exports/contacts",
+      "/api/v1/comptes",
+      "/api/v1/openapi.json",
+      "/mcp",
+      "/api/annonces",
+    ];
+    const MESSAGE = "Accès non autorisé";
+    const avant = await db.utilisateur.count();
 
-  for (const [libelle, qui] of [
-    ["un compte du tenant sans fiche", inconnu],
-    ["une fiche désactivée", desactive],
-  ] as const) {
-    const fuites: string[] = [];
-    for (const adresse of adresses) {
-      const reponse = await fetch(`${BASE}${adresse}`, { headers: enTetesDe(qui, "mistral"), redirect: "manual" });
-      const corps = await reponse.text();
-      if (reponse.status !== 403 || !corps.startsWith(MESSAGE) || corps.includes(candidat.nom)) {
-        fuites.push(`${adresse} → ${reponse.status}`);
+    for (const [libelle, qui] of [
+      ["un compte du tenant sans fiche", inconnu],
+      ["une fiche désactivée", desactive],
+    ] as const) {
+      const fuites: string[] = [];
+      for (const adresse of adresses) {
+        const reponse = await fetch(`${BASE}${adresse}`, { headers: enTetesDe(qui, "mistral"), redirect: "manual" });
+        const corps = await reponse.text();
+        if (reponse.status !== 403 || !corps.startsWith(MESSAGE) || corps.includes(candidat.nom)) {
+          fuites.push(`${adresse} → ${reponse.status}`);
+        }
       }
+      // Une ACTION serveur est un POST : elle passe par la même porte.
+      const action = await fetch(`${BASE}/candidats`, {
+        method: "POST",
+        headers: { ...enTetesDe(qui, "mistral"), "next-action": "0".repeat(42), "content-type": "text/plain;charset=UTF-8" },
+        body: "[]",
+        redirect: "manual",
+      });
+      if (action.status !== 403) fuites.push(`action serveur → ${action.status}`);
+      verifier(`${libelle} : 403 « ${MESSAGE} » sur les ${adresses.length + 1} portes`, fuites.length === 0, fuites.join(", "));
     }
-    // Une ACTION serveur est un POST : elle passe par la même porte.
-    const action = await fetch(`${BASE}/candidats`, {
-      method: "POST",
-      headers: { ...enTetesDe(qui, "mistral"), "next-action": "0".repeat(42), "content-type": "text/plain;charset=UTF-8" },
-      body: "[]",
-      redirect: "manual",
-    });
-    if (action.status !== 403) fuites.push(`action serveur → ${action.status}`);
-    verifier(`${libelle} : 403 « ${MESSAGE} » sur les ${adresses.length + 1} portes`, fuites.length === 0, fuites.join(", "));
+    verifier("aucune fiche n'est née de ces requêtes", (await db.utilisateur.count()) === avant);
+    verifier(
+      "ni la fiche désactivée n'a été rattachée au compte Microsoft",
+      (await db.utilisateur.findUniqueOrThrow({ where: { id: partie.id }, select: { entraOid: true } })).entraOid === null,
+    );
+  } finally {
+    // La fiche du contrôle n'a laissé AUCUNE trace (règle 31) : elle part.
+    // Restée en base, le passage suivant la comptait parmi les personnes qui
+    // ouvrent le sourcing (contrôle 15), et la porte lui répondait 403.
+    await db.utilisateur.delete({ where: { id: partie.id } });
   }
-  verifier("aucune fiche n'est née de ces requêtes", (await db.utilisateur.count()) === avant);
-  verifier(
-    "ni la fiche désactivée n'a été rattachée au compte Microsoft",
-    (await db.utilisateur.findUniqueOrThrow({ where: { id: partie.id }, select: { entraOid: true } })).entraOid === null,
-  );
 
   const page = await ouvrir(`/candidats/${candidat.id}`, temoin);
   verifier("une personne invitée et active, elle, ouvre la même fiche", page.statut === 200, `Statut ${page.statut}.`);
   const sante = await fetch(`${BASE}/sante`);
   verifier("la sonde /sante reste publique", sante.status === 200, `Statut ${sante.status}.`);
+}
+
+/**
+ * 34. PAS DE DOUBLE APPEL (lot 14). Un contact NEUF, porté par un Manager, sur
+ * un prospect neuf — rien d'avant ne le réserve. Dans les DEUX sens :
+ *   · avant l'appel, le Manager ET son responsable l'ont dans leur mode appel ;
+ *   · après l'appel du Manager, il sort du mode appel du responsable (la base
+ *     l'affiche « Suivi par … », la fiche aussi) et reste dans celui du Manager ;
+ *   · le compte devient client : il sort du mode appel de TOUS, Manager compris.
+ * Sans le premier temps, un mode appel qui ne montrerait plus rien passerait.
+ */
+async function pasDeDoubleAppel(utilisateurs: Personne[]) {
+  titre("34. Pas de double appel");
+  if (!fonctionsActives().has("ANTI_DOUBLE_APPEL")) {
+    verifier("l'interrupteur ANTI_DOUBLE_APPEL est allumé sur le poste", false);
+    return;
+  }
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, responsable: { is: { actif: true } } },
+    select: { id: true, responsableId: true, societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } } },
+  });
+  const choisi = managers.find((m) => m.societes.some((s) => s.societeCode !== "groupe"));
+  const appelant = utilisateurs.find((u) => u.id === choisi?.id);
+  const responsable = utilisateurs.find((u) => u.id === choisi?.responsableId);
+  if (!choisi || !appelant || !responsable) {
+    verifier("un Manager actif et son responsable existent dans le jeu de démonstration", false);
+    return;
+  }
+  const societe = choisi.societes.find((s) => s.societeCode !== "groupe")!.societeCode;
+  const marque = `Zephyrin${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: societe, proprietaireId: appelant.id } });
+  const contact = await db.contact.create({
+    data: { prenom: "Octave", nom: marque, compteId: compte.id, proprietaireId: appelant.id, entite: societe },
+  });
+  const criteres = `statut=TOUS&q=${marque}`;
+  // La recherche ne retient que ce contact : la session en compte un, ou aucun.
+  // On lit le décompte, pas le nom — l'écran répète la recherche « Zephyrin… ».
+  const dansLeModeAppel = async (qui: Personne) => {
+    // Une session neuve à chaque fois : ouverte avant l'appel, elle compterait
+    // le contact comme « déjà traité » au lieu de le proposer.
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const texte = (await ouvrir(`/prospection/appel?${criteres}&depuis=${depuis}`, qui, societe)).texte;
+    return /Contact\s*1\s*sur\s*1/.test(texte) && !/Personne à appeler dans cette sélection/.test(texte);
+  };
+
+  try {
+    verifier("avant tout appel, le contact est dans le mode appel du Manager", await dansLeModeAppel(appelant));
+    verifier("avant tout appel, il est aussi dans celui de son responsable", await dansLeModeAppel(responsable));
+
+    await db.activite.create({
+      data: {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Appel",
+        issueAppel: "PAS_INTERESSE",
+        contactId: contact.id,
+        compteId: compte.id,
+        auteurId: appelant.id,
+        // Une minute plus tôt : la session ouverte ensuite ne le compte pas traité.
+        creeLe: new Date(Date.now() - 60_000),
+        dateActivite: new Date(Date.now() - 60_000),
+      },
+    });
+    verifier("après l'appel du Manager, il reste dans SON mode appel", await dansLeModeAppel(appelant));
+    verifier("après l'appel du Manager, il sort du mode appel de son responsable", !(await dansLeModeAppel(responsable)));
+    const base = await ouvrir(`/prospection?${criteres}`, responsable, societe);
+    verifier(
+      "la base du responsable l'affiche encore, « Suivi par » le Manager",
+      base.html.includes("data-blocage-prospect") && base.texte.includes(`Suivi par ${appelant.prenom} ${appelant.nom}`),
+    );
+    const fiche = await ouvrir(`/contacts/${contact.id}`, responsable, societe);
+    verifier(
+      "la fiche s'ouvre pour le responsable et dit qui suit, avec « Libérer »",
+      fiche.statut === 200 && fiche.html.includes("data-reservation-contact") && fiche.texte.includes("Libérer"),
+      `Statut ${fiche.statut}.`,
+    );
+
+    await db.compte.update({ where: { id: compte.id }, data: { dejaClientAvantCrm: true } });
+    verifier("chez un client, il sort du mode appel du Manager aussi", !(await dansLeModeAppel(appelant)));
+    verifier("et de celui de son responsable", !(await dansLeModeAppel(responsable)));
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
 }
 
 async function main() {
@@ -2798,6 +2891,7 @@ async function main() {
     await lesExportsSontReserves(utilisateurs, besoin.id);
     await leJournalEstReserve(utilisateurs);
     await uneIdentiteNonInviteeNEntrePas(utilisateurs);
+    await pasDeDoubleAppel(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

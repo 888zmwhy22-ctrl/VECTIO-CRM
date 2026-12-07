@@ -153,6 +153,7 @@ async function main() {
   await db.contactDansListe.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
+  await db.liberationReservation.deleteMany();
   await db.contact.deleteMany();
   await db.liste.deleteMany();
   await db.filtreProspection.deleteMany();

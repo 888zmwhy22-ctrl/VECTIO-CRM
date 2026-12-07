@@ -23,6 +23,7 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtreContacts } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
@@ -345,6 +346,7 @@ export async function supprimerListe(
 export async function basculerContactDansListe(
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<{ contactId: string; listeId: string }>> {
   const analyse = schemaAppartenanceListe.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -390,6 +392,13 @@ export async function basculerContactDansListe(
     const fermes = await comptesFermesAuDemarchage(db, [contact.compteId]);
     const nom = fermes.get(contact.compteId);
     if (nom) return echec(refusDeProspection(nom));
+  }
+
+  // LOT 14 : un contact suivi par un collègue n'entre pas dans SA campagne —
+  // le mode appel ne le lui proposerait pas, la liste mentirait sur sa taille.
+  const blocage = (await blocagesDeDemarchage([contactId], contexte, maintenant)).get(contactId);
+  if (blocage?.type === "RESERVE") {
+    return echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`);
   }
 
   await db.contactDansListe.upsert({

@@ -28,9 +28,35 @@
  */
 
 import type { Prisma } from "@/generated/prisma/client";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { STATUTS_MISSION } from "@/lib/referentiels";
 
 /** Statuts qui ferment un compte au démarchage à froid. */
 const STATUTS_FERMES: readonly string[] = ["CLIENT", "CLIENT_INACTIF"];
+
+/** Les missions qui font un client : toutes, sauf celles annulées avant démarrage. */
+const MISSIONS_QUI_FONT_UN_CLIENT: string[] = STATUTS_MISSION.map((s) => s.valeur as string).filter(
+  (statut) => statut !== "ANNULEE_AVANT_DEMARRAGE",
+);
+
+/**
+ * LE CLIENT, DÉFINI UNE FOIS (lot 14, décision 4 de Louis) : un D+, « déjà
+ * client avant le CRM », une mission non annulée, ou le statut « Client » /
+ * « Client inactif ». Le compte LUI-MÊME : une filiale cliente ne rend pas
+ * client tout le groupe. Jumeau en mémoire : `compteClientPourLeDemarchage`
+ * (`src/lib/reservation-contact.ts`), confronté par un test.
+ *
+ * `compteEstClient` (business.ts) garde sa propre définition, FIGÉE à la prise
+ * (règle 33) : elle compte des objectifs passés, celle-ci décide qui on appelle.
+ */
+export const CLAUSE_COMPTE_CLIENT: Prisma.CompteWhereInput = {
+  OR: [
+    { ouverture: { isNot: null } },
+    { dejaClientAvantCrm: true },
+    { statut: { in: [...STATUTS_FERMES] } },
+    { missions: { some: { archiveLe: null, statut: { in: MISSIONS_QUI_FONT_UN_CLIENT } } } },
+  ],
+};
 
 /** Client Prisma ou transaction : la question se pose dans les deux. */
 type ClientLecture = Pick<Prisma.TransactionClient, "compte">;
@@ -44,6 +70,9 @@ type ClientLecture = Pick<Prisma.TransactionClient, "compte">;
 export async function comptesFermesAuDemarchage(
   client: ClientLecture,
   compteIds: readonly string[],
+  // Lot 14 : interrupteur allumé, la définition unique du client (D+, déjà
+  // client, mission, statut) ; éteint, celle d'avant (statut ou D+).
+  definitionUnique = fonctionActive("ANTI_DOUBLE_APPEL"),
 ): Promise<Map<string, string>> {
   const utiles = [...new Set(compteIds.filter(Boolean))];
   if (utiles.length === 0) return new Map();
@@ -53,7 +82,9 @@ export async function comptesFermesAuDemarchage(
       id: { in: utiles },
       // L'ensemble à INCLURE, jamais une négation : `NOT (… IN …)` vaut NULL
       // sur une colonne vide et perdrait des lignes (règle 17).
-      OR: [{ statut: { in: [...STATUTS_FERMES] } }, { ouverture: { isNot: null } }],
+      ...(definitionUnique
+        ? CLAUSE_COMPTE_CLIENT
+        : { OR: [{ statut: { in: [...STATUTS_FERMES] } }, { ouverture: { isNot: null } }] }),
     },
     select: { id: true, nom: true },
   });
