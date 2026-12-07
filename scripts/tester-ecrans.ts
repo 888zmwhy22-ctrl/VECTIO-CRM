@@ -1045,6 +1045,9 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
   };
 
   const BANNIERES = ["Équilibré", "Agenda à remplir", "Focus besoins"];
+  // Ce qui dit « c'est bien Ma journée », avec ou sans Ma journée essentielle
+  // (lot S2, qui masque l'encadré « Ma charge business ») : le sous-titre.
+  const MARQUE_MA_JOURNEE = "voici ce qui rapporte le plus aujourd";
   // Le lecteur : chacun des actifs qui a une habilitation et une journée.
   const lecteurs = utilisateurs.filter((u) => u.habilitation && fiches.some((f) => f.id === u.id));
 
@@ -1054,10 +1057,10 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
     const journee = await ouvrir("/tableau-de-bord?onglet=journee", lecteur);
     verifier(
       `${lecteur.prenom} (${lecteur.habilitation}) : « Ma journée » s'ouvre sans redirection`,
-      journee.statut === 200 && journee.texte.includes("Ma charge business"),
+      journee.statut === 200 && journee.texte.includes(MARQUE_MA_JOURNEE),
       `Statut ${journee.statut}.`,
     );
-    if (journee.statut === 200 && journee.texte.includes("Ma charge business")) {
+    if (journee.statut === 200 && journee.texte.includes(MARQUE_MA_JOURNEE)) {
       // La bannière est la PREMIÈRE ligne d'état : on lit ce qui suit le sous-titre.
       const etats = BANNIERES.filter((b) => new RegExp(`\\n${b}\\n`).test(journee.texte));
       verifier(

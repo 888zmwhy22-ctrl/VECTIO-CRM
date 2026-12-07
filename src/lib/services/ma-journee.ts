@@ -143,6 +143,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   // Lot 16 : les objectifs sont mensuels — ceux du mois en cours.
   const mois = clePeriode(maintenant, "MOIS");
   const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
+  // Chantier « Simplification », lot S2 (docs/PLAN-SIMPLIFICATION.md).
+  const essentielle = fonctionActive("JOURNEE_ESSENTIELLE");
 
   const [
     fiche,
@@ -210,7 +212,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireObjectifsDuMois(moi, mois),
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
     lireEvenementsActivite(moiSeul, { debut: debutMois, fin: finMois }),
-    lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
+    // Lot S2 : Ma journée essentielle ne montre plus les D+ de la semaine —
+    // l'annonce plein écran les dit déjà (règle 30). Rien à lire, donc.
+    essentielle ? Promise.resolve([]) : lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
     compterProspectionDuJour(contexte, maintenant),
     // Lot 10d : ce que d'autres ont fait sur mes besoins (vente croisée).
     lireAvisVenteCroisee(contexte, maintenant),
@@ -224,7 +228,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // d'abord, chez mon responsable après deux jours ouvrés), et mes
     // candidats démarrés par un autre depuis sept jours. Calculés ici.
     lireAccordsADonner(contexte, maintenant),
-    lireAvisDemarrage(contexte, maintenant),
+    essentielle ? Promise.resolve([]) : lireAvisDemarrage(contexte, maintenant),
     // Lot « Qualité ISO 9001 » : mes actions qui arrivent à échéance, et les
     // réclamations que je pilote et qui attendent un geste. Calculé ici.
     lireRelancesQualite(contexte, maintenant),
@@ -298,6 +302,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // une fois, puis plus jamais.
     alerteIa: consommationIa && consommationIa.etat !== "NORMAL" ? consommationIa : null,
     aCompleter,
+    // Lot S2 : l'écran range ses alertes (trois visibles) et masque charge,
+    // agenda et démarrages quand c'est allumé.
+    essentielle,
     prenom: fiche?.prenom ?? null,
     nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : null,
     maintenant,

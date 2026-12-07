@@ -23,7 +23,7 @@
  * =============================================================================
  */
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ClipboardCheck,
@@ -47,6 +47,7 @@ import { dollarsEnClair } from "@/lib/ia/tarifs";
 import { RELANCES_QUALITE, RELANCES_RH, RELANCES_SUIVI, lireReferentiel } from "@/lib/referentiels";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
+import { classerAlertes, type AlerteJournee } from "@/lib/alertes-journee";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
 import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
@@ -138,6 +139,288 @@ export async function MaJournee({
   const prospectionEnTete = journee.charge.etat === "AGENDA_A_REMPLIR";
   const prospectionEnPause = journee.charge.etat === "FOCUS_BESOINS";
 
+  // Lot S2 (« Simplification ») : chaque alerte est un bloc nommé. Éteinte,
+  // Ma journée les montre à leur place d'avant ; allumée, `classerAlertes`
+  // les range (la loi, une décision attendue, l'argent) et en montre trois.
+  const essentielle = journee.essentielle;
+  const alerteAcces = demandesEnAttente > 0 ? (
+      <Link
+        href="/acces"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte transition-colors hover:border-attention"
+      >
+        <ShieldAlert className="size-4 shrink-0 text-attention" />
+        <span className="font-semibold">
+          {pluriel(demandesEnAttente, "demande d'accès", "demandes d'accès")} à un compte
+          {demandesEnAttente > 1 ? " attendent" : " attend"} votre décision
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1 text-marque-texte">
+          Décider <ArrowRight className="size-3.5" />
+        </span>
+      </Link>
+    ) : null;
+  const alertePointHebdo = journee.pointHebdo ? <RappelPointHebdo rappel={journee.pointHebdo} /> : null;
+  const alerteRgpd = journee.informationsRgpdEnRetard.length > 0 ? (
+      <Carte aria-label="Information RGPD en retard" className="border-danger/40 p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <ShieldAlert className="h-4 w-4 text-danger" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Information RGPD en retard</h2>
+          <span className="ml-auto text-xs text-texte-doux">
+            {pluriel(journee.informationsRgpdEnRetard.length, "candidat")} à informer
+          </span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.informationsRgpdEnRetard.map((candidat) => (
+            <li key={candidat.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <Link href={`/candidats/${candidat.id}#information-rgpd`} className="font-semibold text-texte hover:text-marque-texte">
+                {candidat.prenom} {candidat.nom}
+              </Link>
+              <span className="text-xs text-danger">
+                dû le {candidat.informationRgpdAvantLe ? DATE_COURTE.format(candidat.informationRgpdAvantLe) : "—"}
+              </span>
+              <span className="text-xs text-texte-doux">{candidat.email ?? "aucune adresse email sur la fiche"}</span>
+            </li>
+          ))}
+        </ul>
+      </Carte>
+    ) : null;
+  const alerteIa = journee.alerteIa ? (
+      <Carte aria-label="Appels à Claude" data-alerte-ia={journee.alerteIa.etat} className="flex flex-wrap items-center gap-3 p-4">
+        <Badge ton={journee.alerteIa.etat === "ATTEINT" ? "danger" : "attention"} petit>
+          {journee.alerteIa.etat === "ATTEINT" ? "Plafond atteint" : "Alerte"}
+        </Badge>
+        <p className="flex-1 text-sm text-texte">
+          Appels à Claude : {dollarsEnClair(journee.alerteIa.consommeMicrodollars)} ce mois-ci, sur un plafond de{" "}
+          {journee.alerteIa.plafondDollars} $.
+          {journee.alerteIa.etat === "ATTEINT" ? " Plus aucun appel ne part : le CRM lit par les règles." : ""}
+        </p>
+        <Link href="/administration/ia" className="text-sm font-semibold text-marque-texte hover:underline">
+          Voir les appels
+        </Link>
+      </Carte>
+    ) : null;
+  const alerteClients = journee.clientsSansNouvelles && journee.clientsSansNouvelles.total > 0 ? (
+      <Carte aria-label="Mes clients sans nouvelles" data-clients-sans-nouvelles="" className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <Phone className="h-4 w-4 text-marque-texte" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">
+            Mes clients sans nouvelles depuis {journee.clientsSansNouvelles.jours} jours
+          </h2>
+          <span className="ml-auto text-xs text-texte-doux">
+            {pluriel(journee.clientsSansNouvelles.total, "contact")} à rappeler
+          </span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.clientsSansNouvelles.lignes.map((contact) => (
+            <li key={contact.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <Link href={`/contacts/${contact.id}`} className="font-semibold text-texte hover:text-marque-texte">
+                {contact.nom}
+              </Link>
+              {contact.compte ? <span className="text-xs text-texte-doux">{contact.compte}</span> : null}
+              <span className="ml-auto text-xs text-texte-doux">
+                {contact.dernierContactLe
+                  ? `dernier échange le ${DATE_COURTE.format(contact.dernierContactLe)}`
+                  : "aucun échange consigné"}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {journee.clientsSansNouvelles.total > journee.clientsSansNouvelles.lignes.length ? (
+          <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+            + {journee.clientsSansNouvelles.total - journee.clientsSansNouvelles.lignes.length} autres
+          </p>
+        ) : null}
+      </Carte>
+    ) : null;
+  const alerteSuivi = journee.relancesSuivi.length + journee.relancesEvaluation.length > 0 ? (
+      <Carte aria-label="Suivi des missions" className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <ShieldAlert className="h-4 w-4 text-marque-texte" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Suivi des missions</h2>
+          <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesSuivi.length + journee.relancesEvaluation.length, "geste")} à faire</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.relancesSuivi.map((relance) => {
+            const quoi = lireReferentiel(RELANCES_SUIVI, relance.quoi);
+            return (
+              <li key={`${relance.missionId}-${relance.quoi}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={`/missions/${relance.missionId}`} className="font-semibold text-texte hover:text-marque-texte">
+                  {relance.libelle}
+                </Link>
+                <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
+                  {quoi.libelle}
+                </Badge>
+                <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
+                  {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
+                </span>
+              </li>
+            );
+          })}
+          {journee.relancesEvaluation.map((relance) => {
+            const quoi = lireReferentiel(RELANCES_SUIVI, relance.quoi);
+            return (
+              <li key={`${relance.candidatId}-${relance.quoi}-${relance.dueLe.getTime()}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={`/consultants/${relance.candidatId}`} className="font-semibold text-texte hover:text-marque-texte">
+                  {relance.libelle}
+                </Link>
+                <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
+                  {quoi.libelle}
+                </Badge>
+                <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
+                  {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Carte>
+    ) : null;
+  const alerteRh = journee.relancesRh.length > 0 ? (
+      <Carte aria-label="Bilans et entretiens" className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <ShieldAlert className="h-4 w-4 text-marque-texte" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Bilans et entretiens</h2>
+          <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesRh.length, "geste")} à faire</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.relancesRh.map((relance) => {
+            const quoi = lireReferentiel(RELANCES_RH, relance.quoi);
+            return (
+              <li key={`${relance.personne.id}-${relance.quoi}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={adresseDossierRh(relance.personne)} className="font-semibold text-texte hover:text-marque-texte">
+                  {relance.nom}
+                </Link>
+                <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
+                  {quoi.libelle}
+                </Badge>
+                {relance.dueLe ? (
+                  <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
+                    {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Carte>
+    ) : null;
+  const alerteDocuments = journee.actionsDocuments.length > 0 ? (
+      <Carte aria-label="Actions requises : documents" className="p-0" data-actions-documents>
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <FileWarning className="h-4 w-4 text-attention" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Action requise : documents</h2>
+          <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.actionsDocuments.length, "geste")} à faire</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.actionsDocuments.map((action) =>
+            action.quoi === "VIGILANCE" ? (
+              <li key={`v-${action.missionId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={`/missions/${action.missionId}#vigilance`} className="font-semibold text-texte hover:text-marque-texte">
+                  {action.reference} · {action.client}
+                </Link>
+                <Badge ton={action.echue ? "danger" : "attention"} petit>
+                  Vigilance sous-traitant
+                </Badge>
+                <span className="text-xs text-texte-doux">{action.pieces.join(", ")}</span>
+              </li>
+            ) : (
+              <li key={`c-${action.compteId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={`/comptes/${action.compteId}?onglet=informations#contrats-client`} className="font-semibold text-texte hover:text-marque-texte">
+                  {action.compte}
+                </Link>
+                <Badge ton={action.echu ? "danger" : "attention"} petit>
+                  Contrat client
+                </Badge>
+                <span className={cn("text-xs", action.echu ? "text-danger" : "text-texte-doux")}>
+                  {action.echu ? "échu le" : "à renouveler avant le"} {DATE_COURTE.format(new Date(`${action.echeanceLe}T12:00:00`))}
+                </span>
+              </li>
+            ),
+          )}
+        </ul>
+      </Carte>
+    ) : null;
+  const alerteQualite = journee.relancesQualite.length > 0 ? (
+      <Carte aria-label="Registre qualité" className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <ShieldAlert className="h-4 w-4 text-attention" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Registre qualité</h2>
+          <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesQualite.length, "geste")} à faire</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.relancesQualite.map((relance, index) => {
+            const quoi = lireReferentiel(RELANCES_QUALITE, relance.quoi);
+            return (
+              <li key={`${relance.reclamationId}-${relance.quoi}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                <Link href={`/qualite/reclamations/${relance.reclamationId}`} className="font-semibold text-texte hover:text-marque-texte">
+                  {relance.numero} · {relance.titre}
+                </Link>
+                <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
+                  {quoi.libelle}
+                </Badge>
+                {relance.echeanceLe ? (
+                  <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
+                    {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.echeanceLe)}
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </Carte>
+    ) : null;
+  const alerteAccords = journee.accordsADonner.length > 0 ? <DemandesAccord demandes={journee.accordsADonner} /> : null;
+  const alerteVenteCroisee = journee.avisVenteCroisee.length > 0 ? (
+      <Carte className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <Users className="h-4 w-4 text-marque-texte" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">Sur tes besoins</h2>
+          <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.avisVenteCroisee.map((avis, index) => (
+            <li key={`${avis.besoinId}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <span className="text-texte">
+                <strong className="font-semibold">{avis.auteur}</strong>{" "}
+                {avis.geste === "CV" ? "a envoyé le CV de" : "a présenté en RT"}{" "}
+                <strong className="font-semibold">{avis.candidat}</strong> sur ton besoin{" "}
+                <Link href={`/besoins/${avis.besoinId}`} className="text-marque-texte hover:text-marque-texte-fort">
+                  {avis.reference}
+                </Link>
+              </span>
+              <span className="text-xs text-texte-doux">
+                {avis.titre} · {DATE_COURTE.format(avis.date)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Carte>
+    ) : null;
+  const alertes: AlerteJournee<ReactNode>[] = (
+    [
+      { cle: "rgpd", priorite: "LOI", enRetard: true, contenu: alerteRgpd },
+      {
+        cle: "documents",
+        priorite: "LOI",
+        enRetard: journee.actionsDocuments.some((action) => (action.quoi === "VIGILANCE" ? action.echue : action.echu)),
+        contenu: alerteDocuments,
+      },
+      { cle: "acces", priorite: "DECISION", enRetard: false, contenu: alerteAcces },
+      { cle: "accords", priorite: "DECISION", enRetard: false, contenu: alerteAccords },
+      { cle: "point-hebdo", priorite: "DECISION", enRetard: false, contenu: alertePointHebdo },
+      { cle: "rh", priorite: "DECISION", enRetard: journee.relancesRh.some((r) => r.enRetard), contenu: alerteRh },
+      { cle: "qualite", priorite: "DECISION", enRetard: journee.relancesQualite.some((r) => r.enRetard), contenu: alerteQualite },
+      { cle: "clients", priorite: "ARGENT", enRetard: false, contenu: alerteClients },
+      {
+        cle: "suivi",
+        priorite: "ARGENT",
+        enRetard: [...journee.relancesSuivi, ...journee.relancesEvaluation].some((r) => r.enRetard),
+        contenu: alerteSuivi,
+      },
+      { cle: "vente-croisee", priorite: "ARGENT", enRetard: false, contenu: alerteVenteCroisee },
+      { cle: "ia", priorite: "ARGENT", enRetard: journee.alerteIa?.etat === "ATTEINT", contenu: alerteIa },
+    ] satisfies AlerteJournee<ReactNode>[]
+  ).filter((alerte) => alerte.contenu !== null);
+
   return (
     <>
       <EnTetePage
@@ -147,21 +430,7 @@ export async function MaJournee({
       />
 
       <div className="space-y-5 p-4 sm:p-8">
-        {demandesEnAttente > 0 ? (
-          <Link
-            href="/acces"
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-attention/40 bg-attention-doux px-4 py-3 text-sm text-texte transition-colors hover:border-attention"
-          >
-            <ShieldAlert className="size-4 shrink-0 text-attention" />
-            <span className="font-semibold">
-              {pluriel(demandesEnAttente, "demande d'accès", "demandes d'accès")} à un compte
-              {demandesEnAttente > 1 ? " attendent" : " attend"} votre décision
-            </span>
-            <span className="ml-auto inline-flex items-center gap-1 text-marque-texte">
-              Décider <ArrowRight className="size-3.5" />
-            </span>
-          </Link>
-        ) : null}
+        {essentielle ? null : alerteAcces}
         {/* --- La bannière d'état ------------------------------------------ */}
         <div role="status" className={cn("flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl border px-4 py-3", banniere.classes)}>
           <span className={cn("text-sm font-bold", banniere.accent)}>{banniere.titre}</span>
@@ -177,235 +446,36 @@ export async function MaJournee({
           </Carte>
         ) : null}
 
+        {/* Lot S2 : trois alertes, rangées ; les autres derrière « + N ». */}
+        {essentielle ? <AlertesRangees alertes={alertes} /> : null}
+
         {/* Lot 10f : le point hebdo. Mon point à remplir (ou en retard), les
             points envoyés qui attendent MA validation, les retards de mon
             équipe. Rien n'est posé en tâche : tout se calcule ici. */}
-        {journee.pointHebdo ? <RappelPointHebdo rappel={journee.pointHebdo} /> : null}
+        {essentielle ? null : alertePointHebdo}
 
         {/* Lot 10e : l'information RGPD d'un candidat sourcé est due dans le
             mois (article 14). En retard, elle remonte ici, en rouge, chez qui
             le suit — c'est une obligation légale, pas une relance. */}
-        {journee.informationsRgpdEnRetard.length > 0 ? (
-          <Carte aria-label="Information RGPD en retard" className="border-danger/40 p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <ShieldAlert className="h-4 w-4 text-danger" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Information RGPD en retard</h2>
-              <span className="ml-auto text-xs text-texte-doux">
-                {pluriel(journee.informationsRgpdEnRetard.length, "candidat")} à informer
-              </span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.informationsRgpdEnRetard.map((candidat) => (
-                <li key={candidat.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <Link href={`/candidats/${candidat.id}#information-rgpd`} className="font-semibold text-texte hover:text-marque-texte">
-                    {candidat.prenom} {candidat.nom}
-                  </Link>
-                  <span className="text-xs text-danger">
-                    dû le {candidat.informationRgpdAvantLe ? DATE_COURTE.format(candidat.informationRgpdAvantLe) : "—"}
-                  </span>
-                  <span className="text-xs text-texte-doux">{candidat.email ?? "aucune adresse email sur la fiche"}</span>
-                </li>
-              ))}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteRgpd}
 
         {/* Lot 20 : le plafond des appels à Claude approche, ou est atteint.
             Calculé à l'affichage (règle 20), pour qui gère les utilisateurs. */}
-        {journee.alerteIa ? (
-          <Carte aria-label="Appels à Claude" data-alerte-ia={journee.alerteIa.etat} className="flex flex-wrap items-center gap-3 p-4">
-            <Badge ton={journee.alerteIa.etat === "ATTEINT" ? "danger" : "attention"} petit>
-              {journee.alerteIa.etat === "ATTEINT" ? "Plafond atteint" : "Alerte"}
-            </Badge>
-            <p className="flex-1 text-sm text-texte">
-              Appels à Claude : {dollarsEnClair(journee.alerteIa.consommeMicrodollars)} ce mois-ci, sur un plafond de{" "}
-              {journee.alerteIa.plafondDollars} $.
-              {journee.alerteIa.etat === "ATTEINT" ? " Plus aucun appel ne part : le CRM lit par les règles." : ""}
-            </p>
-            <Link href="/administration/ia" className="text-sm font-semibold text-marque-texte hover:underline">
-              Voir les appels
-            </Link>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteIa}
 
         {/* Lot 14 : mes clients silencieux depuis trente jours. Ils ne sont plus
             dans le mode appel — ni le mien, ni celui d'un collègue : c'est le
             porteur du compte qui les rappelle, depuis leur fiche. */}
-        {journee.clientsSansNouvelles && journee.clientsSansNouvelles.total > 0 ? (
-          <Carte aria-label="Mes clients sans nouvelles" data-clients-sans-nouvelles="" className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <Phone className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">
-                Mes clients sans nouvelles depuis {journee.clientsSansNouvelles.jours} jours
-              </h2>
-              <span className="ml-auto text-xs text-texte-doux">
-                {pluriel(journee.clientsSansNouvelles.total, "contact")} à rappeler
-              </span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.clientsSansNouvelles.lignes.map((contact) => (
-                <li key={contact.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <Link href={`/contacts/${contact.id}`} className="font-semibold text-texte hover:text-marque-texte">
-                    {contact.nom}
-                  </Link>
-                  {contact.compte ? <span className="text-xs text-texte-doux">{contact.compte}</span> : null}
-                  <span className="ml-auto text-xs text-texte-doux">
-                    {contact.dernierContactLe
-                      ? `dernier échange le ${DATE_COURTE.format(contact.dernierContactLe)}`
-                      : "aucun échange consigné"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {journee.clientsSansNouvelles.total > journee.clientsSansNouvelles.lignes.length ? (
-              <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
-                + {journee.clientsSansNouvelles.total - journee.clientsSansNouvelles.lignes.length} autres
-              </p>
-            ) : null}
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteClients}
 
-        {journee.relancesSuivi.length + journee.relancesEvaluation.length > 0 ? (
-          <Carte aria-label="Suivi des missions" className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <ShieldAlert className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Suivi des missions</h2>
-              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesSuivi.length + journee.relancesEvaluation.length, "geste")} à faire</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.relancesSuivi.map((relance) => {
-                const quoi = lireReferentiel(RELANCES_SUIVI, relance.quoi);
-                return (
-                  <li key={`${relance.missionId}-${relance.quoi}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={`/missions/${relance.missionId}`} className="font-semibold text-texte hover:text-marque-texte">
-                      {relance.libelle}
-                    </Link>
-                    <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
-                      {quoi.libelle}
-                    </Badge>
-                    <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
-                      {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
-                    </span>
-                  </li>
-                );
-              })}
-              {journee.relancesEvaluation.map((relance) => {
-                const quoi = lireReferentiel(RELANCES_SUIVI, relance.quoi);
-                return (
-                  <li key={`${relance.candidatId}-${relance.quoi}-${relance.dueLe.getTime()}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={`/consultants/${relance.candidatId}`} className="font-semibold text-texte hover:text-marque-texte">
-                      {relance.libelle}
-                    </Link>
-                    <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
-                      {quoi.libelle}
-                    </Badge>
-                    <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
-                      {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteSuivi}
 
-        {journee.relancesRh.length > 0 ? (
-          <Carte aria-label="Bilans et entretiens" className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <ShieldAlert className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Bilans et entretiens</h2>
-              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesRh.length, "geste")} à faire</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.relancesRh.map((relance) => {
-                const quoi = lireReferentiel(RELANCES_RH, relance.quoi);
-                return (
-                  <li key={`${relance.personne.id}-${relance.quoi}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={adresseDossierRh(relance.personne)} className="font-semibold text-texte hover:text-marque-texte">
-                      {relance.nom}
-                    </Link>
-                    <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
-                      {quoi.libelle}
-                    </Badge>
-                    {relance.dueLe ? (
-                      <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
-                        {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.dueLe)}
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteRh}
 
         {/* --- Lot 11b : actions requises sur les documents (règle 20) ----- */}
-        {journee.actionsDocuments.length > 0 ? (
-          <Carte aria-label="Actions requises : documents" className="p-0" data-actions-documents>
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <FileWarning className="h-4 w-4 text-attention" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Action requise : documents</h2>
-              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.actionsDocuments.length, "geste")} à faire</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.actionsDocuments.map((action) =>
-                action.quoi === "VIGILANCE" ? (
-                  <li key={`v-${action.missionId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={`/missions/${action.missionId}#vigilance`} className="font-semibold text-texte hover:text-marque-texte">
-                      {action.reference} · {action.client}
-                    </Link>
-                    <Badge ton={action.echue ? "danger" : "attention"} petit>
-                      Vigilance sous-traitant
-                    </Badge>
-                    <span className="text-xs text-texte-doux">{action.pieces.join(", ")}</span>
-                  </li>
-                ) : (
-                  <li key={`c-${action.compteId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={`/comptes/${action.compteId}?onglet=informations#contrats-client`} className="font-semibold text-texte hover:text-marque-texte">
-                      {action.compte}
-                    </Link>
-                    <Badge ton={action.echu ? "danger" : "attention"} petit>
-                      Contrat client
-                    </Badge>
-                    <span className={cn("text-xs", action.echu ? "text-danger" : "text-texte-doux")}>
-                      {action.echu ? "échu le" : "à renouveler avant le"} {DATE_COURTE.format(new Date(`${action.echeanceLe}T12:00:00`))}
-                    </span>
-                  </li>
-                ),
-              )}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteDocuments}
 
-        {journee.relancesQualite.length > 0 ? (
-          <Carte aria-label="Registre qualité" className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <ShieldAlert className="h-4 w-4 text-attention" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Registre qualité</h2>
-              <span className="ml-auto text-xs text-texte-doux">{pluriel(journee.relancesQualite.length, "geste")} à faire</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.relancesQualite.map((relance, index) => {
-                const quoi = lireReferentiel(RELANCES_QUALITE, relance.quoi);
-                return (
-                  <li key={`${relance.reclamationId}-${relance.quoi}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                    <Link href={`/qualite/reclamations/${relance.reclamationId}`} className="font-semibold text-texte hover:text-marque-texte">
-                      {relance.numero} · {relance.titre}
-                    </Link>
-                    <Badge ton={relance.enRetard ? "danger" : quoi.ton} petit>
-                      {quoi.libelle}
-                    </Badge>
-                    {relance.echeanceLe ? (
-                      <span className={cn("text-xs", relance.enRetard ? "text-danger" : "text-texte-doux")}>
-                        {relance.enRetard ? "en retard depuis le" : "pour le"} {DATE_COURTE.format(relance.echeanceLe)}
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteQualite}
 
         {/* --- Les comptes à travailler (lot « Intelligence de compte ») ----- */}
         {aTravailler?.succes ? (
@@ -417,100 +487,105 @@ export async function MaJournee({
         ) : null}
 
         {/* --- Charge, agenda, objectifs ------------------------------------ */}
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Carte className="flex flex-col gap-3 p-4">
-            <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Ma charge business</span>
-            <span className={cn("text-lg font-bold", banniere.accent)}>{LIBELLES_NIVEAU[journee.charge.niveau]}</span>
-            <div
-              role="meter"
-              aria-label="Charge business"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={journee.charge.pourcentage}
-              className="h-2 overflow-hidden rounded-full bg-piste"
-            >
-              <div className={cn("h-full rounded-full", banniere.barre)} style={{ width: `${journee.charge.pourcentage}%` }} />
-            </div>
-            <span className="text-xs text-texte-doux">
-              {pluriel(journee.rtEnCours, "RT")} · {pluriel(journee.besoinsOuverts, "besoin")} ·{" "}
-              {pluriel(journee.rdvAPreparer.length, "RDV à préparer", "RDV à préparer")}
-            </span>
-            <span className="text-xs text-texte-faible">
-              Pause de la prospection à {journee.seuils.seuilBesoinsPause} besoins
-              {journee.seuils.personnalises ? " (seuils personnels)" : ""}.
-            </span>
-          </Carte>
-
-          <Carte className="flex flex-col gap-3 p-4" aria-label="Agenda à trois semaines">
-            <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
-              RDV planifiés · 3 semaines
-            </span>
-            <div className="flex h-20 items-end gap-4">
-              {journee.agenda.map((semaine) => {
-                const sous = semaine.rdv < journee.seuils.seuilRdvTroisSemaines / 3;
-                return (
-                  <div key={semaine.cle} className="flex flex-1 flex-col items-center justify-end gap-1">
-                    <span className="text-sm font-bold text-texte tabular-nums">{semaine.rdv}</span>
-                    <div
-                      className={cn("w-full rounded-t-md", sous ? "bg-attention" : "bg-marque")}
-                      style={{ height: `${Math.max(4, Math.round((semaine.rdv / maxAgenda) * 56))}px` }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-            <div className="flex gap-4">
-              {journee.agenda.map((semaine) => (
-                <span key={semaine.cle} className="flex-1 text-center text-xs text-texte-doux">
-                  {semaine.libelle}
-                </span>
-              ))}
-            </div>
-          </Carte>
-
-          <Carte className="flex flex-col gap-2.5 p-4" aria-label="Objectifs du mois">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
-                Mes objectifs · {journee.objectifs.libelleMois.toLowerCase()}
+        {/* Lot S2 : Ma journée essentielle ne garde que les objectifs, sur une ligne. */}
+        {essentielle ? (
+          <ObjectifsEnUneLigne objectifs={journee.objectifs} />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Carte className="flex flex-col gap-3 p-4">
+              <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Ma charge business</span>
+              <span className={cn("text-lg font-bold", banniere.accent)}>{LIBELLES_NIVEAU[journee.charge.niveau]}</span>
+              <div
+                role="meter"
+                aria-label="Charge business"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={journee.charge.pourcentage}
+                className="h-2 overflow-hidden rounded-full bg-piste"
+              >
+                <div className={cn("h-full rounded-full", banniere.barre)} style={{ width: `${journee.charge.pourcentage}%` }} />
+              </div>
+              <span className="text-xs text-texte-doux">
+                {pluriel(journee.rtEnCours, "RT")} · {pluriel(journee.besoinsOuverts, "besoin")} ·{" "}
+                {pluriel(journee.rdvAPreparer.length, "RDV à préparer", "RDV à préparer")}
               </span>
-              {journee.objectifs.fixePar ? (
-                <span className="text-xs text-texte-faible">fixés par {journee.objectifs.fixePar}</span>
-              ) : null}
-            </div>
-            {journee.objectifs.lignes.length === 0 ? (
-              <p className="text-xs text-texte-doux">
-                Aucun objectif fixé pour {journee.objectifs.libelleMois.toLowerCase()}.
-              </p>
-            ) : (
-              journee.objectifs.lignes.map((ligne) => {
-                const ratio = ligne.cible > 0 ? Math.min(1, ligne.realise / ligne.cible) : 1;
-                return (
-                  <div key={ligne.indicateur} className="flex flex-col gap-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-texte">{ligne.libelle}</span>
-                      <span className="text-texte-doux tabular-nums">
-                        {ligne.realise} / {ligne.cible}
-                        {ligne.reparti > 0 ? <span className="text-texte-faible"> · ta part</span> : null}
-                      </span>
-                    </div>
-                    <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
+              <span className="text-xs text-texte-faible">
+                Pause de la prospection à {journee.seuils.seuilBesoinsPause} besoins
+                {journee.seuils.personnalises ? " (seuils personnels)" : ""}.
+              </span>
+            </Carte>
+
+            <Carte className="flex flex-col gap-3 p-4" aria-label="Agenda à trois semaines">
+              <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
+                RDV planifiés · 3 semaines
+              </span>
+              <div className="flex h-20 items-end gap-4">
+                {journee.agenda.map((semaine) => {
+                  const sous = semaine.rdv < journee.seuils.seuilRdvTroisSemaines / 3;
+                  return (
+                    <div key={semaine.cle} className="flex flex-1 flex-col items-center justify-end gap-1">
+                      <span className="text-sm font-bold text-texte tabular-nums">{semaine.rdv}</span>
                       <div
-                        className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque")}
-                        style={{ width: `${Math.round(ratio * 100)}%` }}
+                        className={cn("w-full rounded-t-md", sous ? "bg-attention" : "bg-marque")}
+                        style={{ height: `${Math.max(4, Math.round((semaine.rdv / maxAgenda) * 56))}px` }}
                       />
                     </div>
-                    <span className="text-xs text-texte-faible tabular-nums">
-                      cette semaine : {ligne.realiseSemaine} · reste à faire ce mois : {Math.max(0, ligne.cible - ligne.realise)}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-          </Carte>
-        </div>
+                  );
+                })}
+              </div>
+              <div className="flex gap-4">
+                {journee.agenda.map((semaine) => (
+                  <span key={semaine.cle} className="flex-1 text-center text-xs text-texte-doux">
+                    {semaine.libelle}
+                  </span>
+                ))}
+              </div>
+            </Carte>
+
+            <Carte className="flex flex-col gap-2.5 p-4" aria-label="Objectifs du mois">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
+                  Mes objectifs · {journee.objectifs.libelleMois.toLowerCase()}
+                </span>
+                {journee.objectifs.fixePar ? (
+                  <span className="text-xs text-texte-faible">fixés par {journee.objectifs.fixePar}</span>
+                ) : null}
+              </div>
+              {journee.objectifs.lignes.length === 0 ? (
+                <p className="text-xs text-texte-doux">
+                  Aucun objectif fixé pour {journee.objectifs.libelleMois.toLowerCase()}.
+                </p>
+              ) : (
+                journee.objectifs.lignes.map((ligne) => {
+                  const ratio = ligne.cible > 0 ? Math.min(1, ligne.realise / ligne.cible) : 1;
+                  return (
+                    <div key={ligne.indicateur} className="flex flex-col gap-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-texte">{ligne.libelle}</span>
+                        <span className="text-texte-doux tabular-nums">
+                          {ligne.realise} / {ligne.cible}
+                          {ligne.reparti > 0 ? <span className="text-texte-faible"> · ta part</span> : null}
+                        </span>
+                      </div>
+                      <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
+                        <div
+                          className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque")}
+                          style={{ width: `${Math.round(ratio * 100)}%` }}
+                        />
+                      </div>
+                      <span className="text-xs text-texte-faible tabular-nums">
+                        cette semaine : {ligne.realiseSemaine} · reste à faire ce mois : {Math.max(0, ligne.cible - ligne.realise)}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </Carte>
+          </div>
+        )}
 
         {/* --- Lot 11b : accords de démarrage à donner ------------------------ */}
-        <DemandesAccord demandes={journee.accordsADonner} />
+        {essentielle ? null : alerteAccords}
 
         {/* --- Lot 11b : mes candidats démarrés par un autre ------------------ */}
         {journee.avisDemarrage.length > 0 ? (
@@ -577,32 +652,7 @@ export async function MaJournee({
         ))}
 
         {/* --- Vente croisée : ce que d'autres ont fait sur mes besoins ------ */}
-        {journee.avisVenteCroisee.length > 0 ? (
-          <Carte className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <Users className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Sur tes besoins</h2>
-              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.avisVenteCroisee.map((avis, index) => (
-                <li key={`${avis.besoinId}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <span className="text-texte">
-                    <strong className="font-semibold">{avis.auteur}</strong>{" "}
-                    {avis.geste === "CV" ? "a envoyé le CV de" : "a présenté en RT"}{" "}
-                    <strong className="font-semibold">{avis.candidat}</strong> sur ton besoin{" "}
-                    <Link href={`/besoins/${avis.besoinId}`} className="text-marque-texte hover:text-marque-texte-fort">
-                      {avis.reference}
-                    </Link>
-                  </span>
-                  <span className="text-xs text-texte-doux">
-                    {avis.titre} · {DATE_COURTE.format(avis.date)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Carte>
-        ) : null}
+        {essentielle ? null : alerteVenteCroisee}
 
         {/* --- Prospection EN TÊTE quand l'agenda est à remplir ------------- */}
         {prospectionEnTete ? <BlocProspection journee={journee} enTete /> : null}
@@ -746,6 +796,60 @@ export async function MaJournee({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * LES ALERTES RANGÉES (lot S2) : trois visibles, les autres repliées — jamais
+ * retirées. L'ordre est `classerAlertes`, une fonction pure testée.
+ */
+function AlertesRangees({ alertes }: { alertes: AlerteJournee<ReactNode>[] }) {
+  if (alertes.length === 0) return null;
+  const { visibles, autres } = classerAlertes(alertes);
+  return (
+    <div className="space-y-5" data-alertes-visibles={visibles.length} data-alertes-autres={autres.length}>
+      {visibles.map((alerte) => (
+        <Fragment key={alerte.cle}>{alerte.contenu}</Fragment>
+      ))}
+      {autres.length > 0 ? (
+        <details className="rounded-lg border border-bordure bg-surface px-4 py-3 text-sm">
+          <summary className="cursor-pointer list-none font-semibold text-texte-doux hover:text-texte">
+            + {pluriel(autres.length, "autre alerte", "autres alertes")}
+          </summary>
+          <div className="mt-4 space-y-5">
+            {autres.map((alerte) => (
+              <Fragment key={alerte.cle}>{alerte.contenu}</Fragment>
+            ))}
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * LES OBJECTIFS SUR UNE LIGNE (lot S2) : réalisé sur cible, indicateur par
+ * indicateur ; le détail est au tableau de bord.
+ */
+function ObjectifsEnUneLigne({ objectifs }: { objectifs: MaJournee["objectifs"] }) {
+  return (
+    <Link
+      href="/tableau-de-bord?onglet=activite"
+      aria-label="Objectifs du mois"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-bordure bg-surface px-4 py-3 text-sm text-texte-doux hover:border-bordure-forte hover:text-texte"
+    >
+      <span className="font-semibold text-texte">Objectifs · {objectifs.libelleMois.toLowerCase()}</span>
+      {objectifs.lignes.length === 0 ? (
+        <span>aucun objectif fixé</span>
+      ) : (
+        objectifs.lignes.map((ligne) => (
+          <span key={ligne.indicateur} className="tabular-nums">
+            {ligne.libelle} <strong className={cn("font-semibold", ligne.realise >= ligne.cible ? "text-atteint" : "text-texte")}>{ligne.realise}</strong> / {ligne.cible}
+          </span>
+        ))
+      )}
+      <ArrowRight aria-hidden className="ml-auto size-3.5" />
+    </Link>
   );
 }
 
