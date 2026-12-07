@@ -428,7 +428,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 | Pennylane | Comptabilité (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
 | Evaboot | Extraction de listes depuis LinkedIn Sales Navigator, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
 | FullEnrich | Enrichissement d'emails et de téléphones, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
-| Anthropic (facultatif, **désactivé**) | Analyse de transcriptions, recherche d'actualités d'entreprise ; depuis le lot 20, rédaction d'un dossier de compétences et ordre des profils d'un besoin | Transcription d'une réunion ; nom, site et secteur d'une entreprise ; CV pseudonymisé (trigramme, sans coordonnées) et texte du besoin sans client ; profils numérotés sans nom ni rémunération | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
+| Anthropic (facultatif, **désactivé** ; chaque usage s'active à part dans Administration › IA, journalisé) | Analyse de transcriptions, recherche d'actualités d'entreprise ; depuis le lot 20, rédaction d'un dossier de compétences et ordre des profils d'un besoin | Transcription d'une réunion, sans email, numéro ni profil en ligne ; nom, site et secteur d'une entreprise ; CV pseudonymisé (trigramme, sans coordonnées) et texte du besoin sans client ; profils numérotés sans nom ni rémunération | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
 
 ## 9. Exercice des droits
 

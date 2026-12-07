@@ -3320,6 +3320,8 @@ model ParametresPilotage {
   /// une bascule allumée sans clé ne vaut rien (`etatActivationClaude`).
   claudeDossierActif Boolean @default(false)
   claudeProfilsActif Boolean @default(false)
+  claudeReunionsActif Boolean @default(false)
+  claudeActualitesActif Boolean @default(false)
 
   /// LOT « INTELLIGENCE DE COMPTE » — LES SIX POIDS DU SCORE DE COMPTE,
   /// validés par Louis le 25/11/2026. Leur somme fait 100 : le service refuse

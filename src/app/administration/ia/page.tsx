@@ -92,7 +92,8 @@ export default async function PageAppelsIa() {
                 <code className="rounded bg-surface-haute px-1.5 py-0.5 text-xs text-texte">
                   IA_FOURNISSEUR
                 </code>{" "}
-                : le CRM refusera à nouveau toute analyse.
+                : le CRM refusera à nouveau toute analyse. Autoriser n&apos;allume rien : chaque usage
+                attend son interrupteur, ci-dessous.
               </p>
             ) : (
               <p>
@@ -114,7 +115,7 @@ export default async function PageAppelsIa() {
         <Carte data-activation-claude>
           <EnTeteCarte
             titre="Activer Claude"
-            sousTitre="Sans livraison, usage par usage. Chaque bascule est journalisée. Le CV part sans nom ni coordonnées ; rien n'est gardé."
+            sousTitre="Sans livraison, usage par usage, éteint par défaut. Chaque bascule est journalisée. Rien ne part avec un nom ou des coordonnées, et tout passe par le même plafond."
             action={
               <Badge ton={activation.clePosee ? "succes" : "neutre"} petit>
                 {activation.clePosee ? "Clé posée" : "Clé absente"}

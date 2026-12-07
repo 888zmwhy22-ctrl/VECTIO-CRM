@@ -2240,21 +2240,29 @@ décision, pas paraphraser le *quoi* du code.
     l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
     07/12/2026, `docs/EXPLOITATION.md` § 4.9).
 
-    - **RIEN N'EST ACTIVÉ PAR LE CODE** : deux booléens de
-      `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif`),
-      basculés par `basculerClaude` (`services/activation-claude.ts`,
+    - **RIEN N'EST ACTIVÉ PAR LE CODE** : quatre booléens de
+      `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif`, et
+      depuis le lot 20 bis `claudeReunionsActif`, `claudeActualitesActif`),
+      éteints par défaut, basculés par `basculerClaude` (`services/activation-claude.ts`,
       permission `ACTIVER_CLAUDE`, COSMIC FOUNDER seul, journalisés). Effectif
       = bascule ET clé posée (`IA_FOURNISSEUR=claude` et `CLE_API_ANTHROPIC`
       résolue, `cleAnthropicPosee`). Sans clé, on ne peut qu'ÉTEINDRE, et
       l'écran grise en renvoyant à EXPLOITATION § 4.9. Toute question « Claude
-      est-il actif ? » passe par `etatActivationClaude`.
+      est-il actif ? » passe par `etatActivationClaude`. **POSER LA CLÉ
+      N'ALLUME RIEN** : `refusAvantAppel` (`services/ia.ts`) refuse tout appel
+      à Anthropic dont l'usage n'a pas sa bascule — analyse de réunion et
+      actualités comprises (`USAGES_CLAUDE`). Un nouvel usage reçoit sa
+      bascule ; seul l'assistant de compte, éteint par `ASSISTANT_COMPTE`,
+      n'en a pas encore.
     - **LA CONSIGNE EST LE GUIDE** (`docs/GUIDE_EXTRACTION.md`, sans ses
       étapes de dossiers), réécrite dans `src/lib/ia/dossier.ts`, envoyée en
       bloc système MIS EN CACHE (`cache_control`). Ce qui part : le CV
       PSEUDONYMISÉ (`pseudonymiserCv` : trigramme, ni email, ni numéro, ni
       profil en ligne, ni adresse) et le besoin SANS son client
       (`besoinSansClient`) ; pour les profils, des NUMÉROS (titre, séniorité,
-      compétences, disponibilité, intercontrat) — ni nom ni rémunération.
+      compétences, disponibilité, intercontrat) — ni nom ni rémunération ;
+      pour une réunion, la transcription SANS COORDONNÉES (`sansCoordonnees` :
+      ni email, ni numéro, ni profil en ligne).
     - **CLAUDE PROPOSE, LE BM ÉCRIT** (règle 24) : `redigerDossierParIa` rend
       un brouillon que l'éditeur ordinaire relit ; rien n'est gardé, le
       trigramme est recalculé, une fuite d'identité ou un niveau de langue

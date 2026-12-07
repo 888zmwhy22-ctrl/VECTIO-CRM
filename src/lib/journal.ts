@@ -654,6 +654,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     alerteIaDollarsMois: nombre("Alerte de consommation de Claude ($)"),
     claudeDossierActif: { libelle: "Claude pour le dossier de compétences", genre: "booleen" },
     claudeProfilsActif: { libelle: "Claude pour la détection des profils", genre: "booleen" },
+    claudeReunionsActif: { libelle: "Claude pour l'analyse de réunion", genre: "booleen" },
+    claudeActualitesActif: { libelle: "Claude pour les actualités d'une entreprise", genre: "booleen" },
     // Lot « Intelligence de compte » : les poids du score de compte, et la
     // liste des directions attendues (une table à part, journalisée ici en
     // clair : « DSI, Achats → DSI, Achats, Data »).

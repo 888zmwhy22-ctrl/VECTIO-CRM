@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Les deux bascules « Activer Claude » (lot 20). Grisées sans la permission
+ * Les bascules « Activer Claude » (lot 20, et 20 bis pour réunions et
+ * actualités). Grisées sans la permission
  * ou sans clé ; le service refuse de toute façon (règle 15).
  */
 
@@ -9,17 +10,32 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { basculerClaudeAction } from "./actions";
+import type { UsageClaude } from "@/lib/services/activation-claude";
 
-const USAGES = [
+const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "reunions" | "actualites"; libelle: string; aide: string }[] = [
   {
-    usage: "DOSSIER" as const,
+    usage: "DOSSIER",
+    cle: "dossier",
     libelle: "Dossier de compétences",
     aide: "Ouvre le dossier de compétences sur les fiches candidat, avec « Rédiger avec Claude ». Éteint, le dossier reste fermé.",
   },
   {
-    usage: "PROFILS" as const,
+    usage: "PROFILS",
+    cle: "profils",
     libelle: "Détection des profils d'un besoin",
     aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin.",
+  },
+  {
+    usage: "REUNIONS",
+    cle: "reunions",
+    libelle: "Analyse de réunion",
+    aide: "Propose un compte rendu, des besoins et des tâches depuis la transcription d'une réunion Teams, avec le consentement enregistré. Ni email ni numéro ne partent.",
+  },
+  {
+    usage: "ACTUALITES",
+    cle: "actualites",
+    libelle: "Actualités d'une entreprise",
+    aide: "Cherche les dernières nouvelles publiques d'un compte dans la préparation de rendez-vous. Seuls le nom, le site et le secteur partent.",
   },
 ];
 
@@ -28,7 +44,7 @@ export function BasculesClaude({
   peutBasculer,
   messageSansCle,
 }: {
-  etat: { dossier: boolean; profils: boolean };
+  etat: { dossier: boolean; profils: boolean; reunions: boolean; actualites: boolean };
   peutBasculer: boolean;
   /** `null` quand la clé est posée ; sinon la phrase qui dit où la poser. */
   messageSansCle: string | null;
@@ -38,7 +54,7 @@ export function BasculesClaude({
   const [erreur, setErreur] = useState<string | null>(null);
   const grise = !peutBasculer || messageSansCle !== null;
 
-  function basculer(usage: "DOSSIER" | "PROFILS", actif: boolean) {
+  function basculer(usage: UsageClaude, actif: boolean) {
     setErreur(null);
     demarrer(async () => {
       const resultat = await basculerClaudeAction(usage, actif);
@@ -54,8 +70,8 @@ export function BasculesClaude({
           {messageSansCle}
         </p>
       ) : null}
-      {USAGES.map(({ usage, libelle, aide }) => {
-        const actif = usage === "DOSSIER" ? etat.dossier : etat.profils;
+      {USAGES.map(({ usage, cle, libelle, aide }) => {
+        const actif = etat[cle];
         return (
           <label key={usage} className={`flex items-start gap-3 ${grise ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
             <input

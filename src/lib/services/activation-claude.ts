@@ -5,8 +5,10 @@
  *  DÉCISION DE LOUIS DU 07/12/2026 : le lot 20 est livré ÉTEINT, et c'est lui
  *  qui l'allume, depuis Administration › IA, SANS TOUCHER AU CODE — une
  *  exception voulue à la règle 40, où une fonction s'allume par un commit.
- *  Deux bascules, séparées : le dossier de compétences, et la détection des
- *  profils d'un besoin (le reclassement par Claude).
+ *  Quatre bascules, séparées : le dossier de compétences, la détection des
+ *  profils d'un besoin (le reclassement par Claude), et — lot 20 bis — les
+ *  deux usages du lot 6, l'analyse de réunion et les actualités d'une
+ *  entreprise. Poser la clé n'allume RIEN : chaque usage attend sa bascule.
  *
  *  TROIS CONDITIONS, et il faut les trois pour qu'un appel parte :
  *    · la BASCULE, posée par qui porte `ACTIVER_CLAUDE` (COSMIC FOUNDER seul),
@@ -45,23 +47,49 @@ export function cleAnthropicPosee(): boolean {
   return process.env.IA_FOURNISSEUR === "claude" && secretDeLEnvironnement("CLE_API_ANTHROPIC") !== null;
 }
 
+/** Les usages de Claude, chacun avec sa bascule (une colonne de `parametres_pilotage`). */
+export const USAGES_CLAUDE = ["DOSSIER", "PROFILS", "REUNIONS", "ACTUALITES"] as const;
+export type UsageClaude = (typeof USAGES_CLAUDE)[number];
+
+const CHAMP_DE_L_USAGE = {
+  DOSSIER: "claudeDossierActif",
+  PROFILS: "claudeProfilsActif",
+  REUNIONS: "claudeReunionsActif",
+  ACTUALITES: "claudeActualitesActif",
+} as const satisfies Record<UsageClaude, string>;
+
+/** Ce que dit un refus quand l'usage n'est pas activé. */
+export const LIBELLE_USAGE_CLAUDE: Record<UsageClaude, string> = {
+  DOSSIER: "le dossier de compétences",
+  PROFILS: "la détection des profils",
+  REUNIONS: "l'analyse de réunion",
+  ACTUALITES: "les actualités d'une entreprise",
+};
+
+type ParUsage = { dossier: boolean; profils: boolean; reunions: boolean; actualites: boolean };
+
 export type EtatActivationClaude = {
   clePosee: boolean;
   /** Ce que le COSMIC FOUNDER a basculé, clé ou pas. */
-  bascules: { dossier: boolean; profils: boolean };
-  /** Ce qui marche VRAIMENT : la bascule ET la clé. */
-  dossier: boolean;
-  profils: boolean;
-};
+  bascules: ParUsage;
+} & ParUsage; /* Ce qui marche VRAIMENT : la bascule ET la clé. */
 
 export async function etatActivationClaude(): Promise<EtatActivationClaude> {
   const parametres = await lireParametresPilotage();
   const clePosee = cleAnthropicPosee();
+  const bascules: ParUsage = {
+    dossier: parametres.claudeDossierActif,
+    profils: parametres.claudeProfilsActif,
+    reunions: parametres.claudeReunionsActif,
+    actualites: parametres.claudeActualitesActif,
+  };
   return {
     clePosee,
-    bascules: { dossier: parametres.claudeDossierActif, profils: parametres.claudeProfilsActif },
-    dossier: clePosee && parametres.claudeDossierActif,
-    profils: clePosee && parametres.claudeProfilsActif,
+    bascules,
+    dossier: clePosee && bascules.dossier,
+    profils: clePosee && bascules.profils,
+    reunions: clePosee && bascules.reunions,
+    actualites: clePosee && bascules.actualites,
   };
 }
 
@@ -76,7 +104,7 @@ export async function dossierCompetencesOuvert(): Promise<boolean> {
 }
 
 const schemaActivation = z.object({
-  usage: z.enum(["DOSSIER", "PROFILS"], { message: "Le dossier de compétences ou la détection des profils." }),
+  usage: z.enum(USAGES_CLAUDE, { message: "Un usage de Claude : dossier, profils, réunions ou actualités." }),
   actif: z.boolean(),
 });
 
@@ -96,7 +124,7 @@ export async function basculerClaude(
     return echecEtat(`Clé Anthropic absente : voir ${SECTION_CLE_ANTHROPIC}. Claude ne s'active pas sans elle.`);
   }
 
-  const champ = analyse.data.usage === "DOSSIER" ? "claudeDossierActif" : "claudeProfilsActif";
+  const champ = CHAMP_DE_L_USAGE[analyse.data.usage];
   await db.$transaction(async (transaction) => {
     const actuel =
       (await transaction.parametresPilotage.findUnique({ where: { id: ID_GENERAL } })) ??
