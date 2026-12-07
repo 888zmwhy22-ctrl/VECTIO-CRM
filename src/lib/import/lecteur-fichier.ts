@@ -151,7 +151,11 @@ export async function lireFichier(
   const classeur = new ExcelJS.Workbook();
 
   if (extension === ".csv") {
-    await classeur.csv.readFile(chemin);
+    // Un CSV se lit en TEXTE. Par défaut, ExcelJS convertit toute cellule
+    // qui ressemble à un nombre : « 0611223344 » devenait 611 223 344 et
+    // « 01000 » (code postal) 1000. Le moteur d'import sait déjà lire un
+    // nombre, une date ou un montant écrits en texte ; l'inverse est perdu.
+    await classeur.csv.readFile(chemin, { map: (cellule: string) => (cellule === "" ? null : cellule) });
   } else {
     await classeur.xlsx.readFile(chemin);
   }

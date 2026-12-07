@@ -46,6 +46,7 @@ import {
 import { filtreMissions } from "@/lib/perimetre";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { sansCraEnDouble } from "@/lib/finance/cra-en-double";
 
 /** Au-delà de ce délai, une fin de mission n'appelle pas encore d'action. */
 export const PREAVIS_FIN_JOURS = Math.max(...PALIERS_ALERTE_FIN);
@@ -341,8 +342,9 @@ export async function lireAlertesFinancieres(
             quantiteCentiemes: true,
             unite: true,
             statut: true, missionId: true,
+            sourceExterne: true,
           },
-        }),
+        }).then(sansCraEnDouble),
     db.factureClient.findMany({
       where: {
         absenteDepuisLe: null,

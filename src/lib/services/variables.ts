@@ -52,6 +52,7 @@ import { aLaPermission } from "@/lib/services/droits";
 import { tracerConsultationVariable } from "@/lib/services/journal";
 import { reprisesEnCours } from "@/lib/services/verrou-variable";
 import { enNombre } from "@/lib/rythmes-objectifs";
+import { sansCraEnDouble } from "@/lib/finance/cra-en-double";
 
 const RENOUVELLEMENTS = {
   where: ACTIF,
@@ -121,10 +122,12 @@ async function lireJoursParMission(missions: readonly MissionDuVariable[]): Prom
         renouvellements: RENOUVELLEMENTS,
       },
     }),
-    db.craMensuel.findMany({
-      where: { candidatId: { in: candidats }, statut: "VALIDE", unite: "JOURS" },
-      select: { mois: true, candidatId: true, quantiteCentiemes: true, unite: true, statut: true, missionId: true },
-    }),
+    db.craMensuel
+      .findMany({
+        where: { candidatId: { in: candidats }, statut: "VALIDE", unite: "JOURS" },
+        select: { mois: true, candidatId: true, quantiteCentiemes: true, unite: true, statut: true, missionId: true, sourceExterne: true },
+      })
+      .then(sansCraEnDouble),
     db.factureClient.findMany({
       where: { missionId: { in: ids }, absenteDepuisLe: null },
       select: {

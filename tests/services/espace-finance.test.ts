@@ -588,3 +588,63 @@ describe("l'espace Finance", () => {
     expect(refus.code).toBe("INTROUVABLE");
   });
 });
+
+describe("audit « Business first » (07/12/2026) — des chiffres qui ne mentent plus", () => {
+  const AVRIL = new Date("2026-04-15T12:00:00");
+  const ANNEE_2026 = { vue: "MOIS", plage: "12", fin: "2026-12-15" };
+
+  it("la marge réelle d'un mois clos se lit sur les CRA, même sans aucune facture saisie", async () => {
+    const contexte = await fondateur();
+    const mission = await missionDeTest({ entite: "mistral" });
+    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20", valide: "on" }, contexte));
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, AVRIL));
+    const mars = espace.periodes[2];
+    expect(mars.clos).toBe(true);
+    expect(mars.caFactureCentimes).toBe(0);
+    // 20 jours × (600 − 400) € : avant, sans facture, elle valait −8 000 €.
+    expect(mars.margeReelleCentimes).toBe(20 * 20_000);
+    // La même que la somme de ses semaines : le mois et la semaine disent pareil.
+    expect(mars.margeReelleCentimes).toBeGreaterThan(0);
+  });
+
+  it("l'EBITDA du Groupe additionne les sociétés qui ont des charges, et nomme les autres", async () => {
+    const contexte = { ...(await fondateur()), societes: societesDe("mistral", "consulting") };
+    await missionDeTest({ entite: "mistral", tjmVendu: 600 });
+    await missionDeTest({ entite: "consulting", tjmVendu: 800 });
+    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000", amortissements: "100" }, contexte));
+    const lire = async (societe: string) =>
+      attendreReussite(await lireEspaceFinance({ societe, ...ANNEE_2026 }, contexte, AVRIL));
+    const [groupe, mistral, consulting] = await Promise.all([lire(SOCIETE_GROUPE), lire("mistral"), lire("consulting")]);
+
+    expect(consulting.periodes[2].ebitdaPrevuCentimes).toBeNull();
+    expect(groupe.periodes[2].ebitdaPrevuCentimes).toBe(mistral.periodes[2].ebitdaPrevuCentimes);
+    expect(groupe.periodes[2].ebitdaReelCentimes).toBe(mistral.periodes[2].ebitdaReelCentimes);
+    expect(groupe.periodes[2].ebitdaHors).toEqual([expect.stringMatching(/consulting/i)]);
+    expect(groupe.total.ebitdaHors).toHaveLength(1);
+    // Une société seule ne se dit jamais « hors » d'elle-même.
+    expect(mistral.periodes[2].ebitdaHors).toEqual([]);
+    // Janvier : personne n'a de charges, l'EBITDA reste inconnu, pas zéro.
+    expect(groupe.periodes[0].ebitdaPrevuCentimes).toBeNull();
+  });
+
+  it("un CRA de Payfit arrivé APRÈS une saisie ne double pas les jours du mois", async () => {
+    const contexte = await fondateur();
+    const mission = await missionDeTest({ entite: "mistral" });
+    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "15", valide: "on" }, contexte));
+    await db.craMensuel.create({
+      data: {
+        candidatId: mission.candidatId,
+        salarieExterneId: "c-2",
+        mois: "2026-03",
+        quantiteCentiemes: 2000,
+        unite: "JOURS",
+        statut: "VALIDE",
+        sourceExterne: "PAYFIT",
+        sourceExterneId: `payfit:c-2:2026-03:${mission.id}`,
+        synchroniseLe: new Date(),
+      },
+    });
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, AVRIL));
+    expect(espace.periodes[2].caRealiseCentimes).toBe(15 * 60_000);
+  });
+});

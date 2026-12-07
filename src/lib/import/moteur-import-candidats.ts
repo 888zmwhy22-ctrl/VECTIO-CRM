@@ -41,6 +41,7 @@ import {
   normaliserUrl,
   preparerResolutionResponsable,
   valeurChamp,
+  numeroImporte,
   type Correspondance,
   type LigneEnErreur,
 } from "@/lib/import/noyau-import";
@@ -327,7 +328,7 @@ export async function executerImportCandidats({
 
       const donnees = {
         email,
-        telephone: champ("telephone"),
+        telephone: numeroImporte(champ("telephone")),
         linkedinUrl: normaliserUrl(champ("linkedinUrl")),
         titre,
         competences: champ("competences"),

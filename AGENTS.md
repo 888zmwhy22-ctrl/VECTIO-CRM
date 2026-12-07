@@ -2211,11 +2211,15 @@ décision, pas paraphraser le *quoi* du code.
       (condition `sans-fonction` du plan du site) ; éteint, l'onglet reste.
     - **LA LECTURE NE CALCULE RIEN** (`lireEspaceFinance`, `pilotage.ts`) :
       prévu = `previsionMensuelle`, réel = `lireChiffresFinanciers`, marge
-      réelle = `lireMargeReelle` (mois clos seulement), une fois PAR SOCIÉTÉ
-      et par mois. EBITDA = marge − charges d'exploitation, EBIT = EBITDA −
-      amortissements (`resultatsExploitation`, pur). Une marge à laquelle il
-      manque un coût, ou un mois sans charges saisies, n'a PAS d'EBITDA :
-      « — », et le survol dit pourquoi (règle 18).
+      réelle = celle des CRA, DANS TOUTES LES VUES (décision de Louis du
+      07/12/2026 : un mois clos la lisait sur le CA facturé, négative sans
+      facture saisie ; `lireMargeReelle` reste le calcul des objectifs et du
+      variable), une fois PAR SOCIÉTÉ et par mois. EBITDA = marge − charges
+      d'exploitation, EBIT = EBITDA − amortissements (`resultatsExploitation`,
+      pur). Une marge à laquelle il manque un coût, ou un mois sans charges
+      saisies, n'a PAS d'EBITDA : « — », et le survol dit pourquoi (règle 18).
+      L'EBITDA du GROUPE additionne les sociétés QUI ONT des charges et nomme
+      les autres (`ebitdaHors`, « * ») — jamais un zéro à leur place.
     - **LA SAISIE** (`services/finance-saisie.ts`, `SAISIR_FINANCE`, COSMIC
       FOUNDER et Founder seulement) : un CRA par mission et par mois (jours,
       reçu, validé), une facture (numéro OBLIGATOIRE et unique sans casse ni
@@ -2231,7 +2235,10 @@ décision, pas paraphraser le *quoi* du code.
       payé, `reglementSource` QONTO), qui ne se réécrit plus à la main. Un
       montant différent est NOMMÉ dans le bilan, jamais remplacé. Payfit ne
       fournit que le coût réel ; un CRA saisi refuse de doubler celui de
-      Payfit.
+      Payfit, et dans l'autre sens, un CRA de Payfit arrivé APRÈS une saisie
+      du même consultant et du même mois est écarté à CHAQUE lecture
+      (`sansCraEnDouble`, `src/lib/finance/cra-en-double.ts`) : une nouvelle
+      lecture de `cra_mensuels` y passe ses lignes.
     - **LES CHARGES** (Administration › Charges mensuelles,
       `charges_mensuelles`, journalisées) : deux montants par société et par
       mois, jamais pour le Groupe ; un mois vide PROPOSE le précédent, sans
@@ -2249,8 +2256,7 @@ décision, pas paraphraser le *quoi* du code.
       estimée porte « ≈ », l'italique, `data-estime` et le survol « estimé
       (CRA théorique) ». Les charges passent par `chargesAuProrata` : prorata
       des jours ouvrés, un mois vide reprend le dernier saisi (« estimé »),
-      aucun avant = inconnu. La marge réelle officielle (`lireMargeReelle`)
-      ne vaut que pour un mois clos sans estimation ; sinon celle des CRA. La
+      aucun avant = inconnu. La marge réelle est celle des CRA. La
       carte « Aujourd'hui » (marge et EBITDA du jour, mois à date) est la
       somme des sociétés. Marge réelle, EBITDA et EBIT réels et la carte
       restent MASQUÉS sans `FINANCE_VOIR_COUTS` (règle 19), estimés compris.

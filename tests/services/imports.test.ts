@@ -264,3 +264,57 @@ describe("lot 10a — la colonne « Déjà client avant le CRM »", () => {
     expect(JSON.stringify(bilan)).toContain("Déjà client avant le CRM");
   });
 });
+
+describe("audit Business first — un numéro importé garde son zéro", () => {
+  /**
+   * DÉFAUT TROUVÉ EN IMPORTANT UNE LISTE À L'ÉCRAN (07/12/2026) : ExcelJS
+   * convertissait toute cellule CSV qui ressemble à un nombre. « 0611223344 »
+   * entrait « 611223344 », et le code postal « 01000 » devenait « 1000 ».
+   */
+  it("lit un CSV en texte : ni zéro perdu, ni code postal abîmé", async () => {
+    const chemin = cheminFichierImport("essai-zero", "zero.csv");
+    await mkdir(path.dirname(chemin), { recursive: true });
+    await writeFile(chemin, "Phone,Code postal,Montant\n0611223344,01000,1200.50\n", "utf8");
+    try {
+      const feuille = await lireFichier(chemin);
+      expect(feuille.lignes[0]).toEqual(["0611223344", "01000", "1200.50"]);
+    } finally {
+      await supprimerFichierDepose(chemin);
+    }
+  });
+
+  it("rend le zéro qu'un tableur a mangé, et range un 06 de la colonne « Phone » en mobile", async () => {
+    const moi = await creerUtilisateur();
+    const contexte = contexteImport(moi.id);
+    const contenu = new TextEncoder().encode(
+      [
+        "First Name,Last Name,Company,Phone,Mobile",
+        "Zoé,Zerofixe,Zero SA,0145678910,",
+        "Yann,Zeromobile,Zero SA,0611223344,",
+        "Xavier,Zeromange,Zero SA,,612345678",
+      ].join("\n"),
+    );
+    const analyse = attendreReussite(
+      await imports.analyserFichier(
+        { nom: "zero.csv", tailleOctets: contenu.byteLength, contenu: contenu.buffer.slice(0) },
+        contexte,
+      ),
+    );
+    attendreReussite(
+      await imports.confirmerImport(
+        { batchId: analyse.batchId, correspondance: { 0: "prenom", 1: "nom", 2: "compte.nom", 3: "telephone", 4: "mobile" }, entite: "mistral" },
+        contexte,
+      ),
+    );
+    const fiches = await db.contact.findMany({
+      where: { nom: { in: ["Zerofixe", "Zeromobile", "Zeromange"] } },
+      select: { nom: true, telephone: true, mobile: true },
+      orderBy: { nom: "asc" },
+    });
+    expect(fiches).toEqual([
+      { nom: "Zerofixe", telephone: "0145678910", mobile: null },
+      { nom: "Zeromange", telephone: null, mobile: "0612345678" },
+      { nom: "Zeromobile", telephone: null, mobile: "0611223344" },
+    ]);
+  });
+});

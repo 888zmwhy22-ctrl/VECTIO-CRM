@@ -37,6 +37,7 @@ import {
   preparerResolutionParCorrespondance,
   preparerSocietes,
   valeurChamp,
+  rangerNumerosImportes,
   type Correspondance,
   type LigneEnErreur,
 } from "@/lib/import/noyau-import";
@@ -522,9 +523,11 @@ export async function executerImport({
       const coordonnees = {
         email: valeurChamp(ligne, correspondance, "email"),
         emailPerso: valeurChamp(ligne, correspondance, "emailPerso"),
-        telephone: valeurChamp(ligne, correspondance, "telephone"),
-        mobile: numerosBruts.mobile,
-        mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numerosBruts.mobilePerso,
+        ...rangerNumerosImportes({
+          telephone: valeurChamp(ligne, correspondance, "telephone"),
+          mobile: numerosBruts.mobile,
+          mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numerosBruts.mobilePerso,
+        }),
         linkedinUrl: valeurChamp(ligne, correspondance, "linkedinUrl"),
         prenom,
         nom,
@@ -698,9 +701,11 @@ export async function executerImport({
         nom: nom ?? "",
         email,
         emailPerso: emailPlausible(valeurChamp(ligne, correspondance, "emailPerso")),
-        telephone: valeurChamp(ligne, correspondance, "telephone"),
-        mobile: numeros.mobile,
-        mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numeros.mobilePerso,
+        ...rangerNumerosImportes({
+          telephone: valeurChamp(ligne, correspondance, "telephone"),
+          mobile: numeros.mobile,
+          mobilePerso: valeurChamp(ligne, correspondance, "mobilePerso") ?? numeros.mobilePerso,
+        }),
         enrichiSansResultatLe: numeros.sansResultat ? maintenant : null,
         linkedinUrl: normaliserUrl(valeurChamp(ligne, correspondance, "linkedinUrl")),
         intitulePoste: valeurChamp(ligne, correspondance, "intitulePoste"),

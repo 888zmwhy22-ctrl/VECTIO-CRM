@@ -68,6 +68,7 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { refusExport } from "@/lib/services/exports";
 import { tracerExportExplorateur } from "@/lib/services/journal";
 import { lireChiffresFinanciers, type FiltresFinanciers } from "@/lib/services/pilotage";
+import { sansCraEnDouble } from "@/lib/finance/cra-en-double";
 
 /**
  * Au-delà, on refuse. Soixante lignes, c'est déjà plus qu'un écran n'en
@@ -806,8 +807,9 @@ export async function lireDetailIndicateur(
             quantiteCentiemes: true,
             unite: true,
             statut: true, missionId: true,
+            sourceExterne: true,
           },
-        });
+        }).then(sansCraEnDouble);
 
   const parConsultant = new Map(consultants.map((consultant) => [consultant.id, consultant]));
 
