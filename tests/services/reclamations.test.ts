@@ -236,16 +236,15 @@ describe("le cycle de traitement", () => {
     attendreReussite(await reclamations.analyserReclamation(id, { cause: "Cause trouvée par le responsable." }, contexteDUn(responsable), MAINTENANT));
 
     const observe = contexteDUn(porteur, {
-      observateur: { traceId: "t", utilisateurId: responsable.id, prenom: "R", nom: "S" } as never,
+      observateur: { utilisateurId: responsable.id, prenom: "R", nom: "S" } as never,
     });
     expect(attendreEchec(await reclamations.cloreSansSuite(id, { motif: "Rien à faire ici." }, observe, MAINTENANT)).code).toBe("DROIT");
   });
 
-  it("une clôture sans action exige un motif, et n'est plus possible une fois une action décidée", async () => {
+  it("une clôture sans action, motif facultatif, n'est plus possible une fois une action décidée", async () => {
     const declarant = await creerUtilisateur("RESPONSABLE");
     const contexte = contexteDUn(declarant);
     const { id } = attendreReussite(await reclamations.declarerReclamation(declaration({ origine: "INTERNE" }), contexte, MAINTENANT));
-    attendreEchec(await reclamations.cloreSansSuite(id, { motif: "" }, contexte, MAINTENANT));
     attendreReussite(
       await reclamations.ajouterActionQualite(
         id,

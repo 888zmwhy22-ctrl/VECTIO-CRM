@@ -253,7 +253,7 @@ describe("la fiche n'est pas bloquée : elle dit qui suit, et qui peut libérer"
     await appel(contact.id, appelant.id, 2);
 
     const regarde = contexteDUn(cosmic, {
-      observateur: { traceId: "t", utilisateurId: collegue.id, prenom: "H", nom: "M", depuisLe: new Date() },
+      observateur: { utilisateurId: collegue.id, prenom: "H", nom: "M", depuisLe: new Date() },
     });
     attendreEchec(await reservations.libererReservation(contact.id, regarde));
     // La libération vaut pour les fiches au même numéro.

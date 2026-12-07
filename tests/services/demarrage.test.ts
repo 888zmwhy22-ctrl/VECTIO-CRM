@@ -287,7 +287,7 @@ describe("les droits", () => {
     const refus = attendreEchec(
       await demarrage.demarrer(mission.id, SAISIE, PIECES, {
         ...contexteBruno,
-        observateur: { traceId: "trace", utilisateurId: diane.id, prenom: "Diane", nom: "Martin", depuisLe: new Date() },
+        observateur: { utilisateurId: diane.id, prenom: "Diane", nom: "Martin", depuisLe: new Date() },
       }),
     );
     expect(refus.code).toBe("DROIT");
@@ -392,11 +392,16 @@ describe("l'accord, seulement en cas de conflit", () => {
     expect(etat.conflits[0]).toContain("mission en cours");
   });
 
-  it("un refus exige un motif, et se lit dans le panneau", async () => {
+  it("un refus sans motif est accepté (décision du 07/12/2026)", async () => {
+    const { camille, mission, contexteBruno } = await avecRtAilleurs();
+    const demande = attendreReussite(await demarrage.demanderAccordDemarrage(mission.id, contexteBruno));
+    attendreReussite(await demarrage.deciderAccordDemarrage(demande.id, { decision: "REFUSE" }, contexteDUn(camille)));
+  });
+
+  it("un refus porte un motif facultatif, qui se lit dans le panneau", async () => {
     const { camille, mission, contexteBruno } = await avecRtAilleurs();
     const demande = attendreReussite(await demarrage.demanderAccordDemarrage(mission.id, contexteBruno));
 
-    attendreEchec(await demarrage.deciderAccordDemarrage(demande.id, { decision: "REFUSE" }, contexteDUn(camille)));
     attendreReussite(
       await demarrage.deciderAccordDemarrage(demande.id, { decision: "REFUSE", motif: "Il part chez Banque Exemple" }, contexteDUn(camille)),
     );

@@ -138,29 +138,6 @@ export async function journaliserSuppression(
 }
 
 /**
- * Quelqu'un vient d'entrer dans le mode « voir comme » (lot 10·0) : une ligne
- * sur la fiche de la personne REGARDÉE, dont l'auteur est celui qui regarde,
- * avec le motif choisi. Rend l'identifiant de la ligne : c'est lui que porte
- * le cookie du mode, et lui qu'on relit à chaque requête.
- */
-export async function journaliserVoirComme(
-  client: ClientTransaction,
-  vuId: string,
-  motif: string,
-  contexte: Contexte,
-): Promise<string> {
-  const ligne = await client.journalModification.create({
-    data: {
-      ...ligneEvenement(randomUUID(), "UTILISATEUR", vuId, "VOIR_COMME", contexte),
-      champ: "motifVoirComme",
-      nouvelleValeur: tronquer(motif),
-    },
-    select: { id: true },
-  });
-  return ligne.id;
-}
-
-/**
  * Une personne vient de TRANCHER une ressemblance que le CRM lui signalait
  * (lot « Intelligence de compte ») : « C'est une entité distincte de
  * Méridien ». Une ligne, sur la fiche concernée ; le choix est la nouvelle

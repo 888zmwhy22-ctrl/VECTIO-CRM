@@ -31,7 +31,7 @@ import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur } from "
 beforeEach(() => reinitialiserCadences());
 
 const OBSERVATEUR = {
-  traceId: "trace",
+  
   utilisateurId: "quelquun",
   prenom: "Louis",
   nom: "Martin",

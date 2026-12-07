@@ -487,7 +487,7 @@ export async function deciderPrimeNonDue(
           decision,
           montantCentimes: signale.ecartCentimes,
           payeCentimes: signale.payeCentimes,
-          motif,
+          motif: motif ?? "",
           libelle: signale.libelle,
           compte: signale.compte,
           consultant: signale.consultant,

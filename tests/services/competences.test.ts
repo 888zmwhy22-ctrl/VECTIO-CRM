@@ -153,8 +153,7 @@ describe("le bilan annuel : rédaction, double validation, réouverture", () => 
     attendreReussite(await rh.validerParLeResponsable(id, lui, MAINTENANT));
     expect(attendreEchec(await rh.ecrireRubrique(id, { rubriqueId: rubriquesR[0].id, texte: "Encore." }, lui)).message).toMatch(/rouvrez/);
 
-    // Rouvrir efface les deux validations, avec un motif, au journal.
-    attendreEchec(await rh.rouvrirBilan(id, { motif: "" }, lui, MAINTENANT));
+    // Rouvrir efface les deux validations ; le motif, facultatif, va au journal.
     attendreReussite(await rh.rouvrirBilan(id, { motif: "Erreur sur les objectifs." }, lui, MAINTENANT));
     bilan = await db.bilanAnnuel.findUniqueOrThrow({ where: { id } });
     expect(bilan).toMatchObject({ statut: "BROUILLON", valideCollaborateurLe: null, valideResponsableLe: null, motifReouverture: "Erreur sur les objectifs." });
@@ -164,7 +163,7 @@ describe("le bilan annuel : rédaction, double validation, réouverture", () => 
   it("un pair ne rédige rien, et le mode « voir comme » n'écrit rien", async () => {
     const { responsable, alice, bruno } = await equipe();
     expect(attendreEchec(await rh.ouvrirBilan(ALICE(alice.id), { annee: 2026 }, contexteDUn(bruno), MAINTENANT)).code).toBe("INTROUVABLE");
-    const observe = contexteDUn(responsable, { observateur: { traceId: "t", utilisateurId: "x", prenom: "X", nom: "Y" } as never });
+    const observe = contexteDUn(responsable, { observateur: { utilisateurId: "x", prenom: "X", nom: "Y" } as never });
     expect(attendreEchec(await rh.ouvrirBilan(ALICE(alice.id), { annee: 2026 }, observe, MAINTENANT)).code).toBe("DROIT");
   });
 });

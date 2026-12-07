@@ -210,10 +210,9 @@ describe("une prime payée devenue non due", () => {
     ]);
   });
 
-  it("« Ne pas reprendre » : motif obligatoire, journalisé, le montant reste acquis", async () => {
+  it("« Ne pas reprendre » : motif facultatif, journalisé, le montant reste acquis", async () => {
     const { contexte, bruno, cle } = await primePayeePuisPerdue();
     const decision = { utilisateurId: bruno.id, cle, decision: "NE_PAS_REPRENDRE" };
-    expect(attendreEchec(await deciderPrimeNonDue({ ...decision, motif: "" }, contexte, MAI)).code).toBe("VALIDATION");
     const { id } = attendreReussite(await deciderPrimeNonDue({ ...decision, motif: "Rupture à l'initiative du client" }, contexte, MAI));
 
     const apercu = attendreReussite(await apercevoirValidation({ mois: "2026-05" }, contexte, MAI));

@@ -128,7 +128,7 @@ export async function validerMois(mois: string): Promise<ResultatAction> {
   return { succes: true, id: resultat.donnees.id, message: `Mois validé : ${resultat.donnees.lignes} ligne(s).` };
 }
 
-/** Reprendre, ou non, une prime payée devenue non due (motif obligatoire). */
+/** Reprendre, ou non, une prime payée devenue non due (motif facultatif). */
 export async function deciderPrimeNonDue(entree: {
   utilisateurId: string;
   cle: string;

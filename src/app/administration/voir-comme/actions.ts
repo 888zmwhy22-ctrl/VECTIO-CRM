@@ -5,8 +5,8 @@
  *  Actions serveur — Entrer et sortir du mode « voir comme »
  * =============================================================================
  *  Comme partout : lire le formulaire, appeler le service, rafraîchir les
- *  écrans (règle 7). La seule particularité est le cookie : il porte
- *  l'identifiant de la ligne de journal que le service vient d'écrire, et c'est
+ *  écrans (règle 7). La seule particularité est le cookie : il porte la
+ *  personne regardée et l'heure d'entrée, et c'est
  *  `src/lib/utilisateur-courant.ts` qui le relit à chaque requête — lui seul
  *  décide « qui agit » (règle 10).
  *
@@ -35,7 +35,7 @@ export async function commencer(donnees: FormData): Promise<ResultatAction> {
   // Ce n'est pas un minuteur (règle 20), c'est le comportement par défaut d'un
   // cookie de session — et une garantie de plus que le mode ne traîne pas d'un
   // jour sur l'autre. Illisible par un script de la page, comme la session.
-  (await cookies()).set(COOKIE_VOIR_COMME, resultat.donnees.traceId, {
+  (await cookies()).set(COOKIE_VOIR_COMME, `${resultat.donnees.vu.id}.${Date.now()}`, {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
@@ -55,9 +55,8 @@ export async function commencer(donnees: FormData): Promise<ResultatAction> {
  * avec les bons yeux, ce qui est exactement ce qu'on attend en cliquant
  * « Quitter ».
  *
- * AUCUN SERVICE À APPELER (lot 10·0) : la trace est la ligne de journal
- * écrite à l'entrée, et sortir n'y ajoute rien. Effacer le cookie suffit, et
- * rien ne peut donc empêcher de sortir.
+ * AUCUN SERVICE À APPELER : effacer le cookie suffit, et rien ne peut donc
+ * empêcher de sortir.
  */
 export async function quitter(): Promise<ResultatAction> {
   (await cookies()).delete(COOKIE_VOIR_COMME);

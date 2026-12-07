@@ -194,10 +194,6 @@ describe("validation, verrou et réouverture", () => {
     const refus = attendreEchec(await points.enregistrerMonPoint(textes(), contexteDUn(p.alternant), MAINTENANT));
     expect(refus.code).toBe("ETAT");
 
-    const sansMotif = attendreEchec(
-      await points.rouvrirPoint({ personneId: p.alternant.id, semaine: S45, motif: "" }, contexteDUn(p.manager), MAINTENANT),
-    );
-    expect(sansMotif.code).toBe("VALIDATION");
 
     attendreReussite(
       await points.rouvrirPoint(
@@ -260,16 +256,12 @@ describe("validation, verrou et réouverture", () => {
 });
 
 describe("semaine non concernée", () => {
-  it("posée par la ligne avec un motif, elle ne compte jamais en retard", async () => {
+  it("posée par la ligne, motif facultatif, elle ne compte jamais en retard", async () => {
     const p = await pyramide();
     const refusPersonne = attendreEchec(
       await points.declarerNonConcerne({ personneId: p.alternant.id, semaine: S44, motif: "CONGES" }, contexteDUn(p.alternant)),
     );
     expect(refusPersonne.code).toBe("DROIT");
-    const sansMotif = attendreEchec(
-      await points.declarerNonConcerne({ personneId: p.alternant.id, semaine: S44, motif: "" }, contexteDUn(p.manager)),
-    );
-    expect(sansMotif.code).toBe("VALIDATION");
 
     attendreReussite(
       await points.declarerNonConcerne(

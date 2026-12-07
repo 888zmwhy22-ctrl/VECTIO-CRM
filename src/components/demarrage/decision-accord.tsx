@@ -6,8 +6,8 @@
  * =============================================================================
  *  Affichées dans « Ma journée » (chez la personne qui suit le candidat, puis
  *  chez son n+1 après deux jours ouvrés) et sur la fiche du candidat, où
- *  toute personne de la ligne hiérarchique peut décider. Un refus exige un
- *  motif : le service le refuserait sans, l'écran le demande d'abord.
+ *  toute personne de la ligne hiérarchique peut décider. Le motif d'un refus
+ *  est facultatif (décision de Louis du 07/12/2026).
  * =============================================================================
  */
 
@@ -73,12 +73,12 @@ function LigneDemande({ demande }: { demande: DemandeAccordAffichee }) {
         <div className="flex flex-wrap items-center gap-2">
           <Champ
             aria-label="Motif du refus"
-            placeholder="Pourquoi refuser ?"
+            placeholder="Motif (facultatif)"
             value={motif}
             onChange={(evenement) => setMotif(evenement.target.value)}
             className="min-w-0 flex-1"
           />
-          <Bouton type="button" taille="sm" onClick={() => decider("REFUSE")} disabled={enCours || !motif.trim()}>
+          <Bouton type="button" taille="sm" onClick={() => decider("REFUSE")} disabled={enCours}>
             {enCours ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : <X aria-hidden className="size-3.5" />}
             Confirmer le refus
           </Bouton>

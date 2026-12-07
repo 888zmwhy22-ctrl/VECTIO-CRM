@@ -4,8 +4,9 @@
  * =============================================================================
  *  Une prime payée devenue non due : reprendre, ou non (lot « Variable »)
  * =============================================================================
- *  Rien n'est déduit d'office. Les deux décisions exigent un motif, recopié au
- *  journal — et, pour une reprise, dans le fichier de paie. Le montant n'est
+ *  Rien n'est déduit d'office. Le motif est facultatif (décision de Louis du
+ *  07/12/2026) ; donné, il est recopié au journal — et, pour une reprise,
+ *  dans le fichier de paie. Le montant n'est
  *  pas saisi : le service le recalcule.
  * =============================================================================
  */
@@ -39,19 +40,19 @@ export function DecisionPrimeNonDue({ utilisateurId, cle }: { utilisateurId: str
         value={motif}
         onChange={(evenement) => setMotif(evenement.target.value)}
         rows={2}
-        placeholder="Motif (obligatoire)"
+        placeholder="Motif (facultatif)"
         aria-label="Motif de la décision"
         className="text-xs"
       />
       <div className="flex flex-wrap gap-2">
-        <Bouton type="button" taille="sm" disabled={enCours || motif.trim().length < 3} onClick={() => decider("REPRENDRE")}>
+        <Bouton type="button" taille="sm" disabled={enCours} onClick={() => decider("REPRENDRE")}>
           Reprendre
         </Bouton>
         <Bouton
           type="button"
           taille="sm"
           variante="fantome"
-          disabled={enCours || motif.trim().length < 3}
+          disabled={enCours}
           onClick={() => decider("NE_PAS_REPRENDRE")}
         >
           Ne pas reprendre

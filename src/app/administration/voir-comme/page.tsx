@@ -5,10 +5,8 @@
  *  LA PORTE, ET RIEN D'AUTRE. On y emprunte les yeux de quelqu'un, en lecture
  *  seule.
  *
- *  L'HISTORIQUE N'EST PLUS ICI (lot 10·0) : chaque entrée dans le mode laisse
- *  une ligne « Voir comme » au journal général, sur la fiche de la personne
- *  regardée — qui, sur qui, quand, et pourquoi. La table et l'écran des
- *  « consultations passées » faisaient double emploi avec lui.
+ *  UN CLIC SUR UNE PERSONNE, ET C'EST OUVERT (décision de Louis du
+ *  07/12/2026) : ni motif, ni confirmation, ni ligne au journal.
  *
  *  Comme les autres écrans d'administration, la page ne décide rien : le
  *  service refuse, et le `notFound()` n'est qu'une politesse — l'existence de
@@ -22,7 +20,6 @@ import { Eye } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { listerObservables } from "@/lib/services/voir-comme";
-import { MOTIFS_VOIR_COMME } from "@/lib/referentiels";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireVoirComme } from "@/app/administration/voir-comme/formulaire-voir-comme";
 
@@ -43,7 +40,7 @@ export default async function PageVoirComme() {
             Voir comme
           </span>
         }
-        sousTitre="Regarder le CRM avec les yeux de quelqu'un d'autre, en lecture seule. Chaque entrée est consignée au journal de sa fiche."
+        sousTitre="Regarder le CRM avec les yeux de quelqu'un d'autre, en lecture seule. Un clic sur une personne, et c'est ouvert."
       />
 
       <div className="space-y-6 px-8 py-6">
@@ -53,13 +50,7 @@ export default async function PageVoirComme() {
             sousTitre="Rien ne peut être écrit pendant ce temps-là, et un bandeau le rappelle sur chaque écran."
           />
           <div className="border-t border-bordure">
-            <FormulaireVoirComme
-              observables={observables.donnees}
-              motifs={MOTIFS_VOIR_COMME.map((motif) => ({
-                valeur: motif.valeur,
-                libelle: motif.libelle,
-              }))}
-            />
+            <FormulaireVoirComme observables={observables.donnees} />
           </div>
         </Carte>
       </div>

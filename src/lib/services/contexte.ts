@@ -131,11 +131,6 @@ export type Contexte = {
 
 /** Qui regarde, en mode « voir comme », et depuis quand. */
 export type Observateur = {
-  /**
-   * Identifiant de la ligne de journal « Voir comme » qui a ouvert le mode
-   * (lot 10·0) : c'est elle que le cookie désigne, et elle qu'on relit.
-   */
-  traceId: string;
   utilisateurId: string;
   prenom: string;
   nom: string;

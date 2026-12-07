@@ -124,7 +124,7 @@ export default async function PointHebdoPage({
           : vue.etat === "A_REMPLIR"
             ? `À remplir avant le ${jourLong(semaine.echeance)} au soir`
             : vue.etat === "NON_CONCERNE"
-              ? `Non concerné · ${point?.nonConcerne?.motif ?? ""}`
+              ? `Non concerné${point?.nonConcerne?.motif ? ` · ${point.nonConcerne.motif}` : ""}`
               : "Hors période";
 
   return (
@@ -326,8 +326,11 @@ export default async function PointHebdoPage({
           ) : vue.etat === "NON_CONCERNE" && point?.nonConcerne ? (
             <Carte className="p-4 sm:p-5">
               <p className="text-sm text-texte">
-                Semaine déclarée non concernée ({point.nonConcerne.motif}
-                {point.nonConcerne.precision ? ` — ${point.nonConcerne.precision}` : ""}) par {point.nonConcerne.par ?? "—"}.
+                Semaine déclarée non concernée
+                {point.nonConcerne.motif || point.nonConcerne.precision
+                  ? ` (${[point.nonConcerne.motif, point.nonConcerne.precision].filter(Boolean).join(" — ")})`
+                  : ""}{" "}
+                par {point.nonConcerne.par ?? "—"}.
                 Elle ne compte jamais en retard.
               </p>
             </Carte>

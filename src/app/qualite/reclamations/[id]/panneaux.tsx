@@ -325,8 +325,8 @@ function Cloture({ fiche, modifiable }: { fiche: FicheReclamation; modifiable: b
         </div>
         {sansSuite ? (
           <form className="space-y-3" action={(donnees) => geste.lancer(() => cloreSansAction(fiche.id, donnees))}>
-            <ChampFormulaire id="motif" libelle="Pourquoi aucune action n'est nécessaire" obligatoire erreurs={geste.erreur?.erreurs?.motif}>
-              <ZoneTexte id="motif" name="motif" rows={3} maxLength={LONGUEUR_MAX_TEXTE_QUALITE} required />
+            <ChampFormulaire id="motif" libelle="Pourquoi aucune action n'est nécessaire (facultatif)" erreurs={geste.erreur?.erreurs?.motif}>
+              <ZoneTexte id="motif" name="motif" rows={3} maxLength={LONGUEUR_MAX_TEXTE_QUALITE} />
             </ChampFormulaire>
             <BoutonEnvoi enCours={geste.enCours}>Clore sans action</BoutonEnvoi>
           </form>

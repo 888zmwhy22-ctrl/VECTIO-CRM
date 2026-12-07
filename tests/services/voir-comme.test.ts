@@ -29,7 +29,6 @@ import { creerCompte as creerFicheCompte, modifierCompte } from "@/lib/services/
 import { creerTache } from "@/lib/services/taches";
 import { jetonDAccesDe, revoquerConnexion } from "@/lib/services/connexions";
 import { listerBesoins } from "@/lib/services/besoins";
-import { lireJournal } from "@/lib/services/journal";
 import {
   attendreEchec,
   attendreReussite,
@@ -84,7 +83,7 @@ function traces() {
  * Entre réellement dans le mode, et rend le contexte que l'application
  * fabriquerait ensuite : on passe par `commencerConsultation` PUIS par
  * `lireConsultationEnCours`, c'est-à-dire par le chemin complet, cookie
- * compris (celui-ci ne porte que l'identifiant rendu ici).
+ * compris (« <personne regardée>.<heure> »).
  */
 async function enModeVoirComme(
   observateur: { id: string; prenom: string; nom: string },
@@ -93,13 +92,13 @@ async function enModeVoirComme(
 ): Promise<Contexte> {
   const ouverture = attendreReussite(
     await commencerConsultation(
-      { utilisateurId: vuId, motif: "AIDE_UTILISATEUR" },
+      { utilisateurId: vuId },
       contexteObservateur,
     ),
   );
 
   const consultation = await lireConsultationEnCours(
-    ouverture.traceId,
+    `${ouverture.vu.id}.1`,
     observateurDe(observateur, contexteObservateur),
   );
   if (!consultation) throw new Error("La consultation devrait être lisible.");
@@ -115,44 +114,16 @@ async function enModeVoirComme(
 }
 
 describe("entrer dans le mode", () => {
-  it("laisse une ligne au journal : qui, sur qui, quand et pourquoi", async () => {
+  it("un clic suffit : ni motif, ni ligne au journal (décision du 07/12/2026)", async () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
     const alternant = await creerUtilisateur("ALTERNANT");
 
     const ouverture = attendreReussite(
-      await commencerConsultation(
-        { utilisateurId: alternant.id, motif: "VERIFICATION_DROITS" },
-        contexteDUn(fondateur),
-      ),
+      await commencerConsultation({ utilisateurId: alternant.id }, contexteDUn(fondateur)),
     );
 
     expect(ouverture.vu.id).toBe(alternant.id);
-
-    const trace = await db.journalModification.findUniqueOrThrow({
-      where: { id: ouverture.traceId },
-    });
-    // Sur la fiche REGARDÉE, écrite par qui regarde.
-    expect(trace.objet).toBe("UTILISATEUR");
-    expect(trace.objetId).toBe(alternant.id);
-    expect(trace.auteurId).toBe(fondateur.id);
-    expect(trace.action).toBe("VOIR_COMME");
-    expect(trace.champ).toBe("motifVoirComme");
-    expect(trace.nouvelleValeur).toBe("VERIFICATION_DROITS");
-  });
-
-  it("la ligne se lit dans l'historique de la fiche regardée, avec le libellé du motif", async () => {
-    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
-    const alternant = await creerUtilisateur("ALTERNANT");
-
-    await commencerConsultation(
-      { utilisateurId: alternant.id, motif: "DEMONSTRATION" },
-      contexteDUn(fondateur),
-    );
-
-    const { evenements } = await lireJournal("UTILISATEUR", alternant.id, contexteDUn(fondateur));
-    const voirComme = evenements.find((evenement) => evenement.action === "VOIR_COMME");
-    expect(voirComme?.auteur).toContain(fondateur.nom);
-    expect(voirComme?.changements[0].apres).toBe("Démonstration");
+    expect(await traces()).toHaveLength(0);
   });
 
   it("refuse sans la permission", async () => {
@@ -161,7 +132,7 @@ describe("entrer dans le mode", () => {
 
     const refus = attendreEchec(
       await commencerConsultation(
-        { utilisateurId: alternant.id, motif: "AUTRE" },
+        { utilisateurId: alternant.id },
         contexteDUn(manager),
       ),
     );
@@ -170,25 +141,12 @@ describe("entrer dans le mode", () => {
     expect(await traces()).toHaveLength(0);
   });
 
-  it("exige un motif DE LA LISTE : ni vide, ni texte libre", async () => {
-    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
-    const alternant = await creerUtilisateur("ALTERNANT");
-
-    for (const motif of [undefined, "", "Curiosité"]) {
-      const refus = attendreEchec(
-        await commencerConsultation({ utilisateurId: alternant.id, motif }, contexteDUn(fondateur)),
-      );
-      expect(refus.code).toBe("VALIDATION");
-    }
-    expect(await traces()).toHaveLength(0);
-  });
-
   it("refuse de s'observer soi-même", async () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
 
     const refus = attendreEchec(
       await commencerConsultation(
-        { utilisateurId: fondateur.id, motif: "AUTRE" },
+        { utilisateurId: fondateur.id },
         contexteDUn(fondateur),
       ),
     );
@@ -203,7 +161,7 @@ describe("entrer dans le mode", () => {
 
     const refus = attendreEchec(
       await commencerConsultation(
-        { utilisateurId: partie.id, motif: "VERIFICATION_DROITS" },
+        { utilisateurId: partie.id },
         contexteDUn(fondateur),
       ),
     );
@@ -235,7 +193,7 @@ describe("entrer dans le mode", () => {
 
     const refus = attendreEchec(
       await commencerConsultation(
-        { utilisateurId: fondateur.id, motif: "AIDE_UTILISATEUR" },
+        { utilisateurId: fondateur.id },
         contexte,
       ),
     );
@@ -244,7 +202,7 @@ describe("entrer dans le mode", () => {
     // La même personne peut observer quelqu'un de moins doté qu'elle.
     const permise = attendreReussite(
       await commencerConsultation(
-        { utilisateurId: alternant.id, motif: "AIDE_UTILISATEUR" },
+        { utilisateurId: alternant.id },
         contexte,
       ),
     );
@@ -288,7 +246,7 @@ describe("entrer dans le mode", () => {
 
     const refus = attendreEchec(
       await commencerConsultation(
-        { utilisateurId: directeur.id, motif: "AIDE_UTILISATEUR" },
+        { utilisateurId: directeur.id },
         contexte,
       ),
     );
@@ -296,23 +254,15 @@ describe("entrer dans le mode", () => {
     expect(refus.code).toBe("DROIT");
   });
 
-  it("chaque entrée laisse sa ligne : rien ne s'efface ni ne se fusionne", async () => {
+  it("aucune entrée ne laisse de ligne", async () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
     const premier = await creerUtilisateur("ALTERNANT");
     const second = await creerUtilisateur("RECRUTEUR");
 
-    await commencerConsultation(
-      { utilisateurId: premier.id, motif: "AIDE_UTILISATEUR" },
-      contexteDUn(fondateur),
-    );
-    await commencerConsultation(
-      { utilisateurId: second.id, motif: "DEMONSTRATION" },
-      contexteDUn(fondateur),
-    );
+    attendreReussite(await commencerConsultation({ utilisateurId: premier.id }, contexteDUn(fondateur)));
+    attendreReussite(await commencerConsultation({ utilisateurId: second.id }, contexteDUn(fondateur)));
 
-    const lignes = await traces();
-    expect(lignes.map((ligne) => ligne.objetId).sort()).toEqual([premier.id, second.id].sort());
-    expect(lignes.every((ligne) => ligne.auteurId === fondateur.id)).toBe(true);
+    expect(await traces()).toHaveLength(0);
   });
 });
 
@@ -404,48 +354,23 @@ describe("le mode n'écrit rien", () => {
 });
 
 describe("en sortir, et la relire", () => {
-  it("une ligne de journal qui n'est pas une entrée « voir comme » n'ouvre rien", async () => {
-    // Le cookie désigne une ligne du journal : n'importe quelle autre ligne
-    // écrite par la même personne ne doit pas faire l'affaire.
+  it("un cookie qui désigne soi-même, ou personne, n'ouvre rien", async () => {
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
-    const vu = await creerUtilisateur("ALTERNANT");
-    const autreLigne = await db.journalModification.create({
-      data: {
-        evenementId: "evt_test",
-        objet: "UTILISATEUR",
-        objetId: vu.id,
-        action: "MODIFICATION",
-        auteurId: fondateur.id,
-      },
-    });
+    const observateur = observateurDe(fondateur, contexteDUn(fondateur));
 
-    expect(
-      await lireConsultationEnCours(autreLigne.id, observateurDe(fondateur, contexteDUn(fondateur))),
-    ).toBeNull();
+    expect(await lireConsultationEnCours(`${fondateur.id}.1`, observateur)).toBeNull();
+    expect(await lireConsultationEnCours("identifiant-inventé.1", observateur)).toBeNull();
+    expect(await lireConsultationEnCours("", observateur)).toBeNull();
   });
 
-  it("une consultation ne vaut que pour celui qui l'a ouverte", async () => {
-    // Un cookie recopié d'un navigateur à l'autre ne donne donc rien.
-    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
-    const autre = await creerUtilisateur("COSMIC_FOUNDER");
-    const vu = await creerUtilisateur("ALTERNANT");
+  it("un cookie écrit à la main ne donne pas plus qu'un clic", async () => {
+    // Le cookie nomme la personne regardée : qui le fabrique se heurte au
+    // même garde-fou qu'à l'écran — on ne voit pas plus loin que soi.
+    const vu = await creerUtilisateur("DIRECTEUR");
+    const curieux = await creerUtilisateur("MANAGER");
+    const reduit = contexteAvec(curieux.id, ["VOIR_COMME"], "SOI");
 
-    const ouverture = attendreReussite(
-      await commencerConsultation(
-        { utilisateurId: vu.id, motif: "AIDE_UTILISATEUR" },
-        contexteDUn(fondateur),
-      ),
-    );
-
-    expect(
-      await lireConsultationEnCours(ouverture.traceId, observateurDe(autre, contexteDUn(autre))),
-    ).toBeNull();
-    expect(
-      await lireConsultationEnCours(
-        "identifiant-inventé",
-        observateurDe(fondateur, contexteDUn(fondateur)),
-      ),
-    ).toBeNull();
+    expect(await lireConsultationEnCours(`${vu.id}.1`, observateurDe(curieux, reduit))).toBeNull();
   });
 
   it("cesse de valoir dès que la personne observée perd son accès", async () => {
@@ -454,7 +379,7 @@ describe("en sortir, et la relire", () => {
 
     const ouverture = attendreReussite(
       await commencerConsultation(
-        { utilisateurId: vu.id, motif: "AIDE_UTILISATEUR" },
+        { utilisateurId: vu.id },
         contexteDUn(fondateur),
       ),
     );
@@ -463,7 +388,7 @@ describe("en sortir, et la relire", () => {
     // Tout est revérifié à CHAQUE requête, et non une fois à l'entrée :
     // désactiver quelqu'un coupe aussi les yeux qu'on avait empruntés.
     expect(
-      await lireConsultationEnCours(ouverture.traceId, observateurDe(fondateur, contexteDUn(fondateur))),
+      await lireConsultationEnCours(`${ouverture.vu.id}.1`, observateurDe(fondateur, contexteDUn(fondateur))),
     ).toBeNull();
   });
 
@@ -475,13 +400,13 @@ describe("en sortir, et la relire", () => {
 
     const ouverture = attendreReussite(
       await commencerConsultation(
-        { utilisateurId: vu.id, motif: "AIDE_UTILISATEUR" },
+        { utilisateurId: vu.id },
         contexteDUn(fondateur),
       ),
     );
 
     const reduit = contexteAvec(fondateur.id, ["VOIR_COMME"], "SOI");
-    expect(await lireConsultationEnCours(ouverture.traceId, observateurDe(fondateur, reduit))).toBeNull();
+    expect(await lireConsultationEnCours(`${ouverture.vu.id}.1`, observateurDe(fondateur, reduit))).toBeNull();
   });
 });
 

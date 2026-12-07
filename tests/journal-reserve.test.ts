@@ -76,7 +76,7 @@ describe("le journal d'une fiche (règle 53)", () => {
     const directeur = await creerUtilisateur("DIRECTEUR");
     const compte = await compteAvecUnEvenement(cosmic.id);
     const regarde = contexteDUn(directeur, {
-      observateur: { traceId: "t", utilisateurId: cosmic.id, prenom: "Louis", nom: "D", depuisLe: new Date() },
+      observateur: { utilisateurId: cosmic.id, prenom: "Louis", nom: "D", depuisLe: new Date() },
     });
     expect(await lireJournalReserve("COMPTE", compte.id, regarde)).toBeNull();
   });

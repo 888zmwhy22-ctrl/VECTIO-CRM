@@ -143,7 +143,7 @@ describe("enregistrerMesPreferences", () => {
         { accueil: "pipeline" },
         contexteDUn(vu, {
           observateur: {
-            traceId: "trace_de_test",
+            
             utilisateurId: observateur.id,
             prenom: observateur.prenom,
             nom: observateur.nom,
@@ -223,7 +223,7 @@ describe("lot 10h — taille du texte et dernier onglet du tableau de bord", () 
         "finance",
         contexteDUn(vu, {
           observateur: {
-            traceId: "trace_de_test",
+            
             utilisateurId: observateur.id,
             prenom: observateur.prenom,
             nom: observateur.nom,

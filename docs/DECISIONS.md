@@ -112,6 +112,20 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Aucune justification demandée (07/12/2026)
+
+Règle 62. Couvert par les tests des services.
+
+- [ ] Recette : Administration › Voir comme, un clic sur une personne ouvre
+      son accueil, sans motif ni confirmation ; rien dans Traces d'accès
+- [ ] Rouvrir un point hebdo, un bilan RH, refuser un accord de démarrage,
+      clore une réclamation sans action, décider d'une prime non due : sans
+      motif, accepté
+- [ ] Besoin perdu, annulation ou fin de mission, refus client, no go : une
+      liste suffit, le commentaire est facultatif
+- [ ] Toujours exigés : motif d'un CDD, prolongation de conservation,
+      homonyme d'un opposé
+
 ### Trois habilitations (07/12/2026)
 
 Couvert par les tests unitaires et `npm run test:ecrans`. Règle 61.
@@ -1126,9 +1140,8 @@ aucun parcours n'a encore été fait en cliquant.
 - [ ] **Le pré-remplissage des sociétés à la création**, à l'écran : choisir
       un responsable doit proposer ses sociétés, toucher la liste doit
       l'arrêter. Logique d'écran, sans test automatique.
-- [ ] **Le mode « voir comme » à l'écran** : motif en liste, bandeau, sortie,
-      puis la ligne « Voir comme » dans l'historique de la fiche regardée.
-      Couvert par les tests du service ; non cliqué.
+- [ ] **Le mode « voir comme » à l'écran** : un clic, bandeau, sortie ;
+      aucune ligne au journal (07/12/2026). Couvert par les tests du service.
 - **Choix pris en route.** « Le COSMIC FOUNDER est au Groupe » se reconnaît
   au VERROU de l'habilitation, jamais à son nom (règle 15), et vaut partout
   où l'on pose la question — périmètre, attribution de comptes, accès
