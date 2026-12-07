@@ -19,6 +19,7 @@ import nextConfig from "../../next.config";
 import { memoriserJeton, oublierJeton } from "@/lib/graph/jeton-graph";
 import {
   attendreEchec,
+  enProduction,
   attendreReussite,
   contexteDUn,
   creerBesoinEnBase,
@@ -222,13 +223,27 @@ describe("un même candidat n'est jamais créé deux fois", () => {
 });
 
 describe("un entretien crée l'EC", () => {
-  it("refuse tant que l'entrée en EC1 n'est pas complète, et dit tout ce qui manque", async () => {
+  it("lot S3 : l'EC1 s'enregistre sur une fiche incomplète — ce qui manque devient un rappel", async () => {
     const recruteur = await creerUtilisateur("RECRUTEUR");
-    const echec = attendreEchec(
+    const bilan = attendreReussite(
       await sourcing.sourcerCandidat(
         { issue: "ENTRETIEN", candidat: KEVIN, entretien: { compteRendu: "Bon profil", avis: "GO" } },
         null,
         contexteDUn(recruteur),
+      ),
+    );
+    expect(bilan.etape).toBe("EC1");
+  });
+
+  it("refuse tant que l'entrée en EC1 n'est pas complète (règle éteinte, production)", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const echec = attendreEchec(
+      await enProduction(() =>
+        sourcing.sourcerCandidat(
+          { issue: "ENTRETIEN", candidat: KEVIN, entretien: { compteRendu: "Bon profil", avis: "GO" } },
+          null,
+          contexteDUn(recruteur),
+        ),
       ),
     );
     for (const manque of ["le CV", "la date de disponibilité", "l'autorisation de travail", "le statut recherché", "au moins un levier"]) {

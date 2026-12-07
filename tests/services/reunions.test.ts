@@ -39,6 +39,7 @@ import {
 } from "@/lib/services/reunions";
 import { lireJournal } from "@/lib/services/journal";
 import {
+  enProduction,
   attendreEchec,
   attendreReussite,
   contexteDe,
@@ -596,10 +597,14 @@ describe("valider les propositions", () => {
       },
     });
 
+    // Règle éteinte (production) : allumée, un rendez-vous réalisé reçoit
+    // « Relancer » par défaut, et rien n'est refusé.
     const bilan = attendreReussite(
-      await deciderSelection(
-        { ids: propositions.map((proposition) => proposition.id), decision: "ACCEPTER" },
-        contexte,
+      await enProduction(() =>
+        deciderSelection(
+          { ids: propositions.map((proposition) => proposition.id), decision: "ACCEPTER" },
+          contexte,
+        ),
       ),
     );
 

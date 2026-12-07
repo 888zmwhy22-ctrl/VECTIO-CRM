@@ -66,7 +66,8 @@ import {
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { manque, messageManques } from "@/lib/manques";
-import { resoudreManques } from "@/lib/services/manques";
+import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
+import { SELECTION_TARIF_BESOIN, tarifDuBesoin } from "@/lib/business";
 import { creerMissionDuRPlus } from "@/lib/services/missions";
 import { listerConsultants } from "@/lib/services/consultants";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -94,6 +95,29 @@ async function lirePositionnement(id: string) {
 
   const { besoin, ...fiche } = positionnement;
   return { ...fiche, responsableBesoinId: besoin.proprietaireId };
+}
+
+/**
+ * LES VALEURS PAR DÉFAUT DU R+ (lot S3) : le tarif du besoin
+ * (`tarifDuBesoin`, règle 21) et la disponibilité du candidat — aujourd'hui
+ * s'il est déjà disponible.
+ */
+async function defautsDuRPlus(
+  positionnement: { besoinId: string; candidatId: string },
+  maintenant: Date,
+): Promise<{ tjmVendu: number | null; demarragePrevuLe: Date }> {
+  const [besoin, candidat] = await Promise.all([
+    db.besoin.findUnique({ where: { id: positionnement.besoinId }, select: SELECTION_TARIF_BESOIN }),
+    db.candidat.findUnique({ where: { id: positionnement.candidatId }, select: { disponibleLe: true } }),
+  ]);
+  const aujourdhui = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const disponible = candidat?.disponibleLe ?? null;
+  return {
+    tjmVendu: besoin
+      ? tarifDuBesoin({ ...besoin, tjmVendus: besoin.positionnements.map((ligne) => ligne.tjmVendu) })
+      : null,
+    demarragePrevuLe: disponible && disponible > aujourdhui ? disponible : aujourdhui,
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -349,9 +373,19 @@ export async function changerEtapePositionnement(
   if (refusDroit) return refusDroit;
 
   const { etape, motifRefus, commentaireRefus } = analyse.data;
+  const maintenant = new Date();
   // Les conditions du R+ peuvent arriver avec la demande ou être déjà saisies.
-  const tjmVendu = analyse.data.tjmVendu ?? actuel.tjmVendu;
-  const demarragePrevuLe = analyse.data.demarragePrevuLe ?? actuel.demarragePrevuLe;
+  let tjmVendu = analyse.data.tjmVendu ?? actuel.tjmVendu;
+  let demarragePrevuLe = analyse.data.demarragePrevuLe ?? actuel.demarragePrevuLe;
+  // Lot S3 (business first) : faute de saisie, le R+ reprend le tarif du
+  // besoin et la disponibilité du candidat — l'écran les pré-remplit, ceci
+  // tient pour l'API. Sans tarif sur le besoin, le TJM reste exigé : une
+  // mission naît avec son TJM vendu.
+  if (etape === "R_PLUS" && rappelsActifs() && (!tjmVendu || !demarragePrevuLe)) {
+    const defauts = await defautsDuRPlus(actuel, maintenant);
+    tjmVendu = tjmVendu || defauts.tjmVendu;
+    demarragePrevuLe = demarragePrevuLe ?? defauts.demarragePrevuLe;
+  }
 
   if (etape === "SHOOTE" && actuel.etape !== "SHOOTE") {
     return echec("Ce candidat est déjà passé en RT : on ne revient pas au simple envoi de CV.");
@@ -391,7 +425,6 @@ export async function changerEtapePositionnement(
     }
   }
 
-  const maintenant = new Date();
   const refuse = etape === "REFUSE";
 
   const positionnement = await db.$transaction(async (transaction) => {

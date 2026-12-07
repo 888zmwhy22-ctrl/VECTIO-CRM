@@ -15,6 +15,8 @@
  */
 
 import type { EtapeBusiness, EtatRendezVous, NatureCompte } from "@/lib/referentiels";
+import { calendrier, decalerJours, type Calendrier } from "@/lib/calendrier";
+import { cleJour } from "@/lib/periodes";
 
 /**
  * UN COMPTE EST CLIENT s'il a eu au moins un D+ (son OUVERTURE, lot 9b), ou
@@ -102,6 +104,24 @@ export function etatInitialRendezVous(
  */
 export function exigeCompteRenduEtAction(etat: string | null | undefined): boolean {
   return etat === "REALISE";
+}
+
+/**
+ * LA PROCHAINE ACTION PAR DÉFAUT d'un rendez-vous réalisé (chantier
+ * « Simplification », lot S3) : « Relancer », sept jours OUVRÉS plus tard, à
+ * 9 h. Le RDV se conclut en un clic ; la relance existe quand même, et c'est
+ * elle qui fait remonter le compte dans « À faire ».
+ */
+export const PROCHAINE_ACTION_PAR_DEFAUT = "Relancer";
+
+export function echeanceParDefaut(maintenant: Date, cal: Calendrier = calendrier()): Date {
+  let cle = cleJour(maintenant);
+  for (let ouvres = 0; ouvres < 7; ) {
+    cle = decalerJours(cle, 1);
+    if (cal.estOuvre(cle)) ouvres += 1;
+  }
+  const [annee, mois, jour] = cle.split("-").map(Number);
+  return new Date(annee, mois - 1, jour, 9, 0, 0, 0);
 }
 
 // -----------------------------------------------------------------------------

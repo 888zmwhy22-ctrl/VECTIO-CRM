@@ -40,6 +40,16 @@ import { echecDroit, reussite, type Contexte, type EchecService, type ResultatSe
 import { aLaPermission, exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
 
+/**
+ * BUSINESS FIRST (chantier « Simplification », lot S3) : les manques qui ne
+ * sont ni la loi ni une vraie sécurité deviennent des RAPPELS. Une seule
+ * question, posée ici : la règle est-elle en vigueur ? Éteinte, tout manque
+ * bloque, comme avant.
+ */
+export function rappelsActifs(): boolean {
+  return fonctionActive("RAPPELS_PLUTOT_QUE_BLOCAGES");
+}
+
 /** La fiche sur laquelle un manque se lève, et qui la suit. */
 type FicheLue = { fiche: { proprietaireId: string | null } & Record<string, unknown>; porteurId: string | null } | null;
 

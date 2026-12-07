@@ -197,20 +197,30 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     expect(refus.message).toContain("pas de D+ sans RH+");
   });
 
-  it("exige le statut et le montant proposés quand la Propal est à faire", async () => {
-    const { mission, contexteBruno } = await situation();
-    const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
-    expect(refus.message).toContain("le statut proposé");
-    expect(refus.message).toContain("le montant proposé");
+  it("lot S3 : la Propal à faire prend le statut recherché ; le montant ne retient pas le D+", async () => {
+    const { candidat, mission, contexteBruno } = await situation();
+    attendreReussite(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
+    const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+    expect([relu.propositionContrat, relu.propositionSalaireCentimes, relu.statut]).toEqual([
+      candidat.typeContrat,
+      null,
+      "CONSULTANT",
+    ]);
   });
 
-  it("refuse un freelance sans EC1 « go » : la sélection se trace (ISO 9001)", async () => {
-    const { mission, contexteBruno } = await situation({
+  it("un freelance sans EC1 « go » démarre : la sélection devient un rappel (lot S3)", async () => {
+    const { candidat, mission, contexteBruno } = await situation({
       surchargeCandidat: { typeContrat: "FREELANCE", pretentionTjm: 600 },
       avecGo: false,
     });
+    // Lot S3 (décision de Louis du 07/12/2026) : l'EC1 d'un freelance est un
+    // RAPPEL — dit dans le panneau, il ne retient plus le D+.
     const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
-    expect(refus.message).toContain("EC1");
+    expect(refus.message).not.toContain("EC1");
+    const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(etat.aCompleterEnsuite.map((entree) => entree.code)).toContain("DEMARRAGE_ENTRETIENS");
+    await joindrePiecesDeVigilance(candidat.id, mission.id);
+    attendreReussite(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));
   });
 
   it("accepte un freelance avec son contrat, sans Propal ni RH+", async () => {
@@ -236,13 +246,14 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
 });
 
 describe("le SIRET du client au premier D+ (corrections terrain V1, point 10)", () => {
-  it("est exigé dans le panneau, puis écrit sur le compte avec le D+", async () => {
+  it("est proposé dans le panneau, puis écrit sur le compte avec le D+", async () => {
     const { mission, contexteBruno } = await situation();
     await db.compte.update({ where: { id: mission.compteId }, data: { siret: null, siren: null } });
 
-    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-    expect(refus.message).toContain("SIRET");
-    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).siretExige).toBe(true);
+    // Lot S3 : un rappel, qui ne retient pas le D+ — le champ reste offert.
+    const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(etat.siretExige).toBe(true);
+    expect(etat.aCompleterEnsuite.map((entree) => entree.code)).toContain("DEMARRAGE_SIRET");
 
     attendreReussite(await demarrage.demarrer(mission.id, { ...SAISIE, siretCompte: "732 829 320 00074" }, PIECES, contexteBruno));
     const compte = await db.compte.findUniqueOrThrow({ where: { id: mission.compteId } });
@@ -566,32 +577,33 @@ describe("débloquer le D+ en un clic (lot « Débloquer en un clic »)", () => 
     const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
     expect(etat.manquesHorsPanneau).toEqual([]);
 
+    // Lot S3 : seul le CONTRAT retient le D+ ; ordre de mission et Propal
+    // sont des rappels, dits dans le panneau.
+    expect(etat.aCompleterEnsuite.map((entree) => entree.code)).toContain("DEMARRAGE_ORDRE_DE_MISSION");
     const refus = attendreEchec(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, {}, contexteBruno));
     const codes = refus.manques?.map((manque) => manque.code) ?? [];
-    expect(codes).toEqual(
-      expect.arrayContaining([
-        "DEMARRAGE_ORDRE_DE_MISSION",
-        "DEMARRAGE_CONTRAT",
-        "CANDIDAT_PROPOSITION_CONTRAT",
-        "CANDIDAT_PROPOSITION_MONTANT",
-      ]),
-    );
     // Une seule voix par manque : le contrat vient du RH+, une fois.
-    expect(codes.filter((code) => code === "DEMARRAGE_CONTRAT")).toHaveLength(1);
+    expect(codes).toEqual(["DEMARRAGE_CONTRAT"]);
   });
 
-  it("un candidat en veille se remet en process depuis le panneau — par qui en a le droit", async () => {
-    const { diane, mission, contexteBruno } = await situation({ surchargeCandidat: { statut: "EN_VEILLE" } });
+  it("lot S3 : un candidat en veille ne retient plus le D+ — le D+ en fait un consultant", async () => {
+    const { candidat, mission, contexteBruno } = await situation({ surchargeCandidat: { statut: "EN_VEILLE" } });
 
-    const pourDiane = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteDUn(diane)));
-    expect(pourDiane.manquesHorsPanneau.find((manque) => manque.code === "CANDIDAT_PAS_EN_PROCESS")?.resolution).toEqual({
-      mode: "SUR_PLACE",
-      editeur: "REMETTRE_EN_PROCESS",
+    const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(etat.manquesHorsPanneau.map((manque) => manque.code)).not.toContain("CANDIDAT_PAS_EN_PROCESS");
+    expect(etat.aCompleterEnsuite.map((manque) => manque.code)).toContain("CANDIDAT_PAS_EN_PROCESS");
+
+    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } })).statut).toBe("CONSULTANT");
+  });
+
+  it("lot S3 : écarté par un « no go », le candidat reste un refus au D+", async () => {
+    const { candidat, mission, contexteBruno } = await situation({ surchargeCandidat: { statut: "ECARTE" } });
+    await db.entretien.create({
+      data: { candidatId: candidat.id, niveau: 2, dateEntretien: new Date("2026-10-02T10:00:00"), compteRendu: "Non", avis: "NO_GO" },
     });
-    const pourBruno = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
-    expect(pourBruno.manquesHorsPanneau.find((manque) => manque.code === "CANDIDAT_PAS_EN_PROCESS")?.resolution?.mode).toBe(
-      "DEMANDER",
-    );
+    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
+    expect(refus.manques?.map((manque) => manque.code)).toContain("CANDIDAT_AVIS_NO_GO");
   });
 
   it("opposé au démarchage et hors process : rien ne se remet en process d'un clic", async () => {

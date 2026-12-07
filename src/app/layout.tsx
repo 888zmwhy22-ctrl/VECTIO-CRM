@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { FonctionsActives } from "@/components/fonctions/fonctions-actives";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
@@ -215,7 +216,7 @@ export default async function GabaritRacine({
               />
             ) : null}
             {nouveautes ? <BanniereNouveautes version={nouveautes.version} lignes={nouveautes.lignes} /> : null}
-            {children}
+            <FonctionsActives cles={[...fonctionsActives()]}>{children}</FonctionsActives>
           </main>
         </div>
         {/* L'ANNONCE EST DANS LE GABARIT, comme le bandeau « voir comme » et

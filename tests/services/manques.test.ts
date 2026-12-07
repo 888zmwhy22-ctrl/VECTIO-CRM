@@ -69,6 +69,8 @@ describe("un manque résolu sur place débloque l'action", () => {
     const candidat = await candidatPretPourEc1();
     await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
 
+    // Règle « business first » éteinte (production) : la disponibilité bloque.
+    process.env.ENVIRONNEMENT = "prod";
     const refus = attendreEchec(await passer(candidat.id, "EC1"));
     // Le message ne change pas : l'API et les écrans d'avant le lisent.
     expect(refus.message).toBe("Pour passer en EC1, il manque : la date de disponibilité.");
@@ -316,6 +318,8 @@ describe("l'interrupteur « Débloquer en un clic »", () => {
 
 describe("sous-lot 3 : rendez-vous, doublons, information RGPD", () => {
   it("un rendez-vous réalisé sans suite nomme ses champs, à saisir dans le formulaire même", async () => {
+    // Règle « business first » éteinte (production) ; allumée, il passe.
+    process.env.ENVIRONNEMENT = "prod";
     const contact = await creerContact();
     const refus = attendreEchec(
       await activites.creerActivite(

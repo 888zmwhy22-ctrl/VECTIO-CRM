@@ -19,6 +19,7 @@ import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
 import * as recrutement from "@/lib/services/recrutement";
 import {
+  enProduction,
   attendreEchec,
   attendreReussite,
   contexteDe,
@@ -120,11 +121,14 @@ describe("chaque refus dit de quelle nature il est", () => {
 
     // Il manque tout pour passer en EC1 : CV, disponibilité, autorisation de
     // travail… C'est une condition métier, pas un droit ni une saisie fautive.
+    // Règle éteinte (production) : allumée, ce qui manque à l'EC1 n'est qu'un rappel.
     const refus = attendreEchec(
-      await recrutement.changerEtapeCandidat(
-        candidat.id,
-        { etape: "EC1" },
-        contexteDe(administrateur.id),
+      await enProduction(() =>
+        recrutement.changerEtapeCandidat(
+          candidat.id,
+          { etape: "EC1" },
+          contexteDe(administrateur.id),
+        ),
       ),
     );
 

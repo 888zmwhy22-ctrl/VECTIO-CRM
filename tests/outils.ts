@@ -458,3 +458,20 @@ export async function objectifSurPeriode(p: {
   }
   return objectif;
 }
+
+/**
+ * Le geste tel qu'il se passe EN PRODUCTION : les interrupteurs éteints
+ * là-bas le sont pendant le geste (chantier « Simplification » : la règle
+ * « business first » se juge dans les deux sens). L'environnement est
+ * rendu tel qu'il était, même si le geste échoue.
+ */
+export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
+  const avant = process.env.ENVIRONNEMENT;
+  process.env.ENVIRONNEMENT = "prod";
+  try {
+    return await geste();
+  } finally {
+    if (avant === undefined) delete process.env.ENVIRONNEMENT;
+    else process.env.ENVIRONNEMENT = avant;
+  }
+}

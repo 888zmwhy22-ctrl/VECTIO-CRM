@@ -112,6 +112,8 @@ export function PanneauDemarrage({
   const panneau = useRef<HTMLDivElement>(null);
   const formulaire = useRef<HTMLFormElement>(null);
   const [etat, setEtat] = useState<EtatDemarrage | null>(null);
+  /** Lot S3 : ce champ ne retient pas le D+ (le service l'a dit en rappel). */
+  const facultatif = (code: string) => Boolean(etat?.aCompleterEnsuite.some((entree) => entree.code === code));
   const [erreurLecture, setErreurLecture] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrerTransition] = useTransition();
@@ -247,6 +249,20 @@ export function PanneauDemarrage({
               avantDeQuitter={garderLaSaisie}
             />
 
+            {/* Lot S3 (business first) : ce qui manque sans retenir le D+. */}
+            {etat.aCompleterEnsuite.length > 0 ? (
+              <div className="rounded-lg border border-bordure bg-surface-basse px-3 py-2 text-xs text-texte-doux" data-a-completer-ensuite>
+                <p className="font-medium text-texte">Ne bloque pas le D+ — à compléter ensuite (rappel dans Ma journée) :</p>
+                <ul className="mt-1 list-disc pl-4">
+                  {etat.aCompleterEnsuite.map((entree) => (
+                    <li key={`${entree.code}:${entree.ficheId ?? ""}`} data-manque={entree.code}>
+                      {entree.libelle}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
             <Engagements etat={etat} enCours={demandeEnCours} surDemander={demander} />
 
             {etat.propalNecessaire ? (
@@ -270,7 +286,9 @@ export function PanneauDemarrage({
                 {/* Corrections terrain V1, point 10 : ce D+ fait du compte un
                     client, et un client a un SIRET — celui de l'établissement
                     facturé. Le service le vérifie (clé, SIREN, doublon). */}
-                <Etiquette texte={`SIRET de ${etat.compte} (établissement facturé)`}>
+                <Etiquette
+                  texte={`SIRET de ${etat.compte} (établissement facturé)${facultatif("DEMARRAGE_SIRET") ? " — facultatif" : ""}`}
+                >
                   <Champ
                     name="siretCompte"
                     inputMode="numeric"
@@ -282,16 +300,18 @@ export function PanneauDemarrage({
             ) : null}
 
             <Section titre="Pièces">
-              {/* Déjà en RH+ : le contrat a été exigé à ce passage, le service
-                  ne le redemande pas — l'écran non plus. */}
-              {etat.etape === "RH_PLUS" && !etat.pieces.contrat ? null : (
-                <Piece
-                  presente={etat.pieces.contrat}
-                  libelle={etat.estFreelance ? "Contrat freelance signé (exigé pour le RH+)" : "Contrat signé (exigé pour le RH+)"}
-                  nom="contrat"
-                />
-              )}
-              <Piece presente={etat.pieces.ordreDeMission} libelle="Ordre de mission" nom="ordreDeMission" />
+              {/* Le contrat signé est exigé au D+ (décision de Louis du
+                  07/12/2026), même quand le RH+ s'est fait sans lui. */}
+              <Piece
+                presente={etat.pieces.contrat}
+                libelle={etat.estFreelance ? "Contrat freelance signé (exigé pour le D+)" : "Contrat signé (exigé pour le D+)"}
+                nom="contrat"
+              />
+              <Piece
+                presente={etat.pieces.ordreDeMission}
+                libelle={facultatif("DEMARRAGE_ORDRE_DE_MISSION") ? "Ordre de mission (facultatif, rappelé ensuite)" : "Ordre de mission"}
+                nom="ordreDeMission"
+              />
               {/* La PTC est facultative : un rappel, jamais un blocage. Une PTC
                   GÉNÉRÉE par le CRM se rappelle, mais ne compte pas comme
                   jointe : seule la version signée, déposée, compte. */}

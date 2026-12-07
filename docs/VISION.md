@@ -83,6 +83,15 @@ tout moment (principe 11) ; les **règles de passage** sont appliquées par la
 couche de services : l'outil refuse d'avancer si une condition manque, et dit
 précisément laquelle.
 
+**Depuis le lot S3 (« Business first », 07/12/2026, règle 63 d'`AGENTS.md`)**,
+seules restent bloquantes les conditions que la loi ou le risque imposent :
+contrat signé au D+, titre de séjour et autorisation de travail au RH+ et au
+D+, « go » du dernier entretien pour la Propal, vigilance d'un sous-traitant,
+accord du n+1 en cas de conflit. Le reste laisse passer l'action et devient
+une ligne « À compléter » de Ma journée, calculée à l'affichage. Les règles
+ci-dessous décrivent toujours ce qui est exigé ; seul le moment où on l'exige
+a changé.
+
 ### Recrutement (candidat ↔ Vectio)
 
 **Sourcing / Préqual → EC1 → EC2 → EC3 → Propal → RH+**

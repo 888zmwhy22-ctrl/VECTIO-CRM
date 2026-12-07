@@ -740,10 +740,48 @@ export async function MaJournee({
                 <ArrowRight aria-hidden className="ml-auto size-3.5" />
               </Link>
             ) : null}
+
+            <ACompleterReplie aCompleter={journee.aCompleter} />
           </div>
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * « À COMPLÉTER » (chantier « Simplification », lot S3) : ce que les rappels
+ * ont laissé passer, replié — on y va quand on a une minute. Rien n'est
+ * stocké : la donnée saisie, la ligne disparaît.
+ */
+function ACompleterReplie({ aCompleter }: { aCompleter: MaJournee["aCompleter"] }) {
+  if (aCompleter.total === 0) return null;
+  return (
+    <details className="group rounded-lg border border-bordure bg-surface px-4 py-3 text-sm" data-a-completer={aCompleter.total}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-texte-doux hover:text-texte">
+        <ListChecks aria-hidden className="size-4" />
+        <span>
+          <span className="font-semibold text-texte">À compléter</span> · {pluriel(aCompleter.total, "fiche")} — quand
+          vous avez une minute
+        </span>
+        <ArrowRight aria-hidden className="ml-auto size-3.5 transition-transform group-open:rotate-90" />
+      </summary>
+      <ul className="mt-2 divide-y divide-bordure">
+        {aCompleter.lignes.map((ligne) => (
+          <li key={ligne.cle} className="flex flex-wrap items-baseline gap-x-2 py-2">
+            <Link href={ligne.href} className="text-texte hover:text-marque-texte">
+              {ligne.quoi}
+            </Link>
+            <span className="text-xs text-texte-doux">{ligne.ou}</span>
+          </li>
+        ))}
+      </ul>
+      {aCompleter.total > aCompleter.lignes.length ? (
+        <p className="mt-1 text-xs text-texte-doux">
+          … et {aCompleter.total - aCompleter.lignes.length} de plus.
+        </p>
+      ) : null}
+    </details>
   );
 }
 

@@ -21,7 +21,9 @@ import {
   compteEstClient,
   etapeBusinessDe,
   etatInitialRendezVous,
+  echeanceParDefaut,
   exigeCompteRenduEtAction,
+  PROCHAINE_ACTION_PAR_DEFAUT,
   natureDuCompte,
 } from "@/lib/business";
 import {
@@ -54,6 +56,7 @@ import {
   type ClientTransaction,
 } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
+import { rappelsActifs } from "@/lib/services/manques";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Activite, Prisma } from "@/generated/prisma/client";
@@ -228,6 +231,21 @@ function manquesDuRealise(donnees: {
   return { ...refus, manques: manquesDeLAction(manques) };
 }
 
+/**
+ * LA PROCHAINE ACTION D'UN RDV RÉALISÉ, complétée par défaut (lot S3) :
+ * « Relancer » dans sept jours ouvrés. Ce qui est saisi l'emporte toujours.
+ */
+function actionParDefaut(
+  titre: string | null | undefined,
+  echeanceLe: Date | null | undefined,
+  maintenant: Date,
+): { titre: string; echeanceLe: Date } {
+  return {
+    titre: titre?.trim() ? titre : PROCHAINE_ACTION_PAR_DEFAUT,
+    echeanceLe: echeanceLe ?? echeanceParDefaut(maintenant),
+  };
+}
+
 /** La prochaine action d'un échange, créée dans SA transaction. */
 async function creerProchaineAction(
   transaction: ClientTransaction,
@@ -310,7 +328,9 @@ export async function preparerCreationActivite(
   const refusDroit = exigerDroit(contexte, "creer", "ACTIVITE");
   if (refusDroit) return refusDroit;
 
-  const { prochaineActionTitre, prochaineActionEcheanceLe, ...donnees } = analyse.data;
+  const { prochaineActionTitre: titreSaisi, prochaineActionEcheanceLe: echeanceSaisie, ...donnees } = analyse.data;
+  let prochaineActionTitre = titreSaisi;
+  let prochaineActionEcheanceLe = echeanceSaisie;
 
   const refus = await verifierReferencesActives(referencesDUnSuivi(donnees));
   if (refus) return refus;
@@ -344,8 +364,16 @@ export async function preparerCreationActivite(
     : null;
 
   if (exigeCompteRenduEtAction(etatRendezVous)) {
-    const refus = manquesDuRealise({ ...champs, prochaineActionTitre, prochaineActionEcheanceLe });
-    if (refus) return refus;
+    // Lot S3 : un RDV réalisé passe en un clic — la relance par défaut part
+    // quand même, le compte rendu revient dans « À compléter ».
+    if (rappelsActifs()) {
+      const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
+      prochaineActionTitre = defaut.titre;
+      prochaineActionEcheanceLe = defaut.echeanceLe;
+    } else {
+      const refus = manquesDuRealise({ ...champs, prochaineActionTitre, prochaineActionEcheanceLe });
+      if (refus) return refus;
+    }
   }
 
   // Les écritures vont ensemble : un appel consigné sur un contact resté
@@ -491,7 +519,8 @@ export async function conclureRendezVous(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "ACTIVITE", actuelle);
   if (refusDroit) return refusDroit;
 
-  const { issue, compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = analyse.data;
+  const { issue, compteRendu } = analyse.data;
+  let { prochaineActionTitre, prochaineActionEcheanceLe } = analyse.data;
   const dateRendezVous = analyse.data.dateActivite ?? actuelle.dateActivite;
 
   if (issue === actuelle.etatRendezVous) {
@@ -505,7 +534,12 @@ export async function conclureRendezVous(
   }
 
   const compteRenduRetenu = compteRendu?.trim() ? compteRendu : actuelle.compteRendu;
-  if (issue === "REALISE") {
+  if (issue === "REALISE" && rappelsActifs()) {
+    // Lot S3 : « Réalisé » en un clic (voir `preparerCreationActivite`).
+    const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
+    prochaineActionTitre = defaut.titre;
+    prochaineActionEcheanceLe = defaut.echeanceLe;
+  } else if (issue === "REALISE") {
     const refus = manquesDuRealise({
       compteRendu: compteRenduRetenu,
       prochaineActionTitre,
