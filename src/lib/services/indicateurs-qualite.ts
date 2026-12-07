@@ -15,10 +15,10 @@
  * =============================================================================
  */
 
+import { refusQualite } from "@/lib/services/droits";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { joursEntre } from "@/lib/missions";
 import { bornesPeriode, cleJour, clePeriode } from "@/lib/periodes";
 import { INDICATEURS_OBJECTIF, estIndicateurQualite } from "@/lib/referentiels";
@@ -191,7 +191,7 @@ export async function lireTableauQualite(
     objectifs: Record<string, number> | null;
   }>
 > {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaPeriode.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);

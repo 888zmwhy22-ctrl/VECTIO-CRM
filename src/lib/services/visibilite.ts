@@ -29,9 +29,10 @@
 
 import { db } from "@/lib/db";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
-import { compteVisible, ficheVisible, type Perimetre } from "@/lib/perimetre";
+import { compteVisible, ficheDansSonPerimetrePropre, ficheVisible, type Perimetre } from "@/lib/perimetre";
 import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
 import {
+  aLaPermission,
   aPorteeGroupe,
   estDansSonPerimetre,
   estSienne,
@@ -69,10 +70,21 @@ export function visibiliteFinanciere(
   contexte: Contexte,
   perimetre: Perimetre,
 ): VisibiliteFinanciere {
-  const permise = peutVoirCouts(contexte);
+  // LOT 15 : DEUX CASES OUVRENT UN SALAIRE. « Voir toutes les rémunérations »
+  // (FINANCE_VOIR_COUTS) suit la fiche ET ses missions, dans le périmètre ;
+  // « Voir les rémunérations de mes missions » ne suit QUE les missions en
+  // cours ou à démarrer — un consultant en intercontrat ne montre rien.
+  const tout = peutVoirCouts(contexte);
+  const missions = aLaPermission(contexte, "VOIR_REMUNERATIONS_MISSIONS");
+  const permise = tout || missions;
 
   function pour(fiche: FicheFinanciere | undefined): boolean {
     if (!permise) return false;
+    const voitLePorteur = (porteur: FicheProtegee) => estSienne(contexte, porteur) || estDansSonPerimetre(perimetre, porteur);
+    const parSesMissions = (fiche?.porteursDeMissions ?? []).some(
+      (porteur) => porteur !== null && voitLePorteur({ proprietaireId: porteur }),
+    );
+    if (!tout) return parSesMissions;
     // Périmètre total — portée groupe ET rattachement au Groupe : aucun
     // périmètre à calculer. Depuis le lot 9d, la portée seule ne suffit plus :
     // un Directeur Mistral ne lit pas les coûts de Consulting (règle 32).
@@ -82,9 +94,7 @@ export function visibiliteFinanciere(
     // existe — un consultant dont l'ingénieur d'affaires est parti — et
     // l'ouvrir à tous serait exactement l'inverse de ce qu'on cherche.
     if (!fiche) return false;
-    const voitLePorteur = (porteur: FicheProtegee) => estSienne(contexte, porteur) || estDansSonPerimetre(perimetre, porteur);
-    if (voitLePorteur(fiche)) return true;
-    return (fiche.porteursDeMissions ?? []).some((porteur) => porteur !== null && voitLePorteur({ proprietaireId: porteur }));
+    return voitLePorteur(fiche) || parSesMissions;
   }
 
   return {
@@ -94,6 +104,75 @@ export function visibiliteFinanciere(
       return pour(fiche) ? valeur : null;
     },
   };
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 15 — la rémunération d'un candidat EN RECRUTEMENT
+// -----------------------------------------------------------------------------
+
+/** Un candidat est « en recrutement » tant qu'il est en process ou en veille. */
+export const STATUTS_EN_RECRUTEMENT: readonly string[] = ["EN_PROCESS", "EN_VEILLE"];
+
+/** Les champs que masque `remunerationRecrutementVisible` : prétention et Propal. */
+export const CHAMPS_REMUNERATION_RECRUTEMENT = [
+  "pretentionSalaire",
+  "pretentionSalaireCentimes",
+  "pretentionTjm",
+  "propositionMontant",
+  "propositionSalaireCentimes",
+  "propositionTjm",
+] as const;
+
+/**
+ * Prétention, salaire proposé et TJM d'un candidat : visibles avec « Voir les
+ * rémunérations en recrutement » tant qu'il est EN RECRUTEMENT, dans tout le
+ * groupe (le vivier, lui, garde sa propre règle) ; et toujours pour qui voit
+ * son salaire (`visibiliteFinanciere`) — les Founders voient tout.
+ *
+ * VOIR N'EST PAS SAISIR : sans cette case, on renseigne encore une prétention
+ * vide (l'EC1 l'exige) ; on ne lit pas, et on n'efface pas, celle qui existe.
+ */
+export function remunerationRecrutementVisible(
+  contexte: Contexte,
+  visibilite: VisibiliteFinanciere,
+  candidat: { statut: string },
+  fiche: FicheFinanciere | undefined,
+): boolean {
+  if (aLaPermission(contexte, "VOIR_REMUNERATIONS_RECRUTEMENT") && STATUTS_EN_RECRUTEMENT.includes(candidat.statut)) {
+    return true;
+  }
+  return peutVoirCouts(contexte) && visibilite.pour(fiche);
+}
+
+/** Le candidat, prétention et Propal remises à `null` si elles sont masquées. */
+export function masquerRemunerationRecrutement<T extends Partial<Record<(typeof CHAMPS_REMUNERATION_RECRUTEMENT)[number], unknown>>>(
+  candidat: T,
+  visible: boolean,
+): T & { remunerationRecrutementVisible: boolean } {
+  if (visible) return { ...candidat, remunerationRecrutementVisible: true };
+  const masque: Record<string, unknown> = { ...candidat, remunerationRecrutementVisible: false };
+  for (const champ of CHAMPS_REMUNERATION_RECRUTEMENT) if (champ in masque) masque[champ] = null;
+  return masque as T & { remunerationRecrutementVisible: boolean };
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 15 — les chiffres d'une mission (TJM vendu, coût, marge)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les chiffres d'une mission se lisent dans SON PÉRIMÈTRE PROPRE (un accès
+ * partagé ne les ouvre jamais, règle 32), ET avec l'une des deux cases :
+ * « Voir toutes les rémunérations » ou « Voir les rémunérations de mes
+ * missions ». Sans elles, la mission s'ouvre — qui, chez qui, jusqu'à quand —
+ * sans TJM vendu, coût ni marge.
+ */
+export function chiffresDeMissionVisibles(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  mission: { proprietaireId: string | null; entite: string; compteId?: string | null },
+): boolean {
+  if (!ficheDansSonPerimetrePropre(perimetre, mission)) return false;
+  return peutVoirCouts(contexte) || aLaPermission(contexte, "VOIR_REMUNERATIONS_MISSIONS");
 }
 
 /**

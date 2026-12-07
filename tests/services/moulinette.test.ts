@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { lireBaseMoulinette, lireParametresMoulinette } from "@/lib/services/moulinette";
-import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDUn, contexteDuCodeAvec, creerCandidatEnBase, creerUtilisateur } from "../outils";
 
 async function parametres() {
   await db.parametresFinanciers.deleteMany();
@@ -65,9 +65,21 @@ describe("la base de calcul d'une personne", () => {
       data: { typeContrat: "SALARIE", salaireAnnuelCentimes: 5_000_000, pretentionSalaireCentimes: 4_500_000 },
     });
 
-    const base = attendreReussite(await lireBaseMoulinette(consultant.id, contexteDUn(recruteur)));
+    // Lot 15 : la prétention d'un candidat EN RECRUTEMENT se lit avec
+    // « Voir les rémunérations en recrutement ».
+    const base = attendreReussite(
+      await lireBaseMoulinette(
+        consultant.id,
+        contexteDUn(recruteur, contexteDuCodeAvec("RECRUTEUR", "VOIR_REMUNERATIONS_RECRUTEMENT")),
+      ),
+    );
     expect(base).toMatchObject({ base: { origine: "PRETENTION", centimes: 4_500_000 }, salaireReserve: true });
     expect(JSON.stringify(base)).not.toContain("5000000");
+
+    // Sans cette case, ni salaire ni prétention : aucune base, et rien ne fuit.
+    const sansCase = attendreReussite(await lireBaseMoulinette(consultant.id, contexteDUn(recruteur)));
+    expect(sansCase).toMatchObject({ base: null });
+    expect(JSON.stringify(sansCase)).not.toContain("4500000");
   });
 
   it("le TJM proposé d'un freelance, sinon sa prétention", async () => {

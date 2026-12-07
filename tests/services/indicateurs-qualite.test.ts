@@ -15,13 +15,23 @@ import { fraction, repartirObjectifs } from "@/lib/rythmes-objectifs";
 import { mesurerQualite, lireTableauQualite } from "@/lib/services/indicateurs-qualite";
 import {
   attendreReussite,
-  contexteDUn,
+  contexteDUn as contexteDUnSansQualite,
+  contexteDuCodeAvec,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
   creerMissionEnBase,
   creerUtilisateur,
 } from "../outils";
+
+/**
+ * Lot 15 : la qualité est au COSMIC FOUNDER seul (`QUALITE_PILOTER`). Ces
+ * tests éprouvent les règles INTERNES du registre — pilote, périmètre,
+ * actions — pour qui y a accès : chacun reçoit donc la case. Le refus à qui
+ * ne l'a pas est éprouvé dans `visibilite-lot15.test.ts`.
+ */
+const contexteDUn: typeof contexteDUnSansQualite = (utilisateur, surcharge = {}) =>
+  contexteDUnSansQualite(utilisateur, { ...contexteDuCodeAvec(utilisateur.code, "QUALITE_PILOTER"), ...surcharge });
 
 const DEBUT = new Date("2026-10-01T00:00:00");
 const FIN = new Date("2026-12-31T23:59:59");

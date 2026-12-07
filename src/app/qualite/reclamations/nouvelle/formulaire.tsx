@@ -3,7 +3,8 @@
 /**
  * Le formulaire de déclaration. Le pilote, l'auteur et le statut sont posés
  * par le service ; ce formulaire ne dit que ce qui s'est passé. Une fois
- * enregistrée, la réclamation s'ouvre : c'est là qu'on l'analyse.
+ * enregistrée, la réclamation s'ouvre pour qui pilote la qualité ; les autres
+ * lisent qu'elle est transmise (lot 15).
  */
 
 import { useActionState, useEffect } from "react";
@@ -40,6 +41,16 @@ export function FormulaireDeclaration({
   useEffect(() => {
     if (resultat?.succes && resultat.id) router.push(`/qualite/reclamations/${resultat.id}`);
   }, [resultat, router]);
+
+  // Lot 15 : une réclamation transmise par qui ne pilote pas la qualité.
+  if (resultat?.succes && !resultat.id && resultat.message) {
+    return (
+      <div role="status" className="px-5 py-6 text-sm">
+        <p className="font-medium text-succes">{resultat.message}</p>
+        <p className="mt-2 text-texte-doux">Vous pouvez fermer cette page.</p>
+      </div>
+    );
+  }
 
   return (
     <form action={agir} className="space-y-5 px-5 py-5">

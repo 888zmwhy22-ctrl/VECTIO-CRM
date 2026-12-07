@@ -30,7 +30,7 @@ import {
   attendreEchec,
   attendreReussite,
   contexteDe,
-  contexteDuCode,
+  avecFinance,
   creerCandidatEnBase,
   creerUtilisateur,
 } from "../outils";
@@ -72,7 +72,7 @@ const EN_TETES_FACTURES = [
 /** La fenêtre dans laquelle vivent toutes les factures de ces tests. */
 const OCTOBRE = { du: "2026-10-01", au: "2026-10-31" };
 
-const direction = async () => contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...contexteDuCode("DIRECTEUR") });
+const direction = async () => contexteDe((await creerUtilisateur("DIRECTEUR")).id, { ...avecFinance("DIRECTEUR") });
 
 // -----------------------------------------------------------------------------
 
@@ -85,7 +85,7 @@ describe("qui peut déclencher une synchronisation", () => {
     const refus = attendreEchec(
       await synchroniserFinance(
         { objet: "CRA", mois: "2026-09" },
-        contexteDe(moi.id, { ...contexteDuCode("MANAGER") }),
+        contexteDe(moi.id, { ...avecFinance("MANAGER") }),
       ),
     );
 
@@ -110,7 +110,7 @@ describe("qui peut déclencher une synchronisation", () => {
     const bilan = attendreReussite(
       await synchroniserFinance(
         { objet: "CRA", mois: "2026-09" },
-        contexteDe(moi.id, { ...contexteDuCode("COSMIC_FOUNDER") }),
+        contexteDe(moi.id, { ...avecFinance("COSMIC_FOUNDER") }),
         fichier,
       ),
     );
@@ -553,7 +553,7 @@ describe("de quand datent les chiffres", () => {
 
   it("ne propose pas le bouton à qui n'a pas le droit", async () => {
     const moi = await creerUtilisateur("MANAGER");
-    const etat = await lireEtatSynchro(contexteDe(moi.id, { ...contexteDuCode("MANAGER") }));
+    const etat = await lireEtatSynchro(contexteDe(moi.id, { ...avecFinance("MANAGER") }));
 
     expect(etat.peutSynchroniser).toBe(false);
   });

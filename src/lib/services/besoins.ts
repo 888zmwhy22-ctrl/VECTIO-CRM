@@ -19,11 +19,12 @@
  * =============================================================================
  */
 
+import { chiffresDeMissionVisibles } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
-import { ficheDansSonPerimetrePropre, filtreBesoins, type Perimetre } from "@/lib/perimetre";
+import { filtreBesoins, type Perimetre } from "@/lib/perimetre";
 import {
   STATUT_BESOIN_PAR_DEFAUT,
   STATUTS_BESOIN_ACTIFS,
@@ -250,7 +251,7 @@ export async function lireFicheBesoin(
   // Vu par un accès partagé à son compte : le besoin s'ouvre — sa fourchette
   // de TJM aussi, sans quoi on ne saurait pas quel candidat proposer —, mais
   // pas le TJM négocié au R+ de chaque positionnement (règle 32).
-  const chiffresMasques = !ficheDansSonPerimetrePropre(perimetre, besoin);
+  const chiffresMasques = !chiffresDeMissionVisibles(contexte, perimetre, besoin);
   return reussite({
     ...besoin,
     chiffresMasques,

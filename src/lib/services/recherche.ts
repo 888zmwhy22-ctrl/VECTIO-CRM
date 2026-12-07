@@ -86,7 +86,7 @@ export async function rechercherPartout(
   const pages = destinationsVisibles({
     permissions: contexte.habilitation.permissions,
     participeAUnChallengePublic: challenges.some((c) => c.visibilite === "PUBLIC"),
-    aUnVariable: await aUnVariableAVoir(contexte.utilisateurId),
+    aUnVariable: await aUnVariableAVoir(contexte),
     fonctionsActives: fonctionsActives(),
   }).filter((page) => normaliser(`${page.libelle} ${page.motsCles}`).includes(terme));
 

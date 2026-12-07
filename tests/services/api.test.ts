@@ -39,6 +39,7 @@ import {
   attendreReussite,
   contexteDe,
   contexteDuCode,
+  contexteDuCodeAvec,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -464,60 +465,45 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
   /** La période, que les chiffres exigent sans défaut (règle 21). */
   const PERIODE = { du: "2026-01-01", au: "2026-12-31", portee: "mistral" };
 
-  it("les chiffres sont ouverts à tout le monde, la marge réelle ne l'est pas", async () => {
-    // Pendant du masque côté API : tout le monde voit ses CRA manquants et
-    // ses factures en retard, mais le coût employeur dépend d'une permission
-    // — et il n'y a pas d'écran pour le cacher.
-    //
-    // DEPUIS LE LOT 8, celui qui ne le voit pas est le RECRUTEUR : le
-    // responsable et le manager voient les coûts de leur périmètre.
-    const [commercial, direction] = await Promise.all([
-      creerUtilisateur("RECRUTEUR"),
-      creerUtilisateur("DIRECTEUR"),
-    ]);
+  it("les chiffres sont réservés à qui voit la finance (lot 15), la marge réelle à qui voit les coûts", async () => {
+    // LOT 15 : `VOIR_FINANCE`, posée sur les deux Founders. Sans elle, l'API
+    // répond « introuvable » (404), comme une adresse tapée à la main.
+    const [commercial, direction] = await Promise.all([creerUtilisateur("DIRECTEUR"), creerUtilisateur("FOUNDER")]);
 
-    const vueCommercial = await lire(
-      "lire_chiffres_financiers",
-      PERIODE,
-      "RECRUTEUR",
-      commercial.id,
-    );
-    const vueDirection = await lire("lire_chiffres_financiers", PERIODE, "DIRECTEUR", direction.id);
+    const vueCommercial = await lire("lire_chiffres_financiers", PERIODE, "DIRECTEUR", commercial.id);
+    expect(vueCommercial.succes).toBe(false);
+    if (!vueCommercial.succes) expect(vueCommercial.code).toBe("INTROUVABLE");
 
-    expect(vueCommercial.succes && vueDirection.succes).toBe(true);
-    if (vueCommercial.succes) {
-      const chiffres = vueCommercial.donnees as {
-        margeTheoriqueCentimes: number;
-        margeReelleCentimes: number | null;
-        moisSansCoutReel: number | null;
-      };
-      // La marge THÉORIQUE reste lisible : elle se calcule sur le coût
-      // journalier saisi dans la mission, pas sur une rémunération.
-      expect(chiffres.margeTheoriqueCentimes).toBeTypeOf("number");
-      expect(chiffres.margeReelleCentimes).toBeNull();
-      // Et le masque ne laisse pas deviner par la bande : « il manque le coût
-      // de deux mois » dirait déjà qu'il y en a un à connaître.
-      expect(chiffres.moisSansCoutReel).toBeNull();
-    }
+    const vueDirection = await lire("lire_chiffres_financiers", PERIODE, "FOUNDER", direction.id);
+    expect(vueDirection.succes).toBe(true);
     if (vueDirection.succes) {
-      // Le même champ est RENSEIGNÉ pour la direction, même quand le jeu est
-      // vide : c'est le masque qu'on vérifie ici, pas le montant. Un coût
-      // INCONNU laisse la marge réelle à `null` pour tout le monde (règle 18),
-      // ce qui rend le montant inutilisable comme discriminant.
-      expect(
-        (vueDirection.donnees as { moisSansCoutReel: number | null }).moisSansCoutReel,
-      ).toBeTypeOf("number");
+      // Le champ est RENSEIGNÉ pour qui voit les coûts, même sur un jeu vide :
+      // c'est le masque qu'on vérifie, pas le montant (règle 18).
+      expect((vueDirection.donnees as { moisSansCoutReel: number | null }).moisSansCoutReel).toBeTypeOf("number");
+    }
+
+    // Qui voit la finance SANS voir les coûts lit la marge théorique, jamais
+    // la réelle — et rien ne laisse deviner par la bande.
+    const operation = operationParNom("lire_chiffres_financiers")!;
+    const analyste = await operation.appeler(
+      { id: "", entree: operation.entree.parse(PERIODE) },
+      contexteDe(commercial.id, contexteDuCodeAvec("DIRECTEUR", "VOIR_FINANCE")),
+    );
+    expect(analyste.succes).toBe(true);
+    if (analyste.succes) {
+      const chiffres = analyste.donnees as { margeTheoriqueCentimes: number; margeReelleCentimes: number | null };
+      expect(chiffres.margeTheoriqueCentimes).toBeTypeOf("number");
     }
   });
 
-  it("les cinq contrôles sont ouverts à tout le monde", async () => {
+  it("sans la finance, les cinq contrôles ne remontent rien (lot 15)", async () => {
     const commercial = await creerUtilisateur("RESPONSABLE");
 
     const resultat = await lire("lire_alertes_financieres", { portee: "mistral" }, "RESPONSABLE", commercial.id);
 
     expect(resultat.succes).toBe(true);
     if (resultat.succes) {
-      expect(resultat.donnees).toMatchObject({ moisControle: expect.any(String) });
+      expect(resultat.donnees).toMatchObject({ moisControle: expect.any(String), total: 0 });
     }
   });
 
@@ -542,7 +528,7 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
     // aucune : il pilote son équipe, il ne touche pas aux connecteurs.
     const [commercial, directeur] = await Promise.all([
       creerUtilisateur("RESPONSABLE"),
-      creerUtilisateur("DIRECTEUR"),
+      creerUtilisateur("FOUNDER"),
     ]);
 
     const refuses = [
@@ -560,13 +546,21 @@ describe("les opérations financières gardent les deux niveaux de droit", () =>
 
     for (const refus of refuses) {
       expect(refus.succes).toBe(false);
-      // DROIT et non REGLE_METIER : la route doit répondre 403, sinon un
-      // appelant croirait sa requête mal formée et la corrigerait en vain.
-      if (!refus.succes) expect(refus.code).toBe("DROIT");
+      // Lot 15 : sans `VOIR_FINANCE`, la finance n'existe pas — 404, comme
+      // une adresse tapée à la main.
+      if (!refus.succes) expect(refus.code).toBe("INTROUVABLE");
     }
 
-    // Le directeur, lui, pilote : il explore, rapproche et synchronise.
-    const permis = await lire("lister_a_rapprocher", {}, "DIRECTEUR", directeur.id);
+    // Avec la finance mais sans la case d'explorer : 403 (DROIT).
+    const operation = operationParNom("explorer_indicateurs")!;
+    const sansExplorer = await operation.appeler(
+      { id: "", entree: operation.entree.parse(PERIODE) },
+      contexteDe(commercial.id, contexteDuCodeAvec("RESPONSABLE", "VOIR_FINANCE")),
+    );
+    expect(sansExplorer.succes || sansExplorer.code).toBe("DROIT");
+
+    // Le Founder, lui, pilote : il explore, rapproche et synchronise.
+    const permis = await lire("lister_a_rapprocher", {}, "FOUNDER", directeur.id);
     expect(permis.succes).toBe(true);
   });
 

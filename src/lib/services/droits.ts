@@ -43,6 +43,7 @@
  * =============================================================================
  */
 
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   comptesPartages,
   estDansPerimetre,
@@ -57,7 +58,7 @@ import {
   VUES_PILOTAGE,
   type Permission,
 } from "@/lib/permissions";
-import { echecDroit, type Contexte, type EchecService } from "@/lib/services/contexte";
+import { echecDroit, echecIntrouvable, type Contexte, type EchecService } from "@/lib/services/contexte";
 
 /** Objets sur lesquels un droit se vérifie. */
 export type ObjetProtege =
@@ -263,6 +264,35 @@ export function peutReattribuer(contexte: Contexte): boolean {
  */
 export function peutVoirCouts(contexte: Contexte): boolean {
   return aLaPermission(contexte, "FINANCE_VOIR_COUTS");
+}
+
+/**
+ * LOT 15 — LA FINANCE EST RÉSERVÉE (`VOIR_FINANCE`, posée sur les deux
+ * Founders) : onglet Finance, espace Finance, explorateur, rapprochement,
+ * alertes et exports financiers. C'est une LECTURE : `aLaPermission`, donc
+ * en « voir comme » on voit ce que voit la personne regardée.
+ */
+export function voitLaFinance(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "VOIR_FINANCE");
+}
+
+/**
+ * LOT 15 — LA QUALITÉ EST AU COSMIC FOUNDER SEUL : registre, réclamations,
+ * points de suivi, enquêtes, prestataires, indicateurs, dossier ISO et
+ * relances. La case est `QUALITE_PILOTER`, que seule l'habilitation
+ * verrouillée porte (règle 49). Une seule exception, et elle n'est pas ici :
+ * DÉCLARER une réclamation (`QUALITE_DECLARER`) — on la signale, elle part
+ * chez qui pilote, on n'en voit ni le registre ni la suite.
+ */
+export function refusQualite(contexte: Contexte): EchecService | null {
+  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  if (eteinte) return eteinte;
+  return aLaPermission(contexte, "QUALITE_PILOTER") ? null : echecIntrouvable("Cette page n'existe pas.");
+}
+
+/** Le refus d'une lecture financière : « introuvable », comme une adresse tapée (règle 10). */
+export function refusSansFinance(contexte: Contexte): EchecService | null {
+  return voitLaFinance(contexte) ? null : echecIntrouvable("Cette page n'existe pas.");
 }
 
 /**

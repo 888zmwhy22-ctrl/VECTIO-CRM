@@ -407,6 +407,32 @@ async function totalEtDetailSAccordent(admin: Personne) {
 }
 
 /**
+ * Accorde des permissions le temps d'un contrôle, puis les retire — et ne
+ * retire QUE celles qu'il a posées. Depuis le lot 15, la finance et la qualité
+ * ne sont livrées qu'aux Founders : sans ce prêt, les contrôles qui éprouvent
+ * le masque d'un lecteur ordinaire (marge réelle, client d'un point de suivi,
+ * réclamation hors périmètre) n'auraient plus personne à éprouver, et
+ * passeraient au vert sans rien vérifier. La base est jetable (règle 12).
+ */
+async function avecPermissions<T>(codes: string[], permissions: string[], controle: () => Promise<T>): Promise<T> {
+  const habilitations = await db.habilitation.findMany({ where: { code: { in: codes } }, select: { id: true } });
+  const posees: string[] = [];
+  for (const habilitation of habilitations) {
+    for (const permission of permissions) {
+      const existe = await db.permissionHabilitation.findFirst({ where: { habilitationId: habilitation.id, permission }, select: { id: true } });
+      if (existe) continue;
+      const creee = await db.permissionHabilitation.create({ data: { habilitationId: habilitation.id, permission }, select: { id: true } });
+      posees.push(creee.id);
+    }
+  }
+  try {
+    return await controle();
+  } finally {
+    if (posees.length) await db.permissionHabilitation.deleteMany({ where: { id: { in: posees } } });
+  }
+}
+
+/**
  * 3. LE MASQUE DE LA MARGE RÉELLE TIENT DANS CHAQUE LIGNE.
  *
  * « Sinon il suffirait d'ouvrir "Mon équipe" pour le contourner » : le défaut
@@ -2224,9 +2250,9 @@ async function leDossierIsoSeTrace(utilisateurs: Personne[]) {
 
 /**
  * LOT 11c : les conseils de direction ne s'adressent qu'au COSMIC FOUNDER
- * (décisions D1 et D2). Un Directeur garde l'onglet Qualité — ses mesures et
- * ses actions —, mais ni le jugement des objectifs, ni le dépôt des modèles,
- * ni le dossier ISO, même en tapant l'adresse.
+ * (décisions D1 et D2). Depuis le lot 15, le Directeur n'a plus l'onglet
+ * Qualité ; il n'ouvre ni le dépôt des modèles, ni le dossier ISO, ni la
+ * qualité de l'administration, même en tapant l'adresse.
  */
 async function lesConseilsDeDirection(utilisateurs: Personne[]) {
   titre("28. Les conseils de direction");
@@ -2236,8 +2262,11 @@ async function lesConseilsDeDirection(utilisateurs: Personne[]) {
     verifier("un Directeur et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
+  // Lot 15 : la qualité est au COSMIC FOUNDER seul — le Directeur n'a plus l'onglet.
   const qualite = await ouvrir("/tableau-de-bord?onglet=qualite", directeur);
-  verifier("le Directeur ouvre l'onglet Qualité", qualite.statut === 200 && qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
+  verifier("le Directeur n'obtient pas l'onglet Qualité", !qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const qualiteFondateur = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
+  verifier("le COSMIC FOUNDER l'obtient", qualiteFondateur.statut === 200 && qualiteFondateur.texte.includes("Les indicateurs qualité"));
   verifier(
     "sans le jugement des objectifs qualité",
     !/non tenu|· tenu|Aucun objectif fixé|face à vos objectifs/.test(qualite.texte),
@@ -2517,13 +2546,17 @@ async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string
   }
   const finance = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
   verifier("le COSMIC FOUNDER voit « Excel » et « PDF » sur le tableau de bord", finance.html.includes('data-exports="TABLEAU_FINANCE"'));
-  const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
-  verifier(
-    "le Directeur ouvre le même onglet sans ces boutons",
-    financeDirecteur.statut === 200 && !financeDirecteur.html.includes("data-exports="),
-  );
-  const explorateur = await ouvrir("/pilotage/explorateur", directeur);
-  verifier("le Directeur n'a plus l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
+  // Lot 15 : l'onglet Finance exige VOIR_FINANCE ; on la prête au Directeur
+  // pour éprouver ce qui compte ici — l'onglet sans les boutons d'export.
+  await avecPermissions(["DIRECTEUR"], ["VOIR_FINANCE"], async () => {
+    const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
+    verifier(
+      "le Directeur ouvre le même onglet sans ces boutons",
+      financeDirecteur.statut === 200 && financeDirecteur.texte.includes("CA facturé") && !financeDirecteur.html.includes("data-exports="),
+    );
+    const explorateur = await ouvrir("/pilotage/explorateur", directeur);
+    verifier("le Directeur n'a plus l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
+  });
   const contacts = await ouvrir("/comptes?onglet=contacts", manager);
   verifier("un Manager n'a pas de lien d'export sur sa liste de contacts", contacts.statut === 200 && !contacts.html.includes("/exports/contacts"));
 
@@ -2773,6 +2806,59 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 35. QUI VOIT QUOI (lot 15). Dans les DEUX sens, à l'écran :
+ *   · la finance : un Directeur (sans `VOIR_FINANCE`) n'obtient ni l'onglet
+ *     Finance ni l'explorateur, même en tapant l'adresse ; un Founder, si ;
+ *   · la qualité : un Manager n'ouvre pas le registre (introuvable) mais
+ *     ouvre « Signaler une réclamation » ; le COSMIC FOUNDER ouvre le registre.
+ * Sans le second temps de chaque paire, un écran cassé pour tous passerait.
+ */
+async function quiVoitQuoi(utilisateurs: Personne[]) {
+  titre("35. Qui voit quoi : finance et qualité (lot 15)");
+  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  const manager = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  // Le jeu de démonstration n'a pas toujours de Founder : le COSMIC FOUNDER
+  // porte les mêmes permissions du lot 15.
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER") ?? fondateur;
+  if (!directeur || !founder || !manager || !fondateur) {
+    verifier("un Directeur, un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
+    return;
+  }
+  const ONGLET_FINANCE = "CA facturé — année";
+  const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
+  verifier("un Directeur qui tape l'adresse n'obtient pas l'onglet Finance", !financeDirecteur.texte.includes(ONGLET_FINANCE));
+  const financeFounder = await ouvrir("/tableau-de-bord?onglet=finance", founder);
+  verifier("un Founder l'obtient", financeFounder.statut === 200 && financeFounder.texte.includes(ONGLET_FINANCE));
+  const explorateur = await ouvrir("/pilotage/explorateur", directeur);
+  verifier("l'explorateur est introuvable pour le Directeur", explorateur.statut === 404, `Statut ${explorateur.statut}.`);
+  const explorateurFounder = await ouvrir("/pilotage/explorateur", founder);
+  verifier("et s'ouvre pour le Founder", explorateurFounder.statut === 200, `Statut ${explorateurFounder.statut}.`);
+
+  if (!fonctionsActives().has("QUALITE_ISO")) return;
+  const registre = await ouvrir("/qualite/reclamations", manager);
+  verifier("le registre des réclamations est introuvable pour un Manager", registre.statut === 404, `Statut ${registre.statut}.`);
+  const signaler = await ouvrir("/qualite/reclamations/nouvelle", manager);
+  verifier(
+    "mais il ouvre « Signaler une réclamation »",
+    signaler.statut === 200 && signaler.texte.includes("Signaler une réclamation") && signaler.texte.includes("responsable qualité"),
+    `Statut ${signaler.statut}.`,
+  );
+  const registreFondateur = await ouvrir("/qualite/reclamations", fondateur);
+  verifier("le COSMIC FOUNDER ouvre le registre", registreFondateur.statut === 200, `Statut ${registreFondateur.statut}.`);
+  // Sur la fiche d'une mission qu'il porte, le Manager garde le bouton seul.
+  const sienne = await db.mission.findFirst({ orderBy: ORDRE_FIXE, where: { ...ACTIF, proprietaireId: manager.id }, select: { id: true, entite: true } });
+  if (sienne) {
+    const fiche = await ouvrir(`/missions/${sienne.id}`, manager, sienne.entite);
+    verifier(
+      "sa fiche mission propose « Signaler une réclamation », sans registre ni suivi qualité",
+      fiche.statut === 200 && fiche.texte.includes("Signaler une réclamation") && !fiche.texte.includes("Registre qualité"),
+      `Statut ${fiche.statut}.`,
+    );
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -2858,7 +2944,8 @@ async function main() {
     await aucunEcranNeTombe(admin, ids);
     await loutilDIdentiteResteFerme(admin, sansDirection);
     await totalEtDetailSAccordent(admin);
-    await leMasqueTient(direction, sansSalaire);
+    // Lot 15 : l'onglet Finance exige VOIR_FINANCE, que seuls les Founders portent.
+    await avecPermissions([direction.habilitation, sansSalaire.habilitation], ["VOIR_FINANCE"], () => leMasqueTient(direction, sansSalaire));
     await uneVueNeSeTapePas(sansDirection);
     await lAdministrationNeSeTapePas(sansDirection);
     await laVersionSeLit(admin);
@@ -2880,8 +2967,15 @@ async function main() {
     await leVariable(utilisateurs);
     await unDocumentSeLitCommeSaFiche(utilisateurs);
     await lAllerRetourDUnBlocage(admin);
-    await uneReclamationSeLitCommeSaMission(utilisateurs);
-    await leSuiviNeLaissePasFuirLeClient(utilisateurs);
+    // Lot 15 : la qualité n'est livrée qu'au COSMIC FOUNDER, qui voit tout.
+    // La règle « une réclamation, un point de suivi se lisent comme leur
+    // fiche » vaut pour quiconque reçoit la qualité : on la prête le temps
+    // du contrôle aux habilitations non verrouillées.
+    const NON_VERROUILLEES = ["FOUNDER", "DIRECTEUR", "RESPONSABLE", "MANAGER", "RECRUTEUR", "ALTERNANT"];
+    await avecPermissions(NON_VERROUILLEES, ["QUALITE_PILOTER"], async () => {
+      await uneReclamationSeLitCommeSaMission(utilisateurs);
+      await leSuiviNeLaissePasFuirLeClient(utilisateurs);
+    });
     await unBilanNeSeLitPasEntrePairs(utilisateurs);
     await lOngletQualite(utilisateurs);
     await leDossierIsoSeTrace(utilisateurs);
@@ -2892,6 +2986,7 @@ async function main() {
     await leJournalEstReserve(utilisateurs);
     await uneIdentiteNonInviteeNEntrePas(utilisateurs);
     await pasDeDoubleAppel(utilisateurs);
+    await quiVoitQuoi(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

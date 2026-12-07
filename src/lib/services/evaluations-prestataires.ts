@@ -20,10 +20,10 @@
  * =============================================================================
  */
 
+import { refusQualite } from "@/lib/services/droits";
 import { addDays, endOfDay, startOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { estPrestataireExterne } from "@/lib/referentiels";
 import { evaluationsAttendues, moyenneDesNotes, type EvaluationAttendue } from "@/lib/suivi";
 import { lireParametresQualite } from "@/lib/services/suivi-mission";
@@ -70,7 +70,7 @@ export async function publierGrilleEvaluation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string; version: number }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_PILOTER");
   if (refus) return refus;
@@ -119,7 +119,7 @@ export async function evaluerPrestataire(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const analyse = schemaEvaluationPrestataire.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -190,7 +190,7 @@ export async function evaluerPrestataire(
 
 /** Archive une évaluation faite par erreur (règle 8) ; on en refait une. */
 export async function archiverEvaluation(id: string, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const evaluation = await db.evaluationPrestataire.findUnique({
     where: { id },
@@ -254,7 +254,7 @@ export async function lireEvaluationsPrestataire(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<EvaluationsDuPrestataire>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
+  const eteinte = refusQualite(contexte);
   if (eteinte) return eteinte;
   const personne = await db.candidat.findUnique({
     where: { id: candidatId },
@@ -339,7 +339,7 @@ export type RelanceEvaluation = {
  * la mission, la réévaluation annuelle à qui suit le prestataire.
  */
 export async function lireRelancesEvaluation(contexte: Contexte, maintenant = new Date()): Promise<RelanceEvaluation[]> {
-  if (refusFonctionEteinte("QUALITE_ISO") || !contexte.utilisateurId) return [];
+  if (refusQualite(contexte) || !contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
   const reglages = await lireParametresQualite();
   const personnes = await db.candidat.findMany({

@@ -1203,7 +1203,7 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
         ? { id: prochaine.contact.id, nom: nomComplet(prochaine.contact.prenom, prochaine.contact.nom) }
         : null,
     missions: missions.map((mission) => {
-      const masque = masquerChiffres({ ...mission, marge: null }, perimetre);
+      const masque = masquerChiffres({ ...mission, marge: null }, perimetre, contexte);
       return {
         id: mission.id,
         statut: mission.statut,

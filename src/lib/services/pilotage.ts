@@ -61,8 +61,8 @@ import {
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
-import type { Contexte } from "@/lib/services/contexte";
-import { peutVoirCouts } from "@/lib/services/droits";
+import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { peutVoirCouts, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import {
   decompterActivite,
@@ -627,6 +627,22 @@ export const SANS_ACTIVITE = { activite: false } as const;
  * la ventilation certaine, et s'attribuerait des jours travaillés chez un
  * autre client.
  */
+/**
+ * LA PORTE PUBLIQUE des chiffres financiers (API, serveur MCP) depuis le
+ * lot 15 : `VOIR_FINANCE` d'abord. `lireChiffresFinanciers` reste le calcul
+ * que relisent les objectifs, le variable et les challenges — chacun avec sa
+ * propre règle de visibilité.
+ */
+export async function consulterChiffresFinanciers(
+  filtres: FiltresFinanciers,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<ChiffresFinanciers>> {
+  const refus = refusSansFinance(contexte);
+  if (refus) return refus;
+  return reussite(await lireChiffresFinanciers(filtres, contexte, maintenant));
+}
+
 export async function lireChiffresFinanciers(
   filtres: FiltresFinanciers,
   contexte: Contexte,
@@ -1085,6 +1101,8 @@ export async function lireFinancesParAgence(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
+  // Lot 15 : la finance est réservée (`VOIR_FINANCE`).
+  if (!voitLaFinance(contexte)) return [];
   const agences = await db.agence.findMany({
     where: { actif: true },
     orderBy: [{ entite: "asc" }, { nom: "asc" }],
@@ -1110,6 +1128,8 @@ export async function lireFinancesParEntite(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
+  // Lot 15 : la finance est réservée (`VOIR_FINANCE`).
+  if (!voitLaFinance(contexte)) return [];
   const entites: Portee[] = ["mistral", "consulting"];
 
   return Promise.all(
@@ -1133,6 +1153,8 @@ export async function lireFinancesParPersonne(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
+  // Lot 15 : la finance est réservée (`VOIR_FINANCE`).
+  if (!voitLaFinance(contexte)) return [];
   const perimetre = await perimetreDe(contexte, { partages: false });
 
   const personnes = await db.utilisateur.findMany({
@@ -1190,6 +1212,7 @@ export async function lireTopClients(
   maintenant = new Date(),
   limite = 5,
 ): Promise<ClientChiffre[]> {
+  if (!voitLaFinance(contexte)) return [];
   const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
 

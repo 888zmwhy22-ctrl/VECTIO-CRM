@@ -15,6 +15,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { FormulaireDeclaration } from "@/app/qualite/reclamations/nouvelle/formulaire";
 import { fonctionActive } from "@/lib/interrupteurs";
+import { refusQualite } from "@/lib/services/droits";
 import { lireRattachementPropose } from "@/lib/services/reclamations";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -38,15 +39,25 @@ export default async function PageDeclarer({
   const candidatId = missionId || compteId ? undefined : premier(parametres.candidat);
 
   const contexte = await contexteLecture();
+  // Lot 15 : qui ne pilote pas la qualité signale, sans voir le registre.
+  const pilote = refusQualite(contexte) === null;
   const rattachement = await lireRattachementPropose(contexte, { missionId, compteId, candidatId });
   const origineProposee = missionId || compteId ? "CLIENT" : candidatId ? "CONSULTANT" : "INTERNE";
 
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Qualité" }, { libelle: "Réclamations", href: "/qualite/reclamations" }, { libelle: "Déclarer" }]}
-        titre="Déclarer une réclamation"
-        sousTitre="Ce qui s'est passé, quand, et sur quoi. La suite — cause, actions, vérification — se fait depuis la fiche."
+        filAriane={
+          pilote
+            ? [{ libelle: "Qualité" }, { libelle: "Réclamations", href: "/qualite/reclamations" }, { libelle: "Déclarer" }]
+            : [{ libelle: "Qualité" }, { libelle: "Signaler une réclamation" }]
+        }
+        titre={pilote ? "Déclarer une réclamation" : "Signaler une réclamation"}
+        sousTitre={
+          pilote
+            ? "Ce qui s'est passé, quand, et sur quoi. La suite — cause, actions, vérification — se fait depuis la fiche."
+            : "Ce qui s'est passé, quand, et sur quoi. Le responsable qualité la reçoit et s'en occupe."
+        }
       />
       <div className="max-w-3xl p-4 sm:p-8">
         <Carte>

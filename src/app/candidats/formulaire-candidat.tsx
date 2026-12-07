@@ -66,6 +66,8 @@ export type CandidatModifiable = {
   typeContrat: string | null;
   pretentionSalaireCentimes: number | null;
   pretentionTjm: number | null;
+  /** Lot 15 : faux quand la prétention est réservée à ce lecteur. */
+  remunerationRecrutementVisible?: boolean;
   leviers: { levier: string }[];
   levierCommentaire: string | null;
   localisation: string | null;
@@ -414,6 +416,12 @@ export function FormulaireCandidat({
             <ChampFormulaire id="pretentionTjm" libelle="Prétention (TJM, €)" erreurs={erreurs?.pretentionTjm}>
               <Champ id="pretentionTjm" name="pretentionTjm" type="number" min={0} defaultValue={v("pretentionTjm", candidat?.pretentionTjm)} />
             </ChampFormulaire>
+          ) : null}
+          {candidat?.remunerationRecrutementVisible === false ? (
+            <p className="text-xs text-texte-doux sm:col-span-2">
+              Prétention réservée : si elle est déjà renseignée, elle n&apos;est ni affichée ni modifiée ici. Vous pouvez
+              la saisir si elle est vide.
+            </p>
           ) : null}
 
           <fieldset className="sm:col-span-2">

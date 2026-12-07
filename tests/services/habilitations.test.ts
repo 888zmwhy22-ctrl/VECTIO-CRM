@@ -86,7 +86,7 @@ describe("composer une habilitation", () => {
       ),
     );
     expect(refus.code).toBe("DROIT");
-    expect(refus.message).toContain("salaires");
+    expect(refus.message).toContain("rémunérations");
 
     // La même demande, sans la permission qu'il n'a pas : acceptée.
     attendreReussite(

@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import { voitLaFinance } from "@/lib/services/droits";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
@@ -286,6 +287,10 @@ export async function lireAlertesFinancieres(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<AlertesFinancieres> {
+  // Lot 15 : les contrôles financiers ne s'adressent qu'à qui voit la finance.
+  if (!voitLaFinance(contexte)) {
+    return { moisControle: moisClos(maintenant), craManquants: [], nonFactures: [], ecarts: [], impayees: [], missionsSansCra: [], total: 0 };
+  }
   // Des CHIFFRES : jamais à travers un accès partagé (règle 32).
   const perimetre = await perimetreDe(contexte, { partages: false });
   const missionsDuPerimetre = {

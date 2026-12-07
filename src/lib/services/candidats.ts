@@ -70,6 +70,8 @@ import {
   refusSurDocument,
   refusSurPersonne,
   visibiliteFinanciere,
+  masquerRemunerationRecrutement,
+  remunerationRecrutementVisible,
   ficheFinanciereDe,
   porteursDesMissionsActives,
 } from "@/lib/services/visibilite";
@@ -202,7 +204,14 @@ export async function listerCandidats(
   return {
     ...liste(
       candidats.map(({ missions, ...candidat }) => ({
-        ...candidat,
+        // Lot 15 : prétention et Propal suivent leur propre case.
+        ...masquerRemunerationRecrutement(
+          candidat,
+          remunerationRecrutementVisible(contexte, visibilite, candidat, {
+            proprietaireId: candidat.proprietaireId,
+            porteursDeMissions: porteurs.get(candidat.id) ?? [],
+          }),
+        ),
         // LIGNE PAR LIGNE, comme le dit le commentaire du haut : la permission
         // ET le périmètre (règle 19). La liste montrait le salaire de tout le
         // vivier à qui portait la permission, périmètre ignoré.
@@ -329,7 +338,10 @@ export async function lireFicheCandidat(
   }
 
   return reussite({
-    ...candidat,
+    ...masquerRemunerationRecrutement(
+      candidat,
+      remunerationRecrutementVisible(contexte, visibilite, candidat, ficheFinanciere),
+    ),
     // UN LIEN AFFICHÉ EST UN LIEN QUI S'OUVRE : la liste ne garde que les
     // pièces que `lireDocument` servirait à ce lecteur.
     documents: candidat.documents
@@ -447,9 +459,12 @@ export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   if (refusFiche) return refusFiche;
 
   const visibilite = visibiliteFinanciere(contexte, perimetre);
+  const fiche = await ficheFinanciereDe(candidat);
   return reussite({
-    ...candidat,
-    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, await ficheFinanciereDe(candidat)),
+    // Lot 15 : une prétention masquée n'est pas proposée au formulaire, qui
+    // ne l'envoie pas — et `modifierCandidat` la garde.
+    ...masquerRemunerationRecrutement(candidat, remunerationRecrutementVisible(contexte, visibilite, candidat, fiche)),
+    salaireAnnuelCentimes: visibilite.masquer(candidat.salaireAnnuelCentimes, fiche),
     salaireAnnuel: null,
   });
 }
@@ -787,6 +802,21 @@ export async function modifierCandidat(
   if (refusDroit) return refusDroit;
 
   const { optOut, statut, source, leviers, ...reste } = analyse.data;
+  // LOT 15 — ON N'EFFACE PAS CE QU'ON NE VOIT PAS : sans la case des
+  // rémunérations en recrutement, une prétention DÉJÀ renseignée reste celle
+  // de la base (le formulaire ne l'a pas montrée) ; une prétention vide se
+  // saisit encore, l'EC1 l'exige.
+  if (
+    !remunerationRecrutementVisible(
+      contexte,
+      visibiliteFinanciere(contexte, await perimetreDe(contexte)),
+      actuel,
+      await ficheFinanciereDe(actuel),
+    )
+  ) {
+    if (actuel.pretentionSalaireCentimes !== null) reste.pretentionSalaireCentimes = actuel.pretentionSalaireCentimes;
+    if (actuel.pretentionTjm !== null) reste.pretentionTjm = actuel.pretentionTjm;
+  }
   const cles = clesDeDedoublonnage(reste);
 
   const doublon = await verifierAbsenceDeDoublon(

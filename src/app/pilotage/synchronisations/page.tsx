@@ -27,6 +27,8 @@
  * =============================================================================
  */
 
+import { notFound } from "next/navigation";
+import { voitLaFinance } from "@/lib/services/droits";
 import type { Metadata } from "next";
 import { CalendarClock, History, Lock, RefreshCw } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -72,6 +74,8 @@ function bornesDuMois(mois: Mois): { du: string; au: string } {
 
 export default async function PageSynchronisations() {
   const contexte = await contexteLecture();
+  // Lot 15 : la finance est réservée — une adresse tapée mène à « introuvable ».
+  if (!voitLaFinance(contexte)) notFound();
   const etat = await lireEtatSynchro(contexte);
 
   // Le dernier mois clos, proposé par défaut : on ne réclame ni la paie ni la

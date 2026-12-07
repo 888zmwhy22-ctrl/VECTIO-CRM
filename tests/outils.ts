@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
 import { habilitationInitiale } from "@/lib/habilitations-initiales";
+import type { Permission } from "@/lib/permissions";
 import type { ResultatService } from "@/lib/services/contexte";
 import { calendrier, decalerJours } from "@/lib/calendrier";
 import { bornesPeriode, cleJour } from "@/lib/periodes";
@@ -145,6 +146,23 @@ export function contexteDuCode(code: string): Pick<Contexte, "habilitation"> {
       portee: modele.portee,
     },
   };
+}
+
+/**
+ * Le contexte d'une habilitation livrée, PLUS des cases ajoutées (lot 15).
+ * Les tests du calcul financier jouent un Directeur ou un Manager : depuis le
+ * lot 15, la finance exige `VOIR_FINANCE`, que seuls les Founders portent.
+ * Ces tests gardent leur sujet — le calcul et le périmètre — en ajoutant la
+ * case ; qui voit la finance a ses propres tests (`tests/services/visibilite-lot15.test.ts`).
+ */
+export function contexteDuCodeAvec(code: string, ...ajouts: Permission[]): Pick<Contexte, "habilitation"> {
+  const base = contexteDuCode(code);
+  return { habilitation: { ...base.habilitation, permissions: new Set([...base.habilitation.permissions, ...ajouts]) } };
+}
+
+/** Raccourci : `contexteDuCodeAvec(code, "VOIR_FINANCE")`. */
+export function avecFinance(code: string): Pick<Contexte, "habilitation"> {
+  return contexteDuCodeAvec(code, "VOIR_FINANCE");
 }
 
 /**

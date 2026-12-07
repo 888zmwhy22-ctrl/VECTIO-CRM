@@ -48,10 +48,14 @@ const schemaCapture = z.object({
 const schemaExportPage = z.object({ quoi: z.enum(PAGES_EXPORTABLES), filtres: schemaFiltres, capture: schemaCapture });
 const schemaImpression = z.object({ quoi: z.enum(PAGES_EXPORTABLES), filtres: schemaFiltres });
 
-/** La revue de direction : au-delà du droit d'exporter, celui de piloter la qualité (lot 11c). */
+/** Au-delà du droit d'exporter : piloter la qualité pour la revue de direction (lot 11c), voir la finance pour le tableau financier (lot 15). */
 function refusPage(quoi: (typeof PAGES_EXPORTABLES)[number], contexte: Contexte) {
   if (quoi === "REVUE_DIRECTION" && !aLaPermission(contexte, "QUALITE_PILOTER")) {
     return echecDroit("L'export de la revue de direction est réservé à qui pilote la qualité.");
+  }
+  // Lot 15 : un export financier exige `VOIR_FINANCE`, comme l'onglet.
+  if (quoi === "TABLEAU_FINANCE" && !aLaPermission(contexte, "VOIR_FINANCE")) {
+    return echecDroit("L'export financier est réservé à qui voit la finance.");
   }
   return null;
 }

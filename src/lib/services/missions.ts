@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { chiffresDeMissionVisibles } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
@@ -37,7 +38,7 @@ import {
   reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
-import { ficheDansSonPerimetrePropre, filtreMissions, type Perimetre } from "@/lib/perimetre";
+import { filtreMissions, type Perimetre } from "@/lib/perimetre";
 import { remunerationDe, type VueArchives } from "@/lib/referentiels";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
@@ -163,12 +164,15 @@ export async function listerMissions(filtres: FiltresMissions, contexte: Context
     masquerChiffres(
       { ...mission, marge: calculerMarge(mission), finQuiFaitFoi: finQuiFaitFoi(mission) },
       perimetre,
+      contexte,
     ),
   );
 }
 
 /**
- * LES CHIFFRES D'UNE MISSION VUE PAR UN ACCÈS PARTAGÉ SONT MASQUÉS (règle 32).
+ * LES CHIFFRES D'UNE MISSION VUE PAR UN ACCÈS PARTAGÉ SONT MASQUÉS (règle 32),
+ * ET CEUX D'UNE MISSION VUE SANS L'UNE DES CASES DE RÉMUNÉRATION (lot 15,
+ * `chiffresDeMissionVisibles`).
  *
  * Un accès partagé ouvre la mission d'une autre société — qui, chez quel
  * client, jusqu'à quand —, jamais ce qu'elle rapporte : TJM vendu, coût
@@ -184,12 +188,12 @@ export function masquerChiffres<
     coutJournalier: number | null;
     marge: unknown;
   },
->(mission: T, perimetre: Perimetre): ChiffresMasquables<T> {
+>(mission: T, perimetre: Perimetre, contexte: Contexte): ChiffresMasquables<T> {
   // Type de retour ÉCRIT, et non déduit : en étalant un type générique,
   // TypeScript fabrique une intersection où `marge` devient impossible, et ne
   // signale plus aucun écran qui la lirait sans vérifier — la première
   // version de ce masque compilait, et la fiche aurait planté.
-  if (ficheDansSonPerimetrePropre(perimetre, mission)) {
+  if (chiffresDeMissionVisibles(contexte, perimetre, mission)) {
     return { ...mission, chiffresMasques: false };
   }
   return { ...mission, tjmVendu: null, coutJournalier: null, marge: null, chiffresMasques: true };
@@ -277,6 +281,7 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
       finQuiFaitFoi: finQuiFaitFoi({ ...mission, renouvellements: avenantsActifs }),
     },
     perimetre,
+    contexte,
   );
   // Les avenants portent leur propre TJM : masqués avec la mission.
   const avenants = (liste: typeof mission.renouvellements) =>

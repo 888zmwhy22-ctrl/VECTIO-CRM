@@ -65,6 +65,11 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "PLACEMENT_MODIFIER",
       "PLACEMENT_SAISIR_TJM_VENDU",
       "FINANCE_VOIR_COUTS",
+      // Lot 15 : finance, rémunérations et variable de tous (décision de Louis).
+      "VOIR_FINANCE",
+      "VOIR_REMUNERATIONS_RECRUTEMENT",
+      "VOIR_REMUNERATIONS_MISSIONS",
+      "VOIR_VARIABLES_DE_TOUS",
       "FINANCE_MODIFIER_COUTS",
       "FINANCE_EXPLORER",
       "FINANCE_RAPPROCHER",
@@ -125,6 +130,11 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "PLACEMENT_MODIFIER",
       "PLACEMENT_SAISIR_TJM_VENDU",
       "FINANCE_VOIR_COUTS",
+      // Lot 15 : finance, rémunérations et variable de tous (décision de Louis).
+      "VOIR_FINANCE",
+      "VOIR_REMUNERATIONS_RECRUTEMENT",
+      "VOIR_REMUNERATIONS_MISSIONS",
+      "VOIR_VARIABLES_DE_TOUS",
       // Corrections terrain V1 : les paramètres financiers sont réservés aux Founders.
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",
