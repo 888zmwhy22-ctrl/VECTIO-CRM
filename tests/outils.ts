@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
 import type { Contexte } from "@/lib/services/contexte";
@@ -459,18 +460,33 @@ export async function objectifSurPeriode(p: {
   return objectif;
 }
 
+/** Les 21 interrupteurs allumés en production le 07/12/2026. */
+const ALLUMES_LE_7_DECEMBRE = [
+  "PRE_REMPLISSAGE", "BLOCAGES_ADMINISTRATION", "EXPORT_DONNEES_PERSONNE", "CONTROLE_CONTENU_FICHIERS",
+  "BIBLIOTHEQUE_DOCUMENTAIRE", "CONTRATS_VIGILANCE", "MOULINETTE_TJM", "AIDE_APPEL", "DOCUMENTS_MISSION",
+  "EXPORTS", "JOURNAL_RESERVE", "ESPACE_FINANCE", "ANTI_DOUBLE_APPEL", "MODE_APPEL_SEUL",
+  "CORRESPONDANCE_BESOIN", "MENU_COURT", "JOURNEE_ESSENTIELLE", "RAPPELS_PLUTOT_QUE_BLOCAGES",
+  "PARCOURS_EXPRESS", "POINT_HEBDO_AUTO", "TABLEAU_DE_BORD_UNIQUE",
+];
+
 /**
- * Le geste tel qu'il se passe EN PRODUCTION : les interrupteurs éteints
- * là-bas le sont pendant le geste (chantier « Simplification » : la règle
- * « business first » se juge dans les deux sens). L'environnement est
- * rendu tel qu'il était, même si le geste échoue.
+ * Le geste « RÈGLE ÉTEINTE » : la production telle qu'elle était AVANT
+ * l'allumage du 07/12/2026 — ces 21 interrupteurs éteints pendant le geste,
+ * les autres comme le catalogue les dit. Se dire « en production » ne suffit
+ * plus à éprouver l'ancienne règle, qui doit pourtant rester juste tant que
+ * l'interrupteur existe (on peut l'éteindre d'un commit). Environnement et
+ * catalogue sont rendus tels qu'ils étaient, même si le geste échoue.
  */
 export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
   const avant = process.env.ENVIRONNEMENT;
+  const catalogue = INTERRUPTEURS as Record<string, { production: boolean }>;
+  const productionAvant = Object.fromEntries(Object.entries(catalogue).map(([cle, i]) => [cle, i.production]));
   process.env.ENVIRONNEMENT = "prod";
+  for (const cle of ALLUMES_LE_7_DECEMBRE) if (catalogue[cle]) catalogue[cle].production = false;
   try {
     return await geste();
   } finally {
+    for (const [cle, valeur] of Object.entries(productionAvant)) catalogue[cle].production = valeur;
     if (avant === undefined) delete process.env.ENVIRONNEMENT;
     else process.env.ENVIRONNEMENT = avant;
   }

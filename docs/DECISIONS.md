@@ -116,7 +116,7 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 Règle 63 (et 34 pour le menu). Interrupteurs `RAPPELS_PLUTOT_QUE_BLOCAGES`,
 `MENU_COURT`, `JOURNEE_ESSENTIELLE`, `PARCOURS_EXPRESS`, `POINT_HEBDO_AUTO`, `TABLEAU_DE_BORD_UNIQUE` : allumés en recette,
-éteints en production. Plan et décisions : `docs/PLAN-SIMPLIFICATION.md`. Le
+et en production depuis le 07/12/2026 (EXPLOITATION, « L'allumage du 07/12/2026 »). Plan et décisions : `docs/PLAN-SIMPLIFICATION.md`. Le
 chronométrage S0 se fait en recette avec Louis.
 
 - [ ] Un BM voit sept entrées de menu ; un Founder, Finance et Administration en plus

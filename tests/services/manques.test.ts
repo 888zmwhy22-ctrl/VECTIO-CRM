@@ -60,7 +60,15 @@ async function entretienMene(candidatId: string, niveau: number, avis: "GO" | "N
 }
 
 const environnementAvant = process.env.ENVIRONNEMENT;
+// Depuis le 07/12/2026, « business first » est allumé en production aussi :
+// les tests qui éprouvent la règle éteinte l'éteignent eux-mêmes.
+const rappels: { production: boolean } = INTERRUPTEURS.RAPPELS_PLUTOT_QUE_BLOCAGES;
+function regleEteinte() {
+  process.env.ENVIRONNEMENT = "prod";
+  rappels.production = false;
+}
 afterEach(() => {
+  rappels.production = true;
   if (environnementAvant === undefined) delete process.env.ENVIRONNEMENT;
   else process.env.ENVIRONNEMENT = environnementAvant;
 });
@@ -71,7 +79,7 @@ describe("un manque résolu sur place débloque l'action", () => {
     await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
 
     // Règle « business first » éteinte (production) : la disponibilité bloque.
-    process.env.ENVIRONNEMENT = "prod";
+    regleEteinte();
     const refus = attendreEchec(await passer(candidat.id, "EC1"));
     // Le message ne change pas : l'API et les écrans d'avant le lisent.
     expect(refus.message).toBe("Pour passer en EC1, il manque : la date de disponibilité.");
@@ -321,7 +329,7 @@ describe("l'interrupteur « Débloquer en un clic »", () => {
 describe("sous-lot 3 : rendez-vous, doublons, information RGPD", () => {
   it("un rendez-vous réalisé sans suite nomme ses champs, à saisir dans le formulaire même", async () => {
     // Règle « business first » éteinte (production) ; allumée, il passe.
-    process.env.ENVIRONNEMENT = "prod";
+    regleEteinte();
     const contact = await creerContact();
     const refus = attendreEchec(
       await activites.creerActivite(

@@ -14,6 +14,7 @@
  * Les profils sont fictifs (`tests/cv/profils-linkedin.ts`).
  */
 
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
@@ -196,6 +197,9 @@ describe("candidat : la création", () => {
 
   it("éteint en production : le parcours ne passe pas", async () => {
     const recruteur = await creerUtilisateur("RECRUTEUR");
+    // Allumé en production le 07/12/2026 : la règle éteinte s'éprouve à part.
+    const interrupteur: { production: boolean } = INTERRUPTEURS.PRE_REMPLISSAGE;
+    interrupteur.production = false;
     const avant = process.env.ENVIRONNEMENT;
     process.env.ENVIRONNEMENT = "prod";
     try {
@@ -208,6 +212,7 @@ describe("candidat : la création", () => {
         ).code,
       ).toBe("INTROUVABLE");
     } finally {
+      interrupteur.production = true;
       if (avant === undefined) delete process.env.ENVIRONNEMENT;
       else process.env.ENVIRONNEMENT = avant;
     }
