@@ -649,6 +649,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot 14 : les deux délais de réservation d'un contact.
     joursReservationEchange: nombre("Réservation après un vrai échange (jours)"),
     joursReservationSansReponse: nombre("Réservation après un échange sans réponse (jours)"),
+    // Lot 20 : ce que Claude peut coûter par mois.
+    plafondIaDollarsMois: nombre("Plafond mensuel des appels à Claude ($)"),
+    alerteIaDollarsMois: nombre("Alerte de consommation de Claude ($)"),
+    claudeDossierActif: { libelle: "Claude pour le dossier de compétences", genre: "booleen" },
+    claudeProfilsActif: { libelle: "Claude pour la détection des profils", genre: "booleen" },
     // Lot « Intelligence de compte » : les poids du score de compte, et la
     // liste des directions attendues (une table à part, journalisée ici en
     // clair : « DSI, Achats → DSI, Achats, Data »).

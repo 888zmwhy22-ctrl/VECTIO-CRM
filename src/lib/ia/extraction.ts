@@ -24,6 +24,8 @@
  */
 
 import type { DemandeAssistant, ResultatAssistant } from "@/lib/ia/assistant-compte";
+import type { DemandeDossierIa, ResultatDossierIa } from "@/lib/ia/dossier";
+import type { DemandeReclassement, ResultatReclassement } from "@/lib/ia/reclassement";
 import { z } from "zod";
 import { SENIORITES, valeursAutorisees } from "@/lib/referentiels";
 
@@ -140,6 +142,14 @@ export interface ServiceIa {
    * décision de Louis (point I2), derrière l'interrupteur `ASSISTANT_COMPTE`.
    */
   assisterSurUnCompte?(demande: DemandeAssistant): Promise<ResultatAssistant>;
+  /**
+   * Lot 20 : le dossier de compétences rédigé selon le guide de Louis, depuis
+   * un CV PSEUDONYMISÉ. FACULTATIF comme l'assistant : son absence vaut refus,
+   * et le CRM garde la lecture par les règles.
+   */
+  redigerDossier?(demande: DemandeDossierIa): Promise<ResultatDossierIa>;
+  /** Lot 20 : l'ordre de la présélection d'un besoin, profils anonymes. */
+  reclasserProfils?(demande: DemandeReclassement): Promise<ResultatReclassement>;
 }
 
 export type TypeIa = "claude" | "aucun";
@@ -153,9 +163,14 @@ export function typeIa(): TypeIa {
   return process.env.IA_FOURNISSEUR === "claude" ? "claude" : "aucun";
 }
 
-/** Modèle appelé, surchargeable sans toucher au code. */
+/**
+ * Modèle appelé, surchargeable par `IA_MODELE`. Lot 20, décision de Louis du
+ * 07/12/2026 : Claude Sonnet 5.5. Un modèle surchargé doit avoir son tarif
+ * dans `src/lib/ia/tarifs.ts`, sinon le service refuse de l'appeler — sans
+ * tarif, le plafond du mois ne tiendrait plus.
+ */
 export function modeleIa(): string {
-  return process.env.IA_MODELE ?? "claude-opus-5-5";
+  return process.env.IA_MODELE?.trim() || "claude-sonnet-5-5";
 }
 
 /**

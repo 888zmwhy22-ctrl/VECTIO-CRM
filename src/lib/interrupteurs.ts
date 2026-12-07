@@ -228,13 +228,14 @@ export const INTERRUPTEURS = {
   },
   // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
   // anonymisé, depuis la fiche candidat — sans IA.
-  // ÉTEINT AUSSI EN RECETTE (décision de Louis du 04/12/2026) : les dossiers
-  // se font par son agent, sur son Mac, et se déposent à la main sur la fiche
-  // (pièce « Dossier de compétences », dépôt ordinaire, qui ne dépend pas de
-  // cet interrupteur). Le code reste : le point I2 n'est pas tranché.
+  // Éteint en recette le 04/12/2026 (point I2 non tranché, dossiers faits
+  // hors du CRM).
+  // Lot 20 (07/12/2026) : ÉTEINT PARTOUT DANS LE CODE, mais le dossier
+  // s'ouvre aussi quand le COSMIC FOUNDER active Claude pour le dossier
+  // (Administration › IA, `dossierCompetencesOuvert`) — sans livraison.
   DOSSIER_COMPETENCES: {
-    libelle: "Dossier de compétences généré depuis le CV, sans IA",
-    chantier: "Lot « Dossier de compétences »",
+    libelle: "Dossier de compétences généré depuis le CV (s'ouvre aussi avec « Activer Claude »)",
+    chantier: "Lot « Dossier de compétences », puis lot 20",
     recette: false,
     production: false,
   },

@@ -28,6 +28,7 @@ import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
 import { listerExperiences } from "@/lib/services/experiences";
 import { fonctionActive } from "@/lib/interrupteurs";
+import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
@@ -144,6 +145,8 @@ export default async function FicheCandidat({
     candidat.titreSejourJusquau &&
     candidat.titreSejourJusquau <= addDays(new Date(), PREAVIS_CONSERVATION_JOURS);
 
+  // Lot 20 : le dossier s'ouvre par son interrupteur ou par « Activer Claude ».
+  const dossierOuvert = await dossierCompetencesOuvert();
   return (
     <>
       <EnTetePage
@@ -344,7 +347,7 @@ export default async function FicheCandidat({
         <div className="space-y-6">
           <DemandesAccord demandes={accords.demandes} titre="Demandes de démarrage à décider" />
           {/* Lot « Dossier de compétences » : le CV mis en forme VECTIO, anonymisé. */}
-          {fonctionActive("DOSSIER_COMPETENCES") && !lectureSeule && !candidat.anonymiseLe ? (
+          {dossierOuvert && !lectureSeule && !candidat.anonymiseLe ? (
             <BoutonLien href={`/candidats/${candidat.id}/dossier-competences`} variante="secondaire" taille="sm">
               Générer le dossier de compétences
             </BoutonLien>

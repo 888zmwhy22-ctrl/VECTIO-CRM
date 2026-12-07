@@ -32,6 +32,7 @@ import {
 import {
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -43,10 +44,122 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { preparerDemandeAssistant } from "@/lib/ia/assistant-compte";
 import { schemaDemandeAssistant } from "@/lib/validations";
 import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
+import { startOfMonth } from "date-fns";
+import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
+import type { ConsommationIa } from "@/lib/ia/dossier";
+import { ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
+import {
+  besoinSansClient,
+  fuitesDIdentite,
+  pointsAVerifier,
+  pseudonymiserCv,
+  type Dossier,
+} from "@/lib/dossier-competences";
+import { trigramme } from "@/lib/documents-mission";
+import { lireSourcesDuDossier } from "@/lib/services/dossier-competences";
+import { lireCorrespondances } from "@/lib/services/positionnements";
+import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
+import { aLaPermission } from "@/lib/services/droits";
+import { formaterDate } from "@/lib/utils";
+import { etatActivationClaude } from "@/lib/services/activation-claude";
 
 /** Vrai si un service d'IA est autorisé sur cette installation. */
 export function iaAutorisee(): boolean {
   return typeIa() !== "aucun";
+}
+
+
+// -----------------------------------------------------------------------------
+//  Lot 20 : le plafond du mois, et le coût de chaque appel
+// -----------------------------------------------------------------------------
+
+export type EtatConsommationIa = {
+  /** Ce qui a été dépensé depuis le 1er du mois, en millionièmes de dollar. */
+  consommeMicrodollars: number;
+  plafondDollars: number;
+  alerteDollars: number;
+  etat: EtatPlafond;
+};
+
+/**
+ * Où en est le mois : la SOMME des coûts consignés depuis le 1er, heure de
+ * Paris (règle 36). Rien n'est stocké d'autre : le plafond se constate à
+ * chaque appel, à la lecture (règle 20).
+ */
+export async function lireEtatPlafondIa(maintenant: Date = new Date()): Promise<EtatConsommationIa> {
+  const [somme, parametres] = await Promise.all([
+    db.appelIa.aggregate({ _sum: { coutMicrodollars: true }, where: { creeLe: { gte: startOfMonth(maintenant) } } }),
+    lireParametresPilotage(),
+  ]);
+  const consommeMicrodollars = somme._sum.coutMicrodollars ?? 0;
+  return {
+    consommeMicrodollars,
+    plafondDollars: parametres.plafondIaDollarsMois,
+    alerteDollars: parametres.alerteIaDollarsMois,
+    etat: etatDuPlafond(consommeMicrodollars, parametres.plafondIaDollarsMois, parametres.alerteIaDollarsMois),
+  };
+}
+
+/**
+ * L'état du mois pour un ÉCRAN : celui des appels à l'IA et Ma journée.
+ * Réservé à qui lit le journal des appels — même règle que `listerAppelsIa`,
+ * mais en LECTURE (`aLaPermission`) : Ma journée ne doit pas lever.
+ */
+export async function lireConsommationIa(contexte: Contexte, maintenant: Date = new Date()): Promise<EtatConsommationIa | null> {
+  if (!aLaPermission(contexte, "GERER_UTILISATEURS")) return null;
+  return lireEtatPlafondIa(maintenant);
+}
+
+/**
+ * Pourquoi un appel ne part PAS, ou `null`. Le plafond vaut pour ce
+ * qu'Anthropic FACTURE : l'adaptateur « aucun » refuse de lui-même, et un
+ * faux service de test ne coûte rien. Un modèle sans tarif ne part pas,
+ * sinon le plafond ne tiendrait plus.
+ */
+async function refusAvantAppel(outil: ServiceIa, maintenant: Date): Promise<string | null> {
+  if (outil.fournisseur !== "anthropic") return null;
+  if (!tarifDu(outil.modele)) {
+    return `Le modèle « ${outil.modele} » n'a pas de tarif dans le CRM : sans lui, le plafond mensuel ne tiendrait plus. Ajoutez-le à src/lib/ia/tarifs.ts.`;
+  }
+  const etat = await lireEtatPlafondIa(maintenant);
+  if (etat.etat === "ATTEINT") {
+    return `Le plafond mensuel des appels à Claude (${etat.plafondDollars} $) est atteint : ${dollarsEnClair(etat.consommeMicrodollars)} depuis le 1er. Il se relève dans Réglages du pilotage.`;
+  }
+  return null;
+}
+
+type Trace = { sujet: string; objet: string | null; objetId: string | null };
+
+/** La ligne de `appels_ia`, réussie ou non, avec son coût quand des jetons ont été facturés. */
+async function consigner(
+  trace: Trace,
+  contexte: Contexte,
+  outil: ServiceIa,
+  depart: number,
+  resultat: { succes: boolean; message?: string; consommation?: ConsommationIa | null } & Partial<ConsommationIa>,
+) {
+  const consommation: ConsommationIa | null = resultat.succes
+    ? {
+        jetonsEntree: resultat.jetonsEntree ?? 0,
+        jetonsSortie: resultat.jetonsSortie ?? 0,
+        jetonsLectureCache: resultat.jetonsLectureCache ?? null,
+        jetonsEcritureCache: resultat.jetonsEcritureCache ?? null,
+      }
+    : (resultat.consommation ?? null);
+  await db.appelIa.create({
+    data: {
+      ...trace,
+      demandeParId: contexte.utilisateurId,
+      fournisseur: outil.fournisseur,
+      modele: outil.modele,
+      jetonsEntree: consommation?.jetonsEntree ?? null,
+      jetonsSortie: consommation?.jetonsSortie ?? null,
+      coutMicrodollars: consommation ? coutEnMicrodollars(outil.modele, consommation) : null,
+      dureeMs: Date.now() - depart,
+      succes: resultat.succes,
+      message: resultat.succes ? null : (resultat.message ?? null),
+    },
+  });
 }
 
 export type DemandeAnalyse = DemandeExtraction & {
@@ -65,9 +178,16 @@ export async function analyserTranscription(
   demande: DemandeAnalyse,
   contexte: Contexte,
   service?: ServiceIa,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Extraction>> {
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
+  const trace = { sujet: "Analyse d'une transcription de réunion", objet: demande.objet ?? null, objetId: demande.objetId ?? null };
+  const refus = await refusAvantAppel(outil, maintenant);
+  if (refus) {
+    await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
+    return echec(refus);
+  }
 
   const resultat = await outil.extraireDUneReunion({
     transcription: demande.transcription,
@@ -75,21 +195,7 @@ export async function analyserTranscription(
     compte: demande.compte,
   });
 
-  await db.appelIa.create({
-    data: {
-      sujet: "Analyse d'une transcription de réunion",
-      objet: demande.objet ?? null,
-      objetId: demande.objetId ?? null,
-      demandeParId: contexte.utilisateurId,
-      fournisseur: outil.fournisseur,
-      modele: outil.modele,
-      jetonsEntree: resultat.succes ? resultat.jetonsEntree : null,
-      jetonsSortie: resultat.succes ? resultat.jetonsSortie : null,
-      dureeMs: Date.now() - depart,
-      succes: resultat.succes,
-      message: resultat.succes ? null : resultat.message,
-    },
-  });
+  await consigner(trace, contexte, outil, depart, resultat);
 
   return resultat.succes ? reussite(resultat.extraction) : echec(resultat.message);
 }
@@ -113,6 +219,7 @@ export async function chercherActualites(
   entree: { compteId: string },
   contexte: Contexte,
   service?: ServiceIa,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Actualites>> {
   // Une recherche sans demandeur ne pourrait être rattachée à personne dans le
   // journal des appels : c'est précisément ce que ce journal sert à éviter.
@@ -128,6 +235,12 @@ export async function chercherActualites(
 
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
+  const trace = { sujet: "Recherche d'actualités d'une entreprise", objet: "COMPTE", objetId: entree.compteId };
+  const refus = await refusAvantAppel(outil, maintenant);
+  if (refus) {
+    await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
+    return echec(refus);
+  }
 
   const resultat = await outil.actualitesDuCompte({
     compte: compte.nom,
@@ -135,21 +248,7 @@ export async function chercherActualites(
     secteur: compte.secteur,
   });
 
-  await db.appelIa.create({
-    data: {
-      sujet: "Recherche d'actualités d'une entreprise",
-      objet: "COMPTE",
-      objetId: entree.compteId,
-      demandeParId: contexte.utilisateurId,
-      fournisseur: outil.fournisseur,
-      modele: outil.modele,
-      jetonsEntree: resultat.succes ? resultat.jetonsEntree : null,
-      jetonsSortie: resultat.succes ? resultat.jetonsSortie : null,
-      dureeMs: Date.now() - depart,
-      succes: resultat.succes,
-      message: resultat.succes ? null : resultat.message,
-    },
-  });
+  await consigner(trace, contexte, outil, depart, resultat);
 
   return resultat.succes
     ? reussite({ compte: compte.nom, texte: resultat.texte, sources: resultat.sources })
@@ -165,6 +264,7 @@ export type AppelIaListe = {
   modele: string;
   jetonsEntree: number | null;
   jetonsSortie: number | null;
+  coutMicrodollars: number | null;
   dureeMs: number | null;
   succes: boolean;
   message: string | null;
@@ -198,6 +298,7 @@ export async function listerAppelsIa(
       modele: true,
       jetonsEntree: true,
       jetonsSortie: true,
+      coutMicrodollars: true,
       dureeMs: true,
       succes: true,
       message: true,
@@ -232,6 +333,7 @@ export async function assisterSurUnCompte(
   entree: unknown,
   contexte: Contexte,
   service?: ServiceIa,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<{ texte: string }>> {
   const eteinte = refusFonctionEteinte("ASSISTANT_COMPTE") ?? refusFonctionEteinte("INTELLIGENCE_COMPTE");
   if (eteinte) return eteinte;
@@ -265,25 +367,198 @@ export async function assisterSurUnCompte(
 
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
-  const resultat = outil.assisterSurUnCompte
-    ? await outil.assisterSurUnCompte(demande)
-    : { succes: false as const, message: "Ce service d'IA ne sait pas encore assister sur un compte." };
+  const trace = { sujet: "Assistant de compte", objet: "COMPTE", objetId: compteId };
+  const refus = await refusAvantAppel(outil, maintenant);
+  const resultat = refus
+    ? { succes: false as const, message: refus }
+    : outil.assisterSurUnCompte
+      ? await outil.assisterSurUnCompte(demande)
+      : { succes: false as const, message: "Ce service d'IA ne sait pas encore assister sur un compte." };
 
-  await db.appelIa.create({
-    data: {
-      sujet: "Assistant de compte",
-      objet: "COMPTE",
-      objetId: compteId,
-      demandeParId: contexte.utilisateurId,
-      fournisseur: outil.fournisseur,
-      modele: outil.modele,
-      jetonsEntree: resultat.succes ? resultat.jetonsEntree : null,
-      jetonsSortie: resultat.succes ? resultat.jetonsSortie : null,
-      dureeMs: Date.now() - depart,
-      succes: resultat.succes,
-      message: resultat.succes ? null : resultat.message,
-    },
-  });
+  await consigner(trace, contexte, outil, depart, resultat);
 
   return resultat.succes ? reussite({ texte: resultat.texte }) : echec(resultat.message);
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 20 : Claude rédige le dossier de compétences
+// -----------------------------------------------------------------------------
+
+export type DossierRedige = {
+  dossier: Dossier;
+  aVerifier: string[];
+  pitch: string;
+  intitule: string;
+};
+
+/** « décembre 2026 » : l'ancienneté se compte jusqu'à aujourd'hui. */
+function moisEnClair(maintenant: Date): string {
+  return maintenant.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+}
+
+/**
+ * Le dossier rédigé par Claude, selon le guide de Louis. RIEN N'EST ÉCRIT :
+ * le résultat remplace le brouillon de l'écran de relecture, que le BM
+ * corrige avant de générer (règle 24) — la génération repasse par
+ * `genererDossierCompetences`, qui revérifie l'anonymat.
+ *
+ * CE QUI PART : le texte du CV PSEUDONYMISÉ (`pseudonymiserCv` : ni nom, ni
+ * email, ni numéro, ni profil en ligne, ni adresse) et le besoin choisi SANS
+ * le nom du client. Rien d'autre de la fiche. Rien n'est gardé : ni le CV
+ * envoyé, ni la réponse — seule la ligne de `appels_ia`, sans contenu.
+ *
+ * UN ÉCHEC N'EST PAS UNE PANNE : refus, plafond, délai dépassé, réponse
+ * illisible — l'écran garde la lecture par les règles et dit pourquoi.
+ */
+export async function redigerDossierParIa(
+  entree: unknown,
+  contexte: Contexte,
+  service?: ServiceIa,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<DossierRedige>> {
+  if (!(await etatActivationClaude()).dossier) {
+    return echecEtat("Claude n'est pas activé pour le dossier de compétences : Administration › IA.");
+  }
+  if (!contexte.utilisateurId) return echecDroit("Déclarez qui vous êtes avant de faire appel à Claude.");
+
+  const sources = await lireSourcesDuDossier(entree, contexte);
+  if (!sources.succes) return sources;
+  const { candidat, besoin, texteBesoin, texteCv } = sources.donnees;
+  const code = trigramme(candidat.prenom, candidat.nom);
+
+  const outil = service ?? (await serviceIa());
+  const depart = Date.now();
+  const trace = { sujet: "Rédaction d'un dossier de compétences", objet: "CANDIDAT", objetId: candidat.id };
+  const refus = await refusAvantAppel(outil, maintenant);
+  const resultat = refus
+    ? { succes: false as const, message: refus }
+    : outil.redigerDossier
+      ? await outil.redigerDossier({
+          cv: pseudonymiserCv(texteCv, candidat, code),
+          besoin: texteBesoin && besoin ? besoinSansClient(texteBesoin, besoin.compte.nom) : null,
+          trigramme: code,
+          aujourdHui: moisEnClair(maintenant),
+        })
+      : { succes: false as const, message: "Ce service d'IA ne sait pas rédiger un dossier." };
+  await consigner(trace, contexte, outil, depart, resultat);
+  if (!resultat.succes) return echec(resultat.message);
+
+  const ia = resultat.dossier;
+  const dossier: Dossier = {
+    trigramme: code,
+    poste: ia.poste.trim(),
+    anneesExperience: ia.anneesExperience?.trim() || null,
+    competences: ia.competences.map((ligne) => ligne.trim()).filter(Boolean),
+    langues: ia.langues.map((l) => ({ langue: l.langue.trim(), niveau: l.niveau?.trim() || null })).filter((l) => l.langue),
+    formations: ia.formations
+      .map((f) => ({ annee: f.annee?.trim() || null, diplome: f.diplome.trim(), etablissement: f.etablissement?.trim() || null }))
+      .filter((f) => f.diplome),
+    experiences: ia.experiences.map((e) => ({
+      periode: e.periode.trim(),
+      // Le guide le veut, et le CRM ne le confie pas au modèle.
+      entreprise: e.entreprise.trim().toLocaleUpperCase("fr-FR"),
+      titre: e.titre.trim(),
+      contexte: e.contexte?.trim() || null,
+      missions: e.missions.map((m) => m.trim()).filter(Boolean),
+      environnement: null,
+    })),
+  };
+  const pitch = ia.pitch.trim();
+  const fuites = fuitesDIdentite(dossier, candidat);
+  const fuitePitch = fuitesDIdentite({ ...dossier, poste: pitch, anneesExperience: null, competences: [], langues: [], formations: [], experiences: [] }, candidat);
+  return reussite({
+    dossier,
+    pitch,
+    intitule: besoin?.titre ?? (ia.intitule.trim() || dossier.poste),
+    aVerifier: [
+      ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
+      ...(fuitePitch.length > 0 ? ["Le nom ou les coordonnées du candidat apparaissent dans le texte de présentation : à retirer avant de l'envoyer."] : []),
+      ...ia.langues.filter((l) => l.niveauEstime && l.niveau).map((l) => `${l.langue} : niveau « ${l.niveau} » estimé par Claude, le CV ne le précise pas.`),
+      ...pointsAVerifier(dossier),
+      ...ia.remarques.map((r) => r.trim()).filter(Boolean),
+    ],
+  });
+}
+
+// -----------------------------------------------------------------------------
+//  Lot 20 : Claude reclasse les profils d'un besoin
+// -----------------------------------------------------------------------------
+
+export type ProfilReclasse = { candidatId: string; raison: string | null };
+
+/**
+ * L'ordre de Claude sur la présélection du lot 19 (`lireCorrespondances`,
+ * vingt profils au plus). RIEN N'EST ÉCRIT NI GARDÉ : l'écran montre l'ordre
+ * tant qu'il est ouvert, le calcul du lot 19 reste celui de la carte, de Ma
+ * journée et de l'API.
+ *
+ * CE QUI PART : le besoin sans le nom du client, et pour chaque profil un
+ * NUMÉRO, son titre, sa séniorité, ses compétences, son ancienneté, sa
+ * disponibilité et les raisons du calcul. Jamais un nom ni une rémunération.
+ */
+export async function reclasserProfilsParIa(
+  besoinId: string,
+  contexte: Contexte,
+  service?: ServiceIa,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<{ profils: ProfilReclasse[] }>> {
+  const eteinte = refusFonctionEteinte("CORRESPONDANCE_BESOIN");
+  if (eteinte) return eteinte;
+  if (!(await etatActivationClaude()).profils) {
+    return echecEtat("Claude n'est pas activé pour la détection des profils : Administration › IA.");
+  }
+  if (!contexte.utilisateurId) return echecDroit("Déclarez qui vous êtes avant de faire appel à Claude.");
+
+  // Les droits sont ceux de la carte : un besoin qu'on ne voit pas est introuvable.
+  const correspondances = await lireCorrespondances(besoinId, contexte, maintenant);
+  if (!correspondances.succes) return correspondances;
+  const profils = correspondances.donnees.profils;
+  if (profils.length < 2) return echec("Il faut au moins deux profils pour les reclasser.");
+
+  const [besoin, fiches] = await Promise.all([
+    db.besoin.findUnique({
+      where: { id: besoinId },
+      select: { titre: true, description: true, competences: true, seniorite: true, compte: { select: { nom: true } } },
+    }),
+    db.candidat.findMany({
+      where: { id: { in: profils.map((p) => p.candidat.id) } },
+      select: { id: true, competences: true, anneesExperience: true },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
+  const parId = new Map(fiches.map((f) => [f.id, f]));
+
+  const aReclasser: ProfilAReclasser[] = profils.map((p, index) => ({
+    numero: index + 1,
+    titre: p.candidat.titre,
+    seniorite: p.candidat.seniorite,
+    competences: parId.get(p.candidat.id)?.competences ?? null,
+    anneesExperience: parId.get(p.candidat.id)?.anneesExperience ?? null,
+    disponibilite:
+      p.candidat.disponibleLe && p.candidat.disponibleLe > maintenant ? `à partir du ${formaterDate(p.candidat.disponibleLe)}` : "disponible",
+    intercontrat: p.intercontrat !== null,
+    raisons: p.raisons,
+  }));
+  const texteBesoin = besoinSansClient(
+    [besoin.titre, besoin.seniorite ? `Séniorité : ${besoin.seniorite}` : "", besoin.description ?? "", besoin.competences ? `Compétences : ${besoin.competences}` : ""]
+      .filter(Boolean)
+      .join("\n"),
+    besoin.compte.nom,
+  );
+
+  const outil = service ?? (await serviceIa());
+  const depart = Date.now();
+  const trace = { sujet: "Reclassement des profils d'un besoin", objet: "BESOIN", objetId: besoinId };
+  const refus = await refusAvantAppel(outil, maintenant);
+  const resultat = refus
+    ? { succes: false as const, message: refus }
+    : outil.reclasserProfils
+      ? await outil.reclasserProfils({ besoin: texteBesoin, profils: aReclasser })
+      : { succes: false as const, message: "Ce service d'IA ne sait pas reclasser des profils." };
+  await consigner(trace, contexte, outil, depart, resultat);
+  if (!resultat.succes) return echec(resultat.message);
+
+  const ordre = ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement);
+  return reussite({ profils: ordre.map(({ numero, raison }) => ({ candidatId: profils[numero - 1].candidat.id, raison })) });
 }

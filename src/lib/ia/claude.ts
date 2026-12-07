@@ -37,6 +37,22 @@ import {
   type ServiceIa,
   type SourceActualite,
 } from "@/lib/ia/extraction";
+import {
+  CONSIGNE_DOSSIER,
+  messageDossier,
+  schemaDossierIa,
+  type ConsommationIa,
+  type DemandeDossierIa,
+  type ResultatDossierIa,
+} from "@/lib/ia/dossier";
+import {
+  CONSIGNE_RECLASSEMENT,
+  messageReclassement,
+  schemaReclassement,
+  type DemandeReclassement,
+  type ResultatReclassement,
+} from "@/lib/ia/reclassement";
+import { secretDeLEnvironnement } from "@/lib/finance/source";
 
 /** Au-delà, la transcription est tronquée : une réunion de deux heures suffit. */
 const CARACTERES_MAX = 120_000;
@@ -140,6 +156,70 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
      * SOURCES dans les blocs de résultat — ce sont elles qui permettent de
      * vérifier avant de répéter quoi que ce soit à un client.
      */
+    /**
+     * Lot 20 : le dossier de compétences, selon le guide de Louis.
+     *
+     * LE DÉLAI EST BORNÉ, SANS NOUVELLE TENTATIVE : un CV de huit pages fait
+     * écrire plusieurs milliers de jetons, et App Service coupe une requête
+     * à 230 secondes. Deux essais de 150 secondes dépasseraient ; un échec
+     * rend la main à la lecture par les règles, que le BM a déjà sous les
+     * yeux.
+     */
+    async redigerDossier(demande: DemandeDossierIa): Promise<ResultatDossierIa> {
+      const client = clientAnthropic(appelant, { timeout: 150_000, maxRetries: 0 });
+      if (!client) return { succes: false, message: SANS_CLE };
+      try {
+        const reponse = await client.messages.parse({
+          model: modele,
+          max_tokens: 32_000,
+          // Décision de Louis du 07/12/2026 : la consigne (le guide, environ
+          // 2 700 jetons, identique pour tous les dossiers) est mise en CACHE
+          // DE PROMPT. Durée par défaut, cinq minutes : un dossier qui suit
+          // de près la relit à 5 % du prix, un dossier isolé paie l'écriture
+          // 25 % plus cher — un dixième de centime. Le journal des appels
+          // compte les deux.
+          system: [{ type: "text", text: CONSIGNE_DOSSIER, cache_control: { type: "ephemeral" } }],
+          messages: [{ role: "user", content: messageDossier(demande) }],
+          output_config: { format: zodOutputFormat(schemaDossierIa), effort: "medium" },
+        });
+        const consommation = consommationDe(reponse.usage);
+        const analyse = schemaDossierIa.safeParse(reponse.parsed_output);
+        if (!reponse.parsed_output || !analyse.success) {
+          console.error("IA — dossier illisible", reponse.stop_reason);
+          return { succes: false, message: messageSortieIllisible(reponse.stop_reason), consommation };
+        }
+        return { succes: true, dossier: analyse.data, ...consommation };
+      } catch (erreur) {
+        console.error("IA — dossier en échec", erreur);
+        return { succes: false, message: messageDErreur(erreur) };
+      }
+    },
+
+    /** Lot 20 : l'ordre de la présélection d'un besoin. Court : 30 secondes, un second essai. */
+    async reclasserProfils(demande: DemandeReclassement): Promise<ResultatReclassement> {
+      const client = clientAnthropic(appelant, { timeout: 30_000, maxRetries: 1 });
+      if (!client) return { succes: false, message: SANS_CLE };
+      try {
+        const reponse = await client.messages.parse({
+          model: modele,
+          max_tokens: 8_000,
+          system: CONSIGNE_RECLASSEMENT,
+          messages: [{ role: "user", content: messageReclassement(demande) }],
+          output_config: { format: zodOutputFormat(schemaReclassement), effort: "low" },
+        });
+        const consommation = consommationDe(reponse.usage);
+        const analyse = schemaReclassement.safeParse(reponse.parsed_output);
+        if (!reponse.parsed_output || !analyse.success) {
+          console.error("IA — reclassement illisible", reponse.stop_reason);
+          return { succes: false, message: messageSortieIllisible(reponse.stop_reason), consommation };
+        }
+        return { succes: true, reclassement: analyse.data, ...consommation };
+      } catch (erreur) {
+        console.error("IA — reclassement en échec", erreur);
+        return { succes: false, message: messageDErreur(erreur) };
+      }
+    },
+
     async actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites> {
       const cle = process.env.CLE_API_ANTHROPIC;
       if (!appelant && !cle) {
@@ -221,6 +301,33 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
   };
 }
 
+/**
+ * Le client du SDK, ou `null` sans clé. Une référence de coffre NON RÉSOLUE
+ * (le secret n'existe pas encore) vaut absence, jamais une clé.
+ */
+function clientAnthropic(appelant: Anthropic | undefined, options: { timeout: number; maxRetries: number }): Anthropic | null {
+  if (appelant) return appelant;
+  const cle = secretDeLEnvironnement("CLE_API_ANTHROPIC");
+  return cle ? new Anthropic({ apiKey: cle, ...options }) : null;
+}
+
+/** Les jetons facturés, y compris ceux du cache quand il y en a. */
+function consommationDe(usage: Anthropic.Usage): ConsommationIa {
+  return {
+    jetonsEntree: usage.input_tokens,
+    jetonsSortie: usage.output_tokens,
+    jetonsLectureCache: usage.cache_read_input_tokens ?? null,
+    jetonsEcritureCache: usage.cache_creation_input_tokens ?? null,
+  };
+}
+
+/** Une réponse qui ne suit pas le schéma : refus du modèle, ou sortie coupée. */
+function messageSortieIllisible(raison: string | null): string {
+  if (raison === "refusal") return "Claude a refusé de traiter cette demande.";
+  if (raison === "max_tokens") return "La réponse de Claude a été coupée avant la fin.";
+  return "Claude n'a pas rendu une réponse exploitable.";
+}
+
 const SANS_CLE =
   "CLE_API_ANTHROPIC est absente : le service d'IA est autorisé mais n'a pas de clé. Voir docs/EXPLOITATION.md.";
 
@@ -267,6 +374,9 @@ function sourcesDe(contenu: Anthropic.ContentBlock[]): SourceActualite[] {
 function messageDErreur(erreur: unknown): string {
   if (erreur instanceof Anthropic.AuthenticationError) {
     return "La clé d'API du service d'IA est refusée. Vérifiez CLE_API_ANTHROPIC.";
+  }
+  if (erreur instanceof Anthropic.APIConnectionTimeoutError) {
+    return "Claude n'a pas répondu à temps.";
   }
   if (erreur instanceof Anthropic.RateLimitError) {
     return "Le service d'IA limite temporairement les appels. Réessayez dans quelques minutes.";

@@ -32,6 +32,7 @@ import { fonctionActive } from "@/lib/interrupteurs";
 import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
 import { GenererDocument } from "@/components/documents/generer-document";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
+import { etatActivationClaude } from "@/lib/services/activation-claude";
 import { ClotureBesoin } from "@/app/besoins/[id]/cloture-besoin";
 import {
   MOTIFS_CLOTURE_BESOIN,
@@ -79,7 +80,7 @@ export default async function FicheBesoin({
   const contexte = await contexteLecture();
 
   // La fiche vient du service, qui refuse un besoin hors périmètre (règle 17).
-  const [fiche, utilisateurs, journal, suggestions] = await Promise.all([
+  const [fiche, utilisateurs, journal, suggestions, activation] = await Promise.all([
     lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournalReserve("BESOIN", id, contexte),
@@ -87,7 +88,10 @@ export default async function FicheBesoin({
     fonctionActive("CORRESPONDANCE_BESOIN")
       ? lireCorrespondances(id, contexte)
       : suggererCandidats(id, contexte).then((r) => (r.succes ? { ...r, donnees: { total: null, profils: r.donnees } } : r)),
+    // Lot 20 : Claude reclasse-t-il les profils ? Activé par le COSMIC FOUNDER.
+    etatActivationClaude(),
   ]);
+  const claudeProfils = activation.profils;
 
   // Inexistant ou hors périmètre : la même réponse dans les deux cas.
   // Confirmer l'existence d'un besoin qu'on n'a pas le droit de voir serait
@@ -178,6 +182,7 @@ export default async function FicheBesoin({
             positionnements={besoin.positionnements}
             suggestions={suggestions.succes ? suggestions.donnees.profils : []}
             totalCorrespondances={suggestions.succes ? suggestions.donnees.total : null}
+            claude={claudeProfils ? { configure: true } : null}
             // On ne staffe ni un besoin archivé, ni un besoin terminé.
             lectureSeule={besoin.archiveLe !== null || !STATUTS_BESOIN_ACTIFS.includes(besoin.statut)}
           />

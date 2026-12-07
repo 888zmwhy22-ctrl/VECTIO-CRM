@@ -30,6 +30,7 @@ import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import {
   changerEtapePositionnement,
   positionnerCandidat,
+  reclasserAvecClaude,
   rechercherCandidatsPositionnables,
   type CandidatTrouve,
 } from "@/app/positionnements/actions";
@@ -55,6 +56,12 @@ export type SuggestionAffichee = {
   intercontrat?: { depuis: Date | null } | null;
 };
 
+/** Lot 20 : la place d'un profil dans l'ordre de Claude ; un absent va à la fin. */
+function indexDans(ordre: Map<string, string | null>, id: string): number {
+  const index = [...ordre.keys()].indexOf(id);
+  return index === -1 ? ordre.size : index;
+}
+
 /** Lot 19 : les profils montrés d'emblée ; « Voir les N » déplie le reste. */
 const PROFILS_D_EMBLEE = 5;
 
@@ -63,6 +70,7 @@ export function CandidatsPositionnes({
   positionnements,
   suggestions,
   totalCorrespondances = null,
+  claude = null,
   lectureSeule,
 }: {
   besoinId: string;
@@ -73,9 +81,33 @@ export function CandidatsPositionnes({
    * correspondent. `null` : l'ancienne carte « Candidats suggérés ».
    */
   totalCorrespondances?: number | null;
+  /** Lot 20 : `null` = fonction éteinte ; sinon, Claude est-il configuré ? */
+  claude?: { configure: boolean } | null;
   lectureSeule: boolean;
 }) {
   const [tousLesProfils, setTousLesProfils] = useState(false);
+  // Lot 20 : l'ordre de Claude et ses raisons, tant que la carte est ouverte.
+  // Rien n'est gardé : recharger la page rend l'ordre du calcul.
+  const [ordreClaude, setOrdreClaude] = useState<Map<string, string | null> | null>(null);
+  const [messageClaude, setMessageClaude] = useState<string | null>(null);
+  const [reclassement, demarrerReclassement] = useTransition();
+  const profils = ordreClaude
+    ? [...suggestions].sort(
+        (a, b) => indexDans(ordreClaude, a.candidat.id) - indexDans(ordreClaude, b.candidat.id),
+      )
+    : suggestions;
+
+  function reclasser() {
+    setMessageClaude(null);
+    demarrerReclassement(async () => {
+      const resultat = await reclasserAvecClaude(besoinId);
+      if (!resultat.succes) {
+        setMessageClaude(`${resultat.message} L'ordre du calcul reste affiché.`);
+        return;
+      }
+      setOrdreClaude(new Map(resultat.donnees.profils.map((p) => [p.candidatId, p.raison])));
+    });
+  }
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -201,12 +233,39 @@ export function CandidatsPositionnes({
             sousTitre={
               totalCorrespondances === 0
                 ? "Aucun candidat du vivier ni consultant en intercontrat ne cite une compétence de ce besoin."
-                : "Par les compétences du besoin, puis la disponibilité, la séniorité et le tarif ; à score proche, l'intercontrat d'abord."
+                : ordreClaude
+                  ? "Reclassés par Claude pour ce besoin, sur les profils anonymes. Recharger la page rend l'ordre du calcul."
+                  : "Par les compétences du besoin, puis la disponibilité, la séniorité et le tarif ; à score proche, l'intercontrat d'abord."
+            }
+            action={
+              claude && suggestions.length > 1 ? (
+                <Bouton
+                  type="button"
+                  taille="sm"
+                  variante="secondaire"
+                  onClick={reclasser}
+                  disabled={reclassement || !claude.configure}
+                  title={
+                    claude.configure
+                      ? "Claude ordonne ces profils pour ce besoin. Il ne reçoit ni nom ni rémunération."
+                      : "Claude n'est pas configuré sur cette installation."
+                  }
+                  data-reclasser-claude
+                >
+                  {reclassement ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+                  {reclassement ? "Claude reclasse…" : "Reclasser avec Claude"}
+                </Bouton>
+              ) : undefined
             }
           />
+          {messageClaude ? (
+            <p role="alert" className="border-b border-bordure px-5 py-2 text-xs text-danger">
+              {messageClaude}
+            </p>
+          ) : null}
           {suggestions.length > 0 ? (
             <ul className="divide-y divide-bordure">
-              {(tousLesProfils ? suggestions : suggestions.slice(0, PROFILS_D_EMBLEE)).map((suggestion) => (
+              {(tousLesProfils ? profils : profils.slice(0, PROFILS_D_EMBLEE)).map((suggestion) => (
                 <li key={suggestion.candidat.id} data-profil className="flex items-center justify-between gap-3 px-5 py-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -230,6 +289,11 @@ export function CandidatsPositionnes({
                     <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
                       {suggestion.raisons.join(" · ")}
                     </p>
+                    {ordreClaude?.get(suggestion.candidat.id) ? (
+                      <p className="mt-0.5 text-xs text-texte" data-raison-claude>
+                        Claude : {ordreClaude.get(suggestion.candidat.id)}
+                      </p>
+                    ) : null}
                   </div>
                   <Bouton
                     type="button"

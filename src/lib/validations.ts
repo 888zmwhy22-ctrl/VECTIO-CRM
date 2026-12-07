@@ -2432,7 +2432,15 @@ export const schemaParametresPilotage = z.object({
   // disparaître la règle sans le dire.
   joursReservationEchange: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
   joursReservationSansReponse: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
-});
+  // Lot 20 : le plafond des appels à Claude, en dollars entiers par mois, et
+  // le montant qui déclenche l'alerte. ABSENTS, ils ne changent pas. Zéro
+  // est permis : c'est couper Claude sans livraison.
+  plafondIaDollarsMois: z.coerce.number().int().min(0, "Zéro au moins.").max(10_000, "10 000 $ au plus.").optional(),
+  alerteIaDollarsMois: z.coerce.number().int().min(0, "Zéro au moins.").max(10_000, "10 000 $ au plus.").optional(),
+}).refine(
+  (r) => r.plafondIaDollarsMois === undefined || r.alerteIaDollarsMois === undefined || r.alerteIaDollarsMois <= r.plafondIaDollarsMois,
+  { message: "L'alerte doit venir avant le plafond.", path: ["alerteIaDollarsMois"] },
+);
 
 /** Seuil personnel facultatif : VIDE = suivre le réglage général. */
 const seuilPersonnel = (max: number) =>

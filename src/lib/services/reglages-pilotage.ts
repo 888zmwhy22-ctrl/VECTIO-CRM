@@ -58,6 +58,10 @@ export async function lireParametresPilotage(): Promise<
     | "annoncerOuverturesAuGroupe"
     | "joursReservationEchange"
     | "joursReservationSansReponse"
+    | "plafondIaDollarsMois"
+    | "alerteIaDollarsMois"
+    | "claudeDossierActif"
+    | "claudeProfilsActif"
   >
 > {
   const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
@@ -74,6 +78,10 @@ export async function lireParametresPilotage(): Promise<
       annoncerOuverturesAuGroupe: false,
       joursReservationEchange: 90,
       joursReservationSansReponse: 14,
+      plafondIaDollarsMois: 100,
+      alerteIaDollarsMois: 80,
+      claudeDossierActif: false,
+      claudeProfilsActif: false,
     }
   );
 }

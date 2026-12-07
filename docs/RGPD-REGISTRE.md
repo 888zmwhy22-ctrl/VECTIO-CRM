@@ -127,8 +127,15 @@
   s'efface tout seul (règle 16).
 - **Sous-traitants** : Microsoft (Azure ; Microsoft 365 pour l'email
   d'information et, à terme, SharePoint pour les documents).
-- **IA** : un CV est lu sur le serveur du CRM, **jamais** par un service d'IA
-  (règle 23).
+- **IA** : un CV est lu sur le serveur du CRM. Depuis le lot 20, et seulement
+  si le COSMIC FOUNDER active « Claude · Dossier de compétences »
+  (Administration › IA, journalisé), le texte du CV part chez Anthropic
+  **pseudonymisé** : nom remplacé par le trigramme, email, téléphone,
+  profils en ligne et adresse retirés, sans le nom du client du besoin. La
+  réponse est un brouillon à relire ; rien n'en est gardé sauf le .docx
+  généré. « Claude · Détection des profils » n'envoie que des profils
+  NUMÉROTÉS (titre, séniorité, compétences, disponibilité) — ni nom, ni
+  rémunération. Chaque appel laisse une ligne sans contenu (règle 23).
 - **Conservation appliquée** : **24 mois** après le dernier contact (ou la
   collecte), ou après le dernier consentement s'il est plus récent
   (`src/lib/conservation.ts`). L'échéance est signalée 60 jours avant ; un
@@ -379,7 +386,7 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 | Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |
 | Fichiers déposés contrôlés (taille, extension, signature) ; téléchargement sans cache, sans exécution | `services/documents.ts` |
 | Politique de sécurité du contenu, HSTS, protection contre l'intégration | `src/proxy.ts`, `next.config.ts` |
-| IA désactivée par défaut ; chaque appel tracé sans contenu ; aucun CV ni donnée de candidat envoyé | règles 23, 24 |
+| IA désactivée par défaut ; chaque appel tracé sans contenu, avec son coût ; un CV ne part que pseudonymisé et seulement après activation par le COSMIC FOUNDER ; plafond mensuel (100 $, alerte à 80 $) | règles 23, 24, 60 |
 | Sauvegardes : Supabase Pro 7 jours (prod), plus une sauvegarde complète avant chaque mise en production, dans un stockage Azure privé, effacée au bout de 90 jours ; avant la mise en ligne, sauvegarde quotidienne chiffrée hors du poste, au plus 30 fichiers, restauration testée le 16/11/2026 | `docs/EXPLOITATION.md` § 6 |
 
 ## 7. Écarts connus entre ce registre et l'outil
@@ -421,7 +428,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 | Pennylane | Comptabilité (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
 | Evaboot | Extraction de listes depuis LinkedIn Sales Navigator, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
 | FullEnrich | Enrichissement d'emails et de téléphones, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
-| Anthropic (facultatif, **désactivé**) | Analyse de transcriptions, recherche d'actualités d'entreprise | Transcription d'une réunion ; nom, site et secteur d'une entreprise | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
+| Anthropic (facultatif, **désactivé**) | Analyse de transcriptions, recherche d'actualités d'entreprise ; depuis le lot 20, rédaction d'un dossier de compétences et ordre des profils d'un besoin | Transcription d'une réunion ; nom, site et secteur d'une entreprise ; CV pseudonymisé (trigramme, sans coordonnées) et texte du besoin sans client ; profils numérotés sans nom ni rémunération | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
 
 ## 9. Exercice des droits
 

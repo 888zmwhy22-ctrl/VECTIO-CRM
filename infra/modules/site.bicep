@@ -124,6 +124,12 @@ var reglagesCommuns = {
   // dans l'adresse de Payfit.
   PAYFIT_CLE_API: reference(nomCoffre, 'payfit-cle-api')
   PAYFIT_ID_ENTREPRISE: reference(nomCoffre, 'payfit-id-entreprise')
+  // Lot 20 : la clé de l'API Anthropic, posée par Louis au coffre quand il le
+  // décide (EXPLOITATION § 4.9). Secret absent = référence non résolue = « clé
+  // absente » : les interrupteurs « Activer Claude » restent grisés.
+  // `IA_FOURNISSEUR` n'est VOLONTAIREMENT pas ici : c'est le geste de Louis,
+  // et un redéploiement qui l'effacerait éteindrait l'IA, jamais l'inverse.
+  CLE_API_ANTHROPIC: reference(nomCoffre, 'anthropic-cle-api')
   // Le serveur MCP n'accepte que ces hôtes (protection contre le « DNS
   // rebinding ») : le domaine Azure du site, plus un domaine propre un jour.
   HOTES_MCP: empty(hotesMcpSupplementaires)

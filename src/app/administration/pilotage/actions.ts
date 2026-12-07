@@ -35,6 +35,8 @@ export async function modifierReglageGeneral(
       annoncerOuverturesAuGroupe: boolean;
       joursReservationEchange: string;
       joursReservationSansReponse: string;
+      plafondIaDollarsMois: string;
+      alerteIaDollarsMois: string;
     },
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
@@ -48,6 +50,7 @@ export async function modifierReglageGeneral(
   revalidatePath("/besoins");
   revalidatePath("/tableau-de-bord");
   revalidatePath("/prospection");
+  revalidatePath("/administration/ia");
   return { succes: true, message: "Réglage général enregistré." };
 }
 

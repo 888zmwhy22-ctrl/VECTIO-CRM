@@ -43,6 +43,7 @@ import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { cn, formaterNombre } from "@/lib/utils";
+import { dollarsEnClair } from "@/lib/ia/tarifs";
 import { RELANCES_QUALITE, RELANCES_RH, RELANCES_SUIVI, lireReferentiel } from "@/lib/referentiels";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
@@ -206,6 +207,24 @@ export async function MaJournee({
                 </li>
               ))}
             </ul>
+          </Carte>
+        ) : null}
+
+        {/* Lot 20 : le plafond des appels à Claude approche, ou est atteint.
+            Calculé à l'affichage (règle 20), pour qui gère les utilisateurs. */}
+        {journee.alerteIa ? (
+          <Carte aria-label="Appels à Claude" data-alerte-ia={journee.alerteIa.etat} className="flex flex-wrap items-center gap-3 p-4">
+            <Badge ton={journee.alerteIa.etat === "ATTEINT" ? "danger" : "attention"} petit>
+              {journee.alerteIa.etat === "ATTEINT" ? "Plafond atteint" : "Alerte"}
+            </Badge>
+            <p className="flex-1 text-sm text-texte">
+              Appels à Claude : {dollarsEnClair(journee.alerteIa.consommeMicrodollars)} ce mois-ci, sur un plafond de{" "}
+              {journee.alerteIa.plafondDollars} $.
+              {journee.alerteIa.etat === "ATTEINT" ? " Plus aucun appel ne part : le CRM lit par les règles." : ""}
+            </p>
+            <Link href="/administration/ia" className="text-sm font-semibold text-marque-texte hover:underline">
+              Voir les appels
+            </Link>
           </Carte>
         ) : null}
 

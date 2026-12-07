@@ -801,7 +801,9 @@ décision, pas paraphraser le *quoi* du code.
       y avait dedans. L'écran `/administration/ia` est la preuve.
     - Ce qui sort est **le minimum** : une transcription pour une analyse,
       le nom, le site et le secteur d'une entreprise pour une recherche
-      d'actualités. Jamais un besoin, un contact ou un chiffre « au cas où ».
+      d'actualités ; depuis le lot 20, un CV pseudonymisé et un besoin sans
+      client, ou des profils numérotés (règle 60). Jamais un contact ou un
+      chiffre « au cas où ».
     - Une sortie de modèle est **revalidée** à l'arrivée (règle 3) : le
       format imposé n'est pas une garantie.
     - **UN CV SE LIT SUR PLACE** (lot 10e) : `src/lib/cv/` extrait le texte
@@ -1545,6 +1547,10 @@ décision, pas paraphraser le *quoi* du code.
       ligne » montre chacun. Un interrupteur est provisoire : la fonction
       terminée, on retire l'entrée et ses appels dans le même commit.
       `tests/interrupteurs.test.ts` le vérifie.
+      **UNE EXCEPTION, VOULUE PAR LOUIS (lot 20)** : Claude ne s'allume PAS par
+      un interrupteur du code, mais par une DONNÉE — « Activer Claude »
+      (Administration › IA, règle 60) —, pour que Louis décide sans livraison.
+      Elle ne vaut qu'avec une clé posée au coffre, geste de Louis lui aussi.
     - **LE RYTHME** : une mise en production par semaine, hors heures de
       bureau (du lundi au vendredi, 8 h – 19 h, heure de Paris), sauf
       correction urgente. Le workflow le tient
@@ -1838,14 +1844,20 @@ décision, pas paraphraser le *quoi* du code.
       04/12/2026, point I2 non tranché, option C) : les dossiers se font
       hors du CRM et se DÉPOSENT à la main, pièce « Dossier de compétences »
       du dépôt ordinaire, qui ne dépend pas de l'interrupteur. Ne pas retirer
-      le code du générateur : il attend la décision.
+      le code du générateur : il attend la décision. **Depuis le lot 20**, la
+      page s'ouvre AUSSI quand Claude est activé pour le dossier
+      (`dossierCompetencesOuvert`, `services/activation-claude.ts`, règle 60) :
+      chaque contrôle de l'interrupteur passe par cette fonction.
 
     - **LA LECTURE EST CELLE DU CRM** : le dernier CV déposé sur la fiche,
       lu par `lireTexteCv` et `lireProfil` (règle 23), rangé par des
       fonctions pures (`src/lib/dossier-competences.ts`) — ni IA ni réseau,
       sous la même vérification que `src/lib/cv/`. Ce que le CRM ne sait
       pas faire sans IA est DIT à l'écran, avec quoi faire à la place
-      (`CE_QUE_LE_CRM_NE_FAIT_PAS`) ; rien n'est rédigé à la place du BM.
+      (`CE_QUE_LE_CRM_NE_FAIT_PAS`) ; rien n'est rédigé à la place du BM —
+      sauf « Rédiger avec Claude », activé (règle 60), qui propose un
+      brouillon à relire. Ce fichier et le service n'importent toujours pas
+      `@/lib/ia` : Claude passe par `services/ia.ts`.
     - **RIEN NE SE PERD, RIEN NE S'INVENTE** : chaque puce du CV devient une
       ligne (une phrase coupée se recolle), un niveau de langue absent reste
       vide et se signale. La lecture range les expériences du plus récent au
@@ -2214,7 +2226,7 @@ décision, pas paraphraser le *quoi* du code.
     (`suggererCandidats`, ses huit premiers) et l'alerte de Ma journée
     (`compterCorrespondances`, besoins à staffer montrés) le relisent. Il
     rend le TOTAL et les `PROFILS_MAX` (20) premiers — la présélection que
-    l'IA du lot 20 reclassera. Les consultants SALARIÉS en intercontrat y
+    « Reclasser avec Claude » ordonne, activé (règle 60). Les consultants SALARIÉS en intercontrat y
     entrent, reconnus par `listerConsultants` (règle 19 : ni occupé, ni pris
     plus tard, pas au TJM) et JAMAIS par le statut saisi ; ils comptent
     « disponible » et reçoivent `BONUS_INTERCONTRAT` (4) — les deux restent
@@ -2223,6 +2235,44 @@ décision, pas paraphraser le *quoi* du code.
     jamais. « Positionner » envoie le CV (étape « CV envoyé »), par le
     service ordinaire. `tests/services/correspondances-besoin.test.ts` ;
     `npm run test:ecrans` (contrôle 38).
+
+60. **Claude rédige un brouillon et ordonne une présélection ; Louis
+    l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
+    07/12/2026, `docs/EXPLOITATION.md` § 4.9).
+
+    - **RIEN N'EST ACTIVÉ PAR LE CODE** : deux booléens de
+      `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif`),
+      basculés par `basculerClaude` (`services/activation-claude.ts`,
+      permission `ACTIVER_CLAUDE`, COSMIC FOUNDER seul, journalisés). Effectif
+      = bascule ET clé posée (`IA_FOURNISSEUR=claude` et `CLE_API_ANTHROPIC`
+      résolue, `cleAnthropicPosee`). Sans clé, on ne peut qu'ÉTEINDRE, et
+      l'écran grise en renvoyant à EXPLOITATION § 4.9. Toute question « Claude
+      est-il actif ? » passe par `etatActivationClaude`.
+    - **LA CONSIGNE EST LE GUIDE** (`docs/GUIDE_EXTRACTION.md`, sans ses
+      étapes de dossiers), réécrite dans `src/lib/ia/dossier.ts`, envoyée en
+      bloc système MIS EN CACHE (`cache_control`). Ce qui part : le CV
+      PSEUDONYMISÉ (`pseudonymiserCv` : trigramme, ni email, ni numéro, ni
+      profil en ligne, ni adresse) et le besoin SANS son client
+      (`besoinSansClient`) ; pour les profils, des NUMÉROS (titre, séniorité,
+      compétences, disponibilité, intercontrat) — ni nom ni rémunération.
+    - **CLAUDE PROPOSE, LE BM ÉCRIT** (règle 24) : `redigerDossierParIa` rend
+      un brouillon que l'éditeur ordinaire relit ; rien n'est gardé, le
+      trigramme est recalculé, une fuite d'identité ou un niveau de langue
+      ESTIMÉ va dans « À vérifier », et la génération refuse comme avant. Le
+      pitch s'affiche prêt à copier, jamais enregistré. `reclasserProfilsParIa`
+      ne change qu'un ORDRE (`ordreSur` : un numéro inconnu ou doublé est
+      ignoré, un oublié revient à sa place) ; « Positionner » reste le service
+      ordinaire. Un échec rend la lecture par les règles, jamais une page vide.
+    - **UN PLAFOND EN DOLLARS** (`plafondIaDollarsMois` 100,
+      `alerteIaDollarsMois` 80, Réglages du pilotage) : `appels_ia` porte
+      `coutMicrodollars`, calculé par `coutEnMicrodollars` sur `TARIFS_IA`
+      (`src/lib/ia/tarifs.ts`, entiers, règle 27), cache compris. La somme du
+      mois (heure de Paris) arrête TOUT appel à Anthropic au plafond
+      (`refusAvantAppel`) ; un modèle sans tarif est refusé — sinon il
+      échapperait au plafond. L'alerte se calcule à l'affichage (Ma journée,
+      règle 20). Changer de modèle = ajouter son tarif d'abord.
+    - `tests/services/ia-claude.test.ts` ; `npm run test:ecrans`
+      (contrôle 39 : sans clé, tout reste éteint).
 
 ## Avant de livrer
 

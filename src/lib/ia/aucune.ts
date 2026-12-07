@@ -18,6 +18,8 @@
 
 import type { ResultatActualites, ResultatIa, ServiceIa } from "@/lib/ia/extraction";
 import type { ResultatAssistant } from "@/lib/ia/assistant-compte";
+import type { ResultatDossierIa } from "@/lib/ia/dossier";
+import type { ResultatReclassement } from "@/lib/ia/reclassement";
 
 const REFUS =
   "Aucun service d'IA n'est autorisé sur cette installation. Pour en autoriser un, renseignez IA_FOURNISSEUR dans la configuration — voir docs/EXPLOITATION.md. Tant qu'il est absent, aucune donnée ne quitte le CRM.";
@@ -36,6 +38,14 @@ export function serviceIaAucun(): ServiceIa {
     },
 
     async assisterSurUnCompte(): Promise<ResultatAssistant> {
+      return { succes: false, message: REFUS };
+    },
+
+    async redigerDossier(): Promise<ResultatDossierIa> {
+      return { succes: false, message: REFUS };
+    },
+
+    async reclasserProfils(): Promise<ResultatReclassement> {
       return { succes: false, message: REFUS };
     },
   };
