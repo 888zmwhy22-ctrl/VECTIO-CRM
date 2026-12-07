@@ -22,6 +22,7 @@ export async function fixerObjectif(entree: {
   indicateur: string;
   prospectsSeulement: boolean;
   cible: string;
+  jusquALaFinDeLAnnee?: boolean;
 }): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceObjectifs.fixerObjectif(entree, await contexteCourant()),

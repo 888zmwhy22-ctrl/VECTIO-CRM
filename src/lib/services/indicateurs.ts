@@ -784,9 +784,8 @@ const ETP_VIDE: EtpEnMission = {
  * est renseigné (un pourcentage, donc déjà des centièmes d'ETP), sinon un
  * plein temps.
  */
-export function poidsEtp(tauxOccupation: number | null): number {
-  return tauxOccupation ?? 100;
-}
+/** Lot 16 : une personne en mission, en centièmes d'ETP — le taux d'occupation n'y entre plus. */
+const UNE_PERSONNE = 100;
 
 /**
  * Salarié ou freelance : ce qui a été PROPOSÉ au consultant d'abord, sa
@@ -820,12 +819,24 @@ export function natureDuContrat(candidat: {
  *
  * La croissance nette de la période se lit à côté : les D+ moins les fins
  * de mission, en nombre de missions.
+ *
+ * LOT 16 (décision de Louis du 07/12/2026) : un ETP est une PERSONNE EN
+ * MISSION, en nombre entier — plus de prorata du taux d'occupation, et une
+ * personne sur deux missions compte une fois. Le jour mesuré est le dernier
+ * de la période, ou AUJOURD'HUI si la période n'est pas finie (`maintenant`)
+ * : « combien sont en mission » ne se lit pas dans l'avenir. Les centièmes
+ * restent l'unité (règle 27) : une personne = 100.
  */
 export async function lireEtpEnMission(
   perimetre: Perimetre,
-  filtres: Pick<FiltresIndicateurs, "debut" | "fin" | "portee" | "agenceId" | "compteIds" | "candidatIds">,
+  filtres: Pick<FiltresIndicateurs, "debut" | "fin" | "portee" | "agenceId" | "compteIds" | "candidatIds"> & {
+    maintenant?: Date;
+  },
 ): Promise<{ parPersonne: Map<string | null, EtpEnMission>; ensemble: EtpEnMission }> {
-  const debutDuDernierJour = new Date(filtres.fin.getFullYear(), filtres.fin.getMonth(), filtres.fin.getDate());
+  const jourMesure = filtres.maintenant && filtres.maintenant < filtres.fin ? filtres.maintenant : filtres.fin;
+  const debutDuDernierJour = new Date(jourMesure.getFullYear(), jourMesure.getMonth(), jourMesure.getDate());
+  const finDuJourMesure = new Date(debutDuDernierJour.getTime());
+  finDuJourMesure.setHours(23, 59, 59, 999);
   const missions = await db.mission.findMany({
     where: {
       ...ACTIF,
@@ -842,7 +853,7 @@ export async function lireEtpEnMission(
     },
     select: {
       proprietaireId: true,
-      tauxOccupation: true,
+      candidatId: true,
       demarrageReelLe: true,
       finReelleLe: true,
       candidat: { select: { propositionContrat: true, typeContrat: true } },
@@ -851,17 +862,24 @@ export async function lireEtpEnMission(
 
   const parPersonne = new Map<string | null, EtpEnMission>();
   const ensemble: EtpEnMission = { ...ETP_VIDE };
+  // Une personne compte UNE fois : pour chaque porteur, et pour l'ensemble.
+  const comptes = new Set<string>();
+  const comptesEnsemble = new Set<string>();
 
   for (const mission of missions) {
     const ajouts: Partial<EtpEnMission> = {};
-    const enMission = !mission.finReelleLe || mission.finReelleLe >= debutDuDernierJour;
-    if (enMission) {
-      const poids = poidsEtp(mission.tauxOccupation);
+    const enMission =
+      mission.demarrageReelLe !== null &&
+      mission.demarrageReelLe <= finDuJourMesure &&
+      (!mission.finReelleLe || mission.finReelleLe >= debutDuDernierJour);
+    const cle = `${mission.proprietaireId ?? ""}|${mission.candidatId}`;
+    if (enMission && !comptes.has(cle)) {
+      comptes.add(cle);
       const nature = natureDuContrat(mission.candidat);
-      ajouts.etpCentiemes = poids;
-      if (nature === "SALARIE") ajouts.salariesCentiemes = poids;
-      else if (nature === "FREELANCE") ajouts.freelancesCentiemes = poids;
-      else ajouts.nonPrecisesCentiemes = poids;
+      ajouts.etpCentiemes = UNE_PERSONNE;
+      if (nature === "SALARIE") ajouts.salariesCentiemes = UNE_PERSONNE;
+      else if (nature === "FREELANCE") ajouts.freelancesCentiemes = UNE_PERSONNE;
+      else ajouts.nonPrecisesCentiemes = UNE_PERSONNE;
     }
     if (mission.demarrageReelLe && mission.demarrageReelLe >= filtres.debut) ajouts.demarrages = 1;
     if (mission.finReelleLe && mission.finReelleLe >= filtres.debut && mission.finReelleLe <= filtres.fin) {
@@ -869,9 +887,12 @@ export async function lireEtpEnMission(
     }
 
     const cumul = parPersonne.get(mission.proprietaireId) ?? { ...ETP_VIDE };
+    const dejaDansLEnsemble = comptesEnsemble.has(mission.candidatId);
+    if (ajouts.etpCentiemes) comptesEnsemble.add(mission.candidatId);
     for (const [cle, valeur] of Object.entries(ajouts) as [keyof EtpEnMission, number][]) {
       cumul[cle] += valeur;
-      ensemble[cle] += valeur;
+      const personneEnMission = cle !== "demarrages" && cle !== "fins";
+      if (!(personneEnMission && dejaDansLEnsemble)) ensemble[cle] += valeur;
     }
     parPersonne.set(mission.proprietaireId, cumul);
   }

@@ -22,10 +22,7 @@ import { notFound } from "next/navigation";
 import {
   AlarmClock,
   Briefcase,
-  Coins,
   GitPullRequestArrow,
-  Target,
-  TrendingUp,
   UserMinus,
 } from "lucide-react";
 import Link from "next/link";
@@ -196,29 +193,10 @@ export async function OngletBusiness({
         {/* ------------------------------------------------------------------ */}
         {/*  Les chiffres, communs aux trois vues                               */}
         {/* ------------------------------------------------------------------ */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Indicateur
-            icone={TrendingUp}
-            libelle="CA en cours"
-            valeur={chiffres.caParJour}
-            suffixe="€/j"
-            precision={`${formaterNombre(chiffres.caAVenirParJour)} €/j à démarrer`}
-            href="/missions?statut=EN_COURS"
-            ton="marque"
-          />
-          <Indicateur
-            icone={Coins}
-            libelle="Marge en cours"
-            valeur={chiffres.margeParJour}
-            suffixe="€/j"
-            precision={
-              chiffres.missionsSansCout > 0
-                ? `${formaterNombre(chiffres.missionsSansCout)} mission(s) au coût non renseigné`
-                : "sur les missions en cours"
-            }
-            href="/missions?statut=EN_COURS"
-            ton={chiffres.missionsSansCout > 0 ? "attention" : "premium"}
-          />
+        {/* LOT 16 : aucune information financière dans l'onglet Business —
+            ni CA, ni marge, ni pipeline pondéré (décision de Louis du
+            07/12/2026). L'argent se lit dans l'onglet Finance, pour qui l'a. */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <Indicateur
             icone={Briefcase}
             libelle="Missions actives"
@@ -237,18 +215,6 @@ export async function OngletBusiness({
             precision={`${formaterNombre(chiffres.enIntercontrat)} sur ${formaterNombre(chiffres.consultants)} consultants`}
             href="/consultants?disponibilite=intercontrat"
             ton={chiffres.tauxIntercontrat > 15 ? "danger" : "neutre"}
-          />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Indicateur
-            icone={Target}
-            libelle="Pipeline pondéré"
-            valeur={chiffres.pipelinePondere}
-            suffixe="€/j"
-            precision={`${formaterNombre(chiffres.besoinsActifs)} besoin(s) actif(s)`}
-            href="/besoins"
-            ton="premium"
           />
           {PALIERS_ALERTE_FIN.map((palier) => (
             <Indicateur
@@ -412,12 +378,10 @@ function TableauDetail({
         <EnTeteTableau>
           <LigneTableau>
             <Th></Th>
-            <Th>CA (€/j)</Th>
-            <Th>Marge (€/j)</Th>
             <Th>En cours</Th>
             <Th>À démarrer</Th>
             <Th>Intercontrat</Th>
-            <Th>Pipeline (€/j)</Th>
+            <Th>Besoins actifs</Th>
           </LigneTableau>
         </EnTeteTableau>
         <CorpsTableau>
@@ -429,18 +393,6 @@ function TableauDetail({
                   <p className="text-xs text-texte-doux">{ligne.precision}</p>
                 ) : null}
               </Td>
-              <Td className="tabular-nums">{formaterNombre(ligne.chiffres.caParJour)}</Td>
-              <Td className="tabular-nums">
-                {formaterNombre(ligne.chiffres.margeParJour)}
-                {ligne.chiffres.missionsSansCout > 0 ? (
-                  <span
-                    className="ml-1 text-xs text-attention"
-                    title={`${ligne.chiffres.missionsSansCout} mission(s) au coût non renseigné`}
-                  >
-                    ⚠
-                  </span>
-                ) : null}
-              </Td>
               <Td className="tabular-nums">{ligne.chiffres.missionsEnCours}</Td>
               <Td className="tabular-nums">{ligne.chiffres.missionsADemarrer}</Td>
               <Td className="tabular-nums">
@@ -449,7 +401,7 @@ function TableauDetail({
                   ({ligne.chiffres.tauxIntercontrat} %)
                 </span>
               </Td>
-              <Td className="tabular-nums">{formaterNombre(ligne.chiffres.pipelinePondere)}</Td>
+              <Td className="tabular-nums">{ligne.chiffres.besoinsActifs}</Td>
             </LigneTableau>
           ))}
         </CorpsTableau>

@@ -3,17 +3,19 @@
  *  Service — Objectifs cohérents à toutes les échelles
  *  (lot 10a, refondu au lot « Objectifs : cohérence semaine, mois, année »)
  * =============================================================================
- *  UNE RÉFÉRENCE PAR PERSONNE, INDICATEUR ET ANNÉE : l'objectif annuel, fait
- *  de VERSIONS datées (`objectifs_rythmes`). Ce qu'il vaut sur une semaine,
- *  un mois, un trimestre ou l'année se calcule (`src/lib/rythmes-objectifs.ts`)
- *  au prorata des jours ouvrés : les semaines retombent exactement sur le
- *  mois, les mois sur l'année. C'est la base du variable et des lettres
- *  d'objectifs : un objectif doit dire la même chose à toutes les échelles.
+ *  DEPUIS LE LOT 16 (décision de Louis du 07/12/2026), UN OBJECTIF SE FIXE
+ *  PAR MOIS, EN NOMBRE ENTIER (`objectifs_mensuels`, une ligne par mois de
+ *  l'objectif annuel). Le trimestre et l'année en sont la SOMME ; un stock
+ *  (ETP) vaut le niveau de son dernier mois. Une semaine, ou un morceau de
+ *  mois, n'a PAS d'objectif : les écrans y montrent le réalisé et « reste à
+ *  faire ce mois ». Plus de prorata, plus de semaine ISO.
  *
- *  SAISIR, c'est fixer un RYTHME à l'échelle affichée — « 3 / semaine »,
- *  « 8 / mois », ou le TOTAL de l'année —, à partir du lundi de la semaine en
- *  cours. Le passé garde son rythme : grille, points hebdo et challenges clos
- *  ne bougent pas. Chaque version est journalisée.
+ *  Un mois sans ligne relit l'ANCIEN RYTHME (`objectifs_rythmes`), arrondi à
+ *  l'entier (`src/lib/objectifs-mensuels.ts`) — tant que « Convertir »
+ *  (Réglages du pilotage, `arrondi-objectifs.ts`) ne l'a pas posé en ligne.
+ *
+ *  SAISIR, c'est fixer un mois — ou ce mois et les suivants jusqu'en
+ *  décembre. Un mois passé ne change plus. Chaque ligne est journalisée.
  *
  *  RÉPARTITION DE HAUT EN BAS (inchangée depuis le 12/11/2026) : l'objectif
  *  de qui a des n-1 porte sur TOUT SON PÉRIMÈTRE ; sa PART = objectif −
@@ -28,8 +30,8 @@
  *  QUI FIXE QUOI se lit dans l'ORGANIGRAMME (règle 15) : ses n-1 directs, si
  *  l'on porte `FIXER_OBJECTIFS` ; soi-même seulement au sommet.
  *
- *  RIEN NE S'EFFACE (règle 8) : retirer un objectif ajoute une version SANS
- *  rythme. L'ancienne table `objectifs` n'est plus lue ici : seule la
+ *  RIEN NE S'EFFACE (règle 8) : retirer un objectif garde la ligne du mois,
+ *  valeur vide. L'ancienne table `objectifs` n'est plus lue ici : seule la
  *  conversion (`conversion-objectifs.ts`) la lit.
  * =============================================================================
  */
@@ -42,30 +44,34 @@ import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
 import {
   bornesPeriode,
   cleJour,
-  clePeriode,
-  dateDeCle,
   estDebutDePeriode,
   libellePeriode,
   periodePrecedente,
-  periodeSuivante,
 } from "@/lib/periodes";
 import type { Calendrier } from "@/lib/calendrier";
 import {
-  depuisPourSaisie,
   enNombre,
   fraction,
   lireDecimal,
   repartirObjectifs,
-  rythmeDeSaisie,
-  valeurSurPeriode,
-  versionAffichee,
   versionEnVigueur,
-  type EchelleRythme,
   type Fraction,
   type ObjectifCalcul,
   type VersionRythme,
 } from "@/lib/rythmes-objectifs";
 import { formaterValeurIndicateur } from "@/lib/rythme";
+import {
+  bornesDuMois,
+  enFraction,
+  estEntiere,
+  moisDeLAnnee,
+  moisDuJour,
+  moisEntiersDe,
+  rangDuMois,
+  valeurArrondieDuMois,
+  valeurSurMois,
+  type Mois,
+} from "@/lib/objectifs-mensuels";
 import {
   ECHELLES_SAISIE_OBJECTIF,
   indicateurAPeriodicite,
@@ -177,13 +183,20 @@ const fractionOuNull = (n: bigint | null, d: bigint | null): Fraction | null =>
   n === null || d === null ? null : fraction(n, d);
 
 /**
+ * Un objectif annuel chargé : ses versions de rythme (l'ancien modèle, encore
+ * lu pour les mois sans ligne) et ses lignes mensuelles (lot 16).
+ */
+type LigneMensuelle = { id: string; valeur: bigint | null; prospectsSeulement: boolean; fixePar: string | null };
+type ObjectifCharge = ObjectifCalcul<VersionStockee> & { id: string; mensuels: Map<number, LigneMensuelle> };
+
+/**
  * Les objectifs annuels de ces personnes sur ces années, rangés par
- * « personne|indicateur ». Une seule requête, versions comprises.
+ * « personne|indicateur ». Une seule requête, versions et mois compris.
  */
 async function chargerObjectifs(
   utilisateurIds: readonly string[],
   annees: readonly number[],
-): Promise<Map<string, ObjectifCalcul<VersionStockee>[]>> {
+): Promise<Map<string, ObjectifCharge[]>> {
   const lignes = await db.objectifAnnuel.findMany({
     where: { utilisateurId: { in: [...utilisateurIds] }, annee: { in: [...annees] } },
     include: {
@@ -191,12 +204,14 @@ async function chargerObjectifs(
         orderBy: { appliqueDepuis: "asc" },
         include: { fixePar: { select: { prenom: true, nom: true } } },
       },
+      mensuels: { include: { fixePar: { select: { prenom: true, nom: true } } } },
     },
   });
-  const parCle = new Map<string, ObjectifCalcul<VersionStockee>[]>();
+  const parCle = new Map<string, ObjectifCharge[]>();
   for (const ligne of lignes) {
     const cle = `${ligne.utilisateurId}|${ligne.indicateur}`;
-    const objectif: ObjectifCalcul<VersionStockee> = {
+    const objectif: ObjectifCharge = {
+      id: ligne.id,
       annee: ligne.annee,
       nature: natureObjectif(ligne.indicateur),
       versions: ligne.rythmes.map((rythme) => ({
@@ -209,10 +224,44 @@ async function chargerObjectifs(
         origine: rythme.origine,
         fixePar: rythme.fixePar ? nomComplet(rythme.fixePar.prenom, rythme.fixePar.nom) : null,
       })),
+      mensuels: new Map(
+        ligne.mensuels.map((mensuel) => [
+          mensuel.mois,
+          {
+            id: mensuel.id,
+            valeur: mensuel.valeur,
+            prospectsSeulement: mensuel.prospectsSeulement,
+            fixePar: mensuel.fixePar ? nomComplet(mensuel.fixePar.prenom, mensuel.fixePar.nom) : null,
+          },
+        ]),
+      ),
     };
     parCle.set(cle, [...(parCle.get(cle) ?? []), objectif].sort((a, b) => a.annee - b.annee));
   }
   return parCle;
+}
+
+/**
+ * L'OBJECTIF D'UN MOIS (lot 16) : sa ligne mensuelle s'il en a une — vide =
+ * retiré —, sinon l'ancien rythme ARRONDI à l'entier, le même calcul que
+ * l'aperçu de l'écran « Objectifs en mois entiers ». `null` : aucun objectif.
+ */
+function objectifDuMois(
+  objectif: ObjectifCharge,
+  indicateur: string,
+  mois: number,
+  cal: Calendrier,
+): { valeur: bigint; prospectsSeulement: boolean; fixePar: string | null; arrondi: boolean } | null {
+  const ligne = objectif.mensuels.get(mois);
+  if (ligne) {
+    return ligne.valeur === null
+      ? null
+      : { valeur: ligne.valeur, prospectsSeulement: ligne.prospectsSeulement, fixePar: ligne.fixePar, arrondi: false };
+  }
+  const valeur = valeurArrondieDuMois(objectif, indicateur, mois, cal);
+  if (valeur === null) return null;
+  const version = versionEnVigueur(objectif, bornesDuMois({ annee: objectif.annee, mois }).fin);
+  return { valeur, prospectsSeulement: version?.prospectsSeulement ?? false, fixePar: version?.fixePar ?? null, arrondi: true };
 }
 
 function anneesEntre(debut: string, fin: string): number[] {
@@ -226,19 +275,24 @@ export type ObjectifDePeriode = {
   utilisateurId: string;
   indicateur: string;
   prospectsSeulement: boolean;
-  /** Exacte, dans l'unité de stockage. */
+  /** Exacte, dans l'unité de stockage : un ENTIER depuis le lot 16. */
   cible: Fraction;
-  /** La version affichée : ce qui a été tapé, à quelle échelle, par qui. */
+  /** Ce qui a été tapé, à quelle échelle — plus renseigné depuis le lot 16 (les mois sont tapés tels quels). */
   saisie: { valeur: number; echelle: string } | null;
   fixePar: string | null;
 };
 
 /**
- * LA LECTURE DES OBJECTIFS D'UNE OU PLUSIEURS PÉRIODES, quelle que soit leur
- * échelle : les semaines de la grille, le mois d'une jauge, l'année d'une
- * lettre d'objectifs. Tous les écrans passent par elle — c'est ce qui
- * garantit qu'ils disent la même chose. Une seule requête pour toutes les
- * périodes ; le résultat est rangé dans le même ordre qu'elles.
+ * LA LECTURE DES OBJECTIFS D'UNE OU PLUSIEURS PÉRIODES : le mois d'une jauge,
+ * le trimestre du variable, l'année d'une lettre d'objectifs. Tous les
+ * écrans passent par elle — c'est ce qui garantit qu'ils disent la même
+ * chose. Une seule requête pour toutes les périodes ; le résultat est rangé
+ * dans le même ordre qu'elles.
+ *
+ * LOT 16 : seule une période faite de MOIS ENTIERS a un objectif — la somme
+ * de ses mois (le niveau du dernier pour un stock). Une semaine, ou un
+ * morceau de mois, n'en a AUCUN : il n'y a plus de prorata. L'écran y montre
+ * le réalisé et « reste à faire ce mois ».
  */
 export async function lireObjectifsSurPeriodes(p: {
   utilisateurIds: readonly string[];
@@ -247,27 +301,40 @@ export async function lireObjectifsSurPeriodes(p: {
   calendrier?: Calendrier;
 }): Promise<ObjectifDePeriode[][]> {
   if (p.periodes.length === 0) return [];
+  const decoupes = p.periodes.map(({ debut, fin }) => moisEntiersDe(debut, fin));
+  if (decoupes.every((mois) => mois === null)) return p.periodes.map(() => []);
   const cal = p.calendrier ?? (await lireCalendrier());
   const premier = p.periodes.reduce((min, periode) => (periode.debut < min ? periode.debut : min), p.periodes[0].debut);
   const dernier = p.periodes.reduce((max, periode) => (periode.fin > max ? periode.fin : max), p.periodes[0].fin);
   const parCle = await chargerObjectifs(p.utilisateurIds, anneesEntre(premier, dernier));
 
-  return p.periodes.map(({ debut, fin }) => {
+  return decoupes.map((mois) => {
     const resultat: ObjectifDePeriode[] = [];
+    if (mois === null) return resultat;
     for (const [cle, objectifs] of parCle) {
       const [utilisateurId, indicateur] = cle.split("|");
       if (p.indicateurs && !p.indicateurs.includes(indicateur)) continue;
-      const cible = valeurSurPeriode(objectifs, debut, fin, cal);
+      const lus = new Map<number, ReturnType<typeof objectifDuMois>>();
+      const lire = (m: Mois) => {
+        const rang = rangDuMois(m);
+        if (!lus.has(rang)) {
+          const objectif = objectifs.find((o) => o.annee === m.annee);
+          lus.set(rang, objectif ? objectifDuMois(objectif, indicateur, m.mois, cal) : null);
+        }
+        return lus.get(rang) ?? null;
+      };
+      const cible = valeurSurMois(natureObjectif(indicateur), mois, (m) => lire(m)?.valeur ?? null);
       if (cible === null) continue;
-      const version = versionAffichee(objectifs, debut, fin);
+      // Ce qui s'affiche avec la cible (prospects, qui l'a fixée) : le
+      // dernier mois de la période qui a un objectif.
+      const retenu = [...mois].reverse().map(lire).find((lu) => lu !== null) ?? null;
       resultat.push({
         utilisateurId,
         indicateur,
-        prospectsSeulement: version?.prospectsSeulement ?? false,
-        cible,
-        saisie:
-          version && version.saisie ? { valeur: enNombre(version.saisie), echelle: version.echelleSaisie } : null,
-        fixePar: version?.fixePar ?? null,
+        prospectsSeulement: retenu?.prospectsSeulement ?? false,
+        cible: enFraction(cible),
+        saisie: null,
+        fixePar: retenu?.fixePar ?? null,
       });
     }
     return resultat;
@@ -323,16 +390,6 @@ export function explicationObjectif(p: {
 // -----------------------------------------------------------------------------
 //  Écritures
 // -----------------------------------------------------------------------------
-
-/**
- * L'année dont on change l'objectif en saisissant sur une période : celle
- * d'aujourd'hui si la période le contient (la semaine du 29 décembre au
- * 4 janvier, vue le 2 janvier, change l'année qui commence), sinon celle de
- * son premier jour.
- */
-function anneeDeSaisie(debut: string, fin: string, aujourdhui: string): number {
-  return Number((debut <= aujourdhui && aujourdhui <= fin ? aujourdhui : debut).slice(0, 4));
-}
 
 /**
  * Fixe (ou change, ou retire) l'objectif d'une personne, à l'échelle de la
@@ -393,90 +450,125 @@ export async function fixerObjectif(
     }
   }
 
-  // À PARTIR DE QUAND : le lundi de la semaine en cours, et jamais sur une
-  // période déjà passée — elle garde son objectif d'origine.
-  const finPeriode = cleJour(bornesPeriode(debutPeriode, periodicite).fin);
-  const annee = anneeDeSaisie(debutPeriode, finPeriode, cleJour(maintenant));
-  const quand = depuisPourSaisie(annee, cleJour(maintenant));
-  if ("refus" in quand) return echec(quand.refus);
-  const { depuis } = quand;
-  if (finPeriode < depuis) {
+  if (valeur !== null && (valeur.d !== BigInt(1) || !estEntiere(indicateur, valeur.n))) {
     return echec(
-      "Cette période est passée : son objectif ne change plus. Une saisie s'applique à partir de la semaine en cours.",
+      {
+        CENTIMES: "Un objectif se fixe en euros entiers : par exemple 80 000.",
+        CENTIEMES: estIndicateurQualite(indicateur)
+          ? "Valeur illisible."
+          : "Un objectif se fixe en personnes entières : par exemple 12.",
+        NOMBRE: "Un objectif est un nombre entier : par exemple 8.",
+      }[uniteObjectif(indicateur)],
+      { cible: ["Nombre entier attendu."] },
     );
   }
 
-  const cal = await lireCalendrier();
-  const existant = await db.objectifAnnuel.findUnique({
-    where: { utilisateurId_annee_indicateur: { utilisateurId, annee, indicateur } },
-    include: { rythmes: { orderBy: { appliqueDepuis: "asc" } } },
-  });
-  const versions = (existant?.rythmes ?? []).map((rythme) => ({
-    ...rythme,
-    rythme: fractionOuNull(rythme.rythmeNumerateur, rythme.rythmeDenominateur),
-  }));
-  const avant = versions.filter((version) => version.appliqueDepuis < depuis);
-
-  // RETIRER : rien à faire s'il n'y a déjà plus d'objectif à partir de là.
-  let rythme: Fraction | null = null;
-  if (valeur === null) {
-    const enVigueur = existant
-      ? versionEnVigueur({ annee, nature: natureObjectif(indicateur), versions }, depuis)
-      : null;
-    const aVenir = versions.some((version) => version.appliqueDepuis > depuis && version.rythme !== null);
-    if ((!enVigueur || enVigueur.rythme === null) && !aVenir) return reussite(null);
+  // LES MOIS VISÉS (lot 16). Un flux se fixe au MOIS — ce mois, ou ce mois
+  // et les suivants jusqu'en décembre ; le trimestre et l'année en sont la
+  // somme, ils ne se saisissent pas. Un stock (ETP, niveau qualité) se fixe
+  // aussi sur un trimestre ou une année : le même niveau pour chacun de ses
+  // mois. Une semaine n'a pas d'objectif.
+  const nature = natureObjectif(indicateur);
+  const premierMois = moisDuJour(debutPeriode);
+  let vises: Mois[];
+  if (periodicite === "MOIS") {
+    vises = analyse.data.jusquALaFinDeLAnnee
+      ? moisDeLAnnee(premierMois.annee).filter((m) => m.mois >= premierMois.mois)
+      : [premierMois];
+  } else if (nature === "STOCK" && (periodicite === "TRIMESTRE" || periodicite === "ANNEE")) {
+    vises = moisEntiersDe(debutPeriode, cleJour(bornesPeriode(debutPeriode, periodicite).fin)) ?? [];
   } else {
-    const calcul = rythmeDeSaisie({
-      valeur,
-      echelle: periodicite as EchelleRythme,
-      nature: natureObjectif(indicateur),
-      annee,
-      depuis,
-      versionsAvant: avant,
-      cal,
-    });
-    if ("refus" in calcul) return echec(calcul.refus);
-    rythme = calcul.rythme;
+    return echec(
+      "Un objectif se fixe par mois, en nombre entier : ouvrez la vue « Mois ». Le trimestre et l'année en sont la somme.",
+    );
+  }
+  // UN MOIS PASSÉ NE CHANGE PLUS : il garde l'objectif sur lequel on l'a jugé.
+  const moisCourant = moisDuJour(cleJour(maintenant));
+  const ouverts = vises.filter((m) => rangDuMois(m) >= rangDuMois(moisCourant));
+  if (ouverts.length === 0) {
+    return echec("Cette période est passée : son objectif ne change plus.");
   }
 
-  const donnees = {
-    rythmeNumerateur: rythme?.n ?? null,
-    rythmeDenominateur: rythme?.d ?? null,
-    saisieNumerateur: valeur?.n ?? null,
-    saisieDenominateur: valeur?.d ?? null,
-    echelleSaisie: periodicite,
-    prospectsSeulement,
-    origine: "SAISIE",
-    fixeParId: contexte.utilisateurId,
-  };
-
-  const objectifId = await db.$transaction(async (transaction) => {
-    let id = existant?.id;
-    if (!id) {
-      const cree = await transaction.objectifAnnuel.create({ data: { utilisateurId, annee, indicateur } });
-      await journaliserCreation(transaction, "OBJECTIF_ANNUEL", cree.id, contexte);
-      id = cree.id;
-    }
-    // LA VERSION DE LA SEMAINE EN COURS, et celles déjà posées plus tard dans
-    // l'année (une conversion, une saisie faite d'avance) : la nouvelle
-    // saisie vaut pour TOUT le reste de l'année. Le passé n'est pas touché.
-    const aRemplacer = versions.filter((version) => version.appliqueDepuis >= depuis);
-    if (!aRemplacer.some((version) => version.appliqueDepuis === depuis)) {
-      const creee = await transaction.rythmeObjectif.create({ data: { objectifId: id, appliqueDepuis: depuis, ...donnees } });
-      await journaliserCreation(transaction, "OBJECTIF_RYTHME", creee.id, contexte);
-    }
-    for (const version of aRemplacer) {
-      const { rythme: _calcule, ...actuelle } = version;
-      const modifiee = await transaction.rythmeObjectif.update({ where: { id: version.id }, data: donnees });
-      await journaliserModification(transaction, "OBJECTIF_RYTHME", version.id, actuelle, modifiee, contexte);
-    }
-    return id;
-  });
+  const objectifId = await ecrireMois(
+    {
+      utilisateurId,
+      annee: premierMois.annee,
+      indicateur,
+      mois: ouverts.map((m) => ({ mois: m.mois, valeur: valeur?.n ?? null })),
+      prospectsSeulement,
+      origine: "SAISIE",
+    },
+    contexte,
+  );
+  if (objectifId === null) return reussite(null);
 
   signalerActivite();
   return reussite({
     id: objectifId,
     avertissement: indicateur === "ETP" && valeur !== null ? await avertissementEtp(utilisateurId, enNombre(valeur), maintenant) : null,
+  });
+}
+
+/**
+ * ÉCRIT LES MOIS D'UN OBJECTIF, dans une transaction, chaque ligne
+ * journalisée : l'objectif annuel naît s'il n'existe pas, une ligne
+ * inchangée n'est pas réécrite. Un mois vidé garde sa ligne, valeur vide
+ * (règle 8) — sauf s'il n'avait déjà aucun objectif, pas même dans l'ancien
+ * rythme : il n'y a alors rien à retirer.
+ *
+ * Rend l'identifiant de l'objectif annuel, ou `null` si rien n'a changé.
+ * Seuls `fixerObjectif`, la reconduction et l'arrondi l'appellent : ils ont
+ * vérifié les droits.
+ */
+async function ecrireMois(
+  p: {
+    utilisateurId: string;
+    annee: number;
+    indicateur: string;
+    mois: readonly { mois: number; valeur: bigint | null }[];
+    prospectsSeulement: boolean;
+    origine: "SAISIE" | "ARRONDI";
+  },
+  contexte: Contexte,
+): Promise<string | null> {
+  const [charges, cal] = await Promise.all([chargerObjectifs([p.utilisateurId], [p.annee]), lireCalendrier()]);
+  const existant = charges.get(`${p.utilisateurId}|${p.indicateur}`)?.find((o) => o.annee === p.annee) ?? null;
+
+  const aEcrire = p.mois.filter(({ mois, valeur }) => {
+    const ligne = existant?.mensuels.get(mois);
+    if (ligne) return ligne.valeur !== valeur || ligne.prospectsSeulement !== p.prospectsSeulement;
+    if (valeur !== null) return true;
+    return existant !== null && objectifDuMois(existant, p.indicateur, mois, cal) !== null;
+  });
+  if (aEcrire.length === 0) return existant?.id ?? null;
+
+  return db.$transaction(async (transaction) => {
+    let id = existant?.id;
+    if (!id) {
+      const cree = await transaction.objectifAnnuel.create({
+        data: { utilisateurId: p.utilisateurId, annee: p.annee, indicateur: p.indicateur },
+      });
+      await journaliserCreation(transaction, "OBJECTIF_ANNUEL", cree.id, contexte);
+      id = cree.id;
+    }
+    for (const { mois, valeur } of aEcrire) {
+      const donnees = {
+        valeur,
+        prospectsSeulement: p.prospectsSeulement,
+        origine: p.origine,
+        fixeParId: contexte.utilisateurId,
+      };
+      const ligne = existant?.mensuels.get(mois);
+      if (ligne) {
+        const avant = await transaction.objectifMensuel.findUniqueOrThrow({ where: { id: ligne.id } });
+        const apres = await transaction.objectifMensuel.update({ where: { id: ligne.id }, data: donnees });
+        await journaliserModification(transaction, "OBJECTIF_MENSUEL", ligne.id, avant, apres, contexte);
+      } else {
+        const creee = await transaction.objectifMensuel.create({ data: { objectifId: id, mois, ...donnees } });
+        await journaliserCreation(transaction, "OBJECTIF_MENSUEL", creee.id, contexte);
+      }
+    }
+    return id;
   });
 }
 
@@ -503,12 +595,11 @@ async function avertissementEtp(utilisateurId: string, valeurCentiemes: number, 
 }
 
 /**
- * « Reconduire l'année précédente » : pour chaque objectif que l'on PEUT
- * fixer, la saisie en vigueur au 31 décembre est reprise TELLE QU'ELLE A ÉTÉ
- * TAPÉE — « 8 / mois » reste « 8 / mois », et son rythme se recalcule sur
- * les jours ouvrés de la nouvelle année. Un objectif déjà posé sur la
- * nouvelle année n'est jamais remplacé. Un objectif repris du lot 10a pour
- * une seule période n'a pas d'échelle à reconduire : il est compté à part.
+ * « Reconduire l'année précédente » (lot 16) : pour chaque objectif que l'on
+ * PEUT fixer, chaque mois de la nouvelle année reprend l'objectif du MÊME
+ * mois de l'année qui finit — un objectif saisonnier reste saisonnier. Un
+ * objectif déjà posé sur la nouvelle année n'est jamais remplacé, et un mois
+ * déjà passé ne se remplit pas.
  */
 export async function reconduireObjectifsAnneePrecedente(
   entree: unknown,
@@ -522,75 +613,50 @@ export async function reconduireObjectifsAnneePrecedente(
   if (refusPermission) return refusPermission;
 
   const { annee } = analyse.data;
-  const quand = depuisPourSaisie(annee, cleJour(maintenant));
-  if ("refus" in quand) return echec(quand.refus);
+  const moisCourant = moisDuJour(cleJour(maintenant));
+  if (annee < moisCourant.annee) return echec(`L'année ${annee} est close : ses objectifs ne se modifient plus.`);
 
-  const [anciens, existants] = await Promise.all([
-    db.objectifAnnuel.findMany({
-      where: { annee: annee - 1 },
-      include: {
-        utilisateur: { select: { id: true, responsableId: true, actif: true } },
-        rythmes: { orderBy: { appliqueDepuis: "asc" } },
-      },
-    }),
-    db.objectifAnnuel.findMany({ where: { annee }, include: { rythmes: { select: { rythmeNumerateur: true } } } }),
-  ]);
-  const dejaLa = new Set(
-    existants
-      .filter((objectif) => objectif.rythmes.some((rythme) => rythme.rythmeNumerateur !== null))
-      .map((objectif) => `${objectif.utilisateurId}|${objectif.indicateur}`),
-  );
+  const anciens = await db.objectifAnnuel.findMany({
+    where: { annee: annee - 1 },
+    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true } } },
+  });
+  const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
+  const [charges, cal] = await Promise.all([chargerObjectifs(ids, [annee - 1, annee]), lireCalendrier()]);
 
   let reconduits = 0;
   let dejaFixes = 0;
-  let sansEchelle = 0;
   for (const ancien of anciens) {
     if (refusFixation(contexte, ancien.utilisateur)) continue;
-    const derniere = [...ancien.rythmes].reverse().find((rythme) => rythme.appliqueDepuis <= `${annee - 1}-12-31`);
-    if (!derniere || derniere.saisieNumerateur === null || derniere.saisieDenominateur === null) continue;
-    if (dejaLa.has(`${ancien.utilisateurId}|${ancien.indicateur}`)) {
+    const objectifs = charges.get(`${ancien.utilisateurId}|${ancien.indicateur}`) ?? [];
+    const avant = objectifs.find((o) => o.annee === annee - 1);
+    const deja = objectifs.find((o) => o.annee === annee);
+    if (!avant) continue;
+    if (deja && moisDeLAnnee(annee).some((m) => objectifDuMois(deja, ancien.indicateur, m.mois, cal) !== null)) {
       dejaFixes += 1;
       continue;
     }
-    if (!(PERIODICITES_OBJECTIF as readonly { valeur: string }[]).some((p) => p.valeur === derniere.echelleSaisie)) {
-      sansEchelle += 1;
-      continue;
-    }
-    const echelle = derniere.echelleSaisie as PeriodiciteObjectif;
-    // La saisie se rejoue sur la période de son échelle qui contient le
-    // premier jour d'application : « 8 » sur un mois redevient « 8 / mois ».
-    const resultat = await fixerObjectif(
+    const lus = moisDeLAnnee(annee)
+      .filter((m) => rangDuMois(m) >= rangDuMois(moisCourant))
+      .map((m) => ({ mois: m.mois, lu: objectifDuMois(avant, ancien.indicateur, m.mois, cal) }))
+      .filter((m) => m.lu !== null);
+    if (lus.length === 0) continue;
+    await ecrireMois(
       {
         utilisateurId: ancien.utilisateurId,
-        periodicite: echelle,
-        debutPeriode: premierePeriodeDepuis(quand.depuis, echelle),
+        annee,
         indicateur: ancien.indicateur,
-        prospectsSeulement: derniere.prospectsSeulement,
-        cible: enSaisie(ancien.indicateur, fraction(derniere.saisieNumerateur, derniere.saisieDenominateur)),
+        mois: lus.map(({ mois, lu }) => ({ mois, valeur: lu!.valeur })),
+        prospectsSeulement: lus[lus.length - 1].lu!.prospectsSeulement,
+        origine: "SAISIE",
       },
       contexte,
-      maintenant,
     );
-    if (resultat.succes) reconduits += 1;
+    reconduits += 1;
   }
 
-  return reussite({ reconduits, dejaFixes, sansEchelle });
-}
-
-/**
- * La première période de cette échelle qui COMMENCE à partir de ce jour :
- * la semaine du 28 décembre appartient encore à l'année qui finit.
- */
-function premierePeriodeDepuis(jour: string, echelle: PeriodiciteObjectif): string {
-  const cle = clePeriode(dateDeCle(jour), echelle);
-  return cle >= jour || echelle !== "SEMAINE" ? cle : periodeSuivante(cle, "SEMAINE");
-}
-
-/** Une fraction de l'unité de stockage, réécrite comme on la tape. */
-function enSaisie(indicateur: string, valeur: Fraction): string {
-  const nombre = enNombre(valeur);
-  const enUnites = uniteObjectif(indicateur) === "NOMBRE" ? nombre : nombre / 100;
-  return String(Math.round(enUnites * 1_000_000) / 1_000_000);
+  if (reconduits > 0) signalerActivite();
+  // `sansEchelle` n'a plus d'objet depuis le lot 16 : chaque mois a sa valeur.
+  return reussite({ reconduits, dejaFixes, sansEchelle: 0 });
 }
 
 // -----------------------------------------------------------------------------
@@ -674,7 +740,7 @@ export async function lireRealise(p: {
     indicateurs.some((i) => ACTIVITE.includes(i))
       ? lireEvenementsActivite(perimetre, { debut, fin })
       : Promise.resolve([] as EvenementActivite[]),
-    veut("ETP") ? lireEtpEnMission(perimetre, { debut, fin }) : Promise.resolve(null),
+    veut("ETP") ? lireEtpEnMission(perimetre, { debut, fin, maintenant: p.maintenant }) : Promise.resolve(null),
     veut("CROISSANCE") ? lireCroissanceOrganique(perimetre, { debut, fin }) : Promise.resolve(null),
     veut("MARGE_REELLE")
       ? lireMargeReelle({ du: debut, au: fin, utilisateurIds: p.personnes }, p.contexte, p.maintenant)
@@ -819,11 +885,21 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
   const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
   const finPeriode = cleJour(fin);
 
-  // Une saisie s'applique à partir du lundi de la semaine en cours : une
-  // période qui finit avant est close.
-  const annee = anneeDeSaisie(debutPeriode, finPeriode, cleJour(maintenant));
-  const quand = depuisPourSaisie(annee, cleJour(maintenant));
-  const close = "refus" in quand ? quand.refus : finPeriode < quand.depuis ? "Période passée : son objectif ne change plus." : null;
+  // LOT 16 : un objectif se fixe par MOIS. Un mois passé garde le sien ; une
+  // semaine n'en a pas ; le trimestre et l'année en sont la somme — seul un
+  // stock (ETP en mission, niveau qualité) s'y fixe, le même pour chaque mois.
+  const annee = Number(debutPeriode.slice(0, 4));
+  const moisCourant = moisDuJour(cleJour(maintenant));
+  const close =
+    periodicite === "SEMAINE"
+      ? "Une semaine n'a pas d'objectif : ils se fixent par mois."
+      : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisCourant)
+        ? "Période passée : son objectif ne change plus."
+        : null;
+  const saisissables =
+    close !== null
+      ? []
+      : indicateurs.filter((indicateur) => periodicite === "MOIS" || natureObjectif(indicateur) === "STOCK");
 
   const cal = await lireCalendrier();
   const vide = {
@@ -835,6 +911,7 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
     close,
     annee,
     indicateurs,
+    saisissables,
     personnes: [],
     objectifs: [],
     alertes: [],

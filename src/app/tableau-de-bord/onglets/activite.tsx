@@ -145,7 +145,12 @@ export async function OngletActivite({
             ) : null}
             {tableau.peutFixer ? (
               <BoutonLien
-                href={`/pilotage/objectifs?periodicite=${tableau.periodicite}&debut=${tableau.debutPeriode}`}
+                href={
+                  // Une semaine n'a pas d'objectif (lot 16) : on ouvre son mois.
+                  tableau.periodicite === "SEMAINE"
+                    ? `/pilotage/objectifs?periodicite=MOIS&debut=${tableau.debutPeriode.slice(0, 8)}01`
+                    : `/pilotage/objectifs?periodicite=${tableau.periodicite}&debut=${tableau.debutPeriode}`
+                }
                 variante="principal"
               >
                 Fixer les objectifs
@@ -178,7 +183,7 @@ export async function OngletActivite({
           </div>
           {tableau.jauges.length === 0 ? (
             <p className="text-sm text-texte-doux">
-              Aucun objectif fixé pour cette période.
+              {tableau.periodicite === "SEMAINE" ? "Aucun objectif fixé pour ce mois." : "Aucun objectif fixé pour cette période."}
               {tableau.peutFixer ? " Le bouton « Fixer les objectifs » permet d'en poser." : ""}
             </p>
           ) : (
@@ -190,7 +195,14 @@ export async function OngletActivite({
                   // Une marge réelle incalculable n'affiche PAS de chiffre :
                   // « coûts non renseignés », et la jauge reste vide.
                   valeur={jauge.realise !== null ? formaterValeurIndicateur(jauge.unite, jauge.realise, true) : "—"}
-                  sur={jauge.cible !== null ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}` : null}
+                  sur={
+                    jauge.cible !== null
+                      ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}`
+                      : jauge.resteDuMois !== null
+                        ? // Lot 16 : une semaine n'a pas d'objectif — ce qui reste à faire sur le mois.
+                          `reste à faire en ${jauge.moisDeReference} : ${formaterValeurIndicateur(jauge.unite, jauge.resteDuMois, true)}`
+                        : null
+                  }
                   ratio={
                     jauge.realise === null
                       ? null
@@ -213,11 +225,10 @@ export async function OngletActivite({
         <Carte aria-label="Grille d'activité" className="p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
             <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
-            <span className="text-xs text-texte-doux">4 semaines passées · cette semaine · 8 semaines à venir</span>
+            <span className="text-xs text-texte-doux">
+              4 semaines passées · cette semaine · 8 semaines à venir — le réalisé ; les objectifs sont mensuels
+            </span>
             <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
-              <Legende classe="bg-case-atteint">objectif atteint</Legende>
-              <Legende classe="bg-case-en-voie">en bonne voie</Legende>
-              <Legende classe="bg-case-en-retard">en retard</Legende>
               <Legende classe="border border-marque bg-marque/10">déjà planifié</Legende>
             </div>
           </div>

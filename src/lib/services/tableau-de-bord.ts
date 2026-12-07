@@ -248,6 +248,13 @@ export type Jauge = {
   mot: MotDEtat | null;
   /** Pour la jauge ETP seulement. */
   etp: EtpEnMission | null;
+  /**
+   * LOT 16 — EN VUE SEMAINE, pas d'objectif : `cible` est vide et la jauge
+   * dit ce qui reste à faire sur le MOIS (`moisDeReference`) — objectif du
+   * mois moins le réalisé du mois, jamais sous zéro.
+   */
+  resteDuMois: number | null;
+  moisDeReference: string | null;
 };
 
 /**
@@ -415,7 +422,50 @@ function nomDe(fiche: FichePyramide | undefined): string {
   return fiche ? nomComplet(fiche.prenom, fiche.nom) : "—";
 }
 
-async function lireJauges(p: {
+/**
+ * LES JAUGES DE LA PÉRIODE. Depuis le lot 16, une SEMAINE n'a pas
+ * d'objectif (décision de Louis du 07/12/2026) : on y montre le réalisé de
+ * la semaine, et « reste à faire ce mois : N » — l'objectif du mois moins ce
+ * que le mois a déjà produit. Le mois de référence est celui d'aujourd'hui
+ * pour la semaine en cours, sinon celui du dernier jour de la semaine.
+ * Les jauges du mois se lisent par le même calcul que la vue « Mois » :
+ * les deux vues disent la même chose.
+ */
+async function lireJauges(p: ParametresJauges): Promise<Jauge[]> {
+  if (p.periodicite !== "SEMAINE") return lireJaugesDeLaPeriode(p);
+  const jourDeReference = p.maintenant >= p.debut && p.maintenant <= p.fin ? p.maintenant : p.fin;
+  const cleMois = clePeriode(jourDeReference, "MOIS");
+  const mois = bornesPeriode(cleMois, "MOIS");
+  const [duMois, deLaSemaine] = await Promise.all([
+    lireJaugesDeLaPeriode({
+      ...p,
+      periodicite: "MOIS",
+      debutPeriode: cleMois,
+      debut: mois.debut,
+      fin: mois.fin,
+      prorata: prorataEcoule(mois.debut, mois.fin, p.maintenant, p.calendrier),
+    }),
+    lireJaugesDeLaPeriode({ ...p, objectifsDe: { debut: cleMois, fin: cleJour(mois.fin) } }),
+  ]);
+  const libelleMois = libellePeriode(cleMois, "MOIS").toLowerCase();
+  return deLaSemaine.map((jauge) => {
+    const duMeme = duMois.find((j) => j.indicateur === jauge.indicateur && j.prospectsSeulement === jauge.prospectsSeulement);
+    const reste =
+      duMeme && duMeme.cible !== null && duMeme.realise !== null ? Math.max(0, duMeme.cible - duMeme.realise) : null;
+    return {
+      ...jauge,
+      cible: null,
+      mot: null,
+      explication: null,
+      reparti: null,
+      part: null,
+      resteDuMois: reste,
+      moisDeReference: duMeme && duMeme.cible !== null ? libelleMois : null,
+    };
+  });
+}
+
+type ParametresJauges = {
   contexte: Contexte;
   perimetre: Perimetre;
   membres: string[];
@@ -431,7 +481,11 @@ async function lireJauges(p: {
   portee: Portee;
   maintenant: Date;
   calendrier: Calendrier;
-}): Promise<Jauge[]> {
+  /** Lot 16, vue semaine : les objectifs se lisent sur ce mois-là. */
+  objectifsDe?: { debut: string; fin: string };
+};
+
+async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const indicateurs = INDICATEURS_OBJECTIF.filter((definition) =>
     indicateurAPeriodicite(definition.valeur, p.periodicite),
   ).map((definition) => definition.valeur as string);
@@ -444,13 +498,15 @@ async function lireJauges(p: {
   const [objectifs, evenements, etp, croissance, finances, marge, serieFinances] = await Promise.all([
     lireObjectifsSurPeriode({
       utilisateurIds: p.idsObjectifs,
-      debut: p.debutPeriode,
-      fin: finPeriode,
+      debut: p.objectifsDe?.debut ?? p.debutPeriode,
+      fin: p.objectifsDe?.fin ?? finPeriode,
       indicateurs,
       calendrier: p.calendrier,
     }),
     lireEvenementsActivite(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }),
-    veut("ETP") ? lireEtpEnMission(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }) : Promise.resolve(null),
+    veut("ETP")
+      ? lireEtpEnMission(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee, maintenant: p.maintenant })
+      : Promise.resolve(null),
     veut("CROISSANCE")
       ? lireCroissanceOrganique(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee })
       : Promise.resolve(null),
@@ -599,6 +655,8 @@ async function lireJauges(p: {
       serie,
       mot: cible !== null && realise !== null ? motDEtat(realise, cible, prorata) : null,
       etp: etpDetail,
+      resteDuMois: null,
+      moisDeReference: null,
     });
   }
 
@@ -839,9 +897,10 @@ export async function lireCasesDesSemaines(p: {
   const calendrier = p.calendrier ?? (await lireCalendrier());
 
   // L'OBJECTIF DE CHAQUE SEMAINE, par la même lecture que les jauges et
-  // l'écran des objectifs : un rythme saisi au mois ou à l'année donne à
-  // chaque semaine sa part exacte de jours ouvrés. Plus de repli « mois
-  // ramené à la semaine » écrit à part.
+  // l'écran des objectifs. DEPUIS LE LOT 16, une semaine n'en a pas (les
+  // objectifs sont mensuels) : la lecture rend vide, et chaque case reste
+  // neutre. La lecture est gardée pour que grille, point hebdo et jauges
+  // continuent de passer par le même chemin.
   const [realises, objectifsParSemaine] = await Promise.all([
     lireEvenementsActivite(p.perimetre, {
       debut: passees[0].debut,

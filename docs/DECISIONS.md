@@ -112,6 +112,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 16 — Tableau de bord : objectifs mensuels, prévisionnel (07/12/2026)
+
+Couvert par `tests/services/objectifs-mensuels.test.ts` et `npm run test:ecrans`
+(contrôles 11 bis et 36). Aucun interrupteur : décision de Louis.
+
+- [ ] Réglages du pilotage › « Objectifs en mois entiers » : l'aperçu montre
+      chaque mois avant → après ; « Convertir » puis « Confirmer » ; un second
+      passage n'a plus rien à convertir
+- [ ] Objectifs, vue Mois : une valeur entière se tape ; la case « jusqu'en
+      décembre » la recopie sur les mois suivants ; un mois passé est grisé ;
+      les vues Trimestre et Année montrent la somme sans se saisir
+- [ ] Tableau de bord › Activité, vue Semaine : le réalisé et « reste à
+      faire en <mois> : N », sans couleur de case
+- [ ] Ma journée : « cette semaine : X · reste à faire ce mois : N »
+- [ ] Onglet Business : plus de CA, de marge ni de pipeline ; colonne
+      « Besoins actifs »
+- [ ] Onglet Finance : « Prévisionnel <année> », douze mois et total, ← → pour
+      changer d'année, la note des missions sans coût
+
 ### Lot 15 — Qui voit quoi (07/12/2026)
 
 Couvert par `tests/services/visibilite-lot15.test.ts` et `npm run test:ecrans`

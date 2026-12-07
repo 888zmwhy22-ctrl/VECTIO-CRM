@@ -41,7 +41,7 @@ export function ReglagePentecote({ annees }: { annees: AnneePentecote[] }) {
     <Carte>
       <EnTeteCarte
         titre="Calendrier des jours ouvrés"
-        sousTitre="Les objectifs se répartissent au prorata des jours ouvrés, fériés français retirés. Seul le lundi de Pentecôte se règle. Les objectifs annuels déjà saisis gardent le rythme calculé à leur saisie : changer ce réglage décale leur total d'un jour au plus — ressaisissez-les pour retomber juste."
+        sousTitre="Les jours ouvrés, fériés français retirés, servent au rythme attendu d'un mois et au prévisionnel. Seul le lundi de Pentecôte se règle."
       />
       <ul className="divide-y divide-bordure">
         {annees.map((ligne) => (

@@ -712,6 +712,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/bibliotheque/fichier/[id]": [technique("Téléchargement d'un modèle de la bibliothèque, depuis sa page.")],
   "/administration/modeles-documents/version/[id]": [technique("Téléchargement d'une version de modèle, depuis sa page.")],
   "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
+  "/administration/pilotage/arrondi-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],
   "/administration/traces": [tuile("traces")],

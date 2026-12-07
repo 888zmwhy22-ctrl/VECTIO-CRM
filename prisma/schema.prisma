@@ -381,14 +381,15 @@ model Utilisateur {
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
-  objectifs           Objectif[]              @relation("ObjectifDe")
-  objectifsFixes      Objectif[]              @relation("ObjectifFixePar")
-  objectifsArchives   Objectif[]              @relation("ArchivageObjectif")
-  parametresModifies  ParametresPilotage[]    @relation("ParametresModifiesPar")
-  objectifsAnnuels    ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
-  rythmesFixes        RythmeObjectif[]        @relation("RythmeFixePar")
-  calendriersModifies CalendrierAnnee[]       @relation("CalendrierModifiePar")
-  modelesRgpdModifies ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
+  objectifs              Objectif[]              @relation("ObjectifDe")
+  objectifsFixes         Objectif[]              @relation("ObjectifFixePar")
+  objectifsArchives      Objectif[]              @relation("ArchivageObjectif")
+  parametresModifies     ParametresPilotage[]    @relation("ParametresModifiesPar")
+  objectifsAnnuels       ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
+  rythmesFixes           RythmeObjectif[]        @relation("RythmeFixePar")
+  objectifsMensuelsFixes ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
+  calendriersModifies    CalendrierAnnee[]       @relation("CalendrierModifiePar")
+  modelesRgpdModifies    ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
   /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
   pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
@@ -2957,7 +2958,8 @@ model ObjectifAnnuel {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  rythmes RythmeObjectif[]
+  rythmes  RythmeObjectif[]
+  mensuels ObjectifMensuel[]
 
   @@unique([utilisateurId, annee, indicateur])
   @@index([annee])
@@ -3010,6 +3012,44 @@ model RythmeObjectif {
 
   @@unique([objectifId, appliqueDepuis])
   @@map("objectifs_rythmes")
+}
+
+/// LOT 16 — UN OBJECTIF EST UN NOMBRE ENTIER PAR MOIS (décision de Louis du
+/// 07/12/2026, qui remplace le rythme par jour ouvré). Le trimestre est la
+/// somme de ses mois, l'année la somme des douze ; une semaine n'a pas
+/// d'objectif. Une ligne par objectif annuel et par mois.
+///
+/// `valeur` dans l'unité de stockage de l'indicateur (règle 27) : un nombre,
+/// des centimes (euros entiers), des centièmes d'ETP (personnes entières).
+/// VIDE = objectif retiré pour ce mois — rien ne se supprime (règle 8).
+///
+/// Un mois SANS LIGNE se lit encore depuis l'ancien rythme, arrondi
+/// (`src/lib/objectifs-mensuels.ts`) : l'écran « Objectifs en mois entiers »
+/// écrit ces arrondis (origine ARRONDI), avec l'avant et l'après.
+model ObjectifMensuel {
+  id String @id @default(cuid())
+
+  objectifId String
+  objectif   ObjectifAnnuel @relation(fields: [objectifId], references: [id], onDelete: Restrict)
+
+  /// 1 à 12, dans l'année de l'objectif annuel.
+  mois Int
+
+  valeur BigInt?
+
+  /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS.
+  prospectsSeulement Boolean @default(false)
+  /// `ORIGINES_OBJECTIF_MENSUEL` : SAISIE | ARRONDI.
+  origine            String  @default("SAISIE")
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("ObjectifMensuelFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([objectifId, mois])
+  @@map("objectifs_mensuels")
 }
 
 /// LE LUNDI DE PENTECÔTE, ANNÉE PAR ANNÉE : beaucoup d'entreprises en font

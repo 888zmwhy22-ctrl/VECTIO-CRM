@@ -40,7 +40,7 @@ import * as reglages from "@/lib/services/reglages-pilotage";
 import * as comptes from "@/lib/services/comptes";
 import * as missions from "@/lib/services/missions";
 import { lireMargeReelle } from "@/lib/services/pilotage";
-import { lireCroissanceOrganique, natureDuContrat, poidsEtp } from "@/lib/services/indicateurs";
+import { lireCroissanceOrganique, natureDuContrat } from "@/lib/services/indicateurs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import type { PeriodiciteObjectif } from "@/lib/referentiels";
 import {
@@ -60,7 +60,6 @@ const AVANT_2026 = new Date(2025, 11, 15, 10);
 const EN_JUIN = new Date(2026, 5, 10, 10);
 
 const CAL = calendrier();
-const jo = (debut: string, fin: string) => CAL.joursOuvres(debut, fin);
 const finDe = (cle: string, p: PeriodiciteObjectif) => cleJour(bornesPeriode(cle, p).fin);
 
 /** Un Founder au sommet, deux Directeurs, et un Manager sous le premier. */
@@ -78,7 +77,7 @@ async function pyramide() {
 function objectif(utilisateurId: string, surcharge: Record<string, unknown> = {}) {
   return {
     utilisateurId,
-    periodicite: "ANNEE",
+    periodicite: "MOIS",
     debutPeriode: "2026-01-01",
     indicateur: "P_PLUS",
     cible: "6",
@@ -105,11 +104,6 @@ async function valeur(utilisateurId: string, indicateur: string, debut: string, 
   return lu[0] ? Number(lu[0].cible.n) / Number(lu[0].cible.d) : null;
 }
 
-/** La même, exacte. */
-async function valeurExacte(utilisateurId: string, indicateur: string, debut: string, fin: string): Promise<Fraction | null> {
-  const lu = await objectifs.lireObjectifsSurPeriode({ utilisateurIds: [utilisateurId], debut, fin, indicateurs: [indicateur] });
-  return lu[0]?.cible ?? null;
-}
 
 // =============================================================================
 //  Le calcul, sans base
@@ -280,150 +274,134 @@ describe("qui attribue quels objectifs", () => {
   });
 });
 
-describe("la forme d'un objectif", () => {
-  it("le CA ne se fixe pas à la semaine ; saisi en euros, il se garde en centimes", async () => {
+describe("la forme d'un objectif (lot 16 : par mois, en entiers)", () => {
+  it("un flux se fixe au mois ; ni à la semaine, ni au trimestre, ni à l'année", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
-
-    attendreEchec(
-      await fixer(ctx, objectif(directeur.id, { indicateur: "CA", periodicite: "SEMAINE", debutPeriode: "2026-11-09", cible: "20000" })),
-    );
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "960 000" })));
-    expect(await valeur(directeur.id, "CA", "2026-01-01", "2026-12-31")).toBe(96_000_000);
-    const version = await db.rythmeObjectif.findFirstOrThrow({ where: { objectif: { utilisateurId: directeur.id } } });
-    expect([version.saisieNumerateur, version.echelleSaisie]).toEqual([BigInt(96_000_000), "ANNEE"]);
+    for (const [periodicite, debutPeriode] of [
+      ["SEMAINE", "2026-11-09"],
+      ["TRIMESTRE", "2026-10-01"],
+      ["ANNEE", "2026-01-01"],
+    ]) {
+      const refus = attendreEchec(await fixer(ctx, objectif(directeur.id, { periodicite, debutPeriode })));
+      expect(refus.message).toContain("par mois");
+    }
   });
 
-  it("la marge réelle se fixe au trimestre ou à l'année, pas au mois", async () => {
+  it("refuse une décimale, sauf pour le CA qui se tape en euros entiers et se garde en centimes", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
-    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "MARGE_REELLE", periodicite: "MOIS", debutPeriode: "2026-11-01", cible: "10000" })));
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "MARGE_REELLE", periodicite: "TRIMESTRE", debutPeriode: "2026-10-01", cible: "60000" })));
-    // 60 000 € par trimestre moyen = 240 000 € sur l'année.
-    expect(await valeur(directeur.id, "MARGE_REELLE", "2026-01-01", "2026-12-31")).toBe(24_000_000);
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "D_PLUS", cible: "0,2" })));
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "80 000,50" })));
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "80 000" })));
+    expect(await valeur(directeur.id, "CA", "2026-01-01", "2026-01-31")).toBe(8_000_000);
+    const ligne = await db.objectifMensuel.findFirstOrThrow({ where: { objectif: { utilisateurId: directeur.id } } });
+    expect([ligne.mois, ligne.valeur, ligne.origine]).toEqual([1, BigInt(8_000_000), "SAISIE"]);
   });
 
-  it("les ETP sont un niveau, à toutes les échelles, en centièmes", async () => {
+  it("la marge réelle se fixe au mois, comme le reste", async () => {
     const { founder, directeur } = await pyramide();
     attendreReussite(
-      await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "ETP", periodicite: "TRIMESTRE", debutPeriode: "2026-10-01", cible: "12,5" })),
+      await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "MARGE_REELLE", debutPeriode: "2026-10-01", cible: "20000" })),
     );
-    expect(await valeur(directeur.id, "ETP", "2026-11-09", "2026-11-15")).toBe(1250);
-    expect(await valeur(directeur.id, "ETP", "2026-11-01", "2026-11-30")).toBe(1250);
-    expect(await valeur(directeur.id, "ETP", "2026-01-01", "2026-12-31")).toBe(1250);
+    expect(await valeur(directeur.id, "MARGE_REELLE", "2026-10-01", "2026-12-31")).toBe(2_000_000);
   });
 
-  it("« Shootés » et la marge théorique ne sont pas des indicateurs d'objectif", async () => {
-    const { founder, directeur } = await pyramide();
-    attendreEchec(await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "SHOOTE" })));
-    attendreEchec(await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "MARGE", periodicite: "MOIS", debutPeriode: "2026-11-01" })));
-  });
-
-  it("refuse une semaine qui ne commence pas un lundi, et « prospects » hors P+ et RDV", async () => {
+  it("les ETP sont un niveau entier : fixé au trimestre, chaque mois le porte, l'année lit le dernier", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
-    attendreEchec(await fixer(ctx, objectif(directeur.id, { periodicite: "SEMAINE", debutPeriode: "2026-11-12" })));
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "ETP", periodicite: "TRIMESTRE", debutPeriode: "2026-10-01", cible: "12,5" })));
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "ETP", periodicite: "TRIMESTRE", debutPeriode: "2026-10-01", cible: "12" })));
+    expect(await valeur(directeur.id, "ETP", "2026-11-01", "2026-11-30")).toBe(1200);
+    expect(await valeur(directeur.id, "ETP", "2026-10-01", "2026-12-31")).toBe(1200);
+    expect(await valeur(directeur.id, "ETP", "2026-01-01", "2026-12-31")).toBe(1200);
+  });
+
+  it("« Shootés » et la marge théorique ne sont pas des indicateurs d'objectif ; « prospects » hors P+ et RDV non plus", async () => {
+    const { founder, directeur } = await pyramide();
+    const ctx = contexteDUn(founder);
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "SHOOTE" })));
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "MARGE" })));
     attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "RT", prospectsSeulement: true })));
     attendreReussite(await fixer(ctx, objectif(directeur.id, { prospectsSeulement: true })));
   });
 
-  it("accepte une petite valeur décimale : 0,2 D+ par semaine", async () => {
+  it("une semaine n'a pas d'objectif : sa lecture est vide", async () => {
     const { founder, directeur } = await pyramide();
-    attendreReussite(
-      await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "D_PLUS", periodicite: "SEMAINE", debutPeriode: "2026-11-16", cible: "0,2" })),
-    );
-    expect(await valeur(directeur.id, "D_PLUS", "2026-11-16", "2026-11-22")).toBeCloseTo(0.2, 12);
+    attendreReussite(await fixer(contexteDUn(founder), objectif(directeur.id, { debutPeriode: "2026-11-01", cible: "8" })));
+    expect(await valeur(directeur.id, "P_PLUS", "2026-11-09", "2026-11-15")).toBeNull();
+    expect(await valeur(directeur.id, "P_PLUS", "2026-11-01", "2026-11-30")).toBe(8);
   });
 });
 
-describe("saisir à la semaine, au mois ou à l'année donne le même objectif", () => {
-  it("252 cold calls par an = 21 par mois = 5 par semaine, à toutes les échelles", async () => {
-    const { founder, directeur, autreDirecteur, manager } = await pyramide();
+describe("le trimestre et l'année sont la somme des mois", () => {
+  it("« jusqu'en décembre » pose la même valeur sur chaque mois restant ; l'année en est la somme", async () => {
+    const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "COLD_CALL", cible: "252" })));
     attendreReussite(
-      await fixer(ctx, objectif(autreDirecteur.id, { indicateur: "COLD_CALL", periodicite: "MOIS", debutPeriode: "2026-03-01", cible: "21" })),
+      await fixer(ctx, objectif(directeur.id, { indicateur: "COLD_CALL", debutPeriode: "2026-03-01", cible: "21", jusquALaFinDeLAnnee: true })),
     );
-    attendreReussite(
-      await fixer(contexteDUn(directeur), objectif(manager.id, { indicateur: "COLD_CALL", periodicite: "SEMAINE", debutPeriode: "2026-03-02", cible: "5" })),
-    );
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "COLD_CALL", debutPeriode: "2026-05-01", cible: "30" })));
 
-    for (const [debut, fin] of [
-      ["2026-01-01", "2026-12-31"],
-      ["2026-05-01", "2026-05-31"],
-      ["2026-11-09", "2026-11-15"],
-      ["2026-09-28", "2026-10-04"],
-    ]) {
-      const attendu = await valeurExacte(directeur.id, "COLD_CALL", debut, fin);
-      expect(await valeurExacte(autreDirecteur.id, "COLD_CALL", debut, fin)).toEqual(attendu);
-      expect(await valeurExacte(manager.id, "COLD_CALL", debut, fin)).toEqual(attendu);
-    }
-    expect(await valeur(directeur.id, "COLD_CALL", "2026-11-09", "2026-11-15")).toBe(4);
-    // Et ce qui s'affiche dit d'où vient la valeur.
-    const lu = await lire(ctx, "MOIS", "2026-05-01");
-    const sien = lu.objectifs.find((o) => o.utilisateurId === autreDirecteur.id)!;
-    expect(sien.explication).toBe("saisi : 21 / mois · 17 en mai (17 jours ouvrés)");
+    expect(await db.objectifMensuel.count({ where: { objectif: { utilisateurId: directeur.id } } })).toBe(10);
+    expect(await valeur(directeur.id, "COLD_CALL", "2026-04-01", "2026-06-30")).toBe(21 + 30 + 21);
+    expect(await valeur(directeur.id, "COLD_CALL", "2026-01-01", "2026-12-31")).toBe(21 * 9 + 30);
+    // Un trimestre sans aucun mois fixé n'a pas d'objectif, plutôt qu'un zéro.
+    expect(await valeur(directeur.id, "COLD_CALL", "2026-01-01", "2026-03-31")).toBe(21);
+    const lu = await lire(ctx, "TRIMESTRE", "2026-04-01");
+    expect(lu.objectifs.find((o) => o.utilisateurId === directeur.id)?.cible).toBe(72);
   });
 });
 
 describe("une modification en cours d'année", () => {
-  it("s'applique à partir de la semaine en cours : le passé garde son objectif, et c'est journalisé", async () => {
+  it("s'applique au mois en cours et aux suivants : un mois passé garde son objectif, et c'est journalisé", async () => {
     const { directeur, manager } = await pyramide();
     const ctx = contexteDUn(directeur);
-    // 21 cold calls par mois moyen = 1 par jour ouvré, depuis le 1er janvier.
-    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", periodicite: "MOIS", debutPeriode: "2026-06-01", cible: "21" })));
-    const maiAvant = await valeur(manager.id, "COLD_CALL", "2026-05-01", "2026-05-31");
-    const semaineAvant = await valeur(manager.id, "COLD_CALL", "2026-06-01", "2026-06-07");
-
-    // Le mercredi 10 juin : 10 par semaine, à partir du lundi 8.
     attendreReussite(
-      await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", periodicite: "SEMAINE", debutPeriode: "2026-06-08", cible: "10" }), EN_JUIN),
-    );
-    expect(await valeur(manager.id, "COLD_CALL", "2026-05-01", "2026-05-31")).toBe(maiAvant);
-    expect(await valeur(manager.id, "COLD_CALL", "2026-06-01", "2026-06-07")).toBe(semaineAvant);
-    expect(await valeur(manager.id, "COLD_CALL", "2026-06-08", "2026-06-14")).toBe(10);
-    expect(await valeur(manager.id, "COLD_CALL", "2026-01-01", "2026-12-31")).toBe(
-      jo("2026-01-01", "2026-06-07") + 2 * jo("2026-06-08", "2026-12-31"),
+      await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", debutPeriode: "2026-01-01", cible: "20", jusquALaFinDeLAnnee: true })),
     );
 
-    // Une période passée ne se modifie plus.
+    // Le 10 juin : 25 par mois à partir de mai — mai est passé, refusé.
     const refus = attendreEchec(
-      await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", periodicite: "MOIS", debutPeriode: "2026-05-01", cible: "99" }), EN_JUIN),
+      await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", debutPeriode: "2026-05-01", cible: "99" }), EN_JUIN),
     );
     expect(refus.message).toContain("passée");
 
-    const versions = await db.rythmeObjectif.findMany({ where: { objectif: { utilisateurId: manager.id } }, select: { id: true } });
+    // Juin et la suite.
+    attendreReussite(
+      await fixer(ctx, objectif(manager.id, { indicateur: "COLD_CALL", debutPeriode: "2026-06-01", cible: "25", jusquALaFinDeLAnnee: true }), EN_JUIN),
+    );
+    expect(await valeur(manager.id, "COLD_CALL", "2026-05-01", "2026-05-31")).toBe(20);
+    expect(await valeur(manager.id, "COLD_CALL", "2026-06-01", "2026-06-30")).toBe(25);
+    expect(await valeur(manager.id, "COLD_CALL", "2026-01-01", "2026-12-31")).toBe(5 * 20 + 7 * 25);
+
+    const lignes = await db.objectifMensuel.findMany({ where: { objectif: { utilisateurId: manager.id } }, select: { id: true } });
     const journal = await db.journalModification.findMany({
-      where: { objet: "OBJECTIF_RYTHME", objetId: { in: versions.map((v) => v.id) } },
-      select: { action: true },
+      where: { objet: "OBJECTIF_MENSUEL", objetId: { in: lignes.map((l) => l.id) } },
+      select: { action: true, champ: true },
     });
-    expect(journal.filter((ligne) => ligne.action === "CREATION")).toHaveLength(2);
+    expect(journal.filter((ligne) => ligne.action === "CREATION")).toHaveLength(12);
+    expect(journal.filter((ligne) => ligne.champ === "valeur")).toHaveLength(7);
   });
 
-  it("ressaisir l'ANNÉE fixe son total : le rythme restant s'ajuste, le passé ne bouge pas", async () => {
+  it("une valeur inchangée ne réécrit rien", async () => {
     const { directeur, manager } = await pyramide();
     const ctx = contexteDUn(directeur);
-    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "RT", periodicite: "MOIS", debutPeriode: "2026-06-01", cible: "21" })));
-    const passe = jo("2026-01-01", "2026-06-07");
-
-    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "RT", cible: "300" }), EN_JUIN));
-    expect(await valeurExacte(manager.id, "RT", "2026-01-01", "2026-12-31")).toEqual(fraction(300));
-    expect(await valeur(manager.id, "RT", "2026-01-01", "2026-06-07")).toBe(passe);
-
-    // Le passé compte déjà plus que la valeur tapée : refus.
-    const refus = attendreEchec(await fixer(ctx, objectif(manager.id, { indicateur: "RT", cible: "10" }), EN_JUIN));
-    expect(refus.message).toContain("ne peut pas être inférieur");
+    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "RT", debutPeriode: "2026-06-01", cible: "4" })));
+    const avant = await db.journalModification.count({ where: { objet: "OBJECTIF_MENSUEL" } });
+    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "RT", debutPeriode: "2026-06-01", cible: "4" })));
+    expect(await db.journalModification.count({ where: { objet: "OBJECTIF_MENSUEL" } })).toBe(avant);
   });
 
-  it("une cible vidée retire l'objectif à partir de la semaine en cours, sans rien effacer", async () => {
+  it("une cible vidée retire l'objectif du mois sans effacer la ligne", async () => {
     const { directeur, manager } = await pyramide();
     const ctx = contexteDUn(directeur);
-    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "BESOIN", periodicite: "MOIS", debutPeriode: "2026-06-01", cible: "21" })));
-    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "BESOIN", periodicite: "MOIS", debutPeriode: "2026-06-01", cible: "" }), EN_JUIN));
+    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "BESOIN", debutPeriode: "2026-06-01", cible: "6" })));
+    attendreReussite(await fixer(ctx, objectif(manager.id, { indicateur: "BESOIN", debutPeriode: "2026-06-01", cible: "" }), EN_JUIN));
 
-    expect(await valeur(manager.id, "BESOIN", "2026-06-08", "2026-12-31")).toBeNull();
-    expect(await valeur(manager.id, "BESOIN", "2026-01-01", "2026-12-31")).toBe(jo("2026-01-01", "2026-06-07"));
-    expect(await db.rythmeObjectif.count({ where: { objectif: { utilisateurId: manager.id } } })).toBe(2);
+    expect(await valeur(manager.id, "BESOIN", "2026-06-01", "2026-06-30")).toBeNull();
+    const ligne = await db.objectifMensuel.findFirstOrThrow({ where: { objectif: { utilisateurId: manager.id } } });
+    expect(ligne.valeur).toBeNull();
   });
 
   it("une année close ne se modifie plus", async () => {
@@ -431,58 +409,47 @@ describe("une modification en cours d'année", () => {
     const refus = attendreEchec(
       await fixer(contexteDUn(directeur), objectif(manager.id, { debutPeriode: "2025-01-01" }), EN_JUIN),
     );
-    expect(refus.message).toContain("close");
+    expect(refus.message).toContain("passée");
   });
 });
 
 describe("la répartition en cascade, juste à chaque échelle", () => {
-  it("la part est l'objectif moins ce qui est attribué aux n-1 directs, à l'année comme au mois et à la semaine", async () => {
+  it("la part est l'objectif moins ce qui est attribué aux n-1 directs, au mois comme à l'année", async () => {
     const { founder, directeur, autreDirecteur, manager } = await pyramide();
     const ctxFounder = contexteDUn(founder);
+    const tousLesMois = { jusquALaFinDeLAnnee: true };
 
-    attendreReussite(await fixer(ctxFounder, objectif(founder.id, { cible: "10" })));
-    attendreReussite(await fixer(ctxFounder, objectif(directeur.id, { cible: "3" })));
-    attendreReussite(await fixer(ctxFounder, objectif(autreDirecteur.id, { cible: "1" })));
+    attendreReussite(await fixer(ctxFounder, objectif(founder.id, { cible: "10", ...tousLesMois })));
+    attendreReussite(await fixer(ctxFounder, objectif(directeur.id, { cible: "3", ...tousLesMois })));
+    attendreReussite(await fixer(ctxFounder, objectif(autreDirecteur.id, { cible: "1", ...tousLesMois })));
     // Le n-2 ne compte pas dans la part du Founder : il est dans les 3 du Directeur.
-    attendreReussite(await fixer(contexteDUn(directeur), objectif(manager.id, { cible: "2" })));
+    attendreReussite(await fixer(contexteDUn(directeur), objectif(manager.id, { cible: "2", ...tousLesMois })));
+
+    const de = (lu: Awaited<ReturnType<typeof lire>>, id: string) => lu.objectifs.find((o) => o.utilisateurId === id)!;
+    const mai = await lire(ctxFounder, "MOIS", "2026-05-01");
+    expect([de(mai, founder.id).cible, de(mai, founder.id).reparti, de(mai, founder.id).part]).toEqual([10, 4, 6]);
+    expect([de(mai, directeur.id).reparti, de(mai, directeur.id).part]).toEqual([2, 1]);
+    expect(mai.alertes).toEqual([]);
 
     const annee = await lire(ctxFounder);
-    const de = (lu: typeof annee, id: string) => lu.objectifs.find((o) => o.utilisateurId === id)!;
-    expect([de(annee, founder.id).cible, de(annee, founder.id).reparti, de(annee, founder.id).part]).toEqual([10, 4, 6]);
-    expect([de(annee, directeur.id).reparti, de(annee, directeur.id).part]).toEqual([2, 1]);
-    expect(annee.alertes).toEqual([]);
-
-    // Au mois : la part de chaque mois, et leur somme retombe sur la part de l'année.
-    let partsDesMois = 0;
-    for (const mois of periodesEntre(new Date(2026, 0, 1), new Date(2026, 11, 31), "MOIS")) {
-      const lu = await lire(ctxFounder, "MOIS", mois);
-      const sien = de(lu, founder.id);
-      expect(sien.part).toBeCloseTo((6 * jo(mois, finDe(mois, "MOIS"))) / 252, 12);
-      partsDesMois += sien.part;
-    }
-    expect(partsDesMois).toBeCloseTo(6, 10);
-
-    // À la semaine du 11 novembre (4 jours ouvrés).
-    const semaine = await lire(ctxFounder, "SEMAINE", "2026-11-09");
-    expect(de(semaine, founder.id).part).toBeCloseTo((6 * 4) / 252, 12);
+    expect([de(annee, founder.id).cible, de(annee, founder.id).part]).toEqual([120, 72]);
     // Aucune colonne de part : elle n'existe qu'à la lecture.
-    expect(Object.keys(await db.rythmeObjectif.findFirstOrThrow())).not.toContain("part");
+    expect(Object.keys(await db.objectifMensuel.findFirstOrThrow())).not.toContain("part");
   });
 
-  it("alerte quand la somme attribuée dépasse l'objectif, à chaque échelle", async () => {
+  it("alerte quand la somme attribuée dépasse l'objectif", async () => {
     const { founder, directeur, autreDirecteur } = await pyramide();
     const ctx = contexteDUn(founder);
 
     attendreReussite(await fixer(ctx, objectif(founder.id, { cible: "5" })));
     attendreReussite(await fixer(ctx, objectif(directeur.id, { cible: "4" })));
-    expect((await lire(ctx)).alertes).toEqual([]);
+    expect((await lire(ctx, "MOIS", "2026-01-01")).alertes).toEqual([]);
 
     attendreReussite(await fixer(ctx, objectif(autreDirecteur.id, { cible: "3" })));
-    expect((await lire(ctx)).alertes).toEqual([
+    expect((await lire(ctx, "MOIS", "2026-01-01")).alertes).toEqual([
       expect.objectContaining({ utilisateurId: founder.id, indicateur: "P_PLUS", cible: 5, reparti: 7, part: -2, depasse: true }),
     ]);
-    expect((await lire(ctx, "MOIS", "2026-05-01")).alertes).toEqual([expect.objectContaining({ utilisateurId: founder.id })]);
-    expect((await lire(ctx, "SEMAINE", "2026-11-09")).alertes).toEqual([expect.objectContaining({ utilisateurId: founder.id })]);
+    expect((await lire(ctx)).alertes).toEqual([expect.objectContaining({ utilisateurId: founder.id })]);
   });
 
   it("ne somme pas un objectif « prospects » avec un objectif total, et le dit", async () => {
@@ -492,21 +459,26 @@ describe("la répartition en cascade, juste à chaque échelle", () => {
     attendreReussite(await fixer(ctx, objectif(founder.id, { cible: "5" })));
     attendreReussite(await fixer(ctx, objectif(directeur.id, { cible: "9", prospectsSeulement: true })));
 
-    const sien = (await lire(ctx)).objectifs.find((o) => o.utilisateurId === founder.id)!;
+    const sien = (await lire(ctx, "MOIS", "2026-01-01")).objectifs.find((o) => o.utilisateurId === founder.id)!;
     expect([sien.reparti, sien.part, sien.nonComparables]).toEqual([0, 5, 1]);
   });
 
   it("montre à chacun à qui il peut attribuer, et rien sur une période passée", async () => {
     const { directeur, manager } = await pyramide();
 
-    const lu = await lire(contexteDUn(directeur));
+    const lu = await lire(contexteDUn(directeur), "MOIS", "2026-01-01");
     const peut = new Map(lu.personnes.map((personne) => [personne.id, personne.peutFixer]));
     expect(peut.get(directeur.id)).toBe(false);
     expect(peut.get(manager.id)).toBe(true);
+    expect(lu.saisissables).toContain("P_PLUS");
 
     const passe = await lire(contexteDUn(directeur), "MOIS", "2026-05-01", EN_JUIN);
     expect(passe.close).not.toBeNull();
     expect(passe.personnes.every((personne) => !personne.peutFixer)).toBe(true);
+    // À l'année, seuls les stocks se saisissent : un flux se tape au mois.
+    const annee = await lire(contexteDUn(directeur));
+    expect(annee.saisissables).toEqual(expect.arrayContaining(["ETP"]));
+    expect(annee.saisissables).not.toContain("P_PLUS");
   });
 });
 
@@ -525,10 +497,10 @@ describe("le suivi : le périmètre face à l'objectif, soi face à sa part", ()
     await demarre(manager.id);
     await demarre(manager.id);
 
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "D_PLUS", cible: "4" })));
-    attendreReussite(await fixer(contexteDUn(directeur), objectif(manager.id, { indicateur: "D_PLUS", cible: "2" })));
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "D_PLUS", debutPeriode: "2026-11-01", cible: "4" })));
+    attendreReussite(await fixer(contexteDUn(directeur), objectif(manager.id, { indicateur: "D_PLUS", debutPeriode: "2026-11-01", cible: "2" })));
 
-    const lu = await lire(ctx);
+    const lu = await lire(ctx, "MOIS", "2026-11-01");
     const sien = lu.objectifs.find((o) => o.utilisateurId === directeur.id && o.indicateur === "D_PLUS")!;
     // Le périmètre (3) se compare à l'objectif (4), sa production (1) à sa part (2).
     expect([sien.realise.perimetre, sien.realise.personnel, sien.part]).toEqual([3, 1, 2]);
@@ -536,9 +508,7 @@ describe("le suivi : le périmètre face à l'objectif, soi face à sa part", ()
 });
 
 describe("ETP en mission et croissance organique", () => {
-  it("un temps partiel compte au prorata, plein temps sinon ; salarié ou freelance par le contrat", () => {
-    expect(poidsEtp(60)).toBe(60);
-    expect(poidsEtp(null)).toBe(100);
+  it("salarié ou freelance par le contrat", () => {
     expect(natureDuContrat({ propositionContrat: "FREELANCE", typeContrat: "SALARIE" })).toBe("FREELANCE");
     expect(natureDuContrat({ propositionContrat: null, typeContrat: "LES_DEUX" })).toBeNull();
   });
@@ -564,34 +534,43 @@ describe("ETP en mission et croissance organique", () => {
     };
     // Avant le trimestre, toujours en mission : compte, sans être une croissance.
     await mission(p.manager.id, "SALARIE", { debut: "2026-06-01" });
-    // Démarrée dans le trimestre, à 60 % : 0,6 ETP et un D+.
+    // Démarrée dans le trimestre, à 60 % : une personne (lot 16) et un D+.
     const partiel = await mission(p.manager.id, "FREELANCE", { debut: "2026-10-15" }, 60);
     // Terminée dans le trimestre : plus en mission au 31 décembre, une fin.
     await mission(p.directeur.id, "SALARIE", { debut: "2026-03-01", fin: "2026-11-30" });
     return { ...p, partiel };
   }
 
-  it("compte au dernier jour de la période, avec la croissance nette et le détail", async () => {
+  it("compte des personnes au dernier jour de la période, avec la croissance nette et le détail", async () => {
     const { founder, directeur, partiel } = await troisMissions();
+    const enJanvier2027 = new Date(2027, 0, 15, 10);
 
-    const lu = await lire(contexteDUn(founder), "TRIMESTRE", "2026-10-01");
+    const lu = await lire(contexteDUn(founder), "TRIMESTRE", "2026-10-01", enJanvier2027);
     expect(lu.indicateurs).toContain("ETP");
     const etpDuDirecteur = lu.personnes.find((p) => p.id === directeur.id)!.etp!;
+    // Lot 16 : une personne compte pour une, temps partiel compris.
     expect(etpDuDirecteur.perimetre).toEqual({
-      etpCentiemes: 160,
+      etpCentiemes: 200,
       salariesCentiemes: 100,
-      freelancesCentiemes: 60,
+      freelancesCentiemes: 100,
       nonPrecisesCentiemes: 0,
       demarrages: 1,
       fins: 1,
     });
     expect(etpDuDirecteur.personnel!.etpCentiemes).toBe(0);
 
-    // Le taux se règle par son propre chemin, journalisé.
+    // Le taux se règle toujours par son propre chemin, mais ne change plus le compte.
     attendreReussite(await missions.changerTauxOccupation(partiel.id, { tauxOccupation: "" }, contexteDUn(founder)));
-    const apres = await lire(contexteDUn(founder), "TRIMESTRE", "2026-10-01");
+    const apres = await lire(contexteDUn(founder), "TRIMESTRE", "2026-10-01", enJanvier2027);
     expect(apres.personnes.find((p) => p.id === directeur.id)!.etp!.perimetre!.etpCentiemes).toBe(200);
     attendreEchec(await missions.changerTauxOccupation(partiel.id, { tauxOccupation: "140" }, contexteDUn(founder)));
+  });
+
+  it("la période en cours se mesure aujourd'hui, pas à sa fin", async () => {
+    const { founder, directeur } = await troisMissions();
+    // Le 20 novembre : la mission du Directeur, finie le 30, compte encore.
+    const lu = await lire(contexteDUn(founder), "TRIMESTRE", "2026-10-01", new Date(2026, 10, 20, 10));
+    expect(lu.personnes.find((p) => p.id === directeur.id)!.etp!.perimetre!.etpCentiemes).toBe(300);
   });
 
   it("la croissance organique est la variation des ETP, et celle du trimestre est la somme de ses mois", async () => {
@@ -601,10 +580,10 @@ describe("ETP en mission et croissance organique", () => {
       const parPersonne = await lireCroissanceOrganique(perimetre, { debut: dateDeCle(debut), fin: bornesPeriode(fin, "MOIS").fin });
       return { manager: parPersonne.get(manager.id) ?? 0, directeur: parPersonne.get(directeur.id) ?? 0 };
     };
-    expect(await croissance("2026-10-01", "2026-10-01")).toEqual({ manager: 60, directeur: 0 });
+    expect(await croissance("2026-10-01", "2026-10-01")).toEqual({ manager: 100, directeur: 0 });
     expect(await croissance("2026-11-01", "2026-11-01")).toEqual({ manager: 0, directeur: 0 });
     expect(await croissance("2026-12-01", "2026-12-01")).toEqual({ manager: 0, directeur: -100 });
-    expect(await croissance("2026-10-01", "2026-12-01")).toEqual({ manager: 60, directeur: -100 });
+    expect(await croissance("2026-10-01", "2026-12-01")).toEqual({ manager: 100, directeur: -100 });
   });
 });
 
@@ -685,21 +664,22 @@ describe("le lundi de Pentecôte", () => {
 });
 
 describe("reconduire l'année précédente", () => {
-  it("reprend la saisie telle qu'elle a été tapée, sans remplacer ce qui est déjà fixé", async () => {
+  it("recopie chaque mois sur le même mois, sans remplacer ce qui est déjà fixé", async () => {
     const { founder, directeur, autreDirecteur } = await pyramide();
     const ctx = contexteDUn(founder);
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "RT", periodicite: "SEMAINE", debutPeriode: "2026-01-05", cible: "2" })));
-    attendreReussite(await fixer(ctx, objectif(autreDirecteur.id, { indicateur: "RT", periodicite: "MOIS", debutPeriode: "2026-01-01", cible: "7" })));
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "RT", cible: "2", jusquALaFinDeLAnnee: true })));
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "RT", debutPeriode: "2026-07-01", cible: "5" })));
+    attendreReussite(await fixer(ctx, objectif(autreDirecteur.id, { indicateur: "RT", cible: "7" })));
     const enDecembre = new Date(2026, 11, 15);
     attendreReussite(
-      await fixer(ctx, objectif(autreDirecteur.id, { indicateur: "RT", periodicite: "MOIS", debutPeriode: "2027-01-01", cible: "11" }), enDecembre),
+      await fixer(ctx, objectif(autreDirecteur.id, { indicateur: "RT", debutPeriode: "2027-01-01", cible: "11" }), enDecembre),
     );
 
     const bilan = attendreReussite(await objectifs.reconduireObjectifsAnneePrecedente({ annee: 2027 }, ctx, enDecembre));
     expect([bilan.reconduits, bilan.dejaFixes]).toEqual([1, 1]);
-    // « 2 / semaine » en 2027 : 2/5 par jour ouvré, sur 254 jours.
-    expect(await valeurExacte(directeur.id, "RT", "2027-01-01", "2027-12-31")).toEqual(fraction(2 * 254, 5));
-    expect(await valeur(autreDirecteur.id, "RT", "2027-01-01", "2027-12-31")).toBe(132);
+    expect(await valeur(directeur.id, "RT", "2027-07-01", "2027-07-31")).toBe(5);
+    expect(await valeur(directeur.id, "RT", "2027-01-01", "2027-12-31")).toBe(11 * 2 + 5);
+    expect(await valeur(autreDirecteur.id, "RT", "2027-01-01", "2027-12-31")).toBe(11);
   });
 });
 
@@ -759,13 +739,10 @@ describe("la conversion des objectifs du lot 10a", () => {
     attendreReussite(await conversion.convertirObjectifs(contexteDUn(cosmic), LE_12_NOVEMBRE));
     expect(await db.objectif.count()).toBe(avant);
 
-    // LE PASSÉ À L'IDENTIQUE : 60 la semaine du 11 novembre, malgré ses quatre jours.
-    expect(await valeur(manager.id, "COLD_CALL", "2026-11-09", "2026-11-15")).toBe(60);
-    expect(await valeur(manager.id, "COLD_CALL", "2026-11-02", "2026-11-08")).toBe(60);
+    // Le rythme converti se lit au mois (lot 16), arrondi à l'unité tant que
+    // « Convertir » ne l'a pas posé en lignes mensuelles.
     expect(await valeur(manager.id, "BESOIN", "2026-11-01", "2026-11-30")).toBe(8);
-    expect(await valeur(manager.id, "P_PLUS", "2026-11-09", "2026-11-15")).toBe(3);
-    // LA SUITE : 60 par semaine pleine, 12 par jour ouvré en décembre.
-    expect(await valeur(manager.id, "COLD_CALL", "2026-11-16", "2026-11-22")).toBe(60);
+    // LA SUITE : 12 par jour ouvré en décembre.
     expect(await valeur(manager.id, "COLD_CALL", "2026-12-01", "2026-12-31")).toBe(12 * 22);
     expect(await valeur(directeur.id, "ETP", "2026-11-01", "2026-11-30")).toBe(300);
     expect(await valeur(directeur.id, "MARGE", "2026-11-01", "2026-11-30")).toBeNull();

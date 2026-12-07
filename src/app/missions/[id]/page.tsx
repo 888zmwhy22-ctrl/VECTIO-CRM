@@ -201,8 +201,8 @@ export default async function FicheMission({
               <LigneInfo libelle="Démarrage réel">
                 {mission.demarrageReelLe ? formaterDate(mission.demarrageReelLe) : <Vide />}
               </LigneInfo>
-              {/* Correction du lot 10a : un temps partiel compte au prorata
-                  dans les ETP en mission. */}
+              {/* Le taux sert à l'estimation du variable et à la vigilance ; depuis le lot 16,
+                  les ETP en mission comptent des personnes entières. */}
               <LigneInfo libelle="Taux d'occupation">
                 <TauxOccupation
                   missionId={mission.id}

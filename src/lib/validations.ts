@@ -2388,6 +2388,11 @@ export const schemaObjectif = z.object({
             : valeur,
     z.string().trim().max(30).nullable(),
   ),
+  // Lot 16 : « 8 » sur mai vaut aussi pour juin… décembre. Absent = ce mois seul.
+  jusquALaFinDeLAnnee: z.preprocess(
+    (valeur) => valeur === true || valeur === "true" || valeur === "on",
+    z.boolean(),
+  ),
 });
 
 /** Un seuil : un entier positif ou nul, raisonnable. */

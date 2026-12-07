@@ -42,8 +42,10 @@ import {
   ventilerCra,
   imputerCoutsReels,
   bornesDuMois,
+  previsionMensuelle,
   type CoutManquant,
   type MotifNonVentile,
+  type PrevisionAnnuelle,
 } from "@/lib/finance";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
 import { coutJournalierDe, parametresPourLeMois, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
@@ -1410,4 +1412,60 @@ export async function lireCoutEtMargeMission(
   const cout = coutJournalierDe(mission.candidat, await parametresFinanciersAu(maintenant));
   if (!cout.connu) return { cout: null, reserve: false, raison: RAISONS_COUT_INCONNU[cout.raison] };
   return avecMarge(cout, false);
+}
+
+// -----------------------------------------------------------------------------
+//  Le prévisionnel de l'année, mois par mois (lot 16)
+// -----------------------------------------------------------------------------
+
+/**
+ * LE CA ET LA MARGE BRUTE PRÉVISIONNELS DE L'ANNÉE, MOIS PAR MOIS — l'onglet
+ * Finance du tableau de bord. Réservé à `VOIR_FINANCE` (règle 55) : `null`
+ * pour les autres, et l'écran n'affiche rien.
+ *
+ * Le calcul est `previsionMensuelle` (`src/lib/finance.ts`), même règle que
+ * le CA prévisionnel de `lireChiffresFinanciers`. Le coût : celui SAISI sur
+ * la mission, sinon le coût CALCULÉ pour qui voit le salaire (règle 19) ;
+ * sinon il est inconnu, et la mission sort de la marge — jamais un zéro.
+ * Le périmètre est celui des CHIFFRES, sans les accès partagés (règle 32).
+ */
+/** Le prévisionnel d'une année, tel que l'écran le reçoit. */
+export type PrevisionFinanciere = PrevisionAnnuelle & { annee: number };
+
+export async function lirePrevisionnelFinancier(
+  filtres: { annee: number } & Pick<FiltresPilotage, "portee" | "agenceId" | "proprietaireId">,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<PrevisionFinanciere | null> {
+  if (!voitLaFinance(contexte)) return null;
+  const perimetreComplet = await perimetreDe(contexte, { partages: false });
+  const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
+  const debutAnnee = new Date(filtres.annee, 0, 1);
+  const finAnnee = new Date(filtres.annee, 11, 31, 23, 59, 59, 999);
+
+  const missions = await db.mission.findMany({
+    where: {
+      ...ACTIF,
+      ...filtreBesoinsParPortee(filtres.portee),
+      ...(filtres.agenceId ? { agenceId: filtres.agenceId } : {}),
+      statut: { in: ["A_DEMARRER", "EN_COURS", "TERMINEE"] },
+      // Une mission qui commence après l'année, ou finie avant, n'y produit
+      // rien : `previsionMensuelle` l'écarterait, la base le fait d'abord.
+      // Jamais de `NOT` sur une date facultative : il ferait disparaître les
+      // missions sans fin réelle (piège connu) — on écrit ce qu'on GARDE. Le
+      // périmètre est un `AND` lui aussi : il entre dans la même liste.
+      AND: [
+        ...(filtreMissions(perimetre).AND ?? []),
+        { OR: [{ demarrageReelLe: { lte: finAnnee } }, { demarrageReelLe: null, demarragePrevuLe: { lte: finAnnee } }] },
+        { OR: [{ finReelleLe: null }, { finReelleLe: { gte: debutAnnee } }] },
+      ],
+    },
+    select: { ...CHAMPS_MISSION, candidatId: true },
+  });
+  const coutsCalcules = await coutsCalculesVisibles(
+    missions.filter((mission) => mission.coutJournalier === null).map((mission) => mission.candidatId),
+    contexte,
+    maintenant,
+  );
+  return { annee: filtres.annee, ...previsionMensuelle(avecCoutCalcule(missions, coutsCalcules), filtres.annee) };
 }

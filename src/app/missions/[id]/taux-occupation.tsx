@@ -2,7 +2,8 @@
 
 /**
  * Le taux d'occupation d'une mission à temps partiel (correction du lot
- * 10a) : il pèse au prorata dans les « ETP en mission ». Vide = plein temps.
+ * 10a). Vide = plein temps. Depuis le lot 16, les « ETP en mission » comptent
+ * des personnes entières : le taux ne joue plus sur eux.
  * Le service vérifie le droit et journalise (règle 15) ; l'écran transmet.
  */
 

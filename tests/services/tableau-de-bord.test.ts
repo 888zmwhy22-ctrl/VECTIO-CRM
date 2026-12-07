@@ -77,8 +77,8 @@ async function objectifEnBase(
   fixeParId: string,
   indicateur: string,
   cible: number,
-  periodicite: PeriodiciteObjectif = "SEMAINE",
-  debutPeriode = SEMAINE,
+  periodicite: PeriodiciteObjectif = "MOIS",
+  debutPeriode = MOIS,
 ) {
   return objectifSurPeriode({ utilisateurId, fixeParId, periodicite, debutPeriode, indicateur, cible });
 }
@@ -225,34 +225,18 @@ describe("les chiffres de la grille", () => {
     expect(ligne(tableau, manager.id, "RDV")?.cases[courante - 1].tauxTransformation).toBeNull();
   });
 
-  it("une case se colore selon la PART de la personne, pas selon l'objectif de son équipe", async () => {
-    const { directeur, manager, alternant } = await pyramide();
+  it("une semaine n'a pas d'objectif (lot 16) : la case montre le réalisé, sans couleur", async () => {
+    const { directeur, manager } = await pyramide();
     const compte = await creerCompte();
-    // Le Manager reçoit 10 cold calls, en confie 6 à l'Alternant : sa part est 4.
     await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 10);
-    await objectifEnBase(alternant.id, manager.id, "COLD_CALL", 6);
     await coldCalls(manager.id, 4, new Date(2026, 10, 10, 10), compte.id);
 
     const tableau = await lire(directeur);
-    const courante = indexSemaine(tableau, SEMAINE);
-    expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[courante]).toMatchObject({
+    expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[indexSemaine(tableau, SEMAINE)]).toMatchObject({
       valeur: 4,
-      objectif: 4,
-      etat: "ATTEINT",
+      objectif: null,
+      etat: "NEUTRE",
     });
-    expect(ligne(tableau, alternant.id, "COLD_CALL")?.cases[courante]).toMatchObject({ objectif: 6, etat: "EN_RETARD" });
-  });
-
-  it("sans objectif de semaine, la case reçoit la part EXACTE du mois, fériés retirés", async () => {
-    const { directeur, manager } = await pyramide();
-    // 42 RT en novembre (20 jours ouvrés, le 11 est férié) → 2,1 par jour ;
-    // la semaine du 9 au 15 n'en a que quatre → 8,4.
-    await objectifEnBase(manager.id, directeur.id, "RT", 42, "MOIS", MOIS);
-
-    const tableau = await lire(directeur);
-    const caseRt = ligne(tableau, manager.id, "RT")?.cases[indexSemaine(tableau, SEMAINE)];
-    expect(caseRt?.objectifDerive).toBe(true);
-    expect(caseRt?.objectif).toBeCloseTo(8.4, 10);
   });
 
   it("filtrer une société retire les cold calls passés pour l'autre", async () => {
@@ -270,7 +254,7 @@ describe("les chiffres de la grille", () => {
 });
 
 describe("les jauges", () => {
-  it("une équipe face à l'objectif du responsable, avec « réparti · ta part »", async () => {
+  it("une équipe face à l'objectif du responsable, avec « réparti · ta part », au mois", async () => {
     const { founder, directeur, manager, alternant } = await pyramide();
     const compte = await creerCompte();
     await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
@@ -279,15 +263,30 @@ describe("les jauges", () => {
     await coldCalls(alternant.id, 3, new Date(2026, 10, 11, 10), compte.id);
     await coldCalls(directeur.id, 1, new Date(2026, 10, 11, 10), compte.id);
 
-    const equipe = (await lire(directeur)).jauges.find((j) => j.indicateur === "COLD_CALL")!;
+    const equipe = (await lire(directeur, { periodicite: "MOIS" })).jauges.find((j) => j.indicateur === "COLD_CALL")!;
     expect(equipe).toMatchObject({ cible: 20, realise: 9, reparti: 12, part: 8, realisePersonnel: 1 });
     expect(equipe.fixePar).toBeTruthy();
 
     // « Moi seul » : sa production face à SA PART.
-    const seul = (await lire(directeur, { periodicite: "SEMAINE", equipe: "moi" })).jauges.find(
+    const seul = (await lire(directeur, { periodicite: "MOIS", equipe: "moi" })).jauges.find(
       (j) => j.indicateur === "COLD_CALL",
     )!;
     expect(seul).toMatchObject({ cible: 8, realise: 1, reparti: null });
+  });
+
+  it("à la semaine, la jauge montre le réalisé et le reste à faire du mois", async () => {
+    const { founder, directeur } = await pyramide();
+    const compte = await creerCompte();
+    await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
+    // Une semaine plus tôt dans le mois, puis la semaine en cours.
+    await coldCalls(directeur.id, 6, new Date(2026, 10, 3, 10), compte.id);
+    await coldCalls(directeur.id, 4, new Date(2026, 10, 10, 10), compte.id);
+
+    const jauge = (await lire(directeur, { periodicite: "SEMAINE", equipe: "moi" })).jauges.find(
+      (j) => j.indicateur === "COLD_CALL",
+    )!;
+    expect(jauge).toMatchObject({ cible: null, realise: 4, resteDuMois: 10 });
+    expect(jauge.moisDeReference).toBeTruthy();
   });
 
   it("un indicateur sans objectif n'a pas de jauge ; l'ETP en a une à chaque échelle, même sans cible", async () => {
@@ -318,13 +317,12 @@ describe("les jauges", () => {
     const etp = (await lire(directeur, { periodicite: "MOIS" })).jauges.find((j) => j.indicateur === "ETP")!;
     expect(etp.cible).toBe(300);
     expect(etp.realise).toBe(100);
-    expect(etp.explication).toContain("niveau visé");
     expect(etp.etp?.demarrages).toBe(1);
   });
 });
 
 describe("Ma journée", () => {
-  it("donne ma part des objectifs de la semaine, et qui les a fixés", async () => {
+  it("donne ma part des objectifs du mois, et qui les a fixés", async () => {
     const { directeur, manager, alternant } = await pyramide();
     const compte = await creerCompte();
     await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 60);

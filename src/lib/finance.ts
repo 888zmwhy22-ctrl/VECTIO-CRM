@@ -596,20 +596,112 @@ export function caPrevisionnel(
 
   for (const mission of missions) {
     if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER") continue;
-
-    const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
-    const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
-
-    const depuis = debut > du ? debut : du;
-    const jusqua = fin !== null && fin < au ? fin : au;
-    const ouvres = joursOuvresEntre(depuis, jusqua);
-    if (ouvres === 0) continue;
-
-    joursOuvres += ouvres;
-    centimes += caDunJour(tjmEnVigueur(mission, jusqua), ouvres * 100);
+    const part = productionSur(mission, du, au);
+    if (!part) continue;
+    joursOuvres += part.joursOuvres;
+    centimes += caDunJour(part.tjmEuros, part.joursOuvres * 100);
   }
 
   return { centimes, joursOuvres };
+}
+
+/**
+ * CE QU'UNE MISSION PRODUIT SUR UNE FENÊTRE — la règle du prévisionnel, écrite
+ * UNE fois pour `caPrevisionnel` et `previsionMensuelle` : jours ouvrés entre
+ * son démarrage (réel, sinon prévu) et sa fin (réelle, sinon celle qui fait
+ * foi, sinon la fin de la fenêtre), au TJM en vigueur à la fin de la
+ * fenêtre. `null` si elle ne produit rien dessus.
+ */
+function productionSur(
+  mission: MissionPourChiffres,
+  du: Date,
+  au: Date,
+): { joursOuvres: number; tjmEuros: number; sansFin: boolean } | null {
+  const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+  const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
+  const depuis = debut > du ? debut : du;
+  const jusqua = fin !== null && fin < au ? fin : au;
+  const ouvres = joursOuvresEntre(depuis, jusqua);
+  if (ouvres === 0) return null;
+  return { joursOuvres: ouvres, tjmEuros: tjmEnVigueur(mission, jusqua), sansFin: fin === null };
+}
+
+/** Un mois du prévisionnel (lot 16). */
+export type PrevisionDuMois = {
+  /** 1 à 12. */
+  mois: number;
+  caCentimes: number;
+  /** La marge brute des missions dont le coût est CONNU. */
+  margeCentimes: number;
+  /** Le CA des missions sans coût connu : il n'entre pas dans la marge. */
+  caSansCoutCentimes: number;
+};
+
+export type PrevisionAnnuelle = {
+  mois: PrevisionDuMois[];
+  caCentimes: number;
+  margeCentimes: number;
+  caSansCoutCentimes: number;
+  /** Missions de l'année dont le coût est inconnu. */
+  missionsSansCout: number;
+  /** Missions en cours ou à démarrer sans fin connue, comptées jusqu'au 31 décembre. */
+  missionsSansFin: number;
+  missions: number;
+};
+
+/**
+ * LE CA ET LA MARGE BRUTE PRÉVISIONNELS, MOIS PAR MOIS (lot 16, décision de
+ * Louis du 07/12/2026). Pour chaque mois de l'année, ce que les missions
+ * produisent — terminées comprises, pour les mois passés : l'onglet montre
+ * l'année entière —, par la même règle que `caPrevisionnel`
+ * (`productionSur`). La marge brute = (TJM − coût journalier) × jours.
+ *
+ * UN COÛT INCONNU N'EST JAMAIS COMPTÉ ZÉRO (règle 18) : la mission sort de la
+ * marge, son CA est compté à part (`caSansCoutCentimes`) et l'écran le dit.
+ * Une marge partielle qui se présenterait comme entière mentirait.
+ */
+export function previsionMensuelle(missions: readonly MissionPourChiffres[], annee: number): PrevisionAnnuelle {
+  const mois: PrevisionDuMois[] = Array.from({ length: 12 }, (_, i) => ({
+    mois: i + 1,
+    caCentimes: 0,
+    margeCentimes: 0,
+    caSansCoutCentimes: 0,
+  }));
+  const sansCout = new Set<string>();
+  const sansFin = new Set<string>();
+  const comptees = new Set<string>();
+
+  for (const mission of missions) {
+    if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER" && mission.statut !== "TERMINEE") continue;
+    for (const ligne of mois) {
+      const du = new Date(annee, ligne.mois - 1, 1);
+      const au = new Date(annee, ligne.mois, 0, 23, 59, 59, 999);
+      const part = productionSur(mission, du, au);
+      if (!part) continue;
+      comptees.add(mission.id);
+      if (part.sansFin && mission.statut !== "TERMINEE") sansFin.add(mission.id);
+      const ca = caDunJour(part.tjmEuros, part.joursOuvres * 100);
+      ligne.caCentimes += ca;
+      if (mission.coutJournalier === null) {
+        sansCout.add(mission.id);
+        ligne.caSansCoutCentimes += ca;
+      } else {
+        ligne.margeCentimes += caDunJour(part.tjmEuros - mission.coutJournalier, part.joursOuvres * 100);
+      }
+    }
+  }
+
+  const somme = (cle: "caCentimes" | "margeCentimes" | "caSansCoutCentimes") =>
+    mois.reduce((total, ligne) => total + ligne[cle], 0);
+  return {
+    mois,
+    caCentimes: somme("caCentimes"),
+    margeCentimes: somme("margeCentimes"),
+    caSansCoutCentimes: somme("caSansCoutCentimes"),
+    missionsSansCout: sansCout.size,
+    missionsSansFin: sansFin.size,
+    missions: comptees.size,
+  };
 }
 
 // -----------------------------------------------------------------------------
