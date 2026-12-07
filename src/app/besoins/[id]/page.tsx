@@ -26,7 +26,7 @@ import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
-import { suggererCandidats } from "@/lib/services/positionnements";
+import { lireCorrespondances, suggererCandidats } from "@/lib/services/positionnements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
@@ -83,7 +83,10 @@ export default async function FicheBesoin({
     lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournalReserve("BESOIN", id, contexte),
-    suggererCandidats(id, contexte),
+    // Lot 19 : allumé, le décompte complet et les vingt premiers profils.
+    fonctionActive("CORRESPONDANCE_BESOIN")
+      ? lireCorrespondances(id, contexte)
+      : suggererCandidats(id, contexte).then((r) => (r.succes ? { ...r, donnees: { total: null, profils: r.donnees } } : r)),
   ]);
 
   // Inexistant ou hors périmètre : la même réponse dans les deux cas.
@@ -173,7 +176,8 @@ export default async function FicheBesoin({
           <CandidatsPositionnes
             besoinId={besoin.id}
             positionnements={besoin.positionnements}
-            suggestions={suggestions.succes ? suggestions.donnees : []}
+            suggestions={suggestions.succes ? suggestions.donnees.profils : []}
+            totalCorrespondances={suggestions.succes ? suggestions.donnees.total : null}
             // On ne staffe ni un besoin archivé, ni un besoin terminé.
             lectureSeule={besoin.archiveLe !== null || !STATUTS_BESOIN_ACTIFS.includes(besoin.statut)}
           />

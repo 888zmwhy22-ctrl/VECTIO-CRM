@@ -27,6 +27,8 @@
  * =============================================================================
  */
 
+import { fonctionActive } from "@/lib/interrupteurs";
+import { compterCorrespondances } from "@/lib/services/positionnements";
 import { listerInformationsEnRetard } from "@/lib/services/information-rgpd";
 import { lireRappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { lireRelancesQualite } from "@/lib/services/reclamations";
@@ -106,6 +108,11 @@ export type BesoinAStaffer = {
   statut: string;
   candidatsActifs: number;
   cvEnvoyes: number;
+  /**
+   * Lot 19 : les profils qui correspondent et ne sont pas encore
+   * positionnés — `null` quand l'interrupteur est éteint.
+   */
+  profilsQuiCorrespondent: number | null;
 };
 
 export type MaJournee = Awaited<ReturnType<typeof construireMaJournee>>;
@@ -250,10 +257,23 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
         statut: besoin.statut,
         candidatsActifs: besoin.positionnements.filter((p) => p.etape !== "REFUSE").length,
         cvEnvoyes: besoin.positionnements.filter((p) => p.etape === "SHOOTE").length,
+        profilsQuiCorrespondent: null,
         priorite: besoin.priorite,
       }),
     )
     .sort(urgenceDUnBesoin);
+
+  // Lot 19 : l'alerte « N profils correspondent », calculée à l'affichage
+  // (règle 20) par le calcul de la carte du besoin, pour les besoins montrés.
+  const affiches = aStaffer.slice(0, BESOINS_AFFICHES);
+  if (fonctionActive("CORRESPONDANCE_BESOIN")) {
+    const profils = await compterCorrespondances(
+      affiches.map((besoin) => besoin.id),
+      contexte,
+      maintenant,
+    );
+    for (const besoin of affiches) besoin.profilsQuiCorrespondent = profils.get(besoin.id) ?? 0;
+  }
 
   const charge: Charge = chargeBusiness({
     besoinsOuverts: besoins.length,
@@ -301,7 +321,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesRh,
     actionsDocuments,
     clientsSansNouvelles,
-    besoinsAStaffer: aStaffer.slice(0, BESOINS_AFFICHES),
+    besoinsAStaffer: affiches,
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],
     prospection,

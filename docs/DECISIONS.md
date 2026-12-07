@@ -112,6 +112,23 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 19 — Profils qui correspondent à un besoin (07/12/2026)
+
+Couvert par `tests/services/correspondances-besoin.test.ts` et
+`npm run test:ecrans` (contrôle 38). Interrupteur `CORRESPONDANCE_BESOIN` :
+allumé en recette, éteint en production. Aucune permission nouvelle — rien à
+cocher pour BUSINESS MANAGER.
+
+- [ ] Fiche d'un besoin : « N profils correspondent », cinq lignes puis
+      « Voir les N » ; chaque ligne dit sa raison en une ligne (survol : la
+      raison entière)
+- [ ] Un consultant en intercontrat porte « Intercontrat depuis le … » et
+      passe devant à compétences égales — pas devant un profil qui a une
+      compétence de plus
+- [ ] « Positionner » le fait passer en « CV envoyé »
+- [ ] Ma journée › Besoins à staffer : « N profils correspondent » sur la
+      ligne du besoin, et « Positionner » mène à la carte
+
 ### Lot 18 — Mode appel seul (07/12/2026)
 
 Couvert par `npm run test:ecrans` (contrôle 13, adapté). Interrupteur

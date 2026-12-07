@@ -3028,6 +3028,90 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
   verifier("aucune facture en double : un numéro, une facture", doubles.length === 0, doubles.slice(0, 5).join(", "));
 }
 
+/**
+ * 38. LES PROFILS QUI CORRESPONDENT À UN BESOIN (lot 19). Pour chaque actif :
+ *   · le nombre annoncé sur un besoin et celui de l'alerte de Ma journée sont
+ *     le même — un total et sa reprise comptent la même chose ;
+ *   · la carte montre min(N, 5) profils, et « Voir les » quand il y en a plus ;
+ *   · chaque profil montré s'ouvre pour qui le voit (règle du vivier) ;
+ *   · un badge « Intercontrat » ne se pose que sur quelqu'un sans mission en
+ *     cours ni à démarrer.
+ */
+async function lesProfilsQuiCorrespondent(utilisateurs: Personne[]) {
+  titre("38. Les profils qui correspondent à un besoin (lot 19)");
+  if (!fonctionsActives().has("CORRESPONDANCE_BESOIN")) return;
+  const lecteurs = utilisateurs.filter((u) => u.habilitation);
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+    return;
+  }
+
+  /** Ce que la carte du besoin annonce et montre, pour cette personne. */
+  const carte = async (besoinId: string, qui: Personne) => {
+    const page = await ouvrir(`/besoins/${besoinId}`, qui);
+    const total = Number(/data-profils-total="(\d+)"/.exec(page.html)?.[1] ?? -1);
+    const lignes = [...page.html.matchAll(/<li[^>]*data-profil[^>]*>([\s\S]*?)<\/li>/g)].map((m) => ({
+      id: /href="\/candidats\/([^"#?]+)"/.exec(m[1])?.[1] ?? "",
+      intercontrat: m[1].includes("Intercontrat"),
+    }));
+    return { statut: page.statut, total, lignes, voirPlus: page.texte.includes("Voir les") };
+  };
+
+  // Les besoins à staffer de la démonstration, vus par le fondateur.
+  const besoins = await db.besoin.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { archiveLe: null, statut: { in: ["OUVERT", "SHOOTE"] } },
+    select: { id: true, titre: true },
+    take: 8,
+  });
+  let avecProfils = 0;
+  for (const besoin of besoins) {
+    const lu = await carte(besoin.id, fondateur);
+    if (lu.statut !== 200 || lu.total < 0) {
+      verifier(`« ${besoin.titre} » montre sa carte de profils`, false, `Statut ${lu.statut}.`);
+      continue;
+    }
+    if (lu.total > 0) avecProfils++;
+    verifier(
+      `« ${besoin.titre} » : ${lu.total} annoncé(s), ${lu.lignes.length} montré(s)${lu.total > 5 ? ", et « Voir les »" : ""}`,
+      lu.lignes.length === Math.min(lu.total, 5) && lu.voirPlus === lu.total > 5,
+      `Annoncé ${lu.total}, lignes ${lu.lignes.length}, « Voir les » ${lu.voirPlus}.`,
+    );
+    const marques = lu.lignes.filter((l) => l.intercontrat).map((l) => l.id);
+    if (marques.length > 0) {
+      const fiches = await db.candidat.findMany({
+        orderBy: ORDRE_FIXE,
+        where: { id: { in: marques } },
+        select: { missions: { where: { archiveLe: null, statut: { in: ["A_DEMARRER", "EN_COURS"] } }, select: { id: true } } },
+      });
+      verifier(
+        `« ${besoin.titre} » : « Intercontrat » ne marque qu'un consultant sans mission`,
+        fiches.length === marques.length && fiches.every((f) => f.missions.length === 0),
+      );
+    }
+  }
+  verifier("au moins un besoin de la démonstration a des profils (sinon ce contrôle ne prouve rien)", avecProfils > 0);
+
+  for (const lecteur of lecteurs) {
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", lecteur);
+    const alertes = [...new Set([...journee.html.matchAll(/href="\/besoins\/([^"#]+)#profils"/g)].map((m) => m[1]))];
+    for (const besoinId of alertes.slice(0, 3)) {
+      const lu = await carte(besoinId, lecteur);
+      const phrase = `${lu.total} profil${lu.total > 1 ? "s correspondent" : " correspond"}`;
+      verifier(
+        `${lecteur.prenom} : l'alerte de Ma journée annonce les ${lu.total} profil(s) du besoin`,
+        lu.total > 0 && journee.texte.includes(phrase),
+        `Carte : ${lu.total} ; « ${phrase} » ${journee.texte.includes(phrase) ? "présent" : "absent"} dans Ma journée.`,
+      );
+      for (const ligne of lu.lignes) {
+        const fiche = await ouvrir(`/candidats/${ligne.id}`, lecteur);
+        verifier(`${lecteur.prenom} : un profil montré s'ouvre`, fiche.statut === 200, `Statut ${fiche.statut}.`);
+      }
+    }
+  }
+}
+
 async function quiVoitQuoi(utilisateurs: Personne[]) {
   titre("35. Qui voit quoi : finance et qualité (lot 15)");
   const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
@@ -3210,6 +3294,7 @@ async function main() {
     await quiVoitQuoi(utilisateurs);
     await leTableauDeBordDuLot16(utilisateurs);
     await lEspaceFinance(utilisateurs);
+    await lesProfilsQuiCorrespondent(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

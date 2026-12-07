@@ -633,10 +633,23 @@ export async function MaJournee({
                         <Badge ton="info" petit>{pluriel(besoin.cvEnvoyes, "CV envoyé", "CV envoyés")}</Badge>
                       )
                     }
-                    action={{
-                      libelle: besoin.candidatsActifs === 0 ? "Sourcer" : "Positionner",
-                      href: `/besoins/${besoin.id}`,
-                    }}
+                    // Lot 19 : des profils correspondent — l'alerte mène à eux.
+                    alerte={
+                      besoin.profilsQuiCorrespondent
+                        ? {
+                            texte: `${pluriel(besoin.profilsQuiCorrespondent, "profil correspond", "profils correspondent")}`,
+                            ton: "attention",
+                          }
+                        : undefined
+                    }
+                    action={
+                      besoin.profilsQuiCorrespondent
+                        ? { libelle: "Positionner", href: `/besoins/${besoin.id}#profils` }
+                        : {
+                            libelle: besoin.candidatsActifs === 0 ? "Sourcer" : "Positionner",
+                            href: `/besoins/${besoin.id}`,
+                          }
+                    }
                   />
                 ))
               )}

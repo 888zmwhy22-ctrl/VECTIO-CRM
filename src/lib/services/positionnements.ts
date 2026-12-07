@@ -68,6 +68,9 @@ import { exigerDroit } from "@/lib/services/droits";
 import { manque, messageManques } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
 import { creerMissionDuRPlus } from "@/lib/services/missions";
+import { listerConsultants } from "@/lib/services/consultants";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { addDays } from "date-fns";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import {
   exigerDroitSurFiche,
@@ -551,25 +554,76 @@ export type Suggestion = {
   score: number;
   /** Ce qui justifie la suggestion, en clair : « 4 compétences sur 5 ». */
   raisons: string[];
+  /**
+   * Lot 19 : un consultant SALARIÉ sans mission (intercontrat). `true` sans
+   * date quand le début ne se calcule pas ; la date sinon.
+   */
+  intercontrat: { depuis: Date | null } | null;
 };
 
-/** Nombre de suggestions affichées : au-delà, la liste ne fait plus gagner de temps. */
+/** Lot 19 : le décompte complet, et les meilleurs profils. */
+export type Correspondances = {
+  /** Tous les profils qui correspondent — c'est le nombre annoncé. */
+  total: number;
+  /** Les `PROFILS_MAX` premiers, dans l'ordre de classement. */
+  profils: Suggestion[];
+};
+
+/** Nombre de suggestions de l'ancienne carte (et de l'API) : au-delà, la liste ne fait plus gagner de temps. */
 const SUGGESTIONS_MAX = 8;
+/**
+ * Lot 19 : les profils montrés sur un besoin. Vingt, parce que c'est la
+ * présélection que l'IA du lot 20 reclassera — jamais plus.
+ */
+export const PROFILS_MAX = 20;
 /** Plafond de la présélection en base, avant le classement en mémoire. */
 const PRESELECTION_MAX = 300;
+/** Score minimal : une compétence du besoin au moins. */
+const SCORE_MINIMAL = 10;
+/**
+ * LOT 19 — L'INTERCONTRAT PASSE DEVANT À SCORE PROCHE (décision de Louis,
+ * 07/12/2026) : un salarié sans mission coûte chaque jour. Il compte déjà
+ * « disponible » (5 points) ; le bonus de 4 s'y ajoute, et les deux restent
+ * SOUS une compétence (10) — il départage la disponibilité, la séniorité ou
+ * le tarif, jamais une compétence de moins (un test le vérifie). À score
+ * égal, l'intercontrat d'abord.
+ */
+const BONUS_INTERCONTRAT = 4;
 
 /**
- * Candidats existants qui correspondent au besoin, classés.
+ * Les consultants SALARIÉS en intercontrat aujourd'hui, avec le début de
+ * l'intercontrat. Lu par `listerConsultants`, seul calcul de l'occupation
+ * (règle 19) : pas de mission en cours ni à démarrer, et payé au salaire —
+ * un freelance sans mission n'est pas en intercontrat.
+ */
+async function consultantsEnIntercontrat(maintenant: Date): Promise<Map<string, Date | null>> {
+  const consultants = await listerConsultants({}, maintenant);
+  return new Map(
+    consultants
+      // Ni occupé aujourd'hui, ni pris plus tard : libre, vraiment.
+      .filter((c) => c.situation === "INTERCONTRAT" && !c.auTjm && !c.occupe && !c.prisLe)
+      .map((c) => [c.id, c.intercontrat?.debut ?? null] as const),
+  );
+}
+
+/**
+ * Candidats existants qui correspondent au besoin, classés — et, depuis le
+ * lot 19 (interrupteur `CORRESPONDANCE_BESOIN`), les consultants en
+ * intercontrat.
  *
  * En deux temps : la base présélectionne ceux dont les compétences ou le poste
  * contiennent au moins un mot-clé du besoin ; le classement fin (combien de
  * mots, disponibilité, séniorité, tarif) se fait ensuite en mémoire, sur ce
  * sous-ensemble. Pas de moteur de recherche à installer, et la logique se lit.
+ *
+ * UN SEUL CALCUL : la carte du besoin, Ma journée et l'API le relisent.
  */
-export async function suggererCandidats(
+export async function lireCorrespondances(
   besoinId: string,
   contexte: Contexte,
-): Promise<ResultatService<Suggestion[]>> {
+  maintenant = new Date(),
+  options: { intercontrats?: Map<string, Date | null> } = {},
+): Promise<ResultatService<Correspondances>> {
   const besoin = await db.besoin.findUnique({
     where: { id: besoinId },
     select: {
@@ -592,7 +646,15 @@ export async function suggererCandidats(
   // Sans compétences renseignées, l'intitulé du besoin sert de repli : mieux
   // vaut des suggestions approximatives qu'aucune.
   const mots = motsCles(besoin.competences).length > 0 ? motsCles(besoin.competences) : motsCles(besoin.titre);
-  if (mots.length === 0) return reussite([]);
+  if (mots.length === 0) return reussite({ total: 0, profils: [] });
+
+  // Lot 19 : les consultants en intercontrat entrent dans la présélection.
+  // Un consultant EN MISSION n'y entre jamais : il n'est pas au vivier
+  // (règle 17), et le proposer serait le placer deux fois (règle 19).
+  const avecIntercontrat = fonctionActive("CORRESPONDANCE_BESOIN");
+  const intercontrats = avecIntercontrat
+    ? (options.intercontrats ?? (await consultantsEnIntercontrat(maintenant)))
+    : new Map<string, Date | null>();
 
   const candidats = await db.candidat.findMany({
     where: {
@@ -600,12 +662,19 @@ export async function suggererCandidats(
       anonymiseLe: null,
       optOut: false,
       // En process ou en veille : un candidat écarté ou désisté n'est pas
-      // suggéré, un consultant est déjà en mission.
-      statut: { in: ["EN_PROCESS", "EN_VEILLE"] },
+      // suggéré, un consultant ne l'est qu'en intercontrat.
+      OR: [
+        { statut: { in: ["EN_PROCESS", "EN_VEILLE"] } },
+        // Le calcul d'occupation fait foi, pas le statut saisi : une
+        // consultante revenue « en veille » après sa mission reste salariée
+        // sans mission (vu sur le jeu de démonstration).
+        ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
+      ],
       positionnements: { none: { besoinId } },
-      OR: mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]),
+      AND: [{ OR: mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]) }],
     },
     take: PRESELECTION_MAX,
+    orderBy: { id: "asc" },
     select: {
       id: true,
       prenom: true,
@@ -623,24 +692,29 @@ export async function suggererCandidats(
 
   // Disponible « à temps » : avant le démarrage du besoin, ou sous 30 jours
   // si le besoin n'a pas de date.
-  const limiteDispo = besoin.dateDebut ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const limiteDispo = besoin.dateDebut ?? addDays(maintenant, 30);
 
   // Lot 15 : la prétention ne se montre qu'à qui voit les rémunérations en
   // recrutement ; les autres lisent seulement qu'elle est compatible.
   const visibilite = await visibiliteFinanciereDe(contexte);
-  const suggestions = candidats
+  const classes = candidats
     .map((candidat): Suggestion => {
       const pretentionVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, candidat);
       const texte = normaliser(`${candidat.competences ?? ""} ${candidat.titre ?? ""}`);
       const trouves = mots.filter((mot) => texte.includes(mot)).length;
+      const enIntercontrat = intercontrats.has(candidat.id);
 
       const raisons = [`${trouves} compétence${trouves > 1 ? "s" : ""} sur ${mots.length}`];
       let score = trouves * 10;
 
-      if (candidat.disponibleLe && candidat.disponibleLe <= limiteDispo) {
+      if (enIntercontrat) {
+        // Sans mission, il est libre aujourd'hui : c'est sa disponibilité.
+        score += 5 + BONUS_INTERCONTRAT;
+        raisons.push("disponible");
+      } else if (candidat.disponibleLe && candidat.disponibleLe <= limiteDispo) {
         score += 5;
         raisons.push(
-          candidat.disponibleLe <= new Date() ? "disponible" : `disponible le ${formaterDate(candidat.disponibleLe)}`,
+          candidat.disponibleLe <= maintenant ? "disponible" : `disponible le ${formaterDate(candidat.disponibleLe)}`,
         );
       }
       if (besoin.seniorite && candidat.seniorite === besoin.seniorite) {
@@ -670,11 +744,52 @@ export async function suggererCandidats(
         aUnCv,
         score,
         raisons,
+        intercontrat: enIntercontrat ? { depuis: intercontrats.get(candidat.id) ?? null } : null,
       };
     })
-    .filter((suggestion) => suggestion.score >= 10)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, SUGGESTIONS_MAX);
+    .filter((suggestion) => suggestion.score >= SCORE_MINIMAL)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        // À score égal, l'intercontrat d'abord, puis un ordre stable.
+        Number(!!b.intercontrat) - Number(!!a.intercontrat) ||
+        a.candidat.nom.localeCompare(b.candidat.nom, "fr") ||
+        a.candidat.id.localeCompare(b.candidat.id),
+    );
 
-  return reussite(suggestions);
+  return reussite({ total: classes.length, profils: classes.slice(0, PROFILS_MAX) });
+}
+
+/**
+ * Les premières suggestions d'un besoin — l'ancienne carte et l'API. Une
+ * tranche de `lireCorrespondances`, jamais un second calcul.
+ */
+export async function suggererCandidats(
+  besoinId: string,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<Suggestion[]>> {
+  const resultat = await lireCorrespondances(besoinId, contexte, maintenant);
+  if (!resultat.succes) return resultat;
+  return reussite(resultat.donnees.profils.slice(0, SUGGESTIONS_MAX));
+}
+
+/**
+ * Lot 19 : pour Ma journée, le nombre de profils qui correspondent à chacun
+ * de ces besoins. L'intercontrat ne se calcule qu'une fois pour tous ; un
+ * besoin qu'on ne voit pas compte zéro (le refus ne remonte pas ici).
+ */
+export async function compterCorrespondances(
+  besoinIds: readonly string[],
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<Map<string, number>> {
+  const resultat = new Map<string, number>();
+  if (besoinIds.length === 0 || !fonctionActive("CORRESPONDANCE_BESOIN")) return resultat;
+  const intercontrats = await consultantsEnIntercontrat(maintenant);
+  for (const id of besoinIds) {
+    const lu = await lireCorrespondances(id, contexte, maintenant, { intercontrats });
+    resultat.set(id, lu.succes ? lu.donnees.total : 0);
+  }
+  return resultat;
 }
