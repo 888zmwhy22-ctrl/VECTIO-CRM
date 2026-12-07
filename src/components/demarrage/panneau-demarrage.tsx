@@ -23,7 +23,8 @@ import { Check, Circle, Loader2, Rocket, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ZoneDepot } from "@/components/ui/zone-depot";
 import { Badge } from "@/components/ui/badge";
-import { ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
+import { CONTRATS_PROPOSABLES, ETAPES_RECRUTEMENT, STATUTS_ACCORD_DEMARRAGE, libelle } from "@/lib/referentiels";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { cn, formaterDate } from "@/lib/utils";
 import { demanderAccord, demarrerAvecPieces, lireEtatDemarrage } from "@/app/missions/actions";
 import { ListeManques } from "@/components/manques/liste-manques";
@@ -276,6 +277,23 @@ export function PanneauDemarrage({
                         : etat.proposition.salaireCentimes
                     }
                     tjmInitial={brouillon?.propositionTjm ? Number(brouillon.propositionTjm) : etat.proposition.tjm}
+                  />
+                </Etiquette>
+              </Section>
+            ) : null}
+
+            {etat.statutContratDemande ? (
+              <Section titre="Contrat">
+                {/* Audit Business first : la Propal est faite sans statut, et
+                    sans lui le coût de la mission — donc sa marge — reste
+                    inconnu. Facultatif : le D+ part sans, et le rappel reste. */}
+                <Etiquette texte="Statut du contrat signé — facultatif, mais sans lui la marge reste inconnue">
+                  <ListeChoix
+                    aria-label="Statut du contrat signé"
+                    name="propositionContrat"
+                    options={CONTRATS_PROPOSABLES}
+                    valeurInitiale={brouillon?.propositionContrat || ""}
+                    libelleVide="À choisir"
                   />
                 </Etiquette>
               </Section>

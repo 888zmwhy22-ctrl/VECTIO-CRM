@@ -37,6 +37,7 @@ import { ListeManques, plusRienAilleurs } from "@/components/manques/liste-manqu
 import { useBrouillon, useDefilerALaReprise, useReprise } from "@/components/manques/brouillon";
 import type { ManqueAffiche } from "@/lib/manques";
 import type { OptionSimple } from "@/lib/options-formulaire";
+import { BoutonDemarrage } from "@/components/demarrage/panneau-demarrage";
 
 export function ProcessusCandidat({
   candidatId,
@@ -50,6 +51,7 @@ export function ProcessusCandidat({
   propal,
   utilisateurs,
   lectureSeule,
+  aDemarrer = [],
 }: {
   candidatId: string;
   etape: string;
@@ -75,6 +77,12 @@ export function ProcessusCandidat({
   /** Pour l'EC saisi sur place : qui peut l'avoir mené. */
   utilisateurs: OptionSimple[];
   lectureSeule: boolean;
+  /**
+   * Audit « Business first » : après le R+, la suite du parcours n'est plus
+   * une étape du candidat mais le D+ de sa mission. Les missions À DÉMARRER
+   * que l'on voit, pour que la fiche dise où cliquer au lieu de se taire.
+   */
+  aDemarrer?: { missionId: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -226,6 +234,23 @@ export function ProcessusCandidat({
           <BlocPropal candidatId={candidatId} propal={propal} modifiable={!lectureSeule} surEnregistre={() => router.refresh()} />
         ) : null}
 
+        {/* Un R+ fait, la suite est le D+, quelle que soit l'étape du
+            candidat : le démarrage fait lui-même les passages restants. */}
+        {aDemarrer.length > 0 ? (
+          <ul className="space-y-1.5 rounded-lg border border-marque/40 bg-marque-doux px-3 py-2">
+            {aDemarrer.map((mission) => (
+              <li key={mission.missionId} className="flex flex-wrap items-center justify-between gap-2 text-sm text-texte">
+                <span>
+                  Mission à démarrer chez <span className="font-semibold">{mission.libelle}</span>
+                </span>
+                {lectureSeule ? null : (
+                  <BoutonDemarrage missionId={mission.missionId} libelle="Démarrer (D+)" taille="sm" />
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
         {suivante ? (
           <>
             <p className="text-sm text-texte">
@@ -306,7 +331,16 @@ export function ProcessusCandidat({
             )}
           </>
         ) : (
-          <p className="text-sm text-succes">Recrutement abouti : contrat signé.</p>
+          <div className="space-y-2">
+            {/* « Contrat signé » était faux : en business first, le RH+ se fait
+                avec un simple rappel du contrat, exigé seulement au D+. */}
+            <p className="text-sm text-succes">Recrutement abouti (RH+).</p>
+            {aDemarrer.length > 0 ? null : (
+              <p className="text-xs text-texte-doux">
+                Prochaine étape : le présenter sur un besoin (RT), puis le R+ crée sa mission.
+              </p>
+            )}
+          </div>
         )}
 
         {/* Revenir en arrière : pour corriger une erreur, toujours permis. */}

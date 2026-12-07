@@ -42,6 +42,13 @@ describe("decrireModeleManquant", () => {
       constat: "Aucun modèle de promesse d'embauche déposé",
       conditions: [],
     });
+    // Audit Business first : « de avenant » se lisait à l'écran.
+    expect(decrireModeleManquant("RENOUVELLEMENT", { statut: null, contrat: null, cadre: null }).constat).toBe(
+      "Aucun modèle d'avenant de renouvellement déposé",
+    );
+    expect(decrireModeleManquant("VARIABLE", { statut: null, contrat: null, cadre: null }).constat).toBe(
+      "Aucun modèle d'annexe variable déposé",
+    );
   });
 });
 

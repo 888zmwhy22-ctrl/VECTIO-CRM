@@ -1117,6 +1117,15 @@ décision, pas paraphraser le *quoi* du code.
       conséquence, pas une décision de répartition. Un ingénieur d'affaires
       qui gagne un client doit le recevoir sans porter la permission de
       répartir.
+    - **UN COMPTE QUE PERSONNE NE SUIT SE PREND D'UN CLIC** (audit Business
+      first, décision 4 de Louis, interrupteur `COMPTES_A_PRENDRE`) : sans
+      porteur, d'une de SES sociétés, pas client (`comptesFermesAuDemarchage`),
+      aucun contact porté par un actif ni réservé (règle 54) — conditions
+      écrites une fois (`raisonDeNePasPrendre`, `comptes.ts`). Le Mode appel
+      les propose ; `prendreCompte` passe le compte et ses contacts SANS
+      porteur à soi, conditionné en base (deux clics, un seul prend),
+      journalisé, jamais en « voir comme ». C'est une prise pour soi, pas une
+      répartition : aucune permission de répartir n'est demandée.
 
 30. **Ce qui se diffuse en direct ne se réveille jamais tout seul** (lot 9b).
     L'annonce d'ouverture est le SEUL endroit du CRM où quelque chose atteint

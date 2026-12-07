@@ -108,6 +108,28 @@ export type ModelesDocuments = {
   mentionAvocat: string | null;
 };
 
+/**
+ * Les personnes actives qui peuvent déposer un modèle (`GERER_MODELES_DOCUMENTS`),
+ * désignées par leur PERMISSION, jamais par le nom d'une habilitation (règle 15).
+ */
+async function quiDeposeLesModeles(): Promise<string[]> {
+  const personnes = await db.utilisateur.findMany({
+    where: {
+      actif: true,
+      habilitation: { archiveLe: null, permissions: { some: { permission: "GERER_MODELES_DOCUMENTS" } } },
+    },
+    orderBy: { creeLe: "asc" },
+    take: 3,
+    select: { prenom: true, nom: true },
+  });
+  return personnes.map((personne) => `${personne.prenom} ${personne.nom}`.trim());
+}
+
+/** « Demandez à X » : la phrase d'un modèle manquant, pour qui ne peut pas le déposer. */
+function aQuiDemander(qui: string[]): string {
+  return qui.length > 0 ? `demandez à ${qui.join(" ou ")} de le déposer` : "demandez à la direction de le déposer";
+}
+
 export type ModeleDeSociete = {
   type: TypeModeleDocument;
   libelleType: string;
@@ -507,6 +529,12 @@ export type ApercuGeneration = {
   nomFichier: string;
   /** « À faire valider par un avocat » (C1) : `null` pour qui ne lit pas les conseils. */
   mentionAvocat: string | null;
+  /**
+   * Sans modèle (audit Business first) : qui peut le déposer, et si c'est
+   * le lecteur lui-même — un BM ne doit pas être envoyé vers un écran qu'il
+   * ne peut pas ouvrir.
+   */
+  depot: { peutDeposer: boolean; qui: string[] } | null;
 };
 
 /** Ce que la génération produirait : l'écran le montre avant le clic. */
@@ -530,6 +558,9 @@ export async function apercevoirGeneration(
     version: version?.numero ?? null,
     nomFichier,
     mentionAvocat: voitLesConseils(contexte) ? MENTION_AVOCAT : null,
+    depot: version
+      ? null
+      : { peutDeposer: aLaPermission(contexte, "GERER_MODELES_DOCUMENTS"), qui: await quiDeposeLesModeles() },
   });
 }
 
@@ -558,9 +589,10 @@ export async function genererDocumentMission(
   const version = await modeleEnVigueur(type, entite);
   if (!version) {
     const societe = await db.societe.findUnique({ where: { code: entite }, select: { nom: true } });
-    return echecEtat(
-      `Aucun modèle « ${typeModele(type)!.libelle} » n'est déposé pour ${societe?.nom ?? entite} : Administration › Modèles de documents.`,
-    );
+    const ou = aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")
+      ? "Administration › Modèles de documents"
+      : aQuiDemander(await quiDeposeLesModeles());
+    return echecEtat(`Aucun modèle « ${typeModele(type)!.libelle} » n'est déposé pour ${societe?.nom ?? entite} : ${ou}.`);
   }
 
   let contenu: Uint8Array;

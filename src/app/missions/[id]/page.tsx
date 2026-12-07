@@ -363,7 +363,7 @@ export default async function FicheMission({
             />
             {mission.documents.length === 0 ? (
               <p className="px-5 py-4 text-sm text-texte-doux">
-                Aucune pièce rattachée à cette mission. L&apos;ordre de mission est exigé pour le D+.
+                Aucune pièce rattachée à cette mission. L&apos;ordre de mission se dépose au D+ ou après : il est rappelé dans « À compléter » tant qu&apos;il manque.
               </p>
             ) : (
               <ul className="divide-y divide-bordure">
@@ -414,7 +414,7 @@ export default async function FicheMission({
               <Carte>
                 <EnTeteCarte
                   titre="Contrats de la mission"
-                  sousTitre="Le contrat de sous-traitance au D+, l'avenant au renouvellement. Le document généré est un brouillon : seule sa version signée compte."
+                  sousTitre="Pour un freelance ou un porté, le contrat de sous-traitance au D+ ; l'avenant au renouvellement. Le document généré est un brouillon : seule sa version signée compte."
                 />
                 <ContratsDeLaFiche source="MISSION" ficheId={mission.id} donnees={contrats.donnees} />
               </Carte>

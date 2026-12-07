@@ -13,6 +13,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Download, FileText, Loader2 } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
@@ -104,7 +105,20 @@ export function GenererDocument({
       {apercu && !genere ? (
         <div className="flex flex-col gap-1.5 text-xs text-texte-doux">
           {apercu.version === null ? (
-            <p className="text-attention">Aucun modèle déposé pour cette société : Administration › Modèles de documents.</p>
+            // Audit Business first : le lien ne s'offre qu'à qui peut déposer ;
+            // les autres lisent à qui le demander.
+            <p className="text-attention">
+              Aucun modèle déposé pour cette société :{" "}
+              {apercu.depot?.peutDeposer ? (
+                <Link href="/administration/modeles-documents" className="font-semibold underline">
+                  déposer le modèle
+                </Link>
+              ) : apercu.depot && apercu.depot.qui.length > 0 ? (
+                `demandez à ${apercu.depot.qui.join(" ou ")} de le déposer.`
+              ) : (
+                "demandez à la direction de le déposer."
+              )}
+            </p>
           ) : (
             <p>Modèle en vigueur : version {apercu.version}. Fichier : {apercu.nomFichier}</p>
           )}
