@@ -1651,6 +1651,8 @@ export type LigneEspaceFinance = {
 export type MissionDuMoisFinance = {
   id: string;
   entite: string;
+  /** Le D+ est fait : avant lui, ni CRA ni facture. */
+  demarree: boolean;
   consultant: string;
   client: string;
   joursPrevusCentiemes: number;
@@ -2286,6 +2288,8 @@ async function lireMissionsDuMoisFinance(
     lignes.push({
       id: mission.id,
       entite: mission.entite,
+      // Fin de mois (audit Business first) : une mission sans D+ ne se valide ni ne se facture.
+      demarree: mission.statut !== "A_DEMARRER",
       consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
       client: mission.compte.nom,
       joursPrevusCentiemes: jours,

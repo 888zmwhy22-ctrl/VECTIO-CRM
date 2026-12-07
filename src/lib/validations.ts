@@ -3293,6 +3293,12 @@ export const schemaFactureSaisie = z.object({
   payeeLe: dateOptionnelle.optional(),
 });
 
+/** Des factures saisies réglées le même jour, cochées dans une liste (fin de mois). */
+export const schemaReglementsGroupes = z.object({
+  factureIds: z.array(z.string().trim().min(1)).min(1, "Cochez au moins une facture.").max(200),
+  payeeLe: dateObligatoire("La date de règlement est obligatoire."),
+});
+
 /** Les charges d'un mois d'une société. */
 export const schemaChargesMensuelles = z.object({
   entite: z.string().trim().min(1, "Société manquante."),
