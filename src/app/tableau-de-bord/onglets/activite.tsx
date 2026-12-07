@@ -34,6 +34,12 @@ import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { Indicateur } from "@/components/ui/indicateur";
+import { lireChiffres } from "@/lib/services/pilotage";
+import { lireTableauRecrutement, JOURS_RECENTS } from "@/lib/services/tableau-recrutement";
+import { formaterNombre } from "@/lib/utils";
+import { AlarmClock, Briefcase, CalendarCheck, ShieldAlert, UserMinus, UserPlus, Users } from "lucide-react";
 
 /** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
 function premier(valeur: string | string[] | undefined): string | undefined {
@@ -120,6 +126,18 @@ export async function OngletActivite({
     semainePoint,
   );
 
+  // LOT S6 (« Simplification ») : UN tableau de bord. Les chiffres des
+  // onglets Business et Recrutement, masqués, se lisent ici — par les MÊMES
+  // services (règle 21), et seulement pour qui les voyait : une équipe et
+  // `PLACEMENT_VOIR`, ou `RECRUTEMENT_VOIR`.
+  const unique = fonctionActive("TABLEAU_DE_BORD_UNIQUE");
+  const voitEquipe = unique && tableau.enEquipe && aLaPermission(contexte, "PLACEMENT_VOIR");
+  const voitRecrutement = unique && aLaPermission(contexte, "RECRUTEMENT_VOIR");
+  const [chiffresEquipe, recrutement] = await Promise.all([
+    voitEquipe ? lireChiffres({ portee: tableau.portee }, contexte) : Promise.resolve(null),
+    voitRecrutement ? lireTableauRecrutement({ portee: tableau.portee }) : Promise.resolve(null),
+  ]);
+
   const quiEtQuoi = tableau.enEquipe
     ? tableau.racine.id === contexte.utilisateurId
       ? "Moi et mon équipe, en cascade"
@@ -128,11 +146,30 @@ export async function OngletActivite({
       ? "Moi seul"
       : tableau.racine.nom;
 
+  const grilleActivite = (
+    <Carte aria-label="Grille d'activité" className="p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+        <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
+        <span className="text-xs text-texte-doux">
+          4 semaines passées · cette semaine · 8 semaines à venir — le réalisé ; les objectifs sont mensuels
+        </span>
+        <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
+          <Legende classe="border border-marque bg-marque/10">déjà planifié</Legende>
+        </div>
+      </div>
+      <GrilleActivite
+        grille={tableau.grille}
+        portee={tableau.portee}
+        pointsHebdo={{ semaine: semainePoint, etats: etatsPoints }}
+      />
+    </Carte>
+  );
+
   return (
     <>
       <EnTetePage
         onglets={onglets}
-        titre="Activité & objectifs"
+        titre={unique ? "Tableau de bord" : "Activité & objectifs"}
         sousTitre={`${quiEtQuoi} · ${tableau.libellePeriode}`}
         actions={
           <div className="flex items-center gap-2">
@@ -222,22 +259,91 @@ export async function OngletActivite({
           )}
         </Carte>
 
-        <Carte aria-label="Grille d'activité" className="p-4 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-            <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
-            <span className="text-xs text-texte-doux">
-              4 semaines passées · cette semaine · 8 semaines à venir — le réalisé ; les objectifs sont mensuels
-            </span>
-            <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
-              <Legende classe="border border-marque bg-marque/10">déjà planifié</Legende>
-            </div>
-          </div>
-          <GrilleActivite
-            grille={tableau.grille}
-            portee={tableau.portee}
-            pointsHebdo={{ semaine: semainePoint, etats: etatsPoints }}
-          />
-        </Carte>
+        {chiffresEquipe ? (
+          <section aria-label="Mon équipe" data-tableau-unique="equipe" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Indicateur
+              icone={Briefcase}
+              libelle="Missions en cours"
+              valeur={chiffresEquipe.missionsEnCours}
+              precision={chiffresEquipe.demarragesEnRetard > 0 ? `dont ${chiffresEquipe.demarragesEnRetard} démarrage(s) en retard` : "dans le périmètre"}
+              href="/missions"
+              ton={chiffresEquipe.demarragesEnRetard > 0 ? "danger" : "succes"}
+            />
+            <Indicateur
+              icone={AlarmClock}
+              libelle="À démarrer"
+              valeur={chiffresEquipe.missionsADemarrer}
+              precision="R+ signés, D+ à venir"
+              href="/missions"
+              ton="marque"
+            />
+            <Indicateur
+              icone={UserMinus}
+              libelle="Intercontrat"
+              valeur={chiffresEquipe.enIntercontrat}
+              precision={`sur ${formaterNombre(chiffresEquipe.consultants)} consultants`}
+              href="/consultants?disponibilite=intercontrat"
+              ton={chiffresEquipe.tauxIntercontrat > 15 ? "danger" : "neutre"}
+            />
+            <Indicateur
+              icone={CalendarCheck}
+              libelle="Besoins actifs"
+              valeur={chiffresEquipe.besoinsActifs}
+              precision="à staffer ou en cours"
+              href="/besoins"
+              ton="premium"
+            />
+          </section>
+        ) : null}
+
+        {recrutement ? (
+          <section aria-label="Recrutement" data-tableau-unique="recrutement" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Indicateur
+              icone={Users}
+              libelle="En process"
+              valeur={recrutement.indicateurs.enProcess}
+              precision="Candidats suivis activement"
+              href="/candidats?affichage=colonnes"
+              ton="marque"
+            />
+            <Indicateur
+              icone={UserPlus}
+              libelle="Sourcés"
+              valeur={recrutement.indicateurs.sources30j}
+              precision={`Nouveaux candidats sur ${JOURS_RECENTS} jours`}
+              href="/candidats"
+              ton="premium"
+            />
+            <Indicateur
+              icone={CalendarCheck}
+              libelle="R+ récents"
+              valeur={recrutement.indicateurs.rPlus30j}
+              precision={`sur ${JOURS_RECENTS} jours · ${formaterNombre(recrutement.indicateurs.rtEnCours)} RT en cours`}
+              href="/besoins"
+              ton="succes"
+            />
+            {/* Les titres de séjour qui expirent : une alerte, plus une liste. */}
+            <Indicateur
+              icone={ShieldAlert}
+              libelle="Titres de séjour à renouveler"
+              valeur={recrutement.titresSejour.length}
+              precision="dans les 60 jours (ou expirés)"
+              href="/candidats"
+              ton={recrutement.titresSejour.length > 0 ? "danger" : "neutre"}
+            />
+          </section>
+        ) : null}
+
+        {unique ? (
+          <details>
+            <summary className="cursor-pointer text-sm font-semibold text-marque-texte hover:underline">
+              Détail par semaine
+            </summary>
+            <div className="mt-3">{grilleActivite}</div>
+          </details>
+        ) : (
+          grilleActivite
+        )}
       </div>
     </>
   );

@@ -2429,6 +2429,17 @@ décision, pas paraphraser le *quoi* du code.
       `etapesSautees`) — aucun entretien fictif : taux de « go » et délais ne
       lisent que les entretiens menés. L'entonnoir dit « dont N sautés » à
       l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
+    - **LE TABLEAU DE BORD UNIQUE** (lot S6, interrupteur
+      `TABLEAU_DE_BORD_UNIQUE`) : « Activité & objectifs » s'intitule
+      « Tableau de bord » ; les six chiffres d'activité du mois
+      (`ACTIVITE_DU_MOIS` : P+, RDV, besoins, RT, R+, D+) ont leur jauge même
+      sans objectif — sans cible ni jugement ; la grille passe sous « Détail
+      par semaine ». Qui a une équipe et `PLACEMENT_VOIR` y lit missions en
+      cours, à démarrer, intercontrat, besoins actifs (`lireChiffres`) ; qui a
+      `RECRUTEMENT_VOIR`, les indicateurs du recrutement et les titres de
+      séjour à renouveler (`lireTableauRecrutement`). Les onglets Business et
+      Recrutement sont MASQUÉS (condition `sans-fonction`), leur adresse ramène
+      au tableau ; éteint, tout revient.
     - **LE POINT HEBDO PRÊT** (lot S5, interrupteur `POINT_HEBDO_AUTO`) :
       `envoyerMonPoint` n'exige plus de texte — chiffres et faits se figent
       comme avant — et Ma journée dit « prêt · à envoyer » avec « Envoyer »

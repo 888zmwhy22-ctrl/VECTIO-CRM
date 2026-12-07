@@ -42,6 +42,7 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
+import { fonctionActive } from "@/lib/interrupteurs";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { intersection, type Perimetre } from "@/lib/perimetre";
 import {
@@ -485,6 +486,9 @@ type ParametresJauges = {
   objectifsDe?: { debut: string; fin: string };
 };
 
+/** Lot S6 : les six chiffres d'activité qu'un BM lit chaque mois, objectif fixé ou non. */
+export const ACTIVITE_DU_MOIS: readonly string[] = ["P_PLUS", "RDV", "BESOIN", "RT", "R_PLUS", "D_PLUS"];
+
 async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const indicateurs = INDICATEURS_OBJECTIF.filter((definition) =>
     indicateurAPeriodicite(definition.valeur, p.periodicite),
@@ -543,6 +547,7 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const pasSerie = pasDeLaSerie(p.debut, p.fin, p.periodicite, p.maintenant);
   const ids = p.enEquipe ? p.membres : [p.racine];
 
+  const unique = fonctionActive("TABLEAU_DE_BORD_UNIQUE");
   const jauges: Jauge[] = [];
   for (const definition of INDICATEURS_OBJECTIF) {
     const indicateur = definition.valeur as string;
@@ -551,8 +556,10 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
     if ("qualite" in definition && definition.qualite) continue;
     const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
     // Une jauge sans objectif ne mesure rien : elle n'est pas affichée — sauf
-    // les ETP, qui disent la croissance du périmètre même sans cible.
-    if (!objectif && indicateur !== "ETP") continue;
+    // les ETP, qui disent la croissance du périmètre même sans cible, et,
+    // tableau de bord unique allumé (lot S6), les six chiffres d'activité :
+    // le réalisé du mois se lit même quand personne n'a fixé d'objectif.
+    if (!objectif && indicateur !== "ETP" && !(unique && ACTIVITE_DU_MOIS.includes(indicateur))) continue;
 
     const lu = luDe(indicateur);
     const cible = objectif ? (p.enEquipe ? objectif.cible : objectif.part) : null;

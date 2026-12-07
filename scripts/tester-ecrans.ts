@@ -105,6 +105,9 @@ type Page = { statut: number; html: string; texte: string };
  * onglet ne valent que lorsqu'il existe ; le contrôle 37 éprouve l'espace.
  */
 const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
+// Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
+// sont masqués (leur adresse ramène à « Activité & objectifs »).
+const TABLEAU_UNIQUE = fonctionsActives().has("TABLEAU_DE_BORD_UNIQUE");
 
 async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {
   const reponse = await fetch(`${BASE}${chemin}`, {
@@ -256,8 +259,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/tableau-de-bord?onglet=activite",
     "/tableau-de-bord?onglet=activite&periodicite=SEMAINE",
     "/tableau-de-bord?onglet=activite&periodicite=TRIMESTRE",
-    "/tableau-de-bord?onglet=business",
-    "/tableau-de-bord?onglet=recrutement",
+    ...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=business", "/tableau-de-bord?onglet=recrutement"]),
     ...(ESPACE_FINANCE
       ? [
           "/finance",
@@ -518,7 +520,10 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
 async function uneVueNeSeTapePas(sansDirection: Personne) {
   titre("4. Une vue de direction ne s'obtient pas par l'adresse");
 
-  for (const chemin of ["/tableau-de-bord?onglet=business", ...(ESPACE_FINANCE ? [] : ["/tableau-de-bord?onglet=finance"])]) {
+  for (const chemin of [
+    ...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=business"]),
+    ...(ESPACE_FINANCE ? [] : ["/tableau-de-bord?onglet=finance"]),
+  ]) {
     const page = await ouvrir(`${chemin}&vue=direction`, sansDirection);
     const titreDeLaVue = page.texte.split("\n").find((l) => /^(Direction|Mon équipe|Mes affaires)\b/.test(l.trim()));
     verifier(
@@ -1430,7 +1435,7 @@ async function leSourcingEclair(utilisateurs: Personne[]) {
 
   const admin = lecteurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? lecteurs[0];
   const portes: string[] = [];
-  for (const chemin of ["/tableau-de-bord?onglet=recrutement", "/candidats", "/candidats?affichage=colonnes"]) {
+  for (const chemin of [...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=recrutement"]), "/candidats", "/candidats?affichage=colonnes"]) {
     const page = await ouvrir(chemin, admin);
     if (!page.html.includes('href="/candidats/sourcing"')) portes.push(chemin);
   }
@@ -1679,14 +1684,15 @@ async function laNavigation(utilisateurs: Personne[]) {
   }
 
   // Sans onglet, le tableau de bord rouvre le DERNIER consulté.
-  await ouvrir("/tableau-de-bord?onglet=recrutement", admin);
+  const dernier = TABLEAU_UNIQUE ? "activite" : "recrutement";
+  await ouvrir(`/tableau-de-bord?onglet=${dernier}`, admin);
   const reponse = await fetch(`${BASE}/tableau-de-bord`, {
     headers: enTetesDe(admin, "mistral"),
     redirect: "manual",
   });
   verifier(
     "/tableau-de-bord sans onglet rouvre le dernier consulté",
-    (reponse.headers.get("location") ?? "").includes("onglet=recrutement"),
+    (reponse.headers.get("location") ?? "").includes(`onglet=${dernier}`),
     `Vers « ${reponse.headers.get("location")} ».`,
   );
 }
@@ -2991,7 +2997,11 @@ async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
     verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
     return;
   }
-  const business = await ouvrir("/tableau-de-bord?onglet=business&portee=groupe", fondateur);
+  // Lot S6 : allumé, les chiffres Business se lisent dans le tableau unique.
+  const business = await ouvrir(
+    TABLEAU_UNIQUE ? "/tableau-de-bord?onglet=activite&portee=groupe" : "/tableau-de-bord?onglet=business&portee=groupe",
+    fondateur,
+  );
   const argent = ["CA en cours", "Marge en cours", "Pipeline pondéré"].filter((mot) => business.texte.includes(mot));
   verifier("l'onglet Business ne montre ni CA, ni marge, ni pipeline", argent.length === 0, `Encore affiché : ${argent.join(", ")}.`);
   verifier("l'onglet Business montre les besoins actifs", business.texte.includes("Besoins actifs"));
