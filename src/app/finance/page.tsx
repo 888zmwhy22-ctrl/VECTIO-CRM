@@ -8,6 +8,11 @@
  *  période. Rien d'autre : les CRA, les factures et le détail des créances
  *  vivent sur la page « Saisie » (`/finance/saisie`).
  *
+ *  LOT « FINANCE AU JOUR ET HNO » : toutes les vues portent tous les
+ *  indicateurs. Là où aucun CRA réel n'existe, la valeur réelle est le CRA
+ *  THÉORIQUE et s'affiche « estimé » (≈, en italique) ; la carte
+ *  « Aujourd'hui » dit la marge et l'EBITDA du jour et du mois à date.
+ *
  *  Réservé à `VOIR_FINANCE`. L'écran ne calcule rien (règle 21) :
  *  `lireEspaceFinance` lui donne chaque chiffre, et le Groupe y est déjà la
  *  somme de ses sociétés. Il ne fait que diviser pour afficher (règle 27).
@@ -46,14 +51,16 @@ const montant = (centimes: number | null) =>
   centimes === null ? "—" : `${Math.round(centimes / 100).toLocaleString("fr-FR")} €`;
 const taux = (valeur: number | null) => (valeur === null ? "—" : `${valeur} %`);
 
-/** Les indicateurs de la courbe. EBITDA et EBIT n'existent qu'en mois entiers. */
+/** Les indicateurs de la courbe : tous, dans toutes les vues. */
 const INDICATEURS = {
-  CA: { libelle: "CA", unite: "centimes", mensuelSeulement: false },
-  MARGE: { libelle: "Marge brute", unite: "centimes", mensuelSeulement: false },
-  OCCUPATION: { libelle: "Taux d'occupation", unite: "pourcent", mensuelSeulement: false },
-  EBITDA: { libelle: "EBITDA", unite: "centimes", mensuelSeulement: true },
-  EBIT: { libelle: "EBIT", unite: "centimes", mensuelSeulement: true },
+  CA: { libelle: "CA", unite: "centimes" },
+  MARGE: { libelle: "Marge brute", unite: "centimes" },
+  OCCUPATION: { libelle: "Taux d'occupation", unite: "pourcent" },
+  EBITDA: { libelle: "EBITDA", unite: "centimes" },
+  EBIT: { libelle: "EBIT", unite: "centimes" },
 } as const;
+
+const ESTIME = "estimé (CRA théorique)";
 type CleIndicateur = keyof typeof INDICATEURS;
 
 function valeursDe(cle: CleIndicateur, ligne: LigneEspaceFinance): { prevu: number | null; reel: number | null } {
@@ -63,7 +70,10 @@ function valeursDe(cle: CleIndicateur, ligne: LigneEspaceFinance): { prevu: numb
     case "MARGE":
       // Une marge prévue à laquelle il manque des missions n'est pas tracée :
       // un creux qui ne serait qu'un coût non saisi se lirait comme une baisse.
-      return { prevu: ligne.margePrevueComplete ? ligne.margePrevueCentimes : null, reel: ligne.margeReelleCentimes };
+      return {
+        prevu: ligne.margePrevueComplete ? ligne.margePrevueCentimes : null,
+        reel: ligne.margeReelleComplete ? ligne.margeReelleCentimes : null,
+      };
     case "OCCUPATION":
       return { prevu: ligne.occupationPrevue, reel: ligne.occupationReelle };
     case "EBITDA":
@@ -87,11 +97,9 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
   );
   if (!resultat.succes) notFound();
   const espace = resultat.donnees;
-  const mensuel = espace.enMoisEntiers;
 
   const demande = premier(parametres.indicateur) as CleIndicateur | undefined;
-  const indicateur: CleIndicateur =
-    demande && demande in INDICATEURS && (mensuel || !INDICATEURS[demande].mensuelSeulement) ? demande : "CA";
+  const indicateur: CleIndicateur = demande && demande in INDICATEURS ? demande : "CA";
 
   const etat = { societe: espace.societe, vue: espace.vue, plage: espace.plage, fin: espace.finitAujourdhui ? null : espace.fin, indicateur };
   const adresse = (changements: Partial<typeof etat>) => {
@@ -104,44 +112,78 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
   const decalee = (sens: -1 | 1) => ecrireDateFin(finDecalee(espace.vue, espace.plage, finActuelle, sens));
   const saisie = `/finance/saisie?societe=${encodeURIComponent(espace.societe)}`;
 
+  // Le réel en trait plein, l'estimé en pointillés ; au passage de l'un à
+  // l'autre, le point est dans les deux séries pour que le trait ne se coupe pas.
+  const estimeDe = (ligne: LigneEspaceFinance) =>
+    ligne.reelEstime || ((indicateur === "EBITDA" || indicateur === "EBIT") && ligne.chargesReellesProposees);
   const points: PointCourbe[] = espace.periodes.map((ligne, i) => {
     const { prevu, reel } = valeursDe(indicateur, ligne);
-    const avecReel = i >= espace.premierePeriodeReelle && i <= espace.dernierePeriodeReelle;
-    return { libelle: ligne.libelle, prevu, reel: avecReel ? reel : null };
+    const avecReel = espace.premierePeriodeReelle >= 0 && i >= espace.premierePeriodeReelle && i <= espace.dernierePeriodeReelle;
+    const valeur = avecReel ? reel : null;
+    return { libelle: ligne.libelle, prevu, reel: estimeDe(ligne) ? null : valeur, estime: estimeDe(ligne) ? valeur : null };
   });
-  const courbeVide = points.every((p) => p.prevu === null && p.reel === null);
+  points.forEach((point, i) => {
+    const suivant = points[i + 1];
+    if (point.reel !== null && suivant && suivant.estime !== null) point.estime = point.reel;
+  });
+  const courbeVide = points.every((p) => p.prevu === null && p.reel === null && p.estime === null);
   const nomSociete =
     espace.societe === SOCIETE_GROUPE ? "Groupe" : (espace.societes.find((s) => s.code === espace.societe)?.nom ?? espace.societe);
 
-  type Colonne = { titre: string; valeur: (l: LigneEspaceFinance) => string; pourquoi?: (l: LigneEspaceFinance) => string | undefined };
+  type Colonne = {
+    titre: string;
+    valeur: (l: LigneEspaceFinance) => string;
+    pourquoi?: (l: LigneEspaceFinance) => string | undefined;
+    /** La valeur est-elle (au moins en partie) estimée ? Elle s'affiche alors à part. */
+    estime?: (l: LigneEspaceFinance) => boolean;
+  };
   const sansCoutsReels = (l: LigneEspaceFinance) =>
-    !l.clos ? "Période non close." : !espace.voitLesCouts ? "Réservé à « voir toutes les rémunérations »." : l.coutsManquants > 0 ? `${l.coutsManquants} coût(s) non renseigné(s) : la marge n'est pas comptée à zéro.` : undefined;
-  const sansCharges = (l: LigneEspaceFinance) => (l.chargesSaisies ? undefined : "Charges mensuelles non saisies pour au moins un mois.");
+    !espace.voitLesCouts
+      ? "Réservé à « voir toutes les rémunérations »."
+      : l.margeReelleComplete
+        ? undefined
+        : "Des missions sans coût connu : leur CA n'y est pas (un coût inconnu n'est jamais compté zéro).";
+  const sansCharges = (l: LigneEspaceFinance) =>
+    l.chargesSaisies ? undefined : "Aucune charge mensuelle saisie, ni pour ce mois ni avant.";
+  const reelEstime = (l: LigneEspaceFinance) => l.reelEstime;
+  const ebitdaReelEstime = (l: LigneEspaceFinance) => l.reelEstime || l.chargesReellesProposees;
   const colonnes: Colonne[] = [
     { titre: "CA prévu", valeur: (l) => montant(l.caPrevuCentimes) },
-    ...(mensuel ? [{ titre: "CA réalisé", valeur: (l: LigneEspaceFinance) => montant(l.caRealiseCentimes) }] : []),
+    { titre: "CA réalisé", valeur: (l) => montant(l.caRealiseCentimes), estime: reelEstime },
     { titre: "CA facturé", valeur: (l) => montant(l.caFactureCentimes) },
     {
       titre: "Marge prévue",
       valeur: (l) => `${montant(l.margePrevueCentimes)}${l.margePrevueComplete ? "" : " *"}`,
       pourquoi: (l) => (l.margePrevueComplete ? undefined : "Des missions sans coût connu : leur CA n'y est pas."),
     },
-    ...(mensuel ? [{ titre: "Marge réelle", valeur: (l: LigneEspaceFinance) => montant(l.margeReelleCentimes), pourquoi: sansCoutsReels }] : []),
+    {
+      titre: "Marge réelle",
+      valeur: (l) => (l.margeReelleCentimes === null ? "—" : `${montant(l.margeReelleCentimes)}${l.margeReelleComplete ? "" : " *"}`),
+      pourquoi: sansCoutsReels,
+      estime: reelEstime,
+    },
     { titre: "Occup. prévue", valeur: (l) => taux(l.occupationPrevue) },
-    ...(mensuel
-      ? [
-          { titre: "Occup. réelle", valeur: (l: LigneEspaceFinance) => taux(l.occupationReelle) },
-          {
-            titre: "EBITDA prévu",
-            valeur: (l: LigneEspaceFinance) => montant(l.ebitdaPrevuCentimes),
-            pourquoi: (l: LigneEspaceFinance) => sansCharges(l) ?? (l.margePrevueComplete ? undefined : "Marge prévue incomplète."),
-          },
-          { titre: "EBITDA réel", valeur: (l: LigneEspaceFinance) => montant(l.ebitdaReelCentimes), pourquoi: (l: LigneEspaceFinance) => sansCoutsReels(l) ?? sansCharges(l) },
-          { titre: "EBIT prévu", valeur: (l: LigneEspaceFinance) => montant(l.ebitPrevuCentimes), pourquoi: sansCharges },
-          { titre: "EBIT réel", valeur: (l: LigneEspaceFinance) => montant(l.ebitReelCentimes), pourquoi: (l: LigneEspaceFinance) => sansCoutsReels(l) ?? sansCharges(l) },
-        ]
-      : []),
+    { titre: "Occup. réelle", valeur: (l) => taux(l.occupationReelle), estime: reelEstime },
+    {
+      titre: "EBITDA prévu",
+      valeur: (l) => montant(l.ebitdaPrevuCentimes),
+      pourquoi: (l) =>
+        sansCharges(l) ??
+        (l.margePrevueComplete ? (l.chargesPrevuesProposees ? "Charges reprises du dernier mois saisi." : undefined) : "Marge prévue incomplète."),
+      estime: (l) => l.chargesPrevuesProposees,
+    },
+    { titre: "EBITDA réel", valeur: (l) => montant(l.ebitdaReelCentimes), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
+    { titre: "EBIT prévu", valeur: (l) => montant(l.ebitPrevuCentimes), pourquoi: sansCharges, estime: (l) => l.chargesPrevuesProposees },
+    { titre: "EBIT réel", valeur: (l) => montant(l.ebitReelCentimes), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
   ];
+  /** Une cellule : estimée, elle porte « ≈ », l'italique et le survol qui le dit. */
+  const cellule = (colonne: Colonne, ligne: LigneEspaceFinance) => {
+    const texte = colonne.valeur(ligne);
+    const estimee = texte !== "—" && (colonne.estime?.(ligne) ?? false);
+    return { texte: estimee ? `≈ ${texte}` : texte, estimee, titre: [estimee ? ESTIME : null, colonne.pourquoi?.(ligne)].filter(Boolean).join(" · ") || undefined };
+  };
+  const aujourdhui = espace.aujourdhui;
+  const quiGagne = espace.societe === SOCIETE_GROUPE ? "le groupe" : nomSociete;
 
   return (
     <>
@@ -228,19 +270,60 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
 
           <div className="flex flex-wrap items-center gap-2" data-espace-finance-indicateur={indicateur}>
             {(Object.keys(INDICATEURS) as CleIndicateur[])
-              .filter((cle) => mensuel || !INDICATEURS[cle].mensuelSeulement)
               .map((cle) => (
                 <Pastille key={cle} href={adresse({ indicateur: cle })} active={indicateur === cle}>
                   {INDICATEURS[cle].libelle}
                 </Pastille>
               ))}
           </div>
-          {mensuel ? null : (
-            <p className="text-sm text-texte-doux" data-sans-ebitda>
-              En vue {LIBELLES_VUES[espace.vue].toLowerCase()}, l&apos;EBITDA, l&apos;EBIT et le réel issu des CRA ne s&apos;affichent pas : charges, coûts et CRA sont mensuels.
-            </p>
-          )}
         </div>
+
+        {/* ---------------------------------------------------------------- */}
+        {/*  Aujourd'hui : la marge et l'EBITDA du jour, le mois à date        */}
+        {/* ---------------------------------------------------------------- */}
+        {aujourdhui ? (
+          <Carte className="space-y-1.5 px-5 py-4" data-aujourdhui>
+            {aujourdhui.jourOuvre ? (
+              <p className="text-sm text-texte">
+                Aujourd&apos;hui, {quiGagne} gagne{" "}
+                <strong className="tabular-nums" data-export-chiffre="Marge brute du jour">
+                  {montant(aujourdhui.margeCentimes)}
+                </strong>{" "}
+                de marge brute et{" "}
+                <strong className="tabular-nums" data-export-chiffre="EBITDA du jour">
+                  {montant(aujourdhui.ebitdaCentimes)}
+                </strong>{" "}
+                d&apos;EBITDA <span className="italic text-texte-doux">(estimé)</span>.
+              </p>
+            ) : (
+              <p className="text-sm text-texte">Aujourd&apos;hui n&apos;est pas un jour ouvré : rien ne se produit, les charges ne s&apos;y répartissent pas.</p>
+            )}
+            <p className="text-sm text-texte-doux">
+              Depuis le 1<sup>er</sup> du mois :{" "}
+              <span className="tabular-nums text-texte" data-export-chiffre="CA du mois à date">
+                {montant(aujourdhui.caMoisCentimes)}
+              </span>{" "}
+              de CA,{" "}
+              <span className="tabular-nums text-texte" data-export-chiffre="Marge du mois à date">
+                {montant(aujourdhui.margeMoisCentimes)}
+              </span>{" "}
+              de marge,{" "}
+              <span className="tabular-nums text-texte" data-export-chiffre="EBITDA du mois à date">
+                {montant(aujourdhui.ebitdaMoisCentimes)}
+              </span>{" "}
+              d&apos;EBITDA à date{aujourdhui.estime ? <span className="italic"> ({ESTIME})</span> : null}.
+            </p>
+            {aujourdhui.reserve ? (
+              <p className="text-xs text-texte-doux">« — » : la marge et l&apos;EBITDA sont réservés à « voir toutes les rémunérations ».</p>
+            ) : aujourdhui.margeCentimes === null || aujourdhui.margeMoisCentimes === null ? (
+              <p className="text-xs text-texte-doux">« — » : des missions sans coût connu — un coût inconnu n&apos;est jamais compté zéro.</p>
+            ) : aujourdhui.ebitdaCentimes === null || aujourdhui.ebitdaMoisCentimes === null ? (
+              <p className="text-xs text-texte-doux">« — » : aucune charge mensuelle saisie, l&apos;EBITDA ne se calcule pas.</p>
+            ) : aujourdhui.chargesProposees ? (
+              <p className="text-xs text-texte-doux">Charges du mois reprises du dernier mois saisi, au prorata des jours ouvrés.</p>
+            ) : null}
+          </Carte>
+        ) : null}
 
         {/* ---------------------------------------------------------------- */}
         {/*  La courbe                                                        */}
@@ -289,44 +372,64 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                     <th scope="row" className="px-3.5 py-2 text-left font-medium whitespace-nowrap">
                       {ligne.libelle}
                     </th>
-                    {colonnes.map((colonne) => (
-                      <td key={colonne.titre} title={colonne.pourquoi?.(ligne)} className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums" data-indicateur={colonne.titre}>
-                        {colonne.valeur(ligne)}
-                      </td>
-                    ))}
+                    {colonnes.map((colonne) => {
+                      const c = cellule(colonne, ligne);
+                      return (
+                        <td
+                          key={colonne.titre}
+                          title={c.titre}
+                          className={cn("px-2.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic text-texte-doux")}
+                          data-indicateur={colonne.titre}
+                          data-estime={c.estimee ? "" : undefined}
+                        >
+                          {c.texte}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
                 <tr className="bg-surface-basse font-semibold" data-periode="total">
                   <th scope="row" className="px-3.5 py-2 text-left">
                     Total
                   </th>
-                  {colonnes.map((colonne) => (
-                    <td
-                      key={colonne.titre}
-                      title={colonne.pourquoi?.(espace.total)}
-                      className="px-2.5 py-2 text-right whitespace-nowrap tabular-nums"
-                      data-indicateur={colonne.titre}
-                      data-export-chiffre={`${colonne.titre} · total`}
-                    >
-                      {colonne.valeur(espace.total)}
-                    </td>
-                  ))}
+                  {colonnes.map((colonne) => {
+                    const c = cellule(colonne, espace.total);
+                    return (
+                      <td
+                        key={colonne.titre}
+                        title={c.titre}
+                        className={cn("px-2.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic")}
+                        data-indicateur={colonne.titre}
+                        data-estime={c.estimee ? "" : undefined}
+                        data-export-chiffre={`${colonne.titre} · total`}
+                      >
+                        {c.texte}
+                      </td>
+                    );
+                  })}
                 </tr>
               </tbody>
             </table>
           </div>
           <div className="space-y-1 border-t border-bordure px-5 py-3 text-xs text-texte-doux">
             <p>
-              « — » : rien encore (période à venir ou non close) ou une donnée manque — le survol dit laquelle. Un coût
-              inconnu n&apos;est jamais compté zéro ; « * » : marge prévue sans les missions dont le coût est inconnu.
+              « — » : rien encore (période à venir) ou une donnée manque — le survol dit laquelle. Un coût inconnu
+              n&apos;est jamais compté zéro ; « * » : marge sans les missions dont le coût est inconnu.
               {espace.societe === SOCIETE_GROUPE ? " Le Groupe est la somme de ses sociétés." : ""}
             </p>
+            {espace.periodes.some((l) => l.reelEstime) ? (
+              <p data-note-estime>
+                <span className="italic">≈ en italique</span> : {ESTIME} — chaque jour ouvré des missions, fériés exclus, au
+                TJM vendu et au coût journalier, astreintes planifiées comprises. Les autres HNO n&apos;entrent qu&apos;avec le
+                CRA réel, qui remplace l&apos;estimation pour son mois. Les charges se répartissent au prorata des jours ouvrés.
+              </p>
+            ) : null}
             {espace.missionsSansFin > 0 ? (
               <p>{espace.missionsSansFin} mission(s) sans fin connue : comptées jusqu&apos;au bout de la plage.</p>
             ) : null}
-            {mensuel && espace.periodes.some((l) => l.commence && !l.chargesSaisies) ? (
+            {espace.periodes.some((l) => !l.chargesSaisies) ? (
               <p>
-                Des charges mensuelles manquent : l&apos;EBITDA et l&apos;EBIT de ces périodes ne sont pas calculés.{" "}
+                Aucune charge mensuelle saisie pour certaines périodes : leur EBITDA et leur EBIT ne sont pas calculés.{" "}
                 <Link href="/administration/charges-mensuelles" className="text-marque-texte underline">
                   Charges mensuelles
                 </Link>

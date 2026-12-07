@@ -38,6 +38,9 @@
 import { finQuiFaitFoi, joursEntre, tjmEnVigueur } from "@/lib/missions";
 import { STATUTS_FACTURE_COMPTES, type Remuneration } from "@/lib/referentiels";
 import { decalerMois, type Mois } from "@/lib/finance/valeurs";
+import { calendrier, type Calendrier } from "@/lib/calendrier";
+import { cleJour } from "@/lib/periodes";
+import type { CoteHno, TypeHno } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
 //  Les mois et les jours ouvrés
@@ -86,33 +89,17 @@ export function moisEntre(du: Date, au: Date): Mois[] {
 }
 
 /**
- * Nombre de jours OUVRÉS entre deux dates, bornes incluses.
+ * Nombre de jours OUVRÉS entre deux dates, bornes incluses : week-ends ET
+ * JOURS FÉRIÉS retirés (lot « Finance au jour et HNO », 07/12/2026).
  *
- * LES SAMEDIS ET DIMANCHES SONT RETIRÉS, LES JOURS FÉRIÉS NON. Ne pas retirer
- * les week-ends gonflerait le prévisionnel de 40 % — une erreur qui saute aux
- * yeux. Les fériés, eux, pèsent une douzaine de jours par an, soit environ
- * 4 % : les retirer demanderait un calendrier à tenir à jour (Pâques, les
- * ponts, l'Alsace-Moselle), et une donnée fausse mal entretenue est pire
- * qu'une approximation annoncée. Le prévisionnel est donc un MAJORANT, et la
- * définition le dit (`docs/VISION.md`, section 4).
- *
- * On itère jour par jour : sur des périodes de quelques mois c'est sans effet
- * mesurable, et une formule fermée se tromperait d'un jour à chaque borne.
+ * Jusque-là les fériés restaient comptés — le prévisionnel était un majorant
+ * assumé, faute de calendrier. Le calendrier existe (`src/lib/calendrier.ts`,
+ * fériés calculés, lundi de Pentecôte réglable) : le CRA théorique et le prévu
+ * le suivent, et un 25 décembre ne produit plus de chiffre d'affaires.
  */
-export function joursOuvresEntre(du: Date, au: Date): number {
+export function joursOuvresEntre(du: Date, au: Date, cal: Calendrier = calendrier()): number {
   if (au < du) return 0;
-
-  let ouvres = 0;
-  const jour = new Date(du.getFullYear(), du.getMonth(), du.getDate());
-  const dernier = new Date(au.getFullYear(), au.getMonth(), au.getDate());
-
-  while (jour <= dernier) {
-    const semaine = jour.getDay();
-    if (semaine !== 0 && semaine !== 6) ouvres += 1;
-    jour.setDate(jour.getDate() + 1);
-  }
-
-  return ouvres;
+  return cal.joursOuvres(cleJour(du), cleJour(au));
 }
 
 // -----------------------------------------------------------------------------
@@ -137,6 +124,78 @@ export function joursOuvresEntre(du: Date, au: Date): number {
  */
 export function caDunJour(tjmEuros: number, joursCentiemes: number): number {
   return tjmEuros * joursCentiemes;
+}
+
+// -----------------------------------------------------------------------------
+//  Les heures non ouvrées (lot « Finance au jour et HNO »)
+// -----------------------------------------------------------------------------
+
+/** Une majoration HNO d'une mission (`majorations_hno`). */
+export type MajorationPourCalcul = {
+  cote: CoteHno | string;
+  type: TypeHno | string;
+  /** AUCUNE | POURCENT | MONTANT. */
+  mode: string;
+  /** POURCENT : centièmes de % ; MONTANT : centimes (par jour, heure ou astreinte). */
+  valeur: number;
+};
+
+/** Les quantités HNO d'un mois, en CENTIÈMES de leur unité (jours, heures, astreintes). */
+export type QuantitesHno = Partial<Record<TypeHno, number>>;
+
+/** Heures par jour quand aucun paramètre financier n'en dit plus (décision de Louis : 7). */
+export const HEURES_PAR_JOUR_PAR_DEFAUT_CENTIEMES = 700;
+
+/**
+ * CE QUE VALENT DES HNO, côté VENTE (base = TJM vendu) ou ACHAT (base = coût
+ * journalier), en CENTIMES — `null` si la base manque là où il la faut.
+ *
+ *   · un SAMEDI ou un DIMANCHE / FÉRIÉ travaillé = la base + la majoration
+ *     (en % de la base, ou montant fixe par jour) ;
+ *   · une heure de NUIT = la base ÷ heures par jour + la majoration (en %, ou
+ *     montant fixe par heure) ;
+ *   · une ASTREINTE = son forfait seul (en % de la base, ou montant fixe).
+ *
+ * Sans majoration saisie, un samedi vaut la base et une astreinte rien : tout
+ * est facultatif, et une mission sans HNO ne demande rien. UN SEUL ARRONDI
+ * par type, à la fin (règle 27).
+ */
+export function valoriserHno(p: {
+  quantites: QuantitesHno | null | undefined;
+  majorations: readonly MajorationPourCalcul[] | null | undefined;
+  cote: CoteHno;
+  /** La base journalière en CENTIMES (TJM ou coût × 100), `null` si inconnue. */
+  baseCentimes: number | null;
+  heuresParJourCentiemes?: number;
+}): number | null {
+  if (!p.quantites) return 0;
+  const heures = p.heuresParJourCentiemes && p.heuresParJourCentiemes > 0 ? p.heuresParJourCentiemes : HEURES_PAR_JOUR_PAR_DEFAUT_CENTIEMES;
+  let total = 0;
+  for (const [type, quantite] of Object.entries(p.quantites) as [TypeHno, number | undefined][]) {
+    if (!quantite) continue;
+    const majoration = p.majorations?.find((m) => m.cote === p.cote && m.type === type && m.mode !== "AUCUNE");
+    const pourcent = majoration?.mode === "POURCENT" ? majoration.valeur : 0;
+    const fixe = majoration?.mode === "MONTANT" ? majoration.valeur : 0;
+    if (type === "ASTREINTE") {
+      if (pourcent > 0) {
+        if (p.baseCentimes === null) return null;
+        total += Math.round((p.baseCentimes * pourcent * quantite) / (10_000 * 100));
+      } else {
+        total += Math.round((fixe * quantite) / 100);
+      }
+      continue;
+    }
+    if (p.baseCentimes === null) return null;
+    if (type === "NUIT") {
+      // base × (1 + %) ÷ heures par jour × heures, plus le fixe par heure.
+      total += Math.round(
+        (p.baseCentimes * (10_000 + pourcent) * quantite) / (10_000 * heures) + (fixe * quantite) / 100,
+      );
+      continue;
+    }
+    total += Math.round((p.baseCentimes * (10_000 + pourcent) * quantite) / (10_000 * 100) + (fixe * quantite) / 100);
+  }
+  return total;
 }
 
 // -----------------------------------------------------------------------------
@@ -309,6 +368,9 @@ export type MissionPourChiffres = {
     tjmVendu: number | null;
     signeLe: Date | null;
   }[];
+  /** Lot « Finance au jour et HNO » : ses majorations, et ses astreintes planifiées par mois. */
+  majorationsHno?: readonly MajorationPourCalcul[];
+  astreintesPlanifiees?: number | null;
 };
 
 /**
@@ -336,6 +398,8 @@ export type CraPourChiffres = {
   statut: string;
   /** Lot 17 : un CRA SAISI porte sa mission ; une ligne de Payfit, non. */
   missionId?: string | null;
+  /** Lot « Finance au jour et HNO » : ses heures non ouvrées, en centièmes. */
+  hno?: QuantitesHno;
 };
 
 export type CraVentile = {
@@ -417,6 +481,29 @@ export function ventilerCra(
   };
 }
 
+/**
+ * Les HNO d'une ligne de CRA ventilée, valorisées côté VENTE (au TJM du mois)
+ * ou ACHAT (au coût journalier de la mission) ; `null` si la base manque.
+ */
+function hnoDeLaLigne(ligne: CraVentile, cote: "VENTE" | "ACHAT", heuresParJourCentiemes?: number): number | null {
+  if (!ligne.cra.hno || !ligne.mission) return 0;
+  const base =
+    cote === "VENTE"
+      ? ligne.tjmEuros === null
+        ? null
+        : ligne.tjmEuros * 100
+      : ligne.mission.coutJournalier === null
+        ? null
+        : ligne.mission.coutJournalier * 100;
+  return valoriserHno({
+    quantites: ligne.cra.hno,
+    majorations: ligne.mission.majorationsHno,
+    cote,
+    baseCentimes: base,
+    heuresParJourCentiemes,
+  });
+}
+
 export type CaRealise = {
   /** Jours × TJM, en centimes. */
   centimes: number;
@@ -442,7 +529,7 @@ export type CaRealise = {
  */
 export function caRealise(
   ventiles: readonly CraVentile[],
-  { inclureSaisis = false }: { inclureSaisis?: boolean } = {},
+  { inclureSaisis = false, heuresParJourCentiemes }: { inclureSaisis?: boolean; heuresParJourCentiemes?: number } = {},
 ): CaRealise {
   const nonVentiles = Object.fromEntries(
     MOTIFS_NON_VENTILE.map((motif) => [motif, 0]),
@@ -461,7 +548,7 @@ export function caRealise(
       continue;
     }
 
-    centimes += caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes);
+    centimes += caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes) + hnoDeLaLigne(ligne, "VENTE", heuresParJourCentiemes)!;
     joursCentiemes += ligne.cra.quantiteCentiemes;
   }
 
@@ -512,7 +599,7 @@ export type CoutPourChiffres = {
 export function calculerMarges(
   ventiles: readonly CraVentile[],
   couts: readonly CoutPourChiffres[],
-  { inclureSaisis = false }: { inclureSaisis?: boolean } = {},
+  { inclureSaisis = false, heuresParJourCentiemes }: { inclureSaisis?: boolean; heuresParJourCentiemes?: number } = {},
 ): Marges {
   // Un coût est propre à (consultant, mois) : c'est tout ce que l'outil de
   // paie sait dire.
@@ -537,13 +624,14 @@ export function calculerMarges(
       continue;
     }
 
-    const ca = caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes);
+    const ca = caDunJour(ligne.tjmEuros, ligne.cra.quantiteCentiemes) + (hnoDeLaLigne(ligne, "VENTE", heuresParJourCentiemes) ?? 0);
     caCentimes += ca;
 
-    if (ligne.mission.coutJournalier === null) {
+    const hnoAchat = hnoDeLaLigne(ligne, "ACHAT", heuresParJourCentiemes);
+    if (ligne.mission.coutJournalier === null || hnoAchat === null) {
       moisSansCoutSaisi += 1;
     } else {
-      coutSaisiCentimes += caDunJour(ligne.mission.coutJournalier, ligne.cra.quantiteCentiemes);
+      coutSaisiCentimes += caDunJour(ligne.mission.coutJournalier, ligne.cra.quantiteCentiemes) + hnoAchat;
     }
 
     const coutReel = ligne.cra.candidatId
@@ -625,12 +713,13 @@ function productionSur(
   mission: MissionPourChiffres,
   du: Date,
   au: Date,
+  cal: Calendrier = calendrier(),
 ): { joursOuvres: number; tjmEuros: number; sansFin: boolean } | null {
   const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
   const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
   const depuis = debut > du ? debut : du;
   const jusqua = fin !== null && fin < au ? fin : au;
-  const ouvres = joursOuvresEntre(depuis, jusqua);
+  const ouvres = joursOuvresEntre(depuis, jusqua, cal);
   if (ouvres === 0) return null;
   return { joursOuvres: ouvres, tjmEuros: tjmEnVigueur(mission, jusqua), sansFin: fin === null };
 }
@@ -694,39 +783,181 @@ export function previsionMensuelle(missions: readonly MissionPourChiffres[], ann
 /**
  * LE MÊME PRÉVU SUR DES PÉRIODES QUELCONQUES (Finance v2) : jours, semaines,
  * mois, trimestres… La règle est celle de `previsionMensuelle`, qui l'appelle
- * avec ses douze mois : un seul calcul (règle 21). Les périodes ne doivent
- * pas se chevaucher, sinon un jour serait compté deux fois.
+ * avec ses douze mois, et c'est `productionSurPeriodes` sans CRA : un seul
+ * calcul (règle 21). Les périodes ne doivent pas se chevaucher, sinon un jour
+ * serait compté deux fois.
  */
 export function previsionSurPeriodes(
   missions: readonly MissionPourChiffres[],
   periodes: readonly { du: Date; au: Date }[],
+  options: OptionsProduction = {},
 ): {
   periodes: Omit<PrevisionDuMois, "mois">[];
   missionsSansCout: number;
   missionsSansFin: number;
   missions: number;
 } {
-  const lignes = periodes.map(() => ({ caCentimes: 0, margeCentimes: 0, caSansCoutCentimes: 0, joursCentiemes: 0 }));
+  const resultat = productionSurPeriodes(missions, periodes, options);
+  return {
+    periodes: resultat.periodes.map(({ caCentimes, margeCentimes, caSansCoutCentimes, joursCentiemes }) => ({
+      caCentimes,
+      margeCentimes,
+      caSansCoutCentimes,
+      joursCentiemes,
+    })),
+    missionsSansCout: resultat.missionsSansCout,
+    missionsSansFin: resultat.missionsSansFin,
+    missions: resultat.missions,
+  };
+}
+
+/** Un CRA réel d'une mission pour un mois : ses jours et ses HNO, en centièmes. */
+export type CraDeMission = { joursCentiemes: number; hno?: QuantitesHno };
+
+export type OptionsProduction = {
+  /** Le calendrier des jours ouvrés (fériés). Par défaut : Pentecôte fériée. */
+  cal?: Calendrier;
+  /** Heures par jour d'un mois, en centièmes, pour les heures de nuit. */
+  heuresParJour?: (mois: Mois) => number;
+  /**
+   * Les CRA RÉELS, par « missionId:AAAA-MM ». Présents, ils REMPLACENT le CRA
+   * théorique de leur mois ; absents, tout est théorique (le prévu).
+   */
+  cra?: ReadonlyMap<string, CraDeMission>;
+  /** Le dernier instant compté (fin d'aujourd'hui) : rien au-delà. Absent = toute la période. */
+  jusqua?: Date | null;
+};
+
+/** Une période de production : réelle là où un CRA existe, estimée ailleurs. */
+export type ProductionDePeriode = {
+  caCentimes: number;
+  /** Marge des missions dont le coût est connu. */
+  margeCentimes: number;
+  /** CA des missions dont le coût est inconnu : hors de la marge, jamais un coût nul. */
+  caSansCoutCentimes: number;
+  joursCentiemes: number;
+  /** La part du CA venue du CRA THÉORIQUE (estimée) ; le reste vient d'un CRA réel. */
+  caEstimeCentimes: number;
+  /** Au moins une mission-mois estimée / réelle sur la période. */
+  estime: boolean;
+  reel: boolean;
+};
+
+const STATUTS_QUI_PRODUISENT = new Set(["EN_COURS", "A_DEMARRER", "TERMINEE"]);
+
+/**
+ * LE CRA THÉORIQUE, ET LE CRA RÉEL QUI LE REMPLACE (lot « Finance au jour et
+ * HNO », décisions de Louis du 07/12/2026). Pour chaque mission et chaque
+ * mois d'une période :
+ *
+ *   · un CRA RÉEL existe → ses jours × le TJM en vigueur, plus ses HNO
+ *     valorisées (`valoriserHno`), côté vente pour le CA, côté achat pour le
+ *     coût. Sur une période plus courte que le mois (jour, semaine), il est
+ *     réparti AU PRORATA DES JOURS OUVRÉS du mois ;
+ *   · sinon → le CRA THÉORIQUE : chaque jour ouvré de la mission (fériés
+ *     exclus), au TJM vendu et au coût journalier, plus les astreintes
+ *     PLANIFIÉES du mois (au prorata). Les autres HNO n'entrent qu'avec le
+ *     CRA réel.
+ *
+ * UN COÛT INCONNU N'EST JAMAIS ZÉRO (règle 18) : le CA de la mission va dans
+ * `caSansCoutCentimes`, hors de la marge. Un arrondi par mission et par mois.
+ */
+export function productionSurPeriodes(
+  missions: readonly MissionPourChiffres[],
+  periodes: readonly { du: Date; au: Date }[],
+  options: OptionsProduction = {},
+): { periodes: ProductionDePeriode[]; missionsSansCout: number; missionsSansFin: number; missions: number } {
+  const cal = options.cal ?? calendrier();
+  const heuresDe = options.heuresParJour ?? (() => HEURES_PAR_JOUR_PAR_DEFAUT_CENTIEMES);
+  const ouvres = (du: Date, au: Date) => (au < du ? 0 : joursOuvresEntre(du, au, cal));
+  const lignes: ProductionDePeriode[] = periodes.map(() => ({
+    caCentimes: 0,
+    margeCentimes: 0,
+    caSansCoutCentimes: 0,
+    joursCentiemes: 0,
+    caEstimeCentimes: 0,
+    estime: false,
+    reel: false,
+  }));
   const sansCout = new Set<string>();
   const sansFin = new Set<string>();
   const comptees = new Set<string>();
+  const plusTard = (a: Date, b: Date) => (a > b ? a : b);
+  const plusTot = (a: Date, b: Date) => (a < b ? a : b);
 
   for (const mission of missions) {
-    if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER" && mission.statut !== "TERMINEE") continue;
-    periodes.forEach(({ du, au }, i) => {
-      const part = productionSur(mission, du, au);
-      if (!part) return;
+    if (mission.statut === "ANNULEE_AVANT_DEMARRAGE") continue;
+    const debutMission = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+    const finMission = mission.finReelleLe ?? finQuiFaitFoi(mission);
+    const produit = STATUTS_QUI_PRODUISENT.has(mission.statut);
+
+    periodes.forEach((periode, i) => {
+      const au = options.jusqua && options.jusqua < periode.au ? options.jusqua : periode.au;
+      if (au < periode.du) return;
       const ligne = lignes[i];
-      comptees.add(mission.id);
-      if (part.sansFin && mission.statut !== "TERMINEE") sansFin.add(mission.id);
-      const ca = caDunJour(part.tjmEuros, part.joursOuvres * 100);
-      ligne.caCentimes += ca;
-      ligne.joursCentiemes += part.joursOuvres * 100;
-      if (mission.coutJournalier === null) {
-        sansCout.add(mission.id);
-        ligne.caSansCoutCentimes += ca;
-      } else {
-        ligne.margeCentimes += caDunJour(part.tjmEuros - mission.coutJournalier, part.joursOuvres * 100);
+      for (const mois of moisEntre(periode.du, au)) {
+        const { debut, fin } = bornesDuMois(mois);
+        const reel = options.cra?.get(`${mission.id}:${mois}`);
+        const tjm = tjmEnVigueur(mission, finMission !== null && finMission < fin ? finMission : fin);
+        const coutCentimes = mission.coutJournalier === null ? null : mission.coutJournalier * 100;
+        const heures = heuresDe(mois);
+
+        let part: number;
+        let ca: number;
+        let cout: number | null;
+        let jours: number;
+        if (reel) {
+          // LE CRA RÉEL DU MOIS, réparti sur la part de la période qui tombe
+          // dans ce mois — au prorata de ses jours ouvrés.
+          const joursDuMois = ouvres(debut, fin);
+          const joursDansLaPeriode = ouvres(plusTard(periode.du, debut), plusTot(au, fin));
+          part = joursDuMois > 0 ? joursDansLaPeriode / joursDuMois : periode.du <= debut && au >= fin ? 1 : 0;
+          if (part === 0) continue;
+          const venteHno = valoriserHno({ quantites: reel.hno, majorations: mission.majorationsHno, cote: "VENTE", baseCentimes: tjm * 100, heuresParJourCentiemes: heures });
+          const achatHno = valoriserHno({ quantites: reel.hno, majorations: mission.majorationsHno, cote: "ACHAT", baseCentimes: coutCentimes, heuresParJourCentiemes: heures });
+          jours = reel.joursCentiemes;
+          ca = caDunJour(tjm, jours) + (venteHno ?? 0);
+          cout = coutCentimes === null || achatHno === null ? null : caDunJour(mission.coutJournalier as number, jours) + achatHno;
+          ligne.reel = true;
+        } else {
+          if (!produit) continue;
+          // LE CRA THÉORIQUE : les jours ouvrés de la mission dans la fenêtre.
+          const depuis = plusTard(plusTard(periode.du, debut), debutMission);
+          const jusqua = finMission === null ? plusTot(au, fin) : plusTot(plusTot(au, fin), finMission);
+          const joursFenetre = ouvres(depuis, jusqua);
+          if (joursFenetre === 0) continue;
+          const joursMoisMission = ouvres(
+            plusTard(debut, debutMission),
+            finMission === null ? fin : plusTot(fin, finMission),
+          );
+          part = joursMoisMission > 0 ? joursFenetre / joursMoisMission : 0;
+          const astreintes: QuantitesHno = { ASTREINTE: (mission.astreintesPlanifiees ?? 0) * 100 };
+          const venteHno = valoriserHno({ quantites: astreintes, majorations: mission.majorationsHno, cote: "VENTE", baseCentimes: tjm * 100 }) ?? 0;
+          const achatHno = valoriserHno({ quantites: astreintes, majorations: mission.majorationsHno, cote: "ACHAT", baseCentimes: coutCentimes });
+          jours = joursFenetre * 100;
+          ca = caDunJour(tjm, jours) + Math.round(venteHno * part);
+          cout =
+            coutCentimes === null || achatHno === null
+              ? null
+              : caDunJour(mission.coutJournalier as number, jours) + Math.round(achatHno * part);
+          // Les jours et le CA sont déjà ceux de la fenêtre : la part ne sert
+          // qu'aux astreintes, appliquée ci-dessus.
+          part = 1;
+          if (options.cra) ligne.estime = true;
+          if (finMission === null && mission.statut !== "TERMINEE") sansFin.add(mission.id);
+        }
+
+        const caPart = Math.round(ca * part);
+        comptees.add(mission.id);
+        ligne.caCentimes += caPart;
+        ligne.joursCentiemes += Math.round(jours * part);
+        if (!reel) ligne.caEstimeCentimes += caPart;
+        if (cout === null) {
+          sansCout.add(mission.id);
+          ligne.caSansCoutCentimes += caPart;
+        } else {
+          ligne.margeCentimes += caPart - Math.round(cout * part);
+        }
       }
     });
   }
@@ -965,10 +1196,13 @@ export function ecartDeFacturation(
 //  ni le mois d'avant : il a quitté l'entreprise, et ne coûte plus rien.
 
 export type MissionPourImputation = {
+  id?: string;
   proprietaireId: string | null;
   demarrageReelLe: Date;
   finReelleLe: Date | null;
   coutJournalier: number | null;
+  /** Lot « Finance au jour et HNO » : le coût des HNO s'ajoute à celui des jours. */
+  majorationsHno?: readonly MajorationPourCalcul[];
 };
 
 export type ConsultantPourImputation = {
@@ -1014,8 +1248,10 @@ export function imputerCoutsReels(p: {
   consultants: readonly ConsultantPourImputation[];
   mois: readonly Mois[];
   couts: readonly CoutPourChiffres[];
-  cra: readonly { candidatId: string | null; mois: Mois; quantiteCentiemes: number; statut: string }[];
+  cra: readonly { candidatId: string | null; mois: Mois; quantiteCentiemes: number; statut: string; hno?: QuantitesHno }[];
   porteurs: ReadonlySet<string>;
+  /** Heures par jour d'un mois, en centièmes : les heures de nuit. */
+  heuresParJour?: (mois: Mois) => number;
   /**
    * Le coût journalier CALCULÉ d'un consultant pour un mois, en CENTIMES
    * (corrections terrain V1, décision du 02/12/2026) : salaire du mois et
@@ -1061,11 +1297,22 @@ export function imputerCoutsReels(p: {
           (ligne) => ligne.candidatId === consultant.id && ligne.mois === mois && ligne.statut === "VALIDE",
         );
         if (!cra) return null;
+        // Les HNO du CRA s'ajoutent au coût des jours, au même coût journalier.
+        const avecHno = (baseCentimes: number, coutDesJours: number) => {
+          const hno = valoriserHno({
+            quantites: cra.hno,
+            majorations: reference.mission.majorationsHno,
+            cote: "ACHAT",
+            baseCentimes,
+            heuresParJourCentiemes: p.heuresParJour?.(mois),
+          });
+          return hno === null ? null : coutDesJours + hno;
+        };
         if (reference.mission.coutJournalier !== null) {
-          return caDunJour(reference.mission.coutJournalier, cra.quantiteCentiemes);
+          return avecHno(reference.mission.coutJournalier * 100, caDunJour(reference.mission.coutJournalier, cra.quantiteCentiemes));
         }
         const calcule = p.coutJournalierCalcule?.(consultant.id, mois) ?? null;
-        return calcule === null ? null : Math.round((calcule * cra.quantiteCentiemes) / 100);
+        return calcule === null ? null : avecHno(calcule, Math.round((calcule * cra.quantiteCentiemes) / 100));
       };
       if (consultant.remuneration === "TJM") {
         if (!reference.enMission) {
@@ -1145,3 +1392,44 @@ export function joursPrevusDuMois(mission: MissionPourChiffres, mois: Mois): num
   const part = productionSur(mission, debut, fin);
   return part ? part.joursOuvres * 100 : 0;
 }
+
+/**
+ * LES CHARGES D'UNE FENÊTRE (lot « Finance au jour et HNO ») : celles de
+ * chaque mois, au PRORATA DE SES JOURS OUVRÉS couverts par la fenêtre — un
+ * jour ouvré porte 1/20e des charges d'un mois de vingt jours ouvrés, un mois
+ * entier les porte toutes. Un mois sans charges saisies reprend le DERNIER
+ * mois saisi avant lui (la proposition de l'écran des charges, sans rien
+ * écrire) et le résultat est dit « proposé » ; sans aucun mois saisi avant,
+ * il est inconnu (`null`), jamais zéro.
+ */
+export function chargesAuProrata(
+  saisies: ReadonlyMap<Mois, ChargesDuMois>,
+  du: Date,
+  au: Date,
+  cal: Calendrier = calendrier(),
+): { charges: ChargesDuMois; proposees: boolean } {
+  if (au < du) return { charges: { chargesExploitationCentimes: 0, amortissementsCentimes: 0 }, proposees: false };
+  const moisSaisis = [...saisies.keys()].sort();
+  let exploitation: number | null = 0;
+  let amortissements: number | null = 0;
+  let proposees = false;
+  for (const mois of moisEntre(du, au)) {
+    let ligne = saisies.get(mois);
+    if (!ligne || ligne.chargesExploitationCentimes === null) {
+      const precedent = [...moisSaisis].reverse().find((m) => m < mois && saisies.get(m)?.chargesExploitationCentimes !== null);
+      ligne = precedent ? saisies.get(precedent) : undefined;
+      if (ligne) proposees = true;
+    }
+    const { debut, fin } = bornesDuMois(mois);
+    const joursDuMois = joursOuvresEntre(debut, fin, cal);
+    const couverts = joursOuvresEntre(du > debut ? du : debut, au < fin ? au : fin, cal);
+    const part = (montant: number | null | undefined) =>
+      montant === null || montant === undefined ? null : joursDuMois === 0 ? 0 : Math.round((montant * couverts) / joursDuMois);
+    const e = part(ligne?.chargesExploitationCentimes);
+    const a = part(ligne?.amortissementsCentimes);
+    exploitation = exploitation === null || e === null ? null : exploitation + e;
+    amortissements = amortissements === null || a === null ? null : amortissements + a;
+  }
+  return { charges: { chargesExploitationCentimes: exploitation, amortissementsCentimes: amortissements }, proposees };
+}
+

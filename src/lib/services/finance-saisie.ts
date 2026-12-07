@@ -23,7 +23,7 @@
 
 import { db } from "@/lib/db";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { SOURCE_SAISIE } from "@/lib/referentiels";
+import { SOURCE_SAISIE, TYPES_HNO } from "@/lib/referentiels";
 import { decalerMois, type Mois } from "@/lib/finance/valeurs";
 import { bornesDuMois, type ChargesDuMois } from "@/lib/finance";
 import { schemaChargesMensuelles, schemaCraSaisi, schemaFactureSaisie } from "@/lib/validations";
@@ -105,6 +105,14 @@ async function lireMissionPourSaisie(missionId: string) {
 //  Le CRA d'une mission pour un mois
 // -----------------------------------------------------------------------------
 
+/** « Samedi 2 · Nuit 6 » : les HNO d'un CRA, lisibles au journal ; vide = aucune. */
+function resumeHno(quantites: ReadonlyMap<string, number>): string | null {
+  const morceaux = TYPES_HNO.filter((t) => (quantites.get(t.valeur) ?? 0) > 0).map(
+    (t) => `${t.libelle} ${((quantites.get(t.valeur) ?? 0) / 100).toLocaleString("fr-FR")}`,
+  );
+  return morceaux.length === 0 ? null : morceaux.join(" · ");
+}
+
 export async function enregistrerCra(
   entree: unknown,
   contexte: Contexte,
@@ -115,6 +123,11 @@ export async function enregistrerCra(
   const analyse = schemaCraSaisi.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { missionId, mois, jours, recu, valide } = analyse.data;
+  // Les HNO DEMANDÉES (une quantité absente ne change rien) : type → centièmes.
+  const hnoDemandees = TYPES_HNO.flatMap((t) => {
+    const quantite = analyse.data[`hno_${t.valeur}`];
+    return quantite === undefined ? [] : [{ type: t.valeur, quantite }];
+  });
 
   const lue = await lireMissionPourSaisie(missionId);
   if (lue.refus) return lue.refus;
@@ -131,7 +144,12 @@ export async function enregistrerCra(
   }
 
   const cle = cleCraSaisi(missionId, mois);
-  const existant = await db.craMensuel.findUnique({ where: { sourceExterneId: cle } });
+  const existant = await db.craMensuel.findUnique({
+    where: { sourceExterneId: cle },
+    include: { hno: { select: { type: true, quantiteCentiemes: true } } },
+  });
+  const hnoAvant = new Map((existant?.hno ?? []).map((h) => [h.type, h.quantiteCentiemes]));
+  const hnoChangees = hnoDemandees.filter((h) => (hnoAvant.get(h.type) ?? 0) !== h.quantite);
   const statut = valide ? "VALIDE" : "SAISI";
   // Validé suppose reçu : on ne valide pas un CRA qu'on n'a pas.
   const estRecu = Boolean(recu || valide);
@@ -141,7 +159,8 @@ export async function enregistrerCra(
     existant &&
     existant.quantiteCentiemes === jours &&
     existant.statut === statut &&
-    (existant.recuLe === null) === (recuLe === null)
+    (existant.recuLe === null) === (recuLe === null) &&
+    hnoChangees.length === 0
   ) {
     return reussite({ id: existant.id });
   }
@@ -160,15 +179,38 @@ export async function enregistrerCra(
     synchroniseLe: maintenant,
   };
 
+  const hnoApres = new Map(hnoAvant);
+  for (const h of hnoDemandees) hnoApres.set(h.type, h.quantite);
+
   const id = await db.$transaction(async (transaction) => {
+    // Une ligne HNO ne se supprime pas : ramenée à zéro, elle reste (règle 8).
+    async function ecrireHno(craId: string) {
+      for (const h of hnoChangees) {
+        await transaction.hnoCra.upsert({
+          where: { craId_type: { craId, type: h.type } },
+          create: { craId, type: h.type, quantiteCentiemes: h.quantite },
+          update: { quantiteCentiemes: h.quantite },
+        });
+      }
+    }
     if (existant) {
+      const { hno: _hno, ...avant } = existant;
       const apres = await transaction.craMensuel.update({ where: { id: existant.id }, data: donnees });
-      await journaliserModification(transaction, "CRA_SAISI", existant.id, existant, apres, contexte);
+      await ecrireHno(existant.id);
+      await journaliserModification(
+        transaction,
+        "CRA_SAISI",
+        existant.id,
+        { ...avant, hno: resumeHno(hnoAvant) },
+        { ...apres, hno: resumeHno(hnoApres) },
+        contexte,
+      );
       return existant.id;
     }
     const cree = await transaction.craMensuel.create({ data: { ...donnees, sourceExterneId: cle } });
+    await ecrireHno(cree.id);
     await journaliserCreation(transaction, "CRA_SAISI", cree.id, contexte);
-    await journaliserModification(transaction, "CRA_SAISI", cree.id, {}, cree, contexte);
+    await journaliserModification(transaction, "CRA_SAISI", cree.id, {}, { ...cree, hno: resumeHno(hnoApres) }, contexte);
     return cree.id;
   });
   return reussite({ id });

@@ -17,7 +17,14 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
-import { previsionMensuelle, previsionSurPeriodes, resultatsExploitation, sommeConnue } from "@/lib/finance";
+import {
+  chargesAuProrata,
+  previsionMensuelle,
+  previsionSurPeriodes,
+  resultatsExploitation,
+  sommeConnue,
+  valoriserHno,
+} from "@/lib/finance";
 import { finDecalee, libellePlage, lireDateFin, lirePlage, lireVue, periodesFinance } from "@/lib/periodes-finance";
 import {
   enregistrerCharges,
@@ -28,6 +35,7 @@ import {
   peutSaisirFinance,
   tvaDe,
 } from "@/lib/services/finance-saisie";
+import { enregistrerConditionsHno } from "@/lib/services/missions";
 import { synchroniserFinance, type ExportFinancier } from "@/lib/services/finance-synchro";
 import { lireEspaceFinance, lireSaisieFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import {
@@ -80,6 +88,44 @@ describe("le calcul, sans base", () => {
     });
     expect(sommeConnue([1, 2, 3])).toBe(6);
     expect(sommeConnue([1, null, 3])).toBeNull();
+  });
+
+  it("les HNO se valorisent selon la majoration : jour, heure de nuit, astreinte ; une base inconnue reste inconnue", () => {
+    const majorations = [
+      { cote: "VENTE" as const, type: "SAMEDI" as const, mode: "POURCENT", valeur: 5000 },
+      { cote: "VENTE" as const, type: "NUIT" as const, mode: "POURCENT", valeur: 2500 },
+      { cote: "VENTE" as const, type: "ASTREINTE" as const, mode: "MONTANT", valeur: 15_000 },
+      { cote: "ACHAT" as const, type: "SAMEDI" as const, mode: "MONTANT", valeur: 5_000 },
+    ];
+    const vente = (quantites: Record<string, number>, base: number | null = 70_000) =>
+      valoriserHno({ quantites, majorations, cote: "VENTE", baseCentimes: base, heuresParJourCentiemes: 700 });
+    // Un samedi à +50 % sur 700 € : 1 050 €.
+    expect(vente({ SAMEDI: 100 })).toBe(105_000);
+    // Un dimanche sans majoration vaut la base.
+    expect(vente({ DIMANCHE_FERIE: 200 })).toBe(140_000);
+    // Deux heures de nuit : 700 € ÷ 7 h × 1,25 × 2 = 250 €.
+    expect(vente({ NUIT: 200 })).toBe(25_000);
+    // Une astreinte au forfait : 150 €, même sans base connue.
+    expect(vente({ ASTREINTE: 100 }, null)).toBe(15_000);
+    expect(vente({ SAMEDI: 100 }, null)).toBeNull();
+    // Côté achat, un forfait par jour s'ajoute au coût du jour.
+    expect(valoriserHno({ quantites: { SAMEDI: 100 }, majorations, cote: "ACHAT", baseCentimes: 40_000 })).toBe(45_000);
+  });
+
+  it("les charges se répartissent au prorata des jours ouvrés ; un mois vide reprend le dernier saisi", () => {
+    const saisies = new Map([["2026-03" as const, { chargesExploitationCentimes: 220_000, amortissementsCentimes: 22_000 }]]);
+    // Une semaine de mars (5 jours ouvrés sur 22).
+    expect(chargesAuProrata(saisies, new Date(2026, 2, 16), new Date(2026, 2, 22, 23, 59))).toEqual({
+      charges: { chargesExploitationCentimes: 50_000, amortissementsCentimes: 5_000 },
+      proposees: false,
+    });
+    // Avril entier, sans saisie : celles de mars, « proposées ».
+    expect(chargesAuProrata(saisies, new Date(2026, 3, 1), new Date(2026, 3, 30, 23, 59))).toEqual({
+      charges: { chargesExploitationCentimes: 220_000, amortissementsCentimes: 22_000 },
+      proposees: true,
+    });
+    // Février, avant toute saisie : inconnu, jamais zéro.
+    expect(chargesAuProrata(saisies, new Date(2026, 1, 1), new Date(2026, 1, 28, 23, 59)).charges.chargesExploitationCentimes).toBeNull();
   });
 
   it("la TVA d'une facture saisie, et un numéro comparé sans casse ni espaces", () => {
@@ -356,8 +402,11 @@ describe("l'espace Finance", () => {
       (mistral.periodes[2].ebitdaPrevuCentimes ?? 0) + (consulting.periodes[2].ebitdaPrevuCentimes ?? 0),
     );
     expect(groupe.periodes[2].ebitPrevuCentimes).toBe((groupe.periodes[2].ebitdaPrevuCentimes ?? 0) - 30_000);
-    // Avril n'a pas de charges : pas d'EBITDA, jamais un zéro.
-    expect(groupe.periodes[3].ebitdaPrevuCentimes).toBeNull();
+    // Avril n'a pas de charges : celles de mars sont REPRISES, et l'écran le dit.
+    expect(mistral.periodes[3].ebitdaPrevuCentimes).toBe(mistral.periodes[3].margePrevueCentimes - 100_000);
+    expect(mistral.periodes[3].chargesPrevuesProposees).toBe(true);
+    // Janvier n'a aucun mois saisi avant lui : pas d'EBITDA, jamais un zéro.
+    expect(groupe.periodes[0].ebitdaPrevuCentimes).toBeNull();
   });
 
   it("un coût inconnu n'est jamais compté zéro : marge prévue incomplète, pas d'EBITDA prévu", async () => {
@@ -388,11 +437,14 @@ describe("l'espace Finance", () => {
     expect(espace.periodes[2].caFactureCentimes).toBe(1_200_000);
     expect(espace.creancesTotal.echuCentimes).toBe(1_440_000);
     expect(saisie.creancesTotal).toEqual(espace.creancesTotal);
-    // Le réel s'arrête au dernier mois qui en a : mars, pas avril commencé et vide.
-    expect(espace.dernierePeriodeReelle).toBe(2);
+    // Mars est réel (CRA saisi) ; avril, commencé, est ESTIMÉ (CRA théorique)
+    // jusqu'à aujourd'hui — et le dit.
+    expect(espace.periodes[2].reelEstime).toBe(false);
+    expect(espace.periodes[3].reelEstime).toBe(true);
+    expect(espace.dernierePeriodeReelle).toBe(3);
   });
 
-  it("un trimestre est la somme de ses mois ; un mois sans charges laisse le trimestre sans EBITDA", async () => {
+  it("un trimestre est la somme de ses mois ; un mois sans charges reprend le dernier mois saisi", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
     for (const mois of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) {
@@ -408,25 +460,126 @@ describe("l'espace Finance", () => {
     expect(trimestres.periodes[0].caPrevuCentimes).toBe(somme(0, 3, "caPrevuCentimes"));
     expect(trimestres.periodes[1].margePrevueCentimes).toBe(somme(3, 6, "margePrevueCentimes"));
     expect(trimestres.periodes[0].ebitdaPrevuCentimes).toBe(somme(0, 3, "margePrevueCentimes") - 300_000);
-    // Juin n'a pas de charges : le 2e trimestre n'a pas d'EBITDA, jamais un zéro.
-    expect(trimestres.periodes[1].ebitdaPrevuCentimes).toBeNull();
+    // Juin n'a pas de charges : il reprend celles de mai, et le trimestre le dit.
+    expect(trimestres.periodes[1].ebitdaPrevuCentimes).toBe(somme(3, 6, "margePrevueCentimes") - 300_000);
+    expect(trimestres.periodes[1].chargesPrevuesProposees).toBe(true);
+    expect(trimestres.periodes[0].chargesPrevuesProposees).toBe(false);
     expect(trimestres.total.caPrevuCentimes).toBe(mois.total.caPrevuCentimes);
   });
 
-  it("en semaine, le prévu se lit ; le réalisé, la marge réelle, l'EBITDA et l'EBIT ne se calculent pas", async () => {
+  it("en semaine, tout se lit : l'estimé (CRA théorique) jusqu'à aujourd'hui, les charges au prorata", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000" }, contexte));
+    // Mars 2026 : 22 jours ouvrés, aucun férié.
+    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
     const espace = attendreReussite(
       await lireEspaceFinance({ societe: "mistral", vue: "SEMAINE", plage: "4", fin: "2026-03-20" }, contexte, MARS_CLOS),
     );
-    expect(espace.enMoisEntiers).toBe(false);
     expect(espace.periodes).toHaveLength(4);
-    // Une semaine pleine de mission : cinq jours ouvrés × 600 €.
-    expect(espace.periodes[3].caPrevuCentimes).toBe(5 * 60_000);
-    for (const ligne of espace.periodes) {
-      expect(ligne).toMatchObject({ caRealiseCentimes: null, margeReelleCentimes: null, ebitdaPrevuCentimes: null, ebitReelCentimes: null });
+    const semaine = espace.periodes[3];
+    // Une semaine pleine de mission : cinq jours ouvrés × 600 €, marge 5 × 200 €.
+    expect(semaine.caPrevuCentimes).toBe(5 * 60_000);
+    expect(semaine.caRealiseCentimes).toBe(5 * 60_000);
+    expect(semaine.margeReelleCentimes).toBe(5 * 20_000);
+    expect(semaine.reelEstime).toBe(true);
+    // Charges : 2 200 € × 5 / 22 jours ouvrés = 500 €.
+    expect(semaine.ebitdaPrevuCentimes).toBe(5 * 20_000 - 50_000);
+    expect(semaine.ebitdaReelCentimes).toBe(5 * 20_000 - 50_000);
+  });
+
+  it("un CRA saisi remplace l'estimé de son mois, et les jours fériés ne se produisent pas", async () => {
+    const contexte = await fondateur();
+    const mission = await missionDeTest({ entite: "mistral" });
+    // Mai 2026 : 21 jours de semaine moins quatre fériés (1er, 8, 14 et 25 mai) = 17.
+    const avant = attendreReussite(
+      await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, new Date("2026-06-10T12:00:00")),
+    );
+    expect(avant.periodes[4].caPrevuCentimes).toBe(17 * 60_000);
+    expect(avant.periodes[4].caRealiseCentimes).toBe(17 * 60_000);
+    expect(avant.periodes[4].reelEstime).toBe(true);
+    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-05", jours: "15", valide: "on" }, contexte));
+    const apres = attendreReussite(
+      await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, new Date("2026-06-10T12:00:00")),
+    );
+    expect(apres.periodes[4].caRealiseCentimes).toBe(15 * 60_000);
+    expect(apres.periodes[4].reelEstime).toBe(false);
+  });
+
+  it("les HNO du CRA entrent dans le CA, la marge et le HT proposé", async () => {
+    const contexte = await fondateur();
+    const mission = await missionDeTest({ entite: "mistral" });
+    attendreReussite(
+      await enregistrerConditionsHno(
+        mission.id,
+        {
+          majorations: [
+            { cote: "VENTE", type: "SAMEDI", mode: "POURCENT", valeur: "50" },
+            { cote: "ACHAT", type: "SAMEDI", mode: "POURCENT", valeur: "25" },
+            { cote: "VENTE", type: "ASTREINTE", mode: "MONTANT", valeur: "100" },
+          ],
+        },
+        contexte,
+      ),
+    );
+    attendreReussite(
+      await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20", hno_SAMEDI: "2", hno_ASTREINTE: "1", valide: "on" }, contexte),
+    );
+    // Mission démarrée et facturée : la marge réelle d'un mois clos est celle du
+    // lot 17 (facturé − coûts réels), et le coût y compte les HNO côté achat.
+    await db.mission.update({ where: { id: mission.id }, data: { statut: "EN_COURS", demarrageReelLe: new Date("2026-01-05T00:00:00") } });
+    attendreReussite(
+      await enregistrerFacture(
+        { missionId: mission.id, mois: "2026-03", numero: "F-HNO", montantHt: "13900", emiseLe: "2026-03-31" },
+        contexte,
+      ),
+    );
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
+    // 20 × 600 + 2 samedis × 900 + une astreinte à 100 € = 13 900 €.
+    expect(espace.periodes[2].caRealiseCentimes).toBe(1_390_000);
+    const saisie = attendreReussite(await lireSaisieFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
+    const ligne = saisie.missions.find((m) => m.id === mission.id);
+    expect(ligne?.cra?.hno).toEqual({ SAMEDI: 200, ASTREINTE: 100 });
+    expect(ligne?.htProposeCentimes).toBe(1_390_000);
+    // Coût : 20 × 400 + 2 × 500 = 9 000 € ; marge 4 900 €.
+    expect(espace.periodes[2].margeReelleCentimes).toBe(490_000);
+  });
+
+  it("la carte « Aujourd'hui » : un jour ouvré produit, depuis le 1er du mois à date", async () => {
+    const contexte = await fondateur();
+    await missionDeTest({ entite: "mistral" });
+    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
+    // Mardi 10 mars 2026 : 7 jours ouvrés depuis le 1er (2 → 10).
+    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral" }, contexte, new Date("2026-03-10T12:00:00")));
+    expect(espace.aujourdhui).toMatchObject({
+      jourOuvre: true,
+      margeCentimes: 20_000,
+      ebitdaCentimes: 20_000 - 10_000,
+      caMoisCentimes: 7 * 60_000,
+      margeMoisCentimes: 7 * 20_000,
+      ebitdaMoisCentimes: 7 * 20_000 - 70_000,
+      estime: true,
+    });
+    const dimanche = attendreReussite(await lireEspaceFinance({ societe: "mistral" }, contexte, new Date("2026-03-15T12:00:00")));
+    expect(dimanche.aujourdhui?.jourOuvre).toBe(false);
+  });
+
+  it("la marge réelle, même estimée, et la carte « Aujourd'hui » restent masquées sans les rémunérations", async () => {
+    await missionDeTest({ entite: "mistral" });
+    const lecteur = await creerUtilisateur("FOUNDER");
+    const contexte = {
+      ...contexteDe(lecteur.id, {
+        habilitation: { id: "x", nom: "x", permissions: new Set(["VOIR_FINANCE"]), portee: "GROUPE" },
+      }),
+      societes: societesDe("mistral"),
+    };
+    const espace = attendreReussite(
+      await lireEspaceFinance({ societe: "mistral", vue: "SEMAINE", plage: "4", fin: "2026-03-20" }, contexte, MARS_CLOS),
+    );
+    expect(espace.periodes[3].caRealiseCentimes).toBe(5 * 60_000);
+    for (const ligne of [...espace.periodes, espace.total]) {
+      expect(ligne).toMatchObject({ margeReelleCentimes: null, ebitdaReelCentimes: null, ebitReelCentimes: null });
     }
+    expect(espace.aujourdhui).toMatchObject({ reserve: true, margeCentimes: null, ebitdaCentimes: null, margeMoisCentimes: null });
   });
 
   it("est fermé à qui ne voit pas la finance", async () => {

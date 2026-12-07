@@ -36,6 +36,7 @@ import {
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
   STATUTS_MISSION,
+  UNITES_ASTREINTE,
   TYPES_CONTRAT,
   TYPES_DOCUMENT,
   STATUTS_DOCUMENT,
@@ -481,6 +482,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     finReelleLe: { libelle: "Fin réelle le", genre: "date" },
     // Il pèse dans les ETP en mission, donc dans les objectifs.
     tauxOccupation: nombre("Taux d'occupation (%)"),
+    // Lot « Finance au jour et HNO » : les conditions d'heures non ouvrées.
+    // `majorationsHno` n'est pas une colonne : le service la résume en texte.
+    uniteAstreinte: referentiel("Astreinte comptée", UNITES_ASTREINTE),
+    astreintesPlanifiees: nombre("Astreintes planifiées par mois"),
+    majorationsHno: texte("Majorations HNO"),
     lieu: texte("Lieu"),
     // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
     fraisTransportsEnCommun: { libelle: "Frais : transports en commun", genre: "booleen" },
@@ -612,6 +618,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     quantiteCentiemes: nombre("Jours (centièmes)"),
     statut: referentiel("Statut", STATUTS_CRA),
     recuLe: date("Reçu le"),
+    // Lot « Finance au jour et HNO » : résumé des lignes HNO (pas une colonne).
+    hno: texte("Heures non ouvrées"),
   },
   FACTURE_SAISIE: {
     missionId: lien("Mission", "mission"),
@@ -798,6 +806,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     mutuelleCentimesParJour: montant("Mutuelle par jour"),
     transportCentimesParMois: montant("Transport par mois"),
     moisDeSalaireCentiemes: nombre("Mois de salaire par an (centièmes)"),
+    heuresParJourCentiemes: nombre("Heures par jour (centièmes)"),
     objectifMargeSalarieCentiemes: nombre("Objectif de marge salarié (centièmes de %)"),
     objectifMargeFreelanceCentiemes: nombre("Objectif de marge freelance (centièmes de %)"),
   },

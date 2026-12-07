@@ -40,6 +40,7 @@ import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
+import { ConditionsHno } from "@/app/missions/[id]/conditions-hno";
 import { lireContrats, lireVigilance } from "@/lib/services/contrats";
 import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
 import { VigilanceMission } from "@/components/contrats/vigilance-mission";
@@ -234,6 +235,29 @@ export default async function FicheMission({
               </p>
             ) : null}
           </Carte>
+
+          {/* Lot « Finance au jour et HNO » : les heures non ouvrées. Des
+              chiffres de la mission, donc masqués comme eux (règle 32) ; le
+              côté achat ne se montre qu'à qui voit le coût (règle 19). */}
+          {mission.archiveLe || mission.chiffresMasques ? null : (
+            <Carte className="xl:col-span-2">
+              <EnTeteCarte
+                titre="Conditions HNO"
+                sousTitre="Heures non ouvrées : majorations du samedi, du dimanche ou férié, de nuit et astreintes."
+              />
+              <ConditionsHno
+                missionId={mission.id}
+                majorations={mission.majorationsHno.filter(
+                  (m) => m.cote === "VENTE" || (!!coutEtMarge && !("reserve" in coutEtMarge && coutEtMarge.reserve)),
+                )}
+                uniteAstreinte={mission.uniteAstreinte}
+                astreintesPlanifiees={mission.astreintesPlanifiees}
+                voitAchat={!!coutEtMarge && !("reserve" in coutEtMarge && coutEtMarge.reserve)}
+                peutVente={aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")}
+                peutAchat={aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")}
+              />
+            </Carte>
+          )}
 
           {/* -------------------------------------------------------------- */}
           {/*  D'où vient cette mission                                       */}

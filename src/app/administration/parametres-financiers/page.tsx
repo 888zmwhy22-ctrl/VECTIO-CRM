@@ -50,6 +50,7 @@ export default async function PageParametresFinanciers() {
         mutuelle: versEuros(enVigueur.mutuelleCentimesParJour),
         transportMois: versEuros(enVigueur.transportCentimesParMois),
         moisDeSalaire: versTaux(enVigueur.moisDeSalaireCentiemes),
+        heuresParJour: versTaux(enVigueur.heuresParJourCentiemes),
         objectifMargeSalarie: versTaux(enVigueur.objectifMargeSalarieCentiemes),
         objectifMargeFreelance: versTaux(enVigueur.objectifMargeFreelanceCentiemes),
       }
@@ -62,6 +63,7 @@ export default async function PageParametresFinanciers() {
         mutuelle: "",
         transportMois: "",
         moisDeSalaire: "12",
+        heuresParJour: "7",
         objectifMargeSalarie: "40",
         objectifMargeFreelance: "25",
       };
@@ -90,6 +92,7 @@ export default async function PageParametresFinanciers() {
                 <LigneInfo libelle="Frais par jour travaillé">{euros(fraisParJour(enVigueur))}</LigneInfo>
                 <LigneInfo libelle="Transport par mois">{euros(enVigueur.transportCentimesParMois)}</LigneInfo>
                 <LigneInfo libelle="Mois de salaire par an">{versTaux(enVigueur.moisDeSalaireCentiemes)}</LigneInfo>
+                <LigneInfo libelle="Heures par jour (HNO de nuit)">{versTaux(enVigueur.heuresParJourCentiemes)}</LigneInfo>
                 <LigneInfo libelle="Objectifs de marge (moulinette)">
                   {pourcent(enVigueur.objectifMargeSalarieCentiemes)} salarié · {pourcent(enVigueur.objectifMargeFreelanceCentiemes)} freelance
                 </LigneInfo>

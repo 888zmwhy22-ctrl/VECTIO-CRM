@@ -23,6 +23,15 @@ import {
   DUREE_CONSERVATION_CONTACT_MIN_MOIS,
 } from "@/lib/conservation-contacts";
 import {
+  COTES_HNO,
+  MODES_MAJORATION_HNO,
+  POURCENTAGES_HNO,
+  TYPES_HNO,
+  UNITES_ASTREINTE,
+  type CoteHno,
+  type ModeMajorationHno,
+  type TypeHno,
+  type UniteAstreinte,
   ROLES_INFLUENCE,
   FAMILLES_DIRECTION,
   RELATIONS_DECLARABLES,
@@ -2465,6 +2474,46 @@ export const schemaTauxOccupation = z.object({
 });
 
 
+/**
+ * LOT « FINANCE AU JOUR ET HNO » — les conditions HNO d'une mission : l'unité
+ * de l'astreinte, les astreintes planifiées par mois, et une majoration par
+ * côté (vente, achat) et par type. Un pourcentage vient d'une LISTE
+ * (`POURCENTAGES_HNO`) ; un montant fixe se lit en euros, rendu en centimes.
+ */
+const MAJORATION_HNO = z
+  .object({
+    cote: z.enum(COTES_HNO.map((c) => c.valeur) as [CoteHno, ...CoteHno[]]),
+    type: z.enum(TYPES_HNO.map((t) => t.valeur) as [TypeHno, ...TypeHno[]]),
+    mode: z.enum(MODES_MAJORATION_HNO.map((m) => m.valeur) as [ModeMajorationHno, ...ModeMajorationHno[]]),
+    valeur: z.preprocess((v) => (v === undefined || v === null ? "" : String(v)), z.string().trim()),
+  })
+  .transform((m, ctx) => {
+    if (m.mode === "AUCUNE") return { cote: m.cote, type: m.type, mode: m.mode, valeur: 0 };
+    if (m.mode === "POURCENT") {
+      const pourcent = Number(m.valeur);
+      if (!(POURCENTAGES_HNO as readonly number[]).includes(pourcent)) {
+        ctx.addIssue({ code: "custom", message: "Choisissez un pourcentage dans la liste.", path: [`${m.cote}_${m.type}`] });
+        return z.NEVER;
+      }
+      return { cote: m.cote, type: m.type, mode: m.mode, valeur: pourcent * 100 };
+    }
+    const centimes = lireMontantCentimes(m.valeur);
+    if (centimes === null || centimes <= 0) {
+      ctx.addIssue({ code: "custom", message: "Un montant en euros, par exemple 80 ou 45,50.", path: [`${m.cote}_${m.type}`] });
+      return z.NEVER;
+    }
+    return { cote: m.cote, type: m.type, mode: m.mode, valeur: centimes };
+  });
+
+export const schemaConditionsHno = z.object({
+  uniteAstreinte: z.enum(UNITES_ASTREINTE.map((u) => u.valeur) as [UniteAstreinte, ...UniteAstreinte[]]).default("SEMAINE"),
+  astreintesPlanifiees: z.preprocess(
+    (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" || valeur === "0" ? null : valeur),
+    z.coerce.number().int("Un nombre entier.").min(1).max(31, "Au plus 31 par mois.").nullable(),
+  ),
+  majorations: z.array(MAJORATION_HNO).max(8).default([]),
+});
+
 // -----------------------------------------------------------------------------
 //  Point hebdo (lot 10f)
 // -----------------------------------------------------------------------------
@@ -3119,6 +3168,7 @@ export const schemaParametresFinanciers = z
     // Lot « Moulinette TJM » : vides, ils prennent les valeurs de Louis.
     transportMois: lu(lireMontantCentimes, "Le transport mensuel", false),
     moisDeSalaire: luParDefaut(lireTauxCentiemes, "Le nombre de mois de salaire", 1200),
+    heuresParJour: luParDefaut(lireTauxCentiemes, "Le nombre d'heures par jour", 700),
     objectifMargeSalarie: luParDefaut(lireTauxCentiemes, "L'objectif de marge salarié", 4000),
     objectifMargeFreelance: luParDefaut(lireTauxCentiemes, "L'objectif de marge freelance", 2500),
   })
@@ -3129,6 +3179,10 @@ export const schemaParametresFinanciers = z
   .refine((parametres) => parametres.moisDeSalaire > 0, {
     message: "Le nombre de mois de salaire doit être positif.",
     path: ["moisDeSalaire"],
+  })
+  .refine((parametres) => parametres.heuresParJour > 0 && parametres.heuresParJour <= 2400, {
+    message: "Le nombre d'heures par jour est entre 1 et 24.",
+    path: ["heuresParJour"],
   })
   .refine((parametres) => parametres.objectifMargeSalarie < 10_000 && parametres.objectifMargeFreelance < 10_000, {
     message: "Une marge sur le prix de vente reste sous 100 %.",
@@ -3160,6 +3214,23 @@ const montantFacultatifCentimes = z.preprocess(
 
 
 /** Un CRA d'une mission pour un mois : jours, reçu, validé. */
+/** Une quantité HNO d'un CRA, choisie dans une liste : « 2 », « 1,5 » → centièmes. */
+const quantiteHno = z.preprocess(
+  (valeur) => (typeof valeur === "number" ? String(valeur) : valeur),
+  z
+    .string()
+    .trim()
+    .transform((texte, ctx) => {
+      if (texte === "") return 0;
+      const centiemes = lireCentiemes(texte);
+      if (centiemes === null || centiemes < 0 || centiemes > 50_000) {
+        ctx.addIssue({ code: "custom", message: "Quantité illisible." });
+        return z.NEVER;
+      }
+      return centiemes;
+    }),
+);
+
 export const schemaCraSaisi = z.object({
   missionId: z.string().trim().min(1, "Mission manquante."),
   mois: MOIS_AAAA_MM,
@@ -3179,6 +3250,12 @@ export const schemaCraSaisi = z.object({
   ),
   recu: caseCochee.optional(),
   valide: caseCochee.optional(),
+  // Lot « Finance au jour et HNO » : les quantités HNO du mois, en centièmes
+  // (jours, heures ou astreintes selon le type). ABSENTE = inchangée.
+  hno_SAMEDI: quantiteHno.optional(),
+  hno_DIMANCHE_FERIE: quantiteHno.optional(),
+  hno_NUIT: quantiteHno.optional(),
+  hno_ASTREINTE: quantiteHno.optional(),
 });
 
 /** Les taux de TVA d'une facture saisie, en centièmes de pour cent. */

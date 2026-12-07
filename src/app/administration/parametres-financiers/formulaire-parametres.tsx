@@ -23,6 +23,7 @@ export type ValeursParametres = {
   mutuelle: string;
   transportMois: string;
   moisDeSalaire: string;
+  heuresParJour: string;
   objectifMargeSalarie: string;
   objectifMargeFreelance: string;
 };
@@ -79,6 +80,9 @@ export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: st
       </ChampFormulaire>
       <ChampFormulaire id="moisDeSalaire" libelle="Mois de salaire par an" aide="12 par défaut ; 13 avec un treizième mois." erreurs={erreurs?.moisDeSalaire}>
         <Champ id="moisDeSalaire" name="moisDeSalaire" inputMode="decimal" placeholder="12" defaultValue={v("moisDeSalaire")} />
+      </ChampFormulaire>
+      <ChampFormulaire id="heuresParJour" libelle="Heures par jour" aide="Valorise une heure de nuit (HNO) : TJM ou coût ÷ ces heures. 7 par défaut." erreurs={erreurs?.heuresParJour}>
+        <Champ id="heuresParJour" name="heuresParJour" inputMode="decimal" placeholder="7" defaultValue={v("heuresParJour")} />
       </ChampFormulaire>
       <ChampFormulaire id="objectifMargeSalarie" libelle="Objectif de marge salarié (% du prix de vente)" aide="Proposé par défaut dans la moulinette TJM." erreurs={erreurs?.objectifMargeSalarie}>
         <Champ id="objectifMargeSalarie" name="objectifMargeSalarie" inputMode="decimal" placeholder="40" defaultValue={v("objectifMargeSalarie")} />

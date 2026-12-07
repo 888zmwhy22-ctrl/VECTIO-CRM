@@ -55,6 +55,7 @@ beforeEach(async () => {
     db.paiement.deleteMany(),
     db.ligneFactureClient.deleteMany(),
     db.factureClient.deleteMany(),
+    db.hnoCra.deleteMany(),
     db.craMensuel.deleteMany(),
     db.coutConsultant.deleteMany(),
     db.coutSaisi.deleteMany(),
@@ -62,6 +63,7 @@ beforeEach(async () => {
     // Les renouvellements avant les missions, les missions avant tout ce à
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
+    db.majorationHno.deleteMany(),
     // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
     db.reponseBilan.deleteMany(),
     db.bilanAnnuel.deleteMany(),
