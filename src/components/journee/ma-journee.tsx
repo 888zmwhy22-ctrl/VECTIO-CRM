@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { EnvoiPointEnUnClic } from "@/components/journee/envoi-point-en-un-clic";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -1034,8 +1035,11 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
             <span className={cn("text-xs", point.etat === "EN_RETARD" ? "text-danger" : "text-texte-doux")}>
               {point.etat === "EN_RETARD"
                 ? `en retard · attendu le ${DATE_COURTE.format(point.echeance)}`
-                : `à remplir avant le ${DATE_COURTE.format(point.echeance)}`}
+                : rappel.envoiEnUnClic
+                  ? `prêt · à envoyer avant le ${DATE_COURTE.format(point.echeance)}`
+                  : `à remplir avant le ${DATE_COURTE.format(point.echeance)}`}
             </span>
+            {rappel.envoiEnUnClic ? <EnvoiPointEnUnClic semaine={point.semaine} /> : null}
           </li>
         ))}
         {rappel.mesPoints.length > 2 ? (

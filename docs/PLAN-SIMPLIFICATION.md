@@ -224,7 +224,7 @@ Ma journée, puis la suite.
 | S1 | `MENU_COURT` | Ma journée en entrée et accueil ; Missions + Consultants ; Objectifs et Challenge dans le tableau de bord ; Explorateur dans Finance ; Moulinette hors menu ; Mes échanges et Réunions masqués tant que Graph est fermé | livré (07/12/2026), règle 34 d'`AGENTS.md` |
 | S2 | `JOURNEE_ESSENTIELLE` | Ordre des alertes en fonction pure, 3 visibles et « + N », 4 files ; blocs du tableau masqués | livré (07/12/2026), règle 63 d'`AGENTS.md` |
 | S4 | `PARCOURS_EXPRESS` | « Passer en Propal / RH+ » depuis toute étape ; étapes sautées enregistrées avec l'origine « sauté » ; entonnoir et délais qui les distinguent | à faire |
-| S5 | `POINT_HEBDO_AUTO` | Envoi sans texte, plus de rappel à remplir, validation du n+1 inchangée | à faire |
+| S5 | `POINT_HEBDO_AUTO` | Envoi sans texte, « Envoyer » en un clic depuis Ma journée, validation du n+1 inchangée ; l'envoi AUTOMATIQUE attend Louis (`DECISIONS.md` § 3) | livré (07/12/2026), règle 63 d'`AGENTS.md` |
 | S6 | `TABLEAU_DE_BORD_UNIQUE` | BM, manager, Founders, lus par les permissions ; anciens onglets masqués, rallumables | à faire |
 | S0 | — | Chronométrer les parcours en recette avec Louis (à la fin) | à faire |
 | S7 | — | Bilan après deux semaines : taux de complétude, rappels jamais traités, pages rouvertes par ⌘K ; suppressions proposées pour accord écrit | à faire |

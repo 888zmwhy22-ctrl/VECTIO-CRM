@@ -21,6 +21,7 @@ import {
   creerCandidatEnBase,
   creerCompte,
   creerUtilisateur,
+  enProduction,
   objectifSurPeriode,
 } from "../outils";
 
@@ -174,12 +175,49 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     attendreReussite(await points.envoyerMonPoint(textes(S46), contexteDUn(p.alternant), new Date(2026, 10, 13, 9)));
   });
 
-  it("un point vide ne s'envoie pas", async () => {
+  it("règle éteinte : un point vide ne s'envoie pas", async () => {
     const p = await pyramide();
-    const refus = attendreEchec(
-      await points.envoyerMonPoint({ semaine: S45, reussites: "", blocages: " ", priorites: "" }, contexteDUn(p.alternant), MAINTENANT),
+    const refus = await enProduction(async () =>
+      attendreEchec(
+        await points.envoyerMonPoint({ semaine: S45, reussites: "", blocages: " ", priorites: "" }, contexteDUn(p.alternant), MAINTENANT),
+      ),
     );
     expect(refus.message).toContain("au moins une ligne");
+  });
+
+  it("lot S5 : un point vide s'envoie, ses chiffres se figent quand même", async () => {
+    const p = await pyramide();
+    attendreReussite(
+      await points.envoyerMonPoint({ semaine: S45, reussites: "", blocages: "", priorites: "" }, contexteDUn(p.alternant), MAINTENANT),
+    );
+    const relu = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
+    expect(relu.chiffresFiges).toBe(true);
+  });
+
+  it("lot S5 : envoyé en un clic, le point garde son brouillon et quitte le rappel", async () => {
+    const p = await pyramide();
+    const avant = await points.lireRappelsPointHebdo(contexteDUn(p.alternant), MAINTENANT);
+    expect(avant?.envoiEnUnClic).toBe(true);
+    expect(avant?.mesPoints.some((m) => m.semaine === S45)).toBe(true);
+
+    attendreReussite(
+      await points.enregistrerMonPoint({ semaine: S45, reussites: "Deux RT.", blocages: "", priorites: "" }, contexteDUn(p.alternant), MAINTENANT),
+    );
+    attendreReussite(await points.envoyerMonPointTelQuel({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
+    const point = await db.pointHebdo.findFirstOrThrow({ where: { utilisateurId: p.alternant.id, semaine: S45 } });
+    expect(point.statut).toBe("REMPLI");
+    expect(point.reussites).toBe("Deux RT.");
+
+    const apres = await points.lireRappelsPointHebdo(contexteDUn(p.alternant), MAINTENANT);
+    expect(apres?.mesPoints.some((m) => m.semaine === S45) ?? false).toBe(false);
+  });
+
+  it("règle éteinte : pas d'envoi en un clic", async () => {
+    const p = await pyramide();
+    await enProduction(async () => {
+      const refus = attendreEchec(await points.envoyerMonPointTelQuel({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
+      expect(refus.code).toBe("INTROUVABLE");
+    });
   });
 });
 

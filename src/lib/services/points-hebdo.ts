@@ -29,6 +29,7 @@
  */
 
 import { db } from "@/lib/db";
+import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import {
   filtreBesoins,
@@ -758,7 +759,9 @@ export async function envoyerMonPoint(entree: unknown, contexte: Contexte, maint
   if (!envoiOuvert(semaine, maintenant)) {
     return echecEtat("Un point s'envoie à partir du vendredi de sa semaine.");
   }
-  if (!reussites && !blocages && !priorites) {
+  // Lot S5 (« Simplification ») : allumé, le point part sans texte — ses
+  // chiffres et ses faits marquants se calculent seuls ; le n+1 commente.
+  if (!reussites && !blocages && !priorites && !fonctionActive("POINT_HEBDO_AUTO")) {
     return echec("Écrivez au moins une ligne — réussites, blocages ou priorités — avant d'envoyer.", {
       reussites: ["Au moins une des trois zones."],
     });
@@ -792,6 +795,30 @@ export async function envoyerMonPoint(entree: unknown, contexte: Contexte, maint
     return ecrit;
   });
   return reussite(point);
+}
+
+/**
+ * Lot S5 : ENVOYER EN UN CLIC depuis Ma journée — le point tel qu'il est, ses
+ * textes de brouillon gardés s'il y en a. C'est `envoyerMonPoint`, avec ses
+ * vérifications et son figeage ; seule l'entrée est relue ici.
+ */
+export async function envoyerMonPointTelQuel(entree: unknown, contexte: Contexte, maintenant = new Date()) {
+  const refus = refusFonctionEteinte("POINT_HEBDO_AUTO");
+  if (refus) return refus;
+  const semaine = typeof entree === "object" && entree !== null ? (entree as { semaine?: unknown }).semaine : undefined;
+  if (typeof semaine !== "string") return echec("La semaine du point manque.");
+  const moi = contexte.utilisateurId;
+  const actuel = moi ? await lirePointExistant(moi, semaine) : null;
+  return envoyerMonPoint(
+    {
+      semaine,
+      reussites: actuel?.reussites ?? "",
+      blocages: actuel?.blocages ?? "",
+      priorites: actuel?.priorites ?? "",
+    },
+    contexte,
+    maintenant,
+  );
 }
 
 /** Recopie chiffres et faits dans le point. Écrit une fois, jamais modifié. */
@@ -1099,7 +1126,15 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
   }
 
   if (mesPoints.length === 0 && aValider.length === 0 && enRetard === 0) return null;
-  return { mesPoints, aValider, enRetard, semaineEcoulee: semaineEcoulee(maintenant) };
+  // Lot S5 : allumé, chaque point listé s'envoie d'un clic (son envoi est
+  // ouvert : la semaine courante n'y figure qu'à partir de son ouverture).
+  return {
+    mesPoints,
+    aValider,
+    enRetard,
+    semaineEcoulee: semaineEcoulee(maintenant),
+    envoiEnUnClic: fonctionActive("POINT_HEBDO_AUTO"),
+  };
 }
 
 export type RappelsPointHebdo = NonNullable<Awaited<ReturnType<typeof lireRappelsPointHebdo>>>;
