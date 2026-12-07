@@ -99,6 +99,11 @@ export function proposerModeles<M extends ConditionsModele & { etape: string | n
 }
 
 /** Ce que génère chaque étape, pour dire QUEL modèle manque. */
+/** « de contrat », mais « d'avenant » : l'élision devant une voyelle ou un h muet. */
+function deOuD(mot: string): string {
+  return /^[aeiouyhâàéèêëîïôûü]/i.test(mot) ? "d'" : "de ";
+}
+
 const DOCUMENT_DE_L_ETAPE: Record<EtapeModele, string> = {
   PROPAL: "promesse d'embauche",
   RH_PLUS: "contrat",
@@ -141,7 +146,7 @@ export function decrireModeleManquant(etape: EtapeModele, faits: FaitsDeLaFiche)
   // Un CDI ou un CDD dit déjà « salarié » : on ne l'écrit pas deux fois.
   const decrit = [contrat ?? (statut ? statut.toLocaleLowerCase("fr-FR") : null), cadre?.toLocaleLowerCase("fr-FR") ?? null].filter(Boolean);
   return {
-    constat: `Aucun modèle de ${DOCUMENT_DE_L_ETAPE[etape]}${decrit.length > 0 ? ` ${decrit.join(" ")}` : ""} déposé`,
+    constat: `Aucun modèle ${deOuD(DOCUMENT_DE_L_ETAPE[etape])}${DOCUMENT_DE_L_ETAPE[etape]}${decrit.length > 0 ? ` ${decrit.join(" ")}` : ""} déposé`,
     conditions: [statut, contrat, cadre].filter((c): c is string => c !== null),
   };
 }

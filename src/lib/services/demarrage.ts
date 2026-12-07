@@ -296,6 +296,8 @@ type Analyse = {
   manques: Manque[];
   /** Les mêmes, dites comme le refus les a toujours dites. */
   phrases: string[];
+  /** Le statut du contrat saisi au D+, à écrire (Propal déjà faite, statut inconnu). */
+  statutContratAEcrire: string | null;
 };
 
 function nomDe(parId: Donnees["parId"], id: string | null): string | null {
@@ -306,6 +308,12 @@ function nomDe(parId: Donnees["parId"], id: string | null): string | null {
 /** Le SIRET manque et ce D+ fait du compte un client. */
 function siretExige(donnees: Pick<Donnees, "client">): boolean {
   return donnees.client.premierDPlus && !donnees.client.siret;
+}
+
+/** Le contrat dit comment il se paie : au salaire ou au TJM (« les deux » ne dit rien). */
+function statutDuContratConnu(contrat: string | null | undefined): boolean {
+  const remuneration = remunerationDe(contrat);
+  return remuneration === "SALAIRE" || remuneration === "TJM";
 }
 
 function quiAccorde(donnees: Donnees): string {
@@ -482,6 +490,23 @@ function analyser(
     }
   }
 
+  // AUDIT « BUSINESS FIRST » : un candidat déjà en Propal ou au-delà, dont
+  // ni le statut proposé ni le statut recherché ne disent comment il se paie,
+  // démarrait sans que personne le remarque — et le coût de la mission
+  // restait « statut du contrat inconnu », donc sa marge aussi. Le panneau
+  // le demande ; c'est un rappel, jamais un blocage.
+  if (!propalNecessaire && !statutDuContratConnu(saisie.propositionContrat || candidat.propositionContrat || candidat.typeContrat)) {
+    manques.push(
+      enRappel(
+        manque(
+          "DEMARRAGE_STATUT_CONTRAT",
+          "le statut du contrat signé (salarié, freelance ou portage) — sans lui, la marge reste inconnue",
+          surLeCandidat,
+        ),
+      ),
+    );
+  }
+
   const titreSejourExige = !estFreelance && !dejaEnRhPlus && candidat.autorisationTravail === "TITRE_SEJOUR";
 
   // L'ACCORD, seulement en cas de conflit. Un accord vaut pour la mission,
@@ -522,6 +547,10 @@ function analyser(
     return true;
   });
   return {
+    statutContratAEcrire:
+      !propalNecessaire && saisie.propositionContrat && !statutDuContratConnu(candidat.propositionContrat)
+        ? saisie.propositionContrat
+        : null,
     estFreelance,
     passages,
     propalNecessaire,
@@ -570,6 +599,8 @@ export type EtatDemarrage = {
   titreSejourExige: boolean;
   /** Point 10 : ce D+ fait du compte un client, et il n'a pas de SIRET. */
   siretExige: boolean;
+  /** Audit Business first : la Propal est faite, mais rien ne dit comment il se paie. */
+  statutContratDemande: boolean;
   /**
    * Lot S3 : ce qui manque sans retenir le D+ (SIRET, ordre de mission, EC1
    * d'un freelance…). L'écran le dit ; Ma journée le rappelle ensuite.
@@ -662,6 +693,9 @@ export async function lireDemarrage(
     titreSejourExige: hypothese.titreSejourExige,
     /** Point 10 : le SIRET du client se saisit dans le panneau. */
     siretExige: siretExige(donnees),
+    statutContratDemande:
+      !hypothese.propalNecessaire &&
+      !statutDuContratConnu(candidat.propositionContrat || candidat.typeContrat),
     pieces: {
       contrat: donnees.etat.documents.has("CONTRAT"),
       ordreDeMission: donnees.ordreDeMissionJoint,
@@ -831,6 +865,20 @@ export async function demarrer(
           },
         });
         await journaliserCreation(transaction, "ACCORD_DEMARRAGE", accord.id, contexte);
+      }
+
+      // Le statut du contrat saisi dans le panneau (audit Business first) :
+      // seulement quand la Propal est déjà faite et qu'il manque — un statut
+      // déjà proposé ne se remplace pas ici.
+      if (resultat.statutContratAEcrire) {
+        const lu = await transaction.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+        if (!statutDuContratConnu(lu.propositionContrat)) {
+          const apres = await transaction.candidat.update({
+            where: { id: candidat.id },
+            data: { propositionContrat: resultat.statutContratAEcrire },
+          });
+          await journaliserModification(transaction, "CANDIDAT", candidat.id, lu, apres, contexte);
+        }
       }
 
       // Propal puis RH+ : deux passages, deux lignes au journal — l'historique

@@ -41,6 +41,8 @@ import {
   schemaMarchesPublics,
 } from "@/lib/validations";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { comptesFermesAuDemarchage } from "@/lib/prospection";
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import {
   avecManques,
   echec,
@@ -1222,3 +1224,162 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
 }
 
 export type ResumeCompte = NonNullable<Awaited<ReturnType<typeof lireResumeCompte>>>;
+
+// -----------------------------------------------------------------------------
+//  Les comptes que personne ne suit (audit « Business first », décision 4 de
+//  Louis du 07/12/2026, interrupteur `COMPTES_A_PRENDRE`)
+// -----------------------------------------------------------------------------
+//  Un compte sans porteur n'entre dans aucun périmètre restreint : seule la
+//  direction le voyait, et un nouveau BM arrivait devant une base vide. Il peut
+//  désormais PRENDRE, d'un clic, un compte de sa société que personne ne suit
+//  — journalisé, comme une attribution. « Personne ne suit » se dit en quatre
+//  conditions, écrites une fois (`raisonDeNePasPrendre`) : pas de porteur,
+//  aucun contact porté par un collaborateur actif, pas un client (la
+//  définition unique du démarchage), aucun contact réservé par l'échange d'un
+//  collègue (règle 54).
+
+export type CompteAPrendre = { id: string; nom: string; secteur: string | null; contacts: number };
+
+const COMPTES_A_PRENDRE_MONTRES = 8;
+
+type CandidatAPrendre = {
+  id: string;
+  nom: string;
+  entite: string;
+  proprietaireId: string | null;
+  archiveLe: Date | null;
+  contacts: { id: string; proprietaire: { actif: boolean } | null }[];
+};
+
+/** Pourquoi ce compte ne se prend pas, ou `null` s'il se prend. */
+async function raisonDeNePasPrendre(
+  comptes: readonly CandidatAPrendre[],
+  perimetre: Perimetre,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<Map<string, string>> {
+  const raisons = new Map<string, string>();
+  const clients = await comptesFermesAuDemarchage(
+    db,
+    comptes.map((compte) => compte.id),
+  );
+  const blocages = await blocagesDeDemarchage(
+    comptes.flatMap((compte) => compte.contacts.map((contact) => contact.id)),
+    contexte,
+    maintenant,
+  );
+  for (const compte of comptes) {
+    if (compte.archiveLe) raisons.set(compte.id, `« ${compte.nom} » est archivé.`);
+    else if (compte.proprietaireId) raisons.set(compte.id, `« ${compte.nom} » est déjà suivi.`);
+    else if (!societeVisible(perimetre, compte.entite)) {
+      raisons.set(compte.id, `« ${compte.nom} » n'est pas dans l'une de vos sociétés.`);
+    } else if (clients.has(compte.id)) {
+      raisons.set(compte.id, `« ${compte.nom} » est client : il se confie par la direction, il ne se prend pas.`);
+    } else if (compte.contacts.some((contact) => contact.proprietaire?.actif)) {
+      raisons.set(compte.id, `Un collègue suit déjà un contact de « ${compte.nom} ».`);
+    } else if (compte.contacts.some((contact) => blocages.has(contact.id))) {
+      raisons.set(compte.id, `Un collègue a échangé récemment avec un contact de « ${compte.nom} ».`);
+    }
+  }
+  return raisons;
+}
+
+const SELECTION_A_PRENDRE = {
+  id: true,
+  nom: true,
+  secteur: true,
+  entite: true,
+  proprietaireId: true,
+  archiveLe: true,
+  contacts: { where: ACTIF, select: { id: true, proprietaire: { select: { actif: true } } } },
+} satisfies Prisma.CompteSelect;
+
+/**
+ * Les comptes de ses sociétés que personne ne suit, pour le Mode appel : les
+ * premiers par nom, et leur nombre total.
+ */
+export async function listerComptesAPrendre(
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<{ comptes: CompteAPrendre[]; total: number }> {
+  if (refusFonctionEteinte("COMPTES_A_PRENDRE") || !contexte.utilisateurId) return { comptes: [], total: 0 };
+  // Sans les accès partagés : on prend un compte de SA société (règle 32).
+  const perimetre = await perimetreDe(contexte, { partages: false });
+  const lus = await db.compte.findMany({
+    where: {
+      ...ACTIF,
+      proprietaireId: null,
+      ...(perimetre.total || perimetre.societes === "TOUTES" ? {} : { entite: { in: [...perimetre.societes] } }),
+    },
+    orderBy: { nom: "asc" },
+    take: 500,
+    select: SELECTION_A_PRENDRE,
+  });
+  const raisons = await raisonDeNePasPrendre(lus, perimetre, contexte, maintenant);
+  const libres = lus.filter((compte) => !raisons.has(compte.id));
+  return {
+    comptes: libres.slice(0, COMPTES_A_PRENDRE_MONTRES).map((compte) => ({
+      id: compte.id,
+      nom: compte.nom,
+      secteur: compte.secteur,
+      contacts: compte.contacts.length,
+    })),
+    total: libres.length,
+  };
+}
+
+/**
+ * Prendre un compte que personne ne suit : le compte et ses contacts sans
+ * porteur passent à soi, fiche par fiche au journal. Aucune permission de
+ * répartition n'est demandée (un BM n'en a pas) : le droit est celui de
+ * créer un compte, puisque prendre un compte libre revient à l'ouvrir pour soi.
+ */
+export async function prendreCompte(
+  compteId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<{ compteId: string; contacts: number }>> {
+  const eteinte = refusFonctionEteinte("COMPTES_A_PRENDRE");
+  if (eteinte) return eteinte;
+  const refus = exigerDroit(contexte, "creer", "COMPTE");
+  if (refus) return refus;
+  const moi = contexte.utilisateurId;
+  if (!moi) return echecDroit("Personne n'est connecté.");
+
+  const perimetre = await perimetreDe(contexte, { partages: false });
+  const compte = await db.compte.findUnique({ where: { id: compteId }, select: SELECTION_A_PRENDRE });
+  if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
+  // Un compte d'une autre société reste « introuvable » : on n'apprend rien
+  // de ce qu'on ne voit pas (règle 10).
+  if (!societeVisible(perimetre, compte.entite)) return echecIntrouvable("Ce compte n'existe plus.");
+  const raison = (await raisonDeNePasPrendre([compte], perimetre, contexte, maintenant)).get(compte.id);
+  if (raison) return echecEtat(raison);
+
+  try {
+    const contacts = await db.$transaction(async (transaction) => {
+      const avant = await transaction.compte.findUniqueOrThrow({ where: { id: compteId } });
+      // Relu ET conditionné dans la transaction : deux BM qui cliquent en même
+      // temps, un seul prend.
+      const pris = await transaction.compte.updateMany({
+        where: { id: compteId, proprietaireId: null },
+        data: { proprietaireId: moi },
+      });
+      if (pris.count === 0) throw new CompteDejaPris();
+      const apres = await transaction.compte.findUniqueOrThrow({ where: { id: compteId } });
+      await journaliserModification(transaction, "COMPTE", compteId, avant, apres, contexte);
+
+      const libres = await transaction.contact.findMany({ where: { compteId, ...ACTIF, proprietaireId: null } });
+      for (const contact of libres) {
+        const modifie = await transaction.contact.update({ where: { id: contact.id }, data: { proprietaireId: moi } });
+        await journaliserModification(transaction, "CONTACT", contact.id, contact, modifie, contexte);
+      }
+      return libres.length;
+    });
+    return reussite({ compteId, contacts });
+  } catch (erreur) {
+    if (erreur instanceof CompteDejaPris) return echecEtat("Un collègue vient de prendre ce compte.");
+    throw erreur;
+  }
+}
+
+class CompteDejaPris extends Error {}

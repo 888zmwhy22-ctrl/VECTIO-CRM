@@ -47,6 +47,8 @@ import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
 import { enregistrerAppel } from "../actions";
 import { CarteAppel } from "./carte-appel";
 import { FiltresProspection } from "../filtres";
+import { ComptesAPrendre } from "./comptes-a-prendre";
+import { listerComptesAPrendre } from "@/lib/services/comptes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mode appel" };
@@ -89,13 +91,15 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   }
 
   const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
-  const [session, options, enregistres, listes] = await Promise.all([
+  const [session, options, enregistres, listes, aPrendre] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
     modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
     modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
     modeAppelSeul
       ? db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } })
       : Promise.resolve([]),
+    // Audit Business first : les comptes que personne ne suit, à prendre.
+    listerComptesAPrendre(contexte),
   ]);
 
   const adresseSession = (() => {
@@ -239,6 +243,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               </Link>
             )}
           </Carte>
+          {aPrendre.total > 0 ? <ComptesAPrendre comptes={aPrendre.comptes} total={aPrendre.total} /> : null}
         </section>
 
         {courant ? (

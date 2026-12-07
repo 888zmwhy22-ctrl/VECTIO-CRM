@@ -25,6 +25,7 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import {
   etiquetteBesoin,
+  filtreMissions,
   filtrePerimetrePositionnement,
   filtreVivier,
 } from "@/lib/perimetre";
@@ -319,7 +320,7 @@ export async function lireFicheCandidat(
 
   // Comme pour les besoins d'un compte : le nombre caché se déduit du total,
   // jamais d'une négation, qui perdrait les fiches sans porteur (règle 17).
-  const [positionnements, positionnementsDuCandidat] = await Promise.all([
+  const [positionnements, positionnementsDuCandidat, missionsADemarrer] = await Promise.all([
     db.positionnement.findMany({
       where: { candidatId: id, ...ACTIF, ...filtrePerimetrePositionnement(perimetre) },
       orderBy: { creeLe: "desc" },
@@ -328,6 +329,13 @@ export async function lireFicheCandidat(
       },
     }),
     db.positionnement.count({ where: { candidatId: id, ...ACTIF } }),
+    // Audit Business first : après le R+, la suite est le D+ de la mission.
+    // Seulement celles qu'on voit — le panneau du D+ revérifie le droit.
+    db.mission.findMany({
+      where: { candidatId: id, statut: "A_DEMARRER", ...ACTIF, ...filtreMissions(perimetre) },
+      orderBy: { creeLe: "asc" },
+      select: { id: true, compte: { select: { nom: true } } },
+    }),
   ]);
 
   // Un salaire AFFICHÉ laisse une trace (une par jour et par lecteur) : c'est
@@ -358,6 +366,7 @@ export async function lireFicheCandidat(
     anonymisePar: voitLeJournal(contexte) ? candidat.anonymisePar : null,
     positionnements,
     positionnementsHorsPerimetre: positionnementsDuCandidat - positionnements.length,
+    missionsADemarrer: missionsADemarrer.map((mission) => ({ missionId: mission.id, libelle: mission.compte.nom })),
     activites: candidat.activites.map((activite) => ({
       ...activite,
       besoin: etiquetteBesoin(perimetre, activite.besoin),

@@ -255,6 +255,7 @@ export default async function FicheCandidat({
             }
             utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
+            aDemarrer={candidat.missionsADemarrer}
           />
 
           <EntretiensCandidat

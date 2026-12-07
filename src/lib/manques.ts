@@ -247,6 +247,7 @@ export const CATALOGUE_MANQUES = {
   DEMARRAGE_CONTRAT: champAction("contrat"),
   // Corrections terrain V1, point 10 : le SIRET du client, au premier D+.
   DEMARRAGE_SIRET: champAction("siretCompte"),
+  DEMARRAGE_STATUT_CONTRAT: champAction("propositionContrat"),
   DEMARRAGE_TITRE_SEJOUR: champAction("titreSejour"),
   DEMARRAGE_CONFIRMATION: champAction("confirmerMalgreConflit"),
   DEMARRAGE_ACCORD: champAction("accord"),

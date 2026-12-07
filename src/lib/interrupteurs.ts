@@ -345,6 +345,12 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
+  COMPTES_A_PRENDRE: {
+    libelle: "Comptes à prendre : un BM prend d'un clic un compte de sa société que personne ne suit",
+    chantier: "Audit « Business first », décision 4",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

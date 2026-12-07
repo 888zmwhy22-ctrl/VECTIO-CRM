@@ -14,6 +14,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as serviceAppels from "@/lib/services/appels";
 import * as serviceFiltres from "@/lib/services/filtres-prospection";
+import * as serviceComptes from "@/lib/services/comptes";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -68,4 +69,16 @@ export async function supprimerFiltre(id: string): Promise<ResultatAction> {
   if (!resultat.succes) return resultat;
   revalidatePath("/prospection");
   return { succes: true };
+}
+
+/** « Prendre ce compte » (audit Business first) : un compte que personne ne suit passe à soi. */
+export async function prendreCompteLibre(compteId: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.prendreCompte(compteId, await contexteCourant()),
+    "Le compte n'a pas pu être pris.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/prospection/appel");
+  revalidatePath(`/comptes/${compteId}`);
+  return { succes: true, id: compteId };
 }
