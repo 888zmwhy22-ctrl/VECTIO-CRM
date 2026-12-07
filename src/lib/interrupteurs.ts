@@ -201,6 +201,23 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Décisions de Louis du 08/12/2026 : les appels Flunter se relisent tout
+  // seuls à l'ouverture de Ma journée et du Mode appel (cinq minutes au moins
+  // entre deux lectures). Éteint tant que Louis n'a pas posé sa clé.
+  FLUNTER_AUTO: {
+    libelle: "Relire ses appels Flunter à l'ouverture de Ma journée et du Mode appel",
+    chantier: "Lot « Flunter »",
+    recette: false,
+    production: false,
+  },
+  // Même décision : une liste de prospection devient une campagne d'appel
+  // Flunter, et un contact opposé y reçoit « ne pas appeler ».
+  ENVOI_FLUNTER: {
+    libelle: "Envoyer une liste à Flunter et y poser « ne pas appeler »",
+    chantier: "Lot « Flunter »",
+    recette: false,
+    production: false,
+  },
   // Décision du 02/12/2026 : le coût employeur par le journal comptable de
   // Payfit (`accounting-v2`), en lecture seule. Éteint tant que Louis n'a pas
   // vérifié, avec une vraie clé, que le journal est détaillé par salarié.

@@ -218,3 +218,18 @@ export async function poserRelance(
   revalidatePath("/taches");
   return { succes: true, id: resultat.donnees.id };
 }
+
+/**
+ * Lot « Flunter » : envoyer la liste en campagne d'appel. Le service décide
+ * de tout (interrupteur, clé, qui part et qui ne part pas).
+ */
+export async function envoyerListeVersFlunter(listeId: string) {
+  const { envoyerListeAFlunter } = await import("@/lib/services/flunter-envoi");
+  const resultat = await appelerService(
+    async () => envoyerListeAFlunter(listeId, await contexteCourant()),
+    "L'envoi à Flunter n'a pas abouti.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath(`/listes/${listeId}`);
+  return { succes: true as const, bilan: resultat.donnees };
+}

@@ -36,6 +36,10 @@ beforeEach(async () => {
   // auxquels tout se rattache (comptes, utilisateurs) en dernier.
   await db.$transaction([
     db.journalModification.deleteMany(),
+    db.membreCampagneFlunter.deleteMany(),
+    db.campagneFlunter.deleteMany(),
+    db.contactFlunter.deleteMany(),
+    db.lectureFlunter.deleteMany(),
     db.contactDansListe.deleteMany(),
     db.tagSurContact.deleteMany(),
     db.tagSurCompte.deleteMany(),

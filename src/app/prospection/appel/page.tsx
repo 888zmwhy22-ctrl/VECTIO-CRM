@@ -30,6 +30,7 @@ import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireAideAppel } from "@/lib/services/aide-appel";
+import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { lireFiltresBase, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
@@ -89,6 +90,11 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     if (contactDemande) p.set("contact", contactDemande);
     redirect(`/prospection/appel?${p.toString()}`);
   }
+
+  // Lot « Flunter » : relire ses appels avant d'afficher la session, pour que
+  // ceux passés dans Flunter sortent de la file (au plus une fois toutes les
+  // cinq minutes, jamais en « voir comme »).
+  await relireAvantAffichage(contexte, new Date());
 
   const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
   const [session, options, enregistres, listes, aPrendre] = await Promise.all([

@@ -240,6 +240,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "SocieteReferent", colonne: "utilisateurId", libelle: "société(s) dont il est référent", personnelle: true, compter: (id) => db.societeReferent.count({ where: { utilisateurId: id } }) },
   { modele: "ConnexionMicrosoft", colonne: "utilisateurId", libelle: "connexion Microsoft", personnelle: true, compter: (id) => db.connexionMicrosoft.count({ where: { utilisateurId: id } }) },
   { modele: "VueFinanciere", colonne: "creeParId", libelle: "vue(s) financière(s) mise(s) de côté", personnelle: true, compter: (id) => db.vueFinanciere.count({ where: { creeParId: id } }) },
+  // Lot « Flunter » : sa dernière relecture d'appels et ses campagnes d'appel
+  // — des outils de travail à lui ; l'envoi lui-même reste au journal.
+  { modele: "LectureFlunter", colonne: "utilisateurId", libelle: "relecture Flunter", personnelle: true, compter: (id) => db.lectureFlunter.count({ where: { utilisateurId: id } }) },
+  { modele: "CampagneFlunter", colonne: "utilisateurId", libelle: "campagne(s) Flunter", personnelle: true, compter: (id) => db.campagneFlunter.count({ where: { utilisateurId: id } }) },
 ];
 
 /**
@@ -449,6 +453,8 @@ export async function supprimerUtilisateur(
     // `Restrict`, et ses vues mises de côté ne servent à personne d'autre.
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
     await transaction.vueFinanciere.deleteMany({ where: { creeParId: id } });
+    await transaction.lectureFlunter.deleteMany({ where: { utilisateurId: id } });
+    await transaction.campagneFlunter.deleteMany({ where: { utilisateurId: id } });
     await transaction.utilisateur.delete({ where: { id } });
     await journaliserSuppression(
       transaction,

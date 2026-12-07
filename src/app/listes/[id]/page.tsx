@@ -60,6 +60,8 @@ import {
 import { Coordonnee } from "./coordonnee";
 import { Information } from "./information";
 import { GestesLigne } from "./gestes-ligne";
+import { EnvoiFlunter } from "./envoi-flunter";
+import { lireEnvoiFlunter } from "@/lib/services/flunter-envoi";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +110,7 @@ export default async function DetailListe({
   const page = Math.max(1, Number(parametres.page) || 1);
   const contexte = await contexteLecture();
 
-  const [resultat, perimetre] = await Promise.all([
+  const [resultat, perimetre, envoiFlunter] = await Promise.all([
     lireFicheListe(
       id,
       {
@@ -125,6 +127,9 @@ export default async function DetailListe({
     // proposés. Le SERVICE décide (règle 15) : ce test-ci ne fait qu'éviter
     // d'offrir un bouton qui refuserait.
     perimetreDe(contexte),
+    // Lot « Flunter » : le bouton n'existe que si l'envoi est allumé, la clé
+    // posée, et qu'on n'est pas en « voir comme ». Le service revérifie tout.
+    lireEnvoiFlunter(id, contexte),
   ]);
   if (!resultat.succes) notFound();
 
@@ -195,6 +200,7 @@ export default async function DetailListe({
       />
 
       <div className="space-y-6 p-8">
+        {envoiFlunter.possible ? <EnvoiFlunter listeId={liste.id} dernierEnvoiLe={envoiFlunter.dernierEnvoiLe} /> : null}
         {liste.description ? (
           <p className="max-w-3xl text-sm leading-relaxed text-texte-doux">
             {liste.description}

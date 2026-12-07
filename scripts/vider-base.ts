@@ -104,6 +104,10 @@ async function main() {
   // missions, des comptes et des candidats en `Restrict`, et ce sont des
   // copies — les vider ne perd rien qu'une synchronisation ne retrouve.
   await db.vueFinanciere.deleteMany();
+  await db.membreCampagneFlunter.deleteMany();
+  await db.campagneFlunter.deleteMany();
+  await db.contactFlunter.deleteMany();
+  await db.lectureFlunter.deleteMany();
   await db.rapprochementFinancier.deleteMany();
   await db.paiement.deleteMany();
   await db.ligneFactureClient.deleteMany();

@@ -2,7 +2,8 @@
  * =============================================================================
  *  Service — Importer ses appels Flunter (lot « Connexions API »)
  * =============================================================================
- *  D'UN BOUTON, jamais tout seul (règles 20 et 25) : chacun importe SES
+ *  D'UN BOUTON — ou, `FLUNTER_AUTO` allumé, à l'ouverture de Ma journée et
+ *  du Mode appel (`flunter-envoi.ts`, décision du 08/12/2026) : chacun importe SES
  *  appels sortants — ceux que Flunter attribue à son adresse —, qui deviennent
  *  des échanges « Appel sortant » à son nom, donc des cold calls comptés par
  *  `indicateurs.ts` comme une saisie à la main (règle 21). Personne n'écrit
