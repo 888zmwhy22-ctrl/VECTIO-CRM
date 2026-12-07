@@ -347,6 +347,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   CANDIDAT: {
     // Lot 11a : posée par la base, jamais écrite par un service (comme celle d'un besoin).
     numero: nombre("Référence"),
+    // Lot S4 (parcours express) : pas une colonne, mais la DÉCISION de sauter
+    // des étapes (action DECISION, `changerEtapeCandidat`). Son libellé vit ici.
+    etapesSautees: texte("Étapes sautées"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),
     email: texte("Email"),

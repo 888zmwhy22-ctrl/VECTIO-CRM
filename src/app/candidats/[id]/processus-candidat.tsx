@@ -45,6 +45,8 @@ export function ProcessusCandidat({
   etapeSuivante,
   manques: manquesSuivante,
   propalDirecte,
+  rhPlusDirect = null,
+  express = false,
   propal,
   utilisateurs,
   lectureSeule,
@@ -59,6 +61,9 @@ export function ProcessusCandidat({
    * aller DIRECTEMENT en Propal. `null` quand ce raccourci n'existe pas.
    */
   propalDirecte: { manques: ManqueAffiche[] } | null;
+  /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
+  rhPlusDirect?: { manques: ManqueAffiche[] } | null;
+  express?: boolean;
   /** Le candidat est en Propal : ce qui a été proposé, à voir et à modifier. */
   propal: {
     contrat: string;
@@ -83,10 +88,14 @@ export function ProcessusCandidat({
   const montant = remunerationDe(contrat) === "TJM" ? tjm : salaireCentimes === null ? "" : String(salaireCentimes);
   // Choisir la Propal sans passer par l'EC facultatif : la cible et ce qui
   // manque changent, le reste de l'écran est le même.
-  const [versPropal, setVersPropal] = useState(false);
-  const raccourci = versPropal && propalDirecte !== null;
-  const cible = raccourci ? "PROPAL" : etapeSuivante;
-  const manques = raccourci ? propalDirecte.manques : manquesSuivante;
+  // Lot S4 : en parcours express, le RH+ aussi se vise directement.
+  const [vise, setVise] = useState<"SUIVANTE" | "PROPAL" | "RH_PLUS">("SUIVANTE");
+  const directe = vise === "PROPAL" ? propalDirecte : vise === "RH_PLUS" ? (rhPlusDirect ?? null) : null;
+  const raccourci = directe !== null;
+  const cible = raccourci ? vise : etapeSuivante;
+  const manques = directe ? directe.manques : manquesSuivante;
+  // Un saut vers le RH+ passe par la Propal : sa proposition part avec lui.
+  const avecProposition = cible === "PROPAL" || (vise === "RH_PLUS" && raccourci);
   // Lot S3 (business first) : un RAPPEL se dit sans retenir le passage.
   const bloquants = manques.filter((manque) => !manque.rappel);
   const aCompleter = manques.filter((manque) => manque.rappel);
@@ -223,20 +232,21 @@ export function ProcessusCandidat({
               Prochaine étape : <span className="font-semibold">{suivante.libelle}</span>
             </p>
 
-            {propalDirecte && etapeSuivante && !lectureSeule && enProcess ? (
+            {(propalDirecte || rhPlusDirect) && etapeSuivante && !lectureSeule && enProcess ? (
               <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Étape visée">
                 {[
-                  { valeur: false, libelle: `Passer en ${lireReferentiel(ETAPES_RECRUTEMENT, etapeSuivante).libelle}` },
-                  { valeur: true, libelle: "Aller directement en Propal" },
+                  { valeur: "SUIVANTE" as const, libelle: `Passer en ${lireReferentiel(ETAPES_RECRUTEMENT, etapeSuivante).libelle}` },
+                  ...(propalDirecte ? [{ valeur: "PROPAL" as const, libelle: "Aller directement en Propal" }] : []),
+                  ...(rhPlusDirect ? [{ valeur: "RH_PLUS" as const, libelle: "Aller directement en RH+" }] : []),
                 ].map((choix) => (
                   <button
                     key={choix.libelle}
                     type="button"
-                    aria-pressed={versPropal === choix.valeur}
-                    onClick={() => setVersPropal(choix.valeur)}
+                    aria-pressed={vise === choix.valeur}
+                    onClick={() => setVise(choix.valeur)}
                     className={cn(
                       "rounded-full border px-2.5 py-1",
-                      versPropal === choix.valeur
+                      vise === choix.valeur
                         ? "border-marque/50 bg-marque-doux font-semibold text-texte"
                         : "border-bordure text-texte-doux hover:text-texte",
                     )}
@@ -245,7 +255,9 @@ export function ProcessusCandidat({
                   </button>
                 ))}
                 <span className="self-center text-texte-faible">
-                  Les entretiens après l&apos;EC1 sont facultatifs.
+                  {express
+                    ? "Les étapes sautées s'enregistrent seules ; un « no go » reste un refus."
+                    : "Les entretiens après l'EC1 sont facultatifs."}
                 </span>
               </div>
             ) : null}
@@ -279,7 +291,7 @@ export function ProcessusCandidat({
                 onClick={() =>
                   passer(
                     cible!,
-                    cible === "PROPAL"
+                    avecProposition
                       ? remunerationDe(contrat) === "TJM"
                         ? { propositionContrat: contrat, propositionTjm: tjm }
                         : { propositionContrat: contrat, propositionSalaireCentimes: montant }
@@ -289,6 +301,7 @@ export function ProcessusCandidat({
               >
                 {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
                 {cible === "PROPAL" ? "Faire la Propal" : `Passer en ${suivante.libelle}`}
+                {raccourci && etapeSuivante !== cible ? " (étapes sautées)" : ""}
               </Bouton>
             )}
           </>

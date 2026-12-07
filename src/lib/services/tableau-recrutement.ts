@@ -18,7 +18,7 @@
 import { addDays, endOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { ecFacultatif } from "@/lib/services/recrutement";
+import { ecFacultatif, parcoursExpress } from "@/lib/services/recrutement";
 import { filtreEcheanceAvant } from "@/lib/conservation";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
@@ -42,6 +42,12 @@ export type MarcheEntonnoir = {
   atteinte: number;
   /** Part de l'étape précédente qui est arrivée jusqu'ici, en %. */
   tauxDePassage: number | null;
+  /**
+   * Candidats allés au-delà sans avoir mené cette étape (lot S4). Retirés de
+   * la marche pour un EC facultatif ; COMPRIS dans celle de l'EC1, qui le dit
+   * (« dont N sautés ») — sans quoi la Propal dépasserait 100 %.
+   */
+  sautes: number;
 };
 
 /**
@@ -93,6 +99,7 @@ export function calculerEntonnoir(
       atteinte: atteintes[index],
       tauxDePassage:
         precedente === null ? null : precedente === 0 ? 0 : Math.round((atteintes[index] / precedente) * 100),
+      sautes: sautes[etape.valeur] ?? 0,
     };
   });
 }
@@ -218,7 +225,9 @@ export type TableauRecrutement = Awaited<ReturnType<typeof lireTableauRecrutemen
  */
 async function compterEcSautes(): Promise<Record<string, number>> {
   const ordre = ETAPES_RECRUTEMENT_EN_USAGE.map((etape) => etape.valeur);
-  const facultatifs = ordre.filter((etape) => ecFacultatif(etape));
+  // En parcours express (lot S4), l'EC1 aussi peut être sauté : on le compte.
+  const express = parcoursExpress();
+  const facultatifs = ordre.filter((etape) => ecFacultatif(etape) || (express && etape === "EC1"));
   const comptes = await Promise.all(
     facultatifs.map((etape) =>
       db.candidat.count({

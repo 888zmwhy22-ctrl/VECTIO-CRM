@@ -154,6 +154,12 @@ export async function OngletRecrutement({
                       {marche.tauxDePassage !== null ? (
                         <span className="ml-2 text-xs">· {marche.tauxDePassage} % de passage</span>
                       ) : null}
+                      {marche.sautes > 0 ? (
+                        <span className="ml-2 text-xs" data-etapes-sautees={marche.sautes}>
+                          · {marche.etape === "EC1" ? "dont " : ""}
+                          {formaterNombre(marche.sautes)} {marche.sautes > 1 ? "sautés" : "sauté"}
+                        </span>
+                      ) : null}
                     </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-piste">

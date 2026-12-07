@@ -283,6 +283,16 @@ export const INTERRUPTEURS = {
   // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
   // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
   // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
+  // Chantier « Simplification », lot S4 (07/12/2026) : « Passer en Propal »
+  // ou « en RH+ » depuis toute étape. Un entretien qui n'a pas eu lieu ne
+  // retient plus rien ; un « no go » saisi reste un refus. Les étapes sautées
+  // se journalisent, et l'entonnoir les dit (« dont N sautés »).
+  PARCOURS_EXPRESS: {
+    libelle: "Parcours express : Propal ou RH+ depuis toute étape, étapes sautées enregistrées",
+    chantier: "Simplification, lot S4",
+    recette: true,
+    production: false,
+  },
   // Chantier « Simplification », lot S5 (07/12/2026) : le point hebdo part
   // sans texte, en un clic depuis Ma journée. Ses chiffres et ses faits sont
   // déjà calculés ; le n+1 valide comme avant. L'envoi AUTOMATIQUE n'est pas

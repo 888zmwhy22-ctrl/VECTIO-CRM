@@ -31,6 +31,7 @@ import {
   creerContact,
   creerUtilisateur,
   joindreDocument,
+  enProduction,
 } from "../outils";
 
 const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
@@ -128,7 +129,8 @@ describe("un manque résolu sur place débloque l'action", () => {
     expect(attendreReussite(await envoyer()).etape).toBe("SHOOTE");
   });
 
-  it("l'EC1 mené, enregistré dans la fenêtre, ouvre l'EC2 — jamais un EC daté dans le futur", async () => {
+  it("règle éteinte : l'EC1 mené, enregistré dans la fenêtre, ouvre l'EC2 — jamais un EC daté dans le futur", () =>
+    enProduction(async () => {
     const candidat = await candidatPretPourEc1();
     attendreReussite(await passer(candidat.id, "EC1"));
 
@@ -142,7 +144,7 @@ describe("un manque résolu sur place débloque l'action", () => {
 
     attendreReussite(await entretienMene(candidat.id, 1, "GO"));
     expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
-  });
+    }));
 
   it("la remise en process, confirmée, est journalisée et débloque le passage", async () => {
     const candidat = await candidatPretPourEc1({ statut: "EN_VEILLE" });

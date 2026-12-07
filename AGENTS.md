@@ -1758,7 +1758,7 @@ décision, pas paraphraser le *quoi* du code.
     - **LES EC AU-DELÀ DE L'EC1 SONT FACULTATIFS** : on passe d'un EC
       directement en Propal (`sautPermis`), et la Propal exige le « go » du
       DERNIER entretien MENÉ (`dernierNiveauMene`), l'EC1 au moins. Aucun
-      autre saut. Un freelance exige un EC1 « go » pour démarrer (ISO 9001),
+      autre saut, sauf parcours express (règle 63). Un freelance exige un EC1 « go » pour démarrer (ISO 9001),
       sauf seconde mission. La Propal n'exige pas le contrat : le RH+ si.
       Le raccourci vers la Propal n'AVANCE que (`sautPermis`) ; un candidat
       déjà en Propal la voit et la MODIFIE (`modifierPropal`, statut et
@@ -2420,6 +2420,15 @@ décision, pas paraphraser le *quoi* du code.
       dit les démarrages) ; les objectifs du mois tiennent sur une ligne.
       Une nouvelle alerte de Ma journée reçoit sa priorité dans la liste
       `alertes` du composant, sinon elle n'apparaît pas une fois allumé.
+    - **LE PARCOURS EXPRESS** (lot S4, interrupteur `PARCOURS_EXPRESS`) :
+      « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
+      (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
+      saisi reste un refus ; le D+ saute de même les entretiens avant l'EC1.
+      Un saut vers le RH+ pose la Propal au passage (`preparerPassageOuSaut`).
+      L'étape sautée se JOURNALISE (action `DECISION`, champ
+      `etapesSautees`) — aucun entretien fictif : taux de « go » et délais ne
+      lisent que les entretiens menés. L'entonnoir dit « dont N sautés » à
+      l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
     - **LE POINT HEBDO PRÊT** (lot S5, interrupteur `POINT_HEBDO_AUTO`) :
       `envoyerMonPoint` n'exige plus de texte — chiffres et faits se figent
       comme avant — et Ma journée dit « prêt · à envoyer » avec « Envoyer »

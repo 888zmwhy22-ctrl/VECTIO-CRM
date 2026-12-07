@@ -84,6 +84,7 @@ import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/
 import {
   lireEtatRecrutement,
   niveauNoGo,
+  parcoursExpress,
   preparerPassageEtape,
   rangEtapeRecrutement,
   type EtatRecrutement,
@@ -424,7 +425,8 @@ function analyser(
       manques.push(manque("DEMARRAGE_CONTRAT", "le contrat signé en pièce jointe (exigé pour le D+)"));
     }
   } else {
-    // JAMAIS D'ENTRETIEN SAUTÉ : la Propal exige le « go » au dernier EC, et
+    // JAMAIS D'ENTRETIEN SAUTÉ (sauf parcours express, lot S4) : la Propal
+    // exige le « go » au dernier EC, et
     // un candidat qui n'est pas encore à ce dernier EC se fait avancer sur
     // sa fiche, par qui le suit.
     const chaine: string[] = [];
@@ -450,7 +452,9 @@ function analyser(
       // la Propal exige le « go » du dernier entretien MENÉ, et l'EC1 toujours.
       const premierEc = etapeEntretien(1);
       const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
-      if (rang < rangEtapeRecrutement(premierEc)) {
+      // PARCOURS EXPRESS (lot S4) : avant l'EC1, le D+ saute les entretiens
+      // comme le ferait « Passer en RH+ » ; un « no go » reste un refus.
+      if (rang < rangEtapeRecrutement(premierEc) && !parcoursExpress()) {
         // Le « go » manquant découle de l'étape : le dire une fois suffit.
         const entretiens = `au moins son ${libelle(ETAPES_RECRUTEMENT, premierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; il se mène sur sa fiche)`;
         chaine.push(entretiens);

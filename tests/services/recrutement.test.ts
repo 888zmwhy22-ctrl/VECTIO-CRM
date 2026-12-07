@@ -19,6 +19,7 @@ import {
   creerCandidatEnBase,
   creerUtilisateur,
   joindreDocument,
+  enProduction,
 } from "../outils";
 
 const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
@@ -189,7 +190,8 @@ describe("ordre des étapes", () => {
 });
 
 describe("entretiens et passage à l'EC suivant", () => {
-  it("l'EC suivant exige un « go » à l'EC précédent", async () => {
+  it("règle éteinte : l'EC suivant exige un « go » à l'EC précédent", () =>
+    enProduction(async () => {
     const candidat = await creerCandidatEnBase({ etape: "EC1" });
 
     // Sans entretien enregistré.
@@ -197,7 +199,7 @@ describe("entretiens et passage à l'EC suivant", () => {
 
     attendreReussite(await entretien(candidat.id, 1, "GO"));
     expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
-  });
+    }));
 
   it("un no go écarte le candidat, à l'étape de l'entretien, et bloque la suite", async () => {
     const candidat = await creerCandidatEnBase({ etape: "EC1" });
@@ -266,7 +268,8 @@ describe("Propal et RH+", () => {
     expect(propal.propositionLe).not.toBeNull();
   });
 
-  it("la Propal exige un « go » au dernier entretien MENÉ, l'EC1 au moins", async () => {
+  it("règle éteinte : la Propal exige un « go » au dernier entretien MENÉ, l'EC1 au moins", () =>
+    enProduction(async () => {
     const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
     const propal = { propositionContrat: "FREELANCE", propositionTjm: 600 };
 
@@ -278,9 +281,10 @@ describe("Propal et RH+", () => {
     await db.candidat.update({ where: { id: candidat.id }, data: { statut: "EN_PROCESS" } });
     // Un EC2 mené compte : son « no go » ferme la Propal.
     expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC2");
-  });
+    }));
 
-  it("passe d'EC1 directement en Propal : l'EC2 est facultatif", async () => {
+  it("règle éteinte : passe d'EC1 directement en Propal : l'EC2 est facultatif", () =>
+    enProduction(async () => {
     const candidat = await creerCandidatEnBase({ etape: "EC1" });
     const propal = { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_200_000 };
 
@@ -296,13 +300,14 @@ describe("Propal et RH+", () => {
     ]);
 
     expect(attendreReussite(await passer(candidat.id, "PROPAL", propal)).etape).toBe("PROPAL");
-  });
+    }));
 
-  it("aucun autre saut : ni du Sourcing en Propal, ni de la Propal au-delà du RH+", async () => {
+  it("règle éteinte : aucun autre saut : ni du Sourcing en Propal, ni de la Propal au-delà du RH+", () =>
+    enProduction(async () => {
     const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
     expect(attendreEchec(await passer(candidat.id, "PROPAL")).message).toContain("une étape à la fois");
     expect(recrutement.sautPermis("EC1", "RH_PLUS")).toBe(false);
-  });
+    }));
 
   it("déjà en Propal : aucun « aller en Propal », mais la Propal se modifie (recette du 04/12/2026)", async () => {
     // Le raccourci n'avance jamais vers l'étape où l'on est, ni en arrière.
