@@ -18,6 +18,7 @@
 
 import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { Building2, ChevronLeft, ChevronRight, Download, ListChecks, Mail, MapPin, Phone } from "lucide-react";
 import { DemanderAcces } from "@/components/acces/demander-acces";
@@ -56,6 +57,21 @@ function adresse(requete: string, extra: Record<string, string> = {}): string {
 
 export default async function BaseProspectionPage({ searchParams }: { searchParams: Promise<Parametres> }) {
   const brut = await searchParams;
+
+  // Lot 18 : la base a quitté le menu, ses critères vivent dans le Mode appel.
+  // Une ancienne adresse — un favori, un lien de Ma journée — ouvre la
+  // session sur EXACTEMENT les mêmes critères : ils passent tels quels, la
+  // langue de l'adresse étant la même (`lireFiltresBase`).
+  if (fonctionActive("MODE_APPEL_SEUL")) {
+    const criteres = new URLSearchParams();
+    for (const [cle, valeur] of Object.entries(brut)) {
+      if (["page", "sel", "travailler"].includes(cle) || valeur === undefined) continue;
+      for (const v of Array.isArray(valeur) ? valeur : [valeur]) criteres.append(cle, v);
+    }
+    const texte = criteres.toString();
+    redirect(`/prospection/appel${texte ? `?${texte}` : ""}`);
+  }
+
   const contexte = await contexteLecture();
   const filtres = resoudreMoi(lireFiltresBase(brut), contexte.utilisateurId);
   const requete = versRequete(filtres);

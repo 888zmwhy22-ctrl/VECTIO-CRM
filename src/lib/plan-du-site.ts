@@ -142,7 +142,13 @@ export const MENU = [
     entrees: [
       // MES contacts à appeler — « moi » est résolu par la page.
       { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: permission("PROSPECTION_VOIR") },
-      { cle: "prospection", libelle: "Base de prospection", href: "/prospection", condition: permission("PROSPECTION_VOIR") },
+      // Lot 18 : la base quitte le menu quand le Mode appel porte ses critères.
+      {
+        cle: "prospection",
+        libelle: "Base de prospection",
+        href: "/prospection",
+        condition: { type: "sans-fonction", fonction: "MODE_APPEL_SEUL", puis: permission("PROSPECTION_VOIR") },
+      },
       { cle: "besoins", libelle: "Besoins & RT", href: "/besoins", condition: permission("PROSPECTION_VOIR") },
       { cle: "comptes", libelle: "Comptes & contacts", href: "/comptes", condition: permission("PROSPECTION_VOIR") },
     ],
@@ -667,8 +673,18 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Prospection ---
   "/prospection": [menu("prospection"), BULLE],
   "/prospection/appel": [menu("mode-appel"), BULLE],
-  "/listes": [lien("src/app/prospection/page.tsx"), lien("src/components/journee/ma-journee.tsx"), ALLER],
-  "/listes/nouveau": [lien("src/app/listes/page.tsx")],
+  "/listes": [
+    lien("src/app/prospection/page.tsx"),
+    lien("src/app/prospection/appel/page.tsx"),
+    lien("src/app/comptes/liste-contacts.tsx"),
+    lien("src/components/journee/ma-journee.tsx"),
+    ALLER,
+  ],
+  "/listes/nouveau": [
+    lien("src/app/listes/page.tsx"),
+    lien("src/app/prospection/appel/page.tsx"),
+    lien("src/app/comptes/liste-contacts.tsx"),
+  ],
   "/listes/[id]": [lien("src/app/listes/page.tsx"), lien("src/app/listes/formulaire-liste.tsx")],
   "/listes/[id]/modifier": [lien("src/app/listes/[id]/page.tsx")],
   "/besoins": [menu("besoins")],

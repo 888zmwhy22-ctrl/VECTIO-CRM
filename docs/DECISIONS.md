@@ -112,6 +112,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot 18 — Mode appel seul (07/12/2026)
+
+Couvert par `npm run test:ecrans` (contrôle 13, adapté). Interrupteur
+`MODE_APPEL_SEUL` : allumé en recette, éteint en production. Aucune
+permission nouvelle — rien à cocher pour BUSINESS MANAGER.
+
+- [ ] « Base de prospection » n'est plus dans le menu ni dans la bulle
+      d'actions (la bulle propose « Mode appel »)
+- [ ] Un ancien lien `/prospection?…` ouvre le Mode appel sur les mêmes
+      critères
+- [ ] Mode appel › « Critères de la session » : les filtres de la base, la
+      portée « Mon périmètre / Toute la base Vectio » ; changer un critère
+      commence une nouvelle session ; « Changer les critères » ouvre le
+      panneau
+- [ ] « Listes », « Nouvelle liste » ; « Exporter » visible pour les
+      Founders seulement
+- [ ] Sur la carte du contact appelé, « Listes de prospection » : cocher
+      l'ajoute, décocher le retire
+- [ ] Comptes & contacts › Contacts : boutons « Listes » et « Nouvelle liste »
+- [ ] Ma journée : « Mes clients à rappeler » et « Mes prospects à appeler »
+      ouvrent le Mode appel
+
 ### Lot 17 — Espace Finance (07/12/2026)
 
 Couvert par `tests/services/espace-finance.test.ts` et `npm run test:ecrans`

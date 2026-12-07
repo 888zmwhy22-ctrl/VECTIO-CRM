@@ -84,14 +84,18 @@ const ECHANGES: Action[] = [
 ];
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
-function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
+function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul: boolean): Action[] {
+  // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
+  const PROSPECTER: Action = modeAppelSeul
+    ? { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: Phone }
+    : { libelle: "Base de prospection", href: "/prospection", icone: Phone };
   // Lot 10h : le tableau de bord unique remplace `/pilotage` et `/ma-journee`
   // — sans lui, « Mon point hebdo » disparaissait de la bulle sur l'écran
   // même d'où on l'ouvre.
   if (/^\/(tableau-de-bord|pilotage)(\/|$)/.test(chemin) && !contexte?.compte) {
     return [
       POINT_HEBDO,
-      { libelle: "Base de prospection", href: "/prospection", icone: Phone },
+      PROSPECTER,
       { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
       SOURCER,
     ];
@@ -135,7 +139,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
     ];
   }
   return [
-    { libelle: "Base de prospection", href: "/prospection", icone: Phone },
+    PROSPECTER,
     { libelle: "Nouveau compte", href: "/comptes/nouveau", icone: Building2 },
     { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
     { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
@@ -164,7 +168,15 @@ const LIBELLES: Record<ResultatRecherche["type"], string> = {
   CHALLENGE: "Challenges",
 };
 
-export function BulleActions({ actif, moulinette = false }: { actif: boolean; moulinette?: boolean }) {
+export function BulleActions({
+  actif,
+  moulinette = false,
+  modeAppelSeul = false,
+}: {
+  actif: boolean;
+  moulinette?: boolean;
+  modeAppelSeul?: boolean;
+}) {
   const chemin = usePathname();
   const router = useRouter();
   const [ouverte, setOuverte] = useState(false);
@@ -246,7 +258,7 @@ export function BulleActions({ actif, moulinette = false }: { actif: boolean; mo
     ...(challenge
       ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }]
       : []),
-    ...actionsDe(contexte, chemin),
+    ...actionsDe(contexte, chemin, modeAppelSeul),
     signaler,
   ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;

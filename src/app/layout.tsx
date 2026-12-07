@@ -227,7 +227,11 @@ export default async function GabaritRacine({
         <AnnonceOuverture actif={Boolean(utilisateur)} />
         {/* LA BULLE D'ACTIONS (lot 10c) : montée une fois, posée sur la
             fenêtre, le seul bouton flottant du CRM. */}
-        <BulleActions actif={Boolean(utilisateur)} moulinette={fonctionActive("MOULINETTE_TJM")} />
+        <BulleActions
+          actif={Boolean(utilisateur)}
+          moulinette={fonctionActive("MOULINETTE_TJM")}
+          modeAppelSeul={fonctionActive("MODE_APPEL_SEUL")}
+        />
         {/* Lot « Moulinette TJM » : la fenêtre que la bulle ouvre, montée une
             fois comme elle. L'interrupteur n'est ici qu'une politesse : le
             service refuse de lui-même. */}

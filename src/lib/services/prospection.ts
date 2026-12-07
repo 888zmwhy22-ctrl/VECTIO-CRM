@@ -28,6 +28,7 @@
  * =============================================================================
  */
 
+import { fonctionActive } from "@/lib/interrupteurs";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -686,6 +687,8 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
     select: {
       ...CHAMPS_PROSPECT,
       optOut: true,
+      // Lot 18 : la carte du mode appel coche ses listes, comme sa fiche.
+      listes: { select: { listeId: true } },
       compte: {
         select: {
           id: true,
@@ -913,6 +916,8 @@ export async function lireSessionAppel(
   return {
     filtres,
     debut,
+    // Lot 18 : le Mode appel porte le choix de portée qu'offrait la base.
+    perimetreTotal: selection.perimetreTotal,
     comptes,
     total: restants.length + traites.size,
     traites: traites.size,
@@ -981,7 +986,10 @@ export async function lireOptionsFiltresProspection(contexte: Contexte) {
  * « Ma journée » est celui de la session qu'il lance.
  */
 export async function compterProspectionDuJour(contexte: Contexte, maintenant = new Date()) {
-  const vide = { total: 0, clients: 0, prospects: 0, aRappeler: 0, adresses: { appel: "/prospection/appel", clients: "/prospection", prospects: "/prospection" } };
+  // Lot 18 : sans base de prospection, « clients » et « prospects » ouvrent
+  // le Mode appel sur leur part de la sélection.
+  const voir = fonctionActive("MODE_APPEL_SEUL") ? "/prospection/appel" : "/prospection";
+  const vide = { total: 0, clients: 0, prospects: 0, aRappeler: 0, adresses: { appel: "/prospection/appel", clients: voir, prospects: voir } };
   if (!contexte.utilisateurId) return vide;
   const filtres = filtresProspectionDuJour(contexte.utilisateurId);
   const selection = await selectionnerProspects(filtres, contexte, { maintenant });
@@ -998,8 +1006,8 @@ export async function compterProspectionDuJour(contexte: Contexte, maintenant = 
     aRappeler: selection.stats.aRappelerAujourdhui,
     adresses: {
       appel: `/prospection/appel?${versRequete(filtres)}`,
-      clients: `/prospection?${versRequete({ ...filtres, comptes: "CLIENTS" })}`,
-      prospects: `/prospection?${versRequete({ ...filtres, comptes: "PROSPECTS" })}`,
+      clients: `${voir}?${versRequete({ ...filtres, comptes: "CLIENTS" })}`,
+      prospects: `${voir}?${versRequete({ ...filtres, comptes: "PROSPECTS" })}`,
     },
   };
 }
