@@ -122,12 +122,15 @@ Anthropic, les interrupteurs « Activer Claude » sont grisés ; l'interrupteur
 MANAGER. Clé et activation : `docs/EXPLOITATION.md`, § 4.9.
 
 - [ ] Recette, sans clé : Administration › IA dit « Clé Anthropic absente :
-      voir docs/EXPLOITATION.md, § 4.9. », deux interrupteurs grisés ; aucune
+      voir docs/EXPLOITATION.md, § 4.9. », quatre interrupteurs grisés
+      (dossier, profils, analyse de réunion, actualités) ; aucune
       fiche candidat n'a « Dossier de compétences »
 - [ ] Réglages du pilotage › Appels à Claude : plafond 100 $, alerte 80 $
       (une alerte au-dessus du plafond est refusée)
 - [ ] Clé posée : « Clé posée », les interrupteurs se cochent, et chaque
-      bascule laisse sa ligne au journal
+      bascule laisse sa ligne au journal ; décochés, une analyse de réunion
+      ou une recherche d'actualités répond « Claude n'est pas activé … »
+      (lot 20 bis)
 - [ ] Dossier de compétences sur un VRAI CV : « Rédiger avec Claude »
       (jusqu'à deux minutes) ; brouillon à relire, pitch prêt à copier, « À
       vérifier » qui nomme les niveaux de langue estimés ; une ligne dans

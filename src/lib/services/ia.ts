@@ -53,6 +53,7 @@ import {
   fuitesDIdentite,
   pointsAVerifier,
   pseudonymiserCv,
+  sansCoordonnees,
   type Dossier,
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
@@ -61,7 +62,7 @@ import { lireCorrespondances } from "@/lib/services/positionnements";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
 import { formaterDate } from "@/lib/utils";
-import { etatActivationClaude } from "@/lib/services/activation-claude";
+import { etatActivationClaude, LIBELLE_USAGE_CLAUDE, type UsageClaude } from "@/lib/services/activation-claude";
 
 /** Vrai si un service d'IA est autorisé sur cette installation. */
 export function iaAutorisee(): boolean {
@@ -116,8 +117,18 @@ export async function lireConsommationIa(contexte: Contexte, maintenant: Date = 
  * faux service de test ne coûte rien. Un modèle sans tarif ne part pas,
  * sinon le plafond ne tiendrait plus.
  */
-async function refusAvantAppel(outil: ServiceIa, maintenant: Date): Promise<string | null> {
+async function refusAvantAppel(outil: ServiceIa, maintenant: Date, usage: UsageClaude | null): Promise<string | null> {
   if (outil.fournisseur !== "anthropic") return null;
+  // Lot 20 bis : poser la clé n'allume rien. Chaque usage attend sa bascule
+  // (Administration › IA) ; un adaptateur Anthropic suppose déjà la clé, on
+  // ne lit donc que la bascule.
+  if (usage) {
+    const { bascules } = await etatActivationClaude();
+    const cle = { DOSSIER: "dossier", PROFILS: "profils", REUNIONS: "reunions", ACTUALITES: "actualites" } as const;
+    if (!bascules[cle[usage]]) {
+      return `Claude n'est pas activé pour ${LIBELLE_USAGE_CLAUDE[usage]} : Administration › IA.`;
+    }
+  }
   if (!tarifDu(outil.modele)) {
     return `Le modèle « ${outil.modele} » n'a pas de tarif dans le CRM : sans lui, le plafond mensuel ne tiendrait plus. Ajoutez-le à src/lib/ia/tarifs.ts.`;
   }
@@ -183,14 +194,16 @@ export async function analyserTranscription(
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
   const trace = { sujet: "Analyse d'une transcription de réunion", objet: demande.objet ?? null, objetId: demande.objetId ?? null };
-  const refus = await refusAvantAppel(outil, maintenant);
+  const refus = await refusAvantAppel(outil, maintenant, "REUNIONS");
   if (refus) {
     await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
     return echec(refus);
   }
 
   const resultat = await outil.extraireDUneReunion({
-    transcription: demande.transcription,
+    // Même envoi minimal que le dossier (lot 20 bis) : ni email, ni numéro,
+    // ni profil en ligne de quiconque parle dans la réunion.
+    transcription: sansCoordonnees(demande.transcription),
     sujet: demande.sujet,
     compte: demande.compte,
   });
@@ -236,7 +249,7 @@ export async function chercherActualites(
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
   const trace = { sujet: "Recherche d'actualités d'une entreprise", objet: "COMPTE", objetId: entree.compteId };
-  const refus = await refusAvantAppel(outil, maintenant);
+  const refus = await refusAvantAppel(outil, maintenant, "ACTUALITES");
   if (refus) {
     await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
     return echec(refus);
@@ -368,7 +381,7 @@ export async function assisterSurUnCompte(
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
   const trace = { sujet: "Assistant de compte", objet: "COMPTE", objetId: compteId };
-  const refus = await refusAvantAppel(outil, maintenant);
+  const refus = await refusAvantAppel(outil, maintenant, null);
   const resultat = refus
     ? { succes: false as const, message: refus }
     : outil.assisterSurUnCompte
@@ -429,7 +442,7 @@ export async function redigerDossierParIa(
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
   const trace = { sujet: "Rédaction d'un dossier de compétences", objet: "CANDIDAT", objetId: candidat.id };
-  const refus = await refusAvantAppel(outil, maintenant);
+  const refus = await refusAvantAppel(outil, maintenant, "DOSSIER");
   const resultat = refus
     ? { succes: false as const, message: refus }
     : outil.redigerDossier
@@ -550,7 +563,7 @@ export async function reclasserProfilsParIa(
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
   const trace = { sujet: "Reclassement des profils d'un besoin", objet: "BESOIN", objetId: besoinId };
-  const refus = await refusAvantAppel(outil, maintenant);
+  const refus = await refusAvantAppel(outil, maintenant, "PROFILS");
   const resultat = refus
     ? { succes: false as const, message: refus }
     : outil.reclasserProfils

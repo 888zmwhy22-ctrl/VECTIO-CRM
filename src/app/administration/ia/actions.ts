@@ -7,11 +7,11 @@
 
 import { revalidatePath } from "next/cache";
 import { appelerService } from "@/lib/actions-serveur";
-import { basculerClaude } from "@/lib/services/activation-claude";
+import { basculerClaude, type UsageClaude } from "@/lib/services/activation-claude";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatService } from "@/lib/services/contexte";
 
-export async function basculerClaudeAction(usage: "DOSSIER" | "PROFILS", actif: boolean): Promise<ResultatService<null>> {
+export async function basculerClaudeAction(usage: UsageClaude, actif: boolean): Promise<ResultatService<null>> {
   const resultat = await appelerService(async () => basculerClaude({ usage, actif }, await contexteCourant()), "La bascule n'a pas pu être enregistrée.");
   if (!resultat.succes) return resultat;
   revalidatePath("/administration/ia");

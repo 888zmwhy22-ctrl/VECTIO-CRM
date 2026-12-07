@@ -769,6 +769,19 @@ export function pseudonymiserCv(
   return resultat.replace(new RegExp(`${code}(?:[\\s-]+${code})+`, "g"), code);
 }
 
+/**
+ * Un texte sans coordonnées : emails, numéros, profils en ligne, et les
+ * étiquettes restées seules. Pour une transcription de réunion (lot 20 bis),
+ * où l'on ne connaît pas d'avance les noms à remplacer.
+ */
+export function sansCoordonnees(texte: string): string {
+  return texte
+    .replace(PROFIL_EN_LIGNE, "")
+    .replace(EMAIL, "")
+    .replace(TELEPHONE, "")
+    .replace(ETIQUETTE_ORPHELINE, "");
+}
+
 /** Le besoin, sans le nom du client : il ne sert pas à ordonner un dossier. */
 export function besoinSansClient(texte: string, client: string | null): string {
   if (!client || normaliser(client).length < 2) return texte;

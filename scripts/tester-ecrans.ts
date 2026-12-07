@@ -3138,12 +3138,12 @@ async function claudeResteEteint(utilisateurs: Personne[]) {
   const page = await ouvrir("/administration/ia", fondateur);
   const bascules = [...page.html.matchAll(/<input[^>]*data-bascule-claude="([A-Z]+)"[^>]*>/g)];
   verifier(
-    "Administration › IA : « Activer Claude », clé absente, deux interrupteurs grisés",
+    "Administration › IA : « Activer Claude », clé absente, quatre interrupteurs grisés",
     page.statut === 200 &&
       page.html.includes("data-activation-claude") &&
       page.html.includes("data-cle-absente") &&
       page.texte.includes("Clé Anthropic absente") &&
-      bascules.length === 2 &&
+      bascules.length === 4 &&
       bascules.every((b) => /\sdisabled(?:=""|\s|>|\/)/.test(b[0])),
     `Statut ${page.statut}, ${bascules.length} interrupteur(s).`,
   );

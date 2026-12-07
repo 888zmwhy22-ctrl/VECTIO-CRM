@@ -20,7 +20,7 @@ import type { ServiceIa } from "@/lib/ia/extraction";
 import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
-import { lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
+import { analyserTranscription, chercherActualites, lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
 import { deposerDocument } from "@/lib/services/documents";
 import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
 import { docxAvecTexte } from "../cv/fabriquer-cv";
@@ -43,7 +43,7 @@ afterEach(async () => {
   // La ligne des réglages n'est pas vidée entre deux tests : on la rend telle
   // que la migration la pose, pour ce fichier comme pour les suivants.
   await db.parametresPilotage.updateMany({
-    data: { claudeDossierActif: false, claudeProfilsActif: false, plafondIaDollarsMois: 100, alerteIaDollarsMois: 80 },
+    data: { claudeDossierActif: false, claudeProfilsActif: false, claudeReunionsActif: false, claudeActualitesActif: false, plafondIaDollarsMois: 100, alerteIaDollarsMois: 80 },
   });
   if (ENVIRONNEMENT_INITIAL === undefined) delete process.env.ENVIRONNEMENT;
   else process.env.ENVIRONNEMENT = ENVIRONNEMENT_INITIAL;
@@ -54,7 +54,7 @@ function poserLaCle() {
   vi.stubEnv("CLE_API_ANTHROPIC", "cle-de-test");
 }
 
-async function reglages(donnees: { claudeDossierActif?: boolean; claudeProfilsActif?: boolean; plafondIaDollarsMois?: number; alerteIaDollarsMois?: number }) {
+async function reglages(donnees: { claudeDossierActif?: boolean; claudeProfilsActif?: boolean; claudeReunionsActif?: boolean; claudeActualitesActif?: boolean; plafondIaDollarsMois?: number; alerteIaDollarsMois?: number }) {
   await db.parametresPilotage.upsert({ where: { id: "GENERAL" }, create: { id: "GENERAL", ...donnees }, update: donnees });
 }
 
@@ -343,5 +343,61 @@ describe("Claude reclasse les profils d'un besoin", () => {
     await reglages({ claudeDossierActif: true });
     attendreEchec(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
     expect(recus.reclassement).toHaveLength(0);
+  });
+});
+
+describe("lot 20 bis : réunions et actualités attendent leur bascule", () => {
+  /** Un faux Claude pour le lot 6, qui garde ce qu'il a reçu. */
+  function fauxClaudeLot6() {
+    const recus: { reunions: string[]; actualites: string[] } = { reunions: [], actualites: [] };
+    const service: ServiceIa = {
+      fournisseur: "anthropic",
+      modele: "claude-sonnet-5-5",
+      async extraireDUneReunion(demande) {
+        recus.reunions.push(demande.transcription);
+        return { succes: true, extraction: { resume: "r", compteRendu: "c", besoins: [], actions: [] }, jetonsEntree: 1_000, jetonsSortie: 100 };
+      },
+      async actualitesDuCompte(demande) {
+        recus.actualites.push(demande.compte);
+        return { succes: true, texte: "Rien de neuf.", sources: [], jetonsEntree: 500, jetonsSortie: 50 };
+      },
+    };
+    return { service, recus };
+  }
+
+  it("poser la clé n'allume rien : réunion et actualités refusent, et la tentative est consignée", async () => {
+    poserLaCle();
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    const compte = await creerCompte("Fromageries Imaginaires");
+    const { service, recus } = fauxClaudeLot6();
+    const contexte = contexteDUn(louis);
+
+    const reunion = await analyserTranscription({ transcription: "Bonjour", sujet: "Point", compte: null }, contexte, service, MAINTENANT);
+    expect(attendreEchec(reunion).message).toContain("pas activé pour l'analyse de réunion");
+    const actualites = await chercherActualites({ compteId: compte.id }, contexte, service, MAINTENANT);
+    expect(attendreEchec(actualites).message).toContain("pas activé pour les actualités");
+    expect(recus.reunions).toHaveLength(0);
+    expect(recus.actualites).toHaveLength(0);
+    expect(await db.appelIa.count({ where: { succes: false } })).toBe(2);
+  });
+
+  it("allumée, la réunion part sans email ni numéro ni profil en ligne, au même plafond", async () => {
+    poserLaCle();
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    attendreReussite(await basculerClaude({ usage: "REUNIONS", actif: true }, contexteDUn(louis)));
+    attendreReussite(await basculerClaude({ usage: "ACTUALITES", actif: true }, contexteDUn(louis)));
+    expect(await db.journalModification.count({ where: { objet: "PARAMETRES_PILOTAGE", champ: { in: ["claudeReunionsActif", "claudeActualitesActif"] } } })).toBe(2);
+
+    const { service, recus } = fauxClaudeLot6();
+    const transcription = "Camille : écrivez-moi à camille.ferrand@exemple.test ou au 06 98 11 22 33.\nProfil : linkedin.com/in/camille-ferrand\nOn parle du lakehouse.";
+    attendreReussite(await analyserTranscription({ transcription, sujet: "Point", compte: null }, contexteDUn(louis), service, MAINTENANT));
+    expect(recus.reunions[0]).not.toMatch(/@|06 98|linkedin/i);
+    expect(recus.reunions[0]).toContain("lakehouse");
+    expect((await db.appelIa.findFirstOrThrow({ where: { succes: true } })).coutMicrodollars).toBe(3_000);
+
+    await reglages({ plafondIaDollarsMois: 0, alerteIaDollarsMois: 0 });
+    const compte = await creerCompte("Fromageries Imaginaires");
+    expect(attendreEchec(await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT)).message).toContain("plafond");
+    expect(recus.actualites).toHaveLength(0);
   });
 });
