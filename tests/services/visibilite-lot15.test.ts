@@ -39,16 +39,23 @@ const NOUVELLES = [
   "VOIR_VARIABLES_DE_TOUS",
 ] as const;
 
+/** Les deux cases que Business Manager porte depuis le 07/12/2026. */
+const REMUNERATIONS_BM: readonly (typeof NOUVELLES)[number][] = ["VOIR_REMUNERATIONS_RECRUTEMENT", "VOIR_REMUNERATIONS_MISSIONS"];
+
 /** Un Business Manager tel que Louis le composera : un Manager, et les cases qu'on lui coche. */
 function bm(utilisateur: { id: string; code: string }, ...cases: Parameters<typeof contexteDuCodeAvec>[1][]) {
   return contexteDUn(utilisateur, contexteDuCodeAvec(utilisateur.code, ...cases));
 }
 
 describe("les nouvelles cases ne sont posées que sur les deux Founders", () => {
-  it("COSMIC FOUNDER et Founder les portent, aucune autre habilitation livrée", () => {
+  it("COSMIC FOUNDER et Founder les portent ; Business Manager les deux cases de rémunération seulement", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
-      const attendu = habilitation.code === "COSMIC_FOUNDER" || habilitation.code === "FOUNDER";
       for (const permission of NOUVELLES) {
+        const attendu =
+          habilitation.code === "COSMIC_FOUNDER" ||
+          habilitation.code === "FOUNDER" ||
+          // Bascule à trois habilitations (07/12/2026) : décision de Louis.
+          (habilitation.code === "MANAGER" && REMUNERATIONS_BM.includes(permission));
         expect(habilitation.permissions.includes(permission), `${habilitation.code} · ${permission}`).toBe(attendu);
       }
     }
@@ -62,10 +69,14 @@ describe("les nouvelles cases ne sont posées que sur les deux Founders", () => 
         permission: { in: [...NOUVELLES] },
         habilitation: { code: { in: HABILITATIONS_INITIALES.map((h) => h.code) } },
       },
-      select: { habilitation: { select: { code: true, verrouillee: true } } },
+      select: { permission: true, habilitation: { select: { code: true, verrouillee: true } } },
     });
     for (const ligne of lignes) {
-      expect(ligne.habilitation.verrouillee || ligne.habilitation.code === "FOUNDER").toBe(true);
+      expect(
+        ligne.habilitation.verrouillee ||
+          ligne.habilitation.code === "FOUNDER" ||
+          (ligne.habilitation.code === "MANAGER" && REMUNERATIONS_BM.includes(ligne.permission as (typeof NOUVELLES)[number])),
+      ).toBe(true);
     }
   });
 });
@@ -142,10 +153,13 @@ describe("« Voir les rémunérations de mes missions »", () => {
     const moi = await creerUtilisateur("MANAGER");
     const { consultant, mission } = await uneMissionDe(moi.id);
 
-    // Le Manager livré porte FINANCE_VOIR_COUTS ; un BM composé par Louis non.
+    // Business Manager livré porte la case ; on la retire pour voir le masque.
     const sans = attendreReussite(await lireFicheMission(mission.id, bm(moi)));
     const sansCase = contexteDUn(moi, {
-      habilitation: { ...bm(moi).habilitation, permissions: new Set([...bm(moi).habilitation.permissions].filter((p) => p !== "FINANCE_VOIR_COUTS")) },
+      habilitation: {
+        ...bm(moi).habilitation,
+        permissions: new Set([...bm(moi).habilitation.permissions].filter((p) => p !== "FINANCE_VOIR_COUTS" && p !== "VOIR_REMUNERATIONS_MISSIONS")),
+      },
     });
     const masquee = attendreReussite(await lireFicheMission(mission.id, sansCase));
     expect(masquee.chiffresMasques).toBe(true);

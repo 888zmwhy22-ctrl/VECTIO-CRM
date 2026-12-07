@@ -144,17 +144,12 @@ describe("l'accueil mène chacun là où il agit", () => {
   const accueilDe = (code: string) =>
     HABILITATIONS_INITIALES.find((habilitation) => habilitation.code === code)?.accueil;
 
-  it("envoie l'ingénieur d'affaires et l'alternant sur leur écran du jour", () => {
+  it("envoie le Business Manager sur son écran du jour", () => {
     expect(accueilDe("MANAGER")).toBe("jour");
-    expect(accueilDe("ALTERNANT")).toBe("jour");
   });
 
-  it("envoie le recruteur sur son pipeline", () => {
-    expect(accueilDe("RECRUTEUR")).toBe("pipeline");
-  });
-
-  it("envoie la hiérarchie sur le tableau de bord", () => {
-    for (const code of ["RESPONSABLE", "DIRECTEUR", "FOUNDER", "COSMIC_FOUNDER"]) {
+  it("envoie les Founders sur le tableau de bord", () => {
+    for (const code of ["FOUNDER", "COSMIC_FOUNDER"]) {
       expect(accueilDe(code)).toBe("pilotage");
     }
   });
@@ -243,8 +238,10 @@ describe("administration des utilisateurs", () => {
       creerUtilisateur("COSMIC_FOUNDER"),
       creerUtilisateur("MANAGER"),
     ]);
+    // Une habilitation ACTIVE : depuis le 07/12/2026, seules les trois
+    // livrées le sont — on n'attribue pas une habilitation archivée.
     const responsable = await db.habilitation.findUniqueOrThrow({
-      where: { code: "RESPONSABLE" },
+      where: { code: "FOUNDER" },
     });
 
     attendreReussite(
@@ -311,10 +308,9 @@ describe("quelle vue de pilotage s'affiche", () => {
     const vueDe = (code: string) =>
       HABILITATIONS_INITIALES.find((habilitation) => habilitation.code === code)?.vuePilotage;
 
-    expect(vueDe("DIRECTEUR")).toBe("direction");
-    expect(vueDe("RESPONSABLE")).toBe("equipe");
+    expect(vueDe("COSMIC_FOUNDER")).toBe("direction");
+    expect(vueDe("FOUNDER")).toBe("direction");
     expect(vueDe("MANAGER")).toBe("affaires");
-    expect(vueDe("RECRUTEUR")).toBe("affaires");
   });
 
   it("ramène « Direction » à ce que la portée permet", () => {

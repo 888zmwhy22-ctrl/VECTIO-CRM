@@ -112,6 +112,19 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Trois habilitations (07/12/2026)
+
+Couvert par les tests unitaires et `npm run test:ecrans`. Règle 61.
+
+- [ ] Recette : Administration › Habilitations ne montre que COSMIC
+      FOUNDER, Founder et Business Manager ; les anciennes sont archivées
+- [ ] Chaque collaborateur qui avait une habilitation en a une (requête 1 de
+      `scripts/sql/lister-habilitations.sql`, colonne « après la bascule »)
+- [ ] Un Business Manager n'a ni l'onglet Finance ni « Activer Claude », et
+      voit la prétention d'un candidat en recrutement
+- [ ] Production : même requête, lancée par Louis dans Supabase, avant et
+      après la mise en production
+
 ### Lot 20 — Claude : dossier de compétences et ordre des profils (07/12/2026)
 
 Couvert par `tests/services/ia-claude.test.ts` et `npm run test:ecrans`

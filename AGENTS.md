@@ -329,8 +329,8 @@ décision, pas paraphraser le *quoi* du code.
     cocher qui ne fait rien. Le `Contexte` porte la LISTE des permissions,
     jamais le nom de l'habilitation — un service qui déciderait d'après ce nom
     rendrait le paramétrage inopérant le jour où l'on en crée une huitième.
-    Les sept habilitations livrées (`src/lib/habilitations-initiales.ts`) sont
-    un point de départ, pas la loi. Cacher un bouton ne protège rien :
+    Les trois habilitations livrées (`src/lib/habilitations-initiales.ts`,
+    règle 61) sont un point de départ, pas la loi. Cacher un bouton ne protège rien :
     une action de formulaire est une simple requête POST, et au lot 6 l'API et
     le serveur MCP appelleront les mêmes services. `tests/architecture.test.ts`
     le vérifie mécaniquement.
@@ -2281,6 +2281,28 @@ décision, pas paraphraser le *quoi* du code.
       règle 20). Changer de modèle = ajouter son tarif d'abord.
     - `tests/services/ia-claude.test.ts` ; `npm run test:ecrans`
       (contrôle 39 : sans clé, tout reste éteint).
+
+61. **Trois habilitations livrées : COSMIC FOUNDER, Founder, Business
+    Manager** (décision de Louis du 07/12/2026, migration
+    `20261219090000_trois_habilitations`). Directeur, Responsable, Recruteur,
+    Alternant et toute habilitation composée à l'écran sont ARCHIVÉES, pas
+    supprimées : le journal les désigne (règle 8). Chaque utilisateur qui en
+    portait une passe sur Business Manager, au journal (origine
+    `MIGRATION`) ; les Founders gardent la leur, et un utilisateur SANS
+    habilitation reste sans — la migration n'ouvre l'accès à personne.
+    - **BUSINESS MANAGER** garde le code `MANAGER` (règle 14) : socle
+      opérationnel du Manager, `VOIR_REMUNERATIONS_RECRUTEMENT`,
+      `VOIR_REMUNERATIONS_MISSIONS`, `QUALITE_DECLARER` ; ni
+      `FINANCE_VOIR_COUTS`, ni `VOIR_FINANCE`, ni `ACTIVER_CLAUDE`. Il ne
+      voit donc le salaire d'un consultant que par une mission en cours ou à
+      démarrer de son périmètre (règle 55).
+    - **LES QUATRE ANCIENNES SERVENT ENCORE AUX TESTS** (`tests/profils-essai.ts`,
+      lues par `contexteDuCode`) : ce sont elles qui éprouvent les portées
+      `SOI` et `GROUPE` hors des Founders, sans rien livrer.
+    - `npm run test:ecrans` prend un Business Manager SANS ÉQUIPE
+      (`unBusinessManagerSansEquipe`) là où il prenait l'Alternant, et le
+      Founder là où il prenait le Directeur. La liste par utilisateur, en
+      lecture seule : `scripts/sql/lister-habilitations.sql`.
 
 ## Avant de livrer
 

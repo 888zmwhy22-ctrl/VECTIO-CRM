@@ -49,7 +49,11 @@ async function mission(options: { coutJournalier?: number | null; contrat?: stri
 /** Le porteur, mais SANS la permission de voir les salaires. */
 function sansLesSalaires(porteur: { id: string; code: string }) {
   const contexte = contexteDUn(porteur);
-  const permissions = new Set([...contexte.habilitation.permissions].filter((p) => p !== "FINANCE_VOIR_COUTS"));
+  // Business Manager voit les rémunérations de SES missions (07/12/2026) :
+  // les deux cases s'enlèvent pour éprouver le masque.
+  const permissions = new Set(
+    [...contexte.habilitation.permissions].filter((p) => p !== "FINANCE_VOIR_COUTS" && p !== "VOIR_REMUNERATIONS_MISSIONS"),
+  );
   return { ...contexte, habilitation: { ...contexte.habilitation, permissions } };
 }
 
