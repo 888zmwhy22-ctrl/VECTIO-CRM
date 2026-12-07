@@ -239,6 +239,8 @@ export default async function FicheCandidat({
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
             propalDirecte={passage.succes ? passage.donnees.propalDirecte : null}
+            rhPlusDirect={passage.succes ? passage.donnees.rhPlusDirect : null}
+            express={passage.succes ? passage.donnees.express : false}
             propal={
               candidat.etape === "PROPAL"
                 ? {

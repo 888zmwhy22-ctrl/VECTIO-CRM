@@ -51,14 +51,14 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { manque, manquesBloquants, messageManques, type CodeManque, type Manque, type ManqueAffiche } from "@/lib/manques";
 import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserDecision, journaliserModification } from "@/lib/services/journal";
 import type { z } from "zod";
 import type { Candidat, Entretien, Prisma } from "@/generated/prisma/client";
 
@@ -130,10 +130,23 @@ export function ecFacultatif(etape: string): boolean {
 }
 
 /**
- * Le saut permis : d'un entretien directement en Propal, quand toutes les
- * étapes sautées sont des EC facultatifs. Aucun autre saut n'existe.
+ * PARCOURS EXPRESS (chantier « Simplification », lot S4) : allumé, on passe
+ * en Propal ou en RH+ depuis TOUTE étape, et un entretien qui n'a pas eu lieu
+ * ne retient plus rien. Un « no go » saisi reste un refus. Lu à un endroit.
  */
-export function sautPermis(depuis: string, cible: string): boolean {
+export function parcoursExpress(): boolean {
+  return fonctionActive("PARCOURS_EXPRESS");
+}
+
+/**
+ * Le saut permis : d'un entretien directement en Propal, quand toutes les
+ * étapes sautées sont des EC facultatifs. En parcours express, vers la Propal
+ * ou le RH+ depuis toute étape qui les précède.
+ */
+export function sautPermis(depuis: string, cible: string, express: boolean = parcoursExpress()): boolean {
+  if (express && (cible === "PROPAL" || cible === "RH_PLUS")) {
+    return rang(depuis) >= 0 && rang(depuis) < rang(cible);
+  }
   // Un saut AVANCE : depuis la Propal ou le RH+, « aller en Propal » n'a pas
   // de sens — c'était le bouton muet de la recette du 04/12/2026.
   if (cible !== "PROPAL" || rang(depuis) < rang("EC1") || rang(depuis) >= rang(cible)) return false;
@@ -190,9 +203,12 @@ export function manquesPourEtape(
   etat: Omit<EtatRecrutement, "candidat"> & { candidat: CandidatPourRegles },
   cible: EtapeRecrutement,
   maintenant: Date = new Date(),
-  options: { rappels?: boolean } = {},
+  options: { rappels?: boolean; express?: boolean } = {},
 ): Manque[] {
   const { candidat, leviers, documents, avisParNiveau } = etat;
+  // PARCOURS EXPRESS (lot S4) : un entretien ABSENT est une étape sautée, pas
+  // un manque ; un avis « no go » enregistré, lui, arrête toujours.
+  const express = options.express ?? parcoursExpress();
   const manques: Manque[] = [];
   // BUSINESS FIRST (chantier « Simplification », lot S3) : ce qui ne relève
   // ni de la loi ni d'une vraie sécurité devient un RAPPEL — dit, jamais
@@ -241,8 +257,9 @@ export function manquesPourEtape(
   /** L'entretien de niveau n doit exister et conclure à un « go ». */
   const exigerGo = (niveau: number) => {
     const avis = avisParNiveau.get(niveau);
-    if (!avis) ajouter("CANDIDAT_ENTRETIEN", `l'EC${niveau} (entretien à enregistrer, avec un avis « go »)`, { niveau });
-    else if (avis !== "GO") {
+    if (!avis) {
+      if (!express) ajouter("CANDIDAT_ENTRETIEN", `l'EC${niveau} (entretien à enregistrer, avec un avis « go »)`, { niveau });
+    } else if (avis !== "GO") {
       ajouter("CANDIDAT_AVIS_NO_GO", `un avis « go » à l'EC${niveau} (avis enregistré : no go)`, { niveau });
     }
   };
@@ -386,6 +403,37 @@ export function preparerPassageEtape(
 }
 
 /**
+ * UN SAUT VERS LE RH+ PASSE PAR LA PROPAL (lot S4) : la Propal pose ses
+ * valeurs (statut proposé par défaut, date), puis le RH+ les siennes. Mêmes
+ * vérifications qu'en deux clics, en un seul passage. Tout autre passage est
+ * celui de `preparerPassageEtape`.
+ */
+export function preparerPassageOuSaut(
+  etat: EtatRecrutement,
+  cible: EtapeRecrutement,
+  demande: Parameters<typeof preparerPassageEtape>[2],
+  maintenant: Date,
+): { donnees: Partial<Candidat>; manques: Manque[] } {
+  if (cible !== "RH_PLUS" || rang(etat.candidat.etape) >= rang("PROPAL")) {
+    return preparerPassageEtape(etat, cible, demande, maintenant);
+  }
+  const propal = preparerPassageEtape(etat, "PROPAL", demande, maintenant);
+  const rhPlus = preparerPassageEtape(
+    { ...etat, candidat: { ...etat.candidat, ...propal.donnees } as Candidat },
+    "RH_PLUS",
+    {},
+    maintenant,
+  );
+  return { donnees: { ...propal.donnees, ...rhPlus.donnees }, manques: [...propal.manques, ...rhPlus.manques] };
+}
+
+/** Les étapes franchies sans y passer, entre `depuis` et `cible` (exclues). */
+export function etapesSautees(depuis: string, cible: string): EtapeRecrutement[] {
+  if (rang(depuis) < 0 || rang(cible) <= rang(depuis) + 1) return [];
+  return ETAPES_RECRUTEMENT_EN_USAGE.slice(rang(depuis) + 1, rang(cible)).map((etape) => etape.valeur);
+}
+
+/**
  * Le montant proposé à la Propal, selon le statut proposé : le salaire
  * (centimes bruts annuels) d'un salarié, le TJM d'un freelance ou d'un porté.
  * `null` tant que le statut ou le montant manque.
@@ -452,12 +500,16 @@ export function blocagesDuProcessus(etat: EtatRecrutement): Manque[] {
 export async function verifierPassage(
   candidatId: string,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<
   ResultatService<{
     etapeSuivante: EtapeRecrutement | null;
     manques: ManqueAffiche[];
     /** L'EC suivant est facultatif : ce qui manque pour aller DIRECTEMENT en Propal. */
     propalDirecte: { manques: ManqueAffiche[] } | null;
+    /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
+    rhPlusDirect: { manques: ManqueAffiche[] } | null;
+    express: boolean;
   }>
 > {
   const etat = await lireEtatRecrutement(candidatId);
@@ -470,10 +522,17 @@ export async function verifierPassage(
     suivante !== null && suivante !== "PROPAL" && sautPermis(etat.candidat.etape, "PROPAL")
       ? [...blocages, ...manquesPourEtape(etat, "PROPAL")]
       : null;
+  const express = parcoursExpress();
+  const versRhPlus =
+    express && suivante !== null && suivante !== "RH_PLUS" && sautPermis(etat.candidat.etape, "RH_PLUS", express)
+      ? [...blocages, ...preparerPassageOuSaut(etat, "RH_PLUS", {}, maintenant).manques]
+      : null;
   return reussite({
     etapeSuivante: suivante,
     manques: await resoudreManques(manques, contexte),
     propalDirecte: raccourci ? { manques: await resoudreManques(raccourci, contexte) } : null,
+    rhPlusDirect: versRhPlus ? { manques: await resoudreManques(versRhPlus, contexte) } : null,
+    express,
   });
 }
 
@@ -507,7 +566,8 @@ export async function changerEtapeCandidat(
   }
   if (ecart === 0) return reussite(actuel);
 
-  if (ecart > 1 && !sautPermis(actuel.etape, cible)) {
+  const express = parcoursExpress();
+  if (ecart > 1 && !sautPermis(actuel.etape, cible, express)) {
     const suivante = etapeSuivante(actuel.etape);
     return echec(
       `On avance d'une étape à la fois : le candidat est en ${libelle(ETAPES_RECRUTEMENT, actuel.etape)}, l'étape suivante est ${libelle(ETAPES_RECRUTEMENT, suivante ?? cible)}.`,
@@ -534,7 +594,7 @@ export async function changerEtapeCandidat(
       );
     }
 
-    const passage = preparerPassageEtape(etat, cible, analyse.data, maintenant);
+    const passage = preparerPassageOuSaut(etat, cible, analyse.data, maintenant);
     // Seul ce qui BLOQUE retient le passage ; les rappels reviendront dans
     // « À compléter » de Ma journée, calculés depuis la fiche (règle 20).
     const bloquants = manquesBloquants(passage.manques);
@@ -552,9 +612,23 @@ export async function changerEtapeCandidat(
     if (demarree === 0) donnees = { ...donnees, statut: "EN_PROCESS", consultantDepuisLe: null };
   }
 
+  // L'ÉTAPE SAUTÉE S'ENREGISTRE (lot S4) : une ligne au journal qui la
+  // nomme — rien d'inventé, aucun entretien fictif. Les taux de « go » et les
+  // délais ne lisent que les entretiens réellement menés.
+  const sautees = express && ecart > 1 ? etapesSautees(actuel.etape, cible) : [];
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    if (sautees.length > 0) {
+      await journaliserDecision(
+        transaction,
+        "CANDIDAT",
+        id,
+        "etapesSautees",
+        `${sautees.map((etape) => libelle(ETAPES_RECRUTEMENT, etape)).join(", ")} : sauté (non renseigné)`,
+        contexte,
+      );
+    }
     return modifie;
   });
   return reussite(candidat);

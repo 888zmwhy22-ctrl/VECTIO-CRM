@@ -31,6 +31,7 @@ import {
   creerUtilisateur,
   joindreDocument,
   joindrePiecesDeVigilance,
+  enProduction,
 } from "../outils";
 
 // Une panne au milieu de la transaction, à la demande : on remplace le corps
@@ -190,11 +191,13 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
-  it("exige au moins l'EC1 « go » (les suivants sont facultatifs), et dit ce qui manque", async () => {
+  it("exige au moins l'EC1 « go » règle éteinte ; parcours express (lot S4), il est sauté", async () => {
     const { mission, contexteBruno } = await situation({ avecGo: false });
-    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-    expect(refus.message).toContain("EC1");
-    expect(refus.message).toContain("pas de D+ sans RH+");
+    // Lecture seule : en production, un dépôt de pièce serait refusé (SharePoint).
+    const eteinte = await enProduction(async () => attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)));
+    expect(eteinte.manquesHorsPanneau.map((entree) => entree.code)).toContain("DEMARRAGE_ENTRETIENS");
+    const express = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
+    expect(express.manquesHorsPanneau.map((entree) => entree.code)).not.toContain("DEMARRAGE_ENTRETIENS");
   });
 
   it("lot S3 : la Propal à faire prend le statut recherché ; le montant ne retient pas le D+", async () => {
@@ -542,7 +545,8 @@ describe("création d'un candidat avec son CV", () => {
 });
 
 describe("débloquer le D+ en un clic (lot « Débloquer en un clic »)", () => {
-  it("les entretiens à mener s'ouvrent sur la fiche du candidat, et le retour suit le « go »", async () => {
+  it("règle éteinte : les entretiens à mener s'ouvrent sur la fiche du candidat, et le retour suit le « go »", () =>
+    enProduction(async () => {
     const { diane, candidat, mission, contexteBruno } = await situation({ avecGo: false });
 
     // Diane voit le candidat : le panneau lui offre la fiche, au bon endroit.
@@ -569,8 +573,7 @@ describe("débloquer le D+ en un clic (lot « Débloquer en un clic »)", () => 
       });
       expect(await leve()).toBe(niveau === 2);
     }
-    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-  });
+    }));
 
   it("les pièces et la Propal restent des champs du panneau : tout s'écrit en un geste", async () => {
     const { mission, contexteBruno } = await situation();

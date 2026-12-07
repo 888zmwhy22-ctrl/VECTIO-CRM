@@ -113,10 +113,10 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
-### Simplification — S1, S2, S3, S5 (07/12/2026)
+### Simplification — S1 à S5 (07/12/2026)
 
 Règle 63 (et 34 pour le menu). Interrupteurs `RAPPELS_PLUTOT_QUE_BLOCAGES`,
-`MENU_COURT`, `JOURNEE_ESSENTIELLE`, `POINT_HEBDO_AUTO` : allumés en recette,
+`MENU_COURT`, `JOURNEE_ESSENTIELLE`, `PARCOURS_EXPRESS`, `POINT_HEBDO_AUTO` : allumés en recette,
 éteints en production. Plan et décisions : `docs/PLAN-SIMPLIFICATION.md`. Le
 chronométrage S0 se fait en recette avec Louis.
 
@@ -127,6 +127,9 @@ chronométrage S0 se fait en recette avec Louis.
 - [ ] Un RDV « Réalisé » se conclut d'un clic ; un R+ sans TJM prend le tarif du besoin
 - [ ] Un D+ sans ordre de mission ni SIRET passe, et « À compléter » le rappelle
 - [ ] Un D+ sans contrat signé est refusé ; un RH+ sans contrat passe avec un rappel
+- [ ] Fiche candidat en Sourcing : « Aller directement en Propal / en RH+ » ;
+      le journal dit « Étapes sautées : EC1, EC2 : sauté (non renseigné) » ;
+      l'entonnoir, « dont N sautés »
 - [ ] Point hebdo : « prêt · à envoyer », « Envoyer » d'un clic ; le n+1 le
       voit « Rempli » et le valide comme avant
 
