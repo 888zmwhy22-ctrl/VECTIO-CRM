@@ -1529,6 +1529,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "OBJECTIF_ANNUEL", libelle: "Objectif annuel", ton: "accent" },
   { valeur: "OBJECTIF_RYTHME", libelle: "Rythme d'objectif", ton: "accent" },
   { valeur: "OBJECTIF_MENSUEL", libelle: "Objectif du mois", ton: "accent" },
+  // Lot 17 : les saisies de l'espace Finance.
+  { valeur: "CRA_SAISI", libelle: "CRA saisi", ton: "info" },
+  { valeur: "FACTURE_SAISIE", libelle: "Facture saisie", ton: "info" },
+  { valeur: "CHARGES_MENSUELLES", libelle: "Charges du mois", ton: "neutre" },
   { valeur: "CALENDRIER", libelle: "Calendrier des jours ouvrés", ton: "neutre" },
   // Lot « Variable » : un poste et l'affectation datée d'une personne à un
   // poste décident de son barème — donc de ce qu'elle touche.
@@ -1812,8 +1816,8 @@ export type OrigineEcriture = (typeof ORIGINES_ECRITURE)[number]["valeur"];
  * l'on branche l'API — et ferait mentir le seul test qui prouve que les
  * connecteurs sont vraiment interchangeables.
  *
- * Aucune valeur « saisie » : rien de financier ne s'écrit à la main dans le
- * CRM, la correction se fait dans l'outil source (règle 26).
+ * Aucune valeur « saisie » ici : depuis le lot 17, ce qui se saisit à la
+ * main dans l'espace Finance porte `SOURCE_SAISIE`, hors de cette liste.
  */
 export const SOURCES_FINANCIERES = [
   { valeur: "PAYFIT", libelle: "Payfit", ton: "accent", aide: "La paie : jours travaillés et coût employeur." },
@@ -1827,6 +1831,21 @@ export const SOURCES_FINANCIERES = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type SourceFinanciere = (typeof SOURCES_FINANCIERES)[number]["valeur"];
+
+/**
+ * LOT 17 — LA SOURCE D'UNE LIGNE SAISIE À LA MAIN dans l'espace Finance :
+ * un CRA ou une facture d'une mission, écrits dans les MÊMES tables que ceux
+ * de Payfit et de Qonto, pour que les mêmes calculs les comptent. Elle n'est
+ * pas une source qu'on synchronise : elle n'entre pas dans la liste
+ * ci-dessus.
+ */
+export const SOURCE_SAISIE = "SAISIE";
+
+/** Qui a dit « réglée » d'une facture (lot 17). */
+export const SOURCES_REGLEMENT = [
+  { valeur: "SAISIE", libelle: "saisi", ton: "neutre" },
+  { valeur: "QONTO", libelle: "Qonto", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
 
 /**
  * Où en est un compte rendu d'activité.

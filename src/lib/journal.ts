@@ -53,6 +53,9 @@ import {
   ECHELLES_SAISIE_OBJECTIF,
   ORIGINES_RYTHME_OBJECTIF,
   ORIGINES_OBJECTIF_MENSUEL,
+  SOURCES_REGLEMENT,
+  STATUTS_CRA,
+  STATUTS_FACTURE,
   JOURS_POINT_HEBDO,
   STATUTS_POINT_HEBDO,
   MOTIFS_NON_CONCERNE,
@@ -126,6 +129,7 @@ const texte = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleCha
 const nombre = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "nombre" });
 /** Un entier de CENTIMES, lu en euros (« 52 000 € ») — règle 27. */
 const montant = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "montant" });
+const date = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "date" });
 const lien = (libelleChamp: string, vers: CibleLien): DescriptionChamp => ({
   libelle: libelleChamp,
   genre: "lien",
@@ -599,6 +603,33 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
     origine: referentiel("Origine", ORIGINES_OBJECTIF_MENSUEL),
     fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  // Lot 17 : ce que les Founders saisissent dans l'espace Finance. Les
+  // lignes venues de Payfit ou de Qonto restent hors du journal (règle 26).
+  CRA_SAISI: {
+    missionId: lien("Mission", "mission"),
+    mois: texte("Mois"),
+    quantiteCentiemes: nombre("Jours (centièmes)"),
+    statut: referentiel("Statut", STATUTS_CRA),
+    recuLe: date("Reçu le"),
+  },
+  FACTURE_SAISIE: {
+    missionId: lien("Mission", "mission"),
+    numero: texte("Numéro"),
+    montantHtCentimes: montant("Montant HT"),
+    montantTtcCentimes: montant("Montant TTC"),
+    emiseLe: date("Émise le"),
+    echeanceLe: date("Échéance"),
+    envoyeeLe: date("Envoyée le"),
+    payeeLe: date("Réglée le"),
+    statut: referentiel("Statut", STATUTS_FACTURE),
+    reglementSource: referentiel("Réglée selon", SOURCES_REGLEMENT),
+  },
+  CHARGES_MENSUELLES: {
+    entite: texte("Société"),
+    mois: texte("Mois"),
+    chargesExploitationCentimes: montant("Charges d'exploitation"),
+    amortissementsCentimes: montant("Dotations aux amortissements"),
   },
   CALENDRIER: {
     annee: nombre("Année"),

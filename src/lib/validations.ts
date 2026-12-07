@@ -112,7 +112,7 @@ const codeSociete = z.string().trim().min(1, "La société est obligatoire.").ma
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du-site";
 import { estCleJour } from "@/lib/periodes";
-import { lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
+import { lireCentiemes, lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
 import { CHAMPS_DU_TYPE, type ComposanteLue } from "@/lib/baremes";
 import type { ManqueAffiche } from "@/lib/manques";
 
@@ -3138,3 +3138,92 @@ export const schemaParametresFinanciers = z
     message: "Une marge sur le prix de vente reste sous 100 %.",
     path: ["objectifMargeSalarie"],
   });
+
+// -----------------------------------------------------------------------------
+//  Lot 17 — les saisies de l'espace Finance
+// -----------------------------------------------------------------------------
+
+const MOIS_AAAA_MM = z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM.");
+
+/** Un montant en euros tapé à la main, en centimes ; vide → `null`. */
+const montantFacultatifCentimes = z.preprocess(
+  (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+  z
+    .string()
+    .trim()
+    .transform((texte, ctx) => {
+      if (texte === "") return null;
+      const centimes = lireMontantCentimes(texte);
+      if (centimes === null || centimes < 0) {
+        ctx.addIssue({ code: "custom", message: `Montant illisible : « ${texte} ».` });
+        return z.NEVER;
+      }
+      return centimes;
+    }),
+);
+
+
+/** Un CRA d'une mission pour un mois : jours, reçu, validé. */
+export const schemaCraSaisi = z.object({
+  missionId: z.string().trim().min(1, "Mission manquante."),
+  mois: MOIS_AAAA_MM,
+  jours: z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        const centiemes = lireCentiemes(texte);
+        if (centiemes === null || centiemes < 0 || centiemes > 3100) {
+          ctx.addIssue({ code: "custom", message: "Nombre de jours illisible : par exemple 20 ou 18,5." });
+          return z.NEVER;
+        }
+        return centiemes;
+      }),
+  ),
+  recu: caseCochee.optional(),
+  valide: caseCochee.optional(),
+});
+
+/** Les taux de TVA d'une facture saisie, en centièmes de pour cent. */
+export const TAUX_TVA_FACTURE = [
+  { valeur: "2000", libelle: "20 %" },
+  { valeur: "1000", libelle: "10 %" },
+  { valeur: "550", libelle: "5,5 %" },
+  { valeur: "0", libelle: "0 % (exonérée ou autoliquidée)" },
+] as const;
+
+/** Une facture d'une mission pour un mois. */
+export const schemaFactureSaisie = z.object({
+  id: z.string().trim().optional(),
+  missionId: z.string().trim().min(1, "Mission manquante."),
+  mois: MOIS_AAAA_MM,
+  numero: z.string().trim().min(1, "Le numéro de facture est obligatoire : c'est lui qui la relie à Qonto.").max(60),
+  montantHt: z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        const centimes = lireMontantCentimes(texte);
+        if (centimes === null || centimes <= 0) {
+          ctx.addIssue({ code: "custom", message: "Montant HT illisible : par exemple 12 400." });
+          return z.NEVER;
+        }
+        return centimes;
+      }),
+  ),
+  tauxTva: z.enum(["2000", "1000", "550", "0"]).default("2000"),
+  emiseLe: dateObligatoire("La date d'émission est obligatoire."),
+  echeanceLe: dateOptionnelle.optional(),
+  envoyeeLe: dateOptionnelle.optional(),
+  payeeLe: dateOptionnelle.optional(),
+});
+
+/** Les charges d'un mois d'une société. */
+export const schemaChargesMensuelles = z.object({
+  entite: z.string().trim().min(1, "Société manquante."),
+  mois: MOIS_AAAA_MM,
+  chargesExploitation: montantFacultatifCentimes.optional(),
+  amortissements: montantFacultatifCentimes.optional(),
+});

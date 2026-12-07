@@ -43,6 +43,10 @@ import {
   imputerCoutsReels,
   bornesDuMois,
   previsionMensuelle,
+  joursPrevusDuMois,
+  compteDansLesChiffres,
+  resultatsExploitation,
+  sommeConnue,
   type CoutManquant,
   type MotifNonVentile,
   type PrevisionAnnuelle,
@@ -63,7 +67,9 @@ import {
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
-import { reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { peutVoirCouts, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import {
@@ -784,7 +790,7 @@ export async function lireChiffresFinanciers(
             candidatId: true,
             quantiteCentiemes: true,
             unite: true,
-            statut: true,
+            statut: true, missionId: true,
           },
         }),
     // LE COÛT RÉEL NE SE LIT MÊME PAS sans le droit : masquer après coup
@@ -1010,7 +1016,7 @@ export async function calculerMargeReelle(
     }),
     db.craMensuel.findMany({
       where: { candidatId: { in: ids }, mois: { in: mois } },
-      select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true },
+      select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true, missionId: true },
     }),
     // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
     // coût saisi, le coût CALCULÉ — avec les paramètres et le salaire de CE
@@ -1468,4 +1474,469 @@ export async function lirePrevisionnelFinancier(
     maintenant,
   );
   return { annee: filtres.annee, ...previsionMensuelle(avecCoutCalcule(missions, coutsCalcules), filtres.annee) };
+}
+
+// -----------------------------------------------------------------------------
+//  L'ESPACE FINANCE (lot 17, décisions de Louis du 07/12/2026)
+// -----------------------------------------------------------------------------
+//
+//  UN ÉCRAN, TROIS BLOCS : l'année mois par mois (prévu et réel), les missions
+//  du mois choisi (CRA et factures, saisis à la main ou venus des outils), et
+//  les créances par client.
+//
+//  RIEN N'EST RECALCULÉ ICI (règle 21) : le prévu est `previsionMensuelle`, le
+//  réel `lireChiffresFinanciers`, la marge réelle `lireMargeReelle` — appelés
+//  une fois PAR SOCIÉTÉ et par mois. LE GROUPE EST LA SOMME DE SES SOCIÉTÉS,
+//  et non un calcul de plus : c'est ce qui garantit que les lignes retombent
+//  sur le total (contrôle 37 de `test:ecrans`).
+//
+//  UN INCONNU RESTE INCONNU (règle 18) : une marge à laquelle il manque un
+//  coût est dite incomplète, et l'EBITDA qui en découlerait n'est pas calculé.
+// -----------------------------------------------------------------------------
+
+/** La sélection « toutes mes sociétés » du sélecteur. */
+export const SOCIETE_GROUPE = "GROUPE";
+
+/** Ce qu'on additionne d'une société à l'autre, avant de diviser. */
+type BriquesDuMois = {
+  mois: Mois;
+  /** Le mois est-il commencé ? Un mois futur n'a pas de réel. */
+  commence: boolean;
+  /** Le mois est-il clos ? La marge réelle ne se lit qu'à mois clos. */
+  clos: boolean;
+  caPrevuCentimes: number;
+  margePrevueCentimes: number;
+  /** CA prévu des missions sans coût connu : la marge prévue est alors incomplète. */
+  caPrevuSansCoutCentimes: number;
+  joursPrevusCentiemes: number;
+  caRealiseCentimes: number;
+  caFactureCentimes: number;
+  joursRealisesCentiemes: number;
+  /** Jours ouvrés × consultants : le dénominateur de l'occupation. */
+  capaciteCentiemes: number;
+  margeReelleCentimes: number | null;
+  coutsManquants: number;
+  chargesExploitationCentimes: number | null;
+  amortissementsCentimes: number | null;
+};
+
+export type LigneEspaceFinance = {
+  mois: Mois;
+  commence: boolean;
+  clos: boolean;
+  caPrevuCentimes: number;
+  /** `null` pour un mois qui n'a pas commencé. */
+  caRealiseCentimes: number | null;
+  caFactureCentimes: number | null;
+  margePrevueCentimes: number;
+  margePrevueComplete: boolean;
+  /** `null` : mois non clos, coûts non visibles, ou incomplète (`coutsManquants`). */
+  margeReelleCentimes: number | null;
+  coutsManquants: number;
+  occupationPrevue: number | null;
+  occupationReelle: number | null;
+  chargesSaisies: boolean;
+  ebitdaPrevuCentimes: number | null;
+  ebitPrevuCentimes: number | null;
+  ebitdaReelCentimes: number | null;
+  ebitReelCentimes: number | null;
+};
+
+export type MissionDuMoisFinance = {
+  id: string;
+  entite: string;
+  consultant: string;
+  client: string;
+  joursPrevusCentiemes: number;
+  tjmVendu: number | null;
+  /** Le CRA saisi pour cette mission, s'il existe. */
+  cra: { id: string; joursCentiemes: number; recu: boolean; valide: boolean } | null;
+  /** Les jours remontés de Payfit pour ce consultant, tous clients confondus : en lecture seule. */
+  craPayfit: { joursCentiemes: number; valide: boolean } | null;
+  factures: {
+    id: string;
+    numero: string | null;
+    source: string;
+    htCentimes: number;
+    tauxTva: string;
+    ttcCentimes: number;
+    emiseLe: Date;
+    echeanceLe: Date | null;
+    envoyeeLe: Date | null;
+    payeeLe: Date | null;
+    reglementSource: string | null;
+    statut: string;
+  }[];
+};
+
+export type CreanceClient = {
+  client: string;
+  echuCentimes: number;
+  nonEchuCentimes: number;
+  factures: number;
+};
+
+export type EspaceFinance = {
+  societes: { code: string; nom: string }[];
+  societe: string;
+  annee: number;
+  mois: Mois;
+  lignes: LigneEspaceFinance[];
+  total: LigneEspaceFinance;
+  missionsSansFin: number;
+  voitLesCouts: boolean;
+  missions: MissionDuMoisFinance[];
+  creances: CreanceClient[];
+  creancesTotal: { echuCentimes: number; nonEchuCentimes: number };
+};
+
+/** Le taux de TVA d'une facture, retrouvé depuis ses montants (« 2000 » = 20 %). */
+function tauxTvaDe(htCentimes: number, tvaCentimes: number): string {
+  if (htCentimes <= 0) return "2000";
+  const centiemes = Math.round((tvaCentimes / htCentimes) * 10000);
+  return ["2000", "1000", "550", "0"].reduce((retenu, taux) =>
+    Math.abs(Number(taux) - centiemes) < Math.abs(Number(retenu) - centiemes) ? taux : retenu,
+  );
+}
+
+function versLigne(briques: BriquesDuMois): LigneEspaceFinance {
+  const charges = {
+    chargesExploitationCentimes: briques.chargesExploitationCentimes,
+    amortissementsCentimes: briques.amortissementsCentimes,
+  };
+  const margePrevueComplete = briques.caPrevuSansCoutCentimes === 0;
+  const prevus = resultatsExploitation(margePrevueComplete ? briques.margePrevueCentimes : null, charges);
+  const reels = resultatsExploitation(briques.margeReelleCentimes, charges);
+  const capacite = briques.capaciteCentiemes;
+  return {
+    mois: briques.mois,
+    commence: briques.commence,
+    clos: briques.clos,
+    caPrevuCentimes: briques.caPrevuCentimes,
+    caRealiseCentimes: briques.commence ? briques.caRealiseCentimes : null,
+    caFactureCentimes: briques.commence ? briques.caFactureCentimes : null,
+    margePrevueCentimes: briques.margePrevueCentimes,
+    margePrevueComplete,
+    margeReelleCentimes: briques.margeReelleCentimes,
+    coutsManquants: briques.coutsManquants,
+    occupationPrevue: capacite > 0 ? Math.round((briques.joursPrevusCentiemes / capacite) * 100) : null,
+    occupationReelle: briques.commence && capacite > 0 ? Math.round((briques.joursRealisesCentiemes / capacite) * 100) : null,
+    chargesSaisies: briques.chargesExploitationCentimes !== null,
+    ebitdaPrevuCentimes: prevus.ebitdaCentimes,
+    ebitPrevuCentimes: prevus.ebitCentimes,
+    ebitdaReelCentimes: reels.ebitdaCentimes,
+    ebitReelCentimes: reels.ebitCentimes,
+  };
+}
+
+/** Additionne les briques de plusieurs sociétés (ou de plusieurs mois) : un inconnu le reste. */
+function additionnerBriques(mois: Mois, liste: readonly BriquesDuMois[], commence: boolean, clos: boolean): BriquesDuMois {
+  const somme = (cle: keyof BriquesDuMois) => liste.reduce((total, b) => total + (b[cle] as number), 0);
+  return {
+    mois,
+    commence,
+    clos,
+    caPrevuCentimes: somme("caPrevuCentimes"),
+    margePrevueCentimes: somme("margePrevueCentimes"),
+    caPrevuSansCoutCentimes: somme("caPrevuSansCoutCentimes"),
+    joursPrevusCentiemes: somme("joursPrevusCentiemes"),
+    caRealiseCentimes: somme("caRealiseCentimes"),
+    caFactureCentimes: somme("caFactureCentimes"),
+    joursRealisesCentiemes: somme("joursRealisesCentiemes"),
+    capaciteCentiemes: somme("capaciteCentiemes"),
+    margeReelleCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.margeReelleCentimes)),
+    coutsManquants: somme("coutsManquants"),
+    chargesExploitationCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.chargesExploitationCentimes)),
+    amortissementsCentimes: liste.length === 0 ? null : sommeConnue(liste.map((b) => b.amortissementsCentimes)),
+  };
+}
+
+/** Les douze mois d'UNE société : le seul endroit qui appelle les calculs. */
+async function briquesDeLaSociete(
+  societe: string,
+  annee: number,
+  contexte: Contexte,
+  maintenant: Date,
+  utilisateurIds: readonly string[],
+): Promise<{ briques: BriquesDuMois[]; missionsSansFin: number }> {
+  const portee = societe as Portee;
+  const moisCourant = moisDe(maintenant);
+  const [prevision, charges] = await Promise.all([
+    lirePrevisionnelFinancier({ annee, portee, agenceId: null, proprietaireId: null }, contexte, maintenant),
+    db.chargesMensuelles.findMany({ where: { entite: societe, mois: { gte: `${annee}-01`, lte: `${annee}-12` } } }),
+  ]);
+  const chargesParMois = new Map(charges.map((ligne) => [ligne.mois, ligne]));
+
+  const briques = await Promise.all(
+    Array.from({ length: 12 }, async (_, i): Promise<BriquesDuMois> => {
+      const mois: Mois = `${annee}-${String(i + 1).padStart(2, "0")}`;
+      const { debut, fin } = bornesDuMois(mois);
+      const commence = mois <= moisCourant;
+      const clos = mois < moisCourant;
+      const [chiffres, marge] = await Promise.all([
+        lireChiffresFinanciers(
+          { portee, agenceId: null, proprietaireId: null, du: debut, au: fin } as FiltresFinanciers,
+          contexte,
+          maintenant,
+          SANS_ACTIVITE,
+        ),
+        clos
+          ? lireMargeReelle({ du: debut, au: fin, utilisateurIds, portee }, contexte, maintenant)
+          : Promise.resolve(null),
+      ]);
+      const prevu = prevision?.mois[i];
+      let margeReelleCentimes: number | null = null;
+      let coutsManquants = 0;
+      if (marge?.visible && marge.arreteAu) {
+        let totale = 0;
+        for (const ligne of marge.parPersonne.values()) {
+          totale += ligne.caFactureCentimes - ligne.coutsCentimes;
+          coutsManquants += ligne.manquants.length;
+        }
+        margeReelleCentimes = coutsManquants > 0 ? null : totale;
+      }
+      const chargesDuMois = chargesParMois.get(mois);
+      return {
+        mois,
+        commence,
+        clos,
+        caPrevuCentimes: prevu?.caCentimes ?? 0,
+        margePrevueCentimes: prevu?.margeCentimes ?? 0,
+        caPrevuSansCoutCentimes: prevu?.caSansCoutCentimes ?? 0,
+        joursPrevusCentiemes: prevu?.joursCentiemes ?? 0,
+        caRealiseCentimes: chiffres.caRealiseCentimes,
+        caFactureCentimes: chiffres.caFactureHtCentimes,
+        joursRealisesCentiemes: chiffres.joursProduitsCentiemes + chiffres.joursNonVentilesCentiemes,
+        capaciteCentiemes: chiffres.periode.joursOuvres * chiffres.consultants * 100,
+        margeReelleCentimes,
+        coutsManquants,
+        chargesExploitationCentimes: chargesDuMois?.chargesExploitationCentimes ?? null,
+        amortissementsCentimes: chargesDuMois?.amortissementsCentimes ?? null,
+      };
+    }),
+  );
+  return { briques, missionsSansFin: prevision?.missionsSansFin ?? 0 };
+}
+
+/**
+ * L'espace Finance : réservé à `VOIR_FINANCE` (règle 55), derrière
+ * l'interrupteur `ESPACE_FINANCE`. Les saisies, elles, demandent
+ * `SAISIR_FINANCE` (`services/finance-saisie.ts`).
+ */
+export async function lireEspaceFinance(
+  demande: { societe?: string | null; annee: number; mois: number },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<EspaceFinance>> {
+  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+  if (refus) return refus;
+
+  const societes = await societesPorteusesDe(contexte);
+  if (societes.length === 0) return echecIntrouvable("Vous n'êtes rattaché à aucune société.");
+  const societe =
+    demande.societe === SOCIETE_GROUPE || societes.some((s) => s.code === demande.societe)
+      ? (demande.societe as string)
+      : societes.length > 1
+        ? SOCIETE_GROUPE
+        : societes[0].code;
+  const codes = societe === SOCIETE_GROUPE ? societes.map((s) => s.code) : [societe];
+  const annee = demande.annee;
+  const moisChoisi: Mois = `${annee}-${String(demande.mois).padStart(2, "0")}`;
+
+  const utilisateurIds = (await db.utilisateur.findMany({ select: { id: true } })).map((u) => u.id);
+  const parSociete = await Promise.all(
+    codes.map((code) => briquesDeLaSociete(code, annee, contexte, maintenant, utilisateurIds)),
+  );
+
+  const moisCourant = moisDe(maintenant);
+  const briquesDuGroupe = Array.from({ length: 12 }, (_, i) => {
+    const mois: Mois = `${annee}-${String(i + 1).padStart(2, "0")}`;
+    return additionnerBriques(mois, parSociete.map((s) => s.briques[i]), mois <= moisCourant, mois < moisCourant);
+  });
+  const lignes = briquesDuGroupe.map(versLigne);
+
+  // LE TOTAL DE L'ANNÉE : le prévu sur douze mois ; le réel sur les mois
+  // commencés seulement, la marge réelle et l'EBITDA réel sur les mois clos.
+  const totalPrevu = additionnerBriques(`${annee}`, briquesDuGroupe, true, true);
+  const commences = briquesDuGroupe.filter((b) => b.commence);
+  const clos = briquesDuGroupe.filter((b) => b.clos);
+  const totalReel = additionnerBriques(`${annee}`, commences, commences.length > 0, clos.length > 0);
+  const margeReelleClos = clos.length === 0 ? null : sommeConnue(clos.map((b) => b.margeReelleCentimes));
+  const chargesClos = (cle: "chargesExploitationCentimes" | "amortissementsCentimes") =>
+    clos.length === 0 ? null : sommeConnue(clos.map((b) => b[cle]));
+  const reelsAnnee = resultatsExploitation(margeReelleClos, {
+    chargesExploitationCentimes: chargesClos("chargesExploitationCentimes"),
+    amortissementsCentimes: chargesClos("amortissementsCentimes"),
+  });
+  const ligneTotalPrevu = versLigne(totalPrevu);
+  const ligneTotalReel = versLigne(totalReel);
+  const total: LigneEspaceFinance = {
+    ...ligneTotalPrevu,
+    caRealiseCentimes: ligneTotalReel.caRealiseCentimes,
+    caFactureCentimes: ligneTotalReel.caFactureCentimes,
+    occupationReelle: ligneTotalReel.occupationReelle,
+    margeReelleCentimes: margeReelleClos,
+    coutsManquants: totalReel.coutsManquants,
+    ebitdaReelCentimes: reelsAnnee.ebitdaCentimes,
+    ebitReelCentimes: reelsAnnee.ebitCentimes,
+  };
+
+  const [missions, creances] = await Promise.all([
+    lireMissionsDuMoisFinance(codes, moisChoisi, contexte),
+    lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant),
+  ]);
+
+  return reussite({
+    societes,
+    societe,
+    annee,
+    mois: moisChoisi,
+    lignes,
+    total,
+    missionsSansFin: parSociete.reduce((n, s) => n + s.missionsSansFin, 0),
+    voitLesCouts: peutVoirCouts(contexte),
+    missions,
+    creances: creances.parClient,
+    creancesTotal: creances.total,
+  });
+}
+
+async function lireMissionsDuMoisFinance(
+  codes: readonly string[],
+  mois: Mois,
+  contexte: Contexte,
+): Promise<MissionDuMoisFinance[]> {
+  const perimetre = await perimetreDe(contexte, { partages: false });
+  const { debut, fin } = bornesDuMois(mois);
+  const missions = await db.mission.findMany({
+    where: {
+      ...ACTIF,
+      entite: { in: [...codes] },
+      statut: { in: ["A_DEMARRER", "EN_COURS", "TERMINEE"] },
+      ...filtreMissions(perimetre),
+    },
+    select: {
+      ...CHAMPS_MISSION,
+      entite: true,
+      candidatId: true,
+      candidat: { select: { prenom: true, nom: true } },
+      compte: { select: { nom: true } },
+    },
+  });
+  const ids = missions.map((mission) => mission.id);
+  const [cras, factures] = await Promise.all([
+    db.craMensuel.findMany({
+      where: { mois, OR: [{ missionId: { in: ids } }, { missionId: null, candidatId: { in: missions.map((m) => m.candidatId) } }] },
+      select: { id: true, missionId: true, candidatId: true, quantiteCentiemes: true, statut: true, recuLe: true, sourceExterne: true },
+    }),
+    db.factureClient.findMany({
+      where: {
+        missionId: { in: ids },
+        absenteDepuisLe: null,
+        OR: [
+          { prestationDu: { gte: debut, lte: fin } },
+          { prestationDu: null, emiseLe: { gte: debut, lte: fin } },
+        ],
+      },
+      orderBy: { emiseLe: "asc" },
+    }),
+  ]);
+
+  const lignes: MissionDuMoisFinance[] = [];
+  for (const mission of missions) {
+    const jours = joursPrevusDuMois(mission, mois);
+    const cra = cras.find((c) => c.missionId === mission.id);
+    const payfit = cras.filter((c) => c.missionId === null && c.candidatId === mission.candidatId);
+    const sesFactures = factures.filter((f) => f.missionId === mission.id);
+    if (jours === 0 && !cra && payfit.length === 0 && sesFactures.length === 0) continue;
+    lignes.push({
+      id: mission.id,
+      entite: mission.entite,
+      consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
+      client: mission.compte.nom,
+      joursPrevusCentiemes: jours,
+      // Derrière `VOIR_FINANCE` : le TJM vendu y est le métier (règle 55).
+      tjmVendu: mission.tjmVendu,
+      cra: cra ? { id: cra.id, joursCentiemes: cra.quantiteCentiemes, recu: cra.recuLe !== null, valide: cra.statut === "VALIDE" } : null,
+      craPayfit:
+        payfit.length === 0
+          ? null
+          : {
+              joursCentiemes: payfit.reduce((n, c) => n + c.quantiteCentiemes, 0),
+              valide: payfit.every((c) => c.statut === "VALIDE"),
+            },
+      factures: sesFactures.map((f) => ({
+        id: f.id,
+        numero: f.numero,
+        source: f.sourceExterne,
+        htCentimes: f.montantHtCentimes,
+        tauxTva: tauxTvaDe(f.montantHtCentimes, f.montantTvaCentimes),
+        ttcCentimes: f.montantTtcCentimes,
+        emiseLe: f.emiseLe,
+        echeanceLe: f.echeanceLe,
+        envoyeeLe: f.envoyeeLe,
+        payeeLe: f.payeeLe,
+        reglementSource: f.reglementSource,
+        statut: f.statut,
+      })),
+    });
+  }
+  return lignes.sort((a, b) => a.client.localeCompare(b.client, "fr") || a.consultant.localeCompare(b.consultant, "fr"));
+}
+
+async function lireCreancesClients(
+  codes: readonly string[],
+  groupe: boolean,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<{ parClient: CreanceClient[]; total: { echuCentimes: number; nonEchuCentimes: number } }> {
+  const perimetre = await perimetreDe(contexte, { partages: false });
+  const champs = {
+    statut: true,
+    absenteDepuisLe: true,
+    echeanceLe: true,
+    montantTtcCentimes: true,
+    montantPayeCentimes: true,
+    tiersExterneNom: true,
+    compte: { select: { nom: true } },
+  } as const;
+  const [rattachees, nonAffectees] = await Promise.all([
+    db.factureClient.findMany({
+      where: {
+        absenteDepuisLe: null,
+        statut: { in: ["A_PAYER"] },
+        mission: { is: { ...ACTIF, entite: { in: [...codes] }, ...filtreMissions(perimetre) } },
+      },
+      select: champs,
+    }),
+    // Une facture qu'aucune mission ne porte n'a pas de société : elle n'entre
+    // que dans la vue Groupe, et seulement pour qui voit tout (règle 32).
+    groupe && perimetre.total
+      ? db.factureClient.findMany({ where: { absenteDepuisLe: null, statut: { in: ["A_PAYER"] }, missionId: null }, select: champs })
+      : Promise.resolve([]),
+  ]);
+
+  const parClient = new Map<string, CreanceClient>();
+  const total = { echuCentimes: 0, nonEchuCentimes: 0 };
+  for (const facture of [...rattachees, ...nonAffectees]) {
+    if (!compteDansLesChiffres(facture)) continue;
+    const reste = facture.montantTtcCentimes - facture.montantPayeCentimes;
+    if (reste <= 0) continue;
+    const client = facture.compte?.nom ?? `${facture.tiersExterneNom ?? "Client inconnu"} (non affecté)`;
+    const ligne = parClient.get(client) ?? { client, echuCentimes: 0, nonEchuCentimes: 0, factures: 0 };
+    const echu = facture.echeanceLe !== null && facture.echeanceLe < maintenant;
+    if (echu) {
+      ligne.echuCentimes += reste;
+      total.echuCentimes += reste;
+    } else {
+      ligne.nonEchuCentimes += reste;
+      total.nonEchuCentimes += reste;
+    }
+    ligne.factures += 1;
+    parClient.set(client, ligne);
+  }
+  return {
+    parClient: [...parClient.values()].sort((a, b) => b.echuCentimes - a.echuCentimes || a.client.localeCompare(b.client, "fr")),
+    total,
+  };
 }

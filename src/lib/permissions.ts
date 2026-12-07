@@ -164,6 +164,12 @@ export const PERMISSIONS = [
     aide: "L'onglet Finance du tableau de bord, l'espace Finance, l'explorateur, le rapprochement, les alertes financières et les exports financiers. Sans cette case, rien de tout cela n'apparaît — ni onglet, ni bouton, ni adresse tapée à la main.",
   },
   {
+    valeur: "SAISIR_FINANCE",
+    domaine: "FINANCE",
+    libelle: "Saisir CRA, factures et charges",
+    aide: "Dans l'espace Finance : les CRA reçus et validés et les factures de chaque mission (montant, dates, envoyée, réglée), et en Administration les charges mensuelles qui font l'EBITDA et l'EBIT.",
+  },
+  {
     valeur: "FINANCE_MODIFIER_COUTS",
     domaine: "FINANCE",
     libelle: "Saisir les coûts et les TJM d'achat",
