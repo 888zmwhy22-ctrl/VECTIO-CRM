@@ -344,7 +344,8 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 
 - **Finalité** : donner accès sur invitation, appliquer les habilitations et
   le périmètre, tracer toute écriture et les consultations sensibles,
-  permettre le contrôle (« voir comme », motif obligatoire).
+  permettre le contrôle (« voir comme », en lecture seule ; sans motif ni
+  trace depuis le 07/12/2026, décision du responsable de traitement).
 - **Base légale** : intérêt légitime (sécurité et traçabilité) ; obligation de
   sécurité (article 32).
 - **Personnes** : collaborateurs du groupe disposant d'un accès.

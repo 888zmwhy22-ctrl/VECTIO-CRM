@@ -143,7 +143,7 @@ describe("B1 — un document se lit comme sa fiche parente", () => {
     const titre = await piece(candidat.id, "TITRE_SEJOUR");
 
     const regardeCommePorteur = contexteDUn(porteur, {
-      observateur: { traceId: "trace", utilisateurId: fondateur.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
+      observateur: { utilisateurId: fondateur.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
     });
     attendreReussite(await lireDocument(titre.id, regardeCommePorteur));
 

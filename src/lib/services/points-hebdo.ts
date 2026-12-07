@@ -620,9 +620,11 @@ export async function lirePointHebdo(entree: unknown, contexte: Contexte, mainte
           valideLe: point.valideLe,
           validePar: nomOuVide(point.validePar),
           valideALaPlaceDe: nomOuVide(point.valideALaPlaceDe),
-          nonConcerne: point.nonConcerneMotif
+          // Le motif est facultatif depuis le 07/12/2026 : c'est le STATUT qui
+          // dit « non concerné ».
+          nonConcerne: point.statut === "NON_CONCERNE"
             ? {
-                motif: libelle(MOTIFS_NON_CONCERNE, point.nonConcerneMotif),
+                motif: point.nonConcerneMotif ? libelle(MOTIFS_NON_CONCERNE, point.nonConcerneMotif) : null,
                 precision: point.nonConcernePrecision,
                 par: nomOuVide(point.nonConcernePar),
               }

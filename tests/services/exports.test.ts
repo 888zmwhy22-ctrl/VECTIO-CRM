@@ -67,7 +67,7 @@ describe("seuls les Founders exportent", () => {
 
   it("rien ne s'exporte en « voir comme », même par un Founder", async () => {
     const { utilisateur, contexte } = await founder();
-    const observe = { ...contexte, observateur: { traceId: "t", utilisateurId: utilisateur.id, prenom: "A", nom: "B", depuisLe: new Date() } };
+    const observe = { ...contexte, observateur: { utilisateurId: utilisateur.id, prenom: "A", nom: "B", depuisLe: new Date() } };
     attendreEchec(await exporterContacts({}, observe));
     attendreEchec(await tracerImpressionPage({ quoi: "TABLEAU_FINANCE", filtres: {} }, observe));
     expect(await tracesDe(utilisateur.id)).toHaveLength(0);

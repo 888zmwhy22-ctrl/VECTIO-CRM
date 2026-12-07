@@ -422,7 +422,7 @@ describe("qui voit le variable de qui", () => {
   it("en « voir comme », la trace porte le nom de qui regarde vraiment", async () => {
     const { louis, bruno } = await pyramide();
     const contexte = contexteDUn(bruno, {
-      observateur: { traceId: "trace", utilisateurId: louis.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
+      observateur: { utilisateurId: louis.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
     });
     attendreReussite(await lireVariable({}, contexte, jour("2026-06-10")));
     const trace = await db.journalModification.findFirstOrThrow({ where: { action: "CONSULTATION_VARIABLE" } });

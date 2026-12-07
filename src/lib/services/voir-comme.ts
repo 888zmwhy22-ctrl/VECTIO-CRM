@@ -27,12 +27,13 @@
  *       d'emprunter les yeux du COSMIC FOUNDER pour tout lire.
  *    3. UN BANDEAU PERMANENT, sur chaque écran, qui nomme la personne
  *       regardée et permet de sortir en un clic.
- *    4. UNE TRACE, au journal général des modifications (lot 10·0) : une
- *       ligne « Voir comme » sur la fiche de la personne regardée, dont
- *       l'auteur est celui qui regarde, avec la date et le motif — choisi
- *       dans une liste courte. Une table et un écran à eux la tenaient
- *       jusqu'au lot 9 ; le journal suffit, et c'est là qu'on cherche déjà
- *       « qui a touché à cette fiche ».
+ *    4. TOUT EST REVÉRIFIÉ À CHAQUE REQUÊTE : la permission de qui regarde, la
+ *       fiche regardée, et le garde-fou 2 avec l'habilitation ACTUELLE.
+ *
+ *  NI MOTIF, NI CONFIRMATION, NI TRACE (décision de Louis du 07/12/2026) : un
+ *  clic sur une personne ouvre le mode. Jusque-là, chaque entrée écrivait une
+ *  ligne « Voir comme » au journal, avec un motif ; les lignes écrites avant
+ *  restent lisibles dans les traces d'accès.
  *
  *  AUCUN MINUTEUR, AUCUNE EXPIRATION (règle 20). Le cookie qui porte le mode
  *  meurt avec la fenêtre du navigateur, et le bandeau est là pour qu'on ne
@@ -58,7 +59,6 @@ import {
 } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
 import { refusAuDelaDeSesDroits } from "@/lib/services/habilitations";
-import { journaliserVoirComme } from "@/lib/services/journal";
 import { lireIdentite, type UtilisateurCourant } from "@/lib/services/utilisateurs";
 
 /** La consultation en cours, telle que l'établissement de l'identité la lit. */
@@ -75,7 +75,7 @@ export type ConsultationEnCours = {
 export async function commencerConsultation(
   entree: unknown,
   contexte: Contexte,
-): Promise<ResultatService<{ traceId: string; vu: UtilisateurCourant }>> {
+): Promise<ResultatService<{ vu: UtilisateurCourant }>> {
   const analyse = schemaVoirComme.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -84,7 +84,7 @@ export async function commencerConsultation(
   const refus = exigerPermission(contexte, "VOIR_COMME");
   if (refus) return refus;
 
-  const { utilisateurId, motif } = analyse.data;
+  const { utilisateurId } = analyse.data;
 
   if (utilisateurId === contexte.utilisateurId) {
     return echecEtat("Vous voyez déjà le CRM avec vos propres yeux.");
@@ -115,14 +115,7 @@ export async function commencerConsultation(
     );
   }
 
-  // LA TRACE EST ÉCRITE AVANT D'ENTRER, et c'est elle qui ouvre la porte : le
-  // cookie ne porte que l'identifiant de cette ligne. Pas de ligne, pas de
-  // mode — on ne peut donc pas regarder sans laisser de trace.
-  const traceId = await db.$transaction((transaction) =>
-    journaliserVoirComme(transaction, vu.id, motif, contexte),
-  );
-
-  return reussite({ traceId, vu });
+  return reussite({ vu });
 }
 
 // -----------------------------------------------------------------------------
@@ -130,7 +123,9 @@ export async function commencerConsultation(
 // -----------------------------------------------------------------------------
 
 /**
- * La consultation désignée par le cookie, ou `null` si elle ne vaut plus.
+ * La consultation désignée par le cookie — « <identifiant de la personne
+ * regardée>.<heure d'entrée en millisecondes> » —, ou `null` si elle ne vaut
+ * plus.
  *
  * SANS CONTEXTE, parce qu'elle sert à en FABRIQUER un : son unique appelant
  * est `src/lib/utilisateur-courant.ts`, qui a déjà établi qui est réellement
@@ -140,32 +135,23 @@ export async function commencerConsultation(
  * doivent jamais pouvoir emprunter une identité.
  *
  * TOUT EST REVÉRIFIÉ ICI, à chaque requête, et non une fois pour toutes à
- * l'entrée : la ligne de journal doit être une entrée « Voir comme » ÉCRITE
- * PAR qui présente le cookie, et la personne regardée doit toujours pouvoir
- * entrer dans le CRM — et ne pas voir plus loin que l'observateur, dont
- * l'habilitation a pu changer depuis. Un cookie recopié d'un autre poste ne
- * donne donc rien, et une désactivation coupe aussi les yeux empruntés.
+ * l'entrée : la personne regardée doit toujours pouvoir entrer dans le CRM —
+ * et ne pas voir plus loin que l'observateur, dont l'habilitation a pu changer
+ * depuis. Un cookie écrit à la main ne donne donc rien de plus qu'un clic sur
+ * l'écran : la permission « voir comme » est vérifiée avant de le lire
+ * (`utilisateur-courant.ts`), et le garde-fou 2 ici. Une désactivation coupe
+ * aussi les yeux empruntés.
  *
- * SORTIR DU MODE N'ÉCRIT PLUS RIEN : le cookie s'efface, et c'est tout. La
- * ligne de journal dit QUAND on est entré ; combien de temps on est resté
- * n'était qu'une estimation — un navigateur refermé ne prévient personne.
+ * SORTIR DU MODE N'ÉCRIT RIEN : le cookie s'efface, et c'est tout.
  */
 export async function lireConsultationEnCours(
-  traceId: string,
+  valeurDuCookie: string,
   observateurReel: { id: string; prenom: string; nom: string; habilitation: HabilitationEffective },
 ): Promise<ConsultationEnCours | null> {
-  const trace = await db.journalModification.findFirst({
-    where: {
-      id: traceId,
-      auteurId: observateurReel.id,
-      action: "VOIR_COMME",
-      objet: "UTILISATEUR",
-    },
-    select: { id: true, objetId: true, creeLe: true },
-  });
-  if (!trace) return null;
+  const [vuId, depuis] = valeurDuCookie.split(".");
+  if (!vuId || vuId === observateurReel.id) return null;
 
-  const vu = await lireIdentite(trace.objetId);
+  const vu = await lireIdentite(vuId);
   if (!vu) return null;
 
   const refusPortee = refusAuDelaDeSesDroits(
@@ -177,11 +163,12 @@ export async function lireConsultationEnCours(
 
   return {
     observateur: {
-      traceId: trace.id,
       utilisateurId: observateurReel.id,
       prenom: observateurReel.prenom,
       nom: observateurReel.nom,
-      depuisLe: trace.creeLe,
+      // L'heure d'entrée n'est qu'un repère pour le bandeau : illisible, elle
+      // ne ferme rien.
+      depuisLe: new Date(Number(depuis) || 0),
     },
     vu,
   };

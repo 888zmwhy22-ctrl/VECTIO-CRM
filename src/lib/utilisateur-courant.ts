@@ -51,11 +51,11 @@ import { lireConsultationEnCours } from "@/lib/services/voir-comme";
 export type { UtilisateurCourant };
 
 /**
- * Cookie du mode « voir comme » (lot 8). Il ne porte que l'identifiant de la
- * LIGNE DE JOURNAL qui a ouvert le mode (lot 10·0), jamais celui de la
- * personne regardée : tout est revérifié en base à chaque requête
- * (`lireConsultationEnCours`) — la ligne doit avoir été écrite par qui
- * présente le cookie —, de sorte qu'un cookie fabriqué à la main ne donne rien.
+ * Cookie du mode « voir comme » (lot 8). Il porte l'identifiant de la personne
+ * regardée et l'heure d'entrée (décision du 07/12/2026 : plus de ligne de
+ * journal). Tout est revérifié en base à chaque requête
+ * (`lireConsultationEnCours`), de sorte qu'un cookie fabriqué à la main ne
+ * donne rien de plus qu'un clic sur l'écran.
  *
  * Il vit ICI parce que c'est ce fichier qui décide « qui agit » (règle 10) :
  * le mécanisme par lequel une identité s'établit n'a pas à être connu
@@ -114,10 +114,10 @@ const identiteCourante = cache(
       return { utilisateur: reel, observateur: null };
     }
 
-    const traceId = (await cookies()).get(COOKIE_VOIR_COMME)?.value;
-    if (!traceId) return { utilisateur: reel, observateur: null };
+    const valeur = (await cookies()).get(COOKIE_VOIR_COMME)?.value;
+    if (!valeur) return { utilisateur: reel, observateur: null };
 
-    const consultation = await lireConsultationEnCours(traceId, reel);
+    const consultation = await lireConsultationEnCours(valeur, reel);
     if (!consultation) return { utilisateur: reel, observateur: null };
 
     // L'identité de toute la requête devient CELLE DE LA PERSONNE REGARDÉE :

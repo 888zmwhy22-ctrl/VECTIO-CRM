@@ -366,17 +366,17 @@ décision, pas paraphraser le *quoi* du code.
     « voir comme » serait la seule permission à obtenir ; Microsoft Graph est
     FERMÉ pendant la consultation (`jetonDAccesDe`), car le jeton de l'autre
     ouvrirait sa messagerie, ce que le CRM ne doit jamais voir (règle 25) ; et
-    tout est revérifié à CHAQUE requête, de sorte qu'un cookie recopié ne donne
-    rien et qu'une désactivation coupe aussi les yeux empruntés.
-    **LA TRACE EST UNE LIGNE DU JOURNAL GÉNÉRAL** (lot 10·0 ; une table
-    `voir_comme` et son écran la tenaient avant) : action `VOIR_COMME`, sur la
-    fiche de la personne REGARDÉE, auteur = qui regarde, et pour seul champ le
-    motif — choisi dans une liste courte (`MOTIFS_VOIR_COMME`), jamais un
-    texte libre obligatoire, qui finissait en « test ». La ligne est écrite
-    AVANT d'entrer, et le cookie ne porte que son identifiant : pas de ligne,
-    pas de mode. À chaque requête, `lireConsultationEnCours` exige une ligne
-    `VOIR_COMME` écrite PAR qui présente le cookie, et refait le contrôle
-    `refusAuDelaDeSesDroits` avec l'habilitation ACTUELLE de l'observateur.
+    tout est revérifié à CHAQUE requête, de sorte qu'un cookie écrit à la main
+    ne donne rien de plus qu'un clic et qu'une désactivation coupe aussi les
+    yeux empruntés.
+    **UN CLIC, NI MOTIF, NI CONFIRMATION, NI TRACE** (décision de Louis du
+    07/12/2026, qui remplace la ligne `VOIR_COMME` du journal posée au lot
+    10·0) : Administration › Voir comme liste les personnes, un bouton chacune.
+    Le cookie porte « <personne regardée>.<heure d'entrée> » ; à chaque
+    requête, `utilisateur-courant.ts` exige la permission `VOIR_COMME` de
+    l'observateur et `lireConsultationEnCours` refait `refusAuDelaDeSesDroits`
+    avec son habilitation ACTUELLE. Les lignes `VOIR_COMME` écrites avant
+    restent lisibles dans les traces d'accès ; il ne s'en écrit plus.
     Quitter le mode n'écrit rien : on efface le cookie, donc rien ne peut
     empêcher de sortir.
     Aucun minuteur (règle 20) : le cookie meurt avec la fenêtre, et le bandeau
@@ -757,7 +757,8 @@ décision, pas paraphraser le *quoi* du code.
       (permission `CONSULTER_TRACES_ACCES`, `services/traces-acces.ts`) :
       exports, lectures par l'API, documents sensibles, consultations de
       variable ou de SALAIRE (une ligne par lecteur, fiche et jour, à
-      l'ouverture d'une fiche qui montre le salaire), « voir comme ». Ce ne
+      l'ouverture d'une fiche qui montre le salaire), « voir comme » jusqu'au
+      07/12/2026 (règle 15). Ce ne
       sont que des lignes du journal ; la correspondance type → actions est
       `TYPES_TRACE_ACCES` (`referentiels.ts`). Une nouvelle action de trace
       s'y ajoute, sinon elle n'apparaît nulle part. L'export CSV se trace
@@ -1397,8 +1398,8 @@ décision, pas paraphraser le *quoi* du code.
       de ligne, « en retard » et « hors période » se calculent
       (`etatDuPoint`). La date de désactivation se lit au JOURNAL (`actif :
       true → false`) — la fiche ne la garde pas.
-    - **AUCUNE SUPPRESSION, AUCUN ARCHIVAGE** : un point validé se rouvre
-      avec un motif, au journal. `rgpd-utilisateurs.ts` vide ses textes
+    - **AUCUNE SUPPRESSION, AUCUN ARCHIVAGE** : un point validé se rouvre,
+      motif facultatif (règle 62), au journal. `rgpd-utilisateurs.ts` vide ses textes
       libres à l'anonymisation d'un partant.
 
     **L'APPLICATION REFUSE DE DÉMARRER HORS DE `Europe/Paris`**
@@ -1503,7 +1504,7 @@ décision, pas paraphraser le *quoi* du code.
       vérifie). Payé = dû − déjà payé, clé par clé, quand c'est positif : un
       palier relevé après coup se paie en RÉGULARISATION. Une prime PAYÉE
       devenue NON DUE n'est JAMAIS déduite d'office : elle est signalée, et
-      `deciderPrimeNonDue` (motif obligatoire, journalisé, hors API) la fait
+      `deciderPrimeNonDue` (motif facultatif — règle 62 —, journalisé, hors API) la fait
       reprendre ou laisser acquise. Une reprise (`reprises_variables`) se
       déduit du variable POSITIF des mois suivants par des lignes
       `REPRISE:<id>`, jamais au-delà : aucun mois n'est négatif, le fixe n'est
@@ -1630,7 +1631,7 @@ décision, pas paraphraser le *quoi* du code.
       refus de clôture se calculent sur le statut et les actions, jamais
       stockés. Une réclamation ne se clôt que si toutes ses actions sont
       faites, vérifiées, et la dernière jugée efficace ; « sans action »
-      exige un motif et aucune action décidée.
+      exige qu'aucune action ne soit décidée (motif facultatif, règle 62).
     - **LE PILOTE TRAITE SA RÉCLAMATION** sans permission de plus ;
       `QUALITE_TRAITER` traite tout ce qu'on voit et seul change le pilote ;
       le responsable d'une action la dit faite. Toujours par
@@ -2303,6 +2304,27 @@ décision, pas paraphraser le *quoi* du code.
       (`unBusinessManagerSansEquipe`) là où il prenait l'Alternant, et le
       Founder là où il prenait le Directeur. La liste par utilisateur, en
       lecture seule : `scripts/sql/lister-habilitations.sql`.
+
+62. **Le CRM ne demande pas de se justifier** (décision de Louis du
+    07/12/2026). Un motif n'est exigé que là où la loi l'impose ; partout
+    ailleurs, le champ reste, FACULTATIF, et se journalise s'il est donné :
+    « voir comme » (règle 15, sans aucun champ), rouvrir un point hebdo,
+    déclarer une semaine « non concernée », rouvrir un bilan RH, décider d'une
+    prime devenue non due, refuser un accord de démarrage, clore une
+    réclamation sans action.
+    - **TROIS MOTIFS RESTENT EXIGÉS, PAR LA LOI** : le motif de recours d'un
+      CDD (article L1242-12 du Code du travail : sans lui, le CDD est
+      requalifié en CDI) ; la prolongation de la conservation d'un candidat ou
+      d'un contact (RGPD, articles 5.1.e et 5.2 : garder au-delà de la durée
+      fixée se justifie et se documente) ; l'homonyme d'une personne opposée
+      au démarchage (RGPD article 21, article L34-5 du CPCE : le motif prouve
+      qu'on ne démarche pas quelqu'un qui a refusé).
+    - **QUATRE MOTIFS SERVENT AUX STATISTIQUES ET RESTENT OBLIGATOIRES, EN UN
+      CLIC** : une liste de choix, commentaire facultatif — besoin perdu ou
+      abandonné, annulation et fin de mission, refus du client, « no go »
+      d'entretien. Aucun texte libre n'y est exigé.
+    - Une confirmation n'est pas une justification : retaper le nom avant un
+      départ ou une anonymisation (gestes irréversibles) reste.
 
 ## Avant de livrer
 

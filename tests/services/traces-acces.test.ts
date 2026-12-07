@@ -49,7 +49,7 @@ describe("I5 — l'export de l'explorateur", () => {
       filtres,
       3,
       contexteDUn(directrice, {
-        observateur: { traceId: "t", utilisateurId: fondateur.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
+        observateur: { utilisateurId: fondateur.id, prenom: "Louis", nom: "Martin", depuisLe: new Date() },
       }),
     );
 

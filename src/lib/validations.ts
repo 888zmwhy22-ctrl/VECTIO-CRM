@@ -53,7 +53,6 @@ import {
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
-  MOTIFS_VOIR_COMME,
   MOTIFS_NON_CONCERNE,
   MOTIFS_PERTE_BESOIN,
   INDICATEURS_CHALLENGE,
@@ -1180,20 +1179,11 @@ export const schemaPremierAcces = z.object({
 });
 
 /**
- * ENTRÉE DANS LE MODE « VOIR COMME » (lot 8).
- *
- * Le MOTIF est obligatoire, et c'est une décision assumée : la trace de ce
- * mode ne vaut que si elle répond à la seule question qu'on posera un jour —
- * « pourquoi es-tu entré dans mes dossiers ? ». Même raisonnement que le motif
- * d'une prolongation de conservation (règle 16) : ce qui coûte dix secondes à
- * écrire vaut une explication qu'on ne saurait plus donner six mois après.
+ * ENTRÉE DANS LE MODE « VOIR COMME » (lot 8) : la personne, et rien d'autre.
+ * Plus de motif depuis le 07/12/2026 (décision de Louis) : un clic suffit.
  */
 export const schemaVoirComme = z.object({
   utilisateurId: z.string().trim().min(1, "Choisissez la personne à observer."),
-  /** Une valeur de la liste courte (lot 10·0), consignée au journal. */
-  motif: z.enum(valeursAutorisees(MOTIFS_VOIR_COMME), {
-    error: "Choisissez pourquoi : c'est ce que la trace devra expliquer.",
-  }),
 });
 
 /**
@@ -1581,17 +1571,15 @@ export const schemaDemarrage = z.object({
   confirmerMalgreConflit: caseACocher.optional().default(false),
 });
 
-/** Lot 11b — la décision sur une demande d'accord. Un refus exige un motif. */
-export const schemaDecisionAccord = z
-  .object({
-    decision: z.enum(["ACCORDE", "REFUSE"], { error: "Choisissez : accorder ou refuser." }),
-    motif: texteOptionnel,
-  })
-  .superRefine((valeur, contexte) => {
-    if (valeur.decision === "REFUSE" && !valeur.motif) {
-      contexte.addIssue({ code: "custom", path: ["motif"], message: "Un refus exige un motif." });
-    }
-  });
+/**
+ * Lot 11b — la décision sur une demande d'accord. Le motif est facultatif,
+ * même pour un refus (décision de Louis du 07/12/2026 : aucune justification
+ * exigée).
+ */
+export const schemaDecisionAccord = z.object({
+  decision: z.enum(["ACCORDE", "REFUSE"], { error: "Choisissez : accorder ou refuser." }),
+  motif: texteOptionnel,
+});
 
 /** Changement de statut (mise en veille, désistement, reprise du processus). */
 export const schemaStatutCandidat = z.object({
@@ -2526,16 +2514,14 @@ export const schemaCommentairePoint = z.object({
 
 export const schemaReouverturePoint = z.object({
   ...pointDe,
-  motif: z
-    .string({ error: "Le motif de réouverture est obligatoire." })
-    .trim()
-    .min(5, "Dites en quelques mots pourquoi le point est rouvert.")
-    .max(300, "300 caractères au plus."),
+  /** Facultatif depuis le 07/12/2026 (décision de Louis : aucune justification exigée). */
+  motif: z.preprocess(versNull, z.string().trim().max(300, "300 caractères au plus.").nullable()),
 });
 
 export const schemaNonConcerne = z.object({
   ...pointDe,
-  motif: parmiReferentiel(MOTIFS_NON_CONCERNE),
+  /** Facultatif depuis le 07/12/2026 : « non concerné » se dit d'un clic. */
+  motif: enumOptionnel(valeursAutorisees(MOTIFS_NON_CONCERNE)),
   precision: z.preprocess(
     versNull,
     z.string().trim().max(80, "Une précision courte : 80 caractères au plus.").nullable(),
@@ -2810,7 +2796,8 @@ export const schemaDecisionPrimeNonDue = z.object({
   utilisateurId: z.string().trim().min(1),
   cle: z.string().trim().min(1).max(200),
   decision: parmiReferentiel(DECISIONS_PRIME_NON_DUE),
-  motif: z.string().trim().min(3, "Le motif est obligatoire.").max(500),
+  /** Facultatif depuis le 07/12/2026 (décision de Louis : aucune justification exigée). */
+  motif: z.preprocess(versNull, z.string().trim().max(500, "500 caractères au plus.").nullable()),
 });
 
 /**
@@ -2938,8 +2925,9 @@ export const schemaAnalyseReclamation = z.object({
   cause: texteQualite("Écrivez la cause identifiée."),
 });
 
+/** Facultatif depuis le 07/12/2026 (décision de Louis : aucune justification exigée). */
 export const schemaClotureSansSuite = z.object({
-  motif: texteQualite("Écrivez pourquoi aucune action n'est nécessaire."),
+  motif: z.preprocess(versNull, z.string().trim().max(LONGUEUR_MAX_TEXTE_QUALITE, `${LONGUEUR_MAX_TEXTE_QUALITE} caractères au plus.`).nullable()),
 });
 
 export const schemaActionQualite = z.object({

@@ -210,7 +210,7 @@ describe("les droits restent vérifiés à chaque étape", () => {
     const [manqueResolu] = await resoudreManques(
       [manque("CANDIDAT_PAS_EN_PROCESS", "un candidat « en process »", { ficheId: candidat.id })],
       contexteDe(null, {
-        observateur: { traceId: "trace", utilisateurId: "observateur", prenom: "Obs", nom: "Erveur", depuisLe: new Date() },
+        observateur: { utilisateurId: "observateur", prenom: "Obs", nom: "Erveur", depuisLe: new Date() },
       }),
     );
     expect(manqueResolu.resolution?.mode).toBe("DEMANDER");

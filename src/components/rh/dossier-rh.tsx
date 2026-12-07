@@ -316,8 +316,8 @@ function Bilan({ dossier, bilan }: { dossier: DossierRh; bilan: DossierRh["bilan
 
       {reouverture ? (
         <form className="space-y-2" action={(donnees) => geste.lancer(() => actions.rouvrirBilan(bilan.id, donnees), () => setReouverture(false))}>
-          <ChampFormulaire id={`motif-${bilan.id}`} libelle="Pourquoi le rouvrir" obligatoire aide="Les deux validations seront effacées.">
-            <ZoneTexte id={`motif-${bilan.id}`} name="motif" rows={2} maxLength={600} required />
+          <ChampFormulaire id={`motif-${bilan.id}`} libelle="Motif (facultatif)" aide="Les deux validations seront effacées.">
+            <ZoneTexte id={`motif-${bilan.id}`} name="motif" rows={2} maxLength={600} />
           </ChampFormulaire>
           <Envoi enCours={geste.enCours}>Rouvrir le bilan</Envoi>
         </form>

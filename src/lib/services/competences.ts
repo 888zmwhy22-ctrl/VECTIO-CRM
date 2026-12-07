@@ -113,7 +113,8 @@ const schemaReponse = z.object({
   rubriqueId: texte(1, 64, "Rubrique inconnue."),
   texte: z.preprocess(vide, z.string().trim().max(LONGUEUR_RUBRIQUE, `${LONGUEUR_RUBRIQUE} caractères au plus.`)),
 });
-const schemaMotif = z.object({ motif: texte(3, 600, "Écrivez pourquoi le bilan est rouvert.") });
+// Facultatif depuis le 07/12/2026 (décision de Louis : aucune justification exigée).
+const schemaMotif = z.object({ motif: z.preprocess(vide, z.string().trim().max(600, "600 caractères au plus.")) });
 const schemaEntretien = z.object({
   type: z.enum(valeursAutorisees(TYPES_ENTRETIEN_PARCOURS), { error: () => "Type d'entretien inconnu." }),
   tenuLe: date("La date de l'entretien est obligatoire."),

@@ -129,9 +129,9 @@ export function GestesLigne({
       {ouvert === "rouvrir" ? (
         <div className="flex flex-col gap-2 rounded-lg border border-bordure bg-surface-basse p-4">
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-texte">Pourquoi rouvrir ce point ?</span>
+            <span className="text-sm font-semibold text-texte">Motif (facultatif)</span>
             <span className="text-xs text-texte-doux">
-              Le motif est inscrit au journal. Le point repasse « rempli » ; ses chiffres restent ceux de l&apos;envoi.
+              Donné, il est inscrit au journal. Le point repasse « rempli » ; ses chiffres restent ceux de l&apos;envoi.
             </span>
             <Champ maxLength={300} value={motifReouverture} onChange={(e) => setMotifReouverture(e.target.value)} />
           </label>
@@ -152,7 +152,7 @@ export function GestesLigne({
         <div className="flex flex-col gap-3 rounded-lg border border-bordure bg-surface-basse p-4 sm:flex-row sm:items-end">
           <div className="flex flex-col gap-1.5 sm:w-64">
             <span id="libelle-motif-absence" className="text-sm font-semibold text-texte">
-              Motif
+              Motif (facultatif)
             </span>
             <ListeChoix
               aria-labelledby="libelle-motif-absence"
