@@ -112,6 +112,7 @@ beforeEach(async () => {
     db.appelIa.deleteMany(),
     // Lot 10a : un objectif désigne une personne en `Restrict`.
     db.objectif.deleteMany(),
+    db.objectifMensuel.deleteMany(),
     db.rythmeObjectif.deleteMany(),
     db.objectifAnnuel.deleteMany(),
     db.calendrierAnnee.deleteMany(),

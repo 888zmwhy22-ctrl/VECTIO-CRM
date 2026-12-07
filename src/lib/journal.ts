@@ -52,6 +52,7 @@ import {
   INDICATEURS_OBJECTIF_RETIRES,
   ECHELLES_SAISIE_OBJECTIF,
   ORIGINES_RYTHME_OBJECTIF,
+  ORIGINES_OBJECTIF_MENSUEL,
   JOURS_POINT_HEBDO,
   STATUTS_POINT_HEBDO,
   MOTIFS_NON_CONCERNE,
@@ -588,6 +589,15 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     echelleSaisie: referentiel("Saisi par", ECHELLES_SAISIE_OBJECTIF),
     prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
     origine: referentiel("Origine", ORIGINES_RYTHME_OBJECTIF),
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  // Lot 16 : un objectif est un nombre entier par mois.
+  OBJECTIF_MENSUEL: {
+    objectifId: texte("Objectif annuel"),
+    mois: nombre("Mois"),
+    valeur: texte("Valeur"),
+    prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
+    origine: referentiel("Origine", ORIGINES_OBJECTIF_MENSUEL),
     fixeParId: lien("Fixé par", "utilisateur"),
   },
   CALENDRIER: {

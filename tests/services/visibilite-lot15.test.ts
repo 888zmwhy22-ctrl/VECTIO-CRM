@@ -55,8 +55,13 @@ describe("les nouvelles cases ne sont posées que sur les deux Founders", () => 
   });
 
   it("la migration les a posées en base sur les mêmes, et sur aucune autre", async () => {
+    // Seules les habilitations LIVRÉES comptent : un autre fichier de tests
+    // compose les siennes, avec les permissions qu'il veut éprouver.
     const lignes = await db.permissionHabilitation.findMany({
-      where: { permission: { in: [...NOUVELLES] } },
+      where: {
+        permission: { in: [...NOUVELLES] },
+        habilitation: { code: { in: HABILITATIONS_INITIALES.map((h) => h.code) } },
+      },
       select: { habilitation: { select: { code: true, verrouillee: true } } },
     });
     for (const ligne of lignes) {

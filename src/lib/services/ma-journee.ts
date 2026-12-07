@@ -75,9 +75,12 @@ export type ObjectifDeLaSemaine = {
   indicateur: string;
   libelle: string;
   prospectsSeulement: boolean;
-  /** Ce que JE dois faire : ma part (objectif − réparti à mes n-1). */
+  /** Ce que JE dois faire CE MOIS : ma part (objectif − réparti à mes n-1). */
   cible: number;
+  /** Ce que j'ai fait ce mois-ci, jusqu'à aujourd'hui. */
   realise: number;
+  /** Ce que j'ai fait cette semaine (lot 16 : une semaine n'a pas d'objectif). */
+  realiseSemaine: number;
   /** Vrai si j'ai réparti une partie de mon objectif. */
   reparti: number;
 };
@@ -128,6 +131,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   const semaines = [semaine, periodeSuivante(semaine, "SEMAINE")];
   semaines.push(periodeSuivante(semaines[1], "SEMAINE"));
   const finTroisSemaines = bornesPeriode(semaines[2], "SEMAINE").fin;
+  // Lot 16 : les objectifs sont mensuels — ceux du mois en cours.
+  const mois = clePeriode(maintenant, "MOIS");
+  const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
 
   const [
     fiche,
@@ -139,6 +145,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     rdvAPreparer,
     objectifs,
     evenementsSemaine,
+    evenementsMois,
     demarrages,
     prospection,
     avisVenteCroisee,
@@ -189,8 +196,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
       personneId: moi,
       planifie: true,
     }),
-    lireObjectifsDeLaSemaine(moi, semaine),
+    lireObjectifsDuMois(moi, mois),
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
+    lireEvenementsActivite(moiSeul, { debut: debutMois, fin: finMois }),
     lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
     compterProspectionDuJour(contexte, maintenant),
     // Lot 10d : ce que d'autres ont fait sur mes besoins (vente croisée).
@@ -273,9 +281,11 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     semaine: { cle: semaine, libelle: libellePeriode(semaine, "SEMAINE"), prorata },
     objectifs: {
       fixePar: objectifs.fixePar,
+      libelleMois: libellePeriode(mois, "MOIS"),
       lignes: objectifs.lignes.map((ligne) => ({
         ...ligne,
-        realise: compterPourObjectif(evenementsSemaine, [moi], ligne.indicateur, ligne.prospectsSeulement),
+        realise: compterPourObjectif(evenementsMois, [moi], ligne.indicateur, ligne.prospectsSeulement),
+        realiseSemaine: compterPourObjectif(evenementsSemaine, [moi], ligne.indicateur, ligne.prospectsSeulement),
       })) satisfies ObjectifDeLaSemaine[],
     },
     demarrages,
@@ -322,24 +332,23 @@ function urgenceDUnBesoin(
 }
 
 /**
- * Mes objectifs de la semaine : MA PART de chacun (objectif − ce que j'ai
- * réparti à mes n-1 directs), et qui les a fixés. Les personnes ne sont pas
- * cloisonnées (règle 17) : lire l'objectif de ses propres n-1 ne demande rien.
+ * Mes objectifs du MOIS (lot 16 : une semaine n'en a plus) : MA PART de
+ * chacun (objectif − ce que j'ai réparti à mes n-1 directs), et qui les a
+ * fixés. Les personnes ne sont pas cloisonnées (règle 17) : lire l'objectif
+ * de ses propres n-1 ne demande rien.
  */
-async function lireObjectifsDeLaSemaine(moi: string, semaine: string) {
+async function lireObjectifsDuMois(moi: string, mois: string) {
   const n1 = await db.utilisateur.findMany({
     where: { responsableId: moi, actif: true },
     select: { id: true },
   });
   const ids = [moi, ...n1.map((personne) => personne.id)];
-  // LA SEMAINE À SON ÉCHELLE (lot « Objectifs : cohérence ») : un rythme
-  // saisi au mois ou à l'année donne ici sa part exacte de jours ouvrés, la
-  // même que la grille. Seule l'ACTIVITÉ se compte à la semaine dans « Ma
-  // journée » : un niveau d'ETP n'a rien à y faire.
+  // Seule l'ACTIVITÉ se compte dans « Ma journée » : un niveau d'ETP n'a
+  // rien à y faire.
   const objectifs = await lireObjectifsSurPeriode({
     utilisateurIds: ids,
-    debut: semaine,
-    fin: cleJour(bornesPeriode(semaine, "SEMAINE").fin),
+    debut: mois,
+    fin: cleJour(bornesPeriode(mois, "MOIS").fin),
     indicateurs: ACTIVITE_DE_LA_SEMAINE,
   });
   const reparts = repartirObjectifs(objectifs, new Map([[moi, n1.map((personne) => personne.id)]]));

@@ -48,6 +48,17 @@ export default async function PageReglagesPilotage() {
         {intelligence?.succes ? <ReglagesIntelligence {...intelligence.donnees} /> : null}
         <Carte>
           <EnTeteCarte
+            titre="Objectifs en mois entiers"
+            sousTitre="Depuis le lot 16, un objectif est un nombre entier par mois. Les objectifs déjà posés s'arrondissent une fois, mois par mois : l'aperçu montre l'avant et l'après avant d'écrire."
+            action={
+              <BoutonLien href="/administration/pilotage/arrondi-objectifs" taille="sm">
+                Ouvrir l&apos;arrondi
+              </BoutonLien>
+            }
+          />
+        </Carte>
+        <Carte>
+          <EnTeteCarte
             titre="Objectifs du lot 10a"
             sousTitre="Les anciens objectifs, posés période par période, se convertissent une fois en objectifs annuels. L'aperçu montre l'avant, l'après et chaque conflit avant de convertir."
             action={

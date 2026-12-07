@@ -101,8 +101,8 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     await objectifSurPeriode({
       utilisateurId: p.alternant.id,
       fixeParId: p.manager.id,
-      periodicite: "SEMAINE",
-      debutPeriode: S45,
+      periodicite: "MOIS",
+      debutPeriode: "2026-11-01",
       indicateur: "COLD_CALL",
       cible: 10,
     });
@@ -125,7 +125,8 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
       });
     }
     const appels = vue.chiffres.find((c) => c.indicateur === "COLD_CALL")!;
-    expect(appels).toMatchObject({ valeur: 7, objectif: 10, valeurPrecedente: 3 });
+    // Lot 16 : une semaine n'a pas d'objectif, le point non plus.
+    expect(appels).toMatchObject({ valeur: 7, objectif: null, valeurPrecedente: 3 });
   });
 
   it("une fois envoyé, le point garde ses chiffres même si une donnée change ensuite", async () => {
@@ -147,9 +148,8 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     expect(ligne.lignes.find((l) => l.indicateur === "COLD_CALL")!.cases[index].valeur).toBe(9);
   });
 
-  it("un objectif dérivé du mois (1,75) se fige en centièmes, sans arrondi", async () => {
+  it("un objectif du mois ne devient pas un objectif de semaine : le point fige un objectif vide", async () => {
     const p = await pyramide();
-    // 7 besoins en novembre (20 jours ouvrés) : la semaine 45 en a 5 → 1,75.
     await objectifSurPeriode({
       utilisateurId: p.alternant.id,
       fixeParId: p.manager.id,
@@ -158,14 +158,10 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
       indicateur: "BESOIN",
       cible: 7,
     });
-    const avant = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
-    const objectifAvant = avant.chiffres.find((c) => c.indicateur === "BESOIN")!.objectif;
-    expect(objectifAvant).not.toBeNull();
-    expect(Number.isInteger(objectifAvant)).toBe(false);
-
     attendreReussite(await points.envoyerMonPoint(textes(), contexteDUn(p.alternant), MAINTENANT));
     const apres = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
-    expect(apres.chiffres.find((c) => c.indicateur === "BESOIN")!.objectif).toBe(objectifAvant);
+    expect(apres.chiffresFiges).toBe(true);
+    expect(apres.chiffres.find((c) => c.indicateur === "BESOIN")?.objectif ?? null).toBeNull();
   });
 
   it("le point de la semaine en cours ne s'envoie qu'à partir du vendredi", async () => {

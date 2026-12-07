@@ -415,11 +415,11 @@ async function totalEtDetailSAccordent(admin: Personne) {
  * passeraient au vert sans rien vérifier. La base est jetable (règle 12).
  */
 async function avecPermissions<T>(codes: string[], permissions: string[], controle: () => Promise<T>): Promise<T> {
-  const habilitations = await db.habilitation.findMany({ where: { code: { in: codes } }, select: { id: true } });
+  const habilitations = await db.habilitation.findMany({ where: { code: { in: codes } }, select: { id: true }, orderBy: { code: "asc" } });
   const posees: string[] = [];
   for (const habilitation of habilitations) {
     for (const permission of permissions) {
-      const existe = await db.permissionHabilitation.findFirst({ where: { habilitationId: habilitation.id, permission }, select: { id: true } });
+      const existe = await db.permissionHabilitation.findFirst({ where: { habilitationId: habilitation.id, permission }, select: { id: true }, orderBy: { id: "asc" } });
       if (existe) continue;
       const creee = await db.permissionHabilitation.create({ data: { habilitationId: habilitation.id, permission }, select: { id: true } });
       posees.push(creee.id);
@@ -855,10 +855,16 @@ async function lesMoisRetombentSurLAnnee(admin: Personne) {
   const pageAnnee = await ouvrir(`/pilotage/objectifs?periodicite=ANNEE&debut=${annee}-01-01`, admin);
   const surLAnnee = lireCases(pageAnnee.html);
   const sommeDesMois = new Map<string, number>();
+  const nonEntiers: string[] = [];
   for (let mois = 1; mois <= 12; mois += 1) {
     const page = await ouvrir(`/pilotage/objectifs?periodicite=MOIS&debut=${annee}-${String(mois).padStart(2, "0")}-01`, admin);
-    for (const [cle, valeur] of lireCases(page.html)) sommeDesMois.set(cle, (sommeDesMois.get(cle) ?? 0) + valeur);
+    for (const [cle, valeur] of lireCases(page.html)) {
+      sommeDesMois.set(cle, (sommeDesMois.get(cle) ?? 0) + valeur);
+      // Lot 16 : un objectif du mois est un nombre entier (hors qualité).
+      if (!Number.isInteger(valeur) && !estIndicateurQualite(cle.split("|").at(-1) ?? "")) nonEntiers.push(`${cle} en ${mois} : ${valeur}`);
+    }
   }
+  verifier("chaque objectif du mois est un nombre entier (lot 16)", nonEntiers.length === 0, nonEntiers.slice(0, 5).join(" ; "));
 
   // Les stocks (ETP) ne se somment pas : un niveau vaut pour chaque mois. Les
   // objectifs qualité (Q4) non plus — une moyenne, un plafond — et ils ne se
@@ -2814,6 +2820,32 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
  *     ouvre « Signaler une réclamation » ; le COSMIC FOUNDER ouvre le registre.
  * Sans le second temps de chaque paire, un écran cassé pour tous passerait.
  */
+/**
+ * 36. LE TABLEAU DE BORD DU LOT 16 : l'onglet Business ne montre plus
+ * d'argent, le pipeline pondéré a quitté le tableau de bord, et l'onglet
+ * Finance porte le prévisionnel mois par mois.
+ */
+async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
+  titre("36. Tableau de bord : Business sans argent, prévisionnel en Finance (lot 16)");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+    return;
+  }
+  const business = await ouvrir("/tableau-de-bord?onglet=business&portee=groupe", fondateur);
+  const argent = ["CA en cours", "Marge en cours", "Pipeline pondéré"].filter((mot) => business.texte.includes(mot));
+  verifier("l'onglet Business ne montre ni CA, ni marge, ni pipeline", argent.length === 0, `Encore affiché : ${argent.join(", ")}.`);
+  verifier("l'onglet Business montre les besoins actifs", business.texte.includes("Besoins actifs"));
+
+  const annee = new Date().getFullYear();
+  const finance = await ouvrir(`/tableau-de-bord?onglet=finance&portee=groupe&annee=${annee - 1}`, fondateur);
+  verifier(
+    "l'onglet Finance porte le prévisionnel de l'année demandée, mois par mois",
+    new RegExp(`Prévisionnel\\s*${annee - 1}`).test(finance.texte) && finance.texte.includes("Marge brute prévisionnelle"),
+  );
+  verifier("le pipeline pondéré n'est plus dans l'onglet Finance", !finance.texte.includes("Pipeline pondéré"));
+}
+
 async function quiVoitQuoi(utilisateurs: Personne[]) {
   titre("35. Qui voit quoi : finance et qualité (lot 15)");
   const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
@@ -2987,6 +3019,7 @@ async function main() {
     await uneIdentiteNonInviteeNEntrePas(utilisateurs);
     await pasDeDoubleAppel(utilisateurs);
     await quiVoitQuoi(utilisateurs);
+    await leTableauDeBordDuLot16(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

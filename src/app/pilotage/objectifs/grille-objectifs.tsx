@@ -4,12 +4,11 @@
  * =============================================================================
  *  La grille des objectifs (lot 10a, refondue au lot « Objectifs : cohérence »)
  * =============================================================================
- *  Une ligne par personne, une colonne par indicateur, À L'ÉCHELLE CHOISIE :
- *  semaine, mois, trimestre ou année. Ce qu'on tape est un rythme à cette
- *  échelle (« 8 » sur un mois = 8 par mois), appliqué à partir de la semaine
- *  en cours ; ce qui s'affiche est la valeur EXACTE de la période — et, quand
- *  elle est dérivée, d'où elle vient : « saisi : 8 / mois · 6,5 en mai
- *  (17 jours ouvrés) ». L'objectif d'une
+ *  Une ligne par personne, une colonne par indicateur. DEPUIS LE LOT 16, un
+ *  objectif est un NOMBRE ENTIER PAR MOIS : on le tape sur la vue « Mois »
+ *  (ce mois, ou ce mois et les suivants jusqu'en décembre) ; le trimestre et
+ *  l'année affichent la somme de leurs mois. Un stock (ETP en mission) se
+ *  fixe aussi sur un trimestre ou une année. L'objectif d'une
  *  personne qui a des n-1 porte sur tout son périmètre ; sous la case, ce
  *  qu'elle en a réparti entre ses n-1 directs et SA PART — « 10 · réparti 4 ·
  *  ta part 6 ». La part se calcule, elle ne se saisit jamais.
@@ -58,13 +57,17 @@ function versSaisie(indicateur: string, cible: number | undefined): string {
   const unite = uniteObjectif(indicateur);
   if (unite === "CENTIMES") return String(Math.round(cible / 100));
   const enUnites = unite === "NOMBRE" ? cible : cible / 100;
-  return enUnites.toLocaleString("fr-FR", { maximumFractionDigits: unite === "NOMBRE" ? 1 : 2, useGrouping: false });
+  // Des entiers depuis le lot 16 ; seuls les niveaux qualité gardent leurs centièmes.
+  return enUnites.toLocaleString("fr-FR", { maximumFractionDigits: unite === "NOMBRE" ? 0 : 2, useGrouping: false });
 }
 
 export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
+  // « 8 » sur mai vaut aussi pour juin… décembre : le raccourci « même valeur
+  // chaque mois », sans douze cases à remplir.
+  const [jusquEnDecembre, setJusquEnDecembre] = useState(false);
 
   const indicateurs = INDICATEURS_OBJECTIF.filter((indicateur) => donnees.indicateurs.includes(indicateur.valeur));
   // RECONDUIRE n'a de sens que sur une période encore vide : une année déjà
@@ -96,7 +99,11 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
     <Carte>
       <EnTeteCarte
         titre={`Objectifs — ${donnees.libelle}`}
-        sousTitre={`${donnees.joursOuvres} jours ouvrés. Ce que vous tapez est un rythme à cette échelle, appliqué à partir de la semaine en cours : les autres échelles se recalculent au prorata des jours ouvrés. Qui a des n-1 porte l'objectif de tout son périmètre et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal.`}
+        sousTitre={
+          donnees.periodicite === "MOIS"
+            ? "Un nombre entier par mois. Le trimestre et l'année en sont la somme. Qui a des n-1 porte l'objectif de tout son périmètre et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal."
+            : "La somme des mois de la période. Les objectifs se tapent sur la vue « Mois » ; seul un niveau (ETP en mission) se fixe ici, le même pour chaque mois."
+        }
         action={
           peutCopier ? (
             <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
@@ -109,8 +116,20 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
 
       {donnees.close ? (
         <p role="status" className="border-b border-bordure px-5 py-2.5 text-xs text-texte-doux">
-          {donnees.close} Une saisie s&apos;applique à partir de la semaine en cours : ouvrez une période en cours ou à venir pour changer un objectif.
+          {donnees.close} Ouvrez le mois en cours ou un mois à venir pour changer un objectif.
         </p>
+      ) : null}
+
+      {donnees.periodicite === "MOIS" && donnees.saisissables.length > 0 ? (
+        <label className="flex cursor-pointer items-center gap-2 border-b border-bordure px-5 py-2.5 text-xs text-texte-doux">
+          <input
+            type="checkbox"
+            checked={jusquEnDecembre}
+            onChange={(evenement) => setJusquEnDecembre(evenement.target.checked)}
+            className="size-3.5 accent-marque"
+          />
+          Appliquer aussi chaque valeur tapée aux mois suivants, jusqu&apos;en décembre
+        </label>
       ) : null}
 
       {message ? (
@@ -163,6 +182,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
                     donnees={donnees}
                     personne={personne}
                     indicateur={indicateur.valeur}
+                    jusquEnDecembre={jusquEnDecembre}
                   />
                 ))}
               </tr>
@@ -199,10 +219,12 @@ function CaseObjectif({
   donnees,
   personne,
   indicateur,
+  jusquEnDecembre,
 }: {
   donnees: ObjectifsDeLaPeriode;
   personne: Personne;
   indicateur: string;
+  jusquEnDecembre: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -235,6 +257,7 @@ function CaseObjectif({
         indicateur,
         prospectsSeulement,
         cible,
+        jusquALaFinDeLAnnee: jusquEnDecembre,
       });
       if (!resultat.succes) {
         setErreur(resultat.message);
@@ -258,10 +281,10 @@ function CaseObjectif({
       data-objectif={objectif ? `${personne.id}|${indicateur}` : undefined}
       data-valeur={objectif ? objectif.cible : undefined}
     >
-      {personne.peutFixer ? (
+      {personne.peutFixer && donnees.saisissables.includes(indicateur) ? (
         <input
           type="text"
-          inputMode="decimal"
+          inputMode="numeric"
           aria-label={`${libelle(INDICATEURS_OBJECTIF, indicateur)} — ${personne.nom}`}
           value={valeur}
           disabled={enCours}
@@ -281,7 +304,7 @@ function CaseObjectif({
         </span>
       )}
 
-      {personne.peutFixer && indicateurAvecProspects(indicateur) ? (
+      {personne.peutFixer && donnees.saisissables.includes(indicateur) && indicateurAvecProspects(indicateur) ? (
         <label className="mt-0.5 flex cursor-pointer items-center justify-end gap-1 text-xs text-texte-faible">
           <input
             type="checkbox"

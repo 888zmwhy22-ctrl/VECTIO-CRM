@@ -1528,6 +1528,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "OBJECTIF", libelle: "Objectif", ton: "accent" },
   { valeur: "OBJECTIF_ANNUEL", libelle: "Objectif annuel", ton: "accent" },
   { valeur: "OBJECTIF_RYTHME", libelle: "Rythme d'objectif", ton: "accent" },
+  { valeur: "OBJECTIF_MENSUEL", libelle: "Objectif du mois", ton: "accent" },
   { valeur: "CALENDRIER", libelle: "Calendrier des jours ouvrés", ton: "neutre" },
   // Lot « Variable » : un poste et l'affectation datée d'une personne à un
   // poste décident de son barème — donc de ce qu'elle touche.
@@ -2146,7 +2147,9 @@ export const INDICATEURS_OBJECTIF = [
     ton: "succes",
     unite: "CENTIMES",
     nature: "FLUX",
-    periodicites: ["TRIMESTRE", "ANNEE"],
+    // Lot 16 : un objectif se fixe par mois, le trimestre et l'année en sont
+    // la somme — la marge réelle comme les autres.
+    periodicites: ["MOIS", "TRIMESTRE", "ANNEE"],
     aide: "CA facturé moins le coût réel des consultants, intercontrat compris (imputé au porteur de la dernière mission). Arrêtée au dernier mois clos.",
   },
   {
@@ -2165,7 +2168,7 @@ export const INDICATEURS_OBJECTIF = [
     unite: "CENTIEMES",
     nature: "STOCK",
     periodicites: TOUTES_ECHELLES,
-    aide: "Consultants salariés et freelances en mission au dernier jour de la période, rattachés à qui porte la mission — un temps partiel au prorata.",
+    aide: "Nombre de personnes en mission au dernier jour de la période (aujourd'hui pour la période en cours), salariés et freelances, rattachées à qui porte la mission.",
   },
   // ---------------------------------------------------------------------------
   //  Q4 — LES OBJECTIFS QUALITÉ (ISO 9001, 6.2). Ce sont des NIVEAUX : une
@@ -2278,6 +2281,12 @@ export type EchelleSaisieObjectif = (typeof ECHELLES_SAISIE_OBJECTIF)[number]["v
 export const ORIGINES_RYTHME_OBJECTIF = [
   { valeur: "SAISIE", libelle: "Saisie", ton: "neutre" },
   { valeur: "CONVERSION", libelle: "Conversion des objectifs du lot 10a", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Lot 16 : d'où vient l'objectif d'un mois. */
+export const ORIGINES_OBJECTIF_MENSUEL = [
+  { valeur: "SAISIE", libelle: "Saisie", ton: "neutre" },
+  { valeur: "ARRONDI", libelle: "Arrondi de l'ancien rythme", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type IndicateurObjectif = (typeof INDICATEURS_OBJECTIF)[number]["valeur"];

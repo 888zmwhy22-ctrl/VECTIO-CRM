@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import * as serviceReglages from "@/lib/services/reglages-pilotage";
 import * as serviceCalendrier from "@/lib/services/calendrier";
 import * as serviceConversion from "@/lib/services/conversion-objectifs";
+import * as serviceArrondi from "@/lib/services/arrondi-objectifs";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -96,5 +97,26 @@ export async function convertirObjectifs(): Promise<ResultatAction> {
   return {
     succes: true,
     message: `Conversion faite : ${objectifs} objectif${objectifs > 1 ? "s" : ""} annuel${objectifs > 1 ? "s" : ""}, ${versions} version${versions > 1 ? "s" : ""}${ecartes > 0 ? `, ${ecartes} valeur${ecartes > 1 ? "s" : ""} écartée${ecartes > 1 ? "s" : ""} (listées)` : ""}.`,
+  };
+}
+
+/** Lot 16 : les objectifs existants deviennent des nombres entiers par mois. */
+export async function arrondirObjectifs(): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceArrondi.arrondirObjectifs(await contexteCourant()),
+    "Les objectifs n'ont pas pu être arrondis.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/administration/pilotage/arrondi-objectifs");
+  revalidatePath("/pilotage/objectifs");
+  revalidatePath("/tableau-de-bord");
+  const { objectifs, mois } = resultat.donnees;
+  return {
+    succes: true,
+    message:
+      mois === 0
+        ? "Rien à arrondir : chaque mois a déjà son objectif entier."
+        : `Fait : ${mois} mois arrondi${mois > 1 ? "s" : ""}, sur ${objectifs} objectif${objectifs > 1 ? "s" : ""} annuel${objectifs > 1 ? "s" : ""}. Chaque ligne est au journal.`,
   };
 }

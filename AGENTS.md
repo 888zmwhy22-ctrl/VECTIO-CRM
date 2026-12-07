@@ -1303,8 +1303,9 @@ décision, pas paraphraser le *quoi* du code.
       seulement sans responsable. Jamais le nom d'une habilitation (règle 15).
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
-      marge est en centimes, d'ETP en centièmes (règle 27). Une cible vidée
-      archive, refixée restaure : l'historique est le journal.
+      marge est en centimes, d'ETP en centièmes (règle 27), toujours un
+      multiple entier (règle 38). Une cible vidée garde la ligne du mois,
+      valeur vide : l'historique est le journal.
     - **LA PART D'UNE PERSONNE N'EST JAMAIS STOCKÉE** (correction du
       12/11/2026) : l'objectif de qui a des n-1 porte sur son périmètre, et
       sa part = objectif − somme attribuée à ses n-1 DIRECTS
@@ -1313,11 +1314,12 @@ décision, pas paraphraser le *quoi* du code.
       somme que ce qui se compare (« prospects seulement » contre total). Le
       suivi relit les chiffres là où ils se calculent (`indicateurs.ts`,
       `lireChiffresFinanciers`) : périmètre contre objectif, soi contre part.
-    - **LES ETP EN MISSION** (`lireEtpEnMission`) se comptent au dernier jour
-      de la période, pour qui porte la mission, au prorata de
-      `tauxOccupation` (vide = plein temps), salariés et freelances. Le taux
-      a son propre chemin (`changerTauxOccupation`), journalisé :
-      `modifierMission` remplace la fiche entière.
+    - **LES ETP EN MISSION** (`lireEtpEnMission`) comptent des PERSONNES
+      (lot 16) : une personne en mission = 1, temps partiel compris, au
+      dernier jour de la période — AUJOURD'HUI pour la période en cours —,
+      pour qui porte la mission, salariés et freelances. Le taux
+      d'occupation garde son chemin (`changerTauxOccupation`, journalisé) et
+      sert au variable et à la vigilance, plus aux ETP.
 
 34. **Lisible d'abord, et un menu court** (décision du 12/11/2026, mise en
     œuvre au lot 10h). Aucun texte sous 12 px ; l'échelle des textes, des
@@ -1399,16 +1401,23 @@ décision, pas paraphraser le *quoi* du code.
     CRM se calculent en heure locale, et Azure tourne en UTC. `TZ` est posé
     dans `infra/main.bicep` et dans la CI.
 
-38. **Un objectif est un rythme par jour ouvré** (lot « Objectifs :
-    cohérence »). Une référence par personne, indicateur et année
-    (`objectifs_annuels`), faite de versions datées (`objectifs_rythmes`) en
-    FRACTION exacte. Toute valeur d'une semaine, d'un mois, d'un trimestre ou
-    d'une année se lit par `lireObjectifsSurPeriodes`
-    (`services/objectifs.ts`) et se calcule dans `src/lib/rythmes-objectifs.ts`
-    sur le calendrier de `src/lib/calendrier.ts` (fériés calculés, Pentecôte
-    réglée par année). Une saisie s'applique à partir du lundi de la semaine
-    en cours ; le passé ne se réécrit jamais. L'ancienne table `objectifs` ne
-    se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
+38. **Un objectif se fixe par mois, en nombre entier** (lot 16, décision
+    de Louis du 07/12/2026, qui remplace le rythme par jour ouvré). Une
+    référence par personne, indicateur et année (`objectifs_annuels`), une
+    ligne par mois (`objectifs_mensuels`, journalisée, objet
+    `OBJECTIF_MENSUEL`). Le trimestre et l'année sont la SOMME des mois ; un
+    STOCK (ETP) vaut le niveau du dernier mois. Une SEMAINE ou un morceau de
+    mois n'a PAS d'objectif : jauges, grille, Ma journée et point hebdo
+    montrent le réalisé et « reste à faire ce mois : N ». Toute valeur se lit
+    par `lireObjectifsSurPeriodes` (`services/objectifs.ts`), calculée dans
+    `src/lib/objectifs-mensuels.ts`. Un mois sans ligne relit l'ancien rythme
+    (`objectifs_rythmes`, `src/lib/rythmes-objectifs.ts`) ARRONDI à l'entier,
+    jusqu'à ce que « Convertir » (Réglages du pilotage,
+    `services/arrondi-objectifs.ts`, `REGLER_PILOTAGE`) l'écrive une fois,
+    origine `ARRONDI`. Une saisie vise un mois, ou ce mois et les suivants
+    jusqu'en décembre ; un mois passé ne change plus. Le CA, la marge et
+    l'ETP se tapent en euros ou en personnes ENTIERS. L'ancienne table
+    `objectifs` ne se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
     marge réelle d'objectif (`lireMargeReelle`, `imputerCoutsReels`) ne
     s'affiche qu'entière : un coût manquant donne « coûts non renseignés ».
     Depuis le lot « Variable », `lireMargeReelle` ne fait que décider QUI
@@ -2120,6 +2129,23 @@ décision, pas paraphraser le *quoi* du code.
       reste le CALCUL que relisent objectifs, variable et challenges.
     - `tests/services/visibilite-lot15.test.ts` éprouve chaque case dans les
       deux sens ; `npm run test:ecrans` (contrôle 35) l'éprouve à l'écran.
+
+56. **Le tableau de bord du lot 16 : l'activité sans argent, le
+    prévisionnel en Finance** (décisions de Louis du 07/12/2026).
+
+    - **L'ONGLET BUSINESS NE MONTRE AUCUN MONTANT** : ni CA, ni marge, ni
+      pipeline pondéré. Le pipeline pondéré a QUITTÉ le tableau de bord
+      (`pipelinePondere` reste un calcul de `business.ts`, sans écran ici).
+    - **LE PRÉVISIONNEL, MOIS PAR MOIS** : onglet Finance (`VOIR_FINANCE`),
+      CA et marge brute prévisionnels des douze mois et leur total, année au
+      choix (`?annee=`). Calcul pur `previsionMensuelle` (`src/lib/finance.ts`,
+      même règle de production que `caPrevisionnel`, `productionSur`), lu par
+      `lirePrevisionnelFinancier` (`pilotage.ts`, périmètre sans accès
+      partagés). Marge brute = (TJM − coût journalier) × jours ouvrés ; UN
+      COÛT INCONNU N'EST JAMAIS ZÉRO (règle 18) : son CA est mis à part et
+      l'écran le dit, comme une mission sans fin comptée jusqu'au 31/12.
+    - `tests/services/objectifs-mensuels.test.ts` ; `npm run test:ecrans`
+      (contrôles 11 bis et 36).
 
 ## Avant de livrer
 

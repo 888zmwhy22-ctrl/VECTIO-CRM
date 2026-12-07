@@ -70,8 +70,10 @@ import {
   lireFinancesParAgence,
   lireFinancesParEntite,
   lireFinancesParPersonne,
+  lirePrevisionnelFinancier,
   lireTopClients,
   type ChiffresFinanciers,
+  type PrevisionFinanciere,
 } from "@/lib/services/pilotage";
 import { listerAgences } from "@/lib/services/agences";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
@@ -138,7 +140,7 @@ export async function OngletFinance({
   parametres,
   onglets,
 }: {
-  parametres: { vue?: string; portee?: string; agence?: string; bm?: string };
+  parametres: { vue?: string; portee?: string; agence?: string; bm?: string; annee?: string };
   onglets: ReactNode;
 }) {
   const [moi, contexte] = await Promise.all([utilisateurCourant(), contexteLecture()]);
@@ -168,10 +170,17 @@ export async function OngletFinance({
     proprietaireId: vue === "affaires" ? moi.id : parametres.bm || null,
   };
 
+  // L'année du prévisionnel : celle de l'adresse, sinon l'année en cours.
+  const anneeDemandee = Number(parametres.annee);
+  const anneePrevision =
+    Number.isInteger(anneeDemandee) && anneeDemandee >= 2000 && anneeDemandee <= 2100
+      ? anneeDemandee
+      : maintenant.getFullYear();
+
   const voitTout = aPorteeGroupe(contexte);
   const voitLesCouts = peutVoirCouts(contexte);
 
-  const [duMois, duMoisPasse, delAnnee, alertes, topClients, parPersonne, parAgence, parEntite, optionsAgences] =
+  const [duMois, duMoisPasse, delAnnee, alertes, topClients, parPersonne, parAgence, parEntite, optionsAgences, prevision] =
     await Promise.all([
       // Sans les décomptes d'activité : l'onglet ne lit que l'argent.
       lireChiffresFinanciers({ ...base, ...mois }, contexte, maintenant, SANS_ACTIVITE),
@@ -189,7 +198,18 @@ export async function OngletFinance({
         ? lireFinancesParEntite({ ...base, ...annee }, contexte, maintenant)
         : Promise.resolve([]),
       listerAgences(),
+      lirePrevisionnelFinancier({ ...base, annee: anneePrevision }, contexte, maintenant),
     ]);
+
+  // Les liens d'année gardent les autres filtres de l'écran.
+  const adresseAnnee = (cible: number) => {
+    const suite = new URLSearchParams({ onglet: "finance" });
+    for (const [cle, valeur] of Object.entries(parametres)) {
+      if (cle !== "annee" && cle !== "onglet" && valeur) suite.set(cle, valeur);
+    }
+    suite.set("annee", String(cible));
+    return `/tableau-de-bord?${suite.toString()}`;
+  };
 
   // La vue « Direction » suppose de voir au-delà de son équipe : la proposer à
   // qui n'en a pas le droit afficherait son propre périmètre sous un titre
@@ -288,6 +308,14 @@ export async function OngletFinance({
             ton={delAnnee.encoursEchuCentimes > 0 ? "danger" : "neutre"}
           />
         </div>
+
+        {prevision ? (
+          <CartePrevisionnel
+            prevision={prevision}
+            precedente={adresseAnnee(prevision.annee - 1)}
+            suivante={adresseAnnee(prevision.annee + 1)}
+          />
+        ) : null}
 
         {/* ------------------------------------------------------------------ */}
         {/*  L'année : si elle est faite                                       */}
@@ -688,5 +716,95 @@ function TableauComparaison({
         ))}
       </CorpsTableau>
     </Tableau>
+  );
+}
+
+const NOMS_MOIS = [
+  "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
+  "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
+];
+
+/**
+ * Le prévisionnel de l'année, mois par mois (lot 16) : CA et marge brute que
+ * les missions en cours, à démarrer et terminées produisent sur leurs jours
+ * ouvrés. Calculé par `lirePrevisionnelFinancier` (pilotage.ts, règle 21).
+ *
+ * UN COÛT INCONNU N'EST JAMAIS UNE MARGE NULLE (règle 18) : le CA d'une
+ * mission sans coût compte dans le CA, pas dans la marge, et la carte le dit.
+ */
+function CartePrevisionnel({
+  prevision,
+  precedente,
+  suivante,
+}: {
+  prevision: PrevisionFinanciere;
+  precedente: string;
+  suivante: string;
+}) {
+  const montant = (centimes: number) => `${formaterNombre(euros(centimes) ?? 0)} €`;
+  return (
+    <Carte>
+      <EnTeteCarte
+        titre={`Prévisionnel ${prevision.annee}`}
+        sousTitre="CA et marge brute prévus, mois par mois : TJM vendu × jours ouvrés de chaque mission."
+        action={
+          <div className="flex items-center gap-1">
+            <BoutonLien href={precedente} taille="sm" aria-label="Année précédente">
+              ← {prevision.annee - 1}
+            </BoutonLien>
+            <BoutonLien href={suivante} taille="sm" aria-label="Année suivante">
+              {prevision.annee + 1} →
+            </BoutonLien>
+          </div>
+        }
+      />
+      {prevision.missions === 0 ? (
+        <EtatVide titre="Aucune mission sur cette année" description="Le prévisionnel se remplit avec les missions en cours, à démarrer ou terminées dans l'année." />
+      ) : (
+        <Tableau>
+          <EnTeteTableau>
+            <tr>
+              <Th>Mois</Th>
+              <Th className="text-right">CA prévisionnel</Th>
+              <Th className="text-right">Marge brute prévisionnelle</Th>
+            </tr>
+          </EnTeteTableau>
+          <CorpsTableau>
+            {prevision.mois.map((ligne) => (
+              <LigneTableau key={ligne.mois}>
+                <Td>{NOMS_MOIS[ligne.mois - 1]}</Td>
+                <Td className="text-right tabular-nums">{montant(ligne.caCentimes)}</Td>
+                <Td className="text-right tabular-nums">{montant(ligne.margeCentimes)}</Td>
+              </LigneTableau>
+            ))}
+            <LigneTableau>
+              <Td className="font-semibold">Total {prevision.annee}</Td>
+              <Td className="text-right font-semibold tabular-nums" data-export-chiffre="CA prévisionnel de l'année">
+                {montant(prevision.caCentimes)}
+              </Td>
+              <Td className="text-right font-semibold tabular-nums" data-export-chiffre="Marge brute prévisionnelle de l'année">
+                {montant(prevision.margeCentimes)}
+              </Td>
+            </LigneTableau>
+          </CorpsTableau>
+        </Tableau>
+      )}
+      {prevision.missionsSansCout > 0 || prevision.missionsSansFin > 0 ? (
+        <div className="space-y-1 px-5 pb-4 pt-2 text-xs text-texte-doux">
+          {prevision.missionsSansCout > 0 ? (
+            <p>
+              {formaterNombre(prevision.missionsSansCout)} mission(s) sans coût connu : leur CA
+              ({montant(prevision.caSansCoutCentimes)}) compte dans le CA, pas dans la marge.
+            </p>
+          ) : null}
+          {prevision.missionsSansFin > 0 ? (
+            <p>
+              {formaterNombre(prevision.missionsSansFin)} mission(s) sans date de fin, comptées
+              jusqu&apos;au 31 décembre.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </Carte>
   );
 }

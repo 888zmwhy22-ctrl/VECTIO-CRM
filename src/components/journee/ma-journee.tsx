@@ -449,10 +449,10 @@ export async function MaJournee({
             </div>
           </Carte>
 
-          <Carte className="flex flex-col gap-2.5 p-4" aria-label="Objectifs de la semaine">
+          <Carte className="flex flex-col gap-2.5 p-4" aria-label="Objectifs du mois">
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
-                Mes objectifs de la semaine
+                Mes objectifs · {journee.objectifs.libelleMois.toLowerCase()}
               </span>
               {journee.objectifs.fixePar ? (
                 <span className="text-xs text-texte-faible">fixés par {journee.objectifs.fixePar}</span>
@@ -460,7 +460,7 @@ export async function MaJournee({
             </div>
             {journee.objectifs.lignes.length === 0 ? (
               <p className="text-xs text-texte-doux">
-                Aucun objectif fixé pour {journee.semaine.libelle.toLowerCase()}.
+                Aucun objectif fixé pour {journee.objectifs.libelleMois.toLowerCase()}.
               </p>
             ) : (
               journee.objectifs.lignes.map((ligne) => {
@@ -480,6 +480,9 @@ export async function MaJournee({
                         style={{ width: `${Math.round(ratio * 100)}%` }}
                       />
                     </div>
+                    <span className="text-xs text-texte-faible tabular-nums">
+                      cette semaine : {ligne.realiseSemaine} · reste à faire ce mois : {Math.max(0, ligne.cible - ligne.realise)}
+                    </span>
                   </div>
                 );
               })
