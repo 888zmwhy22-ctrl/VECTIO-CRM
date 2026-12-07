@@ -12,7 +12,7 @@ import { lireJournalReserve, voitLeJournal } from "@/lib/services/journal";
 import { lireJournalDesActions } from "@/lib/services/reclamations";
 import { exporterTracesAcces, listerTracesAcces } from "@/lib/services/traces-acces";
 import { exporterDonneesPersonne } from "@/lib/services/export-personne";
-import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur } from "./outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur, enProduction } from "./outils";
 
 describe("VOIR_JOURNAL n'est porté que par le COSMIC FOUNDER", () => {
   it("dans les habilitations livrées", () => {
@@ -85,8 +85,11 @@ describe("le journal d'une fiche (règle 53)", () => {
     const cosmic = await creerUtilisateur("COSMIC_FOUNDER");
     const directeur = await creerUtilisateur("DIRECTEUR");
     const compte = await compteAvecUnEvenement(cosmic.id);
-    expect(voitLeJournal(contexteDUn(directeur), PRODUCTION)).toBe(true);
-    expect(await lireJournalReserve("COMPTE", compte.id, contexteDUn(directeur), 20, PRODUCTION)).not.toBeNull();
+    // Allumé en production le 07/12/2026 : la règle éteinte s'éprouve à part.
+    await enProduction(async () => {
+      expect(voitLeJournal(contexteDUn(directeur), PRODUCTION)).toBe(true);
+      expect(await lireJournalReserve("COMPTE", compte.id, contexteDUn(directeur), 20, PRODUCTION)).not.toBeNull();
+    });
   });
 
   it("le journal des actions d'une réclamation suit la même règle", async () => {

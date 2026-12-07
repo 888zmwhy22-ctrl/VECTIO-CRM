@@ -130,7 +130,7 @@ export const INTERRUPTEURS = {
     libelle: "Pré-remplir une fiche candidat ou contact depuis un CV ou un export LinkedIn",
     chantier: "Lot « Pré-remplissage »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Export des données d'une personne » (audit I7, 03/12/2026) : le
   // droit d'accès RGPD, depuis la fiche d'un candidat, d'un consultant, d'un
@@ -142,13 +142,13 @@ export const INTERRUPTEURS = {
     libelle: "Blocages d'administration : chaque refus mène à l'écran ou au geste qui le lève",
     chantier: "Lot « Blocages d'administration »",
     recette: true,
-    production: false,
+    production: true,
   },
   EXPORT_DONNEES_PERSONNE: {
     libelle: "Exporter les données d'une personne (droit d'accès RGPD)",
     chantier: "Lot « Export des données d'une personne » (audit I7)",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Contrôle du contenu des fichiers » (audit I4, 03/12/2026) : macros,
   // scripts PDF, programmes cachés refusés au dépôt et à l'import. Éteint en
@@ -157,7 +157,7 @@ export const INTERRUPTEURS = {
     libelle: "Refuser au dépôt les fichiers à macros, à script PDF ou qui cachent un programme",
     chantier: "Lot « Contrôle du contenu des fichiers » (audit I4)",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Moulinette TJM » (03/12/2026) : coût, tarif de référence et marge
   // d'un consultant, dans la bulle d'actions et sur les fiches. Éteint en
@@ -168,7 +168,7 @@ export const INTERRUPTEURS = {
     libelle: "Bibliothèque documentaire : plan de classement, modèles et rangement ISO",
     chantier: "Lot 11a « Bibliothèque documentaire »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot 11b (03/12/2026) : contrats générés au bon moment, vigilance des
   // sous-traitants, contrat client, documents de compte et de collaborateur.
@@ -176,13 +176,13 @@ export const INTERRUPTEURS = {
     libelle: "Contrats, vigilance des sous-traitants et contrats clients",
     chantier: "Lot 11b « Contrats »",
     recette: true,
-    production: false,
+    production: true,
   },
   MOULINETTE_TJM: {
     libelle: "Moulinette TJM : coût journalier, tarif de référence et marge",
     chantier: "Lot « Moulinette TJM »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Connexions API » (03/12/2026) : les factures et clients de Qonto lus
   // par son API, en lecture seule. Allumé, il ne fait rien tant que les clés
@@ -216,7 +216,7 @@ export const INTERRUPTEURS = {
     libelle: "Aide à l'appel : panneau « Pour accrocher » du mode appel",
     chantier: "Lot « Aide à l'appel »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Documents de mission » (02/12/2026) : PTC, ordre de mission et
   // suivi de mission générés depuis les modèles Word de chaque société.
@@ -224,7 +224,7 @@ export const INTERRUPTEURS = {
     libelle: "Documents de mission : PTF, ordre de mission et suivi générés",
     chantier: "Lot « Documents de mission »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
   // anonymisé, depuis la fiche candidat — sans IA.
@@ -245,13 +245,13 @@ export const INTERRUPTEURS = {
     libelle: "Exporter les listes et les analyses (Excel, PDF) — réservé aux Founders",
     chantier: "Lot 12 « Exports »",
     recette: true,
-    production: false,
+    production: true,
   },
   JOURNAL_RESERVE: {
     libelle: "Journal des modifications et traces d'accès réservés au COSMIC FOUNDER",
     chantier: "Lot 13 « Journal réservé »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot 17 (07/12/2026) : l'espace Finance remplace l'onglet Finance du
   // tableau de bord. Éteint, l'onglet d'avant reste en place.
@@ -259,7 +259,7 @@ export const INTERRUPTEURS = {
     libelle: "Espace Finance : prévu et réel par société, CRA, factures, créances, EBITDA et EBIT",
     chantier: "Lot 17 « Espace Finance »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot 18 (07/12/2026) : la base de prospection quitte le menu ; ses
   // critères, ses listes et son export passent dans le Mode appel. Éteint,
@@ -268,7 +268,7 @@ export const INTERRUPTEURS = {
     libelle: "Mode appel seul : la base de prospection quitte le menu, ses critères passent dans le Mode appel",
     chantier: "Lot 18 « Mode appel seul »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Lot 19 (07/12/2026) : « X profils correspondent » sur un besoin,
   // consultants en intercontrat compris, et l'alerte de Ma journée. Éteint,
@@ -277,7 +277,7 @@ export const INTERRUPTEURS = {
     libelle: "Profils qui correspondent à un besoin, intercontrat en tête, et alerte dans Ma journée",
     chantier: "Lot 19 « Correspondance besoin »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Chantier « Simplification », lot S2 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
@@ -292,7 +292,7 @@ export const INTERRUPTEURS = {
     libelle: "Tableau de bord unique : sept chiffres du mois, onglets Business et Recrutement fondus",
     chantier: "Simplification, lot S6",
     recette: true,
-    production: false,
+    production: true,
   },
   // Chantier « Simplification », lot S4 (07/12/2026) : « Passer en Propal »
   // ou « en RH+ » depuis toute étape. Un entretien qui n'a pas eu lieu ne
@@ -302,7 +302,7 @@ export const INTERRUPTEURS = {
     libelle: "Parcours express : Propal ou RH+ depuis toute étape, étapes sautées enregistrées",
     chantier: "Simplification, lot S4",
     recette: true,
-    production: false,
+    production: true,
   },
   // Chantier « Simplification », lot S5 (07/12/2026) : le point hebdo part
   // sans texte, en un clic depuis Ma journée. Ses chiffres et ses faits sont
@@ -312,13 +312,13 @@ export const INTERRUPTEURS = {
     libelle: "Point hebdo : envoi sans texte, en un clic, et automatique à l'échéance (« non relu » pour le n+1)",
     chantier: "Simplification, lot S5",
     recette: true,
-    production: false,
+    production: true,
   },
   JOURNEE_ESSENTIELLE: {
     libelle: "Ma journée essentielle : trois alertes, les files, le reste replié ou masqué",
     chantier: "Simplification, lot S2",
     recette: true,
-    production: false,
+    production: true,
   },
   // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien
@@ -328,7 +328,7 @@ export const INTERRUPTEURS = {
     libelle: "Menu court : Ma journée, Appeler, Besoins, Comptes, Candidats, Missions, Tableau de bord",
     chantier: "Simplification, lot S1",
     recette: true,
-    production: false,
+    production: true,
   },
   // Chantier « Simplification », lot S3 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un manque qui n'est ni la loi ni une vraie sécurité ne bloque plus
@@ -337,13 +337,13 @@ export const INTERRUPTEURS = {
     libelle: "Business first : ce qui manque devient un rappel « À compléter » au lieu de bloquer l'action",
     chantier: "Simplification, lot S3",
     recette: true,
-    production: false,
+    production: true,
   },
   ANTI_DOUBLE_APPEL: {
     libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
     chantier: "Lot 14 « Pas de double appel »",
     recette: true,
-    production: false,
+    production: true,
   },
 } satisfies Record<string, Interrupteur>;
 
