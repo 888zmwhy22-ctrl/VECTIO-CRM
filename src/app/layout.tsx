@@ -232,6 +232,7 @@ export default async function GabaritRacine({
           actif={Boolean(utilisateur)}
           moulinette={fonctionActive("MOULINETTE_TJM")}
           modeAppelSeul={fonctionActive("MODE_APPEL_SEUL")}
+          menuCourt={fonctionActive("MENU_COURT")}
         />
         {/* Lot « Moulinette TJM » : la fenêtre que la bulle ouvre, montée une
             fois comme elle. L'interrupteur n'est ici qu'une politesse : le

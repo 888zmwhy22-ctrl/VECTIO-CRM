@@ -11,13 +11,21 @@
 import Link from "next/link";
 import { ArrowRight, KeyRound, MailPlus, Sparkles } from "lucide-react";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { fonctionActive } from "@/lib/interrupteurs";
 
 export function RaccourcisFiche({ acces = false }: { acces?: boolean }) {
+  // Lot S1 : masqués avec le menu court (Graph ne les ouvre pas en ligne).
+  const echanges = fonctionActive("MENU_COURT")
+    ? []
+    : [
+        { href: "/echanges", libelle: "Remonter mes échanges Outlook", icone: MailPlus },
+        { href: "/reunions", libelle: "Analyser une réunion Teams", icone: Sparkles },
+      ];
   const liens = [
-    { href: "/echanges", libelle: "Remonter mes échanges Outlook", icone: MailPlus },
-    { href: "/reunions", libelle: "Analyser une réunion Teams", icone: Sparkles },
+    ...echanges,
     ...(acces ? [{ href: "/acces", libelle: "Demandes d'accès aux comptes", icone: KeyRound }] : []),
   ];
+  if (liens.length === 0) return null;
   return (
     <Carte>
       <EnTeteCarte titre="Aller plus loin" />

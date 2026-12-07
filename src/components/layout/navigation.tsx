@@ -22,7 +22,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Briefcase,
   Building2,
@@ -35,6 +35,7 @@ import {
   Phone,
   PhoneCall,
   Settings,
+  Sun,
   TableProperties,
   Target,
   Trophy,
@@ -67,8 +68,11 @@ import type { UtilisateurCourant } from "@/lib/utilisateur-courant";
  * ajoute que les icônes et la règle « quelle entrée s'allume ».
  */
 const ICONES: Record<CleMenu, LucideIcon> = {
+  "ma-journee": Sun,
   "tableau-de-bord": LayoutDashboard,
+  "tableau-de-bord-court": LayoutDashboard,
   "mode-appel": PhoneCall,
+  appeler: PhoneCall,
   prospection: Phone,
   besoins: Target,
   comptes: Building2,
@@ -114,7 +118,21 @@ const RATTACHEMENTS: readonly [string, CleMenu][] = [
   ["/documentation-api", "administration"],
 ];
 
-function rubriqueActive(chemin: string): CleMenu | null {
+/**
+ * Lot S1 : avec le menu court, une page dont l'entrée a quitté le menu
+ * s'allume sous celle qui l'accueille désormais — l'objectif et le challenge
+ * sous le tableau de bord, les consultants sous les missions, l'explorateur
+ * sous la finance.
+ */
+const RATTACHEMENTS_MENU_COURT: Partial<Record<CleMenu, CleMenu>> = {
+  "mode-appel": "appeler",
+  objectifs: "tableau-de-bord-court",
+  challenges: "tableau-de-bord-court",
+  consultants: "missions",
+  explorateur: "finance",
+};
+
+function rubriqueActive(chemin: string, menuCourt: { onglet: string | null } | null): CleMenu | null {
   let meilleure: [string, CleMenu] | null = null;
   for (const rattachement of RATTACHEMENTS) {
     const [prefixe] = rattachement;
@@ -122,7 +140,13 @@ function rubriqueActive(chemin: string): CleMenu | null {
       if (!meilleure || prefixe.length > meilleure[0].length) meilleure = rattachement;
     }
   }
-  return meilleure ? meilleure[1] : null;
+  const cle = meilleure ? meilleure[1] : null;
+  if (!menuCourt || !cle) return cle;
+  // « Ma journée » et ses tâches d'un côté, les autres onglets de l'autre.
+  if (cle === "tableau-de-bord") {
+    return menuCourt.onglet === "journee" || chemin === "/taches" ? "ma-journee" : "tableau-de-bord-court";
+  }
+  return RATTACHEMENTS_MENU_COURT[cle] ?? cle;
 }
 
 type Rubrique = { cle: CleMenu; libelle: string; href: string } | { cle: CleMenu; libelle: string; outil: OutilMenu };
@@ -177,6 +201,7 @@ export function Navigation({
   profil?: ReactNode;
 }) {
   const chemin = usePathname();
+  const parametres = useSearchParams();
   /**
    * Le tiroir mémorise LA PAGE sur laquelle il a été ouvert, et non un simple
    * « ouvert / fermé ». Changer de page le referme alors tout seul, sans
@@ -233,7 +258,10 @@ export function Navigation({
       })).filter((section) => section.rubriques.length > 0)
     : [];
   const administration = utilisateur && administrationVisible(situation);
-  const active = rubriqueActive(chemin);
+  const active = rubriqueActive(
+    chemin,
+    fonctionsActives.includes("MENU_COURT") ? { onglet: parametres.get("onglet") } : null,
+  );
 
   return (
     <>

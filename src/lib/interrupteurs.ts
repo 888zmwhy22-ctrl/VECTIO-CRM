@@ -279,6 +279,16 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
+  // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien
+  // et ⌘K ; Mes échanges et Réunions sont masqués (Graph ne les ouvre pas en
+  // ligne). Éteint, le menu d'avant revient tel quel.
+  MENU_COURT: {
+    libelle: "Menu court : Ma journée, Appeler, Besoins, Comptes, Candidats, Missions, Tableau de bord",
+    chantier: "Simplification, lot S1",
+    recette: true,
+    production: false,
+  },
   // Chantier « Simplification », lot S3 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un manque qui n'est ni la loi ni une vraie sécurité ne bloque plus
   // l'action ; il devient une ligne de « À compléter » dans Ma journée.

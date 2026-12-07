@@ -84,7 +84,9 @@ const ECHANGES: Action[] = [
 ];
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
-function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul: boolean): Action[] {
+function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul: boolean, menuCourt: boolean): Action[] {
+  // Lot S1 : « Mes échanges » et « Réunions » masqués avec le menu court.
+  const echanges = menuCourt ? [] : ECHANGES;
   // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
   const PROSPECTER: Action = modeAppelSeul
     ? { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: Phone }
@@ -118,7 +120,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul
       { libelle: "Créer un rendez-vous", href: `/contacts/${contact.id}?saisie=RDV`, icone: CalendarPlus },
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
-      ...ECHANGES,
+      ...echanges,
     ];
   }
   if (contexte?.besoin && compte) {
@@ -135,7 +137,7 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: "Positionner un candidat", href: `/comptes/${compte.id}?onglet=besoins`, icone: UserPlus },
       { libelle: "Ajouter un contact", href: `/contacts/nouveau?compte=${compte.id}`, icone: Users },
-      ...ECHANGES,
+      ...echanges,
     ];
   }
   return [
@@ -172,10 +174,13 @@ export function BulleActions({
   actif,
   moulinette = false,
   modeAppelSeul = false,
+  menuCourt = false,
 }: {
   actif: boolean;
   moulinette?: boolean;
   modeAppelSeul?: boolean;
+  /** Lot S1 : le menu court masque « Mes échanges » et « Réunions ». */
+  menuCourt?: boolean;
 }) {
   const chemin = usePathname();
   const router = useRouter();
@@ -258,7 +263,7 @@ export function BulleActions({
     ...(challenge
       ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }]
       : []),
-    ...actionsDe(contexte, chemin, modeAppelSeul),
+    ...actionsDe(contexte, chemin, modeAppelSeul, menuCourt),
     signaler,
   ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
