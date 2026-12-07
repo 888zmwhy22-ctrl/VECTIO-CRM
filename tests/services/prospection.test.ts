@@ -102,10 +102,11 @@ describe("l'accroche ne s'invente pas", () => {
 });
 
 describe("« à appeler » et « à rappeler »", () => {
-  it("chez un prospect le statut, chez un client le silence ; une relance future attend son jour", async () => {
+  it("chez un prospect le statut ; un client n'est jamais dans le mode appel (lot 14) ; une relance future attend son jour", async () => {
     const { manager } = await equipe();
     const prospect = await creerCompte("Atlas Conseil");
     const unClient = await client("Méridien Tech");
+    await db.compte.update({ where: { id: unClient.id }, data: { proprietaireId: manager.id } });
     const ids = {
       aContacter: (await creerContact({ compteId: prospect.id, proprietaireId: manager.id, nom: "Neuf" })).id,
       contacte: (await creerContact({ compteId: prospect.id, proprietaireId: manager.id, nom: "Vu", statut: "CONTACTE" })).id,
@@ -122,14 +123,20 @@ describe("« à appeler » et « à rappeler »", () => {
     const lire = async (statut: FiltresBase["statut"]) =>
       (await prospection.selectionnerProspects(filtres({ statut }), ctx, { maintenant: MAINTENANT })).ordre;
 
-    expect(new Set(await lire("A_APPELER"))).toEqual(new Set([ids.aContacter, ids.clientSilencieux]));
+    expect(new Set(await lire("A_APPELER"))).toEqual(new Set([ids.aContacter]));
     expect(await lire("A_RAPPELER")).toEqual([ids.relanceDue]);
     const tout = await lire("TOUS");
     expect(tout).not.toContain(ids.oppose);
-    expect(tout).toHaveLength(6);
+    // Les deux contacts du client restent AFFICHÉS, jamais dans l'ordre d'appel.
+    expect(tout).toHaveLength(4);
+    const affiches = (await prospection.selectionnerProspects(filtres({ statut: "TOUS" }), ctx, { maintenant: MAINTENANT })).comptes
+      .flatMap((c) => c.prospects)
+      .filter((p) => p.blocage);
+    expect(new Set(affiches.map((p) => p.id))).toEqual(new Set([ids.clientSilencieux, ids.clientRecent]));
 
-    // Clients d'abord : le client silencieux ouvre la session.
-    expect((await lire("A_APPELER_ET_RAPPELER"))[0]).toBe(ids.clientSilencieux);
+    // Le client silencieux depuis trente jours : dans « Ma journée » de qui porte le compte.
+    const silencieux = await prospection.listerClientsSansNouvelles(ctx, MAINTENANT);
+    expect(silencieux?.lignes.map((l) => l.id)).toEqual([ids.clientSilencieux]);
   });
 });
 
@@ -168,7 +175,8 @@ describe("la sélection est celle du mode appel", () => {
     const base = attendreReussite(await prospection.lireBaseProspection(criteres, { page: 1 }, ctx));
     const session = await prospection.lireSessionAppel(criteres, { debut: new Date() }, ctx);
 
-    expect(base.stats.contacts).toBe(2);
+    // « Cdo » est chez un client : plus jamais « à appeler » (lot 14).
+    expect(base.stats.contacts).toBe(1);
     expect(session.total).toBe(base.stats.contacts);
     expect(session.restants).toEqual(base.ordre);
     expect(session.courant?.id).toBe(base.ordre[0]);

@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { Badge } from "@/components/ui/badge";
 import type { ScoreCompte } from "@/lib/score-compte";
 import type { ProchainePersonne } from "@/lib/prochaine-personne";
 
@@ -68,6 +69,11 @@ export function PhraseProchaine({ prochaine }: { prochaine: ProchainePersonne })
         <span className="font-semibold">Personne à identifier</span>
       )}
       <span className="text-texte-doux">— {prochaine.raison}</span>
+      {prochaine.suiviPar ? (
+        <Badge ton="neutre" petit>
+          {prochaine.suiviPar}
+        </Badge>
+      ) : null}
     </p>
   );
 }

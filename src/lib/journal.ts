@@ -605,6 +605,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     probabiliteRt: nombre("Probabilité · RT (%)"),
     probabiliteRPlus: nombre("Probabilité · R+ (%)"),
     annoncerOuverturesAuGroupe: { libelle: "Annoncer les ouvertures à tout le groupe", genre: "booleen" },
+    // Lot 14 : les deux délais de réservation d'un contact.
+    joursReservationEchange: nombre("Réservation après un vrai échange (jours)"),
+    joursReservationSansReponse: nombre("Réservation après un échange sans réponse (jours)"),
     // Lot « Intelligence de compte » : les poids du score de compte, et la
     // liste des directions attendues (une table à part, journalisée ici en
     // clair : « DSI, Achats → DSI, Achats, Data »).

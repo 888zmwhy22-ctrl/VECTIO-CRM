@@ -304,11 +304,14 @@ model Utilisateur {
   /// se confondent pas dans un même historique. Rien n'est effacé ailleurs :
   /// le journal désigne les gens par leur identifiant, et c'est cette fiche
   /// qui fournit le nom à l'affichage.
-  anonymiseLe    DateTime?
-  anonymiseParId String?
-  anonymisePar   Utilisateur?  @relation("AnonymisationUtilisateur", fields: [anonymiseParId], references: [id], onDelete: SetNull)
-  anonymises     Utilisateur[] @relation("AnonymisationUtilisateur")
-  numeroAnonyme  Int?          @unique
+  anonymiseLe                      DateTime?
+  anonymiseParId                   String?
+  anonymisePar                     Utilisateur?            @relation("AnonymisationUtilisateur", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  anonymises                       Utilisateur[]           @relation("AnonymisationUtilisateur")
+  /// Lot 14 : les réservations de contacts levées par elle, ou qui étaient les siennes.
+  reservationsLiberees             LiberationReservation[] @relation("LiberationParQui")
+  reservationsQuiEtaientLesSiennes LiberationReservation[] @relation("LiberationDeQui")
+  numeroAnonyme                    Int?                    @unique
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -701,15 +704,17 @@ model Contact {
   //  ne s'efface tout seul (règles 16 et 20).
   /// Prolongation décidée par un administrateur, au-delà de l'échéance
   /// calculée. Le motif est obligatoire : c'est la trace d'une décision.
-  conservationJusquau DateTime?
-  conservationMotif   String?
+  conservationJusquau    DateTime?
+  conservationMotif      String?
   /// Anonymisation décidée par un administrateur (`rgpd-contacts.ts`). La
   /// ligne reste — statistiques, entonnoir —, l'identité disparaît.
-  anonymiseLe         DateTime?
-  anonymiseParId      String?
-  anonymisePar        Utilisateur?           @relation("AnonymisationContact", fields: [anonymiseParId], references: [id], onDelete: SetNull)
+  anonymiseLe            DateTime?
+  anonymiseParId         String?
+  anonymisePar           Utilisateur?            @relation("AnonymisationContact", fields: [anonymiseParId], references: [id], onDelete: SetNull)
   /// Les empreintes d'opposition posées à son anonymisation.
-  oppositions         OppositionDemarchage[]
+  oppositions            OppositionDemarchage[]
+  /// Lot 14 : les réservations levées à la main (`reservations.ts`).
+  liberationsReservation LiberationReservation[]
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -3230,6 +3235,13 @@ model ParametresPilotage {
   /// frontière entre deux sociétés (règle 32). Vrai, tout le groupe la reçoit.
   annoncerOuverturesAuGroupe Boolean @default(false)
 
+  /// LOT 14 — PAS DE DOUBLE APPEL. Un vrai échange (appel décroché, message
+  /// reçu, rendez-vous) réserve le contact à son auteur pendant ce nombre de
+  /// jours ; un appel ou un message SANS RÉPONSE, pendant le second. Compté
+  /// depuis le dernier échange (`src/lib/reservation-contact.ts`).
+  joursReservationEchange     Int @default(90)
+  joursReservationSansReponse Int @default(14)
+
   /// LOT « INTELLIGENCE DE COMPTE » — LES SIX POIDS DU SCORE DE COMPTE,
   /// validés par Louis le 25/11/2026. Leur somme fait 100 : le service refuse
   /// un réglage qui n'y tombe pas, sinon un score « sur 100 » mentirait.
@@ -4686,4 +4698,30 @@ model RegleClassement {
   modifieLe DateTime @updatedAt
 
   @@map("regles_classement")
+}
+
+/// =============================================================================
+///  Libération d'une réservation de contact (lot 14)
+/// =============================================================================
+///  La réservation, elle, N'EST PAS STOCKÉE : elle se calcule à la lecture
+///  depuis les échanges (`src/lib/reservation-contact.ts`, règle 20). Seule la
+///  décision humaine de la lever l'est : tout échange ANTÉRIEUR à une
+///  libération ne réserve plus rien. Journalisée sur le contact (`DECISION`).
+model LiberationReservation {
+  id String @id @default(cuid())
+
+  contactId String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  /// Qui suivait le contact au moment de la libération.
+  reservationDeId String?
+  reservationDe   Utilisateur? @relation("LiberationDeQui", fields: [reservationDeId], references: [id], onDelete: SetNull)
+
+  libereParId String?
+  liberePar   Utilisateur? @relation("LiberationParQui", fields: [libereParId], references: [id], onDelete: SetNull)
+
+  libereLe DateTime @default(now())
+
+  @@index([contactId, libereLe])
+  @@map("liberations_reservations")
 }

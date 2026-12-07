@@ -12,6 +12,7 @@
 import { revalidatePath } from "next/cache";
 import * as serviceContacts from "@/lib/services/contacts";
 import * as servicePreRemplissage from "@/lib/services/pre-remplissage";
+import * as serviceReservations from "@/lib/services/reservations";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -153,4 +154,20 @@ function rafraichirContact(id: string, compteId: string | null) {
   revalidatePath("/listes");
   revalidatePath("/");
   if (compteId) revalidatePath(`/comptes/${compteId}`);
+}
+
+/**
+ * Lot 14 : lève la réservation d'un contact (« Suivi par X jusqu'au… »). Le
+ * service décide qui en a le droit et journalise.
+ */
+export async function libererReservationContact(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceReservations.libererReservation(id, await contexteCourant()),
+    "La réservation n'a pas pu être levée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath(`/contacts/${id}`);
+  revalidatePath("/prospection");
+  return { succes: true, id, message: "Réservation levée : le contact revient dans le mode appel de chacun." };
 }

@@ -46,6 +46,12 @@ export type ProchainePersonne = {
   contactId: string | null;
   nom: string | null;
   raison: string;
+  /**
+   * Lot 14 (décision 8 de Louis) : la suggestion reste, avec ce qui la
+   * tempère — « Suivi par X jusqu'au JJ/MM ». Posé par le service, qui
+   * connaît les échanges ; absent ici, où l'on ne lit pas la base.
+   */
+  suiviPar?: string | null;
 };
 
 function direction(famille: string | null): string {

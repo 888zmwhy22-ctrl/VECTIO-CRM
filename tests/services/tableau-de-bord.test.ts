@@ -401,15 +401,18 @@ describe("Ma journée", () => {
     expect(trace.some((ligneJournal) => ligneJournal.champ === "accueilClientConfirmeLe")).toBe(true);
   });
 
-  it("propose d'abord mes clients sans nouvelles, jamais un opposé au démarchage", async () => {
+  it("liste mes clients sans nouvelles hors du mode appel (lot 14), jamais un opposé au démarchage", async () => {
     const { manager } = await pyramide();
-    const client = await db.compte.create({ data: { nom: "Client historique", dejaClientAvantCrm: true } });
-    await creerContact({ compteId: client.id, proprietaireId: manager.id, dernierContactLe: new Date(2026, 8, 1) });
+    const client = await db.compte.create({ data: { nom: "Client historique", dejaClientAvantCrm: true, proprietaireId: manager.id } });
+    const silencieux = await creerContact({ compteId: client.id, proprietaireId: manager.id, dernierContactLe: new Date(2026, 8, 1) });
     await creerContact({ compteId: client.id, proprietaireId: manager.id, dernierContactLe: new Date(2026, 10, 10) });
     await creerContact({ compteId: client.id, proprietaireId: manager.id, optOut: true });
 
     const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
-    expect(journee.prospection.clients).toBe(1);
+    // Un client ne s'appelle plus depuis le mode appel : il est dans la carte
+    // « Mes clients sans nouvelles », chez le porteur du compte.
+    expect(journee.prospection.clients).toBe(0);
+    expect(journee.clientsSansNouvelles?.lignes.map((l) => l.id)).toEqual([silencieux.id]);
     // Lot 10c : « Démarrer mes appels » ouvre la session de cette même sélection.
     expect(journee.prospection.adresses.appel).toBe(`/prospection/appel?porteur=${manager.id}`);
   });

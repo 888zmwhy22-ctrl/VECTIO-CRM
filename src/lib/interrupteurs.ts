@@ -252,6 +252,12 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  ANTI_DOUBLE_APPEL: {
+    libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
+    chantier: "Lot 14 « Pas de double appel »",
+    recette: true,
+    production: false,
+  },
 } satisfies Record<string, Interrupteur>;
 
 export type CleInterrupteur = keyof typeof INTERRUPTEURS;

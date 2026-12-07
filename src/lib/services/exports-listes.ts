@@ -68,7 +68,7 @@ export async function exporterProspection(
   const lignes = selection.comptes.flatMap((compte) =>
     compte.prospects.flatMap((retenu) => {
       const p = details.get(retenu.id);
-      return p ? [{ ...p, relanceLe: retenu.relanceLe }] : [];
+      return p ? [{ ...p, relanceLe: retenu.relanceLe, blocage: retenu.blocage }] : [];
     }).map((p) => [
       compte.nom,
       compte.id ? (compte.client ? "Client" : "Prospect") : null,
@@ -81,7 +81,7 @@ export async function exporterProspection(
       p.mobile ?? p.telephone,
       p.email,
       p.linkedinUrl,
-      p.relanceLe ? "À rappeler" : libelle(STATUTS_CONTACT, p.statut),
+      p.blocage ?? (p.relanceLe ? "À rappeler" : libelle(STATUTS_CONTACT, p.statut)),
       date(p.relanceLe),
       date(p.dernierContactLe),
     ]),

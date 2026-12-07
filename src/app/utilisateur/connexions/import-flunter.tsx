@@ -57,6 +57,16 @@ export function ImportFlunter() {
                 ) : null}
               </ul>
             ) : null}
+            {/* Lot 14 : consignés, mais sur un contact qu'un collègue suivait. */}
+            {resultat.bilan.signales.length > 0 ? (
+              <ul data-appels-signales="" className="space-y-1 rounded-lg border border-attention/40 bg-attention-doux px-4 py-3">
+                {resultat.bilan.signales.slice(0, 50).map((signale, index) => (
+                  <li key={index} className="text-xs leading-relaxed">
+                    <span className="font-semibold text-texte">{signale.repere}</span> — {signale.motif}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : (
           <p role="alert" className="text-sm text-danger">

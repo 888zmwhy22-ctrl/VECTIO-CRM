@@ -94,6 +94,7 @@ beforeEach(async () => {
     db.levierCandidat.deleteMany(),
     db.besoin.deleteMany(),
     db.candidat.deleteMany(),
+    db.liberationReservation.deleteMany(),
     db.contact.deleteMany(),
     db.liste.deleteMany(),
     db.filtreProspection.deleteMany(),

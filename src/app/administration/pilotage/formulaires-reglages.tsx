@@ -50,7 +50,13 @@ export function FormulairesReglages({
   general,
   personnes,
 }: {
-  general: Seuils & Probabilites & { jourPointHebdo: number; annoncerOuverturesAuGroupe: boolean };
+  general: Seuils &
+    Probabilites & {
+      jourPointHebdo: number;
+      annoncerOuverturesAuGroupe: boolean;
+      joursReservationEchange: number;
+      joursReservationSansReponse: number;
+    };
   personnes: (Seuils & { id: string; nomComplet: string; intitulePoste: string | null })[];
 }) {
   const router = useRouter();
@@ -64,6 +70,8 @@ export function FormulairesReglages({
     probabiliteShoote: String(general.probabiliteShoote),
     probabiliteRt: String(general.probabiliteRt),
     probabiliteRPlus: String(general.probabiliteRPlus),
+    joursReservationEchange: String(general.joursReservationEchange),
+    joursReservationSansReponse: String(general.joursReservationSansReponse),
   });
   const [annoncerAuGroupe, setAnnoncerAuGroupe] = useState(general.annoncerOuverturesAuGroupe);
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
@@ -123,6 +131,33 @@ export function FormulairesReglages({
                 />
               </label>
             ))}
+          </div>
+        </div>
+        <div className="border-t border-bordure px-5 pt-4 pb-5">
+          <p className="text-sm font-semibold text-texte">Pas de double appel</p>
+          <p className="mt-0.5 text-xs text-texte-doux">
+            Un contact avec qui un collègue a échangé lui est réservé : il sort du mode appel des autres, comptés
+            depuis le dernier échange. Un contact client n&apos;est jamais dans le mode appel.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="flex flex-col gap-1.5 text-sm text-texte-doux">
+              Après un vrai échange (jours)
+              <Champ
+                inputMode="numeric"
+                name="joursReservationEchange"
+                value={valeurs.joursReservationEchange}
+                onChange={(evenement) => setValeurs({ ...valeurs, joursReservationEchange: evenement.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm text-texte-doux">
+              Après un appel ou un message sans réponse (jours)
+              <Champ
+                inputMode="numeric"
+                name="joursReservationSansReponse"
+                value={valeurs.joursReservationSansReponse}
+                onChange={(evenement) => setValeurs({ ...valeurs, joursReservationSansReponse: evenement.target.value })}
+              />
+            </label>
           </div>
         </div>
         <div className="border-t border-bordure px-5 pt-4 pb-5">

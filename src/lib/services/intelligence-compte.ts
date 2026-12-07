@@ -26,6 +26,7 @@
  * =============================================================================
  */
 
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
@@ -586,6 +587,7 @@ async function prochainesPersonnes(
   directionsAttendues: string[],
   perimetre: Awaited<ReturnType<typeof perimetreDe>>,
   maintenant: Date,
+  contexte: Contexte,
 ) {
   const [visibles, citations] = await Promise.all([
     db.contact.findMany({
@@ -631,6 +633,13 @@ async function prochainesPersonnes(
     );
     parCompte.set(compteId, prochainePersonne(personnes, trous));
   }
+  // Lot 14 : la suggestion se garde, avec qui suit déjà la personne.
+  const proposees = [...parCompte.values()].map((p) => p?.contactId).filter((id): id is string => !!id);
+  const blocages = await blocagesDeDemarchage(proposees, contexte, maintenant);
+  for (const [compteId, prochaine] of parCompte) {
+    const blocage = prochaine?.contactId ? blocages.get(prochaine.contactId) : undefined;
+    if (prochaine && blocage) parCompte.set(compteId, { ...prochaine, suiviPar: blocage.libelle });
+  }
   return parCompte;
 }
 
@@ -662,7 +671,7 @@ export async function lireScoreCompte(compteId: string, contexte: Contexte, main
   const publicSansException = horsClassementPublic(compte);
   const prochaine = publicSansException
     ? null
-    : ((await prochainesPersonnes([compte.id], donnees, directionsAttendues, perimetre, maintenant)).get(compte.id) ?? null);
+    : ((await prochainesPersonnes([compte.id], donnees, directionsAttendues, perimetre, maintenant, contexte)).get(compte.id) ?? null);
   return reussite({ score, prochaine, publicSansException });
 }
 
@@ -747,6 +756,7 @@ export async function lireComptesATravailler(
     directionsAttendues,
     perimetre,
     maintenant,
+    contexte,
   );
   return reussite({
     comptes: classes.map((ligne) => ({ ...ligne, prochaine: prochaines.get(ligne.compte.id) ?? null })),

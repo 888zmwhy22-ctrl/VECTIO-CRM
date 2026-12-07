@@ -78,8 +78,15 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
   const premierId = base.comptesDeLaPage[0]?.prospects[0]?.id ?? null;
   const selectionId = selectionDemandee ?? premierId;
   const prospect = selectionId ? await lireProspect(selectionId, contexte) : null;
+  // Lot 14 : un contact client ou suivi par un collègue s'affiche, mais ne
+  // s'appelle pas d'ici — le mode appel ne le proposerait pas.
+  const blocageDuProspect =
+    base.comptes.flatMap((compte) => compte.prospects).find((p) => p.id === selectionId)?.blocage ?? null;
 
   const adresseAppel = `/prospection/appel${requete ? `?${requete}` : ""}`;
+  // Lot 14 : un contact client ou suivi par un collègue s'affiche sans se compter.
+  const appelables = (compte: { prospects: { blocage: string | null }[] }) =>
+    compte.prospects.filter((p) => !p.blocage).length;
   const pourcentage = (restants: number, total: number) =>
     total > 0 ? Math.round(((total - restants) / total) * 100) : 0;
 
@@ -192,15 +199,21 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                       </span>
                       <span className="flex w-36 shrink-0 flex-col gap-1">
                         <span className="text-xs font-bold text-texte">
-                          {compte.prospects.length} restant{compte.prospects.length > 1 ? "s" : ""} sur {compte.demarchables}
+                          {appelables(compte)} restant{appelables(compte) > 1 ? "s" : ""} sur {compte.demarchables}
                         </span>
                         <span role="presentation" className="h-1.5 overflow-hidden rounded bg-bordure">
-                          <span className="block h-full bg-marque" style={{ width: `${pourcentage(compte.prospects.length, compte.demarchables)}%` }} />
+                          <span className="block h-full bg-marque" style={{ width: `${pourcentage(appelables(compte), compte.demarchables)}%` }} />
                         </span>
                       </span>
-                      <BoutonLien href={`/prospection/appel?${requeteCompte}`} taille="sm" className="w-36 shrink-0">
-                        Appeler ce compte
-                      </BoutonLien>
+                      {/* Lot 14 : un compte dont personne n'est appelable (client, contacts
+                          suivis par un collègue) ne propose pas d'ouvrir une session vide. */}
+                      {appelables(compte) > 0 ? (
+                        <BoutonLien href={`/prospection/appel?${requeteCompte}`} taille="sm" className="w-36 shrink-0">
+                          Appeler ce compte
+                        </BoutonLien>
+                      ) : (
+                        <span className="w-36 shrink-0" />
+                      )}
                     </summary>
 
                     <div className="min-w-[44rem]">
@@ -240,9 +253,15 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                               <span className="text-texte-faible">—</span>
                             )}
                             <span className="flex flex-col gap-0.5">
-                              <span className={cn("text-xs font-bold", p.relanceLe ? "text-attention" : "text-marque-texte")}>
-                                {p.relanceLe ? "À rappeler" : libelle(STATUTS_CONTACT, p.statut)}
-                              </span>
+                              {p.blocage ? (
+                                <span data-blocage-prospect="" className="text-xs font-bold text-texte-doux">
+                                  {p.blocage}
+                                </span>
+                              ) : (
+                                <span className={cn("text-xs font-bold", p.relanceLe ? "text-attention" : "text-marque-texte")}>
+                                  {p.relanceLe ? "À rappeler" : libelle(STATUTS_CONTACT, p.statut)}
+                                </span>
+                              )}
                               <span className="text-xs text-texte-faible">
                                 dernier échange : {p.dernierContactLe ? formaterDate(p.dernierContactLe) : "jamais"}
                               </span>
@@ -360,13 +379,19 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                     </a>
                   ) : null}
                 </div>
-                <BoutonLien
-                  href={`/prospection/appel?${new URLSearchParams([...new URLSearchParams(requete), ["contact", prospect.id]]).toString()}`}
-                  variante="principal"
-                  className="h-10"
-                >
-                  Appeler maintenant
-                </BoutonLien>
+                {blocageDuProspect ? (
+                  <p data-blocage-prospect="" className="rounded-lg border border-bordure bg-surface-basse px-3 py-2 text-sm font-semibold text-texte-doux">
+                    {blocageDuProspect}
+                  </p>
+                ) : (
+                  <BoutonLien
+                    href={`/prospection/appel?${new URLSearchParams([...new URLSearchParams(requete), ["contact", prospect.id]]).toString()}`}
+                    variante="principal"
+                    className="h-10"
+                  >
+                    Appeler maintenant
+                  </BoutonLien>
+                )}
               </Carte>
               <ContexteProspect prospect={prospect} />
             </aside>

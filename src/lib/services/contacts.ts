@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
@@ -277,6 +278,16 @@ export function calculerDateOptOut(
  * Le message NOMME DONC QUI LE SUIT — sans cela, « déjà utilisé par Sarah
  * Benali » enverrait chercher une fiche qu'on ne peut pas ouvrir.
  */
+/**
+ * LOT 14 : ce qu'un doublon refusé dit de plus — qui SUIT la personne et
+ * jusqu'à quand, ou qu'elle est chez un client. Sans cela, on recréerait la
+ * fiche pour l'appeler, et le double appel passerait par la porte de côté.
+ */
+async function mentionReservation(contactId: string, contexte: Contexte, maintenant = new Date()): Promise<string> {
+  const blocage = (await blocagesDeDemarchage([contactId], contexte, maintenant)).get(contactId);
+  return blocage ? ` (${blocage.libelle})` : "";
+}
+
 export async function verifierEmailLibre(
   email: string | null,
   contexte: Contexte,
@@ -319,7 +330,7 @@ export async function verifierEmailLibre(
   }
 
   return avecManques(
-    echec(`Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}${suivi}.`, {
+    echec(`Cet email est déjà utilisé par ${existant.prenom} ${existant.nom}${suivi}${await mentionReservation(existant.id, contexte)}.`, {
       email: ["Adresse déjà présente dans la base."],
     }),
     ouvrir,
@@ -375,7 +386,7 @@ export async function verifierLinkedinLibre(
     );
   }
   return avecManques(
-    echec(`Ce profil LinkedIn est déjà celui de ${existant.prenom} ${existant.nom}${suivi}.`, {
+    echec(`Ce profil LinkedIn est déjà celui de ${existant.prenom} ${existant.nom}${suivi}${await mentionReservation(existant.id, contexte)}.`, {
       linkedinUrl: ["Profil déjà présent dans la base."],
     }),
     ouvrir,

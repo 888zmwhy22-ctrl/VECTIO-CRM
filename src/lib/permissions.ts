@@ -320,6 +320,12 @@ export const PERMISSIONS = [
     aide: "L'historique des fiches (compte, contact, besoin, candidat, consultant, mission, réclamation) : qui a changé quoi, et quand. Ouvre aussi les traces d'accès, avec leur propre permission. Sans cette case, la carte « Journal des modifications » n'apparaît nulle part. Réservée au COSMIC FOUNDER (lot 13).",
   },
   {
+    valeur: "LIBERER_RESERVATIONS",
+    domaine: "ADMINISTRATION",
+    libelle: "Libérer la réservation de n'importe quel contact",
+    aide: "Un contact avec qui un collègue a eu un vrai échange lui est réservé : il sort du mode appel des autres. Celui qui le suit et sa ligne hiérarchique peuvent toujours lever cette réservation ; cette case le permet sur tous les contacts. Chaque libération est journalisée. Réservée au COSMIC FOUNDER (lot 14).",
+  },
+  {
     valeur: "VALIDER_VARIABLES",
     domaine: "ADMINISTRATION",
     libelle: "Valider le variable du mois pour la paie",
