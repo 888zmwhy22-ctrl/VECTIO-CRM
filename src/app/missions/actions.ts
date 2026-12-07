@@ -25,6 +25,7 @@ import {
   archiverRenouvellement,
   changerTauxOccupation as changerTauxOccupationService,
   confirmerAccueilClient as confirmerAccueilClientService,
+  enregistrerConditionsHno as enregistrerConditionsHnoService,
   modifierMission,
   modifierRenouvellement,
   restaurerMission,
@@ -332,6 +333,18 @@ export async function changerTauxOccupation(id: string, taux: string): Promise<R
   return { succes: true, id };
 }
 
+/** Lot « Finance au jour et HNO » : majorations et astreintes planifiées. */
+export async function enregistrerConditionsHno(id: string, entree: unknown): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => enregistrerConditionsHnoService(id, entree, await contexteCourant()),
+    "Les conditions HNO n'ont pas pu être enregistrées.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirMission(id);
+  revalidatePath("/finance");
+  return { succes: true, id };
+}
 
 /**
  * LOT 10b — L'accueil du consultant chez le client, coché depuis la

@@ -22,6 +22,7 @@ import { enregistrerCraAction, enregistrerFactureAction } from "@/app/finance/ac
 import { cleJour } from "@/lib/periodes";
 import { formaterDate } from "@/lib/utils";
 import { TAUX_TVA_FACTURE, type ResultatAction } from "@/lib/validations";
+import { TYPES_HNO, type TypeHno } from "@/lib/referentiels";
 import type { MissionDuMoisFinance } from "@/lib/services/pilotage";
 
 const euros = (centimes: number) =>
@@ -29,6 +30,25 @@ const euros = (centimes: number) =>
 const jours = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 const versChamp = (date: Date | null) => (date ? cleJour(date) : "");
 const versSaisie = (centimes: number) => String(centimes / 100).replace(".", ",");
+
+/**
+ * Les quantités HNO se CHOISISSENT dans une liste (décision de Louis : en un
+ * clic, aucun texte libre) : demi-journées pour un samedi ou un dimanche,
+ * heures pleines pour la nuit, unités pour l'astreinte.
+ */
+function optionsQuantite(type: TypeHno) {
+  const pas = type === "SAMEDI" || type === "DIMANCHE_FERIE" ? 50 : 100;
+  const max = type === "SAMEDI" ? 500 : type === "DIMANCHE_FERIE" ? 1000 : type === "NUIT" ? 8000 : 3100;
+  const options = [];
+  for (let c = 0; c <= max; c += pas) options.push({ valeur: String(c / 100).replace(".", ","), libelle: c === 0 ? "0" : jours(c) });
+  return options;
+}
+const UNITES_HNO: Record<TypeHno, string> = {
+  SAMEDI: "jours",
+  DIMANCHE_FERIE: "jours",
+  NUIT: "heures",
+  ASTREINTE: "astreintes",
+};
 
 type Panneau = null | "cra" | "nouvelle-facture" | { facture: string };
 
@@ -73,6 +93,22 @@ function FormulaireCra({ mission, mois, fermer }: { mission: MissionDuMoisFinanc
         <input type="checkbox" name="valide" defaultChecked={cra?.valide ?? false} className="size-4 accent-marque" />
         Validé
       </label>
+      <fieldset className="grid gap-3 sm:col-span-full sm:grid-cols-4" data-hno-cra>
+        <legend className="mb-1 text-xs text-texte-doux">
+          Heures non ouvrées du mois — valorisées selon les conditions HNO de la mission
+        </legend>
+        {TYPES_HNO.map((type) => (
+          <ChampFormulaire key={type.valeur} id={`hno-${type.valeur}-${mission.id}`} libelle={`${type.libelle} (${UNITES_HNO[type.valeur]})`}>
+            <ListeChoix
+              id={`hno-${type.valeur}-${mission.id}`}
+              name={`hno_${type.valeur}`}
+              options={optionsQuantite(type.valeur)}
+              valeurInitiale={jours(cra?.hno[type.valeur] ?? 0)}
+              aria-label={`${type.libelle} (${UNITES_HNO[type.valeur]})`}
+            />
+          </ChampFormulaire>
+        ))}
+      </fieldset>
       <div className="flex gap-2">
         <Envoyer libelle="Enregistrer le CRA" />
         <Bouton type="button" variante="fantome" taille="sm" onClick={fermer}>
@@ -100,10 +136,10 @@ function FormulaireFacture({
     if (etat?.succes) fermer();
   }, [etat, fermer]);
   const erreurs = etat && !etat.succes ? etat.erreurs : undefined;
-  // Une nouvelle facture propose jours du CRA (ou prévus) × TJM vendu : un
-  // point de départ, que l'on corrige.
-  const joursFactures = mission.cra?.joursCentiemes ?? mission.joursPrevusCentiemes;
-  const htPropose = mission.tjmVendu !== null ? Math.round((joursFactures * mission.tjmVendu) / 100) * 100 : null;
+  // Une nouvelle facture propose jours du CRA (ou prévus) × TJM vendu, plus
+  // les HNO côté vente : un point de départ, que l'on corrige.
+  // Le calcul (HNO comprises) est fait au serveur : l'écran ne fait que l'afficher.
+  const htPropose = mission.htProposeCentimes;
   const regleeParQonto = facture?.reglementSource === "QONTO";
   const id = facture?.id ?? `nouvelle-${mission.id}`;
   return (

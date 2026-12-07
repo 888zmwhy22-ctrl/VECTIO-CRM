@@ -38,6 +38,7 @@ import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
+import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
@@ -3082,6 +3083,106 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
 }
 
 /**
+ * 41. FINANCE AU JOUR ET HNO (07/12/2026). Quatre invariants, aucune valeur :
+ *  - une case ESTIMÉE (CRA théorique) le dit : « ≈ », `data-estime` et un
+ *    survol qui nomme l'estimation — et une case qui porte « ≈ » est estimée ;
+ *  - un mois sans AUCUN CRA en base n'a, s'il a du réalisé, qu'un réalisé
+ *    estimé : il ne passe jamais pour du réel ;
+ *  - rien de réel ni d'estimé après aujourd'hui ;
+ *  - au jour et à la semaine, sans marge réelle connue, aucun EBITDA réel.
+ * Et la carte « Aujourd'hui » est là.
+ */
+async function laFinanceAuJour(utilisateurs: Personne[]) {
+  titre("41. Finance au jour : l'estimé se dit, rien après aujourd'hui, coût inconnu jamais zéro");
+  if (!ESPACE_FINANCE) return;
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+    return;
+  }
+  type Case = { periode: string; indicateur: string; texte: string; estime: boolean; titre: string };
+  const lireCases = (html: string): Case[] => {
+    const resultat: Case[] = [];
+    for (const ligne of html.split('data-periode="').slice(1)) {
+      const periode = ligne.slice(0, ligne.indexOf('"'));
+      const corps = ligne.slice(0, ligne.indexOf("</tr>"));
+      for (const m of corps.matchAll(/<td([^>]*)>([^<]*)</g)) {
+        const attributs = m[1];
+        const indicateur = attributs.match(/data-indicateur="([^"]*)"/)?.[1];
+        if (!indicateur) continue;
+        resultat.push({
+          periode,
+          indicateur,
+          texte: m[2].replace(/&nbsp;|\u00a0|\u202f/g, " ").trim(),
+          estime: /data-estime/.test(attributs),
+          titre: (attributs.match(/title="([^"]*)"/)?.[1] ?? "").replace(/&#x27;/g, "'"),
+        });
+      }
+    }
+    return resultat;
+  };
+  const jour = (date: Date) => cleJour(date);
+  const aujourdhui = new Date();
+  const dans10 = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate() + 10);
+  const moisCourant = jour(aujourdhui).slice(0, 7);
+
+  const pages = {
+    jour: await ouvrir(`/finance?societe=GROUPE&vue=JOUR&plage=31&fin=${jour(dans10)}`, fondateur),
+    semaine: await ouvrir("/finance?societe=GROUPE&vue=SEMAINE&plage=13", fondateur),
+    mois: await ouvrir(`/finance?societe=GROUPE&vue=MOIS&plage=12&fin=${jour(aujourdhui)}`, fondateur),
+  };
+  verifier(
+    "l'espace Finance répond au jour, à la semaine et au mois",
+    Object.values(pages).every((p) => p.statut === 200),
+    Object.entries(pages).map(([v, p]) => `${v} ${p.statut}`).join(", "),
+  );
+  verifier("la carte « Aujourd'hui » est là", pages.mois.html.includes("data-aujourdhui"));
+
+  const toutes = Object.values(pages).flatMap((p) => lireCases(p.html));
+  const malDites = toutes.filter(
+    (c) => c.estime !== c.texte.startsWith("≈") || (c.estime && !c.titre.includes("CRA théorique")),
+  );
+  verifier(
+    "une case estimée porte « ≈ », data-estime et le survol « CRA théorique » — et seulement elle",
+    toutes.length > 0 && malDites.length === 0,
+    malDites.slice(0, 3).map((c) => `${c.periode} ${c.indicateur} « ${c.texte} »`).join(" ; ") || "aucune case lue",
+  );
+
+  const crasDuMois = await db.craMensuel.count({ where: { mois: moisCourant } });
+  const realiseDuMois = lireCases(pages.mois.html).find((c) => c.periode === moisCourant && c.indicateur === "CA réalisé");
+  verifier(
+    "un mois sans aucun CRA n'affiche qu'un réalisé estimé, jamais du réel",
+    crasDuMois > 0 || !realiseDuMois || realiseDuMois.texte === "—" || realiseDuMois.estime,
+    `${moisCourant} : « ${realiseDuMois?.texte} » sans data-estime.`,
+  );
+  verifier(
+    "le mois en cours a bien un réalisé (estimé) quand des missions courent",
+    realiseDuMois !== undefined && realiseDuMois.texte !== "—",
+    `${moisCourant} : « ${realiseDuMois?.texte ?? "absent"} ».`,
+  );
+
+  const futurs = lireCases(pages.jour.html).filter(
+    (c) => /^\d{4}-\d{2}-\d{2}$/.test(c.periode) && c.periode > jour(aujourdhui) && ["CA réalisé", "Marge réelle", "EBITDA réel"].includes(c.indicateur),
+  );
+  const futursRemplis = futurs.filter((c) => c.texte !== "—" || c.estime);
+  verifier(
+    "rien de réel ni d'estimé après aujourd'hui",
+    futurs.length > 0 && futursRemplis.length === 0,
+    futursRemplis.slice(0, 3).map((c) => `${c.periode} ${c.indicateur} « ${c.texte} »`).join(" ; ") || "aucun jour futur lu",
+  );
+
+  const inventes: string[] = [];
+  for (const page of [pages.jour, pages.semaine]) {
+    const cases = lireCases(page.html);
+    for (const marge of cases.filter((c) => c.indicateur === "Marge réelle" && c.texte === "—")) {
+      const ebitda = cases.find((c) => c.periode === marge.periode && c.indicateur === "EBITDA réel");
+      if (ebitda && ebitda.texte !== "—") inventes.push(marge.periode);
+    }
+  }
+  verifier("au jour et à la semaine, sans marge réelle, aucun EBITDA réel", inventes.length === 0, inventes.slice(0, 5).join(", "));
+}
+
+/**
  * 40. CHAQUE LIEN DE L'ESPACE FINANCE S'OUVRE (Finance v2, 07/12/2026). En
  * « voir comme » un Founder, « Charges mensuelles » tombait en 404 : la page
  * lisait les charges derrière le contrôle d'ÉCRITURE, que « voir comme »
@@ -3459,6 +3560,7 @@ async function main() {
     await leTableauDeBordDuLot16(utilisateurs);
     await lEspaceFinance(utilisateurs);
     await chaqueLienDeLaFinanceSOuvre(utilisateurs);
+    await laFinanceAuJour(utilisateurs);
     await lesProfilsQuiCorrespondent(utilisateurs);
     await claudeResteEteint(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);

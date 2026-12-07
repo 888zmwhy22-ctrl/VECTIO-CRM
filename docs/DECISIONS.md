@@ -112,6 +112,28 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Finance au jour et HNO (07/12/2026)
+
+Règle 57 (complétée). Couvert par `tests/services/espace-finance.test.ts`
+et `npm run test:ecrans` (contrôle 41, vérifié dans les deux sens : sans
+`data-estime`, il devient rouge). Même interrupteur `ESPACE_FINANCE`. Migration
+additive `20261220090000_finance_jour_hno` (deux tables, trois colonnes).
+⚠️ Après la livraison, relancer `npm run dev` : le client Prisma change.
+
+- [ ] Finance › Jour et Semaine : CA, marge, occupation, EBITDA et EBIT
+      partout ; l'estimé en « ≈ » italique, le survol « estimé (CRA
+      théorique) » ; rien après aujourd'hui
+- [ ] Un CRA saisi fait passer son mois de « ≈ » à réel, jour par jour
+- [ ] La carte « Aujourd'hui » : marge et EBITDA du jour, mois à date ; un
+      samedi, « n'est pas un jour ouvré »
+- [ ] Un mois sans charges reprend le dernier saisi, en « ≈ »
+- [ ] Fiche mission › Conditions HNO : listes de pourcentages, montant fixe,
+      astreinte à la semaine ou au jour, astreintes planifiées ; le côté
+      achat absent pour qui ne voit pas le coût
+- [ ] Finance › Saisie › CRA : les quatre lignes HNO en listes ; la facture
+      proposée les compte
+- [ ] Paramètres financiers : « Heures par jour » (7 par défaut)
+
 ### Espace Finance v2 — période, courbe, page Saisie (07/12/2026)
 
 Règle 57. Couvert par `tests/services/espace-finance.test.ts` et

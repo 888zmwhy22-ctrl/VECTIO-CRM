@@ -2175,10 +2175,9 @@ décision, pas paraphraser le *quoi* du code.
       dernière période saisie, un « — » est un trou, jamais un zéro) ; puis
       le tableau, une ligne par période — CA prévu, réalisé, facturé ; marge
       prévue et réelle ; occupation prévue et réelle ; EBITDA et EBIT prévus
-      et réels. Trimestre, semestre et année sont la SOMME des mois. En jour
-      et en semaine, seuls le prévu (`previsionSurPeriodes`, même règle que
-      `previsionMensuelle`) et le CA facturé s'affichent : CRA, coûts réels
-      et charges sont mensuels, et l'écran le dit. Les missions du mois et
+      et réels. Trimestre, semestre et année sont la SOMME des mois. Toutes
+      les vues ont tous les indicateurs (lot « Finance au jour et HNO »,
+      ci-dessous). Les missions du mois et
       le détail des créances vivent sur `/finance/saisie`. Par
       société, ou le GROUPE, qui est la SOMME de ses sociétés et non un calcul
       de plus. Allumé, il REMPLACE l'onglet Finance du tableau de bord
@@ -2212,10 +2211,45 @@ décision, pas paraphraser le *quoi* du code.
       rien écrire. Elles se LISENT avec `VOIR_FINANCE` et s'écrivent avec
       `SAISIR_FINANCE` hors « voir comme » (`peutSaisirFinance`) : lire par
       la porte d'écriture renvoyait un 404 en « voir comme » un Founder.
+    - **LA FINANCE AU JOUR** (lot « Finance au jour et HNO », 07/12/2026) :
+      `productionSurPeriodes` (`src/lib/finance.ts`, pur) produit le prévu et
+      le réel de n'importe quelle période — `previsionSurPeriodes` et
+      `previsionMensuelle` n'en sont que des lectures. Le réel est le CRA
+      RÉEL, réparti au prorata des jours ouvrés de son mois, et ailleurs le
+      CRA THÉORIQUE (chaque jour ouvré, FÉRIÉS EXCLUS, au TJM vendu et au coût
+      journalier, astreintes planifiées comprises), jusqu'à AUJOURD'HUI
+      seulement ; un CRA saisi remplace l'estimation de son mois. Une valeur
+      estimée porte « ≈ », l'italique, `data-estime` et le survol « estimé
+      (CRA théorique) ». Les charges passent par `chargesAuProrata` : prorata
+      des jours ouvrés, un mois vide reprend le dernier saisi (« estimé »),
+      aucun avant = inconnu. La marge réelle officielle (`lireMargeReelle`)
+      ne vaut que pour un mois clos sans estimation ; sinon celle des CRA. La
+      carte « Aujourd'hui » (marge et EBITDA du jour, mois à date) est la
+      somme des sociétés. Marge réelle, EBITDA et EBIT réels et la carte
+      restent MASQUÉS sans `FINANCE_VOIR_COUTS` (règle 19), estimés compris.
+    - **LES HNO** (heures non ouvrées) : `majorations_hno` (mission, côté
+      VENTE ou ACHAT, type SAMEDI / DIMANCHE_FERIE / NUIT / ASTREINTE, mode
+      AUCUNE / POURCENT / MONTANT — jamais supprimée, « aucune » à la place)
+      et `Mission.uniteAstreinte` / `astreintesPlanifiees`, écrits par
+      `enregistrerConditionsHno` (`missions.ts` : droit de modifier la
+      mission, `PLACEMENT_SAISIR_TJM_VENDU` pour la vente,
+      `FINANCE_MODIFIER_COUTS` pour l'achat, journal en résumé texte
+      `majorationsHno`) ; `hno_cra` (quantités du CRA réel, en centièmes,
+      écrites par `enregistrerCra`, journal `hno`). Un seul calcul,
+      `valoriserHno` (`finance.ts`) : CA, marge réelle, coût réel
+      (`imputerCoutsReels` — donc le variable ; un mois validé ne bouge
+      pas), facture proposée (`htProposeCentimes`, calculée au serveur).
+      L'heure de nuit divise par les « heures par jour » des Paramètres
+      financiers (7 par défaut). Le prévu ne compte que les astreintes
+      PLANIFIÉES ; les autres HNO n'entrent qu'avec le CRA réel, et l'écran
+      le dit. Tout se choisit dans des listes, sauf le montant d'un forfait.
+      Le coût d'achat des HNO ne s'ajoute qu'à un coût tiré des jours : une
+      paie Payfit le contient déjà.
     - `tests/services/espace-finance.test.ts` ; `npm run test:ecrans`
       (contrôle 37 : Groupe = somme, coût inconnu jamais zéro, aucune facture
       en double ; contrôle 40 : chaque lien de l'espace s'ouvre, en COSMIC
-      FOUNDER, en Founder et en « voir comme » un Founder).
+      FOUNDER, en Founder et en « voir comme » un Founder ; contrôle 41 :
+      l'estimé se dit, rien après aujourd'hui, sans marge pas d'EBITDA).
 
 58. **La prospection se fait dans le Mode appel** (lot 18, interrupteur
     `MODE_APPEL_SEUL`, décision de Louis du 07/12/2026). La base de

@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * La courbe de l'espace Finance (Finance v2) : un indicateur, deux traits.
+ * La courbe de l'espace Finance (Finance v2) : un indicateur, trois traits.
  * « Prévu » en tirets (calculé depuis le CRM), « Réel » en trait plein
- * (factures et CRA saisis, Qonto / Payfit le jour où ils sont allumés). Le
- * réel s'arrête à la dernière période qui en a : le serveur envoie `null`
- * au-delà, et la courbe s'interrompt au lieu de plonger à zéro.
+ * (factures et CRA saisis, Qonto / Payfit le jour où ils sont allumés) et,
+ * depuis le lot « Finance au jour et HNO », « Estimé (CRA théorique) » en
+ * pointillés serrés là où aucun CRA réel n'existe encore. Rien au-delà
+ * d'aujourd'hui : le serveur envoie `null`, et la courbe s'interrompt au lieu
+ * de plonger à zéro.
  *
  * L'écran ne calcule rien (règle 21) : il reçoit des centimes (ou des
  * pourcentages) et ne fait que les diviser pour l'affichage (règle 27). Les
@@ -15,7 +17,7 @@
 
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-export type PointCourbe = { libelle: string; prevu: number | null; reel: number | null };
+export type PointCourbe = { libelle: string; prevu: number | null; reel: number | null; estime: number | null };
 
 const COULEUR_PREVU = "var(--color-texte-doux)";
 const COULEUR_REEL = "var(--color-marque-texte)";
@@ -60,10 +62,17 @@ function Survol({
         <span className="inline-block w-4 border-t-2 border-dashed border-texte-doux" aria-hidden />
         Prévu <span className="ml-auto pl-3 tabular-nums">{valeurDe("prevu")}</span>
       </p>
-      <p className="flex items-center gap-2">
-        <span className="inline-block w-4 border-t-2 border-marque-texte" aria-hidden />
-        Réel <span className="ml-auto pl-3 tabular-nums">{valeurDe("reel")}</span>
-      </p>
+      {valeurDe("reel") === "—" && valeurDe("estime") !== "—" ? (
+        <p className="flex items-center gap-2">
+          <span className="inline-block w-4 border-t-2 border-dotted border-marque-texte" aria-hidden />
+          Estimé (CRA théorique) <span className="ml-auto pl-3 tabular-nums">{valeurDe("estime")}</span>
+        </p>
+      ) : (
+        <p className="flex items-center gap-2">
+          <span className="inline-block w-4 border-t-2 border-marque-texte" aria-hidden />
+          Réel <span className="ml-auto pl-3 tabular-nums">{valeurDe("reel")}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -135,6 +144,18 @@ export function CourbeFinance({
             dataKey="reel"
             stroke={COULEUR_REEL}
             strokeWidth={2}
+            dot={unSeulPoint ? { r: 4 } : false}
+            activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+          <Line
+            name="Estimé (CRA théorique)"
+            type="monotone"
+            dataKey="estime"
+            stroke={COULEUR_REEL}
+            strokeWidth={2}
+            strokeDasharray="2 3"
             dot={unSeulPoint ? { r: 4 } : false}
             activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
             isAnimationActive={false}

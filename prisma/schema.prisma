@@ -1592,6 +1592,16 @@ model Mission {
   fraisForfaitSite        Boolean @default(false)
   fraisTicketRestaurant   Boolean @default(false)
 
+  /// Lot « Finance au jour et HNO » — une astreinte se compte à la SEMAINE ou
+  /// au JOUR (`UNITES_ASTREINTE`) : c'est l'unité du forfait et du CRA.
+  uniteAstreinte       String @default("SEMAINE")
+  /// Astreintes PLANIFIÉES par mois (dans l'unité ci-dessus) : seules HNO que
+  /// l'estimation compte. Vide = aucune. Les autres HNO n'entrent qu'avec le
+  /// CRA réel.
+  astreintesPlanifiees Int?
+  /// Les majorations HNO, côté vente et côté achat (`majorations_hno`).
+  majorationsHno       MajorationHno[]
+
   notes String?
 
   creeLe    DateTime @default(now())
@@ -2297,7 +2307,59 @@ model CraMensuel {
 
   @@index([mois])
   @@index([candidatId])
+  /// Lot « Finance au jour et HNO » : les heures non ouvrées du mois.
+  hno HnoCra[]
+
   @@map("cra_mensuels")
+}
+
+/// Lot « Finance au jour et HNO » — une majoration d'heures non ouvrées sur
+/// une mission, côté VENTE (le client) ou ACHAT (le consultant). Une ligne
+/// par côté et par type ; « aucune » se dit par le mode `AUCUNE`, jamais par
+/// une suppression (règle 8). Journalisée sur la mission (champ
+/// « Majorations HNO »). Tout est facultatif.
+model MajorationHno {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// VENTE | ACHAT (`COTES_HNO`).
+  cote  String
+  /// SAMEDI | DIMANCHE_FERIE | NUIT | ASTREINTE (`TYPES_HNO`).
+  type  String
+  /// AUCUNE | POURCENT | MONTANT (`MODES_MAJORATION_HNO`).
+  mode  String @default("AUCUNE")
+  /// POURCENT : centièmes de % (25 % → 2500) ; MONTANT : centimes, par jour,
+  /// par heure ou par astreinte selon le type (règle 27).
+  valeur Int   @default(0)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([missionId, cote, type])
+  @@map("majorations_hno")
+}
+
+/// Lot « Finance au jour et HNO » — une ligne d'heures non ouvrées d'un CRA :
+/// jours (samedi, dimanche / férié), heures (nuit) ou astreintes, en
+/// CENTIÈMES. Zéro plutôt qu'une suppression (règle 8). Journalisée avec le
+/// CRA saisi (champ « HNO »).
+model HnoCra {
+  id String @id @default(cuid())
+
+  craId String
+  cra   CraMensuel @relation(fields: [craId], references: [id], onDelete: Restrict)
+
+  /// `TYPES_HNO`.
+  type              String
+  quantiteCentiemes Int    @default(0)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([craId, type])
+  @@map("hno_cra")
 }
 
 /// Le coût employeur d'une personne sur un mois.
@@ -4613,6 +4675,10 @@ model ParametresFinanciers {
   /// PRIX DE VENTE (40 % salarié, 25 % freelance : décision de Louis).
   objectifMargeSalarieCentiemes    Int  @default(4000)
   objectifMargeFreelanceCentiemes  Int  @default(2500)
+  /// Lot « Finance au jour et HNO » : heures par jour, en centièmes (7 → 700),
+  /// pour valoriser une heure de nuit (TJM ou coût ÷ heures). 7 par défaut
+  /// (décision de Louis du 07/12/2026).
+  heuresParJourCentiemes           Int  @default(700)
 
   modifieParId String?
   modifiePar   Utilisateur? @relation("ParametresFinanciersModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
