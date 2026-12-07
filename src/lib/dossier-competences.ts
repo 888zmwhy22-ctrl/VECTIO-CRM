@@ -710,3 +710,67 @@ export function formationTientEnPage1(competences: readonly string[], langues: r
   for (let k = 0; k < nFormations; k++) y += k < nFormations - 1 ? HAUTEUR_LIGNE_FORMATION + ECART_FORMATION : HAUTEUR_LIGNE_FORMATION;
   return y + HAUTEUR_LIGNE <= LIMITE_PAGE_1;
 }
+
+// -----------------------------------------------------------------------------
+//  Lot 20 : le CV PSEUDONYMISÉ avant de partir chez Claude
+// -----------------------------------------------------------------------------
+
+const VARIANTES: Record<string, string> = {
+  a: "aàâä", c: "cç", e: "eéèêë", i: "iîï", o: "oôö", u: "uùûü", y: "yÿ",
+};
+
+/** Un mot qui se retrouve avec ou sans accents, sans tenir compte de la casse. */
+function motifSansAccent(mot: string): string {
+  return [...normaliser(mot)]
+    .map((lettre) => (VARIANTES[lettre] ? `[${VARIANTES[lettre]}${VARIANTES[lettre].toLocaleUpperCase("fr-FR")}]` : lettre.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .join("");
+}
+
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
+/**
+ * Un numéro : 9 chiffres au moins, avec ou sans indicatif, espaces, points ou
+ * tirets — SUR UNE LIGNE : traverser un retour à la ligne avalait le code
+ * postal de la ligne suivante.
+ */
+const TELEPHONE = /(?:\+\d{1,3}[ \t.-]?)?(?:\(0\)[ \t.-]?)?\d(?:[ \t.-]?\d){8,13}/g;
+const PROFIL_EN_LIGNE = /(?:https?:\/\/)?(?:[\w-]+\.)?(?:linkedin\.com|github\.com|gitlab\.com|malt\.fr|viadeo\.com)\/\S*/gi;
+const ADRESSE = /^.*\b\d{1,4}\s*(?:bis|ter)?,?\s+(?:rue|avenue|av\.|boulevard|bd|allée|allee|chemin|place|impasse|route|quai|cours)\b.*$/gimu;
+const CODE_POSTAL_VILLE = /^\s*\d{5}\s+[\p{L}' -]{2,40}\s*$/gmu;
+// Une étiquette restée seule une fois son lien ou son numéro retiré
+// (« LinkedIn : », « Tél. : ») ne dit plus rien et trahit ce qui a été ôté.
+const ETIQUETTE_ORPHELINE = /^[ \t]*(?:linkedin|github|gitlab|malt|viadeo|e-?mail|courriel|t[ée]l[ée]?(?:phone)?\.?|mobile|portable|adresse)[ \t]*:?[ \t]*$/gimu;
+
+/**
+ * Ce que Claude reçoit du CV : le texte, SANS le nom (remplacé par le
+ * trigramme), sans email, numéro, profil en ligne ni adresse postale — même
+ * ceux d'une autre personne, qu'on ne sait pas distinguer et qui n'aident pas
+ * à écrire un dossier. Le prénom seul est remplacé aussi : un CV signe souvent
+ * « Lowen » au bas d'une lettre. Les DATES (« 2018 – 2023 ») ne ressemblent
+ * pas à un numéro : il faut neuf chiffres d'affilée.
+ */
+export function pseudonymiserCv(
+  texte: string,
+  identite: { prenom: string; nom: string },
+  code: string,
+): string {
+  let resultat = texte
+    .replace(PROFIL_EN_LIGNE, "")
+    .replace(EMAIL, "")
+    .replace(TELEPHONE, "")
+    .replace(ADRESSE, "")
+    .replace(ETIQUETTE_ORPHELINE, "")
+    .replace(CODE_POSTAL_VILLE, "");
+  const mots = [...`${identite.prenom} ${identite.nom}`.split(/[\s-]+/)].filter((mot) => normaliser(mot).length >= 2);
+  // Les plus longs d'abord : « Jean-Marc » avant « Jean ».
+  for (const mot of mots.sort((a, b) => b.length - a.length)) {
+    resultat = resultat.replace(new RegExp(`(?<![\\p{L}])${motifSansAccent(mot)}(?![\\p{L}])`, "giu"), code);
+  }
+  // « L_CO L_CO » quand prénom et nom se suivaient.
+  return resultat.replace(new RegExp(`${code}(?:[\\s-]+${code})+`, "g"), code);
+}
+
+/** Le besoin, sans le nom du client : il ne sert pas à ordonner un dossier. */
+export function besoinSansClient(texte: string, client: string | null): string {
+  if (!client || normaliser(client).length < 2) return texte;
+  return texte.replace(new RegExp(`(?<![\\p{L}])${motifSansAccent(client).replace(/\s+/g, "\\s+")}(?![\\p{L}])`, "giu"), "le client");
+}

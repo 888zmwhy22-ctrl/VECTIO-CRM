@@ -14,9 +14,9 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { preparerDossierCompetences } from "@/lib/services/dossier-competences";
-import { EditeurDossier } from "./editeur-dossier";
+import { dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
+import { DossierAvecClaude } from "./dossier-avec-claude";
 
 export const metadata: Metadata = { title: "Dossier de compétences" };
 export const dynamic = "force-dynamic";
@@ -28,7 +28,9 @@ export default async function PageDossierCompetences({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  if (!fonctionActive("DOSSIER_COMPETENCES")) notFound();
+  // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
+  if (!(await dossierCompetencesOuvert())) notFound();
+  const claude = await etatActivationClaude();
   const { id } = await params;
   const recherche = await searchParams;
   const besoin = typeof recherche.besoin === "string" ? recherche.besoin : undefined;
@@ -39,13 +41,18 @@ export default async function PageDossierCompetences({
     <>
       <EnTetePage
         titre="Dossier de compétences"
-        sousTitre="Lu dans le CV de la fiche, sans IA : relisez et corrigez avant de générer."
+        sousTitre="Lu dans le CV de la fiche : relisez et corrigez avant de générer."
       />
       <div className="px-8 py-6">
         {preparation.succes ? (
           // Changer de besoin relit le CV : l'éditeur repart du nouveau
           // brouillon (un état React initialisé une fois ne suivrait pas).
-          <EditeurDossier key={preparation.donnees.besoinId ?? "neutre"} candidatId={id} preparation={preparation.donnees} />
+          <DossierAvecClaude
+            key={preparation.donnees.besoinId ?? "neutre"}
+            candidatId={id}
+            preparation={preparation.donnees}
+            claude={claude.dossier ? { configure: true } : null}
+          />
         ) : (
           <Carte className="flex flex-col gap-2 p-5">
             <p className="text-sm text-texte">{preparation.message}</p>

@@ -1,0 +1,347 @@
+/**
+ * =============================================================================
+ *  Lot 20 — Claude dans le CRM (décisions de Louis du 07/12/2026)
+ * =============================================================================
+ *  Rien n'est allumé dans le code : le COSMIC FOUNDER active Claude depuis
+ *  Administration › IA, usage par usage, et rien ne s'allume sans clé. Ce qui
+ *  part est pseudonymisé ; le plafond du mois (100 $, alerte à 80 $) arrête
+ *  les appels ; chaque appel laisse sa ligne avec son coût, sans contenu.
+ * =============================================================================
+ */
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/lib/db";
+import { coutEnMicrodollars, etatDuPlafond } from "@/lib/ia/tarifs";
+import { CONSIGNE_DOSSIER, type DemandeDossierIa, type DossierIa } from "@/lib/ia/dossier";
+import { ordreSur, type DemandeReclassement } from "@/lib/ia/reclassement";
+import type { ServiceIa } from "@/lib/ia/extraction";
+import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
+import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
+import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
+import { lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
+import { deposerDocument } from "@/lib/services/documents";
+import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
+import { docxAvecTexte } from "../cv/fabriquer-cv";
+import {
+  attendreEchec,
+  attendreReussite,
+  contexteDUn,
+  creerCandidatEnBase,
+  creerCompte,
+  creerUtilisateur,
+  joindreDocument,
+} from "../outils";
+
+const MAINTENANT = new Date("2026-12-07T10:00:00");
+const refus = async () => ({ succes: false as const, message: "non" });
+
+const ENVIRONNEMENT_INITIAL = process.env.ENVIRONNEMENT;
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  // La ligne des réglages n'est pas vidée entre deux tests : on la rend telle
+  // que la migration la pose, pour ce fichier comme pour les suivants.
+  await db.parametresPilotage.updateMany({
+    data: { claudeDossierActif: false, claudeProfilsActif: false, plafondIaDollarsMois: 100, alerteIaDollarsMois: 80 },
+  });
+  if (ENVIRONNEMENT_INITIAL === undefined) delete process.env.ENVIRONNEMENT;
+  else process.env.ENVIRONNEMENT = ENVIRONNEMENT_INITIAL;
+});
+
+function poserLaCle() {
+  vi.stubEnv("IA_FOURNISSEUR", "claude");
+  vi.stubEnv("CLE_API_ANTHROPIC", "cle-de-test");
+}
+
+async function reglages(donnees: { claudeDossierActif?: boolean; claudeProfilsActif?: boolean; plafondIaDollarsMois?: number; alerteIaDollarsMois?: number }) {
+  await db.parametresPilotage.upsert({ where: { id: "GENERAL" }, create: { id: "GENERAL", ...donnees }, update: donnees });
+}
+
+/** Un faux Claude, qui facture comme le vrai et garde ce qu'il a reçu. */
+function fauxClaude(dossier?: Partial<DossierIa>) {
+  const recus: { dossier: DemandeDossierIa[]; reclassement: DemandeReclassement[] } = { dossier: [], reclassement: [] };
+  const service: ServiceIa = {
+    fournisseur: "anthropic",
+    modele: "claude-sonnet-5-5",
+    extraireDUneReunion: refus,
+    actualitesDuCompte: refus,
+    async redigerDossier(demande) {
+      recus.dossier.push(demande);
+      return {
+        succes: true,
+        dossier: {
+          intitule: "Data Engineer GCP",
+          poste: "Data Engineer",
+          anneesExperience: "8 ans d'expérience",
+          competences: ["Langages : Python, SQL"],
+          langues: [
+            { langue: "Français", niveau: "langue maternelle", niveauEstime: false },
+            { langue: "Anglais", niveau: "professionnel", niveauEstime: true },
+          ],
+          formations: [{ annee: "2018", diplome: "Master", etablissement: "Université Fictive de Lyon" }],
+          experiences: [
+            { periode: "Depuis Mars 2022", entreprise: "Fromageries Imaginaires", titre: "Data Engineer", contexte: "Refonte.", missions: ["Conception des pipelines."] },
+          ],
+          pitch: "Le candidat (réf. C_FE) est Data Engineer.",
+          remarques: [],
+          ...dossier,
+        },
+        jetonsEntree: 10_000,
+        jetonsSortie: 4_000,
+        jetonsLectureCache: null,
+        jetonsEcritureCache: null,
+      };
+    },
+    async reclasserProfils(demande) {
+      recus.reclassement.push(demande);
+      // L'inverse de l'ordre reçu, plus un numéro inventé et un doublon.
+      const ordre = [...demande.profils].reverse().map((p) => ({ profil: p.numero, raison: `Raison ${p.numero}` }));
+      return {
+        succes: true,
+        reclassement: { ordre: [{ profil: 99, raison: "inventé" }, ...ordre, ordre[0]] },
+        jetonsEntree: 4_000,
+        jetonsSortie: 1_000,
+        jetonsLectureCache: null,
+        jetonsEcritureCache: null,
+      };
+    },
+  };
+  return { service, recus };
+}
+
+async function candidatAvecCv() {
+  const bm = await creerUtilisateur("MANAGER");
+  const candidat = await creerCandidatEnBase({
+    prenom: "Camille",
+    nom: "Ferrand",
+    email: "camille.ferrand@exemple.test",
+    telephone: "06 98 11 22 33",
+    proprietaireId: bm.id,
+  });
+  const cv = await docxAvecTexte([...CV_CAMILLE_FERRAND, "linkedin.com/in/camille-ferrand", "12 rue des Lilas"]);
+  attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, { nom: "cv.docx", tailleOctets: cv.byteLength, contenu: cv }, contexteDUn(bm)));
+  return { bm, candidat };
+}
+
+describe("ce que coûte un appel, et le plafond", () => {
+  it("se calcule en millionièmes de dollar entiers, au tarif de Sonnet 5.5", () => {
+    // 10 000 × 2 $/M + 4 000 × 10 $/M = 0,02 + 0,04 = 0,06 $
+    expect(coutEnMicrodollars("claude-sonnet-5-5", { jetonsEntree: 10_000, jetonsSortie: 4_000 })).toBe(60_000);
+    // Une lecture de cache coûte vingt fois moins qu'une entrée.
+    expect(coutEnMicrodollars("claude-sonnet-5-5", { jetonsEntree: 0, jetonsSortie: 0, jetonsLectureCache: 10_000 })).toBe(1_000);
+    expect(coutEnMicrodollars("modele-inconnu", { jetonsEntree: 1, jetonsSortie: 1 })).toBeNull();
+  });
+
+  it("alerte à 80 $, s'arrête à 100 $", () => {
+    expect(etatDuPlafond(79_999_999, 100, 80)).toBe("NORMAL");
+    expect(etatDuPlafond(80_000_000, 100, 80)).toBe("ALERTE");
+    expect(etatDuPlafond(100_000_000, 100, 80)).toBe("ATTEINT");
+    expect(etatDuPlafond(0, 0, 0)).toBe("ATTEINT");
+  });
+
+  it("vaut 100 $ et 80 $ par défaut", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const etat = await lireConsommationIa(contexteDUn(fondateur), MAINTENANT);
+    expect(etat).toMatchObject({ plafondDollars: 100, alerteDollars: 80, etat: "NORMAL" });
+    expect(await lireConsommationIa(contexteDUn(await creerUtilisateur("MANAGER")), MAINTENANT)).toBeNull();
+  });
+});
+
+describe("ce qui part chez Claude", () => {
+  it("le CV sans nom, email, numéro, profil en ligne ni adresse — les dates restent", () => {
+    const texte = [...CV_CAMILLE_FERRAND, "Linkedin : https://www.linkedin.com/in/camille-ferrand", "12 rue des Lilas", "Signé : Camille"].join("\n");
+    const envoye = pseudonymiserCv(texte, { prenom: "Camille", nom: "Ferrand" }, "C_FE");
+    expect(envoye).not.toMatch(/ferrand|camille|@|06 98|linkedin|rue des lilas|69002/i);
+    expect(envoye).toContain("C_FE");
+    expect(envoye).toContain("03/2022");
+    expect(envoye).toContain("01/2019 - 02/2022");
+  });
+
+  it("le besoin sans le nom du client", () => {
+    expect(besoinSansClient("Société Générale cherche un Data Engineer pour SOCIETE GENERALE", "Société Générale")).toBe(
+      "le client cherche un Data Engineer pour le client",
+    );
+  });
+
+  it("la consigne reprend les règles du guide de Louis", () => {
+    const guide = readFileSync(path.join(process.cwd(), "docs/GUIDE_EXTRACTION.md"), "utf8");
+    for (const phrase of [
+      "on ne résume pas, on ne coupe pas",
+      "Règle d'or, non négociable : ne jamais inventer, ne jamais supprimer.",
+      "Les noms d'entreprises/clients sont en MAJUSCULES.",
+      "l'ordre chronologique ne change jamais",
+      "50 à 100 mots",
+      "Ne recopie pas mot pour mot des phrases du besoin client",
+      "Grossir une réalisation mineure en réalisation majeure.",
+      "un dossier neutre mais complet vaut mieux qu'un dossier orienté sur une mauvaise interprétation",
+    ]) {
+      expect(guide.replace(/\s+/g, " ")).toContain(phrase);
+      expect(CONSIGNE_DOSSIER.replace(/\s+/g, " ")).toContain(phrase);
+    }
+    // Ses étapes de dossiers n'ont pas de sens dans le CRM.
+    expect(CONSIGNE_DOSSIER).not.toMatch(/A_traiter|Archive\/|docx_builder|python/);
+  });
+
+  it("l'ordre rendu est sûr : inconnus et doublons ignorés, oubliés à la suite", () => {
+    expect(ordreSur([1, 2, 3], { ordre: [{ profil: 3, raison: "a" }, { profil: 9, raison: "x" }, { profil: 3, raison: "b" }] })).toEqual([
+      { numero: 3, raison: "a" },
+      { numero: 1, raison: null },
+      { numero: 2, raison: null },
+    ]);
+  });
+});
+
+describe("activer Claude, sans livraison", () => {
+  it("seul le COSMIC FOUNDER porte la permission, livrée comme en base", async () => {
+    const porteurs = HABILITATIONS_INITIALES.filter((h) => h.permissions.includes("ACTIVER_CLAUDE")).map((h) => h.code);
+    expect(porteurs).toEqual(["COSMIC_FOUNDER"]);
+    await creerUtilisateur("COSMIC_FOUNDER");
+    await creerUtilisateur("FOUNDER");
+    const enBase = await db.permissionHabilitation.findMany({ where: { permission: "ACTIVER_CLAUDE" }, select: { habilitation: { select: { code: true } } } });
+    expect(enBase.map((p) => p.habilitation.code)).toEqual(["COSMIC_FOUNDER"]);
+  });
+
+  it("refuse sans la permission, et sans clé — éteindre passe toujours", async () => {
+    const founder = await creerUtilisateur("FOUNDER");
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    expect(attendreEchec(await basculerClaude({ usage: "DOSSIER", actif: true }, contexteDUn(founder))).code).toBe("DROIT");
+    const sansCle = attendreEchec(await basculerClaude({ usage: "DOSSIER", actif: true }, contexteDUn(fondateur)));
+    expect(sansCle.message).toContain("Clé Anthropic absente : voir docs/EXPLOITATION.md, § 4.9");
+    attendreReussite(await basculerClaude({ usage: "DOSSIER", actif: false }, contexteDUn(fondateur)));
+  });
+
+  it("allume un usage à la fois, journalisé ; une bascule sans clé ne vaut rien", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    poserLaCle();
+    const etat = attendreReussite(await basculerClaude({ usage: "PROFILS", actif: true }, contexteDUn(fondateur)));
+    expect(etat).toMatchObject({ clePosee: true, dossier: false, profils: true });
+    const journal = await db.journalModification.findFirstOrThrow({ where: { objet: "PARAMETRES_PILOTAGE", champ: "claudeProfilsActif" } });
+    expect(journal).toMatchObject({ ancienneValeur: "false", nouvelleValeur: "true", auteurId: fondateur.id });
+
+    vi.unstubAllEnvs();
+    expect(await etatActivationClaude()).toMatchObject({ clePosee: false, bascules: { profils: true }, profils: false });
+  });
+
+  it("le dossier de compétences reste fermé en recette tant que Claude ne l'ouvre pas", async () => {
+    process.env.ENVIRONNEMENT = "recette";
+    expect(await dossierCompetencesOuvert()).toBe(false);
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    expect(await dossierCompetencesOuvert()).toBe(true);
+  });
+});
+
+describe("Claude rédige le dossier de compétences", () => {
+  it("refuse tant que Claude n'est pas activé pour le dossier", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    attendreEchec(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(recus.dossier).toHaveLength(0);
+    expect(await db.appelIa.count()).toBe(0);
+  });
+
+  it("n'envoie qu'un CV pseudonymisé, rend un brouillon à relire, et consigne le coût sans contenu", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    const documentsAvant = await db.document.count();
+
+    const redige = attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+
+    const envoye = recus.dossier[0];
+    expect(envoye.cv).not.toMatch(/ferrand|camille|@|06 98|linkedin|rue des lilas/i);
+    expect(envoye).toMatchObject({ besoin: null, trigramme: "C_FE", aujourdHui: "décembre 2026" });
+    expect(redige.dossier.trigramme).toBe("C_FE");
+    expect(redige.dossier.experiences[0].entreprise).toBe("FROMAGERIES IMAGINAIRES");
+    expect(redige.pitch).toContain("C_FE");
+    expect(redige.aVerifier).toContain("Anglais : niveau « professionnel » estimé par Claude, le CV ne le précise pas.");
+
+    // Rien n'est écrit, sauf la ligne du journal des appels.
+    expect(await db.document.count()).toBe(documentsAvant);
+    const appel = await db.appelIa.findFirstOrThrow();
+    expect(appel).toMatchObject({ sujet: "Rédaction d'un dossier de compétences", objetId: candidat.id, succes: true, coutMicrodollars: 60_000 });
+  });
+
+  it("un nom resté dans la réponse est signalé à retirer", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service } = fauxClaude({ pitch: "Camille Ferrand est Data Engineer." });
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    const redige = attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(redige.aVerifier.some((point) => point.includes("texte de présentation"))).toBe(true);
+  });
+
+  it("plafond atteint : aucun appel ne part, le refus est consigné", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true, plafondIaDollarsMois: 100, alerteIaDollarsMois: 80 });
+    await db.appelIa.create({
+      data: { sujet: "Déjà dépensé", fournisseur: "anthropic", modele: "claude-sonnet-5-5", succes: true, coutMicrodollars: 100_000_000, creeLe: new Date("2026-12-02T09:00:00") },
+    });
+
+    const echec = attendreEchec(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(echec.message).toContain("plafond mensuel");
+    expect(recus.dossier).toHaveLength(0);
+    expect(await db.appelIa.findFirstOrThrow({ where: { sujet: "Rédaction d'un dossier de compétences" } })).toMatchObject({ succes: false, coutMicrodollars: null });
+  });
+
+  it("le mois précédent ne compte pas dans le plafond", async () => {
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    await db.appelIa.create({
+      data: { sujet: "Novembre", fournisseur: "anthropic", modele: "claude-sonnet-5-5", succes: true, coutMicrodollars: 150_000_000, creeLe: new Date("2026-11-30T23:30:00") },
+    });
+    await db.appelIa.create({
+      data: { sujet: "Décembre", fournisseur: "anthropic", modele: "claude-sonnet-5-5", succes: true, coutMicrodollars: 85_000_000, creeLe: new Date("2026-12-01T00:30:00") },
+    });
+    expect(await lireConsommationIa(contexteDUn(fondateur), MAINTENANT)).toMatchObject({ consommeMicrodollars: 85_000_000, etat: "ALERTE" });
+  });
+});
+
+describe("Claude reclasse les profils d'un besoin", () => {
+  async function besoinAvecProfils() {
+    const marque = Math.random().toString(36).slice(2, 8);
+    const competence = `zorg${marque}`;
+    const compte = await creerCompte("Orion Industrie");
+    const besoin = await db.besoin.create({
+      data: { titre: "Data Engineer chez Orion Industrie", compteId: compte.id, competences: competence, entite: "mistral" },
+    });
+    const ids: string[] = [];
+    for (const nom of ["Aubert", "Berger", "Collin"]) {
+      const candidat = await creerCandidatEnBase({ nom, competences: competence, salaireAnnuelCentimes: 5_000_000 } as never);
+      await joindreDocument(candidat.id, "CV");
+      ids.push(candidat.id);
+    }
+    return { besoin, ids };
+  }
+
+  it("n'envoie ni nom ni rémunération, et applique un ordre sûr", async () => {
+    const { besoin } = await besoinAvecProfils();
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+
+    const envoye = JSON.stringify(recus.reclassement[0]);
+    expect(envoye).not.toMatch(/Aubert|Berger|Collin|Orion|salaire|50000/i);
+    expect(recus.reclassement[0].besoin).toContain("le client");
+    expect(reclasse.profils).toHaveLength(3);
+    expect(reclasse.profils.map((p) => p.raison)).toEqual(["Raison 3", "Raison 2", "Raison 1"]);
+    expect(await db.appelIa.findFirstOrThrow()).toMatchObject({ sujet: "Reclassement des profils d'un besoin", objetId: besoin.id, coutMicrodollars: 18_000 });
+  });
+
+  it("refuse tant que Claude n'est pas activé pour les profils", async () => {
+    const { besoin } = await besoinAvecProfils();
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    attendreEchec(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+    expect(recus.reclassement).toHaveLength(0);
+  });
+});

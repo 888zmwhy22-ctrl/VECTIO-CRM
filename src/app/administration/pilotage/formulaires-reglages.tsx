@@ -56,6 +56,8 @@ export function FormulairesReglages({
       annoncerOuverturesAuGroupe: boolean;
       joursReservationEchange: number;
       joursReservationSansReponse: number;
+      plafondIaDollarsMois: number;
+      alerteIaDollarsMois: number;
     };
   personnes: (Seuils & { id: string; nomComplet: string; intitulePoste: string | null })[];
 }) {
@@ -72,6 +74,8 @@ export function FormulairesReglages({
     probabiliteRPlus: String(general.probabiliteRPlus),
     joursReservationEchange: String(general.joursReservationEchange),
     joursReservationSansReponse: String(general.joursReservationSansReponse),
+    plafondIaDollarsMois: String(general.plafondIaDollarsMois),
+    alerteIaDollarsMois: String(general.alerteIaDollarsMois),
   });
   const [annoncerAuGroupe, setAnnoncerAuGroupe] = useState(general.annoncerOuverturesAuGroupe);
   const [message, setMessage] = useState<{ ton: "succes" | "danger"; texte: string } | null>(null);
@@ -156,6 +160,34 @@ export function FormulairesReglages({
                 name="joursReservationSansReponse"
                 value={valeurs.joursReservationSansReponse}
                 onChange={(evenement) => setValeurs({ ...valeurs, joursReservationSansReponse: evenement.target.value })}
+              />
+            </label>
+          </div>
+        </div>
+        <div className="border-t border-bordure px-5 pt-4 pb-5">
+          <p className="text-sm font-semibold text-texte">Appels à Claude</p>
+          <p className="mt-0.5 text-xs text-texte-doux">
+            En dollars par mois, comme Anthropic facture. Plafond atteint, plus aucun appel ne part : le dossier de
+            compétences et l&apos;ordre des profils reviennent à la lecture par les règles. L&apos;alerte s&apos;affiche
+            dans Ma journée de qui gère les utilisateurs. Zéro coupe Claude.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="flex flex-col gap-1.5 text-sm text-texte-doux">
+              Plafond mensuel ($)
+              <Champ
+                inputMode="numeric"
+                name="plafondIaDollarsMois"
+                value={valeurs.plafondIaDollarsMois}
+                onChange={(evenement) => setValeurs({ ...valeurs, plafondIaDollarsMois: evenement.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm text-texte-doux">
+              Alerte à ($)
+              <Champ
+                inputMode="numeric"
+                name="alerteIaDollarsMois"
+                value={valeurs.alerteIaDollarsMois}
+                onChange={(evenement) => setValeurs({ ...valeurs, alerteIaDollarsMois: evenement.target.value })}
               />
             </label>
           </div>

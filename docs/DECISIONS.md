@@ -32,7 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
-| 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
+| 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. *Depuis le lot 20 (07/12/2026)*, le dossier s'ouvre AUSSI quand le COSMIC FOUNDER active « Claude · Dossier de compétences » (Administration › IA, clé posée) : la décision se prend alors à l'écran, sans livraison. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
@@ -111,6 +111,35 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Lot 20 — Claude : dossier de compétences et ordre des profils (07/12/2026)
+
+Couvert par `tests/services/ia-claude.test.ts` et `npm run test:ecrans`
+(contrôle 39 : sans clé, tout reste éteint). **Rien n'est activé** : sans clé
+Anthropic, les interrupteurs « Activer Claude » sont grisés ; l'interrupteur
+`DOSSIER_COMPETENCES` reste éteint partout. Permission nouvelle
+`ACTIVER_CLAUDE`, au COSMIC FOUNDER seul — rien à cocher pour BUSINESS
+MANAGER. Clé et activation : `docs/EXPLOITATION.md`, § 4.9.
+
+- [ ] Recette, sans clé : Administration › IA dit « Clé Anthropic absente :
+      voir docs/EXPLOITATION.md, § 4.9. », deux interrupteurs grisés ; aucune
+      fiche candidat n'a « Dossier de compétences »
+- [ ] Réglages du pilotage › Appels à Claude : plafond 100 $, alerte 80 $
+      (une alerte au-dessus du plafond est refusée)
+- [ ] Clé posée : « Clé posée », les interrupteurs se cochent, et chaque
+      bascule laisse sa ligne au journal
+- [ ] Dossier de compétences sur un VRAI CV : « Rédiger avec Claude »
+      (jusqu'à deux minutes) ; brouillon à relire, pitch prêt à copier, « À
+      vérifier » qui nomme les niveaux de langue estimés ; une ligne dans
+      « Appels à l'IA » avec son coût
+- [ ] La deuxième rédaction de la journée coûte moins cher que la première
+      à volume égal (consigne relue en cache, si moins de 5 minutes d'écart)
+- [ ] Fiche d'un besoin : « Reclasser avec Claude » sur « N profils
+      correspondent », une raison sous chaque profil ; recharger rend l'ordre
+      du calcul
+- [ ] Plafond baissé à 0 $ (pour l'essai) : les deux boutons répondent
+      « plafond atteint », Ma journée montre la carte « Appels à Claude » ;
+      remettre 100 $
 
 ### Lot 19 — Profils qui correspondent à un besoin (07/12/2026)
 

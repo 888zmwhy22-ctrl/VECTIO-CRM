@@ -30,7 +30,12 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { iaAutorisee, listerAppelsIa } from "@/lib/services/ia";
+import { iaAutorisee, lireEtatPlafondIa, listerAppelsIa } from "@/lib/services/ia";
+import { dollarsEnClair } from "@/lib/ia/tarifs";
+import { aLaPermission } from "@/lib/services/droits";
+import { SECTION_CLE_ANTHROPIC, etatActivationClaude } from "@/lib/services/activation-claude";
+import { BasculesClaude } from "./bascules-claude";
+import Link from "next/link";
 import { modeleIa, typeIa } from "@/lib/ia/extraction";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
@@ -39,7 +44,8 @@ export const metadata: Metadata = { title: "Appels à l'IA" };
 export const dynamic = "force-dynamic";
 
 export default async function PageAppelsIa() {
-  const resultat = await listerAppelsIa(await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await listerAppelsIa(contexte);
 
   // La barrière est dans le service ; le « page introuvable » n'est qu'une
   // politesse pour le navigateur.
@@ -47,6 +53,8 @@ export default async function PageAppelsIa() {
   const appels = resultat.donnees;
 
   const autorisee = iaAutorisee();
+  // Lot 20 : la barrière est passée (listerAppelsIa) ; l'état du mois se lit sans droit de plus.
+  const [mois, activation] = await Promise.all([lireEtatPlafondIa(), etatActivationClaude()]);
   const total = appels.reduce(
     (somme, appel) => ({
       entree: somme.entree + (appel.jetonsEntree ?? 0),
@@ -103,6 +111,51 @@ export default async function PageAppelsIa() {
           </div>
         </Carte>
 
+        <Carte data-activation-claude>
+          <EnTeteCarte
+            titre="Activer Claude"
+            sousTitre="Sans livraison, usage par usage. Chaque bascule est journalisée. Le CV part sans nom ni coordonnées ; rien n'est gardé."
+            action={
+              <Badge ton={activation.clePosee ? "succes" : "neutre"} petit>
+                {activation.clePosee ? "Clé posée" : "Clé absente"}
+              </Badge>
+            }
+          />
+          <BasculesClaude
+            etat={activation.bascules}
+            peutBasculer={aLaPermission(contexte, "ACTIVER_CLAUDE")}
+            messageSansCle={activation.clePosee ? null : `Clé Anthropic absente : voir ${SECTION_CLE_ANTHROPIC}.`}
+          />
+        </Carte>
+
+        <Carte data-consommation-ia={mois.etat}>
+          <EnTeteCarte
+            titre="Ce mois-ci"
+            sousTitre="Depuis le 1er, d'après les jetons consignés et le tarif écrit dans le CRM."
+            action={
+              <Badge ton={mois.etat === "ATTEINT" ? "danger" : mois.etat === "ALERTE" ? "attention" : "succes"} petit>
+                {mois.etat === "ATTEINT" ? "Plafond atteint" : mois.etat === "ALERTE" ? "Alerte" : "Sous l'alerte"}
+              </Badge>
+            }
+          />
+          <div className="space-y-2 p-5 text-sm leading-relaxed text-texte-doux">
+            <p>
+              <strong className="text-chiffre text-texte" data-export-chiffre="Dépensé ce mois">
+                {dollarsEnClair(mois.consommeMicrodollars)}
+              </strong>{" "}
+              sur {mois.plafondDollars} $ — alerte à {mois.alerteDollars} $.
+            </p>
+            <p>
+              Une fois le plafond atteint, plus aucun appel ne part jusqu&apos;au 1er du mois suivant : le dossier
+              de compétences et l&apos;ordre des profils reviennent à la lecture par les règles. Le plafond et l&apos;alerte se règlent dans{" "}
+              <Link href="/administration/pilotage" className="text-marque-texte hover:underline">
+                Réglages du pilotage
+              </Link>
+              .
+            </p>
+          </div>
+        </Carte>
+
         <Carte className="overflow-hidden">
           <EnTeteCarte titre="Derniers appels" sousTitre="Du plus récent au plus ancien." />
           {appels.length === 0 ? (
@@ -120,6 +173,7 @@ export default async function PageAppelsIa() {
                   <Th>À la demande de</Th>
                   <Th>Service</Th>
                   <Th className="text-right">Jetons</Th>
+                  <Th className="text-right">Coût</Th>
                   <Th>Résultat</Th>
                 </tr>
               </EnTeteTableau>
@@ -155,6 +209,13 @@ export default async function PageAppelsIa() {
                         <span className="text-texte-faible">—</span>
                       ) : (
                         `${formaterNombre(appel.jetonsEntree)} / ${formaterNombre(appel.jetonsSortie ?? 0)}`
+                      )}
+                    </Td>
+                    <Td className="text-right tabular-nums text-texte-doux">
+                      {appel.coutMicrodollars === null ? (
+                        <span className="text-texte-faible">—</span>
+                      ) : (
+                        dollarsEnClair(appel.coutMicrodollars)
                       )}
                     </Td>
                     <Td className="max-w-[16rem]">

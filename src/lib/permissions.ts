@@ -352,6 +352,12 @@ export const PERMISSIONS = [
     aide: "Un contact avec qui un collègue a eu un vrai échange lui est réservé : il sort du mode appel des autres. Celui qui le suit et sa ligne hiérarchique peuvent toujours lever cette réservation ; cette case le permet sur tous les contacts. Chaque libération est journalisée. Réservée au COSMIC FOUNDER (lot 14).",
   },
   {
+    valeur: "ACTIVER_CLAUDE",
+    domaine: "ADMINISTRATION",
+    libelle: "Activer Claude",
+    aide: "Allume ou éteint Claude, séparément pour le dossier de compétences et pour la détection des profils d'un besoin (Administration › IA). Chaque bascule est journalisée. Sans clé Anthropic posée au coffre, rien ne s'allume. Réservée au COSMIC FOUNDER (lot 20).",
+  },
+  {
     valeur: "VOIR_VARIABLES_DE_TOUS",
     domaine: "ADMINISTRATION",
     libelle: "Voir le variable de tout le monde",

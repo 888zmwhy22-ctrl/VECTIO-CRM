@@ -25,6 +25,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { lireTexteCv } from "@/lib/cv/lecture";
 import { ModeleIllisible } from "@/lib/documents/docx";
 import { construireDossier } from "@/lib/documents/dossier-docx";
@@ -102,7 +103,7 @@ async function lireCandidat(candidatId: string, contexte: Contexte) {
  */
 const BESOINS_PROPOSES_MAX = 200;
 async function besoinsDuCandidat(candidatId: string, perimetre: Awaited<ReturnType<typeof perimetreDe>>) {
-  const choix = { id: true, numero: true, titre: true, description: true, competences: true, entite: true } as const;
+  const choix = { id: true, numero: true, titre: true, description: true, competences: true, entite: true, compte: { select: { nom: true } } } as const;
   const [positionnements, actifs] = await Promise.all([
     db.positionnement.findMany({
       where: { candidatId, ...ACTIF, besoin: { ...ACTIF, ...filtreBesoins(perimetre) } },
@@ -184,13 +185,28 @@ export type PreparationDossier = {
   telephoneManquant: boolean;
 };
 
-export async function preparerDossierCompetences(
-  entree: unknown,
-  contexte: Contexte,
-  maintenant: Date = new Date(),
-): Promise<ResultatService<PreparationDossier>> {
-  const eteinte = refusFonctionEteinte("DOSSIER_COMPETENCES");
-  if (eteinte) return eteinte;
+type CandidatLu = NonNullable<Awaited<ReturnType<typeof lireCandidat>>["candidat"]>;
+type BesoinLu = Awaited<ReturnType<typeof besoinsDuCandidat>>[number];
+
+export type SourcesDuDossier = {
+  candidat: CandidatLu;
+  besoins: BesoinLu[];
+  besoin: BesoinLu | null;
+  /** Le texte du besoin choisi (titre, description, compétences), ou `null`. */
+  texteBesoin: string | null;
+  texteCv: string;
+  nomFichierCv: string;
+};
+
+/**
+ * Ce qu'un dossier lit : le candidat (s'il est visible), les besoins vers
+ * lesquels l'orienter, le besoin choisi et le texte du CV. Écrit une fois :
+ * la lecture par les règles et la rédaction par Claude (lot 20,
+ * `services/ia.ts`) partent des MÊMES sources, avec les mêmes refus.
+ */
+export async function lireSourcesDuDossier(entree: unknown, contexte: Contexte): Promise<ResultatService<SourcesDuDossier>> {
+  // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
+  if (!(await dossierCompetencesOuvert())) return refusFonctionEteinte("DOSSIER_COMPETENCES")!;
   const analyse = schemaPreparation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -204,6 +220,25 @@ export async function preparerDossierCompetences(
 
   const cv = await texteDuCv(candidat.id, contexte);
   if (cv.refus) return cv.refus;
+  return reussite({
+    candidat,
+    besoins,
+    besoin,
+    texteBesoin: besoin ? texteDuBesoin(besoin) : null,
+    texteCv: cv.texte,
+    nomFichierCv: cv.nomFichier!,
+  });
+}
+
+export async function preparerDossierCompetences(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<PreparationDossier>> {
+  const sources = await lireSourcesDuDossier(entree, contexte);
+  if (!sources.succes) return sources;
+  const { candidat, besoins, besoin } = sources.donnees;
+  const cv = { texte: sources.donnees.texteCv, nomFichier: sources.donnees.nomFichierCv };
 
   let dossier = brouillonDuDossier(cv.texte, candidat, maintenant);
   if (besoin) dossier = orienterVersBesoin(dossier, texteDuBesoin(besoin));
@@ -293,8 +328,8 @@ export async function genererDossierCompetences(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DossierGenere>> {
-  const eteinte = refusFonctionEteinte("DOSSIER_COMPETENCES");
-  if (eteinte) return eteinte;
+  // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
+  if (!(await dossierCompetencesOuvert())) return refusFonctionEteinte("DOSSIER_COMPETENCES")!;
   const analyse = schemaGeneration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");

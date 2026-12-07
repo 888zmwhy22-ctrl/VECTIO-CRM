@@ -15,6 +15,8 @@ import { ACTIF } from "@/lib/archivage";
 import * as servicePositionnements from "@/lib/services/positionnements";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
+import { reclasserProfilsParIa, type ProfilReclasse } from "@/lib/services/ia";
+import type { ResultatService } from "@/lib/services/contexte";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import type { ResultatAction } from "@/lib/validations";
 
@@ -136,4 +138,15 @@ export async function rechercherCandidatsPositionnables(
     libelle: nomComplet(candidat.prenom, candidat.nom),
     detail: candidat.titre,
   }));
+}
+
+/**
+ * Lot 20 : Claude ordonne la présélection d'un besoin. RIEN N'EST ÉCRIT :
+ * l'ordre revient à la carte, qui le montre tant qu'elle est ouverte.
+ */
+export async function reclasserAvecClaude(besoinId: string): Promise<ResultatService<{ profils: ProfilReclasse[] }>> {
+  return appelerService(
+    async () => reclasserProfilsParIa(besoinId, await contexteCourant()),
+    "Claude n'a pas pu reclasser les profils.",
+  );
 }

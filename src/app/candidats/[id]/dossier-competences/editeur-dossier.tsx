@@ -123,7 +123,16 @@ function ListeLignes({ id, lignes, surChangement, quoi, ajouter, placeholder }: 
   );
 }
 
-export function EditeurDossier({ candidatId, preparation }: { candidatId: string; preparation: PreparationDossier }) {
+export function EditeurDossier({
+  candidatId,
+  preparation,
+  parClaude = false,
+}: {
+  candidatId: string;
+  preparation: PreparationDossier;
+  /** Lot 20 : le brouillon vient de Claude, pas de la lecture par les règles. */
+  parClaude?: boolean;
+}) {
   const router = useRouter();
   const d = preparation.dossier;
   const [poste, setPoste] = useState(d.poste);
@@ -271,7 +280,7 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
                 <ChampFormulaire id={`titre-${index}`} libelle="Intitulé du poste occupé" className="sm:col-span-2">
                   <Champ id={`titre-${index}`} value={experience.titre} onChange={(e) => changerExperience(index, "titre", e.target.value)} />
                 </ChampFormulaire>
-                <ChampFormulaire id={`contexte-${index}`} libelle="Contexte" aide="Projet ou client, et l'objectif : le CRM ne le rédige pas." className="sm:col-span-2">
+                <ChampFormulaire id={`contexte-${index}`} libelle="Contexte" aide={parClaude ? "Projet ou client, et l'objectif." : "Projet ou client, et l'objectif : sans Claude, le CRM ne le rédige pas."} className="sm:col-span-2">
                   <Champ id={`contexte-${index}`} value={experience.contexte ?? ""} onChange={(e) => changerExperience(index, "contexte", e.target.value)} />
                 </ChampFormulaire>
                 <ChampFormulaire id={`missions-${experience.cle}-0`} libelle="Missions" className="sm:col-span-2">
@@ -347,7 +356,11 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
 
         <Carte className="flex flex-col gap-2 p-5">
           <span className="text-sm font-semibold text-texte">Texte de présentation (email)</span>
-          <p className="text-xs text-texte-doux">Un canevas fait des faits du dossier : à réécrire. Il n&apos;est pas enregistré.</p>
+          <p className="text-xs text-texte-doux">
+            {parClaude
+              ? "Rédigé par Claude selon le guide, prêt à copier dans l'email : relisez-le. Il n'est pas enregistré."
+              : "Un canevas fait des faits du dossier : à réécrire. Il n'est pas enregistré."}
+          </p>
           <ZoneTexte rows={6} value={pitch} onChange={(e) => setPitch(e.target.value)} aria-label="Texte de présentation" />
           <Bouton
             type="button"
@@ -363,19 +376,21 @@ export function EditeurDossier({ candidatId, preparation }: { candidatId: string
           </Bouton>
         </Carte>
 
-        <Carte className="flex flex-col gap-2 p-5">
-          <span className="flex items-center gap-1.5 text-sm font-semibold text-texte">
-            <Info className="size-4 text-texte-doux" />
-            Sans IA, le CRM ne fait pas
-          </span>
-          <ul className="flex flex-col gap-1.5 text-xs text-texte">
-            {preparation.ceQueLeCrmNeFaitPas.map(({ tache, aLaPlace }) => (
-              <li key={tache}>
-                <span className="font-semibold">{tache}</span> — {aLaPlace}.
-              </li>
-            ))}
-          </ul>
-        </Carte>
+        {parClaude ? null : (
+          <Carte className="flex flex-col gap-2 p-5">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-texte">
+              <Info className="size-4 text-texte-doux" />
+              Sans IA, le CRM ne fait pas
+            </span>
+            <ul className="flex flex-col gap-1.5 text-xs text-texte">
+              {preparation.ceQueLeCrmNeFaitPas.map(({ tache, aLaPlace }) => (
+                <li key={tache}>
+                  <span className="font-semibold">{tache}</span> — {aLaPlace}.
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        )}
       </div>
     </div>
   );

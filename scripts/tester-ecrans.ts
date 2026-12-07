@@ -3112,6 +3112,59 @@ async function lesProfilsQuiCorrespondent(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 39. CLAUDE RESTE ÉTEINT TANT QUE LOUIS NE L'ALLUME PAS (lot 20). Sans clé
+ * Anthropic posée — l'état du poste et de la recette —, pour le COSMIC
+ * FOUNDER :
+ *   · Administration › IA montre « Activer Claude », dit que la clé est
+ *     absente, et ses deux interrupteurs sont grisés ;
+ *   · ni la fiche d'un besoin ni le dossier de compétences ne proposent
+ *     Claude.
+ * Et un Directeur n'a pas d'interrupteur à actionner (ACTIVER_CLAUDE est au
+ * COSMIC FOUNDER seul).
+ */
+async function claudeResteEteint(utilisateurs: Personne[]) {
+  titre("39. Claude reste éteint tant qu'on ne l'active pas (lot 20)");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
+  if (!fondateur || !directeur) {
+    verifier("un COSMIC FOUNDER et un Directeur existent dans le jeu de démonstration", false);
+    return;
+  }
+  if (process.env.IA_FOURNISSEUR?.trim()) {
+    verifier("ce contrôle se mène sans clé Anthropic sur le poste", false, "IA_FOURNISSEUR est renseigné.");
+    return;
+  }
+  const page = await ouvrir("/administration/ia", fondateur);
+  const bascules = [...page.html.matchAll(/<input[^>]*data-bascule-claude="([A-Z]+)"[^>]*>/g)];
+  verifier(
+    "Administration › IA : « Activer Claude », clé absente, deux interrupteurs grisés",
+    page.statut === 200 &&
+      page.html.includes("data-activation-claude") &&
+      page.html.includes("data-cle-absente") &&
+      page.texte.includes("Clé Anthropic absente") &&
+      bascules.length === 2 &&
+      bascules.every((b) => /\sdisabled(?:=""|\s|>|\/)/.test(b[0])),
+    `Statut ${page.statut}, ${bascules.length} interrupteur(s).`,
+  );
+  verifier("la consommation du mois s'y lit", page.html.includes("data-consommation-ia"));
+
+  const besoin = await db.besoin.findFirst({ orderBy: ORDRE_FIXE, where: { archiveLe: null, statut: { in: ["OUVERT", "SHOOTE"] } }, select: { id: true } });
+  if (besoin) {
+    const fiche = await ouvrir(`/besoins/${besoin.id}`, fondateur);
+    verifier("la fiche d'un besoin ne propose pas « Reclasser avec Claude »", fiche.statut === 200 && !fiche.html.includes("data-reclasser-claude"), `Statut ${fiche.statut}.`);
+  }
+  const candidat = await db.candidat.findFirst({ orderBy: ORDRE_FIXE, where: { archiveLe: null, anonymiseLe: null }, select: { id: true } });
+  if (candidat) {
+    const dossier = await ouvrir(`/candidats/${candidat.id}/dossier-competences`, fondateur);
+    verifier("le dossier de compétences ne propose pas « Rédiger avec Claude »", !dossier.html.includes("data-rediger-claude"), `Statut ${dossier.statut}.`);
+  }
+
+  const pageDirecteur = await ouvrir("/administration/ia", directeur);
+  const actifs = [...pageDirecteur.html.matchAll(/<input[^>]*data-bascule-claude="[A-Z]+"[^>]*>/g)].filter((b) => !/\sdisabled(?:=""|\s|>|\/)/.test(b[0]));
+  verifier("un Directeur n'a aucun interrupteur à actionner", actifs.length === 0, `${actifs.length} interrupteur(s) actif(s).`);
+}
+
 async function quiVoitQuoi(utilisateurs: Personne[]) {
   titre("35. Qui voit quoi : finance et qualité (lot 15)");
   const directeur = utilisateurs.find((u) => u.habilitation === "DIRECTEUR");
@@ -3295,6 +3348,7 @@ async function main() {
     await leTableauDeBordDuLot16(utilisateurs);
     await lEspaceFinance(utilisateurs);
     await lesProfilsQuiCorrespondent(utilisateurs);
+    await claudeResteEteint(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
 

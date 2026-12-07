@@ -2189,6 +2189,11 @@ model AppelIa {
   jetonsEntree Int?
   jetonsSortie Int?
   dureeMs      Int?
+  /// Lot 20 : ce que l'appel a coûté, en MILLIONIÈMES de dollar (règle 27 :
+  /// un entier). Calculé à l'arrivée depuis les jetons et le tarif écrit
+  /// dans `src/lib/ia/tarifs.ts` ; vide pour un refus, qui n'a rien coûté.
+  /// C'est la somme du mois qui fait le plafond.
+  coutMicrodollars Int?
 
   succes  Boolean
   /// Motif en cas d'échec, sans détail technique.
@@ -3299,6 +3304,22 @@ model ParametresPilotage {
   /// depuis le dernier échange (`src/lib/reservation-contact.ts`).
   joursReservationEchange     Int @default(90)
   joursReservationSansReponse Int @default(14)
+
+  /// LOT 20 — LE PLAFOND DES APPELS À CLAUDE, en dollars entiers par mois
+  /// (Anthropic facture en dollars : un taux de change ferait bouger le
+  /// plafond sans que personne ne l'ait changé). Atteint, plus aucun appel ne
+  /// part : le CRM reprend la lecture par les règles. Décision de Louis du
+  /// 07/12/2026 : 100 $ par mois, alerte à 80 $ — un MONTANT, pas un
+  /// pourcentage.
+  plafondIaDollarsMois Int @default(100)
+  alerteIaDollarsMois  Int @default(80)
+  /// LOT 20 — CLAUDE S'ACTIVE SANS LIVRAISON, par le COSMIC FOUNDER
+  /// (permission `ACTIVER_CLAUDE`, Administration › IA), séparément pour le
+  /// dossier de compétences et pour la détection des profils d'un besoin.
+  /// ÉTEINT par défaut ; sans clé Anthropic posée, il ne s'allume pas — et
+  /// une bascule allumée sans clé ne vaut rien (`etatActivationClaude`).
+  claudeDossierActif Boolean @default(false)
+  claudeProfilsActif Boolean @default(false)
 
   /// LOT « INTELLIGENCE DE COMPTE » — LES SIX POIDS DU SCORE DE COMPTE,
   /// validés par Louis le 25/11/2026. Leur somme fait 100 : le service refuse

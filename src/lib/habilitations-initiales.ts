@@ -98,6 +98,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_JOURNAL",
       // Lot 14 : lever la réservation d'un contact que l'on ne suit pas.
       "LIBERER_RESERVATIONS",
+      // Lot 20 : allumer Claude, sans livraison.
+      "ACTIVER_CLAUDE",
       "VALIDER_VARIABLES",
       "GERER_REGLAGES",
       "REGLER_PILOTAGE",
