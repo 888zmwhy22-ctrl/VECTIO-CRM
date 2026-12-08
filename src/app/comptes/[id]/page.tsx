@@ -30,6 +30,7 @@ import {
   EnTeteCarte,
   Avatar,
   BoutonLien,
+  ActionPrincipale,
   LigneInfo,
   Vide,
   EtatVide,
@@ -182,7 +183,8 @@ export default async function FicheCompte({
   // « Référence citable » (aide à l'appel) : un client seulement — le D+ pose
   // le statut client —, cochée par son porteur ou avec la permission. Le
   // service revérifie tout (règle 15).
-  const referenceCitableVisible = fonctionActive("AIDE_APPEL") && (compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT"));
+  const estClient = compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT");
+  const referenceCitableVisible = fonctionActive("AIDE_APPEL") && estClient;
   const referenceCitableModifiable =
     !compte.archiveLe && (compte.proprietaireId === contexte.utilisateurId || aLaPermission(contexte, "DECLARER_REFERENCE_CITABLE"));
 
@@ -705,26 +707,40 @@ export default async function FicheCompte({
             <BoutonLien href={`/comptes/${compte.id}/preparation`}>
               Préparer un rendez-vous
             </BoutonLien>
-            {/* « Noter un appel » OUVRE LE MODE APPEL sur ce compte (lot 10c) :
-                tous ses contacts démarchables, quel que soit leur statut. */}
-            {compte.archiveLe ? null : (
-              <BoutonLien href={`/prospection/appel?compte=${compte.id}&statut=TOUS`}>
-                <Phone aria-hidden className="size-4" />
-                Noter un appel
-              </BoutonLien>
-            )}
-            {/* Une fiche archivée est en lecture seule : aucune action d'écriture. */}
+            {/* Une fiche archivée est en lecture seule : aucune action d'écriture.
+                BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : l'action principale
+                est le geste attendu — un nouveau besoin chez un CLIENT, un
+                appel chez un prospect —, en bleu, la dernière à droite ;
+                « Modifier » passe en secondaire. « Noter un appel » OUVRE LE
+                MODE APPEL sur ce compte (lot 10c). */}
             {compte.archiveLe ? null : (
             <>
-              <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
-                Nouveau besoin
-              </BoutonLien>
+              {estClient ? (
+                <BoutonLien href={`/prospection/appel?compte=${compte.id}&statut=TOUS`}>
+                  <Phone aria-hidden className="size-4" />
+                  Noter un appel
+                </BoutonLien>
+              ) : (
+                <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
+                  Nouveau besoin
+                </BoutonLien>
+              )}
               <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
                 Ajouter un contact
               </BoutonLien>
-              <BoutonLien href={`/comptes/${compte.id}/modifier`} variante="principal">
+              <BoutonLien href={`/comptes/${compte.id}/modifier`}>
                 Modifier
               </BoutonLien>
+              {estClient ? (
+                <ActionPrincipale href={`/besoins/nouveau?compte=${compte.id}`}>
+                  Nouveau besoin
+                </ActionPrincipale>
+              ) : (
+                <ActionPrincipale href={`/prospection/appel?compte=${compte.id}&statut=TOUS`}>
+                  <Phone aria-hidden className="size-4" />
+                  Noter un appel
+                </ActionPrincipale>
+              )}
             </>
             )}
           </>

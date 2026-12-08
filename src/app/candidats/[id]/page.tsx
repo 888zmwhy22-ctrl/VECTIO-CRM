@@ -11,7 +11,7 @@ import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
 import { addDays } from "date-fns";
 import { AlertTriangle, Mail, Phone, ShieldOff, UserX } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EnTeteCarte, BoutonLien, LigneInfo, Vide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EnTeteCarte, BoutonLien, LigneInfo, Vide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
@@ -147,6 +147,19 @@ export default async function FicheCandidat({
 
   // Lot 20 : le dossier s'ouvre par son interrupteur ou par « Activer Claude ».
   const dossierOuvert = await dossierCompetencesOuvert();
+  // La prochaine étape, dite par un verbe : le D+ d'une mission à démarrer,
+  // sinon le passage d'étape d'un candidat en process, sinon — recrutement
+  // abouti — chercher le besoin où le présenter.
+  const etapeVisee = passage.succes ? passage.donnees.etapeSuivante : null;
+  const actionPrincipale =
+    candidat.missionsADemarrer.length > 0
+      ? { href: "#processus", libelle: "Démarrer (D+)" }
+      : candidat.statut === "EN_PROCESS" && etapeVisee
+        ? { href: "#processus", libelle: etapeVisee === "PROPAL" ? "Faire la Propal" : `Passer en ${libelle(ETAPES_RECRUTEMENT, etapeVisee)}` }
+        : candidat.etape === "RH_PLUS"
+          ? { href: "/besoins", libelle: "Trouver un besoin" }
+          : null;
+
   return (
     <>
       <EnTetePage
@@ -184,9 +197,12 @@ export default async function FicheCandidat({
                 libelle="Statut du candidat"
                 enregistrer={changerStatutCandidat.bind(null, candidat.id)}
               />
-              <BoutonLien href={`/candidats/${candidat.id}/modifier`} variante="principal">
-                Modifier
-              </BoutonLien>
+              <BoutonLien href={`/candidats/${candidat.id}/modifier`}>Modifier</BoutonLien>
+              {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : l'action
+                  principale est la PROCHAINE ÉTAPE, pas « Modifier ». Elle
+                  mène au panneau du processus, qui fait le passage par son
+                  service et dit ce qui manque. */}
+              {actionPrincipale ? <ActionPrincipale href={actionPrincipale.href}>{actionPrincipale.libelle}</ActionPrincipale> : null}
             </div>
           )
         }

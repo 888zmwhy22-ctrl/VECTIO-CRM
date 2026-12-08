@@ -27,7 +27,7 @@ import type { Metadata } from "next";
 import { Users, ShieldOff, EyeOff, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, Avatar, EtatVide, BoutonLien, Vide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, Vide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Pagination } from "@/components/ui/pagination";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
@@ -192,9 +192,9 @@ export default async function DetailListe({
             {/* Lot 10h : la page de modification n'avait aucun lien — le test
                 des points d'accès l'a trouvée orpheline. */}
             <BoutonLien href={`/listes/${liste.id}/modifier`}>Modifier</BoutonLien>
-            <BoutonLien href="/import" variante="principal">
+            <ActionPrincipale href="/import">
               Alimenter par import
-            </BoutonLien>
+            </ActionPrincipale>
           </>
         }
       />

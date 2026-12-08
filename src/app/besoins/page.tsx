@@ -26,7 +26,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Columns3, GitPullRequestArrow, Target } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { ActionPrincipale, BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { FILTRE_ARCHIVES } from "@/lib/archivage";
 import { infosEntite } from "@/lib/entite";
@@ -106,9 +106,9 @@ export default async function PageBesoins({
         titre="RT & besoins"
         sousTitre="Glisse une carte d’une colonne à l’autre pour faire avancer le besoin, ou vers « Perdu / abandonné »."
         actions={
-          <BoutonLien href="/besoins/nouveau" variante="principal">
+          <ActionPrincipale href="/besoins/nouveau">
             Nouveau besoin
-          </BoutonLien>
+          </ActionPrincipale>
         }
       >
         <BarreFiltres

@@ -65,15 +65,12 @@ export function EntretiensCandidat({
         titre="Entretiens internes"
         sousTitre={entretiens.length > 0 ? `${entretiens.length} EC` : "Aucun EC enregistré"}
         action={
-          lectureSeule || niveauParDefaut === 0 || ouvert ? undefined : (
-            <button
-              type="button"
-              onClick={() => setOuvert(true)}
-              className="flex items-center gap-1 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
-            >
-              <Plus className="size-3" />
+          // Liste vide : le bouton est dans l'état vide, pas deux fois.
+          lectureSeule || niveauParDefaut === 0 || ouvert || entretiens.length === 0 ? undefined : (
+            <Bouton type="button" taille="sm" onClick={() => setOuvert(true)}>
+              <Plus aria-hidden className="size-3.5" />
               Enregistrer un EC
-            </button>
+            </Bouton>
           )
         }
       />
@@ -100,6 +97,17 @@ export function EntretiensCandidat({
         <p className="p-5 text-sm text-texte-faible">
           Les EC s&apos;enregistrent une fois le candidat passé en EC1.
         </p>
+      ) : entretiens.length === 0 && !ouvert ? (
+        // Un état vide dit quoi faire et offre le bouton (08/12/2026).
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5" data-etat-vide-action>
+          <p className="text-sm text-texte-doux">Aucun EC encore : enregistrez le premier après l&apos;entretien.</p>
+          {lectureSeule ? null : (
+            <Bouton type="button" variante="principal" taille="sm" onClick={() => setOuvert(true)}>
+              <Plus aria-hidden className="size-3.5" />
+              Enregistrer un EC
+            </Bouton>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-bordure">
           {entretiens.map((entretien) => {

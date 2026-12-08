@@ -318,8 +318,12 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     </span>
                   </a>
                 ) : (
-                  <span className="flex flex-[1_1_16rem] items-center rounded-xl border border-dashed border-bordure-forte px-5 py-4 text-sm text-texte-doux">
-                    Aucun numéro : complétez la fiche du contact.
+                  // Un état vide offre le bouton qui le lève (08/12/2026).
+                  <span className="flex flex-[1_1_16rem] flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bordure-forte px-5 py-4 text-sm text-texte-doux" data-etat-vide-action>
+                    Aucun numéro : ajoutez-le pour pouvoir l&apos;appeler.
+                    <BoutonLien href={`/contacts/${courant.id}/modifier`} taille="sm">
+                      Compléter la fiche
+                    </BoutonLien>
                   </span>
                 )}
                 {courant.email ? (

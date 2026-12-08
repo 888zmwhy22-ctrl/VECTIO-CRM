@@ -310,7 +310,7 @@ export function ProcessusCandidat({
             {lectureSeule || !enProcess ? null : (
               <Bouton
                 type="button"
-                taille="sm"
+                taille="lg"
                 variante="principal"
                 disabled={enCours || !pret}
                 onClick={() =>

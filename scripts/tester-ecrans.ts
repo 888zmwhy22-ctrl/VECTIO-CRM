@@ -3577,6 +3577,47 @@ async function lEspaceFinanceLisible(utilisateurs: Personne[]) {
   verifier("le tableau de tous les indicateurs reste là, replié", /<details[^>]*data-detail-indicateurs/.test(page.html) && page.html.includes("data-espace-finance-periodes"));
 }
 
+/**
+ * 45. Des boutons qui sautent aux yeux (08/12/2026)
+ *  - une seule action principale par écran (`data-action-principale`) ;
+ *  - les fiches compte, candidat et besoin en ont une, et ce n'est jamais
+ *    « Modifier », devenu secondaire.
+ */
+async function lesActionsPrincipales(utilisateurs: Personne[]) {
+  titre("45. Boutons qui sautent aux yeux : une action principale, jamais « Modifier »");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+    return;
+  }
+  const [compte, besoin, candidat] = await Promise.all([
+    db.compte.findFirst({ where: { archiveLe: null }, orderBy: { creeLe: "asc" }, select: { id: true } }),
+    db.besoin.findFirst({ where: { archiveLe: null, statut: { in: ["OUVERT", "SHOOTE", "RT"] } }, orderBy: { creeLe: "asc" }, select: { id: true } }),
+    db.candidat.findFirst({ where: { archiveLe: null, etape: "RH_PLUS" }, orderBy: { creeLe: "asc" }, select: { id: true } }),
+  ]);
+  const fiches = [compte && `/comptes/${compte.id}`, besoin && `/besoins/${besoin.id}`, candidat && `/candidats/${candidat.id}`].filter((x): x is string => Boolean(x));
+  const listes = ["/candidats", "/comptes", "/besoins", "/listes", "/challenges", "/administration/utilisateurs"];
+  /** Les libellés des actions principales d'une page, balises retirées. */
+  const principales = (html: string) =>
+    [...html.matchAll(/<a[^>]*data-action-principale[^>]*>([\s\S]*?)<\/a>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim());
+  const deTrop: string[] = [];
+  for (const adresse of [...fiches, ...listes]) {
+    const page = await ouvrir(adresse, fondateur);
+    if (principales(page.html).length > 1) deTrop.push(`${adresse} : ${principales(page.html).join(" / ")}`);
+  }
+  verifier("au plus une action principale par écran", deTrop.length === 0, deTrop.slice(0, 3).join(" ; "));
+  const sansAction: string[] = [];
+  for (const adresse of fiches) {
+    const libelles = principales((await ouvrir(adresse, fondateur)).html);
+    if (libelles.length !== 1 || /^Modifier$/i.test(libelles[0])) sansAction.push(`${adresse} : ${libelles.join(" / ") || "aucune"}`);
+  }
+  verifier(
+    "les fiches compte, besoin et candidat ont leur action principale, et ce n'est pas « Modifier »",
+    fiches.length > 0 && sansAction.length === 0,
+    sansAction.join(" ; ") || `${fiches.length} fiche(s).`,
+  );
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -3715,6 +3756,7 @@ async function main() {
     await lesComptesNonAttribues(utilisateurs);
     await lesJoursDuVariable(utilisateurs);
     await lEspaceFinanceLisible(utilisateurs);
+    await lesActionsPrincipales(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

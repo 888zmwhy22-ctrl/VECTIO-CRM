@@ -12,7 +12,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ListChecks, ShieldOff, EyeOff } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { listerListes } from "@/lib/services/listes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -31,9 +31,9 @@ export default async function PageListes() {
         actions={
           <>
             <BoutonLien href="/import">Alimenter par import</BoutonLien>
-            <BoutonLien href="/listes/nouveau" variante="principal">
+            <ActionPrincipale href="/listes/nouveau">
               Nouvelle liste
-            </BoutonLien>
+            </ActionPrincipale>
           </>
         }
       />

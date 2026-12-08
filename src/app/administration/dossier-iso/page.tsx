@@ -16,7 +16,7 @@ import { notFound } from "next/navigation";
 import { Archive, Download, FileText } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, BoutonLien, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
+import { ActionPrincipale, Bouton, BoutonLien, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
 import { CorpsTableau, EnTeteTableau, LigneTableau, Tableau, Td, Th } from "@/components/ui/tableau";
 import { lireDossierIso } from "@/lib/services/dossier-iso";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -52,10 +52,10 @@ export default async function PageDossierIso({
         sousTitre="Les preuves tenues par le CRM, exigence par exigence, et les pièces tenues ailleurs. Correspondance complète : docs/ISO9001-CORRESPONDANCE.md."
         actions={
           <>
-            <BoutonLien href={`/administration/dossier-iso/export?${requete}&format=xlsx`} variante="principal" prefetch={false}>
+            <ActionPrincipale href={`/administration/dossier-iso/export?${requete}&format=xlsx`} prefetch={false}>
               <Download className="size-4" />
               Exporter (Excel)
-            </BoutonLien>
+            </ActionPrincipale>
             <BoutonLien href={`/administration/dossier-iso/revue?${requete}`} variante="secondaire">
               <FileText className="size-4" />
               Revue de direction

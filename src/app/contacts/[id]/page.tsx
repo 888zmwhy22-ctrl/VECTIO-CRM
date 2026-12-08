@@ -25,6 +25,7 @@ import {
   EnTeteCarte,
   Avatar,
   BoutonLien,
+  ActionPrincipale,
   LigneInfo,
   Vide,
   EtatVide,
@@ -150,9 +151,19 @@ export default async function FicheContact({
           contact.archiveLe ? undefined : (
             <>
               <SelecteurStatut contactId={contact.id} statutInitial={contact.statut} />
-              <BoutonLien href={`/contacts/${contact.id}/modifier`} variante="principal">
-                Modifier
-              </BoutonLien>
+              <BoutonLien href={`/contacts/${contact.id}/modifier`}>Modifier</BoutonLien>
+              {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : le geste attendu
+                  sur un contact est de l'appeler — son numéro, composé d'un
+                  clic ; l'appel se note dans l'historique de la fiche. Pas le
+                  Mode appel : il écarte les clients et les contacts suivis par
+                  un collègue (règle 54), et s'ouvrirait vide. Un contact
+                  opposé au démarchage n'en a pas (règle 4). */}
+              {contact.optOut || !(contact.mobile ?? contact.telephone) ? null : (
+                <ActionPrincipale href={`tel:${(contact.mobile ?? contact.telephone)!.replace(/\s/g, "")}`}>
+                  <Phone aria-hidden className="size-4" />
+                  Appeler
+                </ActionPrincipale>
+              )}
             </>
           )
         }
