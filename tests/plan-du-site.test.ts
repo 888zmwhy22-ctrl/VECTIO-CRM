@@ -211,7 +211,7 @@ const SOCLE_DU_MENU = [
 /** Le menu attendu, entrée par entrée — la liste validée par Louis. */
 const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   COSMIC_FOUNDER: {
-    menu: [...SOCLE_DU_MENU.slice(0, 7), "challenges", "missions", "consultants", "explorateur", "administration"],
+    menu: [...SOCLE_DU_MENU.slice(0, 7), "challenges", "missions", "consultants", "administration"],
     tuiles: [
       "utilisateurs",
       "habilitations",
@@ -242,7 +242,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
     ],
   },
   FOUNDER: {
-    menu: [...SOCLE_DU_MENU, "explorateur", "administration"],
+    menu: [...SOCLE_DU_MENU, "administration"],
     tuiles: ["synchronisations", "rapprochement", "acces", "import", "parametres-financiers", "ia", "api"],
   },
   // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
@@ -278,7 +278,7 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
 
   // Décision de Louis du 03/12/2026 : la moulinette dans FINANCE, sous
   // l'explorateur, pour tous — mais seulement là où elle est allumée.
-  it("« Moulinette TJM » s'ouvre pour tous dans Finance, sous l'explorateur, si elle est allumée", () => {
+  it("« Moulinette » s'ouvre pour tous dans Finance, en dernier, si elle est allumée", () => {
     for (const code of Object.keys(MENUS_ATTENDUS)) {
       const allumee = menuDe({
         permissions: permissionsDe(code),
@@ -301,7 +301,7 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
       participeAUnChallengePublic: false,
       fonctionsActives: new Set(["MOULINETTE_TJM"]),
     });
-    expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette TJM");
+    expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette");
   });
 
   // Chantier « Simplification », lot S6 : le tableau de bord unique.
@@ -330,22 +330,41 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
       fonctionsActives: new Set(["MENU_COURT", "MODE_APPEL_SEUL", "MOULINETTE_TJM", "ESPACE_FINANCE", ...autres]),
     });
 
-    it("un Business Manager a sept entrées, dans l'ordre de la cible", () => {
-      expect(menuDe(court("MANAGER"))).toEqual([
-        "ma-journee",
-        "appeler",
-        "besoins",
-        "comptes",
-        "candidats",
-        "missions",
-        "tableau-de-bord-court",
-      ]);
+    // DÉCISION DE LOUIS DU 08/12/2026 : le menu est fixé, entrée par entrée,
+    // et le menu court ne le change plus. On n'y touche pas sans son accord.
+    const MENU_DE_LOUIS = [
+      "tableau-de-bord",
+      "mode-appel",
+      "besoins",
+      "comptes",
+      "candidats",
+      "objectifs",
+      "challenges",
+      "missions",
+      "consultants",
+    ];
+
+    it("un Business Manager a exactement les entrées décidées par Louis, dans son ordre", () => {
+      expect(menuDe(court("MANAGER"))).toEqual([...MENU_DE_LOUIS, "moulinette"]);
     });
 
-    it("les Founders y ajoutent Finance et Administration, sans l'explorateur", () => {
+    it("les Founders y ajoutent Finance avant la Moulinette, puis Administration en dernier", () => {
       for (const code of ["FOUNDER", "COSMIC_FOUNDER"]) {
-        expect(menuDe(court(code)).slice(7), code).toEqual(["finance", "administration"]);
+        expect(menuDe(court(code)), code).toEqual([...MENU_DE_LOUIS, "finance", "moulinette", "administration"]);
       }
+    });
+
+    it("le menu court ne change plus le menu", () => {
+      for (const code of Object.keys(MENUS_ATTENDUS)) {
+        const sans = { ...court(code), fonctionsActives: new Set(["MODE_APPEL_SEUL", "MOULINETTE_TJM", "ESPACE_FINANCE"]) };
+        expect(menuDe(court(code)), code).toEqual(menuDe(sans));
+      }
+    });
+
+    it("Ma journée reste le premier onglet du Tableau de bord, et l'Explorateur reste dans ⌘K", () => {
+      expect(ONGLETS_TABLEAU_DE_BORD[0].valeur).toBe("journee");
+      const allerA = destinationsVisibles(court("FOUNDER")).map((d) => d.href);
+      expect(allerA).toContain("/pilotage/explorateur");
     });
 
     it("aucune page ne se perd : ce qui sort du menu se retrouve par ⌘K", () => {
