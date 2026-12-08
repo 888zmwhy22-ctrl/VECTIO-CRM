@@ -92,7 +92,6 @@ export default async function PageParametresFinanciers() {
                 <LigneInfo libelle="Frais par jour travaillé">{euros(fraisParJour(enVigueur))}</LigneInfo>
                 <LigneInfo libelle="Transport par mois">{euros(enVigueur.transportCentimesParMois)}</LigneInfo>
                 <LigneInfo libelle="Mois de salaire par an">{versTaux(enVigueur.moisDeSalaireCentiemes)}</LigneInfo>
-                <LigneInfo libelle="Heures par jour (HNO de nuit)">{versTaux(enVigueur.heuresParJourCentiemes)}</LigneInfo>
                 <LigneInfo libelle="Objectifs de marge (moulinette)">
                   {pourcent(enVigueur.objectifMargeSalarieCentiemes)} salarié · {pourcent(enVigueur.objectifMargeFreelanceCentiemes)} freelance
                 </LigneInfo>

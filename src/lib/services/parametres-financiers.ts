@@ -20,7 +20,6 @@
 import { db } from "@/lib/db";
 import { cleJour } from "@/lib/periodes";
 import { parametresEnVigueur, type ParametresCout } from "@/lib/cout-employeur";
-import { HEURES_PAR_JOUR_PAR_DEFAUT_CENTIEMES } from "@/lib/finance";
 import { schemaParametresFinanciers } from "@/lib/validations";
 import {
   echec,
@@ -52,24 +51,6 @@ const CHAMPS_COUT = {
  */
 export async function lireVersionsParametresFinanciers(): Promise<ParametresCout[]> {
   return db.parametresFinanciers.findMany({ select: CHAMPS_COUT, orderBy: { dateEffet: "asc" } });
-}
-
-/**
- * Lot « Finance au jour et HNO » : les heures par jour de chaque mois, en
- * centièmes — celles de la version en vigueur le premier jour du mois, sinon
- * la première version, sinon 7 heures (décision de Louis du 07/12/2026). Sans
- * contexte : ce n'est pas une donnée personnelle.
- */
-export async function lireHeuresParJour(): Promise<(mois: string) => number> {
-  const versions = await db.parametresFinanciers.findMany({
-    select: { dateEffet: true, heuresParJourCentiemes: true },
-    orderBy: { dateEffet: "asc" },
-  });
-  return (mois: string) => {
-    const premierJour = `${mois}-01`;
-    const enVigueur = [...versions].reverse().find((v) => v.dateEffet <= premierJour) ?? versions[0];
-    return enVigueur?.heuresParJourCentiemes ?? HEURES_PAR_JOUR_PAR_DEFAUT_CENTIEMES;
-  };
 }
 
 /** La version en vigueur à une date (par défaut aujourd'hui), ou `null`. */

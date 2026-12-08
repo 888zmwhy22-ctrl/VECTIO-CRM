@@ -25,7 +25,7 @@ import {
   archiverRenouvellement,
   changerTauxOccupation as changerTauxOccupationService,
   confirmerAccueilClient as confirmerAccueilClientService,
-  enregistrerConditionsHno as enregistrerConditionsHnoService,
+  enregistrerHnoDuMois as enregistrerHnoDuMoisService,
   modifierMission,
   modifierRenouvellement,
   restaurerMission,
@@ -333,11 +333,11 @@ export async function changerTauxOccupation(id: string, taux: string): Promise<R
   return { succes: true, id };
 }
 
-/** Lot « Finance au jour et HNO » : majorations et astreintes planifiées. */
-export async function enregistrerConditionsHno(id: string, entree: unknown): Promise<ResultatAction> {
+/** Lot A : les HNO d'un mois — facturé en plus, payé en plus, commentaire. */
+export async function enregistrerHnoDuMois(id: string, entree: unknown): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => enregistrerConditionsHnoService(id, entree, await contexteCourant()),
-    "Les conditions HNO n'ont pas pu être enregistrées.",
+    async () => enregistrerHnoDuMoisService(id, entree, await contexteCourant()),
+    "Les HNO n'ont pas pu être enregistrées.",
   );
   if (!resultat.succes) return resultat;
 

@@ -3514,34 +3514,37 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
 }
 
 /**
- * 43. LES JOURS DU VARIABLE (décision de Louis du 08/12/2026) : « Variable à
- * valider » montre, pour le dernier mois clos, les jours retenus de chaque
- * mission qui a couru — pré-remplis, avec leur source —, et reste fermé à qui
- * ne valide pas le variable.
+ * 43. LES HNO AU PLUS SIMPLE (lot A, décision de Louis du 08/12/2026) : la
+ * carte « Jours du mois » du variable a disparu ; une mission en cours SANS
+ * HNO ne montre que le bouton « + HNO », jamais une section vide ; et les
+ * anciennes « Conditions HNO » (majorations par type) n'existent plus.
  */
-async function lesJoursDuVariable(utilisateurs: Personne[]) {
-  titre("43. Variable : les jours du mois, pré-remplis, réservés à qui valide");
+async function lesHnoSimples(utilisateurs: Personne[]) {
+  titre("43. HNO : un bouton, deux montants par mois ; plus de « Jours du mois »");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
-  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
-  if (!fondateur || !bm) {
-    verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
     return;
   }
-  const page = await ouvrir("/administration/variables/validation", fondateur);
-  verifier("le COSMIC FOUNDER voit la carte « Jours du mois »", page.statut === 200 && page.html.includes("data-jours-variable"), `Statut ${page.statut}.`);
-  const carte = fragment(page.texte, "Jours du mois", "Mois validés");
-  const missions = Number(carte.match(/Jours du mois\s*·\s*(\d+)/)?.[1] ?? "0");
-  // Dans le tableau seulement : le sous-titre cite aussi « CRA validé ». Pas de
-  // \b : en JavaScript, il ne voit pas la fin d'un mot qui finit par « é ».
-  const tableau = fragment(carte, "Jours retenus");
-  const sources = (tableau.match(/Théorique|CRA validé|Factures|Corrigé/g) ?? []).length;
+  const validation = await ouvrir("/administration/variables/validation", fondateur);
   verifier(
-    "chaque mission du mois dit d'où viennent ses jours",
-    missions === 0 || sources >= missions,
-    `${missions} mission(s), ${sources} source(s) lue(s).`,
+    "« Variable à valider » n'a plus de carte « Jours du mois »",
+    validation.statut === 200 && !validation.html.includes("data-jours-variable") && !validation.texte.includes("Jours du mois"),
+    `Statut ${validation.statut}.`,
   );
-  const ferme = await ouvrir("/administration/variables/validation", bm);
-  verifier("un Business Manager n'y a pas accès", ferme.statut === 404 || !ferme.html.includes("data-jours-variable"), `Statut ${ferme.statut}.`);
+  const mission = await db.mission.findFirst({
+    where: { archiveLe: null, statut: "EN_COURS", hnoMensuels: { none: {} } },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  if (!mission) {
+    verifier("une mission en cours sans HNO existe dans le jeu de démonstration", false);
+    return;
+  }
+  const fiche = await ouvrir(`/missions/${mission.id}`, fondateur);
+  verifier("la fiche mission s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
+  verifier("sans HNO, seul le bouton « + HNO » se voit", fiche.html.includes("Ajouter des HNO") && !fiche.texte.includes("Facturé en plus"));
+  verifier("les anciennes « Conditions HNO » ont disparu", !fiche.texte.includes("Conditions HNO") && !fiche.html.includes("data-conditions-hno"));
 }
 
 /**
@@ -3865,7 +3868,7 @@ async function main() {
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
     await lesComptesNonAttribues(utilisateurs);
-    await lesJoursDuVariable(utilisateurs);
+    await lesHnoSimples(utilisateurs);
     await lEspaceFinanceLisible(utilisateurs);
     await lesActionsPrincipales(utilisateurs);
     await lAdministrationRegroupee(utilisateurs);

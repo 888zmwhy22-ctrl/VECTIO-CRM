@@ -2374,24 +2374,22 @@ décision, pas paraphraser le *quoi* du code.
       carte « Aujourd'hui » (marge et EBITDA du jour, mois à date) est la
       somme des sociétés. Marge réelle, EBITDA et EBIT réels et la carte
       restent MASQUÉS sans `FINANCE_VOIR_COUTS` (règle 19), estimés compris.
-    - **LES HNO** (heures non ouvrées) : `majorations_hno` (mission, côté
-      VENTE ou ACHAT, type SAMEDI / DIMANCHE_FERIE / NUIT / ASTREINTE, mode
-      AUCUNE / POURCENT / MONTANT — jamais supprimée, « aucune » à la place)
-      et `Mission.uniteAstreinte` / `astreintesPlanifiees`, écrits par
-      `enregistrerConditionsHno` (`missions.ts` : droit de modifier la
-      mission, `PLACEMENT_SAISIR_TJM_VENDU` pour la vente,
-      `FINANCE_MODIFIER_COUTS` pour l'achat, journal en résumé texte
-      `majorationsHno`) ; `hno_cra` (quantités du CRA réel, en centièmes,
-      écrites par `enregistrerCra`, journal `hno`). Un seul calcul,
-      `valoriserHno` (`finance.ts`) : CA, marge réelle, coût réel
-      (`imputerCoutsReels` — donc le variable ; un mois validé ne bouge
-      pas), facture proposée (`htProposeCentimes`, calculée au serveur).
-      L'heure de nuit divise par les « heures par jour » des Paramètres
-      financiers (7 par défaut). Le prévu ne compte que les astreintes
-      PLANIFIÉES ; les autres HNO n'entrent qu'avec le CRA réel, et l'écran
-      le dit. Tout se choisit dans des listes, sauf le montant d'un forfait.
-      Le coût d'achat des HNO ne s'ajoute qu'à un coût tiré des jours : une
-      paie Payfit le contient déjà.
+    - **LES HNO, AU PLUS SIMPLE** (lot A, décision de Louis du 08/12/2026,
+      qui remplace les majorations par type) : `hno_mensuels`, une ligne par
+      mission et par mois — « facturé en plus au client », « payé en plus à
+      l'intervenant » (centimes) et un commentaire facultatif —, écrite par
+      `enregistrerHnoDuMois` (`missions.ts` : droit de modifier la mission ET
+      `chiffresDeMissionVisibles`, mois pas avant le démarrage, journal sur la
+      mission, champ `hnoDuMois`). Une ligne se CORRIGE ; deux montants à
+      zéro la neutralisent, rien ne se supprime. Sur la fiche mission, un
+      bouton « + HNO » ; sans ligne, aucune section. Un seul calcul,
+      `hnoDuMois` (`finance.ts`) : le CA estimé (`productionSurPeriodes`,
+      au prorata d'une période plus courte que le mois), le coût et la marge
+      estimés, et le coût réel imputé (`imputerCoutsReels`, pas sur une paie
+      Payfit qui le contient déjà). `majorations_hno`, `hno_cra`,
+      `uniteAstreinte`, `astreintesPlanifiees` et `heuresParJourCentiemes`
+      restent en base, ni lus ni écrits ; leurs anciennes lignes de journal
+      gardent leur libellé.
     - **LA FIN DE MOIS EN CINQ MINUTES** (audit Business first,
       interrupteur `FIN_DE_MOIS_RAPIDE`, `services/fin-de-mois.ts`) : sur
       Finance › Saisie, valider les CRA prévus, facturer les CRA validés

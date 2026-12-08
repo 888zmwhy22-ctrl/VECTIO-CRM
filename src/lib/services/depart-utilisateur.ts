@@ -192,6 +192,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "LettreObjectifs", colonne: "saisieParId", libelle: "lettre(s) d'objectifs saisie(s)", compter: (id) => db.lettreObjectifs.count({ where: { saisieParId: id } }) },
   { modele: "CoutSaisi", colonne: "saisiParId", libelle: "coût(s) de consultant saisi(s)", compter: (id) => db.coutSaisi.count({ where: { saisiParId: id } }) },
   { modele: "JoursVariable", colonne: "saisiParId", libelle: "correction(s) de jours du variable", compter: (id) => db.joursVariable.count({ where: { saisiParId: id } }) },
+  { modele: "HnoMensuel", colonne: "saisiParId", libelle: "HNO de mission saisie(s)", compter: (id) => db.hnoMensuel.count({ where: { saisiParId: id } }) },
   { modele: "ValidationVariable", colonne: "valideParId", libelle: "mois de variable validé(s)", compter: (id) => db.validationVariable.count({ where: { valideParId: id } }) },
   { modele: "LigneVariableValidee", colonne: "utilisateurId", libelle: "ligne(s) de variable payée(s)", compter: (id) => db.ligneVariableValidee.count({ where: { utilisateurId: id } }) },
   { modele: "RepriseVariable", colonne: "utilisateurId", libelle: "décision(s) sur une prime non due le concernant", compter: (id) => db.repriseVariable.count({ where: { utilisateurId: id } }) },

@@ -70,6 +70,7 @@ beforeEach(async () => {
     // quoi elles se rattachent (besoin, candidat, compte, positionnement).
     db.renouvellement.deleteMany(),
     db.majorationHno.deleteMany(),
+    db.hnoMensuel.deleteMany(),
     // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
     db.reponseBilan.deleteMany(),
     db.bilanAnnuel.deleteMany(),

@@ -407,7 +407,10 @@ function analyser(
     manques.push(manque("DEMARRAGE_VIGILANCE", phrase, { ficheId: donnees.mission.id }));
   }
 
-  if (!donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
+  // L'ORDRE DE MISSION NE VAUT QUE POUR UN SALARIÉ (lot A, décision de Louis
+  // du 08/12/2026) : un freelance ou un porté n'est pas sous l'autorité de
+  // l'employeur ; son contrat de prestation en tient lieu.
+  if (!estFreelance && !donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
     dire("l'ordre de mission en pièce jointe");
     rappeler(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: donnees.mission.id }));
   }
@@ -723,7 +726,7 @@ export async function lireDemarrage(
         ...manquesEnRappel(hypothese.manques),
         // L'hypothèse suppose les pièces jointes : ce qui manque VRAIMENT et
         // ne bloque pas se redit ici, pour que l'écran l'annonce.
-        ...(rappelsActifs() && !donnees.ordreDeMissionJoint
+        ...(rappelsActifs() && !hypothese.estFreelance && !donnees.ordreDeMissionJoint
           ? [manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: mission.id, rappel: true })]
           : []),
       ],

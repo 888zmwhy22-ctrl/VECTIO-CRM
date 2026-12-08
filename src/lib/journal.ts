@@ -487,6 +487,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     uniteAstreinte: referentiel("Astreinte comptée", UNITES_ASTREINTE),
     astreintesPlanifiees: nombre("Astreintes planifiées par mois"),
     majorationsHno: texte("Majorations HNO"),
+    // Lot A : les HNO d'un mois (`hno_mensuels`), résumées en texte par le
+    // service — les anciennes lignes ci-dessus restent lisibles au journal.
+    hnoDuMois: texte("HNO du mois"),
     lieu: texte("Lieu"),
     // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
     fraisTransportsEnCommun: { libelle: "Frais : transports en commun", genre: "booleen" },

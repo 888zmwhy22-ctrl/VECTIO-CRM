@@ -137,6 +137,35 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
 - **Onglets Business et Recrutement** : retirés au lot E 9, après le retour
   des statistiques de recrutement dans le tableau de bord.
 
+### Lot A — plus de saisie, des HNO au plus simple
+
+- **Qonto et Payfit restent en sommeil** (interrupteurs éteints, code et
+  tables gardés). Plus aucune saisie de CRA, de présence, de facture ni de
+  règlement : c'était fait au lot 0.
+- **La carte « Jours du mois » du variable est retirée** (page, action,
+  `corrigerJoursVariable`, `lireJoursDuMois`, schéma, tests). Les
+  corrections DÉJÀ saisies (`jours_variable`) restent en base et le calcul
+  les lit encore ; il ne s'en écrit plus. Le lot B refait le variable sans
+  jours.
+- **HNO** : table `hno_mensuels` (migration additive). Choix pris :
+  · qui saisit = qui peut MODIFIER la mission ET en voir les chiffres
+    (règle 55) — le porteur d'une mission voit déjà son TJM et son coût ;
+    plus de permission distincte vente / achat ;
+  · on saisit un mois du démarrage jusqu'au mois en cours (deux ans au
+    plus) ; une ligne se corrige, ne se supprime pas ;
+  · dans une semaine ou un jour, les HNO du mois comptent au prorata des
+    jours ouvrés ;
+  · « payé en plus » s'ajoute au coût réel du variable quand le coût vient
+    des jours, jamais à une paie Payfit.
+- **Anciennes majorations** : écran « Conditions HNO », service, schéma,
+  référentiels (types, côtés, modes, pourcentages), `valoriserHno`, « heures
+  par jour » des Paramètres financiers — supprimés. Rien d'autre n'en
+  dépendait que la saisie de CRA (déjà retirée). Tables et colonnes gardées.
+- **Documents de démarrage** : ordre de mission, contrat, PTF se génèrent,
+  aucun ne s'envoie (le CRM n'envoie qu'un email : l'information RGPD d'un
+  candidat sourcé). L'**ordre de mission ne concerne plus qu'un salarié** :
+  ni proposé, ni demandé au D+, ni générable pour un freelance ou un porté.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

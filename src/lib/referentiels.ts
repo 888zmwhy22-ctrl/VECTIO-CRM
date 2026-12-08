@@ -1880,45 +1880,9 @@ export type StatutCra = (typeof STATUTS_CRA)[number]["valeur"];
 //  Lot « Finance au jour et HNO » — les heures non ouvrées
 // -----------------------------------------------------------------------------
 
-/**
- * Les quatre types d'heures non ouvrées. L'UNITÉ est fixée par le type, pas
- * saisie : un samedi se compte en jours, une nuit en heures, une astreinte en
- * astreintes (à la semaine ou au jour, `UNITES_ASTREINTE`).
- */
-export const TYPES_HNO = [
-  { valeur: "SAMEDI", ton: "neutre", libelle: "Samedi", unite: "JOURS", aide: "Jour travaillé un samedi." },
-  {
-    valeur: "DIMANCHE_FERIE",
-    ton: "neutre",
-    libelle: "Dimanche ou jour férié",
-    unite: "JOURS",
-    aide: "Jour travaillé un dimanche ou un jour férié.",
-  },
-  { valeur: "NUIT", ton: "neutre", libelle: "Nuit", unite: "HEURES", aide: "Heures travaillées de nuit." },
-  { valeur: "ASTREINTE", ton: "neutre", libelle: "Astreinte", unite: "ASTREINTES", aide: "Astreinte, au forfait." },
-] as const satisfies readonly (EntreeReferentiel<string> & { unite: "JOURS" | "HEURES" | "ASTREINTES" })[];
-
-export type TypeHno = (typeof TYPES_HNO)[number]["valeur"];
-
-/** Le client paie la VENTE ; la mission coûte l'ACHAT (salarié ou freelance). */
-export const COTES_HNO = [
-  { valeur: "VENTE", ton: "neutre", libelle: "Vente (client)" },
-  { valeur: "ACHAT", ton: "neutre", libelle: "Achat (consultant)" },
-] as const satisfies readonly EntreeReferentiel<string>[];
-
-export type CoteHno = (typeof COTES_HNO)[number]["valeur"];
-
-/** Comment une majoration s'exprime : aucune, en % du TJM ou du coût journalier, ou en montant fixe. */
-export const MODES_MAJORATION_HNO = [
-  { valeur: "AUCUNE", ton: "neutre", libelle: "Aucune" },
-  { valeur: "POURCENT", ton: "neutre", libelle: "En %" },
-  { valeur: "MONTANT", ton: "neutre", libelle: "Montant fixe" },
-] as const satisfies readonly EntreeReferentiel<string>[];
-
-export type ModeMajorationHno = (typeof MODES_MAJORATION_HNO)[number]["valeur"];
-
-/** Les pourcentages proposés : une liste, pas de texte libre (décision de Louis). */
-export const POURCENTAGES_HNO = [10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200] as const;
+// Les majorations par type (samedi, dimanche, nuit, astreinte) ont été
+// remplacées au lot A par deux montants par mois (`hno_mensuels`). Leur table
+// reste, ni lue ni écrite ; l'unité d'astreinte reste pour relire le journal.
 
 /** L'unité d'une astreinte : la semaine ou le jour. */
 export const UNITES_ASTREINTE = [

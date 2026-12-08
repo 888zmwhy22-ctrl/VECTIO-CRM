@@ -49,7 +49,6 @@ import {
   type CoutManquant,
   type MotifNonVentile,
   type PrevisionAnnuelle,
-  type QuantitesHno,
   chargesAuProrata,
   productionSurPeriodes,
   type ChargesDuMois,
@@ -73,7 +72,6 @@ import {
   type PeriodeFinance,
   type VueFinance,
 } from "@/lib/periodes-finance";
-import { lireHeuresParJour } from "@/lib/services/parametres-financiers";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
@@ -536,19 +534,9 @@ const CHAMPS_MISSION = {
     where: ACTIF,
     select: { prendEffetLe: true, finPrevueLe: true, tjmVendu: true, signeLe: true },
   },
-  // Lot « Finance au jour et HNO » : les HNO suivent le CA et la marge.
-  astreintesPlanifiees: true,
-  majorationsHno: { select: { cote: true, type: true, mode: true, valeur: true } },
+  // Lot A : les HNO, deux montants par mois, suivent le CA et la marge estimés.
+  hnoMensuels: { select: { mois: true, factureEnPlusCentimes: true, payeEnPlusCentimes: true } },
 } as const;
-
-/** Les lignes HNO d'un CRA, telles que la base les rend, en quantités par type. */
-const SELECTION_HNO_CRA = { select: { type: true, quantiteCentiemes: true } } as const;
-function quantitesHno(lignes: readonly { type: string; quantiteCentiemes: number }[] | undefined): QuantitesHno | undefined {
-  if (!lignes || lignes.length === 0) return undefined;
-  const quantites: QuantitesHno = {};
-  for (const ligne of lignes) quantites[ligne.type as keyof QuantitesHno] = ligne.quantiteCentiemes;
-  return quantites;
-}
 
 /**
  * La fenêtre d'un tableau de bord financier.
@@ -822,7 +810,6 @@ export async function lireChiffresFinanciers(
             unite: true,
             statut: true, missionId: true,
             sourceExterne: true,
-            hno: SELECTION_HNO_CRA,
           },
         }).then(sansCraEnDouble),
     // LE COÛT RÉEL NE SE LIT MÊME PAS sans le droit : masquer après coup
@@ -856,16 +843,15 @@ export async function lireChiffresFinanciers(
 
   const ventiles = cra
     .map((ligne) =>
-      ventilerCra({ ...ligne, hno: quantitesHno(ligne.hno) }, missionsParConsultant.get(ligne.candidatId ?? "") ?? []),
+      ventilerCra(ligne, missionsParConsultant.get(ligne.candidatId ?? "") ?? []),
     )
     // … puis le CA ne retient que les missions du périmètre. Une ligne
     // ventilée hors périmètre n'est pas « non ventilée » : elle n'est
     // simplement pas à nous, et elle sort du calcul sans être signalée.
     .filter((ligne) => ligne.mission === null || idsDuPerimetre.has(ligne.mission.id));
 
-  const heuresParJourCentiemes = (await lireHeuresParJour())(moisDe(filtres.au));
-  const realise = caRealise(ventiles, { heuresParJourCentiemes });
-  const marges = calculerMarges(ventiles, couts, { heuresParJourCentiemes });
+  const realise = caRealise(ventiles);
+  const marges = calculerMarges(ventiles, couts);
   const facture = caFacture(factures);
   const encours = encoursClient(factures, maintenant);
   const joursOuvres = joursOuvresEntre(filtres.du, filtres.au, await lireCalendrier());
@@ -1042,7 +1028,7 @@ export async function calculerMargeReelle(
             demarrageReelLe: true,
             finReelleLe: true,
             coutJournalier: true,
-            majorationsHno: { select: { cote: true, type: true, mode: true, valeur: true } },
+            hnoMensuels: { select: { mois: true, factureEnPlusCentimes: true, payeEnPlusCentimes: true } },
           },
         },
       },
@@ -1066,7 +1052,7 @@ export async function calculerMargeReelle(
     db.craMensuel
       .findMany({
         where: { candidatId: { in: ids }, mois: { in: mois } },
-        select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true, missionId: true, sourceExterne: true, hno: SELECTION_HNO_CRA },
+        select: { candidatId: true, mois: true, quantiteCentiemes: true, statut: true, missionId: true, sourceExterne: true },
       })
       .then(sansCraEnDouble),
     // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
@@ -1102,10 +1088,9 @@ export async function calculerMargeReelle(
     })),
     mois,
     couts,
-    cra: craEffectifs.map((ligne) => ({ ...ligne, hno: "hno" in ligne ? quantitesHno(ligne.hno) : undefined })),
+    cra: craEffectifs,
     porteurs,
     coutJournalierCalcule,
-    heuresParJour: await lireHeuresParJour(),
   });
 
   const parPersonne = new Map<string, { caFactureCentimes: number; coutsCentimes: number; manquants: CoutManquant[] }>();
@@ -1842,7 +1827,7 @@ async function productionDeLaSociete(
   periodes: readonly { du: Date; au: Date }[],
   contexte: Contexte,
   maintenant: Date,
-  options: { cal: Calendrier; heuresParJour: (mois: Mois) => number },
+  options: { cal: Calendrier },
 ) {
   const du = periodes.reduce((min, p) => (p.du < min ? p.du : min), periodes[0].du);
   const au = periodes.reduce((max, p) => (p.au > max ? p.au : max), periodes[0].au);
@@ -1869,7 +1854,7 @@ async function briquesDeLaSociete(
   mensuel: boolean,
   contexte: Contexte,
   maintenant: Date,
-  options: { cal: Calendrier; heuresParJour: (mois: Mois) => number },
+  options: { cal: Calendrier },
 ): Promise<{ briques: BriquesDePeriode[]; missionsSansFin: number; aujourdhui: BriquesDuJour | null }> {
   const portee = societe as Portee;
   const debutMoisCourant = bornesDuMois(moisDe(maintenant)).debut;
@@ -2036,11 +2021,11 @@ export async function lireEspaceFinance(
   const periodes = periodesFinance(vue, plage, fin);
   const mensuel = vueEnMoisEntiers(vue);
 
-  const [cal, heuresParJour] = await Promise.all([lireCalendrier(), lireHeuresParJour()]);
+  const cal = await lireCalendrier();
   const voitLesCouts = peutVoirCouts(contexte);
   const parSociete = await Promise.all(
     codes.map((code) =>
-      briquesDeLaSociete(code, periodes, mensuel, contexte, maintenant, { cal, heuresParJour }),
+      briquesDeLaSociete(code, periodes, mensuel, contexte, maintenant, { cal }),
     ),
   );
 

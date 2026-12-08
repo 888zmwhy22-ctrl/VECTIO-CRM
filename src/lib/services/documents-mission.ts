@@ -27,7 +27,7 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { analyserModeleDossier } from "@/lib/documents/dossier-docx";
-import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle } from "@/lib/referentiels";
+import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle, remunerationDe } from "@/lib/referentiels";
 import { lireChamps, ModeleIllisible, remplirModele, texteDuDocx } from "@/lib/documents/docx";
 import {
   analyserModele,
@@ -447,7 +447,7 @@ async function preparer(
       compte: { select: CHAMPS_COMPTE },
       contact: { select: { ...CHAMPS_PERSONNE, mobile: true, intitulePoste: true } },
       proprietaire: { select: CHAMPS_PERSONNE },
-      candidat: { select: { id: true, ...CHAMPS_PERSONNE, anonymiseLe: true, archiveLe: true } },
+      candidat: { select: { id: true, ...CHAMPS_PERSONNE, anonymiseLe: true, archiveLe: true, typeContrat: true, propositionContrat: true } },
       pointsSuivi: {
         where: ACTIF,
         select: { faitLe: true, avecQui: true, signal: true, compteRenduMission: true },
@@ -478,6 +478,11 @@ async function preparer(
   const nomPersonne = `${mission.candidat.nom.toUpperCase()} ${mission.candidat.prenom}`;
 
   if (entree.type === "ORDRE_MISSION") {
+    // Lot A : un ordre de mission ne se donne qu'à un SALARIÉ ; un freelance
+    // ou un porté a son contrat de prestation (décision de Louis du 08/12/2026).
+    if (remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) === "TJM") {
+      return echec("Un ordre de mission ne concerne qu'un salarié : un freelance ou un porté a son contrat de prestation.");
+    }
     // Le rang suit les ordres déjà GÉNÉRÉS pour cette mission : un second
     // ordre (après une correction de dates) ne reprend pas le même numéro.
     const deja = await db.document.count({ where: { missionId: mission.id, type: "ORDRE_MISSION", modeleVersionId: { not: null } } });
