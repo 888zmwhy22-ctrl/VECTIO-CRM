@@ -202,7 +202,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
     ],
   };
 
-  const [besoins, anciens, ponderations] = await Promise.all([
+  const [besoins, anciens, ponderations, archives] = await Promise.all([
     db.besoin.findMany({
       where: toutes ? base : { AND: [base, recents] },
       orderBy: [{ priorite: "desc" }, { creeLe: "desc" }],
@@ -255,6 +255,9 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
       ? Promise.resolve(0)
       : db.besoin.count({ where: { AND: [base, { statut: { in: ["D_PLUS", ...STATUTS_BESOIN_CLOS] } }, { NOT: recents }] } }),
     lirePonderations(),
+    // Lot J : « Voir les archivés (n) », avec les mêmes critères (la vue
+    // posée par `base` est remplacée, clé pour clé).
+    db.besoin.count({ where: { ...base, ...filtreArchives("archives") } }),
   ]);
 
   const ids = besoins.map((besoin) => besoin.id);
@@ -397,6 +400,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
   return reussite({
     colonnes,
     anciens,
+    archives,
     filtres: {
       bm: filtres.bm === BM_MOI ? BM_MOI : bm,
       portee,

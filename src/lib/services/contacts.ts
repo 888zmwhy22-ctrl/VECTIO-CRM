@@ -186,12 +186,12 @@ export async function lireFicheContact(
   { archives = false }: { archives?: boolean },
   contexte: Contexte,
 ) {
-  const historique = archives ? {} : ACTIF;
+  const historique = filtreArchives(archives ? "tous" : "actifs");
   const ARCHIVES = { archiveLe: { not: null } } as const;
 
   const [contact, perimetre] = await Promise.all([
     db.contact.findUnique({
-      where: { id },
+      where: { id, supprimeLe: null },
       include: {
         archivePar: { select: { prenom: true, nom: true } },
         _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
@@ -254,7 +254,7 @@ export type FicheContact = Extract<
 
 /** Le contact tel que son formulaire de modification en a besoin. */
 export async function lireContactAModifier(id: string, _contexte: Contexte) {
-  const contact = await db.contact.findUnique({ where: { id } });
+  const contact = await db.contact.findUnique({ where: { id, supprimeLe: null } });
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
 
   return reussite(contact);

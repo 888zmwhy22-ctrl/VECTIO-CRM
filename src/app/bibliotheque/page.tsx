@@ -25,6 +25,7 @@ import { formaterDate } from "@/lib/utils";
 import { ETAPES_MODELE, libelle } from "@/lib/referentiels";
 import { BoutonRetrait, FicheModele, NouveauModele, NouvelleVersion, type OptionsClassement } from "./gestion";
 import { RechercheDocuments, type CriteresRecherche } from "./recherche-documents";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 
 export const metadata: Metadata = { title: "Bibliothèque documentaire" };
 export const dynamic = "force-dynamic";
@@ -112,8 +113,9 @@ function Modele({
             ) : (
               <>
                 {!modele.retireLe ? <NouvelleVersion modeleId={modele.id} libelle={modele.intitule} /> : null}
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <BoutonRetrait modeleId={modele.id} retire={Boolean(modele.retireLe)} />
+                  {modele.retireLe ? <SuppressionDeLaFiche objet="MODELE_DOCUMENT" id={modele.id} /> : null}
                 </div>
               </>
             )}

@@ -218,7 +218,7 @@ export async function lireMission(
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; statut: string; archiveLe: Date | null; intitule: string }>> {
   const mission = await db.mission.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     select: {
       id: true,
       statut: true,
@@ -247,7 +247,7 @@ export async function lireMission(
 /** La fiche complète d'une mission : conditions, avenants, ordre de mission. */
 export async function lireFicheMission(id: string, contexte: Contexte) {
   const mission = await db.mission.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     include: {
       ...CHAMPS_LISTE,
       archivePar: { select: { prenom: true, nom: true } },

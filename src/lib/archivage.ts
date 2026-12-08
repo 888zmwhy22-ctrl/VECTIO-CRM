@@ -29,19 +29,36 @@ export function lireVueArchives(valeur: string | undefined | null): VueArchives 
     : "actifs";
 }
 
-/** Clause Prisma correspondant à une vue. */
+/**
+ * Clause d'une fiche que personne n'a SUPPRIMÉE DÉFINITIVEMENT (lot J). Une
+ * fiche supprimée reste en base — l'historique et les chiffres passés la
+ * lisent encore, par `ACTIF` ou sans filtre —, mais aucune liste, aucune
+ * archive, aucune fiche ne la montre plus.
+ */
+export const NON_SUPPRIME = { supprimeLe: null } as const;
+
+/**
+ * Clause Prisma correspondant à une vue, pour un objet qui peut être supprimé
+ * définitivement (compte, contact, besoin, candidat, mission, activité,
+ * tâche…). Les trois vues écartent les supprimés : « archives » ne montre
+ * que ce qui peut encore être restauré.
+ */
 export function filtreArchives(
+  vue: VueArchives,
+):
+  | { archiveLe: null; supprimeLe: null }
+  | { archiveLe: { not: null }; supprimeLe: null }
+  | { supprimeLe: null } {
+  if (vue === "archives") return { archiveLe: { not: null }, supprimeLe: null };
+  if (vue === "tous") return { ...NON_SUPPRIME };
+  return { ...ACTIF, ...NON_SUPPRIME };
+}
+
+/** La même chose pour un objet qui ne se supprime pas (une habilitation). */
+export function filtreArchivesSansSuppression(
   vue: VueArchives,
 ): { archiveLe: null } | { archiveLe: { not: null } } | Record<string, never> {
   if (vue === "archives") return { archiveLe: { not: null } };
   if (vue === "tous") return {};
   return ACTIF;
 }
-
-/** Définition du filtre pour `BarreFiltres`. */
-export const FILTRE_ARCHIVES = {
-  parametre: PARAMETRE_ARCHIVES,
-  libelle: "Archives",
-  libelleVide: "Fiches actives",
-  options: VUES_ARCHIVES,
-};

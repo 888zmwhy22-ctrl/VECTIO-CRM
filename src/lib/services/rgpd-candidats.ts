@@ -48,7 +48,7 @@ import {
 } from "@/lib/services/contexte";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { echecFicheArchivee } from "@/lib/services/archivage";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserAnonymisation, journaliserModification } from "@/lib/services/journal";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
@@ -246,8 +246,17 @@ export async function anonymiserCandidat(
   id: string,
   contexte: Contexte,
   maintenant: Date = new Date(),
+  /**
+   * Lot J : la suppression définitive anonymise aussi (les données
+   * personnelles partent vraiment), sous SA permission — un Founder qui
+   * supprime n'a pas à porter « Décider des anonymisations RGPD ».
+   */
+  autorisation: "RGPD" | "SUPPRESSION" = "RGPD",
 ): Promise<ResultatService<{ id: string; dejaAnonymise: boolean }>> {
-  const refus = exigerDroit(contexte, "gerer", "CANDIDAT");
+  const refus =
+    autorisation === "SUPPRESSION"
+      ? exigerPermission(contexte, "SUPPRIMER_DEFINITIVEMENT")
+      : exigerDroit(contexte, "gerer", "CANDIDAT");
   if (refus) return refus;
 
   const candidat = await db.candidat.findUnique({

@@ -80,7 +80,7 @@ export async function listerAnimations(contexte: Contexte): Promise<ResultatServ
   const eteinte = refusFonctionEteinte("ANIMATIONS");
   if (eteinte) return eteinte;
   if (!aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette page n'existe pas.");
-  return reussite(await db.animation.findMany({ orderBy: { creeLe: "desc" }, select: SANS_CONTENU, take: 60 }));
+  return reussite(await db.animation.findMany({ where: { supprimeLe: null }, orderBy: { creeLe: "desc" }, select: SANS_CONTENU, take: 60 }));
 }
 
 const schemaDepot = z.object({
@@ -171,7 +171,7 @@ export async function lireMediaAnimation(
   const eteinte = refusFonctionEteinte("ANIMATIONS");
   if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("Cette animation n'existe plus.");
-  const animation = await db.animation.findUnique({ where: { id }, select: { typeMime: true, contenu: true, retireLe: true } });
+  const animation = await db.animation.findUnique({ where: { id, supprimeLe: null }, select: { typeMime: true, contenu: true, retireLe: true } });
   if (!animation) return echecIntrouvable("Cette animation n'existe plus.");
   if (animation.retireLe && !aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette animation n'existe plus.");
   return reussite({ typeMime: animation.typeMime, contenu: new Uint8Array(animation.contenu) });

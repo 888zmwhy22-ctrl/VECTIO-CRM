@@ -310,6 +310,12 @@ export const PERMISSIONS = [
     aide: "Renouveler un consentement, prolonger une conservation, anonymiser. Rien ne se déclenche tout seul (règle 16) : c'est une décision, et elle a un responsable.",
   },
   {
+    valeur: "SUPPRIMER_DEFINITIVEMENT",
+    domaine: "ADMINISTRATION",
+    libelle: "Supprimer définitivement",
+    aide: "Sur une fiche ARCHIVÉE (compte, contact, candidat, consultant, besoin, mission) ou un élément retiré (modèle, animation, poste de charge) : la faire disparaître de tous les écrans. Refusé tant qu'un élément actif s'en sert. Les CV et dossiers sont effacés ; la ligne reste en base, cachée, pour que les chiffres passés ne changent pas.",
+  },
+  {
     valeur: "EXPORTER_DONNEES_PERSONNE",
     domaine: "ADMINISTRATION",
     libelle: "Exporter les données d'une personne (droit d'accès RGPD)",

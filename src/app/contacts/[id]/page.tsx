@@ -39,6 +39,7 @@ import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerContact } from "@/app/contacts/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
@@ -187,6 +188,9 @@ export default async function FicheContact({
                 La fiche reste pour que les chiffres restent justes ; elle ne se restaure pas.
               </p>
             </div>
+            <div className="ml-auto">
+              <SuppressionDeLaFiche objet="CONTACT" id={contact.id} redirectionApres="/comptes" />
+            </div>
           </div>
         ) : contact.archiveLe ? (
           <BandeauArchive
@@ -194,6 +198,7 @@ export default async function FicheContact({
             archiveLe={contact.archiveLe}
             archivePar={contact.archivePar}
             restaurer={restaurerContact.bind(null, contact.id)}
+            suppression={<SuppressionDeLaFiche objet="CONTACT" id={contact.id} redirectionApres="/comptes" />}
           />
         ) : null}
 

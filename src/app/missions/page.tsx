@@ -28,7 +28,8 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { lireVueArchives } from "@/lib/archivage";
+import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { cumulerMarges } from "@/lib/missions";
 import { listerMissions } from "@/lib/services/missions";
 import { lireAlertes } from "@/lib/services/alertes";
@@ -57,7 +58,7 @@ export default async function PageMissions({
   const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
   const portee = lirePortee(parametres.portee, entite);
 
-  const [missions, alertes] = await Promise.all([
+  const [missions, alertes, archivees] = await Promise.all([
     listerMissions(
       {
         portee,
@@ -68,6 +69,8 @@ export default async function PageMissions({
       contexte,
     ),
     lireAlertes({ portee }, contexte),
+    // Lot J : le nombre d'archivées, pour « Voir les archivés (n) ».
+    listerMissions({ portee, vue: "archives", recherche: parametres.q, statut: parametres.statut }, contexte),
   ]);
 
   const enCours = missions.filter((mission) => mission.statut === "EN_COURS");
@@ -104,9 +107,11 @@ export default async function PageMissions({
               libelleVide: `${infosEntite(entite).libelle} (entité active)`,
               options: PORTEES,
             },
-            FILTRE_ARCHIVES,
           ]}
         />
+        <div className="mt-3">
+          <LienVoirArchives nombre={archivees.length} />
+        </div>
       </EnTetePage>
 
       <div className="space-y-6 p-8">

@@ -28,7 +28,7 @@ import { Columns3, GitPullRequestArrow, Target } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ActionPrincipale, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
-import { FILTRE_ARCHIVES } from "@/lib/archivage";
+import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { infosEntite } from "@/lib/entite";
 import { BM_MOI, JOURS_COLONNES_FINALES, lireTableauBesoins } from "@/lib/services/tableau-besoins";
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
@@ -129,11 +129,11 @@ export default async function PageBesoins({
               libelleVide: `${infosEntite(entite).libelle} (entité active)`,
               options: options.portees.map((option) => ({ ...option, ton: "neutre" as const })),
             },
-            FILTRE_ARCHIVES,
           ]}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           {bascule}
+          <LienVoirArchives nombre={resultat.donnees.archives} />
           <Link
             href={adresse("reveiller", filtres.reveiller ? null : "1")}
             aria-pressed={filtres.reveiller}
