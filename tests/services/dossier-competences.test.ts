@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import PizZip from "pizzip";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import {
   brouillonDuDossier,
@@ -30,11 +30,15 @@ import { deposerDocument } from "@/lib/services/documents";
 import { deposerVersionModele } from "@/lib/services/documents-mission";
 import { genererDossierCompetences, preparerDossierCompetences } from "@/lib/services/dossier-competences";
 import { CV_CAMILLE_FERRAND, CV_JULIEN_MARCHETTI, CV_SARAH_LEVEQUE } from "../cv/cv-dossier";
+import { stockageDocuments } from "@/lib/documents/stockage";
+import { dossierDepuisClaude, intituleDuDossier, type DossierIa } from "@/lib/ia/dossier";
+import { formationsEnTexte, languesEnTexte, lireFormationsEditees, lireLanguesEditees } from "@/lib/dossier-competences";
+import { writeFileSync } from "node:fs";
 import { docxAvecTexte, pdfAvecTexte, pdfSansTexte } from "../cv/fabriquer-cv";
 import { EXPORT_LINKEDIN_FR } from "../cv/profils-linkedin";
 import { lireTexteCv } from "@/lib/cv/lecture";
 import JSZip from "jszip";
-import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur, enProduction } from "../outils";
 
 const MAINTENANT = new Date("2026-12-03T10:00:00");
 const CANDIDAT = { prenom: "Camille", nom: "Ferrand", titre: null, competences: null, anneesExperience: null };
@@ -295,6 +299,72 @@ describe("le service", () => {
     expect(refus.message).toBe("Certains champs sont invalides : Formation 1 › Année (40 caractères au plus).");
   });
 
+  it("lot H, trois CV : un brouillon de Claude aux valeurs qui faisaient refuser va jusqu'au Word, après l'éditeur", async () => {
+    for (const [cvLignes, prenom, nom, trigramme] of [
+      [CV_CAMILLE_FERRAND, "Camille", "Ferrand", "C_FE"],
+      [CV_JULIEN_MARCHETTI, "Julien", "Marchetti", "J_MA"],
+      [CV_SARAH_LEVEQUE, "Sarah", "Leveque", "S_LE"],
+    ] as const) {
+      const code = `s${String(Date.now()).slice(-9)}${Math.floor(Math.random() * 1000)}`;
+      await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}` } });
+      const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+      const bm = await creerUtilisateur("MANAGER");
+      const candidat = await creerCandidatEnBase({ prenom, nom, proprietaireId: bm.id });
+      const cv = await docxAvecTexte(cvLignes);
+      attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, { nom: "cv.docx", tailleOctets: cv.byteLength, contenu: cv }, contexteDUn(bm)));
+      attendreReussite(
+        await deposerVersionModele({ type: "DOSSIER_COMPETENCES", entite: code }, { nom: "m.docx", tailleOctets: modele("mistral").byteLength, contenu: modele("mistral") }, contexteDUn(fondateur)),
+      );
+      const lu = attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT)).dossier;
+
+      // Ce que Claude rend, sur le contenu du CV, avec chaque forme qui
+      // dépassait une limite ou cassait l'aller-retour de l'éditeur.
+      const ia: DossierIa = {
+        intitule: "Data Engineer senior pour la refonte de la plateforme de données et de la supervision des traitements",
+        poste: `${lu.poste ?? "Consultant"}\nsenior`,
+        anneesExperience: "8 ans d'expérience",
+        competences: [...lu.competences, `Langages : ${"Python, SQL, ".repeat(80)}`],
+        langues: [
+          { langue: "Anglais (lu, écrit, parlé)", niveau: "Courant — certifié TOEIC 945 en 2019, pratique quotidienne en contexte international", niveauEstime: false },
+          { langue: "Espagnol", niveau: null, niveauEstime: true },
+        ],
+        formations: [
+          { annee: "Depuis septembre 2015 jusqu'en juin 2018, en alternance", diplome: "Master | Big Data\net IA", etablissement: "Université | Fictive" },
+          ...lu.formations.map((f) => ({ annee: f.annee, diplome: f.diplome, etablissement: f.etablissement })),
+        ],
+        experiences: lu.experiences.map((e, i) => ({
+          periode: i === 0 ? "Depuis septembre 2023 (mission prolongée à la demande du client)" : e.periode,
+          entreprise: `${e.entreprise}${i === 0 ? " — via un cabinet de conseil partenaire pour le compte du groupe".repeat(3) : ""}`,
+          titre: `${e.titre}\n${"Lead ".repeat(i === 0 ? 50 : 0)}`,
+          contexte: i === 0 ? `${e.contexte ?? "Projet"}\n${"Refonte. ".repeat(200)}` : e.contexte,
+          missions: e.missions,
+        })),
+        pitch: "",
+        remarques: [],
+      };
+      const { dossier: ajuste, coupes } = ajusterAuxLimites(dossierDepuisClaude(ia, trigramme));
+      expect(coupes.length).toBeGreaterThan(0);
+      // L'éditeur : langues et formations repassent par leur texte.
+      const edite = {
+        ...ajuste,
+        langues: lireLanguesEditees(languesEnTexte(ajuste)),
+        formations: lireFormationsEditees(formationsEnTexte(ajuste)),
+      };
+      expect(edite.langues).toEqual(ajuste.langues);
+      expect(edite.formations).toEqual(ajuste.formations);
+
+      const intitule = intituleDuDossier(null, ia.intitule, ia.poste);
+      const { document } = attendreReussite(await genererDossierCompetences({ candidatId: candidat.id, entite: code, intitule, dossier: edite }, contexteDUn(bm)));
+      const word = new Uint8Array(await stockageDocuments().lire(document.cleStockage!));
+      const texte = texteDuDocx(word);
+      expect(texte).toContain(trigramme);
+      expect(texte).toContain("Anglais (lu / écrit / parlé)");
+      expect(texte).not.toContain(nom);
+      expect(texte).not.toContain(nom.toUpperCase());
+      if (process.env.DOSSIERS_SORTIE) writeFileSync(path.join(process.env.DOSSIERS_SORTIE, document.nomFichier), word);
+    }
+  });
+
   it("refuse un nom resté dans le texte, et un CV absent se dit", async () => {
     const { code, fondateur, bm, candidat } = await scene();
     attendreReussite(
@@ -323,5 +393,39 @@ describe("le service", () => {
     const abime = zip.generate({ type: "uint8array" });
     const refus = attendreEchec(await deposerVersionModele({ type: "DOSSIER_COMPETENCES", entite: code }, { nom: "m.docx", tailleOctets: abime.byteLength, contenu: abime }, contexteDUn(fondateur)));
     expect(refus.message).toContain("FORMATION");
+  });
+});
+
+describe("en production, la case « Dossier de compétences » d'Administration › IA suffit (08/12/2026)", () => {
+  it("interrupteur éteint : sans la case, ni modèle ni dossier ; avec elle, le dossier s'ouvre ; ses fichiers attendent SharePoint", async () => {
+    const code = `s${String(Date.now()).slice(-9)}${Math.floor(Math.random() * 1000)}`;
+    await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}` } });
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const bm = await creerUtilisateur("MANAGER");
+    const candidat = await creerCandidatEnBase({ prenom: "Camille", nom: "Ferrand", proprietaireId: bm.id });
+    const cv = await docxAvecTexte(CV_CAMILLE_FERRAND);
+    attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, { nom: "cv.docx", tailleOctets: cv.byteLength, contenu: cv }, contexteDUn(bm)));
+    const depot = () =>
+      deposerVersionModele({ type: "DOSSIER_COMPETENCES", entite: code }, { nom: "m.docx", tailleOctets: modele("mistral").byteLength, contenu: modele("mistral") }, contexteDUn(fondateur));
+
+    vi.stubEnv("IA_FOURNISSEUR", "claude");
+    vi.stubEnv("CLE_API_ANTHROPIC", "cle-de-test");
+    try {
+      await enProduction(async () => {
+        // Sans la case : fermé, par l'interrupteur — avant même le fichier.
+        expect(attendreEchec(await depot()).message).not.toContain("SharePoint");
+        attendreEchec(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
+
+        // Avec la case : ouvert. Le dossier se prépare ; tout FICHIER (modèle
+        // compris) attend SharePoint en production (règle 13, audit I8), et le
+        // refus le dit.
+        await db.parametresPilotage.upsert({ where: { id: "GENERAL" }, create: { id: "GENERAL", claudeDossierActif: true }, update: { claudeDossierActif: true } });
+        attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
+        expect(attendreEchec(await depot()).message).toContain("SharePoint");
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await db.parametresPilotage.update({ where: { id: "GENERAL" }, data: { claudeDossierActif: false } });
+    }
   });
 });

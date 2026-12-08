@@ -3,10 +3,10 @@
  *  Recherche de profils : le CV et les commentaires (fonctions pures)
  * =============================================================================
  *  Lot « Recherche de profils par l'IA » (décisions de Louis du 08/12/2026).
- *  La recherche de profils d'un besoin (lot 19) lit aussi, pour les
- *  candidats EN PROCESS et les consultants EN INTERCONTRAT, le texte de leur
- *  CV et leurs commentaires : notes de la fiche, comptes rendus d'entretien,
- *  sujet et compte rendu de leurs échanges.
+ *  La recherche de profils d'un besoin (lot 19) lit aussi, pour TOUTE la base
+ *  — candidats en process et en veille, consultants en intercontrat — le
+ *  texte complet de leur CV et leurs commentaires : notes de la fiche,
+ *  comptes rendus d'entretien, sujet et compte rendu de leurs échanges.
  *
  *  Deux usages, deux exigences :
  *    - LES RÈGLES (`motsTrouves`) lisent le CV ET les commentaires, et ne
@@ -72,8 +72,13 @@ function contientLeMot(texte: string, mot: string): boolean {
 //  Ce qui part vers Claude : le CV seulement
 // -----------------------------------------------------------------------------
 
-/** Ce qu'un profil envoie au plus : de quoi juger, pas un dossier complet. */
-export const CV_POUR_IA_MAX = 6_000;
+/**
+ * Le CV part COMPLET (décision de Louis du 08/12/2026) : ce plafond n'est
+ * qu'un garde-fou contre un texte aberrant (un PDF qui répète ses pages),
+ * environ quatre mille jetons — au-delà de tout CV réel lu jusqu'ici. Vingt
+ * CV au plafond restent sous le coût annoncé par clic.
+ */
+export const CV_POUR_IA_MAX = 15_000;
 
 /**
  * Un montant : « 55 k€ », « 52 000 € », « 600 euros », « 45K », et ce qui suit

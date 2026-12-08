@@ -835,9 +835,11 @@ décision, pas paraphraser le *quoi* du code.
       y avait dedans. L'écran `/administration/ia` est la preuve.
     - Ce qui sort est **le minimum** (l'analyse de réunion est supprimée
       depuis le lot 0 bis, ses tables restent) :
-      le nom, le site et le secteur d'une entreprise pour une recherche
-      d'actualités ; depuis le lot 20, un CV pseudonymisé et un besoin sans
-      client, ou des profils numérotés (règle 60). Jamais un contact ou un
+      depuis le lot 20, un CV pseudonymisé et un besoin sans client, ou des
+      profils numérotés avec leur CV pseudonymisé (règle 60). La recherche
+      d'actualités d'une entreprise est SUPPRIMÉE (lot H, 08/12/2026), comme
+      l'analyse de réunion : code et case retirés, colonne
+      `claudeActualitesActif` et lignes d'`appels_ia` gardées. Jamais un contact ou un
       chiffre « au cas où ».
     - Une sortie de modèle est **revalidée** à l'arrivée (règle 3) : le
       format imposé n'est pas une garantie.
@@ -1993,7 +1995,21 @@ décision, pas paraphraser le *quoi* du code.
       le code du générateur : il attend la décision. **Depuis le lot 20**, la
       page s'ouvre AUSSI quand Claude est activé pour le dossier
       (`dossierCompetencesOuvert`, `services/activation-claude.ts`, règle 60) :
-      chaque contrôle de l'interrupteur passe par cette fonction.
+      chaque contrôle de l'interrupteur passe par cette fonction — depuis le
+      lot H, le dépôt du modèle de dossier compris (`typesOuverts`,
+      `documents-mission.ts`). **LA CASE D'ADMINISTRATION › IA SUFFIT**, en
+      recette comme en production ; l'interrupteur reste ÉTEINT (allumé, il
+      ouvrirait le générateur sans Claude). En production, le fichier attend
+      SharePoint (`refusDepotSansSharePoint`, règle 13).
+    - **CE QUE CLAUDE PROPOSE PASSE TOUJOURS LA VALIDATION** (lot H) :
+      `dossierDepuisClaude` et `intituleDuDossier` (`src/lib/ia/dossier.ts`)
+      convertissent, `ajusterAuxLimites` ramène chaque champ d'une ligne à
+      une ligne, sans « | » dans une formation ni « , » dans une langue (les
+      séparateurs de l'éditeur), et coupe aux limites. L'aller-retour de
+      l'éditeur (`languesEnTexte`, `lireLanguesEditees`, `formationsEnTexte`,
+      `lireFormationsEditees`) est dans `src/lib/dossier-competences.ts` ;
+      `tests/dossier-claude-valide.test.ts` le prouve sur des milliers de
+      sorties tirées au hasard.
 
     - **LA LECTURE EST CELLE DU CRM** : le dernier CV déposé sur la fiche,
       lu par `lireTexteCv` et `lireProfil` (règle 23), rangé par des
@@ -2486,8 +2502,13 @@ décision, pas paraphraser le *quoi* du code.
     du 08/12/2026, qui remplacent « devant à score proche ») : l'intercontrat
     est une PRIORITÉ ABSOLUE — en tête quel que soit le score, dans une
     section à part à l'écran, et après le reclassement de Claude
-    (`intercontratsDabord`). `PROFILS_MAX` vaut 40. Pour un candidat
-    EN PROCESS et un consultant EN INTERCONTRAT (`STATUTS_TEXTES_LUS`), le
+    (`intercontratsDabord`). `PROFILS_MAX` vaut 40. Depuis le lot H, la
+    présélection porte sur TOUTE la base (en process, en veille,
+    intercontrat ; `PRESELECTION_MAX` 2 000) et Claude lit le CV complet des
+    `PROFILS_POUR_CLAUDE` (20) premiers, dit pourquoi et ce qui manque ; les
+    suivants gardent l'ordre des règles, à la suite. Environ 0,20 $ le clic
+    au plus. Pour un candidat EN PROCESS ou EN VEILLE et un consultant EN
+    INTERCONTRAT (`STATUTS_TEXTES_LUS`), le
     calcul lit aussi le texte du CV (`Document.texteCv`, lu au dépôt par
     `rangerFichierCandidat`, ou après coup par `lireLesCvDejaDeposes`,
     Administration › IA, `ACTIVER_CLAUDE` ; vidé à l'anonymisation) et les
@@ -2500,10 +2521,10 @@ décision, pas paraphraser le *quoi* du code.
     l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
     07/12/2026, `docs/EXPLOITATION.md` § 4.9).
 
-    - **RIEN N'EST ACTIVÉ PAR LE CODE** : trois booléens de
-      `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif`, et
-      depuis le lot 20 bis `claudeActualitesActif` ; `claudeReunionsActif`
-      reste en base, ni lu ni écrit, depuis le lot 0 bis),
+    - **RIEN N'EST ACTIVÉ PAR LE CODE** : deux booléens de
+      `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif` ;
+      `claudeReunionsActif` et `claudeActualitesActif` restent en base, ni lus
+      ni écrits, depuis les lots 0 bis et H),
       éteints par défaut, basculés par `basculerClaude` (`services/activation-claude.ts`,
       permission `ACTIVER_CLAUDE`, COSMIC FOUNDER seul, journalisés). Effectif
       = bascule ET clé posée (`IA_FOURNISSEUR=claude` et `CLE_API_ANTHROPIC`
@@ -2511,7 +2532,7 @@ décision, pas paraphraser le *quoi* du code.
       l'écran grise en renvoyant à EXPLOITATION § 4.9. Toute question « Claude
       est-il actif ? » passe par `etatActivationClaude`. **POSER LA CLÉ
       N'ALLUME RIEN** : `refusAvantAppel` (`services/ia.ts`) refuse tout appel
-      à Anthropic dont l'usage n'a pas sa bascule — actualités comprises (`USAGES_CLAUDE`). Un nouvel usage reçoit sa
+      à Anthropic dont l'usage n'a pas sa bascule (`USAGES_CLAUDE` : dossier, profils). Un nouvel usage reçoit sa
       bascule.
     - **LA CONSIGNE EST LE GUIDE** (`docs/GUIDE_EXTRACTION.md`, sans ses
       étapes de dossiers), réécrite dans `src/lib/ia/dossier.ts`, envoyée en
@@ -2521,8 +2542,8 @@ décision, pas paraphraser le *quoi* du code.
       (`besoinSansClient`) ; pour les profils, des NUMÉROS (titre, séniorité,
       compétences, disponibilité, intercontrat) — ni nom ni rémunération ;
       pour les profils d'un besoin, depuis le lot « Recherche de profils par
-      l'IA », un extrait du CV (`cvPourIa` : pseudonymisé, sans montant —
-      `sansMontants`). **JAMAIS LES COMMENTAIRES** (notes, comptes rendus,
+      l'IA », le CV (`cvPourIa` : pseudonymisé, sans montant —
+      `sansMontants` —, complet jusqu'à `CV_POUR_IA_MAX`, 15 000 signes). **JAMAIS LES COMMENTAIRES** (notes, comptes rendus,
       échanges ; décision de Louis du 08/12/2026) : ils nomment des tiers
       sans civilité, qu'aucun remplacement ne retrouve à coup sûr. Ils ne
       servent qu'aux règles (`motsTrouves`). Le coût de chaque appel est

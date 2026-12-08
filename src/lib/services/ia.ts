@@ -25,7 +25,6 @@ import {
   serviceIa,
   typeIa,
   type ServiceIa,
-  type SourceActualite,
 } from "@/lib/ia/extraction";
 import {
   echec,
@@ -41,20 +40,20 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { startOfMonth } from "date-fns";
 import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
 import type { ConsommationIa } from "@/lib/ia/dossier";
+import { dossierDepuisClaude, intituleDuDossier } from "@/lib/ia/dossier";
 import { intercontratsDabord, ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
 import { cvPourIa } from "@/lib/recherche-profils";
 import {
   ajusterAuxLimites,
   besoinSansClient,
   fuitesDIdentite,
-  LIMITES_DOSSIER,
   pointsAVerifier,
   pseudonymiserCv,
   type Dossier,
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
 import { lireSourcesDuDossier } from "@/lib/services/dossier-competences";
-import { lireCorrespondances, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS } from "@/lib/services/positionnements";
+import { lireCorrespondances, PROFILS_POUR_CLAUDE, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS } from "@/lib/services/positionnements";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
 import { formaterDate } from "@/lib/utils";
@@ -120,7 +119,7 @@ async function refusAvantAppel(outil: ServiceIa, maintenant: Date, usage: UsageC
   // ne lit donc que la bascule.
   if (usage) {
     const { bascules } = await etatActivationClaude();
-    const cle = { DOSSIER: "dossier", PROFILS: "profils", ACTUALITES: "actualites" } as const;
+    const cle = { DOSSIER: "dossier", PROFILS: "profils" } as const;
     if (!bascules[cle[usage]]) {
       return `Claude n'est pas activé pour ${LIBELLE_USAGE_CLAUDE[usage]} : Administration › IA.`;
     }
@@ -170,61 +169,6 @@ async function consigner(
   });
   // Lot « Recherche de profils par l'IA » : le coût de CET appel, pour l'écran.
   return { coutMicrodollars };
-}
-
-export type Actualites = { compte: string; texte: string; sources: SourceActualite[] };
-
-/**
- * Cherche les dernières nouvelles publiques d'une entreprise, et consigne
- * l'appel.
- *
- * LE SERVICE LIT LA FICHE LUI-MÊME : l'appelant ne fournit qu'un identifiant,
- * et ne choisit donc pas ce qui sort du CRM. Ce qui part est le nom de
- * l'entreprise, son site et son secteur — rien d'autre, et surtout aucun
- * besoin, contact ni chiffre.
- *
- * MÊME PORTE, MÊME TRACE que l'analyse d'une réunion : la fonction est
- * courte, mais la faire passer ailleurs reviendrait à ouvrir une seconde
- * sortie du CRM, qu'il faudrait surveiller aussi.
- */
-export async function chercherActualites(
-  entree: { compteId: string },
-  contexte: Contexte,
-  service?: ServiceIa,
-  maintenant: Date = new Date(),
-): Promise<ResultatService<Actualites>> {
-  // Une recherche sans demandeur ne pourrait être rattachée à personne dans le
-  // journal des appels : c'est précisément ce que ce journal sert à éviter.
-  if (!contexte.utilisateurId) {
-    return echecDroit("Déclarez qui vous êtes avant de lancer une recherche.");
-  }
-
-  const compte = await db.compte.findUnique({
-    where: { id: entree.compteId },
-    select: { nom: true, siteWeb: true, secteur: true },
-  });
-  if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
-
-  const outil = service ?? (await serviceIa());
-  const depart = Date.now();
-  const trace = { sujet: "Recherche d'actualités d'une entreprise", objet: "COMPTE", objetId: entree.compteId };
-  const refus = await refusAvantAppel(outil, maintenant, "ACTUALITES");
-  if (refus) {
-    await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
-    return echec(refus);
-  }
-
-  const resultat = await outil.actualitesDuCompte({
-    compte: compte.nom,
-    siteWeb: compte.siteWeb,
-    secteur: compte.secteur,
-  });
-
-  await consigner(trace, contexte, outil, depart, resultat);
-
-  return resultat.succes
-    ? reussite({ compte: compte.nom, texte: resultat.texte, sources: resultat.sources })
-    : echec(resultat.message);
 }
 
 export type AppelIaListe = {
@@ -346,28 +290,11 @@ export async function redigerDossierParIa(
   if (!resultat.succes) return echec(resultat.message);
 
   const ia = resultat.dossier;
-  const brut: Dossier = {
-    trigramme: code,
-    poste: ia.poste.trim(),
-    anneesExperience: ia.anneesExperience?.trim() || null,
-    competences: ia.competences.map((ligne) => ligne.trim()).filter(Boolean),
-    langues: ia.langues.map((l) => ({ langue: l.langue.trim(), niveau: l.niveau?.trim() || null })).filter((l) => l.langue),
-    formations: ia.formations
-      .map((f) => ({ annee: f.annee?.trim() || null, diplome: f.diplome.trim(), etablissement: f.etablissement?.trim() || null }))
-      .filter((f) => f.diplome),
-    experiences: ia.experiences.map((e) => ({
-      periode: e.periode.trim(),
-      // Le guide le veut, et le CRM ne le confie pas au modèle.
-      entreprise: e.entreprise.trim().toLocaleUpperCase("fr-FR"),
-      titre: e.titre.trim(),
-      contexte: e.contexte?.trim() || null,
-      missions: e.missions.map((m) => m.trim()).filter(Boolean),
-      environnement: null,
-    })),
-  };
-  // Ce que Claude rend passe TOUJOURS la génération (correctif du 08/12/2026) :
-  // une année « 2015 - 2018 » ou un contexte trop long faisaient refuser le
-  // dossier sans dire quel champ. Ramené aux limites ici, et chaque coupe dite.
+  const brut = dossierDepuisClaude(ia, code);
+  // Ce que Claude rend passe TOUJOURS la génération (correctif du 08/12/2026),
+  // éditeur compris : ramené aux limites et à une ligne par champ, chaque
+  // coupe dite. `tests/dossier-claude-valide.test.ts` le prouve sur des
+  // milliers de sorties tirées au hasard.
   const { dossier, coupes } = ajusterAuxLimites(brut);
   const pitch = ia.pitch.trim();
   const fuites = fuitesDIdentite(dossier, candidat);
@@ -375,7 +302,7 @@ export async function redigerDossierParIa(
   return reussite({
     dossier,
     pitch,
-    intitule: (besoin?.titre ?? (ia.intitule.trim() || dossier.poste)).slice(0, LIMITES_DOSSIER.intitule),
+    intitule: intituleDuDossier(besoin?.titre ?? null, ia.intitule, dossier.poste),
     aVerifier: [
       ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
       ...(fuitePitch.length > 0 ? ["Le nom ou les coordonnées du candidat apparaissent dans le texte de présentation : à retirer avant de l'envoyer."] : []),
@@ -391,19 +318,22 @@ export async function redigerDossierParIa(
 //  Lot 20 : Claude reclasse les profils d'un besoin
 // -----------------------------------------------------------------------------
 
-export type ProfilReclasse = { candidatId: string; raison: string | null };
+export type ProfilReclasse = { candidatId: string; raison: string | null; manque: string | null };
 
 /**
- * L'ordre de Claude sur la présélection (`lireCorrespondances`, quarante
- * profils au plus, les intercontrats d'abord). RIEN N'EST ÉCRIT NI GARDÉ :
+ * L'ordre de Claude sur la présélection (`lireCorrespondances` : les règles
+ * lisent toute la base, CV complets compris ; quarante profils, les
+ * intercontrats d'abord). CLAUDE LIT LES VINGT PREMIERS (`PROFILS_POUR_CLAUDE`)
+ * avec leur CV complet, les ordonne et dit pour chacun ce qui le place et ce
+ * qui lui manque ; les suivants restent à la suite, dans l'ordre du calcul
+ * (décisions de Louis du 08/12/2026). RIEN N'EST ÉCRIT NI GARDÉ :
  * l'écran montre l'ordre tant qu'il est ouvert, le calcul reste celui de la
  * carte, de Ma journée et de l'API.
  *
  * CE QUI PART : le besoin sans le nom du client, et pour chaque profil un
  * NUMÉRO, son titre, sa séniorité, ses compétences, son ancienneté, sa
- * disponibilité et les raisons du calcul. Pour un candidat EN PROCESS ou un
- * consultant EN INTERCONTRAT, aussi un extrait de son CV (pseudonymisé, sans
- * montant — `cvPourIa`). Jamais un nom ni une rémunération.
+ * disponibilité et les raisons du calcul, et son CV complet (pseudonymisé,
+ * sans montant — `cvPourIa`). Jamais un nom ni une rémunération.
  *
  * LES COMMENTAIRES NE PARTENT PAS (décision de Louis du 08/12/2026) : notes,
  * comptes rendus et échanges citent des personnes et des entreprises qu'aucun
@@ -431,7 +361,9 @@ export async function reclasserProfilsParIa(
   // Les droits sont ceux de la carte : un besoin qu'on ne voit pas est introuvable.
   const correspondances = await lireCorrespondances(besoinId, contexte, maintenant);
   if (!correspondances.succes) return correspondances;
-  const profils = correspondances.donnees.profils;
+  const tous = correspondances.donnees.profils;
+  const profils = tous.slice(0, PROFILS_POUR_CLAUDE);
+  const suivants = tous.slice(PROFILS_POUR_CLAUDE);
   if (profils.length < 2) return echec("Il faut au moins deux profils pour les reclasser.");
 
   const [besoin, fiches] = await Promise.all([
@@ -452,7 +384,7 @@ export async function reclasserProfilsParIa(
   const aReclasser: ProfilAReclasser[] = profils.map((p, index) => {
     const fiche = parId.get(p.candidat.id);
     const intercontrat = p.intercontrat !== null;
-    // Le CV : en process ou en intercontrat seulement.
+    // Le CV : toute la base lue par les règles (en process, en veille, intercontrat).
     const lit = fiche && (intercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(fiche.statut));
     const code = fiche ? trigramme(fiche.prenom, fiche.nom) : "";
     return {
@@ -487,12 +419,17 @@ export async function reclasserProfilsParIa(
   const { coutMicrodollars } = await consigner(trace, contexte, outil, depart, resultat);
   if (!resultat.succes) return echec(resultat.message);
 
-  const ordre = intercontratsDabord(
-    ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement),
-    (numero) => aReclasser[numero - 1].intercontrat,
-  );
+  // Les vingt de Claude, puis les suivants dans l'ordre du calcul ; les
+  // intercontrats d'abord, sur la liste entière.
+  const lus = ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement).map(({ numero, raison, manque }) => ({
+    suggestion: profils[numero - 1],
+    raison,
+    manque,
+  }));
+  const ensemble = [...lus, ...suivants.map((suggestion) => ({ suggestion, raison: null, manque: null }))].map((p, numero) => ({ ...p, numero }));
+  const ordre = intercontratsDabord(ensemble, (numero) => ensemble[numero].suggestion.intercontrat !== null);
   return reussite({
-    profils: ordre.map(({ numero, raison }) => ({ candidatId: profils[numero - 1].candidat.id, raison })),
+    profils: ordre.map(({ suggestion, raison, manque }) => ({ candidatId: suggestion.candidat.id, raison, manque })),
     cout: coutMicrodollars === null ? null : dollarsEnClair(coutMicrodollars),
   });
 }

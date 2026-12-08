@@ -20,7 +20,7 @@ import type { ServiceIa } from "@/lib/ia/extraction";
 import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
-import { chercherActualites, lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
+import { lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
 import { deposerDocument } from "@/lib/services/documents";
 import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
 import { docxAvecTexte } from "../cv/fabriquer-cv";
@@ -36,7 +36,6 @@ import {
 } from "../outils";
 
 const MAINTENANT = new Date("2026-12-07T10:00:00");
-const refus = async () => ({ succes: false as const, message: "non" });
 
 const ENVIRONNEMENT_INITIAL = process.env.ENVIRONNEMENT;
 afterEach(async () => {
@@ -65,7 +64,6 @@ function fauxClaude(dossier?: Partial<DossierIa>) {
   const service: ServiceIa = {
     fournisseur: "anthropic",
     modele: "claude-sonnet-5-5",
-    actualitesDuCompte: refus,
     async redigerDossier(demande) {
       recus.dossier.push(demande);
       return {
@@ -96,10 +94,10 @@ function fauxClaude(dossier?: Partial<DossierIa>) {
     async reclasserProfils(demande) {
       recus.reclassement.push(demande);
       // L'inverse de l'ordre reçu, plus un numéro inventé et un doublon.
-      const ordre = [...demande.profils].reverse().map((p) => ({ profil: p.numero, raison: `Raison ${p.numero}` }));
+      const ordre = [...demande.profils].reverse().map((p) => ({ profil: p.numero, raison: `Raison ${p.numero}`, manque: `Manque ${p.numero}` }));
       return {
         succes: true,
-        reclassement: { ordre: [{ profil: 99, raison: "inventé" }, ...ordre, ordre[0]] },
+        reclassement: { ordre: [{ profil: 99, raison: "inventé", manque: "" }, ...ordre, ordre[0]] },
         jetonsEntree: 4_000,
         jetonsSortie: 1_000,
         jetonsLectureCache: null,
@@ -184,10 +182,15 @@ describe("ce qui part chez Claude", () => {
   });
 
   it("l'ordre rendu est sûr : inconnus et doublons ignorés, oubliés à la suite", () => {
-    expect(ordreSur([1, 2, 3], { ordre: [{ profil: 3, raison: "a" }, { profil: 9, raison: "x" }, { profil: 3, raison: "b" }] })).toEqual([
-      { numero: 3, raison: "a" },
-      { numero: 1, raison: null },
-      { numero: 2, raison: null },
+    const ordre = [
+      { profil: 3, raison: "a", manque: "Kafka" },
+      { profil: 9, raison: "x", manque: "" },
+      { profil: 3, raison: "b", manque: "" },
+    ];
+    expect(ordreSur([1, 2, 3], { ordre })).toEqual([
+      { numero: 3, raison: "a", manque: "Kafka" },
+      { numero: 1, raison: null, manque: null },
+      { numero: 2, raison: null, manque: null },
     ]);
   });
 });
@@ -377,6 +380,32 @@ describe("Claude reclasse les profils d'un besoin", () => {
     expect(reclasse.cout).toBe("0,02 $");
   });
 
+  it("toute la base est lue (en veille comprise) ; Claude lit les vingt premiers, dit ce qui manque, les suivants restent à la suite", async () => {
+    const marque = Math.random().toString(36).slice(2, 8);
+    const competence = `zorg${marque}`;
+    const compte = await creerCompte(`Vega ${marque}`);
+    const besoin = await db.besoin.create({ data: { titre: "Data Engineer", compteId: compte.id, competences: competence, entite: "mistral" } });
+    // En veille, la compétence seulement dans le TEXTE du CV : trouvée quand même.
+    const enVeille = await creerCandidatEnBase({ nom: `Veille${marque}`, competences: "Java", statut: "EN_VEILLE" });
+    const cv = await joindreDocument(enVeille.id, "CV");
+    await db.document.update({ where: { id: cv.id }, data: { texteCv: `Cinq ans de ${competence} en production.` } });
+    for (let i = 0; i < 24; i += 1) {
+      await creerCandidatEnBase({ nom: `Profil${String(i).padStart(2, "0")}${marque}`, competences: competence, statut: "EN_PROCESS" });
+    }
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+
+    expect(recus.reclassement[0].profils).toHaveLength(20);
+    expect(reclasse.profils).toHaveLength(25);
+    expect(reclasse.profils.map((p) => p.candidatId)).toContain(enVeille.id);
+    expect(reclasse.profils.slice(0, 20).every((p) => p.raison && p.manque?.startsWith("Manque"))).toBe(true);
+    expect(reclasse.profils.slice(20).every((p) => p.raison === null && p.manque === null)).toBe(true);
+  });
+
   it("refuse tant que Claude n'est pas activé pour les profils", async () => {
     const { besoin } = await besoinAvecProfils();
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
@@ -388,53 +417,13 @@ describe("Claude reclasse les profils d'un besoin", () => {
   });
 });
 
-describe("lot 20 bis : les actualités attendent leur bascule", () => {
-  /** Un faux Claude pour les actualités, qui garde ce qu'il a reçu. */
-  function fauxClaudeActualites() {
-    const recus: { actualites: string[] } = { actualites: [] };
-    const service: ServiceIa = {
-      fournisseur: "anthropic",
-      modele: "claude-sonnet-5-5",
-      async actualitesDuCompte(demande) {
-        recus.actualites.push(demande.compte);
-        return { succes: true, texte: "Rien de neuf.", sources: [], jetonsEntree: 500, jetonsSortie: 50 };
-      },
-    };
-    return { service, recus };
-  }
-
-  it("poser la clé n'allume rien : les actualités refusent, et la tentative est consignée", async () => {
+describe("analyse de réunion et actualités : supprimées (08/12/2026)", () => {
+  it("ne sont plus des usages de Claude : la bascule refuse, rien n'est journalisé", async () => {
     poserLaCle();
     const louis = await creerUtilisateur("COSMIC_FOUNDER");
-    const compte = await creerCompte("Fromageries Imaginaires");
-    const { service, recus } = fauxClaudeActualites();
-
-    const actualites = await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT);
-    expect(attendreEchec(actualites).message).toContain("pas activé pour les actualités");
-    expect(recus.actualites).toHaveLength(0);
-    expect(await db.appelIa.count({ where: { succes: false } })).toBe(1);
-  });
-
-  it("lot 0 bis : l'analyse de réunion n'est plus un usage de Claude", async () => {
-    const louis = await creerUtilisateur("COSMIC_FOUNDER");
-    attendreEchec(await basculerClaude({ usage: "REUNIONS" as "DOSSIER", actif: true }, contexteDUn(louis)));
-    expect(await db.journalModification.count({ where: { champ: "claudeReunionsActif" } })).toBe(0);
-  });
-
-  it("allumées, les actualités partent, au même plafond", async () => {
-    poserLaCle();
-    const louis = await creerUtilisateur("COSMIC_FOUNDER");
-    attendreReussite(await basculerClaude({ usage: "ACTUALITES", actif: true }, contexteDUn(louis)));
-    expect(await db.journalModification.count({ where: { objet: "PARAMETRES_PILOTAGE", champ: "claudeActualitesActif" } })).toBe(1);
-
-    const { service, recus } = fauxClaudeActualites();
-    const compte = await creerCompte("Fromageries Imaginaires");
-    attendreReussite(await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT));
-    expect(recus.actualites).toEqual(["Fromageries Imaginaires"]);
-    expect((await db.appelIa.findFirstOrThrow({ where: { succes: true } })).coutMicrodollars).toBe(1_500);
-
-    await reglages({ plafondIaDollarsMois: 0, alerteIaDollarsMois: 0 });
-    expect(attendreEchec(await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT)).message).toContain("plafond");
-    expect(recus.actualites).toHaveLength(1);
+    for (const usage of ["REUNIONS", "ACTUALITES"]) {
+      attendreEchec(await basculerClaude({ usage: usage as "DOSSIER", actif: true }, contexteDUn(louis)));
+    }
+    expect(await db.journalModification.count({ where: { champ: { in: ["claudeReunionsActif", "claudeActualitesActif"] } } })).toBe(0);
   });
 });

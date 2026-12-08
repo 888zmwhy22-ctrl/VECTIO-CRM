@@ -23,32 +23,14 @@ import { Bouton, Carte, Champ, EnTeteCarte, ZoneTexte } from "@/components/ui/pr
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import type { PreparationDossier } from "@/lib/services/dossier-competences";
-import type { Dossier, ExperienceDossier } from "@/lib/dossier-competences";
+import {
+  formationsEnTexte,
+  languesEnTexte,
+  lireFormationsEditees,
+  lireLanguesEditees,
+  type ExperienceDossier,
+} from "@/lib/dossier-competences";
 import { genererDossier } from "./actions";
-
-const enLignes = (texte: string) => texte.split("\n").map((ligne) => ligne.trim()).filter(Boolean);
-
-/** « Anglais, courant » ↔ { langue, niveau } : la première virgule sépare. */
-function languesEnTexte(dossier: Dossier): string {
-  return dossier.langues.map((l) => (l.niveau ? `${l.langue}, ${l.niveau}` : l.langue)).join("\n");
-}
-function lireLangues(texte: string) {
-  return enLignes(texte).map((ligne) => {
-    const [langue, ...reste] = ligne.split(",");
-    return { langue: langue.trim(), niveau: reste.join(",").trim() || null };
-  });
-}
-
-/** « 2018 | Master | Université » ↔ { annee, diplome, etablissement }. */
-function formationsEnTexte(dossier: Dossier): string {
-  return dossier.formations.map((f) => [f.annee ?? "", f.diplome, f.etablissement ?? ""].join(" | ")).join("\n");
-}
-function lireFormations(texte: string) {
-  return enLignes(texte).map((ligne) => {
-    const [annee, diplome, etablissement] = ligne.split("|").map((morceau) => morceau.trim());
-    return { annee: annee || null, diplome: diplome || annee || "", etablissement: etablissement || null };
-  });
-}
 
 type ExperienceEditee = ExperienceDossier & { cle: number };
 
@@ -213,8 +195,8 @@ export function EditeurDossier({
           poste,
           anneesExperience: anciennete,
           competences: competences.map((c) => c.trim()).filter(Boolean),
-          langues: lireLangues(langues),
-          formations: lireFormations(formations),
+          langues: lireLanguesEditees(langues),
+          formations: lireFormationsEditees(formations),
           experiences: experiences.map(({ cle: _cle, ...e }) => ({ ...e, missions: e.missions.map((m) => m.trim()).filter(Boolean) })),
         },
       });

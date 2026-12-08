@@ -384,6 +384,52 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Lot H — Claude : actualités retirées, dossier fiable, recherche de profils (08/12/2026)
+
+**Actualités d'une entreprise supprimées** (comme l'analyse de réunion).
+Dépendances vérifiées avant de supprimer : seuls la page de préparation d'un
+compte (carte « Actualités ») et ses deux fichiers (`actions.ts`,
+`actualites.tsx`) l'appelaient. Supprimé : ces fichiers, `chercherActualites`,
+`actualitesDuCompte` et sa consigne, les types `DemandeActualites` /
+`ResultatActualites`, l'usage `ACTUALITES` et sa case. GARDÉ : la colonne
+`claudeActualitesActif` (ni lue ni écrite), les lignes d'`appels_ia`, le
+libellé du journal. Rien de Qonto / Payfit n'en dépendait. Administration ›
+IA n'a plus que « Dossier de compétences » et « Détection des profils ».
+
+**La cause du refus de « Générer le dossier » (CV de O_EL)**. Le champ exact
+ne se retrouve pas : un refus de validation n'est pas journalisé, et le
+contenu envoyé à Claude ou reçu de lui n'est gardé nulle part (règle 23).
+Les candidats, tous corrigés :
+- des champs que Claude pouvait rendre plus longs que la limite (année d'une
+  formation 10 signes — « Depuis septembre 2023 » —, intitulé 80, niveau 80,
+  langue 60, contexte 1 000, période 80, entreprise 150, titre 200) ;
+- le passage par l'éditeur, qui sépare les langues par « , » et les
+  formations par « | » : « Anglais (lu, écrit, parlé) » devenait trois
+  langues, un diplôme avec « | » décalait ses morceaux jusque dans l'année ;
+- des retours à la ligne dans un champ d'une ligne.
+Correctif : `ajusterAuxLimites` normalise chaque champ d'une ligne et
+remplace les séparateurs de l'éditeur (« | » → « / », « , » → « / » dans une
+langue), puis coupe en le disant dans « À vérifier ». Preuve :
+`tests/dossier-claude-valide.test.ts` (3 000 sorties tirées au hasard, de
+Claude jusqu'au schéma de génération, en passant par l'éditeur).
+
+**La case suffit au dossier, en recette comme en production.**
+`DOSSIER_COMPETENCES` reste éteint (recette et production) : la case
+d'Administration › IA ouvre la page, le bouton, ET désormais le dépôt du
+modèle (avant, seul l'interrupteur ouvrait le dépôt). ⚠️ EN PRODUCTION, AUCUN
+FICHIER NE SE DÉPOSE NI NE SE GÉNÈRE TANT QUE SHAREPOINT N'EST PAS BRANCHÉ
+(`STOCKAGE_DOCUMENTS=sharepoint`, audit I8, règle 13) — barrière gardée :
+c'est à Louis de la lever en branchant SharePoint, pas au code.
+
+**Recherche de profils avec Claude.** Les règles lisent le texte complet de
+toute la base (en process, en veille, intercontrat ; 2 000 au plus) ; les
+intercontrats en tête ; Claude lit le CV complet (pseudonymisé, 15 000 signes
+au plus) des 20 premiers, rend l'ordre, la raison et « ce qui manque » ; les
+profils 21 à 40 suivent dans l'ordre des règles. Environ 0,10 à 0,20 $ par
+clic (Sonnet, 2 $ le million de jetons en entrée), plafond mensuel inchangé.
+Choix faits sans attendre : « ce qui manque » s'affiche sous la raison ; un
+candidat EN VEILLE entre désormais dans la présélection (« toute la base »).
+
 ### Lot G — Animations (08/12/2026)
 
 Administration › Animations : une image, un GIF ou une courte vidéo par

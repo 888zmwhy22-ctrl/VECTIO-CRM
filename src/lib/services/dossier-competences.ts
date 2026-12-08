@@ -330,7 +330,8 @@ const schemaDossier = z.object({
     .max(L.experiences, `${L.experiences} expériences au plus.`),
 });
 
-const schemaGeneration = z.object({
+/** Exporté pour la preuve que ce que Claude rend passe toujours (test). */
+export const schemaGeneration = z.object({
   candidatId: z.string().trim().min(1),
   besoinId: z
     .string()

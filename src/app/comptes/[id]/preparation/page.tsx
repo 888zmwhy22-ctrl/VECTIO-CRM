@@ -23,8 +23,6 @@ import { AlertTriangle, Briefcase, MessageSquare, Target, Users } from "lucide-r
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
 import { Carte, EnTeteCarte, EtatVide, Vide, ActionEtatVide } from "@/components/ui/primitives";
-import { Actualites } from "@/app/comptes/[id]/preparation/actualites";
-import { iaAutorisee } from "@/lib/services/ia";
 import { preparerRendezVous } from "@/lib/services/preparation";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
@@ -366,7 +364,6 @@ export default async function PagePreparation({
           )}
         </Carte>
 
-        <Actualites compteId={compte.id} autorisee={iaAutorisee()} />
       </div>
     </>
   );

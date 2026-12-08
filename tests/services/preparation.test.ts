@@ -18,7 +18,6 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { chercherActualites } from "@/lib/services/ia";
 import { preparerRendezVous } from "@/lib/services/preparation";
 import {
   attendreEchec,
@@ -196,63 +195,5 @@ describe("ce que la fiche montre, et ce qu'elle tait", () => {
     const refus = attendreEchec(await preparerRendezVous({ compteId: "inexistant" }, contexte));
 
     expect(refus.code).toBe("INTROUVABLE");
-  });
-});
-
-describe("les actualités passent par le même garde-fou", () => {
-  it("sans IA_FOURNISSEUR, la recherche refuse et laisse une trace", async () => {
-    const { compte, ingenieur, contexte } = await clientPartage();
-    delete process.env.IA_FOURNISSEUR;
-
-    const refus = attendreEchec(
-      await chercherActualites({ compteId: compte.id }, contexte),
-    );
-    const appel = await db.appelIa.findFirstOrThrow({ where: { demandeParId: ingenieur.id } });
-
-    expect(refus.message).toContain("IA_FOURNISSEUR");
-    expect(appel.succes).toBe(false);
-    expect(appel.objet).toBe("COMPTE");
-    expect(appel.objetId).toBe(compte.id);
-  });
-
-  it("sans identité, rien ne part : un appel doit pouvoir être attribué", async () => {
-    const { compte } = await clientPartage();
-
-    const refus = attendreEchec(
-      await chercherActualites({ compteId: compte.id }, contexteDe(null)),
-    );
-
-    expect(refus.code).toBe("DROIT");
-    expect(await db.appelIa.count()).toBe(0);
-  });
-
-  it("ne fait sortir du CRM que le nom, le site et le secteur", async () => {
-    const { compte, contexte } = await clientPartage();
-    await db.compte.update({
-      where: { id: compte.id },
-      data: { siteWeb: "https://banque-nordique.test", secteur: "Banque" },
-    });
-    const recu: Record<string, unknown>[] = [];
-
-    attendreReussite(
-      await chercherActualites({ compteId: compte.id }, contexte, {
-        fournisseur: "faux",
-        modele: "faux-modele",
-        async actualitesDuCompte(demande) {
-          recu.push({ ...demande });
-          return {
-            succes: true,
-            texte: "Rien de neuf.",
-            sources: [],
-            jetonsEntree: 300,
-            jetonsSortie: 50,
-          };
-        },
-      }),
-    );
-
-    // Trois champs, et pas un de plus : ni besoin, ni contact, ni chiffre.
-    expect(Object.keys(recu[0]).sort()).toEqual(["compte", "secteur", "siteWeb"]);
-    expect(recu[0].compte).toBe("Banque Nordique");
   });
 });

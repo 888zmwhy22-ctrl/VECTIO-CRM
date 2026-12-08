@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Les bascules « Activer Claude » (lot 20, et 20 bis pour réunions et
- * actualités). Grisées sans la permission
+ * Les bascules « Activer Claude » (lot 20) : le dossier de compétences et la
+ * détection des profils — les seules depuis la suppression de l'analyse de
+ * réunion et des actualités (08/12/2026). Grisées sans la permission
  * ou sans clé ; le service refuse de toute façon (règle 15).
  */
 
@@ -12,7 +13,7 @@ import { Loader2 } from "lucide-react";
 import { basculerClaudeAction } from "./actions";
 import type { UsageClaude } from "@/lib/services/activation-claude";
 
-const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "actualites"; libelle: string; aide: string }[] = [
+const USAGES: { usage: UsageClaude; cle: "dossier" | "profils"; libelle: string; aide: string }[] = [
   {
     usage: "DOSSIER",
     cle: "dossier",
@@ -23,13 +24,7 @@ const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "actualites"; l
     usage: "PROFILS",
     cle: "profils",
     libelle: "Détection des profils d'un besoin",
-    aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin : quarante profils, intercontrats d'abord, avec un extrait de leur CV. Ni nom, ni coordonnées, ni montant, ni commentaire ne partent : les commentaires ne servent qu'au calcul du CRM. Environ 0,18 $ par clic.",
-  },
-  {
-    usage: "ACTUALITES",
-    cle: "actualites",
-    libelle: "Actualités d'une entreprise",
-    aide: "Cherche les dernières nouvelles publiques d'un compte dans la préparation de rendez-vous. Seuls le nom, le site et le secteur partent.",
+    aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin : le CRM présélectionne dans toute la base (en process, en veille, intercontrat) en lisant le texte complet des CV, puis Claude lit le CV complet des vingt meilleurs et dit pour chacun, en une phrase, ce qui le place et ce qui manque. Intercontrats toujours en tête. Ni nom, ni coordonnées, ni montant, ni commentaire ne partent. Environ 0,20 $ par clic.",
   },
 ];
 
@@ -38,7 +33,7 @@ export function BasculesClaude({
   peutBasculer,
   messageSansCle,
 }: {
-  etat: { dossier: boolean; profils: boolean; actualites: boolean };
+  etat: { dossier: boolean; profils: boolean };
   peutBasculer: boolean;
   /** `null` quand la clé est posée ; sinon la phrase qui dit où la poser. */
   messageSansCle: string | null;

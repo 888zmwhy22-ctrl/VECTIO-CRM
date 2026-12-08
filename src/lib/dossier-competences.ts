@@ -108,33 +108,88 @@ export function ajusterAuxLimites<D extends Omit<Dossier, "trigramme">>(dossier:
     return valeurs.slice(0, max);
   };
 
+  // UNE LIGNE, UN CHAMP : un retour à la ligne dans un diplôme, une virgule
+  // dans un nom de langue ou une barre dans une formation cassaient l'aller-
+  // retour de l'éditeur (`lireLangues`, `lireFormations`) — un morceau de
+  // diplôme finissait dans l'année, trop longue (correctif du 08/12/2026).
+  const ligne = (valeur: string) => valeur.replace(/\s+/g, " ").trim();
+  const ligneOuNull = (valeur: string | null) => (valeur === null ? null : ligne(valeur) || null);
+  const sansBarre = (valeur: string) => valeur.replaceAll("|", "/");
+  const sansVirgule = (valeur: string) => valeur.replace(/\s*,\s*/g, " / ");
+
   const ajuste = {
     ...dossier,
-    poste: texte(dossier.poste, L.poste, "Intitulé du poste"),
-    anneesExperience: facultatif(dossier.anneesExperience, L.anneesExperience, "Ancienneté"),
-    competences: liste(dossier.competences, L.lignes, "Compétences").map((ligne, i) => texte(ligne, L.ligneCompetences, `Compétences, ligne ${i + 1}`)),
-    langues: liste(dossier.langues, L.langues, "Langues").map((l, i) => ({
-      ...l,
+    poste: texte(ligne(dossier.poste), L.poste, "Intitulé du poste"),
+    anneesExperience: facultatif(ligneOuNull(dossier.anneesExperience), L.anneesExperience, "Ancienneté"),
+    competences: liste(dossier.competences.map(ligne).filter(Boolean), L.lignes, "Compétences").map((l, i) =>
+      texte(l, L.ligneCompetences, `Compétences, ligne ${i + 1}`),
+    ),
+    langues: liste(
+      dossier.langues.map((l) => ({ langue: ligne(sansVirgule(l.langue)), niveau: ligneOuNull(l.niveau) })).filter((l) => l.langue),
+      L.langues,
+      "Langues",
+    ).map((l, i) => ({
       langue: texte(l.langue, L.langue, `Langue ${i + 1}`),
       niveau: facultatif(l.niveau, L.niveau, `Langue ${i + 1}, niveau`),
     })),
-    formations: liste(dossier.formations, L.formations, "Formation").map((f, i) => ({
-      ...f,
+    formations: liste(
+      dossier.formations
+        .map((f) => ({
+          annee: ligneOuNull(f.annee === null ? null : sansBarre(f.annee)),
+          diplome: ligne(sansBarre(f.diplome)),
+          etablissement: ligneOuNull(f.etablissement === null ? null : sansBarre(f.etablissement)),
+        }))
+        .filter((f) => f.diplome),
+      L.formations,
+      "Formation",
+    ).map((f, i) => ({
       annee: facultatif(f.annee, L.annee, `Formation ${i + 1}, année`),
       diplome: texte(f.diplome, L.diplome, `Formation ${i + 1}, diplôme`),
       etablissement: facultatif(f.etablissement, L.etablissement, `Formation ${i + 1}, établissement`),
     })),
     experiences: liste(dossier.experiences, L.experiences, "Expériences").map((e, i) => ({
       ...e,
-      periode: texte(e.periode, L.periode, `Expérience ${i + 1}, période`),
-      entreprise: texte(e.entreprise, L.entreprise, `Expérience ${i + 1}, entreprise`),
-      titre: texte(e.titre, L.titre, `Expérience ${i + 1}, poste occupé`),
-      contexte: facultatif(e.contexte, L.contexte, `Expérience ${i + 1}, contexte`),
-      missions: liste(e.missions, L.lignes, `Expérience ${i + 1}, missions`).map((m, j) => texte(m, L.mission, `Expérience ${i + 1}, mission ${j + 1}`)),
-      environnement: facultatif(e.environnement, L.environnement, `Expérience ${i + 1}, environnement`),
+      periode: texte(ligne(e.periode), L.periode, `Expérience ${i + 1}, période`),
+      entreprise: texte(ligne(e.entreprise), L.entreprise, `Expérience ${i + 1}, entreprise`),
+      titre: texte(ligne(e.titre), L.titre, `Expérience ${i + 1}, poste occupé`),
+      contexte: facultatif(e.contexte?.trim() || null, L.contexte, `Expérience ${i + 1}, contexte`),
+      missions: liste(e.missions.map(ligne).filter(Boolean), L.lignes, `Expérience ${i + 1}, missions`).map((m, j) =>
+        texte(m, L.mission, `Expérience ${i + 1}, mission ${j + 1}`),
+      ),
+      environnement: facultatif(e.environnement?.trim() || null, L.environnement, `Expérience ${i + 1}, environnement`),
     })),
   };
   return { dossier: ajuste, coupes };
+}
+
+// -----------------------------------------------------------------------------
+//  L'aller-retour de l'éditeur : langues et formations s'y corrigent en texte
+// -----------------------------------------------------------------------------
+//  Ici, et non dans l'écran, pour que le test de la règle « ce que l'écran
+//  propose passe sa propre validation » (règle 68) le parcoure aussi.
+
+const enLignes = (texte: string) => texte.split("\n").map((ligne) => ligne.trim()).filter(Boolean);
+
+/** « Anglais, courant » ↔ { langue, niveau } : la première virgule sépare. */
+export function languesEnTexte(dossier: Dossier): string {
+  return dossier.langues.map((l) => (l.niveau ? `${l.langue}, ${l.niveau}` : l.langue)).join("\n");
+}
+export function lireLanguesEditees(texte: string) {
+  return enLignes(texte).map((ligne) => {
+    const [langue, ...reste] = ligne.split(",");
+    return { langue: langue.trim(), niveau: reste.join(",").trim() || null };
+  });
+}
+
+/** « 2018 | Master | Université » ↔ { annee, diplome, etablissement }. */
+export function formationsEnTexte(dossier: Dossier): string {
+  return dossier.formations.map((f) => [f.annee ?? "", f.diplome, f.etablissement ?? ""].join(" | ")).join("\n");
+}
+export function lireFormationsEditees(texte: string) {
+  return enLignes(texte).map((ligne) => {
+    const [annee, diplome, etablissement] = ligne.split("|").map((morceau) => morceau.trim());
+    return { annee: annee || null, diplome: diplome || annee || "", etablissement: etablissement || null };
+  });
 }
 
 /** Ce que le guide confiait à une IA, et ce que le CRM fait à la place. */

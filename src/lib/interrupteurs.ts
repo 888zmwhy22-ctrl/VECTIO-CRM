@@ -256,8 +256,14 @@ export const INTERRUPTEURS = {
   // Lot 20 (07/12/2026) : ÉTEINT PARTOUT DANS LE CODE, mais le dossier
   // s'ouvre aussi quand le COSMIC FOUNDER active Claude pour le dossier
   // (Administration › IA, `dossierCompetencesOuvert`) — sans livraison.
+  // DÉCISION DE LOUIS DU 08/12/2026 : c'est la case qui décide, en recette
+  // comme en production — bouton, page, préparation, génération ET dépôt du
+  // modèle (`typesOuverts`, `documents-mission.ts`). L'interrupteur reste donc
+  // éteint : allumé, il ouvrirait le dossier même case décochée. En
+  // production, les FICHIERS (modèle, Word) attendent en plus SharePoint
+  // (règle 13).
   DOSSIER_COMPETENCES: {
-    libelle: "Dossier de compétences généré depuis le CV (s'ouvre aussi avec « Activer Claude »)",
+    libelle: "Dossier de compétences sans Claude — avec Claude, c'est la case d'Administration › IA qui l'ouvre",
     chantier: "Lot « Dossier de compétences », puis lot 20",
     recette: false,
     production: false,

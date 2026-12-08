@@ -22,6 +22,7 @@
  * =============================================================================
  */
 
+import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -167,10 +168,19 @@ function versVersion(
  * Les modèles servent deux lots : l'écran s'ouvre dès que l'un est allumé, et
  * ne montre que les types dont la fonction l'est.
  */
-const typesOuverts = () => TYPES_MODELE_DOCUMENT.filter((type) => fonctionActive(interrupteurDuModele(type.valeur)));
+async function typesOuverts() {
+  // Le dossier de compétences s'ouvre par la case « Dossier de compétences »
+  // d'Administration › IA (décision de Louis du 08/12/2026) : son modèle doit
+  // pouvoir se déposer dès qu'elle est cochée, sinon le bouton paraîtrait
+  // sans rien pouvoir générer.
+  const dossierOuvert = await dossierCompetencesOuvert();
+  return TYPES_MODELE_DOCUMENT.filter((type) =>
+    type.valeur === "DOSSIER_COMPETENCES" ? dossierOuvert : fonctionActive(interrupteurDuModele(type.valeur)),
+  );
+}
 
 export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModelesDocuments>> {
-  if (typesOuverts().length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
+  if ((await typesOuverts()).length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecDroit("Les modèles de documents se règlent avec la permission dédiée.");
 
   const [societes, modeles] = await Promise.all([
@@ -195,7 +205,7 @@ export async function listerModelesDocuments(contexte: Contexte): Promise<Result
   ]);
   const liste: ModeleDeSociete[] = [];
   for (const societe of societes) {
-    for (const type of typesOuverts()) {
+    for (const type of await typesOuverts()) {
       const modele = modeles.find((m) => m.entite === societe.code && m.type === type.valeur);
       const versions = (modele?.versions ?? []).map((version) => versVersion(version, voitLesConseils(contexte)));
       liste.push({ type: type.valeur, libelleType: type.libelle, societe, versions });
@@ -234,8 +244,9 @@ export async function deposerVersionModele(
 ): Promise<ResultatService<VersionModele>> {
   const analyse = schemaDepotModele.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
-  const eteinte = refusFonctionEteinte(interrupteurDuModele(analyse.data.type));
-  if (eteinte) return eteinte;
+  if (!(await typesOuverts()).some((type) => type.valeur === analyse.data.type)) {
+    return refusFonctionEteinte(interrupteurDuModele(analyse.data.type))!;
+  }
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
   if (refus) return refus;
 
@@ -322,7 +333,7 @@ export async function lireVersionModele(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ nomFichier: string; typeMime: string; contenu: Uint8Array }>> {
-  if (typesOuverts().length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
+  if ((await typesOuverts()).length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecIntrouvable("Ce modèle n'existe plus.");
   const version = await db.modeleDocumentVersion.findUnique({ where: { id }, select: { nomFichier: true, contenu: true } });
   if (!version) return echecIntrouvable("Ce modèle n'existe plus.");
