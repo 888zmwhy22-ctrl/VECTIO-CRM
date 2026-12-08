@@ -25,76 +25,12 @@
 
 import type { DemandeDossierIa, ResultatDossierIa } from "@/lib/ia/dossier";
 import type { DemandeReclassement, ResultatReclassement } from "@/lib/ia/reclassement";
-import { z } from "zod";
-import { SENIORITES, valeursAutorisees } from "@/lib/referentiels";
 
-/** Ce qu'une analyse de transcription doit rendre, et rien d'autre. */
-export const schemaExtraction = z.object({
-  resume: z
-    .string()
-    .describe(
-      "Résumé de la réunion en 3 à 5 phrases, en français, factuel et sans jugement.",
-    ),
-  compteRendu: z
-    .string()
-    .describe(
-      "Compte rendu court destiné au CRM : ce qui s'est dit, les décisions, les points en suspens. Deux à quatre phrases, en français.",
-    ),
-  besoins: z
-    .array(
-      z.object({
-        titre: z
-          .string()
-          .describe("Intitulé du profil recherché, p. ex. « 2 Data Engineers senior »."),
-        description: z
-          .string()
-          .nullable()
-          .describe("Contexte du besoin tel qu'il a été exprimé, ou null."),
-        seniorite: z
-          .enum(valeursAutorisees(SENIORITES))
-          .nullable()
-          .describe("Niveau demandé, ou null s'il n'a pas été précisé."),
-        confiance: z
-          .number()
-          .int()
-          .min(0)
-          .max(100)
-          .describe("À quel point ce besoin est explicite dans la transcription."),
-      }),
-    )
-    .describe(
-      "Besoins de recrutement exprimés par le client. Tableau vide si aucun n'a été évoqué — n'en invente jamais.",
-    ),
-  actions: z
-    .array(
-      z.object({
-        titre: z.string().describe("Action à faire, formulée à l'infinitif."),
-        echeanceLe: z
-          .string()
-          .nullable()
-          .describe("Date au format AAAA-MM-JJ si elle a été dite, sinon null."),
-        confiance: z.number().int().min(0).max(100),
-      }),
-    )
-    .describe(
-      "Prochaines actions annoncées pendant la réunion. Tableau vide si aucune — n'en invente jamais.",
-    ),
-});
-
-export type Extraction = z.infer<typeof schemaExtraction>;
-
-/** Ce que l'appelant fournit : la transcription et de quoi la situer. */
-export type DemandeExtraction = {
-  /** Texte de la transcription, au format rendu par Microsoft (WebVTT). */
-  transcription: string;
-  sujet: string;
-  /** Nom de l'entreprise, quand on le connaît : il aide à nommer les besoins. */
-  compte: string | null;
-};
-
-export type ResultatIa =
-  | { succes: true; extraction: Extraction; jetonsEntree: number; jetonsSortie: number }
-  | { succes: false; message: string };
+// L'ANALYSE DE RÉUNION A ÉTÉ SUPPRIMÉE (lot 0 bis, décision de Louis du
+// 08/12/2026 : un outil externe d'enregistrement des réunions la remplace).
+// Ses tables — `reunions_teams`, `propositions_ia` — restent, avec ce
+// qu'elles contiennent (règle 8) ; l'anonymisation d'un contact les vide
+// toujours (`rgpd-contacts.ts`).
 
 /** Ce que l'appelant fournit pour une recherche d'actualités. */
 export type DemandeActualites = {
@@ -124,14 +60,13 @@ export interface ServiceIa {
   /** Nom du fournisseur, tel qu'il sera inscrit au journal des appels. */
   readonly fournisseur: string;
   readonly modele: string;
-  extraireDUneReunion(demande: DemandeExtraction): Promise<ResultatIa>;
   /**
    * Les dernières nouvelles publiques d'une entreprise, avec leurs sources.
    *
    * SORT DU CRM LE NOM DU CLIENT, et rien d'autre : pas un besoin, pas un
    * contact, pas un chiffre. C'est le minimum pour chercher, et c'est tout ce
    * qui part — raison de plus pour que l'appel passe par le même garde-fou et
-   * laisse la même trace que l'analyse d'une réunion.
+   * laisse la même trace que les autres appels.
    */
   actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites>;
   /**

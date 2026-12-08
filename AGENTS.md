@@ -833,7 +833,8 @@ décision, pas paraphraser le *quoi* du code.
       savoir que quelqu'un a essayé fait partie de ce qu'on veut pouvoir
       dire. Aucun contenu n'y est consigné : ce qui est parti, pas ce qu'il
       y avait dedans. L'écran `/administration/ia` est la preuve.
-    - Ce qui sort est **le minimum** : une transcription pour une analyse,
+    - Ce qui sort est **le minimum** (l'analyse de réunion est supprimée
+      depuis le lot 0 bis, ses tables restent) :
       le nom, le site et le secteur d'une entreprise pour une recherche
       d'actualités ; depuis le lot 20, un CV pseudonymisé et un besoin sans
       client, ou des profils numérotés (règle 60). Jamais un contact ou un
@@ -868,8 +869,12 @@ décision, pas paraphraser le *quoi* du code.
       entité distincte), dans la transaction du contact, avec le type (ESN
       concurrente) et le secteur public déclarables comme à l'import.
 
-24. **L'IA propose, une personne écrit.** Une analyse de réunion ne produit
-    que des `PropositionIA`. Accepter l'une d'elles appelle le service
+24. **L'IA propose, une personne écrit.** (L'analyse de réunion qui
+    produisait des `PropositionIA` est SUPPRIMÉE depuis le lot 0 bis, décision
+    de Louis du 08/12/2026 : un outil externe enregistre les réunions. Ses
+    tables `reunions_teams` et `propositions_ia` restent, en lecture par
+    l'anonymisation et l'export RGPD ; les principes ci-dessous valent pour
+    tout usage futur.) Une analyse ne produisait que des `PropositionIA`. Accepter l'une d'elles appelle le service
     ordinaire — `creerActivite`, `creerBesoin`, `creerTache` — avec ses
     validations, ses droits et son journal : l'IA n'a aucun chemin d'écriture
     à elle.
@@ -894,7 +899,7 @@ décision, pas paraphraser le *quoi* du code.
     ne remonte pas.
 
     - **Rien ne se synchronise tout seul** (règle 20) : on remonte ses
-      échanges, on analyse une réunion, on importe un fichier — on le
+      échanges, on importe un fichier — on le
       demande.
     - **UNE SEULE ÉCRITURE VERS MICROSOFT** (lot 10e) : l'email
       d'information RGPD d'un candidat sourcé (`Mail.Send`,
@@ -1437,8 +1442,8 @@ décision, pas paraphraser le *quoi* du code.
     Ma journée est le premier onglet du Tableau de bord et l'accueil (`/`) ;
     l'Explorateur s'ouvre depuis Finance et ⌘K. L'interrupteur `MENU_COURT`
     ne change plus le menu : il garde ses autres effets — ⌘K met
-    l'Explorateur en tête (`HORS_MENU_COURT`), Mes échanges et Réunions sont
-    masqués de ⌘K, de la bulle et des fiches.
+    l'Explorateur en tête (`HORS_MENU_COURT`), Mes échanges est
+    masqué (Réunions est supprimée, lot 0 bis) de ⌘K, de la bulle et des fiches.
 
     **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
     le menu, les onglets du tableau de bord, les tuiles de l'administration,
@@ -2480,9 +2485,10 @@ décision, pas paraphraser le *quoi* du code.
     l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
     07/12/2026, `docs/EXPLOITATION.md` § 4.9).
 
-    - **RIEN N'EST ACTIVÉ PAR LE CODE** : quatre booléens de
+    - **RIEN N'EST ACTIVÉ PAR LE CODE** : trois booléens de
       `ParametresPilotage` (`claudeDossierActif`, `claudeProfilsActif`, et
-      depuis le lot 20 bis `claudeReunionsActif`, `claudeActualitesActif`),
+      depuis le lot 20 bis `claudeActualitesActif` ; `claudeReunionsActif`
+      reste en base, ni lu ni écrit, depuis le lot 0 bis),
       éteints par défaut, basculés par `basculerClaude` (`services/activation-claude.ts`,
       permission `ACTIVER_CLAUDE`, COSMIC FOUNDER seul, journalisés). Effectif
       = bascule ET clé posée (`IA_FOURNISSEUR=claude` et `CLE_API_ANTHROPIC`
@@ -2490,8 +2496,7 @@ décision, pas paraphraser le *quoi* du code.
       l'écran grise en renvoyant à EXPLOITATION § 4.9. Toute question « Claude
       est-il actif ? » passe par `etatActivationClaude`. **POSER LA CLÉ
       N'ALLUME RIEN** : `refusAvantAppel` (`services/ia.ts`) refuse tout appel
-      à Anthropic dont l'usage n'a pas sa bascule — analyse de réunion et
-      actualités comprises (`USAGES_CLAUDE`). Un nouvel usage reçoit sa
+      à Anthropic dont l'usage n'a pas sa bascule — actualités comprises (`USAGES_CLAUDE`). Un nouvel usage reçoit sa
       bascule.
     - **LA CONSIGNE EST LE GUIDE** (`docs/GUIDE_EXTRACTION.md`, sans ses
       étapes de dossiers), réécrite dans `src/lib/ia/dossier.ts`, envoyée en
@@ -2500,8 +2505,6 @@ décision, pas paraphraser le *quoi* du code.
       profil en ligne, ni adresse) et le besoin SANS son client
       (`besoinSansClient`) ; pour les profils, des NUMÉROS (titre, séniorité,
       compétences, disponibilité, intercontrat) — ni nom ni rémunération ;
-      pour une réunion, la transcription SANS COORDONNÉES (`sansCoordonnees` :
-      ni email, ni numéro, ni profil en ligne) ;
       pour les profils d'un besoin, depuis le lot « Recherche de profils par
       l'IA », un extrait du CV (`cvPourIa` : pseudonymisé, sans montant —
       `sansMontants`). **JAMAIS LES COMMENTAIRES** (notes, comptes rendus,

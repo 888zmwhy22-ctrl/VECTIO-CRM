@@ -80,7 +80,6 @@ const POINT_HEBDO: Action = { libelle: "Mon point hebdo", href: "/pilotage/point
  */
 const ECHANGES: Action[] = [
   { libelle: "Remonter mes échanges Outlook", href: "/echanges", icone: MailPlus },
-  { libelle: "Analyser une réunion Teams", href: "/reunions", icone: Sparkles },
 ];
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */

@@ -56,13 +56,11 @@ export const PORTEES_DEMANDEES = [
  * Les portées que des fonctions livrées savent utiliser, mais que le CRM NE
  * DEMANDE PAS encore. Tant qu'une portée est ici, la fonction qui en dépend
  * se déclare fermée au lieu d'échouer chez Microsoft : la remontée des
- * emails (`Mail.Read`) et l'analyse de réunion (`OnlineMeetings.Read` et
- * transcriptions). La déplacer dans `PORTEES_DEMANDEES` rouvre la fonction.
+ * emails (`Mail.Read`). L'analyse de réunion (et ses portées Teams) a été
+ * supprimée au lot 0 bis : un outil externe enregistre les réunions. La déplacer dans `PORTEES_DEMANDEES` rouvre la fonction.
  */
 export const PORTEES_EN_ATTENTE = [
   "Mail.Read",
-  "OnlineMeetings.Read",
-  "OnlineMeetingTranscript.Read.All",
 ] as const;
 
 export type PorteeGraph = (typeof PORTEES_DEMANDEES)[number] | (typeof PORTEES_EN_ATTENTE)[number];

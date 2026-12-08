@@ -24,8 +24,6 @@ import { db } from "@/lib/db";
 import {
   serviceIa,
   typeIa,
-  type DemandeExtraction,
-  type Extraction,
   type ServiceIa,
   type SourceActualite,
 } from "@/lib/ia/extraction";
@@ -52,7 +50,6 @@ import {
   LIMITES_DOSSIER,
   pointsAVerifier,
   pseudonymiserCv,
-  sansCoordonnees,
   type Dossier,
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
@@ -123,7 +120,7 @@ async function refusAvantAppel(outil: ServiceIa, maintenant: Date, usage: UsageC
   // ne lit donc que la bascule.
   if (usage) {
     const { bascules } = await etatActivationClaude();
-    const cle = { DOSSIER: "dossier", PROFILS: "profils", REUNIONS: "reunions", ACTUALITES: "actualites" } as const;
+    const cle = { DOSSIER: "dossier", PROFILS: "profils", ACTUALITES: "actualites" } as const;
     if (!bascules[cle[usage]]) {
       return `Claude n'est pas activé pour ${LIBELLE_USAGE_CLAUDE[usage]} : Administration › IA.`;
     }
@@ -173,46 +170,6 @@ async function consigner(
   });
   // Lot « Recherche de profils par l'IA » : le coût de CET appel, pour l'écran.
   return { coutMicrodollars };
-}
-
-export type DemandeAnalyse = DemandeExtraction & {
-  /** Fiche concernée, pour retrouver l'appel depuis elle. */
-  objet?: string;
-  objetId?: string;
-};
-
-/**
- * Analyse une transcription, et consigne l'appel.
- *
- * `service` est injectable : les tests tournent contre un faux service d'IA,
- * sans clé ni réseau, comme pour Microsoft Graph.
- */
-export async function analyserTranscription(
-  demande: DemandeAnalyse,
-  contexte: Contexte,
-  service?: ServiceIa,
-  maintenant: Date = new Date(),
-): Promise<ResultatService<Extraction>> {
-  const outil = service ?? (await serviceIa());
-  const depart = Date.now();
-  const trace = { sujet: "Analyse d'une transcription de réunion", objet: demande.objet ?? null, objetId: demande.objetId ?? null };
-  const refus = await refusAvantAppel(outil, maintenant, "REUNIONS");
-  if (refus) {
-    await consigner(trace, contexte, outil, depart, { succes: false, message: refus });
-    return echec(refus);
-  }
-
-  const resultat = await outil.extraireDUneReunion({
-    // Même envoi minimal que le dossier (lot 20 bis) : ni email, ni numéro,
-    // ni profil en ligne de quiconque parle dans la réunion.
-    transcription: sansCoordonnees(demande.transcription),
-    sujet: demande.sujet,
-    compte: demande.compte,
-  });
-
-  await consigner(trace, contexte, outil, depart, resultat);
-
-  return resultat.succes ? reussite(resultat.extraction) : echec(resultat.message);
 }
 
 export type Actualites = { compte: string; texte: string; sources: SourceActualite[] };

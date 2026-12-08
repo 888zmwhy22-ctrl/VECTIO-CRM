@@ -20,7 +20,7 @@ import type { ServiceIa } from "@/lib/ia/extraction";
 import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
-import { analyserTranscription, chercherActualites, lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
+import { chercherActualites, lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
 import { deposerDocument } from "@/lib/services/documents";
 import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
 import { docxAvecTexte } from "../cv/fabriquer-cv";
@@ -65,7 +65,6 @@ function fauxClaude(dossier?: Partial<DossierIa>) {
   const service: ServiceIa = {
     fournisseur: "anthropic",
     modele: "claude-sonnet-5-5",
-    extraireDUneReunion: refus,
     actualitesDuCompte: refus,
     async redigerDossier(demande) {
       recus.dossier.push(demande);
@@ -389,17 +388,13 @@ describe("Claude reclasse les profils d'un besoin", () => {
   });
 });
 
-describe("lot 20 bis : réunions et actualités attendent leur bascule", () => {
-  /** Un faux Claude pour le lot 6, qui garde ce qu'il a reçu. */
-  function fauxClaudeLot6() {
-    const recus: { reunions: string[]; actualites: string[] } = { reunions: [], actualites: [] };
+describe("lot 20 bis : les actualités attendent leur bascule", () => {
+  /** Un faux Claude pour les actualités, qui garde ce qu'il a reçu. */
+  function fauxClaudeActualites() {
+    const recus: { actualites: string[] } = { actualites: [] };
     const service: ServiceIa = {
       fournisseur: "anthropic",
       modele: "claude-sonnet-5-5",
-      async extraireDUneReunion(demande) {
-        recus.reunions.push(demande.transcription);
-        return { succes: true, extraction: { resume: "r", compteRendu: "c", besoins: [], actions: [] }, jetonsEntree: 1_000, jetonsSortie: 100 };
-      },
       async actualitesDuCompte(demande) {
         recus.actualites.push(demande.compte);
         return { succes: true, texte: "Rien de neuf.", sources: [], jetonsEntree: 500, jetonsSortie: 50 };
@@ -408,39 +403,38 @@ describe("lot 20 bis : réunions et actualités attendent leur bascule", () => {
     return { service, recus };
   }
 
-  it("poser la clé n'allume rien : réunion et actualités refusent, et la tentative est consignée", async () => {
+  it("poser la clé n'allume rien : les actualités refusent, et la tentative est consignée", async () => {
     poserLaCle();
     const louis = await creerUtilisateur("COSMIC_FOUNDER");
     const compte = await creerCompte("Fromageries Imaginaires");
-    const { service, recus } = fauxClaudeLot6();
-    const contexte = contexteDUn(louis);
+    const { service, recus } = fauxClaudeActualites();
 
-    const reunion = await analyserTranscription({ transcription: "Bonjour", sujet: "Point", compte: null }, contexte, service, MAINTENANT);
-    expect(attendreEchec(reunion).message).toContain("pas activé pour l'analyse de réunion");
-    const actualites = await chercherActualites({ compteId: compte.id }, contexte, service, MAINTENANT);
+    const actualites = await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT);
     expect(attendreEchec(actualites).message).toContain("pas activé pour les actualités");
-    expect(recus.reunions).toHaveLength(0);
     expect(recus.actualites).toHaveLength(0);
-    expect(await db.appelIa.count({ where: { succes: false } })).toBe(2);
+    expect(await db.appelIa.count({ where: { succes: false } })).toBe(1);
   });
 
-  it("allumée, la réunion part sans email ni numéro ni profil en ligne, au même plafond", async () => {
+  it("lot 0 bis : l'analyse de réunion n'est plus un usage de Claude", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    attendreEchec(await basculerClaude({ usage: "REUNIONS" as "DOSSIER", actif: true }, contexteDUn(louis)));
+    expect(await db.journalModification.count({ where: { champ: "claudeReunionsActif" } })).toBe(0);
+  });
+
+  it("allumées, les actualités partent, au même plafond", async () => {
     poserLaCle();
     const louis = await creerUtilisateur("COSMIC_FOUNDER");
-    attendreReussite(await basculerClaude({ usage: "REUNIONS", actif: true }, contexteDUn(louis)));
     attendreReussite(await basculerClaude({ usage: "ACTUALITES", actif: true }, contexteDUn(louis)));
-    expect(await db.journalModification.count({ where: { objet: "PARAMETRES_PILOTAGE", champ: { in: ["claudeReunionsActif", "claudeActualitesActif"] } } })).toBe(2);
+    expect(await db.journalModification.count({ where: { objet: "PARAMETRES_PILOTAGE", champ: "claudeActualitesActif" } })).toBe(1);
 
-    const { service, recus } = fauxClaudeLot6();
-    const transcription = "Camille : écrivez-moi à camille.ferrand@exemple.test ou au 06 98 11 22 33.\nProfil : linkedin.com/in/camille-ferrand\nOn parle du lakehouse.";
-    attendreReussite(await analyserTranscription({ transcription, sujet: "Point", compte: null }, contexteDUn(louis), service, MAINTENANT));
-    expect(recus.reunions[0]).not.toMatch(/@|06 98|linkedin/i);
-    expect(recus.reunions[0]).toContain("lakehouse");
-    expect((await db.appelIa.findFirstOrThrow({ where: { succes: true } })).coutMicrodollars).toBe(3_000);
+    const { service, recus } = fauxClaudeActualites();
+    const compte = await creerCompte("Fromageries Imaginaires");
+    attendreReussite(await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT));
+    expect(recus.actualites).toEqual(["Fromageries Imaginaires"]);
+    expect((await db.appelIa.findFirstOrThrow({ where: { succes: true } })).coutMicrodollars).toBe(1_500);
 
     await reglages({ plafondIaDollarsMois: 0, alerteIaDollarsMois: 0 });
-    const compte = await creerCompte("Fromageries Imaginaires");
     expect(attendreEchec(await chercherActualites({ compteId: compte.id }, contexteDUn(louis), service, MAINTENANT)).message).toContain("plafond");
-    expect(recus.actualites).toHaveLength(0);
+    expect(recus.actualites).toHaveLength(1);
   });
 });

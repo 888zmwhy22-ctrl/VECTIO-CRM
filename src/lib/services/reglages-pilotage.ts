@@ -62,7 +62,6 @@ export async function lireParametresPilotage(): Promise<
     | "alerteIaDollarsMois"
     | "claudeDossierActif"
     | "claudeProfilsActif"
-    | "claudeReunionsActif"
     | "claudeActualitesActif"
   >
 > {
@@ -84,7 +83,6 @@ export async function lireParametresPilotage(): Promise<
       alerteIaDollarsMois: 80,
       claudeDossierActif: false,
       claudeProfilsActif: false,
-      claudeReunionsActif: false,
       claudeActualitesActif: false,
     }
   );

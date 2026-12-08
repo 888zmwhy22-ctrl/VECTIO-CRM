@@ -65,7 +65,6 @@ import {
   ISSUES_RENDEZ_VOUS,
   PERIODICITES_OBJECTIF,
   INDICATEURS_OBJECTIF,
-  MOYENS_CONSENTEMENT_REUNION,
   OBJETS_FINANCIERS,
   SOURCES_FINANCIERES,
   TYPES_RAPPROCHEMENT,
@@ -1597,31 +1596,6 @@ export const schemaConsentement = z.object({
     { message: "Un consentement ne se recueille pas dans le futur." },
   ),
   consentementMoyen: z.string().trim().min(3, "Indiquez comment le consentement a été recueilli."),
-});
-
-/**
- * Demande d'analyse d'une transcription de réunion.
- *
- * `consentementMoyen` est OBLIGATOIRE : une transcription contient les
- * paroles de personnes extérieures au groupe, et le service refuse d'analyser
- * sans savoir comment elles ont été informées (§7 de la vision).
- */
-export const schemaAnalyseReunion = z.object({
-  evenementId: z.string().trim().min(1, "Réunion non identifiée."),
-  debutLe: z.string().trim().min(1, "Date de réunion manquante."),
-  consentementMoyen: parmiReferentiel(MOYENS_CONSENTEMENT_REUNION),
-});
-
-/**
- * Décision sur une proposition d'analyse.
- *
- * `donnees` porte les corrections de l'écran : ce qui est accepté peut
- * différer de ce qui était proposé, et c'est ce qui est accepté qui est écrit.
- */
-export const schemaDecisionProposition = z.object({
-  decision: parmiValeurs(["ACCEPTER", "REJETER"]),
-  donnees: z.record(z.string(), z.unknown()).optional(),
-  motifRejet: texteOptionnel,
 });
 
 /**

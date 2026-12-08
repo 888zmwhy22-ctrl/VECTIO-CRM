@@ -350,6 +350,40 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
   généré ; formulaire « Nouveau compte » refusé en bas de page → remonte au
   champ.
 
+### Lot 0 bis — analyse de réunion par Claude supprimée (08/12/2026)
+
+Demande de Louis : supprimer la fonction, son interrupteur et sa case dans
+Administration › IA (un outil externe d'enregistrement des réunions la
+remplace). Son message était coupé après « Gong par » : s'il disait plus,
+le renvoyer.
+
+**Supprimé** : la page `/reunions` (et ses composants), `services/reunions.ts`,
+`lib/graph/teams.ts`, `analyserTranscription`, la méthode
+`extraireDUneReunion` des adaptateurs d'IA (consigne et schéma
+d'extraction), `sansCoordonnees` (plus aucun appelant), l'usage `REUNIONS`
+d'`USAGES_CLAUDE` et sa case « Analyse de réunion », les schémas
+`schemaAnalyseReunion` et `schemaDecisionProposition`, les portées Graph en
+attente `OnlineMeetings.Read` et `OnlineMeetingTranscript.Read.All`, la carte
+« Vos réunions Teams » de Mes connexions, les liens de la bulle, des fiches
+compte et contact et de ⌘K, et `tests/services/reunions.test.ts`.
+`/reunions` redirige vers l'accueil (307).
+
+Il n'y avait pas d'interrupteur propre : la fonction tenait à sa bascule
+Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
+
+**Dépendances vérifiées, et GARDÉES** :
+- tables `reunions_teams` et `propositions_ia` et leurs lignes (règle 8,
+  aucune migration) — `rgpd-contacts.ts` les anonymise toujours, l'export
+  RGPD d'une personne et `depart-utilisateur.ts`
+  (`REFERENCES_A_UN_UTILISATEUR`) les lisent ;
+- colonne `parametres_pilotage.claudeReunionsActif` (ni lue ni écrite) et son
+  libellé au journal (`journal.ts`), pour les anciennes lignes ;
+- valeurs de référentiels `TYPES_PROPOSITION`, `MOYENS_CONSENTEMENT_REUNION`,
+  origine `ANALYSE_IA` : elles désignent des données existantes (règle 14) ;
+- `appels_ia` : les appels passés restent dans Appels à l'IA ;
+- le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
+  (rendez-vous passés) ne dépendaient pas de l'analyse.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

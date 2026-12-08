@@ -12,7 +12,7 @@ import { Loader2 } from "lucide-react";
 import { basculerClaudeAction } from "./actions";
 import type { UsageClaude } from "@/lib/services/activation-claude";
 
-const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "reunions" | "actualites"; libelle: string; aide: string }[] = [
+const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "actualites"; libelle: string; aide: string }[] = [
   {
     usage: "DOSSIER",
     cle: "dossier",
@@ -24,12 +24,6 @@ const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "reunions" | "a
     cle: "profils",
     libelle: "Détection des profils d'un besoin",
     aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin : quarante profils, intercontrats d'abord, avec un extrait de leur CV. Ni nom, ni coordonnées, ni montant, ni commentaire ne partent : les commentaires ne servent qu'au calcul du CRM. Environ 0,18 $ par clic.",
-  },
-  {
-    usage: "REUNIONS",
-    cle: "reunions",
-    libelle: "Analyse de réunion",
-    aide: "Propose un compte rendu, des besoins et des tâches depuis la transcription d'une réunion Teams, avec le consentement enregistré. Ni email ni numéro ne partent.",
   },
   {
     usage: "ACTUALITES",
@@ -44,7 +38,7 @@ export function BasculesClaude({
   peutBasculer,
   messageSansCle,
 }: {
-  etat: { dossier: boolean; profils: boolean; reunions: boolean; actualites: boolean };
+  etat: { dossier: boolean; profils: boolean; actualites: boolean };
   peutBasculer: boolean;
   /** `null` quand la clé est posée ; sinon la phrase qui dit où la poser. */
   messageSansCle: string | null;

@@ -14,7 +14,7 @@
  */
 
 import type { Metadata } from "next";
-import { CalendarDays, Mail, ShieldCheck, Video } from "lucide-react";
+import { CalendarDays, Mail, ShieldCheck } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EnTeteCarte, LigneInfo } from "@/components/ui/primitives";
@@ -42,12 +42,6 @@ const CE_QUE_LE_CRM_LIRA = [
     icone: CalendarDays,
     titre: "Vos rendez-vous",
     detail: "Les rendez-vous passés avec des contacts connus, pour les consigner sans ressaisie.",
-  },
-  {
-    icone: Video,
-    titre: "Vos réunions Teams",
-    detail:
-      "La transcription des réunions que vous avez organisées, pour en proposer un compte-rendu. Rien n'est enregistré sans votre validation.",
   },
   {
     icone: ShieldCheck,

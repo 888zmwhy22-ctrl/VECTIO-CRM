@@ -84,7 +84,7 @@ export function evaluerControles(
       cle: "graph",
       libelle: "Droits Microsoft Graph demandés",
       etat: "info",
-      detail: `${PORTEES_DEMANDEES.join(", ")}. Pas encore demandés : ${PORTEES_EN_ATTENTE.join(", ")} (remontée des emails, analyse de réunion).`,
+      detail: `${PORTEES_DEMANDEES.join(", ")}. Pas encore demandés : ${PORTEES_EN_ATTENTE.join(", ")} (remontée des emails).`,
     },
     ...controlesInterrupteurs(env, catalogue),
   ];
