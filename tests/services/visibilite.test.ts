@@ -214,17 +214,17 @@ describe("les contacts suivent le périmètre, le compte reste partagé", () => 
     expect(refus.message).toContain("transférer");
   });
 
-  it("le compte, lui, reste visible de tous, et dit qui le suit", async () => {
-    // C'est ce qui remplace la visibilité qu'on retire : on voit que
-    // l'entreprise est prise, et par qui, donc on demande un transfert au lieu
-    // d'ouvrir une seconde fiche.
+  it("la fiche du compte d'un collègue s'ouvre et dit qui le suit ; la liste ne le montre plus", async () => {
+    // La fiche : on voit que l'entreprise est prise, et par qui, donc on
+    // demande un transfert au lieu d'ouvrir une seconde fiche. La liste
+    // (décision de Louis du 08/12/2026) ne montre que les siens et les libres.
     const { moi, autre } = await deuxEquipes();
     const compte = await db.compte.create({
       data: { nom: "Méridien Assurances", proprietaireId: autre.id },
     });
 
     const liste = await listerComptes({}, contexteDUn(moi));
-    expect(liste.lignes.map((ligne) => ligne.id)).toContain(compte.id);
+    expect(liste.lignes.map((ligne) => ligne.id)).not.toContain(compte.id);
 
     const fiche = attendreReussite(await lireFicheCompte(compte.id, {}, contexteDUn(moi)));
     expect(fiche.proprietaire?.prenom).toBe("Yanis");

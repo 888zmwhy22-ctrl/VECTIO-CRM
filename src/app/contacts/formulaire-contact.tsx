@@ -138,7 +138,8 @@ export function FormulaireContact({
   contact?: ContactModifiable;
   comptes: OptionSimple[];
   managersPossibles: OptionSimple[];
-  utilisateurs: OptionSimple[];
+  /** `null` : qui suit la fiche ne se choisit pas ici (seuls les Founders attribuent). */
+  utilisateurs: OptionSimple[] | null;
   compteParDefaut?: string;
   /** Lot « Pré-remplissage » : un export LinkedIn déposé remplit les champs vides (interrupteur). */
   preRemplissage?: boolean;
@@ -489,6 +490,7 @@ export function FormulaireContact({
             />
           </ChampFormulaire>
 
+          {utilisateurs ? (
           <ChampFormulaire id="proprietaireId" libelle="Propriétaire" erreurs={erreurs?.proprietaireId}>
             {/* À la création, laisser vide revient à s'attribuer la fiche (voir
                 le service) : l'option le dit plutôt que de laisser croire à
@@ -501,6 +503,7 @@ export function FormulaireContact({
               libelleVide={contact ? "Non attribué" : "Vous-même (par défaut)"}
             />
           </ChampFormulaire>
+          ) : null}
 
           <ChampFormulaire
             id="source"

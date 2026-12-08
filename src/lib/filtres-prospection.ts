@@ -168,6 +168,13 @@ export function filtresProspectionDuJour(utilisateurId: string): FiltresBase {
 }
 
 /**
+ * « Suivis par : non attribués » (08/12/2026) : les contacts LIBRES de tout le
+ * groupe — sans porteur, chez un compte libre. Chacun les appelle, personne ne
+ * les prend ; seuls les Founders attribuent.
+ */
+export const PORTEUR_NON_ATTRIBUES = "libres";
+
+/**
  * « Suivis par : moi ». Une adresse partagée (le menu, un lien envoyé) ne
  * connaît pas l'identifiant de qui l'ouvre : `porteur=moi` le désigne, et la
  * page le remplace par le sien. Sans identité, « moi » ne désigne personne,

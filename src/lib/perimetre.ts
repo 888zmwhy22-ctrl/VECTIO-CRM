@@ -30,6 +30,7 @@
  */
 
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
+import { CLAUSE_COMPTE_LIBRE, CLAUSE_CONTACT_LIBRE } from "@/lib/prospection";
 
 /** Un compte d'une autre société ouvert par un accès partagé (règle 32). */
 export type ComptePartage = { compteId: string; ecriture: boolean };
@@ -228,12 +229,14 @@ function clauseSociete(perimetre: Exclude<Perimetre, { total: true }>) {
 function clauseFiche(
   perimetre: Perimetre,
   partage: (compteIds: string[]) => object,
+  ...autres: object[]
 ): { AND?: object[] } {
   if (perimetre.total) return {};
   const branches: object[] = [{ AND: [clausePyramide(perimetre), clauseSociete(perimetre)] }];
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);
   if (partages.length > 0) branches.push(partage(partages));
+  branches.push(...autres);
   return { AND: [{ OR: branches }] };
 }
 
@@ -250,9 +253,27 @@ export function filtreMissions(perimetre: Perimetre) {
   return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }));
 }
 
-/** Clause Prisma : les CONTACTS visibles. */
+/**
+ * Clause Prisma : les CONTACTS visibles. Depuis le 08/12/2026, s'y ajoutent les
+ * contacts LIBRES — sans porteur, chez un compte libre (`CLAUSE_CONTACT_LIBRE`) —
+ * de TOUT le groupe : chacun les appelle, personne ne les prend. Jumeau en
+ * mémoire : `ficheVisible`, OU le contact libre (`contactsLibres`).
+ */
 export function filtreContacts(perimetre: Perimetre) {
-  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }));
+  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }), ...libresSiConnecte(perimetre, CLAUSE_CONTACT_LIBRE));
+}
+
+/**
+ * Les fiches LIBRES ne s'ouvrent qu'à une personne CONNECTÉE : sans identité,
+ * le périmètre est vide et aucune affaire n'est visible (règle 17).
+ */
+function libresSiConnecte(perimetre: Perimetre, clause: object): object[] {
+  return !perimetre.total && perimetre.soi ? [clause] : [];
+}
+
+/** Vrai si ce périmètre est celui d'une personne connectée (les libres s'ouvrent). */
+export function estConnecte(perimetre: Perimetre): boolean {
+  return perimetre.total || !!perimetre.soi;
 }
 
 /**
@@ -272,18 +293,71 @@ export function filtreComptes(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);
   if (partages.length > 0) branches.push({ id: { in: partages } });
+  // 08/12/2026 : un compte LIBRE s'ouvre dans tout le groupe, à qui est connecté.
+  branches.push(...libresSiConnecte(perimetre, CLAUSE_COMPTE_LIBRE));
   return { AND: [{ OR: branches }] };
 }
 
-/** Vrai si UN compte déjà lu est visible — le jumeau de `filtreComptes`. */
+/**
+ * Vrai si UN compte déjà lu est visible — le jumeau de `filtreComptes`.
+ * `libre` vient de `comptesLibres` : un compte lu ne sait pas seul s'il est client.
+ */
 export function compteVisible(
   perimetre: Perimetre,
-  compte: { id: string; entite: string; proprietaireId: string | null },
+  compte: { id: string; entite: string; proprietaireId: string | null; libre?: boolean },
 ): boolean {
   if (perimetre.total) return true;
   if (perimetre.soi && compte.proprietaireId === perimetre.soi) return true;
   if (societeVisible(perimetre, compte.entite)) return true;
+  if (compte.libre && perimetre.soi) return true;
   return comptesPartages(perimetre).includes(compte.id);
+}
+
+/**
+ * Clause Prisma : les comptes que la PROSPECTION montre — la liste de Comptes
+ * & contacts et le Mode appel (décision de Louis du 08/12/2026). Les siens et
+ * ceux de sa descendance, ceux d'un accès partagé, et les comptes LIBRES de
+ * tout le groupe ; jamais un compte attribué à un autre. La fiche d'un compte
+ * reste lisible dans sa société (`filtreComptes`) : une mission ou un besoin
+ * y mènent, et elle dit qui le suit. Jumeau en mémoire : `compteDeProspection`.
+ */
+export function filtreComptesProspection(perimetre: Perimetre): { AND?: object[] } {
+  if (perimetre.total) return {};
+  const branches: object[] = [
+    { AND: [clausePyramide(perimetre), clauseSociete(perimetre)] },
+    ...libresSiConnecte(perimetre, CLAUSE_COMPTE_LIBRE),
+  ];
+  if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
+  const partages = comptesPartages(perimetre);
+  if (partages.length > 0) branches.push({ id: { in: partages } });
+  return { AND: [{ OR: branches }] };
+}
+
+/** Le jumeau en mémoire de `filtreComptesProspection`, pour un compte déjà lu. */
+export function compteDeProspection(
+  perimetre: Perimetre,
+  compte: { id: string; entite: string; proprietaireId: string | null },
+  libre: boolean,
+): boolean {
+  if (perimetre.total || (libre && perimetre.soi)) return true;
+  if (perimetre.soi && compte.proprietaireId === perimetre.soi) return true;
+  if (estDansPerimetre(perimetre, compte.proprietaireId) && societeVisible(perimetre, compte.entite)) return true;
+  return comptesPartages(perimetre).includes(compte.id);
+}
+
+/**
+ * Clause Prisma : les contacts que la prospection montre — visibles
+ * (`filtreContacts`), et dont le compte est l'un de ceux qu'elle montre. Un
+ * contact sans entreprise reste à qui le suit.
+ */
+export function filtreContactsProspection(perimetre: Perimetre): { AND?: object[] } {
+  if (perimetre.total) return {};
+  return {
+    AND: [
+      ...(filtreContacts(perimetre).AND ?? []),
+      { OR: [{ compteId: null }, { compte: { is: filtreComptesProspection(perimetre) } }] },
+    ],
+  };
 }
 
 /**

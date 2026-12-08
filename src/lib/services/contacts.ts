@@ -20,7 +20,8 @@ import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { etiquetteBesoin, ficheVisible, filtreContacts } from "@/lib/perimetre";
+import { estConnecte, etiquetteBesoin, ficheVisible, filtreContactsProspection } from "@/lib/perimetre";
+import { comptesLibres } from "@/lib/prospection";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { cleLinkedin } from "@/lib/dedoublonnage";
@@ -54,7 +55,7 @@ import {
   journaliserModification,
   type ClientTransaction,
 } from "@/lib/services/journal";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, refusChangementDePorteur } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { exigerAccesAuCompte, societeDuContact } from "@/lib/services/societes";
@@ -122,7 +123,9 @@ function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
 export async function listerContacts(filtres: FiltresContacts, contexte: Contexte) {
   const bornes = bornesPage(filtres);
   const perimetre = await perimetreDe(contexte);
-  const clause = { ...clauseContacts(filtres), ...filtreContacts(perimetre) };
+  // Comme la liste des comptes (08/12/2026) : jamais un contact d'un compte
+  // attribué à un autre, et les contacts libres de tout le groupe.
+  const clause = { ...clauseContacts(filtres), ...filtreContactsProspection(perimetre) };
 
   const [total, contacts, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
@@ -166,6 +169,16 @@ function refusContact(): EchecService {
     "Ce contact est suivi par un collaborateur qui n'est pas dans votre périmètre. Son responsable ou la direction peut vous le transférer.",
     "PERIMETRE",
   );
+}
+
+/**
+ * Vrai si le contact est LIBRE — sans porteur, chez un compte libre : chacun
+ * l'ouvre et l'appelle, dans tout le groupe (décision du 08/12/2026). Le
+ * jumeau en mémoire de `CLAUSE_CONTACT_LIBRE`.
+ */
+export async function estContactLibre(contact: { proprietaireId: string | null; compteId: string | null }): Promise<boolean> {
+  if (contact.proprietaireId || !contact.compteId) return false;
+  return (await comptesLibres(db, [contact.compteId])).has(contact.compteId);
 }
 
 export async function lireFicheContact(
@@ -219,7 +232,7 @@ export async function lireFicheContact(
 
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
   // Pyramide ET société, ou un accès partagé à son compte (règle 32).
-  if (!ficheVisible(perimetre, contact)) return refusContact();
+  if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return refusContact();
 
   return reussite({
     ...contact,
@@ -467,6 +480,15 @@ export async function preparerCreationContact(
   const societe = await societeDuContact(reste.compteId, contexte);
   if (!societe.succes) return societe;
 
+  // Un contact créé reste au nom de qui l'apporte ; le confier à un autre est
+  // une attribution, réservée aux Founders (08/12/2026).
+  const refusPorteur = refusChangementDePorteur(
+    contexte,
+    contexte.utilisateurId,
+    reste.proprietaireId ?? contexte.utilisateurId,
+  );
+  if (refusPorteur) return refusPorteur;
+
   return reussite(async (transaction: ClientTransaction, rattachement?: RattachementEnCreation) => {
     if (options.compteEnCreation && !rattachement) {
       throw new Error("Le compte créé avec ce contact n'a pas été transmis à son écriture.");
@@ -527,7 +549,14 @@ export async function modifierContact(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
   if (refusDroit) return refusDroit;
 
-  const { optOut, ...reste } = analyse.data;
+  const { optOut, ...lu } = analyse.data;
+  // LE PORTEUR : absent, il garde sa valeur ; changé, c'est une attribution,
+  // réservée aux Founders (08/12/2026) — un contact libre qu'on appelle ne
+  // devient pas le sien.
+  const porteurPresent = typeof entree === "object" && entree !== null && "proprietaireId" in entree;
+  const reste = { ...lu, proprietaireId: porteurPresent ? (lu.proprietaireId ?? null) : actuel.proprietaireId };
+  const refusPorteur = refusChangementDePorteur(contexte, actuel.proprietaireId, reste.proprietaireId);
+  if (refusPorteur) return refusPorteur;
 
   const conflit = await verifierEmailLibre(reste.email, contexte, id);
   if (conflit) return conflit;

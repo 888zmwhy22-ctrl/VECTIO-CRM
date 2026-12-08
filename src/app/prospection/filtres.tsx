@@ -21,6 +21,7 @@ import {
   brutDe,
   FILTRES_PAR_DEFAUT,
   lireFiltresBase,
+  PORTEUR_NON_ATTRIBUES,
   versRequete,
   type FiltresBase,
 } from "@/lib/filtres-prospection";
@@ -201,13 +202,18 @@ export function FiltresProspection({
             />
           </Champ>
         ) : null}
-        {options.porteurs.length > 1 ? (
+        {/* Toujours proposé depuis le 08/12/2026 : même seul, un BM choisit
+            entre ses contacts et les NON ATTRIBUÉS de tout le groupe. */}
+        {options.porteurs.length > 0 ? (
           <Champ libelle="Suivis par" actif={!!filtres.porteurId}>
             <ListeChoix
               aria-label="Suivis par"
-              options={optionsDeFiches(options.porteurs)}
+              options={[
+                { valeur: PORTEUR_NON_ATTRIBUES, libelle: "Non attribués (tout le groupe)" },
+                ...optionsDeFiches(options.porteurs),
+              ]}
               valeur={filtres.porteurId ?? ""}
-              libelleVide="Tout mon périmètre"
+              libelleVide="Les miens et les non attribués"
               surChangement={(porteurId) => appliquer({ porteurId: porteurId || null })}
               className="w-[12rem]"
             />

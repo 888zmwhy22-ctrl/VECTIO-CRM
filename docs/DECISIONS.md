@@ -101,6 +101,32 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 ---
 
+## Décisions de la nuit du 08/12 à relire
+
+> Prises seul, sans attendre, selon la consigne : « l'option la plus simple et
+> la plus Business First ». Chacune se défait en un commit si elle ne convient
+> pas.
+
+**Point 6 — règle des comptes** (terminé en premier : il était en cours)
+
+- « Comptes à prendre » est MASQUÉ, pas supprimé : un drapeau `misDeCote`
+  éteint son interrupteur partout, poste compris ; le code et ses tests (en
+  `describe.skip`) restent.
+- Les LISTES (Comptes & contacts, Mode appel) ne montrent plus le compte d'un
+  collègue ; sa FICHE s'ouvre encore dans la société, parce que missions,
+  besoins et doublons y mènent, et qu'elle dit qui le suit.
+- Les comptes non attribués s'ouvrent à toute personne CONNECTÉE ; sans
+  identité, rien (règle 17).
+- Le Mode appel a un filtre « Suivis par : Non attribués (tout le groupe) » ;
+  par défaut il montre « les miens et les non attribués ».
+- Le porteur d'un CONTACT suit la même règle que celui d'un compte : seuls les
+  Founders le changent. Le champ « Propriétaire » des formulaires disparaît
+  pour les autres.
+- Consigner un appel sur un contact libre l'autorise à être modifié par qui
+  l'appelle (statut, notes), sans lui donner de porteur.
+
+---
+
 ## 6 · Livré, pas encore vu à l'écran
 
 > Depuis le 28/10/2026, **`npm run test:ecrans` vérifie mécaniquement** que les

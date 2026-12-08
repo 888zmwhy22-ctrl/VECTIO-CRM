@@ -40,6 +40,12 @@ export type Interrupteur = {
   chantier: string;
   recette: boolean;
   production: boolean;
+  /**
+   * MIS DE CÔTÉ PAR LOUIS (08/12/2026) : éteint PARTOUT, poste compris — la
+   * fonction n'existe plus pour personne, mais son code est gardé (on masque,
+   * on ne supprime pas). Le jour où elle revient, on retire ce drapeau.
+   */
+  misDeCote?: true;
 };
 
 export type Environnement = Partial<Record<string, string | undefined>>;
@@ -364,9 +370,10 @@ export const INTERRUPTEURS = {
   },
   COMPTES_A_PRENDRE: {
     libelle: "Comptes à prendre : un BM prend d'un clic un compte de sa société que personne ne suit",
-    chantier: "Audit « Business first », décision 4",
-    recette: true,
-    production: true,
+    chantier: "Audit « Business first », décision 4 — mis de côté le 08/12/2026 (seuls les Founders attribuent)",
+    recette: false,
+    production: false,
+    misDeCote: true,
   },
   FIN_DE_MOIS_RAPIDE: {
     libelle: "Fin de mois en cinq minutes : valider les CRA, facturer, régler et reprendre les charges en quelques gestes",
@@ -393,6 +400,7 @@ export function environnementDeLivraison(env: Environnement = process.env): Envi
 
 /** Le jugement, sur un catalogue quelconque : c'est lui que les tests éprouvent. */
 export function interrupteurAllume(interrupteur: Interrupteur, environnement: EnvironnementLivraison): boolean {
+  if (interrupteur.misDeCote) return false;
   if (environnement === "poste") return true;
   return interrupteur[environnement];
 }

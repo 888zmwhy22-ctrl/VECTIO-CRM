@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutReattribuer } from "@/lib/services/droits";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCompte } from "@/app/comptes/formulaire-compte";
 import { creerCompte } from "@/app/comptes/actions";
@@ -31,7 +32,7 @@ export default async function PageNouveauCompte() {
         <FormulaireCompte
           action={creerCompte}
           comptesParents={comptesParents}
-          utilisateurs={utilisateurs}
+          utilisateurs={peutReattribuer(await contexteLecture()) ? utilisateurs : null}
         />
       </div>
     </>

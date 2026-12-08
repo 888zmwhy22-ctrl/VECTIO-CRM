@@ -8,6 +8,7 @@
 import type { Metadata } from "next";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutReattribuer } from "@/lib/services/droits";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -57,7 +58,7 @@ export default async function PageNouveauContact({
           depuisAppel={depuisAppel}
           comptes={comptes}
           managersPossibles={managersPossibles}
-          utilisateurs={utilisateurs}
+          utilisateurs={peutReattribuer(contexte) ? utilisateurs : null}
           compteParDefaut={parametres.compte}
           preRemplissage={fonctionActive("PRE_REMPLISSAGE")}
         />

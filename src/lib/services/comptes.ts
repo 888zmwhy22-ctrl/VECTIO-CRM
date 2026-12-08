@@ -16,11 +16,12 @@ import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import {
   compteVisible,
+  estConnecte,
   ficheVisible,
   societeVisible,
   etiquetteBesoin,
   filtreBesoins,
-  filtreComptes,
+  filtreComptesProspection,
   filtreContacts,
   filtreMissions,
   type Perimetre,
@@ -41,7 +42,7 @@ import {
   schemaMarchesPublics,
 } from "@/lib/validations";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { comptesFermesAuDemarchage } from "@/lib/prospection";
+import { comptesFermesAuDemarchage, comptesLibres } from "@/lib/prospection";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import {
   avecManques,
@@ -67,7 +68,7 @@ import {
   type ClientTransaction,
 } from "@/lib/services/journal";
 import { cleEntreprise, comptesRessemblants } from "@/lib/entreprises";
-import { exigerDroit, exigerPermission } from "@/lib/services/droits";
+import { exigerDroit, exigerPermission, refusChangementDePorteur } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { choisirSocietePorteuse, decrireCompteAilleurs } from "@/lib/services/societes";
@@ -125,9 +126,11 @@ function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
 export async function listerComptes(filtres: FiltresComptes, contexte: Contexte) {
   const bornes = bornesPage(filtres);
   const perimetre = await perimetreDe(contexte);
-  // `filtreComptes` est rendu sous `AND` : il ne touche pas au `OR` de la
-  // recherche.
-  const clause = { ...clauseComptes(filtres), ...filtreComptes(perimetre) };
+  // `filtreComptesProspection` est rendu sous `AND` : il ne touche pas au
+  // `OR` de la recherche. DEPUIS LE 08/12/2026 (décision de Louis), la liste
+  // ne montre plus toute la société : les siens, ceux de sa descendance, ceux
+  // d'un accès partagé, et les comptes LIBRES de tout le groupe.
+  const clause = { ...clauseComptes(filtres), ...filtreComptesProspection(perimetre) };
 
   const [total, comptes, ailleurs] = await Promise.all([
     db.compte.count({ where: clause }),
@@ -370,6 +373,8 @@ async function refusCompteAilleurs(
   perimetre: Perimetre,
 ): Promise<EchecService | null> {
   if (compteVisible(perimetre, compte)) return null;
+  // Un compte LIBRE s'ouvre dans tout le groupe (08/12/2026).
+  if (estConnecte(perimetre) && (await comptesLibres(db, [compte.id])).has(compte.id)) return null;
   const ailleurs = await decrireCompteAilleurs(compte.id);
   const phrase = ailleurs?.phrase ?? "Ce compte appartient à une autre société.";
   return {
@@ -619,6 +624,15 @@ export async function preparerCreationCompte(
   const societe = await choisirSocietePorteuse(donnees.entite, contexte);
   if (!societe.succes) return societe;
 
+  // Un compte créé reste au nom de qui l'apporte ; le confier à un autre est
+  // une attribution, réservée aux Founders (08/12/2026).
+  const refusPorteur = refusChangementDePorteur(
+    contexte,
+    contexte.utilisateurId,
+    donnees.proprietaireId ?? contexte.utilisateurId,
+  );
+  if (refusPorteur) return refusPorteur;
+
   return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
@@ -665,6 +679,14 @@ export async function modifierCompte(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "COMPTE", actuel);
   if (refusDroit) return refusDroit;
 
+  // LE PORTEUR : un champ ABSENT garde sa valeur (un appel d'API ou un
+  // formulaire sans le champ ne libère pas le compte) ; le changer est une
+  // attribution, réservée aux Founders (08/12/2026).
+  const porteurPresent = typeof entree === "object" && entree !== null && "proprietaireId" in entree;
+  const proprietaireId = porteurPresent ? (analyse.data.proprietaireId ?? null) : actuel.proprietaireId;
+  const refusPorteur = refusChangementDePorteur(contexte, actuel.proprietaireId, proprietaireId);
+  if (refusPorteur) return refusPorteur;
+
   const refus = await verifierReferencesActives(
     { compteParentId: analyse.data.compteParentId },
     { compteParentId: actuel.compteParentId },
@@ -679,7 +701,7 @@ export async function modifierCompte(
   const siret = siretPresent ? analyse.data.siret : actuel.siret;
   const identifiants = coherenceSiret(siret, analyse.data.siren);
   if (!identifiants.succes) return identifiants;
-  const donnees = { ...analyse.data, siret, siren: identifiants.donnees.siren };
+  const donnees = { ...analyse.data, proprietaireId, siret, siren: identifiants.donnees.siren };
   if (donnees.siret !== actuel.siret || (donnees.siren ?? null) !== (actuel.siren ?? null)) {
     const refusDoublon = await verifierCompteExistant(
       { nom: donnees.nom, siren: donnees.siren, siret: donnees.siret },
@@ -1228,6 +1250,10 @@ export type ResumeCompte = NonNullable<Awaited<ReturnType<typeof lireResumeCompt
 // -----------------------------------------------------------------------------
 //  Les comptes que personne ne suit (audit « Business first », décision 4 de
 //  Louis du 07/12/2026, interrupteur `COMPTES_A_PRENDRE`)
+//
+//  MIS DE CÔTÉ LE 08/12/2026 (décision de Louis) : personne ne s'attribue un
+//  compte lui-même — seuls les Founders attribuent. L'interrupteur est
+//  « mis de côté » (éteint partout, poste compris) ; le code attend.
 // -----------------------------------------------------------------------------
 //  Un compte sans porteur n'entre dans aucun périmètre restreint : seule la
 //  direction le voyait, et un nouveau BM arrivait devant une base vide. Il peut

@@ -248,6 +248,25 @@ export function porteToutesLesPermissions(contexte: Contexte): boolean {
   );
 }
 
+/**
+ * QUI SUIT UN COMPTE OU UN CONTACT NE SE CHANGE QUE PAR UN FOUNDER (décision
+ * de Louis du 08/12/2026) : personne ne s'attribue une fiche, ni ne la libère,
+ * ni ne la confie, depuis un formulaire. La permission est celle de la
+ * répartition (`REPARTIR_SES_COMPTES`, les deux Founders), dont le bouton
+ * « Attribuer » est la porte ordinaire. À la création, la fiche naît au nom de
+ * qui la saisit : il l'a apportée.
+ */
+export function refusChangementDePorteur(
+  contexte: Contexte,
+  avant: string | null,
+  apres: string | null,
+): EchecService | null {
+  if (avant === apres || aLaPermission(contexte, "REPARTIR_SES_COMPTES")) return null;
+  return echecDroit(
+    "Seuls les Founders attribuent un compte ou un contact : demandez-leur de le faire (bouton « Attribuer » de la fiche).",
+  );
+}
+
 /** Vrai si cette personne peut transférer un portefeuille dans son équipe. */
 export function peutReattribuer(contexte: Contexte): boolean {
   return aLaPermission(contexte, "REPARTIR_SES_COMPTES");

@@ -37,11 +37,14 @@ import { compteEstClient } from "@/lib/business";
 import {
   filtresProspectionDuJour,
   metiersDuPoste,
+  PORTEUR_NON_ATTRIBUES,
   versRequete,
   type FiltresBase,
 } from "@/lib/filtres-prospection";
 import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import {
+  compteDeProspection,
+  estConnecte,
   ficheVisible,
   filtreComptes,
   filtreContacts,
@@ -61,7 +64,7 @@ import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { antiDoubleAppelActif, blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
-import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
+import { CLAUSE_COMPTE_CLIENT, CLAUSE_CONTACT_LIBRE, comptesLibres } from "@/lib/prospection";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -159,7 +162,8 @@ function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
   }
   if (filtres.seniorites.length > 0) et.push({ seniorite: { in: filtres.seniorites } });
   if (filtres.listeId) et.push({ listes: { some: { listeId: filtres.listeId } } });
-  if (filtres.porteurId) et.push({ proprietaireId: filtres.porteurId });
+  if (filtres.porteurId === PORTEUR_NON_ATTRIBUES) et.push(CLAUSE_CONTACT_LIBRE);
+  else if (filtres.porteurId) et.push({ proprietaireId: filtres.porteurId });
   if (filtres.comptes === "CLIENTS") et.push({ compte: { is: COMPTE_CLIENT } });
   if (filtres.comptes === "PROSPECTS") {
     // Un contact sans entreprise n'est pas chez un client : il reste un prospect.
@@ -250,6 +254,7 @@ const CHAMPS_LEGERS = {
       secteur: true,
       dejaClientAvantCrm: true,
       proprietaireId: true,
+      entite: true,
       proprietaire: { select: { prenom: true, nom: true } },
       ouverture: { select: { id: true } },
     },
@@ -404,8 +409,16 @@ export async function selectionnerProspects(
 
   const visibles: (typeof retenues)[number][] = [];
   const caches: LigneLegere[] = [];
+  // DÉCISION DE LOUIS DU 08/12/2026 : on appelle ses contacts et les contacts
+  // LIBRES de tout le groupe, jamais ceux d'un compte attribué à un autre (hors
+  // descendance et accès partagé). Le jumeau en mémoire de
+  // `filtreContactsProspection`.
+  const libres = await comptesLibres(db, retenues.map((ligne) => ligne.compteId));
   for (const ligne of retenues) {
-    if (ficheVisible(perimetre, ligne)) visibles.push(ligne);
+    const libre = estConnecte(perimetre) && !!ligne.compteId && libres.has(ligne.compteId);
+    const contactVu = ficheVisible(perimetre, ligne) || (libre && !ligne.proprietaireId);
+    const compteVu = !ligne.compte || compteDeProspection(perimetre, ligne.compte, libre);
+    if (contactVu && compteVu) visibles.push(ligne);
     else caches.push(ligne);
   }
 
