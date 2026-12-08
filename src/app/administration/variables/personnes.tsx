@@ -13,31 +13,27 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
-import { ListeChoix } from "@/components/ui/liste-choix";
-import { fixerLettre, fixerPoste } from "@/app/administration/variables/actions";
+import { fixerLettre } from "@/app/administration/variables/actions";
 import type { PersonneVariable } from "@/lib/services/postes";
 import { formaterDate } from "@/lib/utils";
 
 export function SectionPersonnes({
   personnes,
-  postes,
   annee,
-  aujourdhui,
 }: {
   personnes: PersonneVariable[];
-  postes: { valeur: string; libelle: string }[];
   annee: number;
-  aujourdhui: string;
+  aujourdhui?: string;
 }) {
   return (
     <Carte>
       <EnTeteCarte
-        titre="Le poste de chacun"
-        sousTitre={`Un poste vaut à partir d'un jour et s'empile : passer de Business Manager à BUM le 1er mars garde les primes de janvier et février. La lettre d'objectifs ${annee} n'est qu'une date, affichée dans « Mon variable ». Personne ne fixe son propre poste.`}
+        titre="Le variable de chacun"
+        sousTitre={`Il suit l'habilitation : Business Manager, le variable du BM ; Founder, aucun. Changer l'habilitation (Administration › Utilisateurs) le change à partir du jour même, sans toucher aux mois passés. La lettre d'objectifs ${annee} n'est qu'une date, affichée dans « Mon variable ».`}
       />
       <ul className="divide-y divide-bordure">
         {personnes.map((personne) => (
-          <LignePersonne key={personne.id} personne={personne} postes={postes} annee={annee} aujourdhui={aujourdhui} />
+          <LignePersonne key={personne.id} personne={personne} annee={annee} />
         ))}
       </ul>
     </Carte>
@@ -46,14 +42,10 @@ export function SectionPersonnes({
 
 function LignePersonne({
   personne,
-  postes,
   annee,
-  aujourdhui,
 }: {
   personne: PersonneVariable;
-  postes: { valeur: string; libelle: string }[];
   annee: number;
-  aujourdhui: string;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -79,7 +71,7 @@ function LignePersonne({
         </span>
         <span className="text-xs text-texte-doux">{personne.habilitation ?? "Sans habilitation"}</span>
         <span className="text-xs text-texte-doux">
-          Poste aujourd&apos;hui : <span className="text-texte">{personne.posteEnVigueur ?? "aucun"}</span>
+          Variable aujourd&apos;hui : <span className="text-texte">{personne.posteEnVigueur ?? "aucun"}</span>
         </span>
       </div>
       {personne.historique.length > 0 ? (
@@ -90,30 +82,6 @@ function LignePersonne({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <form
-          action={(donnees) => executer(() => fixerPoste(personne.id, donnees))}
-          className="flex flex-wrap items-center gap-2"
-        >
-          <ListeChoix
-            name="posteId"
-            options={postes}
-            libelleVide="Sans variable"
-            valeurInitiale=""
-            aria-label={`Poste de ${personne.prenom} ${personne.nom}`}
-            className="w-64"
-          />
-          <Champ
-            name="du"
-            type="date"
-            defaultValue={aujourdhui}
-            aria-label="À partir du"
-            className="h-8 w-40 text-xs"
-            required
-          />
-          <Bouton type="submit" taille="sm" disabled={enCours}>
-            Fixer le poste
-          </Bouton>
-        </form>
         <form
           action={(donnees) => executer(() => fixerLettre(personne.id, donnees))}
           className="flex flex-wrap items-center gap-2"

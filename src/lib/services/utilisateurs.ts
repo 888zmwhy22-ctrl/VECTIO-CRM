@@ -22,6 +22,7 @@
  * =============================================================================
  */
 
+import { alignerPosteSurHabilitation } from "@/lib/services/poste-habilitation";
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { estPermission, lirePortee } from "@/lib/permissions";
@@ -560,6 +561,7 @@ export async function listerUtilisateurs(
 export async function inviterUtilisateur(
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<UtilisateurAdministre>> {
   const analyse = schemaInvitation.safeParse(entree);
   if (!analyse.success) {
@@ -642,6 +644,8 @@ export async function inviterUtilisateur(
       { societes: codes.join(", ") },
       contexte,
     );
+    // Lot J : le poste (donc le variable) suit l'habilitation.
+    await alignerPosteSurHabilitation(transaction, fiche.id, donnees.habilitationId ?? null, contexte, maintenant);
     return fiche;
   });
 
@@ -704,6 +708,7 @@ export async function modifierUtilisateur(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<UtilisateurAdministre>> {
   const analyse = schemaUtilisateur.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -757,6 +762,10 @@ export async function modifierUtilisateur(
       select: { ...CHAMPS_ADMINISTRATION },
     });
     await journaliserModification(transaction, "UTILISATEUR", id, actuel, ecrit, contexte);
+    // Lot J : le poste (donc le variable) suit l'habilitation, à partir d'aujourd'hui.
+    if (changeDHabilitation) {
+      await alignerPosteSurHabilitation(transaction, id, analyse.data.habilitationId ?? null, contexte, maintenant);
+    }
     return ecrit;
   });
 

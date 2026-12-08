@@ -45,7 +45,7 @@ export default async function PageBareme({
       <EnTetePage
         filAriane={[
           { libelle: "Administration" },
-          { libelle: "Postes et variables", href: "/administration/variables" },
+          { libelle: "Variables", href: "/administration/variables" },
           { libelle: poste.libelle },
         ]}
         titre={corrigee ? `Corriger le barème · ${poste.libelle}` : `Nouvelle version · ${poste.libelle}`}
