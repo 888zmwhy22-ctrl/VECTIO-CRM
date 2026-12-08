@@ -210,3 +210,16 @@ export function lireDateFin(valeur: string | undefined): Date | null {
 export function ecrireDateFin(date: Date): string {
   return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}`;
 }
+
+/**
+ * Le sens d'un écart « à date − prévu », pour la couleur du tableau court
+ * (Finance lisible, 08/12/2026). Plus est toujours mieux : CA, marge,
+ * occupation, EBITDA, EBIT. Un écart sous la précision affichée — 50 € pour
+ * un montant, qui s'affiche en dixièmes de k€ — est NUL : on ne colore pas en
+ * rouge un « -0 k€ ». `null` : pas d'écart à lire.
+ */
+export function sensDeLEcart(ecart: number | null, montant: boolean): "positif" | "negatif" | "nul" | null {
+  if (ecart === null) return null;
+  if (montant && Math.abs(ecart) < 5_000) return "nul";
+  return ecart > 0 ? "positif" : ecart < 0 ? "negatif" : "nul";
+}

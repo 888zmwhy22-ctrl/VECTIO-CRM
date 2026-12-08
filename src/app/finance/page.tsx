@@ -13,6 +13,12 @@
  *  THÉORIQUE et s'affiche « estimé » (≈, en italique) ; la carte
  *  « Aujourd'hui » dit la marge et l'EBITDA du jour et du mois à date.
  *
+ *  FINANCE LISIBLE (décision de Louis du 08/12/2026) : quatre grandes cartes
+ *  (CA, marge brute en € et en %, occupation, EBITDA), qui choisissent
+ *  l'indicateur ; la courbe ; puis un tableau COURT, celui de l'indicateur
+ *  choisi seulement — Période | Prévu | À date | Écart —, en k€. Le tableau de
+ *  tous les indicateurs, à l'euro, reste replié dessous : rien n'est retiré.
+ *
  *  Réservé à `VOIR_FINANCE`. L'écran ne calcule rien (règle 21) :
  *  `lireEspaceFinance` lui donne chaque chiffre, et le Groupe y est déjà la
  *  somme de ses sociétés. Il ne fait que diviser pour afficher (règle 27).
@@ -35,6 +41,7 @@ import {
   lireDateFin,
   PLAGES,
   PLAGE_PAR_DEFAUT,
+  sensDeLEcart,
   VUES_FINANCE,
   type VueFinance,
 } from "@/lib/periodes-finance";
@@ -51,6 +58,24 @@ const premier = (valeur: string | string[] | undefined) => (Array.isArray(valeur
 const montant = (centimes: number | null) =>
   centimes === null ? "—" : `${Math.round(centimes / 100).toLocaleString("fr-FR")} €`;
 const taux = (valeur: number | null) => (valeur === null ? "—" : `${valeur} %`);
+
+/**
+ * En k€, pour les cartes et le tableau court : on lit un ordre de grandeur, pas
+ * un relevé. Sous 10 k€, une décimale — sinon une journée de 1 200 € se lirait
+ * « 1 k€ », comme une de 800 €. Le tableau détaillé garde l'euro.
+ */
+const enKiloEuros = (centimes: number | null, signe = false) => {
+  if (centimes === null) return "—";
+  const k = centimes / 100_000;
+  const texte = k.toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(k) < 10 ? 1 : 0 });
+  return `${signe && k > 0 ? "+" : ""}${texte} k€`;
+};
+/** La part de la marge dans le CA, pour l'afficher : « — » sans CA ou sans marge. */
+const partDuCa = (marge: number | null, ca: number | null) =>
+  marge === null || ca === null || ca === 0 ? null : Math.round((marge * 100) / ca);
+
+/** Les grandes cartes : elles disent le total de la plage et choisissent l'indicateur. */
+const CARTES: CleIndicateur[] = ["CA", "MARGE", "OCCUPATION", "EBITDA"];
 
 /** Les indicateurs de la courbe : tous, dans toutes les vues. */
 const INDICATEURS = {
@@ -82,6 +107,21 @@ function valeursDe(cle: CleIndicateur, ligne: LigneEspaceFinance): { prevu: numb
     case "EBIT":
       return { prevu: ligne.ebitPrevuCentimes, reel: ligne.ebitReelCentimes };
   }
+}
+
+/**
+ * Les valeurs des cartes et du tableau court : comme `valeursDe`, sauf la
+ * marge, qui s'y montre même INCOMPLÈTE, marquée « * » — une grande carte
+ * vide dirait moins que « 67 k€ * ». La courbe, elle, garde `valeursDe`.
+ */
+function valeursLisibles(cle: CleIndicateur, ligne: LigneEspaceFinance) {
+  if (cle !== "MARGE") return { ...valeursDe(cle, ligne), prevuIncomplet: false, reelIncomplet: false };
+  return {
+    prevu: ligne.margePrevueCentimes,
+    reel: ligne.margeReelleCentimes,
+    prevuIncomplet: !ligne.margePrevueComplete,
+    reelIncomplet: ligne.margeReelleCentimes !== null && !ligne.margeReelleComplete,
+  };
 }
 
 export default async function PageFinance({ searchParams }: { searchParams: Promise<Parametres> }) {
@@ -302,14 +342,69 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2" data-espace-finance-indicateur={indicateur}>
-            {(Object.keys(INDICATEURS) as CleIndicateur[])
-              .map((cle) => (
-                <Pastille key={cle} href={adresse({ indicateur: cle })} active={indicateur === cle}>
-                  {INDICATEURS[cle].libelle}
-                </Pastille>
-              ))}
-          </div>
+        </div>
+
+        {/* ---------------------------------------------------------------- */}
+        {/*  Les grandes cartes : le total de la plage, à date et prévu.      */}
+        {/*  Un clic choisit l'indicateur de la courbe et du tableau court.   */}
+        {/* ---------------------------------------------------------------- */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-cartes-finance data-espace-finance-indicateur={indicateur}>
+          {CARTES.map((cle) => {
+            const t = espace.total;
+            const { prevu, reel: aDate, prevuIncomplet, reelIncomplet } = valeursLisibles(cle, t);
+            const pourcent = INDICATEURS[cle].unite === "pourcent";
+            const grand = (pourcent ? taux(aDate) : enKiloEuros(aDate)) + (reelIncomplet ? " *" : "");
+            const petit = (pourcent ? taux(prevu) : enKiloEuros(prevu)) + (prevuIncomplet ? " *" : "");
+            // Un taux de marge incomplet mentirait : son CA compte des missions
+            // dont la marge n'est pas comptée.
+            const partADate = cle === "MARGE" && !reelIncomplet ? partDuCa(aDate, t.caRealiseCentimes) : null;
+            const partPrevue = cle === "MARGE" && !prevuIncomplet ? partDuCa(prevu, t.caPrevuCentimes) : null;
+            // Une carte vide dit pourquoi, en clair, et non au seul survol.
+            const pourquoi =
+              aDate === null && t.commence
+                ? cle === "MARGE" || (cle === "EBITDA" && !espace.voitLesCouts)
+                  ? !espace.voitLesCouts
+                    ? "Réservé à « voir toutes les rémunérations »."
+                    : "Des missions sans coût connu."
+                  : cle === "EBITDA"
+                    ? !t.chargesSaisies || t.ebitdaHors.length > 0
+                      ? `Charges mensuelles à saisir${t.ebitdaHors.length > 0 ? ` (${t.ebitdaHors.join(", ")})` : ""}.`
+                      : t.margeReelleComplete
+                        ? "Une donnée manque."
+                        : "Des missions sans coût connu : la marge est incomplète."
+                    : "Une donnée manque."
+                : reelIncomplet
+                  ? "* hors missions sans coût connu."
+                  : undefined;
+            return (
+              <Link
+                key={cle}
+                href={adresse({ indicateur: cle })}
+                aria-current={indicateur === cle ? "true" : undefined}
+                data-carte-finance={cle}
+                className={cn(
+                  "rounded-xl border bg-surface-haute px-5 py-4 transition-colors hover:bg-survol",
+                  indicateur === cle ? "border-marque ring-2 ring-marque" : "border-bordure",
+                )}
+              >
+                <span className="block text-sm font-semibold text-texte-doux">{INDICATEURS[cle].libelle}</span>
+                <span className="mt-1 block text-chiffre text-texte tabular-nums" data-export-chiffre={`${INDICATEURS[cle].libelle} à date`}>
+                  {grand}
+                  {partADate !== null ? <span className="ml-2 text-sm font-semibold text-texte-doux">{partADate} %</span> : null}
+                </span>
+                <span className="mt-1 block text-sm text-texte-doux tabular-nums">
+                  {indicative ? "À date" : "Réel"}
+                  {t.reelEstime ? " (estimé)" : ""} · prévu {petit}
+                  {partPrevue !== null ? ` · ${partPrevue} %` : ""}
+                </span>
+                {pourquoi ? (
+                  <span className="mt-1 block text-xs text-texte-doux" data-carte-pourquoi>
+                    {pourquoi}
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
         </div>
 
         {/* ---------------------------------------------------------------- */}
@@ -388,18 +483,77 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
         </Carte>
 
         {/* ---------------------------------------------------------------- */}
-        {/*  Le tableau : une ligne par période                               */}
+        {/*  Le tableau court : l'indicateur choisi, prévu, à date, écart     */}
         {/* ---------------------------------------------------------------- */}
         <Carte className="overflow-hidden">
+          <table className="w-full text-sm" data-tableau-indicateur={indicateur}>
+            <caption className="px-5 pt-4 pb-2 text-left text-sm font-semibold text-texte">
+              {INDICATEURS[indicateur].libelle} · {nomSociete}
+            </caption>
+            <thead className="border-b border-bordure bg-surface-basse">
+              <tr>
+                {["Période", "Prévu", indicative ? "À date" : "Réel", "Écart"].map((titre, i) => (
+                  <th key={titre} scope="col" className={cn("px-3.5 py-3 text-xs font-semibold text-texte-doux uppercase", i === 0 ? "text-left" : "text-right")}>
+                    {titre}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {[...espace.periodes, espace.total].map((ligne) => {
+                const total = ligne === espace.total;
+                const { prevu, reel: aDate, prevuIncomplet, reelIncomplet } = valeursLisibles(indicateur, ligne);
+                const pourcent = INDICATEURS[indicateur].unite === "pourcent";
+                const affiche = (v: number | null, signe = false, incomplet = false) =>
+                  (pourcent ? (v === null ? "—" : `${signe && v > 0 ? "+" : ""}${v}${signe ? " pt" : " %"}`) : enKiloEuros(v, signe)) +
+                  (incomplet && v !== null ? " *" : "");
+                // L'écart ne se lit que sur une période CLOSE : une période en
+                // cours n'a fait qu'une partie de son prévu, l'écart y serait
+                // toujours rouge sans rien dire.
+                // Ni sur une marge incomplète : deux « * » ne se comparent pas.
+                const brut = ligne.clos && prevu !== null && aDate !== null && !prevuIncomplet && !reelIncomplet ? aDate - prevu : null;
+                const sens = sensDeLEcart(brut, !pourcent);
+                const ecart = sens === "nul" ? 0 : brut;
+                const estimee = aDate !== null && estimeDe(ligne);
+                return (
+                  <tr key={ligne.cle} className={cn("border-b border-bordure/60", total ? "bg-surface-basse font-semibold" : "hover:bg-survol", !ligne.commence && "text-texte-doux")} data-ligne-courte={ligne.cle}>
+                    <th scope="row" className="px-3.5 py-2 text-left font-medium">
+                      {total ? "Total" : ligne.libelle}
+                    </th>
+                    <td className="px-3.5 py-2 text-right tabular-nums">{affiche(prevu, false, prevuIncomplet)}</td>
+                    <td className={cn("px-3.5 py-2 text-right tabular-nums", estimee && "italic text-texte-doux")} title={estimee ? ESTIME : undefined}>
+                      {estimee ? `≈ ${affiche(aDate, false, reelIncomplet)}` : affiche(aDate, false, reelIncomplet)}
+                    </td>
+                    <td
+                      className={cn("px-3.5 py-2 text-right font-semibold tabular-nums", sens === "positif" && "text-succes", sens === "negatif" && "text-danger")}
+                      data-ecart={sens ?? undefined}
+                    >
+                      {ecart !== null ? affiche(ecart, true) : ligne.commence && !ligne.clos ? <span className="font-normal text-texte-doux">en cours</span> : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Carte>
+
+        {/* ---------------------------------------------------------------- */}
+        {/*  Le détail, replié : tous les indicateurs, à l'euro               */}
+        {/* ---------------------------------------------------------------- */}
+        <Carte className="overflow-hidden">
+          <details data-detail-indicateurs>
+            <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-marque-texte">
+              Tous les indicateurs, à l&apos;euro près
+            </summary>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm" data-espace-finance-periodes>
+            <table className="w-full text-xs" data-espace-finance-periodes>
               <thead className="border-b border-bordure bg-surface-basse">
                 <tr>
                   <th scope="col" className="px-3.5 py-3 text-left text-xs font-semibold text-texte-doux uppercase">
                     Période
                   </th>
                   {colonnes.map((colonne) => (
-                    <th key={colonne.titre} scope="col" className="px-2.5 py-3 text-right text-xs font-semibold whitespace-nowrap text-texte-doux uppercase">
+                    <th key={colonne.titre} scope="col" className="px-1.5 py-3 text-right text-xs font-semibold text-texte-doux uppercase">
                       {colonne.titre}
                     </th>
                   ))}
@@ -417,7 +571,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                         <td
                           key={colonne.titre}
                           title={c.titre}
-                          className={cn("px-2.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic text-texte-doux")}
+                          className={cn("px-1.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic text-texte-doux")}
                           data-indicateur={colonne.titre}
                           data-estime={c.estimee ? "" : undefined}
                         >
@@ -437,7 +591,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                       <td
                         key={colonne.titre}
                         title={c.titre}
-                        className={cn("px-2.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic")}
+                        className={cn("px-1.5 py-2 text-right whitespace-nowrap tabular-nums", c.estimee && "italic")}
                         data-indicateur={colonne.titre}
                         data-estime={c.estimee ? "" : undefined}
                         data-export-chiffre={`${colonne.titre} · total`}
@@ -450,6 +604,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
+          </details>
           <div className="space-y-1 border-t border-bordure px-5 py-3 text-xs text-texte-doux">
             <p>
               « — » : rien encore (période à venir) ou une donnée manque — le survol dit laquelle. Un coût inconnu

@@ -3538,6 +3538,45 @@ async function lesJoursDuVariable(utilisateurs: Personne[]) {
   verifier("un Business Manager n'y a pas accès", ferme.statut === 404 || !ferme.html.includes("data-jours-variable"), `Statut ${ferme.statut}.`);
 }
 
+/**
+ * 44. L'espace Finance se lit d'un coup d'œil (08/12/2026)
+ *  - quatre grandes cartes, et un clic sur l'une choisit l'indicateur ;
+ *  - le tableau court ne porte que l'indicateur choisi, en k€, avec son
+ *    écart, coloré dans le bon sens ;
+ *  - le tableau de tous les indicateurs reste là, replié.
+ */
+async function lEspaceFinanceLisible(utilisateurs: Personne[]) {
+  titre("44. Finance lisible : cartes, tableau court en k€, écart coloré");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+    return;
+  }
+  const page = await ouvrir("/finance?societe=GROUPE&indicateur=MARGE", fondateur);
+  const cartes = [...page.html.matchAll(/data-carte-finance="([A-Z]+)"/g)].map((m) => m[1]);
+  verifier(
+    "quatre cartes : CA, marge brute, occupation, EBITDA",
+    ["CA", "MARGE", "OCCUPATION", "EBITDA"].every((c) => cartes.includes(c)) && cartes.length === 4,
+    `Cartes : ${cartes.join(", ") || "aucune"}.`,
+  );
+  const active = page.html.match(/<a[^>]*aria-current="true"[^>]*data-carte-finance="([A-Z]+)"/)?.[1];
+  verifier("la carte de l'indicateur choisi est marquée", active === "MARGE", `Carte active : ${active ?? "aucune"}.`);
+
+  const debut = page.html.indexOf("data-tableau-indicateur=");
+  const tableau = debut < 0 ? "" : page.html.slice(debut, page.html.indexOf("</table>", debut));
+  verifier("le tableau court porte l'indicateur choisi", tableau.startsWith('data-tableau-indicateur="MARGE"'), tableau.slice(0, 40));
+  const entetes = [...tableau.matchAll(/<th scope="col"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
+  verifier("ses colonnes : Période, Prévu, À date (ou Réel), Écart", entetes.length === 4 && entetes[0] === "Période" && entetes[3] === "Écart", entetes.join(" | "));
+  const montants = [...tableau.matchAll(/<td[^>]*>([^<]*\d[^<]*)</g)].map((m) => m[1]);
+  const pasEnK = montants.filter((m) => !m.includes("k€"));
+  verifier("ses montants sont en k€", montants.length > 0 && pasEnK.length === 0, `${montants.length} montant(s), hors k€ : ${pasEnK.slice(0, 3).join(" ; ")}`);
+  const mauvaisSens = [...tableau.matchAll(/<td class="([^"]*)" data-ecart="(positif|negatif)"/g)].filter(
+    ([, classes, sens]) => !classes.includes(sens === "positif" ? "text-succes" : "text-danger"),
+  );
+  verifier("un écart positif est vert, un écart négatif rouge", mauvaisSens.length === 0, `${mauvaisSens.length} écart(s) mal colorés.`);
+  verifier("le tableau de tous les indicateurs reste là, replié", /<details[^>]*data-detail-indicateurs/.test(page.html) && page.html.includes("data-espace-finance-periodes"));
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -3675,6 +3714,7 @@ async function main() {
     await laCarteNExposePasUnCandidat(utilisateurs);
     await lesComptesNonAttribues(utilisateurs);
     await lesJoursDuVariable(utilisateurs);
+    await lEspaceFinanceLisible(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

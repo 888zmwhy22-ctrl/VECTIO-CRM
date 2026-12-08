@@ -158,6 +158,25 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   (`VALIDER_VARIABLES`) ; un mois validé n'est plus corrigeable.
 - Rien à allumer en production : c'est un comportement, pas un interrupteur.
 
+**Point 4 — Espace Finance lisible**
+
+- Quatre cartes (CA, marge brute € et %, occupation, EBITDA), sur le TOTAL de
+  la plage affichée ; cliquer une carte choisit l'indicateur de la courbe et
+  du tableau. L'EBIT n'a pas de carte : il reste dans le tableau détaillé.
+- La marge incomplète (missions sans coût) s'affiche avec « * », SANS
+  pourcentage : un % calculé sur un CA qui compte des missions sans marge
+  serait faux.
+- L'écart ne se lit que sur une période CLOSE ; la période en cours dit « en
+  cours ». En finance indicative, « à date » d'un mois clos est le CRA
+  théorique, égal au prévu : l'écart y vaut 0 aujourd'hui, il prendra son
+  sens quand Payfit apportera les CRA réels.
+- k€ partout dans les cartes et le tableau court, une décimale sous 10 k€ ;
+  un écart sous 50 € est « 0 », jamais en rouge.
+- Le tableau de TOUS les indicateurs à l'euro n'est pas supprimé : il est
+  replié sous le tableau court (« Tous les indicateurs, à l'euro près »), en
+  texte de 12 px pour tenir sans défilement dès 1 280 px.
+- Rien à allumer en production.
+
 ---
 
 ## 6 · Livré, pas encore vu à l'écran
