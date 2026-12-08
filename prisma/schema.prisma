@@ -465,6 +465,8 @@ model Utilisateur {
   piecesDossierIsoArchivees    PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
   documentsCollaborateur Document[]            @relation("DocumentCollaborateur")
+  /// Lot A : les HNO saisies.
+  hnoSaisies             HnoMensuel[]          @relation("HnoMensuelSaisiPar")
   /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
   lectureFlunter         LectureFlunter?
   campagnesFlunter       CampagneFlunter[]
@@ -1622,7 +1624,10 @@ model Mission {
   /// CRA réel.
   astreintesPlanifiees Int?
   /// Les majorations HNO, côté vente et côté achat (`majorations_hno`).
+  /// PLUS LUES depuis le lot A (08/12/2026) : remplacées par `hnoMensuels`.
   majorationsHno       MajorationHno[]
+  /// Lot A (08/12/2026) : les HNO, un montant par mois (`hno_mensuels`).
+  hnoMensuels          HnoMensuel[]
   joursVariable        JoursVariable[]
 
   notes String?
@@ -2340,6 +2345,35 @@ model CraMensuel {
 /// par côté et par type ; « aucune » se dit par le mode `AUCUNE`, jamais par
 /// une suppression (règle 8). Journalisée sur la mission (champ
 /// « Majorations HNO »). Tout est facultatif.
+/// LES HNO SIMPLES (lot A, décision de Louis du 08/12/2026) : pour une mission
+/// et un mois, ce qui est facturé EN PLUS au client et payé EN PLUS à
+/// l'intervenant, en CENTIMES (règle 27), avec un commentaire facultatif. Ils
+/// s'ajoutent au CA, au coût et à la marge ESTIMÉS (`productionSurPeriodes`).
+/// Une ligne ne se supprime pas (règle 8) : remise à zéro, elle disparaît de
+/// l'écran. Journalisée (objet `HNO_MISSION`).
+model HnoMensuel {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// « AAAA-MM ».
+  mois String
+
+  factureEnPlusCentimes Int     @default(0)
+  payeEnPlusCentimes    Int     @default(0)
+  commentaire           String?
+
+  saisiParId String?
+  saisiPar   Utilisateur? @relation("HnoMensuelSaisiPar", fields: [saisiParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([missionId, mois])
+  @@map("hno_mensuels")
+}
+
 model MajorationHno {
   id String @id @default(cuid())
 

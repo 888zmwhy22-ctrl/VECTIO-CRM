@@ -29,7 +29,7 @@ import { db } from "@/lib/db";
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { TYPES_COMPOSANTE_VARIABLE } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { schemaDecisionPrimeNonDue, schemaJoursVariable, schemaMoisVariable } from "@/lib/validations";
+import { schemaDecisionPrimeNonDue, schemaMoisVariable } from "@/lib/validations";
 import type { LigneVariable } from "@/lib/variable";
 import {
   echecDroit,
@@ -43,11 +43,7 @@ import {
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserExport, journaliserModification } from "@/lib/services/journal";
 import { refusExport } from "@/lib/services/exports";
-import { calculerVariable, lireJoursParMission } from "@/lib/services/variables";
-import { lireCalendrier } from "@/lib/services/calendrier";
-import { ACTIF } from "@/lib/archivage";
-import { bornesDuMois } from "@/lib/finance";
-import type { SourceJours } from "@/lib/variable";
+import { calculerVariable } from "@/lib/services/variables";
 import { dernierMoisValide, reprisesEnCours } from "@/lib/services/verrou-variable";
 
 const LIBELLES = new Map<string, string>(TYPES_COMPOSANTE_VARIABLE.map((entree) => [entree.valeur, entree.libelle]));
@@ -513,124 +509,3 @@ export async function deciderPrimeNonDue(
 }
 
 
-// -----------------------------------------------------------------------------
-//  Les jours du mois, par consultant (décision de Louis du 08/12/2026)
-// -----------------------------------------------------------------------------
-
-export type LigneJoursDuMois = {
-  missionId: string;
-  consultant: string;
-  client: string;
-  porteur: string | null;
-  /** Les jours retenus, en centièmes : ceux que le variable compte. */
-  joursCentiemes: number;
-  source: SourceJours;
-  /** Les jours sans la correction : ce que le calcul donnerait seul. */
-  calculesCentiemes: number;
-  sourceCalculee: SourceJours | null;
-};
-
-/**
- * LES JOURS DU MOIS, PRÉ-REMPLIS : pour chaque mission qui a couru ce mois-là,
- * les jours que le variable retient — une correction, sinon le CRA validé,
- * sinon les factures, sinon les jours THÉORIQUES (jours ouvrés, fériés exclus,
- * × occupation). Louis corrige les exceptions avant de valider ; ces jours
- * font les 60 jours d'acquisition ET la prime de marge.
- */
-export async function lireJoursDuMois(
-  entree: unknown,
-  contexte: Contexte,
-): Promise<ResultatService<{ mois: Mois; valide: boolean; lignes: LigneJoursDuMois[] }>> {
-  const analyse = schemaMoisVariable.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
-  if (!aLaPermission(contexte, "VALIDER_VARIABLES")) {
-    return echecDroit("Les jours du variable se lisent avec « Valider le variable du mois pour la paie ».");
-  }
-  const mois = analyse.data.mois as Mois;
-  const { debut, fin } = bornesDuMois(mois);
-  const missions = await db.mission.findMany({
-    orderBy: { id: "asc" },
-    where: {
-      ...ACTIF,
-      statut: { not: "ANNULEE_AVANT_DEMARRAGE" },
-      demarrageReelLe: { not: null, lte: fin },
-      OR: [{ finReelleLe: null }, { finReelleLe: { gte: debut } }],
-    },
-    select: {
-      id: true,
-      candidatId: true,
-      statut: true,
-      demarrageReelLe: true,
-      finReelleLe: true,
-      tauxOccupation: true,
-      tjmVendu: true,
-      renouvellements: { where: ACTIF, select: { prendEffetLe: true, finPrevueLe: true, tjmVendu: true, signeLe: true } },
-      candidat: { select: { prenom: true, nom: true } },
-      compte: { select: { nom: true } },
-      proprietaire: { select: { prenom: true, nom: true } },
-    },
-  });
-  // Le mois affiché compte comme clos : on le prépare pour le valider.
-  const finDuMoisSuivant = bornesDuMois(decalerMois(mois, 1)).debut;
-  const calendrier = await lireCalendrier();
-  const [retenus, sansCorrection] = await Promise.all([
-    lireJoursParMission(missions, calendrier, finDuMoisSuivant),
-    lireJoursParMission(missions, calendrier, finDuMoisSuivant, { sansCorrections: true }),
-  ]);
-  const dernier = await dernierMoisValide();
-  const lignes = missions
-    .map((mission): LigneJoursDuMois => {
-      const retenu = (retenus.get(mission.id) ?? []).find((ligne) => ligne.mois === mois);
-      const calcule = (sansCorrection.get(mission.id) ?? []).find((ligne) => ligne.mois === mois);
-      return {
-        missionId: mission.id,
-        consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
-        client: mission.compte.nom,
-        porteur: mission.proprietaire ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom) : null,
-        joursCentiemes: retenu?.centiemes ?? 0,
-        source: retenu?.source ?? "THEORIQUE",
-        calculesCentiemes: calcule?.centiemes ?? 0,
-        sourceCalculee: calcule?.source ?? null,
-      };
-    })
-    .sort((a, b) => a.consultant.localeCompare(b.consultant, "fr"));
-  return reussite({ mois, valide: dernier !== null && mois <= dernier, lignes });
-}
-
-/**
- * CORRIGER LES JOURS D'UNE MISSION, UN MOIS : la correction l'emporte sur le
- * CRA, les factures et le théorique. Vide, elle est retirée — la ligne reste,
- * vide, avec son journal, et l'on revient au calcul. Un mois validé ne se
- * corrige plus. Hors du catalogue d'API, comme la validation.
- */
-export async function corrigerJoursVariable(entree: unknown, contexte: Contexte): Promise<ResultatService<{ mois: string }>> {
-  const analyse = schemaJoursVariable.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
-  const refus = exigerPermission(contexte, "VALIDER_VARIABLES");
-  if (refus) return refus;
-  const { missionId, mois, jours } = analyse.data;
-  const dernier = await dernierMoisValide();
-  if (dernier && mois <= dernier) return echecEtat("Ce mois est déjà validé : ses jours ne se corrigent plus. Un mois validé ne se rouvre pas.");
-  const mission = await db.mission.findUnique({ where: { id: missionId }, select: { id: true } });
-  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
-
-  const existante = await db.joursVariable.findUnique({ where: { missionId_mois: { missionId, mois } } });
-  if ((existante?.joursCentiemes ?? null) === jours) return reussite({ mois });
-  await db.$transaction(async (transaction) => {
-    if (jours === null && !existante) return;
-    if (existante) {
-      const apres = await transaction.joursVariable.update({
-        where: { id: existante.id },
-        data: { joursCentiemes: jours, saisiParId: contexte.utilisateurId },
-      });
-      await journaliserModification(transaction, "JOURS_VARIABLE", existante.id, existante, apres, contexte);
-      return;
-    }
-    const creee = await transaction.joursVariable.create({
-      data: { missionId, mois, joursCentiemes: jours, saisiParId: contexte.utilisateurId },
-    });
-    await journaliserCreation(transaction, "JOURS_VARIABLE", creee.id, contexte);
-    await journaliserModification(transaction, "JOURS_VARIABLE", creee.id, {}, creee, contexte);
-  });
-  return reussite({ mois });
-}

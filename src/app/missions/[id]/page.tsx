@@ -35,12 +35,13 @@ import {
   STATUTS_MISSION,
   libelle,
   lireReferentiel,
+  remunerationDe,
 } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
-import { ConditionsHno } from "@/app/missions/[id]/conditions-hno";
+import { HnoMission } from "@/app/missions/[id]/hno-mission";
 import { lireContrats, lireVigilance } from "@/lib/services/contrats";
 import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
 import { VigilanceMission } from "@/components/contrats/vigilance-mission";
@@ -56,6 +57,25 @@ export async function generateMetadata({
   const { id } = await params;
   const resultat = await lireMission(id, await contexteLecture());
   return { title: resultat.succes ? resultat.donnees.intitule : "Mission introuvable" };
+}
+
+/**
+ * Les mois où des HNO peuvent se saisir, du plus récent au plus ancien : du
+ * démarrage jusqu'au mois en cours (ou jusqu'à la fin réelle), deux ans au
+ * plus — au-delà, une correction relève de la comptabilité.
+ */
+function moisDeLaMission(debut: Date | null, fin: Date | null): string[] {
+  if (!debut) return [];
+  const aujourdhui = new Date();
+  const borne = fin && fin < aujourdhui ? fin : aujourdhui;
+  const mois: string[] = [];
+  const curseur = new Date(borne.getFullYear(), borne.getMonth(), 1);
+  const premier = new Date(debut.getFullYear(), debut.getMonth(), 1);
+  while (curseur >= premier && mois.length < 24) {
+    mois.push(`${curseur.getFullYear()}-${String(curseur.getMonth() + 1).padStart(2, "0")}`);
+    curseur.setMonth(curseur.getMonth() - 1);
+  }
+  return mois;
 }
 
 export default async function FicheMission({
@@ -84,6 +104,8 @@ export default async function FicheMission({
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
   if (!fiche.succes) notFound();
   const mission = fiche.donnees;
+  // Inconnu, le contrat compte comme salarié : l'ordre reste proposé.
+  const salarie = remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) !== "TJM";
 
   const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
   const entite = infosEntite(lireEntite(mission.entite));
@@ -236,27 +258,16 @@ export default async function FicheMission({
             ) : null}
           </Carte>
 
-          {/* Lot « Finance au jour et HNO » : les heures non ouvrées. Des
-              chiffres de la mission, donc masqués comme eux (règle 32) ; le
-              côté achat ne se montre qu'à qui voit le coût (règle 19). */}
-          {mission.archiveLe || mission.chiffresMasques ? null : (
-            <Carte className="xl:col-span-2">
-              <EnTeteCarte
-                titre="Conditions HNO"
-                sousTitre="Heures non ouvrées : majorations du samedi, du dimanche ou férié, de nuit et astreintes."
-              />
-              <ConditionsHno
-                missionId={mission.id}
-                majorations={mission.majorationsHno.filter(
-                  (m) => m.cote === "VENTE" || (!!coutEtMarge && !("reserve" in coutEtMarge && coutEtMarge.reserve)),
-                )}
-                uniteAstreinte={mission.uniteAstreinte}
-                astreintesPlanifiees={mission.astreintesPlanifiees}
-                voitAchat={!!coutEtMarge && !("reserve" in coutEtMarge && coutEtMarge.reserve)}
-                peutVente={aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")}
-                peutAchat={aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")}
-              />
-            </Carte>
+          {/* Lot A : les HNO, deux montants par mois. Des chiffres de la
+              mission, donc masqués comme eux (règle 55) ; sans aucune ligne,
+              seul le bouton « + HNO » se voit. */}
+          {mission.chiffresMasques ? null : (
+            <HnoMission
+              missionId={mission.id}
+              lignes={mission.hnoMensuels}
+              moisPossibles={moisDeLaMission(mission.demarrageReelLe ?? mission.demarragePrevuLe, mission.finReelleLe)}
+              peutSaisir={!mission.archiveLe}
+            />
           )}
 
           {/* -------------------------------------------------------------- */}
@@ -393,7 +404,8 @@ export default async function FicheMission({
                 ici ; la version signée se dépose ensuite, juste en dessous. */}
             {mission.archiveLe || !fonctionActive("DOCUMENTS_MISSION") ? null : (
               <div className="flex flex-wrap items-start gap-2 border-t border-bordure px-5 py-3">
-                <GenererDocument type="ORDRE_MISSION" ficheId={mission.id} libelle="L'ordre de mission" />
+                {/* Lot A : l'ordre de mission ne concerne qu'un salarié. */}
+                {salarie ? <GenererDocument type="ORDRE_MISSION" ficheId={mission.id} libelle="L'ordre de mission" /> : null}
                 <GenererDocument type="SUIVI_MISSION" ficheId={mission.id} libelle="Le suivi de mission" />
               </div>
             )}
@@ -402,7 +414,7 @@ export default async function FicheMission({
               <FormulairePieceMission
                 missionId={mission.id}
                 candidatId={mission.candidat.id}
-                typeParDefaut={mission.statut === "A_DEMARRER" ? "ORDRE_MISSION" : "AVENANT"}
+                typeParDefaut={mission.statut === "A_DEMARRER" && salarie ? "ORDRE_MISSION" : "AVENANT"}
               />
             )}
           </Carte>

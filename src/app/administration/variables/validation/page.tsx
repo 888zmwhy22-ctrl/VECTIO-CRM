@@ -19,23 +19,11 @@ import { Badge } from "@/components/ui/badge";
 import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
 import { CorpsTableau, EnTeteTableau, LigneTableau, Tableau, Td, Th } from "@/components/ui/tableau";
 import { euros } from "@/lib/baremes";
-import { apercevoirValidation, lireJoursDuMois, listerValidations, moisAValider } from "@/lib/services/paie-variable";
-import type { SourceJours } from "@/lib/variable";
+import { apercevoirValidation, listerValidations, moisAValider } from "@/lib/services/paie-variable";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure } from "@/lib/utils";
 import { BoutonValider } from "@/app/administration/variables/validation/bouton-valider";
 import { DecisionPrimeNonDue } from "@/app/administration/variables/validation/prime-non-due";
-import { CorrectionJours } from "@/app/administration/variables/validation/jours-du-mois";
-
-/** D'où viennent les jours, en mots. */
-const SOURCES: Record<SourceJours, string> = {
-  CORRIGE: "Corrigé",
-  CRA: "CRA validé",
-  FACTURE: "Factures",
-  THEORIQUE: "Théorique",
-};
-/** 1850 centièmes → « 18,5 ». */
-const enJours = (centiemes: number) => (centiemes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 
 export const metadata: Metadata = { title: "Variable à valider" };
 export const dynamic = "force-dynamic";
@@ -51,11 +39,7 @@ export default async function PageValidationVariable({
   const recherche = await searchParams;
   const contexte = await contexteLecture();
   const mois = typeof recherche.mois === "string" ? recherche.mois : await moisAValider();
-  const [apercu, validations, jours] = await Promise.all([
-    apercevoirValidation({ mois }, contexte),
-    listerValidations(contexte),
-    lireJoursDuMois({ mois }, contexte),
-  ]);
+  const [apercu, validations] = await Promise.all([apercevoirValidation({ mois }, contexte), listerValidations(contexte)]);
   if (!validations.succes) notFound();
   const dejaValide = validations.donnees.find((validation) => validation.mois === mois);
   // Le fichier de paie sort du CRM : il faut aussi le droit d'exporter (lot 12).
@@ -145,66 +129,6 @@ export default async function PageValidationVariable({
             )}
           </Carte>
         )}
-
-        {/* Les jours du mois, par consultant (08/12/2026) : pré-remplis, corrigés avant de valider. */}
-        {jours.succes ? (
-          <Carte data-jours-variable>
-            <EnTeteCarte
-              titre={`Jours du mois · ${jours.donnees.lignes.length} mission(s)`}
-              sousTitre={
-                jours.donnees.valide
-                  ? "Mois validé : ces jours sont figés."
-                  : "Pré-remplis : le CRA validé, sinon les factures, sinon les jours théoriques (jours ouvrés, fériés exclus, × occupation). Corrigez les exceptions avant de valider : ces jours font les 60 jours d'acquisition et la prime de marge."
-              }
-            />
-            {jours.donnees.lignes.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-texte-doux">Aucune mission n&apos;a couru ce mois-ci.</p>
-            ) : (
-              <Tableau>
-                <EnTeteTableau>
-                  <tr>
-                    <Th>Consultant</Th>
-                    <Th>Client · porteur</Th>
-                    <Th>D&apos;où viennent les jours</Th>
-                    <Th className="text-right">Jours retenus</Th>
-                  </tr>
-                </EnTeteTableau>
-                <CorpsTableau>
-                  {jours.donnees.lignes.map((ligne) => (
-                    <LigneTableau key={ligne.missionId}>
-                      <Td className="font-medium">{ligne.consultant}</Td>
-                      <Td className="text-texte-doux">{[ligne.client, ligne.porteur].filter(Boolean).join(" · ")}</Td>
-                      <Td>
-                        {SOURCES[ligne.source]}
-                        {ligne.source === "CORRIGE" ? (
-                          <span className="block text-xs text-texte-doux">
-                            Calcul : {enJours(ligne.calculesCentiemes)} j{ligne.sourceCalculee ? ` (${SOURCES[ligne.sourceCalculee].toLowerCase()})` : ""}
-                          </span>
-                        ) : null}
-                      </Td>
-                      <Td className="text-right">
-                        {jours.donnees.valide ? (
-                          <span className="tabular-nums">{enJours(ligne.joursCentiemes)}</span>
-                        ) : (
-                          <CorrectionJours
-                            // Remonté quand le serveur change la valeur : un état
-                            // initialisé depuis une propriété ne la suit pas.
-                            key={`${ligne.missionId}:${ligne.joursCentiemes}`}
-                            missionId={ligne.missionId}
-                            mois={jours.donnees.mois}
-                            valeur={enJours(ligne.joursCentiemes)}
-                            corrige={ligne.source === "CORRIGE"}
-                            libelle={`Jours de ${ligne.consultant}`}
-                          />
-                        )}
-                      </Td>
-                    </LigneTableau>
-                  ))}
-                </CorpsTableau>
-              </Tableau>
-            )}
-          </Carte>
-        ) : null}
 
         {apercu.succes && apercu.donnees.signalements.length > 0 ? (
           <Carte>

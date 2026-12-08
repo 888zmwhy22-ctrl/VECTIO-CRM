@@ -23,15 +23,6 @@ import {
   DUREE_CONSERVATION_CONTACT_MIN_MOIS,
 } from "@/lib/conservation-contacts";
 import {
-  COTES_HNO,
-  MODES_MAJORATION_HNO,
-  POURCENTAGES_HNO,
-  TYPES_HNO,
-  UNITES_ASTREINTE,
-  type CoteHno,
-  type ModeMajorationHno,
-  type TypeHno,
-  type UniteAstreinte,
   ROLES_INFLUENCE,
   FAMILLES_DIRECTION,
   RELATIONS_DECLARABLES,
@@ -120,7 +111,7 @@ const codeSociete = z.string().trim().min(1, "La société est obligatoire.").ma
 import { ACCUEILS, estPermission, PORTEES, VUES_PILOTAGE } from "@/lib/permissions";
 import { ONGLETS_TABLEAU_DE_BORD, type OngletTableauDeBord } from "@/lib/plan-du-site";
 import { estCleJour } from "@/lib/periodes";
-import { lireCentiemes, lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
+import { lireMontantCentimes, lireTauxCentiemes } from "@/lib/finance/valeurs";
 import { CHAMPS_DU_TYPE, type ComposanteLue } from "@/lib/baremes";
 import type { ManqueAffiche } from "@/lib/manques";
 
@@ -2469,43 +2460,33 @@ export const schemaTauxOccupation = z.object({
 
 
 /**
- * LOT « FINANCE AU JOUR ET HNO » — les conditions HNO d'une mission : l'unité
- * de l'astreinte, les astreintes planifiées par mois, et une majoration par
- * côté (vente, achat) et par type. Un pourcentage vient d'une LISTE
- * (`POURCENTAGES_HNO`) ; un montant fixe se lit en euros, rendu en centimes.
+ * LOT A — LES HNO D'UN MOIS (décision de Louis du 08/12/2026) : deux montants
+ * en euros, « facturé en plus au client » et « payé en plus à l'intervenant »,
+ * et un commentaire facultatif. Un montant vide vaut zéro : on peut ne
+ * renseigner qu'un côté. Remplace les majorations par type du lot « Finance
+ * au jour et HNO », trop longues à régler pour ce qu'elles rapportaient.
  */
-const MAJORATION_HNO = z
-  .object({
-    cote: z.enum(COTES_HNO.map((c) => c.valeur) as [CoteHno, ...CoteHno[]]),
-    type: z.enum(TYPES_HNO.map((t) => t.valeur) as [TypeHno, ...TypeHno[]]),
-    mode: z.enum(MODES_MAJORATION_HNO.map((m) => m.valeur) as [ModeMajorationHno, ...ModeMajorationHno[]]),
-    valeur: z.preprocess((v) => (v === undefined || v === null ? "" : String(v)), z.string().trim()),
-  })
-  .transform((m, ctx) => {
-    if (m.mode === "AUCUNE") return { cote: m.cote, type: m.type, mode: m.mode, valeur: 0 };
-    if (m.mode === "POURCENT") {
-      const pourcent = Number(m.valeur);
-      if (!(POURCENTAGES_HNO as readonly number[]).includes(pourcent)) {
-        ctx.addIssue({ code: "custom", message: "Choisissez un pourcentage dans la liste.", path: [`${m.cote}_${m.type}`] });
-        return z.NEVER;
-      }
-      return { cote: m.cote, type: m.type, mode: m.mode, valeur: pourcent * 100 };
-    }
-    const centimes = lireMontantCentimes(m.valeur);
-    if (centimes === null || centimes <= 0) {
-      ctx.addIssue({ code: "custom", message: "Un montant en euros, par exemple 80 ou 45,50.", path: [`${m.cote}_${m.type}`] });
+const MONTANT_HNO = z.preprocess(
+  (v) => (v === undefined || v === null ? "" : String(v)),
+  z.string().trim().transform((texte, ctx) => {
+    if (texte === "") return 0;
+    const centimes = lireMontantCentimes(texte);
+    if (centimes === null || centimes < 0) {
+      ctx.addIssue({ code: "custom", message: "Un montant en euros, par exemple 400 ou 125,50." });
       return z.NEVER;
     }
-    return { cote: m.cote, type: m.type, mode: m.mode, valeur: centimes };
-  });
+    return centimes;
+  }),
+);
 
-export const schemaConditionsHno = z.object({
-  uniteAstreinte: z.enum(UNITES_ASTREINTE.map((u) => u.valeur) as [UniteAstreinte, ...UniteAstreinte[]]).default("SEMAINE"),
-  astreintesPlanifiees: z.preprocess(
-    (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" || valeur === "0" ? null : valeur),
-    z.coerce.number().int("Un nombre entier.").min(1).max(31, "Au plus 31 par mois.").nullable(),
-  ),
-  majorations: z.array(MAJORATION_HNO).max(8).default([]),
+export const schemaHnoDuMois = z.object({
+  mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choisissez un mois."),
+  factureEnPlus: MONTANT_HNO,
+  payeEnPlus: MONTANT_HNO,
+  commentaire: z.preprocess(
+    (v) => (v === undefined || v === null ? "" : String(v)),
+    z.string().trim().max(500, "Au plus 500 caractères."),
+  ).transform((texte) => (texte === "" ? null : texte)),
 });
 
 // -----------------------------------------------------------------------------
@@ -2834,30 +2815,6 @@ export const schemaMoisVariable = z.object({
   mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
 });
 
-/**
- * Les jours retenus pour le variable d'une mission, un mois (08/12/2026) :
- * une correction de « Variable à valider ». Vide = retirer la correction et
- * revenir au calcul (CRA, factures, sinon jours théoriques).
- */
-export const schemaJoursVariable = z.object({
-  missionId: z.string().trim().min(1, "Mission manquante."),
-  mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
-  jours: z.preprocess(
-    (valeur) => (typeof valeur === "number" ? String(valeur) : (valeur ?? "")),
-    z
-      .string()
-      .trim()
-      .transform((texte, ctx) => {
-        if (texte === "") return null;
-        const centiemes = lireCentiemes(texte);
-        if (centiemes === null || centiemes < 0 || centiemes > 3100) {
-          ctx.addIssue({ code: "custom", message: "Nombre de jours illisible : par exemple 20 ou 18,5." });
-          return z.NEVER;
-        }
-        return centiemes;
-      }),
-  ),
-});
 
 /** Une décision sur une prime payée devenue non due : motif obligatoire. */
 export const schemaDecisionPrimeNonDue = z.object({

@@ -39,12 +39,13 @@ import {
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
 import { filtreMissions, type Perimetre } from "@/lib/perimetre";
-import { COTES_HNO, remunerationDe, TYPES_HNO, type VueArchives } from "@/lib/referentiels";
+import { remunerationDe, type VueArchives } from "@/lib/referentiels";
+import { moisDe } from "@/lib/finance/valeurs";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import { contientTexte } from "@/lib/utils";
 import {
   schemaAnnulationMission,
-  schemaAccueilClient, schemaTauxOccupation, schemaConditionsHno,
+  schemaAccueilClient, schemaTauxOccupation, schemaHnoDuMois,
   schemaFinMission,
   schemaMission,
   schemaRenouvellement,
@@ -133,7 +134,7 @@ function clauseMissions(filtres: FiltresMissions, perimetre: Perimetre): Prisma.
 
 /** Ce qu'une liste de missions affiche, consultant et client compris. */
 const CHAMPS_LISTE = {
-  candidat: { select: { id: true, prenom: true, nom: true, titre: true } },
+  candidat: { select: { id: true, prenom: true, nom: true, titre: true, typeContrat: true, propositionContrat: true } },
   compte: { select: { id: true, nom: true } },
   besoin: { select: { id: true, titre: true } },
   proprietaire: { select: { id: true, prenom: true, nom: true } },
@@ -265,7 +266,10 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
         orderBy: { creeLe: "desc" },
         select: { id: true, type: true, nomFichier: true, creeLe: true, modeleVersionId: true },
       },
-      majorationsHno: { select: { cote: true, type: true, mode: true, valeur: true } },
+      hnoMensuels: {
+        orderBy: { mois: "desc" },
+        select: { id: true, mois: true, factureEnPlusCentimes: true, payeEnPlusCentimes: true, commentaire: true },
+      },
     },
   });
   if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
@@ -290,8 +294,8 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
 
   return reussite({
     ...fiche,
-    // Les majorations HNO sont des chiffres de la mission : masquées avec eux.
-    majorationsHno: fiche.chiffresMasques ? [] : mission.majorationsHno,
+    // Lot A : les HNO sont des chiffres de la mission, masqués avec eux.
+    hnoMensuels: fiche.chiffresMasques ? [] : mission.hnoMensuels,
     renouvellements: avenants(avenantsActifs),
     renouvellementsArchives: avenants(
       mission.renouvellements.filter((avenant) => avenant.archiveLe !== null),
@@ -1067,85 +1071,69 @@ export async function changerTauxOccupation(
   return reussite(modifiee);
 }
 
-/** « Vente samedi +25 % · Achat astreinte 80 € » : la trace lisible des majorations, pour le journal. */
-function resumeMajorations(lignes: readonly { cote: string; type: string; mode: string; valeur: number }[]): string {
-  const morceaux = lignes
-    .filter((ligne) => ligne.mode !== "AUCUNE")
-    .map((ligne) => {
-      const cote = COTES_HNO.find((c) => c.valeur === ligne.cote)?.valeur === "VENTE" ? "Vente" : "Achat";
-      const type = TYPES_HNO.find((t) => t.valeur === ligne.type)?.libelle.toLowerCase() ?? ligne.type;
-      const valeur =
-        ligne.mode === "POURCENT"
-          ? `+${ligne.valeur / 100} %`
-          : `${(ligne.valeur / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €`;
-      return `${cote} ${type} ${valeur}`;
-    })
-    .sort();
-  return morceaux.length === 0 ? "aucune" : morceaux.join(" · ");
+/** « 2026-03 : facturé 400 € · payé 250 € · « astreinte du 14 » » : la trace lisible, pour le journal. */
+function resumeHno(ligne: { mois: string; factureEnPlusCentimes: number; payeEnPlusCentimes: number; commentaire: string | null } | null): string {
+  if (!ligne) return "aucune";
+  const euros = (centimes: number) => `${(centimes / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €`;
+  const morceaux = [`facturé ${euros(ligne.factureEnPlusCentimes)}`, `payé ${euros(ligne.payeEnPlusCentimes)}`];
+  if (ligne.commentaire) morceaux.push(`« ${ligne.commentaire} »`);
+  return `${ligne.mois} : ${morceaux.join(" · ")}`;
 }
 
 /**
- * LOT « FINANCE AU JOUR ET HNO » — les conditions HNO d'une mission :
- * majorations (vente et achat, par type), unité et nombre d'astreintes
- * planifiées. Tout est facultatif. Mêmes portes qu'une correction de la
- * mission (`modifierMission`) : le droit de la modifier, et la permission
- * du TJM pour la vente, celle des coûts pour l'achat. Rien ne se supprime :
- * « aucune » est un mode (règle 8). Journalisé sur la mission.
+ * LOT A — LES HNO D'UN MOIS (décision de Louis du 08/12/2026) : ce qui est
+ * facturé en plus au client et payé en plus à l'intervenant ce mois-là, sans
+ * détail par type. Une ligne par mission et par mois, que l'on CORRIGE ;
+ * remettre les deux montants à zéro la neutralise, rien ne se supprime
+ * (règle 8). Ces montants s'ajoutent au CA, au coût et à la marge ESTIMÉS.
+ *
+ * Qui peut : le droit de modifier la mission ET d'en voir les chiffres
+ * (`chiffresDeMissionVisibles`, règle 55) — saisir un montant qu'on ne peut
+ * pas relire n'aurait pas de sens, et le porteur d'une mission voit déjà son
+ * TJM et son coût. Journalisé sur la mission, champ `hnoDuMois`.
  */
-export async function enregistrerConditionsHno(
-  id: string,
+export async function enregistrerHnoDuMois(
+  missionId: string,
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
-  const analyse = schemaConditionsHno.safeParse(entree);
+  const analyse = schemaHnoDuMois.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuelle = await db.mission.findUnique({
-    where: { id },
-    include: { majorationsHno: { select: { cote: true, type: true, mode: true, valeur: true } } },
-  });
-  if (!actuelle) return echecIntrouvable("Cette mission n'existe plus.");
-  if (actuelle.archiveLe) return echecFicheArchivee("Cette mission est archivée");
-  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", actuelle);
+  const mission = await db.mission.findUnique({ where: { id: missionId } });
+  if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
+  if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
   if (refusDroit) return refusDroit;
-
-  const { uniteAstreinte, astreintesPlanifiees, majorations } = analyse.data;
-  const avant = new Map(actuelle.majorationsHno.map((m) => [`${m.cote}:${m.type}`, m]));
-  const changees = majorations.filter((m) => {
-    const ancienne = avant.get(`${m.cote}:${m.type}`);
-    return ancienne ? ancienne.mode !== m.mode || ancienne.valeur !== m.valeur : m.mode !== "AUCUNE";
-  });
-  if (changees.some((m) => m.cote === "VENTE") && !aLaPermission(contexte, "PLACEMENT_SAISIR_TJM_VENDU")) {
-    return echecDroit("Une majoration côté vente demande la permission « Saisir le TJM vendu ».");
+  if (!chiffresDeMissionVisibles(contexte, await perimetreDe(contexte), mission)) {
+    return echecDroit("Les HNO sont des chiffres de la mission : il faut pouvoir voir son TJM et son coût.");
   }
-  if (changees.some((m) => m.cote === "ACHAT") && !aLaPermission(contexte, "FINANCE_MODIFIER_COUTS")) {
-    return echecDroit("Une majoration côté achat demande la permission « saisir les coûts et les TJM d'achat ».");
+  const { mois, factureEnPlus, payeEnPlus, commentaire } = analyse.data;
+  const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
+  if (debut && mois < moisDe(debut)) {
+    return echec("La mission n'avait pas commencé ce mois-là.", { mois: ["La mission n'avait pas commencé ce mois-là."] });
   }
 
-  await db.$transaction(async (transaction) => {
-    for (const m of changees) {
-      await transaction.majorationHno.upsert({
-        where: { missionId_cote_type: { missionId: id, cote: m.cote, type: m.type } },
-        create: { missionId: id, cote: m.cote, type: m.type, mode: m.mode, valeur: m.valeur },
-        update: { mode: m.mode, valeur: m.valeur },
-      });
-    }
-    const ecrite = await transaction.mission.update({ where: { id }, data: { uniteAstreinte, astreintesPlanifiees } });
-    const apres = await transaction.majorationHno.findMany({
-      where: { missionId: id },
-      select: { cote: true, type: true, mode: true, valeur: true },
+  const avant = await db.hnoMensuel.findUnique({ where: { missionId_mois: { missionId, mois } } });
+  const donnees = { factureEnPlusCentimes: factureEnPlus, payeEnPlusCentimes: payeEnPlus, commentaire };
+  const ecrite = await db.$transaction(async (transaction) => {
+    const ligne = await transaction.hnoMensuel.upsert({
+      where: { missionId_mois: { missionId, mois } },
+      create: { missionId, mois, ...donnees, saisiParId: contexte.utilisateurId },
+      update: { ...donnees, saisiParId: contexte.utilisateurId },
     });
     await journaliserModification(
       transaction,
       "MISSION",
-      id,
-      { ...actuelle, majorationsHno: resumeMajorations(actuelle.majorationsHno) },
-      { ...ecrite, majorationsHno: resumeMajorations(apres) },
+      missionId,
+      { ...mission, hnoDuMois: resumeHno(avant ? avant : null) },
+      { ...mission, hnoDuMois: resumeHno(ligne) },
       contexte,
     );
+    return ligne;
   });
   signalerActivite();
-  return reussite({ id });
+  return reussite({ id: ecrite.id });
 }
 
 /**

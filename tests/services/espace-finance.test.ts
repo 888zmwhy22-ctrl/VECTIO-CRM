@@ -22,8 +22,8 @@ import {
   previsionMensuelle,
   previsionSurPeriodes,
   resultatsExploitation,
+  hnoDuMois,
   sommeConnue,
-  valoriserHno,
 } from "@/lib/finance";
 import { finDecalee, libellePlage, lireDateFin, lirePlage, lireVue, periodesFinance } from "@/lib/periodes-finance";
 import { numeroNormalise, peutSaisirFinance } from "@/lib/services/finance-acces";
@@ -83,26 +83,29 @@ describe("le calcul, sans base", () => {
     expect(sommeConnue([1, null, 3])).toBeNull();
   });
 
-  it("les HNO se valorisent selon la majoration : jour, heure de nuit, astreinte ; une base inconnue reste inconnue", () => {
-    const majorations = [
-      { cote: "VENTE" as const, type: "SAMEDI" as const, mode: "POURCENT", valeur: 5000 },
-      { cote: "VENTE" as const, type: "NUIT" as const, mode: "POURCENT", valeur: 2500 },
-      { cote: "VENTE" as const, type: "ASTREINTE" as const, mode: "MONTANT", valeur: 15_000 },
-      { cote: "ACHAT" as const, type: "SAMEDI" as const, mode: "MONTANT", valeur: 5_000 },
-    ];
-    const vente = (quantites: Record<string, number>, base: number | null = 70_000) =>
-      valoriserHno({ quantites, majorations, cote: "VENTE", baseCentimes: base, heuresParJourCentiemes: 700 });
-    // Un samedi à +50 % sur 700 € : 1 050 €.
-    expect(vente({ SAMEDI: 100 })).toBe(105_000);
-    // Un dimanche sans majoration vaut la base.
-    expect(vente({ DIMANCHE_FERIE: 200 })).toBe(140_000);
-    // Deux heures de nuit : 700 € ÷ 7 h × 1,25 × 2 = 250 €.
-    expect(vente({ NUIT: 200 })).toBe(25_000);
-    // Une astreinte au forfait : 150 €, même sans base connue.
-    expect(vente({ ASTREINTE: 100 }, null)).toBe(15_000);
-    expect(vente({ SAMEDI: 100 }, null)).toBeNull();
-    // Côté achat, un forfait par jour s'ajoute au coût du jour.
-    expect(valoriserHno({ quantites: { SAMEDI: 100 }, majorations, cote: "ACHAT", baseCentimes: 40_000 })).toBe(45_000);
+  it("les HNO d'un mois s'ajoutent au CA et au coût estimés de ce mois seulement (lot A)", () => {
+    const hnoMensuels = [{ mois: "2026-03", factureEnPlusCentimes: 40_000, payeEnPlusCentimes: 25_000 }];
+    expect(hnoDuMois(hnoMensuels, "2026-03")).toEqual({ vente: 40_000, achat: 25_000 });
+    expect(hnoDuMois(hnoMensuels, "2026-04")).toEqual({ vente: 0, achat: 0 });
+    const mission = {
+      id: "m",
+      compteId: "c",
+      statut: "EN_COURS",
+      tjmVendu: 500,
+      coutJournalier: 300,
+      demarragePrevuLe: new Date(2026, 0, 5),
+      demarrageReelLe: new Date(2026, 0, 5),
+      finPrevueLe: new Date(2026, 11, 31),
+      finReelleLe: null,
+      renouvellements: [],
+    };
+    const sans = previsionMensuelle([mission], 2026);
+    const avec = previsionMensuelle([{ ...mission, hnoMensuels }], 2026);
+    // Mars : 400 € de CA en plus, 400 − 250 = 150 € de marge en plus.
+    expect(avec.mois[2].caCentimes - sans.mois[2].caCentimes).toBe(40_000);
+    expect(avec.mois[2].margeCentimes - sans.mois[2].margeCentimes).toBe(15_000);
+    // Avril ne bouge pas.
+    expect(avec.mois[3]).toEqual(sans.mois[3]);
   });
 
   it("les charges se répartissent au prorata des jours ouvrés ; un mois vide reprend le dernier saisi", () => {
