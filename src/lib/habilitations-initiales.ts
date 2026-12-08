@@ -101,6 +101,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_VARIABLES",
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",
+      // Lot G : les animations de R+, D+ et ouverture, aux deux Founders.
+      "GERER_ANIMATIONS",
       "GERER_MODELES_DOCUMENTS",
       // Lot 11c : les conseils de direction ne s'adressent qu'à lui.
       "VOIR_CONSEILS_DIRECTION",
@@ -157,6 +159,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       // Corrections terrain V1 : les paramètres financiers sont réservés aux Founders.
       "GERER_PARAMETRES_FINANCIERS",
       "GERER_MODELES_ACCROCHE",
+      // Lot G : les animations de R+, D+ et ouverture, aux deux Founders.
+      "GERER_ANIMATIONS",
       // Lot 11c (décision D1 de Louis) : seul le COSMIC FOUNDER dépose les
       // modèles de documents — GERER_MODELES_DOCUMENTS n'est plus ici.
       "FINANCE_MODIFIER_COUTS",

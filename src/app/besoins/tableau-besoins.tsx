@@ -24,6 +24,7 @@
  * =============================================================================
  */
 
+import { celebrer } from "@/lib/animations";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -459,7 +460,11 @@ function FenetrePassage({
         setErreur(resultat.message);
         setManques("manques" in resultat && resultat.manques ? resultat.manques : []);
         setLeves(new Set());
-      } else if (resultat) surReussite();
+      } else if (resultat) {
+        // Lot G : l'animation du R+, à l'auteur seulement (rien si aucune n'est réglée).
+        if (cible === "R_PLUS") celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: `${carte.titre} · ${carte.compte.nom}` });
+        surReussite();
+      }
     });
   }
 

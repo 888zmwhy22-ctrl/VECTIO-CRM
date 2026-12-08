@@ -79,6 +79,15 @@ export const INTERRUPTEURS = {
   // Administration › Qualité JUSTE APRÈS la mise en production — l'écran est
   // derrière cet interrupteur —, sans quoi chaque mission en cours paraît en
   // retard (EXPLOITATION § 4.3).
+  // Lot G (08/12/2026) : les animations de R+, D+ et ouverture de compte,
+  // déposées par les Founders. Allumé en recette pour que Louis les essaie ;
+  // en production, sur son accord.
+  ANIMATIONS: {
+    libelle: "Animations : image, GIF ou vidéo au R+, au D+ et à l'ouverture d'un compte",
+    chantier: "Lot G",
+    recette: true,
+    production: false,
+  },
   QUALITE_ISO: {
     libelle: "Qualité ISO 9001 : registre des réclamations, suivi de mission, satisfaction, prestataires, dossier d'audit",
     chantier: "Lot « Qualité ISO 9001 »",

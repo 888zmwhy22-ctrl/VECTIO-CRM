@@ -335,6 +335,7 @@ model Utilisateur {
   missionsDemarrees       Mission[]               @relation("PorteurAuDPlus")
   documentsDeposes        Document[]              @relation("DepotDocument")
   versionsModelesDeposees ModeleDocumentVersion[] @relation("DepotModeleDocument")
+  animationsDeposees      Animation[]             @relation("DepotAnimation")
   candidatsAnonymises     Candidat[]              @relation("AnonymisationCandidat")
   contactsAnonymises      Contact[]               @relation("AnonymisationContact")
   parametresRgpdModifies  ParametresRgpd[]        @relation("ParametresRgpdModifiePar")
@@ -5234,4 +5235,31 @@ model AppelFlunterInconnu {
 
   @@index([utilisateurId, traiteLe])
   @@map("appels_flunter_inconnus")
+}
+
+/// Lot G (décision de Louis du 08/12/2026) : une ANIMATION — image, GIF ou
+/// courte vidéo MP4 — montrée à un événement : R+ (sobre), D+, ouverture de
+/// compte (plein écran). Le fichier vit en base, comme un modèle de document :
+/// il pèse quelques mégaoctets au plus, et un second stockage serait à tenir
+/// cohérent. La plus récente non retirée d'un événement fait foi ; en déposer
+/// une nouvelle RETIRE la précédente (`retireLe`). Rien ne se supprime
+/// (règle 8) ; tout se journalise (objet `ANIMATION`).
+model Animation {
+  id String @id @default(cuid())
+
+  /// `EVENEMENTS_ANIMATION` (referentiels.ts) : R_PLUS, D_PLUS, OUVERTURE_COMPTE.
+  evenement    String
+  nomFichier   String
+  typeMime     String
+  tailleOctets Int
+  contenu      Bytes
+
+  deposeParId String?
+  deposePar   Utilisateur? @relation("DepotAnimation", fields: [deposeParId], references: [id], onDelete: SetNull)
+
+  retireLe DateTime?
+  creeLe   DateTime  @default(now())
+
+  @@index([evenement])
+  @@map("animations")
 }

@@ -1672,6 +1672,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "DOSSIER_ISO", libelle: "Dossier ISO 9001", ton: "neutre" },
   // Lot « Intelligence de compte » : une expérience citée par un candidat.
   { valeur: "EXPERIENCE", libelle: "Expérience d'un candidat", ton: "info" },
+  // Lot G : une animation de R+, de D+ ou d'ouverture de compte.
+  { valeur: "ANIMATION", libelle: "Animation", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -2194,6 +2196,28 @@ export const STATUTS_ACCORD_DEMARRAGE = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type StatutAccordDemarrage = (typeof STATUTS_ACCORD_DEMARRAGE)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
+//  Lot G — les événements qui ont leur animation
+// -----------------------------------------------------------------------------
+
+/**
+ * Trois événements, du plus sobre au plus spectaculaire : le R+ (une carte
+ * discrète), le D+, et l'ouverture d'un compte (plein écran, confettis). La
+ * `valeur` est stockée (règle 14).
+ */
+export const EVENEMENTS_ANIMATION = [
+  { valeur: "R_PLUS", libelle: "R+", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de faire le R+." },
+  { valeur: "D_PLUS", libelle: "D+", ton: "neutre", description: "Une carte au centre de l'écran, pour qui vient de faire le D+ (sauf s'il ouvre le compte)." },
+  {
+    valeur: "OUVERTURE_COMPTE",
+    libelle: "Ouverture de compte",
+    ton: "succes",
+    description: "Plein écran, confettis, le nom du compte, du BM et du consultant — à tous les écrans connectés.",
+  },
+] as const satisfies readonly (EntreeReferentiel<string> & { description: string })[];
+
+export type EvenementAnimation = (typeof EVENEMENTS_ANIMATION)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
 //  Lot F — la périodicité d'un frais (paramètres financiers, moulinette)

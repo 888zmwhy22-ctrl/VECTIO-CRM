@@ -100,6 +100,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // Lot 11b : un document DU collaborateur (annexe de variable, matériel) est
   // une pièce RH à conserver — il interdit la suppression, comme une trace.
   { modele: "Document", colonne: "utilisateurId", libelle: "document(s) de son dossier", compter: (id) => db.document.count({ where: { utilisateurId: id } }) },
+  { modele: "Animation", colonne: "deposeParId", libelle: "animation(s) déposée(s)", compter: (id) => db.animation.count({ where: { deposeParId: id } }) },
   { modele: "ModeleDocumentVersion", colonne: "deposeParId", libelle: "modèle(s) de document déposé(s)", compter: (id) => db.modeleDocumentVersion.count({ where: { deposeParId: id } }) },
   // Hors l'histoire de SA PROPRE fiche : se connecter une première fois
   // écrit une ligne (le rattachement au compte Microsoft) dont la personne

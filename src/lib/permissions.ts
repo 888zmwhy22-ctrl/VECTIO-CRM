@@ -328,6 +328,12 @@ export const PERMISSIONS = [
     aide: "Charges patronales, frais de structure, jours ouvrés et de congés, frais par jour (tickets restaurant, transport, mutuelle), avec leur date d'effet. C'est d'eux que se calcule le coût journalier d'un consultant salarié. Une version ne change jamais le passé.",
   },
   {
+    valeur: "GERER_ANIMATIONS",
+    domaine: "ADMINISTRATION",
+    libelle: "Gérer les animations",
+    aide: "Déposer, prévisualiser et retirer l'image, le GIF ou la courte vidéo montrés à un R+, à un D+ et à l'ouverture d'un compte (Administration › Animations).",
+  },
+  {
     valeur: "GERER_MODELES_ACCROCHE",
     domaine: "ADMINISTRATION",
     libelle: "Régler les phrases d'accroche de l'aide à l'appel",

@@ -846,6 +846,13 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // 27,00 € par mois ; … ») — elle vit dans sa propre table.
     fraisAjoutes: texte("Frais ajoutés"),
   },
+  // Lot G : une animation déposée, puis retirée.
+  ANIMATION: {
+    evenement: texte("Événement"),
+    nomFichier: texte("Fichier"),
+    tailleOctets: nombre("Poids (octets)"),
+    retireLe: texte("Retirée le"),
+  },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),
     mois: texte("Mois"),

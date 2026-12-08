@@ -3702,7 +3702,7 @@ async function lesActionsPrincipales(utilisateurs: Personne[]) {
 
 /**
  * 46. L'administration regroupée (08/12/2026)
- *  - pour chaque habilitation livrée, CHACUNE des 28 pages d'administration
+ *  - pour chaque habilitation livrée, CHACUNE des 29 pages d'administration
  *    qui lui était ouverte s'ouvre toujours (200), Synchronisations et À
  *    rapprocher comprises, par leur adresse, même connexions éteintes ;
  *  - chaque tuile visible est sur la page (section, réglages avancés ou lien
@@ -3746,14 +3746,14 @@ async function lesAlertesMenentALAction(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 28 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 29 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 28 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 28, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 29 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 29, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {

@@ -12,6 +12,8 @@ import { FonctionsActives } from "@/components/fonctions/fonctions-actives";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
+import { CelebrationGeste } from "@/components/layout/celebration-geste";
+import { lireAnimationsActives } from "@/lib/services/animations";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { BanniereNouveautes } from "@/components/layout/banniere-nouveautes";
 import { lireNouveautesAAfficher } from "@/lib/services/nouveautes";
@@ -128,6 +130,9 @@ export default async function GabaritRacine({
     // les a pas encore fermées. Une lecture par page.
     lireNouveautesAAfficher(contexte, versionCrm()),
   ]);
+  // Lot G : les animations choisies dans l'administration, sans leur contenu
+  // (une petite lecture), et seulement pour qui est connecté.
+  const animations = utilisateur ? await lireAnimationsActives() : {};
   const participeAUnChallengePublic = challenges.some((challenge) => challenge.visibilite === "PUBLIC");
 
   const moi = profil.succes ? profil.donnees : null;
@@ -225,7 +230,8 @@ export default async function GabaritRacine({
             rendu du contenu au-dessous — un formulaire à moitié rempli le
             reste. Hors du conteneur de défilement : elle est posée sur la
             fenêtre, pas dans la page. */}
-        <AnnonceOuverture actif={Boolean(utilisateur)} />
+        <AnnonceOuverture actif={Boolean(utilisateur)} animation={animations.OUVERTURE_COMPTE} />
+        <CelebrationGeste actif={Boolean(utilisateur)} animations={animations} />
         {/* LA BULLE D'ACTIONS (lot 10c) : montée une fois, posée sur la
             fenêtre, le seul bouton flottant du CRM. */}
         <BulleActions
