@@ -70,7 +70,13 @@ export type FactureDuVariable = {
   montantHtCentimes: number;
 };
 
-export type JoursDuMois = { mois: Mois; centiemes: number; source: "CRA" | "FACTURE" };
+/**
+ * D'où viennent les jours d'un mois, du plus fort au plus faible :
+ * CORRIGE (une correction de « Variable à valider »), CRA validé, FACTURE,
+ * THEORIQUE (jours ouvrés de la mission, fériés exclus, × occupation).
+ */
+export type SourceJours = "CORRIGE" | "CRA" | "FACTURE" | "THEORIQUE";
+export type JoursDuMois = { mois: Mois; centiemes: number; source: SourceJours };
 
 export type StatutPrime = "ACQUISE" | "EN_ATTENTE" | "PERDUE";
 
@@ -107,6 +113,14 @@ export function joursTravailles(p: {
   /** Les CRA VALIDÉS déjà ventilés sur cette mission. */
   cra: readonly { mois: Mois; centiemes: number }[];
   factures: readonly FactureDuVariable[];
+  /**
+   * VARIABLE SANS CRA (décision de Louis du 08/12/2026) : les jours théoriques
+   * des mois CLOS de la mission, pour les mois sans CRA ni facture — une prime
+   * ne reste jamais « en attente » faute de CRA.
+   */
+  theoriques?: readonly { mois: Mois; centiemes: number }[];
+  /** Les corrections de « Variable à valider » : elles l'emportent sur tout. */
+  corriges?: ReadonlyMap<string, number>;
 }): JoursDuMois[] {
   const parMois = new Map<Mois, JoursDuMois>();
   for (const ligne of p.cra) {
@@ -124,7 +138,45 @@ export function joursTravailles(p: {
     const existant = parMois.get(facture.mois);
     parMois.set(facture.mois, { mois: facture.mois, centiemes: (existant?.centiemes ?? 0) + centiemes, source: "FACTURE" });
   }
+  for (const ligne of p.theoriques ?? []) {
+    if (!parMois.has(ligne.mois)) parMois.set(ligne.mois, { mois: ligne.mois, centiemes: ligne.centiemes, source: "THEORIQUE" });
+  }
+  for (const [mois, centiemes] of p.corriges ?? []) {
+    parMois.set(mois as Mois, { mois: mois as Mois, centiemes, source: "CORRIGE" });
+  }
   return [...parMois.values()].sort((a, b) => a.mois.localeCompare(b.mois));
+}
+
+/**
+ * Les jours THÉORIQUES d'une mission, mois par mois, jusqu'au mois `jusquA`
+ * compris : chaque jour ouvré (fériés exclus) entre le D+ et la fin réelle,
+ * × le taux d'occupation, en centièmes, arrondi une fois par mois. Rien pour
+ * une mission annulée ou pas encore démarrée. Le même calcul que le CRA
+ * théorique de l'espace Finance, à la granularité du mois.
+ */
+export function joursTheoriques(p: {
+  mission: Pick<MissionDuVariable, "statut" | "demarrageReelLe" | "finReelleLe" | "tauxOccupation">;
+  jusquA: Mois;
+  calendrier: Calendrier;
+}): { mois: Mois; centiemes: number }[] {
+  const { mission } = p;
+  if (mission.statut === "ANNULEE_AVANT_DEMARRAGE" || !mission.demarrageReelLe) return [];
+  const debut = cleJour(mission.demarrageReelLe);
+  const fin = mission.finReelleLe ? cleJour(mission.finReelleLe) : null;
+  const taux = mission.tauxOccupation ?? 100;
+  const resultat: { mois: Mois; centiemes: number }[] = [];
+  let mois = debut.slice(0, 7) as Mois;
+  while (mois <= p.jusquA && (!fin || mois <= fin.slice(0, 7))) {
+    const bornes = bornesDuMois(mois);
+    const du = cleJour(bornes.debut) > debut ? cleJour(bornes.debut) : debut;
+    const au = fin && fin < cleJour(bornes.fin) ? fin : cleJour(bornes.fin);
+    const centiemes = Math.round(p.calendrier.joursOuvres(du, au) * taux);
+    if (centiemes > 0) resultat.push({ mois, centiemes });
+    const suivant = new Date(bornes.fin);
+    suivant.setDate(suivant.getDate() + 1);
+    mois = cleJour(suivant).slice(0, 7) as Mois;
+  }
+  return resultat;
 }
 
 // -----------------------------------------------------------------------------
@@ -190,7 +242,7 @@ export function etatDuDemarrage(p: {
         motif: `Mission arrêtée avant ${p.seuilJours} jours travaillés`,
       };
     }
-    return { ...base, statut: "EN_ATTENTE", cumulCentiemes: cumul, motif: "Mission terminée : en attente des CRA ou des factures" };
+    return { ...base, statut: "EN_ATTENTE", cumulCentiemes: cumul, motif: "Mission terminée ce mois-ci : ses jours se comptent à la clôture du mois" };
   }
 
   return {

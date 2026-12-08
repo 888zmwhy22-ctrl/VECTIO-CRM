@@ -59,9 +59,11 @@ import {
   type ChargesDuMois,
   type CraDeMission,
   type ProductionDePeriode,
+  caDunJour,
 } from "@/lib/finance";
+import type { Prisma } from "@/generated/prisma/client";
 import type { Calendrier } from "@/lib/calendrier";
-import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN } from "@/lib/missions";
+import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN, tjmEnVigueur } from "@/lib/missions";
 import { coutJournalierDe, parametresPourLeMois, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
 import { cleJour } from "@/lib/periodes";
 import {
@@ -993,9 +995,31 @@ export async function lireMargeReelle(
  * peut pas dépendre du lecteur. Un seul calcul pour les deux (règle 21).
  * Hors du catalogue d'API : sans contexte, il n'applique aucun droit.
  */
+/**
+ * VARIABLE SANS CRA (décision de Louis du 08/12/2026) : le variable passe les
+ * jours qu'il retient — corrigés, CRA, factures, sinon théoriques — et la
+ * marge se calcule SUR CES JOURS : CA = jours × TJM en vigueur, coût = ces
+ * mêmes jours × le coût journalier, faute de paie. Fourni par
+ * `services/jours-variable.ts`, en paramètre pour ne pas créer de cycle.
+ */
+export type JoursDuVariablePourMarge = (
+  missions: readonly MissionPourJoursVariable[],
+) => Promise<Map<string, readonly { mois: Mois; centiemes: number }[]>>;
+export type MissionPourJoursVariable = {
+  id: string;
+  candidatId: string;
+  statut: string;
+  demarrageReelLe: Date | null;
+  finReelleLe: Date | null;
+  tauxOccupation: number | null;
+  tjmVendu: number;
+  renouvellements: readonly { prendEffetLe: Date; tjmVendu: number | null; signeLe: Date | null; finPrevueLe?: Date | null }[];
+};
+
 export async function calculerMargeReelle(
   filtres: { du: Date; au: Date; utilisateurIds: readonly string[]; portee?: Portee; perimetre: Perimetre },
   maintenant = new Date(),
+  joursDuVariable?: JoursDuVariablePourMarge,
 ): Promise<MargeReelle & { visible: true }> {
   const finDernierMoisClos = bornesDuMois(decalerMois(moisDe(maintenant), -1)).fin;
   const arreteAu = filtres.au < finDernierMoisClos ? filtres.au : finDernierMoisClos;
@@ -1103,6 +1127,14 @@ export async function calculerMargeReelle(
   const couts = [...paie, ...saisis.filter((cout) => !payes.has(`${cout.candidatId}:${cout.mois}`))];
 
   const porteurs = new Set(filtres.utilisateurIds);
+  // Le variable : CA et jours viennent des jours qu'il retient (voir plus haut).
+  const parJours = joursDuVariable ? await margeSurLesJoursDuVariable(missionsDuPerimetre, mois, porteurs, joursDuVariable) : null;
+  const craEffectifs = parJours
+    ? [
+        ...cra,
+        ...parJours.cra.filter((ligne) => !cra.some((c) => c.candidatId === ligne.candidatId && c.mois === ligne.mois && c.statut === "VALIDE")),
+      ]
+    : cra;
   const imputes = imputerCoutsReels({
     consultants: consultants.map((consultant) => ({
       id: consultant.id,
@@ -1112,7 +1144,7 @@ export async function calculerMargeReelle(
     })),
     mois,
     couts,
-    cra: cra.map((ligne) => ({ ...ligne, hno: quantitesHno(ligne.hno) })),
+    cra: craEffectifs.map((ligne) => ({ ...ligne, hno: "hno" in ligne ? quantitesHno(ligne.hno) : undefined })),
     porteurs,
     coutJournalierCalcule,
     heuresParJour: await lireHeuresParJour(),
@@ -1127,12 +1159,70 @@ export async function calculerMargeReelle(
       manquants: impute?.manquants ?? [],
     });
   }
+  if (parJours) {
+    for (const [porteur, centimes] of parJours.caParPorteur) {
+      if (parPersonne.has(porteur)) parPersonne.get(porteur)!.caFactureCentimes += centimes;
+    }
+    return { visible: true, arreteAu, parPersonne };
+  }
   for (const facture of factures) {
     const porteur = facture.mission?.proprietaireId;
     if (!porteur || !parPersonne.has(porteur)) continue;
     parPersonne.get(porteur)!.caFactureCentimes += caFacture([facture]).htCentimes;
   }
   return { visible: true, arreteAu, parPersonne };
+}
+
+/**
+ * La marge du variable sur ses jours : le CA de chaque porteur (jours × TJM en
+ * vigueur le dernier jour du mois) et, par consultant et par mois, des jours
+ * « validés » qui tiennent lieu de CRA pour le coût. Un mois sans aucun jour
+ * ne compte rien.
+ */
+async function margeSurLesJoursDuVariable(
+  missionsDuPerimetre: Prisma.MissionWhereInput,
+  mois: readonly Mois[],
+  porteurs: ReadonlySet<string>,
+  joursDuVariable: JoursDuVariablePourMarge,
+): Promise<{ caParPorteur: Map<string, number>; cra: { candidatId: string; mois: Mois; quantiteCentiemes: number; statut: string; missionId: string }[] }> {
+  const missions = await db.mission.findMany({
+    orderBy: { id: "asc" },
+    where: { ...missionsDuPerimetre, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+    select: {
+      id: true,
+      candidatId: true,
+      proprietaireId: true,
+      statut: true,
+      demarrageReelLe: true,
+      finReelleLe: true,
+      tauxOccupation: true,
+      tjmVendu: true,
+      renouvellements: { where: ACTIF, select: { prendEffetLe: true, finPrevueLe: true, tjmVendu: true, signeLe: true } },
+    },
+  });
+  const jours = await joursDuVariable(missions);
+  const dansLaPeriode = new Set(mois);
+  const caParPorteur = new Map<string, number>();
+  const parConsultant = new Map<string, { candidatId: string; mois: Mois; quantiteCentiemes: number; statut: string; missionId: string }>();
+  for (const mission of missions) {
+    for (const ligne of jours.get(mission.id) ?? []) {
+      if (!dansLaPeriode.has(ligne.mois)) continue;
+      if (mission.proprietaireId && porteurs.has(mission.proprietaireId)) {
+        const tjm = tjmEnVigueur(mission, bornesDuMois(ligne.mois).fin);
+        caParPorteur.set(mission.proprietaireId, (caParPorteur.get(mission.proprietaireId) ?? 0) + caDunJour(tjm, ligne.centiemes));
+      }
+      const cle = `${mission.candidatId}:${ligne.mois}`;
+      const deja = parConsultant.get(cle);
+      parConsultant.set(cle, {
+        candidatId: mission.candidatId,
+        mois: ligne.mois,
+        quantiteCentiemes: (deja?.quantiteCentiemes ?? 0) + ligne.centiemes,
+        statut: "VALIDE",
+        missionId: deja?.missionId ?? mission.id,
+      });
+    }
+  }
+  return { caParPorteur, cra: [...parConsultant.values()] };
 }
 
 // -----------------------------------------------------------------------------

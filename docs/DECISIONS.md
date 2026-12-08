@@ -140,6 +140,24 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   relèvent des points 3 et 7.
 - En production, rien à allumer : la mise de côté vaut partout.
 
+**Point 3 — Variable sans CRA**
+
+- Les jours théoriques ne comptent que pour un mois CLOS : le mois en cours
+  n'acquiert rien (comme on ne reproche pas un CRA manquant, règle 20).
+- Ordre des sources : correction des Founders, puis CRA validé, puis
+  factures, puis jours théoriques (ouvrés, fériés exclus, × occupation).
+- « Revenir au calcul » enregistre une valeur VIDE (null) plutôt que de
+  supprimer la correction : la règle 8 et le journal gardent la trace.
+- La marge du variable prend comme CA les jours retenus × TJM en vigueur à
+  la fin du mois, et non plus les factures : sinon une prime de marge
+  resterait « en attente » faute de facture. Le coût suit les mêmes jours.
+- Les HNO (astreintes, nuits) ne sont pas comptées dans la marge du
+  variable calculée sur les jours théoriques : elles n'entrent qu'avec un
+  vrai CRA.
+- La carte n'est visible que des Founders qui valident le variable
+  (`VALIDER_VARIABLES`) ; un mois validé n'est plus corrigeable.
+- Rien à allumer en production : c'est un comportement, pas un interrupteur.
+
 ---
 
 ## 6 · Livré, pas encore vu à l'écran

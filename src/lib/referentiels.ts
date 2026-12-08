@@ -1545,6 +1545,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "PARAMETRES_FINANCIERS", libelle: "Paramètres financiers", ton: "neutre" },
   { valeur: "LETTRE_OBJECTIFS", libelle: "Lettre d'objectifs", ton: "neutre" },
   { valeur: "COUT_SAISI", libelle: "Coût saisi d'un consultant", ton: "neutre" },
+  { valeur: "JOURS_VARIABLE", libelle: "Jours retenus pour le variable", ton: "neutre" },
   { valeur: "VALIDATION_VARIABLE", libelle: "Variable validé pour la paie", ton: "succes" },
   { valeur: "REPRISE_VARIABLE", libelle: "Décision sur une prime non due", ton: "attention" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce

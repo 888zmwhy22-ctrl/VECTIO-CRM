@@ -3507,6 +3507,37 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 43. LES JOURS DU VARIABLE (décision de Louis du 08/12/2026) : « Variable à
+ * valider » montre, pour le dernier mois clos, les jours retenus de chaque
+ * mission qui a couru — pré-remplis, avec leur source —, et reste fermé à qui
+ * ne valide pas le variable.
+ */
+async function lesJoursDuVariable(utilisateurs: Personne[]) {
+  titre("43. Variable : les jours du mois, pré-remplis, réservés à qui valide");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!fondateur || !bm) {
+    verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
+    return;
+  }
+  const page = await ouvrir("/administration/variables/validation", fondateur);
+  verifier("le COSMIC FOUNDER voit la carte « Jours du mois »", page.statut === 200 && page.html.includes("data-jours-variable"), `Statut ${page.statut}.`);
+  const carte = fragment(page.texte, "Jours du mois", "Mois validés");
+  const missions = Number(carte.match(/Jours du mois\s*·\s*(\d+)/)?.[1] ?? "0");
+  // Dans le tableau seulement : le sous-titre cite aussi « CRA validé ». Pas de
+  // \b : en JavaScript, il ne voit pas la fin d'un mot qui finit par « é ».
+  const tableau = fragment(carte, "Jours retenus");
+  const sources = (tableau.match(/Théorique|CRA validé|Factures|Corrigé/g) ?? []).length;
+  verifier(
+    "chaque mission du mois dit d'où viennent ses jours",
+    missions === 0 || sources >= missions,
+    `${missions} mission(s), ${sources} source(s) lue(s).`,
+  );
+  const ferme = await ouvrir("/administration/variables/validation", bm);
+  verifier("un Business Manager n'y a pas accès", ferme.statut === 404 || !ferme.html.includes("data-jours-variable"), `Statut ${ferme.statut}.`);
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -3643,6 +3674,7 @@ async function main() {
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
     await lesComptesNonAttribues(utilisateurs);
+    await lesJoursDuVariable(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

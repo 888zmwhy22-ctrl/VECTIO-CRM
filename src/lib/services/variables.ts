@@ -27,6 +27,7 @@ import {
   type LigneVariable,
   type Segment,
   joursTravailles,
+  joursTheoriques,
   moisDePrestation,
   primesDeDemarrage,
   uniteEnJours,
@@ -39,7 +40,7 @@ import { lireVersionsDeBaremes } from "@/lib/services/baremes";
 import { lireEtpEnMission } from "@/lib/services/indicateurs";
 import { lireObjectifsSurPeriode } from "@/lib/services/objectifs";
 import { descendanceDe } from "@/lib/services/perimetre";
-import { calculerMargeReelle } from "@/lib/services/pilotage";
+import { calculerMargeReelle, type MissionPourJoursVariable } from "@/lib/services/pilotage";
 import type { Calendrier } from "@/lib/calendrier";
 import { baremeEnVigueur, palierAtteint, type BaremeLu } from "@/lib/baremes";
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
@@ -101,11 +102,19 @@ async function lireMissionsDuVariable(personneIds: readonly string[]): Promise<M
  * les missions du consultant, règle 21), puis factures rapprochées pour les
  * mois sans CRA.
  */
-async function lireJoursParMission(missions: readonly MissionDuVariable[]): Promise<Map<string, JoursDuMois[]>> {
+export async function lireJoursParMission(
+  missions: readonly MissionPourJoursVariable[],
+  calendrier: Calendrier,
+  maintenant: Date,
+  options: { sansCorrections?: boolean } = {},
+): Promise<Map<string, JoursDuMois[]>> {
   const ids = missions.map((mission) => mission.id);
   const candidats = [...new Set(missions.map((mission) => mission.candidatId))];
+  // Les jours théoriques ne valent que pour les mois CLOS : le mois en cours
+  // n'est pas fini, et le variable se valide après la fin du mois.
+  const dernierMoisClos = decalerMois(moisDe(maintenant), -1);
 
-  const [toutesLesMissions, cra, factures, lignes] = await Promise.all([
+  const [toutesLesMissions, cra, factures, lignes, corrections] = await Promise.all([
     db.mission.findMany({
       where: { ...ACTIF, candidatId: { in: candidats } },
       select: {
@@ -155,7 +164,16 @@ async function lireJoursParMission(missions: readonly MissionDuVariable[]): Prom
         facture: { select: { statut: true, absenteDepuisLe: true, emiseLe: true, prestationDu: true } },
       },
     }),
+    // Les corrections de « Variable à valider » : elles l'emportent sur tout.
+    db.joursVariable.findMany({ where: { missionId: { in: ids } }, select: { missionId: true, mois: true, joursCentiemes: true } }),
   ]);
+  const corrigesParMission = new Map<string, Map<string, number>>();
+  for (const ligne of corrections) {
+    const siennes = corrigesParMission.get(ligne.missionId) ?? new Map<string, number>();
+    // Une correction vidée ne compte plus : on revient au calcul.
+    if (ligne.joursCentiemes !== null) siennes.set(ligne.mois, ligne.joursCentiemes);
+    corrigesParMission.set(ligne.missionId, siennes);
+  }
 
   const missionsDuConsultant = new Map<string, MissionPourChiffres[]>();
   for (const mission of toutesLesMissions) {
@@ -205,6 +223,8 @@ async function lireJoursParMission(missions: readonly MissionDuVariable[]): Prom
         mission,
         cra: craParMission.get(mission.id) ?? [],
         factures: facturesParMission.get(mission.id) ?? [],
+        theoriques: joursTheoriques({ mission, jusquA: dernierMoisClos, calendrier }),
+        corriges: options.sansCorrections ? undefined : corrigesParMission.get(mission.id),
       }),
     ]),
   );
@@ -231,7 +251,7 @@ async function lireAffectations(personneIds: readonly string[]): Promise<Map<str
 export async function calculerPrimesDeDemarrage(personneIds: readonly string[], maintenant = new Date()) {
   const missions = await lireMissionsDuVariable(personneIds);
   const [joursParMission, postes, baremes, calendrier] = await Promise.all([
-    lireJoursParMission(missions),
+    lireJoursParMission(missions, await lireCalendrier(), maintenant),
     lireAffectations([...new Set(missions.flatMap((mission) => (mission.porteurAuDPlusId ? [mission.porteurAuDPlusId] : [])))]),
     lireVersionsDeBaremes(),
     lireCalendrier(),
@@ -302,9 +322,12 @@ async function lireDonneesSegment(p: {
   const { membres, perimetre } = await perimetreDuVariable(personneId);
 
   const margeEntre = async (du: string, jusquA: string) => {
+    // Variable sans CRA (08/12/2026) : la marge se calcule sur les jours que
+    // le variable retient — corrigés, CRA, factures, sinon théoriques.
     const marge = await calculerMargeReelle(
       { du: dateDeCle(du), au: finDuJour(jusquA), utilisateurIds: membres, perimetre },
       p.maintenant,
+      (missions) => lireJoursParMission(missions, p.calendrier, p.maintenant),
     );
     let centimes = 0;
     const manquants: string[] = [];

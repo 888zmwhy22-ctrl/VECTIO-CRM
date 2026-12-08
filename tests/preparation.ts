@@ -92,6 +92,8 @@ beforeEach(async () => {
     db.ouvertureDeCompte.deleteMany(),
     // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
     db.accordDemarrage.deleteMany(),
+    // Les jours retenus pour le variable (08/12/2026) pointent vers leur mission.
+    db.joursVariable.deleteMany(),
     db.mission.deleteMany(),
     db.positionnement.deleteMany(),
     // Lot « Intelligence de compte » : avant les candidats, comptes et contacts.

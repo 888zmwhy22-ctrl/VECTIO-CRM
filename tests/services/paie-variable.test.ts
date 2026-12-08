@@ -14,12 +14,14 @@ import { db } from "@/lib/db";
 import { enregistrerBareme } from "@/lib/services/baremes";
 import {
   apercevoirValidation,
+  corrigerJoursVariable,
+  lireJoursDuMois,
   deciderPrimeNonDue,
   exporterValidationCsv,
   validerVariablesDuMois,
 } from "@/lib/services/paie-variable";
 import { reprisesEnCours } from "@/lib/services/verrou-variable";
-import { lireVariable } from "@/lib/services/variables";
+import { calculerPrimesDeDemarrage, lireVariable } from "@/lib/services/variables";
 import { fixerPosteUtilisateur } from "@/lib/services/postes";
 import {
   attendreEchec,
@@ -67,7 +69,18 @@ async function situation() {
       proprietaireId: bruno.id,
       demarragePrevuLe: jour("2026-01-05"),
     });
-    await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: jour("2026-01-05"), porteurAuDPlusId: bruno.id } });
+    await db.mission.update({
+      where: { id: mission.id },
+      data: {
+        demarrageReelLe: jour("2026-01-05"),
+        porteurAuDPlusId: bruno.id,
+        // Variable sans CRA (08/12/2026) : sans CRA, une mission compte ses
+        // jours THÉORIQUES. Pour que ces scénarios restent ceux qu'ils
+        // décrivent — des jours venus des seuls CRA —, les deux missions sont
+        // à occupation nulle : aucun jour théorique.
+        tauxOccupation: 0,
+      },
+    });
     consultants.push({ consultant, mission });
   }
   return { louis, bruno, poste, bareme, consultants, contexte: contexteDUn(louis) };
@@ -277,3 +290,53 @@ describe("une prime payée devenue non due", () => {
   });
 });
 
+
+describe("les jours du mois, pré-remplis et corrigés (08/12/2026)", () => {
+  it("sans CRA, les jours théoriques ; un CRA validé l'emporte ; une correction l'emporte sur tout, et se retire", async () => {
+    const { consultants, contexte } = await situation();
+    const [premier, second] = consultants;
+    // Occupation pleine pour le premier : ses jours théoriques comptent.
+    await db.mission.update({ where: { id: premier.mission.id }, data: { tauxOccupation: null } });
+    await cra(second.consultant.id, "2026-03", 12);
+    await db.mission.update({ where: { id: second.mission.id }, data: { tauxOccupation: null } });
+
+    const lire = async () => attendreReussite(await lireJoursDuMois({ mois: "2026-03" }, contexte)).lignes;
+    const ligneDe = (lignes: Awaited<ReturnType<typeof lire>>, missionId: string) => lignes.find((l) => l.missionId === missionId);
+    const avant = await lire();
+    // Mars 2026 : 22 jours ouvrés.
+    expect([ligneDe(avant, premier.mission.id)?.joursCentiemes, ligneDe(avant, premier.mission.id)?.source]).toEqual([22_00, "THEORIQUE"]);
+    expect([ligneDe(avant, second.mission.id)?.joursCentiemes, ligneDe(avant, second.mission.id)?.source]).toEqual([12_00, "CRA"]);
+
+    attendreReussite(await corrigerJoursVariable({ missionId: premier.mission.id, mois: "2026-03", jours: "18,5" }, contexte));
+    const corrige = ligneDe(await lire(), premier.mission.id);
+    expect([corrige?.joursCentiemes, corrige?.source, corrige?.calculesCentiemes]).toEqual([18_50, "CORRIGE", 22_00]);
+    expect(await db.journalModification.count({ where: { objet: "JOURS_VARIABLE" } })).toBeGreaterThan(0);
+
+    // Vide : retour au calcul ; la ligne reste, vide (règle 8).
+    attendreReussite(await corrigerJoursVariable({ missionId: premier.mission.id, mois: "2026-03", jours: "" }, contexte));
+    expect(ligneDe(await lire(), premier.mission.id)?.source).toBe("THEORIQUE");
+    expect(await db.joursVariable.count({ where: { missionId: premier.mission.id } })).toBe(1);
+  });
+
+  it("un mois validé ne se corrige plus, et il faut la permission de valider", async () => {
+    const { bruno, consultants, contexte } = await situation();
+    attendreReussite(await validerVariablesDuMois({ mois: "2026-04" }, contexte, new Date("2026-05-05T10:00:00")));
+    const missionId = consultants[0].mission.id;
+    expect(attendreEchec(await corrigerJoursVariable({ missionId, mois: "2026-04", jours: "10" }, contexte)).code).toBe("ETAT");
+    expect(attendreEchec(await corrigerJoursVariable({ missionId, mois: "2026-05", jours: "10" }, contexteDUn(bruno))).code).toBe("DROIT");
+    expect(attendreEchec(await lireJoursDuMois({ mois: "2026-05" }, contexteDUn(bruno))).code).toBe("DROIT");
+    attendreReussite(await corrigerJoursVariable({ missionId, mois: "2026-05", jours: "10" }, contexte));
+  });
+
+  it("aucune prime ne reste « en attente » faute de CRA : une mission terminée se juge sur ses jours théoriques", async () => {
+    const { bruno, consultants } = await situation();
+    // Première mission : pleine, terminée fin avril sans un seul CRA → 60 jours passés.
+    await db.mission.update({
+      where: { id: consultants[0].mission.id },
+      data: { tauxOccupation: null, statut: "TERMINEE", finReelleLe: jour("2026-04-30") },
+    });
+    const { lignes } = await calculerPrimesDeDemarrage([bruno.id], new Date("2026-05-05T10:00:00"));
+    const prime = lignes.find((l) => l.type === "PRIME_DEMARRAGE" && l.missionId === consultants[0].mission.id);
+    expect(prime?.statut).toBe("ACQUISE");
+  });
+});

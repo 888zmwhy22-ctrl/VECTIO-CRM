@@ -381,16 +381,16 @@ model Utilisateur {
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
-  objectifs              Objectif[]              @relation("ObjectifDe")
-  objectifsFixes         Objectif[]              @relation("ObjectifFixePar")
-  objectifsArchives      Objectif[]              @relation("ArchivageObjectif")
-  parametresModifies     ParametresPilotage[]    @relation("ParametresModifiesPar")
-  objectifsAnnuels       ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
-  rythmesFixes           RythmeObjectif[]        @relation("RythmeFixePar")
-  objectifsMensuelsFixes ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
-  chargesMensuellesSaisies ChargesMensuelles[]   @relation("ChargesMensuellesSaisiesPar")
-  calendriersModifies    CalendrierAnnee[]       @relation("CalendrierModifiePar")
-  modelesRgpdModifies    ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
+  objectifs                Objectif[]              @relation("ObjectifDe")
+  objectifsFixes           Objectif[]              @relation("ObjectifFixePar")
+  objectifsArchives        Objectif[]              @relation("ArchivageObjectif")
+  parametresModifies       ParametresPilotage[]    @relation("ParametresModifiesPar")
+  objectifsAnnuels         ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
+  rythmesFixes             RythmeObjectif[]        @relation("RythmeFixePar")
+  objectifsMensuelsFixes   ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
+  chargesMensuellesSaisies ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
+  calendriersModifies      CalendrierAnnee[]       @relation("CalendrierModifiePar")
+  modelesRgpdModifies      ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
   /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
   pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
@@ -416,6 +416,7 @@ model Utilisateur {
   lettresObjectifs             LettreObjectifs[]       @relation("LettreObjectifsDe")
   lettresSaisies               LettreObjectifs[]       @relation("LettreObjectifsSaisiePar")
   coutsSaisis                  CoutSaisi[]             @relation("CoutSaisiPar")
+  joursVariableSaisis          JoursVariable[]         @relation("JoursVariableSaisisPar")
   validationsVariables         ValidationVariable[]    @relation("ValidationVariablePar")
   variablesValides             LigneVariableValidee[]  @relation("LigneVariableDe")
   reprisesVariables            RepriseVariable[]       @relation("RepriseVariableDe")
@@ -461,18 +462,17 @@ model Utilisateur {
   piecesDossierIsoModifiees    PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
   piecesDossierIsoArchivees    PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
-  documentsCollaborateur Document[] @relation("DocumentCollaborateur")
+  documentsCollaborateur Document[]            @relation("DocumentCollaborateur")
+  /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
+  lectureFlunter         LectureFlunter?
+  campagnesFlunter       CampagneFlunter[]
+  appelsFlunterInconnus  AppelFlunterInconnu[]
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
   /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
   @@index([responsableId])
   @@index([agenceId])
-  /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
-  lectureFlunter   LectureFlunter?
-  campagnesFlunter CampagneFlunter[]
-  appelsFlunterInconnus AppelFlunterInconnu[]
-
   @@map("utilisateurs")
 }
 
@@ -740,17 +740,21 @@ model Contact {
   tags   TagSurContact[]
   listes ContactDansListe[]
 
-  activites       Activite[]
-  taches          Tache[]
-  besoinsDemandes Besoin[]              @relation("DemandeurDuBesoin")
-  missionsSuivies Mission[]             @relation("ContactMission")
+  activites               Activite[]
+  taches                  Tache[]
+  besoinsDemandes         Besoin[]                @relation("DemandeurDuBesoin")
+  missionsSuivies         Mission[]               @relation("ContactMission")
   /// Q2 : points de suivi et enquêtes où ce contact était l'interlocuteur.
-  pointsSuivi     PointSuivi[]          @relation("ContactPointSuivi")
-  enquetes        EnqueteSatisfaction[] @relation("ContactEnquete")
-  reunionsTeams   ReunionTeams[]
+  pointsSuivi             PointSuivi[]            @relation("ContactPointSuivi")
+  enquetes                EnqueteSatisfaction[]   @relation("ContactEnquete")
+  reunionsTeams           ReunionTeams[]
   /// Lot « Intelligence de compte » : les expériences où ce contact est
   /// l'interlocuteur CITÉ par un candidat (ancien manager).
-  citations       ExperienceCandidat[]
+  citations               ExperienceCandidat[]
+  /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
+  contactFlunter          ContactFlunter?
+  membresCampagnesFlunter MembreCampagneFlunter[]
+  appelsFlunterInconnus   AppelFlunterInconnu[]
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -766,11 +770,6 @@ model Contact {
   @@index([entite])
   @@index([managerId])
   @@index([anonymiseLe])
-  /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
-  contactFlunter          ContactFlunter?
-  membresCampagnesFlunter MembreCampagneFlunter[]
-  appelsFlunterInconnus   AppelFlunterInconnu[]
-
   @@map("contacts")
 }
 
@@ -818,7 +817,7 @@ model Liste {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  membres ContactDansListe[]
+  membres          ContactDansListe[]
   /// Lot « Flunter » : la campagne d'appel de chacun qui l'a envoyée.
   campagnesFlunter CampagneFlunter[]
 
@@ -1606,13 +1605,14 @@ model Mission {
 
   /// Lot « Finance au jour et HNO » — une astreinte se compte à la SEMAINE ou
   /// au JOUR (`UNITES_ASTREINTE`) : c'est l'unité du forfait et du CRA.
-  uniteAstreinte       String @default("SEMAINE")
+  uniteAstreinte       String          @default("SEMAINE")
   /// Astreintes PLANIFIÉES par mois (dans l'unité ci-dessus) : seules HNO que
   /// l'estimation compte. Vide = aucune. Les autres HNO n'entrent qu'avec le
   /// CRA réel.
   astreintesPlanifiees Int?
   /// Les majorations HNO, côté vente et côté achat (`majorations_hno`).
   majorationsHno       MajorationHno[]
+  joursVariable        JoursVariable[]
 
   notes String?
 
@@ -2208,9 +2208,9 @@ model AppelIa {
   fournisseur String
   modele      String
 
-  jetonsEntree Int?
-  jetonsSortie Int?
-  dureeMs      Int?
+  jetonsEntree     Int?
+  jetonsSortie     Int?
+  dureeMs          Int?
   /// Lot 20 : ce que l'appel a coûté, en MILLIONIÈMES de dollar (règle 27 :
   /// un entier). Calculé à l'arrivée depuis les jetons et le tarif écrit
   /// dans `src/lib/ia/tarifs.ts` ; vide pour un refus, qui n'a rien coûté.
@@ -2305,7 +2305,7 @@ model CraMensuel {
   /// (`ventilerCra`) la prend telle quelle. Vide pour une ligne de Payfit,
   /// qui ne sait pas pour quel client un jour a été travaillé (règle 26).
   missionId String?
-  mission   Mission? @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  mission   Mission?  @relation(fields: [missionId], references: [id], onDelete: Restrict)
   /// Le CRA est-il REÇU (date) ; « validé » est le statut VALIDE.
   recuLe    DateTime?
 
@@ -2316,12 +2316,11 @@ model CraMensuel {
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
+  /// Lot « Finance au jour et HNO » : les heures non ouvrées du mois.
+  hno       HnoCra[]
 
   @@index([mois])
   @@index([candidatId])
-  /// Lot « Finance au jour et HNO » : les heures non ouvrées du mois.
-  hno HnoCra[]
-
   @@map("cra_mensuels")
 }
 
@@ -2337,14 +2336,14 @@ model MajorationHno {
   mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
 
   /// VENTE | ACHAT (`COTES_HNO`).
-  cote  String
+  cote   String
   /// SAMEDI | DIMANCHE_FERIE | NUIT | ASTREINTE (`TYPES_HNO`).
-  type  String
+  type   String
   /// AUCUNE | POURCENT | MONTANT (`MODES_MAJORATION_HNO`).
-  mode  String @default("AUCUNE")
+  mode   String @default("AUCUNE")
   /// POURCENT : centièmes de % (25 % → 2500) ; MONTANT : centimes, par jour,
   /// par heure ou par astreinte selon le type (règle 27).
-  valeur Int   @default(0)
+  valeur Int    @default(0)
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -2488,11 +2487,11 @@ model FactureClient {
   reference String?
 
   /// LOT 17 — envoyée au client le (saisie). Aucun outil ne le dit.
-  envoyeeLe        DateTime?
+  envoyeeLe       DateTime?
   /// Qui a dit « réglée » : SAISIE ou QONTO (`SOURCES_REGLEMENT`). Qonto,
   /// allumé, coche une facture SAISIE de même numéro sans en créer une
   /// seconde.
-  reglementSource  String?
+  reglementSource String?
 
   sourceExterne   String
   sourceExterneId String   @unique
@@ -3391,16 +3390,16 @@ model ParametresPilotage {
   /// part : le CRM reprend la lecture par les règles. Décision de Louis du
   /// 07/12/2026 : 100 $ par mois, alerte à 80 $ — un MONTANT, pas un
   /// pourcentage.
-  plafondIaDollarsMois Int @default(100)
-  alerteIaDollarsMois  Int @default(80)
+  plafondIaDollarsMois  Int     @default(100)
+  alerteIaDollarsMois   Int     @default(80)
   /// LOT 20 — CLAUDE S'ACTIVE SANS LIVRAISON, par le COSMIC FOUNDER
   /// (permission `ACTIVER_CLAUDE`, Administration › IA), séparément pour le
   /// dossier de compétences et pour la détection des profils d'un besoin.
   /// ÉTEINT par défaut ; sans clé Anthropic posée, il ne s'allume pas — et
   /// une bascule allumée sans clé ne vaut rien (`etatActivationClaude`).
-  claudeDossierActif Boolean @default(false)
-  claudeProfilsActif Boolean @default(false)
-  claudeReunionsActif Boolean @default(false)
+  claudeDossierActif    Boolean @default(false)
+  claudeProfilsActif    Boolean @default(false)
+  claudeReunionsActif   Boolean @default(false)
   claudeActualitesActif Boolean @default(false)
 
   /// LOT « INTELLIGENCE DE COMPTE » — LES SIX POIDS DU SCORE DE COMPTE,
@@ -3815,6 +3814,35 @@ model CoutSaisi {
 
   @@unique([candidatId, mois])
   @@map("couts_saisis")
+}
+
+/// LES JOURS RETENUS POUR LE VARIABLE (décision de Louis du 08/12/2026).
+/// Sans CRA, les jours d'un consultant sont les jours THÉORIQUES de sa mission
+/// (jours ouvrés, fériés exclus, × occupation) : ils se calculent, rien n'est
+/// stocké. Une ligne ici est une CORRECTION, saisie par un Founder dans
+/// « Variable à valider » avant de valider le mois : elle l'emporte sur tout
+/// le reste — CRA, factures, théorique. Un mois validé ne se corrige plus
+/// (`refusDansLePasseValide`). Journalisée, objet `JOURS_VARIABLE`.
+model JoursVariable {
+  id String @id @default(cuid())
+
+  missionId String
+  mission   Mission @relation(fields: [missionId], references: [id], onDelete: Restrict)
+
+  /// « AAAA-MM », comme un CRA.
+  mois           String
+  /// En centièmes de jour (règle 27). VIDE = la correction est retirée : on
+  /// revient au calcul. La ligne reste, avec son journal (règle 8).
+  joursCentiemes Int?
+
+  saisiParId String?
+  saisiPar   Utilisateur? @relation("JoursVariableSaisisPar", fields: [saisiParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([missionId, mois])
+  @@map("jours_variable")
 }
 
 /// UN MOIS DE VARIABLE VALIDÉ POUR LA PAIE (lot « Variable »). Une fois écrit,

@@ -150,6 +150,7 @@ async function main() {
   await db.ouvertureDeCompte.deleteMany();
   // Les accords de démarrage (lot 11b) pointent vers leur mission en `Restrict`.
   await db.accordDemarrage.deleteMany();
+  await db.joursVariable.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();
   // Lot « Intelligence de compte » : avant les candidats, comptes et contacts.
