@@ -10,10 +10,7 @@
  * =============================================================================
  */
 
-import type { ReactNode } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -23,21 +20,28 @@ import { INDICATEURS_OBJECTIF, lireReferentiel, sensIndicateur } from "@/lib/ref
 import { formaterValeurIndicateur } from "@/lib/rythme";
 import { listerDossiersRh } from "@/lib/services/competences";
 import { lireTableauQualite, valeurPourObjectif, type MesuresQualite } from "@/lib/services/indicateurs-qualite";
-import { contexteLecture } from "@/lib/utilisateur-courant";
+import { aLaPermission } from "@/lib/services/droits";
+import type { Contexte } from "@/lib/services/contexte";
 
-const ADRESSE = "/tableau-de-bord?onglet=qualite";
-
-export async function OngletQualite({
+/**
+ * LOT D : l'ancien onglet « Qualité » est devenu une SECTION de l'onglet
+ * « Alertes », pour qui lit les indicateurs (`voitLesIndicateursQualite`).
+ * Les liens vers le registre ne s'offrent qu'à qui pilote la qualité : les
+ * Founders lisent les indicateurs, ils n'ouvrent pas le registre (règle 55).
+ */
+export async function IndicateursQualite({
   parametres,
-  onglets,
+  adresse,
+  contexte,
 }: {
   parametres: { echelle?: string; periode?: string };
-  onglets: ReactNode;
+  adresse: string;
+  contexte: Contexte;
 }) {
-  const contexte = await contexteLecture();
   const echelle = parametres.echelle === "ANNEE" ? "ANNEE" : "TRIMESTRE";
   const resultat = await lireTableauQualite({ echelle, periode: parametres.periode }, contexte);
-  if (!resultat.succes) notFound();
+  if (!resultat.succes) return null;
+  const pilote = aLaPermission(contexte, "QUALITE_PILOTER");
   const { mesures, objectifs, periode } = resultat.donnees;
 
   const dossiers = fonctionActive("BILANS_RH") ? await listerDossiersRh(contexte) : null;
@@ -50,7 +54,7 @@ export async function OngletQualite({
   const trimestre = clePeriode(maintenant, "TRIMESTRE");
   const trimestrePrecedent = periodePrecedente(trimestre, "TRIMESTRE");
   const annee = clePeriode(maintenant, "ANNEE");
-  const lien = (e: string, p: string) => `${ADRESSE}&echelle=${e}&periode=${p}`;
+  const lien = (e: string, p: string) => `${adresse}&echelle=${e}&periode=${p}#qualite`;
   const choix = [
     { libelle: "Ce trimestre", echelle: "TRIMESTRE", periode: trimestre },
     { libelle: "Trimestre précédent", echelle: "TRIMESTRE", periode: trimestrePrecedent },
@@ -60,17 +64,16 @@ export async function OngletQualite({
   const indicateurs = INDICATEURS_OBJECTIF.filter((i) => "qualite" in i && i.qualite);
 
   return (
-    <>
-      <EnTetePage
-        onglets={onglets}
-        titre="Tableau de bord"
-        sousTitre={
-          objectifs
+    <section id="qualite" aria-label="Indicateurs qualité" className="scroll-mt-24 space-y-4">
+      <div>
+        <h2 className="text-base font-semibold text-texte">Indicateurs qualité ISO 9001</h2>
+        <p className="text-sm text-texte-doux">
+          {objectifs
             ? "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3), face à vos objectifs qualité."
-            : "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3)."
-        }
-      />
-      <div className="space-y-6 p-4 sm:p-8">
+            : "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3)."}
+        </p>
+      </div>
+      <div className="space-y-6">
         <nav aria-label="Période" className="flex flex-wrap items-center gap-2 text-sm">
           {choix.map((option) => (
             <Link
@@ -130,6 +133,7 @@ export async function OngletQualite({
           ) : null}
         </div>
 
+        {pilote ? (
         <Carte>
           <EnTeteCarte titre="Aller plus loin" />
           <ul className="space-y-1 px-5 py-4 text-sm">
@@ -154,8 +158,9 @@ export async function OngletQualite({
             ) : null}
           </ul>
         </Carte>
+        ) : null}
       </div>
-    </>
+    </section>
   );
 }
 

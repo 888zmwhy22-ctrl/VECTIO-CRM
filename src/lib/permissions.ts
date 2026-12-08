@@ -433,6 +433,12 @@ export const PERMISSIONS = [
     aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction.",
   },
   {
+    valeur: "VOIR_INDICATEURS_QUALITE",
+    domaine: "QUALITE",
+    libelle: "Voir les indicateurs qualité",
+    aide: "Lire, dans l'onglet Alertes du tableau de bord, les indicateurs ISO 9001 de son périmètre (satisfaction, renouvellement, délai jusqu'au premier CV, réclamations, actions en retard). Lire seulement : le registre, les réglages et le dossier ISO restent à qui pilote la qualité.",
+  },
+  {
     valeur: "RH_ENTRETIENS",
     domaine: "QUALITE",
     libelle: "Bilans, entretiens et formations de tous",

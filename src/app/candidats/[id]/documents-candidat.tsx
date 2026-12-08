@@ -44,7 +44,7 @@ export function DocumentsCandidat({
   const aUnCv = documents.some((document) => document.type === "CV" && !document.fichierEffaceLe);
 
   return (
-    <Carte>
+    <Carte id="documents" className="scroll-mt-24">
       <EnTeteCarte
         titre="Documents"
         action={

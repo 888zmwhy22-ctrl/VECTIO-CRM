@@ -76,6 +76,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_FINANCE",
       // Lot C : l'écran Direction, aux deux Founders seulement.
       "VOIR_DIRECTION",
+      "VOIR_INDICATEURS_QUALITE",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
@@ -147,6 +148,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_FINANCE",
       // Lot C : l'écran Direction, aux deux Founders seulement.
       "VOIR_DIRECTION",
+      "VOIR_INDICATEURS_QUALITE",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",

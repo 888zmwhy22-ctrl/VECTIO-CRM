@@ -309,6 +309,17 @@ export function refusQualite(contexte: Contexte): EchecService | null {
   return aLaPermission(contexte, "QUALITE_PILOTER") ? null : echecIntrouvable("Cette page n'existe pas.");
 }
 
+/**
+ * LOT D — LES INDICATEURS QUALITÉ À LIRE : qui pilote la qualité, et les
+ * Founders (`VOIR_INDICATEURS_QUALITE`, décision de Louis du 08/12/2026 :
+ * « les Founders voient tout, plus les indicateurs qualité ISO 9001 »). Lire
+ * seulement : le registre et les réglages restent fermés par `refusQualite`.
+ */
+export function voitLesIndicateursQualite(contexte: Contexte): boolean {
+  if (refusFonctionEteinte("QUALITE_ISO")) return false;
+  return aLaPermission(contexte, "QUALITE_PILOTER") || aLaPermission(contexte, "VOIR_INDICATEURS_QUALITE");
+}
+
 /** Le refus d'une lecture financière : « introuvable », comme une adresse tapée (règle 10). */
 export function refusSansFinance(contexte: Contexte): EchecService | null {
   return voitLaFinance(contexte) ? null : echecIntrouvable("Cette page n'existe pas.");
