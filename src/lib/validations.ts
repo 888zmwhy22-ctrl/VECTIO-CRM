@@ -40,6 +40,7 @@ import {
   SENS_ACTIVITE,
   STATUTS_TACHE,
   STATUTS_CANDIDAT,
+  STATUTS_PERSONNE,
   SOURCES_CANDIDAT,
   TYPES_CONTRAT,
   CONTRATS_PROPOSABLES,
@@ -1578,6 +1579,11 @@ export const schemaDecisionAccord = z.object({
 /** Changement de statut (mise en veille, désistement, reprise du processus). */
 export const schemaStatutCandidat = z.object({
   statut: parmiReferentiel(STATUTS_CANDIDAT),
+});
+
+/** Lot E : le statut de la personne, choisi d'un clic. */
+export const schemaStatutPersonne = z.object({
+  statut: parmiReferentiel(STATUTS_PERSONNE),
 });
 
 /**

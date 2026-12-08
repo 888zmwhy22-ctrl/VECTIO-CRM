@@ -467,7 +467,7 @@ const ALLUMES_LE_7_DECEMBRE = [
   "BIBLIOTHEQUE_DOCUMENTAIRE", "CONTRATS_VIGILANCE", "MOULINETTE_TJM", "AIDE_APPEL", "DOCUMENTS_MISSION",
   "EXPORTS", "JOURNAL_RESERVE", "ESPACE_FINANCE", "ANTI_DOUBLE_APPEL",
   "CORRESPONDANCE_BESOIN", "MENU_COURT", "JOURNEE_ESSENTIELLE", "RAPPELS_PLUTOT_QUE_BLOCAGES",
-  "PARCOURS_EXPRESS", "POINT_HEBDO_AUTO", "TABLEAU_DE_BORD_UNIQUE",
+  "PARCOURS_EXPRESS", "POINT_HEBDO_AUTO",
 ];
 
 /**
@@ -508,4 +508,26 @@ export function rallumerPendantCeFichier(...cles: string[]) {
   afterAll(() => {
     for (const [cle, valeur] of avant) if (valeur) catalogue[cle].misDeCote = valeur;
   });
+}
+
+/**
+ * VRAI si `valeur` porte le nombre `n` : comme nombre dans un champ, ou comme
+ * MOT dans un texte (« 777 », « 777 € »), jamais collé à d'autres chiffres ou
+ * lettres (une empreinte hexadécimale en contient de tout).
+ *
+ * Remplace `JSON.stringify(x)).not.toContain("777")` : les noms des tests
+ * portent un horodatage (« Crédit Est 1796737177759-5 ») qui contient tôt ou
+ * tard n'importe quelle suite de chiffres, et le test devenait rouge par
+ * hasard (correction du 08/12/2026).
+ */
+export function porteLeNombre(valeur: unknown, n: number): boolean {
+  const motif = new RegExp(`(^|[^0-9A-Za-z])${n}([^0-9A-Za-z]|$)`);
+  const parcourir = (v: unknown): boolean => {
+    if (typeof v === "number" || typeof v === "bigint") return Number(v) === n;
+    if (typeof v === "string") return motif.test(v);
+    if (Array.isArray(v)) return v.some(parcourir);
+    if (v && typeof v === "object") return Object.values(v).some(parcourir);
+    return false;
+  };
+  return parcourir(valeur);
 }

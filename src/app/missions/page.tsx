@@ -167,6 +167,9 @@ export default async function PageMissions({
             <Tableau enCartes>
               <EnTeteTableau>
                 <LigneTableau>
+                  {/* Lot E (décision de Louis du 08/12/2026) : le besoin, le démarrage, puis le consultant. */}
+                  <Th>Besoin</Th>
+                  <Th>Démarrage</Th>
                   <Th>Consultant</Th>
                   <Th>Client</Th>
                   <Th>Statut</Th>
@@ -190,6 +193,19 @@ export default async function PageMissions({
                         <Link
                           href={`/missions/${mission.id}`}
                           className="font-medium text-texte transition-colors hover:text-marque-texte"
+                        >
+                          {mission.besoin?.titre ?? "Mission sans besoin"}
+                        </Link>
+                      </Td>
+                      <Td libelle="Démarrage" className="whitespace-nowrap text-texte-doux">
+                        {formaterDate(mission.demarrageReelLe ?? mission.demarragePrevuLe)}
+                        {mission.demarrageReelLe ? null : <p className="text-xs text-texte-faible">prévu</p>}
+                      </Td>
+                      <Td libelle="Consultant">
+                        {/* La fiche consultant s'ouvre quel que soit le statut de la personne. */}
+                        <Link
+                          href={`/consultants/${mission.candidat.id}`}
+                          className="text-texte transition-colors hover:text-marque-texte"
                         >
                           {nomComplet(mission.candidat.prenom, mission.candidat.nom)}
                         </Link>

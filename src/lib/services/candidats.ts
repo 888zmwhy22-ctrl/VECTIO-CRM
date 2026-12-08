@@ -48,6 +48,7 @@ import {
   schemaCompletionCandidat,
   schemaRechercheDoublons,
   schemaStatutCandidat,
+  schemaStatutPersonne,
 } from "@/lib/validations";
 import {
   echec,
@@ -979,6 +980,47 @@ export async function changerStatutCandidat(
       where: { id },
       data: { statut: analyse.data.statut },
     });
+    await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(candidat);
+}
+
+/**
+ * LE STATUT DE LA PERSONNE, D'UN CLIC (lot E) : salarié en CDI ou en CDD,
+ * freelance, porté, externe. Il s'écrit dans les champs qui existent déjà —
+ * `typeContrat`, et `propositionContrat` quand une Propal l'a fixé (sinon le
+ * statut affiché, celui de la Propal, ne suivrait pas) ; `contratTravail`
+ * pour un salarié. Passer en CDI efface la fin et le motif d'un CDD, comme
+ * la carte Contrat. Un autre statut ne touche pas au contrat de travail
+ * (règle 5 : on n'efface pas ce qu'on ne remplace pas). La fin et le motif
+ * d'un CDD restent exigés là où ils se saisissent (carte Contrat, L1242-12).
+ */
+export async function changerStatutPersonne(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Candidat>> {
+  const analyse = schemaStatutPersonne.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.candidat.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce candidat n'existe plus.");
+  if (actuel.anonymiseLe) return echecFicheAnonymisee();
+  if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const statut = analyse.data.statut;
+  const type = statut === "SALARIE_CDI" || statut === "SALARIE_CDD" ? "SALARIE" : statut;
+  const data: Prisma.CandidatUpdateInput = { typeContrat: type };
+  if (actuel.propositionContrat && type !== "LES_DEUX") data.propositionContrat = type;
+  if (statut === "SALARIE_CDI") Object.assign(data, { contratTravail: "CDI", cddFinLe: null, cddMotif: null });
+  if (statut === "SALARIE_CDD") data.contratTravail = "CDD";
+
+  const candidat = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({ where: { id }, data });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
     return modifie;
   });

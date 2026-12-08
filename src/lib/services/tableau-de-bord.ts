@@ -42,13 +42,14 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { intersection, type Perimetre } from "@/lib/perimetre";
 import {
   bornesPeriode,
   cleJour,
   clePeriode,
+  dateDeCle,
+  estCleJour,
   estDebutDePeriode,
   libellePeriode,
   periodePrecedente,
@@ -311,10 +312,14 @@ export async function lireTableauDeBord(
   const analyse = schemaTableauDeBord.safeParse(entree ?? {});
   if (!analyse.success) return echecValidation(analyse.error);
   const periodicite: PeriodiciteObjectif = analyse.data.periodicite ?? "MOIS";
+  // LOT E : n'importe quel jour mène à SA période (« la semaine du 3 mars »),
+  // passée comprise ; une clé illisible ramène à la période en cours.
   const debutPeriode =
     analyse.data.debutPeriode && estDebutDePeriode(analyse.data.debutPeriode, periodicite)
       ? analyse.data.debutPeriode
-      : clePeriode(maintenant, periodicite);
+      : analyse.data.debutPeriode && estCleJour(analyse.data.debutPeriode)
+        ? clePeriode(dateDeCle(analyse.data.debutPeriode), periodicite)
+        : clePeriode(maintenant, periodicite);
   const portee = lirePorteeDemandee(analyse.data.portee, contexte);
   const moi = contexte.utilisateurId;
   if (!moi) return reussite(null);
@@ -551,7 +556,6 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const pasSerie = pasDeLaSerie(p.debut, p.fin, p.periodicite, p.maintenant);
   const ids = p.enEquipe ? p.membres : [p.racine];
 
-  const unique = fonctionActive("TABLEAU_DE_BORD_UNIQUE");
   const jauges: Jauge[] = [];
   for (const definition of INDICATEURS_OBJECTIF) {
     const indicateur = definition.valeur as string;
@@ -560,10 +564,11 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
     if ("qualite" in definition && definition.qualite) continue;
     const objectif = reparts.find((o) => o.utilisateurId === p.racine && o.indicateur === indicateur) ?? null;
     // Une jauge sans objectif ne mesure rien : elle n'est pas affichée — sauf
-    // les ETP, qui disent la croissance du périmètre même sans cible, et,
-    // tableau de bord unique allumé (lot S6), les sept chiffres d'activité :
-    // le réalisé du mois se lit même quand personne n'a fixé d'objectif.
-    if (!objectif && indicateur !== "ETP" && !(unique && ACTIVITE_DU_MOIS.includes(indicateur))) continue;
+    // les ETP, qui disent la croissance du périmètre même sans cible, et
+    // (lot S6, permanent depuis le lot E) les sept chiffres d'activité : le
+    // réalisé se lit même quand personne n'a fixé d'objectif — les taux de
+    // transformation s'en servent.
+    if (!objectif && indicateur !== "ETP" && !ACTIVITE_DU_MOIS.includes(indicateur)) continue;
 
     const lu = luDe(indicateur);
     const cible = objectif ? (p.enEquipe ? objectif.cible : objectif.part) : null;

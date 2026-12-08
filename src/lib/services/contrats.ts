@@ -42,6 +42,7 @@ import {
   TYPES_DOCUMENT,
   valeursAutorisees,
   type EtapeModele,
+  remunerationDe,
 } from "@/lib/referentiels";
 import {
   champsAcompleter,
@@ -854,7 +855,7 @@ async function calculerVigilance(mission: MissionPourContrat, aujourdhui: string
     portage,
     montant,
     exigee: vigilanceExigee(statut, montant),
-    sousTraitance: statut === "FREELANCE" || statut === "PORTAGE",
+    sousTraitance: remunerationDe(statut) === "TJM",
     etats: etatVigilance(pieces, { portage, aujourdhui }),
     pieces,
   };
@@ -1069,7 +1070,7 @@ async function actionsDocuments(
 
   const [missions, contrats] = await Promise.all([
     db.mission.findMany({
-      where: { ...ACTIF, ...missionsVues, statut: { in: ["EN_COURS", "A_DEMARRER"] }, candidat: { is: { OR: [{ typeContrat: { in: ["FREELANCE", "PORTAGE"] } }, { propositionContrat: { in: ["FREELANCE", "PORTAGE"] } }] } } },
+      where: { ...ACTIF, ...missionsVues, statut: { in: ["EN_COURS", "A_DEMARRER"] }, candidat: { is: { OR: [{ typeContrat: { in: ["FREELANCE", "PORTAGE", "EXTERNE"] } }, { propositionContrat: { in: ["FREELANCE", "PORTAGE", "EXTERNE"] } }] } } },
       select: MISSION_POUR_CONTRAT,
     }),
     db.document.findMany({

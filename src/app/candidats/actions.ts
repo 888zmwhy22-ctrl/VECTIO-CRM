@@ -128,6 +128,18 @@ export async function changerStatutCandidat(id: string, statut: string): Promise
   return { succes: true, id };
 }
 
+/** Lot E : le statut de la personne (CDI, CDD, freelance, porté, externe), d'un clic. */
+export async function changerStatutPersonne(id: string, statut: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCandidats.changerStatutPersonne(id, { statut }, await contexteCourant()),
+    "Le statut n'a pas pu être modifié.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichir(id);
+  return { succes: true, id };
+}
+
 /**
  * Lot « Débloquer en un clic » : un champ complété depuis la fenêtre d'un
  * blocage. Le service n'écrit que ce qui arrive rempli.

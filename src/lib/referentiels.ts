@@ -574,6 +574,12 @@ export const TYPES_CONTRAT = [
     ton: "accent",
     aide: "Salarié d'une société de portage, facturé au TJM : traité comme un freelance.",
   },
+  {
+    valeur: "EXTERNE",
+    libelle: "Externe (sous-traitant)",
+    ton: "accent",
+    aide: "Salarié d'une autre société, achetée en sous-traitance au TJM (lot E) : traité comme un freelance.",
+  },
   { valeur: "LES_DEUX", libelle: "Ouvert aux deux", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
@@ -600,6 +606,7 @@ export function remunerationDuContrat(type: TypeContrat): Remuneration {
       return "SALAIRE";
     case "FREELANCE":
     case "PORTAGE":
+    case "EXTERNE":
       return "TJM";
     case "LES_DEUX":
       return "LES_DEUX";
@@ -619,6 +626,54 @@ export function lireTypeContratConnu(valeur: string | null | undefined): TypeCon
 export function remunerationDe(valeur: string | null | undefined): Remuneration | null {
   const type = lireTypeContratConnu(valeur);
   return type ? remunerationDuContrat(type) : null;
+}
+
+/**
+ * LE STATUT D'UNE PERSONNE, EN UN CLIC (lot E, décision de Louis du
+ * 08/12/2026) : salarié en CDI ou en CDD, freelance, porté, externe. Ce n'est
+ * pas une colonne de plus : chaque choix s'écrit dans les champs qui existent
+ * déjà — `typeContrat` (et `propositionContrat` quand une Propal est faite),
+ * et `contratTravail` pour un salarié. `statutPersonneDe` relit le choix.
+ */
+export const STATUTS_PERSONNE = [
+  { valeur: "SALARIE_CDI", libelle: "Salarié · CDI", ton: "info" },
+  { valeur: "SALARIE_CDD", libelle: "Salarié · CDD", ton: "info", aide: "Sa date de fin et son motif se saisissent dans la carte Contrat." },
+  { valeur: "FREELANCE", libelle: "Freelance", ton: "accent" },
+  { valeur: "PORTAGE", libelle: "Porté (portage salarial)", ton: "accent" },
+  { valeur: "EXTERNE", libelle: "Externe (sous-traitant)", ton: "accent" },
+  { valeur: "LES_DEUX", libelle: "À préciser (ouvert aux deux)", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type StatutPersonne = (typeof STATUTS_PERSONNE)[number]["valeur"];
+
+/** Le statut d'une personne relu sur sa fiche ; « SALARIE_CDI » faute de CDD déclaré. */
+export function statutPersonneDe(personne: {
+  propositionContrat: string | null;
+  typeContrat: string | null;
+  contratTravail: string | null;
+}): StatutPersonne | null {
+  const type = personne.propositionContrat ?? personne.typeContrat;
+  if (!type) return null;
+  if (type === "SALARIE") return personne.contratTravail === "CDD" ? "SALARIE_CDD" : "SALARIE_CDI";
+  return STATUTS_PERSONNE.some((entree) => entree.valeur === type) ? (type as StatutPersonne) : null;
+}
+
+/**
+ * LE LIBELLÉ D'UNE ÉTAPE DE RECRUTEMENT, selon le statut de la personne
+ * (lot E, décision de Louis du 08/12/2026) : l'étape de signature se lit
+ * « RH+ (CDI / CDD) » pour un salarié, « Signé freelance », « Signé
+ * portage ». La VALEUR stockée reste `RH_PLUS` (règle 14). Le contrat lu est
+ * celui proposé, sinon le statut recherché.
+ */
+export function libelleEtapeRecrutement(etape: string, contrat?: string | null): string {
+  if (etape === "RH_PLUS") {
+    const type = lireTypeContratConnu(contrat);
+    if (type === "FREELANCE") return "Signé freelance";
+    if (type === "PORTAGE") return "Signé portage";
+    if (type === "EXTERNE") return "Signé sous-traitance";
+    if (type === "SALARIE") return "RH+ (CDI / CDD)";
+  }
+  return libelle(ETAPES_RECRUTEMENT, etape);
 }
 
 /**

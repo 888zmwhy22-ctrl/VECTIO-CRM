@@ -34,6 +34,7 @@ export function SelecteurRapide({
   desactive = false,
   largeur = "w-[14rem]",
   aligne = "fin",
+  invite,
 }: {
   valeurInitiale: string;
   options: readonly EntreeReferentiel<string>[];
@@ -49,6 +50,8 @@ export function SelecteurRapide({
   largeur?: string;
   /** Côté vers lequel pousser la liste et son message d'erreur. */
   aligne?: "fin" | "debut";
+  /** Ce que dit la liste tant que rien n'est choisi (lot E : « Statut à préciser »). */
+  invite?: string;
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -98,6 +101,7 @@ export function SelecteurRapide({
           desactive={enCours || desactive}
           surChangement={changer}
           className={largeur}
+          placeholder={invite}
         />
         {enCours ? (
           <Loader2 className="absolute top-1/2 -left-6 size-4 -translate-y-1/2 animate-spin text-marque-texte" />

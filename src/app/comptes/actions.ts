@@ -72,6 +72,19 @@ export async function declarerClientHistorique(id: string, coche: boolean): Prom
   return { succes: true, id };
 }
 
+/** Lot E : un champ de la vue d'ensemble, modifié sur place. */
+export async function modifierChampCompte(id: string, champ: string, valeur: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.modifierChampCompte(id, { champ, valeur }, await contexteCourant()),
+    "La modification n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath(`/comptes/${id}`);
+  revalidatePath("/comptes");
+  return { succes: true, id };
+}
+
 /** Aide à l'appel : « Référence citable ». */
 export async function declarerReferenceCitable(id: string, coche: boolean): Promise<ResultatAction> {
   const resultat = await appelerService(

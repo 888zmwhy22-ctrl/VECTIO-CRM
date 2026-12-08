@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { lireBaseMoulinette, lireParametresMoulinette } from "@/lib/services/moulinette";
-import { attendreEchec, attendreReussite, contexteDUn, contexteDuCodeAvec, creerCandidatEnBase, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDUn, contexteDuCodeAvec, creerCandidatEnBase, creerUtilisateur, porteLeNombre } from "../outils";
 
 async function parametres() {
   await db.parametresFinanciers.deleteMany();
@@ -74,12 +74,12 @@ describe("la base de calcul d'une personne", () => {
       ),
     );
     expect(base).toMatchObject({ base: { origine: "PRETENTION", centimes: 4_500_000 }, salaireReserve: true });
-    expect(JSON.stringify(base)).not.toContain("5000000");
+    expect(porteLeNombre(base, 5_000_000)).toBe(false);
 
     // Sans cette case, ni salaire ni prétention : aucune base, et rien ne fuit.
     const sansCase = attendreReussite(await lireBaseMoulinette(consultant.id, contexteDUn(recruteur)));
     expect(sansCase).toMatchObject({ base: null });
-    expect(JSON.stringify(sansCase)).not.toContain("4500000");
+    expect(porteLeNombre(sansCase, 4_500_000)).toBe(false);
   });
 
   it("le TJM proposé d'un freelance, sinon sa prétention", async () => {

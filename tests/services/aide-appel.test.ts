@@ -21,6 +21,7 @@ import {
   creerContact,
   creerMissionEnBase,
   creerUtilisateur,
+  porteLeNombre,
 } from "../outils";
 
 let numero = 0;
@@ -111,7 +112,8 @@ describe("le panneau « Pour accrocher »", () => {
     expect(tout).not.toContain("Caché");
     // Le consultant n'est cité que par son prénom, dans l'historique.
     expect(aide.personnes?.anciens ?? []).toEqual([]);
-    expect(tout).not.toContain("777");
+    // Le TJM vendu (777) n'est nulle part : ni comme nombre, ni dans une phrase.
+    expect(porteLeNombre(aide, 777)).toBe(false);
     expect(tout).not.toMatch(/tjm|marge|cout/i);
   });
 

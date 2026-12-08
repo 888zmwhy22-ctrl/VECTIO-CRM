@@ -268,6 +268,68 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
 - **Rien n'est supprimé** : l'onglet Qualité n'est plus listé, son composant
   est devenu `IndicateursQualite`.
 
+### Lot E — écrans (08/12/2026)
+
+- **Mode appel** : « Suivant sans appeler » passe au contact suivant sans
+  rien consigner (la session le retient, option `passes` de
+  `lireSessionAppel`). Un contact SANS NUMÉRO n'entre plus dans la file : il
+  est compté dans le total et rangé dans « À enrichir », avec un lien vers
+  sa fiche pour y ajouter un numéro.
+- **Besoins & RT** : le CA estimé est retiré ; l'en-tête de colonne ne dit
+  plus que « N sans TJM ».
+- **Missions** : colonnes Besoin, Démarrage, Consultant (lien vers sa page),
+  puis Client, Statut, TJM / marge, Fin, Porteur.
+- **Statut de la personne** en un clic (en-tête des fiches candidat et
+  consultant) : Salarié CDI, Salarié CDD, Freelance, Porté, Externe
+  (sous-traitant), À préciser — `STATUTS_PERSONNE`, service
+  `changerStatutPersonne`, journalisé. « Externe » est une NOUVELLE valeur de
+  `TYPES_CONTRAT` (`EXTERNE`, payé au TJM, donc soumis à la vigilance comme
+  un freelance — règles 35 et 51). Texte, aucune migration. La fin et le
+  motif d'un CDD restent dans la carte Contrat (obligation légale, règle 62).
+- **L'étape de signature** se nomme selon le contrat visé : « RH+ (CDI /
+  CDD) », « Signé freelance », « Signé portage », « Signé sous-traitance »
+  (`libelleEtapeRecrutement`). La valeur stockée reste `RH_PLUS` (règle 14).
+  Le contrat non déposé bloquait déjà le D+ et figure dans l'onglet Alertes.
+- **« Pour passer en EC1 »** est la première carte de la fiche candidat :
+  identité, poste et années, disponibilité, prétention (masquée selon la
+  règle 55), dernier CV, compétences, et un lien « Compléter ».
+- **Fiche compte en deux onglets** : « Vue d'ensemble » (besoins, missions,
+  échanges, notes, contrats, informations MODIFIABLES SUR PLACE — un crayon
+  par champ, service `modifierChampCompte` qui repasse par `modifierCompte`,
+  donc mêmes contrôles, SIRET compris) et « Organigramme et contacts » (la
+  carte, puis le tableau de tous les contacts par entité, direction et
+  « reporte à »). Les anciens onglets (besoins, missions, échanges,
+  informations) ramènent à la vue d'ensemble. Doublons retirés : aperçu de
+  l'organigramme, derniers échanges et besoins affichés deux fois.
+  « Reporte à » nomme un responsable rattaché à un autre compte visible
+  (maison-mère) ; un responsable hors périmètre se dit « hors de votre
+  périmètre ».
+- **Dossier de compétences** : le bouton est toujours visible (fiche
+  candidat, fiche consultant, chaque positionné d'un besoin). Fermé, la page
+  dit « Activez Claude dans Administration › IA » et renvoie au dépôt
+  manuel.
+- **Tableau de bord** : un champ date ouvre N'IMPORTE QUELLE période, passée
+  comprise (le jour choisi est ramené à sa semaine, son mois…). Les
+  indicateurs du recrutement, l'entonnoir EC1 → Propal → RH+ et « Pourquoi
+  on perd des candidats » reviennent sur l'onglet « Tableau de bord ». Taux
+  de transformation P+ → RDV → Besoin → CV envoyés → RT → R+ → D+ et EC1 →
+  Propal → RH+ (`src/lib/taux-transformation.ts`, pur : un taux sans
+  dénominateur est « — », jamais 0 %).
+- **Suppressions et dépendances vérifiées** :
+  - `onglets/business.tsx` et `onglets/recrutement.tsx` SUPPRIMÉS : ils
+    étaient déjà masqués en recette et en production (interrupteur
+    `TABLEAU_DE_BORD_UNIQUE` allumé) ; leurs adresses ramènent au tableau.
+    Ce qu'ils montraient en plus — comparaisons par ingénieur d'affaires,
+    agence et entité, actions du jour — n'est plus affiché ; l'Explorateur
+    (Finance, ⌘K) fait les ventilations.
+  - Interrupteur `TABLEAU_DE_BORD_UNIQUE` RETIRÉ (règle 40 : fonction
+    terminée, toujours allumée).
+  - GARDÉS, parce que d'autres en dépendent : les services
+    `lireEntonnoir`, `lireDetailPar…`, `lireActionsDuJour` (API et
+    explorateur) ; les valeurs d'export `TABLEAU_BUSINESS` et
+    `TABLEAU_RECRUTEMENT` (écrites dans les traces d'accès passées).
+  - Aucune table ni colonne touchée.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

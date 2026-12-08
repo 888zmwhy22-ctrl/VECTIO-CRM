@@ -292,17 +292,16 @@ describe("les jauges", () => {
     expect(jauge.moisDeReference).toBeTruthy();
   });
 
-  it("règle éteinte : un indicateur sans objectif n'a pas de jauge ; l'ETP en a une à chaque échelle, même sans cible", () =>
-    enProduction(async () => {
-      const { manager } = await pyramide();
-      // Un stock se lit à toutes les échelles, la semaine comprise.
-      const semaine = await lire(manager);
-      expect(semaine.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
+  it("l'ETP a sa jauge à chaque échelle, même sans cible (lot E : plus de règle éteinte)", async () => {
+    const { manager } = await pyramide();
+    // Un stock se lit à toutes les échelles, la semaine comprise.
+    const semaine = await lire(manager);
+    expect(semaine.jauges.map((j) => j.indicateur)).toContain("ETP");
 
-      const mois = await lire(manager, { periodicite: "MOIS" });
-      expect(mois.jauges.map((j) => j.indicateur)).toEqual(["ETP"]);
-      expect(mois.jauges[0].cible).toBeNull();
-    }));
+    const mois = await lire(manager, { periodicite: "MOIS" });
+    const etp = mois.jauges.find((j) => j.indicateur === "ETP");
+    expect(etp?.cible).toBeNull();
+  });
 
   it("lot S6 : les sept chiffres d'activité ont leur jauge même sans objectif, sans cible ni jugement", async () => {
     const { manager } = await pyramide();

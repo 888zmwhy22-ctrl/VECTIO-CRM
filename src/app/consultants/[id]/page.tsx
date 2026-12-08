@@ -35,6 +35,11 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { aLaPermission } from "@/lib/services/droits";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
+import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
+import { changerStatutPersonne } from "@/app/candidats/actions";
+import { STATUTS_PERSONNE, statutPersonneDe } from "@/lib/referentiels";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +66,7 @@ export default async function FicheConsultantPage({
 }) {
   const { id } = await params;
   const contexte = await contexteLecture();
+  const dossierOuvert = await dossierCompetencesOuvert();
 
   const [resultat, journal] = await Promise.all([
     lireFicheConsultant(id, contexte),
@@ -104,9 +110,24 @@ export default async function FicheConsultantPage({
             {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
               <BoutonExportPersonne genre="CANDIDAT" id={consultant.id} />
             ) : null}
+            {/* Lot E : le statut de la personne se change d'un clic ; le service
+                juge le droit sur la fiche. */}
+            {consultant.archiveLe || consultant.anonymiseLe ? null : (
+              <SelecteurRapide
+                valeurInitiale={statutPersonneDe(consultant) ?? ""}
+                options={STATUTS_PERSONNE}
+                libelle="Statut de la personne"
+                enregistrer={changerStatutPersonne.bind(null, consultant.id)}
+                largeur="w-[15rem]"
+                invite="Statut à préciser"
+              />
+            )}
             <BoutonLien href={`/candidats/${consultant.id}`} variante="secondaire">
               Fiche de recrutement
             </BoutonLien>
+            {consultant.anonymiseLe ? null : (
+              <BoutonDossierCompetences candidatId={consultant.id} ouvert={dossierOuvert} taille="md" />
+            )}
           </>
         }
       />

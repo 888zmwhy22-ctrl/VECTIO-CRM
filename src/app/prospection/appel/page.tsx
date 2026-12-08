@@ -21,7 +21,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { addDays, format, setHours, setMinutes } from "date-fns";
-import { ChevronLeft, Download, ListChecks, ListPlus, Mail, PartyPopper, Phone, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ListChecks, ListPlus, Mail, PartyPopper, Phone, SlidersHorizontal } from "lucide-react";
 import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { db } from "@/lib/db";
 import { peutExporter } from "@/lib/services/exports";
@@ -80,6 +80,8 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   const requete = versRequete(filtres);
   const depuisBrut = un(brut.depuis);
   const contactDemande = un(brut.contact) ?? null;
+  // Lot E : les contacts passés sans appel (« Suivant »), renvoyés en fin de file.
+  const passes = (un(brut.passes) ?? "").split(",").filter(Boolean).slice(0, 200);
 
   // La session commence ici : on pose son heure de début dans l'adresse.
   const depuis = depuisBrut ? new Date(depuisBrut) : null;
@@ -87,6 +89,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     const p = new URLSearchParams(requete);
     p.set("depuis", depuis && !Number.isNaN(depuis.getTime()) ? depuis.toISOString() : new Date().toISOString());
     if (contactDemande) p.set("contact", contactDemande);
+    if (passes.length > 0) p.set("passes", passes.join(","));
     redirect(`/prospection/appel?${p.toString()}`);
   }
 
@@ -96,7 +99,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   await relireAvantAffichage(contexte, new Date());
 
   const [session, options, enregistres, listes, inconnus] = await Promise.all([
-    lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
+    lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande, passes }, contexte),
     lireOptionsFiltresProspection(contexte),
     listerFiltresProspection(contexte),
     db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } }),
@@ -104,11 +107,13 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     listerAppelsInconnus(contexte),
   ]);
 
-  const adresseSession = (() => {
+  const adresseAvecPasses = (liste: readonly string[]) => {
     const p = new URLSearchParams(requete);
     p.set("depuis", depuis.toISOString());
+    if (liste.length > 0) p.set("passes", liste.join(","));
     return `/prospection/appel?${p.toString()}`;
-  })();
+  };
+  const adresseSession = adresseAvecPasses(passes);
   // Sans base de prospection, terminer une session ramène à Ma journée.
   const adresseBase = "/tableau-de-bord?onglet=journee";
   // Lot 12 : l'export reste aux Founders (EXPORTER_DONNEES) ; le service décide.
@@ -239,6 +244,26 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               Changer les critères
             </a>
           </Carte>
+          {session.aEnrichir.length > 0 ? (
+            // Lot E : sans numéro, on ne peut pas appeler — ils sortent de la
+            // file et attendent ici qu'on complète leur fiche.
+            <Carte className="mt-4 overflow-hidden" data-a-enrichir={session.aEnrichir.length}>
+              <div className="flex flex-col gap-0.5 border-b border-bordure px-4 py-3">
+                <span className="font-bold text-texte">À enrichir · {session.aEnrichir.length}</span>
+                <span className="text-xs text-texte-doux">Sans numéro : sortis de la file, ajoutez un numéro pour les appeler.</span>
+              </div>
+              <ul className="max-h-72 overflow-y-auto">
+                {session.aEnrichir.map((contact) => (
+                  <li key={contact.id} className="border-b border-bordure/60 px-4 py-2 text-sm last:border-b-0">
+                    <Link href={`/contacts/${contact.id}/modifier`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
+                      {contact.nom}
+                    </Link>
+                    {contact.compte ? <span className="text-xs text-texte-doux"> · {contact.compte}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </Carte>
+          ) : null}
           {inconnus.succes && inconnus.donnees.total > 0 ? (
             <Link
               href="/utilisateur/connexions#appels-inconnus"
@@ -325,6 +350,22 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 ) : null}
               </div>
 
+              {/* Lot E : « Suivant » toujours offert — passer sans rien consigner ;
+                  le contact revient en fin de session. */}
+              {session.suivantId ? (
+                <div className="flex justify-end">
+                  <BoutonLien
+                    href={adresseAvecPasses([...passes.filter((id) => id !== courant.id), courant.id])}
+                    taille="sm"
+                    variante="secondaire"
+                    data-passer-au-suivant=""
+                  >
+                    Suivant sans appeler
+                    <ChevronRight aria-hidden className="size-4" />
+                  </BoutonLien>
+                </div>
+              ) : null}
+
               {/* La clé fait repartir le formulaire de zéro à chaque contact. */}
               <CarteAppel
                 key={courant.id}
@@ -361,7 +402,9 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 titre={session.total === 0 ? "Personne à appeler dans cette sélection" : "Session terminée"}
                 description={
                   session.total === 0
-                    ? "Élargissez les critères ci-dessus."
+                    ? session.aEnrichir.length > 0
+                      ? `Les contacts de cette sélection n'ont pas de numéro : complétez-les (« À enrichir »), ou élargissez les critères.`
+                      : "Élargissez les critères ci-dessus."
                     : `${session.compteurs.appels} appel${session.compteurs.appels > 1 ? "s" : ""}, ${session.compteurs.decroches} décroché${session.compteurs.decroches > 1 ? "s" : ""}, ${session.compteurs.rdv} RDV posé${session.compteurs.rdv > 1 ? "s" : ""}.`
                 }
                 action={

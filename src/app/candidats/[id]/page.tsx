@@ -20,8 +20,9 @@ import { ListeTaches } from "@/components/activite/liste-taches";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { changerStatutCandidat, restaurerCandidat } from "@/app/candidats/actions";
+import { changerStatutCandidat, changerStatutPersonne, restaurerCandidat } from "@/app/candidats/actions";
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
+import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
 import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
@@ -59,7 +60,10 @@ import {
   TYPES_CONTRAT,
   remunerationDe,
   libelle,
+  libelleEtapeRecrutement,
   lireReferentiel,
+  STATUTS_PERSONNE,
+  statutPersonneDe,
 } from "@/lib/referentiels";
 import { formaterDate, formaterDateHeure, formaterNombre, nomComplet } from "@/lib/utils";
 
@@ -145,6 +149,9 @@ export default async function FicheCandidat({
     candidat.titreSejourJusquau &&
     candidat.titreSejourJusquau <= addDays(new Date(), PREAVIS_CONSERVATION_JOURS);
 
+  // Lot E : le CV le plus récent, montré en tête de fiche (les documents
+  // arrivent déjà filtrés par la visibilité, du plus récent au plus ancien).
+  const cvRecent = candidat.documents.find((document) => document.type === "CV" && !document.fichierEffaceLe) ?? null;
   // Lot 20 : le dossier s'ouvre par son interrupteur ou par « Activer Claude ».
   const dossierOuvert = await dossierCompetencesOuvert();
   // La prochaine étape, dite par un verbe : le D+ d'une mission à démarrer,
@@ -155,7 +162,7 @@ export default async function FicheCandidat({
     candidat.missionsADemarrer.length > 0
       ? { href: "#processus", libelle: "Démarrer (D+)" }
       : candidat.statut === "EN_PROCESS" && etapeVisee
-        ? { href: "#processus", libelle: etapeVisee === "PROPAL" ? "Faire la Propal" : `Passer en ${libelle(ETAPES_RECRUTEMENT, etapeVisee)}` }
+        ? { href: "#processus", libelle: etapeVisee === "PROPAL" ? "Faire la Propal" : `Passer en ${libelleEtapeRecrutement(etapeVisee, candidat.propositionContrat ?? candidat.typeContrat)}` }
         : candidat.etape === "RH_PLUS"
           ? { href: "/besoins", libelle: "Trouver un besoin" }
           : null;
@@ -168,7 +175,7 @@ export default async function FicheCandidat({
         sousTitre={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Badge ton={lireReferentiel(ETAPES_RECRUTEMENT, candidat.etape).ton} petit>
-              {libelle(ETAPES_RECRUTEMENT, candidat.etape)}
+              {libelleEtapeRecrutement(candidat.etape, candidat.propositionContrat ?? candidat.typeContrat)}
             </Badge>
             {candidat.titre ? <span className="text-texte-doux">{candidat.titre}</span> : null}
             {candidat.seniorite ? (
@@ -191,6 +198,15 @@ export default async function FicheCandidat({
         actions={
           lectureSeule ? undefined : (
             <div className="flex items-start gap-3">
+              {/* Lot E : le statut de la personne se voit et se change d'un clic. */}
+              <SelecteurRapide
+                valeurInitiale={statutPersonneDe(candidat) ?? ""}
+                options={STATUTS_PERSONNE}
+                libelle="Statut de la personne"
+                enregistrer={changerStatutPersonne.bind(null, candidat.id)}
+                largeur="w-[15rem]"
+                invite="Statut à préciser"
+              />
               <SelecteurRapide
                 valeurInitiale={candidat.statut}
                 options={STATUTS_CANDIDAT}
@@ -248,6 +264,78 @@ export default async function FicheCandidat({
       <div className="grid gap-6 p-8 lg:grid-cols-3">
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6 lg:col-span-2">
+          {/* LOT E (décision de Louis du 08/12/2026) : « Pour passer en EC1 »
+              en tête de fiche — identité, poste, compétences, disponibilité,
+              prétention et CV se lisent sans défiler. La prétention garde son
+              masque (règle 55). */}
+          <Carte data-pour-ec1>
+            <EnTeteCarte
+              titre="Pour passer en EC1"
+              action={
+                lectureSeule ? undefined : (
+                  <BoutonLien href={`/candidats/${candidat.id}/modifier`} variante="secondaire" taille="sm">
+                    Compléter
+                  </BoutonLien>
+                )
+              }
+            />
+            <div className="grid gap-x-8 px-5 py-1 xl:grid-cols-2">
+              <div className="divide-y divide-bordure">
+                <LigneInfo libelle="Identité">
+                  <span className="text-right">
+                    {nom}
+                    {candidat.email ? <span className="block text-xs text-texte-doux">{candidat.email}</span> : null}
+                    {candidat.telephone ? <span className="block text-xs text-texte-doux">{candidat.telephone}</span> : null}
+                  </span>
+                </LigneInfo>
+                <LigneInfo libelle="Poste">
+                  {candidat.titre ? (
+                    <span className="text-right">
+                      {candidat.titre}
+                      {candidat.anneesExperience !== null ? (
+                        <span className="block text-xs text-texte-doux">{candidat.anneesExperience} an(s) d&apos;expérience</span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <Vide />
+                  )}
+                </LigneInfo>
+                <LigneInfo libelle="Disponible le">{candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : <Vide />}</LigneInfo>
+                <LigneInfo libelle="Prétention">
+                  {!candidat.remunerationRecrutementVisible ? (
+                    <span className="text-texte-doux">{VALEUR_MASQUEE}</span>
+                  ) : candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
+                    <span className="text-right tabular-nums">
+                      {candidat.pretentionSalaireCentimes ? (
+                        <span className="block">{euros(candidat.pretentionSalaireCentimes)} brut / an</span>
+                      ) : null}
+                      {candidat.pretentionTjm ? <span className="block">{formaterNombre(candidat.pretentionTjm)} € / jour</span> : null}
+                    </span>
+                  ) : (
+                    <Vide />
+                  )}
+                </LigneInfo>
+                <LigneInfo libelle="CV">
+                  {cvRecent ? (
+                    <a href={`/documents/${cvRecent.id}`} className="block max-w-[14rem] truncate text-right text-marque-texte hover:underline">
+                      {cvRecent.nomFichier}
+                    </a>
+                  ) : (
+                    <Vide />
+                  )}
+                </LigneInfo>
+              </div>
+              <div className="py-2">
+                <p className="mb-1 text-xs text-texte-doux">Compétences</p>
+                {candidat.competences ? (
+                  <p className="text-sm whitespace-pre-wrap text-texte">{candidat.competences}</p>
+                ) : (
+                  <Vide />
+                )}
+              </div>
+            </div>
+          </Carte>
+
           <ProcessusCandidat
             candidatId={candidat.id}
             etape={candidat.etape}
@@ -271,6 +359,7 @@ export default async function FicheCandidat({
             }
             utilisateurs={utilisateurs}
             lectureSeule={lectureSeule}
+            contratVise={candidat.propositionContrat ?? candidat.typeContrat}
             aDemarrer={candidat.missionsADemarrer}
           />
 
@@ -366,10 +455,9 @@ export default async function FicheCandidat({
         <div className="space-y-6">
           <DemandesAccord demandes={accords.demandes} titre="Demandes de démarrage à décider" />
           {/* Lot « Dossier de compétences » : le CV mis en forme VECTIO, anonymisé. */}
-          {dossierOuvert && !lectureSeule && !candidat.anonymiseLe ? (
-            <BoutonLien href={`/candidats/${candidat.id}/dossier-competences`} variante="secondaire" taille="sm">
-              Générer le dossier de compétences
-            </BoutonLien>
+          {/* Lot E : toujours visible ; fermé, la page dit comment l'ouvrir. */}
+          {!lectureSeule && !candidat.anonymiseLe ? (
+            <BoutonDossierCompetences candidatId={candidat.id} ouvert={dossierOuvert} />
           ) : null}
           <DocumentsCandidat
             candidatId={candidat.id}
@@ -412,28 +500,10 @@ export default async function FicheCandidat({
             </div>
           </Carte>
 
-          {/* Ce qui sert à le rapprocher d'un besoin : les suggestions lisent
-              les compétences mot par mot, il faut pouvoir les relire ici. */}
+          {/* Lot E : l'essentiel pour l'EC1 est en haut de la fiche ; ici, le reste. */}
           <Carte>
-            <EnTeteCarte titre="Profil" />
+            <EnTeteCarte titre="Situation et souhaits" />
             <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="Compétences">
-                {candidat.competences ? (
-                  <span className="text-right whitespace-pre-wrap">{candidat.competences}</span>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
-              <LigneInfo libelle="Expérience">
-                {candidat.anneesExperience !== null ? `${candidat.anneesExperience} an(s)` : <Vide />}
-              </LigneInfo>
-            </div>
-          </Carte>
-
-          <Carte>
-            <EnTeteCarte titre="Pour passer en EC1" />
-            <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="Disponible le">{candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : <Vide />}</LigneInfo>
               <LigneInfo libelle="Autorisation de travail">
                 {candidat.autorisationTravail ? (
                   <span className="text-right">
@@ -447,20 +517,6 @@ export default async function FicheCandidat({
                 )}
               </LigneInfo>
               <LigneInfo libelle="Statut recherché">{candidat.typeContrat ? libelle(TYPES_CONTRAT, candidat.typeContrat) : <Vide />}</LigneInfo>
-              <LigneInfo libelle="Prétention">
-                {!candidat.remunerationRecrutementVisible ? (
-                  <span className="text-texte-doux">{VALEUR_MASQUEE}</span>
-                ) : candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
-                  <span className="text-right tabular-nums">
-                    {candidat.pretentionSalaireCentimes ? (
-                      <span className="block">{euros(candidat.pretentionSalaireCentimes)} brut / an</span>
-                    ) : null}
-                    {candidat.pretentionTjm ? <span className="block">{formaterNombre(candidat.pretentionTjm)} € / jour</span> : null}
-                  </span>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
               <LigneInfo libelle="Leviers">
                 {candidat.leviers.length > 0 ? (
                   <span className="flex flex-wrap justify-end gap-1">

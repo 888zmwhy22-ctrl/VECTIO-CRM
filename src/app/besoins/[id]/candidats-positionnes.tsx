@@ -264,6 +264,7 @@ export function CandidatsPositionnes({
                       key={positionnement.id}
                       positionnement={positionnement}
                       lectureSeule={lectureSeule}
+                      besoinId={besoinId}
                     />
                   ))}
                 </section>
@@ -408,9 +409,11 @@ type Saisie = "R_PLUS" | "REFUSE" | null;
 function CartePositionnement({
   positionnement,
   lectureSeule,
+  besoinId,
 }: {
   positionnement: PositionnementAffiche;
   lectureSeule: boolean;
+  besoinId: string;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -489,6 +492,15 @@ function CartePositionnement({
       {positionnement.candidat.titre ? (
         <p className="truncate text-xs text-texte-doux">{positionnement.candidat.titre}</p>
       ) : null}
+      {/* Lot E : le dossier de compétences, orienté vers ce besoin. Toujours
+          visible ; fermé, la page dit comment l'ouvrir. */}
+      <Link
+        href={`/candidats/${positionnement.candidat.id}/dossier-competences?besoin=${encodeURIComponent(besoinId)}`}
+        className="text-xs text-marque-texte hover:underline"
+        data-dossier-competences
+      >
+        Dossier de compétences
+      </Link>
       {positionnement.etape === "R_PLUS" ? (
         <p className="text-xs text-succes tabular-nums">
           {positionnement.tjmVendu ? `${formaterNombre(positionnement.tjmVendu)} € / jour` : null}
